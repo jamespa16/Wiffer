@@ -5,6 +5,19 @@
 
 /// (source, expected realm.evaluateToString result).
 let jsVMCases: [(String, String)] = [
+    // T2: UpdateEmpty and finally completion propagation.
+    ("1; if (false) {}", "undefined"),
+    ("1; do {} while (false)", "undefined"),
+    ("1; while (false) {}", "undefined"),
+    ("1; switch (0) { case 1: 2; }", "undefined"),
+    ("try { 3; } finally { 4; }", "3"),
+    ("try { throw 1; } catch (e) {}", "undefined"),
+    ("for (var i=0;i<2;i++) { if(i) { try { throw 0; } catch(e) { continue; } } 'old'; }", "undefined"),
+    ("var p,b; let x='outer'; try { throw []; } catch ([_ = p=()=>x]) { b=()=>x; let x='inner'; } p()+','+b()", "outer,inner"),
+    // Elisions step the iterator without reading its value; null next is not a done record.
+    ("var closed=0; var it={ [Symbol.iterator](){return this}, next(){return {done:false,get value(){throw 1}}}, return(){closed++;return {}} }; [,]=it; closed", "1"),
+    ("var closed=0; var it={ [Symbol.iterator](){return this}, next:null, return(){closed++;return {}} }; try { [ {}[(()=>{throw 1})()] ]=it } catch(e) {} closed", "1"),
+    ("var x=1; try { for (let x of [x]) {} } catch(e) { e.name }", "ReferenceError"),
     // Literals and operators.
     ("1 + 2", "3"),
     ("var x = 5; x * 2", "10"),
@@ -222,6 +235,12 @@ let jsVMCases: [(String, String)] = [
     ("function f() { var x = 'outer'; with ({x: 'with'}) { return x } } f()", "with"),
     ("function f() { var x = 'outer'; with ({}) { return x } } f()", "outer"),
     ("var o = {m() { return this === o }}; with (o) { m() }", "true"),
+    // Assignment references retain their environment and normalized key.
+    ("var o = {x: 1}; with (o) { x += (delete o.x, 2) } o.x", "3"),
+    ("var x = 9; var o = {x: 1}; with (o) { x = (delete o.x, 2) } o.x + ':' + x", "2:9"),
+    ("var count = 0; var key = {[Symbol.toPrimitive]() { count++; return 'x' }}; var o = {x: 2}; o[key] += 3; count + ':' + o.x", "1:5"),
+    ("var count = 0; var key = {[Symbol.toPrimitive]() { count++; return 'x' }}; var o = {x: 2}; var old = o[key]++; count + ':' + old + ':' + o.x", "1:2:3"),
+    ("var count = 0; var o = {m() { return this === o }}; Object.defineProperty(o, Symbol.unscopables, {get() { count++; return {} }}); with (o) { m() } count", "1"),
     // Globals and lexical scope across scripts (single script here).
     ("let ga = 1; var gb = 2; this.ga === undefined && this.gb === 2", "true"),
     ("var u = undefined; u === void 0", "true"),

@@ -488,14 +488,74 @@ extension JSRealm {
         throwReferenceError("Cannot access '" + keyDisplay(k) + "' before initialization")
     }
 
-    func getName(_ k: JSPropertyKey, orUndefined: Bool) throws(JSThrow) -> JSValue {
+    // A resolved reference lives on the operand stack as [base, location].
+    // Nonnegative locations encode declarative slots; negative locations
+    // distinguish property, object, global lexical and unresolvable records.
+    func resolveName(_ k: JSPropertyKey) throws(JSThrow) -> (JSValue, Int32) {
+        switch try lookupName(k) {
+        case .slot(let e, _, let flags): return (e, flags)
+        case .prop(let e): return (e, -1)
+        case .with(let o): return (o, -5)
+        case .lex: return (globalLex, -3)
+        case .global: return (global, -2)
+        case .none: return (.undefined, -4)
+        }
+    }
+
+    func getResolvedName(_ k: JSPropertyKey, _ base: JSValue, _ location: Int32, strict: Bool = false) throws(JSThrow) -> JSValue {
+        if location >= 0 {
+            let value = heap.slot(base, Int(location & JSScopeSlot.indexMask))
+            if value.isHole { throw tdz(k) }
+            return value
+        }
+        if location == -4 { throw notDefined(k) }
+        if location == -2 || location == -5 {
+            if !(try objHas(base, k)) {
+                if strict { throw notDefined(k) }
+                return .undefined
+            }
+        }
+        let value = try getV(base, k)
+        if value.isHole { throw tdz(k) }
+        return value
+    }
+
+    func putResolvedName(_ k: JSPropertyKey, _ base: JSValue, _ location: Int32, _ value: JSValue, strict: Bool) throws(JSThrow) {
+        if location >= 0 {
+            let index = Int(location & JSScopeSlot.indexMask)
+            if heap.slot(base, index).isHole { throw tdz(k) }
+            if location & JSScopeSlot.silentConstFlag != 0 {
+                if strict { throw throwTypeError("Assignment to constant variable.") }
+                return
+            }
+            if location & JSScopeSlot.constFlag != 0 { throw throwTypeError("Assignment to constant variable.") }
+            heap.setSlot(base, index, value)
+            return
+        }
+        if location == -4 {
+            if strict { throw notDefined(k) }
+            try setV(global, k, value, strict: false)
+            return
+        }
+        if location == -3, let p = heap.getOwnProperty(base, k) {
+            if p.value.isHole { throw tdz(k) }
+            if !p.writable { throw throwTypeError("Assignment to constant variable.") }
+        }
+        if location == -2 || location == -5 {
+            let exists = try objHas(base, k)
+            if !exists && strict { throw notDefined(k) }
+        }
+        try setV(base, k, value, strict: strict)
+    }
+
+    func getName(_ k: JSPropertyKey, orUndefined: Bool, strict: Bool = false) throws(JSThrow) -> JSValue {
         switch try lookupName(k) {
         case .slot(let e, let i, _):
             let v = heap.slot(e, i)
             if v.isHole { throw tdz(k) }
             return v
         case .prop(let e): return try getV(e, k)
-        case .with(let o): return try getV(o, k)
+        case .with(let o): return try getResolvedName(k, o, -5, strict: strict)
         case .lex, .global: return try getGlobal(k, orUndefined: orUndefined)
         case .none:
             if orUndefined { return .undefined }
@@ -507,10 +567,14 @@ extension JSRealm {
         switch try lookupName(k) {
         case .slot(let e, let i, let fl):
             if fl & JSScopeSlot.lexicalFlag != 0 && heap.slot(e, i).isHole { throw tdz(k) }
+            if fl & JSScopeSlot.silentConstFlag != 0 {
+                if strict { throw throwTypeError("Assignment to constant variable.") }
+                return
+            }
             if fl & JSScopeSlot.constFlag != 0 { throw throwTypeError("Assignment to constant variable.") }
             heap.setSlot(e, i, v)
         case .prop(let e): try setV(e, k, v, strict: strict)
-        case .with(let o): try setV(o, k, v, strict: strict)
+        case .with(let o): try putResolvedName(k, o, -5, v, strict: strict)
         case .lex, .global: try putGlobal(k, v, strict: strict)
         case .none:
             if strict { throw notDefined(k) }
@@ -519,8 +583,9 @@ extension JSRealm {
     }
 
     func getNameForCall(_ k: JSPropertyKey) throws(JSThrow) -> (JSValue, JSValue) {
-        if case .with(let o) = try lookupName(k) { return (try getV(o, k), o) }
-        return (try getName(k, orUndefined: false), .undefined)
+        let (base, location) = try resolveName(k)
+        let value = try getResolvedName(k, base, location)
+        return (value, location == -5 ? base : .undefined)
     }
 
     func deleteName(_ k: JSPropertyKey) throws(JSThrow) -> Bool {
@@ -709,7 +774,14 @@ extension JSRealm {
         if flags & JSDeclCheck.eval != 0 {
             let ve = varEnv()
             if evalLexicalConflict(k, upTo: ve, skipCatch: true) { throw alreadyDeclared(k) }
-            if ve != nil { return }
+            if let ve {
+                // Non-simple parameters are lexical bindings even when
+                // eval targets the parameter environment itself.
+                let info = heap.slot(ve, 1)
+                if info.isObject, let p = heap.getOwnProperty(info, k), p.value.isInt32,
+                   p.value.asInt32 & JSScopeSlot.lexicalFlag != 0 { throw alreadyDeclared(k) }
+                return
+            }
         }
         if heap.hasOwnProperty(globalLex, k) { throw alreadyDeclared(k) }
         let isFunc = flags & JSDeclCheck.function != 0
@@ -845,7 +917,7 @@ extension JSRealm {
     }
 
     /// (done, value).
-    public func iteratorStep(_ it: JSValue, _ next: JSValue) throws(JSThrow) -> (Bool, JSValue) {
+    public func iteratorStep(_ it: JSValue, _ next: JSValue, readValue: Bool = true) throws(JSThrow) -> (Bool, JSValue) {
         if next.isHole {
             let src = heap.slot(it, 0)
             let i = Int(heap.internalInt(it))
@@ -866,7 +938,7 @@ extension JSRealm {
             }
             heap.setInternalInt(it, Int64(i + 1))
             let k: JSPropertyKey = i < 0xFFFF_FFFF ? .index(UInt32(i)) : try toPropertyKey(.number(i))
-            return (false, try getV(src, k))
+            return (false, readValue ? try getV(src, k) : .undefined)
         }
         guard heap.isCallable(next) else { throw throwTypeError("iterator.next is not a function") }
         let res = try call(next, this: it, args: [])
@@ -874,11 +946,11 @@ extension JSRealm {
         let r = heap.root(res)
         defer { heap.popRoots(to: r.slot) }
         if heap.toBoolean(try getV(res, heap.names.done)) { return (true, .undefined) }
-        return (false, try getV(res, heap.names.value))
+        return (false, readValue ? try getV(res, heap.names.value) : .undefined)
     }
 
     public func iteratorClose(_ it: JSValue, _ next: JSValue) throws(JSThrow) {
-        if next.isHole || next.isNull { return }
+        if next.isHole || next == .iteratorDone { return }
         let ret = try getV(it, heap.key("return"))
         if ret.isNullish { return }
         guard heap.isCallable(ret) else { throw throwTypeError("iterator.return is not a function") }

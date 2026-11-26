@@ -366,11 +366,12 @@ final class JSCompiler {
             let bd = sa.bindings[Int(b)]
             guard bd.inEnv && bd.slot >= 2 else { continue }
             let t = Int(bd.slot) - 2
-            if t < template.count && (bd.isLexical || bd.kind == .this_ && isDerivedScope(s)) { template[t] = .hole }
+            if t < template.count && (bd.isLexical || bd.kind == .param || bd.kind == .this_ && isDerivedScope(s)) { template[t] = .hole }
             if bd.name >= 0 {
                 var v = bd.slot
                 if bd.isConst { v |= JSScopeSlot.constFlag }
-                if bd.isLexical { v |= JSScopeSlot.lexicalFlag }
+                if bd.kind == .calleeName { v |= JSScopeSlot.silentConstFlag }
+                if bd.isLexical || (bd.kind == .param && sa.functionBodyScope[s] != nil) { v |= JSScopeSlot.lexicalFlag }
                 if bd.kind == .catchParam { v |= JSScopeSlot.catchFlag }
                 let a = atom(bd.name)
                 _ = heap.defineOwnProperty(info, heap.propertyKey(a) ?? .atom(a.handle),
@@ -379,7 +380,7 @@ final class JSCompiler {
         }
         heap.setSlots(info, template)
         var flags: Int64 = 0
-        if sc.isFunctionLike && !(sc.kind == .eval && !sc.strict) { flags |= 1 }
+        if (sc.isFunctionLike || sa.functionBodyScope.values.contains(s)) && !(sc.kind == .eval && !sc.strict) { flags |= 1 }
         heap.setInternalInt(info, flags)
         scopeInfos[s] = info
         return info
@@ -406,7 +407,7 @@ final class JSCompiler {
         }
         for b in sc.bindings {
             let bd = sa.bindings[Int(b)]
-            if !bd.inEnv && bd.slot >= 0 && bd.isLexical && bd.needsTDZ && sc.kind != .script {
+            if !bd.inEnv && bd.slot >= 0 && (bd.isLexical || bd.kind == .param) && bd.needsTDZ && sc.kind != .script {
                 try emit(.pushHole, 1)
                 try emitU32(.putLocal, Int(bd.slot), -1)
             }
@@ -445,7 +446,7 @@ final class JSCompiler {
     func needsCheck(_ b: Int32) -> Bool {
         let bd = sa.bindings[Int(b)]
         if bd.kind == .this_ { return isDerivedScope(bd.scope) }
-        return bd.isLexical && bd.needsTDZ
+        return (bd.isLexical || bd.kind == .param) && bd.needsTDZ
     }
 
     func emitGetBinding(_ b: Int32, checked: Bool? = nil) throws(JSCompileError) {
@@ -491,7 +492,7 @@ final class JSCompiler {
                 return
             }
         }
-        let check = !initialize && bd.isLexical && bd.needsTDZ
+        let check = !initialize && (bd.isLexical || bd.kind == .param) && bd.needsTDZ
         if bd.inEnv {
             let h = try hops(to: bd.scope)
             guard h <= 0xFFFF else { throw fail("nesting too deep") }
@@ -761,9 +762,12 @@ final class JSCompiler {
         // Simple parameters bind their own local (the last duplicate wins).
         let fsc = sa.scopes[Int(fscope)]
         for (i, p) in params.enumerated() where i < np && ast.kind(p) == .identifier {
-            if let b = fsc.names[ast[p].a] { simple[b] = i }
+            if let b = fsc.names[ast[p].a], sa.functionBodyScope[fscope] == nil { simple[b] = i }
         }
-        for (b, i) in simple where !sa.bindings[Int(b)].inEnv { sa.bindings[Int(b)].slot = Int32(i) }
+        for (b, i) in simple {
+            sa.bindings[Int(b)].needsTDZ = false
+            if !sa.bindings[Int(b)].inEnv { sa.bindings[Int(b)].slot = Int32(i) }
+        }
         // The arguments object.
         var argsBinding: Int32 = -1
         if let b = fsc.names[JSWord.arguments] {
@@ -808,11 +812,11 @@ final class JSCompiler {
             }
         }
         // Patterns, defaults and the rest parameter.
-        fs.inParams = fkind != .arrow
+        fs.inParams = fkind != .arrow || (fsc.names[JSWord.arguments].map { sa.bindings[Int($0)].kind == .param } ?? false)
         defer { fs.inParams = false }
         for (i, p) in params.enumerated() {
             let pk = ast.kind(p)
-            if pk == .identifier { continue }
+            if pk == .identifier && sa.functionBodyScope[fscope] == nil { continue }
             setPos(p)
             if pk == .rest {
                 try emitU32(.getLocal, code.restLocal, 1)
@@ -823,6 +827,23 @@ final class JSCompiler {
             }
         }
         fs.inParams = false
+        let bodyScope = sa.functionBodyScope[fscope] ?? fscope
+        if bodyScope != fscope {
+            try enterScope(bodyScope)
+            // Body var bindings copy parameter values before body functions
+            // are instantiated; closures created by defaults retain the
+            // distinct parameter environment.
+            for b in sa.scopes[Int(bodyScope)].bindings {
+                let bd = sa.bindings[Int(b)]
+                if bd.kind == .var_, let parameter = fsc.names[bd.name] {
+                    try emitGetBinding(parameter)
+                    try emitPutBinding(b, initialize: true)
+                }
+            }
+        }
+        if let lexicalScope = sa.functionLexicalScope[fscope] {
+            try enterScope(lexicalScope)
+        }
         // Generators suspend after the parameters are bound.
         if fs.genKind == JSGenKind.generator || fs.genKind == JSGenKind.asyncGenerator {
             try emit(.generatorStart, 0)
@@ -840,7 +861,7 @@ final class JSCompiler {
             try emitReturn(fromValue: true)
         } else {
             let stmts = ast.list(ast[body].a, ast[body].b)
-            try hoistFunctions(stmts, scope: fscope)
+            try hoistFunctions(stmts, scope: bodyScope)
             for s in stmts { try emitStatement(s) }
             fs.pos = node.end > 0 ? node.end - 1 : 0
             try emitReturn(fromValue: false)
@@ -885,14 +906,7 @@ final class JSCompiler {
     /// `return` (value on the stack when fromValue): through finally blocks
     /// and for-of iterator closes.
     func emitReturn(fromValue: Bool) throws(JSCompileError) {
-        if !fromValue {
-            if fs.isDerivedCtor {
-                try emit(.pushUndefined, 1)
-            } else {
-                try emit(.retUndefined, 0)
-                return
-            }
-        }
+        if !fromValue { try emit(.pushUndefined, 1) }
         var needsWalk = false
         for c in fs.controls where c.kind == .finally_ || c.kind == .forOf { needsWalk = true; break }
         if !needsWalk {
@@ -1076,6 +1090,15 @@ final class JSCompiler {
         let node = ast[n]
         setPos(n)
         let startDepth = fs.depth
+        // These statements apply UpdateEmpty with undefined, rather than
+        // inheriting the preceding StatementList's value. Blocks and labels
+        // deliberately retain it, including across an empty break/continue.
+        switch node.kind {
+        case .ifStmt, .whileStmt, .doWhile, .forStmt, .forIn, .forOf,
+             .switchStmt, .tryStmt, .withStmt:
+            try resetCompletion()
+        default: break
+        }
         switch node.kind {
         case .empty, .debugger:
             break
@@ -1177,6 +1200,13 @@ final class JSCompiler {
         if fs.depth != startDepth { throw internalError("statement depth \(fs.depth) vs \(startDepth)") }
     }
 
+    func resetCompletion() throws(JSCompileError) {
+        if fs.completionLocal >= 0 {
+            try emit(.pushUndefined, 1)
+            try emitU32(.putLocal, fs.completionLocal, -1)
+        }
+    }
+
     func emitBlock(_ n: Int32) throws(JSCompileError) {
         let node = ast[n]
         let stmts = ast.list(node.a, node.b)
@@ -1196,6 +1226,13 @@ final class JSCompiler {
         for d in ast.list(node.a, node.b) {
             let dn = ast[d]
             setPos(d)
+            if kind == .var && dn.b >= 0 && ast.kind(dn.a) == .identifier {
+                let ref = try prepareRef(dn.a)
+                try emitExpr(dn.b, nameHint: atom(ast[dn.a].a))
+                try storeRefKeep(ref)
+                try emit(.pop, -1)
+                continue
+            }
             if dn.b < 0 {
                 if kind == .var { continue }
                 try emit(.pushUndefined, 1)
@@ -1274,6 +1311,10 @@ final class JSCompiler {
             if ast.kind(node.a) == .varDecl { try emitVarDecl(node.a) }
             else { try emitExpr(node.a); try emit(.pop, -1) }
         }
+        // The initializer environment remains visible to closures created there.
+        if let s = scope, sa.scopes[Int(s)].hasEnv, ast[node.a].op == JSVarKind.let.rawValue {
+            try emit(.cloneEnv, 0)
+        }
         let top = newLabel(), cont = newLabel(), brk = newLabel()
         try place(top)
         if node.b >= 0 { try emitCondition(node.b, falseLabel: brk) }
@@ -1308,12 +1349,14 @@ final class JSCompiler {
             try emitExpr(ast[d].b)
             try emitBindingInit(ast[d].a, mode: .assignVar)
         }
+        let scope = sa.nodeScope[n]
+        if let s = scope { try enterScope(s) }
         try emitExpr(node.b)
+        if let s = scope { try exitScope(s) }
         try emit(.forInStart, 0)
         let cont = newLabel(), done = newLabel(), brk = newLabel()
         try place(cont)
         try emitJump(.forInNext, done, effect: 1, targetEffect: 0)
-        let scope = sa.nodeScope[n]
         if let s = scope { try enterScope(s) }
         try emitForTarget(node.a)
         pushLoop(brk, cont, labels: labels, contDepth: fs.depth)
@@ -1342,7 +1385,10 @@ final class JSCompiler {
         let node = ast[n]
         let labels = takeLabels()
         let isAsync = node.flags & JSNodeFlags.await != 0
+        let scope = sa.nodeScope[n]
+        if let s = scope { try enterScope(s) }
         try emitExpr(node.b)
+        if let s = scope { try exitScope(s) }
         setPos(n)
         try emit(isAsync ? .getAsyncIterator : .getIterator, 1)
         let iterDepth = fs.depth
@@ -1359,7 +1405,6 @@ final class JSCompiler {
             try emitJump(.iterNext, done, effect: 1, targetEffect: 0)
         }
         let start = fs.code.bytes.count
-        let scope = sa.nodeScope[n]
         if let s = scope { try enterScope(s) }
         try emitForTarget(node.a)
         var c = JSControl(kind: .forOf)
@@ -1543,12 +1588,16 @@ final class JSCompiler {
             try adjust(1)
             if envSave >= 0 { try emitU32(.restoreEnv, envSave, 0) }
             guard let cs = sa.nodeScope[node.c] else { throw internalError("catch scope") }
+            try resetCompletion()
             try enterScope(cs)
             if node.b >= 0 { try emitBindingInit(node.b, mode: .initialize) } else { try emit(.pop, -1) }
             let h = ast[node.c]
             let stmts = ast.list(h.a, h.b)
-            try hoistFunctions(stmts, scope: cs)
+            let body = sa.catchBodyScope[node.c] ?? cs
+            if body != cs { try enterScope(body) }
+            try hoistFunctions(stmts, scope: body)
             try emitStatements(stmts)
+            if body != cs { try exitScope(body) }
             try exitScope(cs)
         }
         try place(after)
@@ -1572,7 +1621,21 @@ final class JSCompiler {
             try emitJump(.jump, fin)
             fs.depth = tryDepth + 2
             try place(fin, dead: true)
+            // A normally completing finally does not replace the try/catch
+            // value. Its abrupt completions use its own statement value.
+            var completionSave = -1
+            if fs.completionLocal >= 0 {
+                completionSave = tempLocal()
+                try emitU32(.getLocal, fs.completionLocal, 1)
+                try emitU32(.putLocal, completionSave, -1)
+                try resetCompletion()
+            }
             try emitBlock(node.d)
+            if completionSave >= 0 {
+                try emitU32(.getLocal, completionSave, 1)
+                try emitU32(.putLocal, fs.completionLocal, -1)
+                freeTemp(completionSave)
+            }
             // Dispatch: kind 0 falls through, 1 rethrows, k >= 2 exits.
             ctl.exits = fs.controls.count >= 0 ? ctl.exits : []
             let exits = ctl.exits

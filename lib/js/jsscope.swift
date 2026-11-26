@@ -119,7 +119,10 @@ final class JSScopeAnalysis {
     let ast: JSAST
     var scopes: [JSScopeRec] = []
     var bindings: [JSBinding] = []
+    var catchBodyScope: [Int32: Int32] = [:]
     var nodeScope: [Int32: Int32] = [:]
+    var functionBodyScope: [Int32: Int32] = [:]
+    var functionLexicalScope: [Int32: Int32] = [:]
     /// Instance and static field-initializer scopes per class node.
     var classFieldScope: [Int32: Int32] = [:]
     var classStaticScope: [Int32: Int32] = [:]
@@ -174,7 +177,14 @@ final class JSScopeAnalysis {
         return id
     }
 
-    func varScope(_ s: Int32) -> Int32 { scopes[Int(s)].fn }
+    func varScope(_ s: Int32) -> Int32 {
+        var current = s
+        while current >= 0 {
+            if functionBodyScope.values.contains(current) || scopes[Int(current)].isFunctionLike { return current }
+            current = scopes[Int(current)].parent
+        }
+        return scopes[Int(s)].fn
+    }
 
     /// Binding identifiers in a pattern (iterative).
     func patternNames(_ root: Int32, _ out: inout [(Int32, Int32)]) {
@@ -344,7 +354,7 @@ final class JSScopeAnalysis {
                     nodeScope[n] = s
                 }
                 stack.append((node.c, s))
-                stack.append((node.b, scope))
+                stack.append((node.b, s))
                 stack.append((node.a, s))
             case .switchStmt:
                 var lexical = false
@@ -381,13 +391,17 @@ final class JSScopeAnalysis {
                         patternNames(node.b, &names)
                         for (name, _) in names { declare(name, .catchParam, in: c, end: 0) }
                     }
+                    let body = newScope(.block, parent: c, node: node.c)
+                    // The parameter initializers cannot see the catch body's
+                    // lexical declarations.
+                    catchBodyScope[node.c] = body
                     let h = ast[node.c]
                     for st in ast.list(h.a, h.b).reversed() {
                         let stn = ast[st]
                         if isBlockFunctionCandidate(stn) {
-                            walkFunction(st, c, &stack, forceBlockFunction: true)
+                            walkFunction(st, body, &stack, forceBlockFunction: true)
                         } else {
-                            stack.append((st, c))
+                            stack.append((st, body))
                         }
                     }
                     stack.append((node.b, c))
@@ -444,8 +458,8 @@ final class JSScopeAnalysis {
         if isDecl && node.a >= 0 {
             let name = ast[node.a].a
             let sc = scopes[Int(scope)]
-            if !forceBlockFunction && sc.isFunctionLike {
-                declare(name, .function, in: scope, end: node.start)
+            if !forceBlockFunction && (sc.isFunctionLike || functionBodyScope.values.contains(scope) || functionLexicalScope.values.contains(scope)) {
+                declare(name, .function, in: varScope(scope), end: node.start)
             } else {
                 declare(name, .blockFunction, in: scope, end: node.start)
                 if !sc.strict && node.flags & (JSNodeFlags.async | JSNodeFlags.generator) == 0 {
@@ -474,12 +488,22 @@ final class JSScopeAnalysis {
             patternNames(p, &names)
             for (name, _) in names { declare(name, .param, in: f, end: ast[p].end) }
         }
+        var bodyScope = f
+        if ast.list(node.b, node.c).contains(where: { ast.kind($0) != .identifier }) {
+            bodyScope = newScope(.block, parent: f, node: node.d)
+            functionBodyScope[f] = bodyScope
+        }
         if node.d >= 0 {
             let body = ast[node.d]
             if node.flags & JSNodeFlags.exprBody != 0 || body.kind != .functionBody {
-                stack.append((node.d, f))
+                stack.append((node.d, bodyScope))
             } else {
-                for s in ast.list(body.a, body.b).reversed() { stack.append((s, f)) }
+                var lexicalScope = bodyScope
+                if !scopes[Int(f)].strict {
+                    lexicalScope = newScope(.block, parent: bodyScope, node: node.d)
+                    functionLexicalScope[f] = lexicalScope
+                }
+                for s in ast.list(body.a, body.b).reversed() { stack.append((s, lexicalScope)) }
             }
         }
         for p in ast.list(node.b, node.c).reversed() { stack.append((p, f)) }
@@ -663,10 +687,11 @@ final class JSScopeAnalysis {
                     result = JSRefKind.dynamic
                 } else {
                     if bscope.fn != useFn { bindings[b].captured = true }
-                    result = dynamic ? JSRefKind.dynamic : found
-                    if bindings[b].isLexical && r.node >= 0 {
+                    result = dynamic && r.name >= 0 ? JSRefKind.dynamic : found
+                    if (bindings[b].isLexical || bindings[b].kind == .param) && r.node >= 0 {
                         let start = ast[r.node].start
-                        if start < bindings[b].declEnd || bscope.kind == .switchBlock || bscope.fn != useFn {
+                        if start < bindings[b].declEnd || bscope.kind == .switchBlock || bscope.fn != useFn
+                            || (bscope.kind == .forLoop && (ast.kind(bscope.node) == .forIn || ast.kind(bscope.node) == .forOf)) {
                             bindings[b].needsTDZ = true
                         }
                     }
@@ -701,11 +726,11 @@ final class JSScopeAnalysis {
                     bindings[bi].inEnv = true
                     bindings[bi].slot = scopes[i].envCount
                     scopes[i].envCount += 1
-                    if bindings[bi].isLexical { bindings[bi].needsTDZ = true }
+                    if bindings[bi].isLexical || bindings[bi].kind == .param { bindings[bi].needsTDZ = true }
                 }
             }
             if scopes[i].envCount > 2 || sc.kind == .with || (sc.isFunctionLike && sc.sloppyEval)
-                || sc.kind == .eval {
+                || sc.kind == .eval || (functionBodyScope.values.contains(Int32(i)) && f.sloppyEval) {
                 scopes[i].hasEnv = true
             }
         }

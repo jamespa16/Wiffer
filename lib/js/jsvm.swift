@@ -447,8 +447,18 @@ extension JSRealm {
                         stack[sp - 1] = o
                         env = newWithEnvironment(parent: env, object: o)
                         sp -= 1; pc += 1
+                    case .resolveName:
+                        let (object, location) = try resolveName(keys[jsReadU32(bc, pc + 1)])
+                        push(object); push(.int32(location)); pc += 5
+                    case .getResolvedName:
+                        let value = try getResolvedName(keys[jsReadU32(bc, pc + 1)], stack[sp - 2], stack[sp - 1].asInt32, strict: code.strict)
+                        push(value); pc += 5
+                    case .putResolvedName:
+                        let value = stack[sp - 1]
+                        try putResolvedName(keys[jsReadU32(bc, pc + 1)], stack[sp - 3], stack[sp - 2].asInt32, value, strict: code.strict)
+                        stack[sp - 3] = value; sp -= 2; pc += 5
                     case .getName, .getNameOrUndef:
-                        push(try getName(keys[jsReadU32(bc, pc + 1)], orUndefined: op == .getNameOrUndef))
+                        push(try getName(keys[jsReadU32(bc, pc + 1)], orUndefined: op == .getNameOrUndef, strict: code.strict))
                         pc += 5
                     case .putName:
                         try putName(keys[jsReadU32(bc, pc + 1)], stack[sp - 1], strict: code.strict)
@@ -530,6 +540,7 @@ extension JSRealm {
                     case .getElem:
                         pc += 1
                         let o = stack[sp - 2], kv = stack[sp - 1]
+                        if o.isNullish { throw throwTypeError("Cannot read properties of null or undefined") }
                         if o.isObject && kv.isInt32 && kv.asInt32 >= 0 {
                             if case .value(let v) = heap.getProperty(o, .index(UInt32(kv.asInt32))) {
                                 sp -= 1; stack[sp - 1] = v
@@ -558,6 +569,7 @@ extension JSRealm {
                             stack[sp - 1] = try getPrimitive(o, k)
                         }
                     case .putElem:
+                        if stack[sp - 3].isNullish { throw throwTypeError("Cannot set properties of null or undefined") }
                         pc += 1
                         let o = stack[sp - 3], kv = stack[sp - 2]
                         if o.isObject && kv.isInt32 && kv.asInt32 >= 0 {
@@ -594,6 +606,7 @@ extension JSRealm {
                         push(o)
                     case .getElemForCall:
                         let o = stack[sp - 2]
+                        if o.isNullish { throw throwTypeError("Cannot read properties of null or undefined") }
                         let k = try toPropertyKey(stack[sp - 1])
                         stack[sp - 2] = try getV(o, k)
                         stack[sp - 1] = o; pc += 1
@@ -602,6 +615,7 @@ extension JSRealm {
                                                                  strict: code.strict))
                         pc += 5
                     case .deleteElem:
+                        if stack[sp - 2].isNullish { throw throwTypeError("Cannot delete properties of null or undefined") }
                         let k = try toPropertyKey(stack[sp - 1])
                         sp -= 1
                         stack[sp - 1] = .bool(try deleteProperty(stack[sp - 1], k, strict: code.strict))
@@ -952,16 +966,16 @@ extension JSRealm {
                         pc += 5
                         let (done, v) = try iteratorStep(stack[sp - 2], stack[sp - 1])
                         if done { pc += off } else { push(v) }
-                    case .iterStepValue:
-                        if stack[sp - 1].isNull {
+                    case .iterStepValue, .iterSkip:
+                        if stack[sp - 1] == .iteratorDone {
                             push(.undefined)
                         } else {
-                            // The record is done (null) while next() runs: if
+                            // The record is marked done while next() runs: if
                             // it throws, the iterator is not closed.
                             let next = stack[sp - 1]
                             let nr = heap.root(next)
-                            stack[sp - 1] = .null
-                            let (done, v) = try iteratorStep(stack[sp - 2], next)
+                            stack[sp - 1] = .iteratorDone
+                            let (done, v) = try iteratorStep(stack[sp - 2], next, readValue: op != .iterSkip)
                             heap.popRoots(to: nr.slot)
                             if !done { stack[sp - 1] = next }
                             push(done ? .undefined : v)
@@ -970,10 +984,10 @@ extension JSRealm {
                     case .iterRest:
                         let a = heap.newArray(proto: arrayPrototype)
                         push(a)
-                        if !stack[sp - 2].isNull {
+                        if stack[sp - 2] != .iteratorDone {
                             let next = stack[sp - 2]
                             let nr = heap.root(next)
-                            stack[sp - 2] = .null
+                            stack[sp - 2] = .iteratorDone
                             while true {
                                 let (done, v) = try iteratorStep(stack[sp - 3], next)
                                 if done { break }
@@ -984,7 +998,11 @@ extension JSRealm {
                         }
                         pc += 1
                     case .iterClose:
-                        try iteratorClose(stack[sp - 2], stack[sp - 1])
+                        let next = stack[sp - 1]
+                        let root = heap.root(next)
+                        stack[sp - 1] = .iteratorDone
+                        defer { heap.popRoots(to: root.slot) }
+                        try iteratorClose(stack[sp - 2], next)
                         sp -= 2; pc += 1
                     case .iterCloseThrow:
                         let exc = stack[sp - 1]

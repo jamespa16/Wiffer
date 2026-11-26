@@ -16,6 +16,7 @@ enum JSRefTarget {
     case binding(Int32)
     case global(Int32)
     case dynamic(Int32)
+    case resolved(Int32)
     case member(Int)
     case index
     case superMember(Int)
@@ -313,13 +314,14 @@ extension JSCompiler {
     // MARK: References
 
     /// Push the parts of an assignment target.
-    func prepareRef(_ t: Int32) throws(JSCompileError) -> JSRefTarget {
+    func prepareRef(_ t: Int32, normalizeKey: Bool = true) throws(JSCompileError) -> JSRefTarget {
         let tn = ast[t]
         switch tn.kind {
         case .identifier:
             let r = sa.ref(t)
             if r >= 0 { return .binding(r) }
-            return r == JSRefKind.dynamic ? .dynamic(tn.a) : .global(tn.a)
+            try emitU32(.resolveName, key(tn.a), 2)
+            return .resolved(tn.a)
         case .member:
             if ast.kind(tn.a) == .superExpr {
                 try emitSuperBase(tn.a)
@@ -331,10 +333,18 @@ extension JSCompiler {
             if ast.kind(tn.a) == .superExpr {
                 try emitSuperBase(tn.a)
                 try emitExpr(tn.b)
+                if normalizeKey {
+                    try emit(.swap, 0); try emit(.checkObjectCoercible, 0); try emit(.swap, 0)
+                    try emit(.toPropertyKey, 0)
+                }
                 return .superIndex
             }
             try emitExpr(tn.a)
             try emitExpr(tn.b)
+            if normalizeKey {
+                try emit(.swap, 0); try emit(.checkObjectCoercible, 0); try emit(.swap, 0)
+                try emit(.toPropertyKey, 0)
+            }
             return .index
         case .privateMember:
             try emitExpr(tn.a)
@@ -356,6 +366,7 @@ extension JSCompiler {
         case .binding(let b): try emitGetBinding(b)
         case .global(let name): try emitU32(.getGlobal, key(name), 1)
         case .dynamic(let name): try emitU32(.getName, key(name), 1)
+        case .resolved(let name): try emitU32(.getResolvedName, key(name), 1)
         case .member(let k): try emit(.dup, 1); try emitU32(.getField, k, 0)
         case .index: try emit(.dup2, 2); try emit(.getElem, -1)
         case .superMember(let k): try emit(.dup2, 2); try emitU32(.getSuperField, k, -1)
@@ -383,6 +394,7 @@ extension JSCompiler {
         case .dynamic(let name):
             try emit(.dup, 1)
             try emitU32(.putName, key(name), -1)
+        case .resolved(let name): try emitU32(.putResolvedName, key(name), -2)
         case .member(let k): try emitU32(.putField, k, -1)
         case .index: try emit(.putElem, -2)
         case .superMember(let k): try emitU32(.putSuperField, k, -2)
@@ -415,8 +427,8 @@ extension JSCompiler {
             try emitBindingInit(node.a, mode: .assign)
             return
         }
-        let hint: JSValue? = tk == .identifier ? atom(ast[node.a].a) : nil
-        let r = try prepareRef(node.a)
+        let hint: JSValue? = tk == .identifier && ast[node.a].flags & JSNodeFlags.parenthesized == 0 ? atom(ast[node.a].a) : nil
+        let r = try prepareRef(node.a, normalizeKey: op != .assign)
         setPos(n)
         switch op {
         case .assign:
@@ -453,7 +465,7 @@ extension JSCompiler {
     func refParts(_ r: JSRefTarget) -> Int {
         switch r {
         case .member: return 1
-        case .index, .superMember, .privateMember: return 2
+        case .index, .superMember, .privateMember, .resolved: return 2
         case .superIndex: return 3
         default: return 0
         }
@@ -577,6 +589,18 @@ extension JSCompiler {
             }
             try emitIdentifier(x)
             try emit(.pushUndefined, 1)
+        case .optionalChain:
+            let short = newLabel(), end = newLabel()
+            let depth = fs.depth
+            fs.optLabels.append(short)
+            try emitChain(n.a, forCall: true)
+            fs.optLabels.removeLast()
+            try emitJump(.jump, end)
+            fs.depth = depth
+            try place(short, dead: true)
+            try emit(.pushUndefined, 1)
+            try emit(.pushUndefined, 1)
+            try place(end)
         case .member where ast.kind(n.a) == .superExpr:
             try emitSuperGet(x)
             try emitSuperThis(n.a)
@@ -909,9 +933,13 @@ extension JSCompiler {
         switch tn.kind {
         case .identifier:
             if mode == .assign {
+                let tmp = tempLocal()
+                try emitU32(.putLocal, tmp, -1)
                 let r = try prepareRef(t)
+                try emitU32(.getLocal, tmp, 1)
                 try storeRefKeep(r)
                 try emit(.pop, -1)
+                freeTemp(tmp)
             } else {
                 try emitStoreRef(sa.ref(t), name: tn.a, initialize: mode == .initialize)
             }
@@ -950,6 +978,46 @@ extension JSCompiler {
         }
     }
 
+    /// Assignment targets are evaluated before extracting the source value.
+    /// Keep their components in locals so iterator records stay at the stack top.
+    func preparePatternTarget(_ t: Int32, mode: JSBindMode) throws(JSCompileError) -> (JSRefTarget, [Int])? {
+        guard mode != .initialize else { return nil }
+        let target = ast.kind(t) == .assignPattern ? ast[t].a : t
+        if ast.kind(target) == .arrayPattern || ast.kind(target) == .objectPattern { return nil }
+        let depth = fs.depth
+        let ref = try prepareRef(target, normalizeKey: false)
+        var parts: [Int] = []
+        while fs.depth > depth {
+            let tmp = tempLocal()
+            try emitU32(.putLocal, tmp, -1)
+            parts.append(tmp)
+        }
+        return (ref, parts)
+    }
+
+    func finishPatternTarget(_ t: Int32, mode: JSBindMode, prepared: (JSRefTarget, [Int])?) throws(JSCompileError) {
+        guard let (ref, parts) = prepared else { try emitBindingInit(t, mode: mode); return }
+        if ast.kind(t) == .assignPattern {
+            let done = newLabel()
+            try emit(.dup, 1)
+            try emit(.pushUndefined, 1)
+            try emit(.strictEq, -1)
+            try emitJump(.jumpIfFalse, done, effect: -1)
+            try emit(.pop, -1)
+            let target = ast[t].a
+            try emitExpr(ast[t].b, nameHint: ast.kind(target) == .identifier ? atom(ast[target].a) : nil)
+            try place(done)
+        }
+        let value = tempLocal()
+        try emitU32(.putLocal, value, -1)
+        for tmp in parts.reversed() { try emitU32(.getLocal, tmp, 1) }
+        try emitU32(.getLocal, value, 1)
+        try storeRefKeep(ref)
+        try emit(.pop, -1)
+        freeTemp(value)
+        for tmp in parts { freeTemp(tmp) }
+    }
+
     func emitObjectPattern(_ t: Int32, mode: JSBindMode) throws(JSCompileError) {
         let tn = ast[t]
         setPos(t)
@@ -971,23 +1039,26 @@ extension JSCompiler {
         for p in ast.list(tn.a, tn.b) {
             let pn = ast[p]
             if pn.kind == .rest && keysTmp >= 0 {
+                let prepared = try preparePatternTarget(pn.a, mode: mode)
                 try emit(.dup, 1)
                 try emitU32(.getLocal, keysTmp, 1)
                 try emit(.objectRestDynamic, -1)
-                try emitBindingInit(pn.a, mode: mode)
+                try finishPatternTarget(pn.a, mode: mode, prepared: prepared)
                 continue
             }
             if pn.kind == .rest {
+                let prepared = try preparePatternTarget(pn.a, mode: mode)
                 let d = heap.newObject(proto: .null, kind: .internalObject, flags: [])
                 _ = heap.root(d)
                 heap.setSlots(d, excluded)
                 try emit(.dup, 1)
                 try emitU32(.objectRest, addConst(d), 0)
-                try emitBindingInit(pn.a, mode: mode)
+                try finishPatternTarget(pn.a, mode: mode, prepared: prepared)
                 continue
             }
             guard pn.kind == .property else { continue }
             try emit(.dup, 1)
+            var prepared: (JSRefTarget, [Int])?
             if pn.flags & JSNodeFlags.computed != 0 {
                 try emitExpr(pn.a)
                 try emit(.toPropertyKey, 0)
@@ -998,6 +1069,7 @@ extension JSCompiler {
                     try emit(.appendElem, -1)
                     try emit(.pop, -1)
                 }
+                prepared = try preparePatternTarget(pn.b, mode: mode)
                 try emit(.getElem, -1)
             } else {
                 guard let k = try staticKey(pn.a) else { throw fail("bad pattern key", p) }
@@ -1011,10 +1083,11 @@ extension JSCompiler {
                     try emit(.appendElem, -1)
                     try emit(.pop, -1)
                 }
+                prepared = try preparePatternTarget(pn.b, mode: mode)
                 try emitU32(.getField, k, 0)
             }
             guard pn.b >= 0 else { throw internalError("pattern property target") }
-            try emitBindingInit(pn.b, mode: mode)
+            try finishPatternTarget(pn.b, mode: mode, prepared: prepared)
         }
         try emit(.pop, -1)
         if keysTmp >= 0 { freeTemp(keysTmp) }
@@ -1025,23 +1098,29 @@ extension JSCompiler {
         setPos(t)
         try emit(.getIterator, 1)
         // An exception while binding the elements closes the iterator
-        // (unless the iterator itself threw: its record is null then).
+        // (unless the iterator itself threw: its record is done then).
         let pdepth = fs.depth
+        var cleanup = JSControl(kind: .forOf)
+        cleanup.depth = pdepth
+        fs.controls.append(cleanup)
         let start = fs.code.bytes.count
         for e in ast.list(tn.a, tn.b) {
             switch ast.kind(e) {
             case .hole:
-                try emit(.iterStepValue, 1)
+                try emit(.iterSkip, 1)
                 try emit(.pop, -1)
             case .rest:
+                let prepared = try preparePatternTarget(ast[e].a, mode: mode)
                 try emit(.iterRest, 1)
-                try emitBindingInit(ast[e].a, mode: mode)
+                try finishPatternTarget(ast[e].a, mode: mode, prepared: prepared)
             default:
+                let prepared = try preparePatternTarget(e, mode: mode)
                 try emit(.iterStepValue, 1)
-                try emitBindingInit(e, mode: mode)
+                try finishPatternTarget(e, mode: mode, prepared: prepared)
             }
         }
         let end = fs.code.bytes.count
+        fs.controls.removeLast()
         try emit(.iterClose, -2)
         if end > start {
             let after = newLabel(), landing = newLabel()

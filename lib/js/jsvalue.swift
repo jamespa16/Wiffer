@@ -60,6 +60,8 @@ public struct JSValue: Equatable, Hashable {
     public static let `true` = JSValue(bits: tagMisc | 3)
     /// Internal marker (array holes, "no value"); never given to scripts.
     public static let hole = JSValue(bits: tagMisc | 4)
+    // Internal iterator-record completion marker; never exposed to JavaScript.
+    static let iteratorDone = JSValue(bits: tagMisc | 5)
     public static let nan = JSValue(bits: canonicalNaN)
     public static let zero = JSValue(bits: tagInt32)
 

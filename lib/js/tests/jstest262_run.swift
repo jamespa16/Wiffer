@@ -414,7 +414,13 @@ func jsTest262RunTests(_ t: Tests) {
         switch r.status {
         case .pass:
             d.pass += 1
-            if idx % (stride * 8) == 0 { sampled.append(path) }
+            // T2 keeps explicit environment/reference/iterator cases in
+            // the stress pass in addition to the directory-wide sample.
+            let t2Stress = ["cptn-catch-empty-continue.js", "cptn-normal.js",
+                            "scope-catch-block-lex-open.js", "scope-head-lex-close.js",
+                            "left-hand-side-property-reference-topropertykey-once-add.js",
+                            "keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js"]
+            if idx % (stride * 8) == 0 || t2Stress.contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

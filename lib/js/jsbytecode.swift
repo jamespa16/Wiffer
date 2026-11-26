@@ -66,6 +66,7 @@ enum JSOp: UInt8 {
     case getEnv, putEnv, setEnv, getEnvChecked, putEnvChecked
     case pushEnv, popEnv, cloneEnv, saveEnv, restoreEnv, enterWith
     // Names (dynamic lookup through the env chain, then the global scope).
+    case resolveName, getResolvedName, putResolvedName
     case getName, getNameOrUndef, putName, getNameForCall, deleteName
     case getGlobal, getGlobalOrUndef, putGlobal, getGlobalForCall
     case declareVar, declareFunc, declareLex, initLex
@@ -94,7 +95,7 @@ enum JSOp: UInt8 {
     case call, callArray, construct, constructArray, directEval, superCall, superCallArray
     case ret, retUndefined, retDerived, throwOp, throwError
     // Iteration.
-    case forInStart, forInNext, getIterator, iterNext, iterStepValue, iterRest, iterClose, iterCloseThrow
+    case forInStart, forInNext, getIterator, iterNext, iterStepValue, iterSkip, iterRest, iterClose, iterCloseThrow
     // Function state.
     case loadThis, loadGlobalThis, loadNewTarget, loadCallee, loadHomeObject, runFieldInit
     case finallyDispatch, debugger
@@ -135,7 +136,7 @@ enum JSOpFormat {
 @inline(__always) func jsOpFormat(_ op: JSOp) -> JSOpFormat {
     switch op {
     case .popN, .pushConst, .getLocal, .putLocal, .setLocal, .pushEnv, .saveEnv, .restoreEnv,
-         .getName, .getNameOrUndef, .putName, .getNameForCall, .deleteName,
+         .resolveName, .getResolvedName, .putResolvedName, .getName, .getNameOrUndef, .putName, .getNameForCall, .deleteName,
          .getGlobal, .getGlobalOrUndef, .putGlobal, .getGlobalForCall, .declareVar, .declareFunc, .initLex, .putVarName, .declareAnnexB,
          .getField, .putField, .getFieldForCall, .deleteField, .getSuperField, .putSuperField,
          .defineField, .closure, .templateObject, .objectRest, .newArray, .getModuleBinding:
@@ -188,6 +189,8 @@ enum JSScopeSlot {
     static let lexicalFlag: Int32 = 1 << 25
     /// A catch parameter (B.3.4: eval's `var` may redeclare it).
     static let catchFlag: Int32 = 1 << 26
+    /// Named function expression binding: immutable, silently in sloppy code.
+    static let silentConstFlag: Int32 = 1 << 27
     static let indexMask: Int32 = (1 << 24) - 1
 }
 
@@ -405,6 +408,9 @@ func jsOpName(_ op: JSOp) -> String {
     case .enterWith: return "enterWith"
     case .getName: return "getName"
     case .getNameOrUndef: return "getNameOrUndef"
+    case .resolveName: return "resolveName"
+    case .getResolvedName: return "getResolvedName"
+    case .putResolvedName: return "putResolvedName"
     case .putName: return "putName"
     case .getNameForCall: return "getNameForCall"
     case .deleteName: return "deleteName"
@@ -506,6 +512,7 @@ func jsOpName(_ op: JSOp) -> String {
     case .getIterator: return "getIterator"
     case .iterNext: return "iterNext"
     case .iterStepValue: return "iterStepValue"
+    case .iterSkip: return "iterSkip"
     case .iterRest: return "iterRest"
     case .iterClose: return "iterClose"
     case .iterCloseThrow: return "iterCloseThrow"
@@ -601,7 +608,7 @@ func jsDisassemble(_ code: JSCode, heap: JSHeap, codes: (JSValue) -> JSCode?, de
             let v = jsReadU32(p, pc + 1)
             switch op {
             case .pushConst, .closure, .templateObject, .pushEnv: line += " " + const_(v)
-            case .getName, .getNameOrUndef, .putName, .getNameForCall, .deleteName, .getGlobal, .getGlobalOrUndef,
+            case .resolveName, .getResolvedName, .putResolvedName, .getName, .getNameOrUndef, .putName, .getNameForCall, .deleteName, .getGlobal, .getGlobalOrUndef,
                  .putGlobal, .getGlobalForCall, .declareVar, .declareFunc, .initLex, .putVarName, .declareAnnexB, .getField, .putField,
                  .getFieldForCall, .deleteField, .getSuperField, .putSuperField, .defineField:
                 line += " " + key(v)

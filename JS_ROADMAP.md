@@ -272,6 +272,42 @@ has none left that come from var hoisting.
 
 ## Phase T2: scopes, references and completion values
 
+**Status: complete (2026-11-26).** Full gated run: **40,643 pass / 432 fail /
+7,839 skip** (+384 passes, no directory regressed). All T2 parameter,
+reference, completion, global declaration, destructuring and loop-head
+failures pass. Remaining expression/statement failures belong to T3
+(classes, names and direct-eval `new.target`/`super` context), T4 (restricted
+function properties), and T7 (module namespaces); the broad done-when line
+below includes these separately scheduled dependencies.
+
+Functions now separate parameter, body-var and sloppy body-lexical
+environments. Parameters initialize sequentially with TDZ checks; default
+closures retain the parameter environment. Named function self bindings keep
+immutable semantics even through dynamic lookup. Catch parameter defaults
+also use a distinct environment from the catch body's lexical declarations.
+
+Assignments preserve resolved bases across RHS evaluation, normalize compound
+property keys once, and preserve the required nullish-base/key evaluation
+order. Object environments recheck binding presence and resolve calls once.
+Observable statement completions apply UpdateEmpty, and normally completing
+finally blocks preserve the try/catch value. Loop heads use their TDZ scope
+and per-iteration environments. Destructuring resolves targets before source
+reads/steps, skips value getters for elisions, and closes iterators on abrupt
+completion, early stop and generator return.
+
+Validation: freestanding Embedded build; full host run **4,526 checks, zero
+failures**; ordinary host sample **4,520 checks, zero failures**
+(test262 **2,561 pass / 37 fail / 509 skip**); test262 GC stress **408
+tests, zero differences**; regression
+vectors also run with gcEveryAllocation. Floors raised without lowering any
+floor or changing skips. Benchmarks: Richards 113 ms, DeltaBlue 232 ms,
+JSON 56 ms, regex 92 ms, strings 57 ms. The strings result exceeds T0's
+recorded 33 ms by more than 5%; its 300,000-iteration global loop now uses
+saved references and generic property accesses to preserve assignment
+semantics across RHS side effects. This is a recorded conformance cost;
+reusing the validated global cache for saved references is future work.
+These historical timings are not a controlled baseline build comparison.
+
 **Goal:** the remaining runtime-semantics failures in `language/` that come
 from environments and references.
 

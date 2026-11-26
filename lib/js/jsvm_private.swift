@@ -142,8 +142,8 @@ extension JSRealm {
                 excluded.insert(try toPropertyKey(kv).bits)
             }
         }
-        for k in heap.ownKeys(s) where !excluded.contains(k.bits) {
-            guard let p = heap.getOwnProperty(s, k), p.enumerable else { continue }
+        for k in try objOwnKeys(s) where !excluded.contains(k.bits) {
+            guard let p = try objGetOwnProperty(s, k), p.enumerable else { continue }
             let v = try getV(s, k)
             _ = heap.createDataProperty(target, k, v)
         }
