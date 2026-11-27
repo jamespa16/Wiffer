@@ -82,7 +82,9 @@ public enum JSObjectKind: UInt8 {
          disposableStack,
          // T7 (jsmodule.swift): module namespace exotic objects, and module
          // source objects (slot 0: [[ModuleSourceClassName]]).
-         moduleNamespace, moduleSource
+         moduleNamespace, moduleSource,
+         // T8 (jsshadowrealm.swift): internalInt = realm id, slot 0 = its global.
+         shadowRealm
 }
 
 public struct JSObjectFlags: OptionSet {
@@ -210,6 +212,9 @@ public enum JSSetResult: Equatable {
 struct JSObjectCell {
     var kind: JSObjectKind = .free
     var flags: JSObjectFlags = []
+    /// T8: the realm (JSRealm.realmRecords index) current when the object
+    /// was made: a function's [[Realm]]. Fits the padding before `proto`.
+    var realm: UInt16 = 0
     var proto: JSValue = .null
     var arrayLength: UInt32 = 0
     var deletedCount: Int32 = 0
@@ -247,6 +252,7 @@ extension JSHeap {
         var c = JSObjectCell()
         c.kind = kind == .free ? .ordinary : kind
         c.flags = flags
+        c.realm = realmStamp
         c.proto = proto.isObject ? proto : .null
         return .object(allocObjectSlot(c))
     }
@@ -262,6 +268,7 @@ extension JSHeap {
         var c = JSObjectCell()
         c.kind = .array
         c.flags = [.extensible]
+        c.realm = realmStamp
         c.proto = proto.isObject ? proto : .null
         let n = min(elements.count, limits.maxDenseArrayLength)
         c.elements = n == elements.count ? elements : Array(elements[0..<n])
@@ -275,12 +282,20 @@ extension JSHeap {
         var c = JSObjectCell()
         c.kind = .stringWrapper
         c.flags = [.extensible]
+        c.realm = realmStamp
         c.proto = proto.isObject ? proto : .null
         c.slots = [s.isString ? s : .string(0)]
         return .object(allocObjectSlot(c))
     }
 
     // MARK: Cell access
+
+    /// T8: the realm an object was made in (a function's [[Realm]]; see
+    /// JSRealm.functionRealm for bound functions and proxies).
+    @inline(__always) func objectRealm(_ o: JSValue) -> Int {
+        guard let i = objectIndex(o) else { return 0 }
+        return Int(objects[i].realm)
+    }
 
     public func kind(_ o: JSValue) -> JSObjectKind {
         if o.isObject && o.handle == 0 { return .dead }

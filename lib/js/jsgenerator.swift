@@ -100,7 +100,9 @@ extension JSRealm {
         let info = heap.internalInt(g)
         frames.append(JSFrame(code: code, pc: Int(info >> 16), base: base, callee: callee, this: stack[base - 1],
                               newTarget: heap.slot(g, 1), home: heap.slot(g, 2), callerEnv: env, mode: mode,
-                              entry: entry, gen: g))
+                              entry: entry, callerRealm: UInt16(truncatingIfNeeded: realmID), gen: g))
+        let fr = heap.objectRealm(callee)
+        if fr != realmID { switchRealm(fr) }
         env = heap.slot(g, 0)
         var hdr: [JSValue] = []
         for i in 0..<jsGenHeader { hdr.append(heap.slot(g, i)) }
@@ -462,7 +464,15 @@ func jsDynamicFunction(_ realm: JSRealm, _ args: JSArgs, _ keyword: String) thro
     let depth = realm.heap.rootDepth
     defer { realm.heap.popRoots(to: depth) }
     let closure = try realm.compileScriptClosure(src, name: "anonymous", eval: true, strict: false)
-    return try realm.call(closure, this: realm.global, args: [])
+    let function = try realm.call(closure, this: realm.global, args: [])
+    _ = realm.heap.root(function)
+    // CreateDynamicFunction: [[Prototype]] from newTarget (T8: its realm's
+    // fallback when newTarget.prototype is not an object).
+    let dflt: JSIntrinsic = keyword == "function*" ? .generatorFunctionPrototype
+        : keyword == "async function*" ? .asyncGeneratorFunctionPrototype : .asyncFunctionPrototype
+    let proto = try realm.prototypeFromConstructor(args.isConstruct ? args.newTarget : args.callee, dflt)
+    _ = realm.heap.setPrototypeOf(function, proto)
+    return function
 }
 
 func jsInstallGenerators(_ realm: JSRealm) {

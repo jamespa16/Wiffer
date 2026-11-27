@@ -125,7 +125,9 @@ extension JSRealm {
             switch heap.kind(f) {
             case .function:
                 if heap.flags(f).contains(.classConstructor) {
-                    throw throwTypeError("Class constructor \(functionName(f)) cannot be invoked without 'new'")
+                    // The TypeError comes from the callee's realm (T8).
+                    throw throwError(.typeError, "Class constructor \(functionName(f)) cannot be invoked without 'new'",
+                                     realm: heap.objectRealm(f))
                 }
                 try enterFunction(f, argc: argc, mode: mode, newTarget: .undefined, this: stack[sp - argc - 1])
                 return true
@@ -133,7 +135,25 @@ extension JSRealm {
                 let idx = Int(heap.internalInt(f))
                 if idx == callNativeIndex || idx == applyNativeIndex {
                     // Function.prototype.call/apply: rewrite the stack and
-                    // dispatch again (no Swift recursion).
+                    // dispatch again (no Swift recursion). Their own errors
+                    // come from their realm (T8).
+                    let fr = heap.objectRealm(f)
+                    if fr != realmID || !heap.isCallable(stack[sp - argc - 1]) {
+                        if !heap.isCallable(stack[sp - argc - 1]) {
+                            throw throwError(.typeError, describeForError(stack[sp - argc - 1]) + " is not a function", realm: fr)
+                        }
+                        if idx == applyNativeIndex {
+                            let saved = realmID
+                            switchRealm(fr)
+                            do throws(JSThrow) { argc = try spreadForApply(argc) } catch { switchRealm(saved); throw error }
+                            switchRealm(saved)
+                        } else {
+                            argc = shiftForCall(argc)
+                        }
+                        steps += 1
+                        if steps > 10_000 { throw throwRangeError("Maximum call stack size exceeded") }
+                        continue
+                    }
                     argc = idx == callNativeIndex ? shiftForCall(argc) : try spreadForApply(argc)
                     steps += 1
                     if steps > 10_000 { throw throwRangeError("Maximum call stack size exceeded") }
@@ -271,6 +291,12 @@ extension JSRealm {
         if heap.termination != nil { throw JSThrow() }
         let args = JSArgs(realm: self, base: sp - argc, count: argc, this: this, callee: f, newTarget: newTarget)
         let fn = natives[idx].fn
+        // T8: a built-in runs in its [[Realm]] (its errors and objects).
+        let fr = heap.objectRealm(f)
+        if fr == realmID { return try fn(self, args) }
+        let saved = realmID
+        switchRealm(fr)
+        defer { switchRealm(saved) }
         return try fn(self, args)
     }
 
@@ -284,6 +310,10 @@ extension JSRealm {
         let np = code.nparams
         let nl = code.nlocals
         try ensureStack(max(argc, np) + nl + code.maxStack + 16)
+        // T8: the callee runs in its [[Realm]] (arguments and rest objects too).
+        let caller = UInt16(truncatingIfNeeded: realmID)
+        let fr = heap.objectRealm(f)
+        if fr != realmID { switchRealm(fr) }
         var argsObj: JSValue = .undefined, rest: JSValue = .undefined
         if code.argumentsLocal >= 0 {
             push(makeArguments(base: base, argc: argc, callee: f, strict: code.strict || code.unmappedArguments,
@@ -302,7 +332,7 @@ extension JSRealm {
         if code.argumentsLocal >= 0 && code.argumentsLocal < nl { stack[base + code.argumentsLocal] = argsObj }
         if code.restLocal >= 0 && code.restLocal < nl { stack[base + code.restLocal] = rest }
         frames.append(JSFrame(code: code, pc: 0, base: base, callee: f, this: this, newTarget: newTarget,
-                              home: heap.slot(f, 2), callerEnv: env, mode: mode, entry: false))
+                              home: heap.slot(f, 2), callerEnv: env, mode: mode, entry: false, callerRealm: caller))
         env = heap.slot(f, 1)
     }
 
@@ -934,13 +964,17 @@ extension JSRealm {
                             let v = pop()
                             // Constructor return validation happens outside its body handlers.
                             opPC = -1
+                            // These errors come from the caller's realm (T8:
+                            // [[Construct]] has restored the caller's context).
+                            let cr = Int(frames[t].callerRealm)
                             if v.isObject { r = v }
-                            else if !v.isUndefined { throw throwTypeError("Derived constructors may only return object or undefined") }
-                            else if th.isHole { throw throwReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor") }
+                            else if !v.isUndefined { throw throwError(.typeError, "Derived constructors may only return object or undefined", realm: cr) }
+                            else if th.isHole { throw throwError(.referenceError, "Must call super constructor in derived class before accessing 'this' or returning from derived constructor", realm: cr) }
                             else { r = th }
                         }
                         if frames[t].gen.isObject { r = try genReturned(frames[t].gen, r) }
                         let f = frames.removeLast()
+                        if Int(f.callerRealm) != realmID { switchRealm(Int(f.callerRealm)) }
                         sp = f.base - 2
                         env = f.callerEnv
                         if f.mode == JSFrameMode.construct && !r.isObject { r = f.this }
@@ -1135,6 +1169,7 @@ extension JSRealm {
                         saveFrame(g, frames[t], pc: pc)
                         setGenState(g, JSGenState.suspendedStart)
                         let f = frames.removeLast()
+                        if Int(f.callerRealm) != realmID { switchRealm(Int(f.callerRealm)) }
                         sp = f.base - 2
                         env = f.callerEnv
                         if f.entry { return g }
@@ -1149,6 +1184,7 @@ extension JSRealm {
                         saveFrame(g, frames[t], pc: pc)
                         setGenState(g, JSGenState.suspendedYield)
                         let f = frames.removeLast()
+                        if Int(f.callerRealm) != realmID { switchRealm(Int(f.callerRealm)) }
                         sp = f.base - 2
                         env = f.callerEnv
                         if f.entry { return r }
@@ -1170,6 +1206,7 @@ extension JSRealm {
                         saveFrame(g, frames[t], pc: pc)
                         setGenState(g, JSGenState.suspendedYield)
                         let f = frames.removeLast()
+                        if Int(f.callerRealm) != realmID { switchRealm(Int(f.callerRealm)) }
                         sp = f.base - 2
                         env = f.callerEnv
                         if f.entry { return JSValue.undefined }
@@ -1186,6 +1223,7 @@ extension JSRealm {
                         saveFrame(g, frames[t], pc: pc)
                         let r: JSValue = genKind(g) == JSGenKind.asyncGenerator ? .undefined : heap.slot(g, 3)
                         let f = frames.removeLast()
+                        if Int(f.callerRealm) != realmID { switchRealm(Int(f.callerRealm)) }
                         sp = f.base - 2
                         env = f.callerEnv
                         if f.entry { return r }
@@ -1400,6 +1438,7 @@ extension JSRealm {
                                                   location: f.code.location(at: p)))
                     }
                     frames.removeLast()
+                    if Int(f.callerRealm) != realmID { switchRealm(Int(f.callerRealm)) }
                     sp = f.base - 2
                     env = f.callerEnv
                     if f.gen.isObject && heap.termination == nil, let r = try genThrewOut(f.gen) {

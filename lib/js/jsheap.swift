@@ -238,6 +238,10 @@ public final class JSHeap {
     public var limits: JSLimits
     /// Stress mode: collect at every allocation.
     public var gcEveryAllocation = false
+    /// T8: while > 0, allocations do not collect (JSRealm.createRealm runs
+    /// the built-in installers, which assume no collection); the bytes still
+    /// count, and the next safePoint collects and enforces the cap.
+    var gcDeferred = 0
     public private(set) var termination: JSTerminationReason? = nil
     /// Called for swept objects with .hasFinalizer (host objects).
     public var finalizer: ((JSHandle, Int64) -> Void)? = nil
@@ -268,6 +272,9 @@ public final class JSHeap {
     /// The 256 one-unit Latin-1 strings (pinned atoms).
     var unitStrings: [JSValue] = []
     public private(set) var names = JSCommonNames()
+    /// T8: the current realm's index, stamped on every new object (JSRealm
+    /// keeps it in step with realmID).
+    var realmStamp: UInt16 = 0
     public private(set) var symbolsWellKnown = JSWellKnownSymbols()
 
     // Roots.
@@ -388,6 +395,16 @@ public final class JSHeap {
         if termination == .heapLimit { return false }
         if collecting { return true }
         bytesSinceGC += bytes
+        if gcDeferred > 0 {
+            // T8: a realm's built-ins are being installed (not root-safe
+            // code); collect at the next safe point instead.
+            gcRequested = true
+            if liveBytesAfterGC + bytesSinceGC > limits.heapBytes + limits.heapBytes / 4 {
+                termination = .heapLimit
+                return false
+            }
+            return true
+        }
         if gcEveryAllocation || bytesSinceGC >= gcThreshold || liveBytesAfterGC + bytesSinceGC > limits.heapBytes {
             rootStack.append(a)
             rootStack.append(b)
@@ -421,7 +438,7 @@ public final class JSHeap {
     /// The VM's interrupt-check hook. Every value the VM holds must be
     /// reachable from a root provider here.
     public func safePoint() {
-        if termination == .heapLimit || collecting { return }
+        if termination == .heapLimit || collecting || gcDeferred > 0 { return }
         if gcRequested || gcEveryAllocation {
             collectGarbage()
             if liveBytesAfterGC > limits.heapBytes { termination = .heapLimit }

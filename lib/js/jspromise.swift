@@ -81,6 +81,8 @@ struct JSJob {
     var b: JSValue = .undefined
     var c: JSValue = .undefined
     var host: ((JSRealm) throws(JSThrow) -> Void)? = nil
+    /// T8: the realm current when the job was queued (it runs there).
+    var realm: UInt16 = 0
 }
 
 /// Phase 9E per-realm state (the job queue, hooks, native indices, module
@@ -100,6 +102,8 @@ final class JSESState {
     // T6 (jsdispose.swift, jsbuiltins_fromasync.swift).
     var disposeSyncWrapFn = -1, disposeAdoptFn = -1, asyncDisposeFulfillFn = -1, asyncDisposeRejectFn = -1
     var fromAsyncFulfillFn = -1, fromAsyncRejectFn = -1
+    // T8 (jsshadowrealm.swift).
+    var wrappedCallFn = -1, shadowImportFulfillFn = -1
     /// Generator.prototype.next / return / throw (consecutive).
     var genResumeBase = -1
     // Modules (jsmodule.swift).
@@ -166,7 +170,11 @@ extension JSRealm {
         set { es.jobErrorHandler = newValue }
     }
 
-    func enqueue(_ j: JSJob) { es.jobs.append(j) }
+    func enqueue(_ j: JSJob) {
+        var j = j
+        j.realm = UInt16(truncatingIfNeeded: realmID)
+        es.jobs.append(j)
+    }
 
     public func enqueueJob(_ fn: JSValue, args: [JSValue] = []) {
         let r = heap.root(fn)
@@ -229,6 +237,17 @@ extension JSRealm {
     }
 
     func runJob(_ j: JSJob) throws(JSThrow) {
+        if Int(j.realm) != realmID {
+            let saved = realmID
+            switchRealm(Int(j.realm))
+            defer { switchRealm(saved) }
+            try runJobBody(j)
+            return
+        }
+        try runJobBody(j)
+    }
+
+    func runJobBody(_ j: JSJob) throws(JSThrow) {
         switch j.kind {
         case 0, 1: try reactionJob(j.a, j.b, rejected: j.kind == 1)
         case 2:

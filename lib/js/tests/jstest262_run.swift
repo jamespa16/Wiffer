@@ -8,7 +8,7 @@
 // once strict unless a flag says otherwise (strict = the whole concatenation
 // behind a "use strict" directive, as the official runner does). A
 // `$262` host object gives evalScript, gc, global, detachArrayBuffer and
-// clearKeptObjects; tests that need createRealm or agent are skipped with that reason
+// clearKeptObjects and createRealm (T8); tests that need agent are skipped with that reason
 // (jstest262_skip.swift). A per-test budget (interruptHandler) makes a hang
 // a failure.
 //
@@ -28,6 +28,8 @@
 //   WIFFER_TEST262_FILTER=substr   only paths containing substr (no floor
 //                          check; for working on one directory).
 //   WIFFER_TEST262_STRIDE=n        sample stride (default 16).
+//   WIFFER_TEST262_GC=1            every test under gcEveryAllocation (with
+//                          a FILTER, to chase a GC stress difference).
 //   WIFFER_TEST262_JOBS=n          worker processes (default: one per CPU;
 //                          1 = in-process). See "Parallel run" below.
 //
@@ -238,8 +240,10 @@ final class JSTest262Runner {
     }
 
     /// `$262`: evalScript, gc, global, detachArrayBuffer (9E),
-    /// clearKeptObjects (createRealm and agent are skip-tagged).
-    func installHost(_ realm: JSRealm) {
+    /// clearKeptObjects, createRealm (T8: a new realm in the same agent,
+    /// with its own `$262`); agent is skip-tagged (T9).
+    @discardableResult
+    func installHost(_ realm: JSRealm) -> JSValue {
         let o = realm.heap.newObject(proto: realm.objectPrototype)
         let r = realm.heap.root(o)
         realm.defineGlobal("$262", o)
@@ -257,6 +261,8 @@ final class JSTest262Runner {
             realm.clearKeptObjects()
             return .undefined
         }
+        // evalScript runs in the realm of this `$262` (natives run in their
+        // own realm, so that is the current one).
         realm.defineMethod(o, "evalScript", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let s = try realm.toStringValue(args[0])
             let bytes = Array(realm.heap.swiftString(s).utf8)
@@ -266,11 +272,9 @@ final class JSTest262Runner {
             case .terminated: throw JSThrow()
             }
         }
-        // These hooks are deliberately visible while their feature tests remain
-        // skip-tagged. Calling one reports the roadmap phase instead of an
-        // accidental TypeError from a missing host property.
-        realm.defineMethod(o, "createRealm", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            throw jsTest262NotYet(realm, "T8 createRealm")
+        realm.defineMethod(o, "createRealm", length: 0) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            let id = try realm.createRealm()
+            return try realm.inRealm(id) { () throws(JSThrow) -> JSValue in self.installHost(realm) }
         }
         let agent = realm.heap.newObject(proto: realm.objectPrototype)
         realm.defineValue(o, "agent", agent, [.writable, .configurable])
@@ -280,6 +284,7 @@ final class JSTest262Runner {
             }
         }
         realm.heap.popRoots(to: r.slot)
+        return o
     }
 
     func run(path: String, src: [UInt8], meta: JSTest262Meta) -> JSTest262Result {
@@ -484,7 +489,17 @@ func jsTest262RunTests(_ t: Tests) {
                             "module-code/top-level-await/rejection-order.js",
                             "module-code/source-phase-import/import-source.js",
                             "AbstractModuleSource/prototype/Symbol.toStringTag.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T8: realms (createRealm, cross-realm prototypes and errors, ShadowRealm).
+            let t8Stress = ["Function/internals/Call/class-ctor-realm.js",
+                            "Array/prototype/map/create-proto-from-ctor-realm-array.js",
+                            "GeneratorFunction/proto-from-ctor-realm-prototype.js",
+                            "Proxy/get-fn-realm-recursive.js",
+                            "Symbol/for/cross-realm.js",
+                            "ShadowRealm/prototype/evaluate/wrapped-function-multiple-different-realms-nested.js",
+                            "ShadowRealm/prototype/evaluate/throws-error-from-ctor-realm.js",
+                            "ShadowRealm/prototype/importValue/import-value.js",
+                            "ShadowRealm/WrappedFunction/length-throws-typeerror.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)
@@ -645,7 +660,7 @@ func jsTest262Work(_ paths: [String], gcStress: Bool, counter: UnsafeMutablePoin
     guard let f = fopen(out, "wb") else { return }
     defer { fclose(f) }
     let runner = JSTest262Runner()
-    runner.gcStress = gcStress
+    runner.gcStress = gcStress || jsTest262Env("WIFFER_TEST262_GC") != nil
     while true {
         let i = host_counter_next(counter)
         if i >= paths.count { break }
@@ -801,9 +816,9 @@ func jsTest262RunnerSelfTests(_ t: Tests) {
     t.check(!runner.canBlock, "test262 main host agent cannot block")
     check("CanBlock true", "/*---\nflags: [raw, CanBlockIsTrue]\n---*/")
     t.check(runner.canBlock, "test262 blocking host agent selected")
-    let hookSource = Array("/*---\nflags: [raw]\n---*/\nfor (var f of [$262.createRealm, $262.agent.start]) { try { f(); throw 1; } catch(e) { if(e.name !== 'Test262Error' || e.message.indexOf('not yet: T') !== 0) throw e; } }".utf8)
+    let hookSource = Array("/*---\nflags: [raw]\n---*/\nfor (var f of [$262.agent.start]) { try { f(); throw 1; } catch(e) { if(e.name !== 'Test262Error' || e.message.indexOf('not yet: T') !== 0) throw e; } } var r = $262.createRealm(); if (r.global === globalThis || r.evalScript('this') !== r.global || r.global.Array === Array || !(r.evalScript('[]') instanceof r.global.Array) || r.createRealm().global === r.global) throw 2;".utf8)
     let hookResult = runner.runVariant(jsTest262Meta(hookSource), hookSource, strict: false, path: "<host hooks>")
-    t.check(hookResult.status == .pass, "test262 future hooks report phases", hookResult.message)
+    t.check(hookResult.status == .pass, "test262 createRealm and future hooks", hookResult.message)
     var slow = JSTest262Meta()
     slow.includes = ["regExpUtils.js"]
     t.check(runner.skipReason(slow, []) == nil, "test262 code point sweeps run without a skip")

@@ -172,6 +172,17 @@ let jsVM2Cases: [(String, String)] = [
     ("async function* ag() { yield 1; yield 2 } Array.fromAsync(ag()).then(a => log(a.length, a[1]))", "2 2"),
     ("Promise.allKeyed({ a: 1, b: Promise.resolve('x') }).then(r => log(Object.getPrototypeOf(r) === null, r.a, r.b)); Promise.allSettledKeyed({ a: Promise.reject('no') }).then(r => log(r.a.status, r.a.reason))",
      "true 1 x | rejected no"),
+    // T8: ShadowRealm and its callable boundary.
+    ("var r = new ShadowRealm(); log(r.evaluate('var g = 40; g + 2'), r.evaluate('typeof g'), typeof g, r.evaluate('globalThis.Array') !== Array);"
+     + "var f = r.evaluate('(function add(a, b) { return a + b })'); log(typeof f, f.name, f.length, f(2, 3), Object.getPrototypeOf(f) === Function.prototype);"
+     + "try { r.evaluate('({})') } catch (e) { log(e.constructor === TypeError) } try { r.evaluate('throw 1') } catch (e) { log(e.constructor === TypeError) }"
+     + "try { r.evaluate('(') } catch (e) { log(e.constructor === SyntaxError) } try { f({}) } catch (e) { log(e.name) }"
+     + "var cb = r.evaluate('(fn) => fn(1) * 2'); log(cb(x => x + 9)); log(r.evaluate('Symbol.for(\\'k\\')') === Symbol.for('k'))",
+     "42 number undefined true | function add 2 5 true | true | true | true | TypeError | 20 | true"),
+    ("var r = new ShadowRealm(); var mk = r.evaluate('() => { let o = []; return (v) => o.push(v) }'); var push = mk(); for (var i = 0; i < 5; i++) push(i); log(push(9));"
+     + "var thrower = r.evaluate('() => { throw new RangeError(\\'x\\') }'); try { thrower() } catch (e) { log(e instanceof TypeError) }"
+     + "log(Object.prototype.toString.call(r), r.evaluate('new ShadowRealm().evaluate(\\'1 + 1\\')'))",
+     "6 | true | [object ShadowRealm] 2"),
 ]
 
 /// Run one case: script + job drain; the printed lines (and an uncaught
@@ -194,7 +205,34 @@ func jsVM2Tests(_ t: Tests) {
     jsVM2JobTests(t)
     jsVM2ModuleTests(t, stress: false)
     jsVM2ModuleTests(t, stress: true)
+    jsVM2RealmTests(t)
     jsVM2Fuzz(t)
+}
+
+/// T8: realm records in one agent (embedding API and limits).
+func jsVM2RealmTests(_ t: Tests) {
+    t.section("vm2 realms")
+    var lim = JSLimits()
+    lim.maxRealms = 3
+    let realm = JSRuntime(limits: lim).makeRealm()
+    let natives = realm.natives.count
+    let id: Int
+    do throws(JSThrow) { id = try realm.createRealm() } catch { t.check(false, "createRealm"); return }
+    t.equal(realm.natives.count, natives, "a new realm reuses the native table")
+    t.equal(realm.realmID, 0, "createRealm keeps the current realm")
+    t.check(realm.global(ofRealm: id) != realm.global, "a new global object")
+    t.check(realm.callNativeIndex >= 0 && realm.es.genResumeBase >= 0, "special natives stay agent-wide")
+    let g = realm.heap.retain(realm.global(ofRealm: id))
+    realm.defineGlobal("other", realm.heap.persistent[g.slot])
+    realm.heap.release(g)
+    realm.heap.gcEveryAllocation = true
+    t.equal(realm.evaluateToString("var A = other.eval('Array'); var a = new A(3); [a instanceof A, a instanceof Array, Array.isArray(a), other.eval('[1,2]').map(x => x * 2) instanceof other.Array, Reflect.construct(Array, [], other.Function).constructor === other.Array].join()"),
+            "true,false,true,true,false", "cross-realm arrays under gcEveryAllocation")
+    t.equal(realm.evaluateToString("try { other.eval('null.x') } catch (e) { [e instanceof other.TypeError, e instanceof TypeError].join() }"),
+            "true,false", "errors come from the callee's realm")
+    realm.heap.gcEveryAllocation = false
+    t.equal(realm.evaluateToString("var r = new ShadowRealm(); try { new ShadowRealm() } catch (e) { e.name }"), "RangeError", "maxRealms")
+    t.equal(realm.evaluateToString("r.evaluate('1 + 1')"), "2", "realms still usable at the cap")
 }
 
 func jsVM2ScriptTests(_ t: Tests, stress: Bool) {
@@ -345,6 +383,12 @@ let jsVM2ModuleCases: [([(String, String)], String)] = [
                + "import.source('<module source>').then(t => log(t === s))"),
       ("a", "")],
      "object TestModuleSource | SyntaxError | true"),
+    // T8: ShadowRealm.prototype.importValue (the shadow realm has its own module map).
+    ([("main", "export let n = 1; var r = new ShadowRealm(); r.importValue('a', 'f').then(f => log(typeof f, f(), n));"
+               + "r.importValue('a', 'missing').catch(e => log(e.name)); r.importValue('a', 'o').catch(e => log(e.name));"
+               + "r.importValue('nope', 'x').catch(e => log(e.name))"),
+      ("a", "export let k = 7; export function f() { return k * 6 } export const o = {}")],
+     "TypeError | function 42 1 | TypeError | TypeError"),
     ([("main", "import source s from 'a'"), ("a", "")], "Uncaught SyntaxError: Source phase import is not available for module 'a'"),
 ]
 

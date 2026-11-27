@@ -307,19 +307,8 @@ extension JSRealm {
         guard nt.isObject else { return intrinsic(dflt) }
         let p = try getV(nt, heap.names.prototype)
         if p.isObject { return p }
-        // GetFunctionRealm(newTarget): a revoked proxy on the way throws.
-        var cur = nt
-        var n = 0
-        while n < 100_000 {
-            let k = heap.kind(cur)
-            if k == .boundFunction { cur = heap.slot(cur, 0) } else if k == .proxy {
-                let t = heap.slot(cur, 0)
-                if !t.isObject { throw throwTypeError("Cannot get the realm of a revoked proxy") }
-                cur = t
-            } else { break }
-            n += 1
-        }
-        return intrinsic(dflt)
+        // GetFunctionRealm(newTarget) (T8): a revoked proxy on the way throws.
+        return intrinsic(dflt, realm: try functionRealm(nt))
     }
 
     /// For natives: the prototype for `new` (args.newTarget), or the

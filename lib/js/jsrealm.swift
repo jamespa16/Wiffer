@@ -1,5 +1,13 @@
-// JSRealm: one global environment with its own heap, VM state, intrinsics
-// and native-function table (ROADMAP Phase 9B, embedding API first cut).
+// JSRealm: one agent (ROADMAP Phase 9B, embedding API first cut; T8): its
+// heap, VM state, job queue and native-function table, and one or more
+// realm records (intrinsics, global object, global scope). The embedder's
+// realm is record 0 and is the current realm whenever no code runs;
+// createRealm() ($262.createRealm, `new ShadowRealm()`) adds records in the
+// same heap. Every object cell carries the realm current when it was made
+// (a function's [[Realm]]); a call into a function of another realm swaps
+// the current record in (switchRealm) and the frame's return swaps it back,
+// so `realm.intrinsic(...)`, `realm.global`, `heap.newObject` and errors
+// always mean the current realm, with no lookup on same-realm calls.
 //
 // ============================================================ embedding
 //
@@ -49,6 +57,19 @@
 //   realm.defineValue(obj, "PI", .double(3.14159), [])        // data property
 //   realm.defineGlobal("Math", mathObject)
 //   realm.intrinsic(.arrayPrototype) / realm.setIntrinsic(.mapPrototype, p)
+//
+// Realms (T8): natives run in their function's realm, so a native just
+// uses `realm.intrinsic(...)` / `realm.objectPrototype` / makeError and gets
+// the right realm. For GetPrototypeFromConstructor use
+// realm.prototype(forNewTarget:default:) (it falls back to newTarget's
+// realm). realm.functionRealm(f), realm.intrinsic(_:realm:),
+// realm.global(ofRealm:), realm.inRealm(id) { ... } and
+// realm.throwError(kind, msg, realm:) reach other realms. Install
+// functions run once per realm record: native registration is reused by
+// position (keep the order of registerNative calls deterministic, and do
+// not capture realm objects in native closures; read them through
+// realm.intrinsic), and one-time agent state (root providers, pinned keys
+// appended to arrays) must be guarded. GC is deferred while they run.
 //
 // Install functions: each built-in file provides
 //     func jsInstallXxx(_ realm: JSRealm)
@@ -139,6 +160,8 @@ public enum JSIntrinsic: Int {
     case disposableStackPrototype, asyncDisposableStackPrototype, disposeNoop
     // T7: source-phase imports (jsmodule.swift).
     case abstractModuleSourcePrototype, abstractModuleSourceConstructor
+    // T8: ShadowRealm (jsshadowrealm.swift).
+    case shadowRealmPrototype, shadowRealmConstructor
     case count
 }
 
@@ -155,6 +178,9 @@ struct JSFrame {
     var callerEnv: JSValue
     var mode: UInt8
     var entry: Bool
+    /// T8: the realm current before this frame was pushed (restored when
+    /// it pops); the frame itself runs in its callee's [[Realm]].
+    var callerRealm: UInt16 = 0
     /// The generator / async state object of a suspendable frame
     /// (jsgenerator.swift), else undefined.
     var gen: JSValue = .undefined
@@ -191,6 +217,31 @@ struct JSTraceEntry {
     var location: String
 }
 
+/// T8: a Realm Record (intrinsics, global object, global lexical scope)
+/// inside a JSRealm. A JSRealm is the agent: one heap, one VM stack, one job
+/// queue and one native table, shared by its realm records. Record 0 is the
+/// realm the embedder made (runtime.makeRealm()); $262.createRealm and
+/// `new ShadowRealm()` add more (createRealm()). The current record's state
+/// lives in the JSRealm's own fields (intrinsics, global, globalLex, ...), so
+/// same-realm code pays nothing; switchRealm swaps it when a call crosses
+/// realms (a function's [[Realm]] is the realm stamp of its object cell).
+final class JSRealmRecord {
+    /// Saved while another record is current (empty while this one is).
+    var intrinsics: [JSValue]
+    var global: JSValue = .undefined
+    var globalLex: JSValue = .undefined
+    var globalLexCount = 0
+    var legacyCaptures: [Int32]? = []
+    /// Host-defined value (the test262 runner keeps the realm's `$262`).
+    var host: JSValue = .undefined
+    init() { intrinsics = [JSValue](repeating: .undefined, count: JSIntrinsic.count.rawValue) }
+
+    func mark(_ h: JSHeap) {
+        for v in intrinsics { h.markValue(v) }
+        h.markValue(global); h.markValue(globalLex); h.markValue(host)
+    }
+}
+
 public final class JSRealm {
     public let runtime: JSRuntime
     public let heap: JSHeap
@@ -210,6 +261,12 @@ public final class JSRealm {
     var trace: [JSTraceEntry] = []
 
     var intrinsics: [JSValue]
+    /// T8: the realm records (see JSRealmRecord) and the current one.
+    var realmRecords: [JSRealmRecord] = [JSRealmRecord()]
+    public private(set) var realmID = 0
+    /// While a new record's builtins install: the next native table entry
+    /// to reuse (natives are realm-agnostic closures), or -1.
+    var nativeReuse = -1
     public private(set) var global: JSValue = .undefined
     var globalLex: JSValue = .undefined
     var globalLexCount = 0
@@ -250,8 +307,10 @@ public final class JSRealm {
         budget = max(1, runtime.limits.interruptInterval)
         _ = heap.addRootProvider { [unowned(unsafe) self] h in self.markRoots(h) }
         heap.finalizer = { [unowned(unsafe) self] h, ii in self.finalize(h, ii) }
+        heap.gcDeferred += 1
         setUpGlobals()
         installBuiltins()
+        heap.gcDeferred -= 1
     }
 
     deinit {
@@ -274,6 +333,7 @@ public final class JSRealm {
         jsInstallDispose(self)
         jsInstallArrayFromAsync(self)
         jsInstallModules(self)
+        jsInstallShadowRealm(self)
         jsInstallBigInt(self)
         jsInstallIntl(self)
     }
@@ -286,6 +346,7 @@ public final class JSRealm {
             h.markValue(f.home); h.markValue(f.callerEnv); h.markValue(f.gen)
         }
         es.mark(h)
+        for r in realmRecords { r.mark(h) }
         h.markValue(env)
         h.markValue(exception)
         h.markValue(global)
@@ -316,6 +377,106 @@ public final class JSRealm {
         globalLex = heap.newObject(proto: .null)
     }
 
+    // MARK: Realms (T8)
+
+    /// Make realm `id` current (no-op if it is). Saves the current record's
+    /// state into its JSRealmRecord and loads the other's.
+    @inline(never)
+    func switchRealm(_ id: Int) {
+        guard id != realmID, id >= 0, id < realmRecords.count else { return }
+        let o = realmRecords[realmID]
+        o.intrinsics = intrinsics
+        o.global = global; o.globalLex = globalLex; o.globalLexCount = globalLexCount
+        o.legacyCaptures = b2.legacyCaptures
+        let n = realmRecords[id]
+        intrinsics = n.intrinsics
+        n.intrinsics = []
+        global = n.global; globalLex = n.globalLex; globalLexCount = n.globalLexCount
+        b2.legacyCaptures = n.legacyCaptures
+        realmID = id
+        heap.realmStamp = UInt16(id)
+    }
+
+    /// Run `body` with realm `id` current, then switch back.
+    public func inRealm<R>(_ id: Int, _ body: () throws(JSThrow) -> R) throws(JSThrow) -> R {
+        let saved = realmID
+        switchRealm(id)
+        defer { switchRealm(saved) }
+        return try body()
+    }
+
+    public var realmCount: Int { realmRecords.count }
+
+    /// A new realm record with fresh intrinsics, global object and global
+    /// scope, in this heap (CreateRealm + SetDefaultGlobalBindings). Returns
+    /// its id; RangeError past limits.maxRealms. The current realm stays.
+    public func createRealm() throws(JSThrow) -> Int {
+        guard realmRecords.count < min(limits.maxRealms, Int(UInt16.max)) else {
+            throw throwRangeError("Too many realms")
+        }
+        if heap.termination != nil { throw JSThrow() }
+        let saved = realmID
+        let registry = intrinsic(.symbolRegistry, realm: 0)
+        let r = heap.root(registry)
+        defer { heap.popRoots(to: r.slot) }
+        realmRecords.append(JSRealmRecord())
+        let id = realmRecords.count - 1
+        switchRealm(id)
+        defer { switchRealm(saved) }
+        nativeReuse = 0
+        heap.gcDeferred += 1
+        setUpGlobals()
+        installBuiltins()
+        heap.gcDeferred -= 1
+        nativeReuse = -1
+        // Agent-wide: the GlobalSymbolRegistry.
+        setIntrinsic(.symbolRegistry, registry)
+        if heap.termination != nil { throw JSThrow() }
+        return id
+    }
+
+    /// Realm `id`'s intrinsic (the current realm's without a lookup).
+    func intrinsic(_ i: JSIntrinsic, realm id: Int) -> JSValue {
+        if id == realmID || id < 0 || id >= realmRecords.count { return intrinsics[i.rawValue] }
+        return realmRecords[id].intrinsics[i.rawValue]
+    }
+
+    /// Realm `id`'s global object.
+    public func global(ofRealm id: Int) -> JSValue {
+        if id == realmID || id < 0 || id >= realmRecords.count { return global }
+        return realmRecords[id].global
+    }
+
+    /// The host-defined value of realm `id` (embedder use).
+    public func realmHostValue(_ id: Int) -> JSValue {
+        guard id >= 0 && id < realmRecords.count else { return .undefined }
+        return realmRecords[id].host
+    }
+    public func setRealmHostValue(_ id: Int, _ v: JSValue) {
+        guard id >= 0 && id < realmRecords.count else { return }
+        realmRecords[id].host = v
+    }
+
+    /// GetFunctionRealm(obj): a function's [[Realm]]; a bound function's
+    /// or proxy's target's; else the current realm. A revoked proxy throws.
+    public func functionRealm(_ obj: JSValue) throws(JSThrow) -> Int {
+        var cur = obj
+        var n = 0
+        while n < 100_000 {
+            switch heap.kind(cur) {
+            case .function, .nativeFunction: return heap.objectRealm(cur)
+            case .boundFunction: cur = heap.slot(cur, 0)
+            case .proxy:
+                let t = heap.slot(cur, 0)
+                if !t.isObject { throw throwTypeError("Cannot get the realm of a revoked proxy") }
+                cur = t
+            default: return realmID
+            }
+            n += 1
+        }
+        return realmID
+    }
+
     // MARK: Intrinsics
 
     public func intrinsic(_ i: JSIntrinsic) -> JSValue { intrinsics[i.rawValue] }
@@ -328,6 +489,16 @@ public final class JSRealm {
 
     /// Add a native to the table; returns its index.
     public func registerNative(_ name: String, length: Int, _ fn: @escaping JSNativeFunction) -> Int {
+        if nativeReuse >= 0 {
+            // T8: installing another realm's builtins reuses the first
+            // realm's entries (same order), so native indices stay agent-wide.
+            let i = nativeReuse
+            if i < natives.count && natives[i].length == length && natives[i].name == name {
+                nativeReuse += 1
+                return i
+            }
+            nativeReuse = -1
+        }
         natives.append(JSNativeEntry(fn: fn, name: name, length: length))
         return natives.count - 1
     }
@@ -577,6 +748,15 @@ public final class JSRealm {
 
     public func throwError(_ kind: JSErrorKind, _ message: String) -> JSThrow {
         throwValue(makeError(kind, message))
+    }
+    /// T8: an error of realm `id`'s intrinsics.
+    public func throwError(_ kind: JSErrorKind, _ message: String, realm id: Int) -> JSThrow {
+        if id == realmID { return throwError(kind, message) }
+        let saved = realmID
+        switchRealm(id)
+        let e = makeError(kind, message)
+        switchRealm(saved)
+        return throwValue(e)
     }
     public func throwTypeError(_ message: String) -> JSThrow { throwError(.typeError, message) }
     public func throwRangeError(_ message: String) -> JSThrow { throwError(.rangeError, message) }

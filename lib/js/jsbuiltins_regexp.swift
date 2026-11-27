@@ -333,7 +333,7 @@ func jsInstallRegExp(_ realm: JSRealm) {
     st.kGroups = b2PinKey(heap, "groups")
     st.kIndices = b2PinKey(heap, "indices")
     st.kToISOString = b2PinKey(heap, "toISOString")
-    for n in ["hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky"] {
+    for n in ["hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky"] where st.flagKeys.count < 8 {
         st.flagKeys.append(b2PinKey(heap, n))
     }
     let op = realm.objectPrototype
@@ -469,7 +469,10 @@ private func jsInstallRegExpBasics(_ realm: JSRealm, _ rp: JSValue) {
         guard o.isObject, realm.heap.kind(o) == .regexp else {
             throw realm.throwTypeError("RegExp.prototype.compile called on incompatible receiver " + realm.describeForError(o))
         }
-        // legacy-regexp: not for subclass instances.
+        // legacy-regexp: not for another realm's or a subclass's instances.
+        guard realm.heap.objectRealm(o) == realm.realmID else {
+            throw realm.throwTypeError("RegExp.prototype.compile called on another realm's RegExp")
+        }
         guard realm.heap.flags(o).contains(.user0) else {
             throw realm.throwTypeError("RegExp.prototype.compile called on a RegExp subclass instance")
         }

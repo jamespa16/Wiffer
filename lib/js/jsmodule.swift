@@ -469,10 +469,16 @@ extension JSRealm {
         return out
     }
 
+    /// T8: the module map is per realm ([[LoadedModules]]): another
+    /// realm's keys carry its id.
+    @inline(__always) func moduleMapKey(_ k: String) -> String {
+        realmID == 0 ? k : "\u{1}" + String(realmID) + "\u{1}" + k
+    }
+
     /// Parse and compile a module; returns its index (no dependencies yet).
     /// `key` is its module map key (the url, plus the type of a non-JS module).
     func registerModule(url: String, bytes: [UInt8], key: String? = nil) throws(JSThrow) -> Int {
-        let mapKey = key ?? url
+        let mapKey = moduleMapKey(key ?? url)
         if let i = es.moduleMap[mapKey] { return i }
         let ast: JSAST
         do throws(JSSyntaxError) {
@@ -549,17 +555,17 @@ extension JSRealm {
         case .error(let m): throw throwTypeError(m)
         case .moduleSource(let url, let className):
             let key = url + "\u{0}source"
-            if let i = es.moduleMap[key] { return i }
+            if let i = es.moduleMap[moduleMapKey(key)] { return i }
             let i = try registerSyntheticModule(url: url, key: key, value: nil)
             moduleRec(i).sourceClassName = className
             return i
         case .source(let url, let bytes):
             guard let t = type else {
-                if let i = es.moduleMap[url] { return i }
+                if let i = es.moduleMap[moduleMapKey(url)] { return i }
                 return try registerModule(url: url, bytes: bytes)
             }
             let key = url + "\u{0}" + t
-            if let i = es.moduleMap[key] { return i }
+            if let i = es.moduleMap[moduleMapKey(key)] { return i }
             let depth = heap.rootDepth
             defer { heap.popRoots(to: depth) }
             let value: JSValue
@@ -689,7 +695,7 @@ extension JSRealm {
     }
 
     public func moduleNamespace(url: String) -> JSValue? {
-        guard let i = es.moduleMap[url], moduleRec(i).status >= JSModuleStatus.linked else { return nil }
+        guard let i = es.moduleMap[moduleMapKey(url)], moduleRec(i).status >= JSModuleStatus.linked else { return nil }
         return try? moduleNamespaceObject(i)
     }
 

@@ -156,6 +156,11 @@ extension JSRealm {
         defer { h.popRoots(to: depth) }
         var c = try getV(orig, h.names.constructor)
         _ = h.root(c)
+        if jsIsConstructor(c) {
+            // Another realm's %Array% makes an array of this realm (T8).
+            let cr = try functionRealm(c)
+            if cr != realmID && c == intrinsic(.arrayConstructor, realm: cr) { c = .undefined }
+        }
         if c.isObject {
             if c == intrinsic(.arrayConstructor) { return try jsArrayCreate(len) }
             c = try getV(c, .symbol(h.symbolsWellKnown.species.handle))

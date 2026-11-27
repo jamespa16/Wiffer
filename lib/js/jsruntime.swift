@@ -6,7 +6,9 @@
 //                               limits.interruptInterval backward jumps or
 //                               calls); return true to terminate the script
 //                               (uncatchable, finally blocks don't run)
-//     .makeRealm() -> JSRealm   a fresh realm (own heap, globals, built-ins)
+//     .makeRealm() -> JSRealm   a fresh agent (own heap) with one realm
+//                               (globals, built-ins); realm.createRealm()
+//                               adds realms in the same heap (T8)
 //
 //   realm.evaluate(source:name:) -> JSCompletion   run a classic script
 //     (global code; var/function declarations become global properties,
@@ -73,6 +75,7 @@ extension JSRealm {
 
     /// After a termination: drop every frame and value.
     func resetVM() {
+        if !frames.isEmpty { switchRealm(Int(frames[0].callerRealm)) }
         frames = []
         sp = 0
         env = .undefined

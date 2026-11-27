@@ -13,10 +13,11 @@
 //   - JSHeap reads `heapBytes` and `maxStringLength` (it refuses to build a
 //     longer string); the VM owns `maxCallDepth`, `maxNativeNesting`,
 //     `interruptInterval`; the parser owns `maxSourceBytes` and
-//     `maxASTDepth`, `maxParseStackBytes`, `maxASTHeight`, `maxASTNodes`; the RegExp engine owns `maxRegexSteps`.
+//     `maxASTDepth`, `maxParseStackBytes`, `maxASTHeight`, `maxASTNodes`; the RegExp engine owns `maxRegexSteps`;
+//     JSRealm.createRealm owns `maxRealms`.
 
 public struct JSLimits {
-    /// Live bytes a heap (one realm) may hold after a full collection
+    /// Live bytes a heap (one agent: all of its realms) may hold after a full collection
     /// before the script is terminated. Default 256 MiB.
     public var heapBytes: Int
     /// Longest string, in UTF-16 code units (V8 uses 2^29 - 24).
@@ -56,6 +57,10 @@ public struct JSLimits {
     /// Multiplication is Karatsuba, division and toString are quadratic, so
     /// this also bounds the time one operation can take.
     public var maxBigIntBits: Int
+    /// T8: realms per agent (the embedder's, plus $262.createRealm and
+    /// `new ShadowRealm()`; RangeError past it). Each holds its own set of
+    /// built-in objects in the shared heap until the agent goes away.
+    public var maxRealms: Int = 64
 
     public init(heapBytes: Int = 256 << 20,
                 maxStringLength: Int = (1 << 29) - 24,
@@ -89,11 +94,13 @@ public struct JSLimits {
 
     /// Tight limits for tests and fuzzing.
     public static var small: JSLimits {
-        JSLimits(heapBytes: 16 << 20, maxStringLength: 1 << 20, maxDenseArrayLength: 1 << 16,
+        var l = JSLimits(heapBytes: 16 << 20, maxStringLength: 1 << 20, maxDenseArrayLength: 1 << 16,
                  maxArrayLength: 1 << 20, maxCallDepth: 500,
                  maxNativeNesting: 16, maxSourceBytes: 1 << 20, maxASTDepth: 200, maxASTHeight: 400,
                  maxASTNodes: 1 << 20,
                  maxRegexSteps: 100_000, interruptInterval: 1_000, maxBigIntBits: 1 << 14)
+        l.maxRealms = 8
+        return l
     }
 }
 

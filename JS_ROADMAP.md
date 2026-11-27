@@ -884,6 +884,93 @@ handler (a dictionary lookup) instead of an accessor call.
 
 ## Phase T8: realms
 
+**Status: complete (2026-11-27).** `cross-realm`, `ShadowRealm` and
+`FinalizationRegistry.prototype.cleanupSome` left the skip list, and
+`$262.createRealm` left the skip-source list. Full gated run: **43,586 pass /
+0 fail / 5,328 skip** (from 43,333 / 0 / 5,581: +253 passes, 253 fewer skips,
+no directory regressed). By feature: ShadowRealm 64 / 0 / 0, cross-realm
+188 / 0 / 4. The 4 cross-realm tests still skipped are the SharedArrayBuffer
+`proto-from-ctor-realm` tests (T9). Harness went from 115 to 117. intl402 has not
+changed (691 / 2,703 / 0). Its 10 cross-realm tests fail because the Intl
+constructors fall back to their own `prototype`, not to newTarget's realm's
+intrinsic. That belongs to Intl (T12). `cleanupSome` has no tests at the pinned commit.
+`host-gc-required` stays skipped: only `test/staging` uses it (ungated), and
+with the tag removed 14 of its 15 tests pass. The one that fails,
+`sm/regress/regress-1507322-deep-weakmap`, times out on GC cost, not on
+realms. Floors raised, and skip ceilings lowered for every directory that
+lost skips.
+
+- **One heap, many realms.** A JSRealm is now the agent: the heap, VM stack
+  and frames, job queue, native table, code table and module records are
+  shared. A realm is a `JSRealmRecord` (intrinsics, global object, global
+  lexical scope, legacy RegExp captures, a host value) in
+  `JSRealm.realmRecords`. Record 0 is the embedder's realm and is current
+  whenever no code runs. The current record's state stays in the JSRealm's
+  own fields (`intrinsics`, `global`, `globalLex`, ...), so all existing
+  code (`realm.intrinsic(...)`, `realm.objectPrototype`, `makeError`,
+  `heap.newObject`) means "the current realm" with no change, and
+  `switchRealm` swaps the fields when a call crosses realms. The embedding
+  API is unchanged: `runtime.makeRealm()` still gives a fresh heap, so the
+  browser still has one realm per document, and lib/browser, js-dom and
+  js-web needed no edits.
+- **[[Realm]] without a lookup.** Every object cell has a `realm: UInt16`
+  in padding it already had (no size change), stamped from
+  `heap.realmStamp` by newObject/newArray/newStringObject. A function's
+  [[Realm]] is its stamp. `enterFunction` and `restoreFrame` switch to the
+  callee's realm when the stamp differs, and record the caller's realm in
+  `JSFrame.callerRealm`. Every frame pop, including the unwinding path,
+  switches back. `callNative` does the same around a built-in. Same-realm
+  calls pay one byte compare. Jobs carry the realm they were queued in.
+  `functionRealm()` is GetFunctionRealm: bound functions and proxies go to
+  their target, and a revoked proxy is a TypeError.
+- **Current-realm audit.** GetPrototypeFromConstructor falls back to
+  newTarget's realm (`intrinsic(_:realm:)`). The CreateDynamicFunction
+  generator, async and async-generator constructors now honour newTarget,
+  which they did not before. ArraySpeciesCreate maps another realm's %Array% to
+  this realm's. The class-constructor [[Call]] TypeError comes from the callee's
+  realm, and a derived constructor's return-value TypeError or
+  ReferenceError comes from the caller's. Function.prototype.call and apply
+  throw their own errors in their own realm, and keep the no-recursion fast
+  path. RegExp.prototype.compile rejects another realm's RegExp.
+  `Symbol.for` uses one agent-wide registry. %ThrowTypeError% is per realm.
+  The module map is per realm (`moduleMapKey`). Errors from built-ins come
+  from the built-in's realm, because built-ins run in their own realm.
+- **createRealm.** `JSRealm.createRealm()` makes a record and runs
+  `installBuiltins` with it current. `registerNative` reuses the first
+  realm's table entries by position (name and length must match), so native
+  indices (`es.*Fn`, call/apply, generator resume) stay agent-wide and a
+  realm adds no natives. A hosttest checks this. Garbage collection is
+  deferred while the installers run (`heap.gcDeferred`): they were never
+  root-safe, and the GC stress run caught this. The bytes still count, and the next
+  safe point collects and enforces the cap. Realms are not collected
+  before their agent is. `JSLimits.maxRealms` (default 64, 8 in `.small`)
+  bounds them, and going past it is a RangeError. `$262.createRealm()` in
+  the runner returns the new realm's own `$262`.
+- **ShadowRealm** (`jsshadowrealm.swift`, object kind `.shadowRealm`):
+  the constructor, `evaluate` (an indirect eval in the shadow realm, where a
+  parse error is a SyntaxError of the caller's realm and an abrupt completion
+  is a TypeError of the caller's realm), `importValue` (import() in the shadow
+  realm, then the export, with rejections turned into TypeErrors through the
+  caller's %ThrowTypeError%), and wrapped function exotic objects (a native
+  of the realm they wrap into, with CopyNameAndLength; only primitives and
+  callables cross, and a termination still propagates). ShadowRealm is a
+  global in every realm, the browser's included. A shadow realm gets only the
+  ECMAScript globals, not the DOM.
+
+Validation: `./build.sh` (freestanding Embedded) passed. Full host run: js
+**4,728 checks, zero failures**. Ordinary host sample: js 4,723 checks (test262
+**2,766 pass / 0 fail / 341 skip**), js-dom 100, js-web 67 and browser 124, all
+passing. GC stress: **521 tests, zero differences**, with T8 cases added to
+the stress list. A `WIFFER_TEST262_GC=1` runner knob reruns a filtered set
+under gcEveryAllocation. New jsVM2 script and module cases cover
+ShadowRealm, the boundary, importValue and per-realm module maps. They run
+plain, under gcEveryAllocation and as fuzz seeds. A new "vm2 realms" section
+covers native reuse, cross-realm arrays and errors under gcEveryAllocation,
+and maxRealms. Benchmarks, T7 binary and final T8 binary back to back, best of five,
+two rounds each: Richards 109–110 vs 110–111 ms, DeltaBlue 230–234 vs 235–237 ms,
+JSON 58 vs 56 ms, regex 88–91 vs 89–90 ms, strings 56 vs 55 ms. Every result
+is within 3%, inside the run-to-run noise.
+
 **Goal:** `$262.createRealm`, `cross-realm` (175 tests) and `ShadowRealm`
 (64).
 
