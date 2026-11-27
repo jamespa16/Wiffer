@@ -82,7 +82,7 @@ enum JSOp: UInt8 {
     case getField, putField, getElem, putElem, getFieldForCall, getElemForCall
     case deleteField, deleteElem, getSuperField, getSuperElem, putSuperField, putSuperElem
     // Literals.
-    case newObject, newArray, defineField, defineElem, defineMethod, defineMethodElem
+    case newObject, newArray, defineField, defineElem, nameFunctionKey, defineMethod, defineMethodElem
     case appendElem, appendHole, appendSpread, copyDataProps, objectRest, setProto
     case closure, newRegExp, templateObject, newClass, setHomeObject, setFieldInit
     // Operators.
@@ -441,6 +441,7 @@ func jsOpName(_ op: JSOp) -> String {
     case .newArray: return "newArray"
     case .defineField: return "defineField"
     case .defineElem: return "defineElem"
+    case .nameFunctionKey: return "nameFunctionKey"
     case .defineMethod: return "defineMethod"
     case .defineMethodElem: return "defineMethodElem"
     case .appendElem: return "appendElem"

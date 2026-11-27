@@ -367,6 +367,12 @@ final class JSCompiler {
             guard bd.inEnv && bd.slot >= 2 else { continue }
             let t = Int(bd.slot) - 2
             if t < template.count && (bd.isLexical || bd.kind == .param || bd.kind == .this_ && isDerivedScope(s)) { template[t] = .hole }
+            if bd.name <= -0x4000_0000 {
+                let id = -0x4000_0000 - bd.name
+                let a = heap.intern(heap.newString(utf16: Array(("#" + ast.text(id)).utf16)))
+                _ = heap.defineOwnProperty(info, heap.propertyKey(a) ?? .atom(a.handle),
+                                           .data(.int32(bd.slot), [.writable]))
+            }
             if bd.name >= 0 {
                 var v = bd.slot
                 if bd.isConst { v |= JSScopeSlot.constFlag }
@@ -381,6 +387,23 @@ final class JSCompiler {
         heap.setSlots(info, template)
         var flags: Int64 = 0
         if (sc.isFunctionLike || sa.functionBodyScope.values.contains(s)) && !(sc.kind == .eval && !sc.strict) { flags |= 1 }
+        // Direct eval inherits syntax and home object from its lexical
+        // function environment, including after an arrow escapes its creator.
+        // Bit 0 remains the variable-environment marker. Bits 1...5 carry
+        // eval context; upper bits encode the home binding slot plus one.
+        if sc.isFunctionLike && sc.kind != .eval && !sc.isArrow {
+            flags |= 2
+            let method = sc.kind == .fieldInit || sc.funcKind == .method || sc.funcKind == .getter
+                || sc.funcKind == .setter || sc.funcKind == .classConstructor || sc.funcKind == .derivedConstructor
+            if method { flags |= 4 }
+            if sc.funcKind == .derivedConstructor { flags |= 8 }
+            if sc.kind == .function || sc.kind == .fieldInit { flags |= 16 }
+            if sc.kind == .fieldInit { flags |= 32 }
+            if let b = sc.names[JSPseudoName.home] {
+                let bd = sa.bindings[Int(b)]
+                if bd.inEnv { flags |= Int64(bd.slot + 1) << 8 }
+            }
+        }
         heap.setInternalInt(info, flags)
         scopeInfos[s] = info
         return info
@@ -937,12 +960,20 @@ final class JSCompiler {
     /// for return), starting at control `from`. Routes through finally
     /// blocks; the code after this is unreachable.
     func emitJumpOut(target: Int, mode: JSExitMode, from: Int) throws(JSCompileError) {
+        // A terminal return discards its frame's environments. Keep them
+        // available until derived-constructor return validation reads `this`,
+        // which may be captured by an arrow. Exits routed through finally
+        // still restore the environment expected at that block's entry.
+        var terminalReturn = mode == .return_
+        if from > target {
+            for i in (target + 1)...from where fs.controls[i].kind == .finally_ { terminalReturn = false }
+        }
         var j = from
         while j > target {
             let c = fs.controls[j]
             switch c.kind {
             case .env:
-                try emit(.popEnv, 0)
+                if !terminalReturn { try emit(.popEnv, 0) }
             case .forOf:
                 try popN(fs.depth - c.depth)
                 try emitIterClose(async: c.isAsync)

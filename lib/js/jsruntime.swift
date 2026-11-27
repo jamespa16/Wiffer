@@ -83,10 +83,13 @@ extension JSRealm {
 
     /// Parse and compile; a syntax error becomes a pending SyntaxError.
     func compileScriptClosure(_ source: [UInt8], name: String, eval: Bool, strict: Bool,
-                              env: JSValue = .undefined) throws(JSThrow) -> JSValue {
+                              env: JSValue = .undefined, parseContext: JSParseOptions? = nil) throws(JSThrow) -> JSValue {
         let ast: JSAST
         do throws(JSSyntaxError) {
-            ast = try jsParse(source, JSParseOptions(module: false, strict: strict, limits: limits))
+            var options = parseContext ?? JSParseOptions()
+            options.strict = strict
+            options.limits = limits
+            ast = try jsParse(source, options)
         } catch {
             exception = makeError(.syntaxError, error.message)
             trace = [JSTraceEntry(name: "", location: name + ":" + String(error.line) + ":" + String(error.column))]

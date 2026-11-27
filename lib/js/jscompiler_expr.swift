@@ -607,6 +607,9 @@ extension JSCompiler {
         case .index where ast.kind(n.a) == .superExpr:
             try emitSuperGet(x)
             try emitSuperThis(n.a)
+        case .call where !isChainLink(x):
+            try emitExpr(x)
+            try emit(.pushUndefined, 1)
         case .member, .index, .call, .privateMember:
             try emitChain(x, forCall: true)
         default:
@@ -618,8 +621,12 @@ extension JSCompiler {
     /// Push the private record a `#x` reference resolves to.
     func emitPrivateRecord(_ n: Int32) throws(JSCompileError) {
         let r = sa.ref(n)
-        guard r >= 0 else { throw fail("undeclared private name", n) }
-        try emitGetBinding(r, checked: false)
+        if r >= 0 { try emitGetBinding(r, checked: false) }
+        else {
+            let node = ast[n]
+            let id = node.kind == .privateName ? node.a : node.b
+            try emitU32(.getName, keyNamed("#" + ast.text(id)), 1)
+        }
     }
 
     /// Arguments and the call instruction. The stack holds [f this] (call,
@@ -827,6 +834,11 @@ extension JSCompiler {
         }
     }
 
+    func isAnonymousDefinition(_ n: Int32) -> Bool {
+        let node = ast[n]
+        return (node.kind == .function || node.kind == .classNode) && node.a < 0
+    }
+
     /// A function name for a non-computed key ("get x" for getters).
     func keyName(_ k: Int32, prefix: String = "") -> JSValue {
         let kn = ast[k]
@@ -888,6 +900,7 @@ extension JSCompiler {
                     try emitExpr(pn.a)
                     try emit(.toPropertyKey, 0)
                     try emitExpr(pn.b)
+                    if isAnonymousDefinition(pn.b) { try emit(.nameFunctionKey, 0) }
                     try emit(.defineElem, -2)
                 } else {
                     guard let k = try staticKey(pn.a) else { throw fail("bad key", p) }
@@ -1205,7 +1218,7 @@ extension JSCompiler {
         var staticPrivate: [Int32] = []
         for m in members {
             let mn = ast[m]
-            guard mn.kind == .property, mn.b != ctorFn else { continue }
+            guard mn.kind == .property, ctorFn < 0 || mn.b != ctorFn else { continue }
             let isStatic = mn.flags & JSNodeFlags.isStatic != 0
             if mn.op == JSPropertyKind.field.rawValue {
                 // A computed field key is evaluated here, in member order.
@@ -1379,6 +1392,7 @@ extension JSCompiler {
                 try emitThis()
                 try emitGetBinding(b, checked: false)
                 if mn.b >= 0 { try emitExpr(mn.b) } else { try emit(.pushUndefined, 1) }
+                if mn.b >= 0 && isAnonymousDefinition(mn.b) { try emit(.nameFunctionKey, 0) }
                 try emit(.defineElem, -2)
                 try emit(.pop, -1)
                 continue

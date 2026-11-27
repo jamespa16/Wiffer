@@ -5,6 +5,18 @@
 
 /// (source, expected realm.evaluateToString result).
 let jsVMCases: [(String, String)] = [
+    ("var seen=[]; class A { constructor() { return new Proxy({}, { defineProperty(t,k,d) { seen.push(k); return Reflect.defineProperty(t,k,d) } }) } }; class B extends A { x=1; [Symbol.for('y')]=2 }; var b=new B(); seen.length + b.x", "3"),
+    // T3: direct eval inherits the class private environment and initializer context.
+    ("class C { read = () => eval('arguments') }; var caught; try { new C().read() } catch (e) { caught = e instanceof SyntaxError }; caught", "true"),
+    ("class A { get value() { return this.x + 1 } }; class B extends A { x = 4; make() { return () => eval('super.value') } }; var read = new B().make(); read()", "5"),
+    ("class C { static make() { return () => { try { return eval('super.value') } catch (e) { return e.name } } } }; var read = C.make(); read()", "undefined"),
+    ("class C { make() { return function () { try { eval('super.value') } catch (e) { return e instanceof SyntaxError } } } }; new C().make()()", "true"),
+    ("class C { #x = 7; read() { return eval('this.#x') } }; new C().read()", "7"),
+    ("class C { static #m() { return 9 } static read() { return eval('this.#m()') } }; C.read()", "9"),
+    ("class C { #x = 1; read() { try { eval('class Nested { read(o) { return o.#missing } }') } catch (e) { return e instanceof SyntaxError } } }; new C().read()", "true"),
+    ("class C { x = eval('new.target') }; new C().x === undefined", "true"),
+    ("var caught; try { class C { x = eval('arguments') }; new C() } catch (e) { caught = e instanceof SyntaxError }; caught", "true"),
+    ("class A { get value() { return this.x + 1 } }; class B extends A { x = 4; y = eval('super.value') }; new B().y", "5"),
     // T2: UpdateEmpty and finally completion propagation.
     ("1; if (false) {}", "undefined"),
     ("1; do {} while (false)", "undefined"),
@@ -194,6 +206,9 @@ let jsVMCases: [(String, String)] = [
     ("class A { constructor(v) { this.v = v } } class B extends A { constructor() { super(7); this.w = 1 } } var b = new B(); b.v + b.w + ',' + (b instanceof A)", "8,true"),
     ("class A { constructor() { this.a = 1 } } class B extends A {} new B().a", "1"),
     ("class A { x = 1; y = this.x + 1; static s = 'st' } new A().y + A.s", "2st"),
+    ("class B extends class {} { constructor() { var f = () => super(); try { return; } finally { f(); } } } typeof new B()", "object"),
+    ("class B extends class {} { constructor() { var f = () => super(); { let x = 1; var capture = () => x; f(); for (let y of [1]) { let z = y; var inner = () => z; return; } } } } typeof new B()", "object"),
+    ("var key = Symbol('field'), count = 0; class A { [(count++, key)]; plain; static [(count++, 'staticField')]; #private; has() { return #private in this } } var a = new A(), b = new A(); [count, a.hasOwnProperty(key), b.hasOwnProperty(key), a.hasOwnProperty('plain'), A.hasOwnProperty('staticField'), a.has()].join(',')", "2,true,true,true,true,true"),
     ("class A { static #p = 1; static p() { return A.#p } } A.p()", "1"),
     ("class A {} A()", "Uncaught TypeError: Class constructor A cannot be invoked without 'new'"),
     ("class B extends Object { constructor() { this.x = 1 } } new B()", "Uncaught ReferenceError: Cannot access 'this' before initialization"),
@@ -211,6 +226,11 @@ let jsVMCases: [(String, String)] = [
     ("(function (a, b = 2, c) {}).length", "1"),
     ("new Function('a', 'b', 'return a * b')(6, 7)", "42"),
     ("(function foo() {}).toString()", "function foo() {}"),
+    ("Object.getOwnPropertyDescriptor({ /* outside */ get /* a */ x /* b */ () { return 1 } }, 'x').get.toString()", "get /* a */ x /* b */ () { return 1 }"),
+    ("class C { static async /* a */ * /* b */ [Symbol.iterator] () {} }; C[Symbol.iterator].toString()", "async /* a */ * /* b */ [Symbol.iterator] () {}"),
+    ("var s = Symbol('x'); var o = {[s]() {}, get [Symbol.iterator]() {}}; o[s].name + ',' + Object.getOwnPropertyDescriptor(o, Symbol.iterator).get.name", "[x],get [Symbol.iterator]"),
+    ("var f = (function(){}).bind(null); Object.defineProperty(f, 'name', {value: 'bad name []'}); f.toString()", "function () { [native code] }"),
+    ("var s = Symbol('named'); var existing = function keep() {}; var o = {[s]: function(){}, ['arrow']: () => 1, ['class']: class {}, ['keep']: existing}; [o[s].name, o.arrow.name, o.class.name, o.keep.name].join(',')", "[named],arrow,class,keep"),
     ("function* g() {} String(g())", "[object Generator]"),
     ("async function g() {} typeof g", "function"),
     ("/x/", "/x/"),

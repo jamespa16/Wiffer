@@ -62,6 +62,10 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
     heap.preventExtensions(tte)
     realm.setIntrinsic(.throwTypeError, tte)
 
+    for name in ["caller", "arguments"] {
+        _ = heap.defineOwnProperty(fp, heap.key(name), .accessor(get: tte, set: tte, [.configurable]))
+    }
+
     // ------------------------------------------------------------ Object
     realm.defineMethod(op, "toString", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let t = args.this
@@ -229,7 +233,9 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
                 return h.newString(sb)
             }
         }
-        return realm.string("function " + realm.functionName(f) + "() { [native code] }")
+        // The optional name is omitted: public names can contain symbol text,
+        // spaces, or arbitrary user changes that are not IdentifierNames.
+        return realm.string("function () { [native code] }")
     }
     realm.defineMethod(fp, "[Symbol.hasInstance]", length: 1, key: .symbol(heap.symbolsWellKnown.hasInstance.handle)) {
         (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
@@ -247,7 +253,11 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         let depth = realm.heap.rootDepth
         defer { realm.heap.popRoots(to: depth) }
         let closure = try realm.compileScriptClosure(Array(src.utf8), name: "anonymous", eval: true, strict: false)
-        return try realm.call(closure, this: realm.global, args: [])
+        let function = try realm.call(closure, this: realm.global, args: [])
+        _ = realm.heap.root(function)
+        let proto = try realm.prototypeFromConstructor(args.isConstruct ? args.newTarget : args.callee, .functionPrototype)
+        _ = realm.heap.setPrototypeOf(function, proto)
+        return function
     }
     realm.setIntrinsic(.functionConstructor, funcCtor)
 
@@ -412,7 +422,7 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         if args.isConstruct { throw realm.throwTypeError("Symbol is not a constructor") }
         let d: JSValue = args[0].isUndefined ? .undefined : try realm.toStringValue(args[0])
         return realm.heap.newSymbol(description: d)
-    })
+    }, constructor: true)
     realm.setIntrinsic(.symbolConstructor, symbolCtor)
     realm.defineGlobal("Symbol", symbolCtor)
     _ = heap.defineOwnProperty(symbolCtor, heap.names.prototype, .data(syp, []))

@@ -643,13 +643,17 @@ extension JSRealm {
                         push(heap.newArray(proto: arrayPrototype)); pc += 5
                     case .defineField:
                         let k = keys[jsReadU32(bc, pc + 1)]
-                        if !heap.createDataProperty(stack[sp - 2], k, stack[sp - 1]) {
+                        if !(try objDefineOwnProperty(stack[sp - 2], k, .data(stack[sp - 1]))) {
                             throw throwTypeError("Cannot define property " + keyDisplay(k))
                         }
                         sp -= 1; pc += 5
+                    case .nameFunctionKey:
+                        let key = try toPropertyKey(stack[sp - 2])
+                        setFunctionKeyName(stack[sp - 1], key)
+                        pc += 1
                     case .defineElem:
                         let k = try toPropertyKey(stack[sp - 2])
-                        if !heap.createDataProperty(stack[sp - 3], k, stack[sp - 1]) {
+                        if !(try objDefineOwnProperty(stack[sp - 3], k, .data(stack[sp - 1]))) {
                             throw throwTypeError("Cannot define property " + keyDisplay(k))
                         }
                         sp -= 2; pc += 1
@@ -928,6 +932,8 @@ extension JSRealm {
                         else if op == .retDerived {
                             let th = pop()
                             let v = pop()
+                            // Constructor return validation happens outside its body handlers.
+                            opPC = -1
                             if v.isObject { r = v }
                             else if !v.isUndefined { throw throwTypeError("Derived constructors may only return object or undefined") }
                             else if th.isHole { throw throwReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor") }

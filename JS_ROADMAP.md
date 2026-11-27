@@ -357,6 +357,41 @@ failures outside class/function-toString tests (left to T3).
 
 ## Phase T3: classes, private names and `Function.prototype.toString`
 
+**Status: complete (2026-11-26).** Class directories report **8,519 pass /
+0 fail / 40 skip** (the skips belong to later phases), and
+`built-ins/Function/prototype/toString` reports **80 pass / 0 fail / 0 skip**.
+Full gated run: **40,917 pass / 158 fail / 7,839 skip** (+274 passes from T2).
+No skip was added and no pass floor was lowered.
+
+Uninitialized fields now evaluate and retain computed keys, and public field
+creation invokes the receiver's [[DefineOwnProperty]], including Proxy traps.
+Direct eval inherits private names and lexical class context, including the
+home object, initializer restrictions and escaped arrows. Private bindings
+remain hidden from JavaScript reflection. Existing private write checks and
+class binding/heritage semantics pass the class tests.
+
+Method source slices include modifiers, computed keys and comments while
+excluding the static modifier; scripts already share retained source buffers.
+Runtime function naming handles symbols, accessors and anonymous computed
+initializers. Native source strings satisfy NativeFunction grammar. The runner
+now reads CR-only test metadata as well as LF and CRLF; this fixed the last
+source-text test and recovered additional previously misclassified tests.
+
+Derived return validation occurs outside body exception handlers, and return
+cleanup retains captured environments until the final `this` read. Dynamic
+Function construction uses new.target's prototype, Symbol remains a valid
+heritage constructor whose construction throws, and strict function poison
+accessors preserve the existing unsupported sloppy caller value. A new eval
+regression also exposed and fixed compiler recursion for `eval(...)()`.
+
+Validation: freestanding Embedded build; full host run **4,568 checks, zero
+failures**; ordinary sample **4,562 checks, zero failures** (test262
+**2,581 pass / 17 fail / 509 skip**); test262 GC stress **428 tests, zero differences**; regression
+vectors also run with gcEveryAllocation. Full benchmarks: Richards 117 ms,
+DeltaBlue 241 ms, JSON 57 ms, regex 90 ms, strings 57 ms. These are within 5%
+of T2's recorded timings; the existing strings conformance cost is documented
+under T2. Historical timings are not a controlled baseline build comparison.
+
 **Goal:** every class and function-source failure fixed.
 
 - **Fields** (about 150 in `class/elements`): computed field keys evaluated

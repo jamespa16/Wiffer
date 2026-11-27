@@ -92,11 +92,14 @@ func jsTest262Meta(_ src: [UInt8]) -> JSTest262Meta {
     if b < 0 { return m }
     var lines: [String] = []
     var ls = a
-    for i in a...b where i == b || src[i] == 0x0A {
-        var e = i
-        if e > ls && src[e - 1] == 0x0D { e -= 1 }
-        lines.append(String(decoding: src[ls..<e], as: UTF8.self))
-        ls = i + 1
+    var i = a
+    while i <= b {
+        if i == b || src[i] == 0x0A || src[i] == 0x0D {
+            lines.append(String(decoding: src[ls..<i], as: UTF8.self))
+            if i < b && src[i] == 0x0D && src[i + 1] == 0x0A { i += 1 }
+            ls = i + 1
+        }
+        i += 1
     }
     func items(_ s: Substring) -> [String] {
         var out: [String] = []

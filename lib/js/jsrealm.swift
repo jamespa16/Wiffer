@@ -452,6 +452,11 @@ public final class JSRealm {
         heap.setInternalInt(f, Int64(code.id))
         _ = heap.defineOwnProperty(f, heap.names.length, .data(.number(code.length), [.configurable]))
         _ = heap.defineOwnProperty(f, heap.names.name, .data(code.name, [.configurable]))
+        // Legacy caller access on ordinary sloppy functions remains unsupported
+        // (undefined), rather than inheriting the strict function poison pill.
+        if !code.strict && code.kind == .function {
+            _ = heap.defineOwnProperty(f, heap.key("caller"), .data(.undefined, []))
+        }
         if code.hasPrototype {
             let p = heap.newObject(proto: objectPrototype)
             _ = heap.defineOwnProperty(p, heap.names.constructor, .data(f, [.writable, .configurable]))

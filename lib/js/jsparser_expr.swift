@@ -759,7 +759,7 @@ extension JSParser {
         let key = try parsePropertyKey(allowPrivate: false, &flags)
         if tok.kind == .lparen {
             let fkind: JSFunctionKind = pkind == .getter ? .getter : pkind == .setter ? .setter : .method
-            let f = try parseFunctionRest(tok.start, id: -1, kind: fkind, async: async, generator: generator, flags: 0)
+            let f = try parseFunctionRest(start, id: -1, kind: fkind, async: async, generator: generator, flags: 0)
             let op: JSPropertyKind = pkind == .initializer ? .method : pkind
             return try node(.property, start, op: op.rawValue, flags: flags, key, f)
         }

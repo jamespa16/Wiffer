@@ -276,7 +276,22 @@ extension JSRealm {
         }
     }
 
+    /// SetFunctionName for runtime property keys, including symbols.
+    func setFunctionKeyName(_ fn: JSValue, _ key: JSPropertyKey, prefix: String = "") {
+        let depth = heap.rootDepth
+        defer { heap.popRoots(to: depth) }
+        var name: String
+        if key.isSymbol {
+            let desc = heap.symbolDescription(.symbol(key.handle))
+            name = desc.isUndefined ? "" : "[" + heap.swiftString(desc) + "]"
+        } else { name = keyDisplay(key) }
+        let value = string(prefix + name)
+        _ = heap.defineOwnProperty(fn, heap.names.name, .data(value, [.configurable]))
+    }
+
     func defineMethodProperty(_ o: JSValue, _ k: JSPropertyKey, _ fn: JSValue, flags: UInt8) throws(JSThrow) {
+        let prefix = flags & JSMethodFlags.getter != 0 ? "get " : flags & JSMethodFlags.setter != 0 ? "set " : ""
+        setFunctionKeyName(fn, k, prefix: prefix)
         if flags & JSMethodFlags.home != 0 { heap.setSlot(fn, 2, o) }
         let en: Bool = flags & JSMethodFlags.enumerable != 0
         let d: JSPropertyDescriptor
@@ -1040,7 +1055,34 @@ extension JSRealm {
             let thisV = stack[fpos + 1], nt = stack[fpos + 2]
             let src = Array(heap.swiftString(x).utf8)
             let depth = heap.rootDepth
-            let closure = try compileScriptClosure(src, name: "eval", eval: true, strict: strict, env: env)
+            var context = JSParseOptions()
+            var e = env
+            var steps = 0
+            var privateNames = Set<String>()
+            var foundContext = false
+            var home = JSValue.undefined
+            while e.isObject && steps < 100_000 {
+                let info = heap.slot(e, 1)
+                let flags = heap.internalInt(info)
+                if !foundContext && flags & 2 != 0 {
+                    foundContext = true
+                    context.evalSuperProp = flags & 4 != 0
+                    context.evalSuperCall = flags & 8 != 0
+                    context.evalNewTarget = flags & 16 != 0
+                    context.evalNoArguments = flags & 32 != 0
+                    let homeSlot = Int(flags >> 8) - 1
+                    if homeSlot >= 2 { home = heap.slot(e, homeSlot) }
+                }
+                for key in heap.ownKeys(info) where !key.isSymbol {
+                    let name = keyDisplay(key)
+                    if name.hasPrefix("#") { privateNames.insert(String(name.dropFirst())) }
+                }
+                e = heap.slot(e, 0)
+                steps += 1
+            }
+            context.privateNames = Array(privateNames)
+            let closure = try compileScriptClosure(src, name: "eval", eval: true, strict: strict, env: env,
+                                                   parseContext: context)
             stack[fpos] = closure
             stack[fpos + 1] = thisV
             sp = fpos + 2
@@ -1048,7 +1090,6 @@ extension JSRealm {
             if inParams && !strict, let c = codeFor(function: closure), c.declaresArguments {
                 throw throwSyntaxError("eval in a parameter list cannot declare 'arguments'")
             }
-            let home = frames.isEmpty ? JSValue.undefined : frames[frames.count - 1].home
             try enterFunction(closure, argc: 0, mode: JSFrameMode.normal, newTarget: nt, this: thisV)
             frames[frames.count - 1].home = home
             return true

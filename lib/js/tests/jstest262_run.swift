@@ -420,7 +420,12 @@ func jsTest262RunTests(_ t: Tests) {
                             "scope-catch-block-lex-open.js", "scope-head-lex-close.js",
                             "left-hand-side-property-reference-topropertykey-once-add.js",
                             "keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js"]
-            if idx % (stride * 8) == 0 || t2Stress.contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            let t3Stress = ["multiple-definitions-computed-symbol-names.js",
+                            "regular-definitions-computed-names.js",
+                            "private-static-method-visible-to-direct-eval.js",
+                            "arrow-body-derived-cls-direct-eval-contains-superproperty-2.js",
+                            "method-class-expression.js", "class-expression.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)
@@ -711,6 +716,12 @@ func jsTest262RunnerSelfTests(_ t: Tests) {
         let result = runner.run(path: "build/hosttest/test262-runner-selftest.js", src: bytes, meta: jsTest262Meta(bytes))
         t.check((result.status == .pass) == pass, "test262 runner " + name, result.message)
     }
+    for separator in ["\r", "\r\n", "\n"] {
+        let header = ["/*---", "includes: [nativeFunctionMatcher.js]", "negative:", "  phase: runtime", "  type: TypeError", "---*/"].joined(separator: separator)
+        let meta = jsTest262Meta(Array(header.utf8))
+        t.check(meta.includes == ["nativeFunctionMatcher.js"] && meta.negativePhase == "runtime" && meta.negativeType == "TypeError", "test262 metadata line terminators")
+    }
+    check("CR metadata includes harness", "/*---\rincludes: [nativeFunctionMatcher.js]\r---*/\rassertToStringOrNativeFunction(function f(){}, 'function f(){}');")
     check("raw has no harness or strict prefix", "/*---\nflags: [raw]\n---*/\nif (typeof assert !== 'undefined' || (function(){return this})() === undefined) throw 1;")
     // The fixture is intentionally invalid module syntax: import() must reject
     // with SyntaxError from the compiler, rather than a missing-loader error.

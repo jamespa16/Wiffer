@@ -2,7 +2,7 @@
 # Full skip ceilings bound both full runs and samples; they only decrease as features land.
 # The run fails if a directory's pass count drops below its floor. 0 = untracked.
 # Raise them as phases land: see the header of jstest262_run.swift and ROADMAP Phase 9D.
-TOTAL 40643 2561 7839
+TOTAL 40917 2581 7839
 annexB/built-ins/Array 0 0 1
 annexB/built-ins/Date 24 2 0
 annexB/built-ins/Function 6 1 0
@@ -38,8 +38,8 @@ built-ins/Date 599 38 11
 built-ins/DisposableStack 0 0 93
 built-ins/Error 44 2 15
 built-ins/FinalizationRegistry 46 3 1
-built-ins/Function 426 27 13
-built-ins/GeneratorFunction 20 1 2
+built-ins/Function 494 31 13
+built-ins/GeneratorFunction 21 1 2
 built-ins/GeneratorPrototype 61 4 0
 built-ins/Infinity 6 1 0
 built-ins/Iterator 149 10 535
@@ -63,9 +63,9 @@ built-ins/SharedArrayBuffer 0 0 104
 built-ins/String 1218 77 5
 built-ins/StringIteratorPrototype 7 1 0
 built-ins/SuppressedError 0 0 22
-built-ins/Symbol 76 4 21
+built-ins/Symbol 77 4 21
 built-ins/Temporal 0 0 4616
-built-ins/ThrowTypeError 8 0 1
+built-ins/ThrowTypeError 9 0 1
 built-ins/TypedArray 1435 89 15
 built-ins/TypedArrayConstructors 657 42 80
 built-ins/Uint8Array 0 0 70
@@ -90,9 +90,9 @@ language/comments 52 4 0
 language/computed-property-names 48 3 0
 language/destructuring 19 2 0
 language/directive-prologue 62 4 0
-language/eval-code 344 22 1
+language/eval-code 346 22 1
 language/export 3 1 0
-language/expressions 10564 655 496
+language/expressions 10646 661 496
 language/function-code 217 14 0
 language/future-reserved-words 55 4 0
 language/global-code 42 3 0
@@ -108,7 +108,7 @@ language/reserved-words 27 2 0
 language/rest-parameters 11 1 0
 language/source-text 1 1 0
 language/statementList 80 5 0
-language/statements 9055 562 225
+language/statements 9174 572 225
 language/types 111 8 2
 language/white-space 67 5 0
 harness 115 8 2

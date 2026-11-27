@@ -16,6 +16,11 @@ struct JSParseOptions {
     var module = false
     /// Start in strict mode (scripts).
     var strict = false
+    var privateNames: [String] = []
+    var evalSuperProp = false
+    var evalSuperCall = false
+    var evalNewTarget = false
+    var evalNoArguments = false
     var limits = JSLimits()
 
     init(module: Bool = false, strict: Bool = false, limits: JSLimits = JSLimits()) {
@@ -367,6 +372,18 @@ final class JSParser {
 
     func parseProgram() throws(JSParseFail) {
         fn.strict = opts.strict || opts.module
+        fn.superProp = opts.evalSuperProp
+        fn.superCall = opts.evalSuperCall
+        fn.newTarget = opts.evalNewTarget
+        fn.noArguments = opts.evalNoArguments
+        if !opts.privateNames.isEmpty {
+            var outer = JSClassScope()
+            for name in opts.privateNames {
+                let units = Array(name.utf16)
+                outer.declared[ast.pool.intern(units[...])] = 4
+            }
+            classes.append(outer)
+        }
         if opts.module {
             fn.async = true
             fn.awaitReserved = true
@@ -380,6 +397,11 @@ final class JSParser {
         }
         while tok.kind != .eof {
             scratch.append(try parseStatementListItem())
+        }
+        if let outer = classes.first {
+            for (name, pos) in outer.refs where outer.declared[name] == nil {
+                throw error("undeclared private name '#\(ast.text(name))'", pos)
+            }
         }
         if opts.module {
             for (name, pos) in exportRefs {
@@ -1266,6 +1288,7 @@ final class JSParser {
                 if tok.kind == .lbrace { return try parseStaticBlock(start) }
             }
         }
+        let methodStart = tok.start
         var async = false, generator = false
         var pkind = JSPropertyKind.method
         if isWord(JSWord.async_) {
@@ -1306,7 +1329,7 @@ final class JSParser {
                 let bits: UInt8 = (pkind == .getter ? 1 : pkind == .setter ? 2 : 4) | (isStatic ? 8 : 0)
                 try declarePrivate(keyName, bits, keyStart)
             }
-            let f = try parseFunctionRest(tok.start, id: -1, kind: fkind, async: async, generator: generator,
+            let f = try parseFunctionRest(methodStart, id: -1, kind: fkind, async: async, generator: generator,
                                           flags: 0, classCtx: true)
             return try node(.property, start, op: (pkind == .method ? JSPropertyKind.method : pkind).rawValue,
                             flags: flags, key, f)
