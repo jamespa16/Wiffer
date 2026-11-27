@@ -380,7 +380,9 @@ extension JSRealm {
             if x.isNumber && y.isNumber { return x.numberValue == y.numberValue }
             if x.type == y.type { return heap.strictEquals(x, y) }
             if x.isNullish && y.isNullish { return true }
-            if x.isNullish || y.isNullish { return false }
+            // T12: an [[IsHTMLDDA]] object == null / undefined (B.3.6.2).
+            if x.isNullish { return heap.isHTMLDDA(y) }
+            if y.isNullish { return heap.isHTMLDDA(x) }
             if x.isNumber && y.isString { return x.numberValue == heap.stringToNumber(y) }
             if x.isString && y.isNumber { return heap.stringToNumber(x) == y.numberValue }
             if x.isBigInt && (y.isNumber || y.isString) || y.isBigInt && (x.isNumber || x.isString) {

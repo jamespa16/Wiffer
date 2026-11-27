@@ -1204,6 +1204,117 @@ phase.
 
 ## Phase T12: host hooks, decorators, and Intl for the web
 
+**Status: gated items complete (2026-11-27); Intl still to do.** `IsHTMLDDA`,
+`decorators` and the `$262.IsHTMLDDA` source skip left the skip list:
+IsHTMLDDA is **35 / 0 / 0** and decorators **24 / 0 / 0**. Full gated run:
+**48,304 pass / 0 fail / 610 skip** (from 48,245 / 0 / 669: +59 passes, 59
+fewer skips, no directory regressed). Every remaining skip is T9's
+(Atomics 283, SharedArrayBuffer 221, Atomics.waitAsync 101, Atomics.pause
+5). intl402 is unchanged (823 / 2,571 / 0). The parse runner's last skip
+tag (`decorators`) went too: language parse is **24,677 / 0 / 0** (floor
+raised from 24,653). Floors raised and skip ceilings lowered for TOTAL,
+language/expressions, language/statements, annexB/language/expressions,
+annexB/language/statements and four annexB/built-ins directories. The
+Intl part of this phase (CLDR locales, tzdata, the missing constructors)
+has not been started.
+
+- **IsHTMLDDA** (jshtmldda.swift). The slot is one Bool in the object
+  cell, in the padding after `kind`, so no cell grows. Three operations read
+  it: typeof (in the object branch, beside the callable check), ToBoolean
+  (only after every primitive test has failed, so primitives pay nothing)
+  and loose equality (only when one side is null/undefined and the other
+  is not). Everything else sees an ordinary object, as the spec says: `??`,
+  `?.`, `??=`, default parameters and destructuring defaults compare with
+  undefined exactly, GetMethod returns it (so @@match, @@iterator and
+  iterator `return` call it), switch and SameValue see an object.
+  `JSRealm.newHTMLDDA(proto:call:)` makes one (a callable object whose call
+  returns null by default, prototype %Object.prototype% by default);
+  `JSHeap.setHTMLDDA` gives the slot to any object. `$262.IsHTMLDDA` is one.
+  lib/browser/js-dom has no `document.all` yet; when it is added, it is an
+  HTMLAllCollection whose prototype is passed to newHTMLDDA with a `call`
+  doing namedItem/item. Its indexed and named properties need the
+  collection's exotic get, which is a separate change (setHTMLDDA works on
+  a host exotic object too, but the object must be callable).
+- **Decorators, parsing** (jsparser_decorators.swift). `@` is a token.
+  The grammar is the proposal's: `@x.y.#z`, `@x.y(args)`, `@(expr)`.
+  Class decorators may come before `class` in declarations and
+  expressions, before or after `export` (not both), and after
+  `export default`; they are stored as `.decorator` nodes at the front of
+  the class's member list. A member's decorators are its property node's
+  c/d list. Static blocks and constructors take none, and `@` cannot start
+  an ExpressionStatement. `accessor` is contextual: `accessor x`,
+  `static accessor #y = 1`, computed keys; `accessor\nx` is two fields and
+  `accessor()` a method. A private auto-accessor's name clashes with any
+  other use of it.
+- **Decorators, semantics** (jscompiler_decorators.swift,
+  jsdecorators.swift). A class with a decorator or an `accessor` member
+  compiles through one new op, `decorate aux, sub`, with ten steps; other
+  classes compile exactly as before. A per-evaluation decoration record
+  lives in a hidden class-scope binding so the field initializers can
+  reach it. The order follows the proposal and its reference
+  implementations: class decorators are evaluated in the outer scope
+  first, element decorators with their elements in document order (before
+  the key); after all elements are defined the decorators are called,
+  static methods/accessors first, then instance ones, then static and
+  instance fields, each element's decorators last-first, with
+  `{kind, name, access {get, set, has}, static, private, addInitializer,
+  metadata}`. Methods, getters and setters (public and private) are
+  replaced, field decorators return initializers, accessor decorators
+  `{get, set, init}`. Class decorators come next; the inner class binding
+  is the decorated class, static method initializers and static fields
+  and blocks run with `this` = the undecorated class, then the class's
+  addInitializer callbacks. Instance method initializers run when an
+  instance is initialized, after private methods and before fields; a
+  field's or accessor's own callbacks run right after it is defined.
+  addInitializer after its decorator returned is a TypeError, as are
+  wrong return types. Auto-accessors get a fresh private storage name and
+  native getter/setter closures (named `get x`/`set x`, non-enumerable,
+  configurable); private ones fill the private name's accessor record.
+- **Symbol.metadata** is a well-known symbol. A class with at least one
+  decorator gets `F[Symbol.metadata]` (non-writable, non-enumerable,
+  configurable), an object inheriting from the superclass's metadata (or
+  null), shared by all its decorators' `context.metadata`. **Decision:**
+  classes with no decorator get no metadata property, so ordinary classes
+  keep their own keys (test262 checks those); the proposal text defines it
+  on every class, but no pinned test needs that and TypeScript and Babel
+  also only add it to decorated classes.
+- **Not tested by the pinned commit** (only syntax and auto-accessor
+  basics are: 20 of the 24 files are `decorator/syntax/valid`): the
+  call order, the context shape and the metadata. They are checked by the
+  new jsT12Cases instead; any change when the proposal moves is local to
+  jsdecorators.swift.
+- **Shared edits** for the merge with T9: JSObjectCell.isHTMLDDA,
+  JSOp.decorate (last case), JSNodeKind.decorator and
+  JSPropertyKind.accessor (last cases), JSTok.at (last case), the JSWord
+  `accessor` (id 63, last), JSPseudoName.decorations, JSWellKnownSymbols
+  .metadata, JSESState.decoratorFnBase and the jsInstallDecorators line;
+  the rest is in emitClass/compileFieldInit hooks (guarded by
+  `decorated`), walkClass, parseClass/parseClassMember and the new files.
+
+Validation: `./build.sh` (freestanding Embedded) passed. Full run: js
+**4,931 checks, zero failures**; GC stress **591 tests, zero differences**
+(eight T12 tests joined the stress list). Ordinary host sample: js 4,929
+checks (test262 **3,067 pass / 0 fail / 40 skip**), js-dom 100, js-web 67 and
+browser 124, all passing. New `jsdecorators_tests.swift`: 17 scripts
+(IsHTMLDDA in every operation that special-cases it and the ones that must
+not, decorators of every kind, order, initializers, metadata inheritance,
+access objects, error cases, plain auto-accessors) run plain and under
+gcEveryAllocation and are 9J gc-stress fuzz seeds (the fuzz realm has a
+`dda` global), plus a host-call IsHTMLDDA. Parser samples: 4 valid, 14
+invalid, 2 valid and 4 invalid module samples (parser fuzz seeds). GC
+stress found one missing root (closures in the context object), fixed
+before the runs above. Eight `cpn-class-*-computed-property-name-from-*`
+tests differ under WIFFER_TEST262_GC=1 on a9ce47c as well (computed
+numeric method keys); they are not in the stress sample and are not a
+T12 regression.
+
+Benchmarks, a9ce47c and the final T12 binary built at the same path, back
+to back, best of five, two rounds each: Richards 111–112 vs 113–114 ms,
+DeltaBlue 234–239 vs 241–242 ms, JSON 57 vs 57 ms, regex 89–90 vs 89–91 ms,
+strings 59 vs 60 ms. Every result is within 3%. (The benchmarks use no
+decorators; the hot-path cost is the IsHTMLDDA byte in ToBoolean/typeof for
+objects, and code layout.)
+
 **Gated goal:** `IsHTMLDDA` (35) and `decorators` (24), the last gated
 skips. **Tracked goal:** Intl good enough for real sites, measured by
 intl402 floors (3 394 files: about 2 040 Temporal, about 1 350 other). The

@@ -104,6 +104,8 @@ final class JSESState {
     var fromAsyncFulfillFn = -1, fromAsyncRejectFn = -1
     // T8 (jsshadowrealm.swift).
     var wrappedCallFn = -1, shadowImportFulfillFn = -1
+    /// T12 (jsdecorators.swift): the first of JSDecoratorNative's natives.
+    var decoratorFnBase = -1
     /// Generator.prototype.next / return / throw (consecutive).
     var genResumeBase = -1
     // Modules (jsmodule.swift).

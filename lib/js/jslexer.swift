@@ -23,6 +23,8 @@ enum JSTok: UInt8 {
     case assign, plusAssign, minusAssign, starAssign, slashAssign, percentAssign
     case starStarAssign, shlAssign, sarAssign, shrAssign, ampAssign, pipeAssign
     case caretAssign, andAndAssign, orOrAssign, nullishAssign
+    // T12: `@` (decorators).
+    case at
 }
 
 /// What the lexer and parser throw internally: a one-byte value, so a
@@ -358,6 +360,8 @@ final class JSLexer {
             } else if at(pos) == 0x3D { pos += 1; t.kind = .pipeAssign } else { t.kind = .pipe }
         case 0x5E:
             if at(pos) == 0x3D { pos += 1; t.kind = .caretAssign } else { t.kind = .caret }
+        case 0x40: // @ (T12 decorators)
+            t.kind = .at
         case 0x23: // #name
             let d = at(pos)
             var ok = jsIsASCIIIdentStart(d) || d == 0x5C

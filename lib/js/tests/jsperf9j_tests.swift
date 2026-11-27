@@ -80,10 +80,13 @@ func jsFuzz9JTests(_ t: Tests) {
     for (src, _) in jsTemporalCases { seeds.append(Array(src.utf8)) }
     // T10: tail calls, at a depth the gc-stress budget can afford.
     for (src, _) in jsTailCallCases { seeds.append(Array(jsTailCallShallow(src).utf8)) }
+    // T12: IsHTMLDDA, decorators and auto-accessors.
+    for (src, _) in jsT12Cases { seeds.append(Array(src.utf8)) }
     let rt = JSRuntime(limits: JSLimits.small)
     var budget = 0
     rt.interruptHandler = { _ in budget += 1; return budget > 2 }
     let realm = rt.makeRealm()
+    jsT12InstallDDA(realm)
     realm.heap.gcEveryAllocation = true
     let start = hostMillis()
     var n = 0

@@ -8,8 +8,6 @@ let jsTest262RunSkipFeatures: [String] = [
     // Planned in JS_ROADMAP: T9 agents/shared memory, T11 Temporal,
     // T12 host hooks/decorators.
     "Atomics", "SharedArrayBuffer", "Atomics.waitAsync", "Atomics.pause",
-    "IsHTMLDDA",
-    "decorators",
     // host-gc-required: only test/staging (ungated) uses it at the pinned
     // commit; 14 of its 15 tests pass, sm/regress/regress-1507322-deep-weakmap
     // times out (GC cost of a deep WeakMap chain, not a realm issue).
@@ -23,7 +21,6 @@ let jsTest262RunSkipFeatures: [String] = [
 /// threads.)
 let jsTest262RunSkipSource: [(needle: String, reason: String)] = [
     ("$262.agent", "$262.agent"),
-    ("$262.IsHTMLDDA", "IsHTMLDDA"),
 ]
 
 // Unicode sweeps are not skipped or given blanket budget overrides: measured

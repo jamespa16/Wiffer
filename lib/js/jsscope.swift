@@ -58,6 +58,8 @@ enum JSPseudoName {
     static let importMeta: Int32 = -7
     /// The key of the computed class field at property node n.
     static func computedField(_ n: Int32) -> Int32 { -0x2000_0000 - n }
+    /// T12: a decorated class's decoration record (jsdecorators.swift).
+    static let decorations: Int32 = -8
 }
 
 /// Resolution results other than a binding id.
@@ -540,6 +542,13 @@ final class JSScopeAnalysis {
             }
             return fi
         }
+        // T12: the decoration record, read by both initializers.
+        if ast.classNeedsDecoration(n) {
+            let b = declare(JSPseudoName.decorations, .hidden, in: c, end: 0)
+            bindings[Int(b)].used = true
+            record(-1, fieldScope(false), JSPseudoName.decorations)
+            record(-1, fieldScope(true), JSPseudoName.decorations)
+        }
         // Private names and computed field keys: hidden class-scope
         // bindings, referenced from the initializer scopes that use them.
         for m in ast.list(node.c, node.d) {
@@ -573,9 +582,13 @@ final class JSScopeAnalysis {
                 for st in ast.list(mn.a, mn.b).reversed() { stack.append((st, blk)) }
                 continue
             }
+            // T12: class decorators run in the outer scope, member
+            // decorators in the class scope.
+            if mn.kind == .decorator { stack.append((mn.a, scope)); continue }
             guard mn.kind == .property else { continue }
             let isStatic = mn.flags & JSNodeFlags.isStatic != 0
-            if mn.op == JSPropertyKind.field.rawValue {
+            if mn.d > 0 { for d in ast.list(mn.c, mn.d).reversed() { stack.append((d, c)) } }
+            if mn.op == JSPropertyKind.field.rawValue || mn.op == JSPropertyKind.accessor.rawValue {
                 if mn.b >= 0 { stack.append((mn.b, fieldScope(isStatic))) }
                 else { _ = fieldScope(isStatic) }
             } else if mn.b >= 0 {

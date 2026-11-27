@@ -1182,11 +1182,10 @@ extension JSCompiler {
         let members = Array(ast.list(node.c, node.d))
         var className: JSValue = .string(0)
         if node.a >= 0 { className = atom(ast[node.a].a) } else if let h = nameHint { className = h }
-        // Unsupported member forms throw when the class is evaluated.
-        for m in members {
-            let mn = ast[m]
-            guard mn.kind == .property else { continue }
-        }
+        // T12: a decorated class (jscompiler_decorators.swift). Class
+        // decorators are evaluated in the outer scope.
+        let decorated = ast.classNeedsDecoration(n)
+        if decorated { try emitDecoratorArray(classDecoratorExprs(n)) }
         try enterScope(cs)
         // Private names: one fresh record per class evaluation.
         var privDone: Set<Int32> = []
@@ -1203,6 +1202,11 @@ extension JSCompiler {
             fs.code.bytes.append(kind)
             try emitPutBinding(b, initialize: true)
         }
+        if decorated {
+            try emitDecorate(JSDecorateOp.begin)
+            guard let db = sa.scopes[Int(cs)].names[JSPseudoName.decorations] else { throw internalError("decoration binding") }
+            try emitPutBinding(db, initialize: true)
+        }
         let derived = node.b >= 0
         if derived { try emitExpr(node.b) }
         var ctorFn: Int32 = -1
@@ -1212,7 +1216,7 @@ extension JSCompiler {
             let mn = ast[m]
             if mn.kind == .staticBlock { hasStatic = true; continue }
             guard mn.kind == .property else { continue }
-            if mn.op == JSPropertyKind.field.rawValue {
+            if mn.op == JSPropertyKind.field.rawValue || mn.op == JSPropertyKind.accessor.rawValue {
                 if mn.flags & JSNodeFlags.isStatic != 0 { hasStatic = true } else { hasInstanceFields = true }
                 continue
             }
@@ -1237,10 +1241,22 @@ extension JSCompiler {
         put32(addConst(ctorCode.codeObject))
         fs.code.bytes.append(derived ? 1 : 0)
         // [ctor proto]
+        if decorated {
+            // Method addInitializer callbacks need both initializers.
+            hasInstanceFields = true
+            hasStatic = true
+            try emit(.over, 1)
+            try emitGetDecorations()
+            try emitDecorate(JSDecorateOp.classCreated, aux: derived ? 1 : 0)
+        }
         var staticPrivate: [Int32] = []
         for m in members {
             let mn = ast[m]
             guard mn.kind == .property, ctorFn < 0 || mn.b != ctorFn else { continue }
+            if decorated && ast.isDecorationElement(m) {
+                try emitDecoratedMember(m, classScope: cs, staticPrivate: &staticPrivate)
+                continue
+            }
             let isStatic = mn.flags & JSNodeFlags.isStatic != 0
             if mn.op == JSPropertyKind.field.rawValue {
                 // A computed field key is evaluated here, in member order.
@@ -1289,6 +1305,10 @@ extension JSCompiler {
             try emit(.setFieldInit, -1)
         }
         try emit(.pop, -1)
+        if decorated {
+            try emitGetDecorations()
+            try emitDecorate(JSDecorateOp.apply)
+        }
         // [ctor]: static private methods, then static fields and blocks.
         for id in staticPrivate {
             guard let b = sa.scopes[Int(cs)].names[JSPseudoName.privateName(id)] else { throw internalError("private name") }
@@ -1297,12 +1317,23 @@ extension JSCompiler {
             try emit(.addPrivateBrand, -1)
             try emit(.pop, -1)
         }
+        if decorated {
+            // [F] -> [C]: the class decorators' result.
+            try emitGetDecorations()
+            try emitU32(.pushConst, addConst(className), 1)
+            try emitDecorate(JSDecorateOp.applyClass, aux: ast.classHasDecorators(n) ? 1 : 0)
+        }
         // The inner name is bound before static fields and blocks run.
         if node.a >= 0, let inner = sa.scopes[Int(cs)].names[ast[node.a].a] {
             try emit(.dup, 1)
             try emitPutBinding(inner, initialize: true)
         }
         if hasStatic {
+            // T12: static initializers run on the undecorated class.
+            if decorated {
+                try emitGetDecorations()
+                try emitDecorate(JSDecorateOp.getClass)
+            }
             let si = try compileFieldInit(n, isStatic: true)
             try emitU32(.closure, addConst(si.codeObject), 1)
             try emit(.over, 1)
@@ -1310,6 +1341,12 @@ extension JSCompiler {
             try emit(.over, 1)
             try emitU16(.call, 0, -1)
             try emit(.pop, -1)
+            if decorated { try emit(.pop, -1) }
+        }
+        if decorated {
+            try emit(.dup, 1)
+            try emitGetDecorations()
+            try emitDecorate(JSDecorateOp.runExtra, aux: 2)
         }
         try exitScope(cs)
     }
@@ -1364,6 +1401,8 @@ extension JSCompiler {
         computeBlockEnvs(s)
         try enterScope(s)
         try emitPseudoPrologue(s)
+        let decorated = ast.classNeedsDecoration(n)
+        let entries = decorated ? ast.decorationEntries(n) : [:]
         // Instance private methods and accessors come before the fields.
         if !isStatic {
             var done: Set<Int32> = []
@@ -1382,9 +1421,22 @@ extension JSCompiler {
                 try emit(.pop, -1)
             }
         }
+        // T12: methods' addInitializer callbacks run before the fields.
+        if decorated {
+            try emitThis()
+            try emitGetDecorations()
+            try emitDecorate(JSDecorateOp.runExtra, aux: isStatic ? 0 : 1)
+        }
         for m in ast.list(node.c, node.d) {
             let mn = ast[m]
             setPos(m)
+            if mn.kind == .property && mn.op == JSPropertyKind.accessor.rawValue {
+                if (mn.flags & JSNodeFlags.isStatic != 0) == isStatic, let e = entries[m] {
+                    try emitAccessorInit(m, entry: e)
+                }
+                continue
+            }
+            let fieldEntry = mn.kind == .property ? entries[m] : nil
             if mn.kind == .staticBlock {
                 guard isStatic else { continue }
                 let blk = try compileStaticBlock(m)
@@ -1405,7 +1457,9 @@ extension JSCompiler {
                 try emitThis()
                 try emitGetBinding(b, checked: false)
                 if mn.b >= 0 { try emitExpr(mn.b, nameHint: atomValue("#" + ast.text(id))) } else { try emit(.pushUndefined, 1) }
+                if let e = fieldEntry { try emitFieldInitializers(e) }
                 try emit(.definePrivate, -3)
+                if let e = fieldEntry { try emitFieldExtra(e) }
                 continue
             }
             if mn.flags & JSNodeFlags.computed != 0 {
@@ -1415,15 +1469,19 @@ extension JSCompiler {
                 try emitGetBinding(b, checked: false)
                 if mn.b >= 0 { try emitExpr(mn.b) } else { try emit(.pushUndefined, 1) }
                 if mn.b >= 0 && isAnonymousDefinition(mn.b) { try emit(.nameFunctionKey, 0) }
+                if let e = fieldEntry { try emitFieldInitializers(e) }
                 try emit(.defineElem, -2)
                 try emit(.pop, -1)
+                if let e = fieldEntry { try emitFieldExtra(e) }
                 continue
             }
             guard let k = try staticKey(mn.a) else { throw internalError("field key") }
             try emitThis()
             if mn.b >= 0 { try emitExpr(mn.b, nameHint: keyName(mn.a)) } else { try emit(.pushUndefined, 1) }
+            if let e = fieldEntry { try emitFieldInitializers(e) }
             try emitU32(.defineField, k, -1)
             try emit(.pop, -1)
+            if let e = fieldEntry { try emitFieldExtra(e) }
         }
         try emit(.retUndefined, 0)
         return try finishFunction(name: .string(0), nameHint: nil)

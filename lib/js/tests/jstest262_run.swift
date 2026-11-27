@@ -276,6 +276,10 @@ final class JSTest262Runner {
             let id = try realm.createRealm()
             return try realm.inRealm(id) { () throws(JSThrow) -> JSValue in self.installHost(realm) }
         }
+        // T12: an object with [[IsHTMLDDA]] (jshtmldda.swift).
+        let dda = realm.newHTMLDDA()
+        _ = realm.heap.root(dda)
+        realm.defineValue(o, "IsHTMLDDA", dda, [.writable, .configurable])
         let agent = realm.heap.newObject(proto: realm.objectPrototype)
         realm.defineValue(o, "agent", agent, [.writable, .configurable])
         for name in ["start", "broadcast", "receiveBroadcast", "report", "getReport", "sleep", "monotonicNow", "leaving"] {
@@ -519,7 +523,17 @@ func jsTest262RunTests(_ t: Tests) {
                              "statements/try/tco-finally.js",
                              "statements/for/tco-let-body.js",
                              "Proxy/revocable/tco-fn-realm.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t10Stress + t11Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T12: [[IsHTMLDDA]] (typeof, ??, GetMethod, IteratorClose),
+            // decorators and auto-accessors.
+            let t12Stress = ["annexB/language/expressions/typeof/emulates-undefined.js",
+                             "annexB/language/expressions/coalesce/emulates-undefined.js",
+                             "annexB/built-ins/String/prototype/replace/custom-replacer-emulates-undefined.js",
+                             "annexB/language/statements/for-of/iterator-close-return-emulates-undefined-throws-when-called.js",
+                             "statements/class/decorator/syntax/valid/class-element-decorator-call-expr-identifier-reference.js",
+                             "statements/class/decorator/syntax/class-valid/decorator-member-expr-private-identifier.js",
+                             "expressions/class/decorator/syntax/valid/decorator-call-expr-identifier-reference.js",
+                             "statements/class/elements/field-definition-accessor-no-line-terminator.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t10Stress + t11Stress + t12Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

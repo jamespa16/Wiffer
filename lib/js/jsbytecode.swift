@@ -134,6 +134,10 @@ enum JSOp: UInt8 {
     // after it returns the result. The compiler never leaves one inside a
     // handler region (finishTailCalls).
     case tailCall, tailCallArray
+    // T12: decorators and auto-accessors (jsdecorators.swift). `decorate
+    // u32 aux, u8 sub` runs one step of a decorated class's definition;
+    // JSDecorateOp lists the steps and their stack effects.
+    case decorate
 }
 
 /// Operand layouts.
@@ -167,7 +171,7 @@ enum JSOpFormat {
     case .getLocalChecked, .putLocalChecked, .mapArg: return .u32u32
     case .getEnv, .putEnv, .setEnv: return .env
     case .getEnvChecked, .putEnvChecked: return .envKey
-    case .declareLex, .checkDeclare, .defineMethod, .newClass, .newPrivateName: return .keyU8
+    case .declareLex, .checkDeclare, .defineMethod, .newClass, .newPrivateName, .decorate: return .keyU8
     case .defineMethodElem, .asyncReturnCall, .setPrivateMethod, .disposeAdd, .dynamicImport: return .u8
     case .throwError: return .u8u32
     case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfTrueKeep, .jumpIfFalseKeep, .jumpIfNotNullishKeep,
@@ -562,6 +566,7 @@ func jsOpName(_ op: JSOp) -> String {
     case .disposeEnd: return "disposeEnd"
     case .tailCall: return "tailCall"
     case .tailCallArray: return "tailCallArray"
+    case .decorate: return "decorate"
     case .generatorStart: return "generatorStart"
     case .yield_: return "yield"
     case .yieldRaw: return "yieldRaw"
@@ -658,7 +663,7 @@ func jsDisassemble(_ code: JSCode, heap: JSHeap, codes: (JSValue) -> JSCode?, de
         case .envKey: line += " \(jsReadU16(p, pc + 1)):\(jsReadU32(p, pc + 3)) " + key(jsReadU32(p, pc + 7))
         case .keyU8:
             let a = jsReadU32(p, pc + 1)
-            line += " " + (op == .newClass || op == .newPrivateName ? const_(a) : key(a)) + " \(p[pc + 5])"
+            line += " " + (op == .newClass || op == .newPrivateName ? const_(a) : op == .decorate ? String(a) : key(a)) + " \(p[pc + 5])"
         case .u8u32: line += " \(p[pc + 1]) " + const_(jsReadU32(p, pc + 2))
         case .nullishJump:
             line += " -> \(pc + len + jsReadI32(p, pc + 1)) at \(p[pc + 5]) pop \(p[pc + 6])"
