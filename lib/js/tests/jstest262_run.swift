@@ -425,7 +425,22 @@ func jsTest262RunTests(_ t: Tests) {
                             "private-static-method-visible-to-direct-eval.js",
                             "arrow-body-derived-cls-direct-eval-contains-superproperty-2.js",
                             "method-class-expression.js", "class-expression.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T4: built-in tail cases (Error stack slot, proxy-aware JSON and
+            // Array paths, async-from-sync close, super base order).
+            let t4Stress = ["Error/prototype/stack/setter-delete-round-trip.js",
+                            "Error/prototype/stack/getter-error-instance.js",
+                            "AsyncFromSyncIteratorPrototype/next/for-await-next-rejected-promise-close.js",
+                            "AsyncFromSyncIteratorPrototype/throw/throw-result-poisoned-wrapper.js",
+                            "JSON/parse/reviver-object-get-prop-from-prototype.js",
+                            "JSON/stringify/value-object-proxy.js",
+                            "Array/length/define-own-prop-length-coercion-order.js",
+                            "Array/prototype/splice/create-species-length-exceeding-integer-limit.js",
+                            "Promise/try/avoids-wrap.js",
+                            "TypedArray/prototype/slice/speciesctor-return-same-buffer-with-offset.js",
+                            "ThrowTypeError/unique-per-realm-non-simple.js",
+                            "Math/f16round/value-conversion.js",
+                            "super/prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

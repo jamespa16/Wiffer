@@ -436,6 +436,40 @@ extension JSHeap {
         return na == nb ? 0 : (na < nb ? -1 : 1)
     }
 
+    /// The string as WTF-8 (UTF-8 where a lone surrogate is encoded as its
+    /// own 3-byte sequence), the form the lexer reads back unchanged: eval
+    /// and Function source text.
+    public func wtf8Bytes(_ v: JSValue) -> [UInt8] {
+        guard let i = stringCell(v) else { return [] }
+        var out: [UInt8] = []
+        let c = strings[i]
+        out.reserveCapacity(c.count)
+        var k = 0
+        let n = c.count
+        while k < n {
+            var cp = UInt32(c.unit(k))
+            k += 1
+            if cp < 0x80 { out.append(UInt8(cp)); continue }
+            if cp >= 0xD800 && cp <= 0xDBFF && k < n {
+                let lo = UInt32(c.unit(k))
+                if lo >= 0xDC00 && lo <= 0xDFFF {
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
+                    k += 1
+                }
+            }
+            if cp < 0x800 {
+                out.append(UInt8(0xC0 | (cp >> 6))); out.append(UInt8(0x80 | (cp & 0x3F)))
+            } else if cp < 0x10000 {
+                out.append(UInt8(0xE0 | (cp >> 12))); out.append(UInt8(0x80 | ((cp >> 6) & 0x3F)))
+                out.append(UInt8(0x80 | (cp & 0x3F)))
+            } else {
+                out.append(UInt8(0xF0 | (cp >> 18))); out.append(UInt8(0x80 | ((cp >> 12) & 0x3F)))
+                out.append(UInt8(0x80 | ((cp >> 6) & 0x3F))); out.append(UInt8(0x80 | (cp & 0x3F)))
+            }
+        }
+        return out
+    }
+
     /// UTF-8 Swift String; lone surrogates become U+FFFD.
     public func swiftString(_ v: JSValue) -> String {
         guard let i = stringCell(v) else { return "" }

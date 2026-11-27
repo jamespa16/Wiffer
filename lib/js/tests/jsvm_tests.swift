@@ -389,6 +389,16 @@ private func jsCheckStack(_ t: Tests) {
         return
     }
     t.check(e3.message.hasPrefix("SyntaxError:") && jsHas(e3.stack, "syn.js:2:"), "syntax error location", e3.stack)
+    // T4: the stack lives in [[ErrorData]] behind Error.prototype.stack.
+    t.equal(realm.evaluateToString("var se = new Error('x'); [Object.hasOwn(se, 'stack'), typeof se.stack, se.stack.split('\\n')[0]].join()"),
+            "false,string,Error: x", "stack accessor")
+    guard case .exception(let e4) = realm.evaluate(source: "var e = new RangeError('r'); e.stack = 'custom'; throw e", name: "c.js") else {
+        t.check(false, "custom stack throw")
+        return
+    }
+    t.equal(e4.stack, "custom", "an own stack string is reported")
+    t.equal(realm.evaluateToString("eval('/\\ud800/').source.charCodeAt(0) + ',' + eval('\"\\ud800\"').length"),
+            "55296,1", "eval keeps lone surrogates (WTF-8 source)")
 }
 
 func jsVMEmbeddingTests(_ t: Tests) {

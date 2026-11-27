@@ -388,10 +388,19 @@ extension JSRealm {
                 value = try getV(res, heap.names.value)
             }
             _ = heap.root(value)
-            let wrapper = try promiseResolve(value)
-            performPromiseThen(wrapper, .undefined, .undefined,
+            // closeOnRejection: next and throw close the sync iterator when
+            // the value's promise cannot be made or rejects (not done).
+            let close = !done && mode != 2
+            let wrapper: JSValue
+            do throws(JSThrow) {
+                wrapper = try promiseResolve(value)
+            } catch {
+                if heap.termination == nil && close { try iteratorCloseForThrow(it) }
+                throw error
+            }
+            performPromiseThen(wrapper, close ? it : .undefined, .undefined,
                                JSCapability(promise: p, resolve: .undefined, reject: .undefined),
-                               type: 3 | (done ? 0x100 : 0))
+                               type: 3 | (done ? 0x100 : 0) | (close ? 0x200 : 0))
         } catch {
             if heap.termination != nil { throw error }
             rejectPromise(p, takeException())
@@ -432,18 +441,27 @@ extension JSRealm {
 
 // MARK: Built-ins
 
+/// "(keyword anonymous(p1,p2\n) {\nbody\n})" as WTF-8 (lone surrogates in
+/// the arguments survive).
+func jsDynamicFunctionSource(_ realm: JSRealm, _ args: JSArgs, _ keyword: String) throws(JSThrow) -> [UInt8] {
+    var params: [UInt8] = []
+    var body: [UInt8] = []
+    for i in 0..<args.count {
+        let s = realm.heap.wtf8Bytes(try realm.toStringValue(args[i]))
+        if i == args.count - 1 { body = s } else {
+            if i > 0 { params.append(0x2C) }
+            params += s
+        }
+    }
+    return Array(("(" + keyword + " anonymous(").utf8) + params + Array("\n) {\n".utf8) + body + Array("\n})".utf8)
+}
+
 /// Function(...)-style constructors for the generator/async kinds.
 func jsDynamicFunction(_ realm: JSRealm, _ args: JSArgs, _ keyword: String) throws(JSThrow) -> JSValue {
-    var params: [String] = []
-    var body = ""
-    for i in 0..<args.count {
-        let s = try realm.toSwiftString(args[i])
-        if i == args.count - 1 { body = s } else { params.append(s) }
-    }
-    let src = "(" + keyword + " anonymous(" + params.joined(separator: ",") + "\n) {\n" + body + "\n})"
+    let src = try jsDynamicFunctionSource(realm, args, keyword)
     let depth = realm.heap.rootDepth
     defer { realm.heap.popRoots(to: depth) }
-    let closure = try realm.compileScriptClosure(Array(src.utf8), name: "anonymous", eval: true, strict: false)
+    let closure = try realm.compileScriptClosure(src, name: "anonymous", eval: true, strict: false)
     return try realm.call(closure, this: realm.global, args: [])
 }
 

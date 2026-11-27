@@ -817,6 +817,9 @@ final class JSCompiler {
             try emitU32(.getLocal, i, 1)
             try emitPutBinding(b, initialize: true)
         }
+        // A non-simple parameter list gets an unmapped arguments object
+        // (callee is the %ThrowTypeError% accessor, as in strict code).
+        if !hasRest && params.allSatisfy({ ast.kind($0) == .identifier }) {} else { code.unmappedArguments = true }
         // Mapped arguments (sloppy, simple parameters): alias each parameter's
         // environment slot from the arguments object (jsarguments.swift).
         if argsBinding >= 0 && !code.strict && np > 0 && !hasRest && code.argumentsLocal >= 0

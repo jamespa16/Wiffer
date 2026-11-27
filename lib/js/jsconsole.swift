@@ -546,7 +546,9 @@ final class JSInspector {
     }
 
     func errorBase(_ o: JSValue) -> String {
-        if let s = ownDataName(o, "stack"), s.isString, heap.stringLength(s) > 0 {
+        var st = ownDataName(o, "stack")
+        if st == nil || !(st?.isString ?? false), heap.kind(o) == .error { st = realm.errorDataStack(o) }
+        if let s = st, s.isString, heap.stringLength(s) > 0 {
             var text = heap.swiftString(s)
             if indentation > 0 {
                 let pad = String(repeating: " ", count: indentation)

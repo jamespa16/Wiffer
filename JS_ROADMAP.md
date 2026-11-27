@@ -426,6 +426,82 @@ under T2. Historical timings are not a controlled baseline build comparison.
 
 ## Phase T4: built-in tail
 
+**Status: complete (2026-11-26).** Excluding the 46 RegExp
+properties-of-strings tests that T5 owns, `built-ins/*` and
+`annexB/built-ins/*` have 0 failures (from 83 at the start of T4, including
+all 33 failing `error-stack-accessor` tests; the 2 cross-realm ones stay
+skipped for T8). Full gated run: **41,008 pass / 67 fail / 7,839 skip**
+(from 40,917 / 158 / 7,839: +91 passes, no directory regressed, no skip added
+or removed). intl402 has not changed (691 / 2,703 / 0). All 67
+failures left belong to other phases: 46 `v`-mode properties of strings
+(`\p{RGI_Emoji}` and the rest, T5 item 2), and 21 module namespace and module
+failures (T7): 10 `dynamic-import/namespace`, 8
+`module-code/namespace/internals`, 2 `ambiguous-export-bindings` and
+`top-level-await/rejection-order`. Floors raised.
+
+- **Error.prototype.stack** is a `get stack`/`set stack` accessor pair. The
+  stack string is kept in the error's [[ErrorData]] slot (slot 0 of a kind
+  `.error` object), so errors no longer have an own `stack`. The setter follows
+  SetterThatIgnoresPrototypeProperties: it throws TypeError for a non-string
+  value or when the receiver is %Error.prototype%, and otherwise either creates
+  the property or does Set through the receiver's traps. Uncaught-exception
+  reporting, the console and the browser's module error path read the stack
+  through `realm.reportedStack(v)`. That uses an own or inherited data string
+  if there is one, otherwise the slot, and never runs JS.
+- **Proxy-aware internals.** IsArray now throws for a revoked proxy everywhere
+  it is used: concat, flat, ArraySpeciesCreate, JSON, and Object/Array
+  `toString`, which now share one builtinTag path. A callable proxy is tagged
+  "Function". CreateDataPropertyOrThrow in the Array methods goes through
+  [[DefineOwnProperty]], so species proxies see their traps and splice's
+  2^53 case ends instead of running until the budget runs out. JSON.parse's
+  reviver and JSON.stringify use [[OwnPropertyKeys]]/[[GetOwnProperty]]/
+  [[Delete]]/[[DefineOwnProperty]] through traps, and the reviver fixes its
+  key list before calling back. Error `cause` uses HasProperty through traps.
+  Constructing with a revoked proxy as new.target throws in GetFunctionRealm.
+- **Array length**: ArraySetLength does ToNumber twice wherever it runs
+  (`defineProperty`, `Reflect.defineProperty`, `Reflect.set` and assignment).
+  The unshift and splice dense fast paths are skipped when growing could reach
+  an indexed setter on the prototype chain.
+- **Intrinsics**: %ThrowTypeError% is frozen (`length` and `name` are not
+  configurable), and sloppy functions with non-simple parameter lists get
+  unmapped arguments whose `callee` is %ThrowTypeError%.
+  `Function.prototype[@@hasInstance]` is non-writable and non-configurable.
+  %Object.prototype% is an immutable-prototype object. `Math.f16round` is added
+  (it uses the existing round-half-even binary16 code). Typed arrays over
+  resizable buffers cannot be made non-extensible. `Object.freeze`/`seal` throw
+  when the integrity level can't be set.
+- **Async-from-sync iterators** close the sync iterator when the value's
+  promise can't be made, or when it rejects (`next`/`throw`, not done).
+- **Promise.try** follows the 2026 spec text: it calls the callback first, and
+  a normal result goes through PromiseResolve(C, v), so a promise of C comes
+  back unwrapped.
+- **Typed arrays**: `slice` with an overlapping species result copies from the
+  front, one byte at a time, as the spec says. `with` converts elements lost
+  to a shrink, so BigInt arrays throw. The fast paths that skip the iterator
+  for an Array (typed array constructor, Array.from, GetIterator) now check
+  that %ArrayIteratorPrototype%.next is still the original (new intrinsic
+  `arrayIteratorNext`).
+- **Lone surrogates in eval/Function source.** The source string is passed to
+  the lexer as WTF-8 (`heap.wtf8Bytes`), not through a Swift String, so
+  `\ud800` survives into regexp `source` and string literals. This also fixed
+  4 `language/literals/regexp` tests.
+- **Language, found along the way**: `super[key]` takes GetSuperBase when the
+  reference is made: after the key expression, before ToPropertyKey, and once
+  for compound assignment. The new `superBase` op turns the home object into
+  its prototype, and the super get/put ops use that base. This fixed the 4
+  `language/expressions/super/prop-expr-getsuperbase-*` tests, which were not
+  scheduled in any phase.
+
+Validation: the Embedded (freestanding) build passed. Full host run: **4,571
+checks, zero failures**. Ordinary host sample: **4,565 checks, zero failures**
+(test262 **2,590 pass / 8 fail / 509 skip**; all 8 are T5/T7). js-dom (100),
+js-web (67) and browser (120) pass. The test262 GC stress run has **443 tests,
+zero differences**, with T4 cases added to the stress list. New unit checks
+cover the stack accessor, reporting an own stack, and lone surrogates through
+eval. Full benchmarks: Richards 115 ms, DeltaBlue 235 ms, JSON 57 ms, regex
+89 ms, strings 57 ms. These are within 5% of T3's recorded timings, but they
+are not a controlled baseline comparison.
+
 **Goal:** every failure under `built-ins/` and `annexB/built-ins/` that
 isn't a missing feature.
 

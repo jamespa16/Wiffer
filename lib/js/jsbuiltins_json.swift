@@ -263,24 +263,29 @@ extension JSRealm {
         let val = try getV(holder, name)
         _ = h.root(val)
         if val.isObject {
-            if jsIsArray(val) {
+            if try jsIsArray(val) {
                 let len = try arrLength(val)
                 var i = 0
                 while i < len {
                     let k = try jsIndexKey(i)
                     let nv = try jsInternalize(val, k, reviver)
                     _ = h.root(nv)
-                    if nv.isUndefined { _ = h.deleteProperty(val, k) } else { _ = h.createDataProperty(val, k, nv) }
+                    if nv.isUndefined { _ = try objDelete(val, k) } else { _ = try objDefineOwnProperty(val, k, .data(nv)) }
                     try jsCheckAlloc()
                     i += 1
                     try jsTick(i)
                 }
             } else {
-                for k in h.ownKeys(val) where !k.isSymbol {
-                    guard let p = h.getOwnProperty(val, k), p.enumerable else { continue }
+                // EnumerableOwnProperties(val, key): the list is fixed first.
+                var keys: [JSPropertyKey] = []
+                for k in try objOwnKeys(val) where !k.isSymbol {
+                    jsRootKey(k)
+                    if let p = try objGetOwnProperty(val, k), p.enumerable { keys.append(k) }
+                }
+                for k in keys {
                     let nv = try jsInternalize(val, k, reviver)
                     _ = h.root(nv)
-                    if nv.isUndefined { _ = h.deleteProperty(val, k) } else { _ = h.createDataProperty(val, k, nv) }
+                    if nv.isUndefined { _ = try objDelete(val, k) } else { _ = try objDefineOwnProperty(val, k, .data(nv)) }
                     try jsCheckAlloc()
                 }
             }
@@ -386,7 +391,7 @@ final class JSJSONWriter {
         }
         if value.isBigInt { throw realm.throwTypeError("Do not know how to serialize a BigInt") }
         if value.isObject && !h.isCallable(value) {
-            if realm.jsIsArray(value) { try array(value, depth) } else { try object(value, depth) }
+            if try realm.jsIsArray(value) { try array(value, depth) } else { try object(value, depth) }
             return try check()
         }
         return false
@@ -411,14 +416,15 @@ final class JSJSONWriter {
         defer { stack.removeLast() }
         let stepback = indent
         indent.append(contentsOf: gap)
-        var keys: [JSPropertyKey] = []
-        if let pl = propertyList { keys = pl } else {
-            for k in h.ownKeys(v) where !k.isSymbol {
-                if let p = h.getOwnProperty(v, k), p.enumerable { keys.append(k) }
-            }
-        }
         let rd = h.rootDepth
         defer { h.popRoots(to: rd) }
+        var keys: [JSPropertyKey] = []
+        if let pl = propertyList { keys = pl } else {
+            for k in try realm.objOwnKeys(v) where !k.isSymbol {
+                realm.jsRootKey(k)
+                if let p = try realm.objGetOwnProperty(v, k), p.enumerable { keys.append(k) }
+            }
+        }
         for k in keys { realm.jsRootKey(k) }
         b.append(unit: 0x7B)
         var any = false
@@ -493,7 +499,7 @@ func jsInstallJSON(_ realm: JSRealm) {
         let rep = args[1]
         if rep.isObject {
             if h.isCallable(rep) { w.replacer = rep }
-            else if realm.jsIsArray(rep) {
+            else if try realm.jsIsArray(rep) {
                 let len = try realm.arrLength(rep)
                 var list: [JSPropertyKey] = []
                 let hold = realm.jsNewArray()

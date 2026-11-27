@@ -454,12 +454,30 @@ extension JSRealm {
     /// Copy elements src[srcStart..<srcStart+n] into dst at dstStart
     /// (byte copy for the same type, through numbers otherwise; handles
     /// overlap within one buffer).
-    func taCopy(_ src: JSValue, _ srcStart: Int, _ dst: JSValue, _ dstStart: Int, _ n: Int) {
+    /// sequential: %TypedArray%.prototype.slice's order (one byte, or one
+    /// element, at a time from the front), which shows when the two views
+    /// overlap in one buffer.
+    func taCopy(_ src: JSValue, _ srcStart: Int, _ dst: JSValue, _ dstStart: Int, _ n: Int, sequential: Bool = false) {
         guard n > 0, let si = heap.objectIndex(src), let di = heap.objectIndex(dst),
               let sv = heap.typedArrayView(si), let dv = heap.typedArrayView(di) else { return }
         let cnt = min(n, sv.length - srcStart, dv.length - dstStart)
         guard cnt > 0, srcStart >= 0, dstStart >= 0 else { return }
         if sv.type.isBigInt != dv.type.isBigInt { return }   // callers throw the TypeError
+        if sequential && sv.store == dv.store {
+            if sv.type == dv.type || sv.type.isBigInt {   // BigInt64/BigUint64: the same 64 bits
+                let sz = sv.type.size
+                let from = sv.offset + srcStart * sz, at = dv.offset + dstStart * sz
+                heap.byteStores[dv.store].withUnsafeMutableBufferPointer { p in
+                    for j in 0..<(cnt * sz) where from + j < p.count && at + j < p.count { p[at + j] = p[from + j] }
+                }
+            } else {
+                for x in 0..<cnt {
+                    let v = jsElementValue(sv.type, heap.readBits(sv.store, sv.offset + (srcStart + x) * sv.type.size, sv.type.size))
+                    heap.typedArraySetElement(di, dstStart + x, v.numberValue)
+                }
+            }
+            return
+        }
         if sv.type == dv.type || sv.type.isBigInt {
             let sz = sv.type.size
             let bytes = Array(heap.byteStores[sv.store][(sv.offset + srcStart * sz)..<(sv.offset + (srcStart + cnt) * sz)])
@@ -535,7 +553,7 @@ extension JSRealm {
         var values: [JSValue] = []
         if let m = usingIterator {
             _ = heap.root(m)
-            if m == intrinsic(.arrayValues) && heap.kind(first) == .array {
+            if m == intrinsic(.arrayValues) && heap.kind(first) == .array && arrayIterationPristine() {
                 let n = Int(heap.arrayLength(first))
                 for x in 0..<n { let v = try getV(first, .index(UInt32(x))); _ = heap.root(v); values.append(v) }
             } else {
@@ -1210,7 +1228,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
         if count > 0 {
             let (_, len2, _) = try realm.validateTypedArray(args.this, "slice")
             let end = min(e, len2)
-            if end > s { realm.taCopy(args.this, s, a, 0, end - s) }
+            if end > s { realm.taCopy(args.this, s, a, 0, end - s, sequential: true) }
         }
         return a
     }
@@ -1328,7 +1346,13 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
         let ai = Int(actual)
         let a = try realm.newTypedArray(type: t, length: len)
         if let x = realm.heap.objectIndex(a) {
-            for k in 0..<len { realm.heap.typedArraySetElementValue(x, k, k == ai ? num : realm.taGet(args.this, k)) }
+            for k in 0..<len {
+                var v = k == ai ? num : realm.taGet(args.this, k)
+                // An element lost to a shrink reads undefined: Set converts it
+                // (NaN, or a TypeError for BigInt arrays).
+                if v.isUndefined { v = try realm.typedArrayConvert(t, v) }
+                realm.heap.typedArraySetElementValue(x, k, v)
+            }
         }
         return a
     }
@@ -1341,7 +1365,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
 func jsInstallArrayIteratorKinds(_ realm: JSRealm) {
     let aitp = realm.intrinsic(.arrayIteratorPrototype)
     guard aitp.isObject else { return }
-    realm.defineMethod(aitp, "next", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+    let aitNext = realm.defineMethod(aitp, "next", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let h = realm.heap
         let it = args.this
         guard h.kind(it) == .iterator, !h.flags(it).contains(.user3) else {
@@ -1378,4 +1402,5 @@ func jsInstallArrayIteratorKinds(_ realm: JSRealm) {
         }
         return try realm.iterResult(v, done: false)
     }
+    realm.setIntrinsic(.arrayIteratorNext, aitNext)
 }

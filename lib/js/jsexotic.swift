@@ -196,6 +196,8 @@ extension JSRealm {
             if heap.kind(o) == .proxy { return try proxySetPrototypeOf(o, p) }
             if let h = hostHandler(o)?.setPrototypeOf, let r = try h(self, o, p) { return r }
         }
+        // %Object.prototype% is an immutable prototype exotic object.
+        if o == objectPrototype { return heap.getPrototypeOf(o) == p }
         return heap.setPrototypeOf(o, p)
     }
 
@@ -209,9 +211,9 @@ extension JSRealm {
             if heap.kind(o) == .proxy { return try proxyPreventExtensions(o) }
             if let h = hostHandler(o)?.preventExtensions, let r = try h(self, o) { return r }
         }
-        if heap.kind(o) == .typedArray && heap.typedArrayIsLengthTracking(o) {
-            // Resizable-buffer views can't be frozen in place.
-            if !heap.isExtensible(o) { return true }
+        if heap.kind(o) == .typedArray && (heap.typedArrayIsLengthTracking(o) || isResizableBuffer(heap.slot(o, 0))) {
+            // IsTypedArrayFixedLength is false: views of resizable buffers
+            // can't be made non-extensible.
             return false
         }
         return heap.preventExtensions(o)
@@ -227,7 +229,15 @@ extension JSRealm {
         return heap.getOwnProperty(o, k)
     }
 
-    public func objDefineOwnProperty(_ o: JSValue, _ k: JSPropertyKey, _ d: JSPropertyDescriptor) throws(JSThrow) -> Bool {
+    public func objDefineOwnProperty(_ o: JSValue, _ k: JSPropertyKey, _ dIn: JSPropertyDescriptor) throws(JSThrow) -> Bool {
+        var d = dIn
+        if k == heap.names.length && heap.kind(o) == .array, let v = d.value, !v.isNumber || jsArrayLength(v) == nil {
+            // ArraySetLength: ToUint32(Desc.[[Value]]), then ToNumber again.
+            let r = heap.root(o)
+            _ = heap.root(v)
+            defer { heap.popRoots(to: r.slot) }
+            d.value = try arrayLengthValue(v)
+        }
         if isExotic(o) {
             if heap.kind(o) == .proxy { return try proxyDefineOwnProperty(o, k, d) }
             if let h = hostHandler(o)?.defineOwnProperty, let r = try h(self, o, k, d) { return r }
@@ -301,7 +311,14 @@ extension JSRealm {
 
     // MARK: [[Set]]
 
-    public func objSet(_ o: JSValue, _ k: JSPropertyKey, _ v: JSValue, receiver: JSValue) throws(JSThrow) -> Bool {
+    public func objSet(_ o: JSValue, _ k: JSPropertyKey, _ vIn: JSValue, receiver: JSValue) throws(JSThrow) -> Bool {
+        var v = vIn
+        if receiver == o && k == heap.names.length && heap.kind(o) == .array && !v.isNumber {
+            let r = heap.root(o)
+            _ = heap.root(v)
+            defer { heap.popRoots(to: r.slot) }
+            v = try arrayLengthValue(v)
+        }
         switch heap.setProperty(o, k, v, receiver: receiver) {
         case .done: return true
         case .failed: return false

@@ -107,7 +107,7 @@ extension JSRealm {
     func arrDefine(_ o: JSValue, _ i: Int, _ v: JSValue) throws(JSThrow) {
         if heap.appendDense(o, i, v) { return }
         let k = try jsIndexKey(i)
-        if !heap.createDataProperty(o, k, v) {
+        if !(try objDefineOwnProperty(o, k, .data(v))) {
             try jsCheckAlloc()
             throw throwTypeError("Cannot add property " + keyDisplay(k) + ", object is not extensible")
         }
@@ -126,11 +126,9 @@ extension JSRealm {
         try setV(o, heap.names.length, .number(n), strict: true)
     }
 
-    func jsIsArray(_ v: JSValue) -> Bool {
-        if !v.isObject { return false }
-        let k = heap.kind(v)
-        // 9E: a proxy for an array is an array (a revoked one: see isArray).
-        return k == .array || (k == .proxy && heap.proxyFallback(v, { t in heap.kind(t) == .array }) == true)
+    /// IsArray: a proxy for an array is an array; a revoked proxy throws.
+    func jsIsArray(_ v: JSValue) throws(JSThrow) -> Bool {
+        try isArray(v)
     }
 
     func jsIsConstructor(_ v: JSValue) -> Bool {
@@ -152,7 +150,7 @@ extension JSRealm {
 
     /// ArraySpeciesCreate.
     func jsSpeciesCreate(_ orig: JSValue, _ len: Int) throws(JSThrow) -> JSValue {
-        if !jsIsArray(orig) { return try jsArrayCreate(len) }
+        if !(try jsIsArray(orig)) { return try jsArrayCreate(len) }
         let h = heap
         let depth = h.rootDepth
         defer { h.popRoots(to: depth) }
@@ -406,7 +404,7 @@ func jsInstallArray(_ realm: JSRealm) {
             }
             _ = h.root(a)
             var it: JSValue, next: JSValue
-            if m == realm.intrinsic(.arrayValues) && items.isObject && h.kind(items) == .array {
+            if m == realm.intrinsic(.arrayValues) && items.isObject && h.kind(items) == .array && realm.arrayIterationPristine() {
                 it = h.newObject(proto: .null, kind: .iterator)
                 _ = h.root(it)
                 h.setSlots(it, [items])
@@ -589,7 +587,7 @@ func jsInstallArray(_ realm: JSRealm) {
         let o = c.o, len = c.len, argc = args.count
         if argc > 0 {
             if len + argc > jsMaxSafeInteger { throw realm.throwTypeError("Invalid array length") }
-            if var e = h.plainDenseElements(o), e.count == len, len + argc < h.limits.maxDenseArrayLength {
+            if var e = h.plainDenseElements(o), e.count == len, len + argc < h.limits.maxDenseArrayLength, h.protoChainIndexFree(o) {
                 e.insert(contentsOf: args.values, at: 0)
                 if h.replaceDenseElements(o, e) { return .number(e.count) }
             }
@@ -627,7 +625,7 @@ func jsInstallArray(_ realm: JSRealm) {
             var spreadable = false
             if e.isObject {
                 let s = try realm.getV(e, spreadKey)
-                spreadable = s.isUndefined ? realm.jsIsArray(e) : h.toBoolean(s)
+                spreadable = s.isUndefined ? try realm.jsIsArray(e) : h.toBoolean(s)
             }
             if spreadable {
                 let len = try realm.arrLength(e)
@@ -814,7 +812,7 @@ func jsInstallArray(_ realm: JSRealm) {
                     el = try realm.call(mapper, this: thisArg, args: [el, .number(k), source])
                     h[sr] = el
                 }
-                if depth > 0 && realm.jsIsArray(el) {
+                if depth > 0, try realm.jsIsArray(el) {
                     let n = try realm.arrLength(el)
                     targetIndex = try flatten(realm, target, el, n, targetIndex, depth - 1, .undefined, .undefined)
                 } else {
@@ -974,8 +972,7 @@ func jsInstallArray(_ realm: JSRealm) {
         _ = h.root(o)
         let f = try realm.getV(o, h.key("join"))
         if h.isCallable(f) { return try realm.call(f, this: o, args: []) }
-        let ots = try realm.getV(realm.objectPrototype, h.names.toString)
-        return try realm.call(ots, this: o, args: [])
+        return try realm.objectToStringTag(o)
     }
 
     // -------------------------------------------------------- reduce(Right)
@@ -1154,7 +1151,8 @@ func jsInstallArray(_ realm: JSRealm) {
         }
         try realm.arrSetLength(a, delCount)
         // Dense whole-array path.
-        if var e = h.plainDenseElements(o), e.count == len, len - delCount + insertCount < h.limits.maxDenseArrayLength {
+        if var e = h.plainDenseElements(o), e.count == len, len - delCount + insertCount < h.limits.maxDenseArrayLength,
+           insertCount <= delCount || h.protoChainIndexFree(o) {
             var items: [JSValue] = []
             if insertCount > 0 { for i in 0..<insertCount { items.append(args[2 + i]) } }
             e.replaceSubrange(start..<(start + delCount), with: items)

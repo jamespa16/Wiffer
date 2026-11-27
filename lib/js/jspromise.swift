@@ -391,7 +391,18 @@ extension JSRealm {
             try asyncGenAwaitReturnSettled(heap.slot(r, 3), arg, rejected: rejected)
         case 3:
             let cap = capability(ofReaction: r)
-            if rejected { try settleCapability(cap, ok: false, arg); return }
+            if rejected {
+                if heap.internalInt(r) & 0x200 != 0 {
+                    // AsyncFromSyncIteratorContinuation's closeIterator step.
+                    let k = heap.root(arg)
+                    defer { heap.popRoots(to: k.slot) }
+                    exception = arg
+                    try iteratorCloseForThrow(heap.slot(r, 3))
+                    exception = .undefined
+                }
+                try settleCapability(cap, ok: false, arg)
+                return
+            }
             let res = try iterResult(arg, done: heap.internalInt(r) & 0x100 != 0)
             let k = heap.root(res)
             defer { heap.popRoots(to: k.slot) }
@@ -668,21 +679,26 @@ func jsInstallPromise(_ realm: JSRealm) {
         let h = realm.heap
         let d = h.rootDepth
         defer { h.popRoots(to: d) }
-        let cap = try realm.newPromiseCapability(args.this)
-        for v in [cap.promise, cap.resolve, cap.reject] { _ = h.root(v) }
+        // Promise.try (2026): a returned value goes through PromiseResolve(C, v),
+        // so a promise of the receiver's kind is returned as is.
+        let c = args.this
+        guard c.isObject else { throw realm.throwTypeError("Promise.try called on non-object") }
         var rest: [JSValue] = []
         if args.count > 1 { for i in 1..<args.count { rest.append(args[i]) } }
+        let v: JSValue
         do throws(JSThrow) {
-            let v = try realm.call(args[0], this: .undefined, args: rest)
-            _ = h.root(v)
-            try realm.settleCapability(cap, ok: true, v)
+            v = try realm.call(args[0], this: .undefined, args: rest)
         } catch {
             if realm.isTerminating { throw error }
             let e = realm.takeException()
             _ = h.root(e)
+            let cap = try realm.newPromiseCapability(c)
+            for x in [cap.promise, cap.resolve, cap.reject] { _ = h.root(x) }
             try realm.settleCapability(cap, ok: false, e)
+            return cap.promise
         }
-        return cap.promise
+        _ = h.root(v)
+        return try realm.promiseResolve(c, v)
     }
 
     // Combinators: element functions hold [index, values, capability
@@ -868,7 +884,7 @@ func jsInstallPromise(_ realm: JSRealm) {
         let e = realm.makeErrorObject(.aggregateError, message: msg, proto: proto)
         _ = h.root(e)
         let opts = args[2]
-        if opts.isObject && h.hasProperty(opts, h.names.cause) {
+        if opts.isObject, try realm.objHas(opts, h.names.cause) {
             let cv = try realm.getV(opts, h.names.cause)
             _ = h.defineOwnProperty(e, h.names.cause, .data(cv, [.writable, .configurable]))
         }

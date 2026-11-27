@@ -191,9 +191,10 @@ extension JSRealm {
         }
     }
 
+    /// ArraySetLength's coercion: ToUint32(v), then ToNumber(v) again.
     func arrayLengthValue(_ v: JSValue) throws(JSThrow) -> JSValue {
-        let d = try toNumber(v)
-        let u = jsToUint32(d)
+        let u = jsToUint32(try toNumber(v))
+        let d = v.isNumber ? v.numberValue : try toNumber(v)
         if Double(u) != d { throw throwRangeError("Invalid array length") }
         return .number(Int(u))
     }
@@ -250,9 +251,8 @@ extension JSRealm {
         return ok
     }
 
-    func superGet(this: JSValue, home: JSValue, _ k: JSPropertyKey) throws(JSThrow) -> JSValue {
-        guard home.isObject else { throw throwSyntaxError("'super' keyword unexpected here") }
-        let p = heap.getPrototypeOf(home)
+    /// base: GetSuperBase() (the .superBase op), taken when the reference was made.
+    func superGet(this: JSValue, base p: JSValue, _ k: JSPropertyKey) throws(JSThrow) -> JSValue {
         guard p.isObject else { throw throwTypeError("Cannot read properties of null (reading '" + keyDisplay(k) + "')") }
         switch heap.getProperty(p, k) {
         case .value(let v): return v
@@ -261,9 +261,7 @@ extension JSRealm {
         }
     }
 
-    func superSet(this: JSValue, home: JSValue, _ k: JSPropertyKey, _ v: JSValue, strict: Bool) throws(JSThrow) {
-        guard home.isObject else { throw throwSyntaxError("'super' keyword unexpected here") }
-        let p = heap.getPrototypeOf(home)
+    func superSet(this: JSValue, base p: JSValue, _ k: JSPropertyKey, _ v: JSValue, strict: Bool) throws(JSThrow) {
         guard p.isObject else { throw throwTypeError("Cannot set properties of null") }
         switch heap.setProperty(p, k, v, receiver: this) {
         case .done: return
@@ -308,7 +306,20 @@ extension JSRealm {
     func prototypeFromConstructor(_ nt: JSValue, _ dflt: JSIntrinsic) throws(JSThrow) -> JSValue {
         guard nt.isObject else { return intrinsic(dflt) }
         let p = try getV(nt, heap.names.prototype)
-        return p.isObject ? p : intrinsic(dflt)
+        if p.isObject { return p }
+        // GetFunctionRealm(newTarget): a revoked proxy on the way throws.
+        var cur = nt
+        var n = 0
+        while n < 100_000 {
+            let k = heap.kind(cur)
+            if k == .boundFunction { cur = heap.slot(cur, 0) } else if k == .proxy {
+                let t = heap.slot(cur, 0)
+                if !t.isObject { throw throwTypeError("Cannot get the realm of a revoked proxy") }
+                cur = t
+            } else { break }
+            n += 1
+        }
+        return intrinsic(dflt)
     }
 
     /// For natives: the prototype for `new` (args.newTarget), or the
@@ -905,12 +916,21 @@ extension JSRealm {
         return .undefined
     }
 
+    /// %ArrayIteratorPrototype%.next is the original, so iterating an
+    /// array with Array.prototype.values can skip the iterator objects.
+    @inline(__always) func arrayIterationPristine() -> Bool {
+        if case .value(let n) = heap.getProperty(intrinsic(.arrayIteratorPrototype), heap.names.next),
+           n == intrinsic(.arrayIteratorNext) { return true }
+        return false
+    }
+
     /// GetIterator: (iterator, next method); next is .hole for the VM's
     /// own array/string iteration (Array.prototype.values or
     /// String.prototype[@@iterator] not replaced).
     public func getIterator(_ v: JSValue) throws(JSThrow) -> (JSValue, JSValue) {
         let sym = JSPropertyKey.symbol(heap.symbolsWellKnown.iterator.handle)
-        if v.isObject, case .value(let m) = heap.getProperty(v, sym), m == intrinsic(.arrayValues), m.isObject {
+        if v.isObject, case .value(let m) = heap.getProperty(v, sym), m == intrinsic(.arrayValues), m.isObject,
+           arrayIterationPristine() {
             let it = heap.newObject(proto: .null, kind: .iterator)
             heap.setSlots(it, [v])
             return (it, .hole)
@@ -971,6 +991,20 @@ extension JSRealm {
         guard heap.isCallable(ret) else { throw throwTypeError("iterator.return is not a function") }
         let res = try call(ret, this: it, args: [])
         if !res.isObject { throw throwTypeError("Iterator result " + describeForError(res) + " is not an object") }
+    }
+
+    /// IteratorClose(it, throw completion): call `return` and ignore its
+    /// result and any error; the pending exception is kept.
+    func iteratorCloseForThrow(_ it: JSValue) throws(JSThrow) {
+        let saved = exception
+        let r = heap.root(saved)
+        defer { heap.popRoots(to: r.slot) }
+        do throws(JSThrow) {
+            try iteratorClose(it, .undefined)
+        } catch {
+            if heap.termination != nil { throw error }
+        }
+        exception = saved
     }
 
     /// [arr iterable] -> [arr] (the iterable is on the stack, rooted).
@@ -1053,7 +1087,7 @@ extension JSRealm {
                 return false
             }
             let thisV = stack[fpos + 1], nt = stack[fpos + 2]
-            let src = Array(heap.swiftString(x).utf8)
+            let src = heap.wtf8Bytes(x)
             let depth = heap.rootDepth
             var context = JSParseOptions()
             var e = env

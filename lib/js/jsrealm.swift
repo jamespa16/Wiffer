@@ -128,6 +128,8 @@ public enum JSIntrinsic: Int {
     case int8ArrayConstructor, uint8ArrayConstructor, uint8ClampedArrayConstructor, int16ArrayConstructor
     case uint16ArrayConstructor, int32ArrayConstructor, uint32ArrayConstructor, float32ArrayConstructor
     case float64ArrayConstructor, float16ArrayConstructor, bigInt64ArrayConstructor, bigUint64ArrayConstructor
+    // T4: the original %ArrayIteratorPrototype%.next (fast paths check it).
+    case arrayIteratorNext
     case count
 }
 
@@ -502,9 +504,26 @@ public final class JSRealm {
             _ = heap.defineOwnProperty(e, heap.names.message, .data(message, [.writable, .configurable]))
         }
         let st = heap.newString(errorStack(e, kind: kind, message: message))
-        _ = heap.defineOwnProperty(e, heap.names.stack, .data(st, [.writable, .configurable]))
+        heap.setSlots(e, [st])
         heap.popRoots(to: depth)
         return e
+    }
+
+    /// The stack string in an error's [[ErrorData]] slot (nil: not an error).
+    func errorDataStack(_ e: JSValue) -> JSValue? {
+        guard e.isObject, heap.kind(e) == .error else { return nil }
+        let s = heap.slot(e, 0)
+        return s.isString ? s : nil
+    }
+
+    /// The stack text to report for a thrown value: an own or inherited
+    /// "stack" data property if it holds a string, else the [[ErrorData]]
+    /// stack. Never runs JavaScript.
+    public func reportedStack(_ v: JSValue) -> String? {
+        guard v.isObject else { return nil }
+        if case .value(let s) = heap.getProperty(v, heap.names.stack), s.isString { return heap.swiftString(s) }
+        if let s = errorDataStack(v) { return heap.swiftString(s) }
+        return nil
     }
 
     func errorStack(_ e: JSValue, kind: JSErrorKind, message: JSValue) -> String {

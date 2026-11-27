@@ -59,6 +59,9 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
     let tte = realm.newNativeFunction(realm.registerNative("", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         throw realm.throwTypeError("'caller', 'callee', and 'arguments' properties may not be accessed")
     })
+    // Frozen: length and name are not configurable either.
+    _ = heap.defineOwnProperty(tte, heap.names.length, .data(.number(0), []))
+    _ = heap.defineOwnProperty(tte, heap.names.name, .data(.string(0), []))
     heap.preventExtensions(tte)
     realm.setIntrinsic(.throwTypeError, tte)
 
@@ -71,25 +74,7 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         let t = args.this
         if t.isUndefined { return realm.string("[object Undefined]") }
         if t.isNull { return realm.string("[object Null]") }
-        let o = try realm.toObject(t)
-        var tag: String
-        switch realm.heap.kind(o) {
-        case .array: tag = "Array"
-        case .function, .nativeFunction, .boundFunction: tag = "Function"
-        case .error: tag = "Error"
-        case .booleanWrapper: tag = "Boolean"
-        case .numberWrapper: tag = "Number"
-        case .stringWrapper: tag = "String"
-        case .date: tag = "Date"
-        case .regexp: tag = "RegExp"
-        case .arguments: tag = "Arguments"
-        default: tag = "Object"
-        }
-        let r = realm.heap.root(o)
-        defer { realm.heap.popRoots(to: r.slot) }
-        let st = try realm.getV(o, .symbol(realm.heap.symbolsWellKnown.toStringTag.handle))
-        if st.isString { tag = realm.heap.swiftString(st) }
-        return realm.string("[object " + tag + "]")
+        return try realm.objectToStringTag(realm.toObject(t))
     }
     realm.defineMethod(op, "valueOf", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         try realm.toObject(args.this)
@@ -237,22 +222,17 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         // spaces, or arbitrary user changes that are not IdentifierNames.
         return realm.string("function () { [native code] }")
     }
-    realm.defineMethod(fp, "[Symbol.hasInstance]", length: 1, key: .symbol(heap.symbolsWellKnown.hasInstance.handle)) {
+    let hasInstance = realm.defineMethod(fp, "[Symbol.hasInstance]", length: 1, key: .symbol(heap.symbolsWellKnown.hasInstance.handle)) {
         (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         guard realm.heap.isCallable(args.this) else { return .false }
         return .bool(try realm.ordinaryHasInstance(args.this, args[0]))
     }
+    _ = heap.defineOwnProperty(fp, .symbol(heap.symbolsWellKnown.hasInstance.handle), .data(hasInstance, []))
     let funcCtor = realm.defineConstructor("Function", length: 1, prototype: fp) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        var params: [String] = []
-        var body = ""
-        for i in 0..<args.count {
-            let s = try realm.toSwiftString(args[i])
-            if i == args.count - 1 { body = s } else { params.append(s) }
-        }
-        let src = "(function anonymous(" + params.joined(separator: ",") + "\n) {\n" + body + "\n})"
+        let src = try jsDynamicFunctionSource(realm, args, "function")
         let depth = realm.heap.rootDepth
         defer { realm.heap.popRoots(to: depth) }
-        let closure = try realm.compileScriptClosure(Array(src.utf8), name: "anonymous", eval: true, strict: false)
+        let closure = try realm.compileScriptClosure(src, name: "anonymous", eval: true, strict: false)
         let function = try realm.call(closure, this: realm.global, args: [])
         _ = realm.heap.root(function)
         let proto = try realm.prototypeFromConstructor(args.isConstruct ? args.newTarget : args.callee, .functionPrototype)
@@ -457,6 +437,29 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         if msg.isEmpty { return realm.string(name) }
         return realm.string(name + ": " + msg)
     }
+    // Error.prototype.stack (error-stack-accessor): the stack string lives
+    // in the error's [[ErrorData]] slot (slot 0 of a kind .error object).
+    realm.defineGetter(ep, "stack", setter: { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let e = args.this
+        guard e.isObject else { throw realm.throwTypeError("Error.prototype.stack setter called on non-object") }
+        let v = args[0]
+        guard v.isString else { throw realm.throwTypeError("Error.prototype.stack must be set to a string") }
+        // SetterThatIgnoresPrototypeProperties(this, %Error.prototype%, "stack", v).
+        if e == realm.intrinsic(.errorPrototype) {
+            throw realm.throwTypeError("Cannot set stack on Error.prototype")
+        }
+        let k = realm.heap.names.stack
+        if try realm.objGetOwnProperty(e, k) == nil {
+            try realm.objCreateDataPropertyOrThrow(e, k, v)
+        } else {
+            try realm.objSetOrThrow(e, k, v)
+        }
+        return .undefined
+    }) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let e = args.this
+        guard e.isObject else { throw realm.throwTypeError("Error.prototype.stack getter called on non-object") }
+        return realm.errorDataStack(e) ?? .undefined
+    }
     let errorCtor = jsDefineErrorConstructor(realm, .error, ep)
     realm.setIntrinsic(.errorConstructor, errorCtor)
     let kinds: [(JSErrorKind, JSIntrinsic, JSIntrinsic)] = [
@@ -486,7 +489,7 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
     let evalFn = realm.defineMethod(g, "eval", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let x = args[0]
         guard x.isString else { return x }
-        let src = Array(realm.heap.swiftString(x).utf8)
+        let src = realm.heap.wtf8Bytes(x)
         let depth = realm.heap.rootDepth
         defer { realm.heap.popRoots(to: depth) }
         let closure = try realm.compileScriptClosure(src, name: "eval", eval: true, strict: false)
@@ -530,7 +533,7 @@ func jsDefineErrorConstructor(_ realm: JSRealm, _ kind: JSErrorKind, _ p: JSValu
         let e = realm.makeErrorObject(kind, message: msg, proto: proto)
         _ = h.root(e)
         let opts = args[1]
-        if opts.isObject && h.hasProperty(opts, h.names.cause) {
+        if opts.isObject, try realm.objHas(opts, h.names.cause) {
             let c = try realm.getV(opts, h.names.cause)
             _ = h.defineOwnProperty(e, h.names.cause, .data(c, [.writable, .configurable]))
         }
@@ -582,5 +585,29 @@ extension JSRealm {
             throw throwTypeError("Invalid property descriptor. Cannot both specify accessors and a value or writable attribute")
         }
         return d
+    }
+}
+
+extension JSRealm {
+    /// Object.prototype.toString for an object: builtinTag, then @@toStringTag.
+    func objectToStringTag(_ o: JSValue) throws(JSThrow) -> JSValue {
+        var tag: String
+        if try isArray(o) { tag = "Array" } else {
+            switch heap.kind(o) {
+            case .error: tag = "Error"
+            case .booleanWrapper: tag = "Boolean"
+            case .numberWrapper: tag = "Number"
+            case .stringWrapper: tag = "String"
+            case .date: tag = "Date"
+            case .regexp: tag = "RegExp"
+            case .arguments: tag = "Arguments"
+            default: tag = heap.isCallable(o) ? "Function" : "Object"
+            }
+        }
+        let r = heap.root(o)
+        defer { heap.popRoots(to: r.slot) }
+        let st = try getV(o, .symbol(heap.symbolsWellKnown.toStringTag.handle))
+        if st.isString { tag = heap.swiftString(st) }
+        return string("[object " + tag + "]")
     }
 }

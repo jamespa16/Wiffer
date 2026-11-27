@@ -286,7 +286,7 @@ extension JSRealm {
         try ensureStack(max(argc, np) + nl + code.maxStack + 16)
         var argsObj: JSValue = .undefined, rest: JSValue = .undefined
         if code.argumentsLocal >= 0 {
-            push(makeArguments(base: base, argc: argc, callee: f, strict: code.strict,
+            push(makeArguments(base: base, argc: argc, callee: f, strict: code.strict || code.unmappedArguments,
                                mapped: code.mappedArguments ? min(argc, np) : 0))
         }
         if code.restLocal >= 0 {
@@ -621,21 +621,21 @@ extension JSRealm {
                         stack[sp - 1] = .bool(try deleteProperty(stack[sp - 1], k, strict: code.strict))
                         pc += 1
                     case .getSuperField:
-                        let v = try superGet(this: stack[sp - 2], home: stack[sp - 1], keys[jsReadU32(bc, pc + 1)])
+                        let v = try superGet(this: stack[sp - 2], base: stack[sp - 1], keys[jsReadU32(bc, pc + 1)])
                         sp -= 1; stack[sp - 1] = v; pc += 5
                     case .getSuperElem:
                         let k = try toPropertyKey(stack[sp - 1])
-                        let v = try superGet(this: stack[sp - 3], home: stack[sp - 2], k)
+                        let v = try superGet(this: stack[sp - 3], base: stack[sp - 2], k)
                         sp -= 2; stack[sp - 1] = v; pc += 1
                     case .putSuperField:
                         let v = stack[sp - 1]
-                        try superSet(this: stack[sp - 3], home: stack[sp - 2], keys[jsReadU32(bc, pc + 1)], v,
+                        try superSet(this: stack[sp - 3], base: stack[sp - 2], keys[jsReadU32(bc, pc + 1)], v,
                                      strict: code.strict)
                         sp -= 2; stack[sp - 1] = v; pc += 5
                     case .putSuperElem:
                         let v = stack[sp - 1]
                         let k = try toPropertyKey(stack[sp - 2])
-                        try superSet(this: stack[sp - 4], home: stack[sp - 3], k, v, strict: code.strict)
+                        try superSet(this: stack[sp - 4], base: stack[sp - 3], k, v, strict: code.strict)
                         sp -= 3; stack[sp - 1] = v; pc += 1
                     case .newObject:
                         push(heap.newObject(proto: objectPrototype)); pc += 1
@@ -1071,6 +1071,11 @@ extension JSRealm {
                     case .checkThisInit:
                         if !stack[sp - 1].isHole { throw throwReferenceError("Super constructor may only be called once") }
                         sp -= 1; pc += 1
+                    case .superBase:
+                        let home = stack[sp - 1]
+                        guard home.isObject else { throw throwSyntaxError("'super' keyword unexpected here") }
+                        stack[sp - 1] = heap.getPrototypeOf(home)
+                        pc += 1
                     case .checkObjectCoercible:
                         let v = stack[sp - 1]
                         if v.isNullish { throw throwTypeError("Cannot destructure '" + safeToString(v) + "' as it is " + (v.isNull ? "null." : "undefined.")) }

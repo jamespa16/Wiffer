@@ -709,9 +709,7 @@ final class BrowserScripts {
                 let v = realm.promiseResult(p)
                 let msg = realm.safeToString(v)
                 var stack = msg
-                if v.isObject, case .value(let s) = realm.heap.getProperty(v, realm.heap.names.stack), s.isString {
-                    stack = realm.heap.swiftString(s)
-                }
+                if let s = realm.reportedStack(v) { stack = s }
                 page.bindings.reportError(message: msg, value: v)
                 reportError(msg, stack)
             }

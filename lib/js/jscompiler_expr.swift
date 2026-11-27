@@ -325,18 +325,21 @@ extension JSCompiler {
         case .member:
             if ast.kind(tn.a) == .superExpr {
                 try emitSuperBase(tn.a)
+                try emit(.superBase, 0)
                 return .superMember(key(tn.b))
             }
             try emitExpr(tn.a)
             return .member(key(tn.b))
         case .index:
             if ast.kind(tn.a) == .superExpr {
+                // MakeSuperPropertyReference: GetSuperBase after the key
+                // expression, before ToPropertyKey.
                 try emitSuperBase(tn.a)
                 try emitExpr(tn.b)
-                if normalizeKey {
-                    try emit(.swap, 0); try emit(.checkObjectCoercible, 0); try emit(.swap, 0)
-                    try emit(.toPropertyKey, 0)
-                }
+                try emit(.swap, 0); try emit(.superBase, 0)
+                if normalizeKey { try emit(.checkObjectCoercible, 0) }
+                try emit(.swap, 0)
+                if normalizeKey { try emit(.toPropertyKey, 0) }
                 return .superIndex
             }
             try emitExpr(tn.a)
@@ -697,7 +700,7 @@ extension JSCompiler {
         return b
     }
 
-    /// [this home]
+    /// [this home] (.superBase then turns home into GetSuperBase()).
     func emitSuperBase(_ superNode: Int32) throws(JSCompileError) {
         try emitSuperThis(superNode)
         try emitGetBinding(try superBinding(superNode, 0), checked: false)
@@ -713,9 +716,12 @@ extension JSCompiler {
         try emitSuperBase(node.a)
         setPos(n)
         if node.kind == .member {
+            try emit(.superBase, 0)
             try emitU32(.getSuperField, key(node.b), -1)
         } else {
             try emitExpr(node.b)
+            try emit(.swap, 0); try emit(.superBase, 0); try emit(.swap, 0)
+            setPos(n)
             try emit(.getSuperElem, -2)
         }
     }

@@ -862,6 +862,7 @@ func jsInstallMath(_ realm: JSRealm) {
     unary("acosh", jsMathAcosh)
     unary("atanh", jsMathAtanh)
     unary("fround") { (x: Double) -> Double in Double(Float(x)) }
+    unary("f16round") { (x: Double) -> Double in jsHalfToDouble(jsDoubleToHalf(x)) }
     realm.defineMethod(m, "clz32", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         .number(jsToUint32(try realm.toNumber(args[0])).leadingZeroBitCount)
     }

@@ -123,8 +123,8 @@ extension JSRealm {
         defer { heap.popRoots(to: r.slot) }
         let message = safeToString(v)
         var stack = message
-        if v.isObject, case .value(let s) = heap.getProperty(v, heap.names.stack), s.isString {
-            stack = heap.swiftString(s)
+        if let s = reportedStack(v) {
+            stack = s
         } else {
             for t in trace {
                 stack += "\n    at " + (t.name.isEmpty ? t.location : t.name + " (" + t.location + ")")

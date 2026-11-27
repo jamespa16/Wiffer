@@ -152,14 +152,7 @@ extension JSRealm {
     /// [[DefineOwnProperty]] for Object.defineProperty(ies): Array "length"
     /// descriptors get ArraySetLength's ToUint32/ToNumber coercion first.
     func jsDefineOwn(_ o: JSValue, _ k: JSPropertyKey, _ dIn: JSPropertyDescriptor) throws(JSThrow) -> Bool {
-        var d = dIn
-        if k == heap.names.length && heap.kind(o) == .array, let v = d.value {
-            let u = jsToUint32(try toNumber(v))
-            let n = try toNumber(v)
-            if Double(u) != n { throw throwRangeError("Invalid array length") }
-            d.value = .number(Int(u))
-        }
-        return (try objDefineOwnProperty(o, k, d))
+        return (try objDefineOwnProperty(o, k, dIn))
     }
 
     /// ObjectDefineProperties(o, props).
@@ -509,11 +502,15 @@ func jsInstallObject(_ realm: JSRealm) {
         return args[0]
     }
     realm.defineMethod(oc, "freeze", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        if args[0].isObject { _ = try realm.jsSetIntegrity(args[0], frozen: true) }
+        if args[0].isObject, !(try realm.jsSetIntegrity(args[0], frozen: true)) {
+            throw realm.throwTypeError("Cannot freeze object")
+        }
         return args[0]
     }
     realm.defineMethod(oc, "seal", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        if args[0].isObject { _ = try realm.jsSetIntegrity(args[0], frozen: false) }
+        if args[0].isObject, !(try realm.jsSetIntegrity(args[0], frozen: false)) {
+            throw realm.throwTypeError("Cannot seal object")
+        }
         return args[0]
     }
     realm.defineMethod(oc, "isFrozen", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in

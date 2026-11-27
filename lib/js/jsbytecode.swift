@@ -112,6 +112,9 @@ enum JSOp: UInt8 {
     // peeks the arguments object and aliases that parameter to a slot of the
     // current (function) environment.
     case mapArg
+    // T4: [home] -> [home.[[GetPrototypeOf]]()] (GetSuperBase, taken when a
+    // super property reference is made).
+    case superBase
 }
 
 /// Operand layouts.
@@ -259,6 +262,8 @@ final class JSCode {
     var argumentsLocal = -1
     /// The arguments object aliases the parameters (sloppy, simple parameter list).
     var mappedArguments = false
+    /// Sloppy code with a non-simple parameter list: unmapped arguments.
+    var unmappedArguments = false
     /// Local receiving the rest-parameter array, or -1.
     var restLocal = -1
     /// Function `length`.
@@ -527,6 +532,7 @@ func jsOpName(_ op: JSOp) -> String {
     case .debugger: return "debugger"
     case .checkThisInit: return "checkThisInit"
     case .checkObjectCoercible: return "checkObjectCoercible"
+    case .superBase: return "superBase"
     case .generatorStart: return "generatorStart"
     case .yield_: return "yield"
     case .yieldRaw: return "yieldRaw"
