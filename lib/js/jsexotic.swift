@@ -211,9 +211,11 @@ extension JSRealm {
             if heap.kind(o) == .proxy { return try proxyPreventExtensions(o) }
             if let h = hostHandler(o)?.preventExtensions, let r = try h(self, o) { return r }
         }
-        if heap.kind(o) == .typedArray && (heap.typedArrayIsLengthTracking(o) || isResizableBuffer(heap.slot(o, 0))) {
+        if heap.kind(o) == .typedArray && (heap.typedArrayIsLengthTracking(o)
+            || (isResizableBuffer(heap.slot(o, 0)) && !heap.isSharedBuffer(heap.slot(o, 0)))) {
             // IsTypedArrayFixedLength is false: views of resizable buffers
-            // can't be made non-extensible.
+            // can't be made non-extensible (a fixed-length view of a
+            // growable SharedArrayBuffer can: it never shrinks, T9).
             return false
         }
         return heap.preventExtensions(o)

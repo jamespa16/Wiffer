@@ -19,7 +19,8 @@
 // Float64 Float16 BigInt64 BigUint64 (the last two hold BigInts: elements
 // are read as heap bigints and written with ToBigInt; DataView has
 // get/setBigInt64 and get/setBigUint64).
-// SharedArrayBuffer is not provided (no threads).
+// SharedArrayBuffer (T9, jsbuiltins_atomics.swift) is kind .arrayBuffer too,
+// with its bytes in a shared block (jsshared.swift; internalInt < 0).
 //
 // Embedding: realm.newArrayBuffer(bytes:), realm.arrayBufferBytes(buf),
 // realm.detachArrayBuffer(buf) (the test262 $262.detachArrayBuffer),
@@ -142,10 +143,22 @@ func jsElementValue(_ t: JSTypedArrayType, _ b: UInt64) -> JSValue {
 
 extension JSHeap {
     func byteStoreSize(_ ii: Int64) -> Int {
+        if ii < 0 {
+            let k = Int(-ii) - 1
+            return k < sharedStores.count ? (sharedStores[k]?.capacity ?? 0) : 0
+        }
         let id = Int(ii) - 1
         return id >= 0 && id < byteStores.count ? byteStores[id].count : 0
     }
     func releaseByteStore(_ ii: Int64) {
+        if ii < 0 {
+            // T9: drop this agent's reference to the shared block.
+            let k = Int(-ii) - 1
+            guard k < sharedStores.count, sharedStores[k] != nil else { return }
+            sharedStores[k] = nil
+            sharedStoreFree.append(k)
+            return
+        }
         let id = Int(ii) - 1
         guard id >= 0 && id < byteStores.count else { return }
         byteStores[id] = []
@@ -160,10 +173,16 @@ extension JSHeap {
         return Int64(byteStores.count)
     }
 
-    /// The store index of a live (not detached) buffer, else nil.
+    /// The store index of a live (not detached) buffer, else nil. A
+    /// SharedArrayBuffer's is JSHeap.sharedStoreBase + its block index.
     @inline(__always) func bufferStore(_ buf: JSValue) -> Int? {
         guard let b = objectIndex(buf), objects[b].kind == .arrayBuffer else { return nil }
-        let id = Int(objects[b].internalInt) - 1
+        let ii = objects[b].internalInt
+        if ii < 0 {
+            let k = Int(-ii) - 1
+            return k < sharedStores.count && sharedStores[k] != nil ? JSHeap.sharedStoreBase + k : nil
+        }
+        let id = Int(ii) - 1
         return id >= 0 && id < byteStores.count ? id : nil
     }
     public func isDetachedBuffer(_ buf: JSValue) -> Bool { bufferStore(buf) == nil }
@@ -173,7 +192,59 @@ extension JSHeap {
     func typedArrayImmutable(_ i: Int) -> Bool { isImmutableBuffer(slot(.object(JSHandle(i)), 0)) }
     public func bufferByteLength(_ buf: JSValue) -> Int {
         guard let s = bufferStore(buf) else { return 0 }
-        return byteStores[s].count
+        return storeCount(s)
+    }
+
+    // Store access. Every byte of a buffer goes through these, so a
+    // SharedArrayBuffer's block (raw memory shared with other agents) and
+    // an ArrayBuffer's [UInt8] look the same to the callers.
+
+    /// The byte length of a store.
+    @inline(__always) func storeCount(_ st: Int) -> Int {
+        if st >= JSHeap.sharedStoreBase { return sharedBlock(store: st)?.byteLength ?? 0 }
+        return byteStores[st].count
+    }
+
+    /// The store's bytes (its current length) for reading.
+    @inline(__always) func withStoreBytes<R>(_ st: Int, _ body: (UnsafeRawBufferPointer) -> R) -> R {
+        if st >= JSHeap.sharedStoreBase {
+            guard let b = sharedBlock(store: st) else { return body(UnsafeRawBufferPointer(start: nil, count: 0)) }
+            return body(UnsafeRawBufferPointer(start: UnsafeRawPointer(b.data), count: b.byteLength))
+        }
+        return byteStores[st].withUnsafeBytes { body($0) }
+    }
+
+    /// The store's bytes (its current length) for writing.
+    @inline(__always) func withMutableStoreBytes<R>(_ st: Int, _ body: (UnsafeMutableRawBufferPointer) -> R) -> R {
+        if st >= JSHeap.sharedStoreBase {
+            guard let b = sharedBlock(store: st) else { return body(UnsafeMutableRawBufferPointer(start: nil, count: 0)) }
+            return body(UnsafeMutableRawBufferPointer(start: b.data, count: b.byteLength))
+        }
+        return byteStores[st].withUnsafeMutableBytes { body($0) }
+    }
+
+    /// A copy of bytes [from, from + n) (clamped to the store).
+    func storeBytes(_ st: Int, from: Int, count n: Int) -> [UInt8] {
+        withStoreBytes(st) { p -> [UInt8] in
+            let lo = min(max(from, 0), p.count), hi = min(lo + max(n, 0), p.count)
+            return lo < hi ? Array(p[lo..<hi]) : []
+        }
+    }
+
+    /// Write bytes at `at` (what fits).
+    func writeStoreBytes(_ st: Int, at: Int, _ bytes: [UInt8]) {
+        withMutableStoreBytes(st) { p in
+            var j = 0
+            while j < bytes.count && at + j < p.count {
+                if at + j >= 0 { p[at + j] = bytes[j] }
+                j += 1
+            }
+        }
+    }
+
+    /// One byte (0 out of range).
+    @inline(__always) func storeByte(_ st: Int, _ i: Int) -> UInt8 {
+        withStoreBytes(st) { p -> UInt8 in i >= 0 && i < p.count ? p[i] : 0 }
     }
 
     func typedArrayType(_ i: Int) -> JSTypedArrayType {
@@ -189,7 +260,7 @@ extension JSHeap {
         let tv = slot(o, 1)
         guard tv.isInt32, let st = bufferStore(slot(o, 0)) else { return nil }
         let t = JSTypedArrayType(rawValue: Int(tv.asInt32)) ?? .uint8
-        let bl = byteStores[st].count
+        let bl = storeCount(st)
         let off = Int(slot(o, 2).numberValue)
         let len = slot(o, 3).numberValue
         if off > bl { return nil }
@@ -227,7 +298,7 @@ extension JSHeap {
     }
 
     @inline(__always) func readBits(_ st: Int, _ off: Int, _ size: Int, littleEndian: Bool = true) -> UInt64 {
-        byteStores[st].withUnsafeBufferPointer { p -> UInt64 in
+        withStoreBytes(st) { p -> UInt64 in
             guard off >= 0 && off + size <= p.count else { return 0 }
             var v: UInt64 = 0
             if littleEndian {
@@ -241,7 +312,7 @@ extension JSHeap {
     }
 
     @inline(__always) func writeBits(_ st: Int, _ off: Int, _ size: Int, _ bits: UInt64, littleEndian: Bool = true) {
-        byteStores[st].withUnsafeMutableBufferPointer { p in
+        withMutableStoreBytes(st) { p in
             guard off >= 0 && off + size <= p.count else { return }
             var v = bits
             if littleEndian {
@@ -371,20 +442,20 @@ extension JSRealm {
 
     public func newArrayBuffer(bytes: [UInt8]) throws(JSThrow) -> JSValue {
         let o = try allocateArrayBuffer(proto: intrinsic(.arrayBufferPrototype), length: bytes.count)
-        if let st = heap.bufferStore(o) { heap.byteStores[st] = bytes }
+        if let st = heap.bufferStore(o), st < JSHeap.sharedStoreBase { heap.byteStores[st] = bytes }
         return o
     }
 
     /// The bytes of a buffer (nil if detached or not a buffer).
     public func arrayBufferBytes(_ buf: JSValue) -> [UInt8]? {
         guard let st = heap.bufferStore(buf) else { return nil }
-        return heap.byteStores[st]
+        return heap.storeBytes(st, from: 0, count: heap.storeCount(st))
     }
 
     /// DetachArrayBuffer. False if not an ArrayBuffer.
     @discardableResult
     public func detachArrayBuffer(_ buf: JSValue) -> Bool {
-        guard heap.kind(buf) == .arrayBuffer, !heap.isImmutableBuffer(buf) else { return false }
+        guard heap.kind(buf) == .arrayBuffer, !heap.isImmutableBuffer(buf), !heap.isSharedBuffer(buf) else { return false }
         heap.releaseByteStore(heap.internalInt(buf))
         heap.setInternalInt(buf, 0)
         heap.setFlags(buf, heap.flags(buf).union(.user1))
@@ -482,7 +553,7 @@ extension JSRealm {
             if sv.type == dv.type || sv.type.isBigInt {   // BigInt64/BigUint64: the same 64 bits
                 let sz = sv.type.size
                 let from = sv.offset + srcStart * sz, at = dv.offset + dstStart * sz
-                heap.byteStores[dv.store].withUnsafeMutableBufferPointer { p in
+                heap.withMutableStoreBytes(dv.store) { p in
                     for j in 0..<(cnt * sz) where from + j < p.count && at + j < p.count { p[at + j] = p[from + j] }
                 }
             } else {
@@ -495,11 +566,8 @@ extension JSRealm {
         }
         if sv.type == dv.type || sv.type.isBigInt {
             let sz = sv.type.size
-            let bytes = Array(heap.byteStores[sv.store][(sv.offset + srcStart * sz)..<(sv.offset + (srcStart + cnt) * sz)])
-            let at = dv.offset + dstStart * sz
-            heap.byteStores[dv.store].withUnsafeMutableBufferPointer { p in
-                for j in 0..<bytes.count where at + j < p.count { p[at + j] = bytes[j] }
-            }
+            let bytes = heap.storeBytes(sv.store, from: sv.offset + srcStart * sz, count: cnt * sz)
+            heap.writeStoreBytes(dv.store, at: dv.offset + dstStart * sz, bytes)
             return
         }
         var vals: [Double] = []
@@ -510,7 +578,7 @@ extension JSRealm {
 
     /// ArrayBuffer `this` check.
     func thisBuffer(_ v: JSValue, _ fn: String) throws(JSThrow) -> JSValue {
-        guard heap.kind(v) == .arrayBuffer else {
+        guard heap.kind(v) == .arrayBuffer, !heap.isSharedBuffer(v) else {
             throw throwTypeError("Method ArrayBuffer.prototype." + fn + " called on incompatible receiver " + describeForError(v))
         }
         return v
@@ -709,17 +777,14 @@ func jsInstallTypedArrays(_ realm: JSRealm) {
         guard h.kind(n) == .arrayBuffer else { throw realm.throwTypeError("ArrayBuffer subclass returned this from species constructor") }
         if h.isDetachedBuffer(n) { throw realm.throwTypeError("species constructor returned a detached ArrayBuffer") }
         if h.isImmutableBuffer(n) { throw realm.throwTypeError("species constructor returned an immutable ArrayBuffer") }
+        if h.isSharedBuffer(n) { throw realm.throwTypeError("species constructor returned a SharedArrayBuffer") }
         if n == o { throw realm.throwTypeError("ArrayBuffer subclass returned this from species constructor") }
         if h.bufferByteLength(n) < newLen { throw realm.throwTypeError("Species constructor returned a too small buffer") }
         guard let ss = h.bufferStore(o) else { throw realm.throwTypeError("Cannot perform ArrayBuffer.prototype.slice on a detached ArrayBuffer") }
         guard let ds = h.bufferStore(n) else { return n }
         let f = Int(first)
-        let cur = h.byteStores[ss].count
-        if f < cur {
-            let cnt = min(newLen, cur - f)
-            let bytes = Array(h.byteStores[ss][f..<(f + cnt)])
-            for j in 0..<cnt { h.byteStores[ds][j] = bytes[j] }
-        }
+        let cur = h.storeCount(ss)
+        if f < cur { h.writeStoreBytes(ds, at: 0, h.storeBytes(ss, from: f, count: min(newLen, cur - f))) }
         return n
     }
     realm.defineMethod(abp, "resize", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
@@ -796,11 +861,11 @@ func jsInstallTypedArrays(_ realm: JSRealm) {
         guard let ss = h.bufferStore(o) else {
             throw realm.throwTypeError("Cannot perform ArrayBuffer.prototype.sliceToImmutable on a detached ArrayBuffer")
         }
-        if Double(h.byteStores[ss].count) < fin { throw realm.throwRangeError("ArrayBuffer.prototype.sliceToImmutable: the buffer shrank") }
+        if Double(h.storeCount(ss)) < fin { throw realm.throwRangeError("ArrayBuffer.prototype.sliceToImmutable: the buffer shrank") }
         let n = try realm.allocateArrayBuffer(proto: realm.intrinsic(.arrayBufferPrototype), length: newLen)
         if let ds = h.bufferStore(n), let ss2 = h.bufferStore(o) {
             let f = Int(first)
-            for j in 0..<newLen { h.byteStores[ds][j] = h.byteStores[ss2][f + j] }
+            h.writeStoreBytes(ds, at: 0, h.storeBytes(ss2, from: f, count: newLen))
         }
         h.setFlags(n, h.flags(n).union(.user2))
         return n

@@ -210,14 +210,20 @@ public final class JSEventLoop {
 
     // MARK: Running
 
-    public var hasPendingWork: Bool { taskHead < tasks.count || realm.hasPendingJobs || cleanupNeeded || !timers.isEmpty }
+    /// (T9: an Atomics.waitAsync with a timeout counts as pending work, one
+    /// without counts only once another agent notifies it.)
+    public var hasPendingWork: Bool {
+        taskHead < tasks.count || realm.hasPendingJobs || cleanupNeeded || !timers.isEmpty || realm.nextAsyncWaitDeadline != nil
+    }
 
     /// Milliseconds until something is due: nil when idle, 0 when a task
     /// is ready now.
     public func nextDeadline() -> Double? {
         if taskHead < tasks.count || realm.hasPendingJobs || cleanupNeeded { return 0 }
-        guard let i = earliestTimer() else { return nil }
-        return max(0, timers[i].due - clock())
+        var wait: Double? = nil
+        if let d = realm.nextAsyncWaitDeadline { wait = max(0, d - realm.agentNow()) }
+        guard let i = earliestTimer() else { return wait }
+        return min(wait ?? .infinity, max(0, timers[i].due - clock()))
     }
 
     /// Run the next ready task or due timer (with its microtask checkpoint).
@@ -225,6 +231,7 @@ public final class JSEventLoop {
     @discardableResult
     public func runOneTask() -> Bool {
         if realm.hasPendingJobs { performMicrotaskCheckpoint(); return true }
+        if realm.hasPendingAsyncWaits && realm.pollAsyncWaits() { performMicrotaskCheckpoint(); return true }
         if cleanupNeeded {
             cleanupNeeded = false
             beginTask?()

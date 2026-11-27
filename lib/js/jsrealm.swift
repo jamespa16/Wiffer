@@ -166,6 +166,8 @@ public enum JSIntrinsic: Int {
     case temporalInstantPrototype, temporalZonedDateTimePrototype, temporalPlainDateTimePrototype
     case temporalPlainDatePrototype, temporalPlainTimePrototype, temporalPlainYearMonthPrototype
     case temporalPlainMonthDayPrototype, temporalDurationPrototype
+    // T9: SharedArrayBuffer (jsbuiltins_atomics.swift).
+    case sharedArrayBufferPrototype, sharedArrayBufferConstructor
     case count
 }
 
@@ -302,6 +304,9 @@ public final class JSRealm {
     public let tables = JSRealmTables()
     /// T11: Temporal state (pinned property keys; jstemporal_core.swift).
     let temporal = JSTemporalState()
+    /// T9: shared memory state of this agent ([[CanBlock]], wait clock and
+    /// sleep hooks, pending Atomics.waitAsync; jsshared.swift).
+    public let agent = JSAgentState()
 
     init(runtime: JSRuntime) {
         self.runtime = runtime
@@ -343,6 +348,7 @@ public final class JSRealm {
         jsInstallBigInt(self)
         jsInstallIntl(self)
         jsInstallTemporal(self)
+        jsInstallAtomics(self)
     }
 
     func markRoots(_ h: JSHeap) {

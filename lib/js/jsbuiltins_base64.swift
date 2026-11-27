@@ -171,7 +171,7 @@ extension JSRealm {
     fileprivate func b64NewUint8Array(_ bytes: [UInt8]) throws(JSThrow) -> JSValue {
         let ta = try allocateTypedArray(proto: intrinsic(.uint8ArrayPrototype), type: .uint8, length: bytes.count)
         if let i = heap.objectIndex(ta), let view = heap.typedArrayView(i) {
-            for (k, b) in bytes.enumerated() { heap.byteStores[view.store][view.offset + k] = b }
+            heap.writeStoreBytes(view.store, at: view.offset, bytes)
         }
         return ta
     }
@@ -190,7 +190,7 @@ extension JSRealm {
     /// Write decoded bytes into a Uint8Array (after the bounds check).
     fileprivate func b64Write(_ into: JSValue, _ bytes: [UInt8]) throws(JSThrow) {
         guard let i = heap.objectIndex(into), let view = heap.typedArrayView(i) else { return }
-        for (k, b) in bytes.enumerated() where k < view.length { heap.byteStores[view.store][view.offset + k] = b }
+        heap.writeStoreBytes(view.store, at: view.offset, bytes.count > view.length ? Array(bytes.prefix(view.length)) : bytes)
     }
 }
 
@@ -263,9 +263,9 @@ func jsInstallUint8ArrayBase64(_ realm: JSRealm) {
         out.reserveCapacity(outLen)
         var k = 0
         while k < len {
-            let b0 = Int(realm.heap.byteStores[st][off + k])
-            let b1 = k + 1 < len ? Int(realm.heap.byteStores[st][off + k + 1]) : 0
-            let b2 = k + 2 < len ? Int(realm.heap.byteStores[st][off + k + 2]) : 0
+            let b0 = Int(realm.heap.storeByte(st, off + k))
+            let b1 = k + 1 < len ? Int(realm.heap.storeByte(st, off + k + 1)) : 0
+            let b2 = k + 2 < len ? Int(realm.heap.storeByte(st, off + k + 2)) : 0
             let v = b0 << 16 | b1 << 8 | b2
             var quad = [jsB64Chars[v >> 18], jsB64Chars[(v >> 12) & 63], jsB64Chars[(v >> 6) & 63], jsB64Chars[v & 63]]
             if url {
@@ -292,7 +292,7 @@ func jsInstallUint8ArrayBase64(_ realm: JSRealm) {
         var out: [UInt8] = []
         out.reserveCapacity(2 * len)
         for k in 0..<len {
-            let b = realm.heap.byteStores[st][off + k]
+            let b = realm.heap.storeByte(st, off + k)
             out.append(hex[Int(b >> 4)])
             out.append(hex[Int(b & 15)])
         }

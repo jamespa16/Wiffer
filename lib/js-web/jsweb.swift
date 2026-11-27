@@ -280,11 +280,7 @@ final class JSWeb {
         case .typedArray:
             guard let i = heap.objectIndex(v) else { return nil }
             guard let view = heap.typedArrayView(i) else { return [] }
-            let store = heap.byteStores[view.store]
-            let n = view.length * view.type.size
-            let lo = min(max(view.offset, 0), store.count)
-            let hi = min(lo + max(n, 0), store.count)
-            return Array(store[lo..<hi])
+            return heap.storeBytes(view.store, from: view.offset, count: view.length * view.type.size)
         case .dataView:
             let buf = heap.slot(v, 0)
             guard let all = realm.arrayBufferBytes(buf) else { return [] }

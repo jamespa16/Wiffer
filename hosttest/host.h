@@ -72,6 +72,41 @@ static inline int host_run_with_stack(size_t bytes, void *(*fn)(void *), void *a
     return 0;
 }
 
+// T9 test262 agents ($262.agent.start): one thread per agent, each with its
+// own JSRuntime. host_thread_start returns an opaque handle (NULL if the
+// thread can't start) for host_thread_join.
+#include <sched.h>
+static inline void *host_thread_start(void *(*fn)(void *), void *arg) {
+    pthread_t *t = (pthread_t *)malloc(sizeof(pthread_t));
+    if (!t) return NULL;
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setstacksize(&a, 8u << 20);
+    int r = pthread_create(t, &a, fn, arg);
+    pthread_attr_destroy(&a);
+    if (r != 0) { free(t); return NULL; }
+    return t;
+}
+static inline void host_thread_join(void *h) {
+    if (!h) return;
+    pthread_join(*(pthread_t *)h, NULL);
+    free(h);
+}
+/// Sleep about ms milliseconds (fractions allowed).
+static inline void host_sleep_ms(double ms) {
+    if (!(ms > 0)) { sched_yield(); return; }
+    struct timespec ts;
+    ts.tv_sec = (time_t)(ms / 1000);
+    ts.tv_nsec = (long)((ms - (double)ts.tv_sec * 1000) * 1e6);
+    while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {}
+}
+/// Monotonic milliseconds with a fraction.
+static inline double host_monotonic_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000 + (double)ts.tv_nsec / 1e6;
+}
+
 // Worker processes (the test262 runner forks one per CPU). Workers take the
 // next item from a counter shared across fork, so a slow test holds up only
 // its own worker.

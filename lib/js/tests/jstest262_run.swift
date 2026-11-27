@@ -8,9 +8,10 @@
 // once strict unless a flag says otherwise (strict = the whole concatenation
 // behind a "use strict" directive, as the official runner does). A
 // `$262` host object gives evalScript, gc, global, detachArrayBuffer and
-// clearKeptObjects and createRealm (T8); tests that need agent are skipped with that reason
-// (jstest262_skip.swift). A per-test budget (interruptHandler) makes a hang
-// a failure.
+// clearKeptObjects, createRealm (T8) and agent (T9, jstest262_agent.swift:
+// worker threads for the Atomics tests). A per-test budget
+// (interruptHandler: CPU time, and wall time for agents) makes a hang a
+// failure.
 //
 // Results, per directory (test/<a>/<b>, annexB one level deeper):
 //   build/hosttest/test262-results.txt    pass fail skip milliseconds per directory,
@@ -44,16 +45,34 @@
 // jobs; until then async tests are "skip: async".
 
 /// HOOK (Phase 9E, Promise and microtasks): run the realm's job queue to
-/// completion. nil = async tests are skipped.
-nonisolated(unsafe) var jsTest262DrainJobs: ((JSRealm) -> Void)? = { (realm: JSRealm) in _ = realm.runJobs() }
+/// completion. nil = async tests are skipped. T9: a `let` (agent threads
+/// share no mutable globals); pending Atomics.waitAsync waits are settled
+/// too, until `done` says the test finished or the budget runs out.
+let jsTest262DrainJobs: ((JSRealm, () -> Bool) -> Void)? = { (realm: JSRealm, done: () -> Bool) in
+    _ = realm.runJobs()
+    while realm.hasPendingAsyncWaits && !done() {
+        if let h = realm.runtime.interruptHandler, h(realm) { break }
+        if !realm.pollAsyncWaits() { host_sleep_ms(0.5) }
+        _ = realm.runJobs()
+    }
+}
 
 final class JSTest262Budget {
     var deadline = 0
+    /// T9: wall-clock deadline too (host_wall_millis): agents sleep and
+    /// wait, which the CPU-time deadline does not see.
+    var wallDeadline = 0
     var calls = 0
     var hit = false
 }
 
 enum JSTest262Status { case pass, fail, skip }
+
+/// print() lines of one variant (a class: the print handler appends).
+final class JSTest262Printed {
+    var lines: [String] = []
+    var done = false
+}
 
 struct JSTest262Result {
     var status: JSTest262Status
@@ -72,9 +91,11 @@ final class JSTest262Runner {
     let runtime: JSRuntime
     var harness: [String: [UInt8]] = [:]
     var gcStress = false
-    // Host-agent capability selected per variant. T9 will pass this through
-    // to Atomics.wait; until then all consumers of it remain feature-skipped.
+    // [[CanBlock]] of the main agent, selected per variant from the
+    // CanBlockIsTrue / CanBlockIsFalse flags (T9: Atomics.wait).
     var canBlock = false
+    /// T9: the current variant's agents ($262.agent.start), if any.
+    var agents: JSTest262AgentHub? = nil
     var timeoutMs = 4000
 
     init() {
@@ -84,7 +105,7 @@ final class JSTest262Runner {
         let b = budget
         runtime.interruptHandler = { (realm: JSRealm) -> Bool in
             b.calls += 1
-            if hostMillis() > b.deadline { b.hit = true; return true }
+            if hostMillis() > b.deadline || host_wall_millis() > b.wallDeadline { b.hit = true; return true }
             return false
         }
     }
@@ -109,7 +130,9 @@ final class JSTest262Runner {
         if meta.flags.contains("CanBlockIsFalse") && meta.flags.contains("CanBlockIsTrue") {
             return JSTest262Result(status: .fail, message: "conflicting CanBlock flags")
         }
-        canBlock = meta.flags.contains("CanBlockIsTrue")
+        // No flag: the main agent can block, as in the shells test262 is
+        // written against (atomicsHelper's safeBroadcast calls Atomics.wait).
+        canBlock = !meta.flags.contains("CanBlockIsFalse")
         // non-deterministic is informational: it never suppresses failures.
         var text: [UInt8] = []
         if strict && !meta.module { text += Array("\"use strict\";\n".utf8) }
@@ -127,15 +150,21 @@ final class JSTest262Runner {
         budget.calls = 0
         budget.hit = false
         budget.deadline = hostMillis() + (gcStress ? timeoutMs * 20 : timeoutMs)
+        budget.wallDeadline = host_wall_millis() + (gcStress ? timeoutMs * 40 : timeoutMs * 6)
+        defer {
+            // T9: no agent outlives its test.
+            agents?.stopAll()
+            agents = nil
+        }
         let realm = runtime.makeRealm()
         realm.heap.gcEveryAllocation = gcStress
-        realm.nowMs = {
-            var tv = timeval()
-            _ = gettimeofday(&tv, nil)
-            return Double(tv.tv_sec) * 1000 + Double(tv.tv_usec / 1000)
+        jsTest262AgentHooks(realm, canBlock: canBlock)
+        let printedBox = JSTest262Printed()
+        realm.printHandler = { (s: String) in
+            printedBox.lines.append(s)
+            if jsTestHas(s, "Test262:AsyncTest") { printedBox.done = true }
         }
-        var printed: [String] = []
-        realm.printHandler = { (s: String) in printed.append(s) }
+        let asyncDone = { () -> Bool in printedBox.done }
         installHost(realm)
         // Dynamic import is also available to script tests and their harness.
         // T7: '<module source>' is the host's module with a source-phase
@@ -184,7 +213,7 @@ final class JSTest262Runner {
             completion = realm.evaluateModule(source: src, name: path)
             if case .normal(let p) = completion {
                 let keep = realm.heap.retain(p)
-                if let drain = jsTest262DrainJobs { drain(realm) }
+                if let drain = jsTest262DrainJobs { drain(realm, asyncDone) }
                 let pv = realm.heap.persistent[keep.slot]
                 if realm.promiseState(pv) == .rejected {
                     realm.heap.release(keep)
@@ -196,7 +225,7 @@ final class JSTest262Runner {
                 }
             }
         } else if meta.async, let drain = jsTest262DrainJobs {
-            drain(realm)
+            drain(realm, asyncDone)
         }
         switch completion {
         case .terminated(let why):
@@ -212,7 +241,7 @@ final class JSTest262Runner {
             }
             if meta.async {
                 var done = false
-                for line in printed {
+                for line in printedBox.lines {
                     if jsTestHas(line, "Test262:AsyncTestFailure") { return JSTest262Result(status: .fail, message: line) }
                     if jsTestHas(line, "Test262:AsyncTestComplete") { done = true }
                 }
@@ -241,7 +270,7 @@ final class JSTest262Runner {
 
     /// `$262`: evalScript, gc, global, detachArrayBuffer (9E),
     /// clearKeptObjects, createRealm (T8: a new realm in the same agent,
-    /// with its own `$262`); agent is skip-tagged (T9).
+    /// with its own `$262`), agent (T9: jstest262_agent.swift).
     @discardableResult
     func installHost(_ realm: JSRealm) -> JSValue {
         let o = realm.heap.newObject(proto: realm.objectPrototype)
@@ -278,11 +307,34 @@ final class JSTest262Runner {
         }
         let agent = realm.heap.newObject(proto: realm.objectPrototype)
         realm.defineValue(o, "agent", agent, [.writable, .configurable])
-        for name in ["start", "broadcast", "receiveBroadcast", "report", "getReport", "sleep", "monotonicNow", "leaving"] {
-            realm.defineMethod(agent, name, length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-                throw jsTest262NotYet(realm, "T9 agent")
-            }
+        let b = budget
+        let overBudget = { () -> Bool in
+            if hostMillis() > b.deadline || host_wall_millis() > b.wallDeadline { b.hit = true; return true }
+            return false
         }
+        realm.defineMethod(agent, "start", length: 1) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            let src = realm.heap.swiftString(try realm.toStringValue(args[0]))
+            if self.agents == nil { self.agents = JSTest262AgentHub(wallDeadline: self.budget.wallDeadline) }
+            if !self.agents!.start(src) { throw realm.throwError(.error, "$262.agent.start: cannot start a thread") }
+            return .undefined
+        }
+        realm.defineMethod(agent, "broadcast", length: 2) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            guard let block = realm.sharedArrayBufferBlock(args[0]) else {
+                throw realm.throwTypeError("$262.agent.broadcast needs a SharedArrayBuffer")
+            }
+            let num: Double? = args[1].isUndefined ? nil : try realm.toNumber(args[1])
+            guard let hub = self.agents else { return .undefined }
+            if !hub.broadcast(block, num, giveUp: overBudget) {
+                realm.heap.requestTermination(.interrupted)
+                throw JSThrow()
+            }
+            return .undefined
+        }
+        realm.defineMethod(agent, "getReport", length: 0) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            guard let r = self.agents?.takeReport() else { return .null }
+            return realm.heap.newString(r)
+        }
+        jsTest262DefineSleepAndClock(realm, agent, stop: overBudget)
         realm.heap.popRoots(to: r.slot)
         return o
     }
@@ -511,7 +563,19 @@ func jsTest262RunTests(_ t: Tests) {
                              "Temporal/Instant/prototype/toString/order-of-operations.js",
                              "Temporal/PlainYearMonth/from/order-of-operations.js",
                              "Date/prototype/toTemporalInstant/this-value-valid-date.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t11Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T9: SharedArrayBuffer, atomics, waitAsync, and agent tests
+            // (threads: the worker agents run without GC stress).
+            let t9Stress = ["Atomics/add/good-views.js", "Atomics/compareExchange/bigint/good-views.js",
+                            "Atomics/notify/notify-in-order.js", "Atomics/notify/retrieve-length-before-index-coercion-non-shared-resize-to-zero.js",
+                            "Atomics/wait/no-spurious-wakeup-on-store.js", "Atomics/wait/waiterlist-order-of-operations-is-fifo.js",
+                            "Atomics/waitAsync/returns-result-object-value-is-promise-resolves-to-ok.js",
+                            "Atomics/waitAsync/returns-result-object-value-is-promise-resolves-to-timed-out.js",
+                            "Atomics/waitAsync/bigint/no-spurious-wakeup-on-xor.js",
+                            "SharedArrayBuffer/prototype/grow/grow-larger-size.js",
+                            "SharedArrayBuffer/prototype/slice/species-returns-larger-arraybuffer.js",
+                            "TypedArrayConstructors/ctors/buffer-arg/use-default-proto-if-custom-proto-is-not-object-sab.js",
+                            "SharedArrayBuffer/proto-from-ctor-realm.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t9Stress + t11Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)
@@ -828,7 +892,10 @@ func jsTest262RunnerSelfTests(_ t: Tests) {
     t.check(!runner.canBlock, "test262 main host agent cannot block")
     check("CanBlock true", "/*---\nflags: [raw, CanBlockIsTrue]\n---*/")
     t.check(runner.canBlock, "test262 blocking host agent selected")
-    let hookSource = Array("/*---\nflags: [raw]\n---*/\nfor (var f of [$262.agent.start]) { try { f(); throw 1; } catch(e) { if(e.name !== 'Test262Error' || e.message.indexOf('not yet: T') !== 0) throw e; } } var r = $262.createRealm(); if (r.global === globalThis || r.evalScript('this') !== r.global || r.global.Array === Array || !(r.evalScript('[]') instanceof r.global.Array) || r.createRealm().global === r.global) throw 2;".utf8)
+    // T9: one worker waits on a SharedArrayBuffer, the main agent notifies it.
+    check("agent wait and notify", "/*---\nflags: [raw, CanBlockIsTrue]\n---*/\nvar sab = new SharedArrayBuffer(8), ia = new Int32Array(sab);\n$262.agent.start('$262.agent.receiveBroadcast(function (sab) { var ia = new Int32Array(sab); Atomics.add(ia, 1, 1); $262.agent.report(Atomics.wait(ia, 0, 0, 10000)); $262.agent.leaving(); });');\n$262.agent.broadcast(sab);\nwhile (Atomics.load(ia, 1) !== 1) {}\nwhile (Atomics.notify(ia, 0, 1) === 0) $262.agent.sleep(1);\nvar r; while ((r = $262.agent.getReport()) === null) $262.agent.sleep(1);\nif (r !== 'ok') throw new Error(r);")
+    check("agent timeout and waitAsync", "/*---\nflags: [raw, CanBlockIsFalse]\n---*/\nvar sab = new SharedArrayBuffer(8), ia = new Int32Array(sab);\n$262.agent.start('$262.agent.receiveBroadcast(async function (sab) { var ia = new Int32Array(sab); $262.agent.report(Atomics.wait(ia, 0, 0, 10)); Atomics.add(ia, 1, 1); $262.agent.report(await Atomics.waitAsync(ia, 0, 0).value); });');\n$262.agent.broadcast(sab);\nvar r; while ((r = $262.agent.getReport()) === null) $262.agent.sleep(1);\nif (r !== 'timed-out') throw new Error(r);\nwhile (Atomics.load(ia, 1) !== 1) {}\nwhile (Atomics.notify(ia, 0) === 0) $262.agent.sleep(1);\nwhile ((r = $262.agent.getReport()) === null) $262.agent.sleep(1);\nif (r !== 'ok') throw new Error(r);\ntry { Atomics.wait(ia, 0, 0, 0); throw 1; } catch (e) { if (!(e instanceof TypeError)) throw e; }")
+    let hookSource = Array("/*---\nflags: [raw]\n---*/\nvar r = $262.createRealm(); if (r.global === globalThis || r.evalScript('this') !== r.global || r.global.Array === Array || !(r.evalScript('[]') instanceof r.global.Array) || r.createRealm().global === r.global) throw 2;".utf8)
     let hookResult = runner.runVariant(jsTest262Meta(hookSource), hookSource, strict: false, path: "<host hooks>")
     t.check(hookResult.status == .pass, "test262 createRealm and future hooks", hookResult.message)
     var slow = JSTest262Meta()

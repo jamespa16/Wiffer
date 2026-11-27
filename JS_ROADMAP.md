@@ -1003,6 +1003,94 @@ the 9J perf numbers hold (the realm lookup must not cost a hash per call).
 
 ## Phase T9: agents and shared memory
 
+**Status: complete (2026-11-27).** `Atomics`, `SharedArrayBuffer`,
+`Atomics.waitAsync` and `Atomics.pause` left the skip-feature list and
+`$262.agent` left the skip-source list. Full gated run: **48,820 pass / 0
+fail / 94 skip** (from 48,210 / 0 / 704: +610 passes, 610 fewer skips, no
+directory regressed). By feature: Atomics 384 / 0 / 0, SharedArrayBuffer
+463 / 0 / 0, Atomics.waitAsync 101 / 0 / 0, Atomics.pause 5 / 0 / 0;
+`built-ins/Atomics` 389 / 0 / 0 and `built-ins/SharedArrayBuffer`
+104 / 0 / 0. The 4 SharedArrayBuffer `proto-from-ctor-realm` tests T8 left
+pass. The remaining 94 skips are T10's and T12's. intl402 has not changed
+(823 / 2,571 / 0). Three ungated staging tests (preventExtensions/seal of
+views of growable SharedArrayBuffers) pass now too. Floors raised, and skip
+ceilings lowered for every directory that lost skips.
+
+- **Shared blocks** (`jsshared.swift`). A SharedArrayBuffer is an
+  `.arrayBuffer` object whose internalInt is negative: an index into
+  `JSHeap.sharedStores`, which holds a reference to a `JSSharedBlock` (a
+  Swift class: Embedded reference counts are atomic). The block is raw
+  memory outside every heap, allocated at maxByteLength up front and never
+  moved, so `grow` only raises an atomic length and other agents' views
+  stay valid. Sweeping the buffer drops this agent's reference; the last
+  one frees the block. `realm.sharedArrayBufferBlock(_:)` and
+  `realm.newSharedArrayBuffer(_:)` hand a block to another agent.
+- **One store API.** Every byte access of a buffer now goes through the
+  `JSHeap` store accessors (`storeCount`, `withStoreBytes`,
+  `withMutableStoreBytes`, `storeBytes`, `writeStoreBytes`, `storeByte`),
+  so typed arrays, DataView, base64/hex, TextEncoder/TextDecoder (js-web)
+  and slice work unchanged over shared memory. ArrayBuffer.prototype
+  rejects a SharedArrayBuffer (and slice's species result), detach refuses
+  one, and a fixed-length view of a growable one can be made
+  non-extensible.
+- **Real atomics, without Synchronization.** Atomics are the stdlib's
+  seq-cst pointer-sized compare-exchange (`lock cmpxchg`) on the aligned
+  8-byte word holding the element. Every operation is a CAS loop on that
+  word, so a neighbour's plain write is never lost. The first version used
+  Swift Synchronization's `Atomic`, but importing it brings in a second
+  copy of the Embedded runtime's `swift_retain` that LLVM won't inline.
+  That turned every retain in the engine into a call (+17% DeltaBlue). On an
+  ArrayBuffer, Atomics are plain reads and writes (one agent). The order of
+  ValidateIntegerTypedArray, ValidateAtomicAccess and RevalidateAtomicAccess
+  follows the spec, including immutable-buffer writes.
+- **Waiting.** Each block has a FIFO waiter list behind a spin lock.
+  `Atomics.wait` needs `realm.agent.canBlock` ([[CanBlock]], false by
+  default), sleeps through the embedder's `agent.sleep` at most 1 ms at a
+  time, and calls the runtime's interruptHandler between sleeps. So a wait
+  stays interruptible and the budget bounds it. A termination removes the
+  waiter. `waitAsync` keeps the promise in a persistent handle. A notify
+  from the same agent queues the resolution job at once. One from another
+  agent marks the waiter and bumps the waiting agent's signal word. The
+  waiting agent picks that and timeouts up in runJobs (a one-line hook in
+  jspromise.swift) and in `realm.pollAsyncWaits()`. JSEventLoop counts
+  timed async waits as pending work and sleeps until the next deadline.
+- **Agents in the runner** (`jstest262_agent.swift`, host.h). Each
+  `$262.agent.start` is a pthread with its own JSRuntime and realm. Agents
+  share only blocks and a spin-locked hub (reports, the broadcast mailbox).
+  The main agent can block unless the test says `CanBlockIsFalse`, as in
+  the shells test262 targets (atomicsHelper's safeBroadcast calls
+  Atomics.wait). The budget has a wall-clock deadline too, and every runner
+  wait (broadcast, sleep, getReport loops, the async drain) checks it. At
+  the end of each variant the runner sets `shutdown`, which every worker's
+  interrupt handler returns, and joins the threads, so no agent outlives its
+  test. The Atomics directory passed six full runs in a row and three
+  with 32 CPU-burning processes beside it, then (after the final atomics
+  change) four more during a `./build.sh`, with no flakes.
+- **No shared mutable globals.** Audit of `nonisolated(unsafe)` and global
+  `var`s: Math's lazily filled `jsTwoOverPi` table became a lazy `let`
+  (swift_once is thread-safe in Embedded), and the runner's
+  `jsTest262DrainJobs` became a `let`. Everything else global in lib/js is
+  an immutable value.
+- **`JSHeap.slot`.** While chasing the Synchronization regression, -Osize
+  turned out to copy the whole object cell (four retains and releases) in
+  `slot`. It now borrows the cell through its address. That alone makes
+  Richards about 8% and DeltaBlue about 6% faster.
+
+Validation: `./build.sh` passed. Host run: js **4,810 checks, zero
+failures**; js-dom, js-web and browser all pass. GC stress: **589 tests, 0
+differ**, with T9 tests added to the stress list. Atomics, SharedArrayBuffer and
+`sab` paths also pass a `WIFFER_TEST262_GC=1` run (one GC-rooting bug in
+waitAsync's result object was found that way and fixed). New
+`jsSharedMemoryTests` cover atomics, growth, errors, waitAsync ordering,
+two agents in one thread (block hand-over, a cross-agent notify, a timeout
+on a fake clock, block release on GC), JSEventLoop settling a timeout, and
+a blocking wait that times out and one that is interrupted. They run plain
+and under gcEveryAllocation, and are 9J fuzz seeds. Two runner selftests
+start real agent threads. Benchmarks, T8+T11 binary and final T9 binary,
+best of five, two rounds: Richards 106–110 vs 99–100 ms, DeltaBlue
+198–199 vs 188–192 ms, JSON 55 vs 56 ms, regex 94–95 vs 85–87 ms, strings
+64–65 vs 58 ms.
+
 **Goal:** `SharedArrayBuffer`, `Atomics` (including `wait`, `notify`,
 `waitAsync`, `pause`) and `$262.agent`: about 600 skipped tests plus the
 `built-ins/{Atomics,SharedArrayBuffer}` directories (about 500).
@@ -1238,13 +1326,24 @@ Decided on 2026-11-25:
 - **"100%" is ECMA-262** (built-ins, language, annexB, harness). intl402 is
   tracked with floors; Intl aims at what the web uses (T12).
 
+Decided on 2026-11-27 (T9; Claude's default, for the user to confirm):
+
+- **Where agents run.** T9's `$262.agent` tests pass on hosttest, where
+  each agent is a pthread with its own JSRuntime (host test-only C,
+  Decision 5). In the Embedded/kernel build the engine compiles with all
+  of SharedArrayBuffer and Atomics, and shared memory works for a single
+  agent (or several agents driven from one thread): atomics, growable
+  buffers, `waitAsync` with timeouts and same-agent `notify`, and
+  `Atomics.wait` when the embedder sets `realm.agent.canBlock`. Agent
+  threads, and so `Worker` in the browser and `$262.agent` in QEMU, are
+  host-only until the OS has user-space threads (a separate Part, not
+  part of this plan).
+
 Still open:
 
 1. **The locale set and data file** (T12): which ~20 locales, and the
    rootfs data file's size budget. Measure CLDR + tzdata output first.
-2. **Where agents run.** Proposed: T9's `$262.agent` tests pass on
-   hosttest (pthreads), and in QEMU once user-space threads exist (a
-   separate Part, not part of this plan).
+2. (Decided above: where agents run.)
 3. **Engine size.** This plan adds a lot of lib/js (Temporal and Intl are
    each the size of a 9C). The 2026-11-19 decision was "split when it
    starts to hurt". T11 is the likely point: plan for `lib/js-intl` (Intl +

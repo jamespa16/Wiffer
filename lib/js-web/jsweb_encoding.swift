@@ -97,7 +97,7 @@ extension JSWeb {
                         var enc: [UInt8] = []
                         charsetAppendUTF8(cp, to: &enc)
                         if written + enc.count > view.length { break }
-                        for (j, byte) in enc.enumerated() { web.heap.byteStores[view.store][view.offset + written + j] = byte }
+                        web.heap.writeStoreBytes(view.store, at: view.offset + written, enc)
                         written += enc.count
                         read += n
                         k += n

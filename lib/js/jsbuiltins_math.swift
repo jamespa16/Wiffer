@@ -365,7 +365,9 @@ private func jsKTan(_ xIn: Double, _ yIn: Double, _ odd: Bool) -> Double {
     return t + a * (ss + t * vv)
 }
 
-nonisolated(unsafe) private var jsTwoOverPi: [UInt32] = []   // little-endian limbs, F = 1280 fractional bits
+// Little-endian limbs, F = 1280 fractional bits. A lazy global (computed
+// once, thread-safely, on first use): T9 agents share no mutable globals.
+private let jsTwoOverPi: [UInt32] = jsComputeTwoOverPi()
 private let jsTwoOverPiFrac = 1280
 
 private func jsBigCmp(_ a: [UInt32], _ b: [UInt32]) -> Int {
@@ -470,7 +472,6 @@ private func jsComputeTwoOverPi() -> [UInt32] {
 
 /// Reduce huge |x|: returns (n mod 4, y0, y1) with x = n*pi/2 + y0 + y1.
 private func jsReduceHuge(_ x: Double) -> (Int, Double, Double) {
-    if jsTwoOverPi.isEmpty { jsTwoOverPi = jsComputeTwoOverPi() }
     let K = jsTwoOverPi
     let bits = x.magnitude.bitPattern
     let e = Int((bits >> 52) & 0x7FF) - 1075

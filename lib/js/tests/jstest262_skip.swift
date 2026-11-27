@@ -5,9 +5,8 @@
 
 /// `features:` tags whose tests are skipped.
 let jsTest262RunSkipFeatures: [String] = [
-    // Planned in JS_ROADMAP: T9 agents/shared memory, T11 Temporal,
-    // T12 host hooks/decorators and T10 proper tail calls.
-    "Atomics", "SharedArrayBuffer", "Atomics.waitAsync", "Atomics.pause",
+    // Planned in JS_ROADMAP: T12 host hooks/decorators and T10 proper
+    // tail calls.
     "IsHTMLDDA", "tail-call-optimization",
     "decorators",
     // host-gc-required: only test/staging (ungated) uses it at the pinned
@@ -19,10 +18,8 @@ let jsTest262RunSkipFeatures: [String] = [
 ]
 
 /// Source substrings that need a `$262` feature the embedding API cannot
-/// give yet; the test is skipped with that reason. (`$262.agent` needs
-/// threads.)
+/// give yet; the test is skipped with that reason.
 let jsTest262RunSkipSource: [(needle: String, reason: String)] = [
-    ("$262.agent", "$262.agent"),
     ("$262.IsHTMLDDA", "IsHTMLDDA"),
 ]
 

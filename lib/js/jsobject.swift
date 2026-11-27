@@ -327,12 +327,12 @@ extension JSHeap {
     }
     public func slot(_ o: JSValue, _ n: Int) -> JSValue {
         let i = Int(o.handle)
-        guard o.isObject, i > 0, n >= 0 else { return .undefined }
-        // Borrow the cell in place (no copy of the cell's arrays).
-        return objects.withUnsafeBufferPointer { b -> JSValue in
-            guard i < b.count else { return .undefined }
-            return b[i].slots.withUnsafeBufferPointer { s in n < s.count ? s[n] : .undefined }
-        }
+        guard o.isObject, i > 0, n >= 0, i < objects.count, let base = objects.base else { return .undefined }
+        // Borrow the cell in place through its address (no copy of the
+        // cell's arrays: T9 found -Osize copying the whole cell, four
+        // retains and releases per call, when the read went through a
+        // buffer subscript).
+        return (base + i).pointee.slots.withUnsafeBufferPointer { s in n < s.count ? s[n] : .undefined }
     }
     public func setSlot(_ o: JSValue, _ n: Int, _ v: JSValue) {
         let i = Int(o.handle)

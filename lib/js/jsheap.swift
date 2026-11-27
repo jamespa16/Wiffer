@@ -61,7 +61,10 @@
 //     isLive(v) during a weak processor: marked this cycle.
 //   ArrayBuffer bytes (9E): byte stores owned by .arrayBuffer objects
 //     (internalInt = store index + 1), freed when the buffer is swept and
-//     counted in liveBytes; API in jsbuiltins_typedarray.swift.
+//     counted in liveBytes; API in jsbuiltins_typedarray.swift. A
+//     SharedArrayBuffer (T9) has internalInt = -(index + 1) into
+//     sharedStores: a reference to a block shared across agents
+//     (jsshared.swift), dropped when the buffer is swept.
 //   Host objects: objects with flag .hasFinalizer get `finalizer(handle,
 //   internalInt)` called when swept (free the host table slot; must not
 //   touch the heap).
@@ -264,6 +267,10 @@ public final class JSHeap {
     /// ArrayBuffer data blocks (see jsbuiltins_typedarray.swift).
     var byteStores: [[UInt8]] = []
     var byteStoreFree: [Int] = []
+    /// T9: SharedArrayBuffer data blocks (jsshared.swift); store ids from
+    /// JSHeap.sharedStoreBase up.
+    var sharedStores: [JSSharedBlock?] = []
+    var sharedStoreFree: [Int] = []
 
     // Atoms.
     var atomTable: [JSHandle] = []

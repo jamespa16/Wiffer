@@ -78,6 +78,7 @@ func jsFuzz9JTests(_ t: Tests) {
     for (src, _) in jsVMCases where !jsHas(src, "inf()") && !jsHas(src, "d(5000)") { seeds.append(Array(src.utf8)) }
     for (src, _) in jsPerf9JCases where !jsHas(src, "100000") && !jsHas(src, "50000") { seeds.append(Array(src.utf8)) }
     for (src, _) in jsTemporalCases { seeds.append(Array(src.utf8)) }
+    for (src, _) in jsSharedMemoryCases { seeds.append(Array(src.utf8)) }   // T9
     let rt = JSRuntime(limits: JSLimits.small)
     var budget = 0
     rt.interruptHandler = { _ in budget += 1; return budget > 2 }

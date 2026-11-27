@@ -193,7 +193,9 @@ extension JSRealm {
         if outer { stackFloor = jsVMStackFloor(limits) }
         es.draining = true
         defer { es.draining = false }
-        while es.jobHead < es.jobs.count {
+        // T9: settled Atomics.waitAsync waits queue their resolutions here.
+        while es.jobHead < es.jobs.count || (!agent.asyncWaits.isEmpty && pollAsyncWaits()) {
+            if !agent.asyncWaits.isEmpty { pollAsyncWaitsFromJobLoop() }
             let j = es.jobs[es.jobHead]
             es.jobs[es.jobHead] = JSJob(kind: 0)
             es.jobHead += 1
