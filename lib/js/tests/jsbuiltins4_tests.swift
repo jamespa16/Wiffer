@@ -37,7 +37,9 @@ let jsBuiltins4ArgumentsCases: [(String, String)] = [
 
 func jsBuiltins4Tests(_ t: Tests) {
     if let path = jsTest262Env("WIFFER_JS_EVAL4"), let src = hostReadFile(path) {
-        let realm = JSRuntime().makeRealm()
+        let rt = JSRuntime()
+        rt.intlDataLoader = { hostReadFile("rootfs/share/intl.dat") }
+        let realm = rt.makeRealm()
         print("WIFFER_JS_EVAL4: " + realm.evaluateToString(String(decoding: src, as: UTF8.self)))
     }
     jsBuiltins4Scripts(t, stress: false)
@@ -88,6 +90,7 @@ func jsBuiltins4Vectors(_ t: Tests, stress: Bool) {
 func jsBuiltins4Scripts(_ t: Tests, stress: Bool) {
     t.section(stress ? "9E tail scripts (gcEveryAllocation)" : "9E tail scripts")
     let rt = JSRuntime(limits: JSLimits())
+    rt.intlDataLoader = { hostReadFile("rootfs/share/intl.dat") }
     var all = jsBuiltins4ArgumentsCases
     all += jsBuiltins4BigIntCases
     all += jsBuiltins4IntlCases

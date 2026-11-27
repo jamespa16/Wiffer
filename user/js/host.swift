@@ -43,6 +43,7 @@ final class JSShell {
         var limits = JSLimits()
         limits.heapBytes = heapMiB << 20
         runtime = JSRuntime(limits: limits)
+        runtime.intlDataLoader = { jsShellIntlData() }
         let i = jsShellSysInfo()
         let days = jsShellDaysFromCivil(Int(i.year), Int(i.month), Int(i.day))
         epochBaseMs = Double(days) * 86_400_000 + Double(i.hour) * 3_600_000 + Double(i.minute) * 60_000
@@ -198,6 +199,18 @@ func jsShellResolve(_ spec: String, _ referrer: String) -> String {
         out = String(out.dropFirst())
     }
     return out
+}
+
+/// The Intl data file (CLDR + tzdata, JS_ROADMAP T12), read on first use.
+func jsShellIntlData() -> [UInt8]? {
+    do throws(SysError) {
+        let f = try File.open("/share/intl.dat")
+        let bytes = try f.readAll()
+        f.close()
+        return bytes
+    } catch {
+        return nil
+    }
 }
 
 func jsShellLoadModule(_ spec: String, _ referrer: String) -> JSModuleLoadResult {

@@ -77,11 +77,20 @@ public struct JSDateZone {
         self.transitions = transitions
     }
 
+    /// T12: a named IANA zone (JSRealm.setLocalTimeZone); when set it
+    /// replaces the fields above.
+    var named: JSTZone? = nil
+
     public static var utc: JSDateZone {
         JSDateZone(baseOffsetMinutes: 0, baseName: Array("Coordinated Universal Time".utf8))
     }
 
     func offsetMinutes(utc t: Double) -> (Int, [UInt8]) {
+        if let z = named {
+            let (s, dst) = z.offsetSeconds(utc: jsIntlSeconds(t))
+            let nm = jsIntlZoneName(z, t, dst: dst, kind: 2, data: z.data) ?? JSIntlTZ().gmtOffsetText(s, long: true)
+            return (jsDateDivFloor(s, 60), Array(nm.utf8))
+        }
         var off = baseOffsetMinutes, nm = baseName
         for tr in transitions {
             if tr.startUTC <= t { off = tr.offsetMinutes; nm = tr.name } else { break }
@@ -91,6 +100,7 @@ public struct JSDateZone {
 
     public func offsetMs(utc t: Double) -> Double {
         if t.isNaN { return 0 }
+        if let z = named { return Double(z.offsetSeconds(utc: jsIntlSeconds(t)).0) * 1000 }
         return Double(offsetMinutes(utc: t).0) * 60_000
     }
 
@@ -99,6 +109,17 @@ public struct JSDateZone {
     /// Offset for a local time value (the amount to subtract to get UTC).
     public func offsetMs(local t: Double) -> Double {
         if t.isNaN { return 0 }
+        if let z = named {
+            // The earlier of the two instants in a repeated hour; in a
+            // skipped hour, the offset from before the transition.
+            let ls = jsIntlSeconds(t)
+            let before = z.offsetSeconds(utc: ls - 86_400).0, after = z.offsetSeconds(utc: ls + 86_400).0
+            var best: Int? = nil
+            for o in [before, after] where z.offsetSeconds(utc: ls - o).0 == o {
+                if best == nil || o > best! { best = o }
+            }
+            return Double(best ?? before) * 1000
+        }
         if transitions.isEmpty { return Double(baseOffsetMinutes) * 60_000 }
         let guess = t - Double(offsetMinutes(utc: t).0) * 60_000
         return offsetMs(utc: guess)

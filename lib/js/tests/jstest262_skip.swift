@@ -8,8 +8,11 @@ let jsTest262RunSkipFeatures: [String] = [
     // host-gc-required: only test/staging (ungated) uses it at the pinned
     // commit; 14 of its 15 tests pass, sm/regress/regress-1507322-deep-weakmap
     // times out (GC cost of a deep WeakMap chain, not a realm issue).
-    "host-gc-required", "Intl", "Intl.Locale", "Intl-enumeration", "intl-normative-optional",
-    "canonical-tz",
+    "host-gc-required",
+    // T12 Intl part 1 removed "Intl", "Intl.Locale", "Intl-enumeration",
+    // "intl-normative-optional" and "canonical-tz": no gated test carries
+    // them at the pinned commit (they only skipped test/staging; intl402 is
+    // never skipped).
     // Not implemented yet: delete the tag when the phase lands.
 ]
 

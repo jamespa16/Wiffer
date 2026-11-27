@@ -4,179 +4,109 @@
 // DateTimeFormat supports weekday / year / month / day / hour / minute /
 // second / fractionalSecondDigits / timeZoneName, dateStyle and timeStyle,
 // hour12 and hourCycle, formatToParts, formatRange. Time zones: "UTC", fixed
-// offsets ("+05:30") and a table of common IANA names with their US / EU /
-// Australian / New Zealand DST rules; the default zone is the realm's
-// `dateZone` (UTC unless the embedder set one).
+// offsets ("+05:30") and, with the Intl data file, every IANA zone (T12,
+// jstemporal_tz.swift), named from CLDR metazones; the default zone is the
+// realm's `dateZone` (UTC unless the embedder set one).
 
 struct JSIntlTZ {
     var id = "UTC"
-    var std = 0             // standard offset, minutes
-    var rule = 0            // 0 none, 1 US, 2 EU, 3 Sydney, 4 Auckland
-    var stdLong = "Coordinated Universal Time"
-    var dstLong = ""
-    var stdShort = "UTC"
-    var dstShort = ""
+    var zone: JSTZone? = nil        // nil: UTC
+    var data: JSIntlData? = nil
     var realm: JSDateZone? = nil    // the embedder's zone (default)
 }
 
-/// Day of month of the n-th (1-based) or last (n = 0) Sunday of a month.
-func jsIntlSunday(_ year: Int, _ month: Int, _ n: Int) -> Int {
-    let dim = jsDateDaysInMonth(year, month - 1)
-    func wd(_ d: Int) -> Int { jsDateModFloor(jsDateDaysFromCivil(year, month, d) + 4, 7) }
-    if n == 0 {
-        var d = dim
-        while wd(d) != 0 { d -= 1 }
-        return d
-    }
-    var d = 1
-    while wd(d) != 0 { d += 1 }
-    return d + 7 * (n - 1)
-}
-
-func jsIntlUTCms(_ y: Int, _ m: Int, _ d: Int, minutes: Int) -> Double {
-    Double(jsDateDaysFromCivil(y, m, d)) * 86_400_000 + Double(minutes) * 60_000
+/// Whole UTC seconds of a time value (0 for NaN).
+func jsIntlSeconds(_ t: Double) -> Int {
+    guard t.isFinite else { return 0 }
+    return Int(jsFloor(t / 1000))
 }
 
 extension JSIntlTZ {
-    /// (offset minutes, in DST) at UTC time t.
-    func offset(_ t: Double) -> (Int, Bool) {
-        if let z = realm { return (z.offsetMinutes(utc: t.isNaN ? 0 : t).0, false) }
-        if rule == 0 { return (std, false) }
-        guard let f = jsDateFields(t + Double(std) * 60_000) else { return (std, false) }
-        let y = f.year
-        var dst = false
-        switch rule {
-        case 1:
-            let s = jsIntlUTCms(y, 3, jsIntlSunday(y, 3, 2), minutes: 120 - std)
-            let e = jsIntlUTCms(y, 11, jsIntlSunday(y, 11, 1), minutes: 120 - (std + 60))
-            dst = t >= s && t < e
-        case 2:
-            let s = jsIntlUTCms(y, 3, jsIntlSunday(y, 3, 0), minutes: 60)
-            let e = jsIntlUTCms(y, 10, jsIntlSunday(y, 10, 0), minutes: 60)
-            dst = t >= s && t < e
-        case 3:
-            let s = jsIntlUTCms(y, 10, jsIntlSunday(y, 10, 1), minutes: 120 - std)
-            let e = jsIntlUTCms(y, 4, jsIntlSunday(y, 4, 1), minutes: 180 - (std + 60))
-            dst = t >= s || t < e
-        default:
-            let s = jsIntlUTCms(y, 9, jsIntlSunday(y, 9, 0), minutes: 120 - std)
-            let e = jsIntlUTCms(y, 4, jsIntlSunday(y, 4, 1), minutes: 180 - (std + 60))
-            dst = t >= s || t < e
-        }
-        return (dst ? std + 60 : std, dst)
+    init(id: String, data: JSIntlData?) {
+        self.id = id
+        self.data = data
+        zone = JSTZone(id: id, data: data)
     }
 
-    func gmtOffsetText(_ minutes: Int, long: Bool) -> String {
-        if minutes == 0 { return "GMT" }
-        let a = minutes < 0 ? -minutes : minutes
-        var s = "GMT" + (minutes < 0 ? "-" : "+")
-        if long {
-            s += (a / 60 < 10 ? "0" : "") + String(a / 60) + ":" + (a % 60 < 10 ? "0" : "") + String(a % 60)
-        } else {
-            s += String(a / 60)
-            if a % 60 != 0 { s += ":" + (a % 60 < 10 ? "0" : "") + String(a % 60) }
+    /// (offset seconds, in DST) at UTC time t.
+    func offset(_ t: Double) -> (Int, Bool) {
+        if let z = realm {
+            if let n = z.named { return n.offsetSeconds(utc: jsIntlSeconds(t)) }
+            return (z.offsetMinutes(utc: t.isNaN ? 0 : t).0 * 60, false)
         }
+        if let z = zone { return z.offsetSeconds(utc: jsIntlSeconds(t)) }
+        return (0, false)
+    }
+
+    func gmtOffsetText(_ seconds: Int, long: Bool) -> String {
+        if seconds == 0 { return "GMT" }
+        let a = seconds < 0 ? -seconds : seconds
+        let h = a / 3600, m = (a / 60) % 60, sec = a % 60
+        var s = "GMT" + (seconds < 0 ? "-" : "+")
+        if long {
+            s += jsIntlPad(h, 2) + ":" + jsIntlPad(m, 2)
+        } else {
+            s += String(h)
+            if m != 0 || sec != 0 { s += ":" + jsIntlPad(m, 2) }
+        }
+        if sec != 0 { s += ":" + jsIntlPad(sec, 2) }
         return s
     }
 
-    /// timeZoneName text: kind 1 short, 2 long, 3 shortOffset, 4 longOffset.
+    /// timeZoneName text: kind 1 short, 2 long, 3 shortOffset, 4 longOffset,
+    /// 5 shortGeneric, 6 longGeneric.
     func displayName(_ t: Double, kind: Int) -> String {
         let (off, dst) = offset(t)
         if kind == 3 { return gmtOffsetText(off, long: false) }
         if kind == 4 { return gmtOffsetText(off, long: true) }
-        if realm != nil {
-            if off == 0 { return kind == 2 ? "Coordinated Universal Time" : "UTC" }
-            return gmtOffsetText(off, long: kind == 2)
+        let long = kind == 2 || kind == 6
+        let named = realm != nil ? realm!.named : zone
+        if let z = named {
+            if let n = jsIntlZoneName(z, t, dst: dst, kind: kind, data: data ?? z.data) { return n }
+            if kind >= 5, let n = jsIntlZoneName(z, t, dst: dst, kind: kind - 4, data: data ?? z.data) { return n }
+            return gmtOffsetText(off, long: long)
         }
-        if kind == 2 {
-            let l = dst ? dstLong : stdLong
-            return l.isEmpty ? gmtOffsetText(off, long: true) : l
-        }
-        let sh = dst ? dstShort : stdShort
-        return sh.isEmpty ? gmtOffsetText(off, long: false) : sh
+        if off == 0 { return long ? "Coordinated Universal Time" : "UTC" }
+        return gmtOffsetText(off, long: long)
     }
 }
 
-/// Table of zones: lowercase name -> (canonical id, std offset, rule, names).
-func jsIntlZoneLookup(_ name: String) -> JSIntlTZ? {
-    var lower: [UInt8] = []
-    for b in name.utf8 { lower.append(b >= 0x41 && b <= 0x5A ? b + 32 : b) }
-    let n = String(decoding: lower, as: UTF8.self)
-    func z(_ id: String, _ std: Int, _ rule: Int, _ sl: String, _ dl: String, _ ss: String, _ ds: String) -> JSIntlTZ {
-        var t = JSIntlTZ()
-        t.id = id; t.std = std; t.rule = rule; t.stdLong = sl; t.dstLong = dl; t.stdShort = ss; t.dstShort = ds
-        return t
-    }
-    switch n {
-    case "utc", "gmt", "etc/utc", "etc/gmt", "z", "etc/zulu", "zulu", "etc/uct", "uct": return z("UTC", 0, 0, "Coordinated Universal Time", "", "UTC", "")
-    case "america/new_york", "us/eastern", "america/toronto", "america/detroit": return z(n == "america/toronto" ? "America/Toronto" : "America/New_York", -300, 1, "Eastern Standard Time", "Eastern Daylight Time", "EST", "EDT")
-    case "america/chicago", "us/central", "america/winnipeg": return z("America/Chicago", -360, 1, "Central Standard Time", "Central Daylight Time", "CST", "CDT")
-    case "america/denver", "us/mountain": return z("America/Denver", -420, 1, "Mountain Standard Time", "Mountain Daylight Time", "MST", "MDT")
-    case "america/phoenix": return z("America/Phoenix", -420, 0, "Mountain Standard Time", "", "MST", "")
-    case "america/los_angeles", "us/pacific", "america/vancouver": return z(n == "america/vancouver" ? "America/Vancouver" : "America/Los_Angeles", -480, 1, "Pacific Standard Time", "Pacific Daylight Time", "PST", "PDT")
-    case "america/anchorage": return z("America/Anchorage", -540, 1, "Alaska Standard Time", "Alaska Daylight Time", "AKST", "AKDT")
-    case "pacific/honolulu": return z("Pacific/Honolulu", -600, 0, "Hawaii-Aleutian Standard Time", "", "HST", "")
-    case "america/mexico_city": return z("America/Mexico_City", -360, 0, "Central Standard Time", "", "CST", "")
-    case "america/sao_paulo": return z("America/Sao_Paulo", -180, 0, "Brasilia Standard Time", "", "", "")
-    case "america/argentina/buenos_aires", "america/buenos_aires": return z("America/Argentina/Buenos_Aires", -180, 0, "Argentina Standard Time", "", "", "")
-    case "europe/london": return z("Europe/London", 0, 2, "Greenwich Mean Time", "British Summer Time", "GMT", "")
-    case "europe/dublin": return z("Europe/Dublin", 0, 2, "Greenwich Mean Time", "Irish Standard Time", "GMT", "")
-    case "europe/lisbon": return z("Europe/Lisbon", 0, 2, "Western European Standard Time", "Western European Summer Time", "", "")
-    case "europe/paris", "europe/berlin", "europe/madrid", "europe/rome", "europe/amsterdam", "europe/brussels",
-         "europe/vienna", "europe/zurich", "europe/stockholm", "europe/oslo", "europe/copenhagen", "europe/prague",
-         "europe/warsaw", "europe/budapest":
-        // Canonical id: capitalize after the start and each "/" or "_".
-        var idb: [UInt8] = []
-        var up = true
-        for ch in name.utf8 {
-            if ch == 0x2F || ch == 0x5F { idb.append(ch); up = true; continue }
-            let lc = ch >= 0x41 && ch <= 0x5A ? ch + 32 : ch
-            idb.append(up && lc >= 0x61 && lc <= 0x7A ? lc - 32 : lc)
-            up = false
-        }
-        let id = String(decoding: idb, as: UTF8.self)
-        return z(id, 60, 2, "Central European Standard Time", "Central European Summer Time", "", "")
-    case "europe/athens", "europe/helsinki", "europe/kiev", "europe/kyiv", "europe/bucharest", "europe/sofia":
-        let id = n == "europe/athens" ? "Europe/Athens" : n == "europe/helsinki" ? "Europe/Helsinki" : n == "europe/bucharest" ? "Europe/Bucharest" : n == "europe/sofia" ? "Europe/Sofia" : "Europe/Kiev"
-        return z(id, 120, 2, "Eastern European Standard Time", "Eastern European Summer Time", "", "")
-    case "europe/moscow": return z("Europe/Moscow", 180, 0, "Moscow Standard Time", "", "", "")
-    case "europe/istanbul": return z("Europe/Istanbul", 180, 0, "GMT+03:00", "", "", "")
-    case "asia/tokyo": return z("Asia/Tokyo", 540, 0, "Japan Standard Time", "", "", "")
-    case "asia/seoul": return z("Asia/Seoul", 540, 0, "Korean Standard Time", "", "", "")
-    case "asia/shanghai": return z("Asia/Shanghai", 480, 0, "China Standard Time", "", "", "")
-    case "asia/hong_kong": return z("Asia/Hong_Kong", 480, 0, "Hong Kong Standard Time", "", "", "")
-    case "asia/singapore": return z("Asia/Singapore", 480, 0, "Singapore Standard Time", "", "", "")
-    case "asia/kolkata", "asia/calcutta": return z("Asia/Calcutta", 330, 0, "India Standard Time", "", "", "")
-    case "asia/dubai": return z("Asia/Dubai", 240, 0, "Gulf Standard Time", "", "", "")
-    case "asia/bangkok": return z("Asia/Bangkok", 420, 0, "Indochina Time", "", "", "")
-    case "asia/jakarta": return z("Asia/Jakarta", 420, 0, "Western Indonesia Time", "", "", "")
-    case "asia/karachi": return z("Asia/Karachi", 300, 0, "Pakistan Standard Time", "", "", "")
-    case "asia/manila": return z("Asia/Manila", 480, 0, "Philippine Standard Time", "", "", "")
-    case "australia/sydney", "australia/melbourne": return z(n == "australia/sydney" ? "Australia/Sydney" : "Australia/Melbourne", 600, 3, "Australian Eastern Standard Time", "Australian Eastern Daylight Time", "", "")
-    case "australia/brisbane": return z("Australia/Brisbane", 600, 0, "Australian Eastern Standard Time", "", "", "")
-    case "australia/perth": return z("Australia/Perth", 480, 0, "Australian Western Standard Time", "", "", "")
-    case "pacific/auckland": return z("Pacific/Auckland", 720, 4, "New Zealand Standard Time", "New Zealand Daylight Time", "", "")
-    case "africa/johannesburg": return z("Africa/Johannesburg", 120, 0, "South Africa Standard Time", "", "", "")
-    case "africa/cairo": return z("Africa/Cairo", 120, 0, "Eastern European Standard Time", "", "", "")
-    case "africa/lagos": return z("Africa/Lagos", 60, 0, "West Africa Standard Time", "", "", "")
-    case "africa/nairobi": return z("Africa/Nairobi", 180, 0, "East Africa Time", "", "", "")
-    default: return nil
+extension JSTZone {
+    /// The data file the zone's rules came from (nil for fixed rules).
+    var data: JSIntlData? {
+        if case .data(let t) = rules { return t.d }
+        return nil
     }
 }
 
-func jsIntlTimeZoneNames() -> [String] {
-    ["Africa/Cairo", "Africa/Johannesburg", "Africa/Lagos", "Africa/Nairobi", "America/Anchorage", "America/Chicago",
-     "America/Denver", "America/Los_Angeles", "America/Mexico_City", "America/New_York", "America/Phoenix",
-     "America/Sao_Paulo", "America/Toronto", "America/Vancouver", "Asia/Bangkok", "Asia/Calcutta", "Asia/Dubai",
-     "Asia/Hong_Kong", "Asia/Jakarta", "Asia/Karachi", "Asia/Manila", "Asia/Seoul", "Asia/Shanghai", "Asia/Singapore",
-     "Asia/Tokyo", "Australia/Brisbane", "Australia/Melbourne", "Australia/Perth", "Australia/Sydney", "Europe/Amsterdam",
-     "Europe/Athens", "Europe/Berlin", "Europe/Brussels", "Europe/Dublin", "Europe/Helsinki", "Europe/Istanbul",
-     "Europe/Lisbon", "Europe/London", "Europe/Madrid", "Europe/Moscow", "Europe/Paris", "Europe/Rome", "Europe/Stockholm",
-     "Europe/Vienna", "Europe/Warsaw", "Europe/Zurich", "Pacific/Auckland", "Pacific/Honolulu", "UTC"]
+/// The en name of a named zone at time t (ms) from CLDR: the zone's own
+/// name, else its metazone's (timeZoneName kinds as in displayName). nil:
+/// no name (offset zones, no data, no metazone).
+func jsIntlZoneName(_ z: JSTZone, _ t: Double, dst: Bool, kind: Int, data: JSIntlData?) -> String? {
+    if z.isOffset { return nil }
+    guard let (_, primary) = jstAvailableNamedZone(Array(z.id.utf8), data) else { return nil }
+    let long = kind == 2 || kind == 6
+    if primary == "UTC" { return long ? "Coordinated Universal Time" : "UTC" }
+    guard let d = data else { return nil }
+    let width = long ? "/long/" : "/short/"
+    let type = kind >= 5 ? "generic" : (dst ? "daylight" : "standard")
+    let cid = d.list("TZCL").lookup(primary) ?? primary
+    if let v = d.localeValue("en", "dates/timeZoneNames/zone/" + cid + width + type) { return v }
+    guard let periods = d.list("MZZN").lookup(primary) else { return nil }
+    let s = jsIntlSeconds(t)
+    for p in periods.split(separator: ";") {
+        let f = p.split(separator: ",", omittingEmptySubsequences: false)
+        guard f.count == 3, let ix = Int(f[0]) else { continue }
+        if let from = Int(f[1]), s < from { continue }
+        if let to = Int(f[2]), s >= to { continue }
+        let mz = d.list("MZNM").string(ix)
+        return d.localeValue("en", "dates/timeZoneNames/metazone/" + mz + width + type)
+    }
+    return nil
 }
 
-/// "+05:30", "-0800", "+01": a fixed offset zone.
-func jsIntlOffsetZone(_ s: String) -> JSIntlTZ? {
+/// "+05:30", "-0800", "+01": a fixed offset zone's identifier.
+func jsIntlOffsetZone(_ s: String) -> String? {
     let b = Array(s.utf8)
     guard b.count >= 3, b[0] == 0x2B || b[0] == 0x2D else { return nil }
     func dig(_ i: Int) -> Int? { i < b.count && b[i] >= 0x30 && b[i] <= 0x39 ? Int(b[i] - 0x30) : nil }
@@ -187,16 +117,32 @@ func jsIntlOffsetZone(_ s: String) -> JSIntlTZ? {
     else if b.count != 3 { return nil }
     let h = h1 * 10 + h2
     guard h < 24, m < 60 else { return nil }
-    var t = JSIntlTZ()
     let total = (b[0] == 0x2D ? -1 : 1) * (h * 60 + m)
-    t.std = total
     let a = total < 0 ? -total : total
-    t.id = String(decoding: [b[0]], as: UTF8.self) + (a / 60 < 10 ? "0" : "") + String(a / 60) + ":" + (a % 60 < 10 ? "0" : "") + String(a % 60)
-    t.stdLong = ""; t.stdShort = ""
-    return t
+    return (total < 0 ? "-" : "+") + jsIntlPad(a / 60, 2) + ":" + jsIntlPad(a % 60, 2)
+}
+
+extension JSRealm {
+    /// T12: makes a named IANA zone (or an offset such as "+05:30") the
+    /// local time zone of Date, Intl.DateTimeFormat's default and
+    /// Temporal.Now. false when the zone is unknown (anything but UTC and
+    /// Etc/GMT±N needs the Intl data file).
+    public func setLocalTimeZone(_ name: String) -> Bool {
+        var id: String
+        if let o = jsIntlOffsetZone(name) { id = o }
+        else if let (i, _) = jstAvailableNamedZone(Array(name.utf8), intlData) { id = i }
+        else { return false }
+        var z = JSDateZone.utc
+        z.named = JSTZone(id: id, data: intlData)
+        dateZone = z
+        return true
+    }
 }
 
 // MARK: Options
+
+/// The calendars DateTimeFormat supports (HOOK: non-Gregorian calendars).
+let jsIntlDateCalendars: [String?] = ["gregory"]
 
 struct JSIntlDateOptions {
     var weekday = 0, year = 0, month = 0, day = 0      // see intlDateCode tables
@@ -207,7 +153,7 @@ struct JSIntlDateOptions {
     var tz = JSIntlTZ()
 
     init() {}
-    init(resolved o: JSValue, heap: JSHeap, realmZone: JSDateZone) {
+    init(resolved o: JSValue, heap: JSHeap, realmZone: JSDateZone, data: JSIntlData?) {
         func code(_ k: String, _ names: [String]) -> Int {
             let v = heap.intlRawString(o, k)
             for (i, n) in names.enumerated() where n == v { return i + 1 }
@@ -227,10 +173,7 @@ struct JSIntlDateOptions {
         let hc = heap.intlRawString(o, "hourCycle", "h12")
         h23 = hc == "h23" || hc == "h24"
         hour12 = !h23
-        let id = heap.intlRawString(o, "timeZone", "UTC")
-        if let z = jsIntlZoneLookup(id) { tz = z }
-        else if let z = jsIntlOffsetZone(id) { tz = z }
-        else { tz = JSIntlTZ() }
+        tz = JSIntlTZ(id: heap.intlRawString(o, "timeZone", "UTC"), data: data)
         if heap.intlRawString(o, "_realmZone") == "1" { tz.realm = realmZone }
     }
 }
@@ -263,7 +206,7 @@ func jsIntlDateParts(_ t: Double, _ oIn: JSIntlDateOptions) -> [JSIntlPart] {
     default: break
     }
     let (off, _) = o.tz.offset(t)
-    guard let f = jsDateFields(t + Double(off) * 60_000) else { return [] }
+    guard let f = jsDateFields(t + Double(off) * 1000) else { return [] }
     func lit(_ s: String) -> JSIntlPart { JSIntlPart(type: "literal", text: intlU16(s)) }
     func part(_ ty: String, _ s: String) -> JSIntlPart { JSIntlPart(type: ty, text: intlU16(s)) }
     var date: [JSIntlPart] = []
@@ -325,7 +268,7 @@ func jsIntlDateParts(_ t: Double, _ oIn: JSIntlDateOptions) -> [JSIntlPart] {
         if !period.isEmpty { time.append(lit(" ")); time.append(part("dayPeriod", period)) }
     }
     var tzp: [JSIntlPart] = []
-    if o.tzName != 0 { tzp = [part("timeZoneName", o.tz.displayName(t, kind: o.tzName > 4 ? o.tzName - 4 : o.tzName))] }
+    if o.tzName != 0 { tzp = [part("timeZoneName", o.tz.displayName(t, kind: o.tzName))] }
     // ---- join
     var out = date
     if !time.isEmpty {
@@ -348,24 +291,35 @@ extension JSRealm {
     /// InitializeDateTimeFormat: the resolved options object.
     /// required: 0 any, 1 date, 2 time; defaults: 0 all, 1 date, 2 time.
     func intlDateResolve(_ locales: JSValue, _ options: JSValue, required: Int, defaults: Int) throws(JSThrow) -> JSValue {
-        let loc = try intlLocale(locales)
+        let requested = try intlCanonicalizeLocales(locales)
         let opts = try intlOptions(options)
         let d0 = heap.rootDepth
         defer { heap.popRoots(to: d0) }
         _ = heap.root(opts)
         _ = try intlGetString(opts, "localeMatcher", ["lookup", "best fit"])
-        _ = try intlGetString(opts, "calendar", [])
-        _ = try intlGetString(opts, "numberingSystem", [])
+        let calendar = try intlGetString(opts, "calendar", [])
+        if let c = calendar, !jsLocIsType(c) { throw throwRangeError("Invalid calendar : " + c) }
+        let numbering = try intlGetString(opts, "numberingSystem", [])
+        if let n = numbering, !jsLocIsType(n) { throw throwRangeError("Invalid numberingSystem : " + n) }
         let hour12 = try intlGetBool(opts, "hour12")
         let hourCycle = try intlGetString(opts, "hourCycle", ["h11", "h12", "h23", "h24"])
+        let hcOption: String?? = hour12 != nil ? .some(nil) : (hourCycle.map { .some($0) } ?? nil)
+        let r = intlResolveLocale(requested, [
+            JSIntlKeySpec(key: "ca", values: jsIntlDateCalendars, option: calendar.map { .some($0) } ?? nil),
+            JSIntlKeySpec(key: "hc", values: [nil, "h11", "h12", "h23", "h24"], option: hcOption),
+            JSIntlKeySpec(key: "nu", values: jsIntlNumberingSystems, option: numbering.map { .some($0) } ?? nil),
+        ])
+        let loc = r.locale
         var tzId = "UTC"
         var useRealmZone = true
         let tzv = try getV(opts, heap.key("timeZone"))
         if !tzv.isUndefined {
             let name = heap.swiftString(try toStringValue(tzv))
-            if let z = jsIntlZoneLookup(name) { tzId = z.id; useRealmZone = false }
-            else if let z = jsIntlOffsetZone(name) { tzId = z.id; useRealmZone = false }
+            if let z = jsIntlOffsetZone(name) { tzId = z; useRealmZone = false }
+            else if let (z, _) = jstAvailableNamedZone(Array(name.utf8), intlData) { tzId = z; useRealmZone = false }
             else { throw throwRangeError("Invalid time zone specified: " + name) }
+        } else if let n = dateZone.named {
+            tzId = n.id; useRealmZone = false
         } else if dateZone.baseOffsetMinutes != 0 || !dateZone.transitions.isEmpty {
             let off = dateZone.baseOffsetMinutes
             let a = off < 0 ? -off : off
@@ -408,14 +362,14 @@ extension JSRealm {
         let res = heap.newObject(proto: objectPrototype)
         _ = heap.root(res)
         intlDefine(res, "locale", loc)
-        intlDefine(res, "calendar", "gregory")
-        intlDefine(res, "numberingSystem", "latn")
+        intlDefine(res, "calendar", (r.values["ca"] ?? nil) ?? "gregory")
+        intlDefine(res, "numberingSystem", (r.values["nu"] ?? nil) ?? "latn")
         intlDefine(res, "timeZone", tzId)
         if useRealmZone { intlDefine(res, "_realmZone", "1") }
         let usesHour = hourV != nil || timeStyle != nil
         if usesHour {
             var hc = "h12"
-            if let h12 = hour12 { hc = h12 ? "h12" : "h23" } else if let c = hourCycle { hc = c }
+            if let h12 = hour12 { hc = h12 ? "h12" : "h23" } else if let c = r.values["hc"] ?? nil { hc = c }
             intlDefine(res, "hourCycle", hc)
             intlDefine(res, "hour12", .bool(hc == "h11" || hc == "h12"))
         }
@@ -444,7 +398,7 @@ extension JSRealm {
     }
 
     func intlDateFormat(_ t: Double, _ res: JSValue) -> [JSIntlPart] {
-        jsIntlDateParts(t, JSIntlDateOptions(resolved: res, heap: heap, realmZone: dateZone))
+        jsIntlDateParts(t, JSIntlDateOptions(resolved: res, heap: heap, realmZone: dateZone, data: intlData))
     }
 
     /// Date.prototype.toLocale*String.
@@ -558,19 +512,23 @@ func jsInstallIntlDate(_ realm: JSRealm, _ intl: JSValue) {
         let d = realm.heap.rootDepth
         defer { realm.heap.popRoots(to: d) }
         _ = realm.heap.root(proto)
-        let loc = try realm.intlLocale(args[0])
+        let requested = try realm.intlCanonicalizeLocales(args[0])
         let opts = try realm.intlOptions(args[1])
         _ = realm.heap.root(opts)
         _ = try realm.intlGetString(opts, "localeMatcher", ["lookup", "best fit"])
-        _ = try realm.intlGetString(opts, "numberingSystem", [])
+        let numbering = try realm.intlGetString(opts, "numberingSystem", [])
+        if let n = numbering, !jsLocIsType(n) { throw realm.throwRangeError("Invalid numberingSystem : " + n) }
+        let r = realm.intlResolveLocale(requested, [
+            JSIntlKeySpec(key: "nu", values: jsIntlNumberingSystems, option: numbering.map { .some($0) } ?? nil),
+        ])
         let style = try realm.intlGetString(opts, "style", ["long", "short", "narrow"]) ?? "long"
         let numeric = try realm.intlGetString(opts, "numeric", ["always", "auto"]) ?? "always"
         let res = realm.heap.newObject(proto: realm.objectPrototype)
         _ = realm.heap.root(res)
-        realm.intlDefine(res, "locale", loc)
+        realm.intlDefine(res, "locale", r.locale)
         realm.intlDefine(res, "style", style)
         realm.intlDefine(res, "numeric", numeric)
-        realm.intlDefine(res, "numberingSystem", "latn")
+        realm.intlDefine(res, "numberingSystem", (r.values["nu"] ?? nil) ?? "latn")
         return realm.intlNew(proto: proto, kind: .relativeTimeFormat, resolved: res)
     }
     func relParts(_ realm: JSRealm, _ args: JSArgs, _ name: String) throws(JSThrow) -> [JSIntlPart] {

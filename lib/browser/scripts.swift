@@ -58,6 +58,8 @@ struct BrowserScriptHooks {
     var getCookie: (URLRecord) -> String = { _ in "" }
     var setCookie: (URLRecord, String) -> Void = { _, _ in }
     var scrollPosition: () -> (Double, Double) = { (0, 0) }
+    /// T12: the Intl data file (rootfs /share/intl.dat), read on first use.
+    var intlData: () -> [UInt8]? = { nil }
     var scrollTo: (Double, Double) -> Void = { _, _ in }
     var focusChanged: (HTMLNode?) -> Void = { _ in }
     var controlChanged: (HTMLNode) -> Void = { _ in }
@@ -213,6 +215,7 @@ final class BrowserScripts {
         let clock = loader.clock
         host.now = { Double(clock()) }
         host.wallClock = hooks.wallClock
+        host.intlData = hooks.intlData
         host.navigate = hooks.navigate
         host.reload = hooks.reload
         host.historyPush = hooks.historyPush

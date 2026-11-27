@@ -1,19 +1,24 @@
 // A minimal `Intl` (ROADMAP Phase 9E item 6): libraries call it unguarded,
 // so it has to exist and behave for en-US. Files:
-//   jsintl.swift          this file: the Intl namespace, locale negotiation,
-//                         option reading, Intl.ListFormat, Intl.Locale
+//   jsintl.swift          this file: the Intl namespace, option reading,
+//                         Intl.ListFormat
+//   jsintl_locale.swift   language tags: parsing, canonicalization, likely
+//                         subtags, ResolveLocale / LookupMatcher (T12)
+//   jsintl_localeinfo.swift  Intl.Locale (T12)
+//   jsintl_data.swift     the Intl data file (CLDR + tzdata, T12)
 //   jsintl_number.swift   Intl.NumberFormat, Intl.PluralRules,
 //                         Number/BigInt toLocaleString
 //   jsintl_date.swift     Intl.DateTimeFormat, Intl.RelativeTimeFormat,
 //                         Date toLocale*String
 //   jsintl_collator.swift Intl.Collator, String.prototype.localeCompare
 //
-// Scope. Only English data exists: every requested locale whose language is
-// "en" resolves to itself (the formatting is en-US), anything else falls
-// back to "en-US" (supportedLocalesOf lists only the English ones). Time
-// zones: UTC, fixed offsets ("+01:00") and a small table of common IANA
-// zones with their US/EU/AU DST rules (jsintl_date.swift). No calendars
-// other than gregory, no numbering systems other than latn.
+// Scope. The formatters have English data only: a requested locale whose
+// language is "en" resolves to itself (the formatting is en-US), anything
+// else falls back to "en-US" (supportedLocalesOf lists only the English
+// ones); later T12 parts move each service to the data file's locales
+// (the `available` hook of intlResolveLocale). Time zones: everything in
+// IANA tzdata with the data file (jstemporal_tz.swift). No calendars other
+// than gregory, no numbering systems other than latn.
 //
 // Objects. An Intl object is an ordinary object whose slots are
 // [tag (int32, JSIntlKind), resolved options object, ...]. The resolved
@@ -166,6 +171,12 @@ extension JSRealm {
             if try objHas(o, k) {
                 let e = try getV(o, k)
                 guard e.isString || e.isObject else { throw throwTypeError("Language ID should be string or object.") }
+                if e.isObject && heap.kind(e) == .ordinary && heap.slotCount(e) >= 2 && heap.slot(e, 0) == .int32(JSIntlKind.locale.rawValue) {
+                    let t = heap.swiftString(heap.intlRaw(heap.slot(e, 1), "tag"))
+                    if !tags.contains(t) { tags.append(t) }
+                    i += 1
+                    continue
+                }
                 let s = e.isString ? e : try toStringValue(e)
                 _ = heap.root(s)
                 let t = try intlCanonTag(heap.swiftString(s))
@@ -176,82 +187,10 @@ extension JSRealm {
         return tags
     }
 
-    /// Validates a BCP 47 tag (structurally) and canonicalizes its case.
-    func intlCanonTag(_ s: String) throws(JSThrow) -> String {
-        let bytes = Array(s.utf8)
-        var subs: [[UInt8]] = []
-        var cur: [UInt8] = []
-        for b in bytes {
-            if b == 0x2D || b == 0x5F {
-                if cur.isEmpty { throw throwRangeError("Incorrect locale information provided") }
-                subs.append(cur); cur = []
-            } else if (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) {
-                cur.append(b)
-            } else { throw throwRangeError("Incorrect locale information provided") }
-        }
-        if cur.isEmpty { throw throwRangeError("Incorrect locale information provided") }
-        subs.append(cur)
-        func lower(_ x: [UInt8]) -> [UInt8] { x.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 32 : $0 } }
-        func isAlpha(_ x: [UInt8]) -> Bool { x.allSatisfy { ($0 | 0x20) >= 0x61 && ($0 | 0x20) <= 0x7A } }
-        let lang = lower(subs[0])
-        guard isAlpha(lang), lang.count >= 2, lang.count <= 8, lang.count != 4 else {
-            throw throwRangeError("Incorrect locale information provided")
-        }
-        var out: [[UInt8]] = [lang]
-        var i = 1
-        var seenExt = false
-        while i < subs.count {
-            let p = subs[i]
-            let l = lower(p)
-            if seenExt {
-                out.append(l)
-            } else if p.count == 1 {
-                seenExt = true
-                out.append(l)
-            } else if p.count == 4 && isAlpha(p) && out.count == 1 {
-                out.append([l[0] - 32] + l[1...])
-            } else if (p.count == 2 && isAlpha(p)) || (p.count == 3 && p.allSatisfy { $0 >= 0x30 && $0 <= 0x39 }) {
-                out.append(p.map { $0 >= 0x61 && $0 <= 0x7A ? $0 - 32 : $0 })
-            } else if p.count >= 4 && p.count <= 8 {
-                out.append(l)
-            } else {
-                throw throwRangeError("Incorrect locale information provided")
-            }
-            i += 1
-        }
-        var r: [UInt8] = []
-        for (k, p) in out.enumerated() {
-            if k > 0 { r.append(0x2D) }
-            r.append(contentsOf: p)
-        }
-        return String(decoding: r, as: UTF8.self)
-    }
-
-    /// Only English has data: the first requested English tag (without
-    /// extensions) or "en-US".
-    func intlResolveLocale(_ tags: [String]) -> String {
-        for t in tags {
-            if let b = intlEnglishBase(t) { return b }
-        }
-        return "en-US"
-    }
-
-    /// "en", "en-GB" ... (no extension, no variants), nil for other languages.
-    func intlEnglishBase(_ tag: String) -> String? {
-        let parts = tag.split(separator: "-", omittingEmptySubsequences: false)
-        guard let l = parts.first, l == "en" else { return nil }
-        var out = "en"
-        var i = 1
-        if i < parts.count && parts[i].utf8.count == 4 { out += "-" + String(parts[i]); i += 1 }
-        if i < parts.count && (parts[i].utf8.count == 2 || (parts[i].utf8.count == 3 && parts[i].utf8.first.map { $0 >= 0x30 && $0 <= 0x39 } == true)) {
-            out += "-" + String(parts[i])
-        }
-        return out
-    }
-
-    /// Reads the `locales` argument and returns the resolved locale.
+    /// The resolved locale of a service with no extension keys (ResolveLocale
+    /// over English, the engine's built-in data).
     func intlLocale(_ locales: JSValue) throws(JSThrow) -> String {
-        intlResolveLocale(try intlCanonicalizeLocales(locales))
+        intlResolveLocale(try intlCanonicalizeLocales(locales), []).locale
     }
 
     func intlSupportedLocalesOf(_ locales: JSValue, _ options: JSValue) throws(JSThrow) -> JSValue {
@@ -260,21 +199,13 @@ extension JSRealm {
             let o = try intlOptions(options)
             _ = try intlGetString(o, "localeMatcher", ["lookup", "best fit"])
         }
-        let d = heap.rootDepth
-        defer { heap.popRoots(to: d) }
-        var vals: [JSValue] = []
-        for t in tags where intlEnglishBase(t) != nil {
-            let v = heap.newString(t)
-            _ = heap.root(v)
-            vals.append(v)
-        }
-        return heap.newArray(proto: arrayPrototype, elements: vals)
+        return intlStringArray(intlSupportedLocales(tags))
     }
 
     /// Install `Intl.<name>` as a constructor with `prototype`; the prototype
     /// gets @@toStringTag "Intl.<name>" and supportedLocalesOf is a static.
     @discardableResult
-    func intlDefineClass(_ intl: JSValue, _ name: String, length: Int, proto: JSValue,
+    func intlDefineClass(_ intl: JSValue, _ name: String, length: Int, proto: JSValue, supportedLocalesOf: Bool = true,
                          _ fn: @escaping JSNativeFunction) -> JSValue {
         let r = heap.root(intl)
         _ = heap.root(proto)
@@ -285,8 +216,10 @@ extension JSRealm {
         _ = heap.defineOwnProperty(proto, .symbol(heap.symbolsWellKnown.toStringTag.handle),
                                    .data(string("Intl." + name), [.configurable]))
         _ = heap.defineOwnProperty(intl, heap.key(name), .data(f, [.writable, .configurable]))
-        defineMethod(f, "supportedLocalesOf", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            try realm.intlSupportedLocalesOf(args[0], args[1])
+        if supportedLocalesOf {
+            defineMethod(f, "supportedLocalesOf", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+                try realm.intlSupportedLocalesOf(args[0], args[1])
+            }
         }
         heap.popRoots(to: r.slot)
         return f
@@ -303,38 +236,45 @@ func jsInstallIntl(_ realm: JSRealm) {
                                .data(realm.string("Intl"), [.configurable]))
     realm.defineGlobal("Intl", intl)
     realm.defineMethod(intl, "getCanonicalLocales", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let tags = try realm.intlCanonicalizeLocales(args[0])
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        var vals: [JSValue] = []
-        for t in tags { let v = realm.heap.newString(t); _ = realm.heap.root(v); vals.append(v) }
-        return realm.heap.newArray(proto: realm.arrayPrototype, elements: vals)
+        realm.intlStringArray(try realm.intlCanonicalizeLocales(args[0]))
     }
     realm.defineMethod(intl, "supportedValuesOf", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let k = realm.heap.swiftString(try realm.toStringValue(args[0]))
+        // What the services accept (each service's list is its hook).
         var items: [String]
         switch k {
-        case "calendar": items = ["gregory"]
-        case "collation": items = ["default"]
-        case "currency": items = ["AUD", "BRL", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "JPY", "KRW", "MXN", "USD"]
-        case "numberingSystem": items = ["latn"]
-        case "timeZone": items = jsIntlTimeZoneNames()
+        case "calendar": items = jsIntlDateCalendars.compactMap { $0 }
+        case "collation": items = jsIntlCollatorCollations
+        case "currency": items = jsIntlCurrencies(realm.intlData)
+        case "numberingSystem": items = jsIntlNumberingSystems.compactMap { $0 }
+        case "timeZone": items = jstPrimaryZones(realm.intlData)
         case "unit": items = jsIntlUnitNames()
         default: throw realm.throwRangeError("Invalid key : " + k)
         }
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        var vals: [JSValue] = []
-        for t in items { let v = realm.heap.newString(t); _ = realm.heap.root(v); vals.append(v) }
-        return realm.heap.newArray(proto: realm.arrayPrototype, elements: vals)
+        return realm.intlStringArray(items)
     }
     jsInstallIntlNumber(realm, intl)
     jsInstallIntlDate(realm, intl)
     jsInstallIntlCollator(realm, intl)
     jsInstallIntlMisc(realm, intl)
+    jsInstallIntlLocale(realm, intl)
 }
 
-// MARK: ListFormat and Locale
+/// ISO 4217 codes (the data file's list; a short built-in one without it).
+func jsIntlCurrencies(_ data: JSIntlData?) -> [String] {
+    if let d = data {
+        let l = d.list("CURR")
+        if l.count > 0 {
+            var out: [String] = []
+            var i = 0
+            while i < l.count { out.append(l.string(i)); i += 1 }
+            return out
+        }
+    }
+    return ["AUD", "BRL", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "JPY", "KRW", "MXN", "USD"]
+}
+
+// MARK: ListFormat
 
 extension JSRealm {
     /// Strings of an iterable (ListFormat): TypeError for non-strings.
@@ -404,66 +344,6 @@ func jsInstallIntlMisc(_ realm: JSRealm, _ intl: JSValue) {
     realm.defineMethod(lfp, "resolvedOptions", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let res = try realm.intlThis(args.this, .listFormat, "Intl.ListFormat.prototype.resolvedOptions")
         return realm.intlCopyOptions(res)
-    }
-    // -------------------------------------------------------------- Locale
-    let lop = heap.newObject(proto: realm.objectPrototype)
-    _ = heap.root(lop)
-    realm.intlDefineClass(intl, "Locale", length: 1, proto: lop) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        if !args.isConstruct { throw realm.throwTypeError("Constructor Intl.Locale requires 'new'") }
-        let proto = try realm.intlProto(args)
-        guard args[0].isString || args[0].isObject else { throw realm.throwTypeError("First argument to Intl.Locale constructor can't be empty or missing") }
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        var tag: String
-        if args[0].isObject, realm.heap.kind(args[0]) == .ordinary, realm.heap.slotCount(args[0]) >= 2,
-           realm.heap.slot(args[0], 0) == .int32(JSIntlKind.locale.rawValue) {
-            tag = realm.heap.intlRawString(realm.heap.slot(args[0], 1), "tag")
-        } else {
-            tag = try realm.intlCanonTag(realm.heap.swiftString(try realm.toStringValue(args[0])))
-        }
-        let opts = try realm.intlOptions(args[1])
-        _ = realm.heap.root(opts)
-        // Options override language / script / region.
-        let parts = tag.split(separator: "-", omittingEmptySubsequences: false).map { String($0) }
-        var lang = parts[0], script = "", region = "", rest: [String] = []
-        var i = 1
-        if i < parts.count && parts[i].utf8.count == 4 { script = parts[i]; i += 1 }
-        if i < parts.count && (parts[i].utf8.count == 2 || parts[i].utf8.count == 3 && parts[i].utf8.first.map { $0 >= 0x30 && $0 <= 0x39 } == true) { region = parts[i]; i += 1 }
-        while i < parts.count { rest.append(parts[i]); i += 1 }
-        if let l = try realm.intlGetString(opts, "language", []) { lang = try realm.intlCanonTag(l) }
-        if let s = try realm.intlGetString(opts, "script", []) { script = String(try realm.intlCanonTag("en-" + s).dropFirst(3)) }
-        if let r = try realm.intlGetString(opts, "region", []) { region = String(try realm.intlCanonTag("en-" + r).dropFirst(3)) }
-        var full = lang
-        if !script.isEmpty { full += "-" + script }
-        if !region.isEmpty { full += "-" + region }
-        let base = full
-        for r in rest { full += "-" + r }
-        let res = realm.heap.newObject(proto: .null)
-        _ = realm.heap.root(res)
-        realm.intlDefine(res, "tag", full)
-        realm.intlDefine(res, "baseName", base)
-        realm.intlDefine(res, "language", lang)
-        if !script.isEmpty { realm.intlDefine(res, "script", script) }
-        if !region.isEmpty { realm.intlDefine(res, "region", region) }
-        return realm.intlNew(proto: proto, kind: .locale, resolved: res)
-    }
-    for name in ["baseName", "language", "script", "region"] {
-        realm.defineGetter(lop, name) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            let res = try realm.intlThis(args.this, .locale, "Intl.Locale.prototype." + name)
-            return realm.heap.intlRaw(res, name)
-        }
-    }
-    realm.defineMethod(lop, "toString", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let res = try realm.intlThis(args.this, .locale, "Intl.Locale.prototype.toString")
-        return realm.heap.intlRaw(res, "tag")
-    }
-    realm.defineMethod(lop, "maximize", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        _ = try realm.intlThis(args.this, .locale, "Intl.Locale.prototype.maximize")
-        return args.this
-    }
-    realm.defineMethod(lop, "minimize", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        _ = try realm.intlThis(args.this, .locale, "Intl.Locale.prototype.minimize")
-        return args.this
     }
 }
 

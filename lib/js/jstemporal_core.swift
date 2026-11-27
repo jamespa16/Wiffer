@@ -471,12 +471,13 @@ extension JSRealm {
         if tIs(v, .zonedDateTime) { return heap.swiftString(heap.slot(v, 2)) }
         guard v.isString else { throw tType("time zone must be a string") }
         guard let b = tBytes(v), let p = jstParseTimeZoneString(b) else { throw tRange("invalid time zone") }
-        guard let id = jstTimeZoneIdentifier(p) else { throw tRange("unknown time zone " + heap.swiftString(v)) }
+        guard let id = jstTimeZoneIdentifier(p, intlData) else { throw tRange("unknown time zone " + heap.swiftString(v)) }
         return id
     }
 
     /// SystemTimeZoneIdentifier.
     func tSystemTimeZone() -> String {
+        if let n = dateZone.named { return n.id }
         if dateZone.transitions.isEmpty {
             if dateZone.baseOffsetMinutes == 0 { return "UTC" }
             return jstFormatOffsetMinutes(dateZone.baseOffsetMinutes)
@@ -496,7 +497,7 @@ extension JSRealm {
 
     // MARK: Time zone operations
 
-    func tOffsetNs(_ tz: String, _ ns: JSTI128) -> Int { JSTZone(id: tz).offsetNs(ns) }
+    func tOffsetNs(_ tz: String, _ ns: JSTI128) -> Int { tZone(tz).offsetNs(ns) }
 
     /// GetISODateTimeFor.
     func tDateTimeFor(_ tz: String, _ ns: JSTI128) -> JSTDateTime {
@@ -505,11 +506,19 @@ extension JSRealm {
 
     /// GetPossibleEpochNanoseconds.
     func tPossibleEpochNs(_ tz: String, _ dt: JSTDateTime) throws(JSThrow) -> [JSTI128] {
-        let z = JSTZone(id: tz)
+        let z = tZone(tz)
         if z.isOffset {
             guard case .fixed(let o) = z.rules else { return [] }
             let bal = jstBalanceDateTime(dt, addingNs: JSTI128(-o))
             guard jstCheckISODaysRange(bal.date) else { throw tRange("date outside the representable range") }
+        } else if case .data = z.rules {
+            // T12: an IANA zone's wall clock at the instant limits can be a
+            // day past CheckISODaysRange (LMT offsets such as -8:12:28 at
+            // -271821-04-20T00:00Z). Like the reference implementation,
+            // allow that day; the instant check below still applies.
+            guard Swift.abs(jstEpochDays(dt.date)) <= 100_000_001, dt.date.year > -300_000, dt.date.year < 300_000 else {
+                throw tRange("date outside the representable range")
+            }
         } else {
             guard jstCheckISODaysRange(dt.date) else { throw tRange("date outside the representable range") }
         }
@@ -531,7 +540,7 @@ extension JSRealm {
         }
         if d == .reject { throw tRange("wall-clock time does not exist in this time zone") }
         let local = jstUTCEpochNs(dt)
-        let z = JSTZone(id: tz)
+        let z = tZone(tz)
         let before = z.offsetNs(local - jstNsPerDay)
         let after = z.offsetNs(local + jstNsPerDay)
         let nanoseconds = after - before
@@ -558,7 +567,7 @@ extension JSRealm {
         let p = try tPossibleEpochNs(tz, dt)
         if let f = p.first { return f }
         // A transition skipped midnight: the first instant after it.
-        let z = JSTZone(id: tz)
+        let z = tZone(tz)
         let local = jstUTCEpochNs(dt)
         let guess = local - JSTI128(z.offsetNs(local - jstNsPerDay))
         if let t = z.transition(guess - jstNsPerDay, next: true) { return t }

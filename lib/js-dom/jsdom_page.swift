@@ -29,6 +29,9 @@ public struct JSDOMHost {
     public var now: () -> Double = { 0 }
     /// Wall-clock milliseconds since 1970 (Date.now(), performance.timeOrigin).
     public var wallClock: () -> Double = { 0 }
+    /// The Intl data file (CLDR + tzdata, rootfs /share/intl.dat; JS_ROADMAP
+    /// T12), read the first time Intl, Temporal or Date needs it.
+    public var intlData: () -> [UInt8]? = { nil }
 
     // Output
     /// console.* output (already formatted like other browsers).
@@ -146,6 +149,7 @@ public final class JSDOMPage {
         realm = runtime.makeRealm()
         let h = host
         realm.nowMs = { h.wallClock() }
+        runtime.intlDataLoader = { h.intlData() }
         bindings = JSDOMBindings(realm: realm, document: document, host: host)
         bindings.url = URLRecord.parseOrNil(url)
         bindings.timeOrigin = host.now()

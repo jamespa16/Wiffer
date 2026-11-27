@@ -26,6 +26,12 @@
 public final class JSRuntime {
     public var limits: JSLimits
     public var interruptHandler: ((JSRealm) -> Bool)? = nil
+    /// T12: supplies the Intl data file (rootfs /share/intl.dat), read once
+    /// on first use (jsintl_data.swift). Setting it drops any loaded data.
+    public var intlDataLoader: (() -> [UInt8]?)? = nil {
+        didSet { intlDataState.tried = false; intlDataState.data = nil }
+    }
+    let intlDataState = JSIntlDataState()
 
     public init(limits: JSLimits = JSLimits()) {
         self.limits = limits

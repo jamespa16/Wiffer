@@ -509,13 +509,18 @@ extension JSRealm {
 
     /// InitializeNumberFormat: the resolved options object.
     func intlNumberResolve(_ locales: JSValue, _ options: JSValue) throws(JSThrow) -> JSValue {
-        let loc = try intlLocale(locales)
+        let requested = try intlCanonicalizeLocales(locales)
         let opts = try intlOptions(options)
         let d0 = heap.rootDepth
         defer { heap.popRoots(to: d0) }
         _ = heap.root(opts)
         _ = try intlGetString(opts, "localeMatcher", ["lookup", "best fit"])
-        _ = try intlGetString(opts, "numberingSystem", [])
+        let numbering = try intlGetString(opts, "numberingSystem", [])
+        if let n = numbering, !jsLocIsType(n) { throw throwRangeError("Invalid numberingSystem : " + n) }
+        let r = intlResolveLocale(requested, [
+            JSIntlKeySpec(key: "nu", values: jsIntlNumberingSystems, option: numbering.map { .some($0) } ?? nil),
+        ])
+        let loc = r.locale
         let style = try intlGetString(opts, "style", ["decimal", "percent", "currency", "unit"]) ?? "decimal"
         var currency = try intlGetString(opts, "currency", [])
         if let c = currency {
@@ -588,7 +593,7 @@ extension JSRealm {
         let signDisplay = try intlGetString(opts, "signDisplay", ["auto", "never", "always", "exceptZero", "negative"]) ?? "auto"
         // Resolved options object, in the spec's order.
         intlDefine(res, "locale", loc)
-        intlDefine(res, "numberingSystem", "latn")
+        intlDefine(res, "numberingSystem", (r.values["nu"] ?? nil) ?? "latn")
         intlDefine(res, "style", style)
         if style == "currency" {
             intlDefine(res, "currency", currency ?? "USD")
@@ -819,3 +824,7 @@ func jsInstallIntlNumber(_ realm: JSRealm, _ intl: JSValue) {
         return realm.intlCopyOptions(res)
     }
 }
+
+/// The numbering systems the formatters support (HOOK: the NumberFormat
+/// part adds CLDR's simple digit systems).
+let jsIntlNumberingSystems: [String?] = ["latn"]
