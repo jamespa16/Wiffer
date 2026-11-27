@@ -162,6 +162,10 @@ public enum JSIntrinsic: Int {
     case abstractModuleSourcePrototype, abstractModuleSourceConstructor
     // T8: ShadowRealm (jsshadowrealm.swift).
     case shadowRealmPrototype, shadowRealmConstructor
+    // T11: Temporal prototypes (jstemporal_install.swift), in JSTType order.
+    case temporalInstantPrototype, temporalZonedDateTimePrototype, temporalPlainDateTimePrototype
+    case temporalPlainDatePrototype, temporalPlainTimePrototype, temporalPlainYearMonthPrototype
+    case temporalPlainMonthDayPrototype, temporalDurationPrototype
     case count
 }
 
@@ -296,6 +300,8 @@ public final class JSRealm {
     /// Phase 9E state: Map/Set indexes, weak tables, finalization
     /// registries, exotic-object handlers (jsexotic.swift).
     public let tables = JSRealmTables()
+    /// T11: Temporal state (pinned property keys; jstemporal_core.swift).
+    let temporal = JSTemporalState()
 
     init(runtime: JSRuntime) {
         self.runtime = runtime
@@ -336,6 +342,7 @@ public final class JSRealm {
         jsInstallShadowRealm(self)
         jsInstallBigInt(self)
         jsInstallIntl(self)
+        jsInstallTemporal(self)
     }
 
     func markRoots(_ h: JSHeap) {

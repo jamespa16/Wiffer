@@ -84,7 +84,10 @@ public enum JSObjectKind: UInt8 {
          // source objects (slot 0: [[ModuleSourceClassName]]).
          moduleNamespace, moduleSource,
          // T8 (jsshadowrealm.swift): internalInt = realm id, slot 0 = its global.
-         shadowRealm
+         shadowRealm,
+         // T11 (jstemporal*.swift): every Temporal object; internalInt is
+         // its JSTType (Instant, ZonedDateTime, ...).
+         temporal
 }
 
 public struct JSObjectFlags: OptionSet {

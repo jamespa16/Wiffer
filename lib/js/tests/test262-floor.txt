@@ -2,7 +2,7 @@
 # Full skip ceilings bound both full runs and samples; they only decrease as features land.
 # The run fails if a directory's pass count drops below its floor. 0 = untracked.
 # Raise them as phases land: see the header of jstest262_run.swift and ROADMAP Phase 9D.
-TOTAL 43586 2766 5328
+TOTAL 48210 3055 704
 annexB/built-ins/Array 0 0 1
 annexB/built-ins/Date 24 2 0
 annexB/built-ins/Function 6 1 0
@@ -34,7 +34,7 @@ built-ins/Atomics 0 0 389
 built-ins/BigInt 77 5 0
 built-ins/Boolean 51 4 0
 built-ins/DataView 521 32 39
-built-ins/Date 602 39 8
+built-ins/Date 610 39 0
 built-ins/DisposableStack 93 6 0
 built-ins/Error 93 6 0
 built-ins/FinalizationRegistry 47 3 0
@@ -64,7 +64,7 @@ built-ins/String 1223 77 0
 built-ins/StringIteratorPrototype 7 1 0
 built-ins/SuppressedError 22 2 0
 built-ins/Symbol 98 7 0
-built-ins/Temporal 0 0 4616
+built-ins/Temporal 4616 289 0
 built-ins/ThrowTypeError 14 1 0
 built-ins/TypedArray 1446 91 7
 built-ins/TypedArrayConstructors 682 43 56
@@ -116,7 +116,7 @@ intl402/Array 0 0 0
 intl402/BigInt 9 1 0
 intl402/Collator 57 3 0
 intl402/Date 11 1 0
-intl402/DateTimeFormat 136 7 0
+intl402/DateTimeFormat 143 8 0
 intl402/DisplayNames 4 0 0
 intl402/DurationFormat 0 0 0
 intl402/FallbackSymbol 0 0 0
@@ -129,7 +129,7 @@ intl402/PluralRules 41 4 0
 intl402/RelativeTimeFormat 68 4 0
 intl402/Segmenter 2 0 0
 intl402/String 10 1 0
-intl402/Temporal 0 0 0
+intl402/Temporal 125 10 0
 intl402/TypedArray 0 0 0
 intl402/constructors-string-and-single-element-array.js 1 1 0
 intl402/constructors-taint-Object-prototype-2.js 1 1 0

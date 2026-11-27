@@ -1050,6 +1050,53 @@ the 9J perf numbers hold (the realm lookup must not cost a hash per call).
 
 ## Phase T11: Temporal
 
+**Status: complete (2026-11-27).** The Temporal tag left the skip list.
+`built-ins/Temporal` is 4,616 / 0 / 0 and the 8
+`Date/prototype/toTemporalInstant` tests pass: the Temporal feature is
+4,624 / 0 / 0. Full gated run: **47,957 pass / 0 fail / 957 skip** (from
+43,333 / 0 / 5,581: +4,624 passes, 4,624 fewer skips, no directory
+regressed). intl402 (tracked): **823 / 2,571 / 0** (from 691 / 2,703);
+`intl402/Temporal` is 125 / 1,915 (non-ISO calendars and IANA zones are
+T12's), and 7 more `intl402/DateTimeFormat` tests pass. Floors raised, skip
+ceilings of TOTAL, built-ins/Date and built-ins/Temporal lowered.
+
+- **Files.** Everything is in new `lib/js/jstemporal_*.swift` files (about
+  4,500 lines): `math` (a 128-bit integer with shift-subtract division, so
+  no compiler-rt helpers; correctly rounded rational-to-double for totals;
+  the ISO calendar; units, rounding modes, duration records), `parse` (the
+  RFC 9557 / ISO 8601 grammar as one function per production, duration
+  strings, offsets, time zone identifiers), `tz`, `core` (object layout,
+  branding, option bags, property bags), `round` (differences, nudging,
+  bubbling, totals), and one file per type group plus `install`. Shared
+  edits: one JSObjectKind case (`.temporal`; internalInt is the type), eight
+  JSIntrinsic prototype cases, one JSRealm stored property (pinned keys) and
+  the installBuiltins line.
+- **Exactness.** Epoch nanoseconds and time durations are exact 128-bit
+  integers; objects store epoch ns as two exact Numbers (seconds and
+  nanoseconds). Duration fields stay float64 as the spec says; conversions
+  to and from them are exact or correctly rounded.
+- **Spec text.** The algorithms follow the proposal text as of the pin.
+  Two places in the draft cannot be followed literally and use the
+  reference behaviour: ISODateSurpasses' "If months = 0, return false"
+  (it would never end CalendarDateUntil's week and day loops), and
+  ComputeNudgeWindow's "If r1 = 0" start shortcut (the start is the origin
+  only when the whole start duration is zero; otherwise exact multiples of
+  a larger unit round wrongly, which test262 checks).
+- **Time zones** are one interface (JSTZone: offset for an instant,
+  possible instants for a wall time, transitions). UTC and its links,
+  Etc/GMT±N, offset zones, and the 9E common-zones table (modern DST rules
+  for every year) are available. Full tzdata plugs in there in T12.
+- **Calendars:** iso8601 only; any other calendar id is a RangeError.
+  toLocaleString returns the ISO string (no DateTimeFormat for Temporal
+  objects yet).
+- **Tests.** `jsTemporalTests` checks a set of scripts plain and under
+  gcEveryAllocation; they are also 9J gc-stress fuzz seeds. Ten Temporal
+  tests joined the test262 GC stress sample (556 tests, 0 differ).
+- **Engine size (Decision 3).** Temporal adds about 10% to lib/js. It
+  depends only on the realm API, BigInt helpers and the jsintl_date zone
+  table, so a `lib/js-intl` split is mechanical, but it was not done here;
+  it is worth doing together with T12's CLDR/tzdata tables.
+
 **Goal:** `test/built-ins/Temporal` (4 624 tests) and the `Temporal`
 feature tag elsewhere (Date, `toTemporalInstant`). The largest single
 phase.
