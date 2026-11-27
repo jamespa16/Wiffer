@@ -8,7 +8,7 @@ let jsTest262RunSkipFeatures: [String] = [
     // Planned in JS_ROADMAP: T9 agents/shared memory, T11 Temporal,
     // T12 host hooks/decorators, T8 realms and T10 proper tail calls.
     "Atomics", "SharedArrayBuffer", "Atomics.waitAsync", "Atomics.pause",
-    "Temporal", "IsHTMLDDA", "ShadowRealm", "tail-call-optimization",
+    "IsHTMLDDA", "ShadowRealm", "tail-call-optimization",
     "decorators", "cross-realm", "FinalizationRegistry.prototype.cleanupSome",
     "host-gc-required", "Intl", "Intl.Locale", "Intl-enumeration", "intl-normative-optional",
     "canonical-tz",

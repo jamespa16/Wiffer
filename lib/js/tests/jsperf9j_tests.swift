@@ -77,6 +77,7 @@ func jsFuzz9JTests(_ t: Tests) {
     var seeds: [[UInt8]] = []
     for (src, _) in jsVMCases where !jsHas(src, "inf()") && !jsHas(src, "d(5000)") { seeds.append(Array(src.utf8)) }
     for (src, _) in jsPerf9JCases where !jsHas(src, "100000") && !jsHas(src, "50000") { seeds.append(Array(src.utf8)) }
+    for (src, _) in jsTemporalCases { seeds.append(Array(src.utf8)) }
     let rt = JSRuntime(limits: JSLimits.small)
     var budget = 0
     rt.interruptHandler = { _ in budget += 1; return budget > 2 }
@@ -92,4 +93,34 @@ func jsFuzz9JTests(_ t: Tests) {
     realm.heap.gcEveryAllocation = false
     t.equal(rt.makeRealm().evaluateToString("('a'.repeat(300) + 'b').length"), "301", "after gc-stress fuzz")
     print("js 9j gc-stress fuzz: \(n) mutants, \(hostMillis() - start) ms")
+}
+
+/// T11: Temporal scripts (fuzz seeds, and checked plain and under
+/// gcEveryAllocation by jsTemporalTests).
+let jsTemporalCases: [(String, String)] = [
+    ("Temporal.Duration.from('P1Y2M3W4DT5H6M7.008009010S').toString()", "P1Y2M3W4DT5H6M7.00800901S"),
+    ("new Temporal.Instant(1234567890123456789n).toString()", "2009-02-13T23:31:30.123456789Z"),
+    ("Temporal.PlainDate.from('2020-01-31').add({months: 1}).toString()", "2020-02-29"),
+    ("Temporal.PlainDate.from('2019-01-31').until('2020-03-01', {largestUnit: 'months'}).toString()", "P13M1D"),
+    ("Temporal.ZonedDateTime.from('2020-03-08T12:00[+05:30]').round({smallestUnit: 'hour'}).toString()", "2020-03-08T12:00:00+05:30[+05:30]"),
+    ("Temporal.Duration.from({hours: 25}).round({largestUnit: 'day'}).toString()", "P1DT1H"),
+    ("Temporal.Duration.from('P1M').total({unit: 'days', relativeTo: '2020-02-01'})", "29"),
+    ("new Temporal.PlainTime(13, 7).with({minute: 99}).toString()", "13:59:00"),
+    ("Temporal.PlainYearMonth.from({year: 2020, month: 13}).toString()", "2020-12"),
+    ("Temporal.PlainMonthDay.from('--02-29').toPlainDate({year: 2021}).toString()", "2021-02-28"),
+    ("new Date(0).toTemporalInstant().add({nanoseconds: -1}).epochNanoseconds", "-1"),
+    ("try { Temporal.PlainDateTime.from('2020-01-01T00:00Z') } catch (e) { e.name }", "RangeError"),
+    ("Temporal.PlainDateTime.from({year: 2020, month: 1, day: 1, hour: 23}).since('2019-12-31T01:00', {smallestUnit: 'hours', roundingMode: 'halfExpand'}).toString()", "P1DT22H"),
+]
+
+func jsTemporalTests(_ t: Tests) {
+    t.section("T11 Temporal")
+    let rt = JSRuntime()
+    for stress in [false, true] {
+        for (src, want) in jsTemporalCases {
+            let realm = rt.makeRealm()
+            realm.heap.gcEveryAllocation = stress
+            t.equal(realm.evaluateToString(src), want, (stress ? "[gc] " : "") + src)
+        }
+    }
 }

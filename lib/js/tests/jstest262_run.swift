@@ -484,7 +484,19 @@ func jsTest262RunTests(_ t: Tests) {
                             "module-code/top-level-await/rejection-order.js",
                             "module-code/source-phase-import/import-source.js",
                             "AbstractModuleSource/prototype/Symbol.toStringTag.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T11: Temporal option bags (Proxy-observed order), relative
+            // rounding, parsing, zoned arithmetic, toTemporalInstant.
+            let t11Stress = ["Temporal/Duration/prototype/round/order-of-operations.js",
+                             "Temporal/Duration/prototype/round/relativeto-balances-up-differently-depending-on-relative-date.js",
+                             "Temporal/Duration/prototype/total/order-of-operations.js",
+                             "Temporal/ZonedDateTime/from/order-of-operations.js",
+                             "Temporal/ZonedDateTime/prototype/since/argument-string-multiple-time-zone.js",
+                             "Temporal/PlainDateTime/prototype/until/round-cross-unit-boundary.js",
+                             "Temporal/PlainDate/prototype/until/exact-multiple-of-larger-unit.js",
+                             "Temporal/Instant/prototype/toString/order-of-operations.js",
+                             "Temporal/PlainYearMonth/from/order-of-operations.js",
+                             "Date/prototype/toTemporalInstant/this-value-valid-date.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t11Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

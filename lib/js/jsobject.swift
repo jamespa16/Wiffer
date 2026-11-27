@@ -82,7 +82,10 @@ public enum JSObjectKind: UInt8 {
          disposableStack,
          // T7 (jsmodule.swift): module namespace exotic objects, and module
          // source objects (slot 0: [[ModuleSourceClassName]]).
-         moduleNamespace, moduleSource
+         moduleNamespace, moduleSource,
+         // T11 (jstemporal*.swift): every Temporal object; internalInt is
+         // its JSTType (Instant, ZonedDateTime, ...).
+         temporal
 }
 
 public struct JSObjectFlags: OptionSet {
