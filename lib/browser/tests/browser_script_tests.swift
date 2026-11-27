@@ -136,6 +136,23 @@ func browserScriptTests(_ t: Tests) {
     t.equal(r.consoleText, "im vwV", "import map: imports, prefixes and scopes")
     t.check(r.log.contains { $0.hasPrefix("js error") && $0.hasSuffix("Failed to resolve module specifier \"nope\"") },
             "an unmapped bare specifier is an error", r.log.filter { $0.hasPrefix("js") }.joined(separator: "; "))
+    // T7: JSON modules (`with { type: "json" }`) need a JSON MIME type.
+    r.mem.add("http://s.test/json.html", """
+    <title>JSON</title>
+    <script type=module>import d from './d.json' with { type: 'json' }; import * as ns from './d.json' with { type: 'json' }; console.log('json ' + d.k + (ns.default === d))</script>
+    <script type=module>import d from './bad.json' with { type: 'json' }; console.log('not here')</script>
+    <script type=module>import t from './d.json' with { type: 'text' }; console.log('not here either')</script>
+    """)
+    r.mem.add("http://s.test/d.json", "{\"k\": \"v\"}", type: "application/json; charset=utf-8")
+    r.mem.add("http://s.test/bad.json", "{\"k\": 1}", type: "text/javascript")
+    r.load("http://s.test/json.html")
+    t.equal(r.consoleText, "json vtrue", "JSON module import")
+    t.check(r.log.contains { $0.hasPrefix("js error") && $0.hasSuffix("is not JSON") },
+            "a JSON module needs a JSON MIME type", r.log.filter { $0.hasPrefix("js") }.joined(separator: "; "))
+    t.check(r.log.contains { $0.hasPrefix("js error") && $0.hasSuffix("unsupported module type \"text\"") },
+            "the browser supports only JSON module types", r.log.filter { $0.hasPrefix("js") }.joined(separator: "; "))
+    t.check(BrowserScripts.isJSONMIME(Array("application/ld+json".utf8)) && BrowserScripts.isJSONMIME(Array(" Text/JSON ".utf8))
+            && !BrowserScripts.isJSONMIME(Array("text/plain".utf8)), "JSON MIME types")
     t.check(BrowserJSONLite.parseObject(Array("{\"a\": [1, {\"b\": \"\\u00e9\"}], \"c\": \"d\"".utf8)) == nil, "JSON reader: truncated input is nil")
     t.check(BrowserJSONLite.parseObject(Array("{\"a\": [1, {\"b\": \"\\u00e9\"}], \"c\": \"d\\n\"}".utf8))?.count == 2, "JSON reader: nested values")
 

@@ -1366,8 +1366,11 @@ extension JSRealm {
                         }
                         pc += 5
                     case .dynamicImport:
-                        pc += 1
-                        stack[sp - 1] = try dynamicImport(stack[sp - 1], referrer: code.source?.name ?? "")
+                        let phase = bc[pc + 1]
+                        pc += 2
+                        let promise = try dynamicImport(stack[sp - 2], stack[sp - 1], phase: phase, referrer: code.source?.name ?? "")
+                        sp -= 1
+                        stack[sp - 1] = promise
                     case .importMeta:
                         throw throwSyntaxError("import.meta outside a module")
                     case .mapArg:

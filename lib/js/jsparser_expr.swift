@@ -341,18 +341,34 @@ extension JSParser {
     func parseImportExpr(allowCall: Bool) throws(JSParseFail) -> Int32 {
         let start = tok.start
         try advance() // import
+        var phase = JSImportPhase.evaluation
         if tok.kind == .dot {
             try advance()
-            if !isWord(JSWord.meta) { throw unexpected() }
-            if !opts.module { throw error("import.meta is only valid in modules", start) }
-            try advance()
-            return try node(.importMeta, start)
+            if isWord(JSWord.defer_) || isWord(JSWord.source) {
+                // T7: import.defer(...) / import.source(...)
+                phase = isWord(JSWord.defer_) ? JSImportPhase.defer_ : JSImportPhase.source
+                try advance()
+                if tok.kind != .lparen || !allowCall { throw unexpected() }
+            } else {
+                if !isWord(JSWord.meta) { throw unexpected() }
+                if !opts.module { throw error("import.meta is only valid in modules", start) }
+                try advance()
+                return try node(.importMeta, start)
+            }
         }
         if tok.kind == .lparen && allowCall {
             try advance()
             let arg = try parseAssignment(noIn: false)
+            var options: Int32 = -1
+            if tok.kind == .comma {
+                try advance()
+                if tok.kind != .rparen {
+                    options = try parseAssignment(noIn: false)
+                    if tok.kind == .comma { try advance() }
+                }
+            }
             try expect(.rparen)
-            return try node(.importCall, start, arg)
+            return try node(.importCall, start, op: phase, arg, options)
         }
         throw unexpected()
     }

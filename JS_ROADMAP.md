@@ -760,6 +760,103 @@ JSON 57 ms, regex 86 ms, strings 58 ms, flat against T5.
 
 ## Phase T7: module proposals
 
+**Status: complete (2026-11-26).** None of the T7 tags (import-attributes,
+json-modules, import-text, import-bytes, import-defer, source-phase-imports,
+source-phase-imports-module-source) is in either skip list, and
+`$262.AbstractModuleSource` left the skip-source list. The pinned commit has no
+import-assertions tests (the tag was removed from the skip list too; the
+deprecated `assert {}` form is not parsed). Full gated run: **43,333 pass /
+0 fail / 5,581 skip** (from 42,709 / 21 / 6,184: +624 passes, 603 fewer skips,
+no directory regressed). The 21 module/namespace failures are fixed, and the
+gated fail column is 0. By feature: import-attributes 101 / 0 / 0, json-modules
+14, import-text 6, import-bytes 5, import-defer 252, source-phase-imports 251,
+source-phase-imports-module-source 108, all with no failures or skips. The
+language parse run is 24,653 / 0 (floor raised from 24,058). intl402 has not
+changed (691 / 2,703 / 0). Staging, for information:
+`staging/source-phase-imports` is 2 / 0 / 0. Floors raised, and the skip ceilings of
+built-ins/AbstractModuleSource, language/expressions, language/import and
+language/module-code lowered to the new counts.
+
+- **Syntax.** `with { key: "value" }` after the specifier of import
+  declarations, `export ... from` and `export * from` (keys are
+  IdentifierNames or strings, values are strings, a duplicate key is an early
+  SyntaxError, and a line break before `with` is allowed). The clause is a
+  `.withClause` node in a side table (`JSAST.withClauses`). `import defer * as
+  ns from` (namespace imports only) and `import source x from` set the
+  importDecl's op to the phase. `defer` and `source` are contextual (`import
+  source from "m"`, `import source from from "m"` and `import defer from "m"`
+  all parse as the spec says). `import(x, options)`, `import.defer(...)` and
+  `import.source(...)` take the same arguments (trailing commas, no spread).
+  The `dynamicImport` op takes the phase as a u8 operand and the options from
+  the stack.
+- **Module requests.** A module's requests are ModuleRequest records
+  (specifier, sorted attributes, phase); the module map key is the url for
+  JavaScript and (url, type) otherwise. A key other than `type` is a
+  SyntaxError at load for a static import and a TypeError for import();
+  `import()` reads `options.with` synchronously (own enumerable string keys,
+  string values) and rejects with a TypeError. Types `json`, `text` and
+  `bytes` are synthetic modules with a default export: JSON.parse of the text
+  (a SyntaxError at load), the text, or a Uint8Array over an immutable
+  ArrayBuffer. Other types are a TypeError. Hosts get a new
+  `moduleRequestLoader` hook with the request (the old `moduleLoader` still
+  works), `moduleRequestList(source:)`, and a `.moduleSource(url:className:)`
+  load result.
+- **Namespace objects** are now module namespace exotic objects (object kind
+  `.moduleNamespace`, a JSExoticHandler) with the spec's internal methods over
+  a per-module export table (sorted names, pinned keys, resolutions).
+  `[[GetOwnProperty]]`, `Object.keys` and friends read through the binding, so
+  an uninitialized export is a ReferenceError (with `super` access too).
+  `[[DefineOwnProperty]]` follows the spec, `[[Set]]` is false, and the
+  prototype is immutable null. ParseModule's reclassification is implemented:
+  `import * as ns; export { ns }` (and the same for a source import) is an
+  indirect export, so two modules re-exporting it are not ambiguous.
+- **import defer.** InnerModuleEvaluation evaluates only
+  GatherAsynchronousTransitiveDependencies of a deferred request. The deferred
+  namespace (`[[Deferred]]`, flag user0, @@toStringTag "Deferred Module",
+  one per module) runs EvaluateModuleSync on the first access to a string key
+  other than "then". That is a TypeError when ReadyForSyncExecution is false
+  (the module or a dependency is evaluating, or needs top-level await), and it
+  rethrows a module's evaluation error. `import.defer()` resolves once the
+  async dependencies have been evaluated. That is an internal all, which does
+  not call `Promise.prototype.then`. The gathering and readiness walks are
+  iterative.
+- **Source-phase imports.** `%AbstractModuleSource%` is an intrinsic (not a
+  global): its constructor always throws a TypeError, and its prototype's
+  @@toStringTag getter returns [[ModuleSourceClassName]] (object kind
+  `.moduleSource`) or undefined. A host module source's [[Prototype]] is a
+  prototype per class name, under %AbstractModuleSource%.prototype (as
+  WebAssembly.Module's would be). GetModuleSource of a JavaScript, JSON, text
+  or bytes module is a SyntaxError at link (or a rejection from
+  `import.source()`). The test262 runner answers `'<module source>'` with a
+  host module source, and `$262.AbstractModuleSource` is the intrinsic. A
+  module reached only through a source-phase import is loaded, but its own
+  imports are not loaded, linked or evaluated.
+- **Leftovers.** AsyncModuleExecutionRejected rejects the module's own
+  capability before its async parents' (`top-level-await/rejection-order`).
+- **lib/browser:** the page's module loader uses `moduleRequestLoader`. It
+  supports `type: "json"`, which needs a JSON MIME type (`*/json` or a
+  `+json` subtype; a response with no Content-Type is accepted), and it
+  rejects other types (text and bytes are not in HTML yet). It records each
+  module's Content-Type when the module is fetched.
+
+Validation: the freestanding Embedded build passed (`./build.sh`). Full host
+run: **4,714 checks, zero failures**. Ordinary host sample: **4,709 checks,
+zero failures** (test262 **2,747 pass / 0 fail / 360 skip**). js-dom (100),
+js-web (67) and browser (124, with JSON module, MIME and unsupported-type
+cases) pass. GC stress (full run): **507 tests, zero differences**, with T7
+cases added to the stress list. T7 module cases (JSON/text/bytes, attribute
+errors, import() options, deferred evaluation, identity, async dependencies,
+errors, namespace internals, source phase) are in jsVM2ModuleCases, so they
+run plain, under gcEveryAllocation and as module fuzz seeds. The new syntax is
+in the parser's valid samples (script and module, which are also parser fuzz
+seeds) and invalid module samples. Benchmarks (four runs): Richards 114 ms,
+DeltaBlue 232–236 ms, JSON 57–58 ms, regex 88–91 ms, strings 56–57 ms. All
+are within 3% of T6 except regex, which is 2–6% above T6's 86 ms but within
+T5's 88–91 ms. T7 changes
+no RegExp or property fast-path code, so this looks like layout noise, not a
+regression. A module namespace property read now goes through the exotic
+handler (a dictionary lookup) instead of an accessor call.
+
 **Goal:** `import-attributes` (100), `json-modules`, `import-defer` (252),
 `source-phase-imports` (251) and `AbstractModuleSource` (8), plus the 12
 `module-code` failures.

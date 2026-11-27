@@ -109,7 +109,12 @@ final class JSESState {
     var moduleLoader: JSModuleLoader? = nil
     var importMetaHook: ((JSRealm, String, JSValue) -> Void)? = nil
     var asyncOrder = 0
-    var namespaceGetterFn = -1
+    var moduleRequestLoader: JSModuleRequestLoader? = nil
+    /// T7: the module namespace exotic handler id (-1 until the first namespace).
+    var namespaceHandler = -1
+    /// T7: one prototype per host module source class (its [[Prototype]]
+    /// is %AbstractModuleSource%.prototype), like WebAssembly.Module's.
+    var moduleSourcePrototypes: [String: JSValue] = [:]
 
     func mark(_ h: JSHeap) {
         var i = jobHead
@@ -120,6 +125,7 @@ final class JSESState {
         for p in pendingRejections { h.markValue(p) }
         for m in modules { h.markValue(m) }
         for r in moduleRecords { r.mark(h) }
+        for (_, p) in moduleSourcePrototypes { h.markValue(p) }
     }
 }
 

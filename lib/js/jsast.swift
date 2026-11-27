@@ -149,7 +149,7 @@
 //  sequence        -                L exprs    (count)
 //  yieldExpr       -                N? arg                    flag delegate
 //  awaitExpr       -                N arg
-//  importCall      -                N specifier
+//  importCall      phase            N specifier N? options  (phase: JSImportPhase)
 //  ---- patterns (destructuring targets, from declarations or converted
 //       from array/object literals: the cover grammar)
 //  arrayPattern    -                L elems    (count)        (hole, target, assignPattern, rest)
@@ -157,7 +157,7 @@
 //  assignPattern   -                N target   N default
 //  rest            -                N target
 //  ---- modules
-//  importDecl      -                S from     L specs    (count)
+//  importDecl      phase            S from     L specs    (count)
 //  importSpec      -                S imported N local         (`{ imported as local }`)
 //  importDefault   -                N local
 //  importNamespace -                N local
@@ -165,6 +165,10 @@
 //  exportSpec      -                S local    S exported      (local: the imported name with `from`)
 //  exportDefault   -                N value                   flag expression (else a declaration)
 //  exportAll       -                S from     S? exported     (`export * as x from`)
+//  withClause      -                L attrs    (count)    (T7: `with { k: "v" }`, found
+//        through JSAST.withClauses[statement]: importDecl, exportNamed with
+//        from, exportAll)
+//  importAttribute -                S key      S value
 
 /// The kind of a node (see the layout table at the top of the file).
 enum JSNodeKind: UInt8 {
@@ -182,6 +186,12 @@ enum JSNodeKind: UInt8 {
     case arrayPattern, objectPattern, assignPattern, rest
     case importDecl, importSpec, importDefault, importNamespace
     case exportNamed, exportSpec, exportDefault, exportAll
+    case withClause, importAttribute
+}
+
+/// T7: an import's phase (importDecl and importCall op).
+enum JSImportPhase {
+    static let evaluation: UInt8 = 0, defer_: UInt8 = 1, source: UInt8 = 2
 }
 
 enum JSVarKind: UInt8 {
@@ -287,7 +297,10 @@ func jsNodeLayout(_ k: JSNodeKind) -> (JSField, JSField, JSField, JSField) {
     case .script, .module, .block, .varDecl, .functionBody, .staticBlock, .template,
          .array, .object, .sequence, .arrayPattern, .objectPattern:
         return (.list, .count, .none, .none)
-    case .exprStmt, .throwStmt, .spread, .unary, .update, .awaitExpr, .importCall,
+    case .importCall: return (.node, .optNode, .none, .none)
+    case .withClause: return (.list, .count, .none, .none)
+    case .importAttribute: return (.str, .str, .none, .none)
+    case .exprStmt, .throwStmt, .spread, .unary, .update, .awaitExpr,
          .optionalChain, .rest, .importDefault, .importNamespace, .exportDefault:
         return (.node, .none, .none, .none)
     case .returnStmt, .yieldExpr: return (.optNode, .none, .none, .none)
@@ -335,6 +348,7 @@ let jsWordList: [StaticString] = [
     "static", "yield",
     "await", "async", "get", "set", "of", "from", "as", "target", "meta", "eval",
     "arguments", "constructor", "prototype", "__proto__", "use strict", "using",
+    "defer", "source",
 ]
 
 /// Fixed string ids of the words in jsWordList.
@@ -356,6 +370,7 @@ enum JSWord {
     static let meta: Int32 = 53, eval: Int32 = 54, arguments: Int32 = 55
     static let constructor: Int32 = 56, prototype: Int32 = 57, proto: Int32 = 58
     static let useStrict: Int32 = 59, using: Int32 = 60
+    static let defer_: Int32 = 61, source: Int32 = 62
 
     /// Words that can never be identifiers (`break` ... `with`).
     static let reservedCount: Int32 = 36
@@ -570,6 +585,8 @@ final class JSAST {
     /// The .script or .module node.
     var root: Int32 = -1
     var isModule = false
+    /// T7: a module statement's `with { ... }` clause (a .withClause node).
+    var withClauses: [Int32: Int32] = [:]
 
     init(source: [UInt8]) { self.source = source }
 
@@ -788,6 +805,8 @@ func jsNodeKindName(_ k: JSNodeKind) -> String {
     case .exportSpec: return "export-spec"
     case .exportDefault: return "export-default"
     case .exportAll: return "export-all"
+    case .withClause: return "with"
+    case .importAttribute: return "attribute"
     }
 }
 

@@ -79,7 +79,10 @@ public enum JSObjectKind: UInt8 {
          mapIterator, setIterator, finalizationRegistry,
          iteratorHelper,
          // T6: DisposableStack / AsyncDisposableStack (jsdispose.swift).
-         disposableStack
+         disposableStack,
+         // T7 (jsmodule.swift): module namespace exotic objects, and module
+         // source objects (slot 0: [[ModuleSourceClassName]]).
+         moduleNamespace, moduleSource
 }
 
 public struct JSObjectFlags: OptionSet {

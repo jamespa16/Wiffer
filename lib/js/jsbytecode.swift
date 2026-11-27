@@ -160,7 +160,7 @@ enum JSOpFormat {
     case .getEnv, .putEnv, .setEnv: return .env
     case .getEnvChecked, .putEnvChecked: return .envKey
     case .declareLex, .checkDeclare, .defineMethod, .newClass, .newPrivateName: return .keyU8
-    case .defineMethodElem, .asyncReturnCall, .setPrivateMethod, .disposeAdd: return .u8
+    case .defineMethodElem, .asyncReturnCall, .setPrivateMethod, .disposeAdd, .dynamicImport: return .u8
     case .throwError: return .u8u32
     case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfTrueKeep, .jumpIfFalseKeep, .jumpIfNotNullishKeep,
          .jumpIfUndefinedKeep, .forInNext, .iterNext, .checkResume, .resumeIsReturn, .yieldStarCall,

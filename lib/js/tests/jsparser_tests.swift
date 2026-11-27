@@ -248,6 +248,7 @@ let jsValidSamples: [String] = [
     "{ using x = a, y = b; } for (using x of y); for (using x = a; ;); function f() { using z = c; }",
     "async function f() { await using x = a; for await (await using y of z); for (await using of of []); }",
     "var using; using[x] = 1; for (using of of [y]); { using\nlet = 1; } using.x; using()",
+    "import.defer('a'); import.source(b,); import('c', { with: { type: 'json' } }); import('d', e,); var defer, source;",
 ]
 
 func jsValidSyntaxTests(_ t: Tests) {
@@ -255,6 +256,10 @@ func jsValidSyntaxTests(_ t: Tests) {
     for s in jsValidSamples where !s.isEmpty {
         let r = jsTestParse(s)
         t.check(!r.hasPrefix("error"), "parses: \(s)", r)
+    }
+    for s in jsValidModuleSamples {
+        let r = jsTestParse(s, module: true)
+        t.check(!r.hasPrefix("error"), "module parses: \(s)", r)
     }
     let modules: [String] = [
         "import x from 'a'; import * as ns from 'b'; import {a, b as c} from 'c'; import 'd';",
@@ -335,7 +340,21 @@ let jsInvalidSamples: [String] = [
     "function f() { export var x; }",
 ]
 
+/// T7: import attributes, import defer, source-phase imports (also fuzz seeds).
+let jsValidModuleSamples: [String] = [
+    "import x from 'a' with { type: 'json' }; import 'b' with { 'k': \"v\", if: '' }; export * from 'c' with {};",
+    "export { y } from 'd'\nwith { type: 'text' }; export * as z from 'e' with { type: 'bytes', };",
+    "import defer * as ns from 'a'; import defer, { q } from 'c'; ns.x;", "import defer from 'b';",
+    "import source s from 'a'; import source from 'b'; import source from from 'c'; import\nsource\ny from 'd';",
+    "await import.defer('a'); await import.source('b'); await import('c', { with: { type: 'json' } });",
+]
+
 let jsInvalidModules: [String] = [
+    "import defer x from 'a';", "import defer { a } from 'a';", "import defer x, * as ns from 'a';",
+    "export defer * as ns from 'a';", "import x from 'a' with { type: 'json', type: 'json' };",
+    "import x from 'a' with { type: 1 };", "import x from 'a' with type;", "import source { a } from 'b';",
+    "import source * as s from 'b';", "import.source.x;", "import.defer();", "new import.source('x');",
+    "import.source(...a);", "import.meta.defer; import.defer;",
     "export { x };", "export { a as b }; let a; export { c as b }; let c;", "export default 1; export default 2;",
     "let x; export { x, x };", "export { 'a' }; ", "export { if };", "import { 'a b' } from 'x';", "var await;",
     "await: 1", "function f() { await x }", "x = { await }", "import { a, a } from 'x';", "let a; import { a } from 'x';",
@@ -446,6 +465,7 @@ func jsParserFuzz(_ t: Tests) {
     t.section("fuzz")
     var seeds: [[UInt8]] = jsValidSamples.filter { !$0.isEmpty }.map { Array($0.utf8) }
     seeds.append(contentsOf: jsInvalidSamples.filter { !$0.isEmpty }.prefix(60).map { Array($0.utf8) })
+    seeds.append(contentsOf: jsValidModuleSamples.map { Array($0.utf8) })
     for name in ["jquery-3.7.1.js", "vue-3.5.13.global.js", "three-0.170.0.module.js", "lit-core-3.2.1.min.module.js"] {
         if let b = t.readFileIfPresent("lib/js/fixtures/corpus/\(name)") {
             var i = 0

@@ -12,8 +12,6 @@ let jsTest262RunSkipFeatures: [String] = [
     "decorators", "cross-realm", "FinalizationRegistry.prototype.cleanupSome",
     "host-gc-required", "Intl", "Intl.Locale", "Intl-enumeration", "intl-normative-optional",
     "canonical-tz",
-    "import-attributes", "import-assertions", "json-modules", "source-phase-imports",
-    "source-phase-imports-module-source", "import-defer", "import-text", "import-bytes",
     // Not implemented yet: delete the tag when the phase lands.
 ]
 
@@ -24,7 +22,6 @@ let jsTest262RunSkipSource: [(needle: String, reason: String)] = [
     ("$262.createRealm", "$262.createRealm"),
     ("$262.agent", "$262.agent"),
     ("$262.IsHTMLDDA", "IsHTMLDDA"),
-    ("$262.AbstractModuleSource", "AbstractModuleSource"),
 ]
 
 // Unicode sweeps are not skipped or given blanket budget overrides: measured

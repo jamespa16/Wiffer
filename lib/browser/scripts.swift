@@ -155,6 +155,15 @@ func browserErrorLocation(_ stack: String, fallback: String) -> String {
 }
 
 final class BrowserScripts {
+    /// A JSON MIME type (MIME Sniffing): */json, or a +json subtype.
+    static func isJSONMIME(_ contentType: [UInt8]) -> Bool {
+        var b = Array(contentType.prefix(while: { $0 != 0x3B }))
+        while let f = b.first, f == 0x20 || f == 0x09 { b.removeFirst() }
+        while let l = b.last, l == 0x20 || l == 0x09 { b.removeLast() }
+        let essence = String(decoding: b.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 0x20 : $0 }, as: UTF8.self)
+        return essence == "application/json" || essence == "text/json" || (essence.contains("/") && essence.hasSuffix("+json"))
+    }
+
     let page: JSDOMPage
     let web: JSWeb
     unowned(unsafe) let loader: BrowserLoader
@@ -165,6 +174,9 @@ final class BrowserScripts {
     var nextOrdered = 0
     /// Module sources by URL (nil while being fetched, empty+failed set on error).
     var moduleSources: [String: [UInt8]] = [:]
+    /// The Content-Type each fetched module came with (T7: a JSON module
+    /// needs a JSON MIME type).
+    var moduleContentTypes: [String: [UInt8]] = [:]
     var moduleFailed: Set<String> = []
     /// Modules being fetched, and the items waiting for each.
     var moduleWaiters: [String: [BrowserScriptItem]] = [:]
@@ -595,6 +607,7 @@ final class BrowserScripts {
         if let r = resp, r.status < 400 {
             let body = decode(r.body, contentType: r.contentType, element: page.document)
             moduleSources[key] = body
+            if let ct = r.contentType { moduleContentTypes[key] = ct }
             for w in waiters { scanImports(key, body, for: w) }
         } else {
             moduleFailed.insert(key)
@@ -691,9 +704,18 @@ final class BrowserScripts {
         let realm = page.realm
         let sources = moduleSources
         unowned(unsafe) let me = self
-        realm.moduleLoader = { (realm: JSRealm, specifier: String, referrer: String) -> JSModuleLoadResult in
+        realm.moduleRequestLoader = { (realm: JSRealm, req: JSModuleRequest, referrer: String) -> JSModuleLoadResult in
+            let specifier = req.specifier
             guard let u = me.resolveModule(specifier, referrer: referrer) else {
                 return .error("Failed to resolve module specifier \"" + specifier + "\"")
+            }
+            // Import attributes: HTML supports `type: "json"` (the engine
+            // has already rejected unknown keys and types).
+            if let t = req.type {
+                guard t == "json" else { return .error("Module " + u + ": unsupported module type \"" + t + "\"") }
+                if let ct = me.moduleContentTypes[u], !BrowserScripts.isJSONMIME(ct) {
+                    return .error("Failed to load JSON module " + u + ": the MIME type \"" + String(decoding: ct, as: UTF8.self) + "\" is not JSON")
+                }
             }
             if let s = me.moduleSources[u] ?? sources[u] { return .source(url: u, bytes: s) }
             return .error("Failed to fetch module " + u + " (dynamic import() of a module that was not pre-fetched)")

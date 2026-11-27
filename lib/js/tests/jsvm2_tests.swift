@@ -307,13 +307,55 @@ let jsVM2ModuleCases: [([(String, String)], String)] = [
     ([("main", "export { x as y } from 'a'; import { y } from 'main'; log(y)"), ("a", "export const x = 'reexported'")],
      "reexported"),
     ([("main", "for await (const v of [1, Promise.resolve(2)]) log(v); log('done')")], "1 | 2 | done"),
+    // T7: JSON / text / bytes modules (one record per url and type).
+    ([("main", "import j from 'd.json' with { type: 'json' }; import t from 'd.json' with { type: 'text' }; import b from 'd.json' with { type: 'bytes' };"
+               + "import * as ns from 'd.json' with { type: 'json' }; log(j.a, typeof t, t.length, b.length, b.buffer.immutable, ns.default === j)"),
+      ("d.json", "{\"a\": [1, 2]}")],
+     "1,2 string 13 13 true true"),
+    ([("main", "import j from 'bad.json' with { type: 'json' }")], "Uncaught SyntaxError: Unexpected token x in JSON at position 0"),
+    ([("main", "import j from 'd.json' with { type: 'css' }")], "Uncaught TypeError: Module type 'css' is not supported"),
+    ([("main", "import j from 'a' with { kind: 'x' }"), ("a", "")], "Uncaught SyntaxError: Import attribute 'kind' is not supported"),
+    ([("main", "import('d.json', { with: { type: 'json' } }).then(m => log(m.default.a)); import('a', { with: 1 }).catch(e => log(e.name));"
+               + "import('a', { with: { type: 2 } }).catch(e => log(e.name)); import('a', 3).catch(e => log(e.name))"),
+      ("d.json", "[1]"), ("a", "")],
+     "TypeError | TypeError | TypeError | undefined"),
+    // T7: import defer: evaluated on first export access, not for symbols or 'then'.
+    ([("main", "import defer * as ns from 'a'; log('start'); log(ns[Symbol.toStringTag], typeof ns.then, 'start2'); log(ns.x); log(Object.keys(ns))"),
+      ("a", "log('a runs'); export let x = 1, then = 2")],
+     "start | Deferred Module undefined start2 | a runs | 1 | x"),
+    ([("main", "import defer * as ns from 'a'; import * as eager from 'b'; log(ns === eager.d, eager.d !== eager.e); import.defer('a').then(n => log(n === ns))"),
+      ("a", "export const y = 2"), ("b", "import defer * as d from 'a'; import * as e from 'a'; export { d, e }")],
+     "true true | true"),
+    ([("main", "import defer * as ns from 'a'; log('main'); log(ns.v)"), ("a", "import 'b'; export const v = 'av'"),
+      ("b", "log('b before'); await 0; log('b after')")],
+     "b before | b after | main | av"),
+    ([("main", "import defer * as ns from 'a'; try { ns.x } catch (e) { log(e.name) } try { ns.x } catch (e) { log(e.message) }"),
+      ("a", "throw new Error('boom'); export let x")],
+     "Error | boom"),
+    ([("main", "export let x = 1; import defer * as self from 'main'; try { self.x } catch (e) { log(e.name) }")], "TypeError"),
+    // T7: the module namespace exotic object's internal methods.
+    ([("main", "import * as ns from 'a'; log(Reflect.defineProperty(ns, 'x', { value: 1 }), Reflect.defineProperty(ns, 'x', { value: 2 }),"
+               + "Reflect.set(ns, 'x', 1), Reflect.deleteProperty(ns, 'x'), Reflect.deleteProperty(ns, 'nope'), Reflect.setPrototypeOf(ns, null), Reflect.ownKeys(ns).length);"
+               + "import * as self from 'main'; try { Object.keys(self) } catch (e) { log(e.name) } try { 'late' in self; log('has') } catch (e) { log(e.name) }"
+               + "export let late = 1"),
+      ("a", "export const x = 1; export let y = 2, z = 3")],
+     "true false false false true true 4 | ReferenceError | has"),
+    // T7: source-phase imports.
+    ([("main", "import source s from '<module source>'; log(typeof s, s[Symbol.toStringTag]); import.source('a').catch(e => log(e.name));"
+               + "import.source('<module source>').then(t => log(t === s))"),
+      ("a", "")],
+     "object TestModuleSource | SyntaxError | true"),
+    ([("main", "import source s from 'a'"), ("a", "")], "Uncaught SyntaxError: Source phase import is not available for module 'a'"),
 ]
 
 func jsVM2RunModules(_ realm: JSRealm, _ mods: [(String, String)]) -> String {
     var lines: [String] = []
     realm.printHandler = { (s: String) in lines.append(s) }
-    realm.moduleLoader = { (r: JSRealm, spec: String, ref: String) -> JSModuleLoadResult in
-        for (n, s) in mods where n == spec { return .source(url: n, bytes: Array((jsVM2Prelude + s).utf8)) }
+    realm.moduleRequestLoader = { (r: JSRealm, req: JSModuleRequest, ref: String) -> JSModuleLoadResult in
+        let spec = req.specifier
+        if spec == "<module source>" { return .moduleSource(url: spec, className: "TestModuleSource") }
+        if spec == "bad.json" { return .source(url: spec, bytes: Array("x".utf8)) }
+        for (n, s) in mods where n == spec { return .source(url: n, bytes: Array(((req.type == nil ? jsVM2Prelude : "") + s).utf8)) }
         return .error("module not found: " + spec)
     }
     switch realm.evaluateModule(source: jsVM2Prelude + mods[0].1, name: mods[0].0) {

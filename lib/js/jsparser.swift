@@ -1506,17 +1506,77 @@ final class JSParser {
         return id
     }
 
+    /// T7: an optional `with { key: "value", ... }` after a module
+    /// specifier (a .withClause node, recorded for statement `stmt` later).
+    func parseWithClause() throws(JSParseFail) -> Int32 {
+        guard isWord(JSWord.with_) else { return -1 }
+        let start = tok.start
+        try advance()
+        try expect(.lbrace)
+        let mark = scratch.count
+        var keys = Set<Int32>()
+        while tok.kind != .rbrace {
+            let s = tok.start
+            let key: Int32
+            if tok.kind == .string || tok.kind == .name {
+                if tok.kind == .string { var isString = false; key = try parseModuleExportName(&isString) } else { key = tok.value; try advance() }
+            } else {
+                throw unexpected()
+            }
+            if !keys.insert(key).inserted { throw error("duplicate import attribute '\(ast.text(key))'", s) }
+            try expect(.colon)
+            guard tok.kind == .string else { throw unexpected() }
+            let value = tok.value
+            try advance()
+            scratch.append(try node(.importAttribute, s, key, value))
+            if tok.kind != .comma { break }
+            try advance()
+        }
+        try expect(.rbrace)
+        let (ls, lc) = finishList(mark)
+        return try node(.withClause, start, ls, lc)
+    }
+
     func parseImport() throws(JSParseFail) -> Int32 {
         let start = tok.start
         try advance() // import
         let mark = scratch.count
         if tok.kind == .string {
             let from = try parseModuleSpecifier()
+            let w = try parseWithClause()
             try semicolon()
             let (ls, lc) = finishList(mark)
-            return try node(.importDecl, start, from, ls, lc)
+            let n = try node(.importDecl, start, from, ls, lc)
+            if w >= 0 { ast.withClauses[n] = w }
+            return n
         }
         let bmark = bound.count
+        var phase = JSImportPhase.evaluation
+        if isWord(JSWord.defer_), try peek().kind == .star {
+            // `import defer * as ns from`
+            phase = JSImportPhase.defer_
+            try advance()
+        } else if isWord(JSWord.source) {
+            // `import source x from` (x may be `from`); `import source from "m"`
+            // and `import source, ...` bind a default named source.
+            let p = try peek()
+            if p.kind == .name && !(p.value == JSWord.from && !p.escaped && peek2().kind == .string) {
+                phase = JSImportPhase.source
+                try advance()
+                let s = tok.start
+                let local = try parseBindingIdentifier()
+                scratch.append(try node(.importDefault, s, local))
+                try expectWord(JSWord.from)
+                let from = try parseModuleSpecifier()
+                let w = try parseWithClause()
+                try semicolon()
+                try declareBound(bmark, .let)
+                let (ls, lc) = finishList(mark)
+                let n = try node(.importDecl, start, op: phase, from, ls, lc)
+                if w >= 0 { ast.withClauses[n] = w }
+                return n
+            }
+        }
         if tok.kind == .name {
             let s = tok.start
             let local = try parseBindingIdentifier()
@@ -1528,6 +1588,7 @@ final class JSParser {
                 throw unexpected()
             }
         }
+        if phase == JSImportPhase.defer_ && tok.kind != .star { throw unexpected() }
         if tok.kind == .star {
             let s = tok.start
             try advance()
@@ -1559,10 +1620,13 @@ final class JSParser {
         }
         try expectWord(JSWord.from)
         let from = try parseModuleSpecifier()
+        let w = try parseWithClause()
         try semicolon()
         try declareBound(bmark, .let)
         let (ls, lc) = finishList(mark)
-        return try node(.importDecl, start, from, ls, lc)
+        let n = try node(.importDecl, start, op: phase, from, ls, lc)
+        if w >= 0 { ast.withClauses[n] = w }
+        return n
     }
 
     func addExportedName(_ name: Int32, _ pos: Int) throws(JSParseFail) {
@@ -1584,8 +1648,11 @@ final class JSParser {
             }
             try expectWord(JSWord.from)
             let from = try parseModuleSpecifier()
+            let w = try parseWithClause()
             try semicolon()
-            return try node(.exportAll, start, from, exported)
+            let n = try node(.exportAll, start, from, exported)
+            if w >= 0 { ast.withClauses[n] = w }
+            return n
         }
         if isWord(JSWord.default_) {
             let dpos = tok.start
@@ -1638,9 +1705,11 @@ final class JSParser {
             }
             try expect(.rbrace)
             var from: Int32 = -1
+            var w: Int32 = -1
             if isWord(JSWord.from) {
                 try advance()
                 from = try parseModuleSpecifier()
+                w = try parseWithClause()
             } else {
                 for (local, pos, isString, t) in locals {
                     if isString { throw error("a string export name needs 'from'", pos) }
@@ -1653,7 +1722,9 @@ final class JSParser {
             }
             try semicolon()
             let (ls, lc) = finishList(mark)
-            return try node(.exportNamed, start, -1, ls, lc, from)
+            let n = try node(.exportNamed, start, -1, ls, lc, from)
+            if w >= 0 { ast.withClauses[n] = w }
+            return n
         }
         // export declaration
         let declStart = tok.start

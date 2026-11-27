@@ -11,13 +11,11 @@
 // build/test262 the run is skipped (not failed).
 
 /// Raise by hand when the parser gets better (ROADMAP Phase 9A results).
-let jsTest262ParseFloor = 24_058
+let jsTest262ParseFloor = 24_653
 
 /// Post-ES2022 syntax, skipped.
 let jsTest262SkipFeatures: [String] = [
-    "decorators", "import-attributes", "import-assertions", "json-modules",
-    "source-phase-imports", "source-phase-imports-module-source", "import-defer",
-    "import-text", "import-bytes",
+    "decorators",
 ]
 
 /// Lines of a shell command's output.

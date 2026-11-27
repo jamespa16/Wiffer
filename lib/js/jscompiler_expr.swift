@@ -146,8 +146,9 @@ extension JSCompiler {
             if r >= 0 { try emitGetBinding(r, checked: false) } else { try emit(.pushUndefined, 1) }
         case .importCall:
             try emitExpr(node.a)
+            if node.b >= 0 { try emitExpr(node.b) } else { try emit(.pushUndefined, 1) }
             setPos(n)
-            try emit(.dynamicImport, 0)
+            try emitU8(.dynamicImport, node.op, -1)
         default:
             throw fail("unexpected expression", n)
         }

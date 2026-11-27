@@ -136,7 +136,11 @@ final class JSTest262Runner {
         realm.printHandler = { (s: String) in printed.append(s) }
         installHost(realm)
         // Dynamic import is also available to script tests and their harness.
-        realm.moduleLoader = { (_: JSRealm, spec: String, ref: String) -> JSModuleLoadResult in
+        // T7: '<module source>' is the host's module with a source-phase
+        // object (source-phase-imports-module-source).
+        realm.moduleRequestLoader = { (_: JSRealm, req: JSModuleRequest, ref: String) -> JSModuleLoadResult in
+            let spec = req.specifier
+            if spec == "<module source>" { return .moduleSource(url: spec, className: "Test262ModuleSource") }
             let url = jsTest262ResolveModule(spec, (ref.isEmpty || ref == "eval" || ref.hasPrefix("<")) ? path : ref)
             guard let bytes = hostReadFile(url) else { return .error("Cannot find module '" + spec + "'") }
             return .source(url: url, bytes: bytes)
@@ -240,6 +244,7 @@ final class JSTest262Runner {
         let r = realm.heap.root(o)
         realm.defineGlobal("$262", o)
         realm.defineValue(o, "global", realm.global, [.writable, .configurable])
+        realm.defineValue(o, "AbstractModuleSource", realm.abstractModuleSource, [.writable, .configurable])
         realm.defineMethod(o, "gc", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             realm.heap.collectGarbage()
             return .undefined
@@ -463,7 +468,23 @@ func jsTest262RunTests(_ t: Tests) {
                             "Array/fromAsync/mapfn-async-throws-close-sync-iterator.js",
                             "Array/fromAsync/asyncitems-arraylike-promise.js",
                             "Promise/allKeyed/key-order-preserved.js", "Promise/allSettledKeyed/resolved-all-mixed.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T7: import attributes and JSON/text/bytes modules, import defer,
+            // source-phase imports, namespace internals, rejection order.
+            let t7Stress = ["import/import-defer/evaluation-triggers/trigger-exported-string-get.js",
+                            "import/import-defer/deferred-namespace-object/exotic-object-behavior.js",
+                            "import/import-defer/evaluation-top-level-await/flattening-order/main.js",
+                            "dynamic-import/import-defer/sync-dependency-of-deferred-async-module/main.js",
+                            "import/import-defer/errors/get-other-while-dep-evaluating-async/main.js",
+                            "import/import-attributes/json-idempotency.js", "import/import-attributes/text-self.js",
+                            "import/import-bytes/bytes-from-png.js",
+                            "dynamic-import/import-attributes/2nd-param-with-enumeration.js",
+                            "module-code/namespace/internals/define-own-property.js",
+                            "dynamic-import/namespace/await-ns-prop-descs.js",
+                            "module-code/ambiguous-export-bindings/namespace-unambiguous-if-import-source-and-export.js",
+                            "module-code/top-level-await/rejection-order.js",
+                            "module-code/source-phase-import/import-source.js",
+                            "AbstractModuleSource/prototype/Symbol.toStringTag.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

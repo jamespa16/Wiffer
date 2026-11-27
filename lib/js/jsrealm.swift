@@ -137,6 +137,8 @@ public enum JSIntrinsic: Int {
     // T6: explicit resource management (jsdispose.swift).
     case suppressedErrorPrototype, suppressedErrorConstructor
     case disposableStackPrototype, asyncDisposableStackPrototype, disposeNoop
+    // T7: source-phase imports (jsmodule.swift).
+    case abstractModuleSourcePrototype, abstractModuleSourceConstructor
     case count
 }
 
