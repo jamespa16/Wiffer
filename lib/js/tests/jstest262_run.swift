@@ -453,7 +453,17 @@ func jsTest262RunTests(_ t: Tests) {
                             "Math/sumPrecise/sum.js", "Uint8Array/fromBase64/results.js",
                             "Map/prototype/getOrInsertComputed/overwrites-mutation-from-callbackfn.js",
                             "ArrayBuffer/prototype/sliceToImmutable/this-grows.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T6: using / await using, the disposable stacks, fromAsync, allKeyed.
+            let t6Stress = ["statements/using/throws-suppressederror-if-multiple-errors-during-disposal.js",
+                            "statements/await-using/initializer-Symbol.asyncDispose-called-at-end-of-each-iteration-of-forofstatement.js",
+                            "statements/await-using/puts-initializer-on-top-of-disposableresourcestack-subsequent-usings.js",
+                            "DisposableStack/prototype/move/returns-new-disposablestack-that-contains-moved-resources.js",
+                            "AsyncDisposableStack/prototype/disposeAsync/rejects-with-suppressederror-if-multiple-errors-during-disposal.js",
+                            "AsyncIteratorPrototype/Symbol.asyncDispose/return-val.js",
+                            "Array/fromAsync/mapfn-async-throws-close-sync-iterator.js",
+                            "Array/fromAsync/asyncitems-arraylike-promise.js",
+                            "Promise/allKeyed/key-order-preserved.js", "Promise/allSettledKeyed/resolved-all-mixed.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

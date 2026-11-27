@@ -176,7 +176,7 @@ extension JSCompiler {
         computeBlockEnvs(top)
         try emit(.generatorStart, 0)
         try emitPseudoPrologue(top)
-        for s in stmts { try emitStatement(s) }
+        try emitStatements(stmts)
         try emit(.retUndefined, 0)
         let body = try finishFunction(name: .string(0), nameHint: nil)
         var info = try moduleInfo(stmts)

@@ -97,6 +97,9 @@ final class JSESState {
     var resolveFn = -1, rejectFn = -1, executorFn = -1
     var thenFinallyFn = -1, catchFinallyFn = -1, valueThunkFn = -1, throwerFn = -1
     var allResolveFn = -1, allSettledFulfillFn = -1, allSettledRejectFn = -1, anyRejectFn = -1
+    // T6 (jsdispose.swift, jsbuiltins_fromasync.swift).
+    var disposeSyncWrapFn = -1, disposeAdoptFn = -1, asyncDisposeFulfillFn = -1, asyncDisposeRejectFn = -1
+    var fromAsyncFulfillFn = -1, fromAsyncRejectFn = -1
     /// Generator.prototype.next / return / throw (consecutive).
     var genResumeBase = -1
     // Modules (jsmodule.swift).
@@ -731,11 +734,30 @@ func jsInstallPromise(_ realm: JSRealm) {
                 }
                 _ = h.defineOwnProperty(e, h.names.errors, .data(list, [.writable, .configurable]))
                 try realm.settleCapability(cap, ok: false, e)
+            } else if h.slotCount(capRec) > 3 {
+                // await-dictionary: capRec slot 3 holds the keys.
+                let r = try keyedResult(realm, h.slot(capRec, 3), values)
+                _ = h.root(r)
+                try realm.settleCapability(cap, ok: true, r)
             } else {
                 try realm.settleCapability(cap, ok: true, values)
             }
         }
         return .undefined
+    }
+    /// CreateKeyedPromiseCombinatorResultObject(keys, values).
+    func keyedResult(_ realm: JSRealm, _ keys: JSValue, _ values: JSValue) throws(JSThrow) -> JSValue {
+        let h = realm.heap
+        let o = h.newObject(proto: .null)
+        let r = h.root(o)
+        defer { h.popRoots(to: r.slot) }
+        let n = Int(h.arrayLength(keys))
+        for i in 0..<n {
+            guard case .value(let k) = h.getProperty(keys, .index(UInt32(i))),
+                  case .value(let v) = h.getProperty(values, .index(UInt32(i))) else { continue }
+            _ = h.createDataProperty(o, try realm.toPropertyKey(k), v)
+        }
+        return o
     }
     func settled(_ realm: JSRealm, _ status: String, _ key: String, _ v: JSValue) -> JSValue {
         let h = realm.heap
@@ -813,12 +835,13 @@ func jsInstallPromise(_ realm: JSRealm) {
                         _ = h.root(fb)
                     }
                     h.setInternalInt(remaining, h.internalInt(remaining) + 1)
+                    // Linked before then() runs: a thenable may call both at once.
+                    if which == 1 { jsLinkSettled(h, fa, fb) }
                     if which == 2 {
                         _ = try realm.invoke(np, h.names.then, [cap.resolve, fa])
                     } else {
                         _ = try realm.invoke(np, h.names.then, [fa, fb])
                     }
-                    if which == 1 { jsLinkSettled(h, fa, fb) }
                 }
                 h.popRoots(to: vd)
                 index += 1
@@ -852,6 +875,80 @@ func jsInstallPromise(_ realm: JSRealm) {
             try realm.settleCapability(cap, ok: false, e)
         }
         return cap.promise
+    }
+    /// Promise.allKeyed (settled false) / allSettledKeyed (await-dictionary).
+    func keyedCombinator(_ realm: JSRealm, _ args: JSArgs, settled: Bool) throws(JSThrow) -> JSValue {
+        let h = realm.heap
+        let c = args.this
+        let d = h.rootDepth
+        defer { h.popRoots(to: d) }
+        let cap = try realm.newPromiseCapability(c, functions: true)
+        for v in [cap.promise, cap.resolve, cap.reject] { _ = h.root(v) }
+        do throws(JSThrow) {
+            let resolveFn = try realm.getV(c, h.key("resolve"))
+            _ = h.root(resolveFn)
+            guard h.isCallable(resolveFn) else { throw realm.throwTypeError("Promise resolve is not a function") }
+            let promises = args[0]
+            guard promises.isObject else { throw realm.throwTypeError("Promise." + (settled ? "allSettledKeyed" : "allKeyed") + " requires an object") }
+            let allKeys = try realm.objOwnKeys(promises)
+            let keys = h.newArray(proto: realm.arrayPrototype)
+            _ = h.root(keys)
+            let values = h.newArray(proto: realm.arrayPrototype)
+            _ = h.root(values)
+            let remaining = h.newObject(proto: .null, kind: .internalObject)
+            _ = h.root(remaining)
+            h.setInternalInt(remaining, 1)
+            let capRec = h.newObject(proto: .null, kind: .internalObject)
+            _ = h.root(capRec)
+            h.setSlots(capRec, [cap.promise, cap.resolve, cap.reject, keys])
+            var index = 0
+            for k in allKeys {
+                guard let desc = try realm.objGetOwnProperty(promises, k), desc.enumerable else { continue }
+                let vd = h.rootDepth
+                let v = try realm.getV(promises, k)
+                _ = h.root(v)
+                let kv = h.keyValue(k)
+                _ = h.root(kv)
+                _ = h.createDataProperty(keys, .index(UInt32(truncatingIfNeeded: index)), kv)
+                _ = h.createDataProperty(values, .index(UInt32(truncatingIfNeeded: index)), .undefined)
+                let np = try realm.call(resolveFn, this: c, args: [v])
+                _ = h.root(np)
+                let slots: [JSValue] = [.number(index), values, capRec, remaining, .false]
+                let fa = realm.nativeClosure(settled ? realm.es.allSettledFulfillFn : realm.es.allResolveFn, slots)
+                _ = h.root(fa)
+                var fb = cap.reject
+                if settled {
+                    fb = realm.nativeClosure(realm.es.allSettledRejectFn, slots)
+                    _ = h.root(fb)
+                }
+                h.setInternalInt(remaining, h.internalInt(remaining) + 1)
+                if settled { jsLinkSettled(h, fa, fb) }
+                _ = try realm.invoke(np, h.names.then, [fa, fb])
+                h.popRoots(to: vd)
+                index += 1
+                if h.termination != nil { throw JSThrow() }
+                try realm.jsTick(index)
+            }
+            let left = h.internalInt(remaining) - 1
+            h.setInternalInt(remaining, left)
+            if left == 0 {
+                let r = try keyedResult(realm, keys, values)
+                _ = h.root(r)
+                try realm.settleCapability(cap, ok: true, r)
+            }
+        } catch {
+            if realm.isTerminating { throw error }
+            let e = realm.takeException()
+            _ = h.root(e)
+            try realm.settleCapability(cap, ok: false, e)
+        }
+        return cap.promise
+    }
+    realm.defineMethod(ctor, "allKeyed", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try keyedCombinator(realm, args, settled: false)
+    }
+    realm.defineMethod(ctor, "allSettledKeyed", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try keyedCombinator(realm, args, settled: true)
     }
     realm.defineMethod(ctor, "all", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         try combinator(realm, args, 0)

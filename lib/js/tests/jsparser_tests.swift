@@ -245,6 +245,9 @@ let jsValidSamples: [String] = [
     "export_ = import_ = 1", "x = a!=b!==c==d===e", "x = a<<b>>c>>>d", "x=a<b>c<=d>=e",
     "x = !~-+a", "x = a++ + ++b - b-- - --a", "x = a+ +b - -c",
     "while (false) ; do ; while (false)", "do {} while (false) x", "x\n++y",
+    "{ using x = a, y = b; } for (using x of y); for (using x = a; ;); function f() { using z = c; }",
+    "async function f() { await using x = a; for await (await using y of z); for (await using of of []); }",
+    "var using; using[x] = 1; for (using of of [y]); { using\nlet = 1; } using.x; using()",
 ]
 
 func jsValidSyntaxTests(_ t: Tests) {
@@ -277,6 +280,9 @@ let jsInvalidSamples: [String] = [
     "'use strict'; { function f() {} function f() {} }", "{ function* f() {} function f() {} }",
     "{ async function f() {} function f() {} }", "let let = 1;", "const let = 1;", "for (let let of x);",
     "class let {}", "let a, b, a;",
+    "using x = a;", "{ using {x} = a; }", "{ using x; }", "switch (x) { case 1: using y = z; }",
+    "{ using x = a; var x; }", "for (using x in y);", "async function f() { for (await using x = a of b); }",
+    "function f() { await using x = a; }", "label: using x = a;",
     // strict mode
     "'use strict'; with (a) {}", "'use strict'; var yield;", "'use strict'; var let;", "'use strict'; var static;",
     "'use strict'; var implements;", "'use strict'; eval = 1;", "'use strict'; arguments++;", "'use strict'; delete x;",

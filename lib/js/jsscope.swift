@@ -333,7 +333,7 @@ final class JSScopeAnalysis {
                         switch kind {
                         case .var: declare(name, .var_, in: varScope(scope), end: dn.end)
                         case .let: declare(name, .let_, in: scope, end: dn.end)
-                        case .const: declare(name, .const_, in: scope, end: dn.end)
+                        case .const, .using, .awaitUsing: declare(name, .const_, in: scope, end: dn.end)
                         }
                     }
                     stack.append((dn.b, scope))

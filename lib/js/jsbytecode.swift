@@ -115,6 +115,17 @@ enum JSOp: UInt8 {
     // T4: [home] -> [home.[[GetPrototypeOf]]()] (GetSuperBase, taken when a
     // super property reference is made).
     case superBase
+    // T6: explicit resource management (jsdispose.swift). A block with
+    // `using` keeps its dispose capability in a local:
+    //   disposeNew            [] -> [capability]
+    //   disposeAdd u8 async   [v cap] -> [v] (AddDisposableResource)
+    //   disposeBegin          [value kind cap] -> [value kind] (finally entry)
+    //   disposeNext off       [cap] -> [method this], or [] and jump when done
+    //   disposeAwaitCheck     [result cap] -> [result bool] (await it?)
+    //   disposeError          [exc cap] -> []
+    //   disposeEnd            [cap] -> [], throws the new completion if a
+    //                         disposer threw
+    case disposeNew, disposeAdd, disposeBegin, disposeNext, disposeAwaitCheck, disposeError, disposeEnd
 }
 
 /// Operand layouts.
@@ -149,11 +160,11 @@ enum JSOpFormat {
     case .getEnv, .putEnv, .setEnv: return .env
     case .getEnvChecked, .putEnvChecked: return .envKey
     case .declareLex, .checkDeclare, .defineMethod, .newClass, .newPrivateName: return .keyU8
-    case .defineMethodElem, .asyncReturnCall, .setPrivateMethod: return .u8
+    case .defineMethodElem, .asyncReturnCall, .setPrivateMethod, .disposeAdd: return .u8
     case .throwError: return .u8u32
     case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfTrueKeep, .jumpIfFalseKeep, .jumpIfNotNullishKeep,
          .jumpIfUndefinedKeep, .forInNext, .iterNext, .checkResume, .resumeIsReturn, .yieldStarCall,
-         .asyncIterResult:
+         .asyncIterResult, .disposeNext:
         return .jump
     case .yieldStarResult: return .jump2
     case .jumpIfNullish: return .nullishJump
@@ -184,6 +195,7 @@ enum JSOpFormat {
 /// throwError kinds.
 public enum JSErrorKind: UInt8 {
     case error, typeError, rangeError, referenceError, syntaxError, evalError, uriError, aggregateError
+    case suppressedError
 }
 
 /// Bits of a scope-info slot value (dynamic lookup).
@@ -533,6 +545,13 @@ func jsOpName(_ op: JSOp) -> String {
     case .checkThisInit: return "checkThisInit"
     case .checkObjectCoercible: return "checkObjectCoercible"
     case .superBase: return "superBase"
+    case .disposeNew: return "disposeNew"
+    case .disposeAdd: return "disposeAdd"
+    case .disposeBegin: return "disposeBegin"
+    case .disposeNext: return "disposeNext"
+    case .disposeAwaitCheck: return "disposeAwaitCheck"
+    case .disposeError: return "disposeError"
+    case .disposeEnd: return "disposeEnd"
     case .generatorStart: return "generatorStart"
     case .yield_: return "yield"
     case .yieldRaw: return "yieldRaw"

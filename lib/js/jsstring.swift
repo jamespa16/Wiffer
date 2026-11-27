@@ -200,11 +200,14 @@ public struct JSCommonNames {
 public struct JSWellKnownSymbols {
     public var asyncIterator, hasInstance, isConcatSpreadable, iterator, match, matchAll, replace,
                search, species, split, toPrimitive, toStringTag, unscopables: JSValue
+    /// T6: explicit resource management.
+    public var dispose, asyncDispose: JSValue
     init() {
         let u = JSValue.undefined
         asyncIterator = u; hasInstance = u; isConcatSpreadable = u; iterator = u; match = u
         matchAll = u; replace = u; search = u; species = u; split = u; toPrimitive = u
         toStringTag = u; unscopables = u
+        dispose = u; asyncDispose = u
     }
 }
 

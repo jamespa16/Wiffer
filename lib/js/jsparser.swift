@@ -119,6 +119,9 @@ final class JSParser {
     /// The next parseStatement is a StatementListItem (a labelled function
     /// declaration is allowed there in sloppy mode).
     var labelFnOK = false
+    /// scopes.count directly inside a switch's case clauses (using is not
+    /// allowed there).
+    var caseClauseScopes = -1
     var classes: [JSClassScope] = []
     var depth = 0
     /// enter() fails below this stack address (see JSLimits.maxParseStackBytes).
@@ -467,6 +470,10 @@ final class JSParser {
                 return try parseLexicalDeclaration(.const)
             case JSWord.let_:
                 if try isLetDeclaration() { return try parseLexicalDeclaration(.let) }
+            case JSWord.using:
+                if try isUsingDeclaration() { return try parseUsingDeclaration(await: false) }
+            case JSWord.await_:
+                if fn.async && !fn.inParams, try isAwaitUsingDeclaration() { return try parseUsingDeclaration(await: true) }
             case JSWord.async_:
                 let p = try peek()
                 if p.kind == .name && p.value == JSWord.function_ && !p.escaped && !p.nl {
@@ -504,6 +511,42 @@ final class JSParser {
         return false
     }
 
+    /// `using` starts a declaration if a binding identifier follows on the
+    /// same line (`using [x]` and `using\nx` are expressions).
+    func isUsingDeclaration() throws(JSParseFail) -> Bool {
+        let p = try peek()
+        return p.kind == .name && !p.nl && (p.value >= JSWord.reservedCount || p.escaped)
+    }
+
+    /// `await using x`: no line break after `await` or after `using`.
+    func isAwaitUsingDeclaration() throws(JSParseFail) -> Bool {
+        let p = try peek()
+        guard p.kind == .name && p.value == JSWord.using && !p.escaped && !p.nl else { return false }
+        let p2 = peek2()
+        return p2.kind == .name && !p2.nl && (p2.value >= JSWord.reservedCount || p2.escaped)
+    }
+
+    /// The early errors for where a using declaration may appear.
+    func checkUsingPlacement(_ start: Int) throws(JSParseFail) {
+        if fnStack.isEmpty && scopes.count == 1 && scopes[0].kind == 0 {
+            throw error("using declarations are not allowed at the top level of a script", start)
+        }
+        if caseClauseScopes == scopes.count {
+            throw error("using declarations are not allowed directly in a case clause", start)
+        }
+    }
+
+    func parseUsingDeclaration(await isAwait: Bool) throws(JSParseFail) -> Int32 {
+        let start = tok.start
+        try checkUsingPlacement(start)
+        try advance()
+        if isAwait { try advance() }
+        let n = try parseDeclarations(isAwait ? .awaitUsing : .using, start, inFor: false)
+        try semicolon()
+        ast.nodes[Int(n)].end = UInt32(truncatingIfNeeded: prevEnd)
+        return n
+    }
+
     func parseLexicalDeclaration(_ kind: JSVarKind) throws(JSParseFail) -> Int32 {
         let start = tok.start
         try advance()
@@ -520,12 +563,14 @@ final class JSParser {
             let dstart = tok.start
             let bmark = bound.count
             let target = try parseBindingTarget()
+            if kind.isUsing && k(target) != .identifier { throw error("using declarations may not contain binding patterns", dstart) }
             var initv: Int32 = -1
             if tok.kind == .assign {
                 try advance()
                 initv = try parseAssignment(noIn: inFor)
             } else if !(inFor && (isWord(JSWord.of) || isWord(JSWord.in_))) {
                 if kind == .const { throw error("missing initializer in const declaration", tok.start) }
+                if kind.isUsing { throw error("missing initializer in using declaration", tok.start) }
                 if k(target) != .identifier { throw error("missing initializer in destructuring declaration", tok.start) }
             }
             let forOf = inFor && isWord(JSWord.of)
@@ -777,8 +822,22 @@ final class JSParser {
         } else {
             let istart = tok.start
             var declKind: JSVarKind? = nil
+            var usingHead = false
             if isWord(JSWord.var_) { declKind = .var }
             else if isWord(JSWord.const_) { declKind = .const }
+            else if isWord(JSWord.using), try isUsingDeclaration() {
+                // `for (using of ...` is the identifier `using` (unless it
+                // goes on as a plain for: `for (using of = x; ;)`).
+                let p = try peek()
+                let usingOf = p.value == JSWord.of && !p.escaped
+                if !usingOf || peek2().kind == .assign {
+                    declKind = .using
+                    usingHead = true
+                }
+            } else if isWord(JSWord.await_) && fn.async && !fn.inParams, try isAwaitUsingDeclaration() {
+                declKind = .awaitUsing
+                usingHead = true
+            }
             else if isWord(JSWord.let_) {
                 let p = try peek()
                 if p.kind == .lbracket || p.kind == .lbrace || (p.kind == .name && !(p.value == JSWord.in_ && !p.escaped)) {
@@ -787,11 +846,13 @@ final class JSParser {
             }
             if let dk = declKind {
                 try advance()
+                if dk == .awaitUsing { try advance() }
                 let decl = try parseDeclarations(dk, istart, inFor: true)
                 let d = ast.nodes[Int(decl)]
                 if isWord(JSWord.of) || isWord(JSWord.in_) {
                     let isOf = isWord(JSWord.of)
                     if d.b != 1 { throw error("only one binding is allowed in a for-\(isOf ? "of" : "in") head", istart) }
+                    if usingHead && !isOf { throw error("using declarations are not allowed in a for-in head", istart) }
                     let decl0 = ast.lists[Int(d.a)]
                     let dn = ast.nodes[Int(decl0)]
                     if dn.b >= 0 {
@@ -854,6 +915,9 @@ final class JSParser {
         try expect(.rparen)
         try expect(.lbrace)
         pushScope(1)
+        let savedCaseScopes = caseClauseScopes
+        caseClauseScopes = scopes.count
+        defer { caseClauseScopes = savedCaseScopes }
         fn.breakDepth += 1
         let mark = scratch.count
         var sawDefault = false

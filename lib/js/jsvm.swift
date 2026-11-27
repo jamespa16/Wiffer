@@ -1071,6 +1071,35 @@ extension JSRealm {
                     case .checkThisInit:
                         if !stack[sp - 1].isHole { throw throwReferenceError("Super constructor may only be called once") }
                         sp -= 1; pc += 1
+                    case .disposeNew:
+                        push(newDisposeCapability()); pc += 1
+                    case .disposeAdd:
+                        try addDisposableResource(stack[sp - 1], stack[sp - 2], async: bc[pc + 1] != 0)
+                        sp -= 1; pc += 2
+                    case .disposeBegin:
+                        let kind = stack[sp - 2]
+                        disposeBegin(stack[sp - 1], isThrow: kind == .int32(1), stack[sp - 3])
+                        sp -= 1; pc += 1
+                    case .disposeNext:
+                        let off = jsReadI32(bc, pc + 1)
+                        pc += 5
+                        if let (m, t) = disposeNext(stack[sp - 1]) {
+                            stack[sp - 1] = m
+                            push(t)
+                        } else {
+                            sp -= 1
+                            pc += off
+                        }
+                    case .disposeAwaitCheck:
+                        stack[sp - 1] = .bool(disposeAwaitCheck(stack[sp - 1]))
+                        pc += 1
+                    case .disposeError:
+                        disposeError(stack[sp - 1], stack[sp - 2])
+                        sp -= 2; pc += 1
+                    case .disposeEnd:
+                        let cap = stack[sp - 1]
+                        sp -= 1; pc += 1
+                        if let e = disposeEnd(cap) { exception = e; throw JSThrow() }
                     case .superBase:
                         let home = stack[sp - 1]
                         guard home.isObject else { throw throwSyntaxError("'super' keyword unexpected here") }

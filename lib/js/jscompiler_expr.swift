@@ -1423,7 +1423,7 @@ extension JSCompiler {
         try emitPseudoPrologue(s)
         let stmts = ast.list(mn.a, mn.b)
         try hoistFunctions(stmts, scope: s)
-        for st in stmts { try emitStatement(st) }
+        try emitStatements(stmts)
         try emit(.retUndefined, 0)
         return try finishFunction(name: .string(0), nameHint: nil)
     }

@@ -159,6 +159,19 @@ let jsVM2Cases: [(String, String)] = [
     ("(async () => { for await (const x of new Set([Promise.resolve('s')])) log(x) })()", "s"),
     ("var o = new Proxy({ get m() { return function () { return 'getter-call' } } }, {}); log(o.m())", "getter-call"),
     ("var n = 0; var o = { get m() { n++; return function () { return this === o } } }; log(o.m(), n)", "true 1"),
+    // ------------------------------------------- T6: await using, fromAsync
+    ("(async () => { var s = []; { await using a = { async [Symbol.asyncDispose]() { s.push('a') } }, b = null; using c = { [Symbol.dispose]() { s.push('c') } }; s.push('body') } log(s.join()) })()",
+     "body,c,a"),
+    ("var st = new AsyncDisposableStack(); st.defer(async () => log('deferred')); st.use({ [Symbol.dispose]() { log('sync') } }); st.disposeAsync().then(() => log('done', st.disposed))",
+     "sync | deferred | done true"),
+    ("(async () => { try { await using a = { async [Symbol.asyncDispose]() { throw 'd' } }; throw 'body' } catch (e) { log(e.name, e.error, e.suppressed) } })()",
+     "SuppressedError d body"),
+    ("(async () => { for await (await using x of [{ async [Symbol.asyncDispose]() { log('disposed') } }]) log('body') })()", "body | disposed"),
+    ("Array.fromAsync([1, Promise.resolve(2)], x => x * 10).then(a => log(a.join())); Array.fromAsync({ length: 1, 0: 'z' }).then(a => log(a[0]))",
+     "z | 10,20"),
+    ("async function* ag() { yield 1; yield 2 } Array.fromAsync(ag()).then(a => log(a.length, a[1]))", "2 2"),
+    ("Promise.allKeyed({ a: 1, b: Promise.resolve('x') }).then(r => log(Object.getPrototypeOf(r) === null, r.a, r.b)); Promise.allSettledKeyed({ a: Promise.reject('no') }).then(r => log(r.a.status, r.a.reason))",
+     "true 1 x | rejected no"),
 ]
 
 /// Run one case: script + job drain; the printed lines (and an uncaught

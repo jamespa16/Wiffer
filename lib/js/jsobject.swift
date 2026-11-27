@@ -77,7 +77,9 @@ public enum JSObjectKind: UInt8 {
          arrayBuffer, typedArray, dataView, environment, host, internalObject,
          // Phase 9E
          mapIterator, setIterator, finalizationRegistry,
-         iteratorHelper
+         iteratorHelper,
+         // T6: DisposableStack / AsyncDisposableStack (jsdispose.swift).
+         disposableStack
 }
 
 public struct JSObjectFlags: OptionSet {

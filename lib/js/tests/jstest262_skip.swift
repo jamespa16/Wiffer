@@ -11,11 +11,9 @@ let jsTest262RunSkipFeatures: [String] = [
     "Temporal", "IsHTMLDDA", "ShadowRealm", "tail-call-optimization",
     "decorators", "cross-realm", "FinalizationRegistry.prototype.cleanupSome",
     "host-gc-required", "Intl", "Intl.Locale", "Intl-enumeration", "intl-normative-optional",
-    "canonical-tz", "Array.fromAsync",
+    "canonical-tz",
     "import-attributes", "import-assertions", "json-modules", "source-phase-imports",
     "source-phase-imports-module-source", "import-defer", "import-text", "import-bytes",
-    "explicit-resource-management",
-    "await-dictionary", "Symbol.dispose", "Symbol.asyncDispose",
     // Not implemented yet: delete the tag when the phase lands.
 ]
 

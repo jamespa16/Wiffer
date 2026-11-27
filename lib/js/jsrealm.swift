@@ -134,6 +134,9 @@ public enum JSIntrinsic: Int {
     case iteratorConstructor, wrapForValidIteratorPrototype
     // T5: legacy RegExp statics ([[RegExpInput]] and the last match's subject).
     case legacyRegExpInput, legacyRegExpSubject
+    // T6: explicit resource management (jsdispose.swift).
+    case suppressedErrorPrototype, suppressedErrorConstructor
+    case disposableStackPrototype, asyncDisposableStackPrototype, disposeNoop
     case count
 }
 
@@ -266,6 +269,8 @@ public final class JSRealm {
         jsInstallPromise(self)
         jsInstallGenerators(self)
         jsInstallIterator(self)
+        jsInstallDispose(self)
+        jsInstallArrayFromAsync(self)
         jsInstallModules(self)
         jsInstallBigInt(self)
         jsInstallIntl(self)
@@ -494,6 +499,7 @@ public final class JSRealm {
         case .evalError: return intrinsic(.evalErrorPrototype)
         case .uriError: return intrinsic(.uriErrorPrototype)
         case .aggregateError: return intrinsic(.aggregateErrorPrototype)
+        case .suppressedError: return intrinsic(.suppressedErrorPrototype)
         }
     }
 
@@ -591,5 +597,6 @@ func jsErrorKindName(_ k: JSErrorKind) -> String {
     case .evalError: return "EvalError"
     case .uriError: return "URIError"
     case .aggregateError: return "AggregateError"
+    case .suppressedError: return "SuppressedError"
     }
 }

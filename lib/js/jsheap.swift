@@ -334,6 +334,7 @@ public final class JSHeap {
         w.matchAll = sym("matchAll"); w.replace = sym("replace"); w.search = sym("search")
         w.species = sym("species"); w.split = sym("split"); w.toPrimitive = sym("toPrimitive")
         w.toStringTag = sym("toStringTag"); w.unscopables = sym("unscopables")
+        w.dispose = sym("dispose"); w.asyncDispose = sym("asyncDispose")
         symbolsWellKnown = w
     }
 

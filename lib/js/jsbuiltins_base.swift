@@ -412,7 +412,7 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         ("isConcatSpreadable", w.isConcatSpreadable), ("iterator", w.iterator), ("match", w.match),
         ("matchAll", w.matchAll), ("replace", w.replace), ("search", w.search), ("species", w.species),
         ("split", w.split), ("toPrimitive", w.toPrimitive), ("toStringTag", w.toStringTag),
-        ("unscopables", w.unscopables)]
+        ("unscopables", w.unscopables), ("dispose", w.dispose), ("asyncDispose", w.asyncDispose)]
     for (n, s) in wk { realm.defineValue(symbolCtor, n, s, []) }
     realm.defineMethod(syp, "toString", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let t = args.this
@@ -523,6 +523,7 @@ func jsDefineErrorConstructor(_ realm: JSRealm, _ kind: JSErrorKind, _ p: JSValu
     case .evalError: dflt = .evalErrorPrototype
     case .uriError: dflt = .uriErrorPrototype
     case .aggregateError: dflt = .aggregateErrorPrototype
+    case .suppressedError: dflt = .suppressedErrorPrototype
     }
     return realm.defineConstructor(name, length: 1, prototype: p) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let h = realm.heap

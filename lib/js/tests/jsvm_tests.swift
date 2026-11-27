@@ -5,6 +5,17 @@
 
 /// (source, expected realm.evaluateToString result).
 let jsVMCases: [(String, String)] = [
+    // T6: using declarations, DisposableStack, SuppressedError, iterator @@dispose.
+    ("var log = []; { using a = { [Symbol.dispose]() { log.push('a') } }, b = { [Symbol.dispose]() { log.push('b') } }; using n = null; log.push('body') } log.join()", "body,b,a"),
+    ("function f() { using x = { [Symbol.dispose]() { s += 'd' } }; s += 'f'; return s } var s = ''; f() + s", "ffd"),
+    ("var s = ''; for (using x of [1, 2, 3].map(n => ({ [Symbol.dispose]() { s += 'd' + n } }))) { s += 'i'; if (s.length > 4) break } s", "id1id2id3"),
+    ("var s = '', i = 0; for (using r = { [Symbol.dispose]() { s += 'd' } }; i < 2; i++) { s += i; continue } s", "01d"),
+    ("try { using a = { [Symbol.dispose]() { throw 1 } }; using b = { [Symbol.dispose]() { throw 2 } }; throw 3 } catch (e) { [e.constructor.name, e.error, e.suppressed.error, e.suppressed.suppressed].join() }", "SuppressedError,1,2,3"),
+    ("var s = '', st = new DisposableStack(); st.use({ [Symbol.dispose]() { s += 'u' } }); st.defer(() => s += 'd'); st.adopt(1, v => s += 'a' + v); var m = st.move(); m.dispose(); s + st.disposed + m.disposed", "a1dutruetrue"),
+    ("try { using x = 1 } catch (e) { e.name }", "TypeError"),
+    ("var c = 0, it = [1, 2].values(); it.return = () => { c++; return {} }; it[Symbol.dispose](); c", "1"),
+    ("var e = new SuppressedError(1, 2, 'm'); [e.error, e.suppressed, e.message, typeof Symbol.asyncDispose].join()", "1,2,m,symbol"),
+    ("function* g() { using r = { [Symbol.dispose]() { s += 'd' } }; yield 1; yield 2 } var s = ''; for (var v of g()) { s += v; break } s", "1d"),
     ("var seen=[]; class A { constructor() { return new Proxy({}, { defineProperty(t,k,d) { seen.push(k); return Reflect.defineProperty(t,k,d) } }) } }; class B extends A { x=1; [Symbol.for('y')]=2 }; var b=new B(); seen.length + b.x", "3"),
     // T3: direct eval inherits the class private environment and initializer context.
     ("class C { read = () => eval('arguments') }; var caught; try { new C().read() } catch (e) { caught = e instanceof SyntaxError }; caught", "true"),
@@ -468,6 +479,10 @@ func jsVMLimitTests(_ t: Tests) {
     let c = realm.evaluate(source: "var n = 0; try { while (true) { n++ } } finally { n = -1 }")
     if case .terminated(let why) = c { t.check(why == .interrupted, "interrupt reason") } else { t.check(false, "loop terminated") }
     t.check(realm.evaluateToString("n") != "-1", "finally does not run on termination")
+    // T6: nor do disposers.
+    let cu = realm.evaluate(source: "var m = 0; { using r = { [Symbol.dispose]() { m = -1 } }; while (true) { m++ } }")
+    if case .terminated = cu { t.check(true, "using block terminated") } else { t.check(false, "using block terminated") }
+    t.check(realm.evaluateToString("m") != "-1", "disposers do not run on termination")
     checks = 0
     let c2 = realm.evaluate(source: "function r() { r2() } function r2() { for (;;) {} } try { r() } catch (e) { 'caught' }")
     if case .terminated = c2 { t.check(true, "termination is uncatchable") } else { t.check(false, "termination is uncatchable") }

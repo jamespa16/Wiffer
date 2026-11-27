@@ -184,7 +184,13 @@ enum JSNodeKind: UInt8 {
     case exportNamed, exportSpec, exportDefault, exportAll
 }
 
-enum JSVarKind: UInt8 { case `var`, `let`, `const` }
+enum JSVarKind: UInt8 {
+    case `var`, `let`, `const`
+    /// T6: `using` and `await using` (immutable like const, and disposed
+    /// at the end of the enclosing block).
+    case using, awaitUsing
+    var isUsing: Bool { self == .using || self == .awaitUsing }
+}
 
 enum JSFunctionKind: UInt8 {
     case normal, arrow, method, getter, setter, classConstructor, derivedConstructor
@@ -328,7 +334,7 @@ let jsWordList: [StaticString] = [
     "implements", "interface", "let", "package", "private", "protected", "public",
     "static", "yield",
     "await", "async", "get", "set", "of", "from", "as", "target", "meta", "eval",
-    "arguments", "constructor", "prototype", "__proto__", "use strict",
+    "arguments", "constructor", "prototype", "__proto__", "use strict", "using",
 ]
 
 /// Fixed string ids of the words in jsWordList.
@@ -349,7 +355,7 @@ enum JSWord {
     static let of: Int32 = 49, from: Int32 = 50, as_: Int32 = 51, target: Int32 = 52
     static let meta: Int32 = 53, eval: Int32 = 54, arguments: Int32 = 55
     static let constructor: Int32 = 56, prototype: Int32 = 57, proto: Int32 = 58
-    static let useStrict: Int32 = 59
+    static let useStrict: Int32 = 59, using: Int32 = 60
 
     /// Words that can never be identifiers (`break` ... `with`).
     static let reservedCount: Int32 = 36
@@ -799,7 +805,7 @@ func jsNodeOpName(_ node: JSNode) -> String? {
     case .assign: return op < jsAssignOpNames.count ? jsAssignOpNames[op] : "?"
     case .unary: return op < jsUnaryOpNames.count ? jsUnaryOpNames[op] : "?"
     case .update: return op == 0 ? "++" : "--"
-    case .varDecl: return op == 0 ? "var" : op == 1 ? "let" : "const"
+    case .varDecl: return op == 0 ? "var" : op == 1 ? "let" : op == 2 ? "const" : op == 3 ? "using" : "await using"
     case .function:
         let names = ["", "arrow", "method", "get", "set", "ctor", "derived-ctor"]
         return op == 0 || op >= names.count ? nil : names[op]

@@ -85,6 +85,9 @@ final class JSFuncState {
     /// Compiling parameter initializers (direct eval there may not
     /// declare `arguments`).
     var inParams = false
+    /// T6: locals holding the dispose capabilities of the enclosing `using`
+    /// regions (innermost last).
+    var usingCaps: [Int] = []
 }
 
 final class JSCompiler {
@@ -888,7 +891,7 @@ final class JSCompiler {
         } else {
             let stmts = ast.list(ast[body].a, ast[body].b)
             try hoistFunctions(stmts, scope: bodyScope)
-            for s in stmts { try emitStatement(s) }
+            try emitStatements(stmts)
             fs.pos = node.end > 0 ? node.end - 1 : 0
             try emitReturn(fromValue: false)
         }
@@ -1116,7 +1119,74 @@ final class JSCompiler {
     // MARK: Statements
 
     func emitStatements(_ stmts: ArraySlice<Int32>) throws(JSCompileError) {
-        for s in stmts { try emitStatement(s) }
+        var i = stmts.startIndex
+        while i < stmts.endIndex {
+            if let kind = usingKind(stmts[i]) {
+                // T6: the rest of the list runs in a using region.
+                var async = kind == .awaitUsing
+                for s in stmts[i...] where usingKind(s) == .awaitUsing { async = true }
+                let rest = stmts[i...]
+                try emitUsingRegion(async: async) { () throws(JSCompileError) in
+                    for s in rest { try emitStatement(s) }
+                }
+                return
+            }
+            try emitStatement(stmts[i])
+            i += 1
+        }
+    }
+
+    /// The kind of a `using` / `await using` declaration node.
+    func usingKind(_ n: Int32) -> JSVarKind? {
+        guard n >= 0, ast.kind(n) == .varDecl, let k = JSVarKind(rawValue: ast[n].op), k.isUsing else { return nil }
+        return k
+    }
+
+    /// A new dispose capability, then `body` with a finally that runs
+    /// DisposeResources on it: each disposer is called (and its result
+    /// awaited for async-dispose) in bytecode; a throw goes to disposeError,
+    /// and disposeEnd throws the new completion if any disposer threw.
+    func emitUsingRegion(async: Bool, _ body: () throws(JSCompileError) -> Void) throws(JSCompileError) {
+        let cap = tempLocal()
+        try emit(.disposeNew, 1)
+        try emitU32(.putLocal, cap, -1)
+        fs.usingCaps.append(cap)
+        try emitWithFinally(body, finallyBody: { () throws(JSCompileError) in
+            fs.usingCaps.removeLast()
+            let base = fs.depth   // [value kind]
+            try emitU32(.getLocal, cap, 1)
+            try emit(.disposeBegin, -1)
+            let loop = newLabel(), done = newLabel(), landing = newLabel()
+            try place(loop)
+            try emitU32(.getLocal, cap, 1)
+            try emitJump(.disposeNext, done, effect: 1, targetEffect: -1)
+            let start = fs.code.bytes.count
+            try emitU16(.call, 0, -1)
+            if async {
+                try emitU32(.getLocal, cap, 1)
+                try emit(.disposeAwaitCheck, 0)
+                let skip = newLabel()
+                try emitJump(.jumpIfFalse, skip, effect: -1)
+                try emitAwait()
+                try place(skip)
+            }
+            let end = fs.code.bytes.count
+            try emit(.pop, -1)
+            try emitJump(.jump, loop)
+            // A disposer threw: record it and go on with the rest.
+            fs.labels[landing].depth = base
+            try place(landing, dead: true)
+            fs.code.handlers.append(JSHandler(start: UInt32(start), end: UInt32(end),
+                                              target: UInt32(fs.labels[landing].pc), depth: UInt32(base)))
+            try adjust(1)
+            try emitU32(.getLocal, cap, 1)
+            try emit(.disposeError, -2)
+            try emitJump(.jump, loop)
+            try place(done, dead: true)
+            try emitU32(.getLocal, cap, 1)
+            try emit(.disposeEnd, -1)
+        })
+        freeTemp(cap)
     }
 
     func emitStatement(_ n: Int32) throws(JSCompileError) {
@@ -1274,8 +1344,19 @@ final class JSCompiler {
                 let hint: JSValue? = ast.kind(dn.a) == .identifier ? atom(ast[dn.a].a) : nil
                 try emitExpr(dn.b, nameHint: hint)
             }
+            if kind.isUsing { try emitDisposeAdd(kind) }
             try emitBindingInit(dn.a, mode: kind == .var ? .assignVar : .initialize)
         }
+    }
+
+    /// AddDisposableResource for the value on the stack (kept there).
+    func emitDisposeAdd(_ kind: JSVarKind) throws(JSCompileError) {
+        guard let cap = fs.usingCaps.last else { throw internalError("using outside a using region") }
+        try emitU32(.getLocal, cap, 1)
+        markPos()
+        fs.code.bytes.append(JSOp.disposeAdd.rawValue)
+        fs.code.bytes.append(kind == .awaitUsing ? 1 : 0)
+        try adjust(-1)
     }
 
     /// Initialize the declared identifier `idNode` from the stack.
@@ -1341,6 +1422,19 @@ final class JSCompiler {
         let labels = takeLabels()
         let scope = sa.nodeScope[n]
         if let s = scope { try enterScope(s) }
+        if let k = usingKind(node.a) {
+            // `for (using x = ...; ;)`: disposed when the loop ends.
+            try emitUsingRegion(async: k == .awaitUsing) { () throws(JSCompileError) in
+                try emitForLoop(n, labels: labels, scope: scope)
+            }
+        } else {
+            try emitForLoop(n, labels: labels, scope: scope)
+        }
+        if let s = scope { try exitScope(s) }
+    }
+
+    func emitForLoop(_ n: Int32, labels: [Int32], scope: Int32?) throws(JSCompileError) {
+        let node = ast[n]
         if node.a >= 0 {
             if ast.kind(node.a) == .varDecl { try emitVarDecl(node.a) }
             else { try emitExpr(node.a); try emit(.pop, -1) }
@@ -1360,7 +1454,6 @@ final class JSCompiler {
         if node.c >= 0 { try emitExpr(node.c); try emit(.pop, -1) }
         try emitJump(.jump, top)
         try place(brk, dead: true)
-        if let s = scope { try exitScope(s) }
     }
 
     /// Assign the value on the stack to a for-in/of left side.
@@ -1369,6 +1462,7 @@ final class JSCompiler {
             let vd = ast[left]
             let kind = JSVarKind(rawValue: vd.op) ?? .var
             guard let d = ast.list(vd.a, vd.b).first else { throw internalError("for declaration") }
+            if kind.isUsing { try emitDisposeAdd(kind) }
             try emitBindingInit(ast[d].a, mode: kind == .var ? .assignVar : .initialize)
         } else {
             try emitBindingInit(left, mode: .assign)
@@ -1440,7 +1534,16 @@ final class JSCompiler {
         }
         let start = fs.code.bytes.count
         if let s = scope { try enterScope(s) }
-        try emitForTarget(node.a)
+        let usingHead = usingKind(node.a)
+        var headValue = -1
+        if usingHead != nil {
+            // The value waits in a local: the using region (inside the loop
+            // control, so break and continue dispose first) binds it.
+            headValue = tempLocal()
+            try emitU32(.putLocal, headValue, -1)
+        } else {
+            try emitForTarget(node.a)
+        }
         var c = JSControl(kind: .forOf)
         c.isAsync = isAsync
         c.labels = labels
@@ -1449,18 +1552,30 @@ final class JSCompiler {
         c.breakDepth = iterDepth - 2
         c.continueDepth = iterDepth
         c.depth = iterDepth
+        func body() throws(JSCompileError) {
+            if let k = usingHead {
+                try emitUsingRegion(async: k == .awaitUsing) { () throws(JSCompileError) in
+                    try emitU32(.getLocal, headValue, 1)
+                    try emitForTarget(node.a)
+                    try emitStatement(node.c)
+                }
+                freeTemp(headValue)
+            } else {
+                try emitStatement(node.c)
+            }
+        }
         if let s = scope, sa.scopes[Int(s)].hasEnv {
             // Remove the env control pushed by enterScope from under the
             // loop: continue pops it explicitly.
             c.continueLabel = newLabel()
             fs.controls.append(c)
-            try emitStatement(node.c)
+            try body()
             fs.controls.removeLast()
             try place(c.continueLabel)
             try exitScope(s)
         } else {
             fs.controls.append(c)
-            try emitStatement(node.c)
+            try body()
             fs.controls.removeLast()
             if let s = scope { try exitScope(s) }
         }
@@ -1590,21 +1705,22 @@ final class JSCompiler {
 
     func emitTry(_ n: Int32) throws(JSCompileError) {
         let node = ast[n]
-        let hasFinally = node.d >= 0
+        if node.d >= 0 {
+            try emitWithFinally({ () throws(JSCompileError) in try emitTryCatch(n) },
+                                finallyBody: { () throws(JSCompileError) in try emitBlock(node.d) })
+        } else {
+            try emitTryCatch(n)
+        }
+    }
+
+    /// try { a } catch { c } (or just the try block).
+    func emitTryCatch(_ n: Int32) throws(JSCompileError) {
+        let node = ast[n]
         let tryDepth = fs.depth
         var envSave = -1
-        if fs.hasBlockEnvs {
+        if fs.hasBlockEnvs && node.c >= 0 {
             envSave = tempLocal()
             try emitU32(.saveEnv, envSave, 0)
-        }
-        var fin = -1
-        let finallyStart = fs.code.bytes.count
-        if hasFinally {
-            fin = newLabel()
-            var c = JSControl(kind: .finally_)
-            c.depth = tryDepth
-            c.finallyLabel = fin
-            fs.controls.append(c)
         }
         let after = newLabel()
         // try block
@@ -1635,7 +1751,28 @@ final class JSCompiler {
             try exitScope(cs)
         }
         try place(after)
-        if hasFinally {
+        if envSave >= 0 { freeTemp(envSave) }
+    }
+
+    /// `body` runs protected; `finallyBody` runs however it completes, with
+    /// (value, kind) on the stack (see "Exceptions" in jsbytecode.swift),
+    /// then break / continue / return / throw resume.
+    func emitWithFinally(_ body: () throws(JSCompileError) -> Void,
+                         finallyBody: () throws(JSCompileError) -> Void) throws(JSCompileError) {
+        let tryDepth = fs.depth
+        var envSave = -1
+        if fs.hasBlockEnvs {
+            envSave = tempLocal()
+            try emitU32(.saveEnv, envSave, 0)
+        }
+        let fin = newLabel()
+        let finallyStart = fs.code.bytes.count
+        var c = JSControl(kind: .finally_)
+        c.depth = tryDepth
+        c.finallyLabel = fin
+        fs.controls.append(c)
+        try body()
+        do {
             let finEnd = fs.code.bytes.count
             var ctl = fs.controls.removeLast()
             // Normal completion.
@@ -1664,7 +1801,7 @@ final class JSCompiler {
                 try emitU32(.putLocal, completionSave, -1)
                 try resetCompletion()
             }
-            try emitBlock(node.d)
+            try finallyBody()
             if completionSave >= 0 {
                 try emitU32(.getLocal, completionSave, 1)
                 try emitU32(.putLocal, fs.completionLocal, -1)

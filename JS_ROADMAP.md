@@ -663,6 +663,81 @@ run is 0 fail.
 
 ## Phase T6: resource management and async iteration
 
+**Status: complete (2026-11-26).** None of the T6 tags (explicit-resource-management,
+Array.fromAsync, await-dictionary, Symbol.dispose, Symbol.asyncDispose) is in
+the skip list, and explicit-resource-management left the parse runner's skip
+list too. Full gated run: **42,709 pass / 21 fail / 6,184 skip** (from
+42,102 / 21 / 6,791: +607 passes, 607 fewer skips, no directory regressed).
+The 21 failures are the same T7 module/namespace tests. By feature:
+explicit-resource-management 423 / 0 / 7, Array.fromAsync 95 / 0 / 0,
+await-dictionary 89 / 0 / 0. The 7 skipped ERM tests also carry cross-realm
+(T8). Staging, for information: `staging/explicit-resource-management` is
+52 / 0 / 1 (the skip is cross-realm). The language parse run is 24,058 / 0
+(floor raised from 23,868). Floors raised and skip ceilings lowered for the
+directories that lost skips.
+
+What the pinned commit tests for **await-dictionary** is `Promise.allKeyed`
+and `Promise.allSettledKeyed` (45 + 44 tests): the enumerable own keys of
+an object (strings and symbols, in [[OwnPropertyKeys]] order, read with
+[[GetOwnProperty]] then Get) are combined like Promise.all / allSettled, and
+the result is a null-prototype object with the keys in input order. The
+promise argument not being an object rejects; it doesn't throw.
+
+- **`using` / `await using`.** `using` is a contextual word (JSWord.using).
+  It starts a declaration when a binding identifier follows on the same line
+  (`using [x]`, `using\nx` and `for (using of of ...)` stay expressions), and
+  `await using` needs `await` to be the keyword there. Early errors: not at
+  the top of a script or eval, not directly in a case clause, no binding
+  patterns, an initializer except in a for-of head, no for-in head.
+  The bindings are const (JSVarKind .using / .awaitUsing). The compiler
+  lowers the rest of a statement list after its first `using` into a using
+  region: a dispose capability in a local (disposeNew), then the statements
+  under a finally (emitTry's finally half became emitWithFinally). Each
+  declarator's value goes through disposeAdd (AddDisposableResource) before
+  its binding is initialized. The finally runs DisposeResources in bytecode:
+  disposeNext gives the next (method, value), the method is called with the
+  ordinary call op, and in a region with `await using` disposeAwaitCheck
+  says whether to await the result (with the ordinary await op, including
+  the spec's Await(undefined) for `await using x = null`). A throwing
+  disposer lands in a handler that calls disposeError, which builds the
+  SuppressedError chain; disposeEnd throws the new completion. `for (using
+  x = ...; ;)` disposes when the loop ends, and `for ([await] using x of
+  ...)` gets a region per iteration inside the loop control, so break and
+  continue dispose before the iterator closes. Function bodies, class static
+  blocks and module bodies go through the same path. Termination skips the
+  disposers, as it skips finally: the handlers are not run (checked in
+  jsVMLimitTests).
+- **Built-ins** (jsdispose.swift): Symbol.dispose / Symbol.asyncDispose as
+  well-known symbols, SuppressedError (JSErrorKind .suppressedError),
+  DisposableStack and AsyncDisposableStack (object kind .disposableStack;
+  slot 0 the capability, user0 async, user1 disposed), with use / adopt /
+  defer / move / dispose / disposeAsync / disposed. %IteratorPrototype%
+  [@@dispose] and %AsyncIteratorPrototype%[@@asyncDispose]. The same
+  capability code backs the syntax and the stacks: sync disposal runs as a
+  Swift loop, disposeAsync as a state machine resumed by promise reactions.
+  A sync @@dispose behind async-dispose is wrapped so its result is not
+  awaited and its throw becomes a rejection.
+- **Array.fromAsync** (jsbuiltins_fromasync.swift) is a state machine with
+  one promise reaction per Await, so the tick counts match. Async iterables,
+  sync iterables through CreateAsyncFromSyncIterator, and array-likes; a
+  throwing or rejecting mapper, or a failed define, closes the iterator
+  (awaiting return()) and rejects with the original error.
+- **Promise.allKeyed / allSettledKeyed** reuse the Promise.all element
+  functions; the keys ride in the capability record. allSettled and
+  allSettledKeyed now link an element's fulfill and reject functions before
+  then() runs, so a thenable that calls both at once only counts the first.
+
+Validation: the freestanding Embedded build passed (`./build.sh`). Full host
+run: **4,664 checks, zero failures**. Ordinary host sample: **4,659 checks,
+zero failures** (test262 **2,706 pass / 1 fail / 400 skip**; the failure is
+the T7 namespace test). js-dom (100), js-web (67) and browser (120) pass.
+GC stress (full run): **485 tests, zero
+differences**, with T6 cases added to the stress list. T6 script cases are in
+jsVMCases and jsVM2Cases (so they run plain, under gcEveryAllocation and as
+VM fuzz seeds), and `using` syntax is in the parser's valid and invalid
+samples (parser fuzz seeds). Benchmarks: Richards 111 ms, DeltaBlue 232 ms,
+JSON 57 ms, regex 86 ms, strings 58 ms, flat against T5.
+
 **Goal:** `explicit-resource-management` (426 plus 53 in staging),
 `Array.fromAsync` (95), `await-dictionary` (89).
 
