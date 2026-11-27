@@ -568,7 +568,7 @@ extension JSCompiler {
                 }
             default: // call: [f this] on the stack
                 if optional { try jumpIfNullish(try optLabel(), pos: 1, pop: 2) }
-                try emitArgs(node, nd.b, nd.c, op: .call)
+                try emitArgs(node, nd.b, nd.c, op: isTailCall(node) ? .tailCall : .call)
                 if wantThis { try emit(.pushUndefined, 1) }
             }
             i -= 1
@@ -651,16 +651,25 @@ extension JSCompiler {
                 }
             }
             setPos(callNode)
-            let aop: JSOp = op == .construct ? .constructArray : op == .superCall ? .superCallArray : .callArray
+            let aop: JSOp = op == .construct ? .constructArray : op == .superCall ? .superCallArray
+                : op == .tailCall ? .tailCallArray : .callArray
+            if op == .tailCall { fs.tailCallPCs.append(fs.code.bytes.count) }
             try emit(aop, -2)
             return
         }
         for a in args { try emitExpr(a) }
         setPos(callNode)
         let extra = op == .directEval ? 2 : 1
+        if op == .tailCall { fs.tailCallPCs.append(fs.code.bytes.count) }
         if op == .directEval {
-            guard args.count < 0x8000 else { throw fail("too many arguments") }
-            try emitU16(op, args.count | (fs.inParams ? 0x8000 : 0), -(args.count + extra))
+            // Bit 15: in a parameter list; bit 14 (T10): in tail position.
+            guard args.count < 0x4000 else { throw fail("too many arguments") }
+            var flags = fs.inParams ? 0x8000 : 0
+            if isTailCall(callNode) {
+                flags |= 0x4000
+                fs.tailCallPCs.append(fs.code.bytes.count)
+            }
+            try emitU16(op, args.count | flags, -(args.count + extra))
             return
         }
         try emitU16(op, args.count, -(args.count + extra))
@@ -687,7 +696,8 @@ extension JSCompiler {
                 }
             }
             setPos(n)
-            try emitU16(.directEvalArray, 0, -3)
+            if isTailCall(n) { fs.tailCallPCs.append(fs.code.bytes.count) }
+            try emitU16(.directEvalArray, isTailCall(n) ? 0x4000 : 0, -3)
             return
         }
         try emitArgs(n, node.b, node.c, op: .directEval)
@@ -797,7 +807,12 @@ extension JSCompiler {
         try emitU32(.templateObject, addConst(d), 1)
         for e in exprs { try emitExpr(e) }
         setPos(n)
-        try emitU16(.call, 1 + exprs.count, -(exprs.count + 2))
+        if isTailCall(n) {
+            fs.tailCallPCs.append(fs.code.bytes.count)
+            try emitU16(.tailCall, 1 + exprs.count, -(exprs.count + 2))
+        } else {
+            try emitU16(.call, 1 + exprs.count, -(exprs.count + 2))
+        }
     }
 
     func emitArrayLiteral(_ n: Int32) throws(JSCompileError) {

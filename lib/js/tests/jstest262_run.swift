@@ -575,7 +575,15 @@ func jsTest262RunTests(_ t: Tests) {
                             "SharedArrayBuffer/prototype/slice/species-returns-larger-arraybuffer.js",
                             "TypedArrayConstructors/ctors/buffer-arg/use-default-proto-if-custom-proto-is-not-object-sab.js",
                             "SharedArrayBuffer/proto-from-ctor-realm.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t9Stress + t11Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T10: tail calls (frame replacement under a GC per allocation).
+            let t10Stress = ["expressions/call/tco-member-args.js",
+                             "expressions/call/tco-non-eval-function-dynamic.js",
+                             "expressions/tagged-template/tco-call.js",
+                             "statements/try/tco-catch.js",
+                             "statements/try/tco-finally.js",
+                             "statements/for/tco-let-body.js",
+                             "Proxy/revocable/tco-fn-realm.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t9Stress + t10Stress + t11Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

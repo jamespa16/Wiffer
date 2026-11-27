@@ -5,9 +5,8 @@
 
 /// `features:` tags whose tests are skipped.
 let jsTest262RunSkipFeatures: [String] = [
-    // Planned in JS_ROADMAP: T12 host hooks/decorators and T10 proper
-    // tail calls.
-    "IsHTMLDDA", "tail-call-optimization",
+    // Planned in JS_ROADMAP: T12 host hooks/decorators.
+    "IsHTMLDDA",
     "decorators",
     // host-gc-required: only test/staging (ungated) uses it at the pinned
     // commit; 14 of its 15 tests pass, sm/regress/regress-1507322-deep-weakmap

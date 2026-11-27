@@ -1121,6 +1121,88 @@ best of five, two rounds: Richards 106–110 vs 99–100 ms, DeltaBlue
 
 ## Phase T10: proper tail calls
 
+**Status: complete (2026-11-27).** `tail-call-optimization` left the skip
+list: the feature is **35 / 0 / 0**. Full gated run: **48,245 pass / 0 fail / 669
+skip** (from 48,210 / 0 / 704: +35 passes, 35 fewer skips, no directory
+regressed). intl402 is unchanged (823 / 2,571 / 0). Floors raised and skip ceilings
+lowered for TOTAL, language/expressions, language/statements and
+built-ins/Proxy. Nothing in the phase is left: all 35 tests pass, including
+the Proxy realm test and the three `eval`-named ordinary calls.
+
+- **Bytecode.** Two new ops at the end of JSOp: `tailCall u16` and
+  `tailCallArray` are `call` and `callArray` in tail position. A direct-eval
+  form in tail position sets bit 14 of `directEval`'s count (bit 15 is
+  still "in a parameter list"), so `return eval(x)` is a tail call when
+  `eval` is not %eval% (the `tco-non-eval-*` tests); a real direct eval is
+  not a tail call, as in the spec.
+- **Compiler** (`markTailCalls`, `finishTailCalls` in jscompiler.swift).
+  HasCallInTailPosition on the returned expression and on concise arrow
+  bodies: the call itself, both arms of `?:`, the right of `&&` `||` `??`,
+  the last of a comma list, an optional chain ending in a call, tagged
+  templates. Only when the `return` leaves the frame directly: strict code,
+  not a generator or async function, not a class constructor (its result is
+  checked after the body), and no enclosing try/finally, `using` or for-of
+  (they have cleanup to run, and the return is routed through it). Handler
+  regions are only known when the function is finished, so a last pass
+  demotes any tail op inside one (a `try` block, a catch with a finally) to
+  the ordinary op. A `finally` body and a catch without a finally are tail
+  positions, as in the spec, and those tests pass.
+- **VM** (`dispatchTailCall`, `tailEnterFunction` in jsvm.swift). A tail op
+  resolves bound functions and same-realm Function.prototype.call/apply
+  (they PrepareForTailCall themselves) without recursion, as dispatchCall
+  does. A compiled callee then replaces the running frame: every check that
+  can throw (callee code, interrupt budget, stack room) runs while the frame
+  is still there; then `[f this args...]` moves down over the frame's own
+  callee slot, the frame pops (its caller's env and realm come back, exactly
+  as on return), and the callee's frame is pushed at the same base with the
+  same mode (normal, setter, getter-for-call) and entry flag, so its `ret`
+  returns straight to the caller, including out of a nested execute().
+  enterFunction's frame-building half is shared (`pushFunctionFrame`,
+  always inlined). Any other callee (a built-in, a proxy, a class
+  constructor, a non-callable, call/apply of another realm) is an ordinary
+  call through dispatchCall, and the `ret` after the op returns its result;
+  so is a tail op in a construct frame. Errors keep their realms: a
+  non-callable TypeError is thrown before the frame goes, and a callee of
+  another realm switches realm in its own frame (T8), switching back to the
+  replaced frame's caller realm on return.
+- **Limits.** The frame count does not grow on a tail call, so
+  `maxCallDepth` applies only to non-tail calls (still a RangeError, tested
+  for `1 + f()`, calls in `try`, for-of, sloppy code). Each tail call
+  decrements the interrupt budget like any function entry, so an endless
+  tail recursion is still interrupted (tested). No Swift recursion is added.
+  Error stacks list the frames that remain (tested): a tail-recursive
+  function shows once.
+- **Where it stops short of the spec** (none is tested by test262, and none
+  changes a result, only frame growth): a tail call from a plain function
+  invoked with `new`, through a proxy's apply trap, or through another
+  realm's Function.prototype.call/apply pushes a frame. A direct eval call
+  now takes at most 16,383 arguments (was 32,767), since bit 14 of the
+  count is the tail flag.
+
+Validation: `./build.sh` (freestanding Embedded) passed. Full run: js
+**4,868 checks, zero failures**; GC stress **578 tests, zero differences**
+(seven T10 tests joined the stress list). Ordinary host sample: js 4,864
+checks (test262 **3,058 pass / 0 fail / 49 skip**), js-dom 100, js-web 67 and
+browser 124, all passing. New `jstailcall_tests.swift`: 47 strict scripts
+(every tail position, the non-tail cases that must still overflow, `this`,
+`arguments`, rest, `new.target`, getter/setter modes, class methods and
+constructors, natives, proxies, bound/call/apply, error stacks) run under
+JSLimits.small (500 frames, so each 100,000-deep recursion would overflow
+without TCO) plain and under gcEveryAllocation, and are 9J gc-stress fuzz
+seeds; plus disassembly checks of the marking and demotion, an interrupted
+endless tail recursion, and cross-realm tail calls (callee in its realm,
+caller's realm back after, mutual recursion across realms, a cross-realm
+callee's error).
+
+Benchmarks, e3e7c18 and the final T10 binary built at the same path, back
+to back, best of five, two rounds each: Richards 116–117 vs 114–115 ms,
+DeltaBlue 240 vs 245–247 ms, JSON 58 vs 59 ms, regex 88–94 vs 87–88 ms,
+strings 61–63 vs 60–62 ms. Every result is within 3%. (The benchmarks are
+sloppy code, so they run no tail ops; the cost is code layout. Building the
+same e3e7c18 sources at a different directory moved DeltaBlue by 17% (200
+vs 236 ms) and Richards by 5%, so binaries must be built at the same path to
+compare.)
+
 **Goal:** `tail-call-optimization` (35 tests).
 
 - In strict code, a call in tail position (`return f(x)`, the last operand

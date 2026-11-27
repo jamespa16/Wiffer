@@ -306,6 +306,15 @@ extension JSRealm {
         if frames.count >= limits.maxCallDepth { throw throwRangeError("Maximum call stack size exceeded") }
         budget -= 1
         if budget <= 0 { try checkInterrupt() }
+        try pushFunctionFrame(f, code, argc: argc, mode: mode, newTarget: newTarget, this: this)
+    }
+
+    /// enterFunction after its checks: the arguments and rest objects, the
+    /// locals and the frame (also tailEnterFunction's second half). Throws
+    /// only from ensureStack.
+    @inline(__always)
+    func pushFunctionFrame(_ f: JSValue, _ code: JSCode, argc: Int, mode: UInt8, newTarget: JSValue,
+                           this: JSValue) throws(JSThrow) {
         let base = sp - argc
         let np = code.nparams
         let nl = code.nlocals
@@ -334,6 +343,78 @@ extension JSRealm {
         frames.append(JSFrame(code: code, pc: 0, base: base, callee: f, this: this, newTarget: newTarget,
                               home: heap.slot(f, 2), callerEnv: env, mode: mode, entry: false, callerRealm: caller))
         env = heap.slot(f, 1)
+    }
+
+    /// T10: a call in tail position (tailCall / tailCallArray). A compiled
+    /// callee replaces the running frame, also behind bound functions (no
+    /// execution context of their own) and Function.prototype.call/apply
+    /// (which PrepareForTailCall themselves). Any other callee (a built-in,
+    /// a proxy, a class constructor, a non-callable, or call/apply of
+    /// another realm or with a non-callable this) is an ordinary call
+    /// through dispatchCall, which does the rest and throws its errors.
+    func dispatchTailCall(_ argcIn: Int) throws(JSThrow) -> Bool {
+        var argc = argcIn
+        var steps = 0
+        while true {
+            let f = stack[sp - argc - 2]
+            switch heap.kind(f) {
+            case .function where !heap.flags(f).contains(.classConstructor):
+                try tailEnterFunction(f, argc: argc, this: stack[sp - argc - 1])
+                return true
+            case .boundFunction:
+                argc = try unbind(f, argc: argc, construct: false)
+            case .nativeFunction:
+                let idx = Int(heap.internalInt(f))
+                guard idx == callNativeIndex || idx == applyNativeIndex, heap.objectRealm(f) == realmID,
+                      heap.isCallable(stack[sp - argc - 1]) else {
+                    return try dispatchCall(argc, mode: JSFrameMode.normal)
+                }
+                argc = idx == callNativeIndex ? shiftForCall(argc) : try spreadForApply(argc)
+            default:
+                return try dispatchCall(argc, mode: JSFrameMode.normal)
+            }
+            steps += 1
+            if steps > 10_000 { throw throwRangeError("Maximum call stack size exceeded") }
+        }
+    }
+
+    /// T10 (PrepareForTailCall): a tail call to compiled code replaces the
+    /// running frame. Stack: [f this args...] on top of that frame. Every
+    /// check that can throw runs while the frame is still there; then
+    /// [f this args...] moves down to where the frame's own callee sat, the
+    /// frame pops (its caller's env and realm come back, as on return) and
+    /// the callee's frame is pushed with the same base, mode and entry
+    /// flag, so its `ret` returns straight to the caller. The frame count
+    /// does not grow, so maxCallDepth limits only non-tail calls. A
+    /// construct frame (its result is checked on return) or a suspendable
+    /// one makes an ordinary call instead; the compiler emits no tailCall
+    /// in either, nor inside a handler region.
+    func tailEnterFunction(_ f: JSValue, argc: Int, this: JSValue) throws(JSThrow) {
+        let old = frames[frames.count - 1]
+        if old.mode == JSFrameMode.construct || old.gen.isObject {
+            try enterFunction(f, argc: argc, mode: JSFrameMode.normal, newTarget: .undefined, this: this)
+            return
+        }
+        guard let code = codeFor(function: f) else { throw throwTypeError("bad function") }
+        budget -= 1
+        if budget <= 0 { try checkInterrupt() }
+        // Room for the callee measured from the current (higher) sp, so the
+        // ensureStack in pushFunctionFrame cannot fail once the frame is gone.
+        try ensureStack(max(argc, code.nparams) + code.nlocals + code.maxStack + 16)
+        let src = sp - argc - 2, dst = old.base - 2
+        if src != dst {
+            var i = 0
+            while i < argc + 2 { stack[dst + i] = stack[src + i]; i += 1 }
+            // Drop references the dead frame left above the new sp.
+            i = dst + argc + 2
+            while i < sp { stack[i] = .undefined; i += 1 }
+        }
+        sp = dst + argc + 2
+        frames.removeLast()
+        env = old.callerEnv
+        if Int(old.callerRealm) != realmID { switchRealm(Int(old.callerRealm)) }
+        try pushFunctionFrame(f, code, argc: argc, mode: old.mode, newTarget: .undefined, this: this)
+        frames[frames.count - 1].entry = old.entry
     }
 
     func makeArguments(base: Int, argc: Int, callee: JSValue, strict: Bool, mapped: Int = 0) -> JSValue {
@@ -938,6 +1019,22 @@ extension JSRealm {
                             t = frames.count - 1; code = frames[t].code; bc = UnsafePointer(code.code); consts = UnsafePointer(code.constPtr); keys = UnsafePointer(code.keyPtr)
                             pc = frames[t].pc; base = frames[t].base
                         }
+                    case .tailCall, .tailCallArray:
+                        // T10: see tailEnterFunction.
+                        var argc: Int
+                        if op == .tailCall {
+                            argc = jsReadU16(bc, pc + 1)
+                            pc += 3
+                            frames[t].pc = pc
+                        } else {
+                            pc += 1
+                            frames[t].pc = pc
+                            argc = try spreadArgs()
+                        }
+                        if try dispatchTailCall(argc) {
+                            t = frames.count - 1; code = frames[t].code; bc = UnsafePointer(code.code); consts = UnsafePointer(code.constPtr); keys = UnsafePointer(code.keyPtr)
+                            pc = frames[t].pc; base = frames[t].base
+                        }
                     case .superCall:
                         let argc = jsReadU16(bc, pc + 1)
                         pc += 3
@@ -949,10 +1046,12 @@ extension JSRealm {
                         }
                     case .directEval:
                         // Bit 15 of the count: the call is in a parameter list.
+                        // Bit 14 (T10): in tail position.
                         let raw = jsReadU16(bc, pc + 1)
                         pc += 3
                         frames[t].pc = pc
-                        if try directEval(raw & 0x7FFF, strict: code.strict, inParams: raw & 0x8000 != 0) {
+                        if try directEval(raw & 0x3FFF, strict: code.strict, inParams: raw & 0x8000 != 0,
+                                          tail: raw & 0x4000 != 0) {
                             t = frames.count - 1; code = frames[t].code; bc = UnsafePointer(code.code); consts = UnsafePointer(code.constPtr); keys = UnsafePointer(code.keyPtr)
                             pc = frames[t].pc; base = frames[t].base
                         }
@@ -1386,10 +1485,11 @@ extension JSRealm {
                         try copyDataPropertiesExcludingArray(into: o, from: stack[sp - 3], keys: stack[sp - 2])
                         sp -= 2; stack[sp - 1] = o
                     case .directEvalArray:
+                        let raw = jsReadU16(bc, pc + 1)
                         pc += 3
                         frames[t].pc = pc
                         let argc = try spreadArgs()
-                        if try directEval(argc, strict: code.strict) {
+                        if try directEval(argc, strict: code.strict, tail: raw & 0x4000 != 0) {
                             t = frames.count - 1; code = frames[t].code; bc = UnsafePointer(code.code); consts = UnsafePointer(code.constPtr); keys = UnsafePointer(code.keyPtr); pc = frames[t].pc; base = frames[t].base
                         }
                     // Phase 9E: modules (jsmodule.swift).

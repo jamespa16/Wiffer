@@ -1060,7 +1060,9 @@ extension JSRealm {
 
     /// [f this newTarget args] -> a direct eval (frame pushed: true) or a
     /// plain call.
-    func directEval(_ argc: Int, strict: Bool, inParams: Bool = false) throws(JSThrow) -> Bool {
+    /// T10: `tail` (bit 14 of the operand): when the callee is not %eval%,
+    /// the ordinary call is a tail call.
+    func directEval(_ argc: Int, strict: Bool, inParams: Bool = false, tail: Bool = false) throws(JSThrow) -> Bool {
         let fpos = sp - argc - 3
         let f = stack[fpos]
         if f == intrinsic(.eval) && f.isObject {
@@ -1122,6 +1124,7 @@ extension JSRealm {
         while i < sp - 1 { stack[i] = stack[i + 1]; i += 1 }
         stack[fpos + 1] = .undefined
         sp -= 1
+        if tail { return try dispatchTailCall(argc) }
         return try dispatchCall(argc, mode: JSFrameMode.normal)
     }
 
