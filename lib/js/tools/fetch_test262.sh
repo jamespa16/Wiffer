@@ -13,6 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 COMMIT=2e58f87d8350ad51224617a041c6e041d52f8444
+# Intl data pins (T12), bumped together with this one: CLDR 49.0.0 (cldr-json)
+# and IANA tzdata 2026f, in lib/js/tools/fetch_intl_data.sh.
 SET="$COMMIT +whole-suite-v1"   # bump the suffix when the sparse set changes
 DEST=build/test262
 if [[ -f "$DEST/.wiffer-commit" && "$(cat "$DEST/.wiffer-commit")" == "$SET" ]]; then

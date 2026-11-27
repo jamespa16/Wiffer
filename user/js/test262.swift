@@ -142,7 +142,8 @@ func jsRunTest262(_ args: [String]) -> Never {
         },
         epochMs: { epochBase + Double(Time.now - bootBase) },
         testRoot: "test/",
-        harnessDir: "harness/")
+        harnessDir: "harness/",
+        intlData: { jsShellIntlData() })
     let runner = JSTest262Runner(host: host)
     runner.timeoutMs = budget
     runner.hostOnly = [("$262.agent.start", "host-only: agent threads ($262.agent.start; T9 decision)")]

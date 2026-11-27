@@ -1306,6 +1306,113 @@ annexB/language/statements and four annexB/built-ins directories. The
 Intl part of this phase (CLDR locales, tzdata, the missing constructors)
 has not been started.
 
+**Intl part 1 (the foundation) complete (2026-11-27).** intl402: **1,089 pass
+/ 2,305 fail / 0 skip** (from 823 / 2,571: +266, no test that passed before
+fails). `intl402/Locale` 189 / 1 (was 58 / 132), `intl402/Intl` 62 / 4 (was
+38 / 28), `intl402/Temporal` 207 (was 125; the rest is non-ISO calendars),
+DateTimeFormat 156 (143), and every top-level language-tag file passes. The
+gated run stays **48,914 / 0 / 0**. The Intl skip tags left
+jstest262_skip.swift; no gated test carries them at the pin, so they only
+un-skipped test/staging (ungated).
+
+- **Pins:** CLDR **49.0.0** (cldr-json full release zip) and IANA tzdata
+  **2026f**, beside the test262 pin (fetch_test262.sh points at them).
+  `lib/js/tools/fetch_intl_data.sh` downloads both into
+  `~/.cache/wiffer/intl` (outside the repo; `WIFFER_INTL_SRC` overrides),
+  checks their SHA-256 and runs `gen_js_intl_data.py`, which reads the
+  archives in place, checks both versions and writes
+  **`rootfs/share/intl.dat`** (committed; regenerating it is
+  byte-identical). tzdata is built the way ECMA-402 recommends
+  (`PACKRATDATA=backzone PACKRATLIST=zone.tab`; the ziguard.awk step is
+  redone in Python so no archive script runs) and compiled with the
+  system `zic -b slim`; the file records the zic version.
+- **Loading** (jsintl_data.swift). `JSRuntime.intlDataLoader` supplies the
+  bytes, read once on first use and shared by the runtime's realms;
+  the file is read in place with every read bounds-checked (a truncated or
+  scrambled file is rejected or yields missing data, never a trap).
+  /bin/js and the browser (JSDOMHost.intlData, set by user/browse) read
+  `/share/intl.dat`; hosttest and the test262 runner read
+  `rootfs/share/intl.dat` from the repo root (the same file). Without a
+  loader the engine still works: structural canonicalization only, English
+  only, and the only named zones are UTC (and its Etc links) and
+  Etc/GMT±N. en-US formatting stays built in.
+- **Time zones** (jstemporal_tz.swift, behind T11's JSTZone interface):
+  all 597 Zone and Link names (438 primaries), ASCII-case-insensitive with
+  the given identifier kept (`canonical-tz`), Links resolved for equality
+  and `supportedValuesOf`, `Etc/UTC`/`Etc/GMT`/`GMT` → `UTC`. Rules are
+  the TZif transitions plus the POSIX footer for later instants, so
+  transitions, LMT offsets and far-future DST work. The 9E common-zones
+  table is gone: Date (`JSRealm.setLocalTimeZone(_:)` makes an IANA zone
+  the local zone of Date, DateTimeFormat's default and Temporal.Now),
+  DateTimeFormat (zone names from CLDR metazones and en names, else
+  GMT±h) and Temporal all use it. One reference-behaviour choice: for an
+  IANA zone, GetPossibleEpochNanoseconds lets the wall-clock date be one
+  day past CheckISODaysRange (LMT at the instant limits, test
+  `ZonedDateTime/prototype/since/argument-at-limits`); the instant check
+  still applies.
+- **Locales** (jsintl_locale.swift): IsStructurallyValidLanguageTag (u, t,
+  other and private-use extensions, duplicate variants/singletons),
+  CanonicalizeUnicodeLocaleId with CLDR aliases (language rules with
+  region/variants, complex region aliases via likely subtags, scripts,
+  variants, -u-/-t- value aliases, subdivisions, `true` dropped),
+  Add/Remove Likely Subtags, LookupMatcher/BestFit (= Lookup),
+  LookupSupportedLocales and ResolveLocale with relevant extension keys:
+  DateTimeFormat (ca, hc, nu), NumberFormat and RelativeTimeFormat (nu),
+  Collator (co, kf, kn). **Intl.Locale** (jsintl_localeinfo.swift) is
+  full: every option and getter, maximize/minimize, and the Locale Info
+  methods (getCalendars, getCollations, getHourCycles,
+  getNumberingSystems, getTextInfo, getTimeZones, getWeekInfo, with the rg
+  > region > sd > likely > 001 region preference). `Intl.supportedValuesOf`
+  lists what the services accept (each service's list is its hook).
+- **Hooks for later parts.** `intlResolveLocale(_:_:available:)` takes the
+  service's available-locale predicate (English-only now,
+  `jsIntlEnglishAvailable`); each formatter moves to the data file's
+  locales when its data lands, reading values with
+  `JSIntlData.localeValue(locale, path)` (CLDR paths such as
+  `numbers/symbols-numberSystem-latn/decimal`, inherited through parent
+  locales). `jsIntlDateCalendars`, `jsIntlNumberingSystems` and
+  `jsIntlCollatorCollations` are the supported-value lists. The data file
+  already holds numbers, currencies, Gregorian calendar, date fields
+  (relative time), list patterns, units, plurals, time zone names and
+  display names for the locale set.
+- **Shared edits** (for the T13 merge): one line in
+  jstest262_run.swift's runner init (the loader) and eight intl402 entries
+  appended to its t12Stress list; intl402 rows of test262-floor.txt only;
+  the skip-tag line of jstest262_skip.swift; `JSRuntime.intlDataLoader`;
+  `JSDateZone.named`; `intlDefineClass(supportedLocalesOf:)` (Intl.Locale
+  has none).
+
+Validation: `./build.sh` (freestanding Embedded) passed. `./run.sh
+--test262`: gated 48,914 / 0 / 0, intl402 1,089 / 2,305 / 0, GC stress
+**623 tests, 0 differ** (eight intl402 tests joined the sample). Ordinary
+hosttest: js **5,035 checks** (sample 3,107 / 0 / 0, intl402 sample 99),
+js-dom 100, js-web 67, browser 124, all passing. New
+`jsintl_t12_tests.swift`: 20 scripts (canonicalization, invalid tags,
+Intl.Locale and locale info, negotiation and -u- keys, zone names, links,
+transitions and the POSIX footer, Temporal with IANA zones) plain and
+under gcEveryAllocation, and 9J gc-stress fuzz seeds (the fuzz runtime
+has the data file); a named Date local zone; corrupt/truncated data
+files; and the no-data fallbacks. Floors raised for 14 intl402 rows, none
+lowered. Binary size: /bin/js 2,481,736 → 2,572,216 bytes (+90 KB,
++3.6%), /bin/browse 6,668,224 → 6,755,272 (+87 KB, +1.3%); rootfs.tar
+16.6 → 18.7 MB (the data file). Benchmarks, baseline (559c069) and this
+binary back to back, best of five, two rounds: Richards 99–100 vs 99–100
+ms, DeltaBlue 189–194 vs 190–192, JSON 58 vs 59, regex 88–92 vs 86–89,
+strings 56 vs 58 (best of seven, three rounds; +3.5%, code layout: the
+benchmarks use no Intl).
+
+**Left for Intl:** NumberFormat (locales, numbering systems including the
+simple-digit ones `supportedValuesOf` must list, roundingIncrement and the
+newer options), DateTimeFormat (locales, era/dayPeriod, Temporal objects,
+non-Gregorian calendars), Collator (tailorings; `getCollations` returns
+root's emoji/eor for every language until then), PluralRules,
+RelativeTimeFormat, ListFormat (locales; their CLDR data is already in the
+file), Segmenter, DisplayNames, DurationFormat, cross-realm
+GetPrototypeFromConstructor for the Intl constructors
+(`proto-from-ctor-realm`), and non-ISO calendars (most of
+intl402/Temporal, out of scope). `lib/js-intl` (Decision 3) was not split
+out.
+
 - **IsHTMLDDA** (jshtmldda.swift). The slot is one Bool in the object
   cell, in the padding after `kind`, so no cell grows. Three operations read
   it: typeof (in the object branch, beside the callable check), ToBoolean
@@ -1667,7 +1774,28 @@ Decided on 2026-11-27 (T9; Claude's default, for the user to confirm):
 Still open:
 
 1. **The locale set and data file** (T12): which ~20 locales, and the
-   rootfs data file's size budget. Measure CLDR + tzdata output first.
+   rootfs data file's size budget. Measured (T12 Intl part 1, CLDR 49.0.0
+   + tzdata 2026f): **`rootfs/share/intl.dat` is 1,938,221 bytes**. Of
+   that, 427 KB is locale-independent: time zones 224 KB (rules 184 KB),
+   likely subtags 151 KB, metazones 18 KB, aliases, locale info and
+   value lists 34 KB. The locale data for 21 locales (plus the parents
+   en-001 and root) is 1.51 MB; each locale stores only what differs
+   from its parent. Measured one category at a time: numbers 92 KB,
+   currencies 252 KB, Gregorian calendar 118 KB, date fields 169 KB,
+   time zone names 307 KB, units 244 KB, list patterns 5 KB, plurals 5 KB,
+   language names 56 KB, region names 142 KB, script names 78 KB,
+   locale display patterns/keys 50 KB. These are already trimmed: only
+   ECMA-402's sanctioned units (the full set: +0.85 MB), currencies in
+   use today (+0.18 MB), no exemplar cities (+0.13 MB), language names
+   only for CLDR's modern-coverage languages (+0.21 MB), display-name
+   types limited to calendars (+0.15 MB); untrimmed the file is 3.45 MB.
+   **Claude's default, for the user to confirm:** the proposed set (en,
+   en-GB, de, fr, es, it, pt, pt-PT, nl, sv, pl, ru, uk, tr, ar, he, hi,
+   ja, ko, zh (zh-Hans), zh-Hant; CLDR's "pt" is Brazilian, so pt-BR is
+   "pt" and pt-PT was added) with every category above, about 1.9 MB.
+   Cheapest cuts if that is too much: time zone names (−0.31 MB, names
+   fall back to GMT±h), currencies (−0.25 MB) or region names
+   (−0.14 MB); each locale costs about 70 KB.
 2. (Decided above: where agents run.)
 3. **Engine size.** This plan adds a lot of lib/js (Temporal and Intl are
    each the size of a 9C). The 2026-11-19 decision was "split when it

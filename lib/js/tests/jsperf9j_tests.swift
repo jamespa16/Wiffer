@@ -83,7 +83,10 @@ func jsFuzz9JTests(_ t: Tests) {
     for (src, _) in jsTailCallCases { seeds.append(Array(jsTailCallShallow(src).utf8)) }
     // T12: IsHTMLDDA, decorators and auto-accessors.
     for (src, _) in jsT12Cases { seeds.append(Array(src.utf8)) }
+    // T12 Intl part 1: tags, Intl.Locale, IANA zones (the fuzz runtime has the data file).
+    for (src, _) in jsIntlT12Cases { seeds.append(Array(src.utf8)) }
     let rt = JSRuntime(limits: JSLimits.small)
+    rt.intlDataLoader = { hostReadFile("rootfs/share/intl.dat") }
     var budget = 0
     rt.interruptHandler = { _ in budget += 1; return budget > 2 }
     let realm = rt.makeRealm()

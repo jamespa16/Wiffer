@@ -655,6 +655,7 @@ func installScriptHooks() {
     h.prompt = { m, _ in say("prompt '" + m + "'"); return nil }
     h.hung = { ms in hungUI(ms) }
     h.wallClock = { Double(Time.unixSeconds) * 1000 + Double(Time.now % 1000) }
+    h.intlData = { try? browseReadFile("/share/intl.dat", max: 16 << 20) }
     loader.scriptHooks = h
 }
 installScriptHooks()

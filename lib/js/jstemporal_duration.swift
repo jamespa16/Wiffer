@@ -76,7 +76,7 @@ extension JSRealm {
             }
             offsetString = r.offset
             if let a = r.annotation {
-                guard let p = jstParseTimeZoneIdentifier(a), let id = jstTimeZoneIdentifier(p) else { throw tRange("invalid time zone") }
+                guard let p = jstParseTimeZoneIdentifier(a), let id = jstTimeZoneIdentifier(p, intlData) else { throw tRange("invalid time zone") }
                 timeZone = id
             }
             if r.z {

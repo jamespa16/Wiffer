@@ -111,18 +111,31 @@ func jsIntlCollate(_ a: [UInt16], _ b: [UInt16], _ opt: JSIntlCollation) -> Int 
     return 0
 }
 
+/// The collations Collator accepts besides the default (HOOK: the Collator
+/// part adds the tailorings; these two currently sort like root).
+let jsIntlCollatorCollations = ["emoji", "eor"]
+
 extension JSRealm {
     func intlCollatorResolve(_ locales: JSValue, _ options: JSValue) throws(JSThrow) -> JSValue {
-        let loc = try intlLocale(locales)
+        let requested = try intlCanonicalizeLocales(locales)
         let opts = try intlOptions(options)
         let d = heap.rootDepth
         defer { heap.popRoots(to: d) }
         _ = heap.root(opts)
         let usage = try intlGetString(opts, "usage", ["sort", "search"]) ?? "sort"
         _ = try intlGetString(opts, "localeMatcher", ["lookup", "best fit"])
-        _ = try intlGetString(opts, "collation", [])
-        let numeric = try intlGetBool(opts, "numeric") ?? false
-        let caseFirst = try intlGetString(opts, "caseFirst", ["upper", "lower", "false"]) ?? "false"
+        let collation = try intlGetString(opts, "collation", [])
+        if let c = collation, !jsLocIsType(c) { throw throwRangeError("Invalid collation : " + c) }
+        let numericOpt = try intlGetBool(opts, "numeric")
+        let caseFirstOpt = try intlGetString(opts, "caseFirst", ["upper", "lower", "false"])
+        let r = intlResolveLocale(requested, [
+            JSIntlKeySpec(key: "co", values: [nil] + jsIntlCollatorCollations.map { .some($0) }, option: collation.map { .some($0) } ?? nil),
+            JSIntlKeySpec(key: "kf", values: ["false", "lower", "upper"], option: caseFirstOpt.map { .some($0) } ?? nil),
+            JSIntlKeySpec(key: "kn", values: ["false", "true"], option: numericOpt.map { .some($0 ? "true" : "false") } ?? nil),
+        ])
+        let loc = r.locale
+        let numeric = (r.values["kn"] ?? nil) == "true"
+        let caseFirst = (r.values["kf"] ?? nil) ?? "false"
         let sensitivity = try intlGetString(opts, "sensitivity", ["base", "accent", "case", "variant"]) ?? "variant"
         let ignore = try intlGetBool(opts, "ignorePunctuation") ?? false
         let res = heap.newObject(proto: objectPrototype)
@@ -131,7 +144,7 @@ extension JSRealm {
         intlDefine(res, "usage", usage)
         intlDefine(res, "sensitivity", sensitivity)
         intlDefine(res, "ignorePunctuation", .bool(ignore))
-        intlDefine(res, "collation", "default")
+        intlDefine(res, "collation", (r.values["co"] ?? nil) ?? "default")
         intlDefine(res, "numeric", .bool(numeric))
         intlDefine(res, "caseFirst", caseFirst)
         return res

@@ -65,7 +65,8 @@ let jsTest262HostServices = JSTest262Host(
         return Double(tv.tv_sec) * 1000 + Double(tv.tv_usec / 1000)
     },
     testRoot: "build/test262/test/",
-    harnessDir: "build/test262/harness/")
+    harnessDir: "build/test262/harness/",
+    intlData: { hostReadFile("rootfs/share/intl.dat") })   // T12: CLDR + tzdata
 
 /// The current variant's agents ($262.agent.start), if any.
 final class JSTest262AgentSlot {
@@ -341,7 +342,16 @@ func jsTest262RunTests(_ t: Tests) {
                              "statements/class/decorator/syntax/valid/class-element-decorator-call-expr-identifier-reference.js",
                              "statements/class/decorator/syntax/class-valid/decorator-member-expr-private-identifier.js",
                              "expressions/class/decorator/syntax/valid/decorator-call-expr-identifier-reference.js",
-                             "statements/class/elements/field-definition-accessor-no-line-terminator.js"]
+                             "statements/class/elements/field-definition-accessor-no-line-terminator.js",
+                             // T12 Intl part 1: tags, Intl.Locale, IANA zones.
+                             "intl402/Intl/getCanonicalLocales/complex-region-subtag-replacement.js",
+                             "intl402/Intl/getCanonicalLocales/transformed-ext-canonical.js",
+                             "intl402/Locale/constructor-options-canonicalized.js",
+                             "intl402/Locale/likely-subtags.js",
+                             "intl402/Locale/prototype/getWeekInfo/region-priority.js",
+                             "intl402/DateTimeFormat/timezone-case-insensitive.js",
+                             "intl402/Temporal/ZonedDateTime/links.js",
+                             "intl402/Temporal/ZonedDateTime/prototype/getTimeZoneTransition/specific-tzdb-values.js"]
             if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t9Stress + t10Stress + t11Stress + t12Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1

@@ -29,6 +29,8 @@ struct JSTest262Host {
     /// tarball.
     var testRoot: String
     var harnessDir: String
+    /// T12: the CLDR + tzdata file (rootfs/share/intl.dat), if the machine has it.
+    var intlData: (() -> [UInt8]?)? = nil
 }
 
 /// HOOK (Phase 9E, Promise and microtasks): run the realm's job queue to
@@ -97,6 +99,7 @@ final class JSTest262Runner {
         var lim = JSLimits()
         lim.heapBytes = heapBytes
         runtime = JSRuntime(limits: lim)
+        runtime.intlDataLoader = host.intlData   // T12: CLDR + tzdata
         let b = budget
         runtime.interruptHandler = { (realm: JSRealm) -> Bool in
             b.calls += 1

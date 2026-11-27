@@ -35,7 +35,7 @@ extension JSRealm {
         } else {
             guard item.isString else { throw tType("zoned date-time must be a string or an object") }
             guard let b = tBytes(item), let r = jstParseISODateTime(b, [.zonedDateTime]) else { throw tRange("invalid zoned date-time string") }
-            guard let a = r.annotation, let p = jstParseTimeZoneIdentifier(a), let id = jstTimeZoneIdentifier(p) else {
+            guard let a = r.annotation, let p = jstParseTimeZoneIdentifier(a), let id = jstTimeZoneIdentifier(p, intlData) else {
                 throw tRange("invalid time zone")
             }
             tz = id
@@ -80,7 +80,7 @@ func jstInstallZonedDateTime(_ realm: JSRealm, _ temporal: JSValue) {
         guard let ns = realm.tFromBigInt(b), jstIsValidEpochNs(ns) else { throw realm.tRange("epochNanoseconds out of range") }
         guard args[1].isString else { throw realm.tType("time zone must be a string") }
         guard let tb = realm.tBytes(args[1]), let p = jstParseTimeZoneIdentifier(tb) else { throw realm.tRange("invalid time zone") }
-        guard let tz = jstTimeZoneIdentifier(p) else { throw realm.tRange("unknown time zone") }
+        guard let tz = jstTimeZoneIdentifier(p, realm.intlData) else { throw realm.tRange("unknown time zone") }
         let cal = try realm.tCalendarArg(args[2])
         return try realm.tCreateZoned(ns, tz, cal, newTarget: args.newTarget)
     }
@@ -197,7 +197,7 @@ func jstInstallZonedDateTime(_ realm: JSRealm, _ temporal: JSValue) {
                 let d = try realm.tDiffInstant(z.ns, other.ns, s.increment, s.smallest, s.mode)
                 r = try realm.tDurationFromInternal(d, s.largest)
             } else {
-                if !jstTimeZoneEquals(z.tz, other.tz) { throw realm.tRange("time zones differ") }
+                if !jstTimeZoneEquals(z.tz, other.tz, realm.intlData) { throw realm.tRange("time zones differ") }
                 if z.ns == other.ns { return try realm.tCreateDuration(JSTDuration()) }
                 let d = try realm.tDiffZonedRounding(z.ns, other.ns, z.tz, s.largest, s.increment, s.smallest, s.mode)
                 r = try realm.tDurationFromInternal(d, .hour)
@@ -230,7 +230,7 @@ func jstInstallZonedDateTime(_ realm: JSRealm, _ temporal: JSValue) {
     jstMethod(realm, proto, "equals", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let z = realm.tZoned(try realm.tThis(args, .zonedDateTime, "equals"))
         let o = try realm.tToZoned(args[0])
-        return .bool(z.ns == o.ns && jstTimeZoneEquals(z.tz, o.tz) && z.cal == o.cal)
+        return .bool(z.ns == o.ns && jstTimeZoneEquals(z.tz, o.tz, realm.intlData) && z.cal == o.cal)
     }
     jstMethod(realm, proto, "toString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let z = realm.tZoned(try realm.tThis(args, .zonedDateTime, "toString"))
@@ -262,7 +262,7 @@ func jstInstallZonedDateTime(_ realm: JSRealm, _ temporal: JSValue) {
         let z = realm.tZoned(try realm.tThis(args, .zonedDateTime, "getTimeZoneTransition"))
         let p = try realm.tParamObject(args[0], "direction")
         guard let dir = try realm.tStringOption(p, "direction", ["next", "previous"]) else { throw realm.tRange("direction is required") }
-        let zone = JSTZone(id: z.tz)
+        let zone = realm.tZone(z.tz)
         if zone.isOffset { return .null }
         guard let t = zone.transition(z.ns, next: dir == "next") else { return .null }
         return try realm.tCreateZoned(t, z.tz, z.cal)
