@@ -18,12 +18,21 @@
 // a result array per match. They are observably identical to the spec loops
 // (same lastIndex reads and writes, matches collected before callbacks run).
 //
-// Not implemented: the legacy static properties (RegExp.$1, lastMatch, ...).
+// Legacy static properties (legacy-regexp, Annex B proposal): RegExp.$1-$9,
+// input ($_), lastMatch ($&), lastParen ($+), leftContext ($`) and
+// rightContext ($'). A successful built-in exec of a RegExp made by %RegExp%
+// itself (flag user0, [[LegacyFeaturesEnabled]]) records the subject and
+// capture indices; one made through a subclass invalidates them, and the
+// getters then throw. The getters also throw for any receiver but %RegExp%.
+// The fast paths record the last match, as the spec loops' last exec would.
 
 /// State of the String / RegExp / Symbol / Date built-ins, one per realm.
 final class JSBuiltins2State {
     var regExpPrograms: [JSRegExpProgram?] = []
     var regExpFree: [Int] = []
+    /// The legacy statics: capture indices of the last match (subject in
+    /// the legacyRegExpSubject intrinsic), or nil once invalidated.
+    var legacyCaptures: [Int32]? = []
     let regExpCache = JSRegExpCache(capacity: 128)
     // Pinned property keys.
     var kFlags: JSPropertyKey = .index(0)
@@ -66,7 +75,10 @@ extension JSRealm {
         let rd = heap.rootDepth
         defer { heap.popRoots(to: rd) }
         _ = heap.root(proto)
-        let o = heap.newObject(proto: proto, kind: .regexp, flags: [.extensible, .hasFinalizer])
+        // [[LegacyFeaturesEnabled]]: constructed by %RegExp% itself.
+        var fl: JSObjectFlags = [.extensible, .hasFinalizer]
+        if newTarget == intrinsic(.regExpConstructor) { fl.insert(.user0) }
+        let o = heap.newObject(proto: proto, kind: .regexp, flags: fl)
         heap.setInternalInt(o, -1)
         _ = heap.setSlots(o, [.string(0), .string(0)])
         _ = heap.defineOwnProperty(o, heap.names.lastIndex, .data(.int32(0), [.writable]))
@@ -127,7 +139,19 @@ extension JSRealm {
             throw throwRangeError("Maximum call stack size exceeded")
         case .match(let m):
             if global || sticky { try setV(r, heap.names.lastIndex, .number(m.end(0)), strict: true) }
+            regExpLegacyUpdate(r, s, m)
             return m
+        }
+    }
+
+    /// UpdateLegacyRegExpStaticProperties / InvalidateLegacyRegExpStaticProperties.
+    func regExpLegacyUpdate(_ r: JSValue, _ s: JSValue, _ m: JSRegExpMatch) {
+        if heap.flags(r).contains(.user0) {
+            setIntrinsic(.legacyRegExpSubject, s)
+            setIntrinsic(.legacyRegExpInput, s)
+            b2.legacyCaptures = m.captures
+        } else {
+            b2.legacyCaptures = nil
         }
     }
 
@@ -174,11 +198,11 @@ extension JSRealm {
         if !prog.namedGroups.isEmpty {
             groups = heap.newObject(proto: .null)
             _ = heap.root(groups)
-            for g in prog.namedGroups {
+            for (gk, g) in prog.namedGroups.enumerated() {
                 let kv = heap.newString(utf16: g.name)
                 _ = heap.root(kv)
                 if let key = heap.propertyKey(kv) {
-                    let v = heap.getOwnProperty(a, .index(UInt32(g.index)))?.value ?? .undefined
+                    let v = heap.getOwnProperty(a, .index(UInt32(prog.namedGroupIndex(gk, m))))?.value ?? .undefined
                     _ = heap.createDataProperty(groups, key, v)
                 }
             }
@@ -200,11 +224,11 @@ extension JSRealm {
             if !prog.namedGroups.isEmpty {
                 ig = heap.newObject(proto: .null)
                 _ = heap.root(ig)
-                for g in prog.namedGroups {
+                for (gk, g) in prog.namedGroups.enumerated() {
                     let kv = heap.newString(utf16: g.name)
                     _ = heap.root(kv)
                     if let key = heap.propertyKey(kv) {
-                        let v = heap.getOwnProperty(ia, .index(UInt32(g.index)))?.value ?? .undefined
+                        let v = heap.getOwnProperty(ia, .index(UInt32(prog.namedGroupIndex(gk, m))))?.value ?? .undefined
                         _ = heap.createDataProperty(ig, key, v)
                     }
                 }
@@ -237,6 +261,7 @@ extension JSRealm {
             }
             if heap.termination != nil { throw JSThrow() }
         }
+        if let last = out.last { regExpLegacyUpdate(r, s, last) }
         try setV(r, heap.names.lastIndex, .int32(0), strict: true)
         return out
     }
@@ -348,6 +373,63 @@ func jsInstallRegExp(_ realm: JSRealm) {
         defer { realm.heap.popRoots(to: rd) }
         return try realm.b2RegExpCreateValue(pattern, flags)
     }
+    jsInstallRegExpLegacyStatics(realm, ctor)
+    // RegExp.escape(S) (RegExp.escape).
+    realm.defineMethod(ctor, "escape", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let heap = realm.heap
+        let sv = args[0]
+        guard sv.isString else { throw realm.throwTypeError("RegExp.escape requires a string") }
+        let units = heap.stringUnits(sv)
+        var out: [UInt16] = []
+        out.reserveCapacity(units.count)
+        let hex = Array("0123456789abcdef".utf16)
+        func hexEscape(_ c: UInt32, _ digits: Int) {
+            out.append(0x5C)
+            out.append(digits == 2 ? 0x78 : 0x75)
+            var k = digits - 1
+            while k >= 0 { out.append(hex[Int((c >> (4 * UInt32(k))) & 0xF)]); k -= 1 }
+        }
+        var i = 0
+        while i < units.count {
+            var c = UInt32(units[i])
+            var len = 1
+            if c >= 0xD800 && c <= 0xDBFF && i + 1 < units.count && units[i + 1] >= 0xDC00 && units[i + 1] <= 0xDFFF {
+                c = 0x10000 + ((c - 0xD800) << 10) + (UInt32(units[i + 1]) - 0xDC00)
+                len = 2
+            }
+            if out.isEmpty && ((c >= 0x30 && c <= 0x39) || jsReIsLetter(UInt16(truncatingIfNeeded: c)) && c < 0x80) {
+                hexEscape(c, 2)
+            } else {
+                switch c {
+                case 0x5E, 0x24, 0x5C, 0x2E, 0x2A, 0x2B, 0x3F, 0x28, 0x29, 0x5B, 0x5D, 0x7B, 0x7D, 0x7C, 0x2F:
+                    out.append(0x5C); out.append(UInt16(c))
+                case 0x09: out.append(0x5C); out.append(0x74)
+                case 0x0A: out.append(0x5C); out.append(0x6E)
+                case 0x0B: out.append(0x5C); out.append(0x76)
+                case 0x0C: out.append(0x5C); out.append(0x66)
+                case 0x0D: out.append(0x5C); out.append(0x72)
+                default:
+                    let punct: Bool
+                    switch c {
+                    case 0x2C, 0x2D, 0x3D, 0x3C, 0x3E, 0x23, 0x26, 0x21, 0x25, 0x3A, 0x3B, 0x40, 0x7E, 0x27, 0x60, 0x22:
+                        punct = true
+                    default:
+                        punct = c <= 0xFFFF && (jsIsWhiteSpaceOrLT(UInt16(c)) || (c >= 0xD800 && c <= 0xDFFF))
+                    }
+                    if punct {
+                        hexEscape(c, c <= 0xFF ? 2 : 4)
+                    } else {
+                        out.append(contentsOf: units[i..<(i + len)])
+                    }
+                }
+            }
+            if out.count > heap.limits.maxStringLength { throw realm.throwRangeError("Invalid string length") }
+            i += len
+        }
+        let r = heap.newString(utf16: out)
+        try realm.jsCheckAlloc()
+        return r
+    }
     jsInstallRegExpBasics(realm, rp)
     jsInstallRegExpSymbols(realm, rp)
 }
@@ -386,6 +468,10 @@ private func jsInstallRegExpBasics(_ realm: JSRealm, _ rp: JSValue) {
         let o = args.this
         guard o.isObject, realm.heap.kind(o) == .regexp else {
             throw realm.throwTypeError("RegExp.prototype.compile called on incompatible receiver " + realm.describeForError(o))
+        }
+        // legacy-regexp: not for subclass instances.
+        guard realm.heap.flags(o).contains(.user0) else {
+            throw realm.throwTypeError("RegExp.prototype.compile called on a RegExp subclass instance")
         }
         var p = args[0], f = args[1]
         if p.isObject && realm.heap.kind(p) == .regexp {
@@ -583,11 +669,11 @@ private func jsInstallRegExpSymbols(_ realm: JSRealm, _ rp: JSValue) {
                 if !prog.namedGroups.isEmpty {
                     named = realm.heap.newObject(proto: .null)
                     _ = realm.heap.root(named)
-                    for g in prog.namedGroups {
+                    for (gk, g) in prog.namedGroups.enumerated() {
                         let kv = realm.heap.newString(utf16: g.name)
                         _ = realm.heap.root(kv)
                         if let key = realm.heap.propertyKey(kv) {
-                            _ = realm.heap.createDataProperty(named, key, caps[g.index - 1])
+                            _ = realm.heap.createDataProperty(named, key, caps[prog.namedGroupIndex(gk, m) - 1])
                         }
                     }
                 }
@@ -688,6 +774,9 @@ private func jsInstallRegExpSymbols(_ realm: JSRealm, _ rp: JSValue) {
                 throw realm.throwSyntaxError(error.message)
             }
             var q = 0
+            // The legacy statics see the last successful match, as after the spec loop.
+            var lastFound: JSRegExpMatch? = nil
+            defer { if let m = lastFound { realm.regExpLegacyUpdate(splitter, s, m) } }
             while q < size {
                 var found: JSRegExpMatch? = nil
                 switch realm.heap.regExpExec(scan, s, from: q) {
@@ -700,6 +789,7 @@ private func jsInstallRegExpSymbols(_ realm: JSRealm, _ rp: JSValue) {
                 case .match(let m): found = m
                 }
                 guard let m = found, m.start(0) < size else { break }
+                lastFound = m
                 let qq = m.start(0)
                 let e = min(m.end(0), size)
                 if e == p {
@@ -788,4 +878,55 @@ extension JSRealm {
             try b2CheckLength(sb)
         }
     }
+}
+
+/// RegExp.$1-$9, input/$_, lastMatch/$&, lastParen/$+, leftContext/$`,
+/// rightContext/$' (legacy-regexp).
+private func jsInstallRegExpLegacyStatics(_ realm: JSRealm, _ ctor: JSValue) {
+    realm.setIntrinsic(.legacyRegExpInput, .string(0))
+    realm.setIntrinsic(.legacyRegExpSubject, .string(0))
+    // which: 1...9 = $n, 10 lastMatch, 11 lastParen, 12 leftContext, 13 rightContext, 0 input.
+    func get(_ which: Int) -> JSNativeFunction {
+        return { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            guard args.this == realm.intrinsic(.regExpConstructor) else {
+                throw realm.throwTypeError("RegExp legacy static property read on an incompatible receiver")
+            }
+            guard let caps = realm.b2.legacyCaptures else {
+                throw realm.throwTypeError("RegExp legacy static properties are not available after a subclass match")
+            }
+            if which == 0 { return realm.intrinsic(.legacyRegExpInput) }
+            let s = realm.intrinsic(.legacyRegExpSubject)
+            let heap = realm.heap
+            let groups = caps.count / 2 - 1
+            func group(_ i: Int) -> JSValue {
+                guard i >= 0 && i <= groups, caps[2 * i] >= 0, caps[2 * i + 1] >= 0 else { return .string(0) }
+                return heap.substring(s, Int(caps[2 * i]), Int(caps[2 * i + 1]))
+            }
+            if caps.isEmpty { return .string(0) }
+            switch which {
+            case 1...9: return group(which)
+            case 10: return group(0)
+            case 11: return groups > 0 ? group(groups) : .string(0)
+            case 12: return heap.substring(s, 0, Int(caps[0]))
+            default: return heap.substring(s, Int(caps[1]), heap.stringLength(s))
+            }
+        }
+    }
+    let inputSetter: JSNativeFunction = { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        guard args.this == realm.intrinsic(.regExpConstructor) else {
+            throw realm.throwTypeError("RegExp legacy static property set on an incompatible receiver")
+        }
+        let v = try realm.toStringValue(args[0])
+        realm.setIntrinsic(.legacyRegExpInput, v)
+        return .undefined
+    }
+    realm.defineGetter(ctor, "input", setter: inputSetter, get(0))
+    realm.defineGetter(ctor, "$_", setter: inputSetter, get(0))
+    let names: [(String, String, Int)] = [("lastMatch", "$&", 10), ("lastParen", "$+", 11),
+                                           ("leftContext", "$`", 12), ("rightContext", "$'", 13)]
+    for (long, short, which) in names {
+        realm.defineGetter(ctor, long, get(which))
+        realm.defineGetter(ctor, short, get(which))
+    }
+    for i in 1...9 { realm.defineGetter(ctor, "$" + String(i), get(i)) }
 }

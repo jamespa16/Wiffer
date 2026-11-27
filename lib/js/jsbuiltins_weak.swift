@@ -264,6 +264,29 @@ func jsInstallWeakBuiltins(_ realm: JSRealm) {
     realm.defineMethod(wmp, "has", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         .bool(try thisWeak(realm, args.this, .weakMap, "has").entries[args[0].bits] != nil)
     }
+    // getOrInsert / getOrInsertComputed (upsert).
+    realm.defineMethod(wmp, "getOrInsert", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let t = try thisWeak(realm, args.this, .weakMap, "getOrInsert")
+        guard realm.canBeHeldWeakly(args[0]) else { throw realm.throwTypeError("Invalid value used as weak map key") }
+        if let e = t.entries[args[0].bits] { return e.value }
+        if !realm.heap.noteGrowth(48) { throw JSThrow() }
+        t.entries[args[0].bits] = (args[0], args[1])
+        return args[1]
+    }
+    realm.defineMethod(wmp, "getOrInsertComputed", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let t = try thisWeak(realm, args.this, .weakMap, "getOrInsertComputed")
+        guard realm.canBeHeldWeakly(args[0]) else { throw realm.throwTypeError("Invalid value used as weak map key") }
+        guard realm.heap.isCallable(args[1]) else {
+            throw realm.throwTypeError("WeakMap.prototype.getOrInsertComputed: callback is not a function")
+        }
+        if let e = t.entries[args[0].bits] { return e.value }
+        let v = try realm.call(args[1], this: .undefined, args: [args[0]])
+        let r = realm.heap.root(v)
+        defer { realm.heap.popRoots(to: r.slot) }
+        if t.entries[args[0].bits] == nil && !realm.heap.noteGrowth(48) { throw JSThrow() }
+        t.entries[args[0].bits] = (args[0], v)
+        return v
+    }
     realm.defineMethod(wmp, "delete", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let t = try thisWeak(realm, args.this, .weakMap, "delete")
         return .bool(t.entries.removeValue(forKey: args[0].bits) != nil)

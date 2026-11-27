@@ -22,8 +22,8 @@
 //       RegExp object with the same source and flags (JSRegExpCache does
 //       that for literals evaluated in a loop and `new RegExp(s)` with a
 //       repeated s). Not thread-safe (one realm runs on one thread).
-//       The ES2024 `v` flag works (class set expressions, \q{...}; see
-//       jsregexp_vclass.swift) except properties of strings (\p{RGI_Emoji}).
+//       The ES2024 `v` flag works (class set expressions, \q{...} and
+//       properties of strings such as \p{RGI_Emoji}; see jsregexp_vclass.swift).
 //
 //   program.exec(subject, from: lastIndex, stepLimit:) -> JSRegExpResult
 //       subject: any random-access collection of UInt8 (Latin-1) or UInt16
@@ -183,8 +183,11 @@ public final class JSRegExpProgram {
     public let captureCount: Int
     /// groupNames[i] is the name of group i ([] if it has none); [0] unused.
     public let groupNames: [[UInt16]]
-    /// Named groups in group-number order.
+    /// Named groups in group-number order, each name once (its first group).
     public let namedGroups: [(name: [UInt16], index: Int)]
+    /// Every group of each namedGroups entry (more than one only for a
+    /// duplicated name, regexp-duplicate-named-groups).
+    public let namedGroupIndices: [[Int]]
     /// Backtrack stack cap, in entries (12 bytes each).
     public var maxBacktrackEntries = 4 << 20
 
@@ -203,12 +206,20 @@ public final class JSRegExpProgram {
         captureCount = ast.captureCount
         var names: [[UInt16]] = [[]]
         var named: [(name: [UInt16], index: Int)] = []
+        var indices: [[Int]] = []
         for (i, n) in ast.groupNames.enumerated() {
             names.append(n)
-            if !n.isEmpty { named.append((name: n, index: i + 1)) }
+            if n.isEmpty { continue }
+            if let k = named.firstIndex(where: { $0.name == n }) {
+                indices[k].append(i + 1)
+            } else {
+                named.append((name: n, index: i + 1))
+                indices.append([i + 1])
+            }
         }
         groupNames = names
         namedGroups = named
+        namedGroupIndices = indices
         code = c.code
         sets = c.sets
         regCount = c.regCount
@@ -224,6 +235,14 @@ public final class JSRegExpProgram {
         let r = m.run(from: lastIndex)
         m.giveBackScratch()
         return r
+    }
+
+    /// The group a match gives for namedGroups[k]: the one that took part
+    /// (a duplicated name), else its only group.
+    public func namedGroupIndex(_ k: Int, _ m: JSRegExpMatch) -> Int {
+        let all = namedGroupIndices[k]
+        if all.count > 1 { for g in all where m.matched(g) { return g } }
+        return all[0]
     }
 
     /// Bytecode listing, for tests and debugging.

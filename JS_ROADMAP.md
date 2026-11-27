@@ -537,6 +537,95 @@ current scope.
 
 ## Phase T5: small finished features
 
+**Status: complete (2026-11-26).** None of the T5 tags is in the skip list,
+and the RegExp parse run is **1,941 pass / 0 fail** (it was 46 fail; the
+language parse run is 23,868 / 0). Full gated run: **42,102 pass / 21 fail /
+6,791 skip** (from 41,008 / 67 / 7,839: +1,094 passes, 1,048 fewer skips, no
+directory regressed). All 21 failures are T7 module/namespace tests, the same
+21 as after T4. intl402 has not changed (691 / 2,703 / 0). Every test of a T5
+tag passes except those that also carry a later phase's tag and stay skipped:
+cross-realm (T8: 1 iterator-helpers, 2 Error.isError, 7 legacy-regexp,
+1 RegExp.escape), Atomics/SharedArrayBuffer (T9) and import-bytes (T7) for 17
+immutable-arraybuffer tests, and import-defer (T7) for 1
+nonextensible-applies-to-private test. Floors raised, and the skip ceilings of
+the directories that lost skips lowered to the new counts. The parse floors
+(`jsTest262ParseFloor`, `jsReTest262ParseFloor`) were raised, and
+regexp-modifiers and regexp-duplicate-named-groups left the parse runner's own
+skip list. Each item was checked with test262 as it landed; the full runs were
+41,683 after iterator-helpers and modifiers, 41,748 after the RegExp items,
+41,929 after the first five small built-ins and 42,102 at the end.
+
+- **Iterator helpers.** map / filter / take / drop / flatMap are Swift state
+  machines on the existing kind `.iteratorHelper` object (flag user2, op code
+  in internalInt), with the spec's generator states: reentrant next/return is a
+  TypeError, return before the start closes the underlying iterator, and
+  flatMap's return closes the inner iterator first. reduce / toArray / forEach /
+  some / every / find, Iterator.from and %WrapForValidIteratorPrototype%
+  (flag user3) are added. Argument validation failures close the receiver, and
+  take/drop reject limits above 2^53 − 1, as the pinned tests expect.
+  `Iterator.prototype[@@toStringTag]` and `.constructor` are the
+  SetterThatIgnoresPrototypeProperties accessors.
+- **Iterator.concat and Iterator.zip / zipKeyed** use the same helper object.
+  zip keeps its (iterator, next) pairs in an internal holder and implements
+  IteratorCloseAll (reverse order, first error wins) for shortest, longest
+  (with padding) and strict modes.
+- **RegExp modifiers.** `(?ims-ims:...)` is a new `.mod` AST node. The parser
+  and the compiler track i/m/s per group, set compilation is cached per
+  ignore-case state, and `\b`/`\B` under a local `i` in unicode mode get
+  their own opcodes (wordBI/notWordBI).
+- **Duplicate named groups.** A name may repeat when some disjunction holds
+  the groups in different alternatives (each group's path of
+  (group, alternative) pairs is compared). `\k<name>` becomes the
+  backreferences to each group of that name in turn, and the `groups` and
+  `indices.groups` objects take whichever group participated
+  (`program.namedGroupIndex`).
+- **RegExp.escape** follows EncodeForRegExpEscape.
+- **Legacy RegExp statics** (`RegExp.$1`–`$9`, input/`$_`, lastMatch/`$&`,
+  lastParen/`$+`, leftContext, rightContext). Regexps made by %RegExp% itself
+  carry [[LegacyFeaturesEnabled]] (flag user0). A successful built-in exec
+  records the subject and capture indices; a subclass instance's exec
+  invalidates them, and the getters then throw. The getters throw for any
+  receiver other than %RegExp%. compile() rejects subclass instances. The
+  match/replace/split fast paths record their last match.
+- **Properties of strings in `v` mode.** `tools/gen_js_emoji_tables.py`
+  generates `jsregexpemoji.swift` (25 KB) from Unicode **17.0**
+  `emoji-sequences.txt` and `emoji-zwj-sequences.txt`
+  (https://www.unicode.org/Public/17.0.0/emoji/), the version of the existing
+  UCD tables. It holds Basic_Emoji, Emoji_Keycap_Sequence, the RGI_Emoji_*
+  sequences and RGI_Emoji (the union, built at run time). The script checks the
+  files' version. A class with strings now compiles to a radix trie, so longer
+  strings are still tried first, followed by the single characters and then "".
+  It falls back to a flat alternation past 64 nested branch points. `\P{...}`
+  and negated classes of these properties are SyntaxErrors.
+- **Small built-ins.** `Error.isError`. `Math.sumPrecise` uses an exact
+  2240-bit fixed-point accumulator (`JSExactSum`) with one round-half-even at
+  the end. json-parse-with-source: the reviver gets `context.source` from parse
+  records whose values are kept alive in an internal holder, so SameValue is
+  safe whatever the reviver does; `JSON.rawJSON` (a frozen null-prototype
+  object, flag user3) and `JSON.isRawJSON` are added, and stringify emits the
+  raw text. `jsbuiltins_base64.swift` adds the Uint8Array base64/hex methods,
+  following FromBase64/FromHex step for step. `getOrInsert` and
+  `getOrInsertComputed` are added on Map and WeakMap. Immutable ArrayBuffers
+  (flag user2) come with `transferToImmutable`, `sliceToImmutable` and
+  `immutable`. They can't be detached, transferred or resized. TypedArray
+  write-mode validation, species/from/of results, DataView setters and
+  setFrom* throw before reading arguments, and element writes and defines are
+  refused at the heap level. Private fields, methods and accessors can't be
+  added to non-extensible objects (Proxies are not checked).
+
+Validation: the freestanding Embedded build passed. Full host run: **4,612
+checks, zero failures**. Ordinary host sample: **4,606 checks, zero failures**
+(test262 **2,665 pass / 1 fail / 441 skip**; the failure is a T7 namespace
+test). js-dom (100), js-web (67) and browser (120) pass. The test262 GC stress
+run has **466 tests, zero differences**, with T5 cases added to the stress
+list. New script cases (`jsT5Cases`) run plain and under gcEveryAllocation.
+The unit vector that rejected `(?<a>.)|(?<a>.)` now accepts it and rejects
+`(?<a>.)(?<a>.)`. Benchmarks: Richards 103–112 ms, DeltaBlue 189–231 ms,
+JSON 55–56 ms, regex 88–91 ms, strings 59–61 ms. These are within 5% of T4's
+timings (strings +3–5%), but they are not a controlled baseline comparison.
+`WIFFER_TEST262_ONLY=1` (jstests.swift) runs only the test262 section, for
+working on one directory with `WIFFER_TEST262_FILTER`.
+
 **Goal:** delete the skip tags for library features that need no new
 architecture. Work in this order, each its own commit with floors:
 

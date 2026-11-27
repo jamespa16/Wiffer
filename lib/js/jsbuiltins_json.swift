@@ -27,10 +27,31 @@ extension JSStringBuilder {
     }
 }
 
+/// JSON parse records for a reviver (json-parse-with-source): per parsed
+/// value its source range and child records. The values are kept alive in
+/// `hold` (an internal object's slots), so SameValue against them is sound
+/// whatever the reviver does.
+final class JSJSONRecords {
+    struct Rec {
+        var start: Int
+        var end: Int
+        var elements: [Int] = []
+        var entries: [(key: [UInt16], rec: Int)] = []
+    }
+    var recs: [Rec] = []
+    let hold: JSValue
+    init(hold: JSValue) { self.hold = hold }
+}
+
 struct JSJSONParser {
     let realm: JSRealm
     let units: [UInt16]
     var pos = 0
+    /// Set to record parse records (a reviver will see the source text).
+    var records: JSJSONRecords? = nil
+    var lastRec = -1
+    var childElements: [Int] = []
+    var childEntries: [(key: [UInt16], rec: Int)] = []
 
     init(realm: JSRealm, units: [UInt16]) {
         self.realm = realm
@@ -68,8 +89,26 @@ struct JSJSONParser {
         }
     }
 
-    /// The result is unrooted: attach it before allocating again.
+    /// The result is unrooted: attach it before allocating again. With
+    /// `records`, lastRec is its record afterwards.
     mutating func parseValue(_ depth: Int) throws(JSThrow) -> JSValue {
+        guard let recs = records else { return try parseValue1(depth) }
+        let start = pos
+        let v = try parseValue1(depth)
+        var r = JSJSONRecords.Rec(start: start, end: pos)
+        if v.isObject {
+            if units[start] == 0x5B { r.elements = childElements } else { r.entries = childEntries }
+        }
+        let h = realm.heap
+        let rv = h.root(v)
+        if !h.appendSlotValue(recs.hold, v) { try realm.jsCheckAlloc() }
+        h.popRoots(to: rv.slot)
+        recs.recs.append(r)
+        lastRec = recs.recs.count - 1
+        return v
+    }
+
+    mutating func parseValue1(_ depth: Int) throws(JSThrow) -> JSValue {
         guard pos < units.count else { throw fail() }
         let h = realm.heap
         let c = units[pos]
@@ -196,11 +235,14 @@ struct JSJSONParser {
         _ = h.root(a)
         try realm.jsCheckAlloc()
         skipWS()
+        var elements: [Int] = []
+        defer { childElements = elements }
         if pos < units.count && units[pos] == 0x5D { pos += 1; return a }
         var n: UInt32 = 0
         while true {
             skipWS()
             let v = try parseValue(depth + 1)
+            if records != nil { elements.append(lastRec) }
             if !h.createDataProperty(a, .index(n), v) { try realm.jsCheckAlloc() }
             n += 1
             skipWS()
@@ -223,6 +265,8 @@ struct JSJSONParser {
         _ = h.root(o)
         try realm.jsCheckAlloc()
         skipWS()
+        var entries: [(key: [UInt16], rec: Int)] = []
+        defer { childEntries = entries }
         if pos < units.count && units[pos] == 0x7D { pos += 1; return o }
         while true {
             skipWS()
@@ -236,6 +280,7 @@ struct JSJSONParser {
             skipWS()
             let v = try parseValue(depth + 1)
             _ = h.root(v)
+            if records != nil { entries.append((h.stringUnits(kv), lastRec)) }
             if let k = h.propertyKey(kv) {
                 _ = h.root(h.keyValue(k))
                 if !h.createDataProperty(o, k, v) { try realm.jsCheckAlloc() }
@@ -252,8 +297,10 @@ struct JSJSONParser {
 }
 
 extension JSRealm {
-    /// InternalizeJSONProperty(holder, name).
-    func jsInternalize(_ holder: JSValue, _ name: JSPropertyKey, _ reviver: JSValue) throws(JSThrow) -> JSValue {
+    /// InternalizeJSONProperty(holder, name, reviver, valNode): `rec` is the
+    /// value's parse record in `recs`, or -1.
+    func jsInternalize(_ holder: JSValue, _ name: JSPropertyKey, _ reviver: JSValue,
+                       _ recs: JSJSONRecords, _ rec: Int, _ text: JSValue) throws(JSThrow) -> JSValue {
         try enterNative()
         let h = heap
         let rd = h.rootDepth
@@ -262,13 +309,29 @@ extension JSRealm {
         jsRootKey(name)
         let val = try getV(holder, name)
         _ = h.root(val)
+        let context = h.newObject(proto: objectPrototype)
+        _ = h.root(context)
+        try jsCheckAlloc()
+        var elementRecs: [Int] = []
+        var entryRecs: [(key: [UInt16], rec: Int)] = []
+        if rec >= 0 && h.sameValue(h.slot(recs.hold, rec), val) {
+            let r = recs.recs[rec]
+            if !val.isObject {
+                let src = h.substring(text, r.start, r.end)
+                _ = h.root(src)
+                _ = h.createDataProperty(context, h.key("source"), src)
+                try jsCheckAlloc()
+            }
+            elementRecs = r.elements
+            entryRecs = r.entries
+        }
         if val.isObject {
             if try jsIsArray(val) {
                 let len = try arrLength(val)
                 var i = 0
                 while i < len {
                     let k = try jsIndexKey(i)
-                    let nv = try jsInternalize(val, k, reviver)
+                    let nv = try jsInternalize(val, k, reviver, recs, i < elementRecs.count ? elementRecs[i] : -1, text)
                     _ = h.root(nv)
                     if nv.isUndefined { _ = try objDelete(val, k) } else { _ = try objDefineOwnProperty(val, k, .data(nv)) }
                     try jsCheckAlloc()
@@ -283,7 +346,12 @@ extension JSRealm {
                     if let p = try objGetOwnProperty(val, k), p.enumerable { keys.append(k) }
                 }
                 for k in keys {
-                    let nv = try jsInternalize(val, k, reviver)
+                    var kr = -1
+                    if !entryRecs.isEmpty, k.isString || k.isIndex {
+                        let ku = h.stringUnits(h.keyValue(k))
+                        for e in entryRecs where e.key == ku { kr = e.rec }
+                    }
+                    let nv = try jsInternalize(val, k, reviver, recs, kr, text)
                     _ = h.root(nv)
                     if nv.isUndefined { _ = try objDelete(val, k) } else { _ = try objDefineOwnProperty(val, k, .data(nv)) }
                     try jsCheckAlloc()
@@ -292,7 +360,7 @@ extension JSRealm {
         }
         let kv = h.keyValue(name)
         _ = h.root(kv)
-        return try call(reviver, this: holder, args: [kv, val])
+        return try call(reviver, this: holder, args: [kv, val, context])
     }
 }
 
@@ -371,6 +439,12 @@ final class JSJSONWriter {
             _ = h.root(kv)
             value = try realm.call(replacer, this: holder, args: [kv, value])
             _ = h.root(value)
+        }
+        if value.isObject && h.kind(value) == .ordinary && h.flags(value).contains(.user3) {
+            // A JSON.rawJSON object: its text as is.
+            let raw = try realm.getV(value, h.key("rawJSON"))
+            if raw.isString { realm.jsAppend(&b, raw) }
+            return try check()
         }
         if value.isObject {
             switch h.kind(value) {
@@ -479,17 +553,53 @@ func jsInstallJSON(_ realm: JSRealm) {
         let text = try realm.toStringValue(args[0])
         _ = h.root(text)
         var p = JSJSONParser(realm: realm, units: h.stringUnits(text))
+        let reviver = args[1]
+        let revive = h.isCallable(reviver)
+        var recs: JSJSONRecords? = nil
+        if revive {
+            let hold = h.newObject(proto: .null, kind: .internalObject)
+            _ = h.root(hold)
+            try realm.jsCheckAlloc()
+            recs = JSJSONRecords(hold: hold)
+            p.records = recs
+        }
         let v = try p.parseTop()
         _ = h.root(v)
-        let reviver = args[1]
-        if h.isCallable(reviver) {
+        if let recs = recs {
             let root = h.newObject(proto: realm.objectPrototype)
             _ = h.root(root)
             _ = h.createDataProperty(root, h.names.empty, v)
             try realm.jsCheckAlloc()
-            return try realm.jsInternalize(root, h.names.empty, reviver)
+            return try realm.jsInternalize(root, h.names.empty, reviver, recs, p.lastRec, text)
         }
         return v
+    }
+    // JSON.rawJSON / JSON.isRawJSON (json-parse-with-source). A raw JSON
+    // object is a frozen null-prototype ordinary object with flag user3.
+    realm.defineMethod(j, "rawJSON", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let h = realm.heap
+        let depth = h.rootDepth
+        defer { h.popRoots(to: depth) }
+        let text = try realm.toStringValue(args[0])
+        _ = h.root(text)
+        let u = h.stringUnits(text)
+        func bad(_ c: UInt16) -> Bool { c == 0x09 || c == 0x0A || c == 0x0D || c == 0x20 }
+        if u.isEmpty || bad(u[0]) || bad(u[u.count - 1]) {
+            throw realm.throwSyntaxError("JSON.rawJSON: invalid JSON text")
+        }
+        if u[0] == 0x7B || u[0] == 0x5B { throw realm.throwSyntaxError("JSON.rawJSON: the text must be a primitive") }
+        var p = JSJSONParser(realm: realm, units: u)
+        _ = try p.parseTop()
+        let o = h.newObject(proto: .null, kind: .ordinary, flags: [.extensible, .user3])
+        _ = h.root(o)
+        _ = h.createDataProperty(o, h.key("rawJSON"), text)
+        _ = try realm.jsSetIntegrity(o, frozen: true)
+        try realm.jsCheckAlloc()
+        return o
+    }
+    realm.defineMethod(j, "isRawJSON", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let v = args[0]
+        return .bool(v.isObject && realm.heap.kind(v) == .ordinary && realm.heap.flags(v).contains(.user3))
     }
     realm.defineMethod(j, "stringify", length: 3) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let h = realm.heap

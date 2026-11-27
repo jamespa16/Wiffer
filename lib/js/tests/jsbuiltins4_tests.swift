@@ -91,9 +91,33 @@ func jsBuiltins4Scripts(_ t: Tests, stress: Bool) {
     var all = jsBuiltins4ArgumentsCases
     all += jsBuiltins4BigIntCases
     all += jsBuiltins4IntlCases
+    all += jsT5Cases
     for (src, want) in all {
         let realm = rt.makeRealm()
         realm.heap.gcEveryAllocation = stress
         t.equal(realm.evaluateToString(src), want, src)
     }
 }
+
+/// T5 (JS_ROADMAP): iterator helpers, RegExp additions and the small built-ins.
+let jsT5Cases: [(String, String)] = [
+    ("[1,2,3,4].values().map(x => x * 2).filter(x => x > 2).take(2).toArray().join()", "4,6"),
+    ("[1,2,3].values().drop(1).flatMap(x => [x, x]).toArray().join()", "2,2,3,3"),
+    ("[1,2,3].values().reduce((a, b) => a + b) + ',' + [1,2].values().some(x => x > 1)", "6,true"),
+    ("Iterator.from({ next() { return { done: true } } }).toArray().length", "0"),
+    ("Iterator.concat([1], [2, 3]).toArray().join()", "1,2,3"),
+    ("JSON.stringify(Iterator.zip([[1, 2], [3]], { mode: 'longest', padding: [0, 9] }).toArray())", "[[1,3],[2,9]]"),
+    ("JSON.stringify(Iterator.zipKeyed({ a: [1, 2], b: [3, 4] }).toArray())", "[{\"a\":1,\"b\":3},{\"a\":2,\"b\":4}]"),
+    ("/a(?i:b)c/.test('aBc') + ',' + /a(?i:b)c/.test('abC')", "true,false"),
+    ("/(?<x>a)|(?<x>b)/.exec('b').groups.x + /(?:(?<x>a)|(?<x>b))\\k<x>/.test('bb')", "btrue"),
+    ("RegExp.escape('a.b*c')", "\\x61\\.b\\*c"),
+    ("/(\\d)(\\d)/.exec('x12y'); RegExp.$2 + RegExp.lastMatch + RegExp.leftContext + RegExp['$\\'']", "212xy"),
+    ("/^\\p{RGI_Emoji}+$/v.test('\\u{1F468}\\u200D\\u{1F469}\\u200D\\u{1F467}\\u{1F600}')", "true"),
+    ("Error.isError(new TypeError()) + ',' + Error.isError({})", "true,false"),
+    ("Math.sumPrecise([1e20, 0.1, -1e20]) + ',' + Object.is(Math.sumPrecise([]), -0) + ',' + Math.sumPrecise([1e308, 1e308])", "0.1,true,Infinity"),
+    ("JSON.parse('[1.0]', (k, v, c) => k === '0' ? c.source : v)[0] + JSON.stringify({ a: JSON.rawJSON('1e1000') })", "1.0{\"a\":1e1000}"),
+    ("new Uint8Array([72, 105]).toBase64() + Uint8Array.fromHex('ff00').join()", "SGk=255,0"),
+    ("var m = new Map(); m.getOrInsert('a', 1) + m.getOrInsertComputed('b', k => k + 2) + m.size", "1b22"),
+    ("var b = new ArrayBuffer(2).transferToImmutable(); new Uint8Array(b)[0] = 5; b.immutable + ',' + new Uint8Array(b)[0]", "true,0"),
+    ("class A { constructor(o) { return o } }; class B extends A { #x = 1 }; try { new B(Object.preventExtensions({})) } catch (e) { e.name }", "TypeError"),
+]

@@ -61,17 +61,20 @@ enum JSReOp {
     static let starG: Int32 = 26
     static let starL: Int32 = 27
     static let fail: Int32 = 28
+    /// \b \B where the i modifier changes the word characters (u/v + i).
+    static let wordBI: Int32 = 29
+    static let notWordBI: Int32 = 30
     static let back: Int32 = 0x100
 
     static let names = ["match", "char", "charI", "any", "anyAll", "set", "bol", "eol", "bolM", "eolM",
                         "wordB", "notWordB", "jump", "splitNext", "splitJump", "save", "reset", "setZero",
                         "savePos", "emptyCheck", "loop", "loopTail", "backref", "backrefI", "look", "lookEnd",
-                        "starG", "starL", "fail"]
+                        "starG", "starL", "fail", "wordBI", "notWordBI"]
 
     /// Words per instruction (opcode included).
     static func length(_ op: Int32) -> Int {
         switch op & 0xFF {
-        case match, bol, eol, bolM, eolM, wordB, notWordB, lookEnd, fail: return 1
+        case match, bol, eol, bolM, eolM, wordB, notWordB, wordBI, notWordBI, lookEnd, fail: return 1
         case char, charI, any, anyAll, set, jump, splitNext, splitJump, save, setZero, savePos, emptyCheck, backref, backrefI:
             return 2
         case reset, look: return 3
@@ -299,7 +302,7 @@ func jsReBinarySet(_ id: Int) -> JSReCharSet {
     return s
 }
 
-private func jsReIs(_ name: [UInt16], _ s: StaticString) -> Bool {
+func jsReIs(_ name: [UInt16], _ s: StaticString) -> Bool {
     let p = s.utf8Start
     guard name.count == s.utf8CodeUnitCount else { return false }
     for k in 0..<name.count where UInt16(p[k]) != name[k] { return false }
@@ -413,7 +416,10 @@ struct JSReCompiler {
     let ast: JSReAST
     let flags: JSRegExpFlags
     let unicode: Bool
-    let ignoreCase: Bool
+    /// i, m and s where the code being emitted is (modifier groups change them).
+    var ignoreCase: Bool
+    var multiline: Bool
+    var dotAll: Bool
     var code: [Int32] = []
     var sets: [UInt32] = []
     var setOffsets: [Int32]
@@ -431,9 +437,13 @@ struct JSReCompiler {
         self.flags = flags
         unicode = flags.unicodeMode
         ignoreCase = flags.ignoreCase
+        multiline = flags.multiline
+        dotAll = flags.dotAll
         regCount = 2 * (ast.captureCount + 1)
-        setOffsets = [Int32](repeating: -1, count: ast.sets.count * 2)
-        if ignoreCase { caseRuns = jsReDecodeCaseTable(unicode: unicode) }
+        setOffsets = [Int32](repeating: -1, count: ast.sets.count * 4)
+        var anyCase = ignoreCase
+        for nd in ast.nodes where nd.kind == .mod && nd.flag & JSRegExpFlags.ignoreCase != 0 { anyCase = true }
+        if anyCase { caseRuns = jsReDecodeCaseTable(unicode: unicode) }
     }
 
     mutating func compile() throws(JSRegExpError) {
@@ -469,7 +479,7 @@ struct JSReCompiler {
         case .alt:
             for k in 0..<Int(nd.count) where canBeEmpty(ast.lists[Int(nd.child) + k]) { return true }
             return false
-        case .group: return canBeEmpty(nd.child)
+        case .group, .mod: return canBeEmpty(nd.child)
         case .quant: return nd.a == 0 || canBeEmpty(nd.child)
         default: return true
         }
@@ -477,7 +487,7 @@ struct JSReCompiler {
 
     /// The set at ast.sets[i], compiled (cached per set and inversion).
     mutating func compileSet(_ i: Int, inverted: Bool) throws(JSRegExpError) -> Int32 {
-        let key = 2 * i + (inverted ? 1 : 0)
+        let key = 4 * i + (inverted ? 1 : 0) + (ignoreCase ? 2 : 0)
         if setOffsets[key] >= 0 { return setOffsets[key] }
         var s = ast.sets[i]
         if ignoreCase { s = jsReCanonicalImage(s, caseRuns) }
@@ -509,7 +519,7 @@ struct JSReCompiler {
             }
             return (JSReOp.char, nd.a)
         case .dot:
-            return (flags.dotAll ? JSReOp.anyAll : JSReOp.any, 0)
+            return (dotAll ? JSReOp.anyAll : JSReOp.any, 0)
         default:
             return (JSReOp.set, try compileSet(Int(nd.a), inverted: nd.flag == 1))
         }
@@ -564,10 +574,17 @@ struct JSReCompiler {
             code[at + 2] = Int32(code.count)
         case .backref:
             op((ignoreCase ? JSReOp.backrefI : JSReOp.backref) | bw, nd.a)
-        case .bol: op(flags.multiline ? JSReOp.bolM : JSReOp.bol)
-        case .eol: op(flags.multiline ? JSReOp.eolM : JSReOp.eol)
-        case .wordB: op(JSReOp.wordB)
-        case .notWordB: op(JSReOp.notWordB)
+        case .bol: op(multiline ? JSReOp.bolM : JSReOp.bol)
+        case .eol: op(multiline ? JSReOp.eolM : JSReOp.eol)
+        case .wordB: op(unicode && ignoreCase ? JSReOp.wordBI : JSReOp.wordB)
+        case .notWordB: op(unicode && ignoreCase ? JSReOp.notWordBI : JSReOp.notWordB)
+        case .mod:
+            let saved = (ignoreCase, multiline, dotAll)
+            ignoreCase = nd.flag & JSRegExpFlags.ignoreCase != 0
+            multiline = nd.flag & JSRegExpFlags.multiline != 0
+            dotAll = nd.flag & JSRegExpFlags.dotAll != 0
+            try emit(nd.child, backward: backward)
+            (ignoreCase, multiline, dotAll) = saved
         case .quant:
             try emitQuant(nd, backward: backward)
         }

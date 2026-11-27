@@ -387,6 +387,37 @@ func jsInstallCollections(_ realm: JSRealm) {
     realm.defineMethod(mp, "has", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         .bool(realm.mapFind(try realm.thisMap(args.this, "has"), args[0]) >= 0)
     }
+    // getOrInsert / getOrInsertComputed (upsert).
+    realm.defineMethod(mp, "getOrInsert", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let ix = try realm.thisMap(args.this, "getOrInsert")
+        let e = realm.mapFind(ix, args[0])
+        if e >= 0 { return realm.heap.slot(args.this, e * 2 + 1) }
+        if !realm.mapPut(ix, args[0], args[1]) {
+            if realm.isTerminating { throw JSThrow() }
+            throw realm.throwRangeError("Map maximum size exceeded")
+        }
+        return args[1]
+    }
+    realm.defineMethod(mp, "getOrInsertComputed", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let ix = try realm.thisMap(args.this, "getOrInsertComputed")
+        let cb = args[1]
+        guard realm.heap.isCallable(cb) else {
+            throw realm.throwTypeError("Map.prototype.getOrInsertComputed: callback is not a function")
+        }
+        var key = args[0]
+        if key.isNumber && key.numberValue == 0 { key = .int32(0) }   // CanonicalizeKeyedCollectionKey
+        let e = realm.mapFind(ix, key)
+        if e >= 0 { return realm.heap.slot(args.this, e * 2 + 1) }
+        let v = try realm.call(cb, this: .undefined, args: [key])
+        let r = realm.heap.root(v)
+        defer { realm.heap.popRoots(to: r.slot) }
+        // The callback may have changed the map: set (or add) the entry now.
+        if !realm.mapPut(ix, key, v) {
+            if realm.isTerminating { throw JSThrow() }
+            throw realm.throwRangeError("Map maximum size exceeded")
+        }
+        return v
+    }
     realm.defineMethod(mp, "delete", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         .bool(realm.mapRemove(try realm.thisMap(args.this, "delete"), args[0]))
     }

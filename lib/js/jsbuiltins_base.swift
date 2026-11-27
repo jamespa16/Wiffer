@@ -462,6 +462,11 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
     }
     let errorCtor = jsDefineErrorConstructor(realm, .error, ep)
     realm.setIntrinsic(.errorConstructor, errorCtor)
+    // Error.isError(arg): has an [[ErrorData]] slot (Error.isError).
+    realm.defineMethod(errorCtor, "isError", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let v = args[0]
+        return .bool(v.isObject && realm.heap.kind(v) == .error)
+    }
     let kinds: [(JSErrorKind, JSIntrinsic, JSIntrinsic)] = [
         (.typeError, .typeErrorPrototype, .typeErrorConstructor),
         (.rangeError, .rangeErrorPrototype, .rangeErrorConstructor),

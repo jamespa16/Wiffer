@@ -905,6 +905,59 @@ func jsInstallMath(_ realm: JSRealm) {
     }
     minmax("max", true)
     minmax("min", false)
+    // Math.sumPrecise(items) (Math.sumPrecise): the exact sum, rounded once.
+    realm.defineMethod(m, "sumPrecise", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let heap = realm.heap
+        let items = args[0]
+        if items.isNullish { throw realm.throwTypeError("Math.sumPrecise called on null or undefined") }
+        let depth = heap.rootDepth
+        defer { heap.popRoots(to: depth) }
+        let (it, next) = try realm.getIterator(items)
+        _ = heap.root(it)
+        _ = heap.root(next)
+        var acc = JSExactSum()
+        // 0 minus-zero, 1 finite, 2 +inf, 3 -inf, 4 NaN
+        var state = 0
+        var count: Double = 0
+        var k = 0
+        while true {
+            let (done, v) = try realm.iteratorStep(it, next)
+            if done { break }
+            count += 1
+            if count >= 9007199254740992.0 {
+                let e = realm.throwRangeError("Math.sumPrecise: too many values")
+                try realm.iteratorCloseForThrow(it)
+                throw e
+            }
+            guard v.isNumber else {
+                let e = realm.throwTypeError("Math.sumPrecise: " + realm.describeForError(v) + " is not a number")
+                try realm.iteratorCloseForThrow(it)
+                throw e
+            }
+            let x = v.numberValue
+            if state != 4 {
+                if x.isNaN {
+                    state = 4
+                } else if x == .infinity {
+                    state = state == 3 ? 4 : 2
+                } else if x == -.infinity {
+                    state = state == 2 ? 4 : 3
+                } else if !(x == 0 && x.sign == .minus) && (state == 0 || state == 1) {
+                    state = 1
+                    acc.add(x)
+                }
+            }
+            try realm.jsTick(k)
+            k &+= 1
+        }
+        switch state {
+        case 4: return .number(Double.nan)
+        case 2: return .number(Double.infinity)
+        case 3: return .number(-Double.infinity)
+        case 0: return .number(-0.0)
+        default: return .number(acc.value())
+        }
+    }
     realm.defineMethod(m, "random", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let mo = realm.intrinsic(.mathObject)
         var s = UInt64(bitPattern: realm.heap.internalInt(mo))
@@ -914,5 +967,102 @@ func jsInstallMath(_ realm: JSRealm) {
         realm.heap.setInternalInt(mo, Int64(bitPattern: s))
         let r = (s &* 0x2545_F491_4F6C_DD1D) >> 11
         return .double(Double(r) * 1.1102230246251565e-16)
+    }
+}
+
+/// An exact sum of finite doubles: a two's complement fixed-point number
+/// with bit 0 worth 2^-1074 (the smallest subnormal). The largest double
+/// reaches bit 2098, and fewer than 2^53 additions add 53 bits, so 35 words
+/// (2240 bits) never overflow.
+struct JSExactSum {
+    static let words = 35
+    var w = [UInt64](repeating: 0, count: JSExactSum.words)
+
+    mutating func add(_ x: Double) {
+        let bits = x.bitPattern
+        let e = Int((bits >> 52) & 0x7FF)
+        let f = bits & 0xF_FFFF_FFFF_FFFF
+        if e == 0 && f == 0 { return }
+        let m = e == 0 ? f : f | (1 << 52)
+        let shift = e == 0 ? 0 : e - 1
+        let idx = shift / 64, b = UInt64(shift % 64)
+        let lo = m << b
+        let hi = b == 0 ? 0 : m >> (64 - b)
+        if x.sign == .plus {
+            let (r, c) = w[idx].addingReportingOverflow(lo)
+            w[idx] = r
+            var carry: UInt64 = c ? 1 : 0
+            var j = idx + 1
+            var add = hi
+            while j < JSExactSum.words && (add != 0 || carry != 0) {
+                let (r1, c1) = w[j].addingReportingOverflow(add)
+                let (r2, c2) = r1.addingReportingOverflow(carry)
+                w[j] = r2
+                carry = (c1 ? 1 : 0) + (c2 ? 1 : 0)
+                add = 0
+                j += 1
+            }
+        } else {
+            let (r, c) = w[idx].subtractingReportingOverflow(lo)
+            w[idx] = r
+            var borrow: UInt64 = c ? 1 : 0
+            var j = idx + 1
+            var sub = hi
+            while j < JSExactSum.words && (sub != 0 || borrow != 0) {
+                let (r1, c1) = w[j].subtractingReportingOverflow(sub)
+                let (r2, c2) = r1.subtractingReportingOverflow(borrow)
+                w[j] = r2
+                borrow = (c1 ? 1 : 0) + (c2 ? 1 : 0)
+                sub = 0
+                j += 1
+            }
+        }
+    }
+
+    /// The sum rounded to the nearest double (ties to even); +0 for zero.
+    func value() -> Double {
+        var mag = w
+        let negative = mag[JSExactSum.words - 1] >> 63 != 0
+        if negative {
+            var carry: UInt64 = 1
+            for j in 0..<JSExactSum.words {
+                let (r, c) = (~mag[j]).addingReportingOverflow(carry)
+                mag[j] = r
+                carry = c ? 1 : 0
+            }
+        }
+        var top = JSExactSum.words - 1
+        while top >= 0 && mag[top] == 0 { top -= 1 }
+        if top < 0 { return 0 }
+        let h = top * 64 + (63 - mag[top].leadingZeroBitCount)
+        func bit(_ i: Int) -> UInt64 { i < 0 ? 0 : (mag[i / 64] >> UInt64(i % 64)) & 1 }
+        var result: Double
+        if h < 53 {
+            result = Double(mag[0]) * Double.leastNonzeroMagnitude
+        } else {
+            // The 53 bits from h down, then round half to even.
+            var m: UInt64 = 0
+            for i in stride(from: h, through: h - 52, by: -1) { m = m << 1 | bit(i) }
+            let guardBit = bit(h - 53)
+            var sticky = false
+            var i = h - 54
+            while i >= 0 && !sticky {
+                if i % 64 == 63 && mag[i / 64] == 0 { i -= 64; continue }
+                if bit(i) != 0 { sticky = true }
+                i -= 1
+            }
+            var hh = h
+            if guardBit != 0 && (sticky || m & 1 != 0) {
+                m += 1
+                if m == 1 << 53 { m >>= 1; hh += 1 }
+            }
+            let biased = hh - 51
+            if biased >= 2047 {
+                result = .infinity
+            } else {
+                result = Double(bitPattern: UInt64(biased) << 52 | (m & 0xF_FFFF_FFFF_FFFF))
+            }
+        }
+        return negative ? -result : result
     }
 }

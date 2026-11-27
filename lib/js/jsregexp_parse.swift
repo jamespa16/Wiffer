@@ -17,7 +17,7 @@
 //     [+NamedCaptureGroups] reparse rule), in which case it must name one.
 
 enum JSReKind: UInt8 {
-    case empty, char, dot, set, seq, alt, group, look, quant, backref, bol, eol, wordB, notWordB
+    case empty, char, dot, set, seq, alt, group, look, quant, backref, bol, eol, wordB, notWordB, mod
 }
 
 /// One AST node. Fields per kind:
@@ -30,6 +30,8 @@ enum JSReKind: UInt8 {
 ///   quant     a = min, b = max (-1: unbounded), flag 1 = greedy, child;
 ///             c, d: groups c+1...d are inside (reset every iteration)
 ///   backref   a = capture number
+///   mod       (?ims-ims: ...): flag = the i/m/s JSRegExpFlags bits in
+///             effect inside, child
 struct JSReNode {
     var kind: JSReKind
     var flag: UInt8 = 0
@@ -58,9 +60,11 @@ func jsReParse(_ p: [UInt16], _ f: JSRegExpFlags) throws(JSRegExpError) -> JSReA
 }
 
 private struct JSReFrame {
-    var kind: UInt8          // 0 root, 1 capturing group, 2 (?: ), 3 lookaround
-    var a: Int32             // capture number / lookaround kind
+    var kind: UInt8          // 0 root, 1 capturing group, 2 (?: ), 3 lookaround, 4 (?ims-ims: )
+    var a: Int32             // capture number / lookaround kind / kind 4: modifiers inside
     var capStart: Int32      // captures before this group
+    var outerMods: UInt8 = 0 // the modifiers to restore at ')'
+    var uid: Int32 = 0       // distinct per group (duplicate named groups)
     var alts: [Int32] = []
     var terms: [Int32] = []
 }
@@ -87,21 +91,41 @@ struct JSReParser {
     let n: Int
     var i = 0
     let u: Bool
-    let ignoreCase: Bool
+    /// The i/m/s flags in effect here (regexp modifiers change them per group).
+    var mods: UInt8
+    var ignoreCase: Bool { mods & JSRegExpFlags.ignoreCase != 0 }
     let sets: Bool              // v flag: ClassSetExpression syntax
-    var foldRuns: [UInt64] = [] // v + i: simple case folding for set operations
+    var foldRuns: [UInt64] = [] // v + i: simple case folding for set operations (empty: no i)
+    var foldTable: [UInt64] = []
     var named = false
     var totalCaps = 0
     var ast = JSReAST()
     var namedRefs: [(node: Int32, name: [UInt16])] = []
+    /// Where each named group is: (frame uid, alternative index) for every
+    /// enclosing group, outermost first. Two groups may share a name only
+    /// if some disjunction holds them in different alternatives.
+    var namePaths: [(name: [UInt16], path: [Int64])] = []
+    var curPath: [Int64] = []
+    var frameCount: Int32 = 0
 
     init(_ p: [UInt16], _ f: JSRegExpFlags) {
         self.p = p
         n = p.count
         u = f.unicodeMode
-        ignoreCase = f.ignoreCase
+        mods = f.bits & (JSRegExpFlags.ignoreCase | JSRegExpFlags.multiline | JSRegExpFlags.dotAll)
         sets = f.unicodeSets
-        if sets && ignoreCase { foldRuns = jsReDecodeCaseTable(unicode: true) }
+        setMods(mods)
+    }
+
+    /// Enter or leave a modifier group.
+    mutating func setMods(_ m: UInt8) {
+        mods = m
+        if sets && ignoreCase {
+            if foldTable.isEmpty { foldTable = jsReDecodeCaseTable(unicode: true) }
+            foldRuns = foldTable
+        } else {
+            foldRuns = []
+        }
     }
 
     func err(_ m: String) -> JSRegExpError { JSRegExpError(m) }
@@ -183,11 +207,18 @@ struct JSReParser {
                 } else if fr.kind == 3 {
                     nd = try node(JSReNode(kind: .look, flag: UInt8(fr.a), child: body))
                     quantifiable = !u && fr.a < 2
+                } else if fr.kind == 4 {
+                    nd = try node(JSReNode(kind: .mod, flag: UInt8(fr.a), child: body))
+                    setMods(fr.outerMods)
                 }
                 try term(&stack[stack.count - 1], nd, capStart: fr.capStart, quantifiable: quantifiable)
             case 0x28: // (
                 if stack.count > JSReParser.maxNesting { throw err("regular expression too deeply nested") }
-                stack.append(try openGroup())
+                curPath = stack.map { Int64($0.uid) << 32 | Int64($0.alts.count) }
+                var fr = try openGroup()
+                frameCount += 1
+                fr.uid = frameCount
+                stack.append(fr)
             case 0x5E: // ^
                 i += 1
                 try term(&stack[top], try node(JSReNode(kind: .bol)), capStart: 0, quantifiable: false)
@@ -222,10 +253,20 @@ struct JSReParser {
             }
         }
         for r in namedRefs {
-            var found = -1
-            for (k, name) in ast.groupNames.enumerated() where name == r.name { found = k + 1; break }
-            if found < 0 { throw err("invalid named capture referenced") }
-            ast.nodes[Int(r.node)].a = Int32(found)
+            var found: [Int32] = []
+            for (k, name) in ast.groupNames.enumerated() where name == r.name { found.append(Int32(k + 1)) }
+            if found.isEmpty { throw err("invalid named capture referenced") }
+            ast.nodes[Int(r.node)].a = found[0]
+            if found.count > 1 {
+                // A duplicated name: at most one of its groups is set, and an
+                // unset group's backreference matches empty, so \k<name>
+                // is the backreferences to each in turn.
+                var items: [Int32] = []
+                for g in found { items.append(try node(JSReNode(kind: .backref, a: g))) }
+                let start = Int32(ast.lists.count)
+                ast.lists.append(contentsOf: items)
+                ast.nodes[Int(r.node)] = JSReNode(kind: .seq, child: start, count: Int32(items.count))
+            }
         }
     }
 
@@ -332,10 +373,43 @@ struct JSReParser {
                 if i + 2 < n && p[i + 2] == 0x21 { i += 3; return JSReFrame(kind: 3, a: 3, capStart: caps) }
                 i += 2
                 let name = try groupName()
-                for other in ast.groupNames where other == name { throw err("duplicate capture group name") }
+                for other in namePaths where other.name == name {
+                    // Both might participate unless they part at a common disjunction.
+                    var apart = false
+                    var k = 0
+                    while k < other.path.count && k < curPath.count && other.path[k] >> 32 == curPath[k] >> 32 {
+                        if other.path[k] != curPath[k] { apart = true; break }
+                        k += 1
+                    }
+                    if !apart { throw err("duplicate capture group name") }
+                }
+                namePaths.append((name, curPath))
                 ast.captureCount += 1
                 ast.groupNames.append(name)
                 return JSReFrame(kind: 1, a: Int32(ast.captureCount), capStart: caps)
+            case 0x69, 0x6D, 0x73, 0x2D: // (?ims-ims:
+                i += 1
+                var add: UInt8 = 0, remove: UInt8 = 0, minus = false
+                while true {
+                    guard i < n else { throw err("invalid group") }
+                    let c = p[i]
+                    i += 1
+                    if c == 0x3A { break }
+                    if c == 0x2D && !minus { minus = true; continue }
+                    let bit: UInt8
+                    switch c {
+                    case 0x69: bit = JSRegExpFlags.ignoreCase
+                    case 0x6D: bit = JSRegExpFlags.multiline
+                    case 0x73: bit = JSRegExpFlags.dotAll
+                    default: throw err("invalid regular expression modifiers")
+                    }
+                    if (add | remove) & bit != 0 { throw err("repeated flag in regular expression modifiers") }
+                    if minus { remove |= bit } else { add |= bit }
+                }
+                if minus && add == 0 && remove == 0 { throw err("invalid regular expression modifiers") }
+                let outer = mods
+                setMods((mods | add) & ~remove)
+                return JSReFrame(kind: 4, a: Int32(mods), capStart: caps, outerMods: outer)
             default:
                 throw err("invalid group")
             }
@@ -466,6 +540,7 @@ struct JSReParser {
             i += 1
             return (try addSet(classEscapeSet(c)), true)
         case 0x70 where u, 0x50 where u:
+            if sets, let ps = try vStringProperty() { return (try vClassNode(ps), true) }
             return (try addSet(try propertyEscape()), true)
         case 0x6B where named:
             i += 1

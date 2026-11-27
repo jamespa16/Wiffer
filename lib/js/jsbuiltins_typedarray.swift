@@ -4,7 +4,9 @@
 //   ArrayBuffer  kind .arrayBuffer; internalInt = byte store id + 1 (the
 //                bytes live in JSHeap.byteStores, freed when the buffer is
 //                swept); slots [maxByteLength (number) | undefined];
-//                flag user1 = detached (store released).
+//                flag user1 = detached (store released); flag user2 =
+//                immutable (immutable-arraybuffer: transferToImmutable /
+//                sliceToImmutable; never detached, resized or written).
 //   TypedArray   kind .typedArray; slots [buffer, element type (int32),
 //                byteOffset, length or -1 (length-tracking view of a
 //                resizable buffer)]. Integer-indexed exotic behavior is in
@@ -165,6 +167,10 @@ extension JSHeap {
         return id >= 0 && id < byteStores.count ? id : nil
     }
     public func isDetachedBuffer(_ buf: JSValue) -> Bool { bufferStore(buf) == nil }
+    /// IsImmutableBuffer.
+    func isImmutableBuffer(_ buf: JSValue) -> Bool { kind(buf) == .arrayBuffer && flags(buf).contains(.user2) }
+    /// A typed array whose buffer is immutable (element writes are ignored).
+    func typedArrayImmutable(_ i: Int) -> Bool { isImmutableBuffer(slot(.object(JSHandle(i)), 0)) }
     public func bufferByteLength(_ buf: JSValue) -> Int {
         guard let s = bufferStore(buf) else { return 0 }
         return byteStores[s].count
@@ -271,7 +277,7 @@ extension JSHeap {
     /// Store a Number or BigInt v (already primitive, matching the element
     /// kind; see typedArrayNeedsRealm) at index x.
     func typedArraySetElementValue(_ i: Int, _ x: Int, _ v: JSValue) {
-        guard x >= 0, let view = typedArrayView(i), x < view.length else { return }
+        guard x >= 0, let view = typedArrayView(i), x < view.length, !typedArrayImmutable(i) else { return }
         if view.type.isBigInt {
             guard v.isBigInt else { return }
             writeBits(view.store, view.offset + x * 8, 8, jsBNLow64(bigintValue(v)))
@@ -282,7 +288,7 @@ extension JSHeap {
 
     /// TypedArraySetElement with the number already converted.
     func typedArraySetElement(_ i: Int, _ x: Int, _ d: Double) {
-        guard x >= 0, let v = typedArrayView(i), x < v.length else { return }
+        guard x >= 0, let v = typedArrayView(i), x < v.length, !typedArrayImmutable(i) else { return }
         writeBits(v.store, v.offset + x * v.type.size, v.type.size, jsElementBits(v.type, d))
     }
 
@@ -291,6 +297,12 @@ extension JSHeap {
     /// converts it first).
     func typedArrayDefine(_ i: Int, _ x: Int, _ d: JSPropertyDescriptor) -> Bool {
         guard typedArrayValidIndex(i, x) else { return false }
+        if typedArrayImmutable(i) {
+            // Elements of an immutable buffer are non-writable and non-configurable.
+            if d.configurable == true || d.enumerable == false || d.isAccessorDescriptor || d.writable == true { return false }
+            if let v = d.value, let cur = typedArrayElement(i, x) { return sameValue(v, cur) }
+            return true
+        }
         if d.configurable == false || d.enumerable == false || d.isAccessorDescriptor || d.writable == false { return false }
         if let v = d.value {
             if typedArrayNeedsRealm(.object(JSHandle(i)), v) { return false }
@@ -372,7 +384,7 @@ extension JSRealm {
     /// DetachArrayBuffer. False if not an ArrayBuffer.
     @discardableResult
     public func detachArrayBuffer(_ buf: JSValue) -> Bool {
-        guard heap.kind(buf) == .arrayBuffer else { return false }
+        guard heap.kind(buf) == .arrayBuffer, !heap.isImmutableBuffer(buf) else { return false }
         heap.releaseByteStore(heap.internalInt(buf))
         heap.setInternalInt(buf, 0)
         heap.setFlags(buf, heap.flags(buf).union(.user1))
@@ -408,9 +420,12 @@ extension JSRealm {
 
     /// ValidateTypedArray: (cell index, length, type); TypeError if not a
     /// typed array or detached / out of bounds.
-    func validateTypedArray(_ v: JSValue, _ fn: String) throws(JSThrow) -> (Int, Int, JSTypedArrayType) {
+    func validateTypedArray(_ v: JSValue, _ fn: String, write: Bool = false) throws(JSThrow) -> (Int, Int, JSTypedArrayType) {
         guard let i = heap.objectIndex(v), heap.objects[i].kind == .typedArray else {
             throw throwTypeError("%TypedArray%.prototype." + fn + " called on incompatible receiver " + describeForError(v))
+        }
+        if write && heap.typedArrayImmutable(i) {
+            throw throwTypeError("Cannot perform %TypedArray%.prototype." + fn + " on an immutable ArrayBuffer")
         }
         guard let view = heap.typedArrayView(i) else {
             throw throwTypeError("Cannot perform %TypedArray%.prototype." + fn + " on a detached ArrayBuffer")
@@ -428,11 +443,11 @@ extension JSRealm {
     }
 
     /// TypedArrayCreateFromConstructor (with the length check).
-    func typedArrayCreate(_ c: JSValue, _ args: [JSValue], _ fn: String) throws(JSThrow) -> JSValue {
+    func typedArrayCreate(_ c: JSValue, _ args: [JSValue], _ fn: String, write: Bool = false) throws(JSThrow) -> JSValue {
         let o = try construct(c, args: args)
         let r = heap.root(o)
         defer { heap.popRoots(to: r.slot) }
-        let (_, len, _) = try validateTypedArray(o, fn)
+        let (_, len, _) = try validateTypedArray(o, fn, write: write)
         if args.count == 1 && args[0].isNumber && Double(len) < args[0].numberValue {
             throw throwTypeError("Derived TypedArray constructor created an array which was too small")
         }
@@ -440,13 +455,13 @@ extension JSRealm {
     }
 
     /// TypedArraySpeciesCreate.
-    func typedArraySpeciesCreate(_ exemplar: JSValue, _ args: [JSValue], _ fn: String) throws(JSThrow) -> JSValue {
+    func typedArraySpeciesCreate(_ exemplar: JSValue, _ args: [JSValue], _ fn: String, write: Bool = false) throws(JSThrow) -> JSValue {
         guard let i = heap.objectIndex(exemplar) else { throw throwTypeError("not a typed array") }
         let t = heap.typedArrayType(i)
         let c = try speciesConstructor(exemplar, default: intrinsic(t.ctorIntrinsic))
         let r = heap.root(c)
         defer { heap.popRoots(to: r.slot) }
-        let o = try typedArrayCreate(c, args, fn)
+        let o = try typedArrayCreate(c, args, fn, write: write)
         if let oi = heap.objectIndex(o) { try typedArrayCheckContent(t, heap.typedArrayType(oi)) }
         return o
     }
@@ -595,6 +610,9 @@ extension JSRealm {
         guard heap.kind(view) == .dataView else {
             throw throwTypeError("Method DataView.prototype." + fn + " called on incompatible receiver " + describeForError(view))
         }
+        if value != nil && heap.isImmutableBuffer(heap.slot(view, 0)) {
+            throw throwTypeError("Cannot perform DataView.prototype." + fn + " on an immutable ArrayBuffer")
+        }
         let idx = try toIndex(requestIndex, "DataView index")
         var num = 0.0
         var bigBits: UInt64 = 0
@@ -690,6 +708,7 @@ func jsInstallTypedArrays(_ realm: JSRealm) {
         _ = h.root(n)
         guard h.kind(n) == .arrayBuffer else { throw realm.throwTypeError("ArrayBuffer subclass returned this from species constructor") }
         if h.isDetachedBuffer(n) { throw realm.throwTypeError("species constructor returned a detached ArrayBuffer") }
+        if h.isImmutableBuffer(n) { throw realm.throwTypeError("species constructor returned an immutable ArrayBuffer") }
         if n == o { throw realm.throwTypeError("ArrayBuffer subclass returned this from species constructor") }
         if h.bufferByteLength(n) < newLen { throw realm.throwTypeError("Species constructor returned a too small buffer") }
         guard let ss = h.bufferStore(o) else { throw realm.throwTypeError("Cannot perform ArrayBuffer.prototype.slice on a detached ArrayBuffer") }
@@ -719,11 +738,15 @@ func jsInstallTypedArrays(_ realm: JSRealm) {
         }
         return .undefined
     }
-    let transfer: (JSRealm, JSArgs, Bool) throws(JSThrow) -> JSValue = { (realm: JSRealm, args: JSArgs, preserve: Bool) throws(JSThrow) -> JSValue in
+    // ArrayBufferCopyAndDetach: mode 0 transfer, 1 transferToFixedLength,
+    // 2 transferToImmutable.
+    let transfer: (JSRealm, JSArgs, Int) throws(JSThrow) -> JSValue = { (realm: JSRealm, args: JSArgs, mode: Int) throws(JSThrow) -> JSValue in
         let h = realm.heap
-        let o = try realm.thisBuffer(args.this, preserve ? "transfer" : "transferToFixedLength")
+        let preserve = mode == 0
+        let o = try realm.thisBuffer(args.this, ["transfer", "transferToFixedLength", "transferToImmutable"][mode])
         let n = args[0].isUndefined ? h.bufferByteLength(o) : try realm.toIndex(args[0], "length")
         guard let st = h.bufferStore(o) else { throw realm.throwTypeError("Cannot transfer a detached ArrayBuffer") }
+        if h.isImmutableBuffer(o) { throw realm.throwTypeError("Cannot transfer an immutable ArrayBuffer") }
         var max: Int? = nil
         if preserve && realm.isResizableBuffer(o) {
             max = Int(h.slot(o, 0).numberValue)
@@ -744,13 +767,43 @@ func jsInstallTypedArrays(_ realm: JSRealm) {
         h.setSlots(nb, [max.map { JSValue.number($0) } ?? .undefined])
         h.setInternalInt(o, 0)
         h.setFlags(o, h.flags(o).union(.user1))
+        if mode == 2 { h.setFlags(nb, h.flags(nb).union(.user2)) }
         return nb
     }
     realm.defineMethod(abp, "transfer", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        try transfer(realm, args, true)
+        try transfer(realm, args, 0)
     }
     realm.defineMethod(abp, "transferToFixedLength", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        try transfer(realm, args, false)
+        try transfer(realm, args, 1)
+    }
+    // immutable-arraybuffer.
+    realm.defineMethod(abp, "transferToImmutable", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try transfer(realm, args, 2)
+    }
+    realm.defineGetter(abp, "immutable") { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        .bool(realm.heap.isImmutableBuffer(try realm.thisBuffer(args.this, "immutable")))
+    }
+    realm.defineMethod(abp, "sliceToImmutable", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        let h = realm.heap
+        let o = try realm.thisBuffer(args.this, "sliceToImmutable")
+        if h.isDetachedBuffer(o) { throw realm.throwTypeError("Cannot perform ArrayBuffer.prototype.sliceToImmutable on a detached ArrayBuffer") }
+        let len = Double(h.bufferByteLength(o))
+        let rs = jsToIntegerOrInfinity(try realm.toNumber(args[0]))
+        let first = rs < 0 ? max(len + rs, 0) : min(rs, len)
+        let re = args[1].isUndefined ? len : jsToIntegerOrInfinity(try realm.toNumber(args[1]))
+        let fin = re < 0 ? max(len + re, 0) : min(re, len)
+        let newLen = Int(max(fin - first, 0))
+        guard let ss = h.bufferStore(o) else {
+            throw realm.throwTypeError("Cannot perform ArrayBuffer.prototype.sliceToImmutable on a detached ArrayBuffer")
+        }
+        if Double(h.byteStores[ss].count) < fin { throw realm.throwRangeError("ArrayBuffer.prototype.sliceToImmutable: the buffer shrank") }
+        let n = try realm.allocateArrayBuffer(proto: realm.intrinsic(.arrayBufferPrototype), length: newLen)
+        if let ds = h.bufferStore(n), let ss2 = h.bufferStore(o) {
+            let f = Int(first)
+            for j in 0..<newLen { h.byteStores[ds][j] = h.byteStores[ss2][f + j] }
+        }
+        h.setFlags(n, h.flags(n).union(.user2))
+        return n
     }
     _ = heap.defineOwnProperty(abp, tagKey, .data(realm.string("ArrayBuffer"), [.configurable]))
 
@@ -860,6 +913,7 @@ func jsInstallTypedArrays(_ realm: JSRealm) {
         _ = heap.defineOwnProperty(c, heap.key("BYTES_PER_ELEMENT"), .data(.int32(Int32(t.size)), []))
         _ = heap.defineOwnProperty(p, heap.key("BYTES_PER_ELEMENT"), .data(.int32(Int32(t.size)), []))
     }
+    jsInstallUint8ArrayBase64(realm)
 }
 
 func jsInstallTypedArrayStatics(_ realm: JSRealm, _ taCtor: JSValue) {
@@ -897,7 +951,7 @@ func jsInstallTypedArrayStatics(_ realm: JSRealm, _ taCtor: JSValue) {
             _ = h.root(arrayLike)
             len = try realm.toLength(try realm.getV(arrayLike, h.names.length))
         }
-        let target = try realm.typedArrayCreate(c, [.number(len)], "from")
+        let target = try realm.typedArrayCreate(c, [.number(len)], "from", write: true)
         _ = h.root(target)
         for k in 0..<len {
             var v = usingIterator != nil ? values[k] : try realm.getV(arrayLike, try realm.toPropertyKey(.number(k)))
@@ -912,7 +966,7 @@ func jsInstallTypedArrayStatics(_ realm: JSRealm, _ taCtor: JSValue) {
     realm.defineMethod(taCtor, "of", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let c = args.this
         guard realm.isConstructor(c) else { throw realm.throwTypeError(realm.describeForError(c) + " is not a constructor") }
-        let o = try realm.typedArrayCreate(c, [.number(args.count)], "of")
+        let o = try realm.typedArrayCreate(c, [.number(args.count)], "of", write: true)
         let r = realm.heap.root(o)
         defer { realm.heap.popRoots(to: r.slot) }
         for k in 0..<args.count { try realm.objSetOrThrow(o, .index(UInt32(k)), args[k]) }
@@ -1035,7 +1089,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
     realm.defineMethod(tap, "map", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let (_, len, _) = try realm.validateTypedArray(args.this, "map")
         let f = try callbackArg(realm, args[0])
-        let a = try realm.typedArraySpeciesCreate(args.this, [.number(len)], "map")
+        let a = try realm.typedArraySpeciesCreate(args.this, [.number(len)], "map", write: true)
         let r = realm.heap.root(a)
         defer { realm.heap.popRoots(to: r.slot) }
         for k in 0..<len {
@@ -1054,7 +1108,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
             let v = realm.taGet(args.this, k)
             if realm.heap.toBoolean(try realm.call(f, this: args[1], args: [v, .number(k), args.this])) { kept.append(v) }
         }
-        let a = try realm.typedArraySpeciesCreate(args.this, [.number(kept.count)], "filter")
+        let a = try realm.typedArraySpeciesCreate(args.this, [.number(kept.count)], "filter", write: true)
         _ = realm.heap.root(a)
         for (k, v) in kept.enumerated() { try realm.objSetOrThrow(a, .index(UInt32(k)), v) }
         return a
@@ -1152,7 +1206,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
 
     // Mutation.
     realm.defineMethod(tap, "fill", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let (_, len, ft) = try realm.validateTypedArray(args.this, "fill")
+        let (_, len, ft) = try realm.validateTypedArray(args.this, "fill", write: true)
         let num = try realm.typedArrayConvert(ft, args[0])
         let fr = realm.heap.root(num)
         defer { realm.heap.popRoots(to: fr.slot) }
@@ -1164,7 +1218,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
         return args.this
     }
     realm.defineMethod(tap, "reverse", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let (i, len, _) = try realm.validateTypedArray(args.this, "reverse")
+        let (i, len, _) = try realm.validateTypedArray(args.this, "reverse", write: true)
         var lo = 0, hi = len - 1
         while lo < hi {
             if let v = realm.heap.typedArrayView(i) {
@@ -1179,7 +1233,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
         return args.this
     }
     realm.defineMethod(tap, "copyWithin", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let (_, len, _) = try realm.validateTypedArray(args.this, "copyWithin")
+        let (_, len, _) = try realm.validateTypedArray(args.this, "copyWithin", write: true)
         let to = jsRelIndex(jsToIntegerOrInfinity(try realm.toNumber(args[0])), len)
         let from = jsRelIndex(jsToIntegerOrInfinity(try realm.toNumber(args[1])), len)
         let fin = args[2].isUndefined ? len : jsRelIndex(jsToIntegerOrInfinity(try realm.toNumber(args[2])), len)
@@ -1194,6 +1248,9 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
     realm.defineMethod(tap, "set", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let h = realm.heap
         guard h.kind(args.this) == .typedArray else { throw realm.throwTypeError("%TypedArray%.prototype.set called on incompatible receiver") }
+        if h.isImmutableBuffer(h.slot(args.this, 0)) {
+            throw realm.throwTypeError("Cannot perform %TypedArray%.prototype.set on an immutable ArrayBuffer")
+        }
         let off = jsToIntegerOrInfinity(try realm.toNumber(args[1]))
         if off < 0 { throw realm.throwRangeError("offset is out of bounds") }
         let (_, tlen, _) = try realm.validateTypedArray(args.this, "set")
@@ -1222,7 +1279,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
         let s = jsRelIndex(jsToIntegerOrInfinity(try realm.toNumber(args[0])), len)
         let e = args[1].isUndefined ? len : jsRelIndex(jsToIntegerOrInfinity(try realm.toNumber(args[1])), len)
         let count = max(e - s, 0)
-        let a = try realm.typedArraySpeciesCreate(args.this, [.number(count)], "slice")
+        let a = try realm.typedArraySpeciesCreate(args.this, [.number(count)], "slice", write: true)
         let r = realm.heap.root(a)
         defer { realm.heap.popRoots(to: r.slot) }
         if count > 0 {
@@ -1304,7 +1361,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
     realm.defineMethod(tap, "sort", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let cmp = args[0]
         if !cmp.isUndefined && !realm.heap.isCallable(cmp) { throw realm.throwTypeError("The comparison function must be either a function or undefined") }
-        let (_, len, _) = try realm.validateTypedArray(args.this, "sort")
+        let (_, len, _) = try realm.validateTypedArray(args.this, "sort", write: true)
         let sd = realm.heap.rootDepth
         defer { realm.heap.popRoots(to: sd) }
         let sorted = try sortValues(realm, snapshot(realm, args.this, len), cmp)

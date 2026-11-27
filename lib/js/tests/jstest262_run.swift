@@ -440,7 +440,20 @@ func jsTest262RunTests(_ t: Tests) {
                             "ThrowTypeError/unique-per-realm-non-simple.js",
                             "Math/f16round/value-conversion.js",
                             "super/prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js"]
-            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
+            // T5: iterator helpers, zip/concat, RegExp additions, small built-ins.
+            let t5Stress = ["Iterator/prototype/flatMap/iterator-return-method-throws.js",
+                            "Iterator/prototype/map/exhaustion-does-not-call-return.js",
+                            "Iterator/zip/basic-shortest.js", "Iterator/zipKeyed/basic-strict.js",
+                            "Iterator/concat/many-arguments.js",
+                            "RegExp/regexp-modifiers/add-ignoreCase.js",
+                            "RegExp/named-groups/duplicate-names-match-indices.js",
+                            "RegExp/property-escapes/generated/strings/RGI_Emoji.js",
+                            "annexB/built-ins/RegExp/legacy-accessors/index/this-subclass-constructor.js",
+                            "JSON/parse/reviver-context-source-object-literal.js",
+                            "Math/sumPrecise/sum.js", "Uint8Array/fromBase64/results.js",
+                            "Map/prototype/getOrInsertComputed/overwrites-mutation-from-callbackfn.js",
+                            "ArrayBuffer/prototype/sliceToImmutable/this-grows.js"]
+            if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1
             failures += Array("\(path): \(r.message)\n".utf8)

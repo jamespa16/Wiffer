@@ -46,7 +46,6 @@ struct JSReMatcher<S: RandomAccessCollection> where S.Element: FixedWidthInteger
     let sets: [UInt32]
     let caseRuns: [UInt64]
     let unicode: Bool
-    let wordExtra: Bool
     let stepLimit: Int
     let maxStack: Int
     var regs: [Int32]
@@ -63,7 +62,6 @@ struct JSReMatcher<S: RandomAccessCollection> where S.Element: FixedWidthInteger
         sets = program.sets
         caseRuns = program.caseRuns
         unicode = program.flags.unicodeMode
-        wordExtra = program.flags.unicodeMode && program.flags.ignoreCase
         self.stepLimit = stepLimit
         maxStack = max(program.maxBacktrackEntries, 16) * 3
         regs = program.scratchRegs
@@ -151,8 +149,8 @@ struct JSReMatcher<S: RandomAccessCollection> where S.Element: FixedWidthInteger
         regs[r] = v
     }
 
-    func isWordAt(_ k: Int) -> Bool {
-        k >= 0 && k < end && jsReIsWordUnit(unit(k), wordExtra)
+    func isWordAt(_ k: Int, _ extra: Bool) -> Bool {
+        k >= 0 && k < end && jsReIsWordUnit(unit(k), extra)
     }
 
     mutating func run(from lastIndex: Int) -> JSRegExpResult {
@@ -289,8 +287,11 @@ struct JSReMatcher<S: RandomAccessCollection> where S.Element: FixedWidthInteger
             case JSReOp.eolM:
                 if pos == end || jsReIsLineTerminator(unit(pos)) { pc += 1 } else { ok = false }
             case JSReOp.wordB, JSReOp.notWordB:
-                let at = isWordAt(pos - 1) != isWordAt(pos)
+                let at = isWordAt(pos - 1, false) != isWordAt(pos, false)
                 if at == (o == JSReOp.wordB) { pc += 1 } else { ok = false }
+            case JSReOp.wordBI, JSReOp.notWordBI:
+                let at = isWordAt(pos - 1, true) != isWordAt(pos, true)
+                if at == (o == JSReOp.wordBI) { pc += 1 } else { ok = false }
             case JSReOp.jump:
                 pc = Int(code[pc + 1])
             case JSReOp.splitNext:

@@ -101,7 +101,17 @@ extension JSRealm {
         if heap.privateSlotIndex(o, k).1 >= 0 {
             throw throwTypeError("Cannot initialize " + privateDescription(rec) + " twice on the same object")
         }
+        try privateCheckExtensible(o, rec)
         if !heap.privateAdd(o, k, value: v, setter: .undefined, [.writable]) { throw JSThrow() }
+    }
+
+    /// nonextensible-applies-to-private: a non-extensible object takes no
+    /// new private elements. (Proxies are not checked: their own flag is
+    /// not their target's extensibility, and no trap may run here.)
+    func privateCheckExtensible(_ o: JSValue, _ rec: JSValue) throws(JSThrow) {
+        if heap.kind(o) != .proxy && !heap.flags(o).contains(.extensible) {
+            throw throwTypeError("Cannot add private member " + privateDescription(rec) + " to a non-extensible object")
+        }
     }
 
     /// PrivateMethodOrAccessorAdd (instance brands and static methods).
@@ -111,6 +121,7 @@ extension JSRealm {
         if heap.privateSlotIndex(o, k).1 >= 0 {
             throw throwTypeError("Cannot initialize private methods of class " + privateDescription(rec) + " twice on the same object")
         }
+        try privateCheckExtensible(o, rec)
         let ok: Bool
         if heap.internalInt(rec) == JSPrivateKind.accessor {
             ok = heap.privateAdd(o, k, value: heap.slot(rec, 1), setter: heap.slot(rec, 2), [.accessor])

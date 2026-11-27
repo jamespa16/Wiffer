@@ -130,6 +130,10 @@ public enum JSIntrinsic: Int {
     case float64ArrayConstructor, float16ArrayConstructor, bigInt64ArrayConstructor, bigUint64ArrayConstructor
     // T4: the original %ArrayIteratorPrototype%.next (fast paths check it).
     case arrayIteratorNext
+    // T5: iterator helpers.
+    case iteratorConstructor, wrapForValidIteratorPrototype
+    // T5: legacy RegExp statics ([[RegExpInput]] and the last match's subject).
+    case legacyRegExpInput, legacyRegExpSubject
     case count
 }
 

@@ -4,6 +4,8 @@
 func libTests(_ t: Tests) {
     // WIFFER_JS_BENCH=1: only the benchmarks, at full scale (jsbench_tests.swift).
     if jsTest262Env("WIFFER_JS_BENCH") != nil { jsBenchTests(t); return }
+    // WIFFER_TEST262_ONLY=1: only the test262 run (for working on one area).
+    if jsTest262Env("WIFFER_TEST262_ONLY") != nil { jsTest262RunTests(t); return }
     jsParserTests(t)
     jsCoreTests(t)
     jsDateTests(t)

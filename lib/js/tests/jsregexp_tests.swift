@@ -391,7 +391,7 @@ let jsReSyntaxCases: [(String, String, Bool)] = [
     ("\\00", "u", false), ("\\0", "u", true), ("[\\0]", "u", true), ("[\\00]", "u", false), ("[\\1]", "u", false),
     ("[\\B]", "u", false), ("\\-", "u", false), ("[\\-]", "u", true), ("\\/", "u", true), ("\\a", "u", false),
     ("[\\k]", "", true), ("[\\k](?<a>.)", "", false), ("\\k<a>", "", true), ("\\k<a>(?<a>.)", "", true),
-    ("(?<a>.)|(?<a>.)", "", false), ("a{9007199254740993,9007199254740992}", "", false),
+    ("(?<a>.)|(?<a>.)", "", true), ("(?<a>.)(?<a>.)", "", false), ("(?<a>.)|((?<a>.)(?<a>.))", "", false), ("a{9007199254740993,9007199254740992}", "", false),
     ("a{9007199254740991}", "", true), ("x{2147483648,2147483647}", "", false), ("\\u{2}", "", true),
     ("(?=a){1}", "", true), ("[a-\\b]", "", false), ("[\\b-\\n]", "", true), ("\\c", "u", false),
     ("[\\c]", "u", false), ("[\\c1]", "", true), ("[\\c1]", "u", false), ("\\u{0000000041}", "u", true),
@@ -682,7 +682,7 @@ func jsReTest262Tests(_ t: Tests) {
     t.check(pass >= jsReTest262ParseFloor, "test262 RegExp parse pass count \(pass) >= floor \(jsReTest262ParseFloor)")
 }
 
-let jsReTest262ParseFloor = 1_734
+let jsReTest262ParseFloor = 1_941
 
 /// Mutated patterns against fixed subjects: compiling and matching must
 /// never trap, whatever the pattern.
