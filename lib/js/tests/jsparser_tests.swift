@@ -249,6 +249,10 @@ let jsValidSamples: [String] = [
     "async function f() { await using x = a; for await (await using y of z); for (await using of of []); }",
     "var using; using[x] = 1; for (using of of [y]); { using\nlet = 1; } using.x; using()",
     "import.defer('a'); import.source(b,); import('c', { with: { type: 'json' } }); import('d', e,); var defer, source;",
+    // T12: decorators and auto-accessors.
+    "@a @b.c @(d) @e.f(g) class C { @a m() {} @b static s() {} @c x; @d.e #p = 1; @f accessor y = 2; @g get g() {} @h set g(v) {} }",
+    "var C = @dec class {}; class D { static { @D.#m class E {} } static #m() {} }", "function yield() {} var C = @yield class {};",
+    "class C { accessor\nx; static accessor\ny; accessor() {} accessor = 1; static accessor; accessor #z; static accessor [k] = 3; }",
 ]
 
 func jsValidSyntaxTests(_ t: Tests) {
@@ -338,6 +342,11 @@ let jsInvalidSamples: [String] = [
     // modules
     "import x from 'a';", "export var x;", "{ import x from 'a'; }", "export { x };",
     "function f() { export var x; }",
+    // T12: decorators and auto-accessors.
+    "@dec function f() {}", "@dec var x;", "class C { @dec static {} }", "class C { @dec constructor() {} }",
+    "@a.b() .c class C {}", "@a[0] class C {}", "@#x class C {}", "class C { accessor #x; get #x() {} }",
+    "class C { accessor constructor; }", "class C { static accessor prototype; }", "class C { accessor *m() {} }",
+    "class C { accessor async x; }", "if (x) @dec class C {}", "@dec export class C {}",
 ]
 
 /// T7: import attributes, import defer, source-phase imports (also fuzz seeds).
@@ -347,6 +356,7 @@ let jsValidModuleSamples: [String] = [
     "import defer * as ns from 'a'; import defer, { q } from 'c'; ns.x;", "import defer from 'b';",
     "import source s from 'a'; import source from 'b'; import source from from 'c'; import\nsource\ny from 'd';",
     "await import.defer('a'); await import.source('b'); await import('c', { with: { type: 'json' } });",
+    "@a export class A {} export @b class B {} function a() {} function b() {}", "export default @a class {} function a() {}",
 ]
 
 let jsInvalidModules: [String] = [
@@ -360,6 +370,7 @@ let jsInvalidModules: [String] = [
     "await: 1", "function f() { await x }", "x = { await }", "import { a, a } from 'x';", "let a; import { a } from 'x';",
     "<!-- x", "x\n--> y", "with (a) {}", "x = 017", "export default function f() {} function f() {}",
     "function f() {} function f() {}", "export { a as '\\uD800' } from 'x'; ", "new.target", "export let await = 1",
+    "@a export @b class C {}", "@a export function f() {}", "export @a function f() {}", "@a export default 1;",
 ]
 
 func jsEarlyErrorTests(_ t: Tests) {

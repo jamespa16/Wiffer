@@ -24,5 +24,6 @@ func libTests(_ t: Tests) {
     jsTemporalTests(t)
     jsSharedMemoryTests(t)
     jsTailCallTests(t)
+    jsT12Tests(t)
     jsTest262RunTests(t)
 }

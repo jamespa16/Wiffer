@@ -123,6 +123,8 @@ final class JSParser {
     /// allowed there).
     var caseClauseScopes = -1
     var classes: [JSClassScope] = []
+    /// T12: decorators parsed before `class` (jsparser_decorators.swift).
+    var pendingDecorators: [Int32] = []
     var depth = 0
     /// enter() fails below this stack address (see JSLimits.maxParseStackBytes).
     var stackFloor: UInt = 0
@@ -460,6 +462,7 @@ final class JSParser {
     // ------------------------------------------------------------ statements
 
     func parseStatementListItem() throws(JSParseFail) -> Int32 {
+        if tok.kind == .at { return try parseDecoratedDeclaration() }
         if tok.kind == .name && !tok.escaped {
             switch tok.value {
             case JSWord.function_:
@@ -594,6 +597,9 @@ final class JSParser {
         switch tok.kind {
         case .lbrace:
             return try parseBlock()
+        case .at:
+            // T12: ExpressionStatement's lookahead excludes `@`.
+            throw error("class declarations are not allowed here", start)
         case .semicolon:
             try advance()
             return try node(.empty, start)
@@ -1269,6 +1275,7 @@ final class JSParser {
     func parseClass(isDecl: Bool, defaultExport: Bool = false) throws(JSParseFail) -> Int32 {
         try enter()
         defer { leave() }
+        let classDecorators = try takeClassDecorators()
         let start = tok.start
         try advance() // class
         let outerStrict = fn.strict
@@ -1298,7 +1305,10 @@ final class JSParser {
         while tok.kind != .rbrace {
             if try eat(.semicolon) { continue }
             if tok.kind == .eof { throw unexpected() }
+            let decPos = tok.start
+            let decs = tok.kind == .at ? try parseDecorators() : []
             let m = try parseClassMember(derived: superClass >= 0)
+            if !decs.isEmpty { try attachMemberDecorators(m, decs, decPos) }
             let mn = ast.nodes[Int(m)]
             if mn.kind == .property && mn.b >= 0 && k(mn.b) == .function {
                 let fk = ast.nodes[Int(mn.b)].op
@@ -1316,6 +1326,7 @@ final class JSParser {
             if classes.isEmpty { throw error("undeclared private name '#\(ast.text(name))'", pos) }
             classes[classes.count - 1].refs.append((name, pos))
         }
+        if !classDecorators.isEmpty { scratch.insert(contentsOf: classDecorators, at: mark) }
         let (ls, lc) = finishList(mark)
         return try node(.classNode, start, flags: isDecl ? JSNodeFlags.declaration : JSNodeFlags.expression,
                         id, superClass, ls, lc)
@@ -1351,6 +1362,10 @@ final class JSParser {
                 isStatic = true
                 if tok.kind == .lbrace { return try parseStaticBlock(start) }
             }
+        }
+        if try isAutoAccessor() {
+            try advance() // accessor
+            return try parseAutoAccessor(start, isStatic: isStatic)
         }
         let methodStart = tok.start
         var async = false, generator = false
@@ -1413,30 +1428,7 @@ final class JSParser {
         var value: Int32 = -1
         if tok.kind == .assign {
             try advance()
-            var f = fn
-            f.arrow = false
-            f.async = false
-            f.generator = false
-            f.awaitReserved = true
-            f.isFunction = false
-            f.superProp = true
-            f.superCall = false
-            f.newTarget = true
-            f.noArguments = true
-            f.inParams = false
-            f.usesThis = false
-            f.usesArgs = false
-            f.hasEval = false
-            f.loopDepth = 0
-            f.breakDepth = 0
-            pushFn(f)
-            let savedLabels = labels
-            labels = []
-            defer { labels = savedLabels }
-            value = try parseAssignment(noIn: false)
-            let child = fn
-            fn = fnStack.removeLast()
-            if child.hasEval { fn.hasEval = true }
+            value = try parseFieldInitializer()
         }
         try semicolon()
         return try node(.property, start, op: JSPropertyKind.field.rawValue, flags: flags, key, value)
@@ -1659,6 +1651,7 @@ final class JSParser {
             try addExportedName(JSWord.default_, dpos)
             try advance()
             let s = tok.start
+            if tok.kind == .at { try parseExportDecorators() }
             if isWord(JSWord.function_) {
                 let f = try parseFunctionDeclaration(s, async: false, inBlock: false, defaultExport: true)
                 return try node(.exportDefault, start, f)
@@ -1727,6 +1720,7 @@ final class JSParser {
             return n
         }
         // export declaration
+        if tok.kind == .at { try parseExportDecorators() }
         let declStart = tok.start
         var decl: Int32
         let bmark = scopes[0].lexical.count + scopes[0].vars.count

@@ -187,6 +187,10 @@ enum JSNodeKind: UInt8 {
     case importDecl, importSpec, importDefault, importNamespace
     case exportNamed, exportSpec, exportDefault, exportAll
     case withClause, importAttribute
+    /// T12: a class decorator, at the front of a class's member list
+    /// (a = the decorator expression). Member decorators are the
+    /// property's c/d list.
+    case decorator
 }
 
 /// T7: an import's phase (importDecl and importCall op).
@@ -212,6 +216,8 @@ enum JSPropertyKind: UInt8 {
     case method, getter, setter
     /// a class field: value is the initializer or -1
     case field
+    /// T12: an auto-accessor (`accessor x = v`): value is the initializer or -1
+    case accessor
 }
 
 enum JSUnaryOp: UInt8 { case minus, plus, not, bitNot, typeof, void, delete }
@@ -318,7 +324,9 @@ func jsNodeLayout(_ k: JSNodeKind) -> (JSField, JSField, JSField, JSField) {
     case .tryStmt: return (.node, .optNode, .optNode, .optNode)
     case .function: return (.optNode, .list, .count, .node)
     case .classNode: return (.optNode, .optNode, .list, .count)
-    case .property: return (.node, .optNode, .none, .none)
+    // T12: c/d list a class member's decorators (c = -1 when there are none).
+    case .property: return (.node, .optNode, .list, .count)
+    case .decorator: return (.node, .none, .none, .none)
     case .identifier, .identifierName, .privateName, .bigint, .string:
         return (.str, .none, .none, .none)
     case .number: return (.num, .none, .none, .none)
@@ -348,7 +356,7 @@ let jsWordList: [StaticString] = [
     "static", "yield",
     "await", "async", "get", "set", "of", "from", "as", "target", "meta", "eval",
     "arguments", "constructor", "prototype", "__proto__", "use strict", "using",
-    "defer", "source",
+    "defer", "source", "accessor",
 ]
 
 /// Fixed string ids of the words in jsWordList.
@@ -371,6 +379,7 @@ enum JSWord {
     static let constructor: Int32 = 56, prototype: Int32 = 57, proto: Int32 = 58
     static let useStrict: Int32 = 59, using: Int32 = 60
     static let defer_: Int32 = 61, source: Int32 = 62
+    static let accessor: Int32 = 63
 
     /// Words that can never be identifiers (`break` ... `with`).
     static let reservedCount: Int32 = 36
@@ -693,7 +702,7 @@ final class JSAST {
                 let v = Int(vals[i]) < numbers.count && vals[i] >= 0 ? numbers[Int(vals[i])] : 0
                 out += " " + jsFormatTestNumber(v)
             case .list:
-                if i + 1 < 4 {
+                if i + 1 < 4 && vals[i + 1] > 0 {
                     for c in list(vals[i], vals[i + 1]) { out += " "; dump(c, into: &out, depth: depth + 1) }
                 }
             default: break
@@ -757,6 +766,7 @@ func jsNodeKindName(_ k: JSNodeKind) -> String {
     case .classNode: return "class"
     case .property: return "prop"
     case .staticBlock: return "static-block"
+    case .decorator: return "decorator"
     case .identifier: return "id"
     case .identifierName: return "name"
     case .privateName: return "private"

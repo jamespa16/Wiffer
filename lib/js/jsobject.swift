@@ -214,6 +214,9 @@ public enum JSSetResult: Equatable {
 
 struct JSObjectCell {
     var kind: JSObjectKind = .free
+    /// T12 (jshtmldda.swift): the [[IsHTMLDDA]] slot. Sits in the padding
+    /// after `kind`; only typeof, ToBoolean and == read it.
+    var isHTMLDDA: Bool = false
     var flags: JSObjectFlags = []
     /// T8: the realm (JSRealm.realmRecords index) current when the object
     /// was made: a function's [[Realm]]. Fits the padding before `proto`.
@@ -974,7 +977,9 @@ extension JSHeap {
             let i = Int(v.handle)
             return i < bigints.count && !bigints[i].limbs.isEmpty
         }
-        return true
+        // T12: an [[IsHTMLDDA]] object is falsy (B.3.6.1).
+        let i = Int(v.handle)
+        return !(v.isObject && i < objects.count && objects[i].isHTMLDDA)
     }
 
     /// typeof, as an atom string value.
@@ -988,7 +993,13 @@ extension JSHeap {
         case .string: k = names.string
         case .symbol: k = names.symbol
         case .bigint: k = names.bigint
-        case .object: k = isCallable(v) ? names.function : names.object
+        case .object:
+            if let i = objectIndex(v) {
+                k = objects[i].isHTMLDDA ? names.undefined
+                    : objects[i].flags.contains(.callable) ? names.function : names.object
+            } else {
+                k = names.object
+            }
         }
         return .string(k.handle)
     }

@@ -594,6 +594,8 @@ extension JSParser {
             return try node(.regexp, start, t.value, t.value2)
         case .lparen:
             return try parseParen()
+        case .at:
+            return try parseDecoratedClassExpression()
         case .lbracket:
             return try parseArrayLiteral()
         case .lbrace:

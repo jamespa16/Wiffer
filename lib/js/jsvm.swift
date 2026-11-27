@@ -1514,6 +1514,12 @@ extension JSRealm {
                     case .mapArg:
                         mapArgument(stack[sp - 1], index: jsReadU32(bc, pc + 1), envSlot: jsReadU32(bc, pc + 5))
                         pc += 9
+                    case .decorate:
+                        // T12 (jsdecorators.swift): may call decorators.
+                        let aux = jsReadU32(bc, pc + 1), sub = bc[pc + 5]
+                        pc += 6
+                        frames[t].pc = pc
+                        try decorateStep(sub, aux)
                     }
                 }
             } catch {

@@ -349,6 +349,7 @@ public final class JSHeap {
         w.species = sym("species"); w.split = sym("split"); w.toPrimitive = sym("toPrimitive")
         w.toStringTag = sym("toStringTag"); w.unscopables = sym("unscopables")
         w.dispose = sym("dispose"); w.asyncDispose = sym("asyncDispose")
+        w.metadata = sym("metadata")
         symbolsWellKnown = w
     }
 

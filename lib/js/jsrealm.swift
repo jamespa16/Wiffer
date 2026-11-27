@@ -349,6 +349,7 @@ public final class JSRealm {
         jsInstallIntl(self)
         jsInstallTemporal(self)
         jsInstallAtomics(self)
+        jsInstallDecorators(self)
     }
 
     func markRoots(_ h: JSHeap) {

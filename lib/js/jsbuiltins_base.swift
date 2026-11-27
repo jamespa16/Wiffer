@@ -412,7 +412,8 @@ func jsInstallBaseBuiltins(_ realm: JSRealm) {
         ("isConcatSpreadable", w.isConcatSpreadable), ("iterator", w.iterator), ("match", w.match),
         ("matchAll", w.matchAll), ("replace", w.replace), ("search", w.search), ("species", w.species),
         ("split", w.split), ("toPrimitive", w.toPrimitive), ("toStringTag", w.toStringTag),
-        ("unscopables", w.unscopables), ("dispose", w.dispose), ("asyncDispose", w.asyncDispose)]
+        ("unscopables", w.unscopables), ("dispose", w.dispose), ("asyncDispose", w.asyncDispose),
+        ("metadata", w.metadata)]
     for (n, s) in wk { realm.defineValue(symbolCtor, n, s, []) }
     realm.defineMethod(syp, "toString", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let t = args.this

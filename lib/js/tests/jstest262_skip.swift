@@ -5,9 +5,6 @@
 
 /// `features:` tags whose tests are skipped.
 let jsTest262RunSkipFeatures: [String] = [
-    // Planned in JS_ROADMAP: T12 host hooks/decorators.
-    "IsHTMLDDA",
-    "decorators",
     // host-gc-required: only test/staging (ungated) uses it at the pinned
     // commit; 14 of its 15 tests pass, sm/regress/regress-1507322-deep-weakmap
     // times out (GC cost of a deep WeakMap chain, not a realm issue).
@@ -19,7 +16,6 @@ let jsTest262RunSkipFeatures: [String] = [
 /// Source substrings that need a `$262` feature the embedding API cannot
 /// give yet; the test is skipped with that reason.
 let jsTest262RunSkipSource: [(needle: String, reason: String)] = [
-    ("$262.IsHTMLDDA", "IsHTMLDDA"),
 ]
 
 // Unicode sweeps are not skipped or given blanket budget overrides: measured
