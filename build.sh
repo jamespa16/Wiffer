@@ -193,7 +193,15 @@ for dir in user/*/; do
       done
     done
   done
-  key="$(cache_key "${SRCS[@]}" "${MANIFESTS[@]}" "$dir/LIBS" \
+  # user/<prog>/SRCS: extra repo files of the program itself (T13: /bin/js
+  # compiles lib/js/tests' test262 runner core for `js test262`).
+  if [[ -f "$dir/SRCS" ]]; then
+    for f in $(cat "$dir/SRCS"); do
+      dup=0; for e in "${SRCS[@]}"; do [[ "$e" == "$f" ]] && dup=1; done
+      (( dup )) || SRCS+=("$f")
+    done
+  fi
+  key="$(cache_key "${SRCS[@]}" "${MANIFESTS[@]}" "$dir/LIBS" "$dir/SRCS" \
     user/libwiffer/libwiffer.h user/libwiffer/start.S user/libwiffer/font.S \
     fonts user/user.ld "$UNICODE_TABLES")"
   if cache_hit "build/cache/user-$prog" "$key" "build/user/$prog"; then

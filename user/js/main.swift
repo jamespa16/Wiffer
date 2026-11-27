@@ -9,11 +9,14 @@
 //                       none in the REPL; 0 turns it off)
 //   --module            run the file as an ES module (also for *.mjs)
 //   --heap MIB          heap cap (default 64)
+//   js test262 tar ...  run the test262 tests in a tarball (JS_ROADMAP T13,
+//                       test262.swift)
 //
 // Exit status: 0, 1 for an uncaught exception, 2 when the script was
 // terminated (time budget, heap cap), 64 for bad usage or an unreadable file.
 
 var jsArgs = Array(Process.args.dropFirst())
+if jsArgs.first == "test262" { jsRunTest262(Array(jsArgs.dropFirst())) }
 var jsFile: String? = nil
 var jsEval: String? = nil
 var jsBudget = -1

@@ -1466,6 +1466,137 @@ above and its floors are recorded.
 
 ## Phase T13: 100%, and staying there
 
+**Status: complete (2026-11-27).** The gate is strict now. Full run:
+**48,914 pass / 0 fail / 0 skip**, and every gated row of
+`test262-floor.txt` is that directory's total. Any gated failure or skip, or
+a gated pass count that differs from its row, fails the run. intl402 keeps
+ordinary floors: **823 / 2,571 / 0**, unchanged. The hosttest 1/16 sample
+is **3,107 / 0 / 0** and checked the same way. In QEMU, `/bin/js test262`
+runs that sample (3,107 tests) from a tarball on /disk: **3,099 pass / 0
+fail / 0 skip, 8 host-only**, in 231 s under TCG. A whole-suite QEMU run
+(`--stride 1`, a 108 MiB tarball) gave **48,805 / 0 / 0, 109 host-only**, in
+72 minutes, 35 of them the RegExp property-escape sweeps. Staging, reported only:
+**1,410 pass / 62 fail / 15 skip** of 1,487 files. No engine code changed
+in this phase.
+
+- **Strict floors** (jstest262_run.swift, the block marked "T13 strict
+  floors"). Gated rows keep the four-column format. `<full>` and `<sample>`
+  are now totals, and the ceiling column is unused. The run checks 0 failed
+  and 0 skipped for the gate as a whole and for every gated directory, in
+  any run without a FILTER. In the full run and the default stride-16
+  sample, it also checks pass == total for each row and that every gated
+  directory has a row. So a pin bump that adds, removes or moves tests
+  fails until the floor file is updated. The first strict run found two
+  rows one below their totals (`language/expressions` 11,155 and
+  `language/statements` 9,398, left a little low when T12 still had a
+  skip). They are 11,156 and 9,399 now. intl402 rows work as before: pass
+  >= floor, skips <= ceiling. The header of the floor file says which rule
+  applies to which rows.
+- **One runner core.** The per-test runner moved out of jstest262_run.swift
+  into `lib/js/tests/jstest262_core.swift`: JSTest262Runner (variants,
+  harness concatenation, negative tests, module loading, async draining,
+  the `$262` object), the frontmatter parser and module resolution. It
+  uses no host.h and no libc. Files, the two budget clocks, sleep and the
+  Date clock come from a `JSTest262Host` of closures. The host adds its own
+  `$262.agent` parts through `installAgent` and `endVariant`. hosttest's
+  host (`jsTest262HostRunner()`) adds the T9 agent threads as before.
+  `/bin/js` compiles the same core, plus jstest262_skip.swift, through a
+  new `user/<prog>/SRCS` list in build.sh. So the OS run tests exactly
+  what the host run tests, not a copy.
+- **`/bin/js test262 <tarball> [--budget ms] [--stride n] [--filter s]
+  [--quiet]`** (user/js/test262.swift). It reads a ustar/pax archive
+  (`harness/...` and `test/...`) into memory, runs every test in byte
+  order, and prints a FAIL line per failure, a line per directory and
+  `test262: P passed, F failed, S skipped, H host-only, T ms`. The exit
+  status is 1 on any failure or skip. The budget is wall time (60 s per
+  variant by default, since the OS has no CPU-time clock), and the heap
+  cap is the host's 128 MiB. `$262.agent` has sleep, monotonicNow and a
+  getReport that returns null (atomicsHelper.js binds it). Tests that call
+  `$262.agent.start` are reported as **host-only**, not run and not
+  failed: agent threads need user-space threads, which the T9 decision
+  leaves to the host. In the sample that is 8 tests (109 in the whole
+  suite). The other Atomics tests run in the OS, including `Atomics.wait`
+  with [[CanBlock]] on the kernel's sleep and waitAsync timeouts.
+- **The QEMU run.** `./run.sh --test262-qemu [--stride N]` builds, then
+  `tests/serial_session.py --test262`. `tests/test262_tar.py` writes the
+  tarball: all of harness/, every fixture and data file of the gated tree
+  (module imports, JSON/text/bytes modules) and every Nth test of each
+  results directory, picked exactly as the host picks its sample. The
+  default N = 16 gives 3,107 tests, the same ones as `--hosttest js`, in
+  7.8 MB. The harness writes the tarball to a fresh FAT32 image (64 MiB, or
+  larger for a bigger tarball), boots the full-screen shell with it at
+  /disk, and runs `js test262 /disk/t262.tar`. It passes when nothing
+  failed or was skipped and passed + host-only equals the sample. The
+  transcript goes to `build/test262-qemu.txt`. This covers what hosttest
+  can't: the freestanding -Osize build linked as a user program, Embedded
+  Swift without `description`, the real user stack (1 MiB region; the
+  engine's limits assume 512 KiB), the kernel allocator behind map(), FAT32
+  reads, and the kernel's clocks and sleep. The stride-16 run takes about
+  5 minutes wall time (4 min of tests), so it is a separate mode and not
+  part of `./run.sh --test`. Run it at the end of a phase and with each pin
+  bump.
+- **Staging** (`./run.sh --test262-staging`, `WIFFER_TEST262_STAGING=only`).
+  It runs test/staging alone and writes
+  `build/hosttest/test262-staging-{results,failures,features}.txt`. It has
+  no floors and no GC stress, and never fails on results. staging/sm's
+  results are broken down one level deeper (`staging/sm/Array`, ...). The
+  first run (pin 2e58f87): **1,410 pass / 62 fail / 15 skip**. The 15 skips
+  are `host-gc-required` (T8). All 62 failures are SpiderMonkey imports in
+  staging/sm: 13 in `sm/strict` (strict-mode checks done through
+  SpiderMonkey shell helpers), 8 in `sm/regress` and 5 in `sm/extensions`
+  (mostly the non-standard `Function.prototype.caller` and `arguments`),
+  5 in `sm/Function`, 5 in `sm/class`, 3 each in `sm/Array`, `sm/RegExp`,
+  `sm/Set` and `sm/lexical-environment`, 2 each in `sm/Math` (the
+  `cosh`/`log2` accuracy checks), `sm/Proxy`, `sm/expressions` and
+  `sm/fields`, and 1 each in `sm/Date`, `sm/PrivateName`, `sm/String`,
+  `sm/TypedArray`, `sm/object` and `sm/statements`. None was triaged into
+  "cheap to fix" in this phase. The list is in the staging failures file.
+  The two `Math` accuracy checks and the three `Set` method tests are where
+  to start.
+- **Bumping the pin** (monthly, one commit; not done in T13):
+  1. Pick the new test262 commit (tc39/test262 `main`). Put it in
+     `COMMIT` in `lib/js/tools/fetch_test262.sh`, and bump the `SET`
+     suffix only if the sparse set changes. Run the script.
+  2. `./run.sh --test262`. With strict floors, every gated directory whose
+     tests changed fails its `pass == total` check. Every gated failure or
+     skip fails too.
+  3. For each new failure: fix the engine (or the runner, and say so in
+     the commit). If a new `features:` tag is a proposal too big for the
+     bump, give it a short phase entry in this document first. Then add
+     the tag to `jsTest262RunSkipFeatures` with that phase number in a
+     comment and in `jsTest262SkipPhase`. While such a skip exists, the
+     gate is not at 100%, and the run says so. A skip is the only way a
+     gated test may stay unfixed, and it needs a phase.
+  4. Set the gated rows of `test262-floor.txt` to the new totals: full
+     column from `build/hosttest/test262-results.txt`, sample column from
+     `./run.sh --hosttest js`. Add rows for new directories and delete
+     rows for directories that are gone. Raise intl402 floors that rose.
+     Lower one only with a reason in the commit. Update
+     `jsTest262ParseFloor` (jstest262_tests.swift) and
+     `jsReTest262ParseFloor` (jsregexp_tests.swift) from the parse runs.
+  5. `./run.sh --test262-qemu` (the sample in the OS) and
+     `./run.sh --test262-staging`.
+  6. Record the new totals (gated, intl402, staging, QEMU) under this
+     phase, with the commit hash and date.
+- **Not done here.** The pin was not bumped. The hosttest sample was not
+  changed: it is still every 16th test, now checked strictly. Staging
+  failures were recorded, not fixed.
+
+Validation: `./run.sh --test262` (**48,914 / 0 / 0**, strict floors; intl402
+823 / 2,571 / 0; GC stress 610 tests, 0 differ). `./run.sh --hosttest js
+js-dom js-web browser`: js 4,875 checks (test262 sample 3,107 / 0 / 0, GC
+stress 501 tests, 0 differ), js-dom 100, js-web 67, browser 124, all
+passing. `./build.sh` (freestanding Embedded; every user program rebuilt
+because build.sh changed). `./run.sh --test262-qemu`: 3,099 / 0 / 0, 8
+host-only, then the shell still answers. Whole suite in QEMU (`--stride 1`):
+48,805 / 0 / 0, 109 host-only. `./run.sh --test262-staging` as
+above. Benchmarks (`WIFFER_JS_BENCH=1 ./run.sh --hosttest js`): Richards
+99 ms, DeltaBlue 194 ms, JSON 59 ms, regex 93 ms, strings 57 ms. They are
+in line with T9's and T12's numbers, which is expected since no engine file
+changed. /bin/js grew from 2.48 MB to 2.55 MB with the runner core.
+
+**Goal:**
+
 - **The bar:** `./run.sh --test262` reports 48 914 passed, 0 failed, 0
   skipped across built-ins, language, annexB and harness (or whatever the
   pinned commit's file count is). The floor file becomes one line per gated
@@ -1500,6 +1631,7 @@ above and its floors are recorded.
 | T8–T10 | ~44 200 | realms, agents, tail calls |
 | T11 | ~48 850 | Temporal |
 | T12 | 48 914 | host hooks and decorators: **100%** |
+| T13 | 48 914 | strict floors; the sample also passes in QEMU |
 
 intl402 is reported beside this, starting at whatever T0 measures (the 9E
 en-US Intl should pass a few hundred).

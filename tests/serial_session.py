@@ -692,6 +692,9 @@ def main():
     ap.add_argument("--nodesktop", action="store_true", help="with -c: boot the full-screen shell")
     ap.add_argument("--web-only", action="store_true", help="run only the Phase 8I web checks (one QEMU)")
     ap.add_argument("--js-only", action="store_true", help="run only the Phase 9F /bin/js checks (one QEMU)")
+    ap.add_argument("--test262", action="store_true", help="T13: run a test262 sample with /bin/js test262 in QEMU (one QEMU)")
+    ap.add_argument("--test262-stride", type=int, default=int(os.environ.get("WIFFER_TEST262_QEMU_STRIDE", "16")),
+                    help="with --test262: every Nth test of each directory (default 16, the hosttest sample)")
     ap.add_argument("--nodisk", action="store_true", default=bool(os.environ.get("WIFFER_NODISK")),
                     help="no scratch virtio disk on the main session")
     opts = ap.parse_args()
@@ -703,6 +706,8 @@ def main():
             return 1 if n else 0
         finally:
             w.close()
+    if opts.test262:  # T13: the test262 sample inside the OS
+        return test262_qemu(opts.timeout, opts.test262_stride)
     if opts.js_only:  # development: just the 9F session
         j = Session(monitor=True)
         try:
@@ -1638,6 +1643,83 @@ def js_checks(s: Session, timeout: float) -> int:
     got = s.command("echo done", timeout)
     check("done" in got, "the shell works after the bomb", repr(got))
     return failures
+
+
+TEST262_SUMMARY_RE = re.compile(r"test262: (\d+) passed, (\d+) failed, (\d+) skipped, (\d+) host-only, (\d+) ms")
+
+
+def test262_qemu(timeout: float, stride: int) -> int:
+    """JS_ROADMAP T13: the gated test262 sample run by /bin/js inside the OS
+    (Embedded Swift, -Osize, the user stack, the kernel's clocks).
+    tests/test262_tar.py writes the tarball (every `stride`th test of each
+    directory, the hosttest sample at 16) onto a fresh FAT32 disk, the
+    full-screen shell boots with it at /disk, and `js test262 /disk/t262.tar`
+    runs it. Pass: every test that ran passed, none skipped, and the count
+    is the sample's less the host-only agent-thread tests (T9 decision).
+    The transcript goes to build/test262-qemu.txt. Returns the failure count."""
+    d = tempfile.mkdtemp(prefix="wiffer262")
+    tar = os.path.join(d, "t262.tar")
+    made = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "test262_tar.py"), tar, "--stride", str(stride)],
+                          capture_output=True, text=True)
+    if made.returncode != 0:
+        print(made.stdout + made.stderr)
+        print("FAIL: T13 test262 qemu: no tarball")
+        return 1
+    m = re.match(r"(\d+) tests", made.stdout)
+    sample = int(m.group(1)) if m else -1
+    print(f"test262 qemu: {made.stdout.strip()} (stride {stride})")
+    img = os.path.join(d, "disk.img")
+    # 64 MiB holds the default sample; a whole-suite tarball (--stride 1,
+    # about 108 MiB) gets a disk to fit.
+    mib = max(DISK_MIB, (os.path.getsize(tar) >> 20) * 5 // 4 + 32)
+    fat32.mkfs(img, mib << 20, "WIFFER")
+    with open(tar, "rb") as f:
+        fat32.write_file(img, "/t262.tar", f.read())
+    os.unlink(tar)
+    s = Session(iso=NODESKTOP_ISO, extra_args=disk_args(img), net=False)
+    log = open(os.path.join(ROOT, "build", "test262-qemu.txt"), "w")
+    failures = 0
+    try:
+        boot = s.read_prompt(boot_timeout(timeout))
+        if not PROMPT_RE.search(boot):
+            print(boot.decode(errors="replace"))
+            print("FAIL: T13 test262 qemu: no prompt after boot")
+            return 1
+        t0 = time.time()
+        s.send("js test262 /disk/t262.tar")
+        summary = None
+        deadline = time.time() + 6 * 3600
+        while summary is None and time.time() < deadline and s.p.poll() is None:
+            line = s.read_until(b"\n", 1800.0).decode(errors="replace")
+            if not line:
+                break
+            log.write(line.replace("\r", ""))
+            log.flush()
+            text = line.strip()
+            if text.startswith("FAIL ") or text.startswith("SKIP ") or text.startswith("test262: ") or "Uncaught" in text \
+                    or "fault" in text.lower():
+                print(text)
+            summary = TEST262_SUMMARY_RE.search(line)
+        took = time.time() - t0
+        if summary is None:
+            print("FAIL: T13 test262 qemu: no summary line (see build/test262-qemu.txt)")
+            return 1
+        passed, failed, skipped, host_only = (int(summary.group(i)) for i in range(1, 5))
+        ok = failed == 0 and skipped == 0 and passed + host_only == sample
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}: T13 test262 in QEMU: {passed} passed, {failed} failed, {skipped} skipped, "
+              f"{host_only} host-only of {sample} ({took:.0f} s)")
+        got = s.read_prompt(60.0).decode(errors="replace")
+        log.write(got.replace("\r", ""))
+        got = s.command("echo alive", timeout)
+        ok = "alive" in got
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}: T13 test262 qemu: the shell answers afterwards")
+        return failures
+    finally:
+        log.close()
+        s.close()
+        remove_disk(img, d)
 
 
 def gui_checks(s: Session, timeout: float) -> int:

@@ -22,7 +22,9 @@
   in lib/js (parser, bytecode VM with ropes and global inline caches, GC,
   built-ins, test262), DOM bindings, scripts in the browser, custom
   elements and Shadow DOM, harness pages, hostile scripts, benchmarks and
-  target sites. See the end of this document.
+  target sites. Then JS_ROADMAP.md (T0–T13): **every gated test262 test
+  passes** (48,914 / 0 / 0, strict floors, the sample also in QEMU). See
+  "Part 9 summary" at the end of this document.
 
 Goal: boot into a desktop with overlapping, draggable windows. Each shell
 runs in its own terminal window, and a text editor can open, edit and save
@@ -5367,6 +5369,69 @@ engine and browser fixes below). Results:
   IntersectionObserver is a JS approximation (no root-margin percentages,
   checks on scroll/resize/observe only); GitHub's lazily fetched React
   content and the Preact site's menu were not investigated further.
+
+## Part 9 summary
+
+Part 9 ended with 9J (2026-11-25) at **38,849 of 48,914** gated test262 files
+passing (79.4%), with 8,423 skipped. JS_ROADMAP.md then took it to 100% in 14
+phases over three days. Final numbers (2026-11-27, test262 pinned at 2e58f87,
+2026-11-11):
+
+| Scope | Files | Pass | Fail | Skip |
+|---|---:|---:|---:|---:|
+| Gate: built-ins, language, annexB, harness | 48,914 | **48,914** | 0 | 0 |
+| hosttest sample (1/16, `--hosttest js`) | 3,107 | 3,107 | 0 | 0 |
+| The same sample in QEMU (`--test262-qemu`) | 3,107 | 3,099 | 0 | 0 (8 host-only: agent threads) |
+| The whole gate in QEMU (`--stride 1`, once) | 48,914 | 48,805 | 0 | 0 (109 host-only) |
+| intl402 (tracked, not gated) | 3,394 | 823 | 2,571 | 0 |
+| staging (reported only) | 1,487 | 1,410 | 62 | 15 |
+| language parse-only / RegExp parse-only | 24,677 / 1,941 | all | 0 | 0 |
+
+The floor file is strict now: any gated failure or skip fails the run, and
+each gated directory must pass exactly its total. Benchmarks at the end
+(host, -Osize): Richards 99 ms, DeltaBlue 194 ms, JSON 59 ms, regex 93 ms,
+strings 57 ms, against 113 / 231 / 58 / 91 / 33 ms at T0. Strings is the one
+that got slower, from T2's saved-reference global assignments; the cost is
+recorded in T2.
+
+Lines changed per phase, from `git show --numstat` of each phase commit
+(merges left out). "Engine" is hand-written `lib/js/*.swift`. "Generated"
+is the table files that tools/ scripts write. "Tests" is `lib/js/tests`,
+runner included. "Other" is tools, hosttest, other libs, user programs and
+the harness. Docs are left out.
+
+| Phase | Commit | Gated pass / fail / skip at the end | Engine +/− | Generated | Tests +/− | Other +/− |
+|---|---|---|---:|---:|---:|---:|
+| T0 runner: whole suite, honest counts | 40b6515 | 39,757 / 1,318 / 7,839 | +414 / −44 | | +606 / −159 | +42 / −4 |
+| T1 Annex B functions in blocks | 1371dda, 199a886 | 40,259 / 816 / 7,839 | +220 / −49 | | +85 / −85 | |
+| T2 scopes, references, completions | 2ffd99e | 40,643 / 432 / 7,839 | +337 / −71 | | +32 / −7 | |
+| T3 classes, private names, toString | fb16711 | 40,917 / 158 / 7,839 | +150 / −16 | | +48 / −14 | |
+| T4 built-in tail | 0e489ee | 41,008 / 67 / 7,839 | +333 / −119 | | +41 / −16 | +1 / −3 |
+| T5 small finished features | d3b7794 | 42,102 / 21 / 6,791 | +1,975 / −92 | +257 | +65 / −29 | +124 |
+| T6 resource management, async iteration | 87b9643 | 42,709 / 21 / 6,184 | +1,094 / −31 | | +57 / −16 | |
+| T7 module proposals | 5f96018 | 43,333 / 0 / 5,581 | +743 / −128 | | +94 / −16 | +40 / −1 |
+| T8 realms, ShadowRealm (on T7) | 132084f | 43,586 / 0 / 5,328 | +525 / −36 | | +119 / −58 | |
+| T11 Temporal (on T7) | b63df0c | 47,957 / 0 / 957 | +4,467 / −1 | | +51 / −7 | |
+| T8 + T11 merged | e3e7c18 | 48,210 / 0 / 704 | | | | |
+| T9 agents, shared memory (on T8+T11) | 49e3de5 | 48,820 / 0 / 94 | +941 / −46 | | +454 / −40 | +37 / −6 |
+| T10 proper tail calls (on T8+T11) | a9ce47c | 48,245 / 0 / 669 | +211 / −10 | | +164 / −7 | |
+| T12 IsHTMLDDA, decorators (on T10) | 4a3ee1c | 48,304 / 0 / 610 | +1,114 / −40 | | +104 / −15 | |
+| All merged | 559c069 | **48,914 / 0 / 0** | | | | |
+| T13 strict floors, QEMU run, staging | (this commit) | 48,914 / 0 / 0 | 0 | | +599 / −460 | +410 / −1 |
+
+In total lib/js went from 35,199 hand-written engine lines, 10,115 generated
+and 5,488 test lines at 0549197 (the start of JS_ROADMAP) to 47,040, 10,372 and
+6,894 at 559c069. T13's test lines are mostly moved: the runner core went from
+jstest262_run.swift into jstest262_core.swift so that `/bin/js test262` can
+compile it. Temporal (T11, about 4,500 lines in `jstemporal_*.swift`) is the
+biggest phase. Even so, lib/js still builds as one module: the 2026-11-19
+"split when it starts to hurt" decision has not been triggered. A hosttest
+build of lib/js takes about 2.5 minutes on this host.
+
+What's left: Intl (JS_ROADMAP T12's tracked part, ECMA-402 for about 20
+locales), monthly pin bumps (procedure in JS_ROADMAP T13), staging's 62
+SpiderMonkey-import failures, and agent threads in the OS, which wait for
+user-space threads (the T9 decision).
 
 ## Open questions and build notes
 

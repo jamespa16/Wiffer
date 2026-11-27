@@ -18,8 +18,9 @@
 //                                         then skip reasons
 //   build/hosttest/test262-failures.txt   path: [mode] message
 //   build/hosttest/test262-features.txt   pass fail skip milliseconds per feature tag
-// The run fails if the pass count of a directory listed in
-// lib/js/tests/test262-floor.txt drops below its floor.
+// The run fails on any gated failure or skip, and if a gated directory's pass
+// count differs from its total in lib/js/tests/test262-floor.txt (T13: strict
+// floors, below); intl402 directories fail only below their floor.
 //
 // Modes (environment):
 //   (default, --hosttest)  a fixed deterministic sample: every 16th test of
@@ -33,340 +34,78 @@
 //                          a FILTER, to chase a GC stress difference).
 //   WIFFER_TEST262_JOBS=n          worker processes (default: one per CPU;
 //                          1 = in-process). See "Parallel run" below.
+//   WIFFER_TEST262_STAGING=only    test/staging alone, report only
+//                          (./run.sh --test262-staging; T13): results in
+//                          build/hosttest/test262-staging-*.txt.
 //
-// Raising floors: see "test262 floors" in ROADMAP.md Phase 9D: run
-// `./run.sh --test262` and `./run.sh --hosttest js`, and copy each
+// Floors: gated rows hold totals (T13), changed only by a pin bump
+// (JS_ROADMAP T13, "Bumping the pin"). intl402 rows are raised as Intl lands:
+// run `./run.sh --test262` and `./run.sh --hosttest js`, and copy each
 // directory's pass count from build/hosttest/test262-results.txt into the
-// matching column of test262-floor.txt (a little below if the number is
-// flaky). Never lower a floor without saying why in the commit.
+// matching column. Never lower a floor without saying why in the commit.
 //
-// Async tests (flags: async) need the microtask queue. HOOK: set
-// `jsTest262DrainJobs` (below) to a closure that runs the realm's pending
-// jobs; until then async tests are "skip: async".
+// Async tests (flags: async) need the microtask queue: `jsTest262DrainJobs`
+// (jstest262_core.swift) runs the realm's pending jobs.
 
-/// HOOK (Phase 9E, Promise and microtasks): run the realm's job queue to
-/// completion. nil = async tests are skipped. T9: a `let` (agent threads
-/// share no mutable globals); pending Atomics.waitAsync waits are settled
-/// too, until `done` says the test finished or the budget runs out.
-let jsTest262DrainJobs: ((JSRealm, () -> Bool) -> Void)? = { (realm: JSRealm, done: () -> Bool) in
-    _ = realm.runJobs()
-    while realm.hasPendingAsyncWaits && !done() {
-        if let h = realm.runtime.interruptHandler, h(realm) { break }
-        if !realm.pollAsyncWaits() { host_sleep_ms(0.5) }
-        _ = realm.runJobs()
-    }
+// T13: the per-test runner (JSTest262Runner, the `$262` host object,
+// metadata, module resolution) is in jstest262_core.swift, shared with the
+// in-OS `/bin/js test262` run. This is its host: files and clocks from
+// host.h, and `$262.agent` threads (jstest262_agent.swift).
+
+/// The hosttest JSTest262Host: repository paths, CPU-time budget.
+let jsTest262HostServices = JSTest262Host(
+    readFile: { (path: String) -> [UInt8]? in hostReadFile(path) },
+    cpuMillis: { hostMillis() },
+    wallMillis: { host_wall_millis() },
+    monotonicMs: { host_monotonic_ms() },
+    sleepMs: { (ms: Double) in host_sleep_ms(ms) },
+    epochMs: {
+        var tv = timeval()
+        _ = gettimeofday(&tv, nil)
+        return Double(tv.tv_sec) * 1000 + Double(tv.tv_usec / 1000)
+    },
+    testRoot: "build/test262/test/",
+    harnessDir: "build/test262/harness/")
+
+/// The current variant's agents ($262.agent.start), if any.
+final class JSTest262AgentSlot {
+    var hub: JSTest262AgentHub? = nil
 }
 
-final class JSTest262Budget {
-    var deadline = 0
-    /// T9: wall-clock deadline too (host_wall_millis): agents sleep and
-    /// wait, which the CPU-time deadline does not see.
-    var wallDeadline = 0
-    var calls = 0
-    var hit = false
-}
-
-enum JSTest262Status { case pass, fail, skip }
-
-/// print() lines of one variant (a class: the print handler appends).
-final class JSTest262Printed {
-    var lines: [String] = []
-    var done = false
-}
-
-struct JSTest262Result {
-    var status: JSTest262Status
-    var message: String
-}
-
-struct JSTest262Dir {
-    var pass = 0
-    var fail = 0
-    var skip = 0
-    var milliseconds = 0
-}
-
-final class JSTest262Runner {
-    let budget = JSTest262Budget()
-    let runtime: JSRuntime
-    var harness: [String: [UInt8]] = [:]
-    var gcStress = false
-    // [[CanBlock]] of the main agent, selected per variant from the
-    // CanBlockIsTrue / CanBlockIsFalse flags (T9: Atomics.wait).
-    var canBlock = false
-    /// T9: the current variant's agents ($262.agent.start), if any.
-    var agents: JSTest262AgentHub? = nil
-    var timeoutMs = 4000
-
-    init() {
-        var lim = JSLimits()
-        lim.heapBytes = 128 << 20
-        runtime = JSRuntime(limits: lim)
-        let b = budget
-        runtime.interruptHandler = { (realm: JSRealm) -> Bool in
-            b.calls += 1
-            if hostMillis() > b.deadline || host_wall_millis() > b.wallDeadline { b.hit = true; return true }
-            return false
-        }
+/// A runner with the host's `$262.agent` (T9: start, broadcast, getReport).
+func jsTest262HostRunner() -> JSTest262Runner {
+    let runner = JSTest262Runner(host: jsTest262HostServices)
+    let slot = JSTest262AgentSlot()
+    runner.endVariant = {
+        slot.hub?.stopAll()
+        slot.hub = nil
     }
-
-    func harnessFile(_ name: String) -> [UInt8]? {
-        if let h = harness[name] { return h }
-        guard let src = hostReadFile("build/test262/harness/" + name) else { return nil }
-        harness[name] = src
-        return src
-    }
-
-    func skipReason(_ meta: JSTest262Meta, _ src: [UInt8]) -> String? {
-        for f in meta.features where jsTest262RunSkipFeatures.contains(f) { return "feature " + f }
-        if meta.async && jsTest262DrainJobs == nil { return "async" }
-        let text = String(decoding: src, as: UTF8.self)
-        for entry in jsTest262RunSkipSource where jsTestHas(text, entry.needle) { return entry.reason }
-        return nil
-    }
-
-    /// One variant (sloppy or strict) in a fresh realm.
-    func runVariant(_ meta: JSTest262Meta, _ src: [UInt8], strict: Bool, path: String) -> JSTest262Result {
-        if meta.flags.contains("CanBlockIsFalse") && meta.flags.contains("CanBlockIsTrue") {
-            return JSTest262Result(status: .fail, message: "conflicting CanBlock flags")
-        }
-        // No flag: the main agent can block, as in the shells test262 is
-        // written against (atomicsHelper's safeBroadcast calls Atomics.wait).
-        canBlock = !meta.flags.contains("CanBlockIsFalse")
-        // non-deterministic is informational: it never suppresses failures.
-        var text: [UInt8] = []
-        if strict && !meta.module { text += Array("\"use strict\";\n".utf8) }
-        if !meta.raw {
-            var files = ["assert.js", "sta.js"]
-            if meta.async { files.append("doneprintHandle.js") }
-            for inc in meta.includes where !files.contains(inc) { files.append(inc) }
-            for f in files {
-                guard let h = harnessFile(f) else { return JSTest262Result(status: .fail, message: "missing harness file " + f) }
-                text += h
-                text.append(0x0A)
-            }
-        }
-        if !meta.module { text += src }
-        budget.calls = 0
-        budget.hit = false
-        budget.deadline = hostMillis() + (gcStress ? timeoutMs * 20 : timeoutMs)
-        budget.wallDeadline = host_wall_millis() + (gcStress ? timeoutMs * 40 : timeoutMs * 6)
-        defer {
-            // T9: no agent outlives its test.
-            agents?.stopAll()
-            agents = nil
-        }
-        let realm = runtime.makeRealm()
-        realm.heap.gcEveryAllocation = gcStress
-        jsTest262AgentHooks(realm, canBlock: canBlock)
-        let printedBox = JSTest262Printed()
-        realm.printHandler = { (s: String) in
-            printedBox.lines.append(s)
-            if jsTestHas(s, "Test262:AsyncTest") { printedBox.done = true }
-        }
-        let asyncDone = { () -> Bool in printedBox.done }
-        installHost(realm)
-        // Dynamic import is also available to script tests and their harness.
-        // T7: '<module source>' is the host's module with a source-phase
-        // object (source-phase-imports-module-source).
-        realm.moduleRequestLoader = { (_: JSRealm, req: JSModuleRequest, ref: String) -> JSModuleLoadResult in
-            let spec = req.specifier
-            if spec == "<module source>" { return .moduleSource(url: spec, className: "Test262ModuleSource") }
-            let url = jsTest262ResolveModule(spec, (ref.isEmpty || ref == "eval" || ref.hasPrefix("<")) ? path : ref)
-            guard let bytes = hostReadFile(url) else { return .error("Cannot find module '" + spec + "'") }
-            return .source(url: url, bytes: bytes)
-        }
-        // Separate compilation and linking from evaluation for negative tests.
-        // Otherwise a runtime SyntaxError could falsely satisfy a parse test.
-        if !meta.negativePhase.isEmpty {
-            let depth = realm.heap.rootDepth
-            var phase = "parse"
-            do throws(JSThrow) {
-                if meta.module {
-                    let root = try realm.registerModule(url: path, bytes: src)
-                    phase = "resolution"
-                    if !meta.negativeParse {
-                        try realm.loadModuleGraph(root)
-                        try realm.linkModule(root)
-                    }
-                } else {
-                    var source = strict && !meta.raw ? Array("\"use strict\";\n".utf8) : []
-                    source += src
-                    _ = try realm.compileScriptClosure(source, name: path, eval: false, strict: false)
-                }
-                realm.heap.popRoots(to: depth)
-            } catch {
-                realm.heap.popRoots(to: depth)
-                let e = realm.uncaught()
-                let expectedPhase = meta.negativeParse ? "parse" : meta.negativePhase
-                if phase != expectedPhase {
-                    return JSTest262Result(status: .fail, message: "expected error during " + expectedPhase + ", got " + phase + ": " + e.message)
-                }
-                return negativeResult(meta, e, realm)
-            }
-            if meta.negativeParse || meta.negativePhase == "resolution" {
-                return JSTest262Result(status: .fail, message: "expected " + meta.negativeType + " during " + meta.negativePhase + ", phase completed")
-            }
-        }
-        var completion = realm.evaluate(source: text, name: path)
-        if meta.module, case .normal = completion {
-            completion = realm.evaluateModule(source: src, name: path)
-            if case .normal(let p) = completion {
-                let keep = realm.heap.retain(p)
-                if let drain = jsTest262DrainJobs { drain(realm, asyncDone) }
-                let pv = realm.heap.persistent[keep.slot]
-                if realm.promiseState(pv) == .rejected {
-                    realm.heap.release(keep)
-                    _ = realm.throwValue(realm.promiseResult(pv))
-                    let u = realm.uncaught()
-                    completion = .exception(u)
-                } else {
-                    realm.heap.release(keep)
-                }
-            }
-        } else if meta.async, let drain = jsTest262DrainJobs {
-            drain(realm, asyncDone)
-        }
-        switch completion {
-        case .terminated(let why):
-            return JSTest262Result(status: .fail, message: budget.hit ? "timeout" : "terminated: \(why)")
-        case .exception(let e):
-            if meta.negativePhase.isEmpty {
-                return JSTest262Result(status: .fail, message: e.message)
-            }
-            return negativeResult(meta, e, realm)
-        case .normal:
-            if !meta.negativePhase.isEmpty {
-                return JSTest262Result(status: .fail, message: "expected \(meta.negativeType) (\(meta.negativePhase)), ran to completion")
-            }
-            if meta.async {
-                var done = false
-                for line in printedBox.lines {
-                    if jsTestHas(line, "Test262:AsyncTestFailure") { return JSTest262Result(status: .fail, message: line) }
-                    if jsTestHas(line, "Test262:AsyncTestComplete") { done = true }
-                }
-                if !done { return JSTest262Result(status: .fail, message: "async test never completed") }
-            }
-            return JSTest262Result(status: .pass, message: "")
-        }
-    }
-
-    /// INTERPRETING.md compares the thrown value's constructor name, not
-    /// its display string (which can contain misleading error names).
-    func negativeResult(_ meta: JSTest262Meta, _ e: JSUncaughtException, _ realm: JSRealm) -> JSTest262Result {
-        let depth = realm.heap.rootDepth
-        _ = realm.heap.root(e.value)
-        defer { realm.heap.popRoots(to: depth) }
-        do throws(JSThrow) {
-            let constructor = try realm.getV(e.value, realm.heap.key("constructor"))
-            _ = realm.heap.root(constructor)
-            let name = try realm.getV(constructor, realm.heap.names.name)
-            if name.isString && realm.heap.swiftString(name) == meta.negativeType {
-                return JSTest262Result(status: .pass, message: "")
-            }
-        } catch {}
-        return JSTest262Result(status: .fail, message: "expected " + meta.negativeType + " (" + meta.negativePhase + "), got " + e.message)
-    }
-
-    /// `$262`: evalScript, gc, global, detachArrayBuffer (9E),
-    /// clearKeptObjects, createRealm (T8: a new realm in the same agent,
-    /// with its own `$262`), agent (T9: jstest262_agent.swift).
-    @discardableResult
-    func installHost(_ realm: JSRealm) -> JSValue {
-        let o = realm.heap.newObject(proto: realm.objectPrototype)
-        let r = realm.heap.root(o)
-        realm.defineGlobal("$262", o)
-        realm.defineValue(o, "global", realm.global, [.writable, .configurable])
-        realm.defineValue(o, "AbstractModuleSource", realm.abstractModuleSource, [.writable, .configurable])
-        realm.defineMethod(o, "gc", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            realm.heap.collectGarbage()
-            return .undefined
-        }
-        realm.defineMethod(o, "detachArrayBuffer", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            if !realm.detachArrayBuffer(args[0]) { throw realm.throwTypeError("not an ArrayBuffer") }
-            return .null
-        }
-        realm.defineMethod(o, "clearKeptObjects", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            realm.clearKeptObjects()
-            return .undefined
-        }
-        // evalScript runs in the realm of this `$262` (natives run in their
-        // own realm, so that is the current one).
-        realm.defineMethod(o, "evalScript", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            let s = try realm.toStringValue(args[0])
-            let bytes = Array(realm.heap.swiftString(s).utf8)
-            switch realm.evaluate(source: bytes, name: "<evalScript>") {
-            case .normal(let v): return v
-            case .exception(let e): throw realm.throwValue(e.value)
-            case .terminated: throw JSThrow()
-            }
-        }
-        realm.defineMethod(o, "createRealm", length: 0) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            let id = try realm.createRealm()
-            return try realm.inRealm(id) { () throws(JSThrow) -> JSValue in self.installHost(realm) }
-        }
-        // T12: an object with [[IsHTMLDDA]] (jshtmldda.swift).
-        let dda = realm.newHTMLDDA()
-        _ = realm.heap.root(dda)
-        realm.defineValue(o, "IsHTMLDDA", dda, [.writable, .configurable])
-        let agent = realm.heap.newObject(proto: realm.objectPrototype)
-        realm.defineValue(o, "agent", agent, [.writable, .configurable])
-        let b = budget
-        let overBudget = { () -> Bool in
-            if hostMillis() > b.deadline || host_wall_millis() > b.wallDeadline { b.hit = true; return true }
-            return false
-        }
-        realm.defineMethod(agent, "start", length: 1) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+    runner.installAgent = { (runner: JSTest262Runner, realm: JSRealm, agent: JSValue) in
+        let b = runner.budget
+        realm.defineMethod(agent, "start", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let src = realm.heap.swiftString(try realm.toStringValue(args[0]))
-            if self.agents == nil { self.agents = JSTest262AgentHub(wallDeadline: self.budget.wallDeadline) }
-            if !self.agents!.start(src) { throw realm.throwError(.error, "$262.agent.start: cannot start a thread") }
+            if slot.hub == nil { slot.hub = JSTest262AgentHub(wallDeadline: b.wallDeadline) }
+            if !slot.hub!.start(src) { throw realm.throwError(.error, "$262.agent.start: cannot start a thread") }
             return .undefined
         }
-        realm.defineMethod(agent, "broadcast", length: 2) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        realm.defineMethod(agent, "broadcast", length: 2) { [unowned(unsafe) runner] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             guard let block = realm.sharedArrayBufferBlock(args[0]) else {
                 throw realm.throwTypeError("$262.agent.broadcast needs a SharedArrayBuffer")
             }
             let num: Double? = args[1].isUndefined ? nil : try realm.toNumber(args[1])
-            guard let hub = self.agents else { return .undefined }
-            if !hub.broadcast(block, num, giveUp: overBudget) {
+            guard let hub = slot.hub else { return .undefined }
+            if !hub.broadcast(block, num, giveUp: { runner.overBudget() }) {
                 realm.heap.requestTermination(.interrupted)
                 throw JSThrow()
             }
             return .undefined
         }
-        realm.defineMethod(agent, "getReport", length: 0) { [unowned(unsafe) self] (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            guard let r = self.agents?.takeReport() else { return .null }
+        realm.defineMethod(agent, "getReport", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            guard let r = slot.hub?.takeReport() else { return .null }
             return realm.heap.newString(r)
         }
-        jsTest262DefineSleepAndClock(realm, agent, stop: overBudget)
-        realm.heap.popRoots(to: r.slot)
-        return o
     }
-
-    func run(path: String, src: [UInt8], meta: JSTest262Meta) -> JSTest262Result {
-        if !path.hasPrefix("build/test262/test/intl402/"), let why = skipReason(meta, src) { return JSTest262Result(status: .skip, message: why) }
-        var variants: [Bool] = []
-        if meta.raw { variants = [false] } else if meta.onlyStrict || meta.module { variants = [true] } else if meta.noStrict { variants = [false] } else { variants = [false, true] }
-        for strict in variants {
-            let r = runVariant(meta, src, strict: strict, path: path)
-            if r.status != .pass {
-                return JSTest262Result(status: r.status, message: (strict ? "[strict] " : "[sloppy] ") + r.message)
-            }
-        }
-        return JSTest262Result(status: .pass, message: "")
-    }
-}
-
-/// A module specifier relative to the importing file (./x.js, ../x.js).
-func jsTest262ResolveModule(_ spec: String, _ referrer: String) -> String {
-    var parts = referrer.split(separator: "/", omittingEmptySubsequences: false).map { String($0) }
-    if !parts.isEmpty { parts.removeLast() }
-    for c in spec.split(separator: "/", omittingEmptySubsequences: false) {
-        if c == "." { continue }
-        if c == ".." { if !parts.isEmpty { parts.removeLast() }; continue }
-        parts.append(String(c))
-    }
-    return parts.joined(separator: "/")
+    return runner
 }
 
 func jsTest262DirKey(_ path: String) -> String {
@@ -375,7 +114,7 @@ func jsTest262DirKey(_ path: String) -> String {
     if c.count < 5 { return "?" }
     if c[3] == "harness" { return "harness" }
     var key = String(c[3]) + "/" + String(c[4])
-    if c[3] == "annexB" && c.count > 6 { key += "/" + String(c[5]) }
+    if (c[3] == "annexB" || c[3] == "staging") && c.count > 6 { key += "/" + String(c[5]) }
     return key
 }
 
@@ -428,6 +167,12 @@ func jsTest262RunTests(_ t: Tests) {
     let stride = max(1, Int(jsTest262Env("WIFFER_TEST262_STRIDE") ?? "16") ?? 16)
     var roots = "build/test262/test/built-ins build/test262/test/annexB build/test262/test/language build/test262/test/intl402 build/test262/test/harness"
     if jsTest262Env("WIFFER_TEST262_STAGING") == "1" { roots += " build/test262/test/staging" }
+    // T13: WIFFER_TEST262_STAGING=only (./run.sh --test262-staging) runs
+    // test/staging alone and only reports: its own result files, no floors,
+    // no GC stress, never a failed check.
+    let stagingOnly = jsTest262Env("WIFFER_TEST262_STAGING") == "only"
+    if stagingOnly { roots = "build/test262/test/staging" }
+    let outPrefix = stagingOnly ? "build/hosttest/test262-staging" : "build/hosttest/test262"
     let files = jsTestShellLines("find " + roots + " -name '*.js' | LC_ALL=C sort")
     let jobs = jsTest262Jobs()
     var dirs: [String: JSTest262Dir] = [:]
@@ -638,29 +383,52 @@ func jsTest262RunTests(_ t: Tests) {
     for (phase, n) in phaseSkips.sorted(by: { $0.key < $1.key }) { text += "# \(phase) \(n)\n" }
     text += "# intl402 failure reasons (unsupported features are failures, not skips)\n"
     for (reason, n) in trackedFailureReasons.sorted(by: { $0.key < $1.key }) { text += "# \(n) \(reason)\n" }
-    _ = hostWriteFile("build/hosttest/test262-results.txt", Array(text.utf8))
-    _ = hostWriteFile("build/hosttest/test262-failures.txt", failures)
+    _ = hostWriteFile(outPrefix + "-results.txt", Array(text.utf8))
+    _ = hostWriteFile(outPrefix + "-failures.txt", failures)
     var featureText = "# test262 features: \(mode); tests may have multiple tags\n# scope feature pass fail skip milliseconds\n"
     for (tag, f) in features.sorted(by: { $0.key < $1.key }) {
         featureText += "\(tag) \(f.pass) \(f.fail) \(f.skip) \(f.milliseconds)\n"
     }
-    _ = hostWriteFile("build/hosttest/test262-features.txt", Array(featureText.utf8))
+    _ = hostWriteFile(outPrefix + "-features.txt", Array(featureText.utf8))
+    if stagingOnly {
+        print("test262 staging (report only): \(staging.pass) passed, \(staging.fail) failed, \(staging.skip) skipped, \(elapsed) ms (\(outPrefix)-results.txt)")
+        return
+    }
     print("test262 intl402: \(tracked.pass) passed, \(tracked.fail) failed, \(tracked.skip) skipped")
     print("test262 run (\(mode)): \(tp) passed, \(tf) failed, \(ts) skipped, \(elapsed) ms (build/hosttest/test262-results.txt)")
 
-    // Floors.
+    // T13 strict floors {
+    // The gate is strict: every gated directory (all but intl402/ and
+    // staging/) must pass every test it runs, with no failure and no skip,
+    // in any run. In the full run and the default 1/16 sample its pass
+    // count must also equal its total in test262-floor.txt, so a test that
+    // appears or disappears (a pin bump) fails the run until the file is
+    // updated. intl402 keeps ordinary floors and skip ceilings.
     if filter == nil {
         let floors = jsTest262ReadFloors()
+        let exact = full || stride == 16
+        let isGated = { (k: String) -> Bool in !k.hasPrefix("intl402") && !k.hasPrefix("staging") }
+        t.check(tf == 0 && ts == 0, "test262 gate: 0 failed, 0 skipped", "\(tf) failed, \(ts) skipped")
+        for (k, d) in dirs.sorted(by: { $0.key < $1.key }) where isGated(k) {
+            if d.fail != 0 || d.skip != 0 { t.check(false, "test262 \(k): \(d.fail) failed, \(d.skip) skipped (the gate allows none)") }
+            if exact && floors[k] == nil { t.check(false, "test262 \(k): \(d.pass) tests, not in test262-floor.txt") }
+        }
         for (k, fl) in floors.sorted(by: { $0.key < $1.key }) {
-            let floor = full ? fl.full : fl.sample
             let got = k == "TOTAL" ? tp : (dirs[k]?.pass ?? 0)
+            if isGated(k) {
+                let total = full ? fl.full : fl.sample
+                if exact { t.check(got == total, "test262 \(k): pass \(got) == total \(total)") }
+                continue
+            }
+            let floor = full ? fl.full : fl.sample
             if floor > 0 { t.check(got >= floor, "test262 \(k): pass \(got) >= floor \(floor)") }
             if let ceiling = fl.skipCeiling {
-                let skipped = k == "TOTAL" ? ts : (dirs[k]?.skip ?? 0)
+                let skipped = dirs[k]?.skip ?? 0
                 t.check(skipped <= ceiling, "test262 \(k): skip \(skipped) <= ceiling \(ceiling)")
             }
         }
     }
+    // } T13 strict floors
 
     // GC stress over a small sample: a passing test must keep passing.
     if filter == nil && !sampled.isEmpty {
@@ -757,7 +525,7 @@ func jsTest262Unescape<S: Sequence>(_ s: S) -> String where S.Element == UInt8 {
 func jsTest262Work(_ paths: [String], gcStress: Bool, counter: UnsafeMutablePointer<Int>, out: String) {
     guard let f = fopen(out, "wb") else { return }
     defer { fclose(f) }
-    let runner = JSTest262Runner()
+    let runner = jsTest262HostRunner()
     runner.gcStress = gcStress || jsTest262Env("WIFFER_TEST262_GC") != nil
     while true {
         let i = host_counter_next(counter)
@@ -882,7 +650,7 @@ func jsTest262NotYet(_ realm: JSRealm, _ phase: String) -> JSThrow {
 /// Runner regressions independent of the fetched corpus.
 func jsTest262RunnerSelfTests(_ t: Tests) {
     t.section("test262 runner selftests")
-    let runner = JSTest262Runner()
+    let runner = jsTest262HostRunner()
     func check(_ name: String, _ source: String, _ pass: Bool = true) {
         let bytes = Array(source.utf8)
         let result = runner.run(path: "build/hosttest/test262-runner-selftest.js", src: bytes, meta: jsTest262Meta(bytes))

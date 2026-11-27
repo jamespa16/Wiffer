@@ -20,6 +20,12 @@
 #                      pinned test262 if needed; ~1 min; writes
 #                      build/hosttest/test262-results.txt and -failures.txt;
 #                      floors in lib/js/tests/test262-floor.txt); first option
+#   ./run.sh --test262-staging   test/staging, report only (T13; never fails on
+#                      results; build/hosttest/test262-staging-*.txt); first option
+#   ./run.sh --test262-qemu [--stride N] [--uefi] [--smp N]   the gated test262
+#                      sample (every Nth test per directory, default 16) run by
+#                      `/bin/js test262` inside QEMU from a tarball on /disk
+#                      (T13; transcript in build/test262-qemu.txt); first option
 # Options may be given in any order.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -29,6 +35,17 @@ if [[ "${1:-}" == "--test262" ]]; then
   shift
   lib/js/tools/fetch_test262.sh
   WIFFER_TEST262=full WIFFER_HOSTTEST_MAX_SECS="${WIFFER_HOSTTEST_MAX_SECS:-1800}" exec hosttest/hosttest.sh js "$@"
+fi
+if [[ "${1:-}" == "--test262-staging" ]]; then
+  shift
+  lib/js/tools/fetch_test262.sh
+  WIFFER_TEST262=full WIFFER_TEST262_STAGING=only WIFFER_HOSTTEST_MAX_SECS="${WIFFER_HOSTTEST_MAX_SECS:-1800}" exec hosttest/hosttest.sh js "$@"
+fi
+TEST262_QEMU=0
+if [[ "${1:-}" == "--test262-qemu" ]]; then
+  shift
+  TEST262_QEMU=1
+  lib/js/tools/fetch_test262.sh
 fi
 
 TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0
@@ -42,6 +59,10 @@ while [[ $# -gt 0 ]]; do
     --nodisk) NODISK=1 ;;
     --nonet) NONET=1 ;;
     --pcap) PCAP=1 ;;
+    --stride)
+      (( TEST262_QEMU )) || { echo "--stride is a --test262-qemu option" >&2; exit 1; }
+      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "--stride needs a count" >&2; exit 1; }
+      export WIFFER_TEST262_QEMU_STRIDE="$2"; shift ;;
     --smp)
       [[ $# -ge 2 ]] || { echo "--smp needs a count" >&2; exit 1; }
       SMP="$2"; shift ;;
@@ -67,6 +88,11 @@ if [[ -z "${WIFFER_OVMF:-}" ]]; then
 fi
 export WIFFER_OVMF
 
+if (( TEST262_QEMU )); then
+  export WIFFER_SMP="$SMP"
+  (( UEFI )) && export WIFFER_UEFI=1
+  exec python3 tests/serial_session.py --test262
+fi
 if (( TEST )); then
   export WIFFER_SMP="$SMP"
   (( UEFI )) && export WIFFER_UEFI=1

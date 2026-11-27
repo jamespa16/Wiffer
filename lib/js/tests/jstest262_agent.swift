@@ -214,24 +214,8 @@ func jsTest262AgentHooks(_ realm: JSRealm, canBlock: Bool) {
     }
 }
 
-/// `sleep(ms)` and `monotonicNow()` on an agent object; sleep wakes every
-/// millisecond to ask `stop` (true: terminate the script).
+/// A worker's `sleep(ms)` and `monotonicNow()` (jstest262_core.swift) on
+/// the host clock.
 func jsTest262DefineSleepAndClock(_ realm: JSRealm, _ agent: JSValue, stop: @escaping () -> Bool) {
-    realm.defineMethod(agent, "sleep", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let ms = try realm.toNumber(args[0])
-        let end = host_monotonic_ms() + (ms.isNaN ? 0 : ms)
-        while true {
-            let now = host_monotonic_ms()
-            if now >= end { break }
-            if stop() {
-                realm.heap.requestTermination(.interrupted)
-                throw JSThrow()
-            }
-            host_sleep_ms(min(1, end - now))
-        }
-        return .undefined
-    }
-    realm.defineMethod(agent, "monotonicNow", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        .number(host_monotonic_ms())
-    }
+    jsTest262DefineSleepAndClock(realm, agent, clock: { host_monotonic_ms() }, sleep: { (ms: Double) in host_sleep_ms(ms) }, stop: stop)
 }
