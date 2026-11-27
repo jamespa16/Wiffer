@@ -22,5 +22,6 @@ func libTests(_ t: Tests) {
     jsPerf9JTests(t)
     jsFuzz9JTests(t)
     jsTemporalTests(t)
+    jsTailCallTests(t)
     jsTest262RunTests(t)
 }

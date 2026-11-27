@@ -126,6 +126,14 @@ enum JSOp: UInt8 {
     //   disposeEnd            [cap] -> [], throws the new completion if a
     //                         disposer threw
     case disposeNew, disposeAdd, disposeBegin, disposeNext, disposeAwaitCheck, disposeError, disposeEnd
+    // T10: proper tail calls. `tailCall u16` and `tailCallArray` are `call`
+    // and `callArray` in tail position (strict code, followed by `ret`):
+    // a compiled callee replaces the current frame instead of pushing one
+    // (JSRealm.tailEnterFunction). Anything else (natives, proxies, a
+    // construct or suspendable frame) is an ordinary call, and the `ret`
+    // after it returns the result. The compiler never leaves one inside a
+    // handler region (finishTailCalls).
+    case tailCall, tailCallArray
 }
 
 /// Operand layouts.
@@ -168,7 +176,7 @@ enum JSOpFormat {
         return .jump
     case .yieldStarResult: return .jump2
     case .jumpIfNullish: return .nullishJump
-    case .call, .construct, .directEval, .superCall, .directEvalArray: return .u16
+    case .call, .construct, .directEval, .superCall, .directEvalArray, .tailCall: return .u16
     case .newRegExp: return .u32u32Const
     case .finallyDispatch: return .table
     default: return .none
@@ -552,6 +560,8 @@ func jsOpName(_ op: JSOp) -> String {
     case .disposeAwaitCheck: return "disposeAwaitCheck"
     case .disposeError: return "disposeError"
     case .disposeEnd: return "disposeEnd"
+    case .tailCall: return "tailCall"
+    case .tailCallArray: return "tailCallArray"
     case .generatorStart: return "generatorStart"
     case .yield_: return "yield"
     case .yieldRaw: return "yieldRaw"

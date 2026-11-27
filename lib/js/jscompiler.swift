@@ -88,6 +88,10 @@ final class JSFuncState {
     /// T6: locals holding the dispose capabilities of the enclosing `using`
     /// regions (innermost last).
     var usingCaps: [Int] = []
+    /// T10: call / tagged-template nodes in tail position of the return
+    /// being compiled, and the pcs of the tailCall ops emitted.
+    var tailCalls: [Int32] = []
+    var tailCallPCs: [Int] = []
 }
 
 final class JSCompiler {
@@ -886,6 +890,8 @@ final class JSCompiler {
         let body = node.d
         if node.flags & JSNodeFlags.exprBody != 0 || ast.kind(body) != .functionBody {
             setPos(body)
+            markTailCalls(body)
+            defer { fs.tailCalls.removeAll() }
             try emitExpr(body)
             try emitReturn(fromValue: true)
         } else {
@@ -926,10 +932,75 @@ final class JSCompiler {
         code.name = name.isString ? name : .string(0)
         code.nlocals = fs.nlocals
         code.maxStack = fs.maxDepth + 2
+        finishTailCalls()
         code.finish()
         code.codeObject = realm.makeCodeObject(code)
         _ = heap.root(code.codeObject)
         return code
+    }
+
+    // MARK: T10 tail calls
+
+    /// Record the calls in tail position of a returned expression
+    /// (HasCallInTailPosition): the expression itself, both arms of `?:`,
+    /// the right operand of `&&` `||` `??`, the last of a comma list, and
+    /// an optional chain ending in a call. Only for a `return` that leaves
+    /// the frame directly: strict, not a generator or async function, not a
+    /// class constructor (its result is checked after the body), and not
+    /// inside try/finally, `using` or for-of (they have cleanup to run).
+    func markTailCalls(_ e: Int32) {
+        guard fs.code.strict, fs.genKind == 0, !fs.isClassCtor, fs.usingCaps.isEmpty else { return }
+        for c in fs.controls where c.kind == .finally_ || c.kind == .forOf { return }
+        var x = e
+        var work: [Int32] = []
+        while true {
+            let n = ast[x]
+            switch n.kind {
+            case .call:
+                // Not super(...): a construct. A direct-eval form is a tail
+                // call when the callee turns out not to be %eval%.
+                if ast.kind(n.a) != .superExpr { fs.tailCalls.append(x) }
+            case .taggedTemplate:
+                fs.tailCalls.append(x)
+            case .optionalChain:
+                if ast.kind(n.a) == .call && isChainLink(n.a) { fs.tailCalls.append(n.a) }
+            case .conditional:
+                work.append(n.c)
+                x = n.b
+                continue
+            case .binary:
+                let op = JSBinaryOp(rawValue: n.op) ?? .add
+                if op == .logicalAnd || op == .logicalOr || op == .nullish { x = n.b; continue }
+            case .sequence:
+                if n.b > 0, let last = ast.list(n.a, n.b).last { x = last; continue }
+            default: break
+            }
+            guard let next = work.popLast() else { return }
+            x = next
+        }
+    }
+
+    @inline(__always) func isTailCall(_ n: Int32) -> Bool {
+        !fs.tailCalls.isEmpty && fs.tailCalls.contains(n)
+    }
+
+    /// A tail call is only correct where no handler can catch what the
+    /// callee throws (the frame would be gone). Handler regions are known
+    /// only once the function is finished, so demote any tailCall inside
+    /// one to a plain call (same operands).
+    func finishTailCalls() {
+        let code = fs.code
+        for pc in fs.tailCallPCs {
+            let p = UInt32(truncatingIfNeeded: pc)
+            for h in code.handlers where p >= h.start && p < h.end {
+                switch JSOp(rawValue: code.bytes[pc]) {
+                case .tailCall: code.bytes[pc] = JSOp.call.rawValue
+                case .tailCallArray: code.bytes[pc] = JSOp.callArray.rawValue
+                default: code.bytes[pc + 2] &= 0xBF   // directEval(Array): clear bit 14 of the u16
+                }
+                break
+            }
+        }
     }
 
     /// `return` (value on the stack when fromValue): through finally blocks
@@ -1237,6 +1308,8 @@ final class JSCompiler {
             if node.a >= 0 { try emitDeclInit(node.a) } else { try emit(.pop, -1) }
         case .returnStmt:
             if node.a >= 0 {
+                markTailCalls(node.a)
+                defer { fs.tailCalls.removeAll() }
                 try emitExpr(node.a)
                 if fs.genKind == JSGenKind.asyncGenerator { try emitAwait() }
                 try emitReturn(fromValue: true)
