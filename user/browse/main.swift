@@ -436,6 +436,15 @@ func afterScriptInput() {
 
 // MARK: Forms
 
+/// What's under a window point in the page view. The engine wants page
+/// coordinates (viewport point + scroll); the scroll is passed too so
+/// position: fixed boxes, painted viewport-relative, are hit where they're drawn.
+func pageHit(_ p: BrowserPage, _ pt: Point) -> LayoutHit {
+    let v = viewRect
+    return p.engine.hitTest(x: Double(pt.x - v.x + scrollX), y: Double(pt.y - v.y + scrollY),
+                            scrollX: Double(scrollX), scrollY: Double(scrollY))
+}
+
 func screenRect(_ r: LayoutRect) -> Rect {
     let v = viewRect
     return Rect(v.x + Int(r.x) - scrollX, v.y + Int(r.y) - scrollY, max(Int(r.w), 1), max(Int(r.h), 1))
@@ -1055,7 +1064,7 @@ func pageMouse(_ x: Int, _ y: Int, _ buttons: Int, _ wheel: Int) -> Bool {
         } else {
             if let s = sp, let p = page, viewRect.contains(pt) {
                 let v = viewRect
-                let hit = p.engine.hitTest(x: Double(pt.x - v.x), y: Double(pt.y - v.y), scrollX: Double(scrollX), scrollY: Double(scrollY))
+                let hit = pageHit(p, pt)
                 if let n = elementOf(hit.node) {
                     var info = mouseInfo(pt, buttons: buttons)
                     info.deltaY = Double(-wheel * 60)
@@ -1096,7 +1105,7 @@ func pageMouse(_ x: Int, _ y: Int, _ buttons: Int, _ wheel: Int) -> Bool {
         }
         return true
     }
-    let hit = p.engine.hitTest(x: Double(pt.x - v.x), y: Double(pt.y - v.y), scrollX: Double(scrollX), scrollY: Double(scrollY))
+    let hit = pageHit(p, pt)
     if let s = sp {
         // Scripts on: DOM events first, then the defaults the page doesn't do.
         let target = elementOf(hit.node) ?? p.document.body ?? p.document

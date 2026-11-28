@@ -282,7 +282,8 @@ extension JSDOMBindings {
     func Document_elementFromPoint(_ d: HTMLNode, _ x: Double, _ y: Double) -> JSValue {
         guard d === document, let e = host.layout() else { return .null }
         let (sx, sy) = host.scrollPosition()
-        let hit = e.hitTest(x: x, y: y, scrollX: sx, scrollY: sy)
+        // x, y are client (viewport) coordinates; the engine takes page ones.
+        let hit = e.hitTest(x: x + sx, y: y + sy, scrollX: sx, scrollY: sy)
         var n = hit.documentNode ?? hit.node
         while let x = n, x.kind != .element { n = x.parent }
         return wrapNode(n ?? document.body)

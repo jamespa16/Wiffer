@@ -147,6 +147,12 @@ func layoutHitTests(_ t: Tests) {
     if let btn = e.document.getElementById("btn"), let ir = e.rect(of: btn) {
         t.check(e.hitTest(x: ir.x + ir.w / 2, y: ir.y + ir.h / 2).control === btn, "button control")
     }
+    if let inp = e.document.getElementById("inp"), let ir = e.rect(of: inp) {
+        // Page coordinates: an in-flow box is hit at its page position whatever the scroll.
+        let sy = 40.0
+        t.check(e.hitTest(x: ir.x + 5, y: ir.y + 5, scrollX: 0, scrollY: sy).control === inp, "in-flow control hit while scrolled")
+        t.check(e.hitTest(x: ir.x + 5, y: ir.y + 5 - sy, scrollX: 0, scrollY: sy).control !== inp, "viewport point is not a page point")
+    }
     let fx = e.document.getElementById("fx")
     t.check(e.hitTest(x: 290, y: 190 + 500, scrollX: 0, scrollY: 500).node === fx, "fixed box hit while scrolled")
     t.check(e.hitTest(x: 290, y: 190).node === fx, "fixed box hit at scroll 0")
