@@ -97,7 +97,7 @@ func has(_ text: String, _ sub: String) -> Bool {
 func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: PerCPU offsets match cpu.S", perCPUOffsetsOK())
     t.check("6B: EFER.SCE, LSTAR, STAR set", rdmsr(msrEFER) & 1 == 1 && rdmsr(msrLSTAR) == syscall_entry_address
-            && rdmsr(msrSTAR) >> 32 == 0x0010_0008)
+            && rdmsr(msrSTAR) >> 32 == sysretSelectorBase << 16 | UInt64(Selector.kernelCode))
     t.check("6B: #BP gate is DPL3, others DPL0", (idt[3 * 2] >> 45) & 3 == 3 && (idt[13 * 2] >> 45) & 3 == 0)
     // exit(42). (Run once first so the tables' arrays have grown.)
     let exit42 = [0xBF] + imm32(42) + blobSyscall(SyscallNumber.exit) + [0x0F, 0x0B]
@@ -173,6 +173,11 @@ func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: interrupts land in ring 3 on every CPU", allIRQs)
     t.check("6B: interrupts nest in a syscall on every CPU", allSyscallIRQs)
     t.check("6B: GS_BASE / KERNEL_GS_BASE balanced on every CPU", allGS)
+    // SYSRET's SS and CS come from STAR[63:48] (+8, +16). AMD doesn't force
+    // RPL 3 into SS, so the base must carry it (the user selectors exactly).
+    let star = rdmsr(msrSTAR) >> 48
+    t.check("6B: STAR sysret base yields user SS 0x1B and CS 0x23",
+            star + 8 == UInt64(Selector.userData) && star + 16 == UInt64(Selector.userCode))
 
     // exit and debug_write on every CPU.
     var everyCPU = true

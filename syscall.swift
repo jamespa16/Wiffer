@@ -27,14 +27,21 @@ let msrLSTAR: UInt32 = 0xC000_0082
 let msrFMASK: UInt32 = 0xC000_0084
 let msrKernelGSBase: UInt32 = 0xC000_0102
 
+/// STAR[63:48]: SYSRET loads SS from base + 8 and 64-bit CS from base + 16.
+let sysretSelectorBase: UInt64 = 0x0013
+
 /// Per CPU, from gdtInit (after the GDT, TSS and GS base): EFER.SCE, STAR
-/// (kernel CS 0x08, sysret base 0x10: user SS 0x1B, CS 0x23), LSTAR, FMASK
+/// (kernel CS 0x08, sysret base 0x13: user SS 0x1B, CS 0x23), LSTAR, FMASK
 /// (IF, DF, TF, NT, AC cleared on entry), KERNEL_GS_BASE = 0 (the user GS).
 func syscallInit(cpu: Int) {
     let e = perCPUEntry(cpu)
     e.pointee.tssRSP0Address = address(of: &e.pointee.tss) + 4
     wrmsr(msrEFER, rdmsr(msrEFER) | 1)
-    wrmsr(msrSTAR, UInt64(0x0010) << 48 | UInt64(Selector.kernelCode) << 32)
+    // The sysret base carries RPL 3: Intel ORs 3 into SYSRET's SS selector,
+    // but AMD loads STAR[63:48] + 8 as is, so a base of 0x10 left ring 3 with
+    // SS = 0x18 (RPL 0) there, and the next iretq to user mode took #GP(0x18).
+    // TCG behaves like Intel; it showed up under KVM on an AMD host.
+    wrmsr(msrSTAR, sysretSelectorBase << 48 | UInt64(Selector.kernelCode) << 32)
     wrmsr(msrLSTAR, syscall_entry_address)
     wrmsr(msrFMASK, 0x0004_4700)
     wrmsr(msrKernelGSBase, 0)
