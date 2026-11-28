@@ -915,7 +915,7 @@ func jsInstallArray(_ realm: JSRealm) {
     }
 
     // ---------------------------------------------------------- join etc.
-    func joinImpl(_ realm: JSRealm, _ o: JSValue, _ len: Int, _ sep: JSValue, locale: Bool) throws(JSThrow) -> JSValue {
+    func joinImpl(_ realm: JSRealm, _ o: JSValue, _ len: Int, _ sep: JSValue, locale: Bool, localeArgs: [JSValue] = []) throws(JSThrow) -> JSValue {
         let h = realm.heap
         // Cycle detection: objects currently being joined.
         let stack = realm.intrinsic(.arrayJoinStack)
@@ -942,7 +942,7 @@ func jsInstallArray(_ realm: JSRealm) {
                     let f = try realm.getV(e, h.key("toLocaleString"))
                     h[sr] = f
                     guard h.isCallable(f) else { throw realm.throwTypeError("toLocaleString is not a function") }
-                    let r = try realm.call(f, this: e, args: [])
+                    let r = try realm.call(f, this: e, args: localeArgs)  // ECMA-402: « locales, options »
                     h[sr] = r
                     s = try realm.toStringValue(r)
                 } else {
@@ -967,7 +967,7 @@ func jsInstallArray(_ realm: JSRealm) {
     realm.defineMethod(ap, "toLocaleString", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let c = try realm.jsArrEnter(args)
         defer { realm.heap.popRoots(to: c.depth) }
-        return try joinImpl(realm, c.o, c.len, .undefined, locale: true)
+        return try joinImpl(realm, c.o, c.len, .undefined, locale: true, localeArgs: [args[0], args[1]])
     }
     realm.defineMethod(ap, "toString", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let h = realm.heap

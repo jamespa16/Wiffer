@@ -360,7 +360,18 @@ func jsTest262RunTests(_ t: Tests) {
                              "intl402/DateTimeFormat/intl-legacy-constructed-symbol-on-unwrap.js",
                              "intl402/Temporal/ZonedDateTime/prototype/toLocaleString/options-timeZoneName-affects-instance-time-zone.js",
                              "intl402/Temporal/PlainYearMonth/prototype/with/mutually-exclusive-fields-gregory.js",
-                             "intl402/Temporal/PlainDate/prototype/until/basic-gregory.js"]
+                             "intl402/Temporal/PlainDate/prototype/until/basic-gregory.js",
+                             // T12 Intl part 2b: formatters, Segmenter, Collator.
+                             "intl402/NumberFormat/prototype/format/format-rounding-increment-25.js",
+                             "intl402/NumberFormat/prototype/formatRangeToParts/en-US.js",
+                             "intl402/NumberFormat/prototype/formatToParts/notation-compact-ja-JP.js",
+                             "intl402/PluralRules/prototype/selectRange/default-en-us.js",
+                             "intl402/DurationFormat/prototype/format/style-digital-en.js",
+                             "intl402/DurationFormat/prototype/formatToParts/formatToParts-style-long-en.js",
+                             "intl402/Segmenter/prototype/segment/containing/breakable-input.js",
+                             "intl402/DisplayNames/prototype/of/type-language-valid.js",
+                             "intl402/Collator/usage-de.js",
+                             "intl402/ListFormat/prototype/formatToParts/es-es-long.js"]
             if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t9Stress + t10Stress + t11Stress + t12Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1

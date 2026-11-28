@@ -318,7 +318,7 @@ func jstInstallDuration(_ realm: JSRealm, _ temporal: JSValue) {
         realm.tStr(realm.tDurationString(realm.tDurationOf(try realm.tThis(args, .duration, "toJSON")), jstPrecisionAuto))
     }
     jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        realm.tStr(realm.tDurationString(realm.tDurationOf(try realm.tThis(args, .duration, "toLocaleString")), jstPrecisionAuto))
+        try realm.intlDurationToLocaleString(try realm.tThis(args, .duration, "toLocaleString"), args[0], args[1])
     }
     jstValueOf(realm, proto, "Duration")
 }

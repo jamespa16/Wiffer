@@ -87,6 +87,8 @@ func jsFuzz9JTests(_ t: Tests) {
     for (src, _) in jsIntlT12Cases { seeds.append(Array(src.utf8)) }
     // T12 Intl part 2a: DateTimeFormat, Temporal formatting, gregory.
     for (src, _) in jsIntlDTFCases { seeds.append(Array(src.utf8)) }
+    // T12 Intl part 2b: formatters, Segmenter, Collator, DurationFormat.
+    for (src, _) in jsIntlT12bCases { seeds.append(Array(src.utf8)) }
     let rt = JSRuntime(limits: JSLimits.small)
     rt.intlDataLoader = { hostReadFile("rootfs/share/intl.dat") }
     var budget = 0

@@ -218,8 +218,8 @@ extension JSRealm {
         let r = intlResolveLocale(requested, [
             JSIntlKeySpec(key: "ca", values: jsIntlDateCalendars, option: calendar.map { .some($0) } ?? nil),
             JSIntlKeySpec(key: "hc", values: [nil, "h11", "h12", "h23", "h24"], option: hcOption),
-            JSIntlKeySpec(key: "nu", values: [nil] + jsDTFNumberingSystems(data), option: numbering.map { .some($0) } ?? nil),
-        ], available: jsDTFAvailable(data))
+            JSIntlKeySpec(key: "nu", values: [nil] + jsIntlNumberingSystems, option: numbering.map { .some($0) } ?? nil),
+        ], available: intlAvailable)
         let dataLoc = jsDTFDataLocale(JSLocaleID.parse(r.dataLocale)?.withoutUnicodeExtension ?? "en", data) ?? (data == nil ? "" : "en")
         // The time zone.
         var tzId = "UTC"
@@ -349,8 +349,9 @@ extension JSRealm {
         return v
     }
 
-    /// %Intl%.[[FallbackSymbol]] (one per realm). MERGE POINT (T12 part
-    /// 2b): NumberFormat's legacy constructor uses the same symbol.
+    /// %Intl%.[[FallbackSymbol]] (one per realm, made on first use); the
+    /// legacy constructor protocol of NumberFormat and DateTimeFormat
+    /// (intlLegacyChain / intlUnwrap, jsintl_support.swift) uses it too.
     func intlFallbackSymbol() -> JSValue {
         let s = intrinsic(.intlFallbackSymbol)
         if s.isSymbol { return s }
@@ -446,7 +447,7 @@ extension JSRealm {
     }
 
     func intlDTFDigits(_ dtf: JSValue) -> JSDTFDigits {
-        JSDTFDigits(digits: jsDTFDigits(heap.intlRawString(heap.slot(dtf, 1), "numberingSystem", "latn"), intlData))
+        JSDTFDigits(digits: jsIntlDigits(heap.intlRawString(heap.slot(dtf, 1), "numberingSystem", "latn"), intlData))
     }
 
     /// FormatDateTime's parts.
@@ -545,8 +546,7 @@ func jsInstallIntlDateTimeFormat(_ realm: JSRealm, _ intl: JSValue) {
     let heap = realm.heap
     let dfp = heap.newObject(proto: realm.objectPrototype)
     _ = heap.root(dfp)
-    realm.setIntrinsic(.intlDateTimeFormatPrototype, dfp)
-    let ctor = realm.intlDefineClass(intl, "DateTimeFormat", length: 0, proto: dfp, supportedLocalesOf: false) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+    let ctor = realm.intlDefineClass(intl, "DateTimeFormat", length: 0, proto: dfp) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let nt = args.isConstruct ? args.newTarget : args.callee
         let proto = try realm.prototype(forNewTarget: nt, default: .intlDateTimeFormatPrototype)
         let d = realm.heap.rootDepth
@@ -565,16 +565,7 @@ func jsInstallIntlDateTimeFormat(_ realm: JSRealm, _ intl: JSValue) {
         }
         return dtf
     }
-    realm.setIntrinsic(.intlDateTimeFormatConstructor, ctor)
     _ = heap.root(ctor)
-    realm.defineMethod(ctor, "supportedLocalesOf", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let tags = try realm.intlCanonicalizeLocales(args[0])
-        if !args[1].isUndefined {
-            let o = try realm.intlOptions(args[1])
-            _ = try realm.intlGetString(o, "localeMatcher", ["lookup", "best fit"])
-        }
-        return realm.intlStringArray(realm.intlSupportedLocales(tags, available: jsDTFAvailable(realm.intlData)))
-    }
     let boundFormat = realm.registerNative("", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let dtf = realm.heap.slot(args.callee, 0)
         let d = realm.heap.rootDepth

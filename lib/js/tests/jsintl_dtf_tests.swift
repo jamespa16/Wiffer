@@ -38,6 +38,12 @@ let jsIntlDTFCases: [(String, String)] = [
      "de|IntlLegacyConstructedSymbol|de-AT,zh-TW,en-AU"),
     ("new Date(0).toLocaleDateString('he', {timeZone: 'UTC', dateStyle: 'full'}) + '|' + new Date(0).toLocaleTimeString('ru', {timeZone: 'UTC'})",
      "יום חמישי, 1 בינואר 1970|00:00:00"),
+    // Merge of parts 2a/2b: the shared numbering-system list and digits, the
+    // full locale set (en-IN), and supportedValuesOf agreeing with the services.
+    ("var o = {timeZone: 'UTC', year: 'numeric'}; [new Intl.DateTimeFormat('en-u-nu-deva', o).format(0), new Intl.DateTimeFormat('en', Object.assign({numberingSystem: 'thai'}, o)).resolvedOptions().numberingSystem, Intl.DateTimeFormat.supportedLocalesOf(['en-IN']).join(), new Intl.DateTimeFormat('en-IN').resolvedOptions().locale, Intl.supportedValuesOf('numberingSystem').every(n => new Intl.DateTimeFormat('en', {numberingSystem: n}).resolvedOptions().numberingSystem === n && new Intl.NumberFormat('en', {numberingSystem: n}).resolvedOptions().numberingSystem === n), Intl.supportedValuesOf('calendar').every(c => new Intl.DateTimeFormat('en', {calendar: c}).resolvedOptions().calendar === c)].join('|')",
+     "१९७०|thai|en-IN|en-IN|true|true"),
+    ("var o = {timeZone: 'UTC', second: 'numeric', fractionalSecondDigits: 3}; [new Intl.DateTimeFormat('en', o).format(6789), new Intl.DateTimeFormat('en-u-nu-arab', o).format(6789), new Intl.NumberFormat('en-u-nu-arab').format(1.5), new Temporal.Duration(1, 0, 0, 0, 2).toLocaleString('en'), Temporal.Duration.from('PT1M').toLocaleString('de', {style: 'long'})].join('|')",
+     "6.789|٦٫٧٨٩|١٫٥|1 yr, 2 hr|1 Minute"),
 ]
 
 /// Without the data file: the built-in English table.

@@ -1,26 +1,29 @@
 // A minimal `Intl` (ROADMAP Phase 9E item 6): libraries call it unguarded,
 // so it has to exist and behave for en-US. Files:
-//   jsintl.swift          this file: the Intl namespace, option reading,
-//                         Intl.ListFormat
+//   jsintl.swift          this file: the Intl namespace, option reading
 //   jsintl_locale.swift   language tags: parsing, canonicalization, likely
 //                         subtags, ResolveLocale / LookupMatcher (T12)
 //   jsintl_localeinfo.swift  Intl.Locale (T12)
 //   jsintl_data.swift     the Intl data file (CLDR + tzdata, T12)
-//   jsintl_number.swift   Intl.NumberFormat, Intl.PluralRules,
-//                         Number/BigInt toLocaleString
-//   jsintl_date.swift     time zones, Intl.RelativeTimeFormat
+//   jsintl_number.swift   Intl.NumberFormat, Number/BigInt toLocaleString
+//   jsintl_plural.swift   Intl.PluralRules, CLDR plural rules (T12 part 2b)
+//   jsintl_date.swift     time zones (JSIntlTZ)
 //   jsintl_dtf.swift      Intl.DateTimeFormat, Date and Temporal
 //                         toLocale*String (T12 part 2a)
 //   jsintl_dtf_data.swift DateTimeFormat patterns from CLDR (T12 part 2a)
 //   jsintl_collator.swift Intl.Collator, String.prototype.localeCompare
+//   jsintl_list.swift     Intl.ListFormat (T12 part 2b)
+//   jsintl_reltime.swift  Intl.RelativeTimeFormat (T12 part 2b)
+//   jsintl_displaynames.swift  Intl.DisplayNames (T12 part 2b)
+//   jsintl_duration.swift Intl.DurationFormat (T12 part 2b)
+//   jsintl_segmenter.swift  Intl.Segmenter, UAX #29 (T12 part 2b)
 //
-// Scope. The formatters have English data only: a requested locale whose
-// language is "en" resolves to itself (the formatting is en-US), anything
-// else falls back to "en-US" (supportedLocalesOf lists only the English
-// ones); later T12 parts move each service to the data file's locales
-// (the `available` hook of intlResolveLocale). Time zones: everything in
-// IANA tzdata with the data file (jstemporal_tz.swift). No calendars other
-// than gregory, no numbering systems other than latn.
+// Scope. Each service resolves locales against the data file's locales
+// (intlAvailable: a tag is available when it maps to one of the CLDR
+// locales of the set, jsIntlDataLocale) and reads its CLDR data with
+// JSIntlData.localeValue; without a data file only English is available
+// and the en-US formatting built into each service is used. Time zones:
+// everything in IANA tzdata with the data file (jstemporal_tz.swift).
 //
 // Objects. An Intl object is an ordinary object whose slots are
 // [tag (int32, JSIntlKind), resolved options object, ...]. The resolved
@@ -35,6 +38,8 @@
 
 enum JSIntlKind: Int32 {
     case numberFormat = 0x1A01, dateTimeFormat, pluralRules, collator, relativeTimeFormat, listFormat, locale
+    // T12 Intl part 2b.
+    case displayNames, durationFormat, segmenter, segments, segmentIterator
 }
 
 /// A formatted piece: type ("integer", "literal", ...) and text.
@@ -43,7 +48,7 @@ struct JSIntlPart {
     var text: [UInt16]
     /// RelativeTimeFormat number parts carry their unit.
     var unit: String = ""
-    /// Range parts (formatRangeToParts) carry their source. T12 part 2a.
+    /// formatRangeToParts: "startRange", "endRange" or "shared" (T12 parts 2a/2b).
     var source: String = ""
 }
 
@@ -96,9 +101,14 @@ extension JSRealm {
         throw throwTypeError("Method " + method + " called on incompatible receiver " + describeForError(v))
     }
 
-    /// The prototype for `new Intl.X` (honours new.target).
+    /// The prototype for `new Intl.X` (honours new.target):
+    /// GetPrototypeFromConstructor(newTarget, "%Intl.X.prototype%"), the
+    /// default taken from newTarget's realm (T12 Intl part 2b).
     func intlProto(_ args: JSArgs) throws(JSThrow) -> JSValue {
         let nt = args.isConstruct ? args.newTarget : args.callee
+        for (_, c, p) in jsIntlClassIntrinsics where intrinsic(c) == args.callee {
+            return try prototype(forNewTarget: nt, default: p)
+        }
         let p = try getV(nt, heap.names.prototype)
         if p.isObject { return p }
         return try getV(args.callee, heap.names.prototype)
@@ -197,15 +207,6 @@ extension JSRealm {
         intlResolveLocale(try intlCanonicalizeLocales(locales), []).locale
     }
 
-    func intlSupportedLocalesOf(_ locales: JSValue, _ options: JSValue) throws(JSThrow) -> JSValue {
-        let tags = try intlCanonicalizeLocales(locales)
-        if !options.isUndefined {
-            let o = try intlOptions(options)
-            _ = try intlGetString(o, "localeMatcher", ["lookup", "best fit"])
-        }
-        return intlStringArray(intlSupportedLocales(tags))
-    }
-
     /// Install `Intl.<name>` as a constructor with `prototype`; the prototype
     /// gets @@toStringTag "Intl.<name>" and supportedLocalesOf is a static.
     @discardableResult
@@ -220,9 +221,11 @@ extension JSRealm {
         _ = heap.defineOwnProperty(proto, .symbol(heap.symbolsWellKnown.toStringTag.handle),
                                    .data(string("Intl." + name), [.configurable]))
         _ = heap.defineOwnProperty(intl, heap.key(name), .data(f, [.writable, .configurable]))
+        for (n, c, p) in jsIntlClassIntrinsics where n == name { setIntrinsic(c, f); setIntrinsic(p, proto) }
         if supportedLocalesOf {
+            // Every service resolves against the data file's locales (intlAvailable).
             defineMethod(f, "supportedLocalesOf", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-                try realm.intlSupportedLocalesOf(args[0], args[1])
+                try realm.intlSupportedLocalesOfData(args[0], args[1])
             }
         }
         heap.popRoots(to: r.slot)
@@ -248,7 +251,7 @@ func jsInstallIntl(_ realm: JSRealm) {
         var items: [String]
         switch k {
         case "calendar": items = jsIntlDateCalendars.compactMap { $0 }
-        case "collation": items = jsIntlCollatorCollations
+        case "collation": items = jsIntlCollationTypes(realm.intlData)
         case "currency": items = jsIntlCurrencies(realm.intlData)
         case "numberingSystem": items = jsIntlNumberingSystems.compactMap { $0 }
         case "timeZone": items = jstPrimaryZones(realm.intlData)
@@ -259,10 +262,17 @@ func jsInstallIntl(_ realm: JSRealm) {
     }
     jsInstallIntlNumber(realm, intl)
     jsInstallIntlDateTimeFormat(realm, intl)   // T12 Intl part 2a (jsintl_dtf.swift)
-    jsInstallIntlDate(realm, intl)
     jsInstallIntlCollator(realm, intl)
-    jsInstallIntlMisc(realm, intl)
     jsInstallIntlLocale(realm, intl)
+    // T12 Intl part 2b: ListFormat and RelativeTimeFormat in their own
+    // files, new constructors. %Intl%.[[FallbackSymbol]] is made on first
+    // use (intlFallbackSymbol, jsintl_dtf.swift).
+    jsInstallIntlList(realm, intl)
+    jsInstallIntlRelativeTime(realm, intl)
+    jsInstallIntlDisplayNames(realm, intl)
+    jsInstallIntlSegmenter(realm, intl)
+    jsInstallIntlDurationFormat(realm, intl)
+    jsInstallIntlCase(realm)
 }
 
 /// ISO 4217 codes (the data file's list; a short built-in one without it).
@@ -277,103 +287,6 @@ func jsIntlCurrencies(_ data: JSIntlData?) -> [String] {
         }
     }
     return ["AUD", "BRL", "CAD", "CHF", "CNY", "EUR", "GBP", "INR", "JPY", "KRW", "MXN", "USD"]
-}
-
-// MARK: ListFormat
-
-extension JSRealm {
-    /// Strings of an iterable (ListFormat): TypeError for non-strings.
-    func intlStringList(_ v: JSValue) throws(JSThrow) -> [JSValue] {
-        if v.isUndefined { return [] }
-        let d = heap.rootDepth
-        var out: [JSValue] = []
-        let (it, next) = try getIterator(v)
-        _ = heap.root(it); _ = heap.root(next)
-        while true {
-            let (done, x) = try iteratorStep(it, next)
-            if done { break }
-            _ = heap.root(x)
-            if !x.isString {
-                heap.popRoots(to: d)
-                throw throwTypeError("Iterable yielded " + describeForError(x) + " which is not a string")
-            }
-            out.append(x)
-            if out.count > 100_000 { heap.popRoots(to: d); throw throwRangeError("Invalid list length") }
-        }
-        // The elements stay rooted until the caller's scope ends.
-        return out
-    }
-}
-
-func jsInstallIntlMisc(_ realm: JSRealm, _ intl: JSValue) {
-    let heap = realm.heap
-    // ---------------------------------------------------------- ListFormat
-    let lfp = heap.newObject(proto: realm.objectPrototype)
-    _ = heap.root(lfp)
-    realm.intlDefineClass(intl, "ListFormat", length: 0, proto: lfp) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        if !args.isConstruct { throw realm.throwTypeError("Constructor Intl.ListFormat requires 'new'") }
-        let proto = try realm.intlProto(args)
-        let loc = try realm.intlLocale(args[0])
-        let opts = try realm.intlOptions(args[1])
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        _ = realm.heap.root(opts)
-        let type = try realm.intlGetString(opts, "type", ["conjunction", "disjunction", "unit"]) ?? "conjunction"
-        let style = try realm.intlGetString(opts, "style", ["long", "short", "narrow"]) ?? "long"
-        let res = realm.heap.newObject(proto: realm.objectPrototype)
-        _ = realm.heap.root(res)
-        realm.intlDefine(res, "locale", loc)
-        realm.intlDefine(res, "type", type)
-        realm.intlDefine(res, "style", style)
-        return realm.intlNew(proto: proto, kind: .listFormat, resolved: res)
-    }
-    func listParts(_ realm: JSRealm, _ this: JSValue, _ list: JSValue, _ method: String) throws(JSThrow) -> [JSIntlPart] {
-        let res = try realm.intlThis(this, .listFormat, method)
-        let items = try realm.intlStringList(list)
-        let type = realm.heap.intlRawString(res, "type")
-        let style = realm.heap.intlRawString(res, "style")
-        return jsIntlListParts(items.map { realm.heap.stringUnits($0) }, type: type, style: style)
-    }
-    realm.defineMethod(lfp, "format", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        let parts = try listParts(realm, args.this, args[0], "Intl.ListFormat.prototype.format")
-        return realm.heap.newString(utf16: intlPartsText(parts))
-    }
-    realm.defineMethod(lfp, "formatToParts", length: 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        let parts = try listParts(realm, args.this, args[0], "Intl.ListFormat.prototype.formatToParts")
-        return realm.intlPartsArray(parts)
-    }
-    realm.defineMethod(lfp, "resolvedOptions", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let res = try realm.intlThis(args.this, .listFormat, "Intl.ListFormat.prototype.resolvedOptions")
-        return realm.intlCopyOptions(res)
-    }
-}
-
-/// en list patterns.
-func jsIntlListParts(_ items: [[UInt16]], type: String, style: String) -> [JSIntlPart] {
-    var parts: [JSIntlPart] = []
-    let n = items.count
-    for (i, it) in items.enumerated() {
-        if i > 0 {
-            var sep: String
-            if i == n - 1 {
-                switch type {
-                case "conjunction":
-                    sep = style == "long" ? (n == 2 ? " and " : ", and ") : style == "short" ? (n == 2 ? " & " : ", & ") : (n == 2 ? ", " : ", ")
-                case "disjunction": sep = n == 2 ? " or " : ", or "
-                default: sep = style == "narrow" ? " " : ", "
-                }
-            } else {
-                sep = type == "unit" && style == "narrow" ? " " : ", "
-            }
-            parts.append(JSIntlPart(type: "literal", text: intlU16(sep)))
-        }
-        parts.append(JSIntlPart(type: "element", text: it))
-    }
-    return parts
 }
 
 extension JSRealm {
@@ -391,15 +304,15 @@ extension JSRealm {
             _ = heap.root(v)
             _ = heap.createDataProperty(o, heap.key("type"), t)
             _ = heap.createDataProperty(o, heap.key("value"), v)
-            if !p.unit.isEmpty {
-                let u = heap.newString(p.unit)
-                _ = heap.root(u)
-                _ = heap.createDataProperty(o, heap.key("unit"), u)
-            }
             if !p.source.isEmpty {
                 let s = heap.newString(p.source)
                 _ = heap.root(s)
                 _ = heap.createDataProperty(o, heap.key("source"), s)
+            }
+            if !p.unit.isEmpty {
+                let u = heap.newString(p.unit)
+                _ = heap.root(u)
+                _ = heap.createDataProperty(o, heap.key("unit"), u)
             }
             objs.append(o)
         }

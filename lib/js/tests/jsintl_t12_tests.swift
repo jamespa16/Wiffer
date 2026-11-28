@@ -33,9 +33,9 @@ let jsIntlT12Cases: [(String, String)] = [
     ("[Intl.getCanonicalLocales(new Intl.Locale('jp', {calendar: 'gregory'}))[0], Intl.getCanonicalLocales([new Intl.Locale('fr-CA'), 'fr-ca'])].join('|')", "jp-u-ca-gregory|fr-CA"),
     // Negotiation and extension keys.
     ("[new Intl.DateTimeFormat('en-u-hc-h23', {hour: 'numeric'}).resolvedOptions().locale, new Intl.DateTimeFormat('en-u-hc-h23', {hour: 'numeric', hour12: true}).resolvedOptions().locale, new Intl.DateTimeFormat('en-u-hc-h23', {hour: 'numeric'}).resolvedOptions().hourCycle, new Intl.DateTimeFormat('de-u-ca-gregory').resolvedOptions().locale, new Intl.Collator('en-u-kn-co-emoji').resolvedOptions().locale, new Intl.Collator('en-u-kn').resolvedOptions().numeric, Intl.NumberFormat.supportedLocalesOf(['en-GB-u-nu-latn', 'de', 'en-x-y']).join()].join('|')",
-     "en-u-hc-h23|en|h23|de-u-ca-gregory|en-u-co-emoji-kn|true|en-GB-u-nu-latn,en-x-y"),
+     "en-u-hc-h23|en|h23|de-u-ca-gregory|en-u-co-emoji-kn|true|en-GB-u-nu-latn,de,en-x-y"),
     ("[Intl.supportedValuesOf('calendar'), Intl.supportedValuesOf('collation'), Intl.supportedValuesOf('timeZone').length > 400, Intl.supportedValuesOf('timeZone').includes('Etc/GMT+5'), Intl.supportedValuesOf('timeZone').includes('Asia/Calcutta'), Intl.supportedValuesOf('currency').includes('EUR')].join('|')",
-     "gregory,iso8601|emoji,eor|true|true|false|true"),
+     "gregory,iso8601|emoji,eor,phonebk,trad|true|true|false|true"),
     // Time zones: tzdata transitions, the POSIX footer, case and links.
     ("var f = (z, t) => new Intl.DateTimeFormat('en-US', {timeZone: z, timeStyle: 'long'}).format(t); [f('America/New_York', Date.UTC(2024, 6, 2, 15, 4)), f('america/new_york', Date.UTC(2024, 0, 2, 15, 4)), f('Europe/London', Date.UTC(2024, 6, 1, 12)), f('Asia/Kolkata', 0), f('Australia/Lord_Howe', Date.UTC(2100, 0, 1)), f('Etc/GMT+5', 0)].join('|')",
      "11:04:00 AM EDT|10:04:00 AM EST|1:00:00 PM GMT+1|5:30:00 AM GMT+5:30|11:00:00 AM GMT+11|7:00:00 PM GMT-5"),

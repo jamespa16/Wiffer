@@ -1249,7 +1249,7 @@ func jsInstallTypedArrayPrototype(_ realm: JSRealm, _ tap: JSValue) {
             let v = realm.taGet(args.this, k)
             if v.isUndefined { continue }
             let f = try realm.getV(v, key)
-            let s = try realm.toStringValue(try realm.call(f, this: v, args: []))
+            let s = try realm.toStringValue(try realm.call(f, this: v, args: [args[0], args[1]]))  // ECMA-402
             for u in realm.heap.stringUnits(s) { sb.append(unit: u) }
         }
         return realm.heap.newString(sb)

@@ -21,6 +21,8 @@ public final class JSIntlData {
     /// DateTimeFormat locales, parsed on first use (jsintl_dtf_data.swift).
     var dtfLocales: [String: JSDTFLocale] = [:]
     private var dir: [(tag: UInt32, off: Int, len: Int)] = []
+    /// T12 part 2b: per-runtime caches of decoded data (jsintl_support.swift).
+    let cache2b = JSIntlCache2b()
 
     /// nil when the bytes are not a version-1 Intl data file.
     public init?(bytes: [UInt8]) {

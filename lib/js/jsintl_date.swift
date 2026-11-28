@@ -1,10 +1,11 @@
 // Time zones for Intl and Date (JSIntlTZ, zone names for Date's toString,
-// offset zone identifiers, JSRealm.setLocalTimeZone) and
-// Intl.RelativeTimeFormat (en-US). See jsintl.swift for the overall design.
-// Intl.DateTimeFormat and Date's toLocale*String are in jsintl_dtf.swift
-// (T12 Intl part 2a). Time zones: "UTC", fixed offsets ("+05:30") and,
-// with the Intl data file, every IANA zone (T12, jstemporal_tz.swift); the
-// default zone is the realm's `dateZone` (UTC unless the embedder set one).
+// offset zone identifiers, JSRealm.setLocalTimeZone). See jsintl.swift for
+// the overall design. Intl.DateTimeFormat and Date's toLocale*String are in
+// jsintl_dtf.swift (T12 Intl part 2a); Intl.RelativeTimeFormat is in
+// jsintl_reltime.swift (T12 Intl part 2b). Time zones: "UTC", fixed offsets
+// ("+05:30") and, with the Intl data file, every IANA zone (T12,
+// jstemporal_tz.swift); the default zone is the realm's `dateZone` (UTC
+// unless the embedder set one).
 
 struct JSIntlTZ {
     var id = "UTC"
@@ -141,124 +142,6 @@ func jsIntlPad(_ v: Int, _ w: Int) -> String {
     var s = String(v < 0 ? -v : v)
     while s.utf8.count < w { s = "0" + s }
     return v < 0 ? "-" + s : s
-}
-
-// MARK: RelativeTimeFormat
-
-func jsIntlRelativeUnit(_ s: String) -> Int? {
-    switch s {
-    case "second", "seconds": return 0
-    case "minute", "minutes": return 1
-    case "hour", "hours": return 2
-    case "day", "days": return 3
-    case "week", "weeks": return 4
-    case "month", "months": return 5
-    case "quarter", "quarters": return 6
-    case "year", "years": return 7
-    default: return nil
-    }
-}
-
-func jsInstallIntlDate(_ realm: JSRealm, _ intl: JSValue) {
-    let heap = realm.heap
-    // ------------------------------------------------- RelativeTimeFormat
-    let rtp = heap.newObject(proto: realm.objectPrototype)
-    _ = heap.root(rtp)
-    realm.intlDefineClass(intl, "RelativeTimeFormat", length: 0, proto: rtp) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        if !args.isConstruct { throw realm.throwTypeError("Constructor Intl.RelativeTimeFormat requires 'new'") }
-        let proto = try realm.intlProto(args)
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        _ = realm.heap.root(proto)
-        let requested = try realm.intlCanonicalizeLocales(args[0])
-        let opts = try realm.intlOptions(args[1])
-        _ = realm.heap.root(opts)
-        _ = try realm.intlGetString(opts, "localeMatcher", ["lookup", "best fit"])
-        let numbering = try realm.intlGetString(opts, "numberingSystem", [])
-        if let n = numbering, !jsLocIsType(n) { throw realm.throwRangeError("Invalid numberingSystem : " + n) }
-        let r = realm.intlResolveLocale(requested, [
-            JSIntlKeySpec(key: "nu", values: jsIntlNumberingSystems, option: numbering.map { .some($0) } ?? nil),
-        ])
-        let style = try realm.intlGetString(opts, "style", ["long", "short", "narrow"]) ?? "long"
-        let numeric = try realm.intlGetString(opts, "numeric", ["always", "auto"]) ?? "always"
-        let res = realm.heap.newObject(proto: realm.objectPrototype)
-        _ = realm.heap.root(res)
-        realm.intlDefine(res, "locale", r.locale)
-        realm.intlDefine(res, "style", style)
-        realm.intlDefine(res, "numeric", numeric)
-        realm.intlDefine(res, "numberingSystem", (r.values["nu"] ?? nil) ?? "latn")
-        return realm.intlNew(proto: proto, kind: .relativeTimeFormat, resolved: res)
-    }
-    func relParts(_ realm: JSRealm, _ args: JSArgs, _ name: String) throws(JSThrow) -> [JSIntlPart] {
-        let res = try realm.intlThis(args.this, .relativeTimeFormat, "Intl.RelativeTimeFormat.prototype." + name)
-        let value = try realm.toNumber(args[0])
-        let unitStr = realm.heap.swiftString(try realm.toStringValue(args[1]))
-        guard value.isFinite else { throw realm.throwRangeError("Value need to be finite number for Intl.RelativeTimeFormat.prototype." + name + "()") }
-        guard let u = jsIntlRelativeUnit(unitStr) else { throw realm.throwRangeError("Invalid unit argument for " + name + "() '" + unitStr + "'") }
-        let style = realm.heap.intlRawString(res, "style")
-        let auto = realm.heap.intlRawString(res, "numeric") == "auto"
-        let unitName = ["second", "minute", "hour", "day", "week", "month", "quarter", "year"][u]
-        func lit(_ s: String) -> JSIntlPart { JSIntlPart(type: "literal", text: intlU16(s)) }
-        if auto {
-            let special: [Int: [String]] = [
-                3: ["yesterday", "today", "tomorrow"], 7: ["last year", "this year", "next year"],
-                5: ["last month", "this month", "next month"], 4: ["last week", "this week", "next week"],
-                6: ["last quarter", "this quarter", "next quarter"],
-            ]
-            if u == 0 && value == 0 { return [lit("now")] }
-            if u == 1 && value == 0 { return [lit("this minute")] }
-            if u == 2 && value == 0 { return [lit("this hour")] }
-            if let names = special[u], value == -1 || value == 0 || value == 1 {
-                var s = names[Int(value) + 1]
-                if style != "long" {
-                    s = s.replacingPlain("quarter", "qtr.").replacingPlain("month", "mo.").replacingPlain("week", "wk.").replacingPlain("year", "yr.")
-                }
-                return [lit(s)]
-            }
-        }
-        let neg = value < 0 || (value == 0 && value.sign == .minus)
-        var o = JSIntlNumberOptions()
-        o.signDisplay = 1
-        var numParts = jsIntlFormatParts(JSIntlDecimal(double: value.magnitude), negative: false, nan: false, infinite: false, o)
-        for i in 0..<numParts.count where numParts[i].type == "integer" || numParts[i].type == "fraction" || numParts[i].type == "decimal" || numParts[i].type == "group" {
-            numParts[i].unit = unitName
-        }
-        let plural = !(value.magnitude == 1)
-        var label: String
-        if style == "long" {
-            label = unitName + (plural ? "s" : "")
-        } else {
-            switch u {
-            case 0: label = "sec."
-            case 1: label = "min."
-            case 2: label = "hr."
-            case 3: label = plural ? "days" : "day"
-            case 4: label = "wk."
-            case 5: label = "mo."
-            case 6: label = plural ? "qtrs." : "qtr."
-            default: label = "yr."
-            }
-        }
-        var out: [JSIntlPart] = []
-        if !neg { out.append(lit("in ")) }
-        out.append(contentsOf: numParts)
-        out.append(lit(" " + label + (neg ? " ago" : "")))
-        return out
-    }
-    realm.defineMethod(rtp, "format", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        return realm.heap.newString(utf16: intlPartsText(try relParts(realm, args, "format")))
-    }
-    realm.defineMethod(rtp, "formatToParts", length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let d = realm.heap.rootDepth
-        defer { realm.heap.popRoots(to: d) }
-        return realm.intlPartsArray(try relParts(realm, args, "formatToParts"))
-    }
-    realm.defineMethod(rtp, "resolvedOptions", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-        let res = try realm.intlThis(args.this, .relativeTimeFormat, "Intl.RelativeTimeFormat.prototype.resolvedOptions")
-        return realm.intlCopyOptions(res)
-    }
 }
 
 extension String {

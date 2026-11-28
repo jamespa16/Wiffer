@@ -387,15 +387,6 @@ func jsDTFDataLocale(_ tag: String, _ data: JSIntlData?) -> String? {
     return nil
 }
 
-/// The locale predicate of DateTimeFormat (and the Date/Temporal
-/// toLocaleString methods): any tag of a language with data.
-func jsDTFAvailable(_ data: JSIntlData?) -> (String) -> Bool {
-    return { (tag: String) -> Bool in
-        guard let id = JSLocaleID.parse(tag), id.variants.isEmpty, !id.hasT, id.others.isEmpty, id.privateUse.isEmpty else { return false }
-        return jsDTFDataLocale(tag, data) != nil
-    }
-}
-
 /// The locale's hour cycles: (default, 12-hour, 24-hour) from CLDR
 /// timeData (lang_REGION, REGION, 001).
 func jsDTFHourCycles(_ tag: String, _ data: JSIntlData?) -> (String, String, String) {
@@ -445,42 +436,6 @@ func jsDTFDefaultNumbering(_ tag: String, _ loc: String, _ data: JSIntlData?) ->
         n += 1
     }
     return "latn"
-}
-
-/// The numbering systems DateTimeFormat accepts. Intl.supportedValuesOf
-/// has one list for DateTimeFormat, NumberFormat and RelativeTimeFormat
-/// (test262 checks each against it), so this is the shared
-/// jsIntlNumberingSystems. MERGE POINT (T12 part 2b): when NumberFormat's
-/// list grows to every simple-digit system, DateTimeFormat formats them
-/// too (jsDTFDigits handles any numeric system of the data file);
-/// jsDTFAllNumberingSystems is that list.
-func jsDTFNumberingSystems(_ data: JSIntlData?) -> [String?] {
-    return jsIntlNumberingSystems
-}
-
-/// Every numeric numbering system of the data file (latn first).
-func jsDTFAllNumberingSystems(_ data: JSIntlData?) -> [String?] {
-    var out: [String?] = ["latn"]
-    if let d = data {
-        let l = d.list("NUMS")
-        var i = 0
-        while i < l.count {
-            let k = l.key(i)
-            if k != "latn" { out.append(k) }
-            i += 1
-        }
-    }
-    return out
-}
-
-/// The ten digits of a numeric numbering system (nil for latn/unknown).
-/// MERGE POINT (T12 part 2b): the minimum digit substitution DateTimeFormat
-/// needs; NumberFormat's numbering systems may replace it.
-func jsDTFDigits(_ nu: String, _ data: JSIntlData?) -> [[UInt16]]? {
-    guard nu != "latn", let d = data, let s = d.list("NUMS").lookup(nu) else { return nil }
-    var out: [[UInt16]] = []
-    for ch in s.unicodeScalars { out.append(Array(String(ch).utf16)) }
-    return out.count == 10 ? out : nil
 }
 
 // MARK: Formats
@@ -569,12 +524,19 @@ extension JSDTFLocale {
                 field += [JSDTFTok(lit: [0x20]), JSDTFTok(ch: 0x61, n: 1)]
             }
             if toks.isEmpty { toks = field; continue }
+            // Fractional seconds join the seconds with the decimal sign
+            // (ICU's getBestAppending), not an appendItems pattern.
+            if i == jsDTFFraction, let si = toks.lastIndex(where: { $0.ch == 0x73 }) {
+                toks.insert(contentsOf: [JSDTFTok(lit: decimal), JSDTFTok(ch: 0x53, n: req.n[i])], at: si + 1)
+                continue
+            }
             let name = ["Era", "Year", "Month", "Day-Of-Week", "Day", "Hour", "Hour", "Hour", "Minute", "Second", "Second", "Timezone"][i]
             var ap = value("dateTimeFormats/appendItems/" + name) ?? (i == jsDTFZone || i == jsDTFEra ? "{0} {1}" : "{0} ({2}: {1})")
             if ap.components(separatedByString: "{2}").count > 1 {
                 let fname = ["era", "year", "month", "weekday", "day", "dayperiod", "dayperiod", "hour", "minute", "second", "second", "zone"][i]
                 let dn = any("dates/fields/" + fname + "/displayName") ?? fname
-                ap = ap.replacingPlain("{2}", dn)
+                // The field name is text, quoted so no letter is a pattern field.
+                ap = ap.replacingPlain("{2}", "'" + dn.replacingPlain("'", "''") + "'")
             }
             var out: [JSDTFTok] = []
             for t in jsDTFTokens(Array(ap.utf16)) {

@@ -79,7 +79,7 @@ import argparse, io, json, os, re, struct, subprocess, sys, tarfile, tempfile, z
 
 # The locale set (JS_ROADMAP T12, Decision 1: Claude's default, for the user
 # to confirm). CLDR ids: "pt" is Brazilian Portuguese, "zh" is zh-Hans.
-DEFAULT_LOCALES = ["en", "en-GB", "de", "fr", "es", "it", "pt", "pt-PT", "nl", "sv", "pl", "ru", "uk",
+DEFAULT_LOCALES = ["en", "en-GB", "en-IN", "de", "fr", "es", "it", "pt", "pt-PT", "nl", "sv", "pl", "ru", "uk",
                    "tr", "ar", "he", "hi", "ja", "ko", "zh", "zh-Hant"]
 
 # CLDR packages/files per data category (main/<locale>/<file>).
@@ -97,7 +97,7 @@ CATEGORIES = [
     ("scripts", "cldr-localenames-full", "scripts.json"),
     ("localeDisplayNames", "cldr-localenames-full", "localeDisplayNames.json"),
 ]
-DEFAULT_CATEGORIES = [c[0] for c in CATEGORIES] + ["plurals"]
+DEFAULT_CATEGORIES = [c[0] for c in CATEGORIES] + ["plurals", "pluralRanges"]
 
 CAL_BCP47 = {"gregorian": "gregory", "ethiopic-amete-alem": "ethioaa"}
 
@@ -139,7 +139,15 @@ def keep_unit(path):
     u = f[2]
     if u in ("per", "times"):
         return True
-    return "-" in u and u.split("-", 1)[1] in SANCTIONED_UNITS
+    if "-" not in u:
+        return False
+    name = u.split("-", 1)[1]
+    if name in SANCTIONED_UNITS:
+        return True
+    # T12 part 2b: CLDR's own names for sanctioned "x-per-y" compounds
+    # (kilometer-per-hour, mile-per-gallon, ...), used before composing.
+    xy = name.split("-per-")
+    return len(xy) == 2 and xy[0] in SANCTIONED_UNITS and xy[1] in SANCTIONED_UNITS
 
 
 def die(msg):
@@ -511,9 +519,11 @@ def build_cldr(c, locales, cats, zones, links, primaries):
                 flat[k] = (cat, v)
         lang = l.split("-")[0]
         for typ, d in plur.items():
-            if lang in d and (l == lang or l == "und"):
-                for k, v in d[lang].items():
+            pk = l if l in d else lang   # T12 part 2b: pt-PT has its own rules
+            if pk in d and (l == pk or l == "und"):
+                for k, v in d[pk].items():
                     flat["plurals/%s/%s" % (typ, k.replace("pluralRule-count-", ""))] = ("plurals", v)
+        flat.update(part2b_locale_paths(c, l, cats))
         resolved[l] = flat
     stored = {}
 
@@ -573,6 +583,7 @@ def build_cldr(c, locales, cats, zones, links, primaries):
         for p, v, _ in e:
             lent += struct.pack("<HI", p, v)
     sec["LENT"] = bytes(lent)
+    sec.update(part2b_sections(c))
     return sec, sizes
 
 
@@ -648,6 +659,635 @@ def build_date_extras(c, locales):
     return sec
 
 
+# ---------------------------------------------------------------- T12 part 2b
+# NumberFormat / PluralRules / Collator data (JS_ROADMAP T12, Intl part 2b),
+# kept in its own section so the other part-2 generator work merges cleanly.
+
+_PLURAL_RANGES = {}
+
+
+# Root's own symbols for numbering systems other than latn (arab, arabext,
+# ...), from CLDR's common/main/root.xml: cldr-json's und has only latn, but
+# ICU (and test262) use them for any locale without its own, so
+# en-u-nu-arab has the decimal sign U+066B. Filled by main() when
+# --cldr-common is given.
+_ROOT_SYMBOLS = {}
+
+
+def root_numbering_symbols(cldr_common):
+    doc = zipfile.ZipFile(cldr_common).read("common/main/root.xml").decode("utf-8")
+    out = {}
+    for m in re.finditer(r'<symbols numberSystem="(\w+)">(.*?)</symbols>', doc, re.S):
+        nu, body = m.groups()
+        if nu == "latn" or "<alias" in body:
+            continue
+        for e in re.finditer(r"<(\w+)>([^<]*)</\1>", body):
+            out["numbers/symbols-numberSystem-%s/%s" % (nu, e.group(1))] = e.group(2)
+    return out
+
+
+def part2b_locale_paths(c, l, cats):
+    """Extra per-locale paths: pluralRanges/<start>-<end> -> category, from
+    CLDR's supplemental pluralRanges (keyed by language or locale); root's
+    numbering-system symbols (_ROOT_SYMBOLS) for und."""
+    out = {}
+    if l == "und" and "numbers" in cats:
+        for k, v in _ROOT_SYMBOLS.items():
+            out[k] = ("numbers", v)
+    if "pluralRanges" in cats:
+        if not _PLURAL_RANGES:
+            _PLURAL_RANGES.update(c.supp("pluralRanges")["plurals"])
+        key = l if l in _PLURAL_RANGES else l.split("-")[0]
+        if key in _PLURAL_RANGES and (l == key or l == "und"):
+            for k, v in _PLURAL_RANGES[key].items():
+                m = re.fullmatch(r"pluralRange-start-(\w+)-end-(\w+)", k)
+                if m:
+                    out["pluralRanges/%s-%s" % m.groups()] = ("pluralRanges", v)
+    return out
+
+
+def part2b_sections(c):
+    """Locale-independent sections added by part 2b:
+       CURD map  ISO 4217 code -> fraction digits, where not 2 (currencyData)"""
+    sec = {}
+    fr = c.supp("currencyData")["currencyData"]["fractions"]
+    sec["CURD"] = {k: v["_digits"] for k, v in fr.items() if k != "DEFAULT" and v.get("_digits", "2") != "2"}
+    # PLRL map  "<lang>:c" / "<lang>:o" -> "one\x02<rule>\x03few\x02<rule>..."
+    #           every CLDR language's cardinal / ordinal rules, samples
+    #           stripped (PluralRules serves every language CLDR has rules for)
+    plrl = {}
+    for typ, fname, tag in (("cardinal", "plurals", "c"), ("ordinal", "ordinals", "o")):
+        for lang, rules in c.supp(fname)["plurals-type-" + typ].items():
+            items = []
+            for k, v in rules.items():
+                cat = k.replace("pluralRule-count-", "")
+                if cat != "other":
+                    items.append(cat + "\x02" + v.split("@")[0].strip())
+            plrl[lang + ":" + tag] = "\x03".join(items)
+    sec["PLRL"] = plrl
+    return sec
+
+
+# ------------------------------------------------- T12 part 2b: collation
+# The root collation is the DUCET of Unicode 17.0 (allkeys.txt; CLDR 49's
+# own allkeys_CLDR.txt is UCA 18). Tailorings are CLDR 49's
+# common/collation/<lang>.xml rules, compiled here into weights.
+#
+# Weights. A root collation element (CE) is packed in a u32: primary bits
+# 0-15, secondary 16-24, tertiary 25-29, bit 30 variable. Tailored CEs are
+# "expanded" (the engine expands root CEs the same way): P = p << 16 | sub,
+# S = s << 8 | sub, T = t << 8 | sub (+ bit 31 variable, bit 30 "second
+# implicit CE"), so a tailoring inserts up to 65535 / 255 / 255 items after
+# a weight without touching the root's.
+#
+#   COLR  u32 n; n x {u32 first cp | (count-1) << 21 ... see below}
+#         runs of single-CE code points: u32 start, u32 count << 16 | 0,
+#         u32 CE; consecutive code points whose primaries step by one share
+#         a run (CE of start + k: primary + k)
+#   COLM  u32 n; n x {u32 cp, u32 CE index | count << 24} multi-CE singles,
+#         CEs in COLC
+#   COLC  u32 n; n x u32 packed CEs
+#   COLX  map  contraction (UTF-8 of the NFD sequence) -> expanded CEs
+#         (12 bytes each: P, S, T); key "root\x01<seq>" or "<tailoring>\x01<seq>"
+#   COLS  u32 n; sorted code points that start a contraction (any tailoring)
+#   COLT  map  "<lang>[-<Script>]/<type>" -> settings "alternate=shifted;
+#         caseFirst=upper;maxlen=3;reorder=lo:hi:new,...;"; single-code-point
+#         tailored CEs are COLX entries of one code point
+#   COLI  u32 n; Unified_Ideograph ranges (start, end) for implicit weights
+#   COLW  u32 n; @implicitweights (start, end, base)
+
+UCA_SKIP_LOCALES = {"zh", "zh-Hant"}   # pinyin / stroke orders: ~40k Han each
+
+
+def uca_parse(path):
+    single, multi = {}, {}
+    implicit = []
+    version = None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line.startswith("@version"):
+                version = line.split()[1]
+                continue
+            if line.startswith("@implicitweights"):
+                m = re.match(r"@implicitweights\s+([0-9A-F]+)\.\.([0-9A-F]+);\s*([0-9A-F]+)", line)
+                implicit.append((int(m.group(1), 16), int(m.group(2), 16), int(m.group(3), 16)))
+                continue
+            line = line.split("#")[0].strip()
+            if not line or ";" not in line:
+                continue
+            k, v = line.split(";", 1)
+            cps = tuple(int(x, 16) for x in k.split())
+            ces = []
+            for m in re.finditer(r"\[([.*])([0-9A-F]{4})\.([0-9A-F]{4})\.([0-9A-F]{4})\]", v):
+                ces.append((int(m.group(2), 16), int(m.group(3), 16), int(m.group(4), 16), m.group(1) == "*"))
+            (single if len(cps) == 1 else multi)[cps if len(cps) > 1 else cps[0]] = ces
+    return version, single, multi, implicit
+
+
+def uca_ranges(path, prop):
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#")[0].strip()
+            if not line:
+                continue
+            a, b = [x.strip() for x in line.split(";")[:2]]
+            if b != prop:
+                continue
+            r = a.split("..")
+            out.append((int(r[0], 16), int(r[-1], 16)))
+    return sorted(out)
+
+
+def uca_scripts(path):
+    sc = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#")[0].strip()
+            if not line:
+                continue
+            a, b = [x.strip() for x in line.split(";")[:2]]
+            r = a.split("..")
+            for c in range(int(r[0], 16), int(r[-1], 16) + 1):
+                sc[c] = b
+    return sc
+
+
+# ISO 15924 codes used in [reorder] -> Scripts.txt names.
+UCA_SCRIPT_CODES = {"Latn": "Latin", "Cyrl": "Cyrillic", "Hebr": "Hebrew", "Arab": "Arabic", "Deva": "Devanagari",
+                    "Beng": "Bengali", "Guru": "Gurmukhi", "Gujr": "Gujarati", "Orya": "Oriya", "Taml": "Tamil",
+                    "Telu": "Telugu", "Knda": "Kannada", "Mlym": "Malayalam", "Sinh": "Sinhala", "Thai": "Thai",
+                    "Grek": "Greek", "Hang": "Hangul", "Hani": "Han", "Kana": "Katakana", "Hira": "Hiragana",
+                    "Bopo": "Bopomofo", "Armn": "Armenian", "Geor": "Georgian", "Ethi": "Ethiopic"}
+
+
+class UCA:
+    def __init__(self, path, ucd):
+        self.version, self.single, self.multi, self.implicit = uca_parse(path)
+        self.unified = uca_ranges(os.path.join(ucd, "PropList.txt"), "Unified_Ideograph")
+        self.script = uca_scripts(os.path.join(ucd, "Scripts.txt"))
+
+    def implicit_ces(self, c):
+        for a, b, base in self.implicit:
+            if a <= c <= b:
+                return [(base, 0x20, 2, False), ((c - a) | 0x8000, 0, 0, False)]
+        uni = any(a <= c <= b for a, b in self.unified)
+        core = (0x4E00 <= c <= 0x9FFF) or (0xF900 <= c <= 0xFAFF)
+        base = 0xFB40 if uni and core else (0xFB80 if uni else 0xFBC0)
+        return [(base + (c >> 15), 0x20, 2, False), ((c & 0x7FFF) | 0x8000, 0, 0, False)]
+
+    def ces(self, seq):
+        """Root CEs of an NFD code point sequence (longest contraction match)."""
+        out = []
+        i = 0
+        while i < len(seq):
+            for L in range(min(4, len(seq) - i), 1, -1):
+                t = tuple(seq[i:i + L])
+                if t in self.multi:
+                    out += self.multi[t]
+                    i += L
+                    break
+            else:
+                c = seq[i]
+                out += self.single.get(c) or self.implicit_ces(c)
+                i += 1
+        return out
+
+
+def uca_expand(ce, second_implicit=False):
+    p, s, t, v = ce
+    return (p << 16, s << 8, (t << 8) | (0x80000000 if v else 0) | (0x40000000 if second_implicit else 0))
+
+
+def uca_nfd(s):
+    import unicodedata
+    return [ord(ch) for ch in unicodedata.normalize("NFD", s)]
+
+
+def uca_rule_tokens(text):
+    """Tokens of a CLDR collation rule string: ('set', str) | ('reset', before, str)
+    | ('rel', level, star, prefix, str, extension)."""
+    # Unescape \\uXXXX and quotes, keeping operators distinguishable: quoted
+    # or escaped characters are marked with a private flag.
+    chars = []   # (char, literal?)
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "#":
+            while i < n and text[i] != "\n":
+                i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            if text[i + 1] == "u":
+                chars.append((chr(int(text[i + 2:i + 6], 16)), True)); i += 6; continue
+            if text[i + 1] == "U":
+                chars.append((chr(int(text[i + 2:i + 10], 16)), True)); i += 10; continue
+            chars.append((text[i + 1], True)); i += 2; continue
+        if c == "'":
+            j = text.find("'", i + 1)
+            if j == i + 1:
+                chars.append(("'", True)); i += 2; continue
+            for ch in text[i + 1:j]:
+                chars.append((ch, True))
+            i = j + 1
+            continue
+        chars.append((c, False))
+        i += 1
+    toks = []
+    k = 0
+    m = len(chars)
+
+    def skipws():
+        nonlocal k
+        while k < m and not chars[k][1] and chars[k][0].isspace():
+            k += 1
+
+    def text_item():
+        nonlocal k
+        out = ""
+        while k < m:
+            ch, lit = chars[k]
+            if not lit and (ch.isspace() or ch in "<=&|/[]"):
+                break
+            out += ch
+            k += 1
+        return out
+
+    def bracket():
+        nonlocal k
+        depth = 0
+        out = ""
+        while k < m:
+            ch, lit = chars[k]
+            if not lit and ch == "[":
+                depth += 1
+            if not lit and ch == "]":
+                depth -= 1
+                if depth == 0:
+                    k += 1
+                    return out[1:]
+            out += ch
+            k += 1
+        return out[1:]
+    while True:
+        skipws()
+        if k >= m:
+            break
+        ch, lit = chars[k]
+        if not lit and ch == "[":
+            toks.append(("set", bracket().strip()))
+        elif not lit and ch == "&":
+            k += 1
+            skipws()
+            before = 0
+            if k < m and chars[k] == ("[", False):
+                b = bracket().strip()
+                mm = re.fullmatch(r"before\s+(\d)", b)
+                if mm:
+                    before = int(mm.group(1))
+                    skipws()
+                    if k < m and chars[k] == ("[", False):
+                        toks.append(("reset", before, "[" + bracket().strip() + "]"))
+                        continue
+                else:
+                    toks.append(("reset", 0, "[" + b + "]"))
+                    continue
+            toks.append(("reset", before, text_item()))
+        elif not lit and ch in "<=":
+            level = 0
+            if ch == "=":
+                k += 1
+            else:
+                while k < m and chars[k] == ("<", False):
+                    level += 1
+                    k += 1
+            star = k < m and chars[k] == ("*", False)
+            if star:
+                k += 1
+            skipws()
+            item = text_item()
+            prefix = ""
+            skipws()
+            if k < m and chars[k] == ("|", False):
+                k += 1
+                skipws()
+                prefix, item = item, text_item()
+                skipws()
+            ext = ""
+            if k < m and chars[k] == ("/", False):
+                k += 1
+                skipws()
+                ext = text_item()
+            toks.append(("rel", min(level, 3), star, prefix, item, ext))
+        else:
+            k += 1   # stray character
+    return toks
+
+
+def uca_star_items(s):
+    """'a-c' ranges inside a star list."""
+    out = []
+    i = 0
+    while i < len(s):
+        if i + 2 < len(s) and s[i + 1] == "-":
+            for c in range(ord(s[i]), ord(s[i + 2]) + 1):
+                out.append(chr(c))
+            i += 3
+        else:
+            out.append(s[i])
+            i += 1
+    return out
+
+
+class UCATailoring:
+    """One compiled tailoring: settings and sequence -> expanded CEs."""
+
+    def __init__(self, uca, last_regular):
+        self.uca = uca
+        self.last_regular = last_regular
+        self.map = {}          # tuple(cps) -> [expanded CE]
+        self.settings = {}
+        self.reorder = []
+        self.used = {}         # (level, weight-tuple) -> next sub for chained inserts
+
+    def expanded(self, seq):
+        """Current CEs (tailored or root) of a sequence."""
+        out = []
+        i = 0
+        while i < len(seq):
+            for L in range(min(6, len(seq) - i), 0, -1):
+                t = tuple(seq[i:i + L])
+                if t in self.map:
+                    out += self.map[t]
+                    i += L
+                    break
+                if L > 1 and t in self.uca.multi:
+                    out += [uca_expand(x) for x in self.uca.multi[t]]
+                    i += L
+                    break
+            else:
+                c = seq[i]
+                r = self.uca.single.get(c)
+                if r:
+                    out += [uca_expand(x) for x in r]
+                else:
+                    a, b = self.uca.implicit_ces(c)
+                    out += [uca_expand(a), uca_expand(b, True)]
+                i += 1
+        return out
+
+    def apply(self, rules, importer):
+        pos = None   # current CE list
+        for tok in uca_rule_tokens(rules):
+            if tok[0] == "set":
+                self.setting(tok[1], importer)
+                continue
+            if tok[0] == "reset":
+                _, before, text = tok
+                if text == "[last regular]":
+                    pos = [(self.last_regular << 16 | 0xFF00, 0x20 << 8, 2 << 8)]
+                elif text.startswith("["):
+                    pos = None
+                    continue
+                else:
+                    pos = list(self.expanded(uca_nfd(text)))
+                    if before and pos:
+                        # Just below the reset at that level.
+                        i = len(pos) - 1
+                        p, s, t = pos[i]
+                        if before == 1:
+                            pos[i] = ((p & ~0xFFFF) - 0x8000, 0x20 << 8, 2 << 8)
+                        elif before == 2:
+                            pos[i] = (p, (s & ~0xFF) - 0x80, 2 << 8)
+                        else:
+                            pos[i] = (p, s, (t & ~0xFF) - 0x80)
+                continue
+            _, level, star, prefix, item, ext = tok
+            if pos is None:
+                continue
+            items = uca_star_items(item) if star else [item]
+            for it in items:
+                if not it:
+                    continue
+                # Han reorderings (ja JIS kanji order, ko hanja by reading)
+                # are not compiled: ~580 KB for two locales; Han keeps the
+                # root (radical-stroke implicit) order there.
+                if all(any(a <= ord(ch) <= b for a, b in self.uca.unified) for ch in it):
+                    continue
+                if level == 0:
+                    new = list(pos)
+                else:
+                    new = list(pos)
+                    i = len(new) - 1
+                    while i > 0 and ((level == 1 and new[i][0] == 0) or (level == 2 and new[i][1] == 0)):
+                        i -= 1
+                    p, s, t = new[i]
+                    flags = t & 0xC0000000
+                    t &= 0xFFFFFF
+                    if level == 1:
+                        new[i] = (p + 1, 0x20 << 8, 2 << 8)
+                    elif level == 2:
+                        new[i] = (p, s + 1, 2 << 8)
+                    else:
+                        new[i] = (p, s, (t + 1) | flags)
+                    new = new[:i + 1]
+                pos = new
+                key = uca_nfd(prefix + it)
+                ces = list(new)
+                if prefix:
+                    ces = list(self.expanded(uca_nfd(prefix))) + ces
+                if ext:
+                    ces = ces + list(self.expanded(uca_nfd(ext)))
+                self.map[tuple(key)] = ces
+
+    def setting(self, s, importer):
+        f = s.split()
+        if not f:
+            return
+        if f[0] == "import":
+            importer(self, f[1])
+        elif f[0] == "alternate":
+            self.settings["alternate"] = f[1]
+        elif f[0] == "caseFirst":
+            self.settings["caseFirst"] = f[1]
+        elif f[0] == "backwards":
+            self.settings["backwards"] = f[1]
+        elif f[0] == "reorder":
+            self.reorder = f[1:]
+
+
+def uca_reorder_map(uca, codes):
+    """[reorder ...]: primary-range moves (16-bit) as (lo, hi, newlo)."""
+    first = uca.single[ord("a")][0][0]
+    # Script of each root primary from the first code point that has it.
+    prim_script = {}
+    for c in sorted(uca.single):
+        ces = uca.single[c]
+        if not ces or ces[0][0] < first:
+            continue
+        p = ces[0][0]
+        if p not in prim_script:
+            prim_script[p] = uca.script.get(c, "Unknown")
+    prims = sorted(prim_script)
+    blocks = []   # (lo, hi, script) contiguous
+    for p in prims:
+        s = prim_script[p]
+        if s in ("Common", "Inherited", "Unknown") and blocks:
+            s = blocks[-1][2]
+        if blocks and blocks[-1][2] == s:
+            blocks[-1] = (blocks[-1][0], p, s)
+        else:
+            if blocks:
+                blocks[-1] = (blocks[-1][0], p - 1, blocks[-1][2])
+            blocks.append((p, p, s))
+    if blocks:
+        blocks[-1] = (blocks[-1][0], 0xFAFF, blocks[-1][2])
+    blocks.append((0xFB00, 0xFFFF, "Han"))
+    want = []
+    for code in codes:
+        name = UCA_SCRIPT_CODES.get(code)
+        if name and name not in want:
+            want.append(name)
+        if code == "Hani" and "Han" not in want:
+            want.append("Han")
+    order = [b for w in want for b in blocks if b[2] == w] + [b for b in blocks if b[2] not in want]
+    out = []
+    nxt = first
+    for lo, hi, _ in order:
+        if lo != nxt:
+            out.append((lo, hi, nxt))
+        nxt += hi - lo + 1
+    return out
+
+
+def build_collation(c, uca_path, ucd_dir, cldr_common, locales):
+    uca = UCA(uca_path, ucd_dir)
+    if uca.version != "17.0.0":
+        die("allkeys.txt is UCA %s, expected 17.0.0" % uca.version)
+    z = zipfile.ZipFile(cldr_common)
+    regular = [ce[0] for v in uca.single.values() for ce in v if ce and ce[0] < 0xFB00]
+    last_regular = max(regular)
+    sec = {}
+    # Root singles: runs.
+    runs = []      # (start, count, packed CE)
+    multi_single = []
+    colc = []
+
+    def pack(ce):
+        p, s, t, v = ce
+        return p | (s << 16) | (t << 25) | (0x40000000 if v else 0)
+    for cp in sorted(uca.single):
+        ces = uca.single[cp]
+        if len(ces) == 1:
+            pk = pack(ces[0])
+            if runs and runs[-1][0] + runs[-1][1] == cp and (runs[-1][2] & 0xFFFF0000) == (pk & 0xFFFF0000) \
+                    and ces[0][0] != 0 and (runs[-1][2] & 0xFFFF) + runs[-1][1] == ces[0][0] and runs[-1][1] < 0xFFFF:
+                runs[-1] = (runs[-1][0], runs[-1][1] + 1, runs[-1][2])
+            else:
+                runs.append((cp, 1, pk))
+        else:
+            multi_single.append((cp, len(colc), len(ces)))
+            colc += [pack(x) for x in ces]
+    sec["COLR"] = struct.pack("<I", len(runs)) + b"".join(struct.pack("<III", a, b, ce) for a, b, ce in runs)
+    sec["COLM"] = struct.pack("<I", len(multi_single)) + b"".join(
+        struct.pack("<II", cp, ix | (n << 24)) for cp, ix, n in multi_single)
+    sec["COLC"] = struct.pack("<I", len(colc)) + b"".join(struct.pack("<I", x) for x in colc)
+    sec["COLI"] = struct.pack("<I", len(uca.unified)) + b"".join(struct.pack("<II", a, b) for a, b in uca.unified)
+    sec["COLW"] = struct.pack("<I", len(uca.implicit)) + b"".join(struct.pack("<III", a, b, w) for a, b, w in uca.implicit)
+
+    def enc_ces(ces):
+        return b"".join(struct.pack("<III", p & 0xFFFFFFFF, s & 0xFFFFFFFF, t & 0xFFFFFFFF) for p, s, t in ces)
+
+    def key_of(name, seq):
+        return name + "\x01" + "".join(chr(x) for x in seq)
+    colx = {}
+    starters = set()
+    for seq, ces in uca.multi.items():
+        colx[key_of("root", seq)] = enc_ces([uca_expand(x) for x in ces])
+        starters.add(seq[0])
+    # Tailorings.
+    xml = {}
+
+    def rules_of(lang, typ):
+        name = "common/collation/%s.xml" % lang
+        if lang not in xml:
+            xml[lang] = z.read(name).decode("utf-8") if name in z.namelist() else ""
+        doc = xml[lang]
+        for m in re.finditer(r'<collation\s+([^>]*)>(?:\s|<!--.*?-->)*<cr><!\[CDATA\[(.*?)\]\]></cr>', doc, re.S):
+            attrs = m.group(1)
+            if 'type="%s"' % typ in attrs and "alt=" not in attrs:
+                return m.group(2)
+        return None
+
+    def importer(t, spec):
+        m = re.fullmatch(r"([a-zA-Z]+(?:-[A-Za-z]{4})?)(?:-u-co-([a-z0-9-]+))?", spec)
+        if not m:
+            return
+        lang = "root" if m.group(1) == "und" else m.group(1)
+        typ = m.group(2) or "standard"
+        if typ == "phonebk":
+            typ = "phonebook"
+        elif typ == "trad":
+            typ = "traditional"
+        r = rules_of(lang, typ)
+        if r:
+            t.apply(r, importer)
+    colt = {}
+    langs = sorted({l.split("-")[0] if not l.startswith("zh") else l for l in locales} - UCA_SKIP_LOCALES)
+    # Every CLDR collation language gets its settings ([alternate], [caseFirst],
+    # [reorder]); the locale set's languages get their rules too.
+    all_langs = sorted(n[len("common/collation/"):-4] for n in z.namelist()
+                       if n.startswith("common/collation/") and n.endswith(".xml"))
+    bcp = {"phonebook": "phonebk", "traditional": "trad", "standard": "standard"}
+    for lang in all_langs:
+        if lang == "root" or lang in UCA_SKIP_LOCALES or lang.startswith("zh"):
+            continue
+        full = lang in langs
+        doc = rules_of(lang, "standard") is not None or True
+        for typ in ("standard", "phonebook", "traditional", "eor", "search"):
+            r = rules_of(lang, typ)
+            if r is None:
+                if typ != "standard":
+                    continue
+                r = ""
+            if typ == "search":
+                if not full:
+                    continue
+                # Root's search rules are not compiled; a language's search
+                # collation keeps its own imports (de: phonebook).
+                r = re.sub(r"\[import und-u-co-search\]", "", r)
+            t = UCATailoring(uca, last_regular)
+            if full:
+                t.apply(r, importer)
+            else:
+                for tok in uca_rule_tokens(r):
+                    if tok[0] == "set" and not tok[1].startswith("import"):
+                        t.setting(tok[1], importer)
+                if not t.settings and not t.reorder:
+                    continue
+            name = lang + "/" + bcp.get(typ, typ)
+            st = "".join("%s=%s;" % kv for kv in sorted(t.settings.items()))
+            maxlen = 1
+            for seq, ces in t.map.items():
+                colx[key_of(name, seq)] = enc_ces(ces)
+                if len(seq) > 1:
+                    starters.add(seq[0])
+                maxlen = max(maxlen, len(seq))
+            st += "maxlen=%d;n=%d;" % (maxlen, len(t.map))
+            if t.reorder:
+                st += "reorder=" + ",".join("%d:%d:%d" % x for x in uca_reorder_map(uca, t.reorder)) + ";"
+            colt[name] = st
+    sec["COLT"] = colt
+    # Contraction / tailoring map: keys are UTF-8 (code points as chars).
+    keys = sorted(colx, key=lambda k: k.encode("utf-8", "surrogatepass"))
+    sec["COLX"] = enc_list([k.encode("utf-8", "surrogatepass") + b"\0" + colx[k] for k in keys])
+    st = sorted(starters)
+    sec["COLS"] = struct.pack("<I", len(st)) + b"".join(struct.pack("<I", x) for x in st)
+    return sec
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -660,6 +1300,10 @@ def main():
     ap.add_argument("--locales", default=",".join(DEFAULT_LOCALES))
     ap.add_argument("--categories", default=",".join(DEFAULT_CATEGORIES))
     ap.add_argument("--sizes", action="store_true")
+    # T12 part 2b: collation inputs (all three, or no collation sections).
+    ap.add_argument("--uca", help="Unicode 17.0.0 uca/allkeys.txt (DUCET)")
+    ap.add_argument("--ucd", help="Unicode 17.0.0 ucd directory (PropList.txt, Scripts.txt)")
+    ap.add_argument("--cldr-common", help="cldr-common-<v>.zip (common/collation/*.xml)")
     a = ap.parse_args()
     locales = [x for x in a.locales.split(",") if x]
     cats = [x for x in a.categories.split(",") if x]
@@ -686,6 +1330,8 @@ def main():
     sec["TZRG"] = enc_map({k: " ".join(sorted(v)) for k, v in zonetab.items()})[0]
 
     c = CLDR(a.cldr, a.cldr_version)
+    if a.cldr_common:
+        _ROOT_SYMBOLS.update(root_numbering_symbols(a.cldr_common))
     cs, sizes = build_cldr(c, locales, cats, zones, links, primaries)
     for k, v in cs.items():
         if k in ("LENT",):
@@ -697,8 +1343,12 @@ def main():
     # T12 Intl part 2a (dates): extra sections, each a map.
     for k, v in build_date_extras(c, locales).items():
         sec[k] = enc_map(v)[0]
-    sec["VERS"] = enc_list(["cldr " + c.version, "tzdata " + tzv, "zic " + zicv.split("\n")[0],
-                            "locales " + " ".join(locales)])
+    vers = ["cldr " + c.version, "tzdata " + tzv, "zic " + zicv.split("\n")[0], "locales " + " ".join(locales)]
+    if a.uca and a.ucd and a.cldr_common:   # T12 part 2b
+        for k, v in build_collation(c, a.uca, a.ucd, a.cldr_common, locales).items():
+            sec[k] = enc_map(v)[0] if isinstance(v, dict) else v
+        vers.append("uca 17.0.0")
+    sec["VERS"] = enc_list(vers)
     order = ["VERS"] + sorted(k for k in sec if k != "VERS")
     head = 16 + 12 * len(order)
     body = bytearray()
