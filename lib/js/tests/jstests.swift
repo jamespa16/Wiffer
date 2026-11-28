@@ -26,5 +26,6 @@ func libTests(_ t: Tests) {
     jsTailCallTests(t)
     jsT12Tests(t)
     jsIntlT12Tests(t)
+    jsIntlDTFTests(t)   // T12 Intl part 2a
     jsTest262RunTests(t)
 }

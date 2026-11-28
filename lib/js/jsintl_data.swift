@@ -18,6 +18,8 @@
 
 public final class JSIntlData {
     let b: [UInt8]
+    /// DateTimeFormat locales, parsed on first use (jsintl_dtf_data.swift).
+    var dtfLocales: [String: JSDTFLocale] = [:]
     private var dir: [(tag: UInt32, off: Int, len: Int)] = []
 
     /// nil when the bytes are not a version-1 Intl data file.

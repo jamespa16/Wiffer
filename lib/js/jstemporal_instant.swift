@@ -125,11 +125,15 @@ func jstInstallInstant(_ realm: JSRealm, _ temporal: JSValue) {
         let r = jstRoundToIncrementAsIfPositive(ns, JSTI128(p.unit.nanoseconds) * p.increment, mode)
         return realm.tStr(realm.tInstantString(r, tz, p.precision))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let ns = realm.tEpochNs(try realm.tThis(args, .instant, name))
             return realm.tStr(realm.tInstantString(ns, nil, jstPrecisionAuto))
         }
+    }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .instant, "toLocaleString"), args[0], args[1])
     }
     jstValueOf(realm, proto, "Instant")
     jstMethod(realm, proto, "toZonedDateTimeISO", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in

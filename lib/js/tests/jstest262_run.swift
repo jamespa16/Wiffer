@@ -351,7 +351,16 @@ func jsTest262RunTests(_ t: Tests) {
                              "intl402/Locale/prototype/getWeekInfo/region-priority.js",
                              "intl402/DateTimeFormat/timezone-case-insensitive.js",
                              "intl402/Temporal/ZonedDateTime/links.js",
-                             "intl402/Temporal/ZonedDateTime/prototype/getTimeZoneTransition/specific-tzdb-values.js"]
+                             "intl402/Temporal/ZonedDateTime/prototype/getTimeZoneTransition/specific-tzdb-values.js",
+                             // T12 Intl part 2a: DateTimeFormat, Temporal formatting, gregory.
+                             "intl402/DateTimeFormat/prototype/formatRangeToParts/en-US.js",
+                             "intl402/DateTimeFormat/prototype/formatToParts/dayPeriod-long-en.js",
+                             "intl402/DateTimeFormat/prototype/format/temporal-objects-no-time-clip.js",
+                             "intl402/DateTimeFormat/prototype/resolvedOptions/hourCycle-default.js",
+                             "intl402/DateTimeFormat/intl-legacy-constructed-symbol-on-unwrap.js",
+                             "intl402/Temporal/ZonedDateTime/prototype/toLocaleString/options-timeZoneName-affects-instance-time-zone.js",
+                             "intl402/Temporal/PlainYearMonth/prototype/with/mutually-exclusive-fields-gregory.js",
+                             "intl402/Temporal/PlainDate/prototype/until/basic-gregory.js"]
             if idx % (stride * 8) == 0 || (t2Stress + t3Stress + t4Stress + t5Stress + t6Stress + t7Stress + t8Stress + t9Stress + t10Stress + t11Stress + t12Stress).contains(where: { path.hasSuffix($0) }) { sampled.append(path) }
         case .fail:
             d.fail += 1

@@ -168,6 +168,9 @@ public enum JSIntrinsic: Int {
     case temporalPlainMonthDayPrototype, temporalDurationPrototype
     // T9: SharedArrayBuffer (jsbuiltins_atomics.swift).
     case sharedArrayBufferPrototype, sharedArrayBufferConstructor
+    // T12 Intl part 2a: DateTimeFormat (jsintl_dtf.swift) and
+    // %Intl%.[[FallbackSymbol]] (made on first use).
+    case intlDateTimeFormatPrototype, intlDateTimeFormatConstructor, intlFallbackSymbol
     case count
 }
 

@@ -10,7 +10,7 @@ extension JSRealm {
                 return (tDateOf(item), tCalendarOf(item))
             }
             let cal = try tCalendarWithDefault(item)
-            let f = try tPrepareFields(item, ["year", "month", "monthCode"], required: [])
+            let f = try tPrepareFields(item, ["year", "month", "monthCode"], required: [], cal: cal)
             let constrain = try tOverflow(try tOptions(options))
             return (try tYearMonthFromFields(f, constrain: constrain), cal)
         }
@@ -31,7 +31,7 @@ extension JSRealm {
                 return (tDateOf(item), tCalendarOf(item))
             }
             let cal = try tCalendarWithDefault(item)
-            let f = try tPrepareFields(item, ["year", "month", "monthCode", "day"], required: [])
+            let f = try tPrepareFields(item, ["year", "month", "monthCode", "day"], required: [], cal: cal)
             let constrain = try tOverflow(try tOptions(options))
             return (try tMonthDayFromFields(f, constrain: constrain), cal)
         }
@@ -39,6 +39,13 @@ extension JSRealm {
         guard let b = tBytes(item), let r = jstParseISODateTime(b, [.monthDay]) else { throw tRange("invalid month-day string") }
         let cal = try tCanonicalizeCalendar(r.calendar ?? Array("iso8601".utf8))
         _ = try tOverflow(try tOptions(options))
+        if cal != "iso8601" {
+            // Other calendars (gregory) need the year, within the ISO limits.
+            guard let y = r.year else { throw tRange("a month-day string in this calendar needs a year") }
+            let d = JSTDate(year: y, month: r.month, day: r.day)
+            guard jstISODateWithinLimits(d) else { throw tRange("date outside the representable range") }
+            return (try tMonthDayFromFields(tDateToFields(d, cal: cal), constrain: true), cal)
+        }
         return (JSTDate(year: 1972, month: r.month, day: r.day), cal)
     }
 
@@ -85,8 +92,8 @@ func jstInstallPlainYearMonth(_ realm: JSRealm, _ temporal: JSValue) {
     jstMethod(realm, proto, "with", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainYearMonth, "with")
         if !(try realm.tIsPartial(args[0])) { throw realm.tType("with() needs a partial year-month object") }
-        var f = realm.tDateToFields(realm.tDateOf(o), day: false)
-        let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode"], required: nil)
+        var f = realm.tDateToFields(realm.tDateOf(o), day: false, cal: realm.tCalendarOf(o))
+        let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode"], required: nil, cal: realm.tCalendarOf(o))
         f = realm.tMergeFields(f, p)
         let constrain = try realm.tOverflow(try realm.tOptions(args[1]))
         return try realm.tCreateYearMonth(try realm.tYearMonthFromFields(f, constrain: constrain), realm.tCalendarOf(o))
@@ -145,18 +152,22 @@ func jstInstallPlainYearMonth(_ realm: JSRealm, _ temporal: JSValue) {
         let show = try realm.tShowCalendar(try realm.tOptions(args[0]))
         return realm.tStr(realm.tYearMonthString(realm.tDateOf(o), realm.tCalendarOf(o), show))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let o = try realm.tThis(args, .plainYearMonth, name)
             return realm.tStr(realm.tYearMonthString(realm.tDateOf(o), realm.tCalendarOf(o), .auto))
         }
     }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .plainYearMonth, "toLocaleString"), args[0], args[1])
+    }
     jstValueOf(realm, proto, "PlainYearMonth")
     jstMethod(realm, proto, "toPlainDate", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainYearMonth, "toPlainDate")
         guard args[0].isObject else { throw realm.tType("toPlainDate needs an object with a day") }
-        let f = realm.tDateToFields(realm.tDateOf(o), day: false)
-        let input = try realm.tPrepareFields(args[0], ["day"], required: [])
+        let f = realm.tDateToFields(realm.tDateOf(o), day: false, cal: realm.tCalendarOf(o))
+        let input = try realm.tPrepareFields(args[0], ["day"], required: [], cal: realm.tCalendarOf(o))
         let d = try realm.tDateFromFields(realm.tMergeFields(f, input), constrain: true)
         return try realm.tCreateDate(d, realm.tCalendarOf(o))
     }
@@ -189,8 +200,8 @@ func jstInstallPlainMonthDay(_ realm: JSRealm, _ temporal: JSValue) {
     jstMethod(realm, proto, "with", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainMonthDay, "with")
         if !(try realm.tIsPartial(args[0])) { throw realm.tType("with() needs a partial month-day object") }
-        var f = realm.tDateToFields(realm.tDateOf(o), year: false)
-        let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode", "day"], required: nil)
+        var f = realm.tDateToFields(realm.tDateOf(o), year: false, cal: realm.tCalendarOf(o))
+        let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode", "day"], required: nil, cal: realm.tCalendarOf(o))
         f = realm.tMergeFields(f, p)
         let constrain = try realm.tOverflow(try realm.tOptions(args[1]))
         return try realm.tCreateMonthDay(try realm.tMonthDayFromFields(f, constrain: constrain), realm.tCalendarOf(o))
@@ -205,18 +216,22 @@ func jstInstallPlainMonthDay(_ realm: JSRealm, _ temporal: JSValue) {
         let show = try realm.tShowCalendar(try realm.tOptions(args[0]))
         return realm.tStr(realm.tMonthDayString(realm.tDateOf(o), realm.tCalendarOf(o), show))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let o = try realm.tThis(args, .plainMonthDay, name)
             return realm.tStr(realm.tMonthDayString(realm.tDateOf(o), realm.tCalendarOf(o), .auto))
         }
     }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .plainMonthDay, "toLocaleString"), args[0], args[1])
+    }
     jstValueOf(realm, proto, "PlainMonthDay")
     jstMethod(realm, proto, "toPlainDate", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainMonthDay, "toPlainDate")
         guard args[0].isObject else { throw realm.tType("toPlainDate needs an object with a year") }
-        let f = realm.tDateToFields(realm.tDateOf(o), year: false)
-        let input = try realm.tPrepareFields(args[0], ["year"], required: [])
+        let f = realm.tDateToFields(realm.tDateOf(o), year: false, cal: realm.tCalendarOf(o))
+        let input = try realm.tPrepareFields(args[0], ["year"], required: [], cal: realm.tCalendarOf(o))
         let d = try realm.tDateFromFields(realm.tMergeFields(f, input), constrain: true)
         return try realm.tCreateDate(d, realm.tCalendarOf(o))
     }

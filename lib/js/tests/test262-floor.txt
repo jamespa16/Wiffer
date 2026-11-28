@@ -118,10 +118,10 @@ intl402/Array 0 0 0
 intl402/BigInt 10 1 0
 intl402/Collator 61 3 0
 intl402/Date 12 1 0
-intl402/DateTimeFormat 156 9 0
+intl402/DateTimeFormat 229 13 0
 intl402/DisplayNames 4 0 0
 intl402/DurationFormat 0 0 0
-intl402/FallbackSymbol 0 0 0
+intl402/FallbackSymbol 2 1 0
 intl402/Intl 62 5 0
 intl402/ListFormat 70 6 0
 intl402/Locale 189 12 0
@@ -131,7 +131,7 @@ intl402/PluralRules 41 4 0
 intl402/RelativeTimeFormat 71 5 0
 intl402/Segmenter 2 0 0
 intl402/String 11 1 0
-intl402/Temporal 207 16 0
+intl402/Temporal 512 33 0
 intl402/TypedArray 0 0 0
 intl402/constructors-string-and-single-element-array.js 1 1 0
 intl402/constructors-taint-Object-prototype-2.js 1 1 0

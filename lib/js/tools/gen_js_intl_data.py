@@ -64,6 +64,13 @@ Sections:
   LENT        u32 n (= LOCS count); u32 end[n] (cumulative entry counts);
               entries {u16 path, u32 value} sorted by path. A locale stores
               only what differs from its parent; lookups walk LPAR to "und".
+  DPRU map    language -> CLDR day period rules (T12 Intl part 2a, dates;
+              see build_date_extras)
+  LPXT map    CLDR locale outside the set -> its ancestor in the set, where
+              dropping subtags would give another one (en-AU -> en-001)
+
+Sections are found by tag, so adding one keeps the format version (1): a
+reader ignores tags it does not know and treats a missing one as no data.
 
 The script checks the archive versions against --cldr-version and
 --tzdata-version and fails on a mismatch.
@@ -569,6 +576,78 @@ def build_cldr(c, locales, cats, zones, links, primaries):
     return sec, sizes
 
 
+# ---------------------------------------------------------------- T12 Intl part 2a: dates
+
+def build_date_extras(c, locales):
+    """DateTimeFormat data beyond the per-locale Gregorian calendar (which
+    is in the locale data already). Sections:
+
+      DPRU map  language (CLDR dayPeriodRuleSet key, "-" for "_") ->
+                "name:from-before;..." in minutes after midnight ("before"
+                may be 1440), or "name@at" for the at-rules (midnight,
+                noon). The flexible day periods of the "B" pattern letter.
+      LPXT map  CLDR locale outside the set -> the set locale it inherits
+                from, where that is not the truncation fallback (en-AU ->
+                en-001): the data locale of a requested tag.
+    """
+    sec = {}
+    rules = c.supp("dayPeriods")["dayPeriodRuleSet"]
+    langs = set()
+    for l in locales:
+        langs.add(l)
+        langs.add(l.split("-")[0])
+
+    def minutes(s):
+        h, m = s.split(":")
+        return int(h) * 60 + int(m)
+    dpru = {}
+    for k, v in rules.items():
+        key = k.replace("_", "-")
+        if key not in langs:
+            continue
+        items = []
+        for name in sorted(v):
+            r = v[name]
+            if "_at" in r:
+                items.append("%s@%d" % (name, minutes(r["_at"])))
+            else:
+                items.append("%s:%d-%d" % (name, minutes(r["_from"]), minutes(r["_before"])))
+        dpru[key] = ";".join(items)
+    sec["DPRU"] = dpru
+    # LPXT: CLDR locales outside the set whose nearest ancestor in the set
+    # is not what dropping subtags gives (en-AU -> en-001, pt-AO -> pt-PT).
+    par = c.supp("parentLocales")["parentLocales"]["parentLocale"]
+    inset = set(locales) | {"en-001"}
+
+    def parent(loc):
+        if loc in par:
+            return par[loc]
+        if "-" in loc:
+            return loc.rsplit("-", 1)[0]
+        return "und"
+
+    def first_in_set(loc, chain):
+        x = loc
+        for _ in range(10):
+            if x in inset:
+                return x
+            if x in ("und", "root"):
+                return None
+            x = chain(x)
+        return None
+    every = sorted({n.split("/")[2] for n in c.names if n.startswith("cldr-dates-full/main/")})
+    lpxt = {}
+    for l in every:
+        if l in inset or l.split("-")[0] not in langs:
+            continue
+        p = first_in_set(l, parent)
+        q = first_in_set(l, lambda x: x.rsplit("-", 1)[0] if "-" in x else "und")
+        if p is not None and p != q:
+            lpxt[l] = p
+    sec["LPXT"] = lpxt
+    return sec
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -615,6 +694,9 @@ def main():
             sec[k] = enc_map(v)[0]
         else:
             sec[k] = enc_list(v)
+    # T12 Intl part 2a (dates): extra sections, each a map.
+    for k, v in build_date_extras(c, locales).items():
+        sec[k] = enc_map(v)[0]
     sec["VERS"] = enc_list(["cldr " + c.version, "tzdata " + tzv, "zic " + zicv.split("\n")[0],
                             "locales " + " ".join(locales)])
     order = ["VERS"] + sorted(k for k in sec if k != "VERS")

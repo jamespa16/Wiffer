@@ -131,6 +131,6 @@ let jsBuiltins4IntlCases: [(String, String)] = [
     ("Intl.NumberFormat().resolvedOptions().locale", "en-US"),
     ("new Intl.NumberFormat('fr').resolvedOptions().locale", "en-US"),
     ("new Intl.NumberFormat('en-GB').resolvedOptions().locale", "en-GB"),
-    ("Intl.DateTimeFormat.supportedLocalesOf('de').length", "0"),
+    ("Intl.DateTimeFormat.supportedLocalesOf('de').length", "1"),
     ("Intl.supportedValuesOf('currency').includes('USD')", "true"),
 ]

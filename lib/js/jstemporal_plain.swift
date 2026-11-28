@@ -20,7 +20,7 @@ extension JSRealm {
             default: break
             }
             let cal = try tCalendarWithDefault(item)
-            let f = try tPrepareFields(item, ["year", "month", "monthCode", "day"], required: [])
+            let f = try tPrepareFields(item, ["year", "month", "monthCode", "day"], required: [], cal: cal)
             let constrain = try tOverflow(try tOptions(options))
             return (try tDateFromFields(f, constrain: constrain), cal)
         }
@@ -88,7 +88,7 @@ extension JSRealm {
             }
             let cal = try tCalendarWithDefault(item)
             let f = try tPrepareFields(item, ["year", "month", "monthCode", "day", "hour", "minute", "second",
-                                              "millisecond", "microsecond", "nanosecond"], required: [])
+                                              "millisecond", "microsecond", "nanosecond"], required: [], cal: cal)
             let constrain = try tOverflow(try tOptions(options))
             let dt = try tDateTimeFromFields(f, constrain: constrain)
             guard jstISODateTimeWithinLimits(dt) else { throw tRange("date-time outside the representable range") }
@@ -121,8 +121,16 @@ extension JSRealm {
         defineGetter(proto, "calendarId") { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             realm.tStr(realm.tCalendarOf(try realm.tThis(args, t, "calendarId")))
         }
-        g("era") { _, _ in .undefined }
-        g("eraYear") { _, _ in .undefined }
+        // T12 Intl part 2a: the gregory calendar's eras (ce / bce).
+        func eraG(_ name: String, _ f: @escaping (JSRealm, JSTDate) -> JSValue) {
+            defineGetter(proto, name) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+                let o = try realm.tThis(args, t, name)
+                if !jstCalendarHasEras(realm.tCalendarOf(o)) { return .undefined }
+                return f(realm, get(realm, o))
+            }
+        }
+        eraG("era") { realm, d in realm.tStr(d.year > 0 ? "ce" : "bce") }
+        eraG("eraYear") { _, d in .number(d.year > 0 ? d.year : 1 - d.year) }
         g("year") { _, d in .number(d.year) }
         g("month") { _, d in .number(d.month) }
         g("monthCode") { realm, d in realm.tStr("M" + jstPad(d.month, 2)) }
@@ -130,8 +138,16 @@ extension JSRealm {
             g("day") { _, d in .number(d.day) }
             g("dayOfWeek") { _, d in .number(jstDayOfWeek(d)) }
             g("dayOfYear") { _, d in .number(jstDayOfYear(d)) }
-            g("weekOfYear") { _, d in .number(jstWeekOfYear(d).0) }
-            g("yearOfWeek") { _, d in .number(jstWeekOfYear(d).1) }
+            // ISO weeks only: other calendars have no week numbers.
+            func weekG(_ name: String, _ f: @escaping (JSTDate) -> Int) {
+                defineGetter(proto, name) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+                    let o = try realm.tThis(args, t, name)
+                    if realm.tCalendarOf(o) != "iso8601" { return .undefined }
+                    return .number(f(get(realm, o)))
+                }
+            }
+            weekG("weekOfYear") { d in jstWeekOfYear(d).0 }
+            weekG("yearOfWeek") { d in jstWeekOfYear(d).1 }
             g("daysInWeek") { _, _ in .number(7) }
         }
         g("daysInMonth") { _, d in .number(jstDaysInMonth(d.year, d.month)) }
@@ -182,12 +198,12 @@ func jstInstallPlainDate(_ realm: JSRealm, _ temporal: JSValue) {
     realm.tDefineDateGetters(proto, .plainDate) { (realm: JSRealm, o: JSValue) -> JSTDate in realm.tDateOf(o) }
     jstMethod(realm, proto, "toPlainYearMonth", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainDate, "toPlainYearMonth")
-        let d = try realm.tYearMonthFromFields(realm.tDateToFields(realm.tDateOf(o)), constrain: true)
+        let d = try realm.tYearMonthFromFields(realm.tDateToFields(realm.tDateOf(o), cal: realm.tCalendarOf(o)), constrain: true)
         return try realm.tCreateYearMonth(d, realm.tCalendarOf(o))
     }
     jstMethod(realm, proto, "toPlainMonthDay", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainDate, "toPlainMonthDay")
-        let d = try realm.tMonthDayFromFields(realm.tDateToFields(realm.tDateOf(o)), constrain: true)
+        let d = try realm.tMonthDayFromFields(realm.tDateToFields(realm.tDateOf(o), cal: realm.tCalendarOf(o)), constrain: true)
         return try realm.tCreateMonthDay(d, realm.tCalendarOf(o))
     }
     for (name, sub) in [("add", false), ("subtract", true)] {
@@ -206,8 +222,8 @@ func jstInstallPlainDate(_ realm: JSRealm, _ temporal: JSValue) {
     jstMethod(realm, proto, "with", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let o = try realm.tThis(args, .plainDate, "with")
         if !(try realm.tIsPartial(args[0])) { throw realm.tType("with() needs a partial date object") }
-        var f = realm.tDateToFields(realm.tDateOf(o))
-        let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode", "day"], required: nil)
+        var f = realm.tDateToFields(realm.tDateOf(o), cal: realm.tCalendarOf(o))
+        let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode", "day"], required: nil, cal: realm.tCalendarOf(o))
         f = realm.tMergeFields(f, p)
         let constrain = try realm.tOverflow(try realm.tOptions(args[1]))
         return try realm.tCreateDate(try realm.tDateFromFields(f, constrain: constrain), realm.tCalendarOf(o))
@@ -279,11 +295,15 @@ func jstInstallPlainDate(_ realm: JSRealm, _ temporal: JSValue) {
         let show = try realm.tShowCalendar(try realm.tOptions(args[0]))
         return realm.tStr(jstDateString(realm.tDateOf(o), realm.tCalendarOf(o), show))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let o = try realm.tThis(args, .plainDate, name)
             return realm.tStr(jstDateString(realm.tDateOf(o), realm.tCalendarOf(o), .auto))
         }
+    }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .plainDate, "toLocaleString"), args[0], args[1])
     }
     jstValueOf(realm, proto, "PlainDate")
 }
@@ -369,11 +389,15 @@ func jstInstallPlainTime(_ realm: JSRealm, _ temporal: JSValue) {
         let t = realm.tRoundTime(realm.tTimeOf(o), p.increment, p.unit, mode)
         return realm.tStr(jstFormatTime(t.hour, t.minute, t.second, t.subSecondNs, p.precision))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let t = realm.tTimeOf(try realm.tThis(args, .plainTime, name))
             return realm.tStr(jstFormatTime(t.hour, t.minute, t.second, t.subSecondNs, jstPrecisionAuto))
         }
+    }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .plainTime, "toLocaleString"), args[0], args[1])
     }
     jstValueOf(realm, proto, "PlainTime")
 }
@@ -420,11 +444,11 @@ func jstInstallPlainDateTime(_ realm: JSRealm, _ temporal: JSValue) {
         let o = try realm.tThis(args, .plainDateTime, "with")
         if !(try realm.tIsPartial(args[0])) { throw realm.tType("with() needs a partial date-time object") }
         let dt = realm.tDateTimeOf(o)
-        var f = realm.tDateToFields(dt.date)
+        var f = realm.tDateToFields(dt.date, cal: realm.tCalendarOf(o))
         f.hour = Double(dt.time.hour); f.minute = Double(dt.time.minute); f.second = Double(dt.time.second)
         f.millisecond = Double(dt.time.millisecond); f.microsecond = Double(dt.time.microsecond); f.nanosecond = Double(dt.time.nanosecond)
         let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode", "day", "hour", "minute", "second",
-                                                   "millisecond", "microsecond", "nanosecond"], required: nil)
+                                                   "millisecond", "microsecond", "nanosecond"], required: nil, cal: realm.tCalendarOf(o))
         f = realm.tMergeFields(f, p)
         let constrain = try realm.tOverflow(try realm.tOptions(args[1]))
         return try realm.tCreateDateTime(try realm.tDateTimeFromFields(f, constrain: constrain), realm.tCalendarOf(o))
@@ -492,11 +516,15 @@ func jstInstallPlainDateTime(_ realm: JSRealm, _ temporal: JSValue) {
         guard jstISODateTimeWithinLimits(r) else { throw realm.tRange("date-time outside the representable range") }
         return realm.tStr(jstDateTimeString(r, realm.tCalendarOf(o), p.precision, show))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let o = try realm.tThis(args, .plainDateTime, name)
             return realm.tStr(jstDateTimeString(realm.tDateTimeOf(o), realm.tCalendarOf(o), jstPrecisionAuto, .auto))
         }
+    }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .plainDateTime, "toLocaleString"), args[0], args[1])
     }
     jstValueOf(realm, proto, "PlainDateTime")
     jstMethod(realm, proto, "toZonedDateTime", 1) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in

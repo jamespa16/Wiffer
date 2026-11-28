@@ -1401,10 +1401,112 @@ ms, DeltaBlue 189–194 vs 190–192, JSON 58 vs 59, regex 88–92 vs 86–89,
 strings 56 vs 58 (best of seven, three rounds; +3.5%, code layout: the
 benchmarks use no Intl).
 
+**Intl part 2a (dates) complete (2026-11-27).** intl402: **1,469 pass /
+1,925 fail / 0 skip** (from 1,089 / 2,305: +380, no test that passed before
+fails). `intl402/DateTimeFormat` **229 / 17** (was 156 / 90),
+`intl402/Temporal` **512 / 1,528** (was 207 / 1,833),
+`intl402/FallbackSymbol` 2 / 0 (was 0 / 2); every other directory
+unchanged. Gated run **48,914 / 0 / 0**.
+
+- **DateTimeFormat** (new `jsintl_dtf.swift`, the JS side, and
+  `jsintl_dtf_data.swift`, patterns in plain Swift) for the 21 locales: a
+  tag maps to a CLDR data locale through its subtags, likely subtags and
+  the new LPXT map (en-AU → en-001, pt-AO → pt-PT); `supportedLocalesOf`
+  and ResolveLocale use that predicate. Patterns are chosen as ICU's
+  DateTimePatternGenerator does: the options become a skeleton, the
+  closest `availableFormats` key wins (fewest extra, then missing fields,
+  then kind and width), widths are adjusted to the request (a locale's
+  numeric month for a text skeleton is kept, as ICU does), and date+time
+  requests no key covers are split and glued with
+  `dateTimeFormats-atTime` by month/weekday width; missing fields are
+  appended with `appendItems`. dateStyle/timeStyle use
+  dateFormats/timeFormats (the time pattern regenerated when the hour cycle
+  differs). Era, flexible day periods (`B`, CLDR day period rules in the
+  new DPRU section; midnight is never used, noon only at 12:00:00),
+  `fractionalSecondDigits` (the numbering system's decimal sign), hour
+  cycles from CLDR timeData (h11 for ja with hour12, h23 for hour12:false
+  everywhere), localized time zone names (zone, then metazone names;
+  generic names fall back to the country's name for one-zone countries;
+  localized GMT formats otherwise), numbering-system digits, and the
+  locale's default numbering system (ar-EG → arab). `formatRange(ToParts)`
+  uses `intervalFormats` split at the first repeated field, with `source`
+  start/end/shared as test262 expects; a date+time pattern whose dates are
+  equal ranges the time and shares the date; otherwise the fallback.
+  `resolvedOptions` reports the fields of the chosen pattern.
+  Normative-optional ChainDateTimeFormat/UnwrapDateTimeFormat with
+  %Intl%.[[FallbackSymbol]] (one per realm, made on first use);
+  GetPrototypeFromConstructor falls back to the newTarget's realm.
+- **Temporal formatting** (the proposal's ECMA-402 integration): the seven
+  format records (GetDateTimeFormat with required/defaults/inherit,
+  AdjustDateTimeStyleFormat keeping a style side that needs no change, per
+  proposal-temporal#3062), HandleDateTimeValue (calendar checks, TypeError
+  for a type with no format, ZonedDateTime rejected by format), no
+  TimeClip (years ±275,760 format), `toLocaleString` of Instant, PlainDate,
+  PlainTime, PlainDateTime, PlainYearMonth, PlainMonthDay and
+  ZonedDateTime (its zone, canonicalized; a timeZone option is a
+  TypeError). Date.prototype.toLocale*String go through the same code.
+- **The gregory calendar in Temporal** (decision: PlainYearMonth and
+  PlainMonthDay can only be formatted in the DateTimeFormat's calendar,
+  which is gregory, so this is needed for Temporal formatting): ISO
+  arithmetic with the eras ce/bce (aliases ad/bc), `era`/`eraYear`
+  fields, getters, CalendarFieldKeysToIgnore, the TypeError-before-
+  RangeError resolution order, month-days that need monthCode or a year,
+  no week numbers for non-ISO calendars (all 237
+  gregory-only failures now pass). DateTimeFormat accepts gregory and iso8601 (formatted with the
+  Gregorian data); other calendars resolve to the locale default.
+- **Spaces** (decision): CLDR's U+202F before AM/PM is written as an ASCII
+  space (as Safari does; pages split times on " "); U+2009 in range
+  separators stays.
+- **Data file** (format version unchanged, 1: sections are found by tag
+  and the reader ignores unknown ones): two new sections from
+  `build_date_extras` in gen_js_intl_data.py, **DPRU** (day period rules,
+  1,907 bytes) and **LPXT** (external locale parents, 1,917 bytes);
+  1,938,221 → 1,942,073 bytes. The Gregorian calendar and zone names were
+  already in the file.
+- **Merge points with part 2b** (NumberFormat and the rest): DateTimeFormat
+  accepts the shared `jsIntlNumberingSystems` (latn until 2b grows it;
+  `jsDTFDigits` formats any numeric system of the data file, so
+  `format/numbering-system.js` passes once the list does);
+  `intlFallbackSymbol()` is the one %Intl%.[[FallbackSymbol]] for
+  NumberFormat too; `JSIntlPart.source` (range parts); JSIntrinsic gained
+  `intlDateTimeFormatPrototype`, `intlDateTimeFormatConstructor`,
+  `intlFallbackSymbol`; `JSIntlData.dtfLocales` (a cache); one install line
+  in jsInstallIntl. DateTimeFormat moved out of jsintl_date.swift (which
+  keeps zones and RelativeTimeFormat).
+- **Classification of intl402/Temporal before this part** (1,833
+  failures): 1,521 use a non-ISO calendar other than gregory, 237 only
+  gregory, 75 other (toLocaleString and zone cases). Left now (1,528):
+  1,521 non-ISO calendars, 3 `calendar-mismatch` tests that need a third
+  calendar in `supportedValuesOf('calendar')`, 1 PlainMonthDay hebrew
+  reference date, 1 Duration toLocaleString (DurationFormat, part 2b),
+  and 2 time zone data cases from part 1 (`links.js`: CST6CDT under the
+  backzone build; `round/same-date-starts-twice.js`: Antarctica/Casey).
+- **Left in DateTimeFormat** (17): non-Gregorian calendars (chinese/dangi
+  related years, buddhist/islamic/... resolution and eras, 15 tests),
+  `numbering-system.js` (merge point above) and
+  `resolved-numbering-system-unicode-extensions-and-options.js` (the
+  same list).
+
+Validation: `./run.sh --test262` gated 48,914 / 0 / 0, intl402 1,469 /
+1,925 / 0, GC stress 633 tests, 0 differ (eight intl402 tests joined the
+sample). `./run.sh --hosttest js js-dom js-web browser`: js 4,964 checks
+(sample 3,107 / 0 / 0, intl402 sample 121), js-dom 100, js-web 67,
+browser 124, all passing. New `jsintl_dtf_tests.swift`: 17 scripts (all
+21 locales, ranges, day periods, hour cycles, zone names, Temporal
+formatting at the limits, error cases, gregory fields, numbering systems,
+the fallback symbol) plain and under gcEveryAllocation, as 9J gc-stress
+fuzz seeds, and 2 without the data file. Floors raised for
+DateTimeFormat, FallbackSymbol and Temporal, none lowered. `./build.sh`
+(freestanding Embedded) passed. Binary size against 488915d built the
+same way: /bin/js 2,636,232 → 2,743,680 bytes (+107 KB, +4.1%),
+/bin/browse 6,755,272 → 6,854,640 (+99 KB, +1.5%); the data file +3.9 KB.
+Benchmarks, 488915d and this binary alternating, best of five: Richards
+98 vs 98 ms, DeltaBlue 189 vs 191, JSON 57 vs 57, regex 88 vs 89, strings
+58 vs 59 (within 2%; the benchmarks use no Intl).
+
 **Left for Intl:** NumberFormat (locales, numbering systems including the
 simple-digit ones `supportedValuesOf` must list, roundingIncrement and the
-newer options), DateTimeFormat (locales, era/dayPeriod, Temporal objects,
-non-Gregorian calendars), Collator (tailorings; `getCollations` returns
+newer options), DateTimeFormat non-Gregorian calendars, Collator (tailorings; `getCollations` returns
 root's emoji/eor for every language until then), PluralRules,
 RelativeTimeFormat, ListFormat (locales; their CLDR data is already in the
 file), Segmenter, DisplayNames, DurationFormat, cross-realm

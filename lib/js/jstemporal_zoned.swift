@@ -22,7 +22,7 @@ extension JSRealm {
             }
             cal = try tCalendarWithDefault(item)
             let f = try tPrepareFields(item, ["year", "month", "monthCode", "day", "hour", "minute", "second", "millisecond",
-                                              "microsecond", "nanosecond", "offset", "timeZone"], required: ["timeZone"])
+                                              "microsecond", "nanosecond", "offset", "timeZone"], required: ["timeZone"], cal: cal)
             tz = f.timeZone!
             offsetString = f.offset.map { Array($0.utf8) }
             let o = try tOptions(options)
@@ -137,12 +137,12 @@ func jstInstallZonedDateTime(_ realm: JSRealm, _ temporal: JSValue) {
         let z = realm.tZoned(o)
         let off = realm.tOffsetNs(z.tz, z.ns)
         let dt = realm.tDateTimeFor(z.tz, z.ns)
-        var f = realm.tDateToFields(dt.date)
+        var f = realm.tDateToFields(dt.date, cal: z.cal)
         f.hour = Double(dt.time.hour); f.minute = Double(dt.time.minute); f.second = Double(dt.time.second)
         f.millisecond = Double(dt.time.millisecond); f.microsecond = Double(dt.time.microsecond); f.nanosecond = Double(dt.time.nanosecond)
         f.offset = jstFormatOffsetNs(off)
         let p = try realm.tPrepareFields(args[0], ["year", "month", "monthCode", "day", "hour", "minute", "second",
-                                                   "millisecond", "microsecond", "nanosecond", "offset"], required: nil)
+                                                   "millisecond", "microsecond", "nanosecond", "offset"], required: nil, cal: z.cal)
         f = realm.tMergeFields(f, p)
         let opts = try realm.tOptions(args[1])
         let dis = try realm.tDisambiguation(opts)
@@ -246,11 +246,15 @@ func jstInstallZonedDateTime(_ realm: JSRealm, _ temporal: JSValue) {
         let p = jstPrecision(sv, digits)
         return realm.tStr(realm.tZonedString(z, p.precision, showCal, showTZ, showOffset, p.increment, p.unit, mode))
     }
-    for name in ["toJSON", "toLocaleString"] {
+    for name in ["toJSON"] {
         jstMethod(realm, proto, name, 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             let z = realm.tZoned(try realm.tThis(args, .zonedDateTime, name))
             return realm.tStr(realm.tZonedString(z, jstPrecisionAuto, .auto, 0, true))
         }
+    }
+    // T12 Intl part 2a: formatted by Intl.DateTimeFormat (jsintl_dtf.swift).
+    jstMethod(realm, proto, "toLocaleString", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+        try realm.intlTemporalToLocaleString(try realm.tThis(args, .zonedDateTime, "toLocaleString"), args[0], args[1])
     }
     jstValueOf(realm, proto, "ZonedDateTime")
     jstMethod(realm, proto, "startOfDay", 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in

@@ -71,7 +71,14 @@ struct JSTFields {
     var millisecond: Double? = nil, microsecond: Double? = nil, nanosecond: Double? = nil
     var offset: String? = nil
     var timeZone: String? = nil
+    // T12 Intl part 2a: era fields (calendars with eras: gregory).
+    var era: String? = nil
+    var eraYear: Double? = nil
+    var eras = false
 }
+
+/// Whether a calendar has era and eraYear fields (CalendarSupportsEra).
+func jstCalendarHasEras(_ cal: String) -> Bool { cal == "gregory" }
 
 /// An integral double as an Int, clamped far outside every valid range.
 /// Years keep their value modulo 400 so leap-year rules still hold.
@@ -444,9 +451,13 @@ extension JSRealm {
 
     // MARK: Calendars and time zones
 
-    /// CanonicalizeCalendar: only iso8601 is available.
+    /// CanonicalizeCalendar: iso8601 and (T12 Intl part 2a) gregory, which
+    /// is ISO arithmetic with the eras ce and bce. Other calendars are out
+    /// of scope (JS_ROADMAP T12).
     func tCanonicalizeCalendar(_ id: [UInt8]) throws(JSThrow) -> String {
-        if jstLower(id) == Array("iso8601".utf8) { return "iso8601" }
+        let l = jstLower(id)
+        if l == Array("iso8601".utf8) { return "iso8601" }
+        if l == Array("gregory".utf8) { return "gregory" }
         throw tRange("unknown calendar " + String(decoding: id, as: UTF8.self))
     }
 
@@ -630,10 +641,13 @@ extension JSRealm {
 
     /// PrepareCalendarFields for the iso8601 calendar. `names` are property
     /// names; required: nil = partial.
-    func tPrepareFields(_ obj: JSValue, _ names: [String], required: [String]?) throws(JSThrow) -> JSTFields {
+    func tPrepareFields(_ obj: JSValue, _ names: [String], required: [String]?, cal: String = "iso8601") throws(JSThrow) -> JSTFields {
         var r = JSTFields()
+        r.eras = jstCalendarHasEras(cal)
         var any = false
-        let sorted = names.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
+        // CalendarExtraFields: era and eraYear go with year.
+        let all = r.eras && names.contains("year") ? names + ["era", "eraYear"] : names
+        let sorted = all.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
         for p in sorted {
             let v = try tGet(obj, p)
             if v.isUndefined {
@@ -654,6 +668,8 @@ extension JSRealm {
             any = true
             switch p {
             case "year": r.year = try tToIntegerWithTruncation(v)
+            case "era": r.era = heap.swiftString(try toStringValue(v))
+            case "eraYear": r.eraYear = try tToIntegerWithTruncation(v)
             case "month": r.month = try tToPositiveInteger(v)
             case "day": r.day = try tToPositiveInteger(v)
             case "monthCode": r.monthCode = try tMonthCode(v)
@@ -676,6 +692,10 @@ extension JSRealm {
     func tMergeFields(_ f: JSTFields, _ add: JSTFields) -> JSTFields {
         var m = f
         if add.month != nil || add.monthCode != nil { m.month = add.month; m.monthCode = add.monthCode }
+        // CalendarFieldKeysToIgnore: year, era and eraYear exclude each other.
+        if (f.eras || add.eras) && (add.year != nil || add.era != nil || add.eraYear != nil) {
+            m.year = add.year; m.era = add.era; m.eraYear = add.eraYear
+        }
         if let v = add.year { m.year = v }
         if let v = add.day { m.day = v }
         if let v = add.hour { m.hour = v }
@@ -690,8 +710,9 @@ extension JSRealm {
     }
 
     /// ISODateToFields.
-    func tDateToFields(_ d: JSTDate, year: Bool = true, day: Bool = true) -> JSTFields {
+    func tDateToFields(_ d: JSTDate, year: Bool = true, day: Bool = true, cal: String = "iso8601") -> JSTFields {
         var f = JSTFields()
+        f.eras = jstCalendarHasEras(cal)
         f.monthCode = "M" + jstPad(d.month, 2)
         if day { f.day = Double(d.day) }
         if year { f.year = Double(d.year) }
@@ -700,9 +721,28 @@ extension JSRealm {
 
     /// CalendarResolveFields (iso8601). type: 0 date, 1 year-month, 2 month-day.
     func tResolveFields(_ f: inout JSTFields, _ type: Int) throws(JSThrow) {
-        if (type == 0 || type == 1) && f.year == nil { throw tType("year is required") }
+        if f.eras {
+            // Calendars with eras (gregory): era and eraYear come together;
+            // a month-day needs monthCode or a year.
+            if (f.era == nil) != (f.eraYear == nil) { throw tType("era and eraYear must be given together") }
+            if (type == 0 || type == 1) && f.year == nil && f.era == nil { throw tType("year or era and eraYear are required") }
+            if type == 2 && f.monthCode == nil && f.year == nil && f.era == nil {
+                throw tType("monthCode or a year is required for a month-day in this calendar")
+            }
+        }
+        if (type == 0 || type == 1) && f.year == nil && !(f.eras && f.era != nil) { throw tType("year is required") }
         if (type == 0 || type == 2) && f.day == nil { throw tType("day is required") }
         if f.month == nil && f.monthCode == nil { throw tType("month or monthCode is required") }
+        if f.eras, let e = f.era, let ey = f.eraYear {
+            let y: Double
+            switch e {
+            case "ce", "ad": y = ey
+            case "bce", "bc": y = 1 - ey
+            default: throw tRange("invalid era " + e)
+            }
+            if let fy = f.year, fy != y { throw tRange("year and era/eraYear disagree") }
+            f.year = y
+        }
         if let mc = f.monthCode {
             let b = Array(mc.utf8)
             if b.count == 4 { throw tRange("leap months do not exist in the ISO calendar") }
@@ -744,6 +784,9 @@ extension JSRealm {
         guard let d = jstRegulateDate(year, jstInt(f.month!), jstInt(f.day!), constrain: constrain) else {
             throw tRange("invalid month-day")
         }
+        // Non-ISO calendars convert the given year's date (gregory: ISO
+        // limits apply to it).
+        if f.eras && f.year != nil && !jstISODateWithinLimits(d) { throw tRange("month-day year outside the representable range") }
         return JSTDate(year: 1972, month: d.month, day: d.day)
     }
 

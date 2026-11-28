@@ -8,8 +8,10 @@
 //   jsintl_data.swift     the Intl data file (CLDR + tzdata, T12)
 //   jsintl_number.swift   Intl.NumberFormat, Intl.PluralRules,
 //                         Number/BigInt toLocaleString
-//   jsintl_date.swift     Intl.DateTimeFormat, Intl.RelativeTimeFormat,
-//                         Date toLocale*String
+//   jsintl_date.swift     time zones, Intl.RelativeTimeFormat
+//   jsintl_dtf.swift      Intl.DateTimeFormat, Date and Temporal
+//                         toLocale*String (T12 part 2a)
+//   jsintl_dtf_data.swift DateTimeFormat patterns from CLDR (T12 part 2a)
 //   jsintl_collator.swift Intl.Collator, String.prototype.localeCompare
 //
 // Scope. The formatters have English data only: a requested locale whose
@@ -41,6 +43,8 @@ struct JSIntlPart {
     var text: [UInt16]
     /// RelativeTimeFormat number parts carry their unit.
     var unit: String = ""
+    /// Range parts (formatRangeToParts) carry their source. T12 part 2a.
+    var source: String = ""
 }
 
 @inline(__always) func intlU16(_ s: String) -> [UInt16] { Array(s.utf16) }
@@ -254,6 +258,7 @@ func jsInstallIntl(_ realm: JSRealm) {
         return realm.intlStringArray(items)
     }
     jsInstallIntlNumber(realm, intl)
+    jsInstallIntlDateTimeFormat(realm, intl)   // T12 Intl part 2a (jsintl_dtf.swift)
     jsInstallIntlDate(realm, intl)
     jsInstallIntlCollator(realm, intl)
     jsInstallIntlMisc(realm, intl)
@@ -390,6 +395,11 @@ extension JSRealm {
                 let u = heap.newString(p.unit)
                 _ = heap.root(u)
                 _ = heap.createDataProperty(o, heap.key("unit"), u)
+            }
+            if !p.source.isEmpty {
+                let s = heap.newString(p.source)
+                _ = heap.root(s)
+                _ = heap.createDataProperty(o, heap.key("source"), s)
             }
             objs.append(o)
         }

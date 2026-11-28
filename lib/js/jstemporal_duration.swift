@@ -62,7 +62,7 @@ extension JSRealm {
             }
             calendar = try tCalendarWithDefault(value)
             let f = try tPrepareFields(value, ["year", "month", "monthCode", "day", "hour", "minute", "second", "millisecond",
-                                               "microsecond", "nanosecond", "offset", "timeZone"], required: [])
+                                               "microsecond", "nanosecond", "offset", "timeZone"], required: [], cal: calendar)
             let r = try tDateTimeFromFields(f, constrain: true)
             timeZone = f.timeZone
             offsetString = f.offset.map { Array($0.utf8) }
