@@ -168,6 +168,15 @@ public enum JSIntrinsic: Int {
     case temporalPlainMonthDayPrototype, temporalDurationPrototype
     // T9: SharedArrayBuffer (jsbuiltins_atomics.swift).
     case sharedArrayBufferPrototype, sharedArrayBufferConstructor
+    // T12 Intl part 2b (jsintl.swift): the Intl constructors and prototypes
+    // (cross-realm GetPrototypeFromConstructor), %Intl%.[[FallbackSymbol]],
+    // and Segmenter's %SegmentsPrototype% / %SegmentIteratorPrototype%.
+    case intlCollatorConstructor, intlCollatorPrototype, intlDateTimeFormatConstructor, intlDateTimeFormatPrototype
+    case intlDisplayNamesConstructor, intlDisplayNamesPrototype, intlDurationFormatConstructor, intlDurationFormatPrototype
+    case intlListFormatConstructor, intlListFormatPrototype, intlLocaleConstructor, intlLocalePrototype
+    case intlNumberFormatConstructor, intlNumberFormatPrototype, intlPluralRulesConstructor, intlPluralRulesPrototype
+    case intlRelativeTimeFormatConstructor, intlRelativeTimeFormatPrototype, intlSegmenterConstructor, intlSegmenterPrototype
+    case intlFallbackSymbol, intlSegmentsPrototype, intlSegmentIteratorPrototype, intlDefaultCollator, intlDefaultNumberFormat
     case count
 }
 

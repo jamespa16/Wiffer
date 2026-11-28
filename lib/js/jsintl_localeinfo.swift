@@ -245,8 +245,8 @@ func jsInstallIntlLocale(_ realm: JSRealm, _ intl: JSValue) {
         let res = try this(realm, args, "getCollations")
         let c = realm.heap.intlRaw(res, "collation")
         if c.isString { return realm.intlStringArray([realm.heap.swiftString(c)]) }
-        // HOOK (Collator part): per-language tailorings; root's for now.
-        return realm.intlStringArray(jsIntlCollatorCollations)
+        // T12 part 2b: the language's tailorings plus emoji and eor.
+        return realm.intlStringArray(jsIntlCollationsFor(realm.intlLocaleID(res).base.string, realm.intlData))
     }
     realm.defineMethod(lop, "getHourCycles", length: 0) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
         let res = try this(realm, args, "getHourCycles")

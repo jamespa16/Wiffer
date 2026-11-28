@@ -47,7 +47,7 @@ let jsBuiltins4IntlCases: [(String, String)] = [
     ("(1234.5).toLocaleString('en-US', {style: 'currency', currency: 'USD'})", "$1,234.50"),
     ("(0.5).toLocaleString(undefined, {style: 'percent'})", "50%"),
     ("(1234n).toLocaleString()", "1,234"),
-    ("Intl.NumberFormat.supportedLocalesOf(['en-US', 'fr', 'en-GB']).join()", "en-US,en-GB"),
+    ("Intl.NumberFormat.supportedLocalesOf(['en-US', 'fr', 'en-GB']).join()", "en-US,fr,en-GB"),   // T12 part 2b: fr has data
     ("Intl.NumberFormat.name + ',' + Object.prototype.toString.call(new Intl.NumberFormat())", "NumberFormat,[object Intl.NumberFormat]"),
     ("new Intl.NumberFormat('en-US').formatRange(3, 5)", "3\u{2013}5"),
     // PluralRules
@@ -129,7 +129,7 @@ let jsBuiltins4IntlCases: [(String, String)] = [
     ("Intl.getCanonicalLocales(['EN-us', 'fr-fr']).join()", "en-US,fr-FR"),
     ("try { Intl.getCanonicalLocales('en_') } catch (e) { e.name }", "RangeError"),
     ("Intl.NumberFormat().resolvedOptions().locale", "en-US"),
-    ("new Intl.NumberFormat('fr').resolvedOptions().locale", "en-US"),
+    ("new Intl.NumberFormat('fr').resolvedOptions().locale", "fr"),
     ("new Intl.NumberFormat('en-GB').resolvedOptions().locale", "en-GB"),
     ("Intl.DateTimeFormat.supportedLocalesOf('de').length", "0"),
     ("Intl.supportedValuesOf('currency').includes('USD')", "true"),
