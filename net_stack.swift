@@ -594,6 +594,10 @@ final class NetStack {
         guard forUs, h.ttl != 0 else { stats.ipNotForUs += 1; return }
         // A sender that is broadcast or multicast is never valid.
         guard h.src != 0xFFFF_FFFF, !isMulticastIP(h.src) else { stats.ipBadHeader += 1; return }
+        // From the wire, nothing may claim to be us or involve 127/8 (RFC
+        // 1122 3.2.1.3). Source 0.0.0.0 stays valid while we have no address.
+        guard local || (h.src >> 24 != 127 && h.dst >> 24 != 127 && (ip == 0 || h.src != ip))
+        else { stats.ipBadHeader += 1; return }
         if h.moreFragments || h.fragmentOffset != 0 {
             stats.fragments += 1
             guard let whole = addFragment(h, p) else { return }

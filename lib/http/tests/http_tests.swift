@@ -122,6 +122,21 @@ func libTests(_ t: Tests) {
     t.check(c.isComplete && c.keepAlive, "1.0 keep-alive")
     (c, _) = parse(u("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"))
     t.check(c.isComplete && c.keepAlive && c.rawBody.isEmpty, "zero length")
+    // BUGS #6: an untrusted end of input (TLS without close_notify) can't
+    // complete a close-delimited body; length-delimited ones are unaffected.
+    func finishUnclean(_ raw: String) -> [HTTPParseEvent] {
+        var p = HTTPResponseParser()
+        var evs: [HTTPParseEvent] = []
+        p.feed(u(raw), &evs)
+        p.finish(&evs, cleanClose: false)
+        return evs
+    }
+    var uev = finishUnclean("HTTP/1.0 200 OK\r\n\r\nuntil cl")
+    t.check(uev.contains { if case .error(.truncated) = $0 { return true }; return false }
+            && !uev.contains { if case .complete = $0 { return true }; return false },
+            "close-delimited body, unclean close: truncated")
+    uev = finishUnclean("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+    t.check(uev.contains { if case .complete = $0 { return true }; return false }, "complete Content-Length body, unclean close: fine")
 
     t.section("parser: headers")
     (c, _) = parse(u("HTTP/1.1 200 OK\r\nX-Folded: one\r\n two\r\n\tthree\r\nX-Dup: a\r\nx-dup: b\r\nContent-Length: 0\r\n\r\n"))
@@ -189,6 +204,22 @@ func libTests(_ t: Tests) {
     if case .notRedirect = red(302, "GET", nil) {} else { t.check(false, "no Location") }
     if case .notRedirect = red(200, "GET", "/x") {} else { t.check(false, "200 not a redirect") }
     if case .notRedirect = red(304, "GET", "/x") {} else { t.check(false, "304 not a redirect") }
+    // BUGS #4: what follows a redirect.
+    let rh = [HTTPHeader("Authorization", "Bearer t"), HTTPHeader("X-Custom", "c"), HTTPHeader("cookie", "a=1"),
+              HTTPHeader("Proxy-Authorization", "p"), HTTPHeader("Accept", "text/html"), HTTPHeader("Content-Type", "text/plain")]
+    func names(_ hs: [HTTPHeader]) -> String { hs.map { s($0.name) }.joined(separator: ",") }
+    t.equal(names(httpRedirectHeaders(rh, dropBody: false, crossOrigin: false)),
+            "Authorization,X-Custom,cookie,Proxy-Authorization,Accept,Content-Type", "same origin: every header kept")
+    t.equal(names(httpRedirectHeaders(rh, dropBody: true, crossOrigin: false)),
+            "Authorization,X-Custom,cookie,Proxy-Authorization,Accept", "method became GET: Content-Type dropped")
+    t.equal(names(httpRedirectHeaders(rh, dropBody: false, crossOrigin: true)), "Accept,Content-Type",
+            "cross-origin: credentials and custom headers dropped")
+    t.equal(names(httpRedirectHeaders(rh, dropBody: false, crossOrigin: true, keepCustom: true)), "X-Custom,Accept,Content-Type",
+            "cross-origin, keepCustom (a CORS layer): only credentials dropped")
+    t.check(httpIsIdempotentMethod(u("GET")) && httpIsIdempotentMethod(u("put")) && httpIsIdempotentMethod(u("DELETE"))
+            && httpIsIdempotentMethod(u("OPTIONS")) && !httpIsIdempotentMethod(u("POST")) && !httpIsIdempotentMethod(u("PATCH")),
+            "idempotent methods (RFC 9110 9.2.2)")
+    t.check(httpIsSafeMethod(u("HEAD")) && !httpIsSafeMethod(u("PUT")) && !httpIsSafeMethod(u("POST")), "safe methods")
 
     // MARK: dates
     t.section("dates")
@@ -271,6 +302,21 @@ func libTests(_ t: Tests) {
     t.check(cache.lookup(cu, now: 1_445_412_480 + 119) != nil && cache.lookup(cu, now: 1_445_412_480 + 120) == nil, "Expires lifetime")
     t.check(cache.store(url: cu, method: u("GET"), head: head([HTTPHeader("Cache-Control", "max-age=100"), HTTPHeader("Age", "90")]), body: u("b"), now: now) && cache.lookup(cu, now: now + 9) != nil && cache.lookup(cu, now: now + 10) == nil, "Age header")
     t.check(!cache.store(url: cu, method: u("GET"), head: head([HTTPHeader("Cache-Control", "max-age=100"), HTTPHeader("Vary", "Cookie")]), body: u("b"), now: now), "Vary: Cookie not cached")
+    // BUGS #9 (RFC 9111 4.4): a successful unsafe method invalidates.
+    let iu = url("http://example.com/item"), other = url("http://example.com/list"), far = url("http://cdn.example.org/x")
+    let fresh = head([HTTPHeader("Cache-Control", "max-age=600")])
+    func fill() { for x in [iu, other, far] { _ = cache.store(url: x, method: u("GET"), head: fresh, body: u("old"), now: now) } }
+    fill()
+    t.check(!cache.store(url: iu, method: u("POST"), head: head([]), body: u("ok"), now: now) && cache.lookup(iu, now: now) == nil,
+            "POST 200 invalidates the cached GET")
+    fill()
+    cache.invalidateAfterUnsafe(url: iu, method: u("PUT"), head: head([HTTPHeader("Location", "/list"), HTTPHeader("Content-Location", "http://cdn.example.org/x")], status: 303))
+    t.check(cache.lookup(iu, now: now) == nil && cache.lookup(other, now: now) == nil && cache.lookup(far, now: now) != nil,
+            "PUT 303: target and same-origin Location invalidated, other origin kept")
+    fill()
+    cache.invalidateAfterUnsafe(url: iu, method: u("DELETE"), head: head([], status: 500))
+    cache.invalidateAfterUnsafe(url: iu, method: u("HEAD"), head: head([]))
+    t.check(cache.lookup(iu, now: now) != nil, "an error status or a safe method: kept")
     cache.invalidate(cu)
     t.check(cache.stale(cu) == nil, "invalidate")
     var small = HTTPCache(maxBytes: 100)

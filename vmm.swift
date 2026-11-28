@@ -12,7 +12,12 @@
 //   pmm frames, zeroed and edited through the identity map.
 // - TLB: a user space is live on at most one CPU (processes are single
 //   threaded, and switching to another task reloads CR3), so its own
-//   changes need only a local invlpg. Kernel-half changes (mapMMIO, stack
+//   changes need only a local invlpg. So only the process's own thread
+//   edits a live user space (its tables have no lock); frames another
+//   thread wants gone while they may still be mapped there go to
+//   retireWithSpace and are freed by deinit. unmap and protect skip
+//   absent tables, so their cost is what is mapped, not the range length.
+//   Kernel-half changes (mapMMIO, stack
 //   guards) are new mappings or present -> absent (a stale entry on another
 //   CPU only means a guard page that doesn't fault there yet).
 // - Kernel-half edits take kernelMapLock (then pmmLock inside).
@@ -140,6 +145,9 @@ final class AddressSpace {
     /// frames currently mapped.
     private(set) var tableFrames = 0
     private(set) var ownedFrames = 0
+    /// Runs of frames handed over by retireWithSpace: freed by deinit.
+    private var retired: [(phys: UInt, count: Int)] = []
+    private var retiredLock = SpinLock()
 
     /// The boot PML4 (not freed). Valid after vmmInit.
     static let kernel = AddressSpace(kernelRoot: kernelCR3)
@@ -179,6 +187,31 @@ final class AddressSpace {
             pmm.free(UInt(pml4[s] & PTE.address))
         }
         pmm.free(UInt(root))
+        for r in retired { pmm.free(r.phys, count: r.count) }
+    }
+
+    /// Free `count` frames from `phys` when this space dies, not before.
+    /// For frames that may still be mapped here (without `.owned`) when the
+    /// caller isn't this space's thread: it may not edit the tables (only
+    /// that thread does, unlocked), and a CPU running that thread may still
+    /// hold the pages in its TLB (no shootdown), so the frames must stay
+    /// allocated until no CPU can reach them: deinit, which runs once the
+    /// process has left (its CPU back on the kernel's tables) and every
+    /// other reference is gone. Any CPU.
+    func retireWithSpace(_ phys: UInt, count: Int) {
+        guard count > 0 else { return }
+        let f = retiredLock.acquireIRQ()
+        retired.append((phys, count))
+        retiredLock.releaseIRQ(f)
+    }
+
+    /// Frames waiting for deinit (tests).
+    var retiredFrames: Int {
+        let f = retiredLock.acquireIRQ()
+        defer { retiredLock.releaseIRQ(f) }
+        var n = 0
+        for r in retired { n += r.count }
+        return n
     }
 
     /// This space is loaded on the calling CPU.
@@ -254,12 +287,53 @@ final class AddressSpace {
         return true
     }
 
+    /// The part of [virt, virt + count pages) this space may map, as
+    /// [start, end) (start >= end: none). Saturates instead of wrapping.
+    private func allowedSpan(_ virt: UInt, count: Int) -> (start: UInt, end: UInt) {
+        guard count > 0 else { return (0, 0) }
+        let (bytes, o1) = UInt(count).multipliedReportingOverflow(by: pageSize)
+        let (sum, o2) = virt.addingReportingOverflow(bytes)
+        let end = o1 || o2 ? UInt.max : sum
+        let lo: UInt = isKernel ? 0xFFFF_8000_0000_0000 : userSpaceStart
+        let hi: UInt = isKernel ? UInt.max : userSpaceEnd
+        return (max(virt, lo), min(end, hi))
+    }
+
+    /// Call `body` with each present 4 KiB leaf entry in [start, end), in
+    /// address order. Absent tables are skipped whole (a 512 GiB slot, 1 GiB
+    /// or 2 MiB at a time), as are huge pages, so the cost follows what is
+    /// mapped rather than the length of the range: unmap(2^39, 2^46) of a
+    /// small process touches a few tables, not 2^34 pages (BUGS #3).
+    private func forEachPresentLeaf(_ start: UInt, _ end: UInt, _ body: (UInt, UnsafeMutablePointer<UInt64>) -> Void) {
+        var v = start & ~(pageSize - 1)
+        outer: while v < end {
+            var table = pageTable(root)
+            var shift: UInt = 39
+            while shift > 12 {
+                let e = table[Int((v >> shift) & 511)]
+                if e & PTE.present == 0 || e & PTE.huge != 0 {
+                    let span: UInt = 1 << shift
+                    let (next, o) = (v & ~(span - 1)).addingReportingOverflow(span)
+                    if o { return }
+                    v = next
+                    continue outer
+                }
+                table = pageTable(e)
+                shift -= 9
+            }
+            let p = table + Int((v >> 12) & 511)
+            if p.pointee & PTE.present != 0 { body(v, p) }
+            let (next, o) = v.addingReportingOverflow(pageSize)
+            if o { return }
+            v = next
+        }
+    }
+
     /// Unmap `count` pages from `virt`, freeing owned frames. Pages that
-    /// aren't mapped are skipped.
+    /// aren't mapped (or that this space may not map) are skipped.
     func unmap(_ virt: UInt, count: Int = 1) {
-        for i in 0..<count {
-            let v = virt &+ UInt(i) * pageSize
-            guard allowed(v), let e = leaf(v, create: false), e.pointee & PTE.present != 0 else { continue }
+        let (start, end) = allowedSpan(virt, count: count)
+        forEachPresentLeaf(start, end) { v, e in
             let old = e.pointee
             e.pointee = 0
             invalidate(v)
@@ -293,10 +367,11 @@ final class AddressSpace {
     func protect(_ virt: UInt, count: Int = 1, flags: PageFlags) -> Bool {
         var bits = flags.rawValue & PageFlags.all & ~PTE.owned
         if !nxEnabled { bits &= ~PTE.noExec }
-        for i in 0..<count {
-            let v = virt &+ UInt(i) * pageSize
-            guard allowed(v) else { return false }
-            guard let e = leaf(v, create: false), e.pointee & PTE.present != 0 else { continue }
+        guard count > 0 else { return true }
+        let (start, end) = allowedSpan(virt, count: count)
+        // The whole range must be mappable (checked before changing anything).
+        guard start == virt, end &- start == UInt(count) &* pageSize, end > start else { return false }
+        forEachPresentLeaf(start, end) { v, e in
             e.pointee = (e.pointee & (PTE.address | PTE.owned)) | PTE.present | bits
             invalidate(v)
         }

@@ -160,11 +160,14 @@ var heap = Heap()
 
 @_cdecl("_swift_allocate")
 public func swiftAllocate(_ alignment: UInt, _ size: UInt, _ flags: UInt64) -> UnsafeMutableRawPointer? {
-    guard size <= UInt(Int.max / 2), alignment <= UInt(Int.max / 2) else { return nil }
+    guard size <= UInt(Int.max / 2), alignment <= UInt(Int.max / 2) else { return heapAllocationFailed(size) }
     let saved = heapLock.acquireIRQ()
-    defer { heapLock.releaseIRQ(saved) }
     let p = heap.allocate(size: Int(size), alignment: Int(alignment))
-    if let p, flags & 1 != 0 { // SWIFT_ALLOC_ZERO_MEMORY
+    heapLock.releaseIRQ(saved)
+    // Nil is fatal to the caller (swift_allocObject traps; a raw allocate()
+    // writes through it): the environment decides what happens instead.
+    guard let p else { return heapAllocationFailed(size) }
+    if flags & 1 != 0 { // SWIFT_ALLOC_ZERO_MEMORY
         p.initializeMemory(as: UInt8.self, repeating: 0, count: Int(size))
     }
     return p

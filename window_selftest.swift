@@ -105,6 +105,15 @@ func windowScenario(_ t: inout SelfTest, _ me: Task, _ font: PSFFont) {
     t.check("6F1: bad window syscall arguments fail cleanly", bad.status == .exited(0))
     t.check("6F1: the bad-argument program leaves no windows", wm.windows.count == 1 && userWindowFrames == 0)
 
+    // BUGS #1: a window fd passed to a child.
+    let share = runProgramForTest(["wintest", "share"])
+    if share.status != .exited(0) { print("  share: \(String(decoding: share.debug, as: UTF8.self))") }
+    t.check("6F1: a child given the window fd can't present, retitle or resize it", share.status == .exited(0)
+            && has(String(decoding: share.debug, as: UTF8.self), "share: 0 failed"))
+    t.check("6F1: and its last close leaves the owner's buffer mapped until the owner exits",
+            wm.windows.count == 1 && userWindowFrames == 0)
+    retireTests(&t, wm)
+
     // Create, draw, present, composite.
     guard let p = start(["wintest"]) else { t.check("6F1: spawn wintest", false); return }
     let opened = waitFor(5000) { wm.windows.count == 2 }
@@ -205,4 +214,34 @@ func windowScenario(_ t: inout SelfTest, _ me: Task, _ font: PSFFont) {
     wm.requestClose(w3)
     wm.requestClose(w3)
     t.check("6F2: a second unanswered close kills a hung program", waitProcess(r) == .killed && wm.windows.count == 1)
+}
+
+/// BUGS #1: a window destroyed by someone other than its owner's thread
+/// (here a kernel task) leaves the mapping alone and hands the frames to the
+/// address space, which frees them when it dies.
+@inline(never)
+func retireTests(_ t: inout SelfTest, _ wm: WindowManager) {
+    let before = pmm.freeFrames
+    let kept = retireOnce(wm)
+    t.check("6F1: a window closed off its owner's thread keeps the mapping and retires the frames", kept)
+    // The buffer is 4 frames; a little slack for heap refills.
+    t.check("6F1: and the frames are freed with the address space", before - pmm.freeFrames < 4)
+}
+
+@inline(never)
+func retireOnce(_ wm: WindowManager) -> Bool {
+    guard let space = AddressSpace() else { return false }
+    guard let buf = allocateBuffer(width: 64, height: 64) else { return false }
+    let addr = UInt(UserLayout.mapBase)
+    guard space.map(addr, buf.phys, count: buf.pages, flags: [.user, .write, .noExec]) else {
+        pmm.free(buf.phys, count: buf.pages)
+        return false
+    }
+    let win = UserWindow(title: "retire", width: 64, height: 64, pid: -1, space: space, phys: buf.phys,
+                         pages: buf.pages, address: addr, convert: nil)
+    userWindowFrames += buf.pages
+    wm.add(win)
+    win.destroy(wm: wm)
+    return win.destroyed && !wm.windows.contains { $0 === win } && space.translate(addr)?.phys == buf.phys
+        && space.retiredFrames == buf.pages && userWindowFrames == 0
 }

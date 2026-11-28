@@ -3,8 +3,9 @@
 // fresh DISCOVER when the lease runs out. If no offer arrives within 5 s the
 // static configuration (QEMU's user network: 10.0.2.15/24, gateway 10.0.2.2,
 // DNS 10.0.2.3) is applied; DISCOVER keeps being retried, and a later ACK
-// replaces it. Timers run on the stack's schedule(); a generation counter
-// makes a closure from an earlier state a no-op.
+// replaces it. REQUESTs that get neither ACK nor NAK after 4 tries send the
+// client back to DISCOVER. Timers run on the stack's schedule(); a
+// generation counter makes a closure from an earlier state a no-op.
 //
 // Every incoming option is read through a bounds-checked ByteReader.
 
@@ -134,6 +135,8 @@ final class DHCPClient {
     static let fallbackGateway = ipv4(10, 0, 2, 2)
     static let fallbackDNS = ipv4(10, 0, 2, 3)
     static let fallbackTicks: UInt64 = 500
+    /// REQUESTs sent (over 22 s) before an unanswered offer is given up.
+    static let maxRequests = 4
     static let ticksPerSecond: UInt64 = 100
 
     init?(stack: NetStack) {
@@ -175,13 +178,8 @@ final class DHCPClient {
         generation += 1
         epoch += 1
         stack.configure(ip: 0, mask: 0, gateway: 0, dns: 0)
-        xid = UInt32(truncatingIfNeeded: netRandom())
-        offered = 0
-        server = 0
-        attempt = 0
-        state = .selecting
         usingFallback = false
-        sendDiscover()
+        discover()
         let ep = epoch
         fallbackTimer = stack.schedule(after: DHCPClient.fallbackTicks) { [self] in
             fallbackTimer = 0
@@ -190,6 +188,17 @@ final class DHCPClient {
             stack.configure(ip: DHCPClient.fallbackIP, mask: DHCPClient.fallbackMask,
                             gateway: DHCPClient.fallbackGateway, dns: DHCPClient.fallbackDNS)
         }
+    }
+
+    /// Begin a new exchange (new xid), leaving the interface configuration
+    /// and the fallback timer alone.
+    private func discover() {
+        xid = UInt32(truncatingIfNeeded: netRandom())
+        offered = 0
+        server = 0
+        attempt = 0
+        state = .selecting
+        sendDiscover()
     }
 
     /// Retransmit interval: 2, 4, 8 s, then every 8 s.
@@ -202,7 +211,14 @@ final class DHCPClient {
             attempt += 1
             switch state {
             case .selecting: sendDiscover()
-            case .requesting: sendRequest()
+            case .requesting:
+                if attempt < DHCPClient.maxRequests {
+                    sendRequest()
+                } else { // neither ACK nor NAK: the offer is dead
+                    cancelTimers()
+                    generation += 1
+                    discover()
+                }
             default: return
             }
         }

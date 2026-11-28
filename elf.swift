@@ -62,10 +62,13 @@ let elfMaxFile = 64 << 20
 let elfMaxPhnum = 64
 
 /// Map `pages` zeroed, owned frames at `virt` with `flags`. False (with
-/// what was mapped left to the space's deinit) when memory runs out.
+/// what was mapped left to the space's deinit) when memory runs out: user
+/// memory leaves memoryReserveFrames free, and one space owns at most
+/// processFrameLimit frames (heap.swift).
 func mapZeroed(_ space: AddressSpace, _ virt: UInt, pages: Int, flags: PageFlags) -> Bool {
+    guard pages >= 0, space.ownedFrames + space.tableFrames <= processFrameLimit - pages else { return false }
     for i in 0..<pages {
-        guard let f = pmm.allocate() else { return false }
+        guard let f = pmm.allocate(count: 1, keeping: memoryReserveFrames) else { return false }
         UnsafeMutableRawPointer(bitPattern: f)!.initializeMemory(as: UInt8.self, repeating: 0, count: frameSize)
         guard space.map(virt + UInt(i) * pageSize, f, flags: flags) else {
             pmm.free(f)

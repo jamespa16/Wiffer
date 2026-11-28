@@ -29,11 +29,18 @@
 // kills the process.
 //
 // Lifetime. The fd's last close (the process closing it, exiting, or being
-// killed: processLeave closes every fd) removes the window from the WM,
-// unmaps the buffer from the process if it is still there, and frees the
-// frames. Unmapping only touches pages that still translate to our frames,
-// so a process that unmapped the buffer itself and mapped something else
-// there keeps that mapping.
+// killed: processLeave closes every fd) removes the window from the WM.
+// If that is the owner's own thread, it unmaps the buffer (only pages that
+// still translate to our frames, so a process that unmapped the buffer
+// itself and mapped something else there keeps that mapping) and frees the
+// frames. Otherwise (the owner leaving, or a child the fd was passed to
+// closing the last reference) the mapping stays and the frames are freed
+// with the owner's address space: another thread may not edit its tables,
+// and there is no TLB shootdown (vmm.swift).
+//
+// Ownership. A window fd can be passed to a child (spawn's stdio). The
+// child may read the events; present, title and resize are the owner's
+// only (EPERM): a resize maps and unmaps in the caller's address space.
 
 /// Replaces the global WM for tests (a local WM over an off-screen
 /// compositor).
@@ -325,12 +332,32 @@ final class UserWindow: Window {
         return false
     }
 
+    // MARK: ownership
+
+    /// `p` created this window and still has the address space the buffer
+    /// is mapped in. Only the owner may present, retitle or resize: a fd
+    /// passed to a child (spawn) gives it the events, nothing else.
+    func ownedBy(_ p: Process) -> Bool {
+        !destroyed && p.pid == pid && space != nil && p.space === space
+    }
+
+    /// The calling thread is the owner's, with its page tables loaded on
+    /// this CPU, so it may edit them (only a process's own thread does, and
+    /// unlocked) and a local invlpg is the whole shootdown (a user space is
+    /// live on at most one CPU: vmm.swift).
+    private func ownerIsCurrent(_ p: Process) -> Bool {
+        guard ownedBy(p), let space, currentProcess() === p else { return false }
+        return space.isActive
+    }
+
     // MARK: resize (CPU 0)
 
     /// win_resize: adopt the window's current content size as the buffer
     /// size (after asking the WM for `width` x `height` if given). The new
-    /// buffer is mapped before the old one goes. Returns -errno.
+    /// buffer is mapped before the old one goes. Returns -errno. Only from
+    /// the owner's own thread (it maps into, and unmaps from, `p`).
     func adoptSize(_ p: Process, wm: WindowManager, width: Int, height: Int) -> Int {
+        guard ownerIsCurrent(p) else { return fail(Errno.EPERM) }
         if width > 0 && height > 0 { wm.resize(self, contentWidth: width, contentHeight: height) }
         let w = content.width, h = content.height
         if w == bufferWidth && h == bufferHeight { return 0 }
@@ -368,17 +395,33 @@ final class UserWindow: Window {
     // MARK: teardown (CPU 0)
 
     /// Remove from the WM, drop the events, unmap and free the buffer.
+    ///
+    /// Only the owner's own thread, with its tables loaded here, unmaps the
+    /// buffer and frees the frames now. Anyone else (a child the fd was
+    /// passed to closing the last reference, or the owner leaving, its
+    /// address space already dropped) may not touch the owner's tables, and
+    /// the owner may be running on another CPU with the pages in its TLB:
+    /// the mapping stays and the frames go with the address space
+    /// (retireWithSpace), so nothing can reach them once they are reused.
     func destroy(wm: WindowManager) {
         guard !destroyed else { return }
+        let owner = currentProcess()
+        let ownerHere = owner.map { ownerIsCurrent($0) } ?? false
         destroyed = true
         wm.remove(self)
         channel.shutDown()
-        if let space { unmapPages(space, phys: bufferPhys, pages: bufferPages, address: userAddress) }
-        space = nil
-        pmm.free(bufferPhys, count: bufferPages)
-        userWindowFrames -= bufferPages
-        // `content` may wrap the freed buffer: give it a harmless surface.
+        // `content` may wrap the buffer: give it a harmless surface.
         content = Surface(width: 1, height: 1)
+        if let owner, ownerHere {
+            unmapBuffer(owner, phys: bufferPhys, pages: bufferPages, address: userAddress)
+            pmm.free(bufferPhys, count: bufferPages)
+        } else if let space {
+            space.retireWithSpace(bufferPhys, count: bufferPages)
+        } else {
+            pmm.free(bufferPhys, count: bufferPages)
+        }
+        space = nil // may be the last reference: deinit frees the retired frames
+        userWindowFrames -= bufferPages
     }
 
     private func mapBuffer(_ p: Process, phys: UInt, pages: Int) -> UInt? {
@@ -402,7 +445,7 @@ final class UserWindow: Window {
 func allocateBuffer(width: Int, height: Int) -> (phys: UInt, pages: Int)? {
     guard width > 0, height > 0, width <= WinLimit.maxDimension, height <= WinLimit.maxDimension else { return nil }
     let pages = (width * height * 4 + Int(pageSize) - 1) / Int(pageSize)
-    guard let phys = pmm.allocate(count: pages) else { return nil }
+    guard let phys = pmm.allocate(count: pages, keeping: memoryReserveFrames) else { return nil }
     UnsafeMutableRawPointer(bitPattern: phys)!.initializeMemory(as: UInt8.self, repeating: 0, count: pages * frameSize)
     return (phys, pages)
 }
@@ -525,6 +568,7 @@ func sysWinCreate(_ p: Process, _ w: UInt64, _ h: UInt64, _ titlePtr: UInt64, _ 
 
 func sysWinPresent(_ p: Process, _ fd: UInt64, _ x: UInt64, _ y: UInt64, _ w: UInt64, _ h: UInt64) -> Int {
     guard let f = windowFile(p, fd) else { return fail(Errno.EBADF) }
+    guard f.window.ownedBy(p) else { return fail(Errno.EPERM) }
     func clampInt(_ v: UInt64) -> Int { Int(max(-1 << 31, min(1 << 31, Int64(bitPattern: v)))) }
     let r = Rect(clampInt(x), clampInt(y), clampInt(w), clampInt(h))
     f.window.present(r)
@@ -533,6 +577,7 @@ func sysWinPresent(_ p: Process, _ fd: UInt64, _ x: UInt64, _ y: UInt64, _ w: UI
 
 func sysWinResize(_ p: Process, _ fd: UInt64, _ w: UInt64, _ h: UInt64, _ out: UInt64) -> Int {
     guard let f = windowFile(p, fd) else { return fail(Errno.EBADF) }
+    guard f.window.ownedBy(p) else { return fail(Errno.EPERM) }
     guard w <= UInt64(WinLimit.maxDimension), h <= UInt64(WinLimit.maxDimension),
           (w == 0) == (h == 0) else { return fail(Errno.EINVAL) }
     guard userRangeReady(p, UInt(out), MemoryLayout<WinInfo>.size, write: true) else { return fail(Errno.EFAULT) }
@@ -548,11 +593,15 @@ func sysWinResize(_ p: Process, _ fd: UInt64, _ w: UInt64, _ h: UInt64, _ out: U
 
 func sysWinSetTitle(_ p: Process, _ fd: UInt64, _ ptr: UInt64, _ len: UInt64) -> Int {
     guard let f = windowFile(p, fd) else { return fail(Errno.EBADF) }
+    guard f.window.ownedBy(p) else { return fail(Errno.EPERM) }
     guard len <= UInt64(WinLimit.maxTitle) else { return fail(Errno.EINVAL) }
     guard let bytes = len == 0 ? [] : copyIn(ptr, Int(len)) else { return fail(Errno.EFAULT) }
     let title = String(decoding: bytes.filter { $0 >= 0x20 }, as: UTF8.self)
-    onCPU0 { f.window.title = title }
-    return 0
+    return onCPU0 { () -> Int in
+        guard f.window.ownedBy(p) else { return fail(Errno.EPERM) }
+        f.window.title = title
+        return 0
+    }
 }
 
 func sysSysinfo(_ p: Process, _ out: UInt64) -> Int {

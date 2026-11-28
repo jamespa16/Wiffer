@@ -58,6 +58,59 @@ if args.count > 1 && args[1] == "bad" {
     debugPrint("bad: \(failed) failed\n")
     Process.exit(failed == 0 ? 0 : 1)
 }
+if args.count > 1 && args[1] == "sharechild" {
+    // BUGS #1: fd 0 is the parent's window. Only its owner may present,
+    // retitle or resize it (a resize maps and unmaps in the caller's space).
+    var failed = 0
+    func expect(_ what: String, _ r: Int, _ errno: Int) {
+        if r != -errno { debugPrint("share: FAIL \(what): got \(r), want -\(errno)\n"); failed += 1 }
+    }
+    let literal: StaticString = "x"
+    let title = UInt64(UInt(bitPattern: literal.utf8Start))
+    var info = WinInfo()
+    withUnsafeMutablePointer(to: &info) { p in
+        let out = UInt64(UInt(bitPattern: p))
+        expect("child resize", syscall(SyscallNumber.winResize, 0, 300, 300, out), Errno.EPERM)
+        expect("child adopt", syscall(SyscallNumber.winResize, 0, 0, 0, out), Errno.EPERM)
+    }
+    expect("child present", syscall(SyscallNumber.winPresent, 0, 0, 0, 1, 1), Errno.EPERM)
+    expect("child title", syscall(SyscallNumber.winSetTitle, 0, title, 1), Errno.EPERM)
+    Process.exit(Int32(failed)) // the last close of the window, if the parent closed its fd
+}
+if args.count > 1 && args[1] == "share" {
+    // A window fd passed to a child: the child can't use it on the buffer,
+    // and when the child's close is the last one the window goes but the
+    // buffer stays mapped (and intact) here until this process exits.
+    var failed = 0
+    guard let w = AppWindow.create(title: "share", width: 64, height: 48) else {
+        debugPrint("share: FAIL create\n")
+        Process.exit(1)
+    }
+    let px = w.surface.pixels
+    let n = Int(w.info.width) * Int(w.info.height)
+    for i in 0..<n { px[i] = UInt32(truncatingIfNeeded: i &* 2654435761) }
+    func child(closeFirst: Bool) {
+        do throws(SysError) {
+            let pid = try Process.spawn("/bin/wintest", args: ["wintest", "sharechild"], stdio: (w.fd, 1, 2))
+            if closeFirst { w.close() }
+            let r = try Process.waitpid(pid)
+            if r.status != 0 { debugPrint("share: FAIL child status \(r.status)\n"); failed += 1 }
+        } catch {
+            debugPrint("share: FAIL spawn\n")
+            failed += 1
+        }
+    }
+    child(closeFirst: false)
+    // Still ours: present and resize work.
+    if syscall(SyscallNumber.winPresent, UInt64(w.fd), 0, 0, 1, 1) != 0 { debugPrint("share: FAIL owner present\n"); failed += 1 }
+    child(closeFirst: true)
+    var intact = true
+    for i in 0..<n where px[i] != UInt32(truncatingIfNeeded: i &* 2654435761) { intact = false }
+    if !intact { debugPrint("share: FAIL buffer changed after the child's last close\n"); failed += 1 }
+    px[0] = 1 // still mapped and writable: no fault
+    debugPrint("share: \(failed) failed\n")
+    Process.exit(failed == 0 ? 0 : 1)
+}
 guard let app = App(title: "wintest", width: 220, height: 140) else {
     debugPrint("wintest: no window\n")
     Process.exit(1)

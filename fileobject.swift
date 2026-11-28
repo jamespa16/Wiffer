@@ -15,6 +15,9 @@
 //   waits            -> the WaitList to register on; call `waits.wake()` (or
 //                       `notify()`) whenever `ready()` may have changed
 //   lastClose()      -> the last fd referring to it closed
+//   finalClose()     -> the same, returning an errno for that close to
+//                       report (VFSFile: its write-back); the default runs
+//                       lastClose and returns 0
 //   needsCPU0        -> true if tryRead/tryWrite/... touch CPU-0-only data
 //                       (the VFS): the syscall layer hops there first
 //
@@ -78,6 +81,11 @@ class FileObject {
     /// Whole DirRecords that fit in `max` bytes; empty at the end.
     func readdir(_ max: Int) -> IOResult { .error(Errno.ENOTDIR) }
     func lastClose() {}
+    /// The last close; nonzero: an errno for the close() that did it.
+    func finalClose() -> Int {
+        lastClose()
+        return 0
+    }
     var needsCPU0: Bool { false }
     /// The console behind this object, if it is one (console_mode).
     var consoleChannel: ConsoleChannel? { nil }
@@ -90,14 +98,16 @@ class FileObject {
         fileRefLock.releaseIRQ(flags)
     }
 
-    /// Drop one count; the last one runs `lastClose` (on CPU 0 if needed).
-    func dropRef() {
+    /// Drop one count; the last one runs `finalClose` (on CPU 0 if
+    /// needed), whose errno it returns (0 otherwise).
+    @discardableResult
+    func dropRef() -> Int {
         let flags = fileRefLock.acquireIRQ()
         fdRefs -= 1
         let last = fdRefs == 0
         fileRefLock.releaseIRQ(flags)
-        guard last else { return }
-        if needsCPU0 { onCPU0 { self.lastClose() } } else { lastClose() }
+        guard last else { return 0 }
+        return needsCPU0 ? onCPU0 { self.finalClose() } : finalClose()
     }
 }
 
@@ -140,11 +150,14 @@ struct FdTable {
         return true
     }
 
-    mutating func close(_ fd: Int) -> Bool {
-        guard fd >= 0 && fd < slots.count, let o = slots[fd] else { return false }
+    mutating func close(_ fd: Int) -> Bool { closeReporting(fd) != nil }
+
+    /// Close `fd`: nil if it isn't open, else what the last close reported
+    /// (an errno, such as a file's failed write-back; 0 if fine).
+    mutating func closeReporting(_ fd: Int) -> Int? {
+        guard fd >= 0 && fd < slots.count, let o = slots[fd] else { return nil }
         slots[fd] = nil
-        o.dropRef()
-        return true
+        return o.dropRef()
     }
 
     mutating func closeAll() {
@@ -166,6 +179,7 @@ func errnoFor(_ e: FSError) -> Int {
     case .invalidPath, .invalidName, .invalidMove, .notMounted: return Errno.EINVAL
     case .io, .corrupt: return Errno.EIO
     case .noSpace: return Errno.ENOSPC
+    case .noMemory: return Errno.ENOMEM
     case .crossDevice: return Errno.EXDEV
     case .busy: return Errno.EBUSY
     }
@@ -173,12 +187,25 @@ func errnoFor(_ e: FSError) -> Int {
 
 // MARK: VFSFile
 
+/// The largest file a write may make (BUGS.md #2): an open file's bytes are
+/// kernel heap (and a RAM file's stay there), so a quarter of memory, at
+/// most 1 GiB. Past it, write fails with ENOSPC.
+var maxFileBytes: Int { min(1 << 30, pmm.totalFrames * frameSize / 4) }
+
 /// A file or directory of the VFS, opened. CPU 0 only (needsCPU0). A file
 /// opened for writing works on a private copy of the bytes and writes it
-/// through (`vfs.write`, which reaches /disk) when its last fd closes.
+/// through (`vfs.write`, which reaches /disk) when its last fd closes; that
+/// close reports the write-back's error (ENOSPC, EIO...). The write-back
+/// follows the node, wherever it was renamed to; a file removed while open
+/// (or below a removed directory or an unmount) has its writes dropped, so
+/// nothing brings back a deleted name.
+///
+/// Memory: write checks heapCanTake before the copy grows, so a big write,
+/// or a seek far past the end and a write, fails with ENOMEM (ENOSPC past
+/// maxFileBytes) instead of running the kernel out of memory.
 final class VFSFile: FileObject {
     let node: FSNode
-    /// Absolute path, for the write-back.
+    /// Absolute path when opened (the write-back uses the node's current one).
     let path: String
     let canRead: Bool
     let canWrite: Bool
@@ -186,6 +213,8 @@ final class VFSFile: FileObject {
     var position = 0
     /// The working copy of a file opened for writing.
     var copy: [UInt8] = []
+    /// `copy`'s buffer is ours alone (until the first write it is the node's).
+    private var copyIsPrivate = false
     var dirty = false
     /// A handle that only extends its original snapshot can commit the delta.
     private var appendOnly = true
@@ -228,22 +257,43 @@ final class VFSFile: FileObject {
         return .data(out)
     }
 
+    /// Is there memory for `array` to become `count` bytes long? Growing
+    /// past its capacity allocates up to twice that (Array's growth), and a
+    /// shared buffer is copied on the first change.
+    private static func roomFor(_ array: [UInt8], count: Int, shared: Bool) -> Bool {
+        guard count > array.capacity || shared else { return true }
+        let bytes = max(count, 2 * array.capacity) + 64
+        return heapCanTake(bytes)
+    }
+
     override func tryWrite(_ bytes: [UInt8]) -> IOResult {
         guard canWrite else { return .error(Errno.EBADF) }
+        guard !bytes.isEmpty else { return .count(0) }
+        let limit = maxFileBytes
         if appendDelta != nil {
-            guard bytes.count <= (1 << 30) - size else { return .error(Errno.ENOSPC) }
+            guard size <= limit, bytes.count <= limit - size else { return .error(Errno.ENOSPC) }
+            guard VFSFile.roomFor(appendDelta!, count: appendDelta!.count + bytes.count, shared: false) else {
+                return .error(Errno.ENOMEM)
+            }
             appendDelta!.append(contentsOf: bytes)
             position = size
             dirty = true
             return .count(bytes.count)
         }
         if append { position = copy.count }
-        if position < copy.count { appendOnly = false }
-        guard position <= 1 << 30, bytes.count <= 1 << 30 else { return .error(Errno.ENOSPC) }
-        if position > copy.count { copy += [UInt8](repeating: 0, count: position - copy.count) }
+        guard position <= limit, bytes.count <= limit - position else { return .error(Errno.ENOSPC) }
         let end = position + bytes.count
-        if end > copy.count { copy += [UInt8](repeating: 0, count: end - copy.count) }
-        for i in 0..<bytes.count { copy[position + i] = bytes[i] }
+        guard VFSFile.roomFor(copy, count: max(end, copy.count), shared: !copyIsPrivate) else {
+            return .error(Errno.ENOMEM)
+        }
+        if position < copy.count { appendOnly = false }
+        // One allocation at most: a gap left by a seek past the end and the
+        // new bytes' room together (no temporary array of zeros).
+        if end > copy.count { copy.append(contentsOf: repeatElement(0, count: end - copy.count)) }
+        copy.withUnsafeMutableBufferPointer { dst in
+            for i in 0..<bytes.count { dst[position + i] = bytes[i] }
+        }
+        copyIsPrivate = true
         position = end
         dirty = true
         return .count(bytes.count)
@@ -291,33 +341,59 @@ final class VFSFile: FileObject {
         return .data(out)
     }
 
-    override func lastClose() {
+    /// The write-back. Its error (FSError as errno) goes to the close.
+    override func finalClose() -> Int {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
-        guard dirty else { return }
+        guard dirty else { return 0 }
         dirty = false
-        // Not if it was removed or replaced while open.
-        guard let now = try? vfs.lookup(path), now === node else { return }
-        // Concurrent modifications preserve the previous replacement semantics;
-        // the delta path applies only while the original snapshot is current.
-        if appendOnly && node.contentRevision == originalRevision {
-            let delta = appendDelta ?? Array(copy[originalSize...])
-            // Release the original snapshot before extending the VFS buffer,
-            // keeping its append amortized rather than triggering a full COW.
-            copy = []
-            _ = try? vfs.write(path, delta, append: true)
-        } else {
-            if let delta = appendDelta { copy += delta }
-            _ = try? vfs.write(path, copy)
+        // Wherever the node is now (renamed, or below a renamed directory);
+        // not at all if it was removed (or unmounted) while open.
+        guard let now = vfs.currentPath(of: node) else { return 0 }
+        do throws(FSError) {
+            // Concurrent modifications preserve the previous replacement
+            // semantics; the delta path applies only while the original
+            // snapshot is current.
+            if appendOnly && node.contentRevision == originalRevision {
+                let deltaSize = appendDelta?.count ?? copy.count - originalSize
+                // The delta (when cut from the copy), then the node's bytes
+                // growing (Array growth: up to twice their capacity); under a
+                // mount, FAT without append recovery also reads the file back
+                // and joins the delta to it.
+                let newSize = node.size + deltaSize
+                let grown = max(newSize, 2 * node.contents.capacity) + 64
+                let onDisk = vfs.mountPoint(of: node) != nil
+                let cut = appendDelta == nil && originalSize > 0 ? deltaSize : 0
+                let total = cut + grown + (onDisk ? 2 * newSize : 0)
+                guard heapCanTake(total, largest: grown) else { throw .noMemory }
+                let delta = appendDelta ?? (originalSize == 0 ? copy : Array(copy[originalSize...]))
+                // Release the original snapshot before extending the VFS buffer,
+                // keeping its append amortized rather than triggering a full COW.
+                copy = []
+                try vfs.write(now, delta, append: true)
+            } else {
+                if let delta = appendDelta {
+                    guard heapCanTake(copy.count + delta.count + 64) else { throw .noMemory }
+                    copy += delta
+                }
+                try vfs.write(now, copy)
+            }
+        } catch {
+            return errnoFor(error)
         }
+        return 0
     }
 }
 
 // MARK: Pipes
 
-/// The shared state of a pipe: a bounded byte queue.
+/// The shared state of a pipe: a bounded byte queue. Its buffer is
+/// allocated whole up front (`make`), so writes never allocate.
 final class Pipe {
     static let capacity = 16 * 1024
+    /// Bytes read stay in front (`head`) until they pass `capacity`, and a
+    /// write adds at most `capacity - count`: 2 x capacity covers it.
+    static let bufferBytes = 2 * capacity
     var lock = SpinLock()
     var buffer: [UInt8] = []
     var head = 0
@@ -338,9 +414,11 @@ final class PipeEnd: FileObject {
         self.isWriter = isWriter
     }
 
-    /// A new pipe's (read end, write end).
+    /// A new pipe's (read end, write end). The pipe syscall checks
+    /// heapCanTake(Pipe.bufferBytes) first: programs can make many.
     static func make() -> (PipeEnd, PipeEnd) {
         let p = Pipe()
+        p.buffer.reserveCapacity(Pipe.bufferBytes)
         return (PipeEnd(pipe: p, isWriter: false), PipeEnd(pipe: p, isWriter: true))
     }
 

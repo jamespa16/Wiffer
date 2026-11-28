@@ -798,6 +798,7 @@ final class BrowserLoader {
         req.body = r.body
         req.credentials = r.credentials
         req.reload = r.reload || r.preflight
+        req.followRedirects = r.followRedirects && !r.preflight
         for h in r.headers { req.headers.append(HTTPHeader(h.name, h.value)) }
         let id = nextID
         nextID += 1

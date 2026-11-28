@@ -1,7 +1,10 @@
 // HTTP/1.1 client transport over BrowserStreams (lib/http for the protocol):
 // keep-alive connections from an HTTPConnectionPool (6 per origin), cookies,
-// an in-memory cache with revalidation, redirects (10), gzip/deflate bodies
-// (lib/inflate), and timeouts. The app gives it `openStream` (a socket, or
+// an in-memory cache with revalidation, redirects (10; or handed back as is
+// when the request says followRedirects false), gzip/deflate bodies
+// (lib/inflate), and timeouts. A request is retried on a fresh connection
+// only if it is idempotent; a close-delimited body must end with a clean
+// close (TLS close_notify) or it is a truncation. The app gives it `openStream` (a socket, or
 // TLS over one); host tests give it scripted streams.
 
 final class BrowserHTTPTransport: BrowserTransport {
@@ -217,19 +220,23 @@ final class BrowserHTTPTransport: BrowserTransport {
             j.deadline = now + responseTimeout
             c.parser.feed(data, &evs)
         }
+        // A reused keep-alive connection the server closed before answering:
+        // try once more on a new one, but only for idempotent methods (RFC
+        // 9112 section 9.3.1; the server may have acted on a POST already).
+        let mayRetry = c.reused && !j.retried && httpIsIdempotentMethod(j.method)
         switch st {
         case .closed:
-            c.parser.finish(&evs)
+            c.parser.finish(&evs, cleanClose: c.stream.closedCleanly)
         case .failed(let e):
             if !c.sawBytes {
-                if c.reused && !j.retried { retry(j, c, now: now); return }
+                if mayRetry { retry(j, c, now: now); return }
                 fail(j, c, e)
                 return
             }
-            c.parser.finish(&evs)
+            c.parser.finish(&evs, cleanClose: false)
         default: break
         }
-        if st == .closed && !c.sawBytes && c.reused && !j.retried && evs.allSatisfy({ if case .error = $0 { return true }; return false }) {
+        if st == .closed && !c.sawBytes && mayRetry && evs.allSatisfy({ if case .error = $0 { return true }; return false }) {
             retry(j, c, now: now)
             return
         }
@@ -288,17 +295,24 @@ final class BrowserHTTPTransport: BrowserTransport {
             deliver(j, status: e.status, headers: e.headers, body: e.body)
             return
         }
-        // A CORS preflight is answered as is (no redirects).
-        if j.method == Array("OPTIONS".utf8) && j.req.kind == .fetch {
-            deliver(j, status: h.status, headers: h.headers, body: j.raw, reason: h.reason)
-            return
-        }
-        switch httpRedirectDecision(status: h.status, method: j.method, location: h.location, current: j.url,
-                                    redirectsSoFar: j.redirects) {
-        case .follow(let method, let url, let dropBody, _):
+        // RFC 9111 section 4.4: a successful POST/PUT/... makes the cached
+        // GET of the URL stale (whether or not this response is stored).
+        cache.invalidateAfterUnsafe(url: j.url, method: j.method, head: h)
+        // The caller handles redirects (fetch/XHR's CORS layer; a CORS
+        // preflight is never redirected): the 3xx is delivered as is.
+        let manual = !j.req.followRedirects || (j.method == Array("OPTIONS".utf8) && j.req.kind == .fetch)
+        let decision = manual ? HTTPRedirectDecision.notRedirect
+            : httpRedirectDecision(status: h.status, method: j.method, location: h.location, current: j.url,
+                                   redirectsSoFar: j.redirects)
+        switch decision {
+        case .follow(let method, let url, let dropBody, let crossOrigin):
             j.redirects += 1
             j.method = method
             if dropBody { j.body = []; j.req.contentType = nil }
+            // Authorization and the caller's custom headers stay with the
+            // origin they were meant for; attach() asks the cookie jar again
+            // for the new URL.
+            j.req.headers = httpRedirectHeaders(j.req.headers, dropBody: dropBody, crossOrigin: crossOrigin)
             j.url = url
             if !serveFromCache(j) { queue.insert(j.id, at: 0) }
             return
@@ -312,7 +326,9 @@ final class BrowserHTTPTransport: BrowserTransport {
             break
         }
         var body = j.raw
-        switch h.contentEncoding {
+        // No body (HEAD, 204, 304, Content-Length: 0): nothing to decode,
+        // whatever Content-Encoding says.
+        switch j.raw.isEmpty ? .identity : h.contentEncoding {
         case .identity: break
         case .gzip, .deflate:
             do throws(InflateError) {
@@ -327,7 +343,12 @@ final class BrowserHTTPTransport: BrowserTransport {
         }
         var stored = h
         stored.headers.removeAll { httpEqualsIgnoreCase($0.name, "Content-Encoding") }
-        if j.req.credentials { _ = cache.store(url: j.url, method: j.method, head: stored, body: body, now: unixTime()) }
+        // A redirect handed to the caller isn't cached: a later load would
+        // get it from the cache as its final response.
+        let redirect = manual && [301, 302, 303, 307, 308].contains(h.status)
+        if j.req.credentials && !redirect {
+            _ = cache.store(url: j.url, method: j.method, head: stored, body: body, now: unixTime())
+        }
         deliver(j, status: h.status, headers: stored.headers, body: body, reason: h.reason)
     }
 

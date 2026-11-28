@@ -20,8 +20,13 @@
 //
 // The network sees the request as it goes on the wire: `credentials` says
 // whether cookies are sent and stored; `headers` already carry Origin for
-// cross-origin requests. Redirects are the network's job (followed, at most
-// 20); the response's url is the final one. The CORS checks (preflight,
+// cross-origin requests. This layer sends every request with
+// `followRedirects` false: the network hands back a 3xx as is, and the
+// redirect is followed here one hop at a time (Fetch "HTTP-redirect fetch"),
+// so each hop gets its own same-origin / CORS decision, credentials and
+// preflight, and a hop that fails its checks is never sent. A network that
+// follows redirects anyway (followRedirects true, or a test fake) sets the
+// response's url to the final one. The CORS checks (preflight,
 // Access-Control-Allow-Origin, exposed headers) are done here.
 
 struct JSWebRequest {
@@ -35,6 +40,8 @@ struct JSWebRequest {
     var reload = false
     /// A CORS preflight (OPTIONS): never served from the cache, no body.
     var preflight = false
+    /// false: deliver a 3xx response as is instead of following it.
+    var followRedirects = true
     init(url: URLRecord) { self.url = url }
 }
 
@@ -45,6 +52,8 @@ struct JSWebResponse {
     var statusText = ""
     var headers: [(name: String, value: String)] = []
     var body: [UInt8] = []
+    /// Reached through at least one redirect (Response.redirected).
+    var redirected = false
     init(url: URLRecord) { self.url = url }
 
     func header(_ name: String) -> String? {

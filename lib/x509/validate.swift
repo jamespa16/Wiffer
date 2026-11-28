@@ -22,7 +22,8 @@
 //   - issuers: basicConstraints cA (v1 anchors without extensions are
 //     accepted), keyUsage keyCertSign when keyUsage is present,
 //     pathLenConstraint, extKeyUsage serverAuth/any when present, and
-//     dNSName/iPAddress name constraints applied to the leaf's names;
+//     dNSName/iPAddress name constraints applied to the leaf's names (a
+//     wildcard is refused if any name it matches is excluded);
 //   - the leaf: hostname against subjectAltName dNSName (a wildcard only as
 //     the whole left-most label, matching exactly one label) or iPAddress
 //     for an IP literal; no fallback to the subject CN (as in Chrome and
@@ -326,6 +327,17 @@ func x509DNSWithin(_ name: [UInt8], _ base0: String) -> Bool {
         && Array(name[(name.count - base.count)...]) == base
 }
 
+/// Could the wildcard "*." + `rest` match a name inside the subtree `base0`
+/// even though `rest` itself is outside it? Only when the subtree starts
+/// exactly one label below `rest`: "*" stands for one label, so deeper
+/// subtrees are out of its reach. A leading dot counts as in x509DNSWithin.
+func x509DNSWildcardReaches(_ rest: [UInt8], _ base0: String) -> Bool {
+    var base = x509NormalizeHost(base0)
+    if base.first == 0x2e { base.removeFirst() }
+    guard let dot = base.firstIndex(of: 0x2e), dot > 0 else { return false }
+    return Array(base[(dot + 1)...]) == rest
+}
+
 func x509IPWithin(_ ip: [UInt8], _ range: [UInt8]) -> Bool {
     guard range.count == ip.count * 2 else { return false }
     for i in 0..<ip.count where ip[i] & range[ip.count + i] != range[i] & range[ip.count + i] { return false }
@@ -335,8 +347,13 @@ func x509IPWithin(_ ip: [UInt8], _ range: [UInt8]) -> Bool {
 func x509NameConstraintsAllow(_ nc: X509NameConstraints, _ leaf: X509Certificate) -> Bool {
     for n in leaf.dnsNames {
         var h = x509NormalizeHost(n)
-        if h.count >= 2 && h[0] == 0x2a && h[1] == 0x2e { h = Array(h[2...]) }
-        for e in nc.excludedDNS where x509DNSWithin(h, e) { return false }
+        // A wildcard is judged by its parent domain, and is also refused if
+        // any name it matches is excluded.
+        let wildcard = h.count >= 2 && h[0] == 0x2a && h[1] == 0x2e
+        if wildcard { h = Array(h[2...]) }
+        for e in nc.excludedDNS where x509DNSWithin(h, e) || (wildcard && x509DNSWildcardReaches(h, e)) {
+            return false
+        }
         if !nc.permittedDNS.isEmpty {
             var ok = false
             for p in nc.permittedDNS where x509DNSWithin(h, p) { ok = true }

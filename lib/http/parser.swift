@@ -5,6 +5,8 @@
 //   parser.feed(bytesFromSocket, &events)     // any chunking, byte by byte too
 //   ...
 //   parser.finish(&events)                    // when the peer closes
+//   parser.finish(&events, cleanClose: false) // ...without a secure end (TLS
+//                                             // with no close_notify, a reset)
 //
 // Events come out in order: .head once, .body(raw bytes) any number of times
 // (de-chunked, still content-encoded), .trailers at most once, then exactly
@@ -210,12 +212,15 @@ struct HTTPResponseParser {
         }
     }
 
-    /// The peer closed the connection.
-    mutating func finish(_ events: inout [HTTPParseEvent]) {
+    /// The peer closed the connection. `cleanClose` false: the end of input
+    /// can't be trusted (TLS closed without close_notify, a connection reset),
+    /// so a body delimited by the close is reported as truncated
+    /// (RFC 9112 section 9.8) instead of complete.
+    mutating func finish(_ events: inout [HTTPParseEvent], cleanClose: Bool = true) {
         switch state {
         case .untilClose:
             keepAlive = false
-            complete(&events)
+            if cleanClose { complete(&events) } else { fail(.truncated, &events) }
         case .done, .failed:
             break
         default:

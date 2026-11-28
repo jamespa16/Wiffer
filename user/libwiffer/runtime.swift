@@ -32,6 +32,10 @@ struct UserHeapLock {
 
 var heapLock = UserHeapLock()
 
+/// The heap is out of memory: _swift_allocate returns nil, and the program
+/// faults or traps on it (address 0 is unmapped in user space).
+func heapAllocationFailed(_ size: UInt) -> UnsafeMutableRawPointer? { nil }
+
 func puts(_ s: StaticString) {
     _ = wiffer_syscall(SyscallNumber.debugWrite, UInt64(UInt(bitPattern: s.utf8Start)), UInt64(s.utf8CodeUnitCount),
                        0, 0, 0, 0)

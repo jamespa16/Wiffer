@@ -57,6 +57,9 @@ enum FSError: Error, Equatable {
     case busy
     /// unmount of a directory that isn't a mount point.
     case notMounted
+    /// Not enough kernel memory for the file's contents (memory budget,
+    /// pmm.swift).
+    case noMemory
 
     var message: String {
         switch self {
@@ -74,6 +77,7 @@ enum FSError: Error, Equatable {
         case .crossDevice: return "can't move across filesystems"
         case .busy: return "mount point busy"
         case .notMounted: return "not a mount point"
+        case .noMemory: return "out of memory"
         }
     }
 
@@ -113,6 +117,9 @@ final class FSNode {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
         if let pending = pendingContents {
+            // Loading it is one block of its size (plus a cluster); a file
+            // made elsewhere can be bigger than memory.
+            guard heapCanTake(pending.entry.size + 64 * 1024) else { throw .noMemory }
             do throws(FATError) {
                 contents = try pending.volume.contents(of: pending.entry)
             } catch { throw FSError(error) }
@@ -237,6 +244,21 @@ final class FileSystem {
         return FileSystem.join(parts.reversed())
     }
 
+    /// Absolute path of `node` if it's still in this tree; nil once it (or a
+    /// directory above it) was removed or unmounted.
+    func currentPath(of node: FSNode) -> String? {
+        diskOperationLock.acquire()
+        defer { diskOperationLock.release() }
+        var parts: [String] = []
+        var n = node
+        while let p = n.parent {
+            parts.append(n.name)
+            n = p
+        }
+        guard n === root else { return nil }
+        return FileSystem.join(parts.reversed())
+    }
+
     // MARK: Lookup
 
     func lookup(_ path: String, cwd: String = "/") throws(FSError) -> FSNode {
@@ -274,6 +296,17 @@ final class FileSystem {
 
     // MARK: Creating
 
+    /// Entries one directory may hold (BUGS.md #2: programs make them; a
+    /// huge directory's table is one big block of kernel heap).
+    static let maxEntries = 65536
+
+    /// Before a new entry goes into `dir`: .noSpace if it's full, .noMemory
+    /// if the kernel is short of memory (the memory budget, pmm.swift).
+    private func roomForEntry(in dir: FSNode) throws(FSError) {
+        guard dir.children.count < FileSystem.maxEntries else { throw .noSpace }
+        guard heapCanTake(64 * 1024) else { throw .noMemory }
+    }
+
     /// A new empty file. Throws `.exists` if anything is already there.
     @discardableResult
     func create(_ path: String, cwd: String = "/") throws(FSError) -> FSNode {
@@ -296,6 +329,7 @@ final class FileSystem {
                 guard next.isDirectory else { throw .notADirectory }
                 n = next
             } else {
+                try roomForEntry(in: n)
                 if let mount {
                     let at = volumePath(n, mount) + [p]
                     try onDisk(mount) { (v: FATVolume) throws(FATError) in try v.mkdir(at) }
@@ -313,6 +347,7 @@ final class FileSystem {
         let (dir, name) = try parentAndName(path, cwd: cwd)
         let mount = mountPoint(of: dir)
         guard dir.child(name, folded: mount != nil) == nil else { throw .exists }
+        try roomForEntry(in: dir)
         if let mount {
             let at = volumePath(dir, mount) + [name]
             try onDisk(mount) { (v: FATVolume) throws(FATError) in
@@ -357,6 +392,7 @@ final class FileSystem {
         let mount = mountPoint(of: dir)
         let found = dir.child(name, folded: mount != nil)
         if let found, found.isDirectory { throw .isADirectory }
+        if found == nil { try roomForEntry(in: dir) }
         if let mount { // the whole file, under the existing spelling
             let at = volumePath(dir, mount) + [found?.name ?? name]
             // Materialize the old snapshot before any on-disk replacement can
@@ -416,6 +452,7 @@ final class FileSystem {
         if src == dst { return }
         if dst.count > src.count && Array(dst[..<src.count]) == src { throw .invalidMove }
         let (dir, name) = try parentAndName(to, cwd: cwd)
+        if n.parent !== dir { try roomForEntry(in: dir) }
         if !mounts.isEmpty {
             guard !holdsMount(n) else { throw .busy }
             // Into itself, by nodes: under a mount the paths may differ in case.

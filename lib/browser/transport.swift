@@ -23,6 +23,11 @@ struct BrowserRequest {
     var headers: [HTTPHeader] = []
     /// Send cookies and store Set-Cookie (false for cross-origin fetches).
     var credentials = true
+    /// Follow redirects in the transport. On a cross-origin hop it drops
+    /// Authorization, Cookie and the custom `headers` (httpRedirectHeaders)
+    /// and computes cookies again for the new URL. fetch/XHR pass false:
+    /// the CORS layer (lib/js-web) gets each 3xx as is and decides per hop.
+    var followRedirects = true
 
     init(url: URLRecord) { self.url = url }
 }

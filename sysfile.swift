@@ -89,9 +89,11 @@ func sysOpen(_ p: Process, _ pathPtr: UInt64, _ pathLen: UInt64, _ flagBits: UIn
     return fd
 }
 
+/// The fd is closed even if it fails: a nonzero result is the error of the
+/// last close's write-back (the written data didn't reach the file).
 func sysClose(_ p: Process, _ fd: UInt64) -> Int {
-    guard fd < UInt64(FdTable.maxFDs), p.fds.close(Int(fd)) else { return fail(Errno.EBADF) }
-    return 0
+    guard fd < UInt64(FdTable.maxFDs), let e = p.fds.closeReporting(Int(fd)) else { return fail(Errno.EBADF) }
+    return e == 0 ? 0 : fail(e)
 }
 
 func sysRead(_ p: Process, _ fd: UInt64, _ buf: UInt64, _ len: UInt64) -> Int {
@@ -256,6 +258,7 @@ func sysDup2(_ p: Process, _ old: UInt64, _ new: UInt64) -> Int {
 
 func sysPipe(_ p: Process, _ out: UInt64) -> Int {
     guard userRangeReady(p, UInt(out), 16, write: true) else { return fail(Errno.EFAULT) }
+    guard heapCanTake(Pipe.bufferBytes + 64) else { return fail(Errno.ENOMEM) }
     let (r, w) = PipeEnd.make()
     guard let rfd = p.fds.install(r) else { return fail(Errno.EMFILE) }
     guard let wfd = p.fds.install(w) else {

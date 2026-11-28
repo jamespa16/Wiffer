@@ -91,7 +91,100 @@ func libTests(_ t: Tests) {
     jswebBodyTests(t)
     jswebFetchTests(t)
     jswebCORSTests(t)
+    jswebRedirectTests(t)
     jswebXHRTests(t)
+}
+
+/// BUGS #4: redirects are followed by the CORS layer, one checked hop at a
+/// time (Fetch "HTTP-redirect fetch"); the fake network follows nothing.
+private func jswebRedirectTests(_ t: Tests) {
+    t.section("redirects, hop by hop")
+    let p = JSWebTestPage()
+    var allowPreflight = false
+    p.tn.handler = { r in
+        let path = r.url.pathname
+        let host = r.url.hostname
+        let origin = r.headers.first { $0.name == "Origin" }?.value ?? ""
+        if !(r.followRedirects == false) { return .failure("the CORS layer must follow redirects itself") }
+        if r.method == "OPTIONS" {
+            if allowPreflight {
+                return jswebResponse(r.url.href, "", status: 204, headers: [("Access-Control-Allow-Origin", origin), ("Access-Control-Allow-Methods", "PUT"),
+                                                                            ("Access-Control-Allow-Headers", "X-Custom, Authorization")])
+            }
+            return jswebResponse(r.url.href, "", status: 204)
+        }
+        switch (host, path) {
+        case ("a.test", "/to-b"): return jswebResponse(r.url.href, "", status: 307, headers: [("Location", "http://b.test/target")])
+        case ("a.test", "/to-a"): return jswebResponse(r.url.href, "", status: 302, headers: [("Location", "/landed")])
+        case ("a.test", "/post-303"): return jswebResponse(r.url.href, "", status: 303, headers: [("Location", "http://b.test/target")])
+        case ("a.test", "/landed"):
+            return jswebResponse(r.url.href, "landed " + r.method + " " + (r.headers.first { jswebEqualsIgnoreCase($0.name, "Authorization") }?.value ?? "-"))
+        case ("b.test", "/target"):
+            return jswebResponse(r.url.href, "target " + r.method + " " + (r.headers.first { jswebEqualsIgnoreCase($0.name, "Authorization") }?.value ?? "-")
+                                 + " " + (r.headers.first { jswebEqualsIgnoreCase($0.name, "X-Custom") }?.value ?? "-"),
+                                 headers: [("Access-Control-Allow-Origin", origin)])
+        case ("b.test", "/to-c"):
+            return jswebResponse(r.url.href, "", status: 302, headers: [("Location", "http://c.test/end"), ("Access-Control-Allow-Origin", "*")])
+        case ("b.test", "/to-c-closed"): return jswebResponse(r.url.href, "", status: 302, headers: [("Location", "http://c.test/end")])
+        case ("c.test", "/end"): return jswebResponse(r.url.href, "end from " + origin, headers: [("Access-Control-Allow-Origin", "*")])
+        default: return .failure("refused")
+        }
+    }
+    func lastLine(_ s: String) -> String { s.split(separator: "\n").last.map { String($0) } ?? "" }
+    let put = "fetch('/to-b', {method: 'PUT', headers: {'X-Custom': 'c', 'Authorization': 'Bearer s3cret'}, body: 'x'})"
+
+    // Same-origin first hop, then a cross-origin one: CORS from there on.
+    var n0 = p.tn.seen.count
+    t.equal(lastLine(p.run(put + ".then(r => console.log('leaked')).catch(e => console.log(e.name))")), "TypeError",
+            "same-origin PUT redirected cross-origin: the new origin's preflight refuses it")
+    var hops = Array(p.tn.seen[n0...])
+    t.check(hops.count == 2 && hops[0].url.href == "http://a.test/to-b" && hops[1].method == "OPTIONS" && hops[1].url.href == "http://b.test/target"
+            && hops[1].headers.contains { $0.name == "Origin" && $0.value == "http://a.test" }
+            && hops[1].headers.contains { $0.name == "Access-Control-Request-Headers" && $0.value == "x-custom" },
+            "the redirected PUT is preflighted at b.test and never sent", hops.map { $0.method + " " + $0.url.href }.joined(separator: ", "))
+    allowPreflight = true
+    n0 = p.tn.seen.count
+    t.equal(p.run(put + ".then(r => { console.log(r.type, r.redirected, r.url); return r.text() }).then(console.log)"),
+            "cors true http://b.test/target\ntarget PUT - c", "preflight allows it: sent without Authorization, custom header kept")
+    hops = Array(p.tn.seen[n0...])
+    t.check(hops.count == 3 && hops[2].method == "PUT" && hops[2].credentials == false && hops[0].credentials == true
+            && hops[2].headers.contains { $0.name == "Origin" && $0.value == "http://a.test" }
+            && !hops[2].headers.contains { jswebEqualsIgnoreCase($0.name, "Authorization") },
+            "the cross-origin hop: Origin, no cookies, no Authorization")
+    allowPreflight = false
+
+    // Same-origin redirect: stays basic, credentials and Authorization kept.
+    t.equal(p.run("fetch('/to-a', {headers: {'Authorization': 'Bearer t'}}).then(r => { console.log(r.type, r.redirected, r.url); return r.text() }).then(console.log)"),
+            "basic true http://a.test/landed\nlanded GET Bearer t", "same-origin redirect")
+    t.check(p.tn.seen.last?.credentials == true, "same-origin hop sends cookies")
+
+    // 303 after POST: GET, no body, and a simple request needs no preflight.
+    n0 = p.tn.seen.count
+    t.equal(lastLine(p.run("fetch('/post-303', {method: 'POST', body: 'x'}).then(r => r.text()).then(console.log)")), "target GET - -",
+            "POST 303 to another origin: a simple GET")
+    t.check(p.tn.seen.count == n0 + 2 && p.tn.seen.last?.body.isEmpty == true, "no preflight, no body")
+
+    // Cross-origin to another cross-origin: Origin becomes "null"; the
+    // redirect response itself must pass the CORS check.
+    t.equal(p.run("fetch('http://b.test/to-c').then(r => r.text()).then(console.log)"), "end from null", "tainted origin after two origins")
+    n0 = p.tn.seen.count
+    t.equal(lastLine(p.run("fetch('http://b.test/to-c-closed').then(r => console.log('leaked')).catch(e => console.log(e.name))")), "TypeError",
+            "a CORS redirect without Access-Control-Allow-Origin fails")
+    t.check(p.tn.seen.count == n0 + 1, "and its target is never requested")
+
+    // Redirect modes.
+    t.equal(lastLine(p.run("fetch('/to-a', {redirect: 'error'}).catch(e => console.log(e.name))")), "TypeError", "redirect: 'error'")
+    t.equal(p.run("fetch('/to-a', {redirect: 'manual'}).then(r => console.log(r.type, r.status))"), "opaqueredirect 0", "redirect: 'manual'")
+    n0 = p.tn.seen.count
+    t.equal(lastLine(p.run("fetch('/to-b', {mode: 'same-origin'}).catch(e => console.log(e.name))")), "TypeError",
+            "mode same-origin: a cross-origin redirect fails")
+    t.check(p.tn.seen.count == n0 + 1, "without requesting the other origin")
+
+    // XHR goes through the same layer.
+    n0 = p.tn.seen.count
+    t.equal(lastLine(p.run("const x = new XMLHttpRequest(); x.open('PUT', '/to-b'); x.setRequestHeader('X-Custom', 'c'); x.onerror = () => console.log('error'); x.onload = () => console.log('leaked'); x.send('x')")),
+            "error", "XHR: redirected PUT refused by the preflight")
+    t.check(p.tn.seen.count == n0 + 2 && p.tn.seen.last?.method == "OPTIONS", "XHR: the PUT is never sent to b.test")
 }
 
 private func jswebURLTests(_ t: Tests) {

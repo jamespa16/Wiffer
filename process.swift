@@ -66,6 +66,8 @@ final class Process {
     var killRequested = false
     /// A fault's one-line report.
     var report: String?
+    /// The last demand fault failed for want of memory (the fault report).
+    var outOfMemory = false
     /// The last bytes passed to debug_write (selftests).
     var debugBytes: [UInt8] = []
     var entry: UInt64 = 0
@@ -103,14 +105,20 @@ final class Process {
 
     /// A page fault on an absent page: allocate it if a region covers it
     /// and allows the access (bit 1 of the error code: write, bit 4: fetch).
+    /// Sets `outOfMemory` if that was refused for want of memory.
     func demandFault(_ addr: UInt, errorCode: UInt64) -> Bool {
+        outOfMemory = false
         guard let space, let i = region(containing: addr) else { return false }
         let prot = regions[i].prot
         if errorCode & 2 != 0 && prot & MapProt.write == 0 { return false }
         if errorCode & 16 != 0 && prot & MapProt.exec == 0 { return false }
         let page = addr & ~(pageSize - 1)
         if space.translate(page) != nil { return false } // present: a protection fault
-        return mapZeroed(space, page, pages: 1, flags: regions[i].flags)
+        guard mapZeroed(space, page, pages: 1, flags: regions[i].flags) else {
+            outOfMemory = true
+            return false
+        }
+        return true
     }
 
     /// map(hint, len, prot): a new anonymous region, lazily allocated.

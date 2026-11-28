@@ -23,6 +23,11 @@
 //   fetchRequestBytes(...)  the request (httpBuildRequest with our defaults)
 //   fetchEndpoint(url)      host, port, TLS or not; nil for other schemes
 //   fetchRedirect(...)      httpRedirectDecision for a finished head
+//   fetchFollow(...)        the next hop's method, URL, headers (no
+//                           credentials or custom headers cross-origin), body
+//
+// A body delimited by the connection close only completes on a clean end:
+// over TLS that means the server's close_notify, else it is truncated.
 //
 // Keep-alive: after .complete(keepAlive: true) the transport can carry the
 // next request (`FetchExchange(next:url:...)` reuses it); /bin/fetch sends
@@ -74,6 +79,19 @@ func fetchRequestBytes(url: URLRecord, method: String = "GET", headers: [HTTPHea
 func fetchRedirect(_ head: HTTPResponseHead, method: String, url: URLRecord, redirectsSoFar: Int) -> HTTPRedirectDecision {
     httpRedirectDecision(status: head.status, method: Array(method.utf8), location: head.location, current: url,
                          redirectsSoFar: redirectsSoFar)
+}
+
+/// The request to send next for a redirect fetchRedirect said to follow
+/// (nil for any other decision): the new method and URL, the body (dropped
+/// when the method became GET) and `headers` filtered by
+/// httpRedirectHeaders, so Authorization, Cookie and custom headers don't
+/// reach another origin.
+func fetchFollow(_ d: HTTPRedirectDecision, headers: [HTTPHeader], body: [UInt8])
+    -> (method: String, url: URLRecord, headers: [HTTPHeader], body: [UInt8])? {
+    guard case .follow(let m, let next, let dropBody, let crossOrigin) = d else { return nil }
+    return (method: String(decoding: m, as: UTF8.self), url: next,
+            headers: httpRedirectHeaders(headers, dropBody: dropBody, crossOrigin: crossOrigin),
+            body: dropBody ? [] : body)
 }
 
 // MARK: Transport
@@ -141,6 +159,11 @@ final class FetchTransport {
     /// No more plaintext will arrive (EOF, or the server's close_notify).
     var inputEnded: Bool { eof || (tls?.peerClosed ?? false) }
 
+    /// Whether the end of input can be trusted: always for plain TCP; for
+    /// TLS only after the server's close_notify (RFC 8446 section 6.1), as a
+    /// bare TCP close may be an attacker cutting the response short.
+    var closedCleanly: Bool { tls?.peerClosed ?? true }
+
     /// TLS: send close_notify (take the output afterwards).
     func close() { tls?.close() }
 
@@ -160,6 +183,7 @@ final class FetchTransport {
 final class FetchResponseReader {
     private var parser: HTTPResponseParser
     private var inflater: Inflater? = nil
+    private var encoding = HTTPContentEncoding.identity
     private(set) var head: HTTPResponseHead? = nil
     private(set) var finished = false
     let maxBody: Int
@@ -177,11 +201,12 @@ final class FetchResponseReader {
         return translate(events)
     }
 
-    /// End of input (the server closed).
-    func finish() -> [FetchEvent] {
+    /// End of input (the server closed). `cleanClose` false (TLS without
+    /// close_notify): a body delimited by the close fails as truncated.
+    func finish(cleanClose: Bool = true) -> [FetchEvent] {
         guard !finished else { return [] }
         var events: [HTTPParseEvent] = []
-        parser.finish(&events)
+        parser.finish(&events, cleanClose: cleanClose)
         var out = translate(events)
         if !finished {
             finished = true
@@ -201,16 +226,23 @@ final class FetchResponseReader {
             switch e {
             case .head(let h):
                 head = h
-                switch h.contentEncoding {
-                case .identity: inflater = nil
-                case .gzip: inflater = Inflater(format: .gzip, maxOutput: maxBody)
-                case .deflate: inflater = Inflater(format: .auto, maxOutput: maxBody)
-                case .brotli, .unknown:
-                    fail("unsupported Content-Encoding", &out)
-                    continue
-                }
+                inflater = nil
+                encoding = h.contentEncoding
                 out.append(.head(h))
             case .body(let raw):
+                // The decoder starts with the first body byte: a response
+                // with no body (HEAD, 204, 304, Content-Length: 0) has
+                // nothing to decode, whatever Content-Encoding says.
+                if inflater == nil && !raw.isEmpty {
+                    switch encoding {
+                    case .identity: break
+                    case .gzip: inflater = Inflater(format: .gzip, maxOutput: maxBody)
+                    case .deflate: inflater = Inflater(format: .auto, maxOutput: maxBody)
+                    case .brotli, .unknown:
+                        fail("unsupported Content-Encoding", &out)
+                        continue
+                    }
+                }
                 if inflater != nil {
                     do throws(InflateError) {
                         try inflater!.feed(raw)
@@ -315,7 +347,7 @@ final class FetchExchange {
             done = true
             return out
         }
-        if transport.inputEnded && !reader.finished { out += reader.finish() }
+        if transport.inputEnded && !reader.finished { out += reader.finish(cleanClose: transport.closedCleanly) }
         if reader.finished { done = true }
         return out
     }

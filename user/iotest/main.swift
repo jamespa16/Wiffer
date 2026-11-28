@@ -85,6 +85,87 @@ do throws(SysError) {
     check("file ops (\(error.message))", false)
 }
 
+// Sparse writes and the size limit (BUGS.md #2: a seek far past the end and
+// a write used to make the kernel allocate the gap and halt).
+do throws(SysError) {
+    let f = try File.open("gap.bin", flags: OpenFlags.read | OpenFlags.write | OpenFlags.create)
+    check("seek past the end, then write", f.seek(10) == 10 && f.write("x") == 1)
+    f.seek(0)
+    check("the gap reads as zeros", readBytes(f, 16) == [UInt8](repeating: 0, count: 10) + [0x78])
+    check("seek to 1 GiB, then write, is ENOSPC", f.seek(1 << 30) == 1 << 30 && f.write("y") == -Errno.ENOSPC)
+    check("seek to 2^40, then write, is ENOSPC", f.seek(1 << 40) == 1 << 40 && f.write("y") == -Errno.ENOSPC)
+    check("a refused write changes nothing", (try? f.stat())?.size == 11)
+    check("an empty write past the end doesn't extend the file", f.seek(100) == 100 && f.write("") == 0
+          && (try? f.stat())?.size == 11)
+    check("close after refused writes is 0", f.close() == 0)
+    check("the file kept what was written", (try? FS.stat("gap.bin"))?.size == 11)
+    try FS.unlink("gap.bin")
+} catch {
+    check("sparse writes (\(error.message))", false)
+}
+
+// The write-back at the last close (BUGS.md #10).
+do throws(SysError) {
+    let f = try File.open("r1.txt", flags: OpenFlags.write | OpenFlags.create)
+    f.write("renamed while open")
+    try FS.rename("r1.txt", to: "r2.txt")
+    check("close after a rename while open is 0", f.close() == 0)
+    check("the written data follows the rename",
+          text(try File.open("r2.txt").readAll()) == "renamed while open" && (try? FS.stat("r1.txt")) == nil)
+    try FS.mkdir("rd")
+    let g = try File.open("r2.txt", flags: OpenFlags.write | OpenFlags.append)
+    g.write(", twice")
+    try FS.rename("r2.txt", to: "rd/r3.txt")
+    try FS.rename("rd", to: "rd2")
+    check("close after renaming the file and its directory is 0", g.close() == 0)
+    check("an append follows the file and its directory",
+          text(try File.open("rd2/r3.txt").readAll()) == "renamed while open, twice")
+    try FS.unlink("rd2/r3.txt")
+    try FS.unlink("rd2")
+
+    let u = try File.open("u.txt", flags: OpenFlags.write | OpenFlags.create)
+    u.write("gone")
+    try FS.unlink("u.txt")
+    check("close after an unlink while open is 0", u.close() == 0)
+    check("an unlinked file isn't brought back by its close", (try? FS.stat("u.txt")) == nil)
+
+    let old = try File.open("n.txt", flags: OpenFlags.write | OpenFlags.create)
+    old.write("old")
+    try FS.unlink("n.txt")
+    let new = try File.open("n.txt", flags: OpenFlags.write | OpenFlags.create)
+    new.write("new")
+    check("close of the new file is 0", new.close() == 0)
+    check("close of the removed one is 0", old.close() == 0)
+    check("a removed file's close doesn't overwrite a new file of its name", text(try File.open("n.txt").readAll()) == "new")
+    try FS.unlink("n.txt")
+
+    let a = try File.open("two.txt", flags: OpenFlags.write | OpenFlags.create)
+    let b = try File.open("two.txt", flags: OpenFlags.write)
+    a.write("first")
+    b.write("2nd")
+    check("two fds on one path: both close with 0", b.close() == 0 && a.close() == 0)
+    check("two fds on one path: the last close's bytes win", text(try File.open("two.txt").readAll()) == "first")
+    try FS.unlink("two.txt")
+} catch {
+    check("write-back at close (\(error.message))", false)
+}
+
+// A write-back that fails is reported by the close (BUGS.md #10): a file
+// bigger than the disk (64 MiB in the harness) is accepted by write (it
+// lives in memory until the close) and refused by FAT at the close.
+if work.hasPrefix("/disk") {
+    do throws(SysError) {
+        let f = try File.open("full.bin", flags: OpenFlags.write | OpenFlags.create)
+        let size = 80 << 20
+        check("a write past the disk's size is taken (in memory)", f.seek(size) == size && f.write("z") == 1)
+        check("its close reports the full disk (ENOSPC)", f.close() == -Errno.ENOSPC)
+        check("the file on disk is as it was", (try? FS.stat("full.bin"))?.size == 0)
+        try FS.unlink("full.bin")
+    } catch {
+        check("disk full at close (\(error.message))", false)
+    }
+}
+
 // Errors.
 check("open missing is ENOENT", errnoOf(openRaw("nosuch", OpenFlags.read)) == Errno.ENOENT)
 check("create+exclusive on existing is EEXIST",

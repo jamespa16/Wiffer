@@ -145,12 +145,14 @@ struct FrameAllocator {
     }
 
     /// Allocate `count` physically contiguous frames. Returns the physical
-    /// address of the first, or nil if no run is free.
-    mutating func allocate(count: Int = 1) -> UInt? {
-        guard count > 0, bitmap != nil else { return nil }
+    /// address of the first, or nil if no run is free, or if fewer than
+    /// `keeping` frames would be left free after it (memory sized by a
+    /// program passes memoryReserveFrames: see heap.swift).
+    mutating func allocate(count: Int = 1, keeping: Int = 0) -> UInt? {
+        guard count > 0, keeping >= 0, bitmap != nil else { return nil }
         let flags = pmmLock.acquireIRQ()
         defer { pmmLock.releaseIRQ(flags) }
-        guard count <= freeFrames else { return nil }
+        guard count <= freeFrames - keeping else { return nil }
         // Two passes: from the hint to the end, then from 0.
         for pass in 0..<2 {
             var i = pass == 0 ? hint : 0
@@ -181,6 +183,35 @@ struct FrameAllocator {
         return nil
     }
 
+    /// Is there a run of `count` free contiguous frames right now? (What a
+    /// large heap block needs; another CPU may take part of it before the
+    /// caller allocates.)
+    func hasFreeRun(_ count: Int) -> Bool {
+        guard count > 0, bitmap != nil else { return count <= 0 }
+        let flags = pmmLock.acquireIRQ()
+        defer { pmmLock.releaseIRQ(flags) }
+        guard count <= freeFrames else { return false }
+        var run = 0, i = 0
+        while i < frameCount {
+            if i & 63 == 0 && i + 64 <= frameCount {
+                let w = bitmap![i >> 6]
+                if w == ~0 { run = 0; i += 64; continue }
+                if w == 0 {
+                    run += 64
+                    if run >= count { return true }
+                    i += 64
+                    continue
+                }
+            }
+            if isUsed(i) { run = 0 } else {
+                run += 1
+                if run >= count { return true }
+            }
+            i += 1
+        }
+        return false
+    }
+
     /// Free `count` frames starting at physical address `phys`.
     mutating func free(_ phys: UInt, count: Int = 1) {
         let flags = pmmLock.acquireIRQ()
@@ -203,3 +234,59 @@ struct FrameAllocator {
 }
 
 var pmm = FrameAllocator()
+
+// MARK: Memory budget (BUGS.md #2)
+//
+// Running out of kernel heap is fatal (heapAllocationFailed), so memory
+// whose size a program chooses must stop short of it:
+// - user pages (mapZeroed: ELF segments, stacks, demand faults) and window
+//   buffers allocate frames only while memoryReserveFrames stay free;
+// - kernel heap memory sized by a program (file contents, pipe buffers) is
+//   checked first with heapCanTake, which also leaves the reserve;
+// - one process may own at most processFrameLimit frames, so a single
+//   program can't take all of user memory from the others.
+// The reserve is for the kernel's own allocations, which are bounded (per
+// syscall, per socket, per window...), and absorbs the race between a check
+// and the allocation it guards.
+
+/// Frames that program-sized memory must leave free: 1/16 of memory, at
+/// least 8 MiB (64 MiB with QEMU's 1 GiB).
+var memoryReserveFrames: Int { max(pmm.totalFrames / 16, 2048) }
+
+/// Frames one process may own: its pages and page tables (window buffers
+/// are separate, limited per process by WinLimit). 3/4 of what's left
+/// after the reserve.
+var processFrameLimit: Int { max(pmm.totalFrames - memoryReserveFrames, 0) * 3 / 4 }
+
+/// May the kernel heap take `total` more bytes, for something a program
+/// asked for, and still leave the reserve? `largest` is the biggest single
+/// block among them (default: all of it), which needs a contiguous run of
+/// frames. Another CPU can take memory between this check and the
+/// allocation; the reserve covers ordinary cases of that.
+func heapCanTake(_ total: Int, largest: Int? = nil) -> Bool {
+    let block = largest ?? total
+    guard total >= 0, block >= 0, total <= Int.max / 4, block <= total else { return false }
+    let frames = (total + frameSize - 1) / frameSize
+    guard pmm.freeFrames - frames >= memoryReserveFrames else { return false }
+    // A block above the largest class gets its own run (plus its header).
+    return block <= heapMaxClass || pmm.hasFreeRun((block + 64 + frameSize - 1) / frameSize)
+}
+
+/// heap.swift's _swift_allocate couldn't satisfy an allocation. Nothing in
+/// Swift can recover: swift_allocObject traps on nil (#UD, reported as an
+/// exception), and a raw allocate()'s caller (Surface's pixels, say) writes
+/// through it, to physical 0, which the identity map maps. So say what
+/// happened and halt, like an exception. Never allocates.
+func heapAllocationFailed(_ size: UInt) -> UnsafeMutableRawPointer? {
+    panicBegin()
+    _ = stdoutLock.acquireForPanic()
+    statusBarAlert(" *** OUT OF MEMORY: system halted (see the report below) ***")
+    puts("\u{1B}[0m\n\u{1B}[1;97;41m*** KERNEL OUT OF MEMORY ***\u{1B}[0m")
+    puts("\n    cpu    "); printDec(cpuIndex())
+    puts("\n    size   "); printDec(UInt64(size))
+    puts("\n    free   "); printDec(UInt64(pmm.freeFrames)); puts(" frames")
+    puts("\n\u{1B}[1;97;41m*** System halted. ***\u{1B}[0m\n")
+    panicFlush()
+    outb(0xF4, exceptionExitCode)
+    hcf()
+}

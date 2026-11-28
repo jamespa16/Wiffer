@@ -7,6 +7,7 @@ func libTests(_ t: Tests) {
     hostnameTests(t)
     certificateTests(t)
     validationTests(t)
+    nameConstraintTests(t)
     mozillaRootsTests(t)
     x509FuzzTests(t)
 }
@@ -239,6 +240,38 @@ func validationTests(_ t: Tests) {
         let p = try X509Validator.validate(chain: [certFile(t, "leaf-ec")], hostname: "localhost", now: x509TestNow, roots: pinned)
         t.equal(p.count, 1, "trusted leaf itself")
     } catch { t.check(false, "trusted leaf itself", error.description) }
+}
+
+func nameConstraintTests(_ t: Tests) {
+    t.section("name constraints")
+    // This leaf's dNSNames are "localhost" and "*.wiffer.test".
+    guard let leaf = try? X509Certificate(der: certFile(t, "leaf-ec")) else {
+        t.check(false, "parse leaf")
+        return
+    }
+    func allows(excluded: [String] = [], permitted: [String] = []) -> Bool {
+        var nc = X509NameConstraints()
+        nc.excludedDNS = excluded
+        nc.permittedDNS = permitted
+        return x509NameConstraintsAllow(nc, leaf)
+    }
+    t.check(!allows(excluded: ["secret.wiffer.test"], permitted: ["wiffer.test", "localhost"]),
+            "wildcard reaches an excluded name")
+    t.check(!allows(excluded: [".secret.wiffer.test"]), "excluded name, leading dot")
+    t.check(!allows(excluded: ["SECRET.Wiffer.TEST."]), "case and trailing dot")
+    t.check(!allows(excluded: ["other.example", "secret.wiffer.test"]), "second exclusion")
+    t.check(!allows(excluded: ["wiffer.test"]), "parent excluded")
+    t.check(!allows(excluded: [".wiffer.test"]), "parent excluded, leading dot")
+    t.check(!allows(excluded: ["test"]), "ancestor excluded")
+    t.check(!allows(excluded: [""]), "everything excluded")
+    t.check(!allows(excluded: ["localhost"]), "plain excluded name")
+    t.check(allows(excluded: ["a.secret.wiffer.test"]), "two labels down is out of reach")
+    t.check(allows(excluded: [".a.secret.wiffer.test"]), "two labels down, leading dot")
+    t.check(allows(excluded: ["secret.wiffer.example", "badwiffer.test", "secretwiffer.test"]), "unrelated exclusions")
+    t.check(allows(excluded: ["secret.www.example", "a.localhost"]), "other subtrees")
+    t.check(allows(permitted: ["wiffer.test", "localhost"]), "within permitted")
+    t.check(allows(permitted: [".wiffer.test", "localhost"]), "within permitted, leading dot")
+    t.check(!allows(permitted: ["www.wiffer.test", "localhost"]), "wider than permitted")
 }
 
 func mozillaRootsTests(_ t: Tests) {

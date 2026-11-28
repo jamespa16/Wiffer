@@ -1,7 +1,7 @@
 // /bin/crash <kind>: fault on purpose. The kernel should kill the process
 // with a one-line report and the shell should carry on.
 
-let kinds = "null write exec kernel ident ud trap de bp hlt cli io stack exit"
+let kinds = "null write exec kernel ident ud trap de bp hlt cli io stack oom exit"
 
 /// An address the optimiser can't see through.
 @inline(never) func opaque(_ x: UInt) -> UInt { x }
@@ -43,6 +43,14 @@ case "hlt": wiffer_fault_hlt()
 case "cli": wiffer_fault_cli()
 case "io": wiffer_fault_in()
 case "stack": print(recurse(0)) // runs into the guard page below the stack
+case "oom": // touch page after page of a huge mapping: this process runs out
+    // of memory (BUGS.md #2), the kernel doesn't
+    guard let big = Memory.map(1 << 38) else { print("crash: map failed"); Process.exit(1) }
+    var at = UInt(bitPattern: big)
+    while true {
+        UnsafeMutablePointer<UInt8>(bitPattern: opaque(at))!.pointee = 1
+        at += UInt(Memory.pageSize)
+    }
 case "exit": Process.exit(3)
 default:
     print("crash: unknown kind '\(args[1])' (\(kinds))")

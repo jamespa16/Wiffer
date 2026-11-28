@@ -263,6 +263,21 @@ func processTests(_ t: inout SelfTest) {
         + [0x48, 0x89, 0xC3, 0x48, 0xC7, 0x03, 0x55, 0, 0, 0] + [0x48, 0x89, 0xDF, 0xBE] + imm32(0x1000)
         + blobSyscall(SyscallNumber.unmap) + [0x48, 0x8B, 0x03] + blobExitRAX
     t.check("6C: unmap, then a read faults", runBlob("unmap", unmapTouch).status == .faulted(14))
+    // BUGS #3: unmap(0x200_0000_0000, 2^46) over a touched page returns
+    // (it used to walk 2^34 pages in the kernel), then the read faults.
+    let hugeUnmap: [UInt8] = [0xBF] + imm32(0) + [0xBE] + imm32(0x1000) + [0xBA] + imm32(3) + blobSyscall(SyscallNumber.map)
+        + [0x48, 0x89, 0xC3, 0x48, 0xC7, 0x03, 0x55, 0, 0, 0]
+        + [0x48, 0xBF] + imm64(0x200_0000_0000) + [0x48, 0xBE] + imm64(1 << 46)
+        + blobSyscall(SyscallNumber.unmap) + [0x48, 0x8B, 0x03] + blobExitRAX
+    let hu = runBlob("hugeunmap", hugeUnmap)
+    t.check("6C: a huge unmap returns and unmaps", hu.status == .faulted(14) && has(hu.output, "page fault at 0x4000_0000_0000,"))
+    // And protect of a whole 1 TiB region with one page touched.
+    let hugeProtect: [UInt8] = [0xBF] + imm32(0) + [0x48, 0xBE] + imm64(1 << 40) + [0xBA] + imm32(3)
+        + blobSyscall(SyscallNumber.map) + [0x48, 0x89, 0xC3, 0x48, 0xC7, 0x03, 0x55, 0, 0, 0]
+        + [0x48, 0x89, 0xDF, 0x48, 0xBE] + imm64(1 << 40) + [0xBA] + imm32(1) + blobSyscall(SyscallNumber.protect)
+        + [0x48, 0x8B, 0x03, 0x48, 0x89, 0x03] + blobExitRAX
+    let hp = runBlob("hugeprot", hugeProtect)
+    t.check("6C: a huge protect returns and applies", hp.status == .faulted(14) && has(hp.output, "page fault at 0x4000_0000_0000,"))
 
     // Bad ELF files are refused without leaking.
     if let file = try? vfs.read("/bin/hello") {

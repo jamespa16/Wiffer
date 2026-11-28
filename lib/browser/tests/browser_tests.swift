@@ -257,6 +257,8 @@ private final class ScriptServer {
     var refuse = false
     var closeAfterResponse = false
     var hold = false
+    /// Streams report closedCleanly false (TLS without close_notify).
+    var unclean = false
 }
 
 private final class ScriptStream: BrowserStream {
@@ -274,6 +276,7 @@ private final class ScriptStream: BrowserStream {
     }
 
     override var state: BrowserStreamState { st }
+    override var closedCleanly: Bool { !server.unclean }
     override func send(_ bytes: [UInt8]) { buf += bytes }
     override func receive() -> [UInt8] {
         let d = inbox
@@ -457,6 +460,8 @@ private func httpTests(_ t: Tests) {
     _ = run(h, 300, BrowserRequest(url: url("https://secure.test/final")))
     t.check(tlsAsked, "https asks for TLS")
 
+    httpBugTests(t)
+
     // Loader + HTTP transport together.
     let l = BrowserLoader(text: fonts(t), width: 400, height: 300)
     l.addTransport(h)
@@ -464,6 +469,213 @@ private func httpTests(_ t: Tests) {
     l.navigate(BrowserRequest(url: url("http://h.test/redir")), now: now)
     pump(l, &now, rounds: 10)
     t.check(l.page?.url.href == "http://h.test/final" && l.phase == .done, "loader over HTTP with a redirect")
+}
+
+/// A raw connection that hands over `inbox` at once and then reports the
+/// peer's FIN (under a BrowserTLSStream: the server's TLS bytes).
+private final class TLSScriptRaw: BrowserStream {
+    var inbox: [UInt8]
+    var st = BrowserStreamState.open
+    init(_ data: [UInt8]) { inbox = data; super.init() }
+    override var state: BrowserStreamState { st }
+    override func send(_ bytes: [UInt8]) {}
+    override func receive() -> [UInt8] {
+        let d = inbox
+        inbox = []
+        if st == .open { st = .closed }
+        return d
+    }
+    override func close() { st = .closed }
+}
+
+/// The RFC 8448 section 3 handshake, to run a real BrowserTLSStream.
+private final class BrowserTLS8448 {
+    var values: [(String, [UInt8])] = []
+    init?(_ t: Tests) {
+        guard let data = t.readFile("lib/tls/fixtures/rfc8448.txt") else { return nil }
+        var line: [UInt8] = []
+        for b in data + [0x0a] {
+            if b != 0x0a { line.append(b); continue }
+            if let sp = line.firstIndex(of: 0x20), line.first != 0x23 {
+                values.append((String(decoding: line[..<sp], as: UTF8.self), unhex(String(decoding: line[(sp + 1)...], as: UTF8.self))))
+            }
+            line = []
+        }
+    }
+    func get(_ k: String) -> [UInt8] {
+        for (n, v) in values where n == k { return v }
+        return []
+    }
+    func config() -> TLSClientConfig {
+        let certMsg = get("s3.server.construct_a_certificate_handshake_message.certificate")
+        var leaf: [UInt8] = []
+        if certMsg.count > 11 {
+            let n = Int(certMsg[8]) << 16 | Int(certMsg[9]) << 8 | Int(certMsg[10])
+            if 11 + n <= certMsg.count { leaf = Array(certMsg[11..<(11 + n)]) }
+        }
+        var c = TLSClientConfig(serverName: "server", trust: .pinned(leaf),
+                                now: asn1UnixTime(year: 2026, month: 11, day: 18, hour: 12, minute: 0, second: 0))
+        c.alpn = []
+        c.cipherSuites = [0x1301, 0x1303, 0x1302]
+        c.supportedGroups = [0x001d, 0x0017, 0x0018, 0x0019, 0x0100, 0x0101, 0x0102, 0x0103, 0x0104]
+        c.keyShareGroups = [TLSConst.x25519]
+        c.signatureAlgorithms = [0x0403, 0x0503, 0x0603, 0x0203, 0x0804, 0x0805, 0x0806,
+                                 0x0401, 0x0501, 0x0601, 0x0201, 0x0402, 0x0502, 0x0602, 0x0202]
+        c.middleboxCompatibility = false
+        c.sendRenegotiationInfo = true
+        c.sendSessionTicket = true
+        c.sendPSKModes = true
+        c.recordSizeLimit = 0x4001
+        return c
+    }
+    func random() -> (Int) -> [UInt8] {
+        let ch = get("s3.client.construct_a_clienthello_handshake_message.clienthello")
+        var chunks = [Array(ch.count >= 38 ? ch[6..<38] : []), get("s3.client.create_an_ephemeral_x25519_key_pair.private_key")]
+        return { n in chunks.isEmpty ? [UInt8](repeating: 0, count: n) : chunks.removeFirst() }
+    }
+    /// The server's handshake flight, then `plain` as application data
+    /// (and close_notify if asked), all under the RFC 8448 keys.
+    func server(_ plain: [UInt8], closeNotify: Bool) -> [UInt8] {
+        var w = TLSRecordLayer()
+        w.writeState = TLSCipherSuite(TLSConst.aes128GCMSHA256)?.cipherState(secret: get("s3.server.derive_secret_tls13_s_ap_traffic.expanded"))
+        var out = get("s3.server.send_handshake_record.complete_record") + get("s3.server.send_handshake_record.complete_record.1")
+        out += w.encode(TLSConst.applicationData, plain)
+        if closeNotify { out += w.encode(TLSConst.alert, [1, TLSAlert.closeNotify]) }
+        return out
+    }
+}
+
+/// BUGS #4, #5, #6, #8, #9 in the HTTP transport.
+private func httpBugTests(_ t: Tests) {
+    t.section("http client: redirects, retries, truncation, bodyless, invalidation")
+    let srv = ScriptServer()
+    let h = BrowserHTTPTransport()
+    h.openStream = { _, _, _, _ in ScriptStream(srv) }
+    h.unixTime = { 1_700_000_000 }
+    _ = h.cookies.setCookie(Array("evil=1; Path=/".utf8), from: url("http://evil.test/"), now: 1_700_000_000)
+    _ = h.cookies.setCookie(Array("victim=2; Path=/".utf8), from: url("http://victim.test/"), now: 1_700_000_000)
+    var posts = 0, puts = 0, dropNext = false
+    srv.respond = { req in
+        if strHas(req, "Host: evil.test") { return resp(307, ["Location: http://victim.test/api"], []) }
+        if strHas(req, "Host: victim.test") { return resp(200, [], Array("victim".utf8)) }
+        if req.hasPrefix("PUT /same ") { return resp(307, ["Location: /same2"], []) }
+        if req.hasPrefix("GET /moved ") { return resp(301, ["Location: /final", "Cache-Control: max-age=600"], []) }
+        if req.hasPrefix("GET /final ") { return resp(200, [], Array("final".utf8)) }
+        if req.hasPrefix("POST /p ") || req.hasPrefix("PUT /p ") {
+            if req.hasPrefix("POST") { posts += 1 } else { puts += 1 }
+            if dropNext { dropNext = false; return nil }
+            return resp(200, [], Array("done".utf8))
+        }
+        if req.hasPrefix("GET /cut ") { return Array("HTTP/1.0 200 OK\r\nCache-Control: max-age=600\r\n\r\npartial".utf8) }
+        if req.hasPrefix("HEAD /gz ") { return Array("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 40\r\n\r\n".utf8) }
+        if req.hasPrefix("GET /gz304 ") {
+            if strHas(req, "If-None-Match") { return Array("HTTP/1.1 304 Not Modified\r\nContent-Encoding: gzip\r\nETag: \"g\"\r\n\r\n".utf8) }
+            return resp(200, ["ETag: \"g\"", "Cache-Control: no-cache"], Array("plain".utf8))
+        }
+        if req.hasPrefix("GET /item ") { return resp(200, ["Cache-Control: max-age=600"], Array("v\(posts)".utf8)) }
+        if req.hasPrefix("POST /item ") { posts += 1; return resp(200, [], Array("posted".utf8)) }
+        return resp(200, [], Array("other".utf8))
+    }
+
+    // #4: a cross-origin 307 keeps PUT and its body but not Authorization,
+    // the custom header or the first origin's cookie.
+    var put = BrowserRequest(url: url("http://evil.test/x"))
+    put.method = "PUT"
+    put.body = Array("data".utf8)
+    put.contentType = "text/plain"
+    put.headers = [HTTPHeader("Authorization", "Bearer s3cret"), HTTPHeader("X-Custom", "1"), HTTPHeader("Accept-Language", "en")]
+    var (r, e) = doneBody(run(h, 1, put))
+    var last = srv.requests.last ?? ""
+    t.check(r.map { browserText($0.body) } == "victim" && last.hasPrefix("PUT /api ") && strHas(last, "Host: victim.test") && strHas(last, "\r\n\r\ndata"),
+            "cross-origin 307: PUT and body follow", last)
+    t.check(!strHas(last, "Authorization") && !strHas(last, "X-Custom") && !strHas(last, "evil=1") && strHas(last, "Accept-Language: en"),
+            "cross-origin 307: no Authorization, custom header or old cookie", last)
+    t.check(strHas(last, "Cookie: victim=2"), "cross-origin 307: cookies computed for the new URL")
+    put.url = url("http://same.test/same")
+    (r, e) = doneBody(run(h, 2, put))
+    last = srv.requests.last ?? ""
+    t.check(last.hasPrefix("PUT /same2 ") && strHas(last, "Authorization: Bearer s3cret") && strHas(last, "X-Custom: 1"),
+            "same-origin 307: headers kept", last)
+    // followRedirects false: the 3xx comes back as is, and isn't cached.
+    var manual = BrowserRequest(url: url("http://same.test/moved"))
+    manual.followRedirects = false
+    (r, e) = doneBody(run(h, 3, manual))
+    t.check(r?.status == 301 && r?.headers.httpValue("Location") == Array("/final".utf8), "followRedirects false: 301 delivered")
+    (r, e) = doneBody(run(h, 4, BrowserRequest(url: url("http://same.test/moved"))))
+    t.check(r?.status == 200 && r?.url.href == "http://same.test/final", "the manual 301 was not cached as a final response")
+
+    // #5: a reused connection that closes before the response.
+    _ = run(h, 10, BrowserRequest(url: url("http://k.test/warm")))
+    var post = BrowserRequest(url: url("http://k.test/p"))
+    post.method = "POST"
+    post.body = Array("once".utf8)
+    dropNext = true
+    (r, e) = doneBody(run(h, 11, post))
+    t.check(e != nil && posts == 1, "POST on a dropped keep-alive connection fails and is not resent (\(posts) sent)")
+    _ = run(h, 12, BrowserRequest(url: url("http://k.test/warm")))
+    var put2 = BrowserRequest(url: url("http://k.test/p"))
+    put2.method = "PUT"
+    put2.body = Array("again".utf8)
+    dropNext = true
+    (r, e) = doneBody(run(h, 13, put2))
+    t.check(r.map { browserText($0.body) } == "done" && puts == 2, "PUT (idempotent) is retried on a new connection (\(puts) sent)")
+
+    // #6: a close-delimited body cut by an unclean close.
+    srv.unclean = true
+    srv.closeAfterResponse = true
+    let n0 = srv.requests.count
+    (r, e) = doneBody(run(h, 20, BrowserRequest(url: url("http://t.test/cut"))))
+    t.check(r == nil && e != nil, "close-delimited body, unclean close: an error")
+    srv.unclean = false
+    (r, e) = doneBody(run(h, 21, BrowserRequest(url: url("http://t.test/cut"))))
+    t.check(r.map { browserText($0.body) } == "partial" && srv.requests.count == n0 + 2,
+            "the truncated response was not cached; a clean close completes")
+    srv.closeAfterResponse = false
+    if let fx = BrowserTLS8448(t) {
+        let tlsH = BrowserHTTPTransport()
+        tlsH.unixTime = { 1_700_000_000 }
+        var notify = false
+        let http = Array("HTTP/1.0 200 OK\r\nCache-Control: max-age=600\r\n\r\nthe whole body?".utf8)
+        tlsH.openStream = { _, _, _, _ in
+            BrowserTLSStream(raw: TLSScriptRaw(fx.server(http, closeNotify: notify)), config: fx.config(), random: fx.random())
+        }
+        (r, e) = doneBody(run(tlsH, 1, BrowserRequest(url: url("https://server/"))))
+        t.check(r == nil && e != nil, "TLS: close-delimited body without close_notify: an error",
+                e.map { $0.detail } ?? "delivered")
+        t.check(tlsH.cache.lookup(url("https://server/"), now: 1_700_000_000) == nil, "TLS: the truncated body is not cached")
+        notify = true
+        (r, e) = doneBody(run(tlsH, 2, BrowserRequest(url: url("https://server/"))))
+        t.check(r.map { browserText($0.body) } == "the whole body?", "TLS: close_notify ends the body cleanly",
+                e.map { $0.detail } ?? "")
+    } else {
+        t.check(false, "RFC 8448 fixture")
+    }
+
+    // #8: no body, nothing to decode.
+    var headReq = BrowserRequest(url: url("http://b.test/gz"))
+    headReq.method = "HEAD"
+    (r, e) = doneBody(run(h, 30, headReq))
+    t.check(r?.status == 200 && r?.body.isEmpty == true && e == nil, "HEAD with Content-Encoding: gzip", e.map { $0.detail } ?? "")
+    _ = run(h, 31, BrowserRequest(url: url("http://b.test/gz304")))
+    (r, e) = doneBody(run(h, 32, BrowserRequest(url: url("http://b.test/gz304"))))
+    t.check(r.map { browserText($0.body) } == "plain" && e == nil, "304 with Content-Encoding: gzip revalidates", e.map { $0.detail } ?? "")
+    var direct = BrowserRequest(url: url("http://b.test/gz304"))
+    direct.reload = true
+    direct.headers = [HTTPHeader("If-None-Match", "\"g\"")]
+    (r, e) = doneBody(run(h, 33, direct))
+    t.check(r?.status == 304 && e == nil, "an unconditional-to-us 304 with Content-Encoding is delivered", e.map { $0.detail } ?? "")
+
+    // #9: POST invalidates the cached GET.
+    posts = 0
+    (r, _) = doneBody(run(h, 40, BrowserRequest(url: url("http://c.test/item"))))
+    (r, _) = doneBody(run(h, 41, BrowserRequest(url: url("http://c.test/item"))))
+    t.check(r.map { browserText($0.body) } == "v0", "GET cached")
+    var p2 = BrowserRequest(url: url("http://c.test/item"))
+    p2.method = "POST"
+    p2.body = Array("x".utf8)
+    _ = run(h, 42, p2)
+    (r, _) = doneBody(run(h, 43, BrowserRequest(url: url("http://c.test/item"))))
+    t.check(r.map { browserText($0.body) } == "v1", "after a POST, GET refetches", r.map { browserText($0.body) } ?? "")
 }
 
 // MARK: Hostile input

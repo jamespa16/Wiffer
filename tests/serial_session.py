@@ -272,6 +272,9 @@ FAULT_CHECKS = [
             "cr2    0x0000700000000000"]),
     ("gp", ["*** EXCEPTION 13: #GP general protection fault", "rip    0xffffffff8"]),
     ("df", ["*** EXCEPTION 8: #DF double fault", "rsp    0x0000700000000000"]),
+    # BUGS.md #2: a kernel allocation the heap can't satisfy is reported and
+    # halts (it used to trap as #UD, or hand a raw allocate() address 0).
+    ("oom", ["*** KERNEL OUT OF MEMORY ***", "size   1099511627776", "*** System halted. ***"]),
 ]
 # Phase S: a fault on an AP (CPU 1) stops the others and reports its CPU.
 if int(SMP) >= 2:
@@ -794,6 +797,7 @@ def main():
         print(f"{'PASS' if ok else 'FAIL'}: uptime advances (ticks {samples})")
 
         failures += smp_checks(s, opts.timeout)
+        failures += memory_checks(s, opts.timeout)
         failures += process_checks(s, opts.timeout)
         failures += program_io_checks(s, opts.timeout, "6E")
         failures += net_checks(s, opts.timeout)
@@ -1404,6 +1408,37 @@ def net_checks(s: Session, timeout: float) -> int:
     return failures
 
 
+def memory_checks(s: Session, timeout: float) -> int:
+    """BUGS.md #2: a program touching page after page of a huge mapping is
+    killed for want of memory (its own limit, or the kernel's reserve), and
+    the kernel carries on with every frame back; two at once too."""
+    failures = 0
+    def check(ok, label, detail=""):
+        nonlocal failures
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}: {label}" + ("" if ok else f"\n  {detail}"))
+        return ok
+    def used():
+        m = re.search(r"(\d+) used", s.command("mem", timeout))
+        return int(m.group(1)) if m else None
+    s.command("crash exit", timeout)  # warm up: first spawns allocate tables
+    before = used()
+    t0 = time.time()
+    got = s.command("crash oom", max(timeout, 180.0))
+    check("(crash): out of memory at 0x" in got, f"oom: a program exhausting memory is killed ({time.time() - t0:.1f} s)",
+          repr(got[-300:]))
+    t0 = time.time()
+    got = s.command("crash oom | crash oom", max(timeout, 360.0))
+    check(got.count("out of memory at 0x") == 2, f"oom: two at once are both killed ({time.time() - t0:.1f} s)",
+          repr(got[-500:]))
+    got = s.command("echo still here", timeout)
+    check("\r\nstill here\r\n" in got, "oom: the shell carries on", repr(got))
+    after = used()
+    check(before is not None and after is not None and after <= before + 64,
+          f"oom: the frames came back (used {before} -> {after})")
+    return failures
+
+
 def process_checks(s: Session, timeout: float) -> int:
     """Phase 6C: a background `spin` shows in `ps` and `kill` stops it.
     Phase 6D (any -smp count, 1 included): with a spin per CPU the shell
@@ -1814,6 +1849,16 @@ def gui_checks(s: Session, timeout: float) -> int:
     check(abs(used - base_frames) <= 8, "memory is back to baseline", f"{base_frames} -> {used}")
     px = s.pixel_at(r[0] + r[2] - 8, r[1] + 22 + 70, dump)
     check(px != MARKER, "its pixels left the screen", px.hex())
+
+    # BUGS #1: a window fd passed to a child (on another CPU with -smp > 1):
+    # the child can't present, retitle or resize it, and its last close
+    # leaves the owner's buffer intact; nothing is left behind.
+    got = s.command("wintest share", timeout)
+    check("share: 0 failed" in got or b"share: 0 failed" in s.log, "a child given a window fd can't use it on the buffer",
+          repr(got[-300:]))
+    check(find("share")[0] is None, "and the shared window is gone", str(s.windows()))
+    used = used_frames()
+    check(abs(used - base_frames) <= 8, "memory is back to baseline after the shared window", f"{base_frames} -> {used}")
 
     # The launcher menu.
     _, buttons = s.windows()

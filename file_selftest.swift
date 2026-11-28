@@ -93,7 +93,61 @@ func fileTests(_ t: inout SelfTest) {
     if case .data(let d) = ch.tryRead(1), d == [3] {} else { t.check("6E2: input survives detach", false) }
     if case .data(let d) = ch.tryRead(1), d.isEmpty {} else { t.check("6E2: a detached console reads end of file", false) }
 
+    memoryBudgetTests(&t)
     programTests(&t)
+}
+
+/// BUGS.md #2: memory a program sizes stops at the reserve, with an error
+/// for the program, instead of running the kernel out of memory.
+func memoryBudgetTests(_ t: inout SelfTest) {
+    let frames0 = pmm.freeFrames, chunks0 = heap.chunkFrames, splits0 = splitPages
+    guard let node = try? vfs.create("/budget.bin") else {
+        t.check("budget: a scratch file", false)
+        return
+    }
+    let f = VFSFile(node: node, path: "/budget.bin", read: true, write: true, append: false, truncate: false)
+    f.addRef()
+    _ = f.seek(maxFileBytes, SeekWhence.set)
+    var refused = false
+    if case .error(let e) = f.tryWrite([1]), e == Errno.ENOSPC { refused = true }
+    t.check("budget: a write ending past maxFileBytes is ENOSPC", refused)
+
+    // Hold frames until only the reserve and 4 more are free.
+    let leave = memoryReserveFrames + 4
+    var held: [(phys: UInt, count: Int)] = []
+    held.reserveCapacity(4096)
+    var run = 4096
+    while pmm.freeFrames > leave && run > 0 && held.count < 4096 {
+        let n = min(run, pmm.freeFrames - leave)
+        if let phys = pmm.allocate(count: n) { held.append((phys, n)) } else { run /= 2 }
+    }
+    t.check("budget: memory held down to the reserve", pmm.freeFrames == leave)
+
+    t.check("budget: heapCanTake refuses a program-sized request", !heapCanTake(64 * 1024) && heapCanTake(0))
+    let small = [UInt8](repeating: 1, count: 8192) // the kernel's own allocations still work
+    t.check("budget: kernel allocations still work in the reserve", small.count == 8192)
+    _ = f.seek(16 << 20, SeekWhence.set)
+    refused = false
+    if case .error(let e) = f.tryWrite([1]), e == Errno.ENOMEM { refused = true }
+    t.check("budget: a seek 16 MiB past the end and a write is ENOMEM", refused && f.size == 0)
+    // (Other tasks may allocate or free a few frames meanwhile: the checks
+    // allow for that.)
+    if let space = AddressSpace() {
+        let mapped = mapZeroed(space, userSpaceStart, pages: 4096, flags: [.user, .write, .noExec])
+        t.check("budget: user pages stop at the reserve", !mapped && space.ownedFrames < 64)
+    }
+    t.check("budget: window buffers stop at the reserve", allocateBuffer(width: 128, height: 128) == nil)
+    var entry: FSError? = nil
+    do throws(FSError) { try vfs.create("/budget2.bin") } catch { entry = error }
+    t.check("budget: a new file is refused (ENOMEM)", entry == .noMemory && !vfs.exists("/budget2.bin"))
+
+    for h in held { pmm.free(h.phys, count: h.count) }
+    held = []
+    t.check("budget: the file's close has nothing to write back", f.dropRef() == 0 && node.size == 0)
+    _ = try? vfs.remove("/budget.bin")
+    let leaked = frames0 - pmm.freeFrames - (heap.chunkFrames - chunks0) - (splitPages - splits0)
+    if leaked != 0 { print("  budget: \(leaked) frames not back") }
+    t.check("budget: the held frames came back", leaked < 64)
 }
 
 var ctrlcHelperDone = false

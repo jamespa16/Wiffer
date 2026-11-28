@@ -113,6 +113,8 @@ struct JSWebFetchParams {
     var body: [UInt8]? = nil
     var mode = "cors"
     var credentials = "same-origin"
+    /// "follow", "error" or "manual" (fetch's RequestInit.redirect).
+    var redirect = "follow"
     var reload = false
     /// "fetch" or "XMLHttpRequest" (console messages).
     var api = "fetch"
@@ -128,6 +130,24 @@ final class JSWebJob {
     var aborted = false
     init(id: Int) { self.id = id }
     func mark(_ h: JSHeap) { for v in keep { h.markValue(v) } }
+}
+
+/// A fetch across its redirect hops (Fetch: the request's current URL,
+/// method, headers and body, its response tainting, tainted origin flag
+/// and redirect count).
+final class JSWebFetchState {
+    var p: JSWebFetchParams
+    /// "basic", "cors" or "opaque"; once not "basic" it never goes back.
+    var tainting = "basic"
+    /// A cross-origin hop redirected to yet another origin: the Origin
+    /// header (and the CORS checks) use "null" from then on.
+    var taintedOrigin = false
+    var redirects = 0
+    init(_ p: JSWebFetchParams) { self.p = p }
+    /// Cookies are sent and stored: credentials "include", or "same-origin"
+    /// while every hop so far was same-origin.
+    var includeCredentials: Bool { p.credentials == "include" || (p.credentials == "same-origin" && tainting == "basic") }
+    func serializedOrigin(_ page: String) -> String { taintedOrigin ? "null" : page }
 }
 
 // MARK: CORS tables
@@ -220,123 +240,208 @@ extension JSWeb {
     func consoleError(_ s: String) { b.host.console(.error, s) }
 
     /// Send `p` with the same-origin policy and CORS; `done` runs as a task.
+    /// Redirects are followed here, one hop at a time (Fetch "main fetch" /
+    /// "HTTP fetch" / "HTTP-redirect fetch"): every hop is checked on its
+    /// own (mode, response tainting, credentials, preflight) before it is
+    /// sent, and every response of a CORS request (redirects included) must
+    /// pass the CORS check.
     func corsFetch(_ p: JSWebFetchParams, job: JSWebJob, _ done: @escaping (JSWebFetchOutcome) -> Void) {
-        let pageURL = b.url
-        let org = origin
-        let same = jswebSameOrigin(pageURL, p.url)
+        if String(decoding: p.url.scheme, as: UTF8.self) == "data" { done(dataURLFetch(p)); return }
+        mainFetch(JSWebFetchState(p), job: job, done)
+    }
+
+    /// One hop: decide how `st.p` (the current URL, method, headers, body)
+    /// may be fetched.
+    func mainFetch(_ st: JSWebFetchState, job: JSWebJob, _ done: @escaping (JSWebFetchOutcome) -> Void) {
+        let p = st.p
         let scheme = String(decoding: p.url.scheme, as: UTF8.self)
-        if scheme == "data" { done(dataURLFetch(p)); return }
-        if !same && p.mode == "same-origin" {
+        if jswebSameOrigin(b.url, p.url) && st.tainting == "basic" {
+            httpFetch(st, job: job, done)
+            return
+        }
+        if p.mode == "same-origin" {
             consoleError(p.api + " " + p.url.href + ": cross-origin request blocked (mode: same-origin)")
             done(.networkError("same-origin mode"))
             return
         }
-        if !same && scheme != "http" && scheme != "https" {
+        if p.mode == "no-cors" {
+            if p.redirect != "follow" { done(.networkError("no-cors with redirect mode " + p.redirect)); return }
+            if !jswebIsSimpleMethod(p.method) { done(.networkError("no-cors with a non-simple method")); return }
+            st.tainting = "opaque"
+            httpFetch(st, job: job, done)
+            return
+        }
+        if scheme != "http" && scheme != "https" {
             consoleError(p.api + " " + p.url.href + ": cross-origin requests are only supported for HTTP(S)")
             done(.networkError("unsupported scheme"))
             return
         }
-        var req = JSWebRequest(url: p.url)
-        req.method = p.method
-        req.headers = p.headers
-        req.body = p.body ?? []
-        req.reload = p.reload
-        let include = p.credentials == "include"
-        req.credentials = p.credentials != "omit" && (same || include)
-        if same {
-            send(req, job: job) { r in
-                switch r {
-                case .failure(let m): done(.networkError(m))
-                case .response(let resp):
-                    if jswebSameOrigin(pageURL, resp.url) { done(.response(resp, type: "basic")); return }
-                    // Redirected to another origin: it must allow us.
-                    if jswebCORSAllows(resp, origin: org, credentials: req.credentials) { done(.response(self.corsFiltered(resp), type: "cors")); return }
-                    self.blocked(p, why: "No 'Access-Control-Allow-Origin' header is present on the requested resource (after a redirect).")
-                    done(.networkError("CORS"))
-                }
-            }
-            return
-        }
-        if p.mode == "no-cors" {
-            if !jswebIsSimpleMethod(p.method) { done(.networkError("no-cors with a non-simple method")); return }
-            send(req, job: job) { r in
-                switch r {
-                case .failure(let m): done(.networkError(m))
-                case .response(let resp):
-                    var o = JSWebResponse(url: resp.url)
-                    o.status = 0
-                    done(.response(o, type: "opaque"))
-                }
-            }
-            return
-        }
-        // CORS.
-        req.headers.append((name: "Origin", value: org))
+        st.tainting = "cors"
         var unsafeNames: [String] = []
         for h in p.headers where !jswebIsSafelistedRequestHeader(h.name, h.value) {
             let l = jswebLowerASCII(h.name)
             if !unsafeNames.contains(l) { unsafeNames.append(l) }
         }
         unsafeNames.sort { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
-        let actual: () -> Void = { [unowned(unsafe) self] in
-            self.send(req, job: job) { r in
-                switch r {
-                case .failure(let m):
-                    self.blocked(p, why: "the request failed (" + m + ").")
-                    done(.networkError(m))
-                case .response(let resp):
-                    if jswebCORSAllows(resp, origin: org, credentials: req.credentials) {
-                        done(.response(self.corsFiltered(resp), type: "cors"))
-                    } else {
-                        let why = resp.header("Access-Control-Allow-Origin") == nil
-                            ? "No 'Access-Control-Allow-Origin' header is present on the requested resource."
-                            : "The 'Access-Control-Allow-Origin' header does not allow origin '" + org + "'."
-                        self.blocked(p, why: why)
-                        done(.networkError("CORS"))
-                    }
-                }
-            }
+        if jswebIsSimpleMethod(p.method) && unsafeNames.isEmpty { httpFetch(st, job: job, done); return }
+        preflight(st, unsafeNames: unsafeNames, job: job) { [unowned(unsafe) self] ok in
+            if ok { self.httpFetch(st, job: job, done) } else { done(.networkError("CORS preflight")) }
         }
-        if jswebIsSimpleMethod(p.method) && unsafeNames.isEmpty { actual(); return }
+    }
+
+    /// The CORS preflight for the current hop; `then(true)` if it allows the
+    /// request (the request itself is only sent after that).
+    func preflight(_ st: JSWebFetchState, unsafeNames: [String], job: JSWebJob, _ then: @escaping (Bool) -> Void) {
+        let p = st.p
+        let org = st.serializedOrigin(origin)
+        let credentials = st.includeCredentials
         var pre = JSWebRequest(url: p.url)
         pre.method = "OPTIONS"
         pre.credentials = false
         pre.preflight = true
         pre.reload = true
+        pre.followRedirects = false
         pre.headers = [(name: "Origin", value: org), (name: "Access-Control-Request-Method", value: p.method)]
         if !unsafeNames.isEmpty {
             var s = ""
             for (i, n) in unsafeNames.enumerated() { s += (i > 0 ? "," : "") + n }
             pre.headers.append((name: "Access-Control-Request-Headers", value: s))
         }
-        send(pre, job: job) { r in
+        send(pre, job: job) { [unowned(unsafe) self] r in
             if job.aborted { return }
             switch r {
             case .failure(let m):
                 self.blocked(p, why: "the preflight request failed (" + m + ").")
-                done(.networkError(m))
+                then(false)
             case .response(let resp):
-                guard resp.status >= 200 && resp.status < 300 && jswebCORSAllows(resp, origin: org, credentials: req.credentials) else {
+                // A redirected preflight fails too (Fetch: "ok status").
+                guard resp.status >= 200 && resp.status < 300 && jswebCORSAllows(resp, origin: org, credentials: credentials) else {
                     self.blocked(p, why: "Response to preflight request doesn't pass access control check.")
-                    done(.networkError("CORS preflight"))
+                    then(false)
                     return
                 }
                 let methods = jswebHeaderList(resp.header("Access-Control-Allow-Methods"))
-                let star = !req.credentials
+                let star = !credentials
                 if !jswebIsSimpleMethod(p.method) && !methods.contains(p.method) && !(star && methods.contains("*")) {
                     self.blocked(p, why: "Method " + p.method + " is not allowed by Access-Control-Allow-Methods in preflight response.")
-                    done(.networkError("CORS preflight"))
+                    then(false)
                     return
                 }
                 let allowed = jswebHeaderList(resp.header("Access-Control-Allow-Headers")).map { jswebLowerASCII($0) }
                 for n in unsafeNames where !allowed.contains(n) && !(star && allowed.contains("*")) {
                     self.blocked(p, why: "Request header field " + n + " is not allowed by Access-Control-Allow-Headers in preflight response.")
-                    done(.networkError("CORS preflight"))
+                    then(false)
                     return
                 }
-                actual()
+                then(true)
             }
         }
+    }
+
+    /// Send the current hop and handle its response (a redirect starts the
+    /// next hop).
+    func httpFetch(_ st: JSWebFetchState, job: JSWebJob, _ done: @escaping (JSWebFetchOutcome) -> Void) {
+        let p = st.p
+        let pageURL = b.url
+        let org = st.serializedOrigin(origin)
+        var req = JSWebRequest(url: p.url)
+        req.method = p.method
+        req.headers = p.headers
+        req.body = p.body ?? []
+        req.reload = p.reload
+        req.followRedirects = false
+        req.credentials = st.includeCredentials
+        if st.tainting == "cors" { req.headers.append((name: "Origin", value: org)) }
+        let cors = st.tainting == "cors"
+        let credentials = req.credentials
+        send(req, job: job) { [unowned(unsafe) self] r in
+            if job.aborted { return }
+            switch r {
+            case .failure(let m):
+                if cors { self.blocked(p, why: "the request failed (" + m + ").") }
+                done(.networkError(m))
+            case .response(var resp):
+                // Fetch "HTTP fetch": a CORS request's every response, a
+                // redirect too, must allow us.
+                if cors && !jswebCORSAllows(resp, origin: org, credentials: credentials) {
+                    let why = resp.header("Access-Control-Allow-Origin") == nil
+                        ? "No 'Access-Control-Allow-Origin' header is present on the requested resource."
+                        : "The 'Access-Control-Allow-Origin' header does not allow origin '" + org + "'."
+                    self.blocked(p, why: why)
+                    done(.networkError("CORS"))
+                    return
+                }
+                let redirectStatus = [301, 302, 303, 307, 308].contains(resp.status)
+                if redirectStatus, let loc = resp.header("Location") {
+                    switch p.redirect {
+                    case "error":
+                        done(.networkError("redirect mode is error"))
+                    case "manual":
+                        var o = JSWebResponse(url: p.url)
+                        o.status = 0
+                        o.redirected = st.redirects > 0
+                        done(.response(o, type: "opaqueredirect"))
+                    default:
+                        self.redirectFetch(st, location: loc, status: resp.status, job: job, done)
+                    }
+                    return
+                }
+                resp.redirected = resp.redirected || st.redirects > 0
+                switch st.tainting {
+                case "opaque":
+                    var o = JSWebResponse(url: resp.url)
+                    o.status = 0
+                    done(.response(o, type: "opaque"))
+                case "cors":
+                    done(.response(self.corsFiltered(resp), type: "cors"))
+                default:
+                    if jswebSameOrigin(pageURL, resp.url) { done(.response(resp, type: "basic")); return }
+                    // A network that followed a redirect to another origin
+                    // itself: that origin must allow us.
+                    if jswebCORSAllows(resp, origin: org, credentials: credentials) {
+                        done(.response(self.corsFiltered(resp), type: "cors"))
+                        return
+                    }
+                    self.blocked(p, why: "No 'Access-Control-Allow-Origin' header is present on the requested resource (after a redirect).")
+                    done(.networkError("CORS"))
+                }
+            }
+        }
+    }
+
+    /// Fetch "HTTP-redirect fetch": turn `st` into the next hop and run it.
+    func redirectFetch(_ st: JSWebFetchState, location: String, status: Int, job: JSWebJob,
+                       _ done: @escaping (JSWebFetchOutcome) -> Void) {
+        let cur = st.p.url
+        if st.redirects >= 20 { done(.networkError("too many redirects")); return }
+        guard var next = URLRecord.parseOrNil(location, base: cur) else { done(.networkError("bad redirect Location")); return }
+        if next.fragment == nil { next.fragment = cur.fragment }
+        let scheme = String(decoding: next.scheme, as: UTF8.self)
+        if scheme != "http" && scheme != "https" { done(.networkError("redirect to a non-HTTP(S) URL")); return }
+        let userinfo = !next.username.isEmpty || !next.password.isEmpty
+        if userinfo && ((st.p.mode == "cors" && !jswebSameOrigin(b.url, next)) || st.tainting == "cors") {
+            done(.networkError("redirect to a URL with credentials"))
+            return
+        }
+        let m = st.p.method
+        if ((status == 301 || status == 302) && m == "POST") || (status == 303 && m != "GET" && m != "HEAD") {
+            st.p.method = "GET"
+            st.p.body = nil
+            st.p.headers.removeAll { h in
+                jswebEqualsIgnoreCase(h.name, "Content-Type") || jswebEqualsIgnoreCase(h.name, "Content-Encoding")
+                    || jswebEqualsIgnoreCase(h.name, "Content-Language") || jswebEqualsIgnoreCase(h.name, "Content-Location")
+            }
+        }
+        if !next.sameOrigin(as: cur) {
+            // Authorization never follows to another origin (CORS
+            // non-wildcard request-header name); other author headers do,
+            // and make the next hop preflighted if it is cross-origin.
+            st.p.headers.removeAll { jswebEqualsIgnoreCase($0.name, "Authorization") }
+            if !jswebSameOrigin(b.url, cur) { st.taintedOrigin = true }
+        }
+        st.redirects += 1
+        st.p.url = next
+        mainFetch(st, job: job, done)
     }
 
     func blocked(_ p: JSWebFetchParams, why: String) {
@@ -666,12 +771,13 @@ extension JSWeb {
     func makeResponse(_ r: JSWebResponse, type: String, requestURL: URLRecord) -> JSWebResponseObject {
         let h = JSWebHeaders(4)
         for x in r.headers { h.list.append((name: jswebLowerASCII(x.name), value: x.value)) }
-        let o = JSWebResponseObject(headers: h, body: JSWebBody(type == "opaque" ? nil : r.body))
+        let opaque = type == "opaque" || type == "opaqueredirect"
+        let o = JSWebResponseObject(headers: h, body: JSWebBody(opaque ? nil : r.body))
         o.type = type
         o.url = type == "opaque" ? nil : r.url
         o.status = r.status
-        o.statusText = type == "opaque" ? "" : r.statusText
-        o.redirected = r.url.href != requestURL.href
+        o.statusText = opaque ? "" : r.statusText
+        o.redirected = r.redirected || r.url.href != requestURL.href
         return o
     }
 
@@ -915,6 +1021,7 @@ extension JSWeb {
         p.body = r.body.bytes
         p.mode = r.mode
         p.credentials = r.credentials
+        p.redirect = r.redirect
         p.reload = r.cache == "no-store" || r.cache == "reload" || r.cache == "no-cache"
         let url = r.url
         let signal = r.signal

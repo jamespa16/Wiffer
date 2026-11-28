@@ -92,8 +92,9 @@ final class NetWire {
 
     /// An IPv4 datagram from the peer to the stack.
     func injectIP(proto: UInt8, payload: [UInt8], id: UInt16 = 1, offset: Int = 0, more: Bool = false,
-                  dst: IPv4Addr = NetRig.ipB, ttl: UInt8 = 64, goodChecksum: Bool = true) {
-        let ip = netTestIPv4(proto: proto, src: NetWire.peerIP, dst: dst, payload: payload, id: id, offset: offset,
+                  dst: IPv4Addr = NetRig.ipB, ttl: UInt8 = 64, goodChecksum: Bool = true,
+                  src: IPv4Addr = NetWire.peerIP) {
+        let ip = netTestIPv4(proto: proto, src: src, dst: dst, payload: payload, id: id, offset: offset,
                              more: more, ttl: ttl, goodChecksum: goodChecksum)
         inject(netTestFrame(dst: dst == 0xFFFF_FFFF ? macBroadcast : stack.dev.mac, src: peerMAC, type: 0x0800, ip))
     }
@@ -246,6 +247,8 @@ final class NetTestDHCPServer {
     var lease: UInt32 = 3600
     var requests: [DHCPMessage] = []
     var nakNext = false
+    /// Offer, but never answer a REQUEST.
+    var ignoreRequests = false
     var discovers = 0
 
     init(_ stack: NetStack) {
@@ -256,7 +259,10 @@ final class NetTestDHCPServer {
                 guard let m = parseDHCP(d.data), m.op == 1 else { continue }
                 var type: UInt8 = 0
                 if m.messageType == DHCPType.discover { type = DHCPType.offer; discovers += 1 }
-                else if m.messageType == DHCPType.request { type = nakNext ? DHCPType.nak : DHCPType.ack; requests.append(m) }
+                else if m.messageType == DHCPType.request {
+                    requests.append(m)
+                    if !ignoreRequests { type = nakNext ? DHCPType.nak : DHCPType.ack }
+                }
                 guard type != 0 else { continue }
                 let reply = buildDHCP(op: 2, xid: m.xid, chaddr: m.chaddr, type: type, yiaddr: type == DHCPType.nak ? 0 : offerIP,
                                       serverID: stack.ip, mask: NetRig.mask, router: stack.ip, dns: stack.ip, lease: lease)
@@ -275,6 +281,7 @@ func netTests(_ t: inout SelfTest) {
     netLinkTests(&t)
     netARPIPTests(&t)
     netHostileTests(&t)
+    netSpoofTests(&t)
     netReassemblyTests(&t)
     netHookTests(&t)
     netUDPTests(&t)
@@ -543,6 +550,47 @@ func netHostileTests(_ t: inout SelfTest) {
         if round % 100 == 99 { w.frames.removeAll(); w.advance(30) }
     }
     t.check("net: 3000 fuzzed frames did not trap the stack", w.stack.stats.rxFrames > 3000)
+}
+
+/// Packets from the wire may not claim our address or involve 127/8.
+func netSpoofTests(_ t: inout SelfTest) {
+    let w = NetWire()
+    let s = w.stack.udpBind(7000)!
+    func udp(src: IPv4Addr, dst: IPv4Addr? = nil) {
+        let dst = dst ?? NetRig.ipB
+        w.injectIP(proto: 17, payload: netTestUDP(src: src, dst: dst, sport: 9, dport: 7000, data: [1]), dst: dst, src: src)
+    }
+    let loop = ipv4(127, 0, 0, 1)
+    let bad = w.stack.stats.ipBadHeader
+    udp(src: loop)
+    udp(src: ipv4(127, 255, 0, 3))
+    udp(src: NetRig.ipB)
+    udp(src: loop, dst: 0xFFFF_FFFF)
+    t.check("ip: spoofed loopback and own-address sources are dropped",
+            s.queue.isEmpty && w.stack.stats.ipBadHeader == bad + 4)
+    w.frames.removeAll()
+    w.injectIP(proto: 1, payload: netTestICMPEcho(), src: loop)
+    w.injectIP(proto: 1, payload: netTestICMPEcho(), src: NetRig.ipB)
+    w.injectIP(proto: 99, payload: [UInt8](repeating: 0, count: 8), more: true, src: loop)
+    t.check("ip: ... without a reply or a reassembly slot", w.frames.isEmpty && w.stack.reassemblies.isEmpty)
+    udp(src: NetWire.peerIP)
+    t.check("ip: the peer still gets through", s.queue.count == 1)
+    s.queue.removeAll()
+    _ = s.send(to: loop, port: 7000, [2], src: loop)
+    _ = s.send(to: NetRig.ipB, port: 7000, [3])
+    w.advance()
+    t.check("ip: our own loopback and own-address traffic still arrives",
+            s.queue.map { $0.data } == [[2], [3]] && s.queue.map { $0.src } == [loop, NetRig.ipB])
+    s.queue.removeAll()
+
+    // With no address yet, source 0.0.0.0 is fine but 127/8 still is not.
+    w.stack.configure(ip: 0, mask: 0, gateway: 0)
+    udp(src: loop)
+    udp(src: NetWire.peerIP, dst: loop)
+    t.check("ip: unconfigured, 127/8 from the wire is still dropped", s.queue.isEmpty)
+    udp(src: 0, dst: 0xFFFF_FFFF)
+    udp(src: NetWire.peerIP, dst: ipv4(10, 1, 0, 50))
+    t.check("ip: unconfigured, source 0.0.0.0 and offers are accepted", s.queue.count == 2)
 }
 
 func netReassemblyTests(_ t: inout SelfTest) {
@@ -818,6 +866,24 @@ func netDHCPTests(_ t: inout SelfTest) {
     c2.start()
     rig2.run(until: { s2.requests.count >= 2 }, limit: 600)
     t.check("dhcp: a NAK sends the client back to DISCOVER", s2.discovers >= 2 && c2.state != .bound)
+
+    // Offers but no ACK or NAK: after a few REQUESTs, DISCOVER again.
+    let rig5 = NetRig(seed: 45, configured: false)
+    rig5.b.configure(ip: NetRig.ipB, mask: NetRig.mask, gateway: 0)
+    let s5 = NetTestDHCPServer(rig5.b)
+    s5.ignoreRequests = true
+    let c5 = DHCPClient(stack: rig5.a)!
+    c5.start()
+    rig5.run(until: { c5.state == .requesting }, limit: 100)
+    let firstXID = c5.xid
+    rig5.run(2150)
+    t.check("dhcp: an unanswered REQUEST is retried", c5.state == .requesting && s5.requests.count == 4 && s5.discovers == 1)
+    rig5.run(until: { s5.discovers >= 2 }, limit: 100)
+    t.check("dhcp: ... then discovery restarts, keeping the fallback",
+            s5.discovers == 2 && c5.xid != firstXID && c5.usingFallback && rig5.a.ip == DHCPClient.fallbackIP)
+    s5.ignoreRequests = false
+    rig5.run(until: { c5.state == .bound }, limit: 3000)
+    t.check("dhcp: ... and can then bind", c5.state == .bound && rig5.a.ip == s5.offerIP && !c5.usingFallback)
 
     // No server: the static fallback after 5 s.
     let rig3 = NetRig(seed: 43, configured: false)

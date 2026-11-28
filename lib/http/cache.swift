@@ -84,10 +84,28 @@ struct HTTPCache {
         }
     }
 
+    /// RFC 9111 section 4.4: a non-error (2xx/3xx) response to an unsafe
+    /// method (anything but GET, HEAD, OPTIONS, TRACE) invalidates the
+    /// target URI, and the Location / Content-Location URIs when they are
+    /// the same origin. store() does this too; call it directly for
+    /// responses that aren't offered to the cache (redirects followed,
+    /// uncredentialed requests).
+    mutating func invalidateAfterUnsafe(url: URLRecord, method: [UInt8], head: HTTPResponseHead) {
+        guard !httpIsSafeMethod(method), head.status >= 200 && head.status < 400 else { return }
+        invalidate(url)
+        for name in ["Location", "Content-Location"] {
+            if let v = head.headers.httpValue(name), let u = URLRecord.parseOrNil(httpTrim(v), base: url),
+               u.sameOrigin(as: url) {
+                invalidate(u)
+            }
+        }
+    }
+
     /// Store a complete response if it's cacheable; returns whether it was
     /// stored. `now` is when the response was received.
     @discardableResult
     mutating func store(url: URLRecord, method: [UInt8], head: HTTPResponseHead, body: [UInt8], now: Int) -> Bool {
+        invalidateAfterUnsafe(url: url, method: method, head: head)
         let key = HTTPCache.key(for: url)
         let cc = HTTPCacheControl(head.headers)
         if cc.noStore { invalidate(url); return false }

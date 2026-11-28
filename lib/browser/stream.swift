@@ -29,6 +29,11 @@ class BrowserStream {
     var waitEvents: Int16 { 0 }
     /// True while progress needs polling on a timer, not an fd (DNS).
     var needsTimer: Bool { false }
+    /// Once `.closed`: whether the end of input is trustworthy. False for
+    /// TLS closed without the server's close_notify (anyone on the path can
+    /// cut the connection) and for a connection reset, so a response
+    /// delimited by the close is reported as truncated.
+    var closedCleanly: Bool { true }
 }
 
 /// TLS 1.3 (lib/tls) over another stream.
@@ -101,4 +106,7 @@ final class BrowserTLSStream: BrowserStream {
     override var waitFD: Int { raw.waitFD }
     override var waitEvents: Int16 { raw.waitEvents }
     override var needsTimer: Bool { raw.needsTimer }
+    /// RFC 8446 section 6.1 / RFC 9112 section 9.8: only the server's
+    /// close_notify ends the data; a bare TCP close may be a truncation.
+    override var closedCleanly: Bool { tls.peerClosed }
 }

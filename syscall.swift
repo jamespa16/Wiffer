@@ -199,7 +199,7 @@ func userException(_ f: UnsafeMutablePointer<interrupt_frame>) -> UInt64 {
     case 3: what = "breakpoint"
     case 6: what = "invalid opcode"
     case 13: what = "general protection fault"
-    case 14: what = "page fault at \(groupedHex(cr2))"
+    case 14: what = f.pointee.error_code & 1 == 0 && p.outOfMemory ? "out of memory at \(groupedHex(cr2))" : "page fault at \(groupedHex(cr2))"
     default: what = "exception \(vector)"
     }
     p.report = "pid \(p.pid) (\(p.name)): \(what), rip \(groupedHex(f.pointee.rip))"

@@ -71,6 +71,33 @@ func vmmTests(_ t: inout SelfTest) {
     t.check("vmm: and not in the kernel's (CR3 out)", goneOutside)
     t.check("vmm: no frames leaked", pmm.freeFrames == baseline)
 
+    // BUGS #3: protect and unmap of the whole user range, two pages mapped
+    // at its ends. They skip absent tables: a few ticks, not 2^35 pages.
+    var hugeOK = false, hugeFast = false, hugeProtect = false
+    if let space = AddressSpace(), let f1 = pmm.allocate() {
+        if let f2 = pmm.allocate() {
+            let lo = userSpaceStart + 5 * pageSize, hi = userSpaceEnd - 3 * pageSize
+            let all = Int((userSpaceEnd - userSpaceStart) / pageSize)
+            let mapped = space.map(lo, f1, flags: [.write, .user, .owned]) && space.map(hi, f2, flags: [.write, .user, .owned])
+            let t0 = ticks
+            let prot = space.protect(userSpaceStart, count: all, flags: [.user])
+            let readOnly = space.translate(lo).map { !$0.flags.contains(.write) && $0.flags.contains(.owned) } == true
+                && space.translate(hi).map { !$0.flags.contains(.write) } == true
+            let refused = !space.protect(userSpaceStart, count: all + 1, flags: [.user, .write])
+                && space.translate(lo).map { !$0.flags.contains(.write) } == true
+            space.unmap(userSpaceStart, count: all)
+            hugeFast = ticks - t0 <= 20
+            hugeProtect = mapped && prot && readOnly && refused
+            hugeOK = mapped && space.translate(lo) == nil && space.translate(hi) == nil && space.ownedFrames == 0
+        } else {
+            pmm.free(f1)
+        }
+    }
+    t.check("vmm: protect of the whole user range reaches its pages (and refuses past its end)", hugeProtect)
+    t.check("vmm: unmap of the whole user range frees its pages", hugeOK)
+    t.check("vmm: and both skip the absent tables (a few ticks)", hugeFast)
+    t.check("vmm: no frames leaked by the huge ranges", pmm.freeFrames == baseline)
+
     // MMIO: the framebuffer through mapMMIO and through the HHDM.
     if let resp = framebuffer_request.response, resp.pointee.framebuffer_count > 0,
        let fb = resp.pointee.framebuffers[0], let hhdmPtr = fb.pointee.address {

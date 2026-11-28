@@ -18,6 +18,7 @@ final class BrowseSocketStream: BrowserStream {
     private var sock: Socket? = nil
     private var out: [UInt8] = []
     private var inbox: [UInt8] = []
+    private var reset = false
 
     init(host: String, port: UInt16) {
         self.host = host
@@ -88,7 +89,7 @@ final class BrowseSocketStream: BrowserStream {
                 inbox += d
             } catch {
                 if error.errno != Errno.EAGAIN {
-                    if error.errno == NetErrno.ECONNRESET && !inbox.isEmpty { phase = .closed } else { fail(socketError(error.errno)) }
+                    if error.errno == NetErrno.ECONNRESET && !inbox.isEmpty { phase = .closed; reset = true } else { fail(socketError(error.errno)) }
                 }
                 return
             }
@@ -122,4 +123,6 @@ final class BrowseSocketStream: BrowserStream {
     }
 
     override var needsTimer: Bool { phase == .resolving }
+    /// A reset (not a FIN) ended the data: a close-delimited body may be cut.
+    override var closedCleanly: Bool { !reset }
 }

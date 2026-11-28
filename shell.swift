@@ -371,7 +371,7 @@ struct Shell<T: Terminal> {
             Command(name: "gfx", args: "", help: "compositor layers and damage stats") { sh, _ in
                 sh.say(compositorInfo())
             },
-            Command(name: "fault", args: "<kind>", help: "raise an exception: ud, de, pf, gp, df; ap: #UD on CPU 1") { sh, args in
+            Command(name: "fault", args: "<kind>", help: "raise an exception: ud, de, pf, gp, df, oom; ap: #UD on CPU 1") { sh, args in
                 if args.count == 1 && args[0] == "ap" {
                     // Phase S: a fault on another CPU halts this one (halt IPI).
                     guard spawn("fault", affinity: .cpu(1), { fault_invalid_opcode() }) != nil else {
@@ -381,7 +381,7 @@ struct Shell<T: Terminal> {
                     while true { yield() }
                 }
                 if args.count == 1 { raiseFault(String(args[0])) }
-                sh.say("usage: fault <ud|de|pf|gp|df|ap>")
+                sh.say("usage: fault <ud|de|pf|gp|df|ap|oom>")
             },
             Command(name: "halt", args: "", help: "stop the CPU") { sh, _ in
                 sh.say("Halted.")
@@ -485,6 +485,11 @@ func raiseFault(_ kind: String) {
         // Non-canonical: bits 63:47 aren't all equal.
         printHex(UnsafePointer<UInt64>(bitPattern: UInt(0xDEAD_0000_0000_0000))!.pointee)
     case "df": fault_double()
+    case "oom":
+        // BUGS.md #2: the heap's last resort is a report and a halt, not a
+        // pointer to physical 0 handed back to the caller.
+        let p = UnsafeMutableRawPointer.allocate(byteCount: 1 << 40, alignment: 16)
+        printHex(UInt64(UInt(bitPattern: p)))
     default: break
     }
 }
