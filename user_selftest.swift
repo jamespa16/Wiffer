@@ -146,10 +146,24 @@ func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: div by zero is #DE", runBlob("de", [0x31, 0xC9, 0xF7, 0xF1]).status == .faulted(0))
 
     // A busy loop sees interrupts come and go (swapgs balanced): PIT ticks
-    // on CPU 0, ping IPIs on the APs. rax = sum of 1 + 3k, k < n.
-    let n: UInt32 = 40_000_000
-    let loop: [UInt8] = [0xB9] + imm32(n) + [0x31, 0xC0, 0xBB] + imm32(1)
-        + [0x48, 0x01, 0xD8, 0x48, 0x83, 0xC3, 0x03, 0x48, 0xFF, 0xC9, 0x75, 0xF4] + blobExitRAX
+    // on CPU 0, ping IPIs on the APs. rax = sum of 1 + 3k, k < n, computed
+    // again and again until the TSC says 3 timer ticks have passed: a fixed
+    // count is over in less than a tick under KVM, before any interrupt.
+    let n: UInt32 = 4_000_000
+    let t0 = ticks
+    while ticks == t0 { cpu_pause() }
+    let c0 = rdtsc(), t1 = ticks
+    while ticks < t1 + 2 { cpu_pause() }
+    let tscPerTick = (rdtsc() &- c0) / 2
+    let minTSC = min(3 * tscPerTick, 1 << 40) // a broken TSC: bounded
+    let rdtscRDX: [UInt8] = [0x0F, 0x31, 0x48, 0xC1, 0xE2, 0x20, 0x48, 0x09, 0xC2] // rdx = tsc
+    let outer: [UInt8] = [0xB9] + imm32(n) + [0x31, 0xC0, 0xBB] + imm32(1)
+        + [0x48, 0x01, 0xD8, 0x48, 0x83, 0xC3, 0x03, 0x48, 0xFF, 0xC9, 0x75, 0xF4] // the sum
+        + [0x49, 0x89, 0xC1] + rdtscRDX + [0x4C, 0x29, 0xC2] // r9 = sum; rdx = tsc - start
+        + [0x49, 0xBA] + imm64(minTSC) + [0x4C, 0x39, 0xD2] // cmp rdx, minTSC
+    let loop: [UInt8] = rdtscRDX + [0x49, 0x89, 0xD0] // r8 = start
+        + outer + [0x72, UInt8(truncatingIfNeeded: -(outer.count + 2))] // jb outer
+        + [0x4C, 0x89, 0xC8] + blobExitRAX // rax = r9
     let want = Int(n) + 3 * Int(n) * (Int(n) - 1) / 2
     let cpus = max(smpStarted, 1)
     var allExit = true, allIRQs = true, allGS = true, allSyscallIRQs = true, ranThere = true

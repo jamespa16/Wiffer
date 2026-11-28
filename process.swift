@@ -299,8 +299,11 @@ func startProcess(name: String, space: AddressSpace, regions: [MemoryRegion], en
 @inline(never)
 func processMain() {
     let (rip, rsp, slot) = processEnter()
-    guard let slot else { return }
-    user_run(rip, rsp, slot)
+    // A process killed before its thread first ran never enters ring 3, but
+    // it must still leave: become a zombie and wake its waiter (waitpid),
+    // or the waiter sleeps forever. Under KVM a parent's kill often wins
+    // the race with the child's first run.
+    if let slot { user_run(rip, rsp, slot) }
     processLeave()
 }
 
@@ -417,13 +420,14 @@ func kick(_ task: Task) {
     let flags = schedLock.acquireIRQ()
     let running = task.state == .running
     let cpu = task.lastCPU
+    // Always leave a wakeup pending, even for a running task: it may be
+    // past its killRequested check and about to park (blockingIO, waitpid),
+    // and that park must return at once. Without this the kill is lost
+    // whenever it lands in that window, which real parallel CPUs (KVM) hit.
+    unparkLocked(task)
     schedLock.releaseIRQ(flags)
-    if running {
-        if cpu >= 0 && cpu != currentCPU() && x2apicEnabled {
-            sendIPI(apicID: UInt32(perCPUEntry(cpu).pointee.apicID), vector: Vector.reschedule)
-        }
-    } else {
-        unpark(task)
+    if running && cpu >= 0 && cpu != currentCPU() && x2apicEnabled {
+        sendIPI(apicID: UInt32(perCPUEntry(cpu).pointee.apicID), vector: Vector.reschedule)
     }
 }
 
