@@ -38,6 +38,7 @@ if os.environ.get("WIFFER_UEFI"):
 
 # Virtual CPU count for every QEMU (run.sh --smp N sets WIFFER_SMP).
 SMP = os.environ.get("WIFFER_SMP", "4")
+ACCEL = ["-accel", "kvm"] if os.environ.get("WIFFER_KVM") == "1" else []
 
 # Part 7: every QEMU gets a legacy virtio-net NIC on QEMU's user-mode (SLIRP)
 # network, unless run.sh --nonet (WIFFER_NONET=1) or Session(net=False).
@@ -289,7 +290,7 @@ class Session:
             mon = f"unix:{self.monitor_path},server,nowait"
         args = ["qemu-system-x86_64", "-M", "q35", "-m", "1G", "-cpu", "max", "-smp", SMP, "-cdrom", iso,
                 "-boot", "d", "-no-reboot", "-display", "none",
-                "-serial", "stdio", "-monitor", mon, *FIRMWARE, *extra_args]
+                "-serial", "stdio", "-monitor", mon, *ACCEL, *FIRMWARE, *extra_args]
         if net and not NONET:
             args += NET_ARGS
             if hostfwd:  # Part 7D: (host port, guest port) for `tcplisten`

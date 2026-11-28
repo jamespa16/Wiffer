@@ -9,6 +9,9 @@
 #   ./run.sh --smp N   N virtual CPUs (default 4, or env WIFFER_SMP); works with --test
 #   ./run.sh --nonet   no virtio-net NIC (default: SLIRP user networking: guest
 #                      10.0.2.15, gateway/host 10.0.2.2, DNS 10.0.2.3)
+#   ./run.sh --kvm     hardware acceleration (Linux /dev/kvm; env WIFFER_KVM=1);
+#                      works with --test and --test262-qemu. TCG stays the
+#                      default so recorded timings remain comparable
 #   ./run.sh --pcap    also dump the NIC's traffic to build/net.pcap
 #   ./run.sh --nodisk  no virtio disk (default: build/disk.img, 64 MiB FAT32,
 #                      mounted at /disk; made by tests/fat32.py if missing,
@@ -48,6 +51,7 @@ if [[ "${1:-}" == "--test262-qemu" ]]; then
   lib/js/tools/fetch_test262.sh
 fi
 
+KVM="${WIFFER_KVM:-0}"
 TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0
 SMP="${WIFFER_SMP:-4}"
 while [[ $# -gt 0 ]]; do
@@ -59,6 +63,7 @@ while [[ $# -gt 0 ]]; do
     --nodisk) NODISK=1 ;;
     --nonet) NONET=1 ;;
     --pcap) PCAP=1 ;;
+    --kvm) KVM=1 ;;
     --stride)
       (( TEST262_QEMU )) || { echo "--stride is a --test262-qemu option" >&2; exit 1; }
       [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "--stride needs a count" >&2; exit 1; }
@@ -87,6 +92,12 @@ if [[ -z "${WIFFER_OVMF:-}" ]]; then
   fi
 fi
 export WIFFER_OVMF
+if [[ "$KVM" == 1 ]]; then
+  [[ -r /dev/kvm && -w /dev/kvm ]] || { echo "--kvm: /dev/kvm is not accessible" >&2; exit 1; }
+  export WIFFER_KVM=1
+else
+  unset WIFFER_KVM
+fi
 
 if (( TEST262_QEMU )); then
   export WIFFER_SMP="$SMP"
@@ -105,6 +116,7 @@ ISO=build/wiffer.iso
 (( NODESKTOP )) && ISO=build/wiffer-nodesktop.iso
 EXTRA=()
 DISPLAY_ARGS=(-serial stdio)
+[[ "$KVM" == 1 ]] && EXTRA+=(-accel kvm)
 (( UEFI )) && EXTRA+=(-drive "if=pflash,format=raw,readonly=on,file=$WIFFER_OVMF")
 (( NOGRAPHIC )) && DISPLAY_ARGS=(-nographic)
 # Phase V: the virtio disk (legacy virtio-blk: see ROADMAP Part 5).
