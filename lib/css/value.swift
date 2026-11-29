@@ -19,6 +19,9 @@ struct CSSContext {
     var defaultFontSize: Double = 16
     var printMedia = false
     var darkColorScheme = false
+    /// True when the page runs scripts (`@media (scripting: enabled)`, the
+    /// UA sheet's noscript rule).
+    var scripting = false
     init() {}
 }
 

@@ -512,7 +512,7 @@ final class BrowserLoader {
                          seed: (String, [UInt8])? = nil, scripted: Bool = false, encoding: TextEncoding = .utf8) {
         let t0 = clock()
         let doc = htmlParse(html, scripting: scripted)
-        let engine = LayoutEngine(document: doc, text: text, viewportWidth: viewportWidth, viewportHeight: viewportHeight)
+        let engine = LayoutEngine(document: doc, text: text, viewportWidth: viewportWidth, viewportHeight: viewportHeight, scripting: scripted)
         engine.clock = clock
         let p = BrowserPage(url: url, displayURL: display, document: doc, engine: engine, isError: isError, sourceSize: html.count)
         p.documentID = nextDocumentID
@@ -667,6 +667,7 @@ final class BrowserLoader {
         var ctx = CSSContext()
         ctx.viewportWidth = Double(viewportWidth)
         ctx.viewportHeight = Double(viewportHeight)
+        ctx.scripting = p.scripts != nil
         var sheets: [CSSStylesheet] = []
         entry.root.flatten(ctx, into: &sheets)
         slotRoots[id] = nil

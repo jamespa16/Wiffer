@@ -521,6 +521,10 @@ func testMedia(_ t: Tests) {
     t.check(!q("(unknown-feature: 3)") && !q("tv"), "unknown feature/type is false")
     t.check(q("(hover: hover)") && q("(-webkit-min-device-pixel-ratio: 1)") && !q("(min-resolution: 2dppx)"), "hover and dpr")
     t.check(q("(color)") && q("(min-resolution: 96dpi)"), "boolean color, dpi")
+    t.check(!q("(scripting: enabled)") && q("(scripting: none)") && !q("(scripting)"), "scripting off by default")
+    ctx.scripting = true
+    t.check(q("(scripting: enabled)") && !q("(scripting: none)") && q("(scripting)"), "scripting on")
+    ctx.scripting = false
     ctx.printMedia = true
     t.check(q("print") && !q("screen"), "print context")
     ctx.printMedia = false
@@ -773,6 +777,19 @@ func testUserAgent(_ t: Tests) {
     t.check(Int(body.children[7].style.marginTop.lp.px) == 16, "p margin 1em")
     let uaSheet = cssUserAgentStyleSheet()
     t.check(ruleCount(uaSheet) > 60, "UA sheet parsed fully (\(ruleCount(uaSheet)) rules)")
+    // The UA sheet hides <noscript> when the page runs scripts.
+    var scriptCtx = CSSContext()
+    scriptCtx.scripting = true
+    let noscriptEl = TestEl("noscript")
+    let noscriptRoot = TestEl("html", [TestEl("body", [noscriptEl])])
+    let withScripts = CSSStyleResolver(ctx: scriptCtx)
+    styleTree(noscriptRoot, withScripts, nil)
+    t.check(noscriptEl.style.display == .none, "noscript hidden with scripts on")
+    let noscriptEl2 = TestEl("noscript")
+    let noscriptRoot2 = TestEl("html", [TestEl("body", [noscriptEl2])])
+    let withoutScripts = CSSStyleResolver(ctx: CSSContext())
+    styleTree(noscriptRoot2, withoutScripts, nil)
+    t.check(noscriptEl2.style.display != .none, "noscript rendered with scripts off")
 }
 
 func testPseudoElements(_ t: Tests) {

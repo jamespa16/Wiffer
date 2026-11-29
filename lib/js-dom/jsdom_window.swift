@@ -134,6 +134,7 @@ extension JSDOMBindings {
         c.viewportWidth = Double(max(1, w))
         c.viewportHeight = Double(max(1, h))
         c.darkColorScheme = host.darkColorScheme
+        c.scripting = host.scripting
         return c
     }
 

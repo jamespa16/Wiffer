@@ -68,6 +68,9 @@ final class LayoutEngine {
     let document: HTMLNode
     let text: TextEngine
     let limits: LayoutLimits
+    /// The document ran scripts at parse time (drives the `scripting` media
+    /// feature and the UA sheet's noscript rule).
+    let scripting: Bool
     let state = LayoutStyleState()
     let ctx: LayoutContext
     private(set) var resolver: CSSStyleResolver
@@ -129,16 +132,19 @@ final class LayoutEngine {
     var stats = LayoutUpdateStats()
 
     init(document: HTMLNode, text: TextEngine, viewportWidth: Int, viewportHeight: Int,
-         limits: LayoutLimits = LayoutLimits(), resolveURL: ((String) -> String)? = nil) {
+         limits: LayoutLimits = LayoutLimits(), resolveURL: ((String) -> String)? = nil,
+         scripting: Bool = false) {
         self.document = document
         self.text = text
         self.limits = limits
+        self.scripting = scripting
         self.viewportWidth = Double(max(1, min(viewportWidth, 100_000)))
         self.viewportHeight = Double(max(1, min(viewportHeight, 100_000)))
         self.ctx = LayoutContext(text: text, limits: limits)
         var c = CSSContext()
         c.viewportWidth = self.viewportWidth
         c.viewportHeight = self.viewportHeight
+        c.scripting = scripting
         self.resolver = CSSStyleResolver(ctx: c)
         self.resolveURL = resolveURL
         scanDocument()
@@ -273,6 +279,7 @@ final class LayoutEngine {
         var c = CSSContext()
         c.viewportWidth = viewportWidth
         c.viewportHeight = viewportHeight
+        c.scripting = scripting
         return c
     }
 

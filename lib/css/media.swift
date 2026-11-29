@@ -265,7 +265,7 @@ private func cssEvalFeature(_ c: CSSMediaCondition, _ ctx: CSSContext) -> Int8 {
         id = "no-preference"
     case "hover", "any-hover": id = "hover"
     case "pointer", "any-pointer": id = "fine"
-    case "scripting": id = "none"
+    case "scripting": id = ctx.scripting ? "enabled" : "none"
     case "display-mode": id = "browser"
     case "color-gamut": id = "srgb"
     case "update": id = "fast"

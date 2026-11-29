@@ -80,6 +80,8 @@ public struct JSDOMHost {
     /// The viewport in CSS px (innerWidth/Height, matchMedia).
     public var viewport: () -> (Int, Int) = { (1024, 768) }
     public var screenSize: () -> (Int, Int) = { (1024, 768) }
+    /// The page runs scripts (the `scripting` media feature).
+    public var scripting = false
     public var devicePixelRatio = 1.0
     public var darkColorScheme = false
     public var scrollPosition: () -> (Double, Double) = { (0, 0) }

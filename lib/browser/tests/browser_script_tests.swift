@@ -13,6 +13,34 @@ private func scriptFonts(_ t: Tests) -> TextEngine {
 
 private func scriptURL(_ s: String) -> URLRecord { URLRecord.parseOrNil(s) ?? URLRecord() }
 
+private func stringContains(_ hay: String, _ needle: String) -> Bool {
+    let h = Array(hay.utf8)
+    let n = Array(needle.utf8)
+    if n.isEmpty { return true }
+    guard n.count <= h.count else { return false }
+    for i in 0...(h.count - n.count) {
+        var j = 0
+        while j < n.count && h[i + j] == n[j] { j += 1 }
+        if j == n.count { return true }
+    }
+    return false
+}
+
+/// The text the engine laid out, concatenated in document order.
+private func renderText(_ box: LayoutBox?) -> String {
+    var out = ""
+    func walk(_ b: LayoutBox) {
+        switch b.kind {
+        case .text:
+            for sc in b.raw { if let s = Unicode.Scalar(sc) { out.unicodeScalars.append(s) } }
+        default: break
+        }
+        for c in b.children { walk(c) }
+    }
+    if let b = box { walk(b) }
+    return out
+}
+
 final class BrowserScriptTestRig {
     let mem = BrowserMemoryTransport()
     let loader: BrowserLoader
@@ -100,6 +128,9 @@ func browserScriptTests(_ t: Tests) {
     t.equal(r.loader.page?.title ?? "", "After", "document.title set by a script")
     if let ns = r.loader.page?.document.getElementById("ns") { t.check(false, "noscript parsed as markup: \(ns.name)") }
     else { t.check(true, "noscript content is raw text") }
+    t.check(r.loader.page?.engine != nil, "page has an engine")
+    let rendered = renderText(r.loader.page?.engine.root)
+    t.check(!stringContains(rendered, "no script"), "noscript hidden with scripts on: \(rendered)")
     let lines = r.log
     let li = lines.firstIndex { $0.hasPrefix("event load") } ?? -1
     let di = lines.firstIndex { $0.hasPrefix("done ") } ?? -1
@@ -244,6 +275,8 @@ func browserScriptTests(_ t: Tests) {
     r.load("http://s.test/")
     t.check(r.console.isEmpty && r.loader.page?.document.getElementById("ns") != nil && r.loader.page?.title == "Before",
             "--nojs: nothing runs, <noscript> is markup")
+    let renderedNojs = renderText(r.loader.page?.engine.root)
+    t.check(stringContains(renderedNojs, "no script"), "noscript rendered with scripts off: \(renderedNojs)")
     r.loader.scriptsEnabled = true
 
     // Error locations from stacks.

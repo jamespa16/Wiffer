@@ -236,6 +236,7 @@ final class BrowserScripts {
         host.prompt = hooks.prompt
         host.viewport = { [unowned(unsafe) loader] in (loader.viewportWidth, loader.viewportHeight) }
         host.imageSize = { [unowned(unsafe) loader] u in loader.page?.images.sizeByURL(u) }
+        host.scripting = true
         host.imagePending = { [unowned(unsafe) loader] u in loader.imagePending(u) }
         host.requestAnimationFrame = { [unowned(unsafe) loader] in loader.scheduleFrame() }
         host.layout = { [unowned(unsafe) loader] in loader.page?.engine }
