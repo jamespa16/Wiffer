@@ -151,7 +151,7 @@ user_lib_visit() { # <lib>: append it after its DEPS, once
 USER_PROGS=()
 PIDS=()
 # Let outstanding compilers finish before returning, including on a failed job.
-trap 'for pid in "${PIDS[@]}"; do wait "$pid" || true; done' EXIT
+trap 'for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid" || true; done' EXIT
 # All dependency manifests are cheap to hash and also detect added/removed deps.
 MANIFESTS=(lib/*/DEPS lib/*/SRCS lib/*/USERSRCS)
 build_user() {
@@ -216,7 +216,7 @@ for dir in user/*/; do
   fi
   USER_PROGS+=("$prog")
 done
-for pid in "${PIDS[@]}"; do wait "$pid"; done
+for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
 echo "OK: user programs: ${USER_PROGS[*]}"
 
 # 6. Root filesystem (Phase M): rootfs/ as a ustar archive, loaded by Limine as
