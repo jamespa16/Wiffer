@@ -675,7 +675,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | js-web | js js-dom url text | URL, TextEncoder/Decoder, Blob, FormData, fetch, XHR, CORS |
 | browser | url http text inflate html css font image layout tls js js-dom js-web | Page loader, HTTP transport, forms, history, scripts, built-in pages |
 | venus | — | Venus (Vulkan over virtio-gpu): generated command encoders and reply decoders for the VK6/VK7 subset, and the runtime (`VenusContext`: ring, replies, object ids) over a `VenusTransport` |
-| vk | venus | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores |
+| vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
 
 ### bytes
 
@@ -1289,6 +1289,59 @@ cmd.endRendering()
   `unsupported(what)` (the device lacks it, e.g. Vulkan 1.3),
   `invalidUsage(what)`, `noMemoryType`. `isDeviceLost` covers both kinds
   of loss.
+- **Presenting to a window** (VK9, `vk_present.swift`; the window side in
+  `lib/vk/user/vk_window.swift`, which is why `vk` depends on `gui`).
+  There is no swapchain: `VKWindowPresenter` is shaped like one and reads
+  frames back into the window buffer.
+
+  ```swift
+  let app = App(title: "spin", width: 480, height: 360)!
+  let p = try VKWindowPresenter(device: dev, width: app.window.width, height: app.window.height,
+                                config: VKPresenterConfig(depthFormat: .d32Sfloat))   // frameCount 2
+  let r = VKAppRenderer(app: app, presenter: p, maxFPS: 60)
+  r.render = { (f: VKPresentFrame<VKWiffer>) throws(VKError) in
+      f.cmd.beginRendering(color: [VKColorAttachment(f.view!)], depth: VKDepthAttachment(f.depthView!))
+      // ... draw ...
+      f.cmd.endRendering()
+  }                                   // the renderer presents it
+  let code = app.run()                // window events, frames and resizes in one wait loop
+  p.destroy()
+  ```
+
+  - `VKPresenterConfig`: `source` `.image` (a device-local color image per
+    frame, `f.image`/`f.view`, in COLOR_ATTACHMENT_OPTIMAL while recording)
+    or `.buffer` (a device-local storage buffer `f.storage` of `width *
+    height` 0x00RRGGBB words, for compute); `format` (nil: B8G8R8A8_UNORM
+    when the device renders and copies it, the window's byte order; else
+    R8G8B8A8, swizzled on copy); `depthFormat` (`.undefined`: none; else
+    `f.depthImage`/`f.depthView` in DEPTH_ATTACHMENT_OPTIMAL);
+    `frameCount` 1...4 (2: double buffered).
+  - Presenter: `acquire()` → the next frame with `f.cmd` recording (and
+    the layout barriers recorded), or nil while it is still on the GPU;
+    `present(f)` copies it to its `.readback` buffer, ends and submits
+    with the frame's fence; `collect { img in ... }` hands finished frames
+    over oldest first without blocking (`VKPresentedImage`: pixels,
+    width, height, rowBytes, rgba; valid only in the callback) and arms
+    the next frame's kernel fence; `waitOldest(timeoutNanoseconds:)`
+    blocks; `abandon(f)` drops a recording; `resize(width:height:)` waits
+    for the frames in flight (dropped: old size) and recreates the sized
+    resources (`generation` counts resizes: rewrite descriptor sets naming
+    `f.storage`); `canAcquire`, `inFlight`, `needsPolling` (a frame without
+    a kernel fence: poll), `submitted`/`delivered`/`dropped`, `destroy()`.
+    `vkCopyPixels` converts a frame into a 0x00RRGGBB buffer.
+  - Window side (`T == VKWiffer`): `p.waitFD` (the GPU fd, readable when an
+    armed frame fence signals), `p.show(in: window)` (collect, copy,
+    `win_present`). `VKAppRenderer(app:presenter:maxFPS:)` runs it inside
+    `App.run`: it takes the App's `onIdle`, `nextTimeout` and `onResize`
+    and `watch`es the GPU fd; set `render`, and optionally `onResize`,
+    `onSecond` (frames shown per second), `onError` (default: print and
+    quit 1), `paused`; read `framesShown`, `fps`. A resize event adopts
+    the new window buffer (App), then resizes the presenter.
+  - `vkTextWindow(title:lines:)` shows lines in a scrollable window until
+    it is closed (nil without a desktop): for programs started from the
+    launcher, which have no terminal.
+  - Costs: one blob per frame (its readback memory), and the CPU copies
+    every frame once. `/bin/vkspin` (graphics, depth) is the worked example.
 - `/bin/vktest` (`user/vktest`) runs one check per VK7 step and is the
   worked example; `./run.sh --hosttest vk` tests lib/vk against
   `venus`'s scripted fake host (`lib/vk/TESTSRCS`).

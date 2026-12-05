@@ -275,6 +275,8 @@ KEYBOARD_CHECKS = [
 ]
 
 # Phase K: `windows` output and the WM's decoration colours (window.swift).
+# The taskbar's "+ Apps" menu (window_user.swift guiApps), top to bottom.
+LAUNCHER_APPS = ["clock", "sysmon", "browse"]
 WINDOW_RE = re.compile(r"window #(\d+) x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+)( focused)? '([^']*)'")
 BUTTON_RE = re.compile(r"button x=(\d+) y=(\d+) w=(\d+) h=(\d+) '([^']*)'")
 TITLE_FOCUSED, TITLE_UNFOCUSED = bytes.fromhex("1E5AA8"), bytes.fromhex("3C3C3C")
@@ -1910,9 +1912,12 @@ def gui_checks(s: Session, timeout: float) -> int:
         s.click(a[0] + a[2] // 2, a[1] + a[3] // 2)
         # Rows of 20 px, newest app last (Phase 8H added browse): clock,
         # sysmon, browse; the menu sits right above the taskbar.
-        px = s.pixel_at(a[0] + 20, a[1] - 66, dump)  # the menu's top border
+        rows = len(LAUNCHER_APPS)
+        def row_y(i):
+            return a[1] - 2 - (rows * 20 + 4) + 2 + 10 + 20 * i
+        px = s.pixel_at(a[0] + 20, a[1] - 2 - (rows * 20 + 4), dump)  # the menu's top border
         check(px == bytes.fromhex("55FFFF"), "the menu opens above the button", px.hex())
-        s.click(a[0] + 20, a[1] - 54)  # first row: clock
+        s.click(a[0] + 20, row_y(0))  # first row: clock
         check(b"launch: clock" in s.read_until(b"launch: clock", timeout), "choosing clock launches /bin/clock")
         time.sleep(0.8)
         cid, c = find("Clock")
@@ -1928,12 +1933,12 @@ def gui_checks(s: Session, timeout: float) -> int:
             a2 = band()
             check(a1 != a2, "the clock redraws as time passes")
         s.click(a[0] + a[2] // 2, a[1] + a[3] // 2)
-        s.click(a[0] + 20, a[1] - 34)  # second row: sysmon
+        s.click(a[0] + 20, row_y(1))  # second row: sysmon
         check(b"launch: sysmon" in s.read_until(b"launch: sysmon", timeout), "choosing sysmon launches /bin/sysmon")
         time.sleep(0.8)
         check(find("System monitor")[0] is not None, "the sysmon window opens")
         s.click(a[0] + a[2] // 2, a[1] + a[3] // 2)
-        s.click(a[0] + 20, a[1] - 14)  # third row: browse (Phase 8H)
+        s.click(a[0] + 20, row_y(2))  # third row: browse (Phase 8H)
         check(b"launch: browse" in s.read_until(b"launch: browse", timeout), "choosing browse launches /bin/browse")
         s.read_until(b"browse: title 'Home'", 30)
         time.sleep(0.5)
@@ -3883,7 +3888,201 @@ def venus_vktest(s, timeout, check):
           "after vktest: frames and heap at baseline, no context, blob or fence left",
           f"before {before} after {after}\n{gpu}")
 
-VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_vktest, venus_scanout, gpu_command, gpu_resize, gpu_selftest]
+def venus_baseline(s, timeout, before, check, label, frames=0, heap=4096):
+    """frames and heap back at `before` (within `frames` and `heap` bytes:
+    on the desktop the console's scrollback grows with every command), the
+    GPU with no context, blob or fence left (gpud and the reaper may still
+    be finishing: retried)."""
+    after = None
+    def ok():
+        return before and after and abs(after[0] - before[0]) <= frames and after[1] <= before[1] + heap
+    for _ in range(40):
+        after = venus_mem(s, timeout)
+        if ok():
+            break
+        time.sleep(0.25)
+    gpu = s.command("gpu", timeout)
+    check(ok() and re.search(r"3d: 0 contexts .* 0 blobs .* 0 out", gpu) is not None,
+          f"{label}: frames and heap at baseline, no context, blob or fence left",
+          f"before {before} after {after}\n{gpu}")
+
+def venus_device_count(s, timeout):
+    """Host Vulkan devices Venus offers (from vkinfo)."""
+    m = re.search(r"Physical devices: (\d+)", s.command("vkinfo", max(timeout, 60)))
+    return int(m.group(1)) if m else 1
+
+VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_vktest, venus_scanout, gpu_command, gpu_resize,
+               gpu_selftest]
+
+# VK10 on the desktop: the demos in windows, read through VNC (screendump
+# refuses the GL scanout). Content of a window: inside the 2 px border and
+# the 22 px title bar (wintest's marker sits there).
+VKSPIN_CLEAR = (18, 20, 31)   # vkspin's clear color (0.07, 0.08, 0.12) in UNORM8
+
+def vnc_grab(s):
+    v = VNC(s.vnc_path)
+    try:
+        return v.frame()
+    finally:
+        v.close()
+
+def content_rect(win, inset=4):
+    x, y, w, h = win[:4]
+    return x + 2 + inset, y + 22 + inset, w - 4 - 2 * inset, h - 24 - 2 * inset
+
+def region_stats(frame, rect, bg):
+    """(pixels, pixels far from bg, distinct colors, bytes) of a rectangle."""
+    fw, fh, pix = frame
+    x0, y0, w, h = rect
+    rows = []
+    for y in range(max(y0, 0), min(y0 + h, fh)):
+        o = (y * fw + max(x0, 0)) * 3
+        rows.append(pix[o:o + (min(x0 + w, fw) - max(x0, 0)) * 3])
+    data = b"".join(rows)
+    n = len(data) // 3
+    far = sum(1 for i in range(0, len(data), 3)
+              if abs(data[i] - bg[0]) + abs(data[i + 1] - bg[1]) + abs(data[i + 2] - bg[2]) > 24)
+    colors = len({data[i:i + 3] for i in range(0, len(data), 3)})
+    return n, far, colors, data
+
+def save_ppm(frame, path):
+    fw, fh, pix = frame
+    with open(path, "wb") as f:
+        f.write(b"P6\n%d %d\n255\n" % (fw, fh) + pix)
+
+def find_window(s, title):
+    wins, _ = s.windows()
+    for i, w in wins.items():
+        if w[5] == title:
+            return i, w
+    return None, None
+
+def wait_window(s, title, t=30.0):
+    deadline = time.time() + t
+    while time.time() < deadline:
+        i, w = find_window(s, title)
+        if w:
+            return i, w
+        time.sleep(0.3)
+    return None, None
+
+def pid_of(s, name, timeout):
+    m = re.search(rf"^\s*(\d+)\s+\d+\s+(?:running|killing)\s+\S+\s+{name}\b", s.command("ps", timeout), re.M)
+    return int(m.group(1)) if m else None
+
+def report_fps(s, name):
+    """The last "<name>: N frames, F fps" status line on serial."""
+    got = re.findall(rf"{name}: (\d+) frames, (\d+) fps, (\d+)x(\d+)".encode(), s.log)
+    return tuple(int(g) for g in got[-1]) if got else None
+
+def venus_desktop_on(s, timeout, check):
+    """The desktop on the 3D device (skips like `venus` without Venus)."""
+    got = enter_desktop(s, timeout)
+    if not check(got is not None, "desktop command", repr(got)):
+        raise SkipSection("no desktop")
+    gpu = s.command("gpu", timeout)
+    m = re.search(r"capsets (\d+)", gpu)
+    if m and int(m.group(1)) == 0:
+        raise SkipSection("the device offers no capsets")
+    s.venus_before = venus_mem(s, timeout)
+
+def vkspin_frames_check(s, win, check, label, dump=None):
+    """Two VNC grabs of a vkspin window: shaded (many colors, lots of
+    non-background pixels, the clear color at the corners), and different
+    (it spins). Returns the second grab."""
+    rect = content_rect(win)
+    f1 = vnc_grab(s)
+    time.sleep(0.6)
+    f2 = vnc_grab(s)
+    if dump:
+        save_ppm(f2, dump)
+    n, far, colors, d1 = region_stats(f1, rect, VKSPIN_CLEAR)
+    _, far2, colors2, d2 = region_stats(f2, rect, VKSPIN_CLEAR)
+    fw = f2[0]
+    corner = pixel(fw, f2[2], rect[0] + 1, rect[1] + 1)
+    corner2 = pixel(fw, f2[2], rect[0] + rect[2] - 2, rect[1] + rect[3] - 2)
+    def near(px, want):
+        return all(abs(a - b) <= 2 for a, b in zip(px, want))
+    check(n > 0 and 0.05 * n < far < 0.9 * n and colors > 40 and near(corner, VKSPIN_CLEAR)
+          and near(corner2, VKSPIN_CLEAR),
+          f"{label}: the window shows a shaded mesh on the clear color ({far} of {n} px shaded, {colors} colors)"
+          + (f", see {dump}" if dump else ""),
+          f"corners {corner.hex()} {corner2.hex()}")
+    changed = sum(1 for i in range(0, min(len(d1), len(d2)), 3) if d1[i:i + 3] != d2[i:i + 3])
+    check(d1 != d2 and changed > n // 50, f"{label}: it moves ({changed} px changed in 0.6 s)")
+    return f2
+
+def venus_vkspin(s, timeout, check):
+    """VK9: vkspin in a window: a lit torus with a depth buffer, read back
+    by VKWindowPresenter and shown; it spins at a steady rate next to the
+    console window; it survives a resize; it is killed with frames in
+    flight; frames, heap and the GPU are back at baseline."""
+    dumpdir = os.path.join(ROOT, "build")
+    s.send("vkspin --size 360x270 &")
+    got = s.read_until(b"vkspin: ", max(timeout, 60))
+    s.read_prompt(2.0)
+    _, w = wait_window(s, "vkspin")
+    if not check(w is not None, "vkspin opens a window", got.decode(errors="replace")[-1000:]):
+        return
+    got = s.read_until(b" fps, ", max(timeout, 60))
+    check(b" fps, " in got and b"vkspin: " in s.log, "vkspin renders frames (status on serial)",
+          s.log.decode(errors="replace")[-1500:])
+    vkspin_frames_check(s, w, check, "vkspin", os.path.join(dumpdir, "vkspin.ppm"))
+
+    # A steady rate beside the console window: two status reports 2 s apart.
+    time.sleep(4.5)
+    r = report_fps(s, "vkspin")
+    print(f"harness: vkspin {r} (frames, fps, size)")
+    floor = 10 if ACCEL else 2
+    check(r is not None and r[1] >= floor, f"vkspin renders steadily (>= {floor} fps): {r and r[1]} fps")
+
+    # Resize vkspin with its grip: the presenter follows the window.
+    _, w = find_window(s, "vkspin")
+    grip = (w[0] + w[2] - 3, w[1] + w[3] - 3)
+    end = s.drag(grip, (90, 60))
+    got = s.read_until(b"vkspin: resized to ", timeout) + s.read_until(b"\n", 2.0)
+    _, r = find_window(s, "vkspin")
+    m = re.search(rb"vkspin: resized to (\d+)x(\d+)", s.log)
+    check(m is not None and r is not None and (int(m.group(1)), int(m.group(2))) == (r[2] - 4, r[3] - 24),
+          "vkspin follows a resize (the presenter takes the window's new size)", f"{got!r} {r}")
+    if r:
+        time.sleep(1.0)
+        vkspin_frames_check(s, r, check, "vkspin after the resize", os.path.join(dumpdir, "vkspin-resized.ppm"))
+
+    # Kill vkspin mid-frame.
+    pid = pid_of(s, "vkspin", timeout)
+    if check(pid is not None, "vkspin still running"):
+        s.command(f"kill {pid}", timeout)
+        time.sleep(1.0)
+        check(find_window(s, "vkspin")[1] is None and pid_of(s, "vkspin", timeout) is None,
+              "kill ends vkspin and its window")
+    # A window's buffer alone is ~95 frames: 8 frames of slack is the
+    # console's scrollback (as in the desktop section), not a leak.
+    venus_baseline(s, timeout, getattr(s, "venus_before", None), check, "after vkspin (resize and kill)",
+                   frames=8, heap=65536)
+
+def venus_vkspin_devices(s, timeout, check):
+    """With WIFFER_VENUS_ICD=all: vkspin on every other host device (the
+    real GPUs), captured through VNC."""
+    n = venus_device_count(s, timeout)
+    if n <= 1:
+        return
+    before = venus_mem(s, timeout)
+    for i in range(1, n):
+        s.send(f"vkspin --device {i} --size 320x240 &")
+        s.read_prompt(5.0)
+        _, w = wait_window(s, "vkspin")
+        if not check(w is not None, f"vkspin on host device {i} opens a window"):
+            continue
+        time.sleep(1.5)
+        vkspin_frames_check(s, w, check, f"vkspin on host device {i}", os.path.join(ROOT, "build", f"vkspin-device{i}.ppm"))
+        pid = pid_of(s, "vkspin", timeout)
+        if pid:
+            s.command(f"kill {pid}", timeout)
+        time.sleep(1.0)
+    venus_baseline(s, timeout, before, check, "after vkspin on every device", frames=8, heap=65536)
+
+VENUS_DESKTOP_STEPS = [venus_desktop_on, venus_vkspin, venus_vkspin_devices]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when
@@ -3907,7 +4106,9 @@ def venus_section(timeout: float) -> int:
     if icd != "all" and os.path.exists(icd):
         os.environ["VK_DRIVER_FILES"] = icd
         print(f"venus: host Vulkan driver pinned: VK_DRIVER_FILES={icd}")
-    return run_section("venus", dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO), VENUS_STEPS, timeout)
+    args = dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO)
+    return run_section("venus", args, VENUS_STEPS, timeout) \
+        + run_section("venus-desktop", args, VENUS_DESKTOP_STEPS, timeout, boot=False)
 
 
 def wait_exit(s: Session, timeout: float):

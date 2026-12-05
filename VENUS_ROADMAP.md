@@ -1412,6 +1412,73 @@ swapchain, and zero-copy can replace the inside later. Resize follows the
 **Done when:** a Vulkan-rendered animation runs in a window at a steady
 frame rate alongside other windows, and survives resize, close and kill.
 
+### VK9 as built (2026-12-05)
+
+Files: `lib/vk/vk_present.swift` (new: `VKWindowPresenter`,
+`VKPresentFrame`, `VKPresenterConfig`, `vkCopyPixels`),
+`lib/vk/user/vk_window.swift` (new, in `USERSRCS`: `show(in:)`, `waitFD`,
+`VKAppRenderer`, `vkTextWindow`), `lib/vk/DEPS` (now `venus gui`: the
+window glue needs `App`), `lib/vk/tests/vk_present_tests.swift` (new),
+`user/vkspin` (new: the VK9 demo, finished in VK10),
+`tests/serial_session.py` (the `venus-desktop` section).
+
+- **VK9a. Readback.** Each frame owns a device-local color image (B8G8R8A8
+  when the device can render to and copy from it, which every host device
+  here can: the window's byte order, so the copy only clears alpha;
+  R8G8B8A8 with an R/B swap otherwise), an optional depth image, a
+  `.readback` buffer mapped once (one blob), a command buffer and a fence.
+  `acquire` begins the command buffer and records the layout barriers
+  (undefined → attachment layouts; the frame's previous use is known done
+  because its fence was collected); `present` records the transition to
+  TRANSFER_SRC, `copyImageToBuffer`, a host-read barrier, ends and submits
+  with the fence (a kernel fence on the queue's ring, VK7). `collect`
+  checks frames in submission order with `VKFence.status()` (non-blocking;
+  it arms the kernel fence, so `wait` on the GPU fd wakes when the frame is
+  done) and hands finished ones to the caller, who copies them into the
+  window (`vkCopyPixels`) and calls `win_present`. Double buffered by
+  default: the GPU renders frame n+1 while the CPU copies frame n.
+  `source: .buffer` swaps the image for a storage buffer of 0x00RRGGBB
+  words (compute; vkcompute) copied with `copyBuffer`.
+- **VK9b. Swapchain shape.** acquire / present / resize, frames as "image
+  indices", one acquired at a time; `abandon` drops a recording (nothing
+  was sent: recording is guest-side). Resize follows 6F: App adopts the
+  window's new buffer on the `resize` event, then `resize` waits for the
+  frames in flight (dropped: they have the old size), destroys and
+  recreates the sized resources; command buffers and fences stay.
+- **`VKAppRenderer`** runs the loop inside `App.run` without spinning:
+  App's one `wait` covers the window fd and the GPU fd (`app.watch`); its
+  `nextTimeout` is the next frame's slot when a frame is free (frames
+  paced at `maxFPS`, at most one slot behind), none while both frames are
+  on the GPU (the fence wakes it), 10 ms only if a frame had to go without
+  a kernel fence (EAGAIN). `onIdle` shows finished frames and starts the
+  next.
+- **Host tests** (`./run.sh --hosttest vk`, 242 checks, 45 new): pixel
+  copy (both byte orders, strides, refusals), and a scripted presenter
+  with depth: every object it makes (ids, create infos, page-rounded
+  memory, one blob per readback buffer), the exact acquire/present
+  streams, fence resets, frames in order and nil while both are on the
+  GPU, delivery of what the host wrote, abandon, misuse refusals, a resize
+  with a frame in flight (dropped, new ids, same blobs count), teardown
+  (every blob closed, nothing leaked).
+- **QEMU** (harness `venus-desktop` section, its own machine, `desktop`
+  first; read through VNC as screendump refuses the GL scanout):
+  `vkspin --size 360x270 &` opens a window that shows a shaded torus on the
+  clear color (counted shaded pixels, many colors, clear corners) and
+  moves between two grabs; it keeps 60 fps (the cap) next to the console
+  window (VK10 adds vkcompute's window beside it); a grip drag resizes it and the presenter
+  follows (`vkspin: resized to WxH` matches the window, the new area is
+  drawn); `kill` with frames in flight ends it; frames and heap are back
+  (8 frames / 64 KiB of slack for the console's scrollback on the
+  desktop; a leaked window buffer alone would be ~95 frames) and `gpu`
+  shows 0 contexts, blobs and fences out. Frame rates under KVM, 480x360,
+  uncapped (`--fps 1000`): ~166 fps on the RTX 5090 and ~277 on RADV
+  (the readback round trip and the CPU copy dominate); capped at 60 every
+  device holds 60.
+- **Found on the way:** the first torus showed its inside: with the
+  projection's y flip (as GL-style matrices need in Vulkan) the winding
+  seen on screen is the same as in view space, so the mesh is wound
+  counter-clockwise from outside and `frontFace = .counterClockwise`.
+
 ## Phase VK10: demos, tests, docs
 
 **Programs:** `/bin/vkinfo` (VK6), `/bin/vkcompute` (Mandelbrot into a

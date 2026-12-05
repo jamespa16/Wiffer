@@ -17,6 +17,7 @@ func libTests(_ t: Tests) {
     vkSemaphoreTests(t)
     vkErrorTests(t)
     vkLeakTests(t)
+    vkPresentTests(t)
 }
 
 // MARK: - Script helpers
