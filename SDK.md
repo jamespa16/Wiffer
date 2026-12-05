@@ -611,6 +611,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | html | — | WHATWG HTML parser, DOM with checked mutation, mutation observers, shadow DOM, serializer |
 | layout | html css font image | Box tree, block/inline/flex/table layout, paint to XRGB, hit test, incremental restyle |
 | gui | — (+ surface/psf) | Widget kit (section 5) |
+| spirv | — | SPIR-V 1.3 module builder (Vulkan 1.1) and the demo shaders |
 | js | — | ECMAScript engine: parser, bytecode VM, GC, built-ins, Intl, Temporal, modules |
 | js-dom | js html css layout url | DOM bindings for a page (`JSDOMPage`) |
 | js-web | js js-dom url text | URL, TextEncoder/Decoder, Blob, FormData, fetch, XHR, CORS |
@@ -835,6 +836,56 @@ engine.hitTest(x: Double, y: Double, scrollX: 0, scrollY: 0) -> LayoutHit   // p
 
 Block (floats, margin collapsing, positioning), inline, flex (no `order`),
 tables, inline SVG, background images, `::before`/`::after`, lists.
+
+### spirv
+
+SPIR-V 1.3 (Vulkan 1.1 environment) module builder, plus demo shaders built
+in Swift. No glslang, no checked-in `.spv`. All names are `SPV`/`spv`
+prefixed. Host tests validate every demo with `spirv-val --target-env
+vulkan1.1` when it is on PATH.
+
+```swift
+let m = SPVModule()                       // memory model Logical/GLSL450 preset
+m.addCapability(.shader)
+let void = m.typeVoid(), u32 = m.typeUInt32()          // types/consts are deduplicated
+let f = m.function(returnType: void, params: [], name: "main")   // f.id, f.params
+_ = f.startBlock()                        // or newLabel() + beginBlock(l) for branch targets
+let v = f.iAdd(u32, m.constU32(1), m.constU32(2))      // returns the result id
+f.returnVoid(); f.end()                   // terminators: branch, branchConditional, returnVoid, returnValue, unreachable
+m.addEntryPoint(.glCompute, f.id, "main", interface: [])   // 1.3: Input/Output variables only
+m.addExecutionMode(f.id, .localSize, [64, 1, 1])
+let words = try m.finish()                // [UInt32], throws(SPVError); spvBytes(words) -> [UInt8] (LE)
+```
+
+Module: `newId`, `decorate/memberDecorate` (+ `decorateBuiltIn/Location/Binding/Block`,
+`memberColMajor`), `setName`, `glsl()` (GLSL.std.450 import), types
+(`typeVoid/Bool/Int/UInt32/Int32/Float/Float32/Vector/Matrix/Array/RuntimeArray/
+Struct/Pointer/Function/Image/Sampler/SampledImage`; structs are never deduplicated;
+arrays take an optional `stride:` that decorates ArrayStride once), constants
+(`constU32/I32/F32/Bool/Composite/Null`), `variable(pointerType, storage)` or
+`variable(type, storage:, initializer:)`. Function: `localVariable` (hoisted to
+the first block), `load/store/accessChain`, `compositeConstruct/Extract/Insert`,
+`vectorShuffle`, int/float arithmetic, `matrixTimesVector`, `dot`, shifts and
+bit ops, conversions, `compare(op, boolType, a, b)`, `logicalAnd/Or/Not`, `select`,
+`phi` (pass a pre-allocated `id:` via `op(_:_:_:id:)` for back-edge values),
+`selectionMerge`, `loopMerge`, `call`, `glsl(.normalize, type, args)`, image
+sample/fetch/read/write/query, and the generic `op(_:_:_:)` for anything else.
+
+Demo shaders (all entry point `main`; each returns `[UInt32]`, empty on
+builder failure). This interface is a contract with lib/vk and the demos.
+
+| Function | Stage | Interface |
+|---|---|---|
+| `spvComputeFillShader()` | GLCompute, local size 64x1x1 | set 0 binding 0: storage buffer `{ uint data[] }` (ArrayStride 4). Push constants `{ uint count @0; uint seed @4 }` (8 bytes). For `i = GlobalInvocationId.x < count`: `data[i] = i*3 + seed`. |
+| `spvMandelbrotShader()` | GLCompute, 8x8x1 | set 0 binding 0: storage buffer `{ uint pixels[] }`. Push constants `{ uint width @0; uint height @4; float centerX @8; float centerY @12; float scale @16 (complex units per pixel); uint maxIter @20 }` (24 bytes). `pixels[y*width+x] = 0x00RRGGBB`, 0 inside the set; loop bounded by maxIter. |
+| `spvTriangleVertexShader()` | Vertex | No inputs. Position and color from constant arrays indexed by `VertexIndex` (red, green, blue; positions (0,-0.5), (0.5,0.5), (-0.5,0.5)). Output location 0 `vec3` color, plus Position. |
+| `spvTriangleFragmentShader()` | Fragment | Input location 0 `vec3`; output location 0 `vec4(color, 1)`. |
+| `spvMeshVertexShader()` | Vertex | Inputs: location 0 `vec3` position, 1 `vec3` normal, 2 `vec3` color. Push constants `{ mat4 mvp @0; mat4 model @64 }` (ColMajor, MatrixStride 16; 128 bytes). Position = `mvp * vec4(pos, 1)`; output location 0 color; location 1 world normal `(model * vec4(n, 0)).xyz`. |
+| `spvMeshFragmentShader()` | Fragment | Inputs: location 0 `vec3` color, 1 `vec3` normal. Output location 0 `vec4`: `color * (0.2 + 0.8 * max(dot(normalize(n), normalize(L)), 0))`, alpha 1, with `L = (0.4, 0.8, 0.5)`. |
+
+Fragment shaders use `OriginUpperLeft`. Push-constant ranges: compute fill
+8 bytes, Mandelbrot 24, mesh vertex 128 (stage flags must match the stage
+that declares them).
 
 ### js
 

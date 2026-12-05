@@ -459,6 +459,16 @@ like test262).
 **Done when:** the demo shaders validate (structural checks always,
 `spirv-val` where present) and run under VK7.
 
+**As built (VK8, host side):** `lib/spirv` has `SPVModule` / `SPVFunction`
+(SPIR-V 1.3, Vulkan 1.1 environment, typed `SPVError`) and the six demo
+shaders `spvComputeFillShader`, `spvMandelbrotShader`,
+`spvTriangleVertexShader/FragmentShader`, `spvMeshVertexShader/FragmentShader`.
+Their interfaces (bindings, push-constant offsets, locations) are documented
+in SDK.md under `spirv`. `./run.sh --hosttest spirv` checks structure, two
+golden modules, dedup and error cases, and runs `spirv-val --target-env
+vulkan1.1` on every shader when installed (all pass). **Still open:** the
+"run under VK7" half is checked once lib/vk can create shader modules.
+
 ## Phase VK9: presenting to a window
 
 **VK9a. Readback path.** Render into a device-local image, copy it to a
