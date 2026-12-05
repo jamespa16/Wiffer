@@ -1233,6 +1233,132 @@ debug-only leak report at device destroy. No `weak`; parents are
 correctly, and a graphics pipeline clears and draws a triangle into an
 image that is read back.
 
+### VK7 as built (2026-12-05)
+
+Files: `lib/vk/` (new; `DEPS` venus): `vk_core.swift` (`VKError`, helpers,
+object kinds), `vk_instance.swift` (`VKInstance`, `VKPhysicalDevice`, memory
+type selection), `vk_device.swift` (`VKDevice`, `VKQueue`, `VKFence`,
+`VKSemaphore`, submission), `vk_memory.swift` (`VKDeviceMemory`, `VKBuffer`,
+`VKImage`, `VKImageView`, `VKSampler`), `vk_pipeline.swift` (descriptors,
+pipeline layouts, shader modules, compute and graphics pipelines),
+`vk_command.swift` (`VKCommandPool`, `VKCommandBuffer`), `user/vk_wiffer.swift`
+(`USERSRCS`: `vkOpen`, `VKWiffer`); `user/vktest` (new, `LIBS: vk spirv`);
+`lib/venus/tests/venus_fake_host.swift` (the fake host split out of the
+runtime tests, plus `vkWaitRingSeqnoMESA` submits, bound fence rings and
+fenced-submit failure injection); `hosttest/hosttest.sh` (`TESTSRCS`: test-only
+files from elsewhere, so lib/vk's tests reuse the fake host). API in SDK.md
+(`vk`). No kernel change: the VK4 caps (`GPULimit`) were enough.
+
+How it maps onto Venus (Mesa 25.1 `vn_*.c` and virglrenderer 1.2.0 read for
+each):
+
+- **Generic over the transport** (`VKDevice<T: VenusTransport>`); programs
+  use `VKWiffer`. Classes with explicit idempotent `destroy()`, parents
+  `unowned(unsafe)`; the device counts live objects per kind and
+  `destroy()` returns and logs (`instance.log`) a leak report, closing
+  leaked mappings; the instance destroys leftover devices, then the Venus
+  context (and `vkOpen`'s GPU fd).
+- **Device:** Vulkan 1.3 required (synchronization2 and dynamic rendering
+  are core; `unsupported` otherwise). Features through
+  `vkGetPhysicalDeviceFeatures2` with the 1.2/1.3 structs (only chained for
+  1.3 devices); enabled: sync2, dynamic rendering, timeline semaphores when
+  present. One queue, family = first graphics+compute (else compute).
+  The queue is fetched once with `vkGetDeviceQueue2` +
+  `VkDeviceQueueTimelineInfoMESA(ringIdx)`, the ring taken from the
+  instance's pool 1–63 (virglrenderer refuses a second fetch, ring 0 and
+  an unbound ring); `vkGetDeviceQueue` (v1) is never used.
+- **Fences block in the kernel:** `submit(..., fence:)` sends
+  vkQueueSubmit2 on the ring, then SUBMIT_3D `vkWaitRingSeqnoMESA(ring,
+  seqno after the submit)` fenced on the queue's ring_idx (Mesa's WSI path):
+  the host's decoder waits for its ring thread to run the submit, then
+  virglrenderer submits an empty fenced batch on that queue and retires the
+  virtio fence when it signals. `VKFence.wait` is `gpu_fence_wait` (no
+  spinning); on EAGAIN (8 kernel fences per process) the submit still goes
+  and `wait` polls `vkGetFenceStatus`. `queue.waitIdle` uses the same
+  kernel fence (vkQueueWaitIdle only as the EAGAIN fallback). Timeline
+  semaphore waits poll the counter with the ring's relax (spin, then
+  yield).
+- **Memory:** `vkAllocateMemory` is a call (so it exists on the host
+  before any blob); host-visible sizes rounded up to a page (the host
+  checks the exported fd covers the page-rounded blob). The first `map()`
+  makes a HOST3D + MAPPABLE blob with blob id = the VkDeviceMemory's object
+  id (virglrenderer forces export of host-visible memory; map_info is
+  CACHED for coherent+cached types, else WC); free closes the blob, then
+  vkFreeMemory. Memory types follow Mesa's
+  `vn_physical_device_init_memory_properties` (cached non-coherent types
+  lose HOST_VISIBLE; flush/invalidate are fences). `VKMemoryUsage`:
+  `.deviceLocal`, `.upload` (prefers ReBAR), `.readback` (prefers cached).
+- **Objects:** buffer/image creation is one round trip (create +
+  memory requirements, both with replies) so errors are VkResults;
+  views, samplers, layouts, pools, set allocation, shader modules and
+  pipelines are calls too (a failing compile is `result(...)`, and nothing
+  is counted); fences, semaphores, command buffer allocation, binds,
+  descriptor updates and destroys are async.
+- **Command buffers** are encoded guest-side (`vkBeginCommandBuffer` ...
+  `vkEndCommandBuffer`) and sent as one batch at `end()` like
+  `vn_command_buffer.c`. Recording calls don't throw; invalid use (draw
+  outside rendering, odd update sizes, destroyed objects, unbalanced
+  rendering) marks the buffer invalid, `end()` throws and sends nothing.
+
+**Host tests** (`./run.sh --hosttest vk`, 197 checks): memory type
+selection (RTX 5090 and lavapipe layouts, Mesa's coherency rule, hostile
+counts), formats, error mapping; then, byte-exact against the scripted
+host: instance/physical device/device bring-up (ids, feature chain, queue
+on ring 1, 1.2 devices and bad families refused, compute-only family),
+memory (page rounding, blob = memory id, mapping, free order, refusals),
+buffers and images with owned memory, views, samplers, a recorded command
+stream (fill, update, barriers, copy) and every invalid-recording case,
+submit + kernel fence (the SUBMIT_3D bytes, ring 1 only), reset, the
+EAGAIN fallback to vkGetFenceStatus polling, other kernel errors,
+descriptors/pipeline layout/shader/compute pipeline/dispatch stream, a
+failing pipeline, the graphics create info, timeline and binary
+semaphores, a VkResult error that keeps the context, ring FATAL (sticky
+`deviceLost`, teardown without traffic), a bad capset, and the leak report.
+
+**QEMU** (`/bin/vktest`, harness step `venus_vktest`): instance, device
+(5 kernel-fenced waits, no fallback), memory (1 MiB upload and readback
+mapped, written and verified), resources (two buffers in one allocation at
+an aligned offset, a sampled image, a depth image), commands (copy, fill,
+update, barriers, a cleared image read back), descriptors, **compute**
+(`spvComputeFillShader`, 100 003 words verified plus 64 untouched
+sentinels), **mandelbrot** (256x256, ~17% inside, checksum), **triangle**
+(`spvTriangle*` with dynamic rendering, 64x64 RGBA8 read back: corners are
+the clear color, all 420 interior pixels equal the interpolated vertex
+colors to within 0, all 3484 exterior pixels clear), sync (timeline
+semaphore signalled by the CPU and the queue, a queue wait released by a
+CPU signal, a binary chain, 4 fences in flight). The harness then runs
+compute/mandelbrot/triangle again (same checksum) and checks frames, heap
+and `gpu` (0 contexts, blobs, fences) at baseline. `vktest` without a 3D
+GPU says so (checked in the `gpu` section). **Host devices tried:**
+lavapipe (the pinned default) and, with `WIFFER_VENUS_ICD=all`, the RTX
+5090 (device-local, ReBAR WC and cached types all exercised), RADV on the
+Ryzen iGPU, and llvmpipe: all 10 steps pass on each (the harness runs
+`vktest --device N` for every extra device). Mandelbrot checksums differ
+per driver (float rounding), so the harness compares runs on one device.
+
+**Deviations / notes:** one queue per device; no render-pass objects,
+query pools or secondary command buffers; pipeline caches not used;
+timeline semaphore waits poll (a VKFence on the signalling submit blocks
+instead); lavapipe doesn't refuse a third set from a 2-set descriptor pool
+(drivers may over-allocate), NVIDIA and RADV do. No kill test of a
+process mid-submit beyond VK4's (the kernel cleanup is the same path).
+
+**For VK9:** render into a `.deviceLocal` image, `copyImageToBuffer` into a
+`.readback` buffer (cached on every device tried), wait on the fence,
+swizzle RGBA8 to the window's 0x00RRGGBB (or render B8G8R8A8). Double
+buffering = two readback buffers, two command buffers, two fences (well
+under the 8-fence cap); `fence.status()` (non-blocking, arms `wait` on the
+GPU fd) lets a render loop share `wait` with window events — the GPU fd is
+`inst.context.transport.gpu.file` (T is `VKWiffer`). Resize =
+destroy and recreate the image, view and readback buffers after
+`device.waitIdle()`. **For VK10:** `vkcompute` is `stepMandelbrot` into a
+window; `vkspin` needs a depth image (`VKImageCreateInfo(format:
+.d32Sfloat, usage: .depthStencilAttachment)`, `VKDepthAttachment`,
+`VKGraphicsPipelineDesc.depthFormat/depthTest/depthWrite`, tested only by
+creation so far), vertex/index buffers (`bindVertexBuffers`,
+`bindIndexBuffer`, `drawIndexed`: encoded and host-tested, not yet drawn on
+the host) and the mesh shaders, which have not run under VK7 yet.
+
 ## Phase VK8: SPIR-V (`lib/spirv`)
 
 Host-only, parallel with everything else.
@@ -1264,6 +1390,11 @@ in SDK.md under `spirv`. `./run.sh --hosttest spirv` checks structure, two
 golden modules, dedup and error cases, and runs `spirv-val --target-env
 vulkan1.1` on every shader when installed (all pass). **Still open:** the
 "run under VK7" half is checked once lib/vk can create shader modules.
+**Update (VK7, 2026-12-05):** `spvComputeFillShader`, `spvMandelbrotShader`
+and `spvTriangleVertexShader/FragmentShader` run under lib/vk on lavapipe,
+the RTX 5090, RADV and llvmpipe with correct results (`/bin/vktest`
+compute, mandelbrot, triangle). The mesh pair is created and drawn in VK10
+(`vkspin`).
 
 ## Phase VK9: presenting to a window
 

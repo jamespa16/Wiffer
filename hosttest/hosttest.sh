@@ -77,6 +77,11 @@ run_lib() {
   fi
   # 2. Host test binary.
   TESTS=(lib/"$lib"/tests/*.swift)
+  # lib/<lib>/TESTSRCS: test-only files from elsewhere (lib/vk reuses
+  # lib/venus's fake host). Never compiled into programs.
+  if [[ -f "lib/$lib/TESTSRCS" ]]; then
+    for f in $(cat "lib/$lib/TESTSRCS"); do TESTS+=("$f"); done
+  fi
   if ! swiftc "${SWIFT_FLAGS[@]}" -import-objc-header hosttest/host.h \
        "${SRCS[@]}" "${TESTS[@]}" hosttest/harness.swift hosttest/runtime.swift \
        "$OUT/guard.o" "${HOST_LIBS[@]}" -o "$OUT/$lib"; then

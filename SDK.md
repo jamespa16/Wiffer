@@ -675,6 +675,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | js-web | js js-dom url text | URL, TextEncoder/Decoder, Blob, FormData, fetch, XHR, CORS |
 | browser | url http text inflate html css font image layout tls js js-dom js-web | Page loader, HTTP transport, forms, history, scripts, built-in pages |
 | venus | — | Venus (Vulkan over virtio-gpu): generated command encoders and reply decoders for the VK6/VK7 subset, and the runtime (`VenusContext`: ring, replies, object ids) over a `VenusTransport` |
+| vk | venus | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores |
 
 ### bytes
 
@@ -1162,6 +1163,136 @@ The runtime's shared memory (ring, reply stream, uploads) is always
 `resourceID` must be the host's resource id (it goes into the stream).
 VENUS_ROADMAP.md "Kernel requirements from VK6" has the full list.
 
+### vk
+
+A Swift-native Vulkan subset on top of `venus` (VENUS_ROADMAP.md VK7). No
+C ABI, no loader, no render passes: dynamic rendering, synchronization2,
+one queue, timeline semaphores when the device has them. Every class is
+generic over the transport; in programs that is `VKWiffer`
+(`VenusWifferTransport`), and `vkOpen` (`lib/vk/user/vk_wiffer.swift`,
+through `USERSRCS`) opens the GPU fd and the instance in one call. The
+Vulkan enums, flags and plain structs are `venus`'s generated ones
+(`VkFormat`, `VkBufferUsageFlags`, `VkPipelineStageFlags2`,
+`VkBufferCopy`, ...); handles are classes.
+
+```swift
+let inst = try vkOpen(applicationName: "demo")          // VKInstance<VKWiffer>; throws VKError
+let pd = try inst.physicalDevices()[0]                   // properties, features, memoryProperties, queueFamilies
+let dev = try pd.createDevice()                          // Vulkan 1.3; one graphics+compute queue
+let pool = try dev.createCommandPool()
+
+// Compute: data[i] = i*3 + seed (lib/spirv's fill shader).
+let layout = try dev.createDescriptorSetLayout([VKDescriptorBinding(0, .storageBuffer, stages: .compute)])
+let pl = try dev.createPipelineLayout(setLayouts: [layout],
+    pushConstants: [VkPushConstantRange(stageFlags: .compute, offset: 0, size: 8)])
+let shader = try dev.createShaderModule(code: spvComputeFillShader())
+let pipe = try dev.createComputePipeline(layout: pl, shader: shader)
+let buf = try dev.createBuffer(size: 4096, usage: .storageBuffer, memory: .readback)   // own memory, bound
+let dpool = try dev.createDescriptorPool(maxSets: 1, sizes: [VkDescriptorPoolSize(type: .storageBuffer, descriptorCount: 1)])
+let set = try dpool.allocate(layout)
+try set.write(binding: 0, buffer: buf)
+let cmd = try pool.allocate()
+try cmd.begin()                                          // recording doesn't throw; end() does
+cmd.bindPipeline(pipe)
+cmd.bindDescriptorSets([set], for: pipe)
+cmd.pushConstants(pl, stages: .compute, words: [1024, 7])
+cmd.dispatch(16)
+cmd.memoryBarrier(srcStages: .computeShader, srcAccess: .shaderStorageWrite, dstStages: .host, dstAccess: .hostRead)
+try cmd.end()                                            // sends the recorded stream
+let fence = try dev.createFence()
+try dev.queue.submit(cmd, fence: fence)
+_ = try fence.wait()                                     // blocks in gpu_fence_wait
+let words = try buf.read(count: 4096)                    // or buf.map()
+
+// Graphics: a triangle into an image (dynamic rendering), read back.
+let img = try dev.createImage(VKImageCreateInfo(format: .r8g8b8a8Unorm, width: 64, height: 64,
+                                                usage: [.colorAttachment, .transferSrc]))
+let view = try img.createView()
+let emptyLayout = try dev.createPipelineLayout()
+let vs = try dev.createShaderModule(code: spvTriangleVertexShader())
+let fs = try dev.createShaderModule(code: spvTriangleFragmentShader())
+let gp = try dev.createGraphicsPipeline(VKGraphicsPipelineDesc(layout: emptyLayout, vertexShader: vs,
+                                                               fragmentShader: fs, colorFormats: [.r8g8b8a8Unorm]))
+try cmd.begin()
+cmd.imageBarrier(img, from: .undefined, to: .colorAttachmentOptimal, srcStages: .topOfPipe, srcAccess: [],
+                 dstStages: .colorAttachmentOutput, dstAccess: .colorAttachmentWrite)
+cmd.beginRendering(color: [VKColorAttachment(view, clear: .float32(0, 0.2, 0.4, 1))])
+cmd.setViewportAndScissor(width: 64, height: 64)
+cmd.bindPipeline(gp)
+cmd.draw(vertexCount: 3)
+cmd.endRendering()
+// ... barrier to .transferSrcOptimal, cmd.copyImageToBuffer(img, to: readbackBuffer), end, submit, wait
+// Every object: destroy() (idempotent). dev.destroy() returns and logs a leak report; inst.destroy() closes the GPU fd.
+```
+
+- **Objects**: `VKInstance` (`version`, `physicalDevices`, `log` sink,
+  `destroy`), `VKPhysicalDevice` (`properties`, `features: VKFeatures`
+  (timelineSemaphore, synchronization2, dynamicRendering, core),
+  `memoryProperties`, `queueFamilies`, `queueFamily(with:)`,
+  `memoryType(for:typeBits:)`, `formatProperties`, `createDevice`),
+  `VKDevice` (`queue`, `enabled`, `waitIdle`, `leaks`, `liveCount`, and the
+  `create*`/`allocate*` methods), `VKQueue` (`submit`, `waitIdle`),
+  `VKDeviceMemory` (`map`, `flush`, `invalidate`, `free`), `VKBuffer`
+  (`bind`, `map`, `write`, `read`), `VKImage` (`bind`, `createView`,
+  `fullRange`), `VKImageView`, `VKSampler`, `VKDescriptorSetLayout`,
+  `VKDescriptorPool` (`allocate`, `reset`), `VKDescriptorSet` (`write`,
+  `free`), `VKPipelineLayout`, `VKShaderModule`, `VKPipeline`,
+  `VKCommandPool` (`allocate`, `reset`), `VKCommandBuffer`, `VKFence`
+  (`wait`, `status`, `reset`), `VKSemaphore` (binary or timeline: `value`,
+  `signal`, `wait`). Parents are `unowned(unsafe)`: destroy children
+  first. A device destroyed with live objects logs `vk: device N destroyed
+  with live objects: ...` through `instance.log` and closes leaked
+  mappings; an instance destroys leftover devices.
+- **Create infos** are values: `VKDeviceCreateInfo` (queue family, timeline
+  semaphores), `VKBufferCreateInfo` / `createBuffer(size:usage:memory:)`,
+  `VKImageCreateInfo` (format, size, usage, tiling, mips, layers, samples;
+  `memory` defaults to `.deviceLocal`), `VKDescriptorBinding`,
+  `VKDescriptorWrite`, `VKGraphicsPipelineDesc` (shaders, vertex
+  bindings/attributes, topology, cull mode, front face, color formats,
+  depth format/test/write/compare, alpha blend; viewport and scissor are
+  always dynamic), `VKColorAttachment`, `VKDepthAttachment`,
+  `VKImageBarrier`, `VKBufferBarrier`, `VKSubmitInfo`, `VKSemaphoreSubmit`.
+- **Memory**: `VKMemoryUsage` `.deviceLocal`, `.upload` (host-visible,
+  coherent, device-local preferred: ReBAR), `.readback` (host-visible,
+  coherent, cached preferred). `vkSelectMemoryType` and
+  `vkGuestMemoryProperties` (Mesa venus's rule: cached non-coherent types
+  lose HOST_VISIBLE) are pure functions. Host-visible memory is mapped
+  through a HOST3D + MAPPABLE blob whose blob id is the VkDeviceMemory's
+  object id, made on the first `map()` (one per memory); sizes are rounded
+  up to a page. `flush`/`invalidate` are memory fences (the kernel maps
+  every blob coherently). Each mapped memory is a kernel blob: mind
+  `GPULimit` (256 blobs, 256 MiB mappable per process).
+- **Command buffers** record into a guest-side encoder; `end()` sends the
+  stream as one ring batch (an upload blob when large). Recording calls
+  don't throw: a bad call (a draw outside `beginRendering`, an odd
+  `updateBuffer`, a destroyed object) makes the buffer invalid and `end()`
+  throws `invalidUsage` naming it; nothing is sent. `begin` resets.
+  Commands: `copyBuffer`, `fillBuffer`, `updateBuffer`, `clearColorImage`,
+  `clearDepthStencilImage`, `copyImageToBuffer`, `copyBufferToImage`,
+  `barrier` / `memoryBarrier` / `imageBarrier` (synchronization2),
+  `bindPipeline`, `bindDescriptorSets`, `pushConstants` (bytes or words),
+  `dispatch`, `beginRendering` / `endRendering`, `setViewport`,
+  `setScissor`, `setViewportAndScissor`, `bindVertexBuffers`,
+  `bindIndexBuffer`, `draw`, `drawIndexed`.
+- **Fences block**: `queue.submit(..., fence:)` sends vkQueueSubmit2 on the
+  ring, then a SUBMIT_3D of `vkWaitRingSeqnoMESA` fenced on the queue's
+  ring_idx (bound with `VkDeviceQueueTimelineInfoMESA` at device
+  creation), so `fence.wait()` sleeps in `gpu_fence_wait`. If the
+  process's 8 kernel fences are all in flight (EAGAIN) the submit still
+  happens and `wait` polls `vkGetFenceStatus`. `queue.waitIdle()` uses the
+  same kernel fence. Timeline semaphore waits poll the counter (relaxing
+  between polls). Submitting a fence again needs `reset()`.
+- **Errors** (`VKError`): `deviceLost(reason)` (the Venus context is gone:
+  sticky; open a new instance), `result(VkResult)` (the host said no:
+  e.g. out of device memory, a pipeline that doesn't compile),
+  `unsupportedHost`, `transport(errno)` (`vkErrnoNoDevice`: no 3D GPU),
+  `unsupported(what)` (the device lacks it, e.g. Vulkan 1.3),
+  `invalidUsage(what)`, `noMemoryType`. `isDeviceLost` covers both kinds
+  of loss.
+- `/bin/vktest` (`user/vktest`) runs one check per VK7 step and is the
+  worked example; `./run.sh --hosttest vk` tests lib/vk against
+  `venus`'s scripted fake host (`lib/vk/TESTSRCS`).
+
 ---
 
 ## 8. Writing and testing a library
@@ -1172,6 +1303,7 @@ lib/<name>/
   DEPS             other libs it uses (optional)
   SRCS             repo files outside lib/ it compiles (optional; e.g. surface.swift)
   USERSRCS         files for user programs only (optional; lib/gui uses it for libwiffer/gui)
+  TESTSRCS         extra files for the host test only (optional; lib/vk uses venus's fake host)
   tests/*.swift    host tests: exactly one `func libTests(_ t: Tests)` across them
   fixtures/        test inputs, read from the repo root
 ```

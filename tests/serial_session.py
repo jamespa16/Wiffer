@@ -3729,9 +3729,12 @@ def gpu_desktop(s, timeout, check):
     check(failures == 0, "the desktop checks pass on the scanout", f"{failures} failed (see gpu desktop: above)")
 
 def gpu_vkinfo_absent(s, timeout, check):
-    """VK6: on a 2D-only virtio-gpu, vkinfo says there's no 3D GPU and fails."""
+    """VK6/VK7: on a 2D-only virtio-gpu, vkinfo and vktest say there's no
+    3D GPU and fail."""
     got = s.command("vkinfo", timeout)
     check("vkinfo: no 3D virtio-gpu" in got, "vkinfo without Venus: a clear message", got)
+    got = s.command("vktest", timeout)
+    check("vktest: no 3D virtio-gpu" in got, "vktest without Venus: a clear message", got)
 
 GPU_STEPS = [gpu_lspci, gpu_scanout_screen, gpu_command, gpu_vkinfo_absent, gpu_resize, gpu_selftest]
 GPU_DESKTOP_STEPS = [gpu_desktop, gpu_hardware_cursor, gpu_resize, gpu_command]
@@ -3831,7 +3834,56 @@ def venus_vkinfo(s, timeout, check):
           "after vkinfo: frames and heap at baseline, no context or blob left",
           f"before {before} after {after}\n{gpu}")
 
-VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_scanout, gpu_command, gpu_resize, gpu_selftest]
+VKTEST_STEPS = ["instance", "device", "memory", "resources", "commands", "descriptors", "compute", "mandelbrot",
+                "triangle", "sync"]
+
+def venus_vktest(s, timeout, check):
+    """VK7: /bin/vktest runs lib/vk on the host GPU, one check per VK7 step:
+    instance, device + fenced submits, memory (blob = VkDeviceMemory id),
+    buffers/images/views/samplers, copies/fills/clears read back,
+    descriptors, the compute fill shader read back and verified
+    (data[i] == i*3 + seed), Mandelbrot, a triangle drawn with dynamic
+    rendering read back and compared with the interpolated vertex colors,
+    timeline/binary semaphores and fences. Then compute, mandelbrot and
+    triangle again: the same Mandelbrot checksum, and frames, heap and the
+    GPU's contexts/blobs/fences back at baseline."""
+    out = s.command("vktest", max(timeout, 180))
+    for line in out.replace("\r", "").splitlines()[1:-1]:
+        print(f"harness: {line}")
+    missing = [st for st in VKTEST_STEPS if f"vktest: {st}: ok" not in out]
+    check(not missing and "vktest: 10 passed, 0 failed" in out and "FAIL" not in out,
+          "vktest: every VK7 step passes", f"missing: {missing}\n{out[-3000:]}")
+    check("vktest: compute: ok" in out and "sentinels intact" in out,
+          "compute fill shader: buffer read back correctly (Done when, part 1)")
+    check("vktest: triangle: ok" in out and "corners clear" in out,
+          "graphics pipeline: triangle cleared, drawn and read back (Done when, part 2)")
+    # Every other host device too (WIFFER_VENUS_ICD=all: real GPUs have
+    # device-local-only and uncached host-visible memory types lavapipe hides).
+    m = re.search(r"vktest: device 0 of (\d+)", out)
+    for i in range(1, int(m.group(1)) if m else 1):
+        more = s.command(f"vktest --device {i}", max(timeout, 180))
+        for line in more.replace("\r", "").splitlines()[1:-1]:
+            print(f"harness: {line}")
+        check("vktest: 10 passed, 0 failed" in more and "FAIL" not in more, f"vktest on host device {i}", more[-3000:])
+    sums = re.findall(r"vktest: mandelbrot: ok .*checksum (0x[0-9a-f]+)", out)
+    before = venus_mem(s, timeout)
+    again = s.command("vktest compute mandelbrot triangle", max(timeout, 120))
+    sums2 = re.findall(r"vktest: mandelbrot: ok .*checksum (0x[0-9a-f]+)", again)
+    check("vktest: 3 passed, 0 failed" in again and sums and sums == sums2,
+          "vktest again: passes, same Mandelbrot checksum", f"{sums} {sums2}\n{again[-2000:]}")
+    after = None
+    for _ in range(20):  # gpud / the reaper may still be finishing
+        after = venus_mem(s, timeout)
+        if before and after and after[0] == before[0] and after[1] <= before[1] + 4096:
+            break
+        time.sleep(0.25)
+    gpu = s.command("gpu", timeout)
+    check(before is not None and after is not None and after[0] == before[0] and after[1] <= before[1] + 4096
+          and re.search(r"3d: 0 contexts .* 0 blobs .* 0 out", gpu) is not None,
+          "after vktest: frames and heap at baseline, no context, blob or fence left",
+          f"before {before} after {after}\n{gpu}")
+
+VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_vktest, venus_scanout, gpu_command, gpu_resize, gpu_selftest]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when

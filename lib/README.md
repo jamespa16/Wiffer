@@ -18,6 +18,8 @@ lib/<name>/
   SRCS             repo files outside lib/ it also compiles, e.g. the
                    kernel's surface.swift (lib/gui only; optional)
   USERSRCS         extra files for user programs only (lib/gui; optional)
+  TESTSRCS         extra files for the host test only (lib/vk reuses
+                   lib/venus/tests/venus_fake_host.swift; optional)
   tests/*.swift    host tests: exactly one `func libTests(_ t: Tests)`
   fixtures/        test inputs, read from the repo root:
                    t.readFile("lib/<name>/fixtures/x.bin")
