@@ -96,6 +96,8 @@ enum VenusHostIssue: Equatable {
     case protocolVersion
     /// The host can't make shared-memory blobs (supports_blob_id_0 = 0).
     case noBlobID0
+    /// The device has no Venus capset (id 4): a GPU, but not a Venus host.
+    case noCapset
 }
 
 extension VenusError: CustomStringConvertible {
@@ -138,6 +140,7 @@ extension VenusHostIssue: CustomStringConvertible {
         case .vkXmlVersion(let v): return "vk.xml version \(v >> 22).\((v >> 12) & 0x3ff).\(v & 0xfff) below 1.1"
         case .protocolVersion: return "Venus protocol spec version 0"
         case .noBlobID0: return "no shared-memory blobs (supports_blob_id_0 = 0)"
+        case .noCapset: return "no Venus capset"
         }
     }
 }

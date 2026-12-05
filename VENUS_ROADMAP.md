@@ -1029,10 +1029,100 @@ errors that keep the context, a fuzz of random replies and of a host
 scribbling on head/status, and the SDK example. Mutations (breaking the wrap
 copy or the notify) fail the suite.
 
-**Still open (VK6 part 2):** the kernel side (VK3/VK4 below), a libwiffer
-`GPU` class implementing `VenusTransport`, `/bin/vkinfo`, and the `--venus`
-harness check. The trace logs one record per batch (its first command), not
-per command.
+The trace logs one record per batch (its first command), not per command.
+
+### VK6 as built (part 2, on the Venus host, 2026-12-04)
+
+Files: `lib/venus/user/venus_wiffer.swift` (new, listed in
+`lib/venus/USERSRCS`: compiled into user programs only, so lib/venus stays
+host-testable without libwiffer), `user/vkinfo` (new, `LIBS: venus`),
+`lib/venus/venus_codec.swift` (`VenusHostIssue.noCapset`),
+`tests/serial_session.py` (`venus_vkinfo`).
+
+- **`VenusWifferTransport`** implements `VenusTransport` over libwiffer's
+  `GPU` (VK4) one to one: `capset` → `gpu_capset` (ENOENT becomes
+  `unsupportedHost(.noCapset)`), `createContext` / `destroyContext`,
+  `submit` (fenceRing → the syscall's ring), `createBlob` (create + attach
+  + MAP_BLOB in the kernel; returns handle, host resource id, rounded
+  size), `mapBlob` / `unmapBlob` / `closeBlob`, `waitFence`,
+  `nowNanoseconds` = `clock_ns`, `relax` = `pause` for 64 polls, then
+  `yield`. Other kernel errors are `VenusError.transport(errno)`.
+- **`/bin/vkinfo`** (`--trace` logs every batch to the serial port):
+  the capset's versions, the instance version, then per physical device
+  its name, type, vendor/device ids, API and driver version, the driver
+  name and info (`VkPhysicalDeviceDriverProperties` through
+  `vkGetPhysicalDeviceProperties2`, for API ≥ 1.2), memory heaps (size,
+  flags) and types (heap, flags), and queue families (count, flags).
+  Without a 3D GPU: "vkinfo: no 3D virtio-gpu ..." and exit 1; a GPU
+  without the Venus capset: "vkinfo: the GPU has no Venus capset" and
+  exit 1. The runtime worked against the real host the first time: no
+  change to lib/venus's ring, reply or bootstrap code was needed. On this
+  host a run is 2 SUBMIT_3Ds (vkCreateRingMESA, vkDestroyRingMESA): the
+  host ring thread never went idle between calls, so no notify was sent.
+- **Harness** (`venus` section, after the capset check): `vkinfo` must
+  show an instance version, ≥ 1 physical device with a name, a memory type
+  and a graphics or compute queue family, and no error line; a second run
+  leaves frames (minus the heap's kept chunk frames) and heap (± 4 KiB)
+  where they were and `gpu` showing 0 contexts, 0 blobs, 0 fences out. The
+  section skips as before without host support (no virtio-vga-gl, QEMU
+  refuses the device line, or no capsets). **Decided:** the harness pins
+  the host's Vulkan driver to lavapipe (`VK_DRIVER_FILES=.../lvp_icd.json`
+  on QEMU's environment, when the file exists) so the output is the same
+  on any Linux Venus host and in CI; `WIFFER_VENUS_ICD=all` keeps every host
+  device, or names another ICD json. `./run.sh --venus` by hand is not
+  pinned. The 2D `gpu` section checks that `vkinfo` says "no 3D
+  virtio-gpu" there.
+- **Output on this host** (unpinned: RTX 5090, RADV, lavapipe; pinned only
+  the llvmpipe device appears):
+
+```
+Venus: wire format 1, vk.xml 1.4.307, protocol spec 3
+Instance version: 1.4.341
+Physical devices: 3
+GPU 0: NVIDIA GeForce RTX 5090
+  type: discrete GPU, vendor 0x10de, device 0x2b85
+  apiVersion: 1.4.357, driverVersion: 0x9b124100
+  driver: NVIDIA (620.73.04), id 4
+  memory heaps: 2
+    heap 0: 32607 MiB DEVICE_LOCAL
+    heap 1: 93091 MiB -
+  memory types: 5
+    type 0: heap 1 -
+    type 1: heap 0 DEVICE_LOCAL
+    type 2: heap 1 HOST_VISIBLE HOST_COHERENT
+    type 3: heap 1 HOST_VISIBLE HOST_COHERENT HOST_CACHED
+    type 4: heap 0 DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT
+  queue families: 6
+    family 0: 16 queue(s) GRAPHICS COMPUTE TRANSFER SPARSE_BINDING
+    ...
+GPU 1: AMD Ryzen 9 9950X 16-Core Processor (RADV RAPHAEL_MENDOCINO)
+  ...
+GPU 2: llvmpipe (LLVM 21.1.8, 256 bits)
+  type: CPU, vendor 0x10005, device 0x0
+  apiVersion: 1.4.335, driverVersion: 0x6800008
+  driver: llvmpipe (Mesa 26.0.8-1ubuntu0.3 (LLVM 21.1.8)), id 13
+  memory heaps: 1
+    heap 0: 124122 MiB DEVICE_LOCAL
+  memory types: 1
+    type 0: heap 0 DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED
+  queue families: 1
+    family 0: 1 queue(s) GRAPHICS COMPUTE TRANSFER SPARSE_BINDING
+```
+
+**For VK7.** Device memory: HOST3D blobs with `blob_id` = the
+VkDeviceMemory's object id (vkAllocateMemory on the ring first, then
+CREATE_BLOB with that id, as Mesa's `vn_renderer_bo_create_from_device_memory`
+does), MAPPABLE for host-visible types; a
+non-mappable HOST3D blob with an id the host doesn't know fails with EIO
+(seen with blob id 0). `GPULimit` gives 256 blobs, 256 MiB mappable and
+1 GiB in all per process; raise them if the demos need more. Fences:
+`submit(fenceRing:)` only on rings bound to a VkQueue
+(`VkDeviceQueueTimelineInfoMESA.ringIdx`); ring 0 always works. At most 8
+fences in flight per process (EAGAIN: wait on the oldest) and 15
+device-wide. `waitFence` blocks without spinning (MSI-X); `wait` on the GPU
+fd works for a render loop (arm with a timeout-0 wait first). The
+virtqueue/ring roundtrip (`vkSubmitVirtqueueSeqnoMESA`) is still not
+needed by anything.
 
 ### Kernel requirements from VK6
 

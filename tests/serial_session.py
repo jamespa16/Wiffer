@@ -3728,7 +3728,12 @@ def gpu_desktop(s, timeout, check):
     failures = desktop_checks(s, timeout, name="gpu desktop")
     check(failures == 0, "the desktop checks pass on the scanout", f"{failures} failed (see gpu desktop: above)")
 
-GPU_STEPS = [gpu_lspci, gpu_scanout_screen, gpu_command, gpu_resize, gpu_selftest]
+def gpu_vkinfo_absent(s, timeout, check):
+    """VK6: on a 2D-only virtio-gpu, vkinfo says there's no 3D GPU and fails."""
+    got = s.command("vkinfo", timeout)
+    check("vkinfo: no 3D virtio-gpu" in got, "vkinfo without Venus: a clear message", got)
+
+GPU_STEPS = [gpu_lspci, gpu_scanout_screen, gpu_command, gpu_vkinfo_absent, gpu_resize, gpu_selftest]
 GPU_DESKTOP_STEPS = [gpu_desktop, gpu_hardware_cursor, gpu_resize, gpu_command]
 
 def gpu_section(timeout: float) -> int:
@@ -3790,7 +3795,43 @@ def venus_scanout(s, timeout, check):
     check(bad is None, "screen (VNC) matches serial on the GL scanout",
           f"first mismatch at row {bad[0]} col {bad[1]} (want {bad[2]!r})" if bad else "")
 
-VENUS_STEPS = [gpu_lspci, venus_capsets, venus_scanout, gpu_command, gpu_resize, gpu_selftest]
+MEM_RE = re.compile(r"frames: \d+ total .*?, (\d+) used .*heap: (\d+) bytes in \d+ blocks, (\d+) chunk frames", re.S)
+
+def venus_mem(s, timeout):
+    """(frames used minus the heap's kept chunk frames, heap bytes) from `mem`."""
+    m = MEM_RE.search(s.command("mem", timeout))
+    return (int(m.group(1)) - int(m.group(3)), int(m.group(2))) if m else None
+
+def venus_vkinfo(s, timeout, check):
+    """VK6: /bin/vkinfo talks Venus to the host through the GPU fd: an
+    instance version, at least one physical device with a name, a memory
+    type and a graphics or compute queue family. Run twice (the first
+    warms caches); after the second, frames and heap are where they were
+    before it and `gpu` shows no context or blob left."""
+    out = s.command("vkinfo", max(timeout, 60))
+    for line in out.replace("\r", "").splitlines()[1:-1]:
+        print(f"harness: {line}")
+    devices = re.search(r"Physical devices: (\d+)", out)
+    check(re.search(r"Instance version: 1\.\d+\.\d+", out) is not None and devices and int(devices.group(1)) >= 1
+          and re.search(r"GPU 0: \S", out) is not None and re.search(r"type 0: heap \d+", out) is not None
+          and re.search(r"family \d+: \d+ queue\(s\) .*(GRAPHICS|COMPUTE)", out) is not None
+          and "vkinfo:" not in out,
+          "vkinfo: instance version, a device, a memory type, a graphics/compute queue family", out[-3000:])
+    before = venus_mem(s, timeout)
+    again = s.command("vkinfo", max(timeout, 60))
+    after = None
+    for _ in range(20):  # gpud / the reaper may still be finishing
+        after = venus_mem(s, timeout)
+        if before and after and after[0] == before[0] and after[1] <= before[1] + 4096:
+            break
+        time.sleep(0.25)
+    gpu = s.command("gpu", timeout)
+    check("Physical devices:" in again and before is not None and after is not None and after[0] == before[0]
+          and after[1] <= before[1] + 4096 and re.search(r"3d: 0 contexts .* 0 blobs .* 0 out", gpu) is not None,
+          "after vkinfo: frames and heap at baseline, no context or blob left",
+          f"before {before} after {after}\n{gpu}")
+
+VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_scanout, gpu_command, gpu_resize, gpu_selftest]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when
@@ -3807,6 +3848,13 @@ def venus_section(timeout: float) -> int:
         why = (probe.stderr.strip().splitlines() or ["qemu exited"])[-1]
         print(f"SKIP venus: no host support ({why})")
         return 0
+    # Pin the host's Vulkan driver to lavapipe (software, on every Linux
+    # Venus host) for repeatable output; WIFFER_VENUS_ICD=all keeps every
+    # host device, or names another ICD json. Only virglrenderer reads it.
+    icd = os.environ.get("WIFFER_VENUS_ICD", "/usr/share/vulkan/icd.d/lvp_icd.json")
+    if icd != "all" and os.path.exists(icd):
+        os.environ["VK_DRIVER_FILES"] = icd
+        print(f"venus: host Vulkan driver pinned: VK_DRIVER_FILES={icd}")
     return run_section("venus", dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO), VENUS_STEPS, timeout)
 
 

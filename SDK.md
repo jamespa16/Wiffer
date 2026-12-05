@@ -1131,7 +1131,20 @@ ctx.destroy()                                       // ring, blobs, context
   ring), `reply` (type, bytes decoded), `lost`.
 
 `VenusTransport` is the seam to the kernel (VK4's GPU fd; the host tests
-use a scripted fake): a class-bound protocol, used generically.
+use a scripted fake): a class-bound protocol, used generically. In user
+programs it is `VenusWifferTransport` (`lib/venus/user/venus_wiffer.swift`,
+compiled in through `lib/venus/USERSRCS`, so the host tests never see
+libwiffer):
+
+```swift
+let gpu = try GPU.open()                            // SysError ENODEV: no 3D virtio-gpu
+let ctx = try VenusContext.open(transport: VenusWifferTransport(gpu))
+// ... ctx.destroy(); gpu.close()
+```
+
+Kernel errors arrive as `VenusError.transport(errno)`; a device without the
+Venus capset is `unsupportedHost(.noCapset)`. `/bin/vkinfo` (`user/vkinfo`)
+is the worked example.
 
 | Requirement | What it does |
 |---|---|
