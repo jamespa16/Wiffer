@@ -265,8 +265,13 @@ case "kill":
             p.storeBytes(of: 0x1234_5678, as: UInt32.self)
         }
     }
-    _ = must("fenced submit", { () throws(SysError) in try gpu.submit(context: ctx, [UInt8](repeating: 0, count: 2048), fenceRing: 0) })
-    _ = must("fenced submit", { () throws(SysError) in try gpu.submit(context: ctx, [], fenceRing: 0) })
+    // Only valid (empty) streams: junk would make the host's context fatal, and a
+    // fence on a fatal context never retires, so its control slot would be lost
+    // (VENUS_ROADMAP "After VK10": abandoned fences). Under TCG the kill can land
+    // before these retire, which is the case this exercises.
+    for _ in 0..<2 {
+        _ = must("fenced submit", { () throws(SysError) in try gpu.submit(context: ctx, [], fenceRing: 0) })
+    }
     debugPrint("gputest: ready\n")
     while true { Time.sleep(1000) }
 

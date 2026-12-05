@@ -1556,22 +1556,22 @@ Files: `user/vkcompute` (new), `user/vkspin` (VK9's demo, now with
 - **Frame rates** (KVM, 4 vCPUs): capped 60 fps on every device, with two
   Vulkan windows at once; uncapped 480x360 vkspin ~166 fps on the RTX 5090
   and ~277 on RADV; 512x384 vkcompute ~164 / ~209.
-- **Found under TCG (not fixed, kernel untouched):** TCG `./run.sh --test
-  --venus` fails one in-kernel selftest, VK4's "after the kill": the
-  killed `gputest kill` leaves one fence out for good (twice, identical
-  numbers; a 5 s settle instead of 2 s didn't help). Its 2048 zero bytes
-  make the host context fatal (virglrenderer logs a CS error); under KVM
-  the ring-0 fences retire before the kill, under TCG the kill comes
-  first, the context is destroyed with a fence out, the host never answers
-  it, and its detached control-queue slot is abandoned (VK3's caveat). See
-  "After VK10".
+- **Found under TCG, then fixed in the test:** TCG `./run.sh --test
+  --venus` failed VK4's "after the kill" selftest with one fence left out
+  for good. `gputest kill` sent 2048 zero bytes, which make the host
+  context fatal (virglrenderer logs a CS error); under KVM the ring-0
+  fences retired before the kill, under TCG the kill came first and the
+  fatal context never answered the fence (VK3's caveat). The test is about
+  a kill with work in flight, not a fatal context, so `gputest kill` now
+  sends only valid (empty) fenced submits. The kernel-side leak for fatal
+  contexts stays open: see "After VK10".
 - **Verified:** `./run.sh --hosttest vk venus spirv gui`; `./run.sh --test
   --kvm --gpu --venus` exit 0 (695 PASS); `./run.sh --test --kvm` exit 0
   (587 PASS); `WIFFER_VENUS_ICD=all` venus-only (KVM) exit 0 on the RTX
   5090, RADV and llvmpipe; TCG `./run.sh --test` exit 0 (587 PASS); TCG
-  `./run.sh --test --venus` exit 1: 634 PASS, the only FAIL the VK4
-  selftest above; every VK9/VK10 check passes under TCG too, and vkspin
-  and vkcompute still hold 60 fps (lavapipe runs on the host).
+  `./run.sh --test --venus` exit 0 with no FAIL after the `gputest kill`
+  fix (it failed only that VK4 selftest before); vkspin and vkcompute
+  still hold 60 fps under TCG (lavapipe runs on the host).
 
 ---
 
@@ -1599,8 +1599,9 @@ Open issues collected from the "As built" notes:
   (VK7). `vkSubmitVirtqueueSeqnoMESA` is unused (VK6).
 - **Abandoned fences leak a slot:** a fence whose context dies before the
   host answers (a fatal Venus context, destroyed with the fence out) keeps
-  its detached control-queue slot forever (15 device-wide). TCG `--test
-  --venus` hits it in VK4's kill selftest (see VK10 as built). A fix:
+  its detached control-queue slot forever (15 device-wide). VK4's kill
+  selftest hit it under TCG until it stopped sending a junk stream (see
+  VK10 as built). A fix:
   reclaim a destroyed context's detached slots, or make CTX_DESTROY's
   answer retire them.
 - **Kernel:** 2D completions and display-change events are polled (the
