@@ -59,7 +59,10 @@ What Part 3 builds on:
 - **Display.** `Console` is a cell grid with ANSI escapes. Pixel surfaces
   (Phase I) and a compositor (Phase J) draw into a RAM back buffer and copy
   only damaged rectangles to the framebuffer. The mouse cursor is the top
-  layer. Before Part 3, the G4 layout was a status bar plus one titled
+  layer. With a virtio-gpu (`run.sh --gpu`, VENUS_ROADMAP VK2) the back
+  buffer is a 2D resource's backing instead: presenting is a transfer and
+  flush per frame, the pointer is the device's hardware cursor, and the
+  host can resize the display. Before Part 3, the G4 layout was a status bar plus one titled
   "window" drawn in the cell grid. The window manager (Phase K) replaced it.
 - **Shell.** `Shell<T: Terminal>` is generic over a blocking
   `read() -> KeyEvent`. It has history, completion, and a command table.

@@ -663,12 +663,13 @@ def layout(s: Session):
     return tuple(int(g) for g in m.groups())
 
 
-def check_screen(s: Session, path: str, timeout=5.0):
+def check_screen(s: Session, path: str, timeout=5.0, grab=None):
     """Compare the console viewport with the emulated transcript; None if it
     matches, else the first wrong cell. The status bar and window frame
     around it aren't in the transcript and are checked separately. Retries
     for a while: the kernel flushes only once it waits for input, which is
-    after it has sent the prompt."""
+    after it has sent the prompt. `grab` (else a screendump to `path`)
+    returns the screen as (w, h, RGB bytes)."""
     glyphs, gh, cmap, fallback = load_psf1(FONT)
     cols, rows, top, left, _, _ = layout(s)
     skip = set()  # cells under the mouse sprite (11x17 px) aren't text
@@ -683,8 +684,11 @@ def check_screen(s: Session, path: str, timeout=5.0):
             if not chunk:
                 break
             s.out += chunk
-        s.screendump(path)
-        w, h, pix = read_ppm(path)
+        if grab:
+            w, h, pix = grab()
+        else:
+            s.screendump(path)
+            w, h, pix = read_ppm(path)
         grid, cr, cc = emulate(s.log, cols, rows)
         bad = None
         for r in range(rows):
@@ -2051,19 +2055,19 @@ def smp_checks(s: Session, timeout: float) -> int:
     return failures
 
 
-def desktop_checks(s: Session, timeout: float) -> int:
+def desktop_checks(s: Session, timeout: float, name="desktop") -> int:
     """Phase K end to end: switch to the desktop, open two windows (Ctrl-Alt-T
     and the taskbar's + Terminal), drag one by its title bar, click to swap
     focus, resize, close one with its close box and one with Alt-F4, Alt-Tab
     in between, checking each step with `windows`, the WM's serial log and
     screendumps."""
     failures = 0
-    dump = os.path.join(ROOT, "build", "desktop.ppm")
+    dump = os.path.join(ROOT, "build", f"{name.replace(' ', '-')}.ppm")
 
     def check(ok, label, detail=""):
         nonlocal failures
         failures += not ok
-        print(f"{'PASS' if ok else 'FAIL'}: desktop: {label}" + ("" if ok or not detail else f"\n  {detail}"))
+        print(f"{'PASS' if ok else 'FAIL'}: {name}: {label}" + ("" if ok or not detail else f"\n  {detail}"))
         return ok
 
     def title_px(win):  # inside the title bar, left of the title text
@@ -3425,12 +3429,121 @@ def web_js9j_checks(s, timeout, check, find, browsers, kill_all, launch, load, p
         print(f"harness: memory in use after the hostile scripts: {m.group(2)} MiB")
 
 
+# ---- VK2: a minimal VNC (RFB 3.8) client -------------------------------------
+# QEMU's monitor can't resize a display, but its VNC server forwards a
+# client's SetDesktopSize (ExtendedDesktopSize) to the device as a new
+# preferred mode (virtio-gpu raises a display-change event). It can also
+# read the screen when screendump can't: with a GL scanout (--venus,
+# egl-headless) QEMU's screendump says "no surface", but egl-headless reads
+# the scanout back for VNC.
+
+class VNC:
+    def __init__(self, path: str, timeout=10.0):
+        deadline = time.time() + timeout
+        while True:
+            try:
+                self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.sock.settimeout(timeout)
+                self.sock.connect(path)
+                break
+            except OSError:
+                self.sock.close()
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.1)
+        version = self._recv(12)
+        assert version.startswith(b"RFB "), version
+        self.sock.sendall(b"RFB 003.008\n")
+        n = self._recv(1)[0]
+        types = self._recv(n)
+        assert 1 in types, f"VNC security types {list(types)} (want None)"
+        self.sock.sendall(b"\x01")
+        assert struct.unpack(">I", self._recv(4))[0] == 0, "VNC security handshake failed"
+        self.sock.sendall(b"\x01")  # ClientInit: shared
+        self.w, self.h = struct.unpack(">HH", self._recv(4))
+        self._recv(16)  # the server's pixel format: we set our own
+        self._recv(struct.unpack(">I", self._recv(4))[0])  # name
+        # 32 bpp, depth 24, little-endian, true colour, R at 16, G at 8, B at 0.
+        self.sock.sendall(struct.pack(">B3xBBBBHHHBBB3x", 0, 32, 24, 0, 1, 255, 255, 255, 16, 8, 0))
+        # Raw, DesktopSize (-223), ExtendedDesktopSize (-308).
+        self.sock.sendall(struct.pack(">BxHiii", 2, 3, 0, -223, -308))
+
+    def _recv(self, n: int) -> bytes:
+        buf = b""
+        while len(buf) < n:
+            chunk = self.sock.recv(n - len(buf))
+            if not chunk:
+                raise EOFError("VNC connection closed")
+            buf += chunk
+        return buf
+
+    def set_desktop_size(self, w: int, h: int):
+        """SetDesktopSize: one screen of w x h."""
+        self.sock.sendall(struct.pack(">BxHHBx", 251, w, h, 1) + struct.pack(">IHHHHI", 0, 0, 0, w, h, 0))
+
+    def frame(self, timeout=10.0):
+        """A full framebuffer update: (w, h, RGB bytes like read_ppm's).
+        Size changes announced on the way are applied first."""
+        self.sock.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, self.w, self.h))
+        deadline = time.time() + timeout
+        pix = None
+        while time.time() < deadline:
+            kind = self._recv(1)[0]
+            if kind == 0:  # FramebufferUpdate
+                self._recv(1)
+                (n,) = struct.unpack(">H", self._recv(2))
+                for _ in range(n):
+                    x, y, w, h, enc = struct.unpack(">HHHHi", self._recv(12))
+                    if enc == 0:
+                        data = self._recv(w * h * 4)
+                        if pix is None or len(pix) != self.w * self.h * 3:
+                            pix = bytearray(self.w * self.h * 3)
+                        for row in range(h):
+                            src = data[row * w * 4:(row + 1) * w * 4]
+                            o = ((y + row) * self.w + x) * 3
+                            rgb = bytearray(w * 3)
+                            rgb[0::3], rgb[1::3], rgb[2::3] = src[2::4], src[1::4], src[0::4]
+                            pix[o:o + w * 3] = rgb
+                    elif enc == -223:  # DesktopSize
+                        self.w, self.h, pix = w, h, None
+                    elif enc == -308:  # ExtendedDesktopSize: screens follow
+                        screens = self._recv(4)[0]
+                        self._recv(16 * screens)
+                        self.w, self.h, pix = w, h, None
+                    else:
+                        raise ValueError(f"VNC: unexpected encoding {enc}")
+                if pix is not None and len(pix) == self.w * self.h * 3:
+                    return self.w, self.h, bytes(pix)
+                # The size changed: ask again at the new size.
+                self.sock.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, self.w, self.h))
+            elif kind == 1:  # SetColourMapEntries
+                self._recv(3)
+                (n,) = struct.unpack(">H", self._recv(2))
+                self._recv(6 * n)
+            elif kind == 2:  # Bell
+                pass
+            elif kind == 3:  # ServerCutText
+                self._recv(3)
+                self._recv(struct.unpack(">I", self._recv(4))[0])
+            else:
+                raise ValueError(f"VNC: unexpected message {kind}")
+        raise TimeoutError("VNC: no full frame")
+
+    def close(self):
+        self.sock.close()
+
+
+def vnc_args(path: str):
+    return ["-vnc", f"unix:{path}"]
+
+
 # ---- VK: virtio-gpu sections ---------------------------------------------------
 # Each section boots its own machine and runs a list of steps; a step is a
 # function (session, timeout, check). Later VK phases append steps.
 
-def run_section(name: str, session_args: dict, steps, timeout: float) -> int:
-    """Boot a Session(**session_args), wait for the prompt, run `steps`.
+def run_section(name: str, session_args: dict, steps, timeout: float, boot=True) -> int:
+    """Boot a Session(**session_args) with a VNC socket (s.vnc_path), wait
+    for the prompt (unless boot=False: the first step does), run `steps`.
     Returns the failure count. A boot without a prompt is one FAIL."""
     failures = 0
     def check(ok, label, detail=""):
@@ -3438,65 +3551,195 @@ def run_section(name: str, session_args: dict, steps, timeout: float) -> int:
         failures += not ok
         print(f"{'PASS' if ok else 'FAIL'}: {name}: {label}" + ("" if ok else f"\n  {detail}"))
         return ok
-    s = Session(**session_args)
+    vncdir = tempfile.mkdtemp(prefix="wiffer-vnc-")
+    vnc_path = os.path.join(vncdir, "vnc.sock")
+    args = dict(session_args)
+    args["extra_args"] = list(args.get("extra_args", ())) + vnc_args(vnc_path)
+    s = Session(**args)
+    s.vnc_path = vnc_path
     try:
-        boot = s.read_prompt(boot_timeout(timeout))
-        if not check(PROMPT_RE.search(boot) is not None, "boots to a prompt", boot.decode(errors="replace")[-2000:]):
-            return failures
+        if boot:
+            got = s.read_prompt(boot_timeout(timeout))
+            if not check(PROMPT_RE.search(got) is not None, "boots to a prompt", got.decode(errors="replace")[-2000:]):
+                return failures
         for step in steps:
             step(s, timeout, check)
     except SkipSection as e:
         print(f"SKIP {name}: no host support ({e})")
     finally:
         s.close()
+        if os.path.exists(vnc_path):
+            os.unlink(vnc_path)
+        os.rmdir(vncdir)
     return failures
 
 def gpu_lspci(s, timeout, check):
     got = s.command("lspci", timeout)
     check("1af4:1050 03.00 display" in got, "lspci shows the virtio-gpu (1af4:1050, VGA class)", repr(got))
 
-def gpu_boot_screen(s, timeout, check):
-    """The boot framebuffer (virtio-vga's VGA side, via Limine) still works:
-    the screen isn't blank."""
-    dump = os.path.join(ROOT, "build", "gpu.ppm")
-    time.sleep(0.5)
-    s.screendump(dump)
-    try:
-        w, h, pix = read_ppm(dump)
-    except (OSError, ValueError) as e:
-        check(False, "screendump", repr(e))
+def gpu_scanout_screen(s, timeout, check):
+    """VK2b: the console is on the virtio-gpu scanout (`gpu0: desktop on
+    virtio-gpu scanout`), and the screen shows exactly what serial got,
+    pixel for pixel (QEMU shows the scanout, not the VGA side, once the
+    guest has set one). The VNC view is the same picture."""
+    log = s.log.decode(errors="replace")
+    m = re.search(r"gpu0: desktop on virtio-gpu scanout 0 resource \d+ (\d+)x(\d+)", log)
+    if not check(m is not None and "gpu0: hardware cursor on resource" in log,
+                 "boot moves the console to a scanout with a hardware cursor",
+                 "\n".join(l for l in log.splitlines() if "gpu0" in l)):
         return
-    colours = {pix[i:i + 3] for i in range(0, min(len(pix), w * 3 * 64), 3 * 7)}
-    check(w >= 640 and h >= 400 and len(colours) > 1, f"boot framebuffer shows the desktop ({w}x{h}), see {dump}",
-          f"{w}x{h}, {len(colours)} colours")
+    dump = os.path.join(ROOT, "build", "gpu.ppm")
+    for cmd in ["clear", "echo scanout check"]:
+        s.send(cmd)
+        s.read_prompt(timeout)
+    bad = check_screen(s, dump)
+    check(bad is None, f"screen matches serial on the scanout, see {dump}",
+          f"first mismatch at row {bad[0]} col {bad[1]} (want {bad[2]!r})" if bad else "")
+    w, h, pix = read_ppm(dump)
+    check((w, h) == (int(m.group(1)), int(m.group(2))) and pixel(w, pix, 4, 4) == STATUS_BG,
+          f"screendump is the scanout's size ({w}x{h}), status bar drawn")
+    try:
+        v = VNC(s.vnc_path)
+        vw, vh, vpix = v.frame()
+        v.close()
+    except (OSError, EOFError, ValueError, AssertionError) as e:
+        check(False, "VNC view", repr(e))
+        return
+    # Below the status bar (its clock may tick in between).
+    below = 16 * w * 3
+    check((vw, vh) == (w, h) and vpix[below:] == pix[below:], "the VNC view is the same picture")
 
 def gpu_command(s, timeout, check):
-    """VK1: `gpu` shows the device at DRIVER_OK on the 1.x transport."""
+    """VK1/VK2: `gpu` shows the device at DRIVER_OK on the 1.x transport,
+    the scanout in use without errors, and the hardware cursor."""
     got = s.command("gpu", timeout)
     for line in got.replace("\r", "").splitlines()[1:-1]:
         print(f"harness: {line}")
     check("DRIVER_OK" in got and "negotiated: " in got and "VERSION_1" in got.split("negotiated: ", 1)[-1]
           and "scanouts 1, capsets " in got, "DRIVER_OK, VERSION_1 negotiated, scanouts 1", repr(got))
+    check(re.search(r"scanout: virtio-gpu scanout 0 .* 0 errors", got) is not None
+          and re.search(r"control: \d+ slots, (\d+) submitted, \1 completed, 0 errors, 0 timeouts, 0 strays", got)
+          and "cursor: hardware" in got, "scanout and control queue error-free, hardware cursor", repr(got))
 
 def gpu_selftest(s, timeout, check):
     """The in-kernel selftest on this machine (it has a virtio-gpu, so the
-    VK1 gpu tests run; no disk, so the disk ones are skipped). Last step:
+    VK1/VK2 gpu tests run; no disk, so the disk ones are skipped). Last step:
     QEMU exits."""
     s.send("selftest")
     status, rest = wait_exit(s, max(timeout, 300.0))
     text = rest.decode(errors="replace")
     bad = [l for l in text.splitlines() if "FAIL" in l]
-    check(status == 1 and "VK1: virtio-gpu reached DRIVER_OK" in text, "selftest passes (with the VK1 gpu tests)",
-          f"exit {status}, {bad[:10]}\n" + text[-3000:])
+    check(status == 1 and "VK1: virtio-gpu reached DRIVER_OK" in text and "VK2: the desktop runs on a virtio-gpu scanout" in text,
+          "selftest passes (with the VK1/VK2 gpu tests)", f"exit {status}, {bad[:10]}\n" + text[-3000:])
 
-GPU_STEPS = [gpu_lspci, gpu_boot_screen, gpu_command, gpu_selftest]
+def gpu_resize(s, timeout, check):
+    """VK2b: a display change from the host (a VNC client's SetDesktopSize:
+    QEMU's monitor has no command for it) resizes the screen: the guest
+    sees the event, re-reads the display info and moves to a new resource
+    of that size; the VNC view, `gpu`, and (on the desktop) the taskbar and
+    windows follow. Ends back at the boot size (the selftest compares the
+    compositor with the boot framebuffer)."""
+    m = re.search(rb"gpu0: desktop on virtio-gpu scanout 0 resource \d+ (\d+)x(\d+)", s.log)
+    if not check(m is not None, "the boot size is known"):
+        return
+    sizes = [(1280, 720), (800, 600), (int(m.group(1)), int(m.group(2)))]
+    try:
+        v = VNC(s.vnc_path)
+    except (OSError, EOFError, AssertionError) as e:
+        check(False, "VNC connects", repr(e))
+        return
+    try:
+        for w, h in sizes:
+            v.set_desktop_size(w, h)
+            got = s.read_until(f"gpu: display resized to {w}x{h}".encode(), timeout)
+            if not check(f"display resized to {w}x{h}".encode() in got, f"resize to {w}x{h}: the guest follows",
+                         got.decode(errors="replace")[-600:]):
+                return
+            s.read_prompt(1.0)
+            deadline = time.time() + timeout
+            while True:
+                vw, vh, pix = v.frame()
+                if (vw, vh) == (w, h) or time.time() > deadline:
+                    break
+                time.sleep(0.2)
+            info = s.command("gpu", timeout)
+            ok = (vw, vh) == (w, h) and f"display 0: {w}x{h}" in info \
+                and re.search(rf"scanout: virtio-gpu scanout 0 resource \d+ {w}x{h} .* 0 errors", info) is not None
+            check(ok, f"resize to {w}x{h}: VNC view and `gpu` agree", f"VNC {vw}x{vh}\n{info}")
+            if b"desktop: on" in s.log:
+                wins, buttons = s.windows()
+                tb_y = h - 20 + 2  # Taskbar.height 20, buttons inset 2
+                # The WM keeps every title bar reachable: 48 px of it across,
+                # all of it above the taskbar.
+                inside = all(y >= 0 and y < h - 20 and x + 48 <= w and x + ww >= 48
+                             for x, y, ww, hh, *_ in wins.values())
+                above = pixel(vw, pix, buttons[0][0] + buttons[0][2] // 2, tb_y - 1) if buttons else b""
+                check(buttons and all(b[1] == tb_y for b in buttons) and above == TASKBAR_BG and inside,
+                      f"resize to {w}x{h}: taskbar at the new bottom, title bars on screen",
+                      f"{wins} {buttons} {above.hex()}")
+            mouse = s.command("mouse", timeout)
+            mm = MOUSE_RE.search(mouse)
+            check(mm and int(mm.group(1)) < w and int(mm.group(2)) < h and f"screen {w}x{h}" in mouse,
+                  f"resize to {w}x{h}: the pointer stays on screen", mouse)
+    finally:
+        v.close()
+
+def gpu_hardware_cursor(s, timeout, check):
+    """VK2c: the pointer is the device's cursor, not a composited sprite:
+    the screen under the pointer is the same wherever it is, while `gpu`
+    reports the cursor following it (moves through the monitor's PS/2 mouse
+    included)."""
+    dump = os.path.join(ROOT, "build", "gpu-cursor.ppm")
+    wins, _ = s.windows()
+    s.screendump(dump)
+    w, h, _ = read_ppm(dump)
+    def free(x, y):  # bare desktop: no window, not the taskbar
+        return y + 40 < h - 20 and not any(wx - 4 <= x + 30 and x - 4 <= wx + ww and wy - 4 <= y + 30 and y - 4 <= wy + wh
+                                           for wx, wy, ww, wh, *_ in wins.values())
+    spots = [(x, y) for y in range(8, h - 80, 40) for x in range(8, w - 40, 40) if free(x, y)]
+    if len(spots) < 2 and wins:  # else the top window's blank lower right
+        wx, wy, ww, wh, *_ = list(wins.values())[-1]
+        spots = [(wx + ww - 120, wy + wh - 40), (wx + ww - 60, wy + wh - 40)]
+    if not check(len(spots) >= 2, "two quiet spots for the pointer", str(wins)):
+        return
+    (x, y), (x2, y2) = spots[0], spots[-1]
+    s.warp(x2, y2)
+    time.sleep(0.3)
+    s.screendump(dump)
+    _, _, away = read_ppm(dump)
+    s.warp(x, y)
+    time.sleep(0.3)
+    s.screendump(dump)
+    _, _, here = read_ppm(dump)
+    def block(pix):
+        return b"".join(pix[((y + r) * w + x) * 3:((y + r) * w + x + 12) * 3] for r in range(18))
+    got = s.command("gpu", timeout)
+    check(block(here) == block(away) and f"cursor: hardware, resource" in got and f"at {x},{y}," in got,
+          f"pointer at {x},{y}: nothing composited under it, `gpu` has the cursor there", got)
+    s.monitor("mouse_move 20 10")
+    time.sleep(0.3)
+    p = s.pointer()
+    got = s.command("gpu", timeout)
+    check(p and (p[0], p[1]) != (x, y) and f"at {p[0]},{p[1]}," in got, "a PS/2 move (monitor) moves the hardware cursor",
+          f"{p}\n{got}")
+
+def gpu_desktop(s, timeout, check):
+    """The desktop section's checks, on virtio-gpu scanout (boots itself)."""
+    failures = desktop_checks(s, timeout, name="gpu desktop")
+    check(failures == 0, "the desktop checks pass on the scanout", f"{failures} failed (see gpu desktop: above)")
+
+GPU_STEPS = [gpu_lspci, gpu_scanout_screen, gpu_command, gpu_resize, gpu_selftest]
+GPU_DESKTOP_STEPS = [gpu_desktop, gpu_hardware_cursor, gpu_resize, gpu_command]
 
 def gpu_section(timeout: float) -> int:
-    """VK0c: the `gpu` section, under run.sh --gpu (virtio-vga, stock QEMU)."""
+    """VK0c/VK2: the `gpu` sections, under run.sh --gpu (virtio-vga, stock
+    QEMU): the full-screen console, then the desktop."""
     if not qemu_has_device("virtio-vga"):
         print("FAIL: gpu: this QEMU has no virtio-vga device")
         return 1
-    return run_section("gpu", dict(monitor=True, extra_args=GPU_ARGS, iso=NODESKTOP_ISO), GPU_STEPS, timeout)
+    return run_section("gpu", dict(monitor=True, extra_args=GPU_ARGS, iso=NODESKTOP_ISO), GPU_STEPS, timeout) \
+        + run_section("gpu-desktop", dict(monitor=True, extra_args=GPU_ARGS, iso=NODESKTOP_ISO), GPU_DESKTOP_STEPS,
+                      timeout, boot=False)
 
 class SkipSection(Exception):
     """Raised by a step: the host can't run the rest (reported as SKIP)."""
@@ -3516,7 +3759,38 @@ def venus_capsets(s, timeout, check):
           and "shared memory 1: 1024 MiB" in got, "DRIVER_OK, 3D features, capsets, 1 GiB host-visible region",
           repr(got))
 
-VENUS_STEPS = [gpu_lspci, venus_capsets, gpu_selftest]
+def venus_scanout(s, timeout, check):
+    """VK2 on the 3D device: the console is on a scanout (QEMU runs the 2D
+    commands through virglrenderer, so it's a GL texture). QEMU's
+    screendump refuses GL scanouts ("no surface"), so the picture is read
+    through VNC (egl-headless reads it back): the status bar and the
+    console text are there."""
+    log = s.log.decode(errors="replace")
+    m = re.search(r"gpu0: desktop on virtio-gpu scanout 0 resource \d+ (\d+)x(\d+)", log)
+    check(m is not None and "gpu0: hardware cursor on resource" in log,
+          "boot moves the console to a scanout with a hardware cursor",
+          "\n".join(l for l in log.splitlines() if "gpu0" in l))
+    try:
+        v = VNC(s.vnc_path)
+        w, h, pix = v.frame()
+        v.close()
+    except (OSError, EOFError, ValueError, AssertionError) as e:
+        check(False, "VNC view", repr(e))
+        return
+    check(m is not None and (w, h) == (int(m.group(1)), int(m.group(2))) and pixel(w, pix, 4, 4) == STATUS_BG,
+          f"the VNC view is the scanout's size ({w}x{h}), status bar drawn")
+    for cmd in ["clear", "echo scanout check"]:
+        s.send(cmd)
+        s.read_prompt(timeout)
+    v = VNC(s.vnc_path)
+    try:
+        bad = check_screen(s, "", grab=v.frame)
+    finally:
+        v.close()
+    check(bad is None, "screen (VNC) matches serial on the GL scanout",
+          f"first mismatch at row {bad[0]} col {bad[1]} (want {bad[2]!r})" if bad else "")
+
+VENUS_STEPS = [gpu_lspci, venus_capsets, venus_scanout, gpu_command, gpu_resize, gpu_selftest]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when

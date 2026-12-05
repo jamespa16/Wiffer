@@ -415,6 +415,15 @@ final class VirtioModern {
         return mmio_read32(d + off)
     }
 
+    /// Write a device config field (e.g. virtio-gpu's events_clear). False
+    /// past the device block.
+    @discardableResult
+    func setConfig32(_ off: Int, _ v: UInt32) -> Bool {
+        guard let d = device, off >= 0, off & 3 == 0, off + 4 <= deviceLength else { return false }
+        mmio_write32(d + off, v)
+        return true
+    }
+
     /// Two 32-bit reads, retried while config_generation changes underneath
     /// (bounded: a device that never settles gives nil).
     func config64(_ off: Int) -> UInt64? {

@@ -150,6 +150,7 @@ func refreshStep() {
     let statusDue = statusNextTick
     statusBarRefresh()
     if statusNextTick != statusDue { watchdogStatus() } // the status bar was redrawn
+    gpuPollEvents() // VK2b: display-change events (10 Hz)
     consoleFlush()
 }
 

@@ -37,10 +37,11 @@ var windowManager: WindowManager? = nil
 final class WindowManager {
     let compositor: Compositor
     let theme: WindowTheme
-    let screen: Rect
+    /// The compositor's bounds (VK2b: changes when the display is resized).
+    private(set) var screen: Rect
     let taskbar: Taskbar?
     /// The screen minus the taskbar: where windows live.
-    let workArea: Rect
+    private(set) var workArea: Rect
     /// Bottom to top.
     private(set) var windows: [Window] = []
     private(set) var focused: Window?
@@ -260,6 +261,24 @@ final class WindowManager {
     }
 
     // MARK: Geometry
+
+    /// VK2b: the screen changed size (a display resize). The taskbar moves to
+    /// the new bottom edge and every window is re-clamped so its title bar
+    /// stays reachable; window sizes are kept.
+    func setScreen(_ r: Rect) {
+        guard r != screen else { return }
+        closeMenu()
+        screen = r
+        if let tb = taskbar {
+            compositor.setFrame(tb, Rect(r.x, r.maxY - Taskbar.height, r.w, Taskbar.height))
+            workArea = Rect(r.x, r.y, r.w, max(r.h - Taskbar.height, 0))
+        } else {
+            workArea = r
+        }
+        for w in windows { move(w, to: w.frame.origin) }
+        layoutTaskbar()
+        say("screen \(r.w)x\(r.h)")
+    }
 
     /// `p` adjusted so `w`'s title bar stays reachable.
     func clampedOrigin(_ w: Window, _ p: Point) -> Point {

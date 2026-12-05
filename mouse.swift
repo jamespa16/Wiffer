@@ -140,8 +140,10 @@ XX   XooX
 var cursorLayer: SpriteLayer? = nil
 
 /// Show the sprite with its hot spot (top left) at (x, y). Without a
-/// compositor (no usable framebuffer) there is nowhere to draw it.
+/// compositor (no usable framebuffer) there is nowhere to draw it. With a
+/// hardware cursor (VK2c, virtio-gpu) the device draws it instead.
 func cursorDraw(x: Int, y: Int) {
+    if let hc = hardwareCursor { hc.move(x: x, y: y); return } // VK2c: on the GPU's cursor plane
     guard let comp = compositor else { return }
     if let layer = cursorLayer {
         comp.move(layer, to: Point(x, y))
@@ -156,6 +158,7 @@ func cursorDraw(x: Int, y: Int) {
 
 /// Hide the sprite (what's underneath is repainted from the layers below).
 func cursorErase() {
+    if let hc = hardwareCursor { hc.hide(); return }
     if let comp = compositor, let layer = cursorLayer { comp.setVisible(layer, false) }
 }
 

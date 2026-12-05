@@ -15,8 +15,10 @@
 #   ./run.sh --pcap    also dump the NIC's traffic to build/net.pcap
 #   ./run.sh --gpu     a virtio-gpu (2D) in place of the default VGA:
 #                      -vga none -device virtio-vga (VGA-compatible, so Limine
-#                      still gets a boot framebuffer); works with --test (env
-#                      WIFFER_GPU=1: adds the harness's `gpu` section)
+#                      still gets a boot framebuffer; the kernel then moves
+#                      the screen to the virtio-gpu scanout, VK2); works with
+#                      --test (env WIFFER_GPU=1: adds the harness's `gpu` and
+#                      `gpu-desktop` sections)
 #   ./run.sh --venus   a virtio-gpu with 3D and Venus (Vulkan): -vga none
 #                      -device virtio-vga-gl,hostmem=1G,blob=true,venus=true on a
 #                      memfd-backed (shareable) guest RAM, with a GL display

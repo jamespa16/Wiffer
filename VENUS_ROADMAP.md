@@ -436,6 +436,122 @@ the QEMU monitor.
 **Done when:** the desktop runs on virtio-gpu scanout with a hardware
 cursor under `./run.sh --gpu`, and falls back to Limine without it.
 
+### VK2 as built (2026-12-04)
+
+Files: `virtio_gpu_ctrl.swift` (new: protocol constants, `GPUError`,
+`GPUFence`, `GPUControlQueue`), `virtio_gpu.swift` (2D commands,
+`GPUCursorQueue`, `gpu` lines), `virtio_gpu_display.swift` (new:
+`VirtioGPUScanout`, `HardwareCursor`, switching, resize, events),
+`virtio_gpu_selftest.swift` (new), `compositor.swift` (`DisplayBackend`,
+`LimineFramebuffer`, `setBackend`), `wm.swift` (`setScreen`), `mouse.swift`
+(cursor hooks), `events.swift` (`gpuPollEvents` in `refreshStep`),
+`virtio_pci.swift` (`setConfig32`).
+
+- **VK2a. Control queue.** The 64-entry queue is cut into 21 slots of three
+  descriptors (request, optional extra out buffer, response) and one frame
+  each: request bytes in [0, 1024), response in [1024, 4096). Commands go
+  `reserve` → `header(slot, type:, fence:)` → fill `request(slot)` →
+  `submit(slot, length:, extra:)` (never waits) → `complete(slot, expect:,
+  minLength:) { response, length in }` (polled wait, ~2 s bound, or a spin
+  bound with IRQs off; check; free). `call(...)` does all four for one
+  command. Every response is checked: ERR_UNSPEC / OUT_OF_MEMORY /
+  INVALID_SCANOUT_ID / INVALID_RESOURCE_ID / INVALID_CONTEXT_ID /
+  INVALID_PARAMETER map to their own `GPUError` case, other 0x12xx to
+  `.deviceError`, any other type to `.unexpectedResponse`, a response
+  shorter than its type to `.shortResponse`, a fenced command whose
+  response lacks FLAG_FENCE or its fence_id to `.fenceMismatch`; no
+  response gives `.timeout` (the slot is abandoned and freed when the
+  response finally comes). Used-ring ids must name an in-flight slot's
+  head (else counted as strays), lengths are capped. `gpuControlLock`
+  (taken with IRQs off) covers only reserve/submit/reap/free, never the
+  wait. Nothing allocates after init (slot state is fixed storage), so
+  the compositor's present path can use it. 2D commands on `VirtioGPU`:
+  `displayInfo`, `getEDID`, `createResource2D`, `attachBacking` (a scatter
+  list of (phys, length) runs: up to 62 inline, more, up to 16384, in an
+  extra frame buffer), `detachBacking`, `setScanout`, `transferToHost2D`,
+  `flush`, `unref`, and `newResourceID()`.
+- **VK2b. Display backend.** `Compositor.backend` is a `DisplayBackend`:
+  `LimineFramebuffer` (copy rects into the framebuffer, as before) or
+  `VirtioGPUScanout`, whose contiguous frames are both the compositor's
+  back buffer and the resource's backing. A frame submits one
+  TRANSFER_TO_HOST_2D per damaged rect plus one RESOURCE_FLUSH of their
+  bounding box, all in flight together, and completes them in `endFrame`.
+  `gpuInit` → `gpuDisplayInit`: GET_DISPLAY_INFO, GET_EDID, then a resource
+  of the Limine framebuffer's size and format (B8G8R8X8, or R8G8B8X8;
+  anything else stays on Limine), a full frame painted into it, then
+  SET_SCANOUT (so no black frame), then the hardware cursor. The boot keeps
+  Limine's size (1024x768 here, while the device prefers 1280x800): only
+  a display-change event resizes. `gpuPollEvents` (main loop, 10 Hz; the
+  config interrupt isn't wired) sees `VIRTIO_GPU_EVENT_DISPLAY` in
+  events_read, clears it, re-reads the display info and, if the scanout's
+  size changed (320x200 up to 64 MiB of pixels), creates a new resource,
+  moves the compositor onto it (old pixels kept at the top left), fits
+  the desktop layer, the WM (`setScreen`: taskbar to the new bottom,
+  windows re-clamped) and the pointer's limits, sets the scanout, and
+  frees the old resource. The full-screen console (nodesktop) keeps its
+  grid. `gpu mode <w> <h>` resizes from the guest side. Without a
+  virtio-gpu nothing changes (the default run is untouched).
+- **VK2c. Hardware cursor.** The cursor sprite as a 64x64 B8G8R8A8
+  resource; UPDATE_CURSOR to show (and with resource 0 to hide),
+  MOVE_CURSOR to move (QEMU needs the resource id in moves too, or it
+  hides the pointer). The cursor queue has a 64-byte buffer per
+  descriptor, reaps before each send and drops a command only if the
+  queue stays full for the whole wait. `cursorDraw`/`cursorErase` use it
+  and no sprite layer is composited.
+- **Features:** unchanged (VERSION_1, EDID, VIRGL, RESOURCE_BLOB,
+  CONTEXT_INIT when offered). With VIRGL negotiated QEMU runs the 2D
+  commands through virglrenderer (the scanout is a GL texture) and they
+  work the same, except that its virgl path doesn't report an unknown
+  resource in FLUSH/TRANSFER, a transfer past the edge, or an unknown
+  format (the selftests check those only without VIRGL).
+- **QEMU limits found:** the monitor has no display-resize command; the
+  harness resizes through QEMU's VNC server instead (a small RFB client
+  sends SetDesktopSize, which QEMU forwards to the device as a new
+  preferred mode). `screendump` refuses a GL scanout ("Error: no surface"),
+  so under `--venus` the harness reads the screen through VNC
+  (egl-headless reads the texture back). A screendump never shows the
+  hardware cursor (the UI draws it).
+- **Tests.** Selftests (`gpuErrorTests`, `gpu2DTests`): the ERR_* mapping,
+  unexpected types, rect and format checks, EDID parsing; on the device:
+  display info, EDID, the desktop on the scanout (backend, back buffer =
+  backing), present = 2 transfers + 1 flush for 2 rects, compositing
+  without allocation, a test resource with a two-run scatter list,
+  transfers, a fenced flush (fence echoed), SET_SCANOUT to it and back,
+  typed errors (unknown resource, id 0 / in use, scanout 16, transfer past
+  the edge, unknown format, unknown command → ERR_UNSPEC, guest-side bad
+  requests), detach/unref/double unref, a 64-entry scatter list via the
+  extra descriptor, cursor moves on the cursor queue, every slot free and
+  no timeouts/strays at the end. Harness `gpu` (nodesktop): the boot log,
+  the screen pixel-for-pixel against the serial transcript on the scanout,
+  the VNC view identical to the screendump, `gpu` error-free with a
+  hardware cursor, resizes to 1280x720, 800x600 and back via VNC (guest
+  follows, VNC and `gpu` agree, pointer clamped), selftest.
+  `gpu-desktop`: all of today's `desktop` checks on the scanout, the
+  hardware cursor (the screen under the pointer is identical to when it's
+  elsewhere, `gpu` tracks warps and a monitor `mouse_move`), the resizes
+  again with the taskbar and windows checked, `gpu`. `venus`: the same
+  boot and pixel-exact console check read through VNC, `gpu`, the resizes,
+  selftest.
+- **Verified:** `./run.sh --test --kvm --gpu --venus` exit 0, 664 PASS,
+  no FAIL (gpu, gpu-desktop and venus sections all pass; selftest 901/0
+  in the main session); `./run.sh --test --kvm --uefi --gpu` exit 0, 645
+  PASS; `./run.sh --test --kvm` exit 0, 587 PASS; `./run.sh --test` (TCG)
+  exit 0, 587 PASS. A `fault ud` under `--gpu` shows the red alert bar on
+  the scanout (the exception path presents through the GPU).
+- **For VK3:** a new command is `gpu.control.call(GPUCmd.x, fence:, extra:,
+  expect:, minLength:, build: { req in ...; return length }) { resp, len in
+  ... }` (or reserve/header/submit now and `complete` later). Fences:
+  `GPUFence(fenced: true, ctxID:, ringIdx:)` sets FLAG_FENCE (and
+  FLAG_INFO_RING_IDX) and the next fence_id from `nextFence`; `complete`
+  checks the echo. A SUBMIT_3D stream or a large capset goes in an `extra`
+  out buffer (responses over 3 KiB would need an extra in descriptor: not
+  there yet). Interrupts: `GPUControlQueue.reap()` is the completion path;
+  an MSI-X handler (a new `Vector` entry and dispatch case, `enableMSIX`
+  before the queues, plus the config vector for display events) can call
+  it and wake waiters instead of the polling loop in `complete`. Fenced
+  commands under virgl complete when the fence retires, not immediately:
+  `complete`'s 2 s bound may need to become a per-fence wait.
+
 ## Phase VK3: 3D features, blobs, the host-visible region, fences
 
 Needs a Venus host for the 3D parts. Guest blobs can be tested on stock

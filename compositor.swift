@@ -16,6 +16,14 @@
 //
 // damage(_:) and composite() never allocate: the damage list is a fixed
 // InlineArray, so they are safe on the exception-report path.
+//
+// VK2b: where finished rects go is a DisplayBackend. LimineFramebuffer
+// copies them into a front surface (the boot framebuffer, or any surface in
+// a selftest). VirtioGPUScanout (virtio_gpu_display.swift) owns the back
+// buffer itself (it is the host resource's backing), so presenting is a
+// transfer of each rect plus one flush, with no copy. setBackend swaps the
+// backend and the back buffer (a resize: the old pixels are kept at the
+// top left and the whole screen is repainted).
 
 /// Z-order bands, bottom to top.
 enum LayerBand: Int {
@@ -126,12 +134,37 @@ struct CompositorStats {
     var draws = 0
 }
 
+/// Where composite() sends each finished rect (VK2b). Subclass and
+/// override; present and endFrame must not allocate.
+class DisplayBackend {
+    /// For `gpu` / `compositor` output.
+    var name: String { "none" }
+    /// `r` of `back` is painted: show it.
+    func present(_ back: Surface, _ r: Rect) {}
+    /// After the frame's last rect.
+    func endFrame() {}
+}
+
+/// Today's path: copy each rect into `front` (the Limine framebuffer,
+/// write-only, or any surface in a selftest).
+final class LimineFramebuffer: DisplayBackend {
+    let front: Surface
+
+    init(front: Surface) { self.front = front }
+
+    override var name: String { "framebuffer \(front.width)x\(front.height)" }
+
+    override func present(_ back: Surface, _ r: Rect) { front.blit(from: back, src: r, to: r.origin) }
+}
+
 final class Compositor {
     /// Screen-sized RAM back buffer: every layer is painted here.
-    let back: Surface
-    /// Where finished rects are copied: the framebuffer (write-only), or any
-    /// surface in a selftest.
+    private(set) var back: Surface
+    /// The surface given at init (the framebuffer, write-only, or any
+    /// surface in a selftest): the first backend's front.
     let front: Surface
+    /// Where finished rects go (VK2b).
+    private(set) var backend: DisplayBackend
     /// Bottom to top.
     private(set) var layers: [Layer] = []
     private(set) var stats = CompositorStats()
@@ -150,6 +183,7 @@ final class Compositor {
     /// buffer. The whole screen starts damaged.
     init(front: Surface, width: Int, height: Int) {
         self.front = front
+        backend = LimineFramebuffer(front: front)
         back = Surface(width: min(width, front.width), height: min(height, front.height))
         layers.reserveCapacity(16)
         damage(back.bounds)
@@ -214,10 +248,11 @@ final class Compositor {
         for i in 0..<damageCount {
             let r = damageList[i]
             draws += paint(r)
-            front.blit(from: back, src: r, to: r.origin)
+            backend.present(back, r)
             pixels += r.area
         }
         damageCount = 0
+        backend.endFrame()
         stats.frames += 1
         stats.rects = rects
         stats.pixels = pixels
@@ -311,6 +346,17 @@ final class Compositor {
         return draws
     }
 
+    /// Send frames to `backend`, painting into `newBack` from now on (its
+    /// size is the new screen size). The old back buffer's pixels are copied
+    /// to its top left, and everything is damaged.
+    func setBackend(_ newBackend: DisplayBackend, back newBack: Surface) {
+        if newBack !== back { newBack.blit(from: back, src: back.bounds, to: .zero) }
+        backend = newBackend
+        back = newBack
+        damageCount = 0
+        damage(back.bounds)
+    }
+
     // MARK: Layers
 
     /// Put `layer` on top of its band (removing it first if present).
@@ -392,5 +438,5 @@ var compositor: Compositor? = nil
 func compositorInfo() -> String {
     guard let c = compositor else { return "compositor: none" }
     let s = c.stats
-    return "compositor: \(c.width)x\(c.height), \(c.layers.count) layers, last frame \(s.rects) rects \(s.pixels) px (\(s.draws) layer draws); \(s.frames) frames, \(s.totalRects) rects, \(s.totalPixels) px in all"
+    return "compositor: \(c.width)x\(c.height) on \(c.backend.name), \(c.layers.count) layers, last frame \(s.rects) rects \(s.pixels) px (\(s.draws) layer draws); \(s.frames) frames, \(s.totalRects) rects, \(s.totalPixels) px in all"
 }
