@@ -106,6 +106,7 @@ func libTests(_ t: Tests) {
     venusRoundTripTests(t)
     venusEncoderTests(t)
     venusHostileTests(t, replies)
+    venusRuntimeTests(t)
 }
 
 /// Values the scratch harness put into virglrenderer's replies.
@@ -465,8 +466,7 @@ func venusSDKExample(_ t: Tests) {
     var enc = VenusEncoder(limit: 1 << 20)
     enc.vkCreateInstance(commandFlags: .generateReply,
         pCreateInfo: VkInstanceCreateInfo(
-            pApplicationInfo: VkApplicationInfo(pApplicationName: "vkinfo", apiVersion: 0x40_3000),
-            enabledExtensionCount: 1, ppEnabledExtensionNames: ["VK_EXT_command_serialization"]),
+            pApplicationInfo: VkApplicationInfo(pApplicationName: "vkinfo", apiVersion: 0x40_3000)),
         pInstance: VkInstance(1))
     let template = VkPhysicalDeviceProperties2(pNext: [
         .physicalDeviceVulkan12Properties(VkPhysicalDeviceVulkan12Properties()),

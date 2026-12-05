@@ -3,7 +3,9 @@
 // Venus serializes Vulkan commands into a byte stream that virglrenderer
 // replays on the host (VK_EXT_command_serialization + VK_MESA_venus_protocol,
 // wire format version 1). This file is the hand-written runtime under the
-// generated layer (venus_generated.swift, from tools/gen_venus.py):
+// generated layer (venus_generated.swift, from tools/gen_venus.py). The
+// Venus runtime on top (VK6) is venus_transport.swift, venus_ring.swift and
+// venus_context.swift.
 //
 //   VenusEncoder   growable little-endian command buffer with a size limit.
 //                  Encoding never throws: a bad argument or the limit sets a
@@ -52,8 +54,48 @@ enum VenusError: Error, Equatable {
     case unknownStructType(Int32)
     /// A struct's sType in the reply is not the expected one.
     case wrongStructType(expected: Int32, got: Int32)
-    /// A caller-supplied array's length disagrees with its count field.
+    /// A caller-supplied array's length disagrees with its count field
+    /// (or another bad argument to the encoder or the runtime).
     case invalidArgument
+    /// The Venus context is unusable (VK6e): the reason sticks, and every
+    /// later use of the context throws it again. Open a new context.
+    case deviceLost(VenusLostReason)
+    /// The host's capset is one this runtime refuses (VK6a).
+    case unsupportedHost(VenusHostIssue)
+    /// The transport (the kernel's GPU fd) failed with this error code.
+    case transport(Int32)
+    /// A Vulkan command returned this (negative or unexpected) VkResult.
+    case vkResult(Int32)
+}
+
+/// Why a Venus context was lost (`VenusError.deviceLost`).
+enum VenusLostReason: Equatable {
+    /// The ring head did not reach a command within the timeout.
+    case timeout
+    /// The host set VK_RING_STATUS_FATAL_BIT_MESA (it rejected the stream).
+    case ringFatal
+    /// A reply did not decode (wrong command, truncated, over a limit).
+    case malformedReply
+    /// The host wrote a ring head outside the window it may be in.
+    case badRingHead
+    /// The transport failed while the ring was live (submit, notify, map).
+    case transport(Int32)
+    /// `VenusContext.destroy()` ran.
+    case closed
+}
+
+/// What is wrong with a host capset (`VenusError.unsupportedHost`).
+enum VenusHostIssue: Equatable {
+    /// The capset is shorter than its required fields (the byte count).
+    case capsetTruncated(Int)
+    /// The wire format version is not `venusWireFormatVersion`.
+    case wireFormat(UInt32)
+    /// vk.xml version below Vulkan 1.1, which Venus requires.
+    case vkXmlVersion(UInt32)
+    /// VK_EXT_command_serialization or VK_MESA_venus_protocol spec 0.
+    case protocolVersion
+    /// The host can't make shared-memory blobs (supports_blob_id_0 = 0).
+    case noBlobID0
 }
 
 extension VenusError: CustomStringConvertible {
@@ -67,6 +109,35 @@ extension VenusError: CustomStringConvertible {
         case .unknownStructType(let t): return "unknown struct type \(t)"
         case let .wrongStructType(expected, got): return "wrong sType \(got) (expected \(expected))"
         case .invalidArgument: return "invalid argument"
+        case .deviceLost(let r): return "device lost (\(r))"
+        case .unsupportedHost(let i): return "unsupported Venus host (\(i))"
+        case .transport(let c): return "transport error \(c)"
+        case .vkResult(let r): return "VkResult \(r)"
+        }
+    }
+}
+
+extension VenusLostReason: CustomStringConvertible {
+    var description: String {
+        switch self {
+        case .timeout: return "timeout"
+        case .ringFatal: return "ring fatal"
+        case .malformedReply: return "malformed reply"
+        case .badRingHead: return "bad ring head"
+        case .transport(let c): return "transport error \(c)"
+        case .closed: return "closed"
+        }
+    }
+}
+
+extension VenusHostIssue: CustomStringConvertible {
+    var description: String {
+        switch self {
+        case .capsetTruncated(let n): return "capset truncated (\(n) bytes)"
+        case .wireFormat(let v): return "wire format \(v), want \(venusWireFormatVersion)"
+        case .vkXmlVersion(let v): return "vk.xml version \(v >> 22).\((v >> 12) & 0x3ff).\(v & 0xfff) below 1.1"
+        case .protocolVersion: return "Venus protocol spec version 0"
+        case .noBlobID0: return "no shared-memory blobs (supports_blob_id_0 = 0)"
         }
     }
 }

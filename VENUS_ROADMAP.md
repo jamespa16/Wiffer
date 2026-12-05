@@ -453,9 +453,11 @@ byte buffer, copied in from user space, size-capped).
 interrupt completes fences and wakes waiters. A fence is a kernel object
 that user space can wait on (VK4).
 
-**VK3d. Blobs.** `RESOURCE_CREATE_BLOB` (guest memory for staging, host3d
-for device memory), `RESOURCE_MAP_BLOB` / `UNMAP_BLOB` into the
-host-visible shared-memory region (shmid 1, from VK1a's capability).
+**VK3d. Blobs.** `RESOURCE_CREATE_BLOB` (host3d with blob id 0 for Venus
+shared memory, host3d with a VkDeviceMemory id for device memory; guest
+blobs only for stock-QEMU tests, see "Kernel requirements from VK6"),
+`RESOURCE_MAP_BLOB` / `UNMAP_BLOB` into the host-visible shared-memory
+region (shmid 1, from VK1a's capability).
 The region is one large 64-bit prefetchable BAR: map it once in the kernel
 and hand out sub-ranges.
 
@@ -491,7 +493,7 @@ A GPU device fd, in the spirit of the window fd. Proposed (numbers after
 | `gpu_capset` | fd, id, version, buf, len → bytes |
 | `gpu_ctx_create` | fd, capset id, ring count → ctx handle |
 | `gpu_submit` | fd, ctx, ring idx, buf, len, flags (fence) → fence seq |
-| `gpu_blob_create` | fd, ctx, mem kind, flags, size, blob id → resource handle |
+| `gpu_blob_create` | fd, ctx, mem kind, flags, size, blob id → resource handle **and the host resource id** (Venus streams carry it; see "Kernel requirements from VK6") |
 | `gpu_blob_map` | fd, resource → user address (host-visible range mapped into the process, RW+NX) |
 | `gpu_blob_unmap` / `gpu_close_resource` | fd, handle |
 | `gpu_fence_wait` | fd, ctx, ring, seq, timeout → 0 / ETIMEDOUT |
@@ -631,6 +633,191 @@ Under `--venus`: `vkEnumerateInstanceVersion` and
 
 **Done when:** a ring-3 `/bin/vkinfo` prints the host GPU's properties, its
 memory types and its queue families.
+
+### VK6 as built (part 1, host side, 2026-12-04)
+
+The runtime is written and host-tested against a scripted fake host; it
+has not run on a real Venus host yet (that needs VK3/VK4). Files:
+`lib/venus/venus_transport.swift` (`VenusTransport`, blob kinds,
+`VenusCapset`), `venus_ring.swift` (layout, atomics, `VenusRing`),
+`venus_context.swift` (`VenusContext`, `VenusConfig`, trace, the vkinfo
+helpers), new `VenusError` cases in `venus_codec.swift`
+(`deviceLost(VenusLostReason)`, `unsupportedHost(VenusHostIssue)`,
+`transport(code)`, `vkResult(code)`). API in SDK.md (`venus`, "Runtime").
+
+What Mesa 25.1 (`vn_renderer_virtgpu.c`, `vn_ring.c`, `vn_instance.c`) and
+virglrenderer 1.2.0 (`vkr_transport.c`, `vkr_ring.c`, `vkr_context.c`,
+`vkr_cs.c`) actually do, which the runtime follows:
+
+- **Shared memory is not a guest blob.** Every shmem (ring, reply stream,
+  command uploads) is `RESOURCE_CREATE_BLOB` with `blob_mem = HOST3D (2)`,
+  `blob_flags = USE_MAPPABLE (1)` exactly, `blob_id = 0`, on the Venus
+  context; virglrenderer turns exactly that combination into a host shm
+  (`vkr_context_create_resource`, gated by the capset's
+  `supports_blob_id_0`) and the guest maps it through the host-visible
+  region with MAP_BLOB. vkCreateRingMESA, vkSetReplyCommandStreamMESA and
+  vkExecuteCommandStreamsMESA reject any resource that isn't such an shm
+  (`fd_type != VIRGL_RESOURCE_FD_SHM`): a GUEST blob would make the context
+  fatal. GUEST blobs aren't used by Venus at all.
+- **Bootstrap:** GET_CAPSET(4, 0); CTX_CREATE with `context_init = 4`; create
+  and map the ring shmem; zero it (the host refuses a nonzero head or
+  status); `vkCreateRingMESA(ring id, VkRingCreateInfoMESA{resourceId =
+  host res id, offset 0, size, idleTimeout 1 ms, head 0, tail 64, status
+  128, buffer 192, bufferSize, extra 192 + bufferSize, extraSize 4})` by
+  SUBMIT_3D (no fence); create and map the reply shmem; then
+  `vkSetReplyCommandStreamMESA({res id, 0, size})` as the ring's first
+  command (the reply stream belongs to the ring's own encoder, so it must go
+  through the ring, not SUBMIT_3D).
+- **Ring:** Mesa's layout (head/tail/status each on its own 64-byte line,
+  buffer a power of two, default 128 KiB, at most 16 MiB). Free-running
+  32-bit byte positions; a command's seqno is the tail after it; the host
+  bumps head after each command and reads `tail - head` bytes as one stream,
+  so commands may wrap. Space: `bufferSize - (cur - head)`, waited for with
+  a timeout. After publishing the tail the runtime reads status: FATAL →
+  lost; IDLE → `vkNotifyRingMESA(ring, seqno, 0)` by SUBMIT_3D.
+- **Replies:** one reply shmem, set once; each `call` puts
+  `vkSeekReplyCommandStreamMESA(0)` and its commands in one ring batch, polls
+  head ≥ seqno, then decodes the reply bytes with the generated decoders.
+  Bigger replies get a bigger shmem (set, wait, then close the old one: the
+  host makes the context fatal if a live reply stream's resource goes away).
+- **Large batches** (over a quarter of the ring) are copied into an upload
+  shmem and the ring carries `vkExecuteCommandStreamsMESA` for it; the
+  upload blob is reused only after the head passes its last use.
+- **Instance:** the host allows one VkInstance per context and refuses any
+  enabled layer or extension (`VK_ERROR_EXTENSION_NOT_PRESENT`; the VK5 SDK
+  example enabled `VK_EXT_command_serialization` and is fixed). Physical
+  device ids are chosen by the guest in the second
+  vkEnumeratePhysicalDevices and must be the same on every later call (the
+  host sets the context fatal otherwise), so the runtime caches them.
+
+Differences from Mesa, on purpose:
+
+- No `VkRingMonitorInfoMESA` (no watchdog thread, no ALIVE bit) and no
+  priority info.
+- The tail store is a sequentially consistent read-modify-write (`lock
+  cmpxchg`) rather than a release store followed by a seq-cst load, which
+  on x86 doesn't order the store before the load. With a full barrier the
+  IDLE handshake can't miss a wakeup. Head and status loads are seq-cst
+  too. Embedded Swift freestanding only offers the stdlib's pointer-sized
+  compare-exchange, so the 32-bit fields are accessed through the 8-byte
+  word they start (the other 4 bytes are layout padding).
+- Notify on every IDLE seen after publishing (Mesa rate-limits to one per
+  idle timeout).
+- One reply stream with seek-to-0 (Mesa allocates a reply range per call
+  from a pool and sets the stream every time).
+- No virtqueue/ring roundtrip (`vkSubmitVirtqueueSeqnoMESA` /
+  `vkWaitVirtqueueSeqnoMESA`) yet: nothing in VK6 orders a ring command
+  after a SUBMIT_3D. CREATE_BLOB is synchronous on the host, so a fresh
+  shmem is usable from the ring at once. VK7 needs it for guest-VRAM hosts.
+
+**Tests** (`./run.sh --hosttest venus`, in `lib/venus/tests/
+venus_runtime_tests.swift`): `VenusFakeHost` keeps blobs in memory, checks
+vkCreateRingMESA's layout like `vkr_ring_layout_init`, runs the ring when
+the runtime relaxes (or the test steps it), handles the transport commands
+itself and matches every other command byte-for-byte against a script built
+with the generated encoders, writing scripted replies (`VenusEncoder.vk*Reply`)
+into the reply stream; anything unexpected sets FATAL. Covered: capset parse
+and refusal (wire format 0/2, Vulkan 1.0, spec 0, no blob id 0, truncated,
+short and long capsets, fuzz), the ring layout and atomics, bootstrap (blob
+kinds, ring create, set reply, trace, cleanup on each failure point), the
+vkinfo flow (version, instance, physical devices with stable ids,
+properties, properties2 chain, memory types cut to count, queue families),
+400 commands through a 4 KiB ring (commands straddle the wrap, byte-exact),
+seqno math across 2^32, backpressure, idle notify (once, only when idle),
+timeouts (stalled host, full ring), FATAL (unexpected command, already
+set), an impossible head, malformed replies (stale bytes, wrong command,
+truncated, huge array, missing out value, too many devices), sticky loss
+and cleanup after it, large commands through the upload blob (and its
+growth), reply-buffer growth, id monotonicity, VkResult errors and encoder
+errors that keep the context, a fuzz of random replies and of a host
+scribbling on head/status, and the SDK example. Mutations (breaking the wrap
+copy or the notify) fail the suite.
+
+**Still open (VK6 part 2):** the kernel side (VK3/VK4 below), a libwiffer
+`GPU` class implementing `VenusTransport`, `/bin/vkinfo`, and the `--venus`
+harness check. The trace logs one record per batch (its first command), not
+per command.
+
+### Kernel requirements from VK6
+
+What VK3/VK4 must provide for this runtime (and VK7 after it). virtio-gpu
+names are from the virtio spec; values are the wire values.
+
+1. **Features:** `VIRTIO_GPU_F_VIRGL`, `F_RESOURCE_BLOB`, `F_CONTEXT_INIT`
+   negotiated (VK1 does), and the host-visible shared memory region
+   (`shmid` 1, VIRTIO_GPU_SHM_ID_HOST_VISIBLE; 1 GiB under `run.sh
+   --venus`) mapped once and sub-allocated (VK3f).
+2. **Capset:** find capset id **4** (VIRTIO_GPU_CAPSET_VENUS) with
+   GET_CAPSET_INFO, fetch it with GET_CAPSET(id 4, version **0**), and hand
+   the raw bytes to user space (`capset(id:version:maxBytes:)`, at most
+   4096; virglrenderer 1.2.0 sends 160). No parsing in the kernel; a
+   missing capset is ENODEV/ENOENT.
+3. **Context:** CTX_CREATE with a kernel-chosen nonzero `ctx_id`,
+   `context_init = 4` (capset id in the low 8 bits,
+   VIRTIO_GPU_CONTEXT_INIT_CAPSET_ID_MASK), optional debug name. Fence
+   timelines: ring_idx 0 ..< 64 (Linux's NUM_RINGS = 64 is a guest-side
+   limit). CTX_DESTROY on `destroyContext` and on the fd's last close.
+4. **SUBMIT_3D:** `hdr.ctx_id`, the user's bytes copied in verbatim, length
+   a multiple of 4 (QEMU passes `size / 4` dwords to virglrenderer), capped
+   (VK6 sends at most a few hundred bytes: vkCreateRingMESA 124,
+   vkNotifyRingMESA 24, vkDestroyRingMESA 16; 64 KiB is plenty). The
+   runtime doesn't wait for the host to run a submit, but submits and blob
+   commands of one context must reach the device **in call order** (the
+   ring's resource must exist before vkCreateRingMESA, which must come
+   before vkNotifyRingMESA). Optional fence (for VK7, not used by VK6):
+   `VIRTIO_GPU_FLAG_FENCE | VIRTIO_GPU_FLAG_INFO_RING_IDX` (flags 1 | 2)
+   with `hdr.ring_idx`, returning a per-(context, ring) sequence number;
+   ring_idx 0 is the host's CPU timeline (signalled when the host consumes
+   the submit).
+5. **Blobs:** RESOURCE_CREATE_BLOB with `hdr.ctx_id` = the context, a
+   kernel-allocated unique nonzero `resource_id`, `blob_mem`, `blob_flags`,
+   `blob_id` (64-bit) from user space, `size` rounded up to 4 KiB,
+   `nr_entries = 0`.
+   - VK6 creates only **`blob_mem = 2` (HOST3D), `blob_flags = 1`
+     (USE_MAPPABLE) exactly, `blob_id = 0`** (shmem: ring 132 KiB by
+     default, reply 64 KiB growing to 16 MiB, uploads 64 KiB up to 64 MiB).
+     The kernel must not add USE_SHAREABLE to these.
+   - VK7 adds HOST3D blobs with `blob_id` = a VkDeviceMemory object id,
+     `blob_flags` USE_MAPPABLE for host-visible memory (+ USE_SHAREABLE only
+     if exported).
+   - GUEST (1) and HOST3D_GUEST (3) are not needed by Venus.
+   - Return **both** the per-fd handle and the **host `resource_id`**: the
+     runtime writes the resource id into Venus commands
+     (VkRingCreateInfoMESA.resourceId, VkCommandStreamDescriptionMESA,
+     VkImportMemoryResourceInfoMESA). The host only resolves resource ids
+     inside the context's own table, so this exposes nothing of other
+     processes.
+   - CTX_ATTACH_RESOURCE(ctx, resource) after creating it, as Linux does
+     (virglrenderer 1.2.0 already adds HOST3D blobs to their context, so
+     this is for correctness with other hosts); CTX_DETACH_RESOURCE before
+     unref.
+6. **Mapping:** for USE_MAPPABLE blobs, RESOURCE_MAP_BLOB(`resource_id`,
+   `offset` = a page-aligned offset the kernel picks inside the host-visible
+   region), check the OK_MAP_INFO response, and map the whole blob into the
+   process read/write, no-execute, page aligned, at a stable address until
+   unmap/close. Caching from `map_info`: CACHED (1) → write-back (all
+   shmem blobs are CACHED), UNCACHED (2) → UC, WC (3) → write-combining.
+   **Shmem must be write-back**: the runtime does `lock cmpxchg` on the ring
+   head/tail/status and reads replies while the host writes them; no cache
+   maintenance is done or needed on x86. Unmap (`unmapBlob`) removes the
+   process mapping only.
+7. **Close / cleanup:** `closeBlob`: unmap from the process,
+   RESOURCE_UNMAP_BLOB (wait for its response before reusing the region
+   range), CTX_DETACH_RESOURCE, RESOURCE_UNREF. The runtime closes the ring
+   and reply blobs only after vkDestroyRingMESA (the host makes the context
+   fatal if a live ring's or reply stream's resource goes away). On the
+   fd's last close or a kill, with rings possibly live: CTX_DESTROY (stops
+   the host's ring threads), then unmap/unref every blob; the host tolerates
+   either order once the process is gone.
+8. **Fence wait** (VK7): `waitFence(context, ring, seq, timeout)` → done /
+   timed out; the fd readable in `wait` when a waited fence signals.
+9. **Time and polling:** a monotonic nanosecond clock and a cheap
+   "relax" for the head-polling loop (spin a few iterations, then yield;
+   a 10 ms `Time.sleep` per poll would make every synchronous call take
+   10 ms, so a yield syscall or a sub-tick sleep is wanted).
+10. **Per-process caps** (VK4 rules) sized for this: at least ~4 shmem
+    blobs plus VK7's device memory, mapped bytes ≥ 128 MiB (64 MiB upload
+    worst case + 16 MiB reply + ring), SUBMIT_3D ≤ 64 KiB.
 
 ## Phase VK7: `lib/vk`, the Vulkan subset
 
