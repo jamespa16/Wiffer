@@ -249,6 +249,22 @@ func layoutAPITests(_ t: Tests) {
     e.update()
     t.equal(layoutInt(e.rect(of: x)?.h ?? -1), 7, "extra sheet")
 
+    e = layoutPage(t, """
+        <!DOCTYPE html><link rel=stylesheet href=first.css>
+        <link rel=stylesheet href=second.css media="(max-width: 500px)"><div id=x></div>
+        """, width: 800)
+    let linked = e.document.getElementById("x")!
+    let oldResolver = e.resolver
+    e.setStyleSheets(slot: 1, [cssParseStylesheet("#x { width: 70px } #x:hover { width: 90px }")])
+    e.setStyleSheets(slot: 0, [cssParseStylesheet("#x { width: 30px; height: 11px }")])
+    e.setViewport(width: 400, height: 300)
+    t.check(e.resolver === oldResolver, "stylesheet arrivals and resize defer reindexing until the query")
+    let metrics = e.metrics(of: linked)
+    t.equal(layoutInt(metrics?.offsetWidth ?? -1), 70, "query applies pending sheets in document order at the new viewport")
+    t.equal(layoutInt(metrics?.offsetHeight ?? -1), 11, "earlier pending sheet also applies")
+    t.check(e.setHover(linked), "pending sheets installed hover rules")
+    t.equal(layoutInt(e.metrics(of: linked)?.offsetWidth ?? -1), 90, "hover rule from pending sheet applies")
+
     // Quirks mode (no doctype): tables do not inherit text-align.
     e = layoutPage(t, "<center><table width=300><tr><td id=c>x</td></tr></table></center>")
     t.check(e.quirksMode, "no doctype is quirks mode")

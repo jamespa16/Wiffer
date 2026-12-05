@@ -77,6 +77,7 @@ final class LayoutEngine {
     private(set) var root: LayoutBox? = nil
     private(set) var styleSources: [LayoutStyleSource] = []
     var slots: [[CSSStylesheet]] = []
+    private var ruleIndexDirty = false
     private var extraSheets: [CSSStylesheet] = []
     /// adoptedStyleSheets per document / shadow root (see setAdoptedStyleSheets).
     var adoptedSheets: [ObjectIdentifier: (root: HTMLNode, sheets: [CSSStylesheet])] = [:]
@@ -226,7 +227,10 @@ final class LayoutEngine {
     func setStyleSheets(slot: Int, _ sheets: [CSSStylesheet]) {
         guard slot >= 0 && slot < slots.count else { return }
         slots[slot] = sheets
-        rebuildResolver()
+        // Several links can finish before the next render. Index the final
+        // set of sheets together, in document order, when style is needed.
+        ruleIndexDirty = true
+        needsStyle = true
     }
 
     /// An extra author sheet after the document's (e.g. a user stylesheet).
@@ -306,6 +310,7 @@ final class LayoutEngine {
         hasHoverRules = LayoutEngine.scanHover(r)
         hoverCompoundList = LayoutEngine.hoverCompounds(r)
         hasSiblingRules = LayoutEngine.scanSiblingCombinators(r)
+        ruleIndexDirty = false
         needsStyle = true
     }
 
@@ -334,16 +339,14 @@ final class LayoutEngine {
         if w == viewportWidth && h == viewportHeight { return }
         viewportWidth = w; viewportHeight = h
         // Media queries and vw/vh units: restyle.
-        resolver.setContext(cssContext())
-        rebuildResolverMediaOnly()
         needsStyle = true
-    }
-
-    private func rebuildResolverMediaOnly() {
-        // <link media> / <style media> are evaluated when the resolver is built.
-        var anyMedia = false
-        for s in styleSources where !s.media.isEmpty { anyMedia = true }
-        if anyMedia { rebuildResolver() }
+        if ruleIndexDirty { return }
+        if styleSources.contains(where: { !$0.media.isEmpty }) {
+            // <link media> / <style media> are evaluated when the resolver is built.
+            rebuildResolver()
+        } else {
+            resolver.setContext(cssContext())
+        }
     }
 
     /// The element under the pointer (nil when it leaves). Returns true if
@@ -360,6 +363,7 @@ final class LayoutEngine {
         // The hover chain follows the flat tree (through slots to hosts).
         while let n = p, k < 4096 { if n.kind == .element { set.insert(ObjectIdentifier(n)) }; p = layoutFlatParent(n) ?? n.parent; k += 1 }
         state.hovered = set
+        if ruleIndexDirty { return true }
         if !hasHoverRules || needsStyle { return hasHoverRules }
         let affected = hoverAffected(old, set, oldNode, node)
         if affected.isEmpty { return false }
@@ -399,6 +403,7 @@ final class LayoutEngine {
         if needsStyle {
             reuseLayoutCaches = false
             let t0 = now()
+            if ruleIndexDirty { rebuildResolver() }
             stats.fullRebuilds += 1
             let b = LayoutBuilder(resolver: resolver, state: state, limits: limits)
             root?.items = nil
