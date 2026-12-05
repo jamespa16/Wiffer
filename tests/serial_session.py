@@ -112,6 +112,27 @@ NODISK_CHECKS = [
     ("mount", "> "),
 ]
 
+# VK0: GPU sections. run.sh --gpu (WIFFER_GPU=1) adds a session with a
+# virtio-vga (2D virtio-gpu) in place of the default VGA; run.sh --venus
+# (WIFFER_VENUS=1) one with virtio-vga-gl (3D, blob, Venus) on memfd-backed
+# RAM with an EGL headless display (GL refuses `-display none`). The venus
+# section reports SKIP, not FAIL, when the host can't run it.
+GPU = bool(os.environ.get("WIFFER_GPU"))
+VENUS = bool(os.environ.get("WIFFER_VENUS"))
+GPU_ARGS = ["-vga", "none", "-device", "virtio-vga"]
+VENUS_ARGS = ["-object", "memory-backend-memfd,id=mem,size=1G,share=on", "-machine", "memory-backend=mem",
+              "-vga", "none", "-device", "virtio-vga-gl,hostmem=1G,blob=true,venus=true"]
+VENUS_DISPLAY = "egl-headless,gl=on"
+
+def qemu_has_device(name: str) -> bool:
+    """True if this QEMU lists the device in `-device help`."""
+    try:
+        out = subprocess.run(["qemu-system-x86_64", "-device", "help"], capture_output=True, text=True,
+                             timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return f'name "{name}"' in out
+
 PROMPT = b"> "
 
 
@@ -282,7 +303,8 @@ if int(SMP) >= 2:
 
 
 class Session:
-    def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None):
+    def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
+                 display="none"):
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
         self.cursor = None  # mouse sprite (x, y) on screen, if known
@@ -292,7 +314,7 @@ class Session:
             self.monitor_path = os.path.join(self.mondir, "mon.sock")
             mon = f"unix:{self.monitor_path},server,nowait"
         args = ["qemu-system-x86_64", "-M", "q35", "-m", "1G", "-cpu", "max", "-smp", SMP, "-cdrom", iso,
-                "-boot", "d", "-no-reboot", "-display", "none",
+                "-boot", "d", "-no-reboot", "-display", display,
                 "-serial", "stdio", "-monitor", mon, *ACCEL, *FIRMWARE, *extra_args]
         if net and not NONET:
             args += NET_ARGS
@@ -701,6 +723,8 @@ def main():
                     help="with --test262: every Nth test of each directory (default 16, the hosttest sample)")
     ap.add_argument("--nodisk", action="store_true", default=bool(os.environ.get("WIFFER_NODISK")),
                     help="no scratch virtio disk on the main session")
+    ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
+    ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
     opts = ap.parse_args()
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
@@ -710,6 +734,14 @@ def main():
             return 1 if n else 0
         finally:
             w.close()
+    if opts.gpu_only or opts.venus_only:  # development: just the VK sections
+        n = 0
+        if opts.gpu_only:
+            n += gpu_section(opts.timeout)
+        if opts.venus_only:
+            n += venus_section(opts.timeout)
+        print(f"{n} gpu/venus check failure(s)")
+        return 1 if n else 0
     if opts.test262:  # T13: the test262 sample inside the OS
         return test262_qemu(opts.timeout, opts.test262_stride)
     if opts.js_only:  # development: just the 9F session
@@ -954,6 +986,11 @@ def main():
             failures += mkfs_checks(blank, blank_img[0], opts.timeout)
         if persist:
             failures += persistence_checks(persist, persist_img[0], opts.timeout)
+        # VK0: the GPU sections (each boots its own QEMU; only when asked).
+        if GPU:
+            failures += gpu_section(opts.timeout)
+        if VENUS:
+            failures += venus_section(opts.timeout)
 
         # The boot mounted the scratch image (or, with --nodisk, there was none).
         mounted = b"vda: FAT32 'WIFFER' mounted at /disk" in s.log
@@ -3385,6 +3422,78 @@ def web_js9j_checks(s, timeout, check, find, browsers, kill_all, launch, load, p
     m = re.search(r"(\d+) used \((\d+) MiB\)", s.command("mem", timeout))
     if m:
         print(f"harness: memory in use after the hostile scripts: {m.group(2)} MiB")
+
+
+# ---- VK: virtio-gpu sections ---------------------------------------------------
+# Each section boots its own machine and runs a list of steps; a step is a
+# function (session, timeout, check). Later VK phases append steps.
+
+def run_section(name: str, session_args: dict, steps, timeout: float) -> int:
+    """Boot a Session(**session_args), wait for the prompt, run `steps`.
+    Returns the failure count. A boot without a prompt is one FAIL."""
+    failures = 0
+    def check(ok, label, detail=""):
+        nonlocal failures
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}: {name}: {label}" + ("" if ok else f"\n  {detail}"))
+        return ok
+    s = Session(**session_args)
+    try:
+        boot = s.read_prompt(boot_timeout(timeout))
+        if not check(PROMPT_RE.search(boot) is not None, "boots to a prompt", boot.decode(errors="replace")[-2000:]):
+            return failures
+        for step in steps:
+            step(s, timeout, check)
+    finally:
+        s.close()
+    return failures
+
+def gpu_lspci(s, timeout, check):
+    got = s.command("lspci", timeout)
+    check("1af4:1050 03.00 display" in got, "lspci shows the virtio-gpu (1af4:1050, VGA class)", repr(got))
+
+def gpu_boot_screen(s, timeout, check):
+    """The boot framebuffer (virtio-vga's VGA side, via Limine) still works:
+    the screen isn't blank."""
+    dump = os.path.join(ROOT, "build", "gpu.ppm")
+    time.sleep(0.5)
+    s.screendump(dump)
+    try:
+        w, h, pix = read_ppm(dump)
+    except (OSError, ValueError) as e:
+        check(False, "screendump", repr(e))
+        return
+    colours = {pix[i:i + 3] for i in range(0, min(len(pix), w * 3 * 64), 3 * 7)}
+    check(w >= 640 and h >= 400 and len(colours) > 1, f"boot framebuffer shows the desktop ({w}x{h}), see {dump}",
+          f"{w}x{h}, {len(colours)} colours")
+
+GPU_STEPS = [gpu_lspci, gpu_boot_screen]
+
+def gpu_section(timeout: float) -> int:
+    """VK0c: the `gpu` section, under run.sh --gpu (virtio-vga, stock QEMU)."""
+    if not qemu_has_device("virtio-vga"):
+        print("FAIL: gpu: this QEMU has no virtio-vga device")
+        return 1
+    return run_section("gpu", dict(monitor=True, extra_args=GPU_ARGS), GPU_STEPS, timeout)
+
+VENUS_STEPS = [gpu_lspci]
+
+def venus_section(timeout: float) -> int:
+    """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when
+    the host can't run it: no virtio-vga-gl in this QEMU, or QEMU refuses
+    the device line (no virglrenderer Venus, no GL display, no render node)."""
+    if not qemu_has_device("virtio-vga-gl"):
+        print("SKIP venus: no host support (this QEMU has no virtio-vga-gl)")
+        return 0
+    probe = subprocess.run(["sh", "-c", "timeout 10 qemu-system-x86_64 -M q35 -m 1G " + " ".join(VENUS_ARGS)
+                            + f" -display {VENUS_DISPLAY} -S -monitor none -serial none; echo exit=$?"],
+                           capture_output=True, text=True)
+    # `-S` leaves the machine stopped: timeout's 124 means QEMU accepted the device line.
+    if "exit=124" not in probe.stdout:
+        why = (probe.stderr.strip().splitlines() or ["qemu exited"])[-1]
+        print(f"SKIP venus: no host support ({why})")
+        return 0
+    return run_section("venus", dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY), VENUS_STEPS, timeout)
 
 
 def wait_exit(s: Session, timeout: float):

@@ -199,6 +199,93 @@ support` (not a FAIL) when the device or capset is missing.
 **Done when:** `./run.sh --gpu` boots the current OS unchanged (the guest
 just ignores the new device), and the Linux Venus host recipe is checked in.
 
+### VK0 as built (2026-12-04)
+
+**Linux host recipe (verified).** Stock distribution packages, nothing
+built from source:
+
+| Piece | Version (Ubuntu 26.04.1 LTS, kernel 7.0.0-44) |
+|---|---|
+| QEMU | `qemu-system-x86` 1:10.2.1+ds-1ubuntu3.3 |
+| QEMU GL module | `qemu-system-modules-opengl` (same version): provides `virtio-gpu-gl-pci` and `virtio-vga-gl` |
+| virglrenderer | `libvirglrenderer1` 1.2.0-2ubuntu2 (Venus enabled; render server at `/usr/libexec/virgl_render_server`, package `virgl-server`) |
+| Host Vulkan | `mesa-vulkan-drivers` 26.0.8 (lavapipe `lvp_icd.json`, RADV `radeon_icd.json`), plus the NVIDIA driver (`nvidia_icd.json`); `vulkan-tools` for `vulkaninfo` |
+
+```
+sudo apt install qemu-system-x86 qemu-system-modules-opengl libvirglrenderer1 \
+    virgl-server mesa-vulkan-drivers vulkan-tools
+```
+
+The QEMU line (what `./run.sh --venus` adds):
+
+```
+qemu-system-x86_64 -M q35 -m 1G \
+  -object memory-backend-memfd,id=mem,size=1G,share=on -machine memory-backend=mem \
+  -vga none -device virtio-vga-gl,hostmem=1G,blob=true,venus=true \
+  -display egl-headless,gl=on        # or gtk,gl=on for a window
+```
+
+- `virtio-vga-gl` rather than `virtio-gpu-gl-pci`: the same 3D device with
+  a VGA front, so SeaBIOS/Limine still get a boot framebuffer. Both take
+  `blob`, `hostmem` and `venus`.
+- Blob resources need guest RAM that QEMU can share: the memfd backend
+  with `share=on`, wired in with `-machine memory-backend=`.
+- `hostmem` is the size of the host-visible shared-memory BAR (VK3's
+  region). 1G is enough for the demos; the Linux check used 4G.
+- The display must be GL-capable. `-display none` (and so `-nographic`)
+  fails with "OpenGL is not supported by display backend 'none'"; use
+  `egl-headless,gl=on` headless, `gtk,gl=on` (or `sdl,gl=on`) with a window.
+- virglrenderer needs a DRM render node (`/dev/dri/renderD128`): the user
+  running QEMU must be able to open it (seat ACL or the `render` group).
+  Venus runs in a separate process: virglrenderer starts
+  `virgl_render_server` from its built-in path; set
+  `RENDER_SERVER_EXEC_PATH=/path/to/virgl_render_server` when using a
+  locally built virglrenderer whose server lives elsewhere.
+- **Choosing the host Vulkan driver:** Venus exposes every host Vulkan
+  device to the guest by default (here: the RTX 5090, RADV on the iGPU and
+  lavapipe). Restrict it with the Vulkan loader's variables on the QEMU
+  process, e.g. `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json`
+  (lavapipe, software: what CI or a GPU-less machine uses) or
+  `.../nvidia_icd.json` / `.../radeon_icd.json`. (`VK_ICD_FILENAMES` is the
+  older name for the same thing.)
+
+**Verified with a Linux guest:** Ubuntu 24.04 cloud image
+(`noble-server-cloudimg-amd64.img`, kernel 6.8.0-147, Mesa
+25.2.8-0ubuntu0.24.04.5), booted with KVM, 4 GiB memfd RAM, the line above
+(`hostmem=4G`), and a cloud-init seed that installs `mesa-vulkan-drivers`
+and `vulkan-tools` and runs `vulkaninfo --summary` to the serial port. The
+guest's `virtio_gpu` driver created `/dev/dri/renderD128`, and `vulkaninfo`
+listed `Virtio-GPU Venus (NVIDIA GeForce RTX 5090)`, `Virtio-GPU Venus
+(AMD Ryzen 9 9950X ... (RADV RAPHAEL_MENDOCINO))` and `Virtio-GPU Venus
+(llvmpipe (LLVM 21.1.8, 256 bits))`, all `driverName = venus`, API 1.4.307.
+With `VK_DRIVER_FILES=.../lvp_icd.json` on QEMU only the llvmpipe Venus
+device appeared. So the host stack works; anything that fails under
+`--venus` from here on is a Wiffer bug.
+
+**macOS:** unverified from here. The status in "The host problem" above
+stands (no `virtio-gpu-gl` in Homebrew QEMU; the no-GL Venus series and
+UTM's RFC not confirmed merged). On a Mac, `./run.sh --venus` stops with a
+message naming the missing `virtio-vga-gl`, and `./run.sh --test --venus`
+prints `SKIP venus: no host support`.
+
+**run.sh:** `--gpu` adds `-vga none -device virtio-vga` (2D virtio-gpu
+with a VGA front, stock QEMU). `--venus` adds the line above, with
+`gtk,gl=on` (`WIFFER_GL_DISPLAY` picks another GL display) or
+`egl-headless,gl=on` with `--nographic` (serial on `mon:stdio`, so Ctrl-A X
+still quits). They are exclusive. Each checks `-device help` and stops with
+a clear message if the device is missing (`--venus --test` leaves that to
+the harness, which skips). Defaults are unchanged.
+
+**Harness:** `./run.sh --test --gpu` (env `WIFFER_GPU=1`) and `--test
+--venus` (`WIFFER_VENUS=1`) each add a section that boots its own machine
+(the `nodesktop` ISO). Sections are lists of step functions
+(`GPU_STEPS`, `VENUS_STEPS` in `tests/serial_session.py`) run by
+`run_section`; later phases append steps. The `venus` section prints
+`SKIP venus: no host support (...)` and passes when QEMU lacks
+`virtio-vga-gl` or refuses the device line (a 10 s `-S` probe). For
+development, `python3 tests/serial_session.py --gpu-only` / `--venus-only`
+run just those sections.
+
 ## Phase VK1: the virtio 1.x PCI transport
 
 **VK1a. Capability walker** (`pci.swift`): iterate the capability list,

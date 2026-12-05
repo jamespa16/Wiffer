@@ -13,6 +13,19 @@
 #                      works with --test and --test262-qemu. TCG stays the
 #                      default so recorded timings remain comparable
 #   ./run.sh --pcap    also dump the NIC's traffic to build/net.pcap
+#   ./run.sh --gpu     a virtio-gpu (2D) in place of the default VGA:
+#                      -vga none -device virtio-vga (VGA-compatible, so Limine
+#                      still gets a boot framebuffer); works with --test (env
+#                      WIFFER_GPU=1: adds the harness's `gpu` section)
+#   ./run.sh --venus   a virtio-gpu with 3D and Venus (Vulkan): -vga none
+#                      -device virtio-vga-gl,hostmem=1G,blob=true,venus=true on a
+#                      memfd-backed (shareable) guest RAM, with a GL display
+#                      (gtk,gl=on; egl-headless,gl=on with --nographic/--test).
+#                      Needs QEMU with virglrenderer (Linux host recipe:
+#                      VENUS_ROADMAP.md VK0); works with --test (env
+#                      WIFFER_VENUS=1: the `venus` section, SKIP without host
+#                      support). Host Vulkan driver: VK_DRIVER_FILES=... (e.g.
+#                      /usr/share/vulkan/icd.d/lvp_icd.json for lavapipe)
 #   ./run.sh --nodisk  no virtio disk (default: build/disk.img, 64 MiB FAT32,
 #                      mounted at /disk; made by tests/fat32.py if missing,
 #                      never touched if present); with --test the harness's
@@ -52,7 +65,7 @@ if [[ "${1:-}" == "--test262-qemu" ]]; then
 fi
 
 KVM="${WIFFER_KVM:-0}"
-TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0
+TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0 GPU=0 VENUS=0
 SMP="${WIFFER_SMP:-4}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -63,6 +76,8 @@ while [[ $# -gt 0 ]]; do
     --nodisk) NODISK=1 ;;
     --nonet) NONET=1 ;;
     --pcap) PCAP=1 ;;
+    --gpu) GPU=1 ;;
+    --venus) VENUS=1 ;;
     --kvm) KVM=1 ;;
     --stride)
       (( TEST262_QEMU )) || { echo "--stride is a --test262-qemu option" >&2; exit 1; }
@@ -77,6 +92,20 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ "$SMP" =~ ^[1-9][0-9]*$ ]] || { echo "invalid --smp count: $SMP" >&2; exit 1; }
+(( GPU && VENUS )) && { echo "--gpu and --venus are exclusive (--venus is a superset)" >&2; exit 1; }
+
+# VK0: the GPU devices must exist in this QEMU (`-device help`).
+qemu_has_device() {
+  qemu-system-x86_64 -device help 2>/dev/null | grep -q "name \"$1\""
+}
+if (( GPU )) && ! qemu_has_device virtio-vga; then
+  echo "--gpu: this qemu-system-x86_64 has no virtio-vga device" >&2; exit 1
+fi
+if (( VENUS )) && ! qemu_has_device virtio-vga-gl && (( ! TEST )); then
+  echo "--venus: this qemu-system-x86_64 has no virtio-vga-gl device (QEMU built" >&2
+  echo "  without virglrenderer/OpenGL); see VENUS_ROADMAP.md VK0 for a Linux host recipe" >&2
+  exit 1
+fi
 
 ./build.sh
 
@@ -109,6 +138,8 @@ if (( TEST )); then
   (( UEFI )) && export WIFFER_UEFI=1
   (( NODISK )) && export WIFFER_NODISK=1
   (( NONET )) && export WIFFER_NONET=1
+  (( GPU )) && export WIFFER_GPU=1
+  (( VENUS )) && export WIFFER_VENUS=1
   exec python3 tests/serial_session.py
 fi
 
@@ -119,6 +150,21 @@ DISPLAY_ARGS=(-serial stdio)
 [[ "$KVM" == 1 ]] && EXTRA+=(-accel kvm)
 (( UEFI )) && EXTRA+=(-drive "if=pflash,format=raw,readonly=on,file=$WIFFER_OVMF")
 (( NOGRAPHIC )) && DISPLAY_ARGS=(-nographic)
+# VK0: --gpu swaps the default VGA for virtio-vga; --venus for virtio-vga-gl
+# (3D, blob resources, Venus), which needs shareable guest RAM and a GL
+# display. -nographic means display none, which GL refuses: egl-headless.
+MEM_ARGS=(-m 1G)
+if (( GPU )); then
+  EXTRA+=(-vga none -device virtio-vga)
+elif (( VENUS )); then
+  MEM_ARGS=(-m 1G -object memory-backend-memfd,id=mem,size=1G,share=on -machine memory-backend=mem)
+  EXTRA+=(-vga none -device virtio-vga-gl,hostmem=1G,blob=true,venus=true)
+  if (( NOGRAPHIC )); then
+    DISPLAY_ARGS=(-display egl-headless,gl=on -serial mon:stdio)
+  else
+    DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-gtk},gl=on" -serial stdio)
+  fi
+fi
 # Phase V: the virtio disk (legacy virtio-blk: see ROADMAP Part 5).
 DISK=build/disk.img
 if (( ! NODISK )); then
@@ -136,5 +182,5 @@ if (( ! NONET )); then
   EXTRA+=(-netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-legacy=off,disable-modern=on)
   (( PCAP )) && EXTRA+=(-object filter-dump,id=f0,netdev=n0,file=build/net.pcap)
 fi
-exec qemu-system-x86_64 -M q35 -m 1G -cpu max -smp "$SMP" -cdrom "$ISO" -boot d -no-reboot -no-shutdown \
+exec qemu-system-x86_64 -M q35 "${MEM_ARGS[@]}" -cpu max -smp "$SMP" -cdrom "$ISO" -boot d -no-reboot -no-shutdown \
   ${EXTRA[@]+"${EXTRA[@]}"} "${DISPLAY_ARGS[@]}"
