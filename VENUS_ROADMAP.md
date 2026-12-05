@@ -279,7 +279,9 @@ prints `SKIP venus: no host support`.
 
 **run.sh:** `--gpu` adds `-vga none -device virtio-vga` (2D virtio-gpu
 with a VGA front, stock QEMU). `--venus` adds the line above, with
-`gtk,gl=on` (`WIFFER_GL_DISPLAY` picks another GL display) or
+`sdl,gl=on` (`WIFFER_GL_DISPLAY` picks another GL display; it was
+`gtk,gl=on` until 2026-12-05, whose window passed no mouse motion to the
+guest on a Wayland host) or
 `egl-headless,gl=on` with `--nographic` (serial on `mon:stdio`, so Ctrl-A X
 still quits). They are exclusive, except with `--test` (separate
 sections). Each checks `-device help` and stops with
@@ -505,8 +507,13 @@ Files: `virtio_gpu_ctrl.swift` (new: protocol constants, `GPUError`,
   MOVE_CURSOR to move (QEMU needs the resource id in moves too, or it
   hides the pointer). The cursor queue has a 64-byte buffer per
   descriptor, reaps before each send and drops a command only if the
-  queue stays full for the whole wait. `cursorDraw`/`cursorErase` use it
-  and no sprite layer is composited.
+  queue stays full for the whole wait. Boot makes the resource but keeps
+  the composited sprite: QEMU's gtk/sdl windows show the device cursor as
+  the host pointer and hide that while they hold the PS/2 (relative)
+  mouse grab, so a hardware cursor vanished as soon as the window was
+  clicked (VNC/SPICE clients do draw it). `gpu cursor hardware|software`
+  switches; in hardware mode `cursorDraw`/`cursorErase` use it and no
+  sprite layer is composited.
 - **Features:** unchanged (VERSION_1, EDID, VIRGL, RESOURCE_BLOB,
   CONTEXT_INIT when offered). With VIRGL negotiated QEMU runs the 2D
   commands through virglrenderer (the scanout is a GL texture) and they
@@ -532,12 +539,14 @@ Files: `virtio_gpu_ctrl.swift` (new: protocol constants, `GPUError`,
   extra descriptor, cursor moves on the cursor queue, every slot free and
   no timeouts/strays at the end. Harness `gpu` (nodesktop): the boot log,
   the screen pixel-for-pixel against the serial transcript on the scanout,
-  the VNC view identical to the screendump, `gpu` error-free with a
-  hardware cursor, resizes to 1280x720, 800x600 and back via VNC (guest
+  the VNC view identical to the screendump, `gpu` error-free with the
+  composited pointer and the hardware cursor ready, resizes to 1280x720, 800x600 and back via VNC (guest
   follows, VNC and `gpu` agree, pointer clamped), selftest.
   `gpu-desktop`: all of today's `desktop` checks on the scanout, the
-  hardware cursor (the screen under the pointer is identical to when it's
-  elsewhere, `gpu` tracks warps and a monitor `mouse_move`), the resizes
+  pointer (the sprite in the screendump by default; after `gpu cursor
+  hardware` the screen under the pointer is identical to when it's
+  elsewhere, `gpu` tracks warps and a monitor `mouse_move`; `gpu cursor
+  software` brings the sprite back), the resizes
   again with the taskbar and windows checked, `gpu`. `venus`: the same
   boot and pixel-exact console check read through VNC, `gpu`, the resizes,
   selftest.

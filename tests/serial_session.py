@@ -3590,11 +3590,14 @@ def gpu_scanout_screen(s, timeout, check):
     guest has set one). The VNC view is the same picture."""
     log = s.log.decode(errors="replace")
     m = re.search(r"gpu0: desktop on virtio-gpu scanout 0 resource \d+ (\d+)x(\d+)", log)
-    if not check(m is not None and "gpu0: hardware cursor on resource" in log,
-                 "boot moves the console to a scanout with a hardware cursor",
+    if not check(m is not None and "gpu0: hardware cursor ready on resource" in log,
+                 "boot moves the console to a scanout, hardware cursor ready",
                  "\n".join(l for l in log.splitlines() if "gpu0" in l)):
         return
     dump = os.path.join(ROOT, "build", "gpu.ppm")
+    p = s.pointer()  # the composited sprite covers a few cells there
+    if p:
+        s.cursor = p[:2]
     for cmd in ["clear", "echo scanout check"]:
         s.send(cmd)
         s.read_prompt(timeout)
@@ -3617,7 +3620,8 @@ def gpu_scanout_screen(s, timeout, check):
 
 def gpu_command(s, timeout, check):
     """VK1/VK2: `gpu` shows the device at DRIVER_OK on the 1.x transport,
-    the scanout in use without errors, and the hardware cursor."""
+    the scanout in use without errors, and the composited pointer with the
+    hardware cursor ready."""
     got = s.command("gpu", timeout)
     for line in got.replace("\r", "").splitlines()[1:-1]:
         print(f"harness: {line}")
@@ -3625,7 +3629,8 @@ def gpu_command(s, timeout, check):
           and "scanouts 1, capsets " in got, "DRIVER_OK, VERSION_1 negotiated, scanouts 1", repr(got))
     check(re.search(r"scanout: virtio-gpu scanout 0 .* 0 errors", got) is not None
           and re.search(r"control: \d+ slots, (\d+) submitted, \1 completed, 0 errors, 0 timeouts, 0 strays", got)
-          and "cursor: hardware" in got, "scanout and control queue error-free, hardware cursor", repr(got))
+          and "cursor: software (composited); hardware cursor ready" in got,
+          "scanout and control queue error-free, composited pointer, hardware cursor ready", repr(got))
 
 def gpu_selftest(s, timeout, check):
     """The in-kernel selftest on this machine (it has a virtio-gpu, so the
@@ -3691,10 +3696,13 @@ def gpu_resize(s, timeout, check):
         v.close()
 
 def gpu_hardware_cursor(s, timeout, check):
-    """VK2c: the pointer is the device's cursor, not a composited sprite:
-    the screen under the pointer is the same wherever it is, while `gpu`
-    reports the cursor following it (moves through the monitor's PS/2 mouse
-    included)."""
+    """VK2c: by default the pointer is the composited sprite (QEMU's gtk/sdl
+    windows hide the device cursor while they grab the mouse), so it shows
+    in the screendump. `gpu cursor hardware` moves it to the device's
+    cursor: the screen under the pointer is then the same wherever it is,
+    while `gpu` reports the cursor following it (moves through the
+    monitor's PS/2 mouse included). `gpu cursor software` brings the
+    sprite back."""
     dump = os.path.join(ROOT, "build", "gpu-cursor.ppm")
     wins, _ = s.windows()
     s.screendump(dump)
@@ -3709,18 +3717,27 @@ def gpu_hardware_cursor(s, timeout, check):
     if not check(len(spots) >= 2, "two quiet spots for the pointer", str(wins)):
         return
     (x, y), (x2, y2) = spots[0], spots[-1]
-    s.warp(x2, y2)
-    time.sleep(0.3)
-    s.screendump(dump)
-    _, _, away = read_ppm(dump)
-    s.warp(x, y)
-    time.sleep(0.3)
-    s.screendump(dump)
-    _, _, here = read_ppm(dump)
     def block(pix):
         return b"".join(pix[((y + r) * w + x) * 3:((y + r) * w + x + 12) * 3] for r in range(18))
+    def under_pointer():  # the block at (x, y): with the pointer away, then on it
+        s.warp(x2, y2)
+        time.sleep(0.3)
+        s.screendump(dump)
+        _, _, away = read_ppm(dump)
+        s.warp(x, y)
+        time.sleep(0.3)
+        s.screendump(dump)
+        _, _, here = read_ppm(dump)
+        return block(away), block(here)
+    away, sprite = under_pointer()
     got = s.command("gpu", timeout)
-    check(block(here) == block(away) and f"cursor: hardware, resource" in got and f"at {x},{y}," in got,
+    check(sprite != away and "cursor: software (composited)" in got,
+          f"default pointer at {x},{y}: the composited sprite, in the screendump", got)
+    got = s.command("gpu cursor hardware", timeout)
+    check("gpu: cursor hardware (resource " in got, "`gpu cursor hardware` switches", got)
+    away, here = under_pointer()
+    got = s.command("gpu", timeout)
+    check(here == away and f"cursor: hardware, resource" in got and f"at {x},{y}," in got,
           f"pointer at {x},{y}: nothing composited under it, `gpu` has the cursor there", got)
     s.monitor("mouse_move 20 10")
     time.sleep(0.3)
@@ -3728,6 +3745,12 @@ def gpu_hardware_cursor(s, timeout, check):
     got = s.command("gpu", timeout)
     check(p and (p[0], p[1]) != (x, y) and f"at {p[0]},{p[1]}," in got, "a PS/2 move (monitor) moves the hardware cursor",
           f"{p}\n{got}")
+    got = s.command("gpu cursor software", timeout)
+    check("gpu: cursor software (composited)" in got, "`gpu cursor software` switches back", got)
+    _, back = under_pointer()
+    got = s.command("gpu", timeout)
+    check(back == sprite and "cursor: software (composited); hardware cursor ready" in got,
+          "the composited sprite is back under the pointer", got)
 
 def gpu_desktop(s, timeout, check):
     """The desktop section's checks, on virtio-gpu scanout (boots itself)."""
@@ -3786,8 +3809,8 @@ def venus_scanout(s, timeout, check):
     console text are there."""
     log = s.log.decode(errors="replace")
     m = re.search(r"gpu0: desktop on virtio-gpu scanout 0 resource \d+ (\d+)x(\d+)", log)
-    check(m is not None and "gpu0: hardware cursor on resource" in log,
-          "boot moves the console to a scanout with a hardware cursor",
+    check(m is not None and "gpu0: hardware cursor ready on resource" in log,
+          "boot moves the console to a scanout, hardware cursor ready",
           "\n".join(l for l in log.splitlines() if "gpu0" in l))
     try:
         v = VNC(s.vnc_path)
@@ -3798,6 +3821,9 @@ def venus_scanout(s, timeout, check):
         return
     check(m is not None and (w, h) == (int(m.group(1)), int(m.group(2))) and pixel(w, pix, 4, 4) == STATUS_BG,
           f"the VNC view is the scanout's size ({w}x{h}), status bar drawn")
+    p = s.pointer()  # the composited sprite covers a few cells there
+    if p:
+        s.cursor = p[:2]
     for cmd in ["clear", "echo scanout check"]:
         s.send(cmd)
         s.read_prompt(timeout)

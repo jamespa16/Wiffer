@@ -375,7 +375,7 @@ func gpuInit() {
     virtioGPU = gpu
     let shm = gpu.transport.sharedMemory.isEmpty ? "" : ", host-visible \(gpu.transport.sharedMemory[0].length >> 20) MiB"
     print("gpu0: virtio-gpu at \(dev.location), \(gpu.numScanouts) scanout(s), \(gpu.numCapsets) capset(s)\(shm)")
-    gpuDisplayInit(gpu) // VK2: the desktop onto a scanout, hardware cursor
+    gpuDisplayInit(gpu) // VK2: the desktop onto a scanout, hardware cursor resource
     gpu3DInit(gpu, interrupts: gpu.controlInterrupts) // VK3: capsets, contexts, blobs, fences
 }
 
@@ -410,6 +410,8 @@ func gpuLines() -> [String] {
     }
     if let hc = hardwareCursor {
         lines.append("  cursor: hardware, resource \(hc.resource), at \(hc.x),\(hc.y)\(hc.visible ? "" : " hidden"), \(hc.updates) updates, \(hc.moves) moves, \(g.cursor.sent) sent, \(g.cursor.dropped) dropped")
+    } else if let hc = gpuCursor {
+        lines.append("  cursor: software (composited); hardware cursor ready on resource \(hc.resource)")
     } else {
         lines.append("  cursor: software (composited)")
     }

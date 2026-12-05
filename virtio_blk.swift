@@ -351,12 +351,16 @@ extension Shell {
                 for l in lspciLines() { sh.say(l) }
             },
             // VK1: the virtio-gpu (virtio_gpu.swift).
-            Command(name: "gpu", args: "[mode w h]", help: "virtio-gpu status, or set the display size") { sh, args in
+            Command(name: "gpu", args: "[...]", help: "virtio-gpu status; gpu mode <w> <h>; gpu cursor hardware|software") { sh, args in
                 if args.count == 3 && args[0] == "mode", let w = parseInt(args[1]), let h = parseInt(args[2]) {
                     sh.say(gpuResize(width: w, height: h))
                     return
                 }
-                if !args.isEmpty { sh.say("usage: gpu [mode <width> <height>]"); return }
+                if args.count == 2 && args[0] == "cursor" && (args[1] == "hardware" || args[1] == "software") {
+                    sh.say(gpuSetCursor(hardware: args[1] == "hardware"))
+                    return
+                }
+                if !args.isEmpty { sh.say("usage: gpu [mode <width> <height> | cursor hardware|software]"); return }
                 for l in gpuLines() { sh.say(l) }
             },
             Command(name: "disks", args: "", help: "list block devices: size, sectors read/written") { sh, _ in

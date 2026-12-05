@@ -22,7 +22,9 @@
 #   ./run.sh --venus   a virtio-gpu with 3D and Venus (Vulkan): -vga none
 #                      -device virtio-vga-gl,hostmem=1G,blob=true,venus=true on a
 #                      memfd-backed (shareable) guest RAM, with a GL display
-#                      (gtk,gl=on; egl-headless,gl=on with --nographic/--test).
+#                      (sdl,gl=on: QEMU's gtk,gl=on window gets no mouse
+#                      motion on a Wayland host; WIFFER_GL_DISPLAY=gtk picks it
+#                      anyway; egl-headless,gl=on with --nographic/--test).
 #                      Needs QEMU with virglrenderer (Linux host recipe:
 #                      VENUS_ROADMAP.md VK0); works with --test (env
 #                      WIFFER_VENUS=1: the `venus` section, SKIP without host
@@ -165,7 +167,7 @@ elif (( VENUS )); then
   if (( NOGRAPHIC )); then
     DISPLAY_ARGS=(-display egl-headless,gl=on -serial mon:stdio)
   else
-    DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-gtk},gl=on" -serial stdio)
+    DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-sdl},gl=on" -serial stdio)
   fi
 fi
 # Phase V: the virtio disk. VK1: virtio 1.x only (disable-legacy=on).

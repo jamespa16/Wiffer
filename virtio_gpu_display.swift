@@ -22,8 +22,12 @@
 //
 // The hardware cursor is a 64x64 B8G8R8A8 resource made from the cursor
 // sprite, shown with UPDATE_CURSOR and moved with MOVE_CURSOR on the cursor
-// queue. With it, mouse.swift's cursorDraw/cursorErase don't composite a
-// sprite at all.
+// queue. Boot makes it but keeps the composited sprite: QEMU's gtk and sdl
+// windows show the device cursor as the host pointer, which they hide while
+// they hold the (relative, PS/2) mouse grab, so the pointer would vanish
+// as soon as the window is clicked. `gpu cursor hardware` switches to it
+// (VNC and SPICE clients draw it); then mouse.swift's cursorDraw/cursorErase
+// don't composite a sprite at all.
 //
 // The present path never allocates (the compositor is used on the
 // exception path), and skips presenting if this CPU already holds the
@@ -282,9 +286,36 @@ final class HardwareCursor {
     }
 }
 
-/// The hardware cursor, once the desktop is on a scanout (nil: the
-/// compositor draws the sprite).
+/// The hardware cursor in use (nil: the compositor draws the sprite).
 var hardwareCursor: HardwareCursor? = nil
+
+/// The hardware cursor's resource, made once the desktop is on a scanout;
+/// in use only after `gpu cursor hardware` (see the top of this file).
+var gpuCursor: HardwareCursor? = nil
+
+/// Switch the pointer between the composited sprite and the device's
+/// cursor plane, keeping it where it is (and hidden if it was). A line for
+/// the shell.
+func gpuSetCursor(hardware: Bool) -> String {
+    if hardware {
+        guard let hc = gpuCursor, let comp = compositor else { return "gpu: no hardware cursor" }
+        if hardwareCursor != nil { return "gpu: cursor already hardware" }
+        let shown = cursorLayer?.visible ?? false
+        if let layer = cursorLayer {
+            comp.remove(layer)
+            cursorLayer = nil
+        }
+        hardwareCursor = hc
+        if shown { cursorDraw(x: mouse.x, y: mouse.y) }
+        return "gpu: cursor hardware (resource \(hc.resource))"
+    }
+    guard let hc = hardwareCursor else { return "gpu: cursor already software" }
+    let shown = hc.visible
+    hc.hide()
+    hardwareCursor = nil
+    if shown { cursorDraw(x: mouse.x, y: mouse.y) }
+    return "gpu: cursor software (composited)"
+}
 
 // MARK: Switching and resizing
 
@@ -373,7 +404,7 @@ func gpuPollEvents() {
 }
 
 /// VK2: after probe: display info and EDID, then the desktop onto a
-/// scanout with a hardware cursor (when there is a console to move).
+/// scanout, and a hardware cursor ready (when there is a console to move).
 func gpuDisplayInit(_ g: VirtioGPU) {
     let modes: [GPUDisplayMode]
     do throws(GPUError) { modes = try g.displayInfo() } catch {
@@ -408,17 +439,13 @@ func gpuDisplayInit(_ g: VirtioGPU) {
     }
     print("gpu0: desktop on \(comp.backend.name)")
     do throws(GPUError) {
-        hardwareCursor = try HardwareCursor.create(gpu: g, scanout: scanout, sprite: Sprite(art: cursorArt),
-                                                   ink: 0x00_0000, paper: 0xFF_FFFF)
+        gpuCursor = try HardwareCursor.create(gpu: g, scanout: scanout, sprite: Sprite(art: cursorArt),
+                                              ink: 0x00_0000, paper: 0xFF_FFFF)
     } catch {
         print("gpu0: hardware cursor failed (\(error.name)): the compositor draws it")
         return
     }
-    if let layer = cursorLayer {
-        comp.remove(layer)
-        cursorLayer = nil
-    }
-    print("gpu0: hardware cursor on resource \(hardwareCursor!.resource)")
+    print("gpu0: hardware cursor ready on resource \(gpuCursor!.resource); the compositor draws the pointer (`gpu cursor hardware` to switch)")
 }
 
 /// "256 bytes, ok, preferred 1280x800" (header and checksum checked; the

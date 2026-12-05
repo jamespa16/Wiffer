@@ -67,7 +67,8 @@ What Part 3 builds on:
   only damaged rectangles to the framebuffer. The mouse cursor is the top
   layer. With a virtio-gpu (`run.sh --gpu`, VENUS_ROADMAP VK2) the back
   buffer is a 2D resource's backing instead: presenting is a transfer and
-  flush per frame, the pointer is the device's hardware cursor, and the
+  flush per frame, the pointer can be the device's hardware cursor
+  (`gpu cursor hardware`; the sprite stays the default), and the
   host can resize the display. Before Part 3, the G4 layout was a status bar plus one titled
   "window" drawn in the cell grid. The window manager (Phase K) replaced it.
 - **Shell.** `Shell<T: Terminal>` is generic over a blocking

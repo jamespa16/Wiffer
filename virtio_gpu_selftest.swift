@@ -157,16 +157,29 @@ func gpu2DTests(_ t: inout SelfTest, _ g: VirtioGPU) {
         pmm.free(p, count: 16)
     }
 
-    // VK2c: the hardware cursor.
-    if let hc = hardwareCursor {
+    // VK2c: the hardware cursor: made at boot, the sprite in use until
+    // `gpu cursor hardware` (QEMU's gtk/sdl windows hide the device cursor
+    // under a mouse grab).
+    if let hc = gpuCursor {
+        let wasHardware = hardwareCursor != nil
+        if !wasHardware {
+            t.check("VK2: the composited sprite is the default pointer", cursorLayer != nil)
+        }
+        _ = gpuSetCursor(hardware: true)
         let sent = g.cursor.sent
-        let x = hc.x, y = hc.y
+        let x = mouse.x, y = mouse.y
         cursorMove(x: 10, y: 12)
         cursorMove(x: x, y: y)
         t.check("VK2: hardware cursor: moves go to the cursor queue, no sprite layer",
-                g.cursor.sent == sent + 2 && g.cursor.dropped == 0 && hc.x == x && cursorLayer == nil)
+                hardwareCursor === hc && g.cursor.sent == sent + 2 && g.cursor.dropped == 0 && hc.x == x
+                    && cursorLayer == nil)
+        _ = gpuSetCursor(hardware: false)
+        t.check("VK2: back to the composited sprite, hardware cursor hidden",
+                hardwareCursor == nil && !hc.visible && cursorLayer?.visible == true
+                    && cursorLayer?.frame.origin == Point(x, y))
+        if wasHardware { _ = gpuSetCursor(hardware: true) }
     } else {
-        t.check("VK2: hardware cursor in use", false)
+        t.check("VK2: hardware cursor resource made", false)
     }
 
     t.check("VK2: every control slot is free again, no timeouts or stray completions",
