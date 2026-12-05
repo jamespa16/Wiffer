@@ -50,10 +50,66 @@ struct PageFlags: OptionSet, Equatable {
     init(rawValue: UInt64) { self.rawValue = rawValue }
     static let write = PageFlags(rawValue: PTE.write)
     static let user = PageFlags(rawValue: PTE.user)
+    /// PAT index 3: UC (strong uncached), for registers.
     static let uncached = PageFlags(rawValue: PTE.cacheDisable | PTE.writeThrough)
+    /// VK3e: PAT index 5: WC (write-combining; `patValue`). 4 KiB entries
+    /// only (the PAT bit is bit 7 there).
+    static let writeCombining = PageFlags(rawValue: PTE.huge | PTE.writeThrough)
+    /// PAT index 0: WB, the default (no bits): named for clarity.
+    static let writeBack = PageFlags([])
     static let owned = PageFlags(rawValue: PTE.owned)
     static let noExec = PageFlags(rawValue: PTE.noExec)
-    static let all: UInt64 = PTE.write | PTE.user | PTE.cacheDisable | PTE.writeThrough | PTE.owned | PTE.noExec
+    static let all: UInt64 = PTE.write | PTE.user | PTE.cacheDisable | PTE.writeThrough | PTE.huge | PTE.owned
+        | PTE.noExec
+    /// The caching bits (PWT, PCD, PAT) of a 4 KiB entry.
+    static let cacheBits: UInt64 = PTE.writeThrough | PTE.cacheDisable | PTE.huge
+}
+
+// MARK: VK3e: memory types (IA32_PAT)
+
+let msrPAT: UInt32 = 0x277
+
+/// IA32_PAT, the same on every CPU. Entries 0-5 are what Limine sets (and
+/// 0-3 the power-on default), so its mappings keep their meaning:
+///   0 WB, 1 WT, 2 UC-, 3 UC, 4 WP, 5 WC, 6 UC-, 7 UC.
+/// A 4 KiB PTE picks entry PAT << 2 | PCD << 1 | PWT: no bits is WB,
+/// PCD|PWT is UC (`.uncached`), PAT|PWT is WC (`.writeCombining`).
+let patValue: UInt64 = 0x0007_0105_0007_0406
+
+/// What IA32_PAT held on the boot CPU before patInit (diagnostics).
+var bootPAT: UInt64 = 0
+/// CPUs whose IA32_PAT patInit wrote (because it differed).
+var patWrites: UInt64 = 0
+
+/// Program IA32_PAT on this CPU (from cpuProtectionInit: BSP, then each
+/// AP). A changed value is written as the SDM asks: caches written back
+/// and invalidated, then the TLB flushed, around the write.
+func patInit() {
+    let old = rdmsr(msrPAT)
+    if bootPAT == 0 { bootPAT = old }
+    guard old != patValue else { return }
+    let f = irq_save()
+    wbinvd()
+    wrmsr(msrPAT, patValue)
+    wbinvd()
+    write_cr3(read_cr3())
+    irq_restore(f)
+    _ = withUnsafeMutablePointer(to: &patWrites) { atomic_fetch_add64($0, 1) }
+}
+
+/// The memory type a 4 KiB leaf's caching bits select under `patValue`.
+func patTypeName(_ pte: UInt64) -> String {
+    let index = (pte & PTE.huge != 0 ? 4 : 0) | (pte & PTE.cacheDisable != 0 ? 2 : 0)
+        | (pte & PTE.writeThrough != 0 ? 1 : 0)
+    switch (patValue >> UInt64(8 * index)) & 7 {
+    case 0: return "UC"
+    case 1: return "WC"
+    case 4: return "WT"
+    case 5: return "WP"
+    case 6: return "WB"
+    case 7: return "UC-"
+    default: return "?"
+    }
 }
 
 let pageSize: UInt = 4096
@@ -108,6 +164,7 @@ func vmmInit() {
     }
     write_cr3(kernelCR3)
     cpuProtectionInit()
+    print("vmm: IA32_PAT 0x\(hexDigits(bootPAT, 16)) at boot, now 0x\(hexDigits(rdmsr(msrPAT), 16)) (WB, WT, UC-, UC, WP, WC, UC-, UC)")
     print("vmm: \(preallocatedPDPTs) kernel PDPTs preallocated, NX \(nxEnabled ? "on" : "off"), SMEP \(smepEnabled ? "on" : "off"), SMAP \(smapEnabled ? "on" : "off")")
 }
 
@@ -123,6 +180,7 @@ func cpuProtectionInit() {
     write_cr4(cr4)
     smepEnabled = smep
     smapEnabled = smap
+    patInit() // VK3e: the same memory types on every CPU
 }
 
 /// Bracket a kernel access to user pages (SMAP). Must not switch tasks in
@@ -147,6 +205,8 @@ final class AddressSpace {
     private(set) var ownedFrames = 0
     /// Runs of frames handed over by retireWithSpace: freed by deinit.
     private var retired: [(phys: UInt, count: Int)] = []
+    /// VK4: run by deinit (device ranges that may still be mapped here).
+    private var releaseHooks: [() -> Void] = []
     private var retiredLock = SpinLock()
 
     /// The boot PML4 (not freed). Valid after vmmInit.
@@ -188,6 +248,18 @@ final class AddressSpace {
         }
         pmm.free(UInt(root))
         for r in retired { pmm.free(r.phys, count: r.count) }
+        for h in releaseHooks { h() }
+    }
+
+    /// Run `body` when this space dies (after its tables are gone). For
+    /// device memory (a GPU blob's host-visible range) that may still be
+    /// mapped here when its owner lets go of it from another thread, as
+    /// with retireWithSpace: the range is reused only once no CPU can
+    /// reach it through this space. Any CPU; not from an interrupt.
+    func whenReleased(_ body: @escaping () -> Void) {
+        let f = retiredLock.acquireIRQ()
+        releaseHooks.append(body)
+        retiredLock.releaseIRQ(f)
     }
 
     /// Free `count` frames from `phys` when this space dies, not before.
@@ -354,7 +426,10 @@ final class AddressSpace {
             if shift == 12 || (shift < 39 && e & PTE.huge != 0) {
                 let size: UInt = 1 << shift
                 let base = UInt(e & PTE.address) & ~(size - 1)
-                return (base | (virt & (size - 1)), PageFlags(rawValue: e & PageFlags.all))
+                // A huge entry's bit 7 is PS: report its PAT bit (12) there instead.
+                var bits = e & PageFlags.all
+                if shift > 12 { bits = (bits & ~PTE.huge) | (e & PTE.hugePAT != 0 ? PTE.huge : 0) }
+                return (base | (virt & (size - 1)), PageFlags(rawValue: bits))
             }
             table = pageTable(e)
             shift -= 9
@@ -410,6 +485,43 @@ func mapMMIO(_ phys: UInt, _ size: Int) -> UnsafeMutableRawPointer? {
           AddressSpace.kernel.map(virt, first, count: pages, flags: [.write, .noExec, .uncached]) else { return nil }
     mmioNext = virt + UInt(pages + 1) * pageSize // and an unmapped page after it
     return UnsafeMutableRawPointer(bitPattern: virt + (phys - first))
+}
+
+/// VK3d/f: map `size` bytes of device memory at `phys` (both 2 MiB
+/// aligned) into the MMIO window with 2 MiB pages: writable, NX, and the
+/// given caching (`.writeBack` or `.uncached`; `.writeCombining` is a 4 KiB
+/// encoding and is refused). For large regions mapped once (the GPU's
+/// host-visible BAR: 1 GiB is 512 entries in one table instead of 512
+/// tables). Never unmapped. Nil if the window or memory runs out.
+func mapMMIOLarge(_ phys: UInt, _ size: Int, caching: PageFlags) -> UnsafeMutableRawPointer? {
+    let huge: UInt = 1 << 21
+    guard size > 0, phys % huge == 0, UInt(size) % huge == 0, caching != .writeCombining else { return nil }
+    let count = Int(UInt(size) / huge)
+    let flags = kernelMapLock.acquireIRQ()
+    defer { kernelMapLock.releaseIRQ(flags) }
+    let virt = (mmioNext + huge - 1) & ~(huge - 1)
+    guard UInt(count + 1) * huge <= mmioWindowBase &+ mmioWindowSize &- virt else { return nil }
+    var bits = PTE.present | PTE.write | PTE.huge | (caching.rawValue & (PTE.cacheDisable | PTE.writeThrough))
+    if nxEnabled { bits |= PTE.noExec }
+    let pml4 = pageTable(kernelCR3)
+    for i in 0..<count {
+        let v = virt + UInt(i) * huge
+        let pml4e = pml4[Int((v >> 39) & 511)]
+        guard pml4e & PTE.present != 0 else { return nil } // preallocated by vmmInit
+        let pdpt = pageTable(pml4e)
+        let pi = Int((v >> 30) & 511)
+        if pdpt[pi] & PTE.present == 0 {
+            guard let t = newTableFrame() else { return nil }
+            pdpt[pi] = t | PTE.present | PTE.write
+        }
+        guard pdpt[pi] & PTE.huge == 0 else { return nil }
+        let pd = pageTable(pdpt[pi])
+        let di = Int((v >> 21) & 511)
+        guard pd[di] & PTE.present == 0 else { return nil }
+        pd[di] = UInt64(phys + UInt(i) * huge) | bits
+    }
+    mmioNext = virt + UInt(count + 1) * huge // and an unmapped 2 MiB after it
+    return UnsafeMutableRawPointer(bitPattern: virt)
 }
 
 // MARK: Stack guard pages (6A4)

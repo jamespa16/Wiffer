@@ -24,6 +24,8 @@ public func interruptDispatch(_ frame: UnsafeMutablePointer<interrupt_frame>) ->
         apicTimerInterrupt()
     } else if vector == UInt64(Vector.net) {
         netInterrupt() // Phase 7F: virtio-net MSI-X
+    } else if vector == UInt64(Vector.gpu) {
+        gpuInterrupt() // VK3c: virtio-gpu MSI-X (fences)
     } else if vector >= 0xF0 {
         apicInterrupt(UInt8(truncatingIfNeeded: vector))
     }

@@ -597,6 +597,105 @@ no-op submit completes, and all resources are freed after context destroy
 **Done when:** the kernel can create a Venus context, map a host3d blob
 into kernel memory, and wait on a fence.
 
+### VK3 as built (2026-12-04)
+
+Files: `virtio_gpu_3d.swift` (new: `GPU3D`, `GPUContext3D`, `GPUBlob3D`,
+`GPURangeAllocator`, the MSI-X handler and `gpud`),
+`virtio_gpu_3d_selftest.swift` (new), `virtio_gpu_ctrl.swift` (detached
+slots, caller response buffers), `virtio_gpu.swift` (MSI-X at probe,
+`gpu3DInit`, `gpu` lines), `vmm.swift` (IA32_PAT, `PageFlags.writeBack` /
+`.writeCombining`, `mapMMIOLarge`, `AddressSpace.whenReleased`),
+`apic.swift` / `interrupts.swift` (`Vector.gpu` 0x51), `bridge.h` (`wbinvd`).
+The roadmap text above is corrected by "Kernel requirements from VK6": no
+GUEST blobs, Venus shmem is HOST3D + MAPPABLE + blob id 0.
+
+- **VK3a. Capsets.** `gpu3D` exists only with VIRGL + RESOURCE_BLOB +
+  CONTEXT_INIT negotiated and a host-visible region (shmid 1); otherwise nil
+  and nothing here runs. GET_CAPSET_INFO for every index at init (this
+  host: 1/v1/308 B, 2/v2/1408 B, 4/v0/160 B); `capset(id:version:)` runs
+  GET_CAPSET on demand, returns the raw bytes (never more than the device
+  wrote or advertised, at most 64 KiB), caches them; nil for an unknown id
+  or a version past the maximum. A response bigger than the slot's 3 KiB
+  goes to its own frame buffer (`submit(..., response:)`, the response
+  descriptor points there; a selftest forces that path).
+- **VK3b. Contexts and SUBMIT_3D.** CTX_CREATE with kernel ids (1, 2, ...,
+  never reused), `context_init` = the capset id, a debug name; 1–64 fence
+  rings (guest-side, like Linux's NUM_RINGS). QEMU reports no error for
+  CTX_CREATE or SUBMIT_3D content (a bad Venus stream makes the host
+  context fatal, nothing more). SUBMIT_3D copies the bytes (multiple of 4,
+  ≤ 64 KiB): ≤ 992 B inline in the request, larger in contiguous frames
+  chained as the extra out descriptor. Unfenced submits wait for the
+  device's answer, so a context's submits and blob commands reach the
+  device in call order (QEMU runs the control queue in order). Destroy
+  waits ≤ 1 s for the context's fences, then CTX_DESTROY.
+- **VK3c. Fences.** A fenced submit (FLAG_FENCE | INFO_RING_IDX, global
+  fence_id, per-(context, ring) seq 1, 2, ...) is *detached*: its slot
+  stays in flight until QEMU answers, which under virgl is when the fence
+  retires (`virgl_write_context_fence`). `collectDetached` (task context)
+  checks the answer, moves the ring's signalled seq up, frees the copy and
+  wakes `GPU3D.waits`. **Completion is MSI-X** (decided: the device and the
+  x2APIC allow it on this host): with the 3D features the gpu gets
+  `Vector.gpu` (0x51, CPU 0) before its queues and control-queue
+  interrupts are on; the handler (no allocation) reaps the used ring and
+  unparks `gpud`, which collects and wakes waiters. The fallback (no
+  MSI-X, refused vector) is polled: `gpud` and fence waiters poll once a
+  tick while fences are out. 2D completion is unchanged (polled in
+  `complete`; the interrupt just reaps early). Detached slots are capped at
+  slots − 6 (15 of 21), so 2D and synchronous commands always find one.
+  Measured: an empty fenced submit on ring 0 signals within the same tick.
+  **Caveat:** QEMU keeps a ring-indexed fenced command until that ring's
+  fence retires, and virglrenderer's Venus fails `submit_fence` for a
+  ring_idx no VkQueue is bound to (ring 0, the CPU timeline, always
+  works): such a fence never answers and its slot is lost for good (it
+  is counted as abandoned when its context is destroyed). Callers must
+  fence only rings they bound (VK7).
+- **VK3d. Blobs.** RESOURCE_CREATE_BLOB (HOST3D only: `blob_mem` GUEST /
+  HOST3D_GUEST are refused, Venus doesn't use them), kernel resource id,
+  the caller's flags (MAPPABLE / SHAREABLE / CROSS_DEVICE) and blob id,
+  size rounded up to a page, no entries; then CTX_ATTACH_RESOURCE; a
+  MAPPABLE blob is mapped at once with RESOURCE_MAP_BLOB at a region offset
+  and its `map_info` kept (Venus shmem: CACHED). Close: UNMAP_BLOB (QEMU
+  completes it asynchronously, after an RCU grace period; we wait for the
+  answer before reusing the range), DETACH while the context lives, UNREF.
+  A blob closed after its context works (the kill path).
+- **VK3e. Caching.** Limine already programs IA32_PAT as WB, WT, UC-, UC,
+  WP, WC (entries 6–7 left 0 = UC; checked at boot: `0x0000010500070406`).
+  `patInit` (in `cpuProtectionInit`, so the BSP and every AP) writes
+  `0x0007010500070406`: Limine's six entries unchanged (so its framebuffer
+  mapping, WC, keeps its type: a selftest checks it means the same under
+  the boot PAT and ours), plus 6 = UC-, 7 = UC. A changed value is written
+  with wbinvd and a TLB flush around it. `PageFlags.writeBack` (no bits),
+  `.uncached` (PCD|PWT = UC, as before: mapMMIO stays UC) and
+  `.writeCombining` (PAT|PWT = WC, 4 KiB entries). `translate` reports a
+  huge page's PAT bit in bit 7, like a 4 KiB entry.
+- **VK3f. The region.** The whole host-visible BAR is mapped once,
+  write-back, with 2 MiB pages (`mapMMIOLarge`: one page table for 1 GiB)
+  at `GPU3D.hostVisible`, so the kernel reads any mapped blob.
+  `GPURangeAllocator` hands out page-aligned offsets (first fit, sorted
+  free list, merged on release, double or stray releases refused). The
+  MMIO bump allocator itself still never frees.
+- **`gpu`** adds three lines: capsets, the region (size, free, completion
+  mode), and counters (contexts, blobs, submits, fenced, signalled, out,
+  errors, abandoned); `irq: msi-x vector 0x51 ..., N interrupts`.
+- **Tests** (`gpu3DTests`, after `gpuTests`): on every machine IA32_PAT is
+  the same on every CPU (read by a task pinned to each), the page flags
+  select WB/UC/WC, the framebuffer's memory type is unchanged, mapMMIO is
+  UC, map_info → caching, and the range allocator (rounding, first fit,
+  reuse, merge, refusals, exhaustion). Under `--venus`: the region is
+  mapped WB at the right address; the Venus capset is 160 bytes, wire
+  format 1, vk.xml ≥ 1.1, blob id 0 supported, and the same through its own
+  response buffer; unknown id/version → none; bad context arguments; a
+  Venus context with 64 rings; an empty unfenced SUBMIT_3D; two fenced
+  ones get seqs 1, 2 and signal; an unsubmitted seq and an unused ring
+  don't; size/ring refusals; bad blob arguments; a 69632-byte shmem blob
+  (65537 asked) created, mapped CACHED, written and read through the WB
+  view and checked through a UC view of the same pages, closed with the
+  range back; a 4 KiB fenced submit through the extra buffer on a
+  throwaway context; a blob closed after CTX_DESTROY; then contexts, blobs,
+  region, outstanding fences, frames and heap back at baseline, and no
+  control-queue timeouts or strays. Without a 3D GPU the device part
+  prints a note and is skipped.
+
 ## Phase VK4: GPU syscalls (the user ABI)
 
 A GPU device fd, in the spirit of the window fd. Proposed (numbers after

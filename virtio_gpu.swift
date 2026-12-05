@@ -63,6 +63,8 @@ final class VirtioGPU {
     let cursor: GPUCursorQueue
     let numScanouts: Int
     let numCapsets: Int
+    /// VK3c: the control queue completes through MSI-X (Vector.gpu).
+    var controlInterrupts = false
     /// The last GET_DISPLAY_INFO (one per scanout).
     var modes: [GPUDisplayMode] = []
     /// GET_EDID of the scanout in use (empty without the EDID feature).
@@ -87,6 +89,11 @@ final class VirtioGPU {
         guard let v = VirtioModern.open(dev, name: "gpu0") else { return nil }
         v.disableINTx()
         guard v.negotiate(wantedFeatures) else { return nil }
+        // VK3c: with the 3D features, MSI-X for fence completions (before
+        // the queues: they bind to its vector). Without, stay polled.
+        let threeD = v.has(VirtioGPUFeature.virgl) && v.has(VirtioGPUFeature.resourceBlob)
+            && v.has(VirtioGPUFeature.contextInit)
+        let msix = threeD && v.enableMSIX(vector: Vector.gpu) // (probe: CPU 0)
         guard let scanouts = v.config32(VirtioGPUConfig.numScanouts),
               let capsets = v.config32(VirtioGPUConfig.numCapsets) else {
             return v.fail("device config too short")
@@ -100,9 +107,16 @@ final class VirtioGPU {
         guard let control = GPUControlQueue(queue: controlQ), let cursor = GPUCursorQueue(queue: cursorQ) else {
             return v.fail("no memory for command buffers")
         }
+        let g = VirtioGPU(transport: v, control: control, cursor: cursor,
+                          numScanouts: Int(scanouts), numCapsets: Int(capsets))
+        if msix && controlQ.vectorBound {
+            control.queue.suppressInterrupts(false) // control completions interrupt; cursor stays quiet
+            g.controlInterrupts = true
+        } else if msix {
+            print("gpu0: the device refused the MSI-X queue vector; polling")
+        }
         v.driverOK()
-        return VirtioGPU(transport: v, control: control, cursor: cursor,
-                         numScanouts: Int(scanouts), numCapsets: Int(capsets))
+        return g
     }
 
     /// A fresh resource id (1, 2, ...; never reused, never 0).
@@ -362,6 +376,7 @@ func gpuInit() {
     let shm = gpu.transport.sharedMemory.isEmpty ? "" : ", host-visible \(gpu.transport.sharedMemory[0].length >> 20) MiB"
     print("gpu0: virtio-gpu at \(dev.location), \(gpu.numScanouts) scanout(s), \(gpu.numCapsets) capset(s)\(shm)")
     gpuDisplayInit(gpu) // VK2: the desktop onto a scanout, hardware cursor
+    gpu3DInit(gpu, interrupts: gpu.controlInterrupts) // VK3: capsets, contexts, blobs, fences
 }
 
 /// `gpu`: the device, its status and negotiated features.
@@ -378,13 +393,14 @@ func gpuLines() -> [String] {
     for m in v.sharedMemory {
         lines.append("  shared memory \(m.id): \(m.length >> 20) MiB at 0x\(hexDigits(m.phys, 8)) (bar \(m.bar))")
     }
-    lines.append("  irq: none (polled)")
+    lines.append(g.controlInterrupts ? "  irq: msi-x vector 0x\(hexDigits(UInt64(Vector.gpu), 2)) (control queue), \(gpuInterrupts) interrupts" : "  irq: none (polled)")
     let c = g.control
     lines.append("  control: \(c.slotCount) slots, \(c.submitted) submitted, \(c.completed) completed, \(c.failures) errors, \(c.timeouts) timeouts, \(c.strays) strays")
     for (i, m) in g.modes.enumerated() where m.enabled || i == 0 {
         lines.append("  display \(i): \(m.rect.w)x\(m.rect.h)\(m.enabled ? "" : " disabled")")
     }
     if !g.edid.isEmpty { lines.append("  edid: \(edidSummary(g.edid))") }
+    if let g3 = gpu3D { lines += g3.lines() }
     lines.append("  events: \(g.displayEvents) display change(s)")
     if let s = gpuScanout {
         lines.append("  scanout: \(s.name), \(s.presents) frames, \(s.transfers) transfers, \(s.flushes) flushes, \(s.errors) errors"

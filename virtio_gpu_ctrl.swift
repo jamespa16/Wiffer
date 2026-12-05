@@ -200,6 +200,9 @@ final class GPUControlQueue {
         case inFlight
         case done       // response in, not yet read
         case abandoned  // timed out: free it when the response comes
+        case detached   // VK3c: in flight, nobody waits; collectDetached finishes it
+        case detachedDone
+        case collecting // collectDetached is running its callback
     }
 
     private(set) var queue: VirtQueue
@@ -213,7 +216,13 @@ final class GPUControlQueue {
     private let usedLength: UnsafeMutablePointer<Int>
     /// The fence_id a slot's command carries (0: not fenced).
     private let fenceID: UnsafeMutablePointer<UInt64>
+    /// VK3a: a caller-owned response buffer (physical address, bytes) in
+    /// place of the slot's 3 KiB area (0: the slot's own).
+    private let respPhys: UnsafeMutablePointer<UInt>
+    private let respCap: UnsafeMutablePointer<Int>
     private(set) var nextFence: UInt64 = 1
+    /// Slots in `.detached` or `.detachedDone` (VK3c fenced submits).
+    private(set) var detachedSlots = 0
     /// Counters (diagnostics; `gpu` prints them).
     private(set) var submitted = 0
     private(set) var completed = 0
@@ -236,6 +245,10 @@ final class GPUControlQueue {
         usedLength.initialize(repeating: 0, count: n)
         fenceID = .allocate(capacity: n)
         fenceID.initialize(repeating: 0, count: n)
+        respPhys = .allocate(capacity: n)
+        respPhys.initialize(repeating: 0, count: n)
+        respCap = .allocate(capacity: n)
+        respCap.initialize(repeating: GPUControlQueue.responseBytes, count: n)
     }
 
     private func slotPhys(_ s: Int) -> UInt { memPhys + UInt(s * GPUControlQueue.slotBytes) }
@@ -243,9 +256,10 @@ final class GPUControlQueue {
     /// Slot `s`'s request area (1 KiB).
     func request(_ s: Int) -> UnsafeMutableRawPointer { mem + s * GPUControlQueue.slotBytes }
 
-    /// Slot `s`'s response area.
+    /// Slot `s`'s response area (or the caller's response buffer).
     func response(_ s: Int) -> UnsafeRawPointer {
-        UnsafeRawPointer(mem + s * GPUControlQueue.slotBytes + GPUControlQueue.requestBytes)
+        if respPhys[s] != 0 { return UnsafeRawPointer(pmm.identity(respPhys[s])) }
+        return UnsafeRawPointer(mem + s * GPUControlQueue.slotBytes + GPUControlQueue.requestBytes)
     }
 
     /// Commands in flight or finished but not yet read.
@@ -318,10 +332,21 @@ final class GPUControlQueue {
     /// Hand slot `s`'s request (`length` bytes, header included) to the
     /// device, with `extra` (phys, length) chained after it if given.
     /// Doesn't wait.
-    func submit(_ s: Int, length: Int, extra: (phys: UInt, length: Int)? = nil) {
+    /// `response` (phys, bytes, at least a header) replaces the slot's
+    /// response area: for responses over 3 KiB (big capsets). The caller
+    /// keeps it until the command completes.
+    func submit(_ s: Int, length: Int, extra: (phys: UInt, length: Int)? = nil,
+                response r: (phys: UInt, length: Int)? = nil) {
         precondition(s >= 0 && s < slotCount && length >= GPUControlQueue.headerSize
                      && length <= GPUControlQueue.requestBytes)
         let base = s * GPUControlQueue.descriptorsPerSlot
+        if let r, r.length >= GPUControlQueue.headerSize {
+            respPhys[s] = r.phys
+            respCap[s] = r.length
+        } else {
+            respPhys[s] = 0
+            respCap[s] = GPUControlQueue.responseBytes
+        }
         let resp = response(s)
         // Stale bytes must never pass for this command's response.
         UnsafeMutableRawPointer(mutating: resp).initializeMemory(as: UInt8.self, repeating: 0,
@@ -333,8 +358,8 @@ final class GPUControlQueue {
         } else {
             queue.setDescriptor(base, slotPhys(s), length, VirtqDesc.next, next: base + 2)
         }
-        queue.setDescriptor(base + 2, slotPhys(s) + UInt(GPUControlQueue.requestBytes),
-                            GPUControlQueue.responseBytes, VirtqDesc.write)
+        queue.setDescriptor(base + 2, respPhys[s] != 0 ? respPhys[s] : slotPhys(s) + UInt(GPUControlQueue.requestBytes),
+                            respCap[s], VirtqDesc.write)
         state[s] = .inFlight
         usedLength[s] = 0
         queue.publish(base)
@@ -358,15 +383,16 @@ final class GPUControlQueue {
         while let u = queue.popUsed() {
             let s = u.id / GPUControlQueue.descriptorsPerSlot
             guard u.id % GPUControlQueue.descriptorsPerSlot == 0, s < slotCount,
-                  state[s] == .inFlight || state[s] == .abandoned else {
+                  state[s] == .inFlight || state[s] == .abandoned || state[s] == .detached else {
                 strays += 1
                 continue
             }
             if state[s] == .abandoned {
                 state[s] = .free
+                respPhys[s] = 0
             } else {
-                usedLength[s] = min(u.length, GPUControlQueue.responseBytes)
-                state[s] = .done
+                usedLength[s] = min(u.length, respCap[s])
+                state[s] = state[s] == .detached ? .detachedDone : .done
             }
             completed += 1
         }
@@ -401,6 +427,7 @@ final class GPUControlQueue {
         defer {
             let f = gpuControlLock.acquireIRQ()
             state[s] = .free
+            respPhys[s] = 0
             gpuControlLock.releaseIRQ(f)
         }
         let r = response(s)
@@ -416,9 +443,56 @@ final class GPUControlQueue {
         return read(r, length)
     }
 
+    // MARK: Detached commands (VK3c)
+
+    /// Nobody will `complete` slot `s` (submitted): its response is
+    /// checked by `collectDetached` once it comes. For fenced commands that
+    /// finish whenever the host retires the fence.
+    func detach(_ s: Int) {
+        let f = gpuControlLock.acquireIRQ()
+        if state[s] == .inFlight { state[s] = .detached; detachedSlots += 1 }
+        else if state[s] == .done { state[s] = .detachedDone; detachedSlots += 1 }
+        gpuControlLock.releaseIRQ(f)
+    }
+
+    /// Finish every detached command whose response is in: `body` gets the
+    /// slot, the checked result (nil = OK_NODATA with its fence echoed,
+    /// else the error), then the slot is freed. Task context only (never
+    /// an interrupt): `body` may allocate and take locks. Returns how many.
+    @discardableResult
+    func collectDetached(_ body: (Int, GPUError?) -> Void) -> Int {
+        reap()
+        var n = 0
+        while true {
+            var s = -1
+            let f = gpuControlLock.acquireIRQ()
+            for i in 0..<slotCount where state[i] == .detachedDone { state[i] = .collecting; s = i; break }
+            gpuControlLock.releaseIRQ(f)
+            guard s >= 0 else { return n }
+            let r = response(s), length = usedLength[s]
+            var err: GPUError? = nil
+            if length < GPUControlQueue.headerSize {
+                err = .shortResponse(length)
+            } else if r.gpu32(0) != GPUResp.okNoData {
+                err = GPUError.from(type: r.gpu32(0))
+            } else if fenceID[s] != 0 && (r.gpu32(4) & GPUFlag.fence == 0 || r.gpu64(8) != fenceID[s]) {
+                err = .fenceMismatch
+            }
+            if err != nil { failures += 1 }
+            body(s, err)
+            let g = gpuControlLock.acquireIRQ()
+            state[s] = .free
+            respPhys[s] = 0
+            detachedSlots -= 1
+            gpuControlLock.releaseIRQ(g)
+            n += 1
+        }
+    }
+
     /// One command: reserve, `build` the body after the header (returns the
     /// request's total length), submit, complete. `read` gets the response.
     func call<R>(_ type: UInt32, fence: GPUFence = .none, extra: (phys: UInt, length: Int)? = nil,
+                 response: (phys: UInt, length: Int)? = nil,
                  expect: UInt32 = GPUResp.okNoData, minLength: Int = GPUControlQueue.headerSize,
                  build: (UnsafeMutableRawPointer) -> Int,
                  read: (UnsafeRawPointer, Int) -> R) throws(GPUError) -> R {
@@ -429,7 +503,7 @@ final class GPUControlQueue {
             cancel(s)
             throw .badRequest
         }
-        submit(s, length: length, extra: extra)
+        submit(s, length: length, extra: extra, response: response)
         return try complete(s, expect: expect, minLength: minLength, read: read)
     }
 

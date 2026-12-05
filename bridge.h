@@ -295,6 +295,9 @@ static inline uint64_t atomic_fetch_and64(volatile uint64_t *p, uint64_t value) 
     return __atomic_fetch_and(p, value, __ATOMIC_SEQ_CST);
 }
 
+// Write back and invalidate every cache (VK3e: before reprogramming IA32_PAT).
+static inline void wbinvd(void) { __asm__ volatile ("wbinvd" : : : "memory"); }
+
 // Spin-wait hint.
 static inline void cpu_pause(void) { __asm__ volatile ("pause" : : : "memory"); }
 
