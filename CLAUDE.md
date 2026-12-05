@@ -12,9 +12,10 @@ No third-party code beyond the toolchain, Limine and fonts.
   libwiffer, a library's entry points).
 - `BUILDING.md`: build caching and parallelism.
 - `lib/README.md`: library layout and rules.
-- `ROADMAP.md` / `JS_ROADMAP.md` / `VENUS_ROADMAP.md`: what is done, what
+- `ROADMAP.md` / `JS_ROADMAP.md` / `VENUS_ROADMAP.md` / `USB_ROADMAP.md`: what is done, what
   is open, and design decisions. Check them before starting a feature.
   VENUS_ROADMAP.md is the plan for Vulkan via virtio-gpu Venus (VK0–VK10).
+  USB_ROADMAP.md is the plan for xHCI and USB HID (USB0–USB8).
 - `BUGS.md`: past review findings and what is still open.
 
 ## Commands

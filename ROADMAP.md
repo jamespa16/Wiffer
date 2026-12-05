@@ -5494,8 +5494,8 @@ Part 9.) Roughly in order of how much they'd help the browser:
   /disk.
 - CSS Grid, scrollable overflow boxes, transforms, web fonts (WOFF2 needs
   Brotli), WebP. (SVG is now Phase 8J.)
-- An xHCI driver for `usb-tablet` (absolute mouse, no grab), and real
-  hardware networking (e1000, which QEMU also emulates, is the usual
+- An xHCI driver for `usb-tablet` (absolute mouse, no grab; planned in
+  USB_ROADMAP.md), and real hardware networking (e1000, which QEMU also emulates, is the usual
   next target).
 
 ## Decisions
