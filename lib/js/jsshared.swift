@@ -2,10 +2,10 @@
 // atomics on them, the waiter lists of Atomics.wait / waitAsync / notify,
 // and the per-agent state that goes with them.
 //
-// Agents. A JSRealm is one agent (T8): one heap, one VM, one job queue. Two
-// agents never share a heap, a Swift object of the engine or a mutable
-// global; what they share is a JSSharedBlock, the data block of a
-// SharedArrayBuffer. It lives outside every heap and is reference counted
+// Agents. A JSRealm is one agent (T8): one heap, one VM, one job queue.
+// Each agent owns its execution state. Agents exchange JSSharedBlock
+// instances, the data blocks of SharedArrayBuffers. A block lives outside
+// every heap and is reference counted
 // (a Swift class: Embedded Swift's reference counts are atomic), so each
 // agent's SharedArrayBuffer object holds one reference (JSHeap.sharedStores)
 // and the block is freed when the last agent's object is swept. An embedder

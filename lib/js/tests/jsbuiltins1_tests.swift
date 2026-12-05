@@ -162,15 +162,19 @@ let jsB1Cases: [(String, String)] = [
     ("Math.floor(-1.5) + ',' + Math.ceil(-1.5) + ',' + 1/Math.ceil(-0.5) + ',' + Math.floor(1.5) + ',' + Math.ceil(1.2)", "-2,-1,-Infinity,1,2"),
     ("Math.round(2.5) + ',' + Math.round(-2.5) + ',' + Math.round(0.49999999999999994) + ',' + 1/Math.round(-0.2) + ',' + Math.round(1.4) + ',' + Math.round(2**52 + 1) + ',' + Math.round(-0.5)", "3,-2,0,-Infinity,1,4503599627370497,0"),
     ("Math.max() + ',' + Math.min() + ',' + Math.max(1,3,2) + ',' + Math.min(1,NaN) + ',' + 1/Math.max(-0,0) + ',' + 1/Math.min(0,-0) + ',' + Math.max('5', 3)", "-Infinity,Infinity,3,NaN,Infinity,-Infinity,5"),
+    ("var log = ''; var a = {valueOf() { log += 'a'; return NaN }}; var b = {valueOf() { log += 'b'; return 0 }}; [Math.min(a, b), Math.max(a, b), log].join()", "NaN,NaN,abab"),
+    ("var log = ''; var a = {valueOf() { log += 'a'; throw 'thrown' }}; var b = {valueOf() { log += 'b'; return 0 }}; for (var f of [Math.min, Math.max]) { try { f(NaN, a, b) } catch (e) { log += e } } log", "athrownathrown"),
     ("Math.sqrt(16) + ',' + Math.sqrt(2) + ',' + Math.sqrt(-1) + ',' + Math.cbrt(27) + ',' + Math.cbrt(-8) + ',' + Math.cbrt(2) + ',' + Math.hypot(3,4) + ',' + Math.hypot() + ',' + Math.hypot(NaN, Infinity) + ',' + Math.hypot(1e200, 1e200)", "4,1.4142135623730951,NaN,3,-2,1.2599210498948732,5,0,Infinity,1.414213562373095e+200"),
     ("Math.pow(2,10) + ',' + Math.pow(2,0.5) + ',' + Math.pow(10,-2) + ',' + Math.pow(-8, 1/3) + ',' + Math.pow(0,0) + ',' + Math.pow(NaN,0) + ',' + Math.pow(1,Infinity) + ',' + Math.pow(10, 308) + ',' + Math.pow(1.1, 10) + ',' + 2**-1074 + ',' + 10**21", "1024,1.4142135623730951,0.01,NaN,1,1,NaN,1e+308,2.5937424601000023,5e-324,1e+21"),
     ("Math.exp(1) + ',' + Math.exp(0) + ',' + Math.exp(-1) + ',' + Math.exp(710) + ',' + Math.exp(-746) + ',' + Math.exp(10) + ',' + Math.expm1(1) + ',' + Math.expm1(1e-10) + ',' + Math.expm1(-0)", "2.718281828459045,1,0.36787944117144233,Infinity,0,22026.465794806718,1.7182818284590453,1.00000000005e-10,0"),
     ("Math.log(1) + ',' + Math.log(Math.E) + ',' + Math.log(10) + ',' + Math.log(0) + ',' + Math.log(-1) + ',' + Math.log2(8) + ',' + Math.log2(1024) + ',' + Math.log10(1000) + ',' + Math.log10(0.001) + ',' + Math.log1p(1) + ',' + (Math.abs(Math.log1p(1e-10) / 1e-10 - 1) < 1e-9) + ',' + Math.log2(3)", "0,1,2.302585092994046,-Infinity,NaN,3,10,3,-3,0.6931471805599453,true,1.584962500721156"),
+    ("[Math.log2(Number.MIN_VALUE), Math.log2(3 * Number.MIN_VALUE), Math.log2(2 ** -1024), Math.log2(2 ** -1023), Math.log10(Number.MIN_VALUE), Math.pow(Number.MIN_VALUE, 0.5)].join()", "-1074,-1072.415037499279,-1024,-1023,-323.3062153431158,2.2227587494850775e-162"),
     ("Math.sin(0) + ',' + Math.sin(1) + ',' + Math.cos(1) + ',' + Math.tan(1) + ',' + Math.sin(Math.PI) + ',' + Math.cos(Math.PI) + ',' + Math.sin(-0) + ',' + Math.sin(Infinity) + ',' + Math.cos(Math.PI/2)", "0,0.8414709848078965,0.5403023058681398,1.5574077246549023,1.2246467991473532e-16,-1,0,NaN,6.123233995736766e-17"),
     ("function near(a, b) { return Math.abs(a - b) <= 4e-16 * Math.abs(b) } [near(Math.sin(1e6), -0.3499935021712929), near(Math.cos(1e6), 0.9367521275331447), near(Math.sin(1e22), -0.8522008497671888), near(Math.cos(1e22), 0.5232147853951389), near(Math.tan(1e22), -1.6287782256068988)].join()", "true,true,true,true,true"),
     ("Math.atan(1) + ',' + Math.atan(0.5) + ',' + Math.atan(2) + ',' + Math.atan(Infinity) + ',' + Math.atan2(1,1) + ',' + Math.atan2(-1,-1) + ',' + Math.atan2(0,-0) + ',' + 1/Math.atan2(-0,1) + ',' + Math.atan2(1,0) + ',' + Math.atan2(Infinity,-Infinity)", "0.7853981633974483,0.4636476090008061,1.1071487177940904,1.5707963267948966,0.7853981633974483,-2.356194490192345,3.141592653589793,-Infinity,1.5707963267948966,2.356194490192345"),
     ("Math.asin(1) + ',' + Math.asin(0.5) + ',' + Math.acos(0.5) + ',' + Math.acos(-1) + ',' + Math.acos(1) + ',' + Math.asin(2) + ',' + Math.acos(0)", "1.5707963267948966,0.5235987755982989,1.0471975511965979,3.141592653589793,0,NaN,1.5707963267948966"),
     ("Math.sinh(1) + ',' + Math.cosh(1) + ',' + Math.tanh(1) + ',' + Math.sinh(-0) + ',' + Math.tanh(100) + ',' + Math.cosh(0) + ',' + Math.asinh(1) + ',' + Math.acosh(2) + ',' + Math.atanh(0.5) + ',' + Math.atanh(1) + ',' + Math.acosh(0.5)", "1.1752011936438014,1.5430806348152437,0.7615941559557649,0,1,1,0.881373587019543,1.3169578969248166,0.5493061443340549,Infinity,NaN"),
+    ("[Math.cosh(1e-10), Math.cosh(-1e-10), Math.cosh(Number.MIN_VALUE), Math.cosh(2e-8)].join()", "1,1,1,1.0000000000000002"),
     ("Math.fround(5.5) + ',' + Math.fround(5.05) + ',' + Math.fround(2**128) + ',' + Math.clz32(1) + ',' + Math.clz32(0) + ',' + Math.clz32(-1) + ',' + Math.imul(0xffffffff, 5) + ',' + Math.imul(2**31, 2) + ',' + Math.imul(3, 4)", "5.5,5.050000190734863,Infinity,31,32,0,-5,0,12"),
     ("var ok = true; for (var i = 0; i < 200; i++) { var r = Math.random(); if (!(r >= 0 && r < 1)) ok = false } ok", "true"),
     ("Math.PI + ',' + Math.E + ',' + Math.LN2 + ',' + Math.SQRT2 + ',' + Math.LOG2E + ',' + Math.SQRT1_2 + ',' + Math.LN10 + ',' + Math.LOG10E", "3.141592653589793,2.718281828459045,0.6931471805599453,1.4142135623730951,1.4426950408889634,0.7071067811865476,2.302585092994046,0.4342944819032518"),
@@ -244,11 +248,24 @@ private func jsB1Misc(_ t: Tests) {
     t.section("builtins1 misc")
     let rt = JSRuntime(limits: JSLimits())
     let r1 = rt.makeRealm(), r2 = rt.makeRealm(), r3 = rt.makeRealm()
+    let randomPair = "Math.random() + ',' + Math.random()"
+    let first = r1.evaluateToString(randomPair)
+    let second = r2.evaluateToString(randomPair)
+    let otherRuntime = JSRuntime().makeRealm().evaluateToString(randomPair)
+    t.check(first != second && first != otherRuntime && second != otherRuntime,
+            "default random streams differ across realms and runtimes")
     r1.seedRandom(42); r2.seedRandom(42); r3.seedRandom(43)
-    let a = r1.evaluateToString("Math.random() + ',' + Math.random()")
-    t.equal(a, r2.evaluateToString("Math.random() + ',' + Math.random()"), "seeded random reproducible")
-    t.check(a != r3.evaluateToString("Math.random() + ',' + Math.random()"), "different seed differs")
+    let a = r1.evaluateToString(randomPair)
+    t.equal(a, r2.evaluateToString(randomPair), "seeded random reproducible")
+    t.check(a != r3.evaluateToString(randomPair), "different seed differs")
     let r = rt.makeRealm()
+    t.equal(r.evaluateToString("""
+        var source = "\(randomPair)";
+        var first = new ShadowRealm().evaluate(source);
+        var second = new ShadowRealm().evaluate(source);
+        var main = eval(source);
+        first !== second && first !== main && second !== main
+        """), "true", "ShadowRealm random streams differ")
     t.equal(r.evaluateToString("var a = []; for (var i = 0; i < 5000; i++) a.push((i * 7919) % 1009); a.sort(function(x,y){return x-y}); var ok = true; for (var i = 1; i < a.length; i++) if (a[i-1] > a[i]) ok = false; ok"), "true", "sort 5000 numbers")
     t.equal(r.evaluateToString("var a = []; for (var i = 0; i < 3000; i++) a.push(i); a.sort(); a[1] + ',' + a[2] + ',' + a[10] + ',' + a[2999]"), "1,10,1006,999", "default sort is by string")
     let rt2 = JSRuntime(limits: JSLimits.small)

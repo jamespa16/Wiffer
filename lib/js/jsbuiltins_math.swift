@@ -6,7 +6,7 @@
 // an exact Payne-Hanek style reduction with 2/pi computed on first use.
 //
 // Math.random: xorshift64* per realm, state in the Math object's
-// internalInt. Embedders seed it with realm.seedRandom(_:).
+// internalInt. Embedders can override the seed with realm.seedRandom(_:).
 
 // MARK: Double-double
 
@@ -100,13 +100,18 @@ func jsScalb(_ xIn: Double, _ kIn: Int) -> Double {
 func jsDDLog(_ a: JSDD) -> JSDD {
     var hi = a.hi, lo = a.lo
     var e = Int((hi.bitPattern >> 52) & 0x7FF)
+    var k = 0
     if e == 0 {
-        hi *= 4503599627370496.0; lo *= 4503599627370496.0
-        e = Int((hi.bitPattern >> 52) & 0x7FF) - 52
+        let scale = jsPow2(52)
+        hi *= scale; lo *= scale
+        e = Int((hi.bitPattern >> 52) & 0x7FF)
+        k -= 52
     }
-    var k = e - 1023
+    // Normalize both words using the exponent of the scaled value.
+    let exponent = e - 1023
+    k += exponent
     var m = Double(bitPattern: (hi.bitPattern & 0x000F_FFFF_FFFF_FFFF) | 0x3FF0_0000_0000_0000)
-    var ml = lo * jsPow2(-k)
+    var ml = lo * jsPow2(-exponent)
     if m > 1.4142135623730951 { m /= 2; ml /= 2; k += 1 }
     let mdd = JSDD(hi: m, lo: ml)
     let one = JSDD(hi: 1, lo: 0)
@@ -703,10 +708,10 @@ func jsMathCosh(_ x: Double) -> Double {
     if x.isNaN { return .nan }
     let ax = x.magnitude
     if ax.isInfinite { return .infinity }
+    if ax < 3.725290298461914e-09 { return 1 }
     if ax < 0.34657359027997264 {
         let t = jsMathExpm1(ax)
         let w = 1 + t
-        if ax < 3.725290298461914e-09 { return w }
         return 1 + (t * t) / (w + w)
     }
     if ax < 22 {
@@ -810,6 +815,23 @@ func jsMathHypot(_ vals: [Double]) -> Double {
 
 // MARK: Install
 
+private let jsMathRandomSeedCounter = JSAtomicWord()
+
+private func jsNextMathRandomSeed() -> UInt64 {
+    while true {
+        let previous = jsMathRandomSeedCounter.value
+        let next = previous == -1 ? 1 : previous &+ 1
+        if !jsMathRandomSeedCounter.cas(previous, next) { continue }
+
+        // SplitMix64's finalizer disperses consecutive seeds and preserves
+        // uniqueness. Skip zero above because xorshift64* cannot leave it.
+        var seed = UInt64(bitPattern: Int64(next))
+        seed = (seed ^ (seed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        seed = (seed ^ (seed >> 27)) &* 0x94D0_49BB_1331_11EB
+        return seed ^ (seed >> 31)
+    }
+}
+
 extension JSRealm {
     /// Seed Math.random (any value; zero is replaced).
     public func seedRandom(_ seed: UInt64) {
@@ -823,7 +845,7 @@ func jsInstallMath(_ realm: JSRealm) {
     let m = heap.newObject(proto: realm.objectPrototype)
     realm.setIntrinsic(.mathObject, m)
     realm.defineGlobal("Math", m)
-    realm.seedRandom(0x853C_49E6_748F_EA9B)
+    realm.seedRandom(jsNextMathRandomSeed())
     _ = heap.defineOwnProperty(m, .symbol(heap.symbolsWellKnown.toStringTag.handle),
                                .data(realm.string("Math"), [.configurable]))
     let consts: [(String, Double)] = [("E", 2.718281828459045), ("LN10", 2.302585092994046), ("LN2", 0.6931471805599453),
@@ -889,19 +911,21 @@ func jsInstallMath(_ realm: JSRealm) {
     }
     func minmax(_ name: String, _ isMax: Bool) {
         realm.defineMethod(m, name, length: 2) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
-            var vals: [Double] = []
-            for i in 0..<args.count { vals.append(try realm.toNumber(args[i])) }
-            var r = isMax ? -Double.infinity : Double.infinity
-            var nan = false
-            for v in vals {
-                if v.isNaN { nan = true; continue }
+            var result = isMax ? -Double.infinity : Double.infinity
+            for i in 0..<args.count {
+                let value = try realm.toNumber(args[i])
+                // Comparisons leave a NaN result in place while subsequent arguments are coerced.
+                if value.isNaN {
+                    result = .nan
+                    continue
+                }
                 if isMax {
-                    if v > r || (v == 0 && r == 0 && v.sign == .plus) { r = v }
+                    if value > result || (value == 0 && result == 0 && value.sign == .plus) { result = value }
                 } else {
-                    if v < r || (v == 0 && r == 0 && v.sign == .minus) { r = v }
+                    if value < result || (value == 0 && result == 0 && value.sign == .minus) { result = value }
                 }
             }
-            return .number(nan ? Double.nan : r)
+            return .number(result)
         }
     }
     minmax("max", true)
