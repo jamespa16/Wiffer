@@ -1,0 +1,543 @@
+# Venus Roadmap: Vulkan through virtio-gpu
+
+**Venus** is the virtio-gpu protocol for running Vulkan in a guest: the guest
+serializes Vulkan commands into a shared-memory ring, and the host
+(virglrenderer inside QEMU) replays them on the host's real Vulkan driver. On
+Linux guests the guest side is Mesa's `venus` driver. This document plans the
+Wiffer equivalent: a pure-Swift virtio-gpu driver in the kernel, plus a
+pure-Swift Venus encoder and a Vulkan-shaped API in `lib/` for ring-3
+programs.
+
+It sits beside ROADMAP.md and JS_ROADMAP.md and uses the same rules: phases
+land one at a time, each has a "Done when", and SDK.md is updated in the
+same change as any public surface.
+
+Phases are named **VK0–VK10** (ROADMAP.md already has a Phase V and G4).
+
+---
+
+# Goal
+
+A ring-3 program opens a window, creates a Vulkan instance and device
+through Venus, renders a spinning shaded mesh with a graphics pipeline, and
+shows it in its window. A second program runs a compute shader and checks the
+result. The harness runs both whenever the host offers Venus, and skips them
+cleanly when it doesn't.
+
+Not goals: a Vulkan ICD/loader with a C ABI, a GLSL compiler, OpenGL (virgl),
+WebGL, or running unmodified third-party Vulkan programs.
+
+---
+
+# The host problem (read this first)
+
+Venus has to be supported on the **host** side too, and the current dev
+machine can't run it yet.
+
+- **This Mac's QEMU** (Homebrew 11.1.3) has `virtio-gpu-pci` and `virtio-vga`
+  with `blob`/`hostmem`, but **no `virtio-gpu-gl-pci`**. It was built without
+  virglrenderer, so it can't run 3D or Venus. Checked with
+  `qemu-system-x86_64 -device help`.
+- **QEMU's documented Venus setup** is
+  `-device virtio-gpu-gl,hostmem=8G,blob=true,venus=true`. Blob resources need
+  a shareable memory backend
+  (`-object memory-backend-memfd,... -machine memory-backend=...`), and it
+  needs virglrenderer ≥ 1.0 built with Venus enabled. Mesa's Venus docs list
+  Linux as a host requirement.
+- **macOS hosts** aren't supported upstream as of this writing. QEMU ties
+  virtio-gpu-gl to OpenGL, and macOS has no GL display backend. A March 2026
+  QEMU series decouples Venus from `CONFIG_OPENGL` (MoltenVK is its example
+  host). A December 2025 RFC from the UTM project adds Venus on macOS hosts,
+  with most of the work going to virglrenderer. I didn't confirm whether
+  either has merged. memfd and udmabuf, which the blob path uses on Linux,
+  don't exist on macOS.
+
+**Plan:** split the work so most of it runs on stock QEMU:
+
+| Work | Stock QEMU (this Mac) | Venus host (Linux, or patched QEMU) |
+|---|---|---|
+| VK1 modern virtio transport | yes | yes |
+| VK2 virtio-gpu 2D display, cursor | yes | yes |
+| VK3 blobs, host-visible BAR | partly (`blob=true`, guest blobs only) | yes |
+| VK3 3D contexts, capsets, fences | no | yes |
+| VK5 protocol codegen, host tests | yes (no QEMU at all) | yes |
+| VK6–VK10 Venus runtime, Vulkan, demos | no | yes |
+
+**Decided (2026-12-04): both hosts, Linux first.** Development moves to a
+Linux machine.
+
+1. **Linux (primary):** QEMU + virglrenderer with Venus. This is the
+   documented path and the one most likely to just work. Lavapipe
+   (software Vulkan) lets a machine without a suitable GPU, or CI, run the
+   `venus` tests.
+2. **macOS (secondary, tracked):** a locally built QEMU with the no-GL
+   series + virglrenderer + MoltenVK, once those patches merge or are stable
+   enough to carry. Until then, the Mac runs everything in the "stock QEMU"
+   column, and `--venus` reports that the host lacks support.
+3. **UTM's fork:** only for trying things by hand. It doesn't fit `run.sh`
+   or the harness.
+
+---
+
+# Where we are
+
+What this builds on (from the code, 2026-12-04):
+
+- **PCI** (`pci.swift`): config-space enumeration via I/O ports, BAR
+  sizing including 64-bit and prefetchable BARs, `lspci`. **No capability-list
+  walker** beyond what MSI-X needs (`pciEnableMSIX` in virtio_net.swift).
+- **virtio**: `virtio_blk.swift` and `virtio_net.swift` use only the
+  **legacy 0.9.5 I/O-port transport** (`disable-modern=on` in run.sh).
+  virtio-gpu has **no legacy interface** (modern ID 1af4:1050), so it needs
+  the virtio 1.x PCI transport: capability structures, `common_cfg`,
+  `notify`, ISR, device config, and the shared-memory capability.
+- **Memory**: physical memory is identity-mapped, so a pointer is its DMA
+  address. `mapMMIO` (vmm.swift) maps device memory **uncached only**, from a
+  bump allocator in a 512 GiB window that **never unmaps**. `PTE` knows
+  the PAT bit positions, but nothing programs `IA32_PAT`, so there is no
+  write-back or write-combining mapping for device memory.
+- **Display**: Limine hands over a linear framebuffer. The compositor
+  (`compositor.swift`) draws into a RAM back buffer and copies damaged rects
+  to the framebuffer ("never read the framebuffer"). The mouse cursor is
+  composited in software. QEMU runs with its default VGA and `-m 1G`.
+- **Windows for processes** (Phase 6F): `win_create` maps a contiguous
+  0x00RRGGBB buffer into the process. `win_present(fd, rect)` damages it, and
+  the compositor reads it through the identity map. Events come in on the fd,
+  which works with `wait`.
+- **Syscalls** are numbered up to 61 (`getrandom`, `time`); 99 is for
+  selftests.
+- **Codegen precedent**: `tools/gen_bindings.py` generates
+  `lib/js-dom/jsdom_generated.swift` from IDL. Generated files are never
+  edited by hand.
+
+---
+
+# Design decisions
+
+- **Kernel thin, user space thick (as in Linux).** The kernel owns the
+  device: queues, resources, contexts, fences, BAR mappings, and per-process
+  accounting. Venus encoding, object IDs, the command ring and the Vulkan
+  API all live in user-space libraries. The kernel never parses Venus
+  streams; it passes opaque `SUBMIT_3D` buffers through, checking only their
+  sizes.
+- **No Mesa, no C.** The Venus encoder/decoder is Swift, generated by our own
+  tool from the Khronos registry (`vk.xml`) plus the Venus protocol's extra
+  definitions (`VK_EXT_command_serialization`, `VK_MESA_venus_protocol`).
+  The registry XML is pinned input data, like WebIDL and test262, not
+  linked code. **Decided (2026-12-04): vendor them** under `tools/venus/`
+  ("spec is spec"), pinned, with their source and version recorded next to
+  them. No third-party *code* is vendored: Mesa's and venus-protocol's
+  Python generators are not used; `tools/gen_venus.py` is ours.
+- **A Swift-native API, not a C ABI.** `lib/vk` offers Swift types
+  (`VKInstance`, `VKDevice`, `VKBuffer`, ...) with typed throws and
+  value-type create-infos. There is no `vkGetInstanceProcAddr`, no loader,
+  and no `pNext` chains except the few structs we need, which are modeled
+  as enums. The generated layer underneath is close to the wire format.
+- **Subset first.** Only what the demos need: instance and physical device,
+  device and one queue, memory, buffers, images, image views, samplers,
+  descriptor sets, compute and graphics pipelines (dynamic rendering, no
+  render-pass objects at first), command buffers, fences, and timeline
+  semaphores. Everything else is generated but unused, or left out of
+  generation.
+- **Shaders are SPIR-V, built without glslang.** Venus passes SPIR-V
+  through to the host driver, so we only need to *produce* SPIR-V. A small
+  `lib/spirv` module builder (types, constants, functions, a handful of
+  instructions) is enough for the demos. **Decided (2026-12-04): shaders
+  are built in Swift with `lib/spirv`.** No glslang and no checked-in
+  `.spv` blobs. `spirv-val` is an optional host-test check when installed.
+- **Presentation by readback first.** VK9 renders to an image, copies it
+  into a host-visible buffer, and copies that into the window buffer. That
+  is slow but simple and keeps the compositor unchanged. Zero-copy scanout
+  (blob scanout, GPU compositor) comes later, in "After VK10".
+- **The host is trusted, its data isn't.** Replies, capsets and EDID from
+  the device are bounds-checked like any `lib/` input. The rule "never trap
+  on bad data" applies to the decoder. A Venus `VK_ERROR_DEVICE_LOST` turns
+  into a typed error, not a panic.
+- **Device presence is optional.** No virtio-gpu means the Limine
+  framebuffer path exactly as today. virtio-gpu without the 3D features means
+  2D only. Programs ask the kernel what's available (capset query) and fail
+  with a clear message.
+
+---
+
+# Dependency graph
+
+```
+VK0 host + run.sh ─┬──────────────────────────────────────────────┐
+                   │                                              │
+VK1 virtio 1.x ─→ VK2 2D display ─→ VK3 3D, blobs, fences ─→ VK4 GPU syscalls ─┐
+                                                                               ├─→ VK6 Venus runtime ─→ VK7 lib/vk ─→ VK9 present ─→ VK10 demos, tests
+VK5 protocol codegen (host-only, no QEMU) ─────────────────────────────────────┘              ↑
+VK8 lib/spirv (host-only) ────────────────────────────────────────────────────────────────────┘
+```
+
+VK1, VK5 and VK8 don't depend on each other and can be built in parallel.
+VK1, VK2, VK5 and VK8 need no Venus host.
+
+---
+
+## Phase VK0: host setup and harness plumbing
+
+**VK0a. A working Venus host.** Write down an exact recipe (package or
+build versions, configure flags) for the Linux host in this file. Verify it
+by booting a Linux guest with Mesa's venus driver and running `vulkaninfo`.
+That separates host problems from Wiffer bugs for the rest of the project.
+Also note the lavapipe variant (for a machine without a suitable GPU).
+Record the macOS status (which patches, merged or not) and add its recipe
+when one works; it isn't on the critical path.
+
+**VK0b. run.sh.** `--gpu` (2D: `-device virtio-vga` in place of the default
+VGA, so Limine still gets a boot framebuffer) and `--venus` (the 3D device
+line, memory backend and `hostmem`). Each fails with a clear message when
+the host QEMU lacks the device (`-device help` check). Defaults stay
+unchanged.
+
+**VK0c. Harness.** `tests/serial_session.py` gets a `gpu` section that runs
+under `--gpu`, and a `venus` section that reports `SKIP venus: no host
+support` (not a FAIL) when the device or capset is missing.
+
+**Done when:** `./run.sh --gpu` boots the current OS unchanged (the guest
+just ignores the new device), and the Linux Venus host recipe is checked in.
+
+## Phase VK1: the virtio 1.x PCI transport
+
+**VK1a. Capability walker** (`pci.swift`): iterate the capability list,
+with a length and loop limit (it's device data). Return vendor capabilities
+(`cfg_type` common/notify/ISR/device/PCI-cfg/shared-memory, BAR, offset,
+length, and 64-bit offset/length for shared memory).
+
+**VK1b. `VirtioModern`** (`virtio_pci.swift`): map the BARs that the
+capabilities point into (uncached), run the 1.x init sequence (reset,
+ACKNOWLEDGE, DRIVER, 64-bit feature negotiation including
+`VIRTIO_F_VERSION_1`, FEATURES_OK and re-read it, queue setup through
+`common_cfg` with separate desc/driver/device addresses, `queue_enable`,
+DRIVER_OK). Notify through `notify_off_multiplier`. MSI-X through the
+existing `pciEnableMSIX`, with vectors set in `common_cfg`.
+
+**VK1c. Share the virtqueue.** Pull `VirtQueue` out of virtio_net.swift so
+every driver uses one ring implementation (and its own file,
+`virtqueue.swift`). Only the address setup differs between transports.
+
+**VK1d. Move virtio-net and virtio-blk to the modern transport** (decided
+2026-12-04). This proves VK1b on devices the harness already tests hard,
+before virtio-gpu depends on it. Do virtio-net first (MSI-X, two queues),
+then virtio-blk. Modern virtio-blk can use MSI-X too, which removes the
+"polled, CPU 0 only" limit if we want that (a separate change). run.sh
+and the harness drop `disable-legacy=off,disable-modern=on`. Keep the
+legacy path only as long as the migration needs it, then delete it. Update
+ROADMAP.md's notes on Parts 5 and 7, and BUILDING.md/CLAUDE.md if any QEMU
+lines appear there.
+
+**Tests:** the full existing harness (disk and network sections) passes on
+the modern transport, with `disable-legacy=on`. Selftests read virtio-gpu's
+config space (`num_scanouts`, `num_capsets`). Bad capabilities (offset past
+the BAR, looping list) are rejected.
+
+**Done when:** virtio-net and virtio-blk run on the modern transport with
+`./run.sh --test` green, virtio-gpu reaches DRIVER_OK on stock QEMU, and
+`lspci`/a new `gpu` shell command shows its negotiated features.
+
+## Phase VK2: virtio-gpu 2D (display, cursor)
+
+Runs on stock QEMU and is worth having on its own.
+
+**VK2a. Control queue.** Request/response helpers over queue 0 with the
+`virtio_gpu_ctrl_hdr`, including fence flags. Implement `GET_DISPLAY_INFO`,
+`GET_EDID` (when negotiated), `RESOURCE_CREATE_2D`,
+`RESOURCE_ATTACH_BACKING` (scatter list of frame runs),
+`SET_SCANOUT`, `TRANSFER_TO_HOST_2D`, `RESOURCE_FLUSH`, `RESOURCE_UNREF`.
+Every response type is checked; `ERR_*` responses become typed errors.
+
+**VK2b. Compositor backend.** Give the compositor a `DisplayBackend`
+seam: `LimineFramebuffer` (today's path) and `VirtioGPUScanout`. The back
+buffer becomes the resource's backing, so presenting is transfer + flush of
+the damage rects, with no copy. Display-change events (config
+`events_read`) re-query display info and resize the desktop, which the WM
+already handles for windows.
+
+**VK2c. Hardware cursor** on the cursor queue (`UPDATE_CURSOR`,
+`MOVE_CURSOR`), replacing the composited cursor when available.
+
+**Tests:** selftests create/attach/scanout/flush a resource and check the
+responses. The harness screendumps under `--gpu` and compares against the
+same checks as today's `desktop` section, and resizes the display through
+the QEMU monitor.
+
+**Done when:** the desktop runs on virtio-gpu scanout with a hardware
+cursor under `./run.sh --gpu`, and falls back to Limine without it.
+
+## Phase VK3: 3D features, blobs, the host-visible region, fences
+
+Needs a Venus host for the 3D parts. Guest blobs can be tested on stock
+QEMU with `blob=true`.
+
+**VK3a. Features.** Negotiate `VIRGL`, `RESOURCE_BLOB` and `CONTEXT_INIT`
+when offered. `GET_CAPSET_INFO` / `GET_CAPSET` for the Venus capset; the
+kernel stores the raw bytes (bounded) and hands them to user space.
+
+**VK3b. Contexts.** `CTX_CREATE` with the Venus capset in the context-init
+flags, `CTX_DESTROY`, `CTX_ATTACH/DETACH_RESOURCE`, `SUBMIT_3D` (an opaque
+byte buffer, copied in from user space, size-capped).
+
+**VK3c. Fences.** Fenced commands with per-context `ring_idx`. The used-ring
+interrupt completes fences and wakes waiters. A fence is a kernel object
+that user space can wait on (VK4).
+
+**VK3d. Blobs.** `RESOURCE_CREATE_BLOB` (guest memory for staging, host3d
+for device memory), `RESOURCE_MAP_BLOB` / `UNMAP_BLOB` into the
+host-visible shared-memory region (shmid 1, from VK1a's capability).
+The region is one large 64-bit prefetchable BAR: map it once in the kernel
+and hand out sub-ranges.
+
+**VK3e. Caching.** Program `IA32_PAT` on every CPU (BSP and APs, same value)
+so there are write-back and write-combining encodings, and add
+`PageFlags.writeCombining` / `.writeBack` for MMIO. The host-visible region
+is mapped write-back, as Linux's virtio-gpu driver does. Uncached would be
+correct but far too slow for Vulkan memory. Check that the framebuffer and
+other MMIO still get uncached.
+
+**VK3f. Unmapping MMIO.** `mapMMIO` is a bump allocator that never frees.
+Blob maps come and go, so the host-visible region needs its own range
+allocator (map the whole BAR once; allocate offsets inside it). The MMIO
+window doesn't need a general free path.
+
+**Tests:** create/map/write/read back a guest blob (stock QEMU). Under
+`--venus`: capset present and well-formed, context create/destroy, a fenced
+no-op submit completes, and all resources are freed after context destroy
+(host-side counts via debug output, guest-side via heap and frame counters).
+
+**Done when:** the kernel can create a Venus context, map a host3d blob
+into kernel memory, and wait on a fence.
+
+## Phase VK4: GPU syscalls (the user ABI)
+
+A GPU device fd, in the spirit of the window fd. Proposed (numbers after
+61, ABI in `abi/syscalls.swift`, documented in SDK.md §6):
+
+| Call | Arguments → result |
+|---|---|
+| `gpu_open` | → fd (one virtio-gpu per machine; ENODEV if none) |
+| `gpu_info` | fd, `GPUInfo*` → features, capset ids, host-visible size |
+| `gpu_capset` | fd, id, version, buf, len → bytes |
+| `gpu_ctx_create` | fd, capset id, ring count → ctx handle |
+| `gpu_submit` | fd, ctx, ring idx, buf, len, flags (fence) → fence seq |
+| `gpu_blob_create` | fd, ctx, mem kind, flags, size, blob id → resource handle |
+| `gpu_blob_map` | fd, resource → user address (host-visible range mapped into the process, RW+NX) |
+| `gpu_blob_unmap` / `gpu_close_resource` | fd, handle |
+| `gpu_fence_wait` | fd, ctx, ring, seq, timeout → 0 / ETIMEDOUT |
+
+Fences also work with `wait`: the fd becomes readable when any of this
+process's waited-on fences signal, so `App` can run a render loop next to
+window events without busy-waiting.
+
+**Rules** (the 6G rules: copyIn/copyOut only, trust nothing): per-process
+caps on contexts, resources, mapped bytes and submit size. Handles are
+per-fd, never host resource IDs. On the fd's last close or on exit: unmap,
+detach, unref and destroy the context, even with work in flight (wait for
+or abandon fences, then destroy). A killed process returns frames, heap
+and host resources to baseline.
+
+**Tests:** in-kernel selftests from ring 3 with bad arguments (unknown
+handles, huge sizes, unmapped buffers), exhaustion of each cap, kill with
+blobs mapped and a submit in flight.
+
+**Done when:** a user program can create a Venus context, submit bytes, map
+a blob and wait on a fence. libwiffer gets a thin `GPU` wrapper, and SDK.md
+§4/§6 describe it.
+
+## Phase VK5: Venus protocol codegen (`tools/gen_venus.py`, `lib/venus`)
+
+Host-only; needs no QEMU.
+
+**VK5a. Inputs.** The pinned `vk.xml` and the Venus protocol XML, vendored
+in `tools/venus/` with a README giving source URL, commit and license, plus a checked-in **allowlist** of commands
+and structs to generate (VK7's subset plus the `MESA` ring/reply commands).
+
+**VK5b. Generator.** It emits `lib/venus/venus_generated.swift`, which is
+never edited by hand:
+- the `VkCommandTypeEXT` values and command flags;
+- an encoder per command (header, then arguments in wire order: handles as
+  64-bit object IDs, pointers as a presence marker plus contents, arrays as
+  a count plus elements, `pNext` chains as typed records);
+- a decoder per reply (return value, out-parameters), written as
+  bounds-checked reads that return `nil` or throw on truncation and never
+  trap;
+- struct sizes and alignments where the wire format depends on them.
+
+**VK5c. `VenusEncoder` / `VenusDecoder`** in `lib/venus`: growable
+little-endian buffers with explicit size limits, and helpers the generated
+code calls.
+
+**Tests** (`./run.sh --hosttest venus`): golden byte vectors for a handful
+of commands, worked out by hand from the protocol definition and checked
+in; encode→decode round trips; fuzzed and truncated reply buffers (no
+traps, bounded allocation). Ideally the first goldens are cross-checked
+once against Mesa's encoder output captured on the VK0 Linux host.
+
+**Done when:** the allowlisted commands encode and decode, and the host
+tests pass.
+
+## Phase VK6: Venus runtime (`lib/venus`)
+
+**VK6a. Bootstrap.** Parse the capset (wire-format version, `vk.xml`
+version, extension spec versions, blob/sync capabilities) and refuse
+versions we don't speak. Create the context, then a **ring**: a guest blob
+holding the head, tail, status, command buffer and extra areas, created with
+`vkCreateRingMESA` submitted through `gpu_submit` (the only commands that
+go through SUBMIT_3D before the ring exists).
+
+**VK6b. Ring submission.** Write commands into the ring buffer, publish the
+tail, and kick the host via `vkNotifyRingMESA` when the ring status says it
+is idle. Wrap-around and backpressure (wait on the head with a timeout).
+
+**VK6c. Replies.** A reply-stream blob (`vkSetReplyCommandStreamMESA`) and
+`vkSeekReplyCommandStreamMESA`. Synchronous commands wait for the ring head
+to pass them, then decode.
+
+**VK6d. Object IDs.** Guest-allocated 64-bit IDs for dispatchable and
+non-dispatchable handles, never reused within a context.
+
+**VK6e. Errors.** Malformed reply, ring status fatal, fence timeout →
+`VenusError.deviceLost`. The context is dead from then on; the process can
+open a new one.
+
+**Tests:** host tests with a fake ring (a scripted "host" that consumes
+commands and writes replies), covering wrap-around and the fatal paths.
+Under `--venus`: `vkEnumerateInstanceVersion` and
+`vkEnumeratePhysicalDevices` succeed, and the device name prints.
+
+**Done when:** a ring-3 `/bin/vkinfo` prints the host GPU's properties, its
+memory types and its queue families.
+
+## Phase VK7: `lib/vk`, the Vulkan subset
+
+A Swift API on top of `lib/venus`, in this order (each step has a
+`--venus` smoke test):
+
+1. Instance, physical devices, properties, features, memory properties.
+2. Device and queue; `vkQueueSubmit2` with fences; `vkQueueWaitIdle`.
+3. Memory: `allocate`, `free`, `map`. Host-visible memory is a host3d blob
+   mapped through `gpu_blob_map`, and its address is the mapping. Track
+   coherency: flush and invalidate for non-coherent types.
+4. Buffers, images, image views, samplers; memory requirements and binding.
+5. Command pools and buffers: copies, barriers (`vkCmdPipelineBarrier2`),
+   clears. Command buffers are recorded guest-side into the encoder and
+   sent on `end`, like Mesa's venus driver does.
+6. Descriptor set layouts, pools, sets, updates; pipeline layouts.
+7. Shader modules (SPIR-V bytes from VK8), compute pipelines, dispatch.
+8. Graphics pipelines with dynamic rendering, vertex/index buffers, draw.
+9. Timeline semaphores (if the capset allows), and fences tied to
+   `gpu_fence_wait` so waits block instead of spin.
+
+**Rules:** every handle is a class with explicit `destroy()` and a
+debug-only leak report at device destroy. No `weak`; parents are
+`unowned(unsafe)`. Typed throws (`VKError`).
+
+**Done when:** a compute shader fills a buffer that the CPU reads back
+correctly, and a graphics pipeline clears and draws a triangle into an
+image that is read back.
+
+## Phase VK8: SPIR-V (`lib/spirv`)
+
+Host-only, parallel with everything else.
+
+**VK8a. Module builder:** ID allocation, capabilities, memory model, entry
+points, execution modes, decorations, types (scalars, vectors, matrices,
+arrays, structs, pointers, images, samplers), constants, functions and
+blocks, and the arithmetic, load/store, access-chain, branch, image and
+built-in instructions the demos need.
+
+**VK8b. Shaders for the demos**, built in Swift: a compute fill, a
+Mandelbrot compute, and a vertex/fragment pair (MVP transform, per-vertex
+color, simple lighting).
+
+**Tests** (`./run.sh --hosttest spirv`): structural checks (header, ID
+bound, every ID defined once, layout order) and golden words for small
+modules. If `spirv-val` is installed on the host, run it too (optional,
+like test262).
+
+**Done when:** the demo shaders validate (structural checks always,
+`spirv-val` where present) and run under VK7.
+
+## Phase VK9: presenting to a window
+
+**VK9a. Readback path.** Render into a device-local image, copy it to a
+host-visible buffer, wait on the fence, copy into the `AppWindow` buffer
+(0x00RRGGBB; swizzle from `B8G8R8A8` if needed), and `win_present`. Double-
+buffer the readback buffer so the next frame renders while this one is
+copied.
+
+**VK9b. A swapchain-shaped helper** in `lib/vk` (`VKWindowPresenter`:
+acquire / present / resize) so demos are written as if there were a
+swapchain, and zero-copy can replace the inside later. Resize follows the
+6F rules (adopt the new buffer on `resize` events).
+
+**Done when:** a Vulkan-rendered animation runs in a window at a steady
+frame rate alongside other windows, and survives resize, close and kill.
+
+## Phase VK10: demos, tests, docs
+
+**Programs:** `/bin/vkinfo` (VK6), `/bin/vkcompute` (Mandelbrot into a
+window, and a pass/fail checksum mode for the harness), `/bin/vkspin` (a
+lit, rotating mesh with a depth buffer). All three go in the launcher, and
+all exit with a clear message when there's no Venus.
+
+**Harness:** the `venus` section runs `vkinfo`, `vkcompute --check` and a
+`vkspin` screendump (loose pixel checks, like the browser tests), and
+checks frames and heap back at baseline after exit. It skips cleanly
+without host support. The `gpu` section (2D) always runs under `--gpu`.
+
+**Docs:** SDK.md (GPU syscalls, libwiffer `GPU`, `lib/venus`, `lib/vk`,
+`lib/spirv` in the library catalogue), ROADMAP.md's part list, CLAUDE.md
+commands (`--gpu`, `--venus`), and this file's "As built" notes per phase.
+
+**Done when:** the Goal at the top holds, and `./run.sh --test --venus`
+exits 0 on the VK0 host.
+
+---
+
+# After VK10
+
+- **Zero-copy presentation:** render into a host3d blob that the
+  compositor scans out or samples, using `SET_SCANOUT_BLOB` for fullscreen.
+- **GPU compositor:** the compositor itself uses `lib/vk` for blending and
+  window composition, with the CPU path kept as a fallback.
+- **Acceleration in the browser:** `lib/raster` / layout paint through
+  compute shaders, or an image-decode offload.
+- **More of Vulkan:** render-pass objects, query pools, sparse binding, and
+  multiple queues, only as programs need them.
+- **Multiple contexts per process,** and GPU time in `sysmon`.
+
+---
+
+# Risks
+
+- **The host stack** is the biggest risk: Venus on macOS is unmerged work,
+  and the Linux path needs specific virglrenderer/QEMU builds. VK0 exists
+  to pay this cost once, up front.
+- **Protocol drift:** Venus protocol and capset versions move with Mesa and
+  virglrenderer. Pin versions in VK0 and refuse unknown wire formats rather
+  than guessing.
+- **Debugging blind:** a wrong byte in the stream usually shows up as a
+  fatal ring status or a host crash. Mitigations are golden vectors (VK5),
+  a guest-side command trace (`VENUS_TRACE` in `lib/venus`), and comparing
+  against Mesa's output on the Linux host.
+- **Memory:** `hostmem` plus a memfd-backed guest makes QEMU's footprint
+  larger. Keep `-m 1G` and a modest `hostmem` (e.g. 1–2 GiB) in `--venus`.
+- **Embedded Swift code size:** a generated encoder for all of Vulkan would
+  be huge. The VK5 allowlist keeps it to the subset.
+
+# Decisions
+
+Made 2026-12-04:
+
+1. **Hosts:** both. Linux is the primary Venus host (development moves
+   there); a patched QEMU on macOS is tracked and added when it works.
+2. **Registry XML:** `vk.xml` and the Venus protocol XML are vendored as
+   pinned generator input. The generator is our own.
+3. **Shaders:** a Swift SPIR-V builder (`lib/spirv`); no glslang.
+4. **Transport:** virtio-net and virtio-blk move to the modern transport
+   in VK1 (VK1d), and the legacy path is removed afterwards.
+
+Still open: exact QEMU and virglrenderer versions for the Linux recipe
+(VK0a), and whether modern virtio-blk gets MSI-X in the same change.
