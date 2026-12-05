@@ -20,10 +20,7 @@ var netInterrupted = false
 var netWaiters: [Task] = []
 
 func netInit() {
-    guard let dev = pciFind(vendor: virtioVendor, device: virtioNetLegacyID).first else {
-        for d in pciFind(vendor: virtioVendor, device: 0x1041) {
-            print("virtio-net at \(d.location) is modern-only (needs disable-legacy=off): skipped")
-        }
+    guard let dev = virtioFind([VirtioPCIID.net, VirtioPCIID.netTransitional]).first else {
         print("net: no virtio-net device")
         return
     }

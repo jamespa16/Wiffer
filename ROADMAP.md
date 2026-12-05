@@ -79,7 +79,8 @@ What Part 3 builds on:
   show it. `./run.sh --test --smp N` runs with N CPUs (default 4). Known
   limit: a task off CPU 0 must post results rather than print, because
   consoleFlush isn't synchronised with stdoutLock.
-- **Disk (Part 5).** A legacy virtio-blk disk (polled, CPU 0 only) holds a
+- **Disk (Part 5).** A virtio-blk disk (virtio 1.x since VENUS_ROADMAP
+  VK1; INTx, CPU 0 only) holds a
   whole-disk FAT32 volume with long names. It is mounted at /disk, which
   is loaded into RAM and written through, so `write`, `mv`, `rm` and the
   editor's Ctrl-S reach the disk before they return. run.sh formats a
@@ -103,7 +104,7 @@ Parts 6–8 add:
   ring-3 code, so a spinning program can't freeze the desktop. Processes
   have fds, pipes and `wait`, and can open windows with the `lib/gui`
   widget kit.
-- **Networking (Part 7).** virtio-net with MSI-X. The IPv4, ARP, ICMP,
+- **Networking (Part 7).** virtio-net (virtio 1.x since VK1) with MSI-X. The IPv4, ARP, ICMP,
   UDP, DHCP, DNS and TCP stack runs in the kernel on CPU 0. User programs
   get sockets (`abi/netcalls.swift`). `/bin/fetch` does HTTP and HTTPS,
   and `nc`, `ping` and `host` are programs too. The kernel has `getrandom`.
@@ -837,7 +838,10 @@ V, W→X and Z don't depend on each other. They meet only at `BlockDevice`
 
 ## Design decisions
 
-- **virtio-blk, legacy interface, polled.** The legacy (0.9.5) transport
+- **virtio-blk, legacy interface, polled.** (Superseded by VENUS_ROADMAP
+  VK1: virtio-blk and virtio-net now use the virtio 1.x PCI transport,
+  `virtio_pci.swift`, with `disable-legacy=on` (1af4:1042 / 1af4:1041),
+  and the legacy path is gone. The original decision follows.) The legacy (0.9.5) transport
   works entirely through an I/O-port BAR: there's no MMIO to map. QEMU
   gets `-device virtio-blk-pci,drive=vd0,disable-legacy=off,disable-modern=on`
   (vendor 0x1AF4, device 0x1001). Completion is found by polling the used
@@ -914,6 +918,18 @@ disk off (with `--test`, the harness's main session too, via
 a temp dir. `DISK_CHECKS` (or `NODISK_CHECKS`) run after the shell checks.
 Restoring the selftest's sectors was checked by booting on 64 MiB of
 random data, running `selftest`, and comparing hashes (BIOS and UEFI).
+
+**VK1 update (VENUS_ROADMAP.md):** the disk now runs on the virtio 1.x
+transport (`VirtioModern` in `virtio_pci.swift`, the shared `VirtQueue` in
+`virtqueue.swift`): capabilities in a memory BAR instead of the I/O-port
+header, 64-bit feature negotiation with VERSION_1 and FEATURES_OK,
+separate ring addresses in `common_cfg`, notify through
+`notify_off_multiplier`, capacity read with `config_generation`. QEMU gets
+`disable-legacy=on` (1af4:1042); a transitional 1af4:1001 is driven
+through its modern capabilities too. Completion still uses legacy INTx
+through the PIC plus the ISR register (now MMIO), and parks the task.
+**Decision (VK1):** no MSI-X for the disk in this change; it would lift
+"CPU 0 only" and is a separate change.
 
 **V1. PCI** (`pci.swift`). Config mechanism #1 (0xCF8/0xCFC). Brute-force
 bus 0–255, device 0–31, and functions 0–7 for multi-function devices. That
@@ -1380,7 +1396,9 @@ can go:
 
 ### Networking
 
-- **virtio-net, legacy, like virtio-blk.** QEMU gets `-netdev
+- **virtio-net, legacy, like virtio-blk.** (VK1: now virtio 1.x,
+  `disable-legacy=on`, 1af4:1041, the 12-byte `virtio_net_hdr`; MSI-X
+  vectors are set in `common_cfg`. See the 7F note below.) QEMU gets `-netdev
   user,id=n0 -device
   virtio-net-pci,netdev=n0,disable-legacy=off,disable-modern=on`
   (1af4:1000). User-mode networking (SLIRP) needs no host setup and works
@@ -2365,6 +2383,13 @@ shifts need them in user space), harness `fetch_checks`.
   so polling stays the fallback (and is all there is without the x2APIC
   or MSI-X). `ifconfig` shows `irq: msi-x vector 0x50 on cpu 0, N
   interrupts` (or `irq: none (polled)`); BIOS and UEFI both get MSI-X.
+  **VK1 update:** on the virtio 1.x transport the header no longer moves:
+  MSI-X is enabled first (`VirtioModern.enableMSIX`, which calls
+  `pciEnableMSIX`, now in pci.swift on the bounded capability walker),
+  then `config_msix_vector` = NO_VECTOR and each queue's
+  `queue_msix_vector` = 0, read back. Without MSI-X the function's INTx is
+  disabled (polled). The rx header is 12 bytes (`num_buffers` is always
+  there with VERSION_1).
 - **lib/fetch** (DEPS tls http inflate url; I/O-free, host-tested: 28
   checks) is the reusable client the browser shares: `FetchTransport`
   (plain or a `TLSClient`: start/write/takeOutput/feed/read/

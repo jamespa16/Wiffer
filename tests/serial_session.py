@@ -40,14 +40,15 @@ if os.environ.get("WIFFER_UEFI"):
 SMP = os.environ.get("WIFFER_SMP", "4")
 ACCEL = ["-accel", "kvm"] if os.environ.get("WIFFER_KVM") == "1" else []
 
-# Part 7: every QEMU gets a legacy virtio-net NIC on QEMU's user-mode (SLIRP)
+# Part 7: every QEMU gets a virtio-net NIC on QEMU's user-mode (SLIRP)
 # network, unless run.sh --nonet (WIFFER_NONET=1) or Session(net=False).
+# VK1: virtio 1.x only (disable-legacy=on), like the disk.
 NONET = bool(os.environ.get("WIFFER_NONET"))
 NET_ARGS = ["-netdev", "user,id=n0",
-            "-device", "virtio-net-pci,netdev=n0,disable-legacy=off,disable-modern=on"]
+            "-device", "virtio-net-pci,netdev=n0,disable-legacy=on"]
 
 # Phase V: the main session gets a fresh 64 MiB scratch disk (never
-# build/disk.img) as a legacy virtio-blk device, unless run.sh --nodisk
+# build/disk.img) as a virtio-blk device, unless run.sh --nodisk
 # (WIFFER_NODISK=1) or --nodisk here. Phase Y: it's FAT32 (made by
 # fat32.mkfs, with a host-written /hello.txt), so the kernel mounts it at
 # /disk.
@@ -55,7 +56,7 @@ DISK_MIB = 64
 HOST_HELLO = b"hello from the host\n"
 def disk_args(path):
     return ["-drive", f"file={path},if=none,id=vd0,format=raw",
-            "-device", "virtio-blk-pci,drive=vd0,disable-legacy=off,disable-modern=on"]
+            "-device", "virtio-blk-pci,drive=vd0,disable-legacy=on"]
 
 def scratch_disk(mib=DISK_MIB, fat=True):
     """A raw image in a new temp dir: (path, dir to remove). FAT32 with
@@ -78,7 +79,7 @@ def remove_disk(path, d):
 # Phase V: PCI and the disk, when the main session has one. Phase Y: /disk
 # is the FAT32 scratch image (write, mkdir, mv, rm, df, fsck, disks).
 DISK_CHECKS = [
-    ("lspci", "1af4:1001 01.00"),
+    ("lspci", "1af4:1042 01.00"),
     ("lspci", "00:00.0 8086:29c0 06.00 host bridge"),
     ("disks", "vda   64 MiB    131072"),
     ("help", "disks           list block devices"),
@@ -1403,7 +1404,7 @@ def net_checks(s: Session, timeout: float) -> int:
         print(f"{'PASS' if ok else 'FAIL'}: {label}" + ("" if ok else f"\n  {detail}"))
         return ok
     got = s.command("lspci", timeout)
-    check("1af4:1000" in got and "network" in got, "net: lspci shows the virtio-net function (1af4:1000)", repr(got))
+    check("1af4:1041" in got and "network" in got, "net: lspci shows the virtio-net function (1af4:1041, virtio 1.x)", repr(got))
     deadline = time.time() + 20
     got = ""
     while time.time() < deadline:
@@ -3444,6 +3445,8 @@ def run_section(name: str, session_args: dict, steps, timeout: float) -> int:
             return failures
         for step in steps:
             step(s, timeout, check)
+    except SkipSection as e:
+        print(f"SKIP {name}: no host support ({e})")
     finally:
         s.close()
     return failures
@@ -3467,16 +3470,53 @@ def gpu_boot_screen(s, timeout, check):
     check(w >= 640 and h >= 400 and len(colours) > 1, f"boot framebuffer shows the desktop ({w}x{h}), see {dump}",
           f"{w}x{h}, {len(colours)} colours")
 
-GPU_STEPS = [gpu_lspci, gpu_boot_screen]
+def gpu_command(s, timeout, check):
+    """VK1: `gpu` shows the device at DRIVER_OK on the 1.x transport."""
+    got = s.command("gpu", timeout)
+    for line in got.replace("\r", "").splitlines()[1:-1]:
+        print(f"harness: {line}")
+    check("DRIVER_OK" in got and "negotiated: " in got and "VERSION_1" in got.split("negotiated: ", 1)[-1]
+          and "scanouts 1, capsets " in got, "DRIVER_OK, VERSION_1 negotiated, scanouts 1", repr(got))
+
+def gpu_selftest(s, timeout, check):
+    """The in-kernel selftest on this machine (it has a virtio-gpu, so the
+    VK1 gpu tests run; no disk, so the disk ones are skipped). Last step:
+    QEMU exits."""
+    s.send("selftest")
+    status, rest = wait_exit(s, max(timeout, 300.0))
+    text = rest.decode(errors="replace")
+    bad = [l for l in text.splitlines() if "FAIL" in l]
+    check(status == 1 and "VK1: virtio-gpu reached DRIVER_OK" in text, "selftest passes (with the VK1 gpu tests)",
+          f"exit {status}, {bad[:10]}\n" + text[-3000:])
+
+GPU_STEPS = [gpu_lspci, gpu_boot_screen, gpu_command, gpu_selftest]
 
 def gpu_section(timeout: float) -> int:
     """VK0c: the `gpu` section, under run.sh --gpu (virtio-vga, stock QEMU)."""
     if not qemu_has_device("virtio-vga"):
         print("FAIL: gpu: this QEMU has no virtio-vga device")
         return 1
-    return run_section("gpu", dict(monitor=True, extra_args=GPU_ARGS), GPU_STEPS, timeout)
+    return run_section("gpu", dict(monitor=True, extra_args=GPU_ARGS, iso=NODESKTOP_ISO), GPU_STEPS, timeout)
 
-VENUS_STEPS = [gpu_lspci]
+class SkipSection(Exception):
+    """Raised by a step: the host can't run the rest (reported as SKIP)."""
+
+def venus_capsets(s, timeout, check):
+    """VK1: the 3D virtio-gpu reaches DRIVER_OK with VIRGL, RESOURCE_BLOB and
+    CONTEXT_INIT, at least one capset and a host-visible region. No capset
+    means the host has no Venus: SKIP."""
+    got = s.command("gpu", timeout)
+    for line in got.replace("\r", "").splitlines()[1:-1]:
+        print(f"harness: {line}")
+    m = re.search(r"capsets (\d+)", got)
+    if m and int(m.group(1)) == 0:
+        raise SkipSection("the device offers no capsets")
+    neg = got.split("negotiated: ", 1)[-1].split("\n", 1)[0]
+    check("DRIVER_OK" in got and all(f in neg for f in ("VIRGL", "RESOURCE_BLOB", "CONTEXT_INIT", "VERSION_1"))
+          and "shared memory 1: 1024 MiB" in got, "DRIVER_OK, 3D features, capsets, 1 GiB host-visible region",
+          repr(got))
+
+VENUS_STEPS = [gpu_lspci, venus_capsets, gpu_selftest]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when
@@ -3493,7 +3533,7 @@ def venus_section(timeout: float) -> int:
         why = (probe.stderr.strip().splitlines() or ["qemu exited"])[-1]
         print(f"SKIP venus: no host support ({why})")
         return 0
-    return run_section("venus", dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY), VENUS_STEPS, timeout)
+    return run_section("venus", dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO), VENUS_STEPS, timeout)
 
 
 def wait_exit(s: Session, timeout: float):

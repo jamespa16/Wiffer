@@ -159,6 +159,89 @@ private func pciSizeBars(_ dev: PCIDevice, count: Int) -> [PCIBar] {
     return bars
 }
 
+// MARK: Capabilities (VK1a)
+
+enum PCICapID {
+    static let vendor: UInt8 = 0x09
+    static let msix: UInt8 = 0x11
+}
+
+struct PCICapability {
+    /// Capability ID (PCICapID).
+    var id: UInt8
+    /// Offset of its header in config space (0x40...0xFC, dword-aligned).
+    var offset: UInt8
+}
+
+/// Walk a function's capability list, reading config space through
+/// `read32` (dword reads at dword-aligned offsets; injectable for the
+/// selftests). The list is device data: a pointer below 0x40 or one seen
+/// before (a loop) makes the whole list malformed (nil). The bottom two bits
+/// of each pointer are reserved and masked. At most 48 entries fit in
+/// 0x40...0xFF, and the seen-set bounds the walk to that. No list (status
+/// bit 4 clear) is an empty array.
+func pciWalkCapabilities(_ read32: (UInt8) -> UInt32) -> [PCICapability]? {
+    guard (read32(0x04) >> 16) & 0x10 != 0 else { return [] }
+    var caps: [PCICapability] = []
+    var seen: UInt64 = 0 // bit (offset - 0x40) / 4
+    var next = UInt8(truncatingIfNeeded: read32(0x34)) & 0xFC
+    while next != 0 {
+        guard next >= 0x40 else { return nil }
+        let bit = UInt64(1) << UInt64((next - 0x40) >> 2)
+        guard seen & bit == 0 else { return nil }
+        seen |= bit
+        let header = read32(next)
+        caps.append(PCICapability(id: UInt8(truncatingIfNeeded: header), offset: next))
+        next = UInt8(truncatingIfNeeded: header >> 8) & 0xFC
+    }
+    return caps
+}
+
+/// One config-space byte through a dword reader.
+func pciConfigByte(_ read32: (UInt8) -> UInt32, _ offset: Int) -> UInt8 {
+    UInt8(truncatingIfNeeded: read32(UInt8(truncatingIfNeeded: offset & 0xFC)) >> UInt32((offset & 3) * 8))
+}
+
+extension PCIDevice {
+    /// This function's capabilities; nil if the list is malformed.
+    var capabilities: [PCICapability]? { pciWalkCapabilities { read32($0) } }
+}
+
+// MARK: MSI-X (Phase 7F; VK1: shared by every virtio driver)
+
+/// Find the MSI-X capability, map its table, aim entry 0 at `apicID` with
+/// `vector` (fixed, edge), and enable MSI-X (legacy INTx off). False if the
+/// function has no usable MSI-X (no capability, a malformed list, a table
+/// outside its BAR).
+func pciEnableMSIX(_ dev: PCIDevice, vector: UInt8, apicID: UInt32) -> Bool {
+    guard apicID < 256, let caps = dev.capabilities,
+          let cap = caps.first(where: { $0.id == PCICapID.msix })?.offset, cap <= 0xF4 else { return false }
+    let header = dev.read32(cap)
+    let tableSize = Int((header >> 16) & 0x7FF) + 1
+    let tableReg = dev.read32(cap + 4)
+    let bir = Int(tableReg & 7)
+    guard bir < dev.bars.count, !dev.bars[bir].isIO, dev.bars[bir].address != 0 else { return false }
+    let bar = dev.bars[bir]
+    let tableOffset = UInt64(tableReg & ~7)
+    guard tableOffset <= bar.size, UInt64(tableSize * 16) <= bar.size - tableOffset else { return false }
+    guard let table = mapMMIO(UInt(bar.address + tableOffset), tableSize * 16) else { return false }
+    dev.enable(memory: true)
+    // Masked (function mask) while the entries are written.
+    dev.write32(cap, (header & 0xFFFF) | ((header >> 16) | 0xC000) << 16)
+    for i in 0..<tableSize {
+        let e = table + 16 * i
+        mmio_write32(e, UInt32(0xFEE0_0000) | apicID << 12)
+        mmio_write32(e + 4, 0)
+        mmio_write32(e + 8, UInt32(vector))
+        mmio_write32(e + 12, i == 0 ? 0 : 1) // only entry 0 unmasked
+    }
+    dma_fence()
+    // INTx off (command bit 10), then enable with the function unmasked.
+    dev.write32(0x04, (dev.read32(0x04) & 0xFFFF) | 0x400)
+    dev.write32(cap, (header & 0xFFFF) | (((header >> 16) & ~0x4000) | 0x8000) << 16)
+    return (dev.read32(cap) >> 16) & 0xC000 == 0x8000
+}
+
 /// Every function with this vendor/device ID pair, in bus order.
 func pciFind(vendor: UInt16, device: UInt16) -> [PCIDevice] {
     pciDevices.filter { $0.vendorID == vendor && $0.deviceID == device }

@@ -86,7 +86,7 @@ What this builds on (from the code, 2026-12-04):
 - **PCI** (`pci.swift`): config-space enumeration via I/O ports, BAR
   sizing including 64-bit and prefetchable BARs, `lspci`. **No capability-list
   walker** beyond what MSI-X needs (`pciEnableMSIX` in virtio_net.swift).
-- **virtio**: `virtio_blk.swift` and `virtio_net.swift` use only the
+- **virtio**: (before VK1) `virtio_blk.swift` and `virtio_net.swift` used only the
   **legacy 0.9.5 I/O-port transport** (`disable-modern=on` in run.sh).
   virtio-gpu has **no legacy interface** (modern ID 1af4:1050), so it needs
   the virtio 1.x PCI transport: capability structures, `common_cfg`,
@@ -272,7 +272,8 @@ prints `SKIP venus: no host support`.
 with a VGA front, stock QEMU). `--venus` adds the line above, with
 `gtk,gl=on` (`WIFFER_GL_DISPLAY` picks another GL display) or
 `egl-headless,gl=on` with `--nographic` (serial on `mon:stdio`, so Ctrl-A X
-still quits). They are exclusive. Each checks `-device help` and stops with
+still quits). They are exclusive, except with `--test` (separate
+sections). Each checks `-device help` and stops with
 a clear message if the device is missing (`--venus --test` leaves that to
 the harness, which skips). Defaults are unchanged.
 
@@ -323,6 +324,88 @@ the BAR, looping list) are rejected.
 **Done when:** virtio-net and virtio-blk run on the modern transport with
 `./run.sh --test` green, virtio-gpu reaches DRIVER_OK on stock QEMU, and
 `lspci`/a new `gpu` shell command shows its negotiated features.
+
+### VK1 as built (2026-12-04)
+
+Files: `pci.swift` (capability walker, `pciEnableMSIX` moved here),
+`virtio_pci.swift` (new: `VirtioModern`, capability parsing, selftests),
+`virtqueue.swift` (new: `VirtQueue`), `virtio_net.swift`,
+`virtio_blk.swift`, `virtio_gpu.swift` (new), `bridge.h`
+(`mmio_read8/16/32`, `mmio_write8/16/32`: single volatile accesses).
+
+- **VK1a.** `pciWalkCapabilities(read32)` walks the list through an
+  injectable dword reader. A pointer below 0x40 or one already seen (a
+  loop, tracked in a 48-bit set, so the walk is bounded) makes the whole
+  list nil; reserved low bits are masked. `PCIDevice.capabilities` wraps
+  it. `virtioParseCaps` keeps a vendor capability only if `cap_len` covers
+  its fields (16, 20 for notify, 24 for shared memory) inside config
+  space, the BAR exists and is memory, the length is nonzero (common at
+  least 0x38), and offset + length lies inside the BAR without overflow;
+  anything else is dropped and counted. PCI-cfg and unknown types are
+  ignored. `VirtioLayout.select` takes the first usable common/notify/ISR
+  (required) and device (optional) block and every shared-memory region.
+- **VK1b. `VirtioModern`** maps common (0x38 bytes), ISR (1) and device
+  config (up to a page) uncached, enables memory decoding and bus
+  mastering, resets (waits, bounded, for status 0), sets ACKNOWLEDGE and
+  DRIVER and reads the 64-bit device features. `negotiate` accepts
+  `wanted & offered` plus VERSION_1 (required), sets FEATURES_OK and
+  checks it stuck. `enableMSIX(vector:)` (x2APIC only) runs
+  `pciEnableMSIX` and sets `config_msix_vector` to NO_VECTOR. `setupQueue`
+  caps the size (power of two), checks `queue_notify_off *
+  notify_off_multiplier` against the notify block, allocates a
+  `VirtQueue`, maps its 2-byte notify register, writes the three ring
+  addresses, binds MSI-X entry 0 and reads it back (`vectorBound`), and
+  enables it; queues start with interrupts suppressed. Config reads
+  (`config8/16/32/64`) are bounded by the device block and return nil past
+  it; `config64` retries on `config_generation`.
+- **VK1c. `VirtQueue`** (one split-ring implementation, legacy-style
+  layout: descriptors + avail, used ring at the next page) with
+  `allocate`, `free`, `setDescriptor(next:)`, `publish`, `commit`,
+  `notify`, `hasUsed`, `popUsed`, `suppressInterrupts`. Used-ring ids and
+  lengths stay device data: callers bounds-check them (net checks ids
+  against its buffer counts and ignores duplicates on tx).
+- **VK1d.** virtio-net first, then virtio-blk, both modern-only;
+  `disable-legacy=on` in run.sh and the harness (lspci now shows 1af4:1041
+  and 1af4:1042; transitional 1000/1001 functions are driven through
+  their modern capabilities). The legacy register code is deleted.
+  virtio-net's header is 12 bytes with VERSION_1. **Decision:** modern
+  virtio-blk stays on INTx (PIC, parks the waiting task, ISR read through
+  MMIO), no MSI-X in this change.
+- **virtio-gpu** (`virtio_gpu.swift`, `gpuInit()` after `diskInit()`):
+  negotiates VERSION_1 plus EDID, VIRGL, RESOURCE_BLOB and CONTEXT_INIT
+  when offered (VK2 may narrow this for 2D), reads `num_scanouts` (1–16,
+  else FAILED) and `num_capsets` (≤ 64), sets up the control (64) and
+  cursor (16) queues polled, disables INTx (no handler yet, possibly a
+  shared line), and sets DRIVER_OK. No commands are sent, so QEMU keeps
+  showing virtio-vga's VGA side and the Limine framebuffer is untouched.
+  Shell `gpu`: status, offered/negotiated features by name, scanouts,
+  capsets, queue sizes, shared memory regions. Under `--venus` here:
+  `VIRGL EDID RESOURCE_BLOB CONTEXT_INIT VERSION_1` negotiated, 3 capsets,
+  shared memory 1 = 1024 MiB in BAR 4 (above 4 GiB, e.g. 0xfff80000000).
+- **Tests:** `virtioPCITests` (fake config spaces: two-entry list,
+  0x40→0x50→0x40 loop, self loop, pointer below 0x40, no list, a 48-entry
+  ring; virtio caps past the BAR, overflowing, running off the end, BAR 7,
+  I/O BAR, short notify cap, off config space; the 64-bit shared-memory
+  cap and one past its BAR; queue layout and non-power-of-two sizes).
+  `gpuTests` (DRIVER_OK, config values, only offered features, queues,
+  bounded config reads; capsets and the host-visible region when VIRGL).
+  `virtioTests` checks vda is on VERSION_1. The harness `gpu` section runs
+  `lspci`, a screendump, `gpu` and the full `selftest` on a virtio-vga
+  machine; `venus` runs `lspci`, `gpu` (SKIP if no capsets) and `selftest`.
+- **Verified:** `./run.sh --test` (TCG) exit 0, 587 PASS, selftest 896/0;
+  `./run.sh --test --kvm --gpu --venus` exit 0, 596 PASS (both sections);
+  `./run.sh --test --kvm --uefi --gpu` exit 0, 592 PASS. The 10 MiB fetch
+  through SLIRP took 260–280 ms standalone under TCG (better than the
+  legacy driver's recorded 440 ms) and 70 ms under KVM; one loaded full
+  TCG run measured 6.2 s (a dozen QEMUs plus other builds on the host).
+- **For VK2:** find the device with `virtioGPU` (or
+  `virtioFind([VirtioPCIID.gpu])`); `VirtioModern.open` → `negotiate` →
+  optional `enableMSIX(vector:)` (needs a new `Vector` entry and dispatch
+  case; today only `Vector.net` exists, and `pciEnableMSIX` aims every
+  queue at table entry 0) → `setupQueue(i, maxSize:)` per queue →
+  `driverOK()`; `queue.notify()` after `commit()`; `isrStatus()` for INTx;
+  `sharedMemory` lists cfg_type 8 regions (id, BAR, physical address,
+  64-bit length), unmapped.
 
 ## Phase VK2: virtio-gpu 2D (display, cursor)
 
@@ -636,5 +719,6 @@ Made 2026-12-04:
 4. **Transport:** virtio-net and virtio-blk move to the modern transport
    in VK1 (VK1d), and the legacy path is removed afterwards.
 
-Still open: exact QEMU and virglrenderer versions for the Linux recipe
-(VK0a), and whether modern virtio-blk gets MSI-X in the same change.
+Settled in VK0/VK1: the Linux recipe's versions (QEMU 10.2.1,
+virglrenderer 1.2.0; see VK0 as built), and modern virtio-blk keeps INTx
+for now (MSI-X for the disk is a separate change).

@@ -92,7 +92,8 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ "$SMP" =~ ^[1-9][0-9]*$ ]] || { echo "invalid --smp count: $SMP" >&2; exit 1; }
-(( GPU && VENUS )) && { echo "--gpu and --venus are exclusive (--venus is a superset)" >&2; exit 1; }
+# (With --test both may be given: each is its own harness section.)
+(( GPU && VENUS && ! TEST )) && { echo "--gpu and --venus are exclusive outside --test" >&2; exit 1; }
 
 # VK0: the GPU devices must exist in this QEMU (`-device help`).
 qemu_has_device() {
@@ -165,7 +166,7 @@ elif (( VENUS )); then
     DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-gtk},gl=on" -serial stdio)
   fi
 fi
-# Phase V: the virtio disk (legacy virtio-blk: see ROADMAP Part 5).
+# Phase V: the virtio disk. VK1: virtio 1.x only (disable-legacy=on).
 DISK=build/disk.img
 if (( ! NODISK )); then
   # Phase Y: a new image is formatted FAT32 (by the host tool) with a README.
@@ -175,11 +176,12 @@ if (( ! NODISK )); then
     printf 'Wiffer disk\n\nThis FAT32 volume is mounted at /disk. Files written there survive a reboot.\n' |
       python3 tests/fat32.py put "$DISK" - /README.TXT
   fi
-  EXTRA+=(-drive "file=$DISK,if=none,id=vd0,format=raw" -device virtio-blk-pci,drive=vd0,disable-legacy=off,disable-modern=on)
+  EXTRA+=(-drive "file=$DISK,if=none,id=vd0,format=raw" -device virtio-blk-pci,drive=vd0,disable-legacy=on)
 fi
-# Part 7 (Phase 7A): legacy virtio-net on QEMU's user-mode network (SLIRP).
+# Part 7 (Phase 7A): virtio-net on QEMU's user-mode network (SLIRP); VK1:
+# virtio 1.x only.
 if (( ! NONET )); then
-  EXTRA+=(-netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-legacy=off,disable-modern=on)
+  EXTRA+=(-netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-legacy=on)
   (( PCAP )) && EXTRA+=(-object filter-dump,id=f0,netdev=n0,file=build/net.pcap)
 fi
 exec qemu-system-x86_64 -M q35 "${MEM_ARGS[@]}" -cpu max -smp "$SMP" -cdrom "$ISO" -boot d -no-reboot -no-shutdown \

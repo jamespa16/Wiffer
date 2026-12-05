@@ -80,6 +80,7 @@ func kernelMain() -> Never {
     smpInit()
 
     diskInit() // Phase V: PCI scan, virtio-blk disks (vda, ...)
+    gpuInit() // VK1: virtio-gpu to DRIVER_OK, if there is one
     randomInit() // Phase 8A: seed the getrandom DRBG (RDSEED/RDRAND, TSC jitter, RTC)
     print("random: ChaCha20 DRBG seeded from \(randomSource)")
     netInit() // Part 7: virtio-net (eth0), DHCP, the netd task

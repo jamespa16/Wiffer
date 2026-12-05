@@ -400,6 +400,16 @@ static inline uint8_t dma_load8(const void *p) {
 // Full fence (mfence): ring updates before the notify port write.
 static inline void dma_fence(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
 
+// VK1: device registers in memory BARs (mapped uncached by mapMMIO). Each
+// access is exactly one volatile load or store of that width, never merged,
+// split or reordered with other volatile accesses (Swift has no volatile).
+static inline uint8_t mmio_read8(const void *p) { return *(const volatile uint8_t *)p; }
+static inline uint16_t mmio_read16(const void *p) { return *(const volatile uint16_t *)p; }
+static inline uint32_t mmio_read32(const void *p) { return *(const volatile uint32_t *)p; }
+static inline void mmio_write8(void *p, uint8_t v) { *(volatile uint8_t *)p = v; }
+static inline void mmio_write16(void *p, uint16_t v) { *(volatile uint16_t *)p = v; }
+static inline void mmio_write32(void *p, uint32_t v) { *(volatile uint32_t *)p = v; }
+
 // ---- Part 7 (Phase 7D): RDRAND for TCP initial sequence numbers -------------
 
 // One 64-bit RDRAND value into *out: 1 on success, 0 if the DRNG had nothing

@@ -107,6 +107,7 @@ func runSelfTests() -> Never {
     pciTests(&t)
     rtcTests(&t)
     virtioTests(&t)
+    gpuTests(&t) // VK1: virtio-gpu (only with run.sh --gpu / --venus)
 
     // Phases W and X: FAT32.
     fatTests(&t)
