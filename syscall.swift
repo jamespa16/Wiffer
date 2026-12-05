@@ -128,6 +128,8 @@ func handleSyscall(_ n: UInt64, _ a1: UInt64, _ a2: UInt64, _ a3: UInt64, _ a4: 
         return p.protectRange(UInt(a1), a2, prot: a3)
     case SyscallNumber.testWaitIRQs:
         return sysTestWaitIRQs(a1, a2)
+    case SyscallNumber.gpuOpen...SyscallNumber.clockNanoseconds:
+        return gpuSyscall(p, n, a1, a2, a3, a4, a5) // VK4: gpu_user.swift
     default:
         return netSyscall(p, n, a1, a2, a3, a4, a5) // 50-69: sockets, resolve, getrandom, time
     }

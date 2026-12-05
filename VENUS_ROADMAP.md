@@ -732,6 +732,87 @@ blobs mapped and a submit in flight.
 a blob and wait on a fence. libwiffer gets a thin `GPU` wrapper, and SDK.md
 §4/§6 describe it.
 
+### VK4 as built (2026-12-04)
+
+Files: `abi/gpucalls.swift` (new: numbers 70–81, `GPUDeviceInfo`,
+`GPUBlobRequest`, `GPULimit`, ...), `gpu_user.swift` (new: `GPUFile`, the
+handlers, the monotonic clock), `gpu_user_selftest.swift` (new),
+`user/libwiffer/gpu.swift` (new: `GPU`, `Time.nanoseconds`),
+`user/gputest` (new: the ring-3 test program), `syscall.swift`
+(dispatch), `interrupts.swift` (`clockTick`).
+
+| # | Call | Arguments → result |
+|---|---|---|
+| 70 | `gpu_open` | → fd; ENODEV without `gpu3D`; EBUSY for a second one in the process |
+| 71 | `gpu_info` | fd, `GPUDeviceInfo*` (features, host-visible size/free, capset mask, limits, interrupts) |
+| 72 | `gpu_capset` | fd, id, version, buf, len → bytes (cut to len); ENOENT |
+| 73 | `gpu_context_create` | fd, capset id, ring count → ctx handle |
+| 74 | `gpu_context_destroy` | fd, ctx (CTX_DESTROY, then its blobs) |
+| 75 | `gpu_submit` | fd, ctx, buf, len, fence ring (UInt64.max: none) → seq / 0 |
+| 76 | `gpu_blob_create` | fd, `GPUBlobRequest*` in/out → handle; out: handle, host resource id, map_info, size |
+| 77 | `gpu_blob_map` | fd, blob → address (stable, same on repeat) |
+| 78 | `gpu_blob_unmap` / 79 `gpu_blob_close` | fd, blob |
+| 80 | `gpu_fence_wait` | fd, ctx, ring, seq, timeout ns (0: check + arm, max: forever) → 0 / ETIMEDOUT / EINTR |
+| 81 | `clock_ns` | → monotonic ns |
+
+- **Shape.** Exactly what `VenusTransport` needs: blob create does
+  CREATE_BLOB + ATTACH + MAP_BLOB (mappable) in one call and returns the
+  handle, the host resource id and the rounded size; `gpu_blob_map` maps
+  the region range into the process. Handles are per fd (one counter for
+  contexts and blobs, never reused on the fd); resource ids are reported
+  but never accepted as arguments.
+- **Ownership.** One GPU fd per process (so per-fd limits are per-process
+  limits). Only the opener uses it (EPERM for a child it was passed to);
+  any holder may close it.
+- **Limits** (`GPULimit`): 4 contexts, 256 blobs (EMFILE), 256 MiB of
+  mappable blobs (the host-visible bytes they hold) and 1 GiB of blobs in
+  all (ENOMEM), 64 KiB per submit (E2BIG; also not a multiple of 4:
+  EINVAL), 8 fences in flight per fd and the device-wide detached-slot cap
+  (EAGAIN), 16 armed fences, 64 KiB capsets. Arguments only through
+  copyIn/copyOut and `userRangeReady` (the blob request is checked
+  writable before anything is created).
+- **Mappings.** A region of the process (so `map` avoids it) whose pages
+  are the BAR's: present, user, RW, NX, not owned, caching from map_info
+  (CACHED → WB: the runtime's `lock cmpxchg` works). Unmap removes only
+  pages that still point at the blob. The range is reused at once when
+  the owner's own thread unmapped it; otherwise (exit, kill, a child
+  closing the last reference) the GPU file keeps the address space alive
+  and gives the range back from `AddressSpace.whenReleased`, after the
+  space's tables are gone.
+- **Teardown** (last close, exit, kill): every context destroyed first
+  (fences in flight get up to 1 s, then CTX_DESTROY), then every blob
+  closed (UNMAP_BLOB, UNREF; DETACH skipped for dead contexts), armed
+  fences dropped, the address space reference let go.
+- **Fences and `wait`.** `gpu_fence_wait` blocks in `GPU3D.waitFence`
+  (woken by `gpud` after the MSI-X interrupt; a kill ends it with EINTR).
+  Timeout 0 only checks; if the fence hasn't signalled it is armed, and the
+  fd's `ready()` (which collects first) is readable once any armed fence
+  has signalled; a later successful wait disarms it. The fd's wait list is
+  the device's, so any fence wakes `wait`ers (spurious wakeups are allowed).
+- **Clock.** `clock_ns`: the 100 Hz tick plus the TSC's progress into the
+  current tick (TSC per tick measured on CPU 0 every 100 ticks), clamped
+  to the tick and made monotonic across CPUs with an atomic max. `yield`
+  (1) already existed for the runtime's `relax`.
+- **libwiffer `GPU`**: see SDK.md §4 ("GPU").
+- **Tests** (`gpuUserTests`, after the window tests; `/bin/gputest`):
+  `bad` (EBUSY second open, EBADF/EFAULT/ENOENT/EINVAL/E2BIG on every call:
+  bad fds, kernel and null pointers, unknown handles and capsets, versions,
+  ring counts, sizes, flags, blob kinds, a non-mappable blob id 0 (EIO from the host), double close
+  and destroy, use after close), `basic` (info, capset and a cut one, an
+  unfenced and fenced submits with seqs, a blocking wait, a poll that arms
+  and `wait` readiness, a 4 KiB submit through the extra buffer, a blob
+  mapped CACHED, written, read, mapped again at the same address, unmapped
+  and remapped with the data intact, a context destroyed with a mapped blob
+  taking it along), `caps` (5th context EMFILE, 64 KiB submit OK and over
+  E2BIG, 32 × 8 MiB mappable blobs all mapped then ENOMEM, 256 4 KiB mappable blobs then
+  EMFILE, closed with everything open), and a process killed with a
+  context, two mapped blobs and fenced submits in flight. After each:
+  contexts, blobs, host-visible bytes, frames and heap back at baseline,
+  no GPU fd left, no fences out. Without a 3D GPU, `gputest nodev`:
+  ENODEV, EBADF, and the clock runs forward. Not tested: the fence cap
+  (ring 0 fences retire too fast to hold 8 out, and fences on unbound
+  rings would leak slots for good).
+
 ## Phase VK5: Venus protocol codegen (`tools/gen_venus.py`, `lib/venus`)
 
 Host-only; needs no QEMU.

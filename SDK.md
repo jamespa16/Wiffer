@@ -288,6 +288,48 @@ tasks processes windows cpuCount compositorFrames year month day hour minute
 second busy0...busy7`. Programs without `gui` can call
 `syscall(SyscallNumber.sysinfo, ptr)` themselves (see `user/js/host.swift`).
 
+### GPU (virtio-gpu 3D, Venus)
+
+The machine's 3D virtio-gpu (`./run.sh --venus` on a Venus host) as a fd
+(VENUS_ROADMAP.md VK4; ABI in `abi/gpucalls.swift`). One per process;
+`lib/venus` (`VenusWifferTransport`, VK6) is the usual user.
+
+```swift
+final class GPU { let fd: Int }
+GPU.open() throws(SysError) -> GPU                       // ENODEV: no 3D GPU; EBUSY: already open
+gpu.info() throws(SysError) -> GPUDeviceInfo             // features, hostVisibleSize/Free, capsetMask, limits
+gpu.capset(id: UInt32, version: UInt32, maxBytes: Int = 4096) throws(SysError) -> [UInt8]   // ENOENT: none
+gpu.createContext(capsetID: UInt32, ringCount: UInt32) throws(SysError) -> UInt32          // handle
+gpu.destroyContext(_ ctx: UInt32) -> Int                 // also closes the context's blobs
+gpu.submit(context: UInt32, _ bytes: [UInt8], fenceRing: UInt32? = nil) throws(SysError) -> UInt64  // fence seq or 0
+gpu.createBlob(context: UInt32, memory: UInt32, flags: UInt32, size: Int,
+               blobID: UInt64 = 0) throws(SysError) -> GPUBlobInfo   // handle, resourceID, size, mapInfo
+gpu.mapBlob(_ handle: UInt32) throws(SysError) -> UnsafeMutableRawPointer   // RW, NX, stable
+gpu.unmapBlob(_ handle: UInt32) -> Int
+gpu.closeBlob(_ handle: UInt32) -> Int
+gpu.waitFence(context: UInt32, ring: UInt32, seq: UInt64,
+              timeoutNanoseconds: UInt64) throws(SysError) -> Bool   // false: timed out
+gpu.file: File                                           // for wait(): readable when an armed fence signals
+gpu.close() -> Int
+Time.nanoseconds: UInt64                                 // clock_ns: monotonic, all CPUs
+```
+
+- Blobs: `memory` is `GPUBlobMemory.host3D` (the only kind accepted);
+  `flags` `GPUBlobFlags.mappable` (1), `.shareable` (2), `.crossDevice` (4).
+  A mappable blob is placed in the host-visible region at create; `mapBlob`
+  maps it with the caching `mapInfo` names (`GPUMapInfo.cached` → write-back).
+  Venus shared memory is exactly `host3D`, `mappable`, blob id 0.
+- Fences: `fenceRing` fences the submit on that ring_idx of the context
+  (`ringCount` of them). Ring 0 is the host's CPU timeline (signals when the
+  host has consumed the submit); fence other rings only once the host has
+  bound them (Venus: a VkQueue with that ring), or the fence never signals.
+  `waitFence(..., timeoutNanoseconds: 0)` checks without blocking and arms
+  the fence: `wait` on `gpu.file` turns readable when it signals.
+- Limits per process (`GPULimit`): 4 contexts, 256 blobs, 256 MiB of
+  mappable blobs, 1 GiB of blobs, 64 KiB per submit, 8 fences in flight
+  (`EMFILE`, `ENOMEM`, `E2BIG`, `EAGAIN`). Closing the fd (or exiting, or
+  being killed) destroys everything.
+
 ### Sockets (IPv4: TCP, UDP, ICMP echo)
 
 Addresses are `UInt32` in host order (`10.0.2.2` = `0x0A00_0202`).
@@ -540,6 +582,18 @@ numbers return `-ENOSYS`. This is Wiffer's own table, not Linux's.
 | 59 | resolve | name, nameLen, out, outLen, options (server ip<<16\|port in bits 0–47; `ResolveOption.nonBlocking` = 1<<48) → bytes (ResolveRecord) |
 | 60 | getrandom | buf, len (≤ 65536), flags (0) → len |
 | 61 | time | → Unix seconds |
+| 70 | gpuOpen | → fd / -ENODEV / -EBUSY |
+| 71 | gpuInfo | fd, GPUDeviceInfo* |
+| 72 | gpuCapset | fd, id, version, buf, len (≤ 64 KiB) → bytes / -ENOENT |
+| 73 | gpuContextCreate | fd, capsetID (≤ 255), ringCount (1–64) → ctx handle |
+| 74 | gpuContextDestroy | fd, ctx (its blobs go too) |
+| 75 | gpuSubmit | fd, ctx, buf, len (×4, ≤ 64 KiB), fenceRing (`GPUFenceRing.none` = UInt64.max) → fence seq / 0 |
+| 76 | gpuBlobCreate | fd, GPUBlobRequest* (in: context, memory, flags, size, blobID; out: handle, resourceID, mapInfo, blobSize) → handle |
+| 77 | gpuBlobMap | fd, blob → address |
+| 78 | gpuBlobUnmap | fd, blob |
+| 79 | gpuBlobClose | fd, blob |
+| 80 | gpuFenceWait | fd, ctx, ring, seq, timeoutNs (0 = check + arm; UInt64.max = forever) → 0 / -ETIMEDOUT / -EINTR |
+| 81 | clockNanoseconds | → ns since boot (monotonic) |
 | 99 | testWaitIRQs | kernel selftests only |
 
 Non-blocking sockets return `-EAGAIN` (connect: `-EINPROGRESS`). A kill ends
@@ -553,6 +607,8 @@ any blocking call with `-EINTR`.
 * `WinInfo { address: UInt64, width, height, stride, reserved: Int32 }` — pixels XRGB8888, `stride` pixels per row.
 * `WinEvent { kind: UInt16, mods: UInt16, a, b, c: Int32 }` (16 bytes; read whole records). Kinds: key 1 (a = code, mods = `WinMod` ctrl 1/alt 2/shift 4/meta 8), mouse 2 (a, b = position; mods = buttons; c = wheel), resize 3 (a, b = new size), focus 4 (a = 1/0), close 5.
 * `SocketAddress { ip: UInt32, port: UInt16, ttl: UInt8, reserved: UInt8 }`.
+* `GPUDeviceInfo { features, hostVisibleSize, hostVisibleFree, capsetMask, maxSubmit, maxMappedBytes, interrupts: UInt64 }` (56 bytes).
+* `GPUBlobRequest { context, memory, flags, reserved: UInt32; size, blobID: UInt64; handle, resourceID, mapInfo, reserved2: UInt32; blobSize: UInt64 }` (48 bytes).
 * `ResolveRecord`: header (count, cached, aliasCount, 0), `count` × u32 addresses, then NUL-terminated aliases. `maxSize` 4096.
 
 **Errno**: EPERM 1, ENOENT 2, ESRCH 3, EINTR 4, EIO 5, E2BIG 7, ENOEXEC 8,
@@ -578,7 +634,8 @@ NULL, envp, NULL, auxv); `_start` calls `wiffer_init`, then `main`, then
    `abi/netcalls.swift` (both compile into kernel and programs; names must
    be unique across both).
 2. Kernel handler: dispatch in `syscall.swift`; files in `sysfile.swift`,
-   network in `sysnet.swift`, windows in `window_user.swift`.
+   network in `sysnet.swift`, windows in `window_user.swift`, the GPU in
+   `gpu_user.swift` (`abi/gpucalls.swift`).
 3. Swift wrapper in `user/libwiffer/` (throwing via `checked`).
 4. Document it here (section 4 and the table above).
 

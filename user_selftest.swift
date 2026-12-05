@@ -123,7 +123,7 @@ func ringThreeTests(_ t: inout SelfTest) {
     let unmapped = [0x48, 0xBF] + imm64(base + 0x10_0000) + [0xBE] + imm32(8)
         + blobSyscall(SyscallNumber.debugWrite) + blobExitRAX
     t.check("6B: copyIn rejects unmapped user memory", runBlob("efault2", unmapped).status == .exited(-Errno.EFAULT))
-    t.check("6B: unknown syscall is -ENOSYS", runBlob("nosys", blobSyscall(77) + blobExitRAX).status
+    t.check("6B: unknown syscall is -ENOSYS", runBlob("nosys", blobSyscall(98) + blobExitRAX).status
             == .exited(-Errno.ENOSYS))
 
     // Faults: killed with a report, never a panic.

@@ -145,7 +145,7 @@ func handleIRQ(_ irq: UInt8) {
         return
     }
     switch irq {
-    case 0: ticks &+= 1; cpuUsageTick(); watchdogTick(); expireDeadlines(); sliceTick()
+    case 0: ticks &+= 1; clockTick(); cpuUsageTick(); watchdogTick(); expireDeadlines(); sliceTick()
     case 1: keyboardIRQ(); entropyAddInterrupt(1)
     case 12: mouseIRQ(); entropyAddInterrupt(12)
     default: break

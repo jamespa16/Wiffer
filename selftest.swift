@@ -143,6 +143,9 @@ func runSelfTests() -> Never {
     // Phase 6F: windows for processes.
     windowTests(&t)
 
+    // VK4: the GPU fd from ring 3 (gputest; ENODEV without a 3D GPU).
+    gpuUserTests(&t)
+
     // Phases 7E/7F/8A: sockets from ring 3, MSI-X, getrandom and time.
     socketTests(&t)
 
