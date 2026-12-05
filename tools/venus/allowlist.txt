@@ -1,0 +1,186 @@
+# What tools/gen_venus.py generates (VENUS_ROADMAP.md, VK5).
+#
+#   command <vkName>     an encoder, a reply decoder and a reply encoder
+#   pnext <VkStruct>     allow this struct in the pNext chains of every
+#                        generated struct it extends (structextends in vk.xml)
+#   struct <VkStruct>    generate this struct even if no command reaches it
+#   extension <VK_..>    take this extension's enum values (core 1.0-1.4 and
+#                        the two Venus extensions are always taken)
+#
+# Structs reached from a command's parameters are generated automatically.
+# Keep this to what lib/venus (VK6) and lib/vk (VK7) need: every command
+# here adds code to every program that links lib/venus.
+
+# --- Venus transport (VK_MESA_venus_protocol, spec version 3) -------------
+command vkSetReplyCommandStreamMESA
+command vkSeekReplyCommandStreamMESA
+command vkExecuteCommandStreamsMESA
+command vkCreateRingMESA
+command vkDestroyRingMESA
+command vkNotifyRingMESA
+command vkWriteRingExtraMESA
+command vkSubmitVirtqueueSeqnoMESA
+command vkWaitVirtqueueSeqnoMESA
+command vkWaitRingSeqnoMESA
+command vkGetMemoryResourcePropertiesMESA
+command vkResetFenceResourceMESA
+command vkWaitSemaphoreResourceMESA
+command vkImportSemaphoreResourceMESA
+pnext VkRingMonitorInfoMESA
+pnext VkRingPriorityInfoMESA
+pnext VkMemoryResourceAllocationSizePropertiesMESA
+
+# --- Instance and physical devices -----------------------------------------
+command vkEnumerateInstanceVersion
+command vkEnumerateInstanceExtensionProperties
+command vkCreateInstance
+command vkDestroyInstance
+command vkEnumeratePhysicalDevices
+command vkEnumerateDeviceExtensionProperties
+command vkGetPhysicalDeviceProperties
+command vkGetPhysicalDeviceProperties2
+command vkGetPhysicalDeviceFeatures
+command vkGetPhysicalDeviceFeatures2
+command vkGetPhysicalDeviceMemoryProperties
+command vkGetPhysicalDeviceMemoryProperties2
+command vkGetPhysicalDeviceQueueFamilyProperties
+command vkGetPhysicalDeviceQueueFamilyProperties2
+command vkGetPhysicalDeviceFormatProperties
+command vkGetPhysicalDeviceFormatProperties2
+command vkGetPhysicalDeviceImageFormatProperties
+pnext VkPhysicalDeviceVulkan11Properties
+pnext VkPhysicalDeviceVulkan12Properties
+pnext VkPhysicalDeviceVulkan13Properties
+pnext VkPhysicalDeviceDriverProperties
+pnext VkPhysicalDeviceIDProperties
+pnext VkPhysicalDeviceTimelineSemaphoreProperties
+pnext VkPhysicalDeviceVulkan11Features
+pnext VkPhysicalDeviceVulkan12Features
+pnext VkPhysicalDeviceVulkan13Features
+pnext VkPhysicalDeviceTimelineSemaphoreFeatures
+pnext VkPhysicalDeviceSynchronization2Features
+pnext VkPhysicalDeviceDynamicRenderingFeatures
+pnext VkFormatProperties3
+
+# --- Device and queues -------------------------------------------------------
+command vkCreateDevice
+command vkDestroyDevice
+command vkGetDeviceQueue
+command vkGetDeviceQueue2
+command vkQueueSubmit
+command vkQueueSubmit2
+command vkQueueWaitIdle
+command vkDeviceWaitIdle
+# PhysicalDeviceFeatures2 in VkDeviceCreateInfo's chain
+pnext VkPhysicalDeviceFeatures2
+pnext VkDeviceQueueTimelineInfoMESA
+pnext VkTimelineSemaphoreSubmitInfo
+
+# --- Synchronization ---------------------------------------------------------
+command vkCreateFence
+command vkDestroyFence
+command vkResetFences
+command vkGetFenceStatus
+command vkWaitForFences
+command vkCreateSemaphore
+command vkDestroySemaphore
+command vkSignalSemaphore
+command vkWaitSemaphores
+command vkGetSemaphoreCounterValue
+pnext VkSemaphoreTypeCreateInfo
+pnext VkExportSemaphoreCreateInfo
+pnext VkExportFenceCreateInfo
+
+# --- Memory, buffers, images, views, samplers --------------------------------
+command vkAllocateMemory
+command vkFreeMemory
+command vkCreateBuffer
+command vkDestroyBuffer
+command vkBindBufferMemory
+command vkBindBufferMemory2
+command vkGetBufferMemoryRequirements
+command vkGetBufferMemoryRequirements2
+command vkCreateBufferView
+command vkDestroyBufferView
+command vkCreateImage
+command vkDestroyImage
+command vkBindImageMemory
+command vkBindImageMemory2
+command vkGetImageMemoryRequirements
+command vkGetImageMemoryRequirements2
+command vkGetImageSubresourceLayout
+command vkCreateImageView
+command vkDestroyImageView
+command vkCreateSampler
+command vkDestroySampler
+pnext VkImportMemoryResourceInfoMESA
+pnext VkExportMemoryAllocateInfo
+pnext VkMemoryAllocateFlagsInfo
+pnext VkMemoryDedicatedAllocateInfo
+pnext VkMemoryDedicatedRequirements
+pnext VkExternalMemoryBufferCreateInfo
+pnext VkExternalMemoryImageCreateInfo
+pnext VkImageFormatListCreateInfo
+
+# --- Descriptors, layouts, shaders, pipelines --------------------------------
+command vkCreateDescriptorSetLayout
+command vkDestroyDescriptorSetLayout
+command vkCreateDescriptorPool
+command vkDestroyDescriptorPool
+command vkResetDescriptorPool
+command vkAllocateDescriptorSets
+command vkFreeDescriptorSets
+command vkUpdateDescriptorSets
+command vkCreatePipelineLayout
+command vkDestroyPipelineLayout
+command vkCreateShaderModule
+command vkDestroyShaderModule
+command vkCreateComputePipelines
+command vkCreateGraphicsPipelines
+command vkDestroyPipeline
+pnext VkPipelineRenderingCreateInfo
+
+# --- Command pools and buffers -----------------------------------------------
+command vkCreateCommandPool
+command vkDestroyCommandPool
+command vkResetCommandPool
+command vkAllocateCommandBuffers
+command vkFreeCommandBuffers
+command vkResetCommandBuffer
+command vkBeginCommandBuffer
+command vkEndCommandBuffer
+
+# --- Recorded commands -------------------------------------------------------
+command vkCmdCopyBuffer
+command vkCmdCopyImage
+command vkCmdBlitImage
+command vkCmdCopyBufferToImage
+command vkCmdCopyImageToBuffer
+command vkCmdUpdateBuffer
+command vkCmdFillBuffer
+command vkCmdClearColorImage
+command vkCmdClearDepthStencilImage
+command vkCmdPipelineBarrier
+command vkCmdPipelineBarrier2
+command vkCmdBeginRendering
+command vkCmdEndRendering
+command vkCmdBindPipeline
+command vkCmdBindDescriptorSets
+command vkCmdPushConstants
+command vkCmdBindVertexBuffers
+command vkCmdBindIndexBuffer
+command vkCmdSetViewport
+command vkCmdSetScissor
+command vkCmdDraw
+command vkCmdDrawIndexed
+command vkCmdDispatch
+
+# VkClearValue's depth/stencil member (the union itself is hand-written in
+# lib/venus/venus_codec.swift).
+struct VkClearDepthStencilValue
+
+# Enum values from extensions the subset touches.
+extension VK_KHR_external_memory_fd
+extension VK_EXT_external_memory_dma_buf
+extension VK_KHR_external_semaphore_fd
+extension VK_KHR_external_fence_fd

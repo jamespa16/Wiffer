@@ -547,6 +547,59 @@ once against Mesa's encoder output captured on the VK0 Linux host.
 **Done when:** the allowlisted commands encode and decode, and the host
 tests pass.
 
+**As built (2026-12-04): done.**
+
+- **Pinned protocol:** the host's virglrenderer 1.2.0 was generated from
+  venus-protocol `7157163d` (2025-03-26): wire format version **1**, vk.xml
+  **1.4.307**, `VK_EXT_command_serialization` spec **1**,
+  `VK_MESA_venus_protocol` spec **3**. Mesa 25.1.0's guest headers come from
+  the same commit. `tools/venus/` holds that commit's `vk.xml` and the two
+  Venus XML files (sources, hashes and licenses in `tools/venus/README.md`).
+  The generated file exports the four versions (`venusWireFormatVersion`,
+  `venusVkXmlVersion`, ...) for VK6's capset check.
+- **Allowlist:** `tools/venus/allowlist.txt`: 116 commands (all the MESA
+  ring/reply/stream/seqno/resource commands at spec 3 except the host-copy
+  pair, plus instance, physical-device queries, device and queues, fences,
+  timeline semaphores, memory, buffers, images, views, samplers, descriptors,
+  pipeline layouts, shader modules, compute and graphics pipelines, command
+  pools/buffers and the `vkCmd*` list from VK7), 32 pNext structs (Vulkan
+  1.1–1.3 properties/features, timeline semaphores, synchronization2,
+  dynamic rendering, `VkImportMemoryResourceInfoMESA`, export/external
+  memory, dedicated allocation, `VkPipelineRenderingCreateInfo`,
+  `VkDeviceQueueTimelineInfoMESA`, ...). 136 structs are generated in all.
+- **Regenerate:** `python3 tools/gen_venus.py` (stdlib Python, our own);
+  `--check` runs in `./run.sh --hosttest venus`.
+- **Runtime** (`lib/venus/venus_codec.swift`): `VenusEncoder` (sticky error,
+  size limit, `measure` for reply sizes), `VenusDecoder` (typed throws,
+  `VenusLimits` on array counts, blobs and chain length; counts are also
+  capped by the bytes left), the pNext chain helpers, and hand-written
+  `VkClearColorValue`/`VkClearValue` (sent with Mesa's default union tags).
+- **Verification:** golden bytes from Mesa 25.1's encoder for 24 commands
+  (byte-exact); every corpus command (117 cases) fed to virglrenderer
+  1.2.0's own `vn_dispatch_command` in a scratch harness with no CS error
+  and exact consumption; the 104 replies virglrenderer encoded for them
+  decode to the end and re-encode byte-identically (some with real values:
+  device name, chain structs, memory types); round trips; every truncated
+  prefix of every reply throws; fuzzing. The bytes are fixtures in
+  `lib/venus/fixtures/`.
+- **Deviations / notes:**
+  - `vkGetVenusExperimentalFeatureData100000MESA` no longer exists at wire
+    format 1 (features moved into the capset); not generated.
+  - `vkCopyImageToMemoryMESA` / `vkCopyMemoryToImageMESA` (spec 3,
+    host-image-copy) are left out.
+  - Arrays use "empty = NULL"; count fields stay explicit and are checked.
+    The encoder also refuses NULL for a required array with a nonzero count,
+    which virglrenderer would turn into a fatal stream.
+  - `pQueueFamilyIndices` in image/buffer create infos is sent only for
+    `VK_SHARING_MODE_CONCURRENT`, as Mesa does.
+  - The encoder does not drop pNext structs the host lacks (Mesa checks
+    `vn_info` extension/API tables); VK6/VK7 must only chain structs the
+    capset/host advertises.
+  - Chain enums are `indirect`: a constant struct whose chain held a
+    non-empty array crashed swift-frontend IRGen (6.5-dev snapshot
+    2026-11-01). Watch for the same crash in VK7 code that builds large
+    constant create-infos.
+
 ## Phase VK6: Venus runtime (`lib/venus`)
 
 **VK6a. Bootstrap.** Parse the capset (wire-format version, `vk.xml`
@@ -718,6 +771,11 @@ Made 2026-12-04:
 3. **Shaders:** a Swift SPIR-V builder (`lib/spirv`); no glslang.
 4. **Transport:** virtio-net and virtio-blk move to the modern transport
    in VK1 (VK1d), and the legacy path is removed afterwards.
+5. **Venus protocol version** (VK5, 2026-12-04): wire format 1 as
+   virglrenderer 1.2.0 speaks it: venus-protocol `7157163d`, vk.xml
+   1.4.307, `VK_EXT_command_serialization` 1, `VK_MESA_venus_protocol` 3
+   (the same commit as Mesa 25.1.0's driver). VK6 refuses a capset with a
+   different wire format version.
 
 Settled in VK0/VK1: the Linux recipe's versions (QEMU 10.2.1,
 virglrenderer 1.2.0; see VK0 as built), and modern virtio-blk keeps INTx
