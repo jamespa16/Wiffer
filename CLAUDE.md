@@ -1,0 +1,65 @@
+# Wiffer
+
+A hobby x86_64 OS in Embedded Swift: kernel, ring-3 user programs, a
+desktop, networking, TLS, and a web browser with its own JavaScript engine.
+No third-party code beyond the toolchain, Limine and fonts.
+
+## Read first
+
+- **`SDK.md`**: the API reference for user programs, libwiffer, the
+  syscall ABI and every `lib/` library. Read it before reading sources, and
+  update it in the same change when you alter a public surface (a syscall,
+  libwiffer, a library's entry points).
+- `BUILDING.md`: build caching and parallelism.
+- `lib/README.md`: library layout and rules.
+- `ROADMAP.md` / `JS_ROADMAP.md`: what is done, what is open, and design
+  decisions. Check them before starting a feature.
+- `BUGS.md`: past review findings and what is still open.
+
+## Commands
+
+```
+./build.sh                       # kernel, /bin programs, ISOs (cached; WIFFER_REBUILD=1 forces)
+./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N
+./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
+./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
+python3 tests/serial_session.py --web-only   # just the web part of the harness
+./run.sh --test262               # host test262 for lib/js (floors: lib/js/tests/test262-floor.txt)
+```
+
+A change is verified when the relevant `--hosttest` libs pass and, for
+kernel or program changes, `./run.sh --test` exits 0 with no `FAIL` lines.
+Say which of these you ran and which you didn't.
+
+## Rules
+
+- **Embedded Swift everywhere.** Swift over C/asm in the kernel too; C or
+  assembly only where Swift can't express it (`cpu.S`, `start.S`).
+- **No C libraries**, for any subsystem (TLS, JS, codecs, fonts): write it
+  in Swift.
+- **Embedded subset**: no `any`, no reflection, no Foundation, no `weak`
+  (`unowned(unsafe)` instead), typed throws. Details in `SDK.md` section 3.
+- **One module per binary**: prefix library names (`htmlParse`,
+  `CSSToken`, `tlsHKDF`) so nothing clashes across libs and programs.
+- **Hostile input** in `lib/`: never trap on bad data; explicit limits;
+  no recursion on input depth.
+- Don't remove `-Xfrontend -disable-swift-specific-llvm-optzns` from the
+  build flags (Swift's LLVM ARC passes broke Array copy-on-write).
+- Don't edit generated files: `lib/js-dom/jsdom_generated.swift` (from
+  `lib/js-dom/idl/` via `tools/gen_bindings.py`), `lib/html/HTMLEntities.swift`
+  and `HTMLNames.swift` (from `lib/html/tools/`).
+
+## Gotchas
+
+- IDE / SourceKit diagnostics are noise (whole-module builds): trust
+  `./build.sh` and `./run.sh --hosttest`.
+- Don't run two builds in one checkout at once (shared output paths).
+- Builds and QEMU tests get very slow when the machine is loaded (indexing,
+  many QEMUs). That is load, not a hang.
+- QEMU's monitor socket takes one client: harness code shares a connection.
+- Frequent merge hot spots: `selftest.swift` call list, `kernel.swift` init
+  order, `build.sh`, the shell command table, `tests/serial_session.py`,
+  `JSRealm.installBuiltins` / `JSIntrinsic`, and `test262-floor.txt`
+  (resolve by union, the higher value per floor line).
+- The harness's file counts (e.g. `df`) are deliberately loose; don't
+  re-hard-code them.
