@@ -28,6 +28,7 @@ python3 tests/serial_session.py --web-only   # just the web part of the harness
 ./run.sh --test262               # host test262 for lib/js (floors: lib/js/tests/test262-floor.txt)
 ./run.sh --gpu / --venus         # virtio-gpu 2D (virtio-vga) / 3D+Venus (virtio-vga-gl; Linux host, VENUS_ROADMAP.md VK0)
 ./run.sh --test --gpu            # harness plus the `gpu` section; --test --venus adds `venus` (SKIP without host support)
+python3 tests/serial_session.py --venus-only   # just the venus sections (WIFFER_KVM=1; WIFFER_VENUS_ICD=all: real GPUs, not lavapipe)
 ```
 
 A change is verified when the relevant `--hosttest` libs pass and, for

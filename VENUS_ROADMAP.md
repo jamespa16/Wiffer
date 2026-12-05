@@ -14,6 +14,12 @@ same change as any public surface.
 
 Phases are named **VK0–VK10** (ROADMAP.md already has a Phase V and G4).
 
+**Status (2026-12-05): VK0–VK10 are done.** The Goal below holds on the
+Linux host (lavapipe, an RTX 5090 and RADV, all through Venus):
+`./run.sh --test --venus` runs vkinfo, vktest, `vkcompute --check` and
+vkspin in a window. Each phase's "As built" note records what was built
+and verified; what is left is under "After VK10".
+
 ---
 
 # Goal
@@ -80,6 +86,9 @@ Linux machine.
 ---
 
 # Where we are
+
+All phases are done (see the status line at the top). The list below is
+the starting point as it was before VK1, kept for the record.
 
 What this builds on (from the code, 2026-12-04):
 
@@ -1498,6 +1507,72 @@ commands (`--gpu`, `--venus`), and this file's "As built" notes per phase.
 **Done when:** the Goal at the top holds, and `./run.sh --test --venus`
 exits 0 on the VK0 host.
 
+### VK10 as built (2026-12-05)
+
+Files: `user/vkcompute` (new), `user/vkspin` (VK9's demo, now with
+`--launched`), `user/vkinfo` (`--launched`; `LIBS: vk`),
+`window_user.swift` (the launcher), `tests/serial_session.py`, docs.
+
+- **`/bin/vkcompute`**: `spvMandelbrotShader` into a window through a
+  `source: .buffer` presenter (per-frame descriptor sets, rewritten when
+  the presenter's `generation` moves): an animated glide and zoom into
+  seahorse valley down to float32's limit and back; click recenters, the
+  wheel zooms, Space pauses, R resets. **`--check`** (no window): two views
+  (the whole set; 20x into elephant valley), 320x200, 256 iterations, each
+  computed twice (must be identical, and every pixel written) and compared
+  with a CPU reference doing the same float32 arithmetic (log2 by series,
+  cos from lib/raster): at most 0.5% may disagree about being in the set
+  and 2% differ by more than 6 in a channel. Drivers fuse multiply-adds
+  differently; a numpy model (float32 with and without FMA) predicted the
+  spread: seahorse valley at 2e-5 per pixel flips 1% of pixels and changes
+  7% (the first choice; it failed on lavapipe), elephant valley flips
+  0.2%. Measured: whole set 10/14/6 pixels disagree on the set (lavapipe /
+  RTX 5090 / RADV), elephant valley 122/60/17, colors off 576/270/53 of
+  64000; checksums differ per driver, runs on one device are identical.
+- **`/bin/vkspin`**: VK9's torus (64x32 quads, 2145 vertices, 12288
+  indices in one upload buffer: one blob), D32 depth (D16 if D32 isn't a
+  depth attachment), back-face culling, the mesh shaders (MVP and model
+  as 128 bytes of vertex push constants, per-vertex hue, the fixed
+  light), spinning about its own axis with a tilt and wobble so the hole
+  stays in view. `--frames N` quits after N frames; status every 2 s on
+  serial (`vkspin: N frames, F fps, WxH`).
+- **Launcher:** "+ Apps" lists clock, sysmon, browse, vkinfo, vkcompute,
+  vkspin; the vk programs get `--launched` (`launchArguments`), so vkinfo
+  shows its report in a scrollable window (`vkTextWindow`) and the demos
+  show an error (no Venus, no device) in a window instead of only on the
+  kernel log. From a shell, without a desktop, they print and exit 2.
+- **Harness.** `venus`: `vkcompute --check --device i` on every host
+  device, then frames/heap/GPU at baseline. `venus-desktop` (VK9's
+  section): vkspin, then vkcompute beside it (moved clear by a title-bar
+  drag): its window shows the set (> 40 colors) and changes; both report
+  ≥ 10 fps (60, the cap, under KVM); vkspin resized; vkcompute closed with
+  its close box (exits, `vkcompute: done`, no leak report); vkspin killed;
+  baseline. With `WIFFER_VENUS_ICD=all` also vkspin on every other device
+  (captured, shaded, moving). Then the launcher: "+ Apps" → vkinfo opens a
+  window with its report (and "Physical devices:" on serial), and its
+  close box ends it. `gpu` (2D): vkcompute (`--check` and
+  windowed) and vkspin print "no 3D virtio-gpu". The desktop section's
+  launcher check knows the six rows.
+- **Frame rates** (KVM, 4 vCPUs): capped 60 fps on every device, with two
+  Vulkan windows at once; uncapped 480x360 vkspin ~166 fps on the RTX 5090
+  and ~277 on RADV; 512x384 vkcompute ~164 / ~209.
+- **Found under TCG (not fixed, kernel untouched):** TCG `./run.sh --test
+  --venus` fails one in-kernel selftest, VK4's "after the kill": the
+  killed `gputest kill` leaves one fence out for good (twice, identical
+  numbers; a 5 s settle instead of 2 s didn't help). Its 2048 zero bytes
+  make the host context fatal (virglrenderer logs a CS error); under KVM
+  the ring-0 fences retire before the kill, under TCG the kill comes
+  first, the context is destroyed with a fence out, the host never answers
+  it, and its detached control-queue slot is abandoned (VK3's caveat). See
+  "After VK10".
+- **Verified:** `./run.sh --hosttest vk venus spirv gui`; `./run.sh --test
+  --kvm --gpu --venus` exit 0 (695 PASS); `./run.sh --test --kvm` exit 0
+  (587 PASS); `WIFFER_VENUS_ICD=all` venus-only (KVM) exit 0 on the RTX
+  5090, RADV and llvmpipe; TCG `./run.sh --test` exit 0 (587 PASS); TCG
+  `./run.sh --test --venus` exit 1: 634 PASS, the only FAIL the VK4
+  selftest above; every VK9/VK10 check passes under TCG too, and vkspin
+  and vkcompute still hold 60 fps (lavapipe runs on the host).
+
 ---
 
 # After VK10
@@ -1511,6 +1586,40 @@ exits 0 on the VK0 host.
 - **More of Vulkan:** render-pass objects, query pools, sparse binding, and
   multiple queues, only as programs need them.
 - **Multiple contexts per process,** and GPU time in `sysmon`.
+
+Open issues collected from the "As built" notes:
+
+- **Presentation cost:** every frame is copied twice (GPU image → readback
+  buffer, then the CPU into the window), which caps an RTX 5090 at ~166 fps
+  for a 480x360 window. Zero-copy (above) removes both.
+- **Fences:** a fence on a ring no VkQueue is bound to never answers and
+  its control-queue slot is lost for good (VK3; lib/vk only fences bound
+  rings). The per-process cap of 8 fences in flight is untested (VK4);
+  past it lib/vk falls back to polling. Timeline semaphore waits poll
+  (VK7). `vkSubmitVirtqueueSeqnoMESA` is unused (VK6).
+- **Abandoned fences leak a slot:** a fence whose context dies before the
+  host answers (a fatal Venus context, destroyed with the fence out) keeps
+  its detached control-queue slot forever (15 device-wide). TCG `--test
+  --venus` hits it in VK4's kill selftest (see VK10 as built). A fix:
+  reclaim a destroyed context's detached slots, or make CTX_DESTROY's
+  answer retire them.
+- **Kernel:** 2D completions and display-change events are polled (the
+  config interrupt isn't wired, VK2); MSI-X for the GPU is on CPU 0 only;
+  modern virtio-blk stays on INTx (VK1); the MMIO bump allocator never
+  frees (VK3f: the host-visible region has its own allocator). The boot
+  keeps Limine's mode rather than the device's preferred one.
+- **lib/venus:** the encoder doesn't drop pNext structs the host lacks
+  (callers must only chain advertised ones); the host-image-copy commands
+  are left out; chain enums are `indirect` to dodge a swift-frontend IRGen
+  crash (VK5).
+- **lib/vk:** one queue, no render-pass objects, query pools, secondary
+  command buffers or pipeline caches (VK7).
+- **Hosts:** macOS (no-GL QEMU + MoltenVK) is still unverified; QEMU's
+  screendump refuses GL scanouts, so the harness reads the screen through
+  VNC (VK2).
+- **Harness:** on the desktop, memory baselines allow 8 frames / 64 KiB
+  for the console's scrollback (a leaked window buffer is ~95 frames);
+  `vkcompute --check` tolerates driver rounding (see VK10).
 
 ---
 

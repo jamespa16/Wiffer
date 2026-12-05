@@ -276,7 +276,7 @@ KEYBOARD_CHECKS = [
 
 # Phase K: `windows` output and the WM's decoration colours (window.swift).
 # The taskbar's "+ Apps" menu (window_user.swift guiApps), top to bottom.
-LAUNCHER_APPS = ["clock", "sysmon", "browse"]
+LAUNCHER_APPS = ["clock", "sysmon", "browse", "vkinfo", "vkcompute", "vkspin"]
 WINDOW_RE = re.compile(r"window #(\d+) x=(-?\d+) y=(-?\d+) w=(\d+) h=(\d+)( focused)? '([^']*)'")
 BUTTON_RE = re.compile(r"button x=(\d+) y=(\d+) w=(\d+) h=(\d+) '([^']*)'")
 TITLE_FOCUSED, TITLE_UNFOCUSED = bytes.fromhex("1E5AA8"), bytes.fromhex("3C3C3C")
@@ -1910,8 +1910,9 @@ def gui_checks(s: Session, timeout: float) -> int:
     if check(bool(apps), "taskbar has an Apps launcher", str(buttons)):
         a = apps[0]
         s.click(a[0] + a[2] // 2, a[1] + a[3] // 2)
-        # Rows of 20 px, newest app last (Phase 8H added browse): clock,
-        # sysmon, browse; the menu sits right above the taskbar.
+        # Rows of 20 px, newest app last (Phase 8H added browse, VK10 the
+        # Vulkan demos): clock, sysmon, browse, vkinfo, vkcompute, vkspin;
+        # the menu sits right above the taskbar.
         rows = len(LAUNCHER_APPS)
         def row_y(i):
             return a[1] - 2 - (rows * 20 + 4) + 2 + 10 + 20 * i
@@ -3740,6 +3741,11 @@ def gpu_vkinfo_absent(s, timeout, check):
     check("vkinfo: no 3D virtio-gpu" in got, "vkinfo without Venus: a clear message", got)
     got = s.command("vktest", timeout)
     check("vktest: no 3D virtio-gpu" in got, "vktest without Venus: a clear message", got)
+    # VK10: the demos too (vkspin and vkcompute fail before opening a window).
+    for prog in ("vkcompute --check", "vkcompute", "vkspin"):
+        got = s.command(prog, timeout)
+        name = prog.split()[0]
+        check(f"{name}: no 3D virtio-gpu" in got, f"{prog} without Venus: a clear message", got)
 
 GPU_STEPS = [gpu_lspci, gpu_scanout_screen, gpu_command, gpu_vkinfo_absent, gpu_resize, gpu_selftest]
 GPU_DESKTOP_STEPS = [gpu_desktop, gpu_hardware_cursor, gpu_resize, gpu_command]
@@ -3911,8 +3917,23 @@ def venus_device_count(s, timeout):
     m = re.search(r"Physical devices: (\d+)", s.command("vkinfo", max(timeout, 60)))
     return int(m.group(1)) if m else 1
 
-VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_vktest, venus_scanout, gpu_command, gpu_resize,
-               gpu_selftest]
+def venus_vkcompute(s, timeout, check):
+    """VK10: `vkcompute --check`: the Mandelbrot compute shader on two
+    views, each run twice (identical) and compared with a CPU reference of
+    the same float arithmetic (a few boundary pixels may differ: drivers
+    round differently). On every host device; frames, heap and the GPU
+    back at baseline after."""
+    before = venus_mem(s, timeout)
+    for i in range(venus_device_count(s, timeout)):
+        out = s.command(f"vkcompute --check --device {i}", max(timeout, 180))
+        for line in out.replace("\r", "").splitlines()[1:-1]:
+            print(f"harness: {line}")
+        check("vkcompute: check: passed" in out and out.count(": ok (") == 2 and "FAIL" not in out,
+              f"vkcompute --check on host device {i}: GPU matches the CPU reference, runs identical", out[-2000:])
+    venus_baseline(s, timeout, before, check, "after vkcompute --check")
+
+VENUS_STEPS = [gpu_lspci, venus_capsets, venus_vkinfo, venus_vktest, venus_vkcompute, venus_scanout, gpu_command,
+               gpu_resize, gpu_selftest]
 
 # VK10 on the desktop: the demos in windows, read through VNC (screendump
 # refuses the GL scanout). Content of a window: inside the 2 px border and
@@ -4013,10 +4034,12 @@ def vkspin_frames_check(s, win, check, label, dump=None):
     return f2
 
 def venus_vkspin(s, timeout, check):
-    """VK9: vkspin in a window: a lit torus with a depth buffer, read back
-    by VKWindowPresenter and shown; it spins at a steady rate next to the
-    console window; it survives a resize; it is killed with frames in
-    flight; frames, heap and the GPU are back at baseline."""
+    """VK9/VK10: vkspin in a window: a lit torus with a depth buffer, read
+    back by VKWindowPresenter and shown; it spins at a steady rate next to
+    vkcompute (a second Vulkan program in its own window) and the console;
+    it survives a resize; vkcompute closes with its close box; vkspin is
+    killed with frames in flight; frames, heap and the GPU are back at
+    baseline."""
     dumpdir = os.path.join(ROOT, "build")
     s.send("vkspin --size 360x270 &")
     got = s.read_until(b"vkspin: ", max(timeout, 60))
@@ -4029,12 +4052,36 @@ def venus_vkspin(s, timeout, check):
           s.log.decode(errors="replace")[-1500:])
     vkspin_frames_check(s, w, check, "vkspin", os.path.join(dumpdir, "vkspin.ppm"))
 
-    # A steady rate beside the console window: two status reports 2 s apart.
-    time.sleep(4.5)
-    r = report_fps(s, "vkspin")
-    print(f"harness: vkspin {r} (frames, fps, size)")
-    floor = 10 if ACCEL else 2
-    check(r is not None and r[1] >= floor, f"vkspin renders steadily (>= {floor} fps): {r and r[1]} fps")
+    # A second Vulkan program beside it, moved clear of it.
+    s.send("vkcompute --size 320x240 &")
+    s.read_until(b"vkcompute: ", max(timeout, 60))
+    s.read_prompt(2.0)
+    _, c = wait_window(s, "vkcompute")
+    if check(c is not None, "vkcompute opens a window"):
+        _, w = find_window(s, "vkspin")
+        if c[0] < w[0] + w[2] and w[0] < c[0] + c[2] and c[1] < w[1] + w[3] and w[1] < c[1] + c[3]:
+            s.drag((c[0] + 60, c[1] + 10), (w[0] + w[2] + 20 - c[0], w[1] - c[1]))
+            s.read_until(b"wm: move", timeout)
+            _, c = find_window(s, "vkcompute")
+            _, w = find_window(s, "vkspin")
+        rect = content_rect(c)
+        f1 = vnc_grab(s)
+        time.sleep(0.8)
+        f2 = vnc_grab(s)
+        save_ppm(f2, os.path.join(dumpdir, "vkcompute.ppm"))
+        n, far, colors, d1 = region_stats(f1, rect, (0, 0, 0))
+        _, _, _, d2 = region_stats(f2, rect, (0, 0, 0))
+        check(n > 0 and colors > 40 and far > n // 10 and d1 != d2,
+              f"vkcompute: the Mandelbrot set in its window, zooming ({colors} colors), see build/vkcompute.ppm")
+        vkspin_frames_check(s, w, check, "vkspin beside vkcompute")
+        # A steady rate alongside: two status reports 2 s apart.
+        time.sleep(4.5)
+        r = report_fps(s, "vkspin")
+        rc = report_fps(s, "vkcompute")
+        print(f"harness: vkspin {r}, vkcompute {rc} (frames, fps, size)")
+        floor = 10 if ACCEL else 2
+        check(r is not None and r[1] >= floor and rc is not None and rc[1] >= floor,
+              f"both render steadily (>= {floor} fps each): vkspin {r and r[1]} fps, vkcompute {rc and rc[1]} fps")
 
     # Resize vkspin with its grip: the presenter follows the window.
     _, w = find_window(s, "vkspin")
@@ -4049,6 +4096,16 @@ def venus_vkspin(s, timeout, check):
         time.sleep(1.0)
         vkspin_frames_check(s, r, check, "vkspin after the resize", os.path.join(dumpdir, "vkspin-resized.ppm"))
 
+    # Close vkcompute with its close box: it exits cleanly.
+    if c is not None:
+        _, c = find_window(s, "vkcompute")
+        if c:
+            s.click(c[0] + c[2] - 12, c[1] + 12)
+            got = s.read_until(b"vkcompute: done", max(timeout, 30))
+            time.sleep(0.5)
+            check(b"vkcompute: done" in got and find_window(s, "vkcompute")[1] is None
+                  and pid_of(s, "vkcompute", timeout) is None and b"destroyed with live objects" not in s.log,
+                  "vkcompute closes with its close box (no leaks)", got.decode(errors="replace")[-600:])
     # Kill vkspin mid-frame.
     pid = pid_of(s, "vkspin", timeout)
     if check(pid is not None, "vkspin still running"):
@@ -4058,7 +4115,7 @@ def venus_vkspin(s, timeout, check):
               "kill ends vkspin and its window")
     # A window's buffer alone is ~95 frames: 8 frames of slack is the
     # console's scrollback (as in the desktop section), not a leak.
-    venus_baseline(s, timeout, getattr(s, "venus_before", None), check, "after vkspin (resize and kill)",
+    venus_baseline(s, timeout, getattr(s, "venus_before", None), check, "after vkspin/vkcompute (exit and kill)",
                    frames=8, heap=65536)
 
 def venus_vkspin_devices(s, timeout, check):
@@ -4082,7 +4139,34 @@ def venus_vkspin_devices(s, timeout, check):
         time.sleep(1.0)
     venus_baseline(s, timeout, before, check, "after vkspin on every device", frames=8, heap=65536)
 
-VENUS_DESKTOP_STEPS = [venus_desktop_on, venus_vkspin, venus_vkspin_devices]
+def venus_launcher(s, timeout, check):
+    """VK10: the taskbar's "+ Apps" menu lists the Vulkan programs; vkinfo
+    chosen there (it gets --launched: no terminal) shows its report in a
+    window, which its close box closes."""
+    _, buttons = s.windows()
+    apps = [b for b in buttons if b[4] == "+ Apps"]
+    if not check(bool(apps), "launcher: the taskbar has + Apps", str(buttons)):
+        return
+    a = apps[0]
+    s.click(a[0] + a[2] // 2, a[1] + a[3] // 2)
+    rows = len(LAUNCHER_APPS)
+    s.click(a[0] + 20, a[1] - 2 - (rows * 20 + 4) + 12 + 20 * LAUNCHER_APPS.index("vkinfo"))
+    got = s.read_until(b"launch: vkinfo", timeout)
+    _, w = wait_window(s, "vkinfo")
+    shown = False
+    if w:
+        time.sleep(0.5)
+        n, far, colors, _ = region_stats(vnc_grab(s), content_rect(w), (255, 255, 255))
+        shown = n > 0 and 0 < far < n // 2 and colors >= 2   # dark text on the white field
+    check(b"launch: vkinfo" in got and w is not None and shown and b"Physical devices:" in s.log,
+          "launcher: vkinfo opens a window with its report", f"{got[-300:]!r} {w}")
+    if w:
+        s.click(w[0] + w[2] - 12, w[1] + 12)
+        time.sleep(1.0)
+        check(find_window(s, "vkinfo")[1] is None and pid_of(s, "vkinfo", timeout) is None,
+              "launcher: vkinfo's window closes and the program exits")
+
+VENUS_DESKTOP_STEPS = [venus_desktop_on, venus_vkspin, venus_vkspin_devices, venus_launcher]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when

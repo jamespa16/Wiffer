@@ -25,6 +25,12 @@
   target sites. Then JS_ROADMAP.md (T0–T13): **every gated test262 test
   passes** (48,914 / 0 / 0, strict floors, the sample also in QEMU). See
   "Part 9 summary" at the end of this document.
+- **Vulkan through Venus.** Done (VENUS_ROADMAP.md, VK0–VK10): the
+  virtio 1.x transport (net and disk moved to it), virtio-gpu 2D scanout and
+  hardware cursor (`--gpu`), 3D contexts, blobs and fences, GPU syscalls,
+  a generated Venus encoder (`lib/venus`), a Swift Vulkan subset
+  (`lib/vk`) with a window presenter, a SPIR-V builder (`lib/spirv`), and
+  `/bin/vkinfo`, `vkcompute`, `vkspin` on a Linux Venus host (`--venus`).
 
 Goal: boot into a desktop with overlapping, draggable windows. Each shell
 runs in its own terminal window, and a text editor can open, edit and save

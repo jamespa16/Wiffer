@@ -631,14 +631,22 @@ func sysSysinfo(_ p: Process, _ out: UInt64) -> Int {
 
 // MARK: Launching programs from the desktop
 
-/// The programs the taskbar's "+ Apps" menu lists (in /bin).
-let guiApps = ["clock", "sysmon", "browse"]
+/// The programs the taskbar's "+ Apps" menu lists (in /bin). VK10: the
+/// Vulkan demos (they need `./run.sh --venus`; without it they say so in a
+/// window).
+let guiApps = ["clock", "sysmon", "browse", "vkinfo", "vkcompute", "vkspin"]
+
+/// Extra arguments a launched program gets: the Vulkan programs report in
+/// a window (`--launched`), as a launched program has no terminal.
+func launchArguments(_ name: String) -> [String] {
+    name.hasPrefix("vk") ? ["--launched"] : []
+}
 
 /// Run /bin/<name> as a background process (no console: its output goes to
 /// the kernel log; it is reaped when it exits). CPU 0.
 func launchProgram(_ name: String) {
     do throws(ExecError) {
-        _ = try spawnProcess(path: "/bin/" + name, argv: [name], output: nil, waiter: nil)
+        _ = try spawnProcess(path: "/bin/" + name, argv: [name] + launchArguments(name), output: nil, waiter: nil)
         print("launch: \(name)")
     } catch {
         print("launch: \(name) failed")

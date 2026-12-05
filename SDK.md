@@ -16,7 +16,7 @@ Update this file when you change a public surface.
 
 | Path | What it is |
 |---|---|
-| `abi/syscalls.swift`, `abi/netcalls.swift` | The syscall ABI: numbers, errno, flags, structs. Compiled into the kernel **and** every program. |
+| `abi/syscalls.swift`, `abi/netcalls.swift`, `abi/gpucalls.swift` | The syscall ABI: numbers, errno, flags, structs. Compiled into the kernel **and** every program. |
 | `user/libwiffer/` | The user runtime: `_start`, the syscall stub, `mem*`, libm shims, heap hooks, and the Swift API (`Process`, `File`, `FS`, `Socket`, ...). Linked into every program. |
 | `user/libwiffer/gui/` | `App` and `AppWindow` (the window and event loop). Only in programs that list `gui`. |
 | `user/<prog>/` | One program per directory. `main.swift` is required. Ends up as `/bin/<prog>`. |
@@ -1341,7 +1341,16 @@ cmd.endRendering()
     it is closed (nil without a desktop): for programs started from the
     launcher, which have no terminal.
   - Costs: one blob per frame (its readback memory), and the CPU copies
-    every frame once. `/bin/vkspin` (graphics, depth) is the worked example.
+    every frame once. `/bin/vkspin` (graphics, depth) and `/bin/vkcompute`
+    (`source: .buffer`) are the worked examples.
+- Programs (VK10): `/bin/vkcompute` (the Mandelbrot shader animated in a
+  window; `--check` compares two views with a CPU reference of the same
+  float arithmetic, within a tolerance, and runs each twice: identical),
+  `/bin/vkspin` (a lit torus with depth, indexed vertices and the mesh
+  shaders), `/bin/vkinfo`. All take `--device N`; the window programs
+  `--fps N`, `--frames N`, `--size WxH`; with `--launched` (the taskbar's
+  launcher passes it) they report in a window instead of a terminal. Each
+  says "no 3D virtio-gpu ..." and exits without Venus.
 - `/bin/vktest` (`user/vktest`) runs one check per VK7 step and is the
   worked example; `./run.sh --hosttest vk` tests lib/vk against
   `venus`'s scripted fake host (`lib/vk/TESTSRCS`).
