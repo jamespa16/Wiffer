@@ -271,11 +271,42 @@ With `VK_DRIVER_FILES=.../lvp_icd.json` on QEMU only the llvmpipe Venus
 device appeared. So the host stack works; anything that fails under
 `--venus` from here on is a Wiffer bug.
 
-**macOS:** unverified from here. The status in "The host problem" above
-stands (no `virtio-gpu-gl` in Homebrew QEMU; the no-GL Venus series and
-UTM's RFC not confirmed merged). On a Mac, `./run.sh --venus` stops with a
-message naming the missing `virtio-vga-gl`, and `./run.sh --test --venus`
-prints `SKIP venus: no host support`.
+**macOS host recipe (verified 2026-12-09, Apple M3, macOS 27.0.1).**
+Upstream QEMU and virglrenderer still lack macOS Venus (the no-GL QEMU
+series stalled at v5, April 2026). The working stack is the
+[milesbuckton/qemu-virgl](https://github.com/milesbuckton/homebrew-qemu-virgl)
+Homebrew tap: a virglrenderer fork (Venus on MoltenVK, KosmicKrisp optional),
+ANGLE (GL ES over Metal) and libepoxy-angle, all keg-only, so the core `qemu`
+stays as it is. The tap only builds `qemu-system-aarch64`, so
+`tools/build-qemu-venus-mac.sh` builds its QEMU fork (pinned commit) for
+`x86_64-softmmu` into `~/.local/opt/qemu-venus`:
+
+```
+brew tap milesbuckton/qemu-virgl
+brew trust --formula milesbuckton/qemu-virgl/{libangle,libepoxy-angle,kosmickrisp,gn}
+brew install milesbuckton/qemu-virgl/virglrenderer
+tools/build-qemu-venus-mac.sh
+./run.sh --venus
+```
+
+- `run.sh --venus` on macOS uses that QEMU when `WIFFER_QEMU` is unset and
+  PATH's QEMU has no `virtio-vga-gl`. It swaps `memory-backend-memfd` for
+  `memory-backend-shm` (no memfd on macOS) and uses `-display cocoa,gl=es`
+  (ANGLE is GL ES only).
+- virgl_render_server `dlopen`s `libMoltenVK.dylib` by bare name, so
+  run.sh sets `DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib`.
+- The guest sees `Apple M3`, driver MoltenVK 1.4.2, API 1.3, Venus wire
+  format 1 (vk.xml 1.4.357). `vkinfo` and `vkcompute --check` pass under TCG.
+- **No headless mode:** `egl-headless` crashes this fork (SIGSEGV in ANGLE's
+  `eglMakeCurrent`: EGL is initialized on the Cocoa main thread and used
+  from `qemu_main`, and ANGLE needs one thread). So `--venus --nographic`
+  is refused on macOS, and the harness's `venus` sections (egl-headless,
+  memfd, `timeout`) don't run on a Mac yet.
+- **Blob alignment:** the fork offers `VIRTIO_GPU_F_BLOB_ALIGNMENT` (bit 5,
+  `blob_alignment` at config offset 16: 16 KiB on Apple Silicon). QEMU only
+  enforces it under HVF, and an x86_64 guest on Apple Silicon runs under
+  TCG, so Wiffer works without negotiating it. `GPURangeAllocator` still
+  assumes 4 KiB.
 
 **run.sh:** `--gpu` adds `-vga none -device virtio-vga` (2D virtio-gpu
 with a VGA front, stock QEMU). `--venus` adds the line above, with
@@ -1624,7 +1655,8 @@ Open issues collected from the "As built" notes:
   crash (VK5).
 - **lib/vk:** one queue, no render-pass objects, query pools, secondary
   command buffers or pipeline caches (VK7).
-- **Hosts:** macOS (no-GL QEMU + MoltenVK) is still unverified; QEMU's
+- **Hosts:** macOS works interactively (VK0 macOS host recipe) but not
+  headless, so not in the harness; QEMU's
   screendump refuses GL scanouts, so the harness reads the screen through
   VNC (VK2).
 - **Harness:** on the desktop, memory baselines allow 8 frames / 64 KiB
