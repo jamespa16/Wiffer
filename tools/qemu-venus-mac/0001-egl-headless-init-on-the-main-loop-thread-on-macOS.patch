@@ -1,0 +1,99 @@
+diff --git a/ui/egl-headless.c b/ui/egl-headless.c
+index c3f319c096..0e7e48c341 100644
+--- a/ui/egl-headless.c
++++ b/ui/egl-headless.c
+@@ -1,6 +1,8 @@
+ #include "qemu/osdep.h"
+ #include "qemu/error-report.h"
+ #include "qemu/module.h"
++#include "qemu/main-loop.h"
++#include "system/system.h"
+ #include "qapi/error.h"
+ #include "ui/console.h"
+ #include "ui/egl-helpers.h"
+@@ -219,6 +221,22 @@ static const DisplayGLCtxOps eglctx_ops = {
+     .dpy_gl_ctx_make_current = qemu_egl_make_context_current,
+ };
+ 
++/*
++ * macOS: ANGLE needs EGL initialized and used on one thread.  qemu_init()
++ * runs on the main thread, but the main loop (and so every GL user:
++ * virglrenderer, the scanout callbacks below) runs on qemu_main.  So the
++ * displays are registered here as usual (other listeners, e.g. VNC, check
++ * the console's GL context at their init), and every EGL/GL call waits
++ * for egl_headless_gl_init_bh() on the main loop.  No GL callback can come
++ * earlier: they all follow a guest command, after the first iteration.
++ */
++#ifdef CONFIG_DARWIN
++#define EGL_HEADLESS_DEFER_GL 1
++static DisplayGLMode egl_headless_pending_mode;
++#else
++#define EGL_HEADLESS_DEFER_GL 0
++#endif
++
+ static void early_egl_headless_init(DisplayOptions *opts)
+ {
+     DisplayGLMode mode = DISPLAY_GL_MODE_ON;
+@@ -227,8 +245,27 @@ static void early_egl_headless_init(DisplayOptions *opts)
+         mode = opts->gl;
+     }
+ 
++#if EGL_HEADLESS_DEFER_GL
++    egl_headless_pending_mode = mode;
++    display_opengl = 1; /* virtio-gpu-gl checks it at realize */
++#else
+     egl_init(opts->u.egl_headless.rendernode, mode, &error_fatal);
++#endif
++}
++
++#if EGL_HEADLESS_DEFER_GL
++static void egl_headless_gl_init_bh(void *opaque)
++{
++    egl_init(NULL, egl_headless_pending_mode, &error_fatal);
++    eglMakeCurrent(qemu_egl_display, EGL_NO_SURFACE,
++                   EGL_NO_SURFACE, qemu_egl_rn_ctx);
++    for (guint i = 0; i < egl_dpys->len; i++) {
++        egl_dpy *edpy = g_ptr_array_index(egl_dpys, i);
++
++        edpy->gls = qemu_gl_init_shader();
++    }
+ }
++#endif
+ 
+ static void egl_headless_init(DisplayState *ds, DisplayOptions *opts)
+ {
+@@ -238,8 +275,10 @@ static void egl_headless_init(DisplayState *ds, DisplayOptions *opts)
+ 
+     egl_dpys = g_ptr_array_new();
+ 
+-    eglMakeCurrent(qemu_egl_display, EGL_NO_SURFACE,
+-                   EGL_NO_SURFACE, qemu_egl_rn_ctx);
++    if (!EGL_HEADLESS_DEFER_GL) {
++        eglMakeCurrent(qemu_egl_display, EGL_NO_SURFACE,
++                       EGL_NO_SURFACE, qemu_egl_rn_ctx);
++    }
+     for (idx = 0;; idx++) {
+         DisplayGLCtx *ctx;
+ 
+@@ -249,7 +288,9 @@ static void egl_headless_init(DisplayState *ds, DisplayOptions *opts)
+         }
+ 
+         edpy = g_new0(egl_dpy, 1);
+-        edpy->gls = qemu_gl_init_shader();
++        if (!EGL_HEADLESS_DEFER_GL) {
++            edpy->gls = qemu_gl_init_shader();
++        }
+         ctx = g_new0(DisplayGLCtx, 1);
+         ctx->ops = &eglctx_ops;
+         edpy->ctx = ctx;
+@@ -257,6 +298,10 @@ static void egl_headless_init(DisplayState *ds, DisplayOptions *opts)
+         qemu_console_register_listener(con, &edpy->dcl, &egl_ops);
+         g_ptr_array_add(egl_dpys, edpy);
+     }
++#if EGL_HEADLESS_DEFER_GL
++    aio_bh_schedule_oneshot(qemu_get_aio_context(), egl_headless_gl_init_bh,
++                            NULL);
++#endif
+ }
+ 
+ static void egl_headless_cleanup(void)

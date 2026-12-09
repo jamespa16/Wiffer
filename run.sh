@@ -100,25 +100,27 @@ done
 # (With --test both may be given: each is its own harness section.)
 (( GPU && VENUS && ! TEST )) && { echo "--gpu and --venus are exclusive outside --test" >&2; exit 1; }
 
-# The QEMU binary: WIFFER_QEMU, else qemu-system-x86_64 from PATH. On macOS,
-# --venus falls back to the one tools/build-qemu-venus-mac.sh installs when
-# PATH's has no virtio-vga-gl (VENUS_ROADMAP.md, "VK0 macOS host recipe").
+# The QEMU binary: WIFFER_QEMU, else qemu-system-x86_64 from PATH. --venus
+# uses WIFFER_VENUS_QEMU, else that one; on macOS, when it has no
+# virtio-vga-gl, the one tools/build-qemu-venus-mac.sh installs
+# (VENUS_ROADMAP.md, "VK0 macOS host recipe"). The harness reads both.
 QEMU="${WIFFER_QEMU:-qemu-system-x86_64}"
-MAC_VENUS_QEMU="$HOME/.local/opt/qemu-venus/bin/qemu-system-x86_64"
 # VK0: the GPU devices must exist in this QEMU (`-device help`).
 qemu_has_device() {
-  "$QEMU" -device help 2>/dev/null | grep -q "name \"$1\""
+  "${2:-$QEMU}" -device help 2>/dev/null | grep -q "name \"$1\""
 }
-if (( VENUS )) && [[ -z "${WIFFER_QEMU:-}" && "$(uname -s)" == Darwin && -x "$MAC_VENUS_QEMU" ]] &&
-   ! qemu_has_device virtio-vga-gl; then
-  QEMU="$MAC_VENUS_QEMU"
+VENUS_QEMU="${WIFFER_VENUS_QEMU:-$QEMU}"
+MAC_VENUS_QEMU="$HOME/.local/opt/qemu-venus/bin/qemu-system-x86_64"
+if (( VENUS )) && [[ -z "${WIFFER_VENUS_QEMU:-}" && "$(uname -s)" == Darwin && -x "$MAC_VENUS_QEMU" ]] &&
+   ! qemu_has_device virtio-vga-gl "$VENUS_QEMU"; then
+  VENUS_QEMU="$MAC_VENUS_QEMU"
 fi
-export WIFFER_QEMU="$QEMU"
+export WIFFER_VENUS_QEMU="$VENUS_QEMU"
 if (( GPU )) && ! qemu_has_device virtio-vga; then
   echo "--gpu: $QEMU has no virtio-vga device" >&2; exit 1
 fi
-if (( VENUS )) && ! qemu_has_device virtio-vga-gl && (( ! TEST )); then
-  echo "--venus: this qemu-system-x86_64 has no virtio-vga-gl device (QEMU built" >&2
+if (( VENUS )) && ! qemu_has_device virtio-vga-gl "$VENUS_QEMU" && (( ! TEST )); then
+  echo "--venus: $VENUS_QEMU has no virtio-vga-gl device (QEMU built" >&2
   echo "  without virglrenderer/OpenGL); see VENUS_ROADMAP.md VK0 for the Linux recipe," >&2
   echo "  or tools/build-qemu-venus-mac.sh on macOS" >&2
   exit 1
@@ -174,18 +176,20 @@ MEM_ARGS=(-m 1G)
 if (( GPU )); then
   EXTRA+=(-vga none -device virtio-vga)
 elif (( VENUS )); then
+  QEMU="$VENUS_QEMU"
   MEM_ARGS=(-m 1G -object memory-backend-memfd,id=mem,size=1G,share=on -machine memory-backend=mem)
   EXTRA+=(-vga none -device virtio-vga-gl,hostmem=1G,blob=true,venus=true)
   if [[ "$(uname -s)" == Darwin ]]; then
-    # macOS: no memfd (POSIX shm instead); GL is ANGLE (GL ES only) through
-    # the Cocoa window. egl-headless crashes in that QEMU fork (it uses
-    # ANGLE from two threads), so there is no headless --venus on a Mac.
+    # macOS: no memfd (POSIX shm instead); GL is ANGLE (GL ES only).
     MEM_ARGS=(-m 1G -object memory-backend-shm,id=mem,size=1G,share=on -machine memory-backend=mem)
     # virgl_render_server dlopens libMoltenVK.dylib by bare name, which dyld
     # doesn't look for in Homebrew's lib.
     export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
-    (( NOGRAPHIC )) && { echo "--venus --nographic: no headless GL display on macOS (egl-headless crashes); drop --nographic" >&2; exit 1; }
-    DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-cocoa},gl=es" -serial stdio)
+    if (( NOGRAPHIC )); then
+      DISPLAY_ARGS=(-display egl-headless,gl=es -serial mon:stdio)
+    else
+      DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-cocoa},gl=es" -serial stdio)
+    fi
   elif (( NOGRAPHIC )); then
     DISPLAY_ARGS=(-display egl-headless,gl=on -serial mon:stdio)
   else

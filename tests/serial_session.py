@@ -115,20 +115,33 @@ NODISK_CHECKS = [
 
 # VK0: GPU sections. run.sh --gpu (WIFFER_GPU=1) adds a session with a
 # virtio-vga (2D virtio-gpu) in place of the default VGA; run.sh --venus
-# (WIFFER_VENUS=1) one with virtio-vga-gl (3D, blob, Venus) on memfd-backed
-# RAM with an EGL headless display (GL refuses `-display none`). The venus
-# section reports SKIP, not FAIL, when the host can't run it.
+# (WIFFER_VENUS=1) one with virtio-vga-gl (3D, blob, Venus) on shareable
+# RAM (memfd; POSIX shm on macOS) with an EGL headless display (GL refuses
+# `-display none`). The venus section reports SKIP, not FAIL, when the host
+# can't run it.
 GPU = bool(os.environ.get("WIFFER_GPU"))
 VENUS = bool(os.environ.get("WIFFER_VENUS"))
 GPU_ARGS = ["-vga", "none", "-device", "virtio-vga"]
-VENUS_ARGS = ["-object", "memory-backend-memfd,id=mem,size=1G,share=on", "-machine", "memory-backend=mem",
-              "-vga", "none", "-device", "virtio-vga-gl,hostmem=1G,blob=true,venus=true"]
-VENUS_DISPLAY = "egl-headless,gl=on"
+# The QEMU binary (WIFFER_QEMU, else PATH's), and the one the venus
+# sections use: WIFFER_VENUS_QEMU, else the same. run.sh sets
+# WIFFER_VENUS_QEMU on macOS to tools/build-qemu-venus-mac.sh's build.
+QEMU = os.environ.get("WIFFER_QEMU") or "qemu-system-x86_64"
+VENUS_QEMU = os.environ.get("WIFFER_VENUS_QEMU") or QEMU
+MACOS = sys.platform == "darwin"
+if MACOS:
+    # VENUS_ROADMAP.md "VK0 macOS host recipe": no memfd; ANGLE is GL ES only.
+    VENUS_ARGS = ["-object", "memory-backend-shm,id=mem,size=1G,share=on", "-machine", "memory-backend=mem",
+                  "-vga", "none", "-device", "virtio-vga-gl,hostmem=1G,blob=true,venus=true"]
+    VENUS_DISPLAY = "egl-headless,gl=es"
+else:
+    VENUS_ARGS = ["-object", "memory-backend-memfd,id=mem,size=1G,share=on", "-machine", "memory-backend=mem",
+                  "-vga", "none", "-device", "virtio-vga-gl,hostmem=1G,blob=true,venus=true"]
+    VENUS_DISPLAY = "egl-headless,gl=on"
 
-def qemu_has_device(name: str) -> bool:
+def qemu_has_device(name: str, qemu: str = QEMU) -> bool:
     """True if this QEMU lists the device in `-device help`."""
     try:
-        out = subprocess.run(["qemu-system-x86_64", "-device", "help"], capture_output=True, text=True,
+        out = subprocess.run([qemu, "-device", "help"], capture_output=True, text=True,
                              timeout=30).stdout
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -307,7 +320,7 @@ if int(SMP) >= 2:
 
 class Session:
     def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
-                 display="none"):
+                 display="none", qemu=None):
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
         self.cursor = None  # mouse sprite (x, y) on screen, if known
@@ -316,7 +329,7 @@ class Session:
             self.mondir = tempfile.mkdtemp(prefix="wiffer")
             self.monitor_path = os.path.join(self.mondir, "mon.sock")
             mon = f"unix:{self.monitor_path},server,nowait"
-        args = ["qemu-system-x86_64", "-M", "q35", "-m", "1G", "-cpu", "max", "-smp", SMP, "-cdrom", iso,
+        args = [qemu or QEMU, "-M", "q35", "-m", "1G", "-cpu", "max", "-smp", SMP, "-cdrom", iso,
                 "-boot", "d", "-no-reboot", "-display", display,
                 "-serial", "stdio", "-monitor", mon, *ACCEL, *FIRMWARE, *extra_args]
         if net and not NONET:
@@ -4198,17 +4211,25 @@ def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when
     the host can't run it: no virtio-vga-gl in this QEMU, or QEMU refuses
     the device line (no virglrenderer Venus, no GL display, no render node)."""
-    if not qemu_has_device("virtio-vga-gl"):
-        print("SKIP venus: no host support (this QEMU has no virtio-vga-gl)")
+    if not qemu_has_device("virtio-vga-gl", VENUS_QEMU):
+        print(f"SKIP venus: no host support ({VENUS_QEMU} has no virtio-vga-gl)")
         return 0
-    probe = subprocess.run(["sh", "-c", "timeout 10 qemu-system-x86_64 -M q35 -m 1G " + " ".join(VENUS_ARGS)
-                            + f" -display {VENUS_DISPLAY} -S -monitor none -serial none; echo exit=$?"],
-                           capture_output=True, text=True)
-    # `-S` leaves the machine stopped: timeout's 124 means QEMU accepted the device line.
-    if "exit=124" not in probe.stdout:
-        why = (probe.stderr.strip().splitlines() or ["qemu exited"])[-1]
+    if MACOS:
+        # virgl_render_server dlopens libMoltenVK.dylib by bare name.
+        brew_lib = "/opt/homebrew/lib" if os.path.isdir("/opt/homebrew/lib") else "/usr/local/lib"
+        old = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH")
+        os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = brew_lib + (":" + old if old else "")
+    # `-S` leaves the machine stopped: still running after 10 s means QEMU
+    # accepted the device line.
+    try:
+        probe = subprocess.run([VENUS_QEMU, "-M", "q35", "-m", "1G", *VENUS_ARGS, "-display", VENUS_DISPLAY,
+                                "-S", "-monitor", "none", "-serial", "none"],
+                               capture_output=True, text=True, timeout=10)
+        why = (probe.stderr.strip().splitlines() or [f"qemu exited {probe.returncode}"])[-1]
         print(f"SKIP venus: no host support ({why})")
         return 0
+    except subprocess.TimeoutExpired:
+        pass
     # Pin the host's Vulkan driver to lavapipe (software, on every Linux
     # Venus host) for repeatable output; WIFFER_VENUS_ICD=all keeps every
     # host device, or names another ICD json. Only virglrenderer reads it.
@@ -4216,7 +4237,7 @@ def venus_section(timeout: float) -> int:
     if icd != "all" and os.path.exists(icd):
         os.environ["VK_DRIVER_FILES"] = icd
         print(f"venus: host Vulkan driver pinned: VK_DRIVER_FILES={icd}")
-    args = dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO)
+    args = dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO, qemu=VENUS_QEMU)
     return run_section("venus", args, VENUS_STEPS, timeout) \
         + run_section("venus-desktop", args, VENUS_DESKTOP_STEPS, timeout, boot=False)
 

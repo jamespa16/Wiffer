@@ -289,19 +289,29 @@ tools/build-qemu-venus-mac.sh
 ./run.sh --venus
 ```
 
-- `run.sh --venus` on macOS uses that QEMU when `WIFFER_QEMU` is unset and
-  PATH's QEMU has no `virtio-vga-gl`. It swaps `memory-backend-memfd` for
+- `run.sh --venus` on macOS uses that QEMU when `WIFFER_VENUS_QEMU` is unset
+  and PATH's QEMU has no `virtio-vga-gl`. It swaps `memory-backend-memfd` for
   `memory-backend-shm` (no memfd on macOS) and uses `-display cocoa,gl=es`
   (ANGLE is GL ES only).
 - virgl_render_server `dlopen`s `libMoltenVK.dylib` by bare name, so
   run.sh sets `DYLD_FALLBACK_LIBRARY_PATH=$(brew --prefix)/lib`.
 - The guest sees `Apple M3`, driver MoltenVK 1.4.2, API 1.3, Venus wire
   format 1 (vk.xml 1.4.357). `vkinfo` and `vkcompute --check` pass under TCG.
-- **No headless mode:** `egl-headless` crashes this fork (SIGSEGV in ANGLE's
-  `eglMakeCurrent`: EGL is initialized on the Cocoa main thread and used
-  from `qemu_main`, and ANGLE needs one thread). So `--venus --nographic`
-  is refused on macOS, and the harness's `venus` sections (egl-headless,
-  memfd, `timeout`) don't run on a Mac yet.
+- **Headless (`egl-headless`) needs our patch**
+  (`tools/qemu-venus-mac/0001-...patch`, applied by the build script).
+  Unpatched, the fork crashes with a SIGSEGV in ANGLE's `eglMakeCurrent`:
+  on macOS `qemu_init` (and so egl-headless's EGL setup) runs on the main
+  thread, the main loop on `qemu_main`, and ANGLE needs a single thread.
+  The patch still registers the displays at init (VNC checks the console's
+  GL context then), but makes every EGL/GL call from a bottom half on the
+  main loop, as the fork's Cocoa display does.
+- **Harness:** `--test --venus` and `--venus-only` run on macOS.
+  serial_session.py uses `WIFFER_VENUS_QEMU` for the venus sections (run.sh
+  sets it to the build above), `memory-backend-shm` and
+  `egl-headless,gl=es`, and points dyld at Homebrew's lib. The lavapipe pin
+  is skipped (no lavapipe on macOS), so the guest sees MoltenVK. All
+  `venus` and `venus-desktop` checks pass under TCG in about a minute.
+  `--venus --nographic` uses egl-headless too.
 - **Blob alignment:** the fork offers `VIRTIO_GPU_F_BLOB_ALIGNMENT` (bit 5,
   `blob_alignment` at config offset 16: 16 KiB on Apple Silicon). QEMU only
   enforces it under HVF, and an x86_64 guest on Apple Silicon runs under
@@ -1655,8 +1665,8 @@ Open issues collected from the "As built" notes:
   crash (VK5).
 - **lib/vk:** one queue, no render-pass objects, query pools, secondary
   command buffers or pipeline caches (VK7).
-- **Hosts:** macOS works interactively (VK0 macOS host recipe) but not
-  headless, so not in the harness; QEMU's
+- **Hosts:** macOS depends on a third-party QEMU fork plus our egl-headless
+  patch (VK0 macOS host recipe); QEMU's
   screendump refuses GL scanouts, so the harness reads the screen through
   VNC (VK2).
 - **Harness:** on the desktop, memory baselines allow 8 frames / 64 KiB

@@ -5,7 +5,8 @@
 # Upstream QEMU and virglrenderer don't support Venus on macOS yet. This uses
 # the milesbuckton/qemu-virgl Homebrew tap's virglrenderer fork (Venus on
 # MoltenVK or KosmicKrisp), ANGLE and libepoxy-angle bottles, and builds the
-# tap's QEMU fork ourselves, because the tap only builds aarch64-softmmu.
+# tap's QEMU fork ourselves, because the tap only builds aarch64-softmmu, with
+# the patches in tools/qemu-venus-mac/ (egl-headless, so the harness runs).
 #
 # Prerequisites (once):
 #   brew tap milesbuckton/qemu-virgl
@@ -13,7 +14,7 @@
 #   brew install milesbuckton/qemu-virgl/virglrenderer
 #
 # Output: $PREFIX/bin/qemu-system-x86_64 (default ~/.local/opt/qemu-venus).
-# run.sh and the harness use it when WIFFER_QEMU points at it.
+# run.sh --venus and the harness find it there (or set WIFFER_VENUS_QEMU).
 set -euo pipefail
 
 REV="${QEMU_VENUS_REV:-ea5c43aba7c5721ed1454d85f8b66f41d0f40491}"
@@ -35,7 +36,12 @@ if [[ ! -d "$SRC/.git" ]]; then
   git clone https://gitlab.com/milesbuckton/qemu.git "$SRC"
 fi
 git -C "$SRC" fetch -q origin "$REV"
-git -C "$SRC" checkout -q --detach "$REV"
+git -C "$SRC" checkout -q -f --detach "$REV"
+git -C "$SRC" reset -q --hard
+# Our patches on top (tools/qemu-venus-mac/*.patch): egl-headless on macOS.
+for p in "$(cd "$(dirname "$0")" && pwd)"/qemu-venus-mac/*.patch; do
+  git -C "$SRC" apply "$p"
+done
 
 mkdir -p "$SRC/build"
 cd "$SRC/build"
@@ -52,4 +58,4 @@ export PKG_CONFIG_PATH="$VIRGL/lib/pkgconfig:$EPOXY/lib/pkgconfig:$ANGLE/lib/pkg
 make -j"$(sysctl -n hw.ncpu)"
 make install
 "$PREFIX/bin/qemu-system-x86_64" -device help | grep -E 'virtio-(vga|gpu)-gl'
-echo "built: $PREFIX/bin/qemu-system-x86_64  (export WIFFER_QEMU=$PREFIX/bin/qemu-system-x86_64)"
+echo "built: $PREFIX/bin/qemu-system-x86_64  (run.sh --venus finds it; else WIFFER_VENUS_QEMU=$PREFIX/bin/qemu-system-x86_64)"
