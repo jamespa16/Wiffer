@@ -18,6 +18,11 @@
 //   the taskbar); resizing enforces the window's minimum content size and
 //   allocates a fresh content surface (old pixels copied in), then sends
 //   .resize.
+// - Display scaling: everything here is logical pixels (the compositor's
+//   coordinates). `scale` is the compositor's; setScale gives every window
+//   that followsDisplayScale a content surface at the new scale (same
+//   logical size, old pixels resampled in) and sends it .resize, and
+//   resizes keep a window's scale.
 // - render(), called by Display.flush just before compositing, runs each
 //   window's draw() if needed and turns its pendingDamage (and decoration
 //   changes) into compositor damage. It never allocates.
@@ -39,6 +44,8 @@ final class WindowManager {
     let theme: WindowTheme
     /// The compositor's bounds (VK2b: changes when the display is resized).
     private(set) var screen: Rect
+    /// The compositor's scale (display scaling) as the windows know it.
+    private(set) var scale: Int
     let taskbar: Taskbar?
     /// The screen minus the taskbar: where windows live.
     private(set) var workArea: Rect
@@ -101,6 +108,7 @@ final class WindowManager {
         self.compositor = compositor
         self.theme = theme
         screen = compositor.bounds
+        scale = compositor.scale
         if taskbar && screen.h > Taskbar.height * 4 {
             let tb = Taskbar(screen: screen, theme: theme)
             self.taskbar = tb
@@ -171,6 +179,7 @@ final class WindowManager {
         nextID += 1
         w.theme = theme
         w.focused = false
+        if w.content.scale != contentScale(for: w) { setContentScale(w, contentScale(for: w), notify: true) }
         // Fit inside the work area.
         let maxContent = Window.contentSize(frameWidth: workArea.w, frameHeight: workArea.h)
         if w.content.width > maxContent.w || w.content.height > maxContent.h {
@@ -275,9 +284,52 @@ final class WindowManager {
         } else {
             workArea = r
         }
-        for w in windows { move(w, to: w.frame.origin) }
+        // Too big for the new screen (smaller, or a larger scale): shrink.
+        let maxContent = Window.contentSize(frameWidth: workArea.w, frameHeight: workArea.h)
+        for w in windows where w.resizable && (w.content.width > maxContent.w || w.content.height > maxContent.h) {
+            setContentSize(w, max(1, min(w.content.width, maxContent.w)), max(1, min(w.content.height, maxContent.h)),
+                           notify: true)
+        }
+        // Windows that fit on the new screen are pulled fully onto it (after
+        // a scale change or a smaller display); the rest keep their title
+        // bars reachable.
+        for w in windows {
+            var p = w.frame.origin
+            if w.frame.w <= workArea.w { p.x = max(workArea.x, min(p.x, workArea.maxX - w.frame.w)) }
+            if w.frame.h <= workArea.h { p.y = max(workArea.y, min(p.y, workArea.maxY - w.frame.h)) }
+            move(w, to: p)
+        }
         layoutTaskbar()
-        say("screen \(r.w)x\(r.h)")
+        say("screen \(r.w)x\(r.h)\(scale > 1 ? " at \(scale)x" : "")")
+    }
+
+    /// Display scaling: the compositor is now at scale `s`. Windows that
+    /// follow the display get content at `s` (same logical size) and a
+    /// .resize; call setScreen after (screenResized does).
+    func setScale(_ s: Int) {
+        guard s != scale else { return }
+        closeMenu()
+        scale = s
+        for w in windows where w.followsDisplayScale && w.content.scale != s { setContentScale(w, s, notify: true) }
+        say("scale \(s)x")
+    }
+
+    /// The scale `w`'s content should have.
+    func contentScale(for w: Window) -> Int { w.followsDisplayScale ? scale : w.content.scale }
+
+    /// Give `w` a content surface at scale `s`, same logical size, with the
+    /// old pixels resampled in; `notify` sends .resize (same size) so the
+    /// window repaints at the new resolution.
+    func setContentScale(_ w: Window, _ s: Int, notify: Bool) {
+        guard s != w.content.scale else { return }
+        let c = Surface(width: w.content.width, height: w.content.height, color: theme.contentBG, scale: s)
+        c.blit(from: w.content, src: w.content.bounds, to: .zero)
+        w.content = c
+        w.pendingDamage = .empty
+        w.invalidate()
+        w.dirty = true
+        compositor.damage(w.frame)
+        if notify { w.handle(.resize(width: c.width, height: c.height)) }
     }
 
     /// `p` adjusted so `w`'s title bar stays reachable.
@@ -307,7 +359,7 @@ final class WindowManager {
     /// top-left), and the frame to match.
     func setContentSize(_ w: Window, _ cw: Int, _ ch: Int, notify: Bool) {
         guard cw != w.content.width || ch != w.content.height else { return }
-        let s = Surface(width: max(cw, 1), height: max(ch, 1), color: theme.contentBG)
+        let s = Surface(width: max(cw, 1), height: max(ch, 1), color: theme.contentBG, scale: contentScale(for: w))
         s.blit(from: w.content, src: w.content.bounds, to: .zero)
         w.content = s
         let size = Window.frameSize(contentWidth: s.width, contentHeight: s.height)
@@ -617,6 +669,7 @@ final class PlaceholderWindow: Window {
 func startDesktop(task: Task?) -> String {
     if windowManager != nil { return "desktop: already running" }
     guard let d = display, let con = console else { return "desktop: no framebuffer console" }
+    print(applyDisplayScale()) // display scaling: the desktop may differ from the boot console
     let wm = WindowManager(compositor: d.compositor, theme: WindowTheme(font: d.font, convert: d.color))
     d.compositor.remove(d.window)
     d.compositor.setVisible(d.status, false)

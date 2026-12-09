@@ -246,12 +246,12 @@ do throws(VKError) {
         print("vkcompute: check: \(ok && leaks.isEmpty ? "passed" : "FAILED")")
         exitCode = ok && leaks.isEmpty ? 0 : 1
     } else {
-        guard let app = App(title: "vkcompute", width: width, height: height) else {
+        guard let app = App(title: "vkcompute", width: width, height: height, hiDPI: true) else {
             inst.destroy()
             fatal("vkcompute: can't open a window (start the desktop first)", 2)
         }
         let dev = try pd.createDevice()
-        let presenter = try VKWindowPresenter(device: dev, width: app.window.width, height: app.window.height,
+        let presenter = try VKWindowPresenter(device: dev, width: app.window.pixelWidth, height: app.window.pixelHeight,
                                               config: VKPresenterConfig(source: .buffer))
         let m = try Mandelbrot(dev, sets: UInt32(presenter.frames.count))
         var sets: [VKDescriptorSet<VKWiffer>] = []
@@ -260,10 +260,10 @@ do throws(VKError) {
             sets.append(try m.pool.allocate(m.setLayout))
             setGeneration.append(-1)
         }
-        debugPrint("vkcompute: \(pd.name), \(app.window.width)x\(app.window.height)\n")
+        debugPrint("vkcompute: \(pd.name), \(app.window.pixelWidth)x\(app.window.pixelHeight)\n")
 
         let homeX = -0.743643887, homeY = 0.131825904
-        let fullScale = 3.2 / Double(app.window.width)
+        let fullScale = 3.2 / Double(app.window.pixelWidth)
         var centerX = -0.5, centerY = 0.0, scale = fullScale
         var zoomIn = true
         var animate = true
@@ -326,8 +326,10 @@ do throws(VKError) {
                 return false
             case .mouse(let x, let y, let b, let wheel):
                 if b & 1 != 0 && buttons & 1 == 0 {
-                    centerX += Double(x - Int(presenter.width) / 2) * scale
-                    centerY += Double(y - Int(presenter.height) / 2) * scale
+                    // Logical position -> presenter (device) pixels.
+                    let k = app.window.scale
+                    centerX += Double(x * k - Int(presenter.width) / 2) * scale
+                    centerY += Double(y * k - Int(presenter.height) / 2) * scale
                     animate = false
                 }
                 buttons = b

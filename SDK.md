@@ -404,7 +404,7 @@ List `gui` in `user/<prog>/LIBS`. That brings in `lib/gui` (widgets),
 ### The App loop
 
 ```swift
-let app = App(title: "Clock", width: 256, height: 112)!   // nil if no window
+let app = App(title: "Clock", width: 256, height: 112)!   // nil if no window; hiDPI: true for full resolution
 app.onPaint = { s in /* draw the background on Surface s */ }
 let b = app.ui.button("Quit", frame: Rect(8, 8, 80, 24)) { app.quit() }
 let field = app.ui.textField(frame: Rect(8, 40, 200, 24), text: "")
@@ -435,16 +435,19 @@ Process.exit(app.run())                // returns the exit code
 ### AppWindow (lower level)
 
 ```swift
-AppWindow.create(title:width:height:) -> AppWindow?   // size may be clamped: read .width/.height
-w.surface: Surface      // over the window's pixel buffer (0x00RRGGBB)
-w.present(_ r: Rect? = nil)                           // tell the compositor what changed
+AppWindow.create(title:width:height:hiDPI: false) -> AppWindow?   // size may be clamped: read .width/.height
+w.surface: Surface      // over the window's pixel buffer (0x00RRGGBB), at w.scale
+w.width, w.height       // logical; w.pixelWidth, w.pixelHeight, w.scale: the buffer in device pixels
+w.setHiDPI(_ on: Bool) -> Bool                        // buffer at the display's scale / back to 1x
+w.present(_ r: Rect? = nil)                           // tell the compositor what changed (logical rect)
+w.presentPixels(_ r: Rect?)                           // the same in buffer (device) pixels
 w.readEvents(max: 64) -> [GUIEvent]                   // never blocks; wait() on w.fd to sleep
 w.adoptResize() -> Bool                               // after .resize: surface is REPLACED
 w.resize(width:height:) -> Bool, w.setTitle(_:), w.close(), w.fd
 GUIFont.spleen: PSFFont?                              // the 8x16 font every program carries
 ```
 
-Window rules (kernel side): max 8 windows per process, max 4096 px per side,
+Window rules (kernel side): max 8 windows per process, max 4096 buffer px per side,
 title ≤ 128 bytes. A `.close` event asks politely: close the fd to agree; a
 second close request while the first is unread kills the process. Motion
 events are coalesced.
@@ -465,6 +468,33 @@ pageDown/insert/delete` (`0x100...`) and `WinKey.function + n` for F1–F12.
 Mouse `buttons` are `WinButton.left 1 / right 2 / middle 4`; `wheel` is
 notches, positive = scroll up.
 
+### Display scaling (high DPI)
+
+The screen has an integer scale (1, 2 or 3: device pixels per logical
+pixel); the desktop, windows and events are laid out in logical pixels.
+A program needs nothing to work at any scale: its window buffer is 1x and
+the compositor enlarges it (each pixel a 2x2 block at 2x). To draw at full
+resolution (TrueType text, images, Vulkan frames), ask for a buffer at the
+display's scale:
+
+```swift
+let app = App(title: "Spin", width: 480, height: 360, hiDPI: true)!   // or AppWindow.create(..., hiDPI: true)
+app.window.width, app.window.height     // logical, as always (480x360)
+app.window.scale                        // 2 on a 2x screen (1 on a 1x one, or if refused)
+app.window.pixelWidth, .pixelHeight     // 960x720: the buffer in device pixels
+let s = app.window.surface              // a Surface at scale 2: its API is still logical,
+                                        // s.pixels/s.stride are device pixels
+```
+
+Events, `width`/`height` and `present(_:)` stay logical (libwiffer converts:
+mouse positions round down, so they lose sub-logical precision). Write
+device pixels through `surface.pixels` and show them with `presentPixels`.
+The scale follows the display: when it changes, a resize event arrives
+(same logical size) and `adoptResize()` (App does it) maps a buffer at the
+new scale; repaint everything. `Surface` and `blit` handle scale: see below.
+The kernel side and the policy (how the scale is chosen, the `scale`
+command) are described in `display_scale.swift`.
+
 ### Drawing: Surface, Point, Rect, PSFFont
 
 ```swift
@@ -472,9 +502,12 @@ Point(x, y), Rect(x, y, w, h)   // also labelled inits; Rect.empty
 rect.isEmpty maxX maxY origin area contains(_:) intersects intersection union offsetBy(dx:dy:)
 
 final class Surface {           // pixels 0x00RRGGBB
-  init(width:height:color:)     // owned offscreen buffer
-  init(wrapping:width:height:stride:)
-  width height stride pixels bounds
+  init(width:height:color:scale: 1)              // owned offscreen buffer, width x height logical
+  init(wrapping:width:height:stride:scale: 1)    // width/height logical, stride in device pixels
+  init(wrapping:pixelWidth:pixelHeight:stride:scale:)   // logical size = device size / scale
+  width height bounds           // logical
+  scale pixelWidth pixelHeight stride pixels      // device pixels (scale per logical pixel)
+  setScale(_ s), deviceRect(_ r) -> Rect, devicePixel(x, y) -> UInt32?
   setClip(_ r: Rect?), withClip(_ r) { ... }
   pixel(x, y) -> UInt32?, plot(x, y, c)
   fill(_ r: Rect, _ c), fill(_ c), hline(x:y:w:_:), vline(x:y:h:_:), frame(_ r, _ c)
@@ -487,6 +520,11 @@ final class Surface {           // pixels 0x00RRGGBB
 struct PSFFont { height; width (8); glyph(_ cp: UInt32) -> Int; bitmap(_ g: Int) -> UnsafePointer<UInt8>
                  textWidth(_ s: String) -> Int }
 ```
+
+Every coordinate a primitive takes is logical; at scale 2 a 1-px line is
+2 device pixels and a glyph is pixel-doubled. `blit` between surfaces of
+different scales resamples (nearest neighbour). `pixel(x, y)` reads the
+top-left device pixel of a logical pixel.
 
 The console font is monospace: one cell is `guiCellWidth` (8) px wide, 16
 high. For proportional antialiased TrueType text use `lib/font`.
@@ -570,6 +608,7 @@ numbers return `-ENOSYS`. This is Wiffer's own table, not Linux's.
 | 42 | winResize | fd, w, h (0,0 = adopt current), WinInfo* |
 | 43 | winSetTitle | fd, title, titleLen |
 | 44 | sysinfo | SysInfo* |
+| 45 | winSetScale | fd, mode (`WinScaleMode` display 0 / fixed1 1), WinInfo* |
 | 50 | socket | SocketKind (tcp 1, udp 2, icmp 3), SocketFlag (nonBlocking 1) → fd |
 | 51 | connect | fd, ip, port |
 | 52 | bind | fd, port |
@@ -604,8 +643,8 @@ any blocking call with `-EINTR`.
 * `StatInfo { size, kind, modified: UInt64 }` — `StatKind` file 1, directory 2, device 3; `modified` in 100 Hz ticks.
 * `DirRecord`: kind (u8), name length (u8), 6 zero bytes, size (u64), name, padded to 8 bytes. Header 16.
 * `WaitFD { fd: Int32, events: Int16, revents: Int16 }` (8 bytes).
-* `WinInfo { address: UInt64, width, height, stride, reserved: Int32 }` — pixels XRGB8888, `stride` pixels per row.
-* `WinEvent { kind: UInt16, mods: UInt16, a, b, c: Int32 }` (16 bytes; read whole records). Kinds: key 1 (a = code, mods = `WinMod` ctrl 1/alt 2/shift 4/meta 8), mouse 2 (a, b = position; mods = buttons; c = wheel), resize 3 (a, b = new size), focus 4 (a = 1/0), close 5.
+* `WinInfo { address: UInt64, width, height, stride, scale: Int32 }` — pixels XRGB8888, `stride` pixels per row; `scale` = buffer pixels per logical pixel (1 unless win_set_scale asked for the display's). Every size and position in the window ABI (WinInfo, present, resize, events) is in buffer pixels.
+* `WinEvent { kind: UInt16, mods: UInt16, a, b, c: Int32 }` (16 bytes; read whole records). Kinds: key 1 (a = code, mods = `WinMod` ctrl 1/alt 2/shift 4/meta 8), mouse 2 (a, b = position; mods = buttons; c = wheel), resize 3 (a, b = new size; c = its scale), focus 4 (a = 1/0), close 5.
 * `SocketAddress { ip: UInt32, port: UInt16, ttl: UInt8, reserved: UInt8 }`.
 * `GPUDeviceInfo { features, hostVisibleSize, hostVisibleFree, capsetMask, maxSubmit, maxMappedBytes, interrupts: UInt64 }` (56 bytes).
 * `GPUBlobRequest { context, memory, flags, reserved: UInt32; size, blobID: UInt64; handle, resourceID, mapInfo, reserved2: UInt32; blobSize: UInt64 }` (48 bytes).
@@ -1348,8 +1387,8 @@ cmd.endRendering()
   frames back into the window buffer.
 
   ```swift
-  let app = App(title: "spin", width: 480, height: 360)!
-  let p = try VKWindowPresenter(device: dev, width: app.window.width, height: app.window.height,
+  let app = App(title: "spin", width: 480, height: 360, hiDPI: true)!   // full resolution on a high-DPI screen
+  let p = try VKWindowPresenter(device: dev, width: app.window.pixelWidth, height: app.window.pixelHeight,
                                 config: VKPresenterConfig(depthFormat: .d32Sfloat))   // frameCount 2
   let r = VKAppRenderer(app: app, presenter: p, maxFPS: 60)
   r.render = { (f: VKPresentFrame<VKWiffer>) throws(VKError) in
@@ -1389,7 +1428,10 @@ cmd.endRendering()
     and `watch`es the GPU fd; set `render`, and optionally `onResize`,
     `onSecond` (frames shown per second), `onError` (default: print and
     quit 1), `paused`; read `framesShown`, `fps`. A resize event adopts
-    the new window buffer (App), then resizes the presenter.
+    the new window buffer (App), then resizes the presenter. The presenter
+    works in the buffer's device pixels (`pixelWidth` x `pixelHeight`; the
+    renderer's `onResize` gets those too), so with `hiDPI: true` it
+    renders at the display's resolution (vkspin and vkcompute do).
   - `vkTextWindow(title:lines:)` shows lines in a scrollable window until
     it is closed (nil without a desktop): for programs started from the
     launcher, which have no terminal.

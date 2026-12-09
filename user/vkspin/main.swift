@@ -160,7 +160,7 @@ do throws(VKError) {
         fatal("vkspin: no physical device \(deviceIndex) (\(pds.count) present)", 2)
     }
     let pd = pds[deviceIndex]
-    guard let app = App(title: "vkspin", width: width, height: height) else {
+    guard let app = App(title: "vkspin", width: width, height: height, hiDPI: true) else {
         inst.destroy()
         fatal("vkspin: can't open a window (start the desktop first)", 2)
     }
@@ -168,9 +168,9 @@ do throws(VKError) {
     // D32 is the usual depth format; D16 is the one every device has.
     let d32 = try pd.formatProperties(.d32Sfloat)
     let depthFormat: VkFormat = d32.optimalTilingFeatures.contains(.depthStencilAttachment) ? .d32Sfloat : .d16Unorm
-    let presenter = try VKWindowPresenter(device: dev, width: app.window.width, height: app.window.height,
+    let presenter = try VKWindowPresenter(device: dev, width: app.window.pixelWidth, height: app.window.pixelHeight,
                                           config: VKPresenterConfig(depthFormat: depthFormat))
-    debugPrint("vkspin: \(pd.name), \(app.window.width)x\(app.window.height), color format \(presenter.format.rawValue), depth \(depthFormat.rawValue)\n")
+    debugPrint("vkspin: \(pd.name), \(app.window.pixelWidth)x\(app.window.pixelHeight), color format \(presenter.format.rawValue), depth \(depthFormat.rawValue)\n")
 
     // Vertices and indices in one upload buffer (one blob).
     let mesh = torus(major: 0.72, minor: 0.30, rings: 64, sides: 32)

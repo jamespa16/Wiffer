@@ -41,8 +41,10 @@ final class App {
     /// Runs after every wait (events, watched fds and ticks handled first).
     var onIdle: (() -> Void)?
 
-    init?(title: String, width: Int, height: Int) {
-        guard let font = GUIFont.spleen, let w = AppWindow.create(title: title, width: width, height: height) else {
+    /// `hiDPI`: draw at the display's full resolution (AppWindow.create).
+    init?(title: String, width: Int, height: Int, hiDPI: Bool = false) {
+        guard let font = GUIFont.spleen,
+              let w = AppWindow.create(title: title, width: width, height: height, hiDPI: hiDPI) else {
             return nil
         }
         window = w

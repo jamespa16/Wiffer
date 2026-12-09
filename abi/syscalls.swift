@@ -113,6 +113,13 @@ enum SyscallNumber {
     static let winSetTitle: UInt64 = 43
     /// sysinfo(SysInfo out): counters for system monitors.
     static let sysinfo: UInt64 = 44
+    /// win_set_scale(fd, mode, WinInfo out): display scaling. mode
+    /// WinScaleMode.display gives the window a buffer at the display's
+    /// scale (high-DPI: `WinInfo.scale` device pixels per logical pixel,
+    /// and it follows later scale changes through resize events);
+    /// WinScaleMode.fixed1 goes back to a 1x buffer that the compositor
+    /// enlarges (the default). The buffer is replaced as by win_resize.
+    static let winSetScale: UInt64 = 45
 
     // Sockets (7E): 50-59 reserved.
     static let socket: UInt64 = 50
@@ -277,14 +284,30 @@ enum UserLayout {
 
 // MARK: Windows (6F)
 
-/// What win_create and win_resize return (24 bytes): the buffer's address in
-/// the process, its size and row length in pixels. Pixels are 0x00RRGGBB.
+/// What win_create, win_resize and win_set_scale return (24 bytes): the
+/// buffer's address in the process, its size and row length in pixels, and
+/// its scale. Pixels are 0x00RRGGBB.
+///
+/// Display scaling: `scale` is the buffer's device pixels per logical
+/// pixel. It is 1 unless the window asked for WinScaleMode.display; a 1x
+/// buffer on a 2x display is shown twice the size. Every size and
+/// coordinate the window ABI uses (this struct, win_present, win_resize,
+/// mouse and resize events) is in buffer pixels, so a 2x window's
+/// coordinates are twice its logical ones.
 struct WinInfo {
     var address: UInt64 = 0
     var width: Int32 = 0
     var height: Int32 = 0
     var stride: Int32 = 0
-    var reserved: Int32 = 0
+    var scale: Int32 = 1
+}
+
+/// win_set_scale's mode.
+enum WinScaleMode {
+    /// A buffer at the display's scale, following it when it changes.
+    static let display: UInt64 = 0
+    /// A 1x buffer, enlarged by the compositor (every window's default).
+    static let fixed1: UInt64 = 1
 }
 
 /// WinEvent.kind.
@@ -296,7 +319,9 @@ enum WinEventKind {
     /// delta (notches, positive = away from the user / scroll up; 0 for
     /// motion and buttons; Phase 8H's IntelliMouse mode).
     static let mouse: UInt16 = 2
-    /// a, b: the new content size. Call win_resize to adopt it.
+    /// a, b: the new content size; c: its scale (display scaling: a window
+    /// at WinScaleMode.display gets one when the display's scale changes,
+    /// with the same logical size). Call win_resize to adopt it.
     static let resize: UInt16 = 3
     /// a: 1 gained, 0 lost keyboard focus.
     static let focus: UInt16 = 4

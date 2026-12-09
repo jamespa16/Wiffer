@@ -31,6 +31,10 @@
   a generated Venus encoder (`lib/venus`), a Swift Vulkan subset
   (`lib/vk`) with a window presenter, a SPIR-V builder (`lib/spirv`), and
   `/bin/vkinfo`, `vkcompute`, `vkspin` on a Linux Venus host (`--venus`).
+- **Display scaling (high DPI).** Done: integer scales 1x/2x/3x, chosen from
+  the EDID or `scale=` / the `scale` command; programs are enlarged, or opt
+  in to full resolution (`win_set_scale`). See "Display scaling" after
+  Phase O.
 
 Goal: boot into a desktop with overlapping, draggable windows. Each shell
 runs in its own terminal window, and a text editor can open, edit and save
@@ -496,6 +500,80 @@ Pick and choose. Each is independent.
   the GDT user slots and TSS `rsp0` from Phase A), and preemptive
   scheduling on the timer. This is where a "basic" WM turns into a real OS.
   Defer it until the cooperative design actually hurts.
+
+## Display scaling (high DPI) (done)
+
+Goal: on a high-DPI screen the desktop is a readable size and programs
+that can draw finer detail do, with nothing breaking for programs that
+can't.
+
+**Design decisions.**
+- **Logical pixels everywhere, device pixels only at the bottom.** The
+  scale lives in `Surface` (device pixels per logical pixel). Its API stays
+  logical, so the compositor, WM, taskbar, window chrome, kernel windows
+  and cursor needed no layout changes: they draw into surfaces at the
+  scale and come out at full resolution. `blit` resamples between scales.
+- **Integer scales only (1, 2, 3).** A logical pixel is a whole block of
+  device pixels: borders and bitmap glyphs stay sharp, damage rects stay
+  exact, no filtering. Fractional scaling (1.5x) would need a filtered
+  downscale of a 2x or 3x frame; not done.
+- **Opt-in resolution for programs (Wayland's buffer scale, macOS's
+  backing scale).** A window's buffer is 1x unless the program calls
+  `win_set_scale(fd, display)`. 1x buffers are enlarged by the compositor,
+  so every existing program works unchanged. The window ABI is in buffer
+  pixels throughout; libwiffer turns it back into logical pixels for
+  `App`/widgets, with the device pixels available for drawing.
+- **Automatic choice from the EDID.** DPI = mode width / physical width:
+  under 150 is 1x, under 250 is 2x, more is 3x, then lowered until the
+  logical screen is at least 640x400. QEMU's EDID is 100 DPI, so tests and
+  normal runs stay 1x.
+- **The pointer moves in logical pixels** (PS/2 deltas are logical), so
+  its speed on screen is the same at any scale.
+
+**As built** (display_scale.swift, surface.swift, compositor.swift,
+wm.swift, window.swift, window_user.swift, console.swift, mouse.swift,
+virtio_gpu_display.swift, user/libwiffer/gui/, lib/vk/user/vk_window.swift):
+- `Surface.scale`, `pixelWidth/pixelHeight`, `setScale` (same memory, new
+  logical size), `deviceRect`, `devicePixel`; scaled `plot/fill/drawBits/
+  drawGlyph`; `blit` copies at equal scales, replicates for integer
+  upscales and samples otherwise. The 1x glyph fast path is unchanged.
+- `Compositor.setScale`, `DisplayBackend.scaleChanged` (the Limine front
+  follows); the virtio-gpu scanout wraps device pixels at the scale and
+  transfers device rects; the hardware cursor's 64x64 sprite is redrawn
+  at the scale and positioned in device pixels.
+- Policy: `scale=1|2|3|auto` on the kernel command line (default auto,
+  from Limine's EDID at boot); the desktop decides again when it starts
+  (the virtio-gpu's EDID) and on display resizes; the `scale [1|2|3|auto]`
+  shell command changes it live (desktop only: the full-screen console is
+  a grid laid out at boot).
+- `screenResized` handles scale changes: the WM's `setScale` gives every
+  window that `followsDisplayScale` a content surface at the new scale and
+  a same-size `.resize` (kernel windows repaint, programs adopt a new
+  buffer); `setScreen` now also shrinks windows that no longer fit and
+  pulls windows that do fit fully onto the screen; the pointer keeps its
+  place on the glass.
+- ABI: syscall 45 `win_set_scale(fd, mode, WinInfo*)`, `WinInfo.scale`
+  (was `reserved`), resize events carry their scale in `c`.
+- libwiffer: `AppWindow.create(..., hiDPI:)`, `setHiDPI`, `scale`,
+  `pixelWidth/pixelHeight`, `presentPixels`; `App(..., hiDPI:)`;
+  `guiLogical` (lib/gui) converts events. vkspin and vkcompute render at
+  the display's resolution.
+- Tests: lib/gui host tests (scaled primitives and blits, `setScale`,
+  event conversion), `displayScaleTests` in the selftests (policy, a 2x
+  compositor, the WM at 2x/1x/3x, a 1x program enlarged, `wintest hidpi`
+  through a scale change and back), and `win_set_scale` bad arguments.
+
+**Known gaps.**
+- Kernel text at 2x is the 8x16 font pixel-doubled. Spleen also comes in
+  16x32; adding it (rootfs/fonts, picked when the scale is 2) would make
+  the chrome and terminals crisp.
+- The browser is a 1x program: lib/layout has no device-pixel ratio. Paint
+  at `scale` (glyphs and images rasterized larger, CSS px x scale) and
+  report `devicePixelRatio` to scripts, then opt in to `hiDPI`.
+- lib/gui widgets and `line`/`fillEllipse` draw in logical pixels, so a
+  hiDPI program's widgets look the same as at 1x (correct, just not finer).
+- No per-monitor scales (one scanout), no fractional scales, and the
+  boot console can't change scale after boot.
 
 ---
 

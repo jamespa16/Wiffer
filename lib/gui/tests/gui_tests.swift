@@ -21,6 +21,7 @@ func libTests(_ t: Tests) {
         scrollTests(t, font)
         containerTests(t, font)
         decodeTests(t)
+        scaleTests(t, font)
     }
 }
 
@@ -284,4 +285,94 @@ private func decodeTests(_ t: Tests) {
     t.check(recs.count == 1 && guiDecode(recs[0]) == .mouse(x: 10, y: -1, buttons: 1, wheel: 1), "record bytes decode (partial tail ignored)")
     t.equal(MemoryLayout<WinEvent>.size, 16, "WinEvent is 16 bytes")
     t.equal(MemoryLayout<WinInfo>.size, 24, "WinInfo is 24 bytes")
+    t.equal(WinInfo().scale, 1, "WinInfo.scale defaults to 1")
+    t.check(guiLogical(.mouse(x: 21, y: -1, buttons: 1, wheel: 0), scale: 2) == .mouse(x: 10, y: -1, buttons: 1, wheel: 0)
+            && guiLogical(.mouse(x: -4, y: 5, buttons: 0, wheel: 2), scale: 2) == .mouse(x: -2, y: 2, buttons: 0, wheel: 2),
+            "scaled mouse positions round down")
+    t.check(guiLogical(.resize(width: 800, height: 601), scale: 2) == .resize(width: 400, height: 300)
+            && guiLogical(.resize(width: 9, height: 9), scale: 1) == .resize(width: 9, height: 9)
+            && guiLogical(.focus(true), scale: 3) == .focus(true), "scaled resize; others unchanged")
+}
+
+/// Display scaling: logical coordinates over device pixels.
+private func scaleTests(_ t: Tests, _ font: PSFFont) {
+    t.section("Surface scale")
+    let s = Surface(width: 10, height: 6, color: 0, scale: 2)
+    t.check(s.width == 10 && s.height == 6 && s.pixelWidth == 20 && s.pixelHeight == 12 && s.stride == 20,
+            "logical size over 2x device pixels")
+    s.plot(3, 2, 0xAA)
+    t.check(s.devicePixel(6, 4) == 0xAA && s.devicePixel(7, 5) == 0xAA && s.devicePixel(8, 4) == 0
+            && s.devicePixel(6, 6) == 0, "plot fills a 2x2 block")
+    s.fill(Rect(-5, -5, 7, 6), 0xBB) // clipped to (0,0)-(2,1)
+    t.check(s.devicePixel(0, 0) == 0xBB && s.devicePixel(3, 1) == 0xBB && s.devicePixel(4, 0) == 0
+            && s.devicePixel(0, 2) == 0, "fill is clipped in logical units, drawn in device pixels")
+    s.withClip(Rect(5, 0, 1, 1)) { s.fill(0xCC) }
+    t.check(s.devicePixel(10, 0) == 0xCC && s.devicePixel(11, 1) == 0xCC && s.devicePixel(12, 0) == 0,
+            "clip is logical")
+    t.check(s.pixel(5, 0) == 0xCC, "pixel(x, y) reads logical")
+
+    // Text: each font pixel is a 2x2 block.
+    let g = Surface(width: 8, height: 16, color: 0, scale: 2)
+    let ref = Surface(width: 8, height: 16, color: 0)
+    g.drawText("A", font: font, at: .zero, fg: 1, bg: 2)
+    ref.drawText("A", font: font, at: .zero, fg: 1, bg: 2)
+    var same = true
+    for y in 0..<32 { for x in 0..<16 where g.devicePixel(x, y) != ref.pixel(x / 2, y / 2) { same = false } }
+    t.check(same, "a glyph at 2x is the 1x glyph pixel-doubled")
+    let masked = Surface(width: 8, height: 16, color: 7, scale: 3)
+    masked.drawText("A", font: font, at: .zero, fg: 1, bg: nil)
+    var keeps = true, inks = false
+    for y in 0..<48 { for x in 0..<24 {
+        let want = ref.pixel(x / 3, y / 3) == 1 ? UInt32(1) : 7
+        if masked.devicePixel(x, y) != want { keeps = false }
+        if want == 1 { inks = true }
+    } }
+    t.check(keeps && inks, "transparent background at 3x leaves the rest alone")
+
+    // blit across scales.
+    let src = Surface(width: 4, height: 2, color: 0)
+    for x in 0..<4 { src.plot(x, 0, UInt32(x + 1)); src.plot(x, 1, UInt32(x + 11)) }
+    let up = Surface(width: 6, height: 4, color: 0, scale: 2)
+    up.blit(from: src, src: src.bounds, to: Point(1, 1))
+    t.check(up.devicePixel(2, 2) == 1 && up.devicePixel(3, 3) == 1 && up.devicePixel(4, 2) == 2
+            && up.devicePixel(9, 5) == 14 && up.devicePixel(1, 2) == 0 && up.devicePixel(10, 2) == 0,
+            "1x into 2x: each pixel becomes a 2x2 block")
+    let down = Surface(width: 6, height: 4, color: 0)
+    down.blit(from: up, src: Rect(1, 1, 4, 2), to: .zero)
+    t.check(down.pixel(0, 0) == 1 && down.pixel(3, 0) == 4 && down.pixel(0, 1) == 11 && down.pixel(4, 0) == 0,
+            "2x into 1x: back to the original")
+    let same2 = Surface(width: 6, height: 4, color: 0, scale: 2)
+    same2.blit(from: up, src: up.bounds, to: .zero)
+    var copied = true
+    for y in 0..<8 { for x in 0..<12 where same2.devicePixel(x, y) != up.devicePixel(x, y) { copied = false } }
+    t.check(copied, "same scale: a device-pixel copy")
+    let odd = Surface(width: 4, height: 2, color: 0, scale: 3)
+    odd.blit(from: up, src: Rect(1, 1, 4, 2), to: .zero) // 2x -> 3x
+    t.check(odd.devicePixel(0, 0) == 1 && odd.devicePixel(2, 2) == 1 && odd.devicePixel(3, 0) == 2
+            && odd.devicePixel(11, 5) == 14, "2x into 3x resamples")
+    // Clipping on the destination at 2x.
+    let clipped = Surface(width: 3, height: 3, color: 0, scale: 2)
+    clipped.withClip(Rect(1, 0, 1, 3)) { clipped.blit(from: src, src: src.bounds, to: .zero) }
+    t.check(clipped.devicePixel(0, 0) == 0 && clipped.devicePixel(2, 0) == 2 && clipped.devicePixel(4, 0) == 0,
+            "a scaled blit honours the clip")
+    // Self-blit (scrolling) at 2x.
+    let sc = Surface(width: 2, height: 3, color: 0, scale: 2)
+    sc.fill(Rect(0, 1, 2, 1), 5)
+    sc.fill(Rect(0, 2, 2, 1), 6)
+    sc.blit(from: sc, src: Rect(0, 1, 2, 2), to: .zero)
+    t.check(sc.devicePixel(0, 0) == 5 && sc.devicePixel(3, 1) == 5 && sc.devicePixel(0, 2) == 6, "scroll up at 2x")
+
+    // setScale reinterprets the memory.
+    let fb = Surface(width: 21, height: 11, color: 0)
+    fb.setScale(2)
+    t.check(fb.width == 10 && fb.height == 5 && fb.clip == Rect(0, 0, 10, 5), "setScale: logical size rounds down")
+    fb.fill(Rect(9, 4, 5, 5), 9)
+    t.check(fb.devicePixel(19, 9) == 9 && fb.pixels[20] == 0 && fb.pixels[10 * 21 + 18] == 0,
+            "nothing is drawn past the last whole logical pixel")
+    fb.setScale(1)
+    t.check(fb.width == 21 && fb.height == 11, "back to 1x")
+    let wrapped = Surface(wrapping: fb.pixels, pixelWidth: 21, pixelHeight: 11, stride: 21, scale: 3)
+    t.check(wrapped.width == 7 && wrapped.height == 3 && wrapped.scale == 3, "wrapping device pixels")
+    let bad = Surface(width: 2, height: 2, scale: 0)
+    t.check(bad.scale == 1 && Surface(width: 1, height: 1, scale: 99).scale == Surface.maxScale, "scale is clamped")
 }

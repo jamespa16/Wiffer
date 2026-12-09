@@ -2,7 +2,8 @@
 // marker rectangle of colour 0x2040C0 at (0, 60, 220, 20), a button and a
 // text field. Every event is logged to the serial port ("ev ..."); a close
 // event ends it. With `noread` it opens the window and never reads events
-// (the queue-cap test), sleeping until killed.
+// (the queue-cap test), sleeping until killed. `hidpi`: display scaling
+// (see below).
 
 let args = Process.args
 if args.count > 1 && args[1] == "bad" {
@@ -38,6 +39,9 @@ if args.count > 1 && args[1] == "bad" {
             expect("resize null out", syscall(SyscallNumber.winResize, UInt64(w.fd), 0, 0, 0), Errno.EFAULT)
             expect("title ptr", syscall(SyscallNumber.winSetTitle, UInt64(w.fd), 8, 4), Errno.EFAULT)
             expect("title long", syscall(SyscallNumber.winSetTitle, UInt64(w.fd), title, 1000), Errno.EINVAL)
+            expect("scale mode", syscall(SyscallNumber.winSetScale, UInt64(w.fd), 7, o), Errno.EINVAL)
+            expect("scale null out", syscall(SyscallNumber.winSetScale, UInt64(w.fd), 0, 0), Errno.EFAULT)
+            expect("scale stdout", syscall(SyscallNumber.winSetScale, 1, 0, o), Errno.EBADF)
         }
         var small = [UInt8](repeating: 0, count: 8)
         expect("read < 1 record", small.withUnsafeMutableBytes {
@@ -111,6 +115,43 @@ if args.count > 1 && args[1] == "share" {
     debugPrint("share: \(failed) failed\n")
     Process.exit(failed == 0 ? 0 : 1)
 }
+if args.count > 1 && args[1] == "hidpi" {
+    // Display scaling: a 100x60 (logical) window at the display's scale.
+    // Paints navy with one red *device* pixel at (1, 1) (inside logical
+    // pixel (0, 0) at 2x: only a full-resolution buffer can show it) and
+    // logs its geometry, mouse events (logical) and each adopted resize
+    // (a scale change). A close event ends it.
+    guard let w = AppWindow.create(title: "hidpi", width: 100, height: 60, hiDPI: true) else {
+        debugPrint("hidpi: no window\n")
+        Process.exit(1)
+    }
+    func paint() {
+        w.surface.fill(0x000080)
+        if w.pixelWidth > 1 && w.pixelHeight > 1 { w.surface.pixels[w.surface.stride + 1] = 0xFF0000 }
+        w.present()
+        debugPrint("hidpi: scale \(w.scale) size \(w.width)x\(w.height) pixels \(w.pixelWidth)x\(w.pixelHeight)\n")
+    }
+    paint()
+    var running = true
+    while running {
+        var fds = [WaitFD(fd: Int32(w.fd), events: WaitEvent.readable, revents: 0)]
+        if wait(&fds, timeoutMs: -1) < 0 { break }
+        for e in w.readEvents() {
+            switch e {
+            case .mouse(let x, let y, let b, _): debugPrint("hidpi: mouse \(x) \(y) b=\(b)\n")
+            case .resize(let rw, let rh):
+                debugPrint("hidpi: resize \(rw) \(rh)\n")
+                w.adoptResize()
+                paint()
+            case .close: running = false
+            default: break
+            }
+        }
+    }
+    w.close()
+    Process.exit(0)
+}
+
 guard let app = App(title: "wintest", width: 220, height: 140) else {
     debugPrint("wintest: no window\n")
     Process.exit(1)

@@ -42,8 +42,9 @@ struct MousePacketParser {
     }
 }
 
-/// Pointer position in framebuffer pixels (clamped to the screen), buttons,
-/// and a count of the packets applied.
+/// Pointer position in logical screen pixels (the compositor's coordinates,
+/// clamped to the screen; display scaling makes them device pixels / scale),
+/// buttons, and a count of the packets applied.
 struct MouseState {
     var x = 0
     var y = 0
@@ -51,10 +52,14 @@ struct MouseState {
     var packets = 0
     var width = 0
     var height = 0
+    /// The display scale the position is in (screenResized converts).
+    var scale = 1
 
     mutating func reset(toCentreOf fb: RawFramebuffer?) {
-        width = fb?.width ?? 0
-        height = fb?.height ?? 0
+        // The compositor's logical screen when there is one (display scaling).
+        width = compositor?.width ?? fb?.width ?? 0
+        height = compositor?.height ?? fb?.height ?? 0
+        scale = compositor?.scale ?? 1
         x = width / 2
         y = height / 2
     }

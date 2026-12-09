@@ -143,6 +143,10 @@ func runSelfTests() -> Never {
     // Phase 6F: windows for processes.
     windowTests(&t)
 
+    // Display scaling: the policy, the compositor and WM at 2x, scaled
+    // ring-3 windows.
+    displayScaleTests(&t)
+
     // VK4: the GPU fd from ring 3 (gputest; ENODEV without a 3D GPU).
     gpuUserTests(&t)
 

@@ -337,8 +337,14 @@ final class Display {
     let fb: UnsafeMutablePointer<UInt32>
     /// Framebuffer row length in pixels (pitch / 4).
     let fbStride: Int
+    /// The screen in logical pixels (the framebuffer's size / `scale`).
     let width: Int
     let height: Int
+    /// The framebuffer's size in device pixels.
+    let pixelWidth: Int
+    let pixelHeight: Int
+    /// The scale at boot (display scaling; the compositor's may change later).
+    let scale: Int
     /// The framebuffer wrapped as a (write-only) surface: the compositor's front.
     let front: Surface
     let compositor: Compositor
@@ -386,8 +392,13 @@ final class Display {
               f.width <= 16384, f.height <= 16384 else { return nil }
         fb = address.assumingMemoryBound(to: UInt32.self)
         fbStride = Int(f.pitch / 4)
-        width = Int(f.width)
-        height = Int(f.height)
+        pixelWidth = Int(f.width)
+        pixelHeight = Int(f.height)
+        // Display scaling: `scale=` on the command line, or from the EDID.
+        let scale = displayScaleFor(width: pixelWidth, height: pixelHeight, edid: limineEDID(f), font: font)
+        self.scale = scale
+        width = pixelWidth / scale
+        height = pixelHeight / scale
         self.font = font
         var ch = InlineArray<6, UInt8>(repeating: 0)
         ch[0] = f.red_mask_size; ch[1] = f.red_mask_shift
@@ -403,14 +414,15 @@ final class Display {
         var palette = InlineArray<16, UInt32>(repeating: 0)
         for i in 0..<16 { palette[i] = Display.convert(ansiColor(i), ch) }
         view = ConsoleView(font: font, palette: palette)
-        front = Surface(wrapping: fb, width: width, height: height, stride: fbStride)
+        front = Surface(wrapping: fb, pixelWidth: pixelWidth, pixelHeight: pixelHeight, stride: fbStride, scale: scale)
         compositor = Compositor(front: front)
         desktop = PatternLayer(frame: Rect(0, 0, width, height), color: Display.convert(desktopColor, ch),
                                dotColor: Display.convert(desktopDotColor, ch))
         let bg = palette[Int(consoleDefaultBG)]
         window = SurfaceLayer(surface: Surface(width: screenCols * font.width, height: screenRows * font.height,
-                                               color: bg), at: .zero, band: .windows)
-        status = SurfaceLayer(surface: Surface(width: width, height: font.height, color: bg), at: .zero, band: .panel)
+                                               color: bg, scale: scale), at: .zero, band: .windows)
+        status = SurfaceLayer(surface: Surface(width: width, height: font.height, color: bg, scale: scale), at: .zero,
+                              band: .panel)
         compositor.add(desktop)
         compositor.add(window)
         compositor.add(status)
@@ -460,7 +472,7 @@ final class Display {
         compositor.setVisible(status, statusRow >= 0)
         windowRow = top
         compositor.setSurface(window, Surface(width: cols * font.width, height: (rows - top) * font.height,
-                                              color: palette[Int(consoleDefaultBG)]))
+                                              color: palette[Int(consoleDefaultBG)], scale: scale))
         compositor.move(window, to: Point(0, top * font.height))
         originRow = top
         originCol = 0
@@ -610,7 +622,7 @@ func consoleInit() {
     display = d
     compositor = d.compositor
     console = c
-    print("console: \(c.cols)x\(c.rows) cells at row \(d.originRow) col \(d.originCol) of \(d.cols)x\(d.rows), status bar on row \(d.statusRow), on a \(d.width)x\(d.height) framebuffer")
+    print("console: \(c.cols)x\(c.rows) cells at row \(d.originRow) col \(d.originCol) of \(d.cols)x\(d.rows), status bar on row \(d.statusRow), on a \(d.pixelWidth)x\(d.pixelHeight) framebuffer\(d.scale > 1 ? " at \(d.scale)x" : "")")
     statusBarRefresh()
     consoleFlush()
 }

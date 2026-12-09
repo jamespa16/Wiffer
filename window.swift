@@ -22,6 +22,14 @@
 //                 let the WM remove the window, false to keep it (e.g. "save
 //                 changes?"); call WindowManager.remove(_:) later yourself.
 //
+// Display scaling: a window's frame, its content size and every event
+// coordinate are logical pixels. `content` is a Surface at the display's
+// scale (kernel windows draw through the Surface API, so they need no
+// changes: the WM swaps in a surface at the new scale and sends .resize
+// with the same size when the scale changes). A window with
+// `followsDisplayScale` false keeps its content's scale, and the compositor
+// resamples it (a program's 1x buffer).
+//
 // No back references: a window doesn't know its WM or compositor (Embedded
 // Swift has no `weak`, and the compositor already holds the window as a
 // layer). Damage goes through `pendingDamage`, which the WM collects.
@@ -134,6 +142,9 @@ class Window: Layer {
     /// Is the WM's serialTarget (set by the WM): a terminal mirrors its
     /// output to COM1 while it is.
     var isSerialTarget = false
+    /// Display scaling: the WM gives `content` the display's scale (false:
+    /// it keeps the scale it has; UserWindow's 1x buffers).
+    var followsDisplayScale = true
     /// Smallest content size a resize may make.
     var minContentWidth = 96
     var minContentHeight = 32
@@ -186,7 +197,7 @@ class Window: Layer {
     init(title: String, contentWidth: Int, contentHeight: Int, at origin: Point = .zero, task: Task? = nil) {
         self.title = title
         self.task = task
-        content = Surface(width: max(contentWidth, 1), height: max(contentHeight, 1))
+        content = Surface(width: max(contentWidth, 1), height: max(contentHeight, 1), scale: displayScale)
         let size = Window.frameSize(contentWidth: content.width, contentHeight: content.height)
         super.init(frame: Rect(origin: origin, w: size.w, h: size.h), band: .windows, opaque: true)
     }

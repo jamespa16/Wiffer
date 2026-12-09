@@ -100,6 +100,19 @@ func guiDecode(_ e: WinEvent) -> GUIEvent? {
     }
 }
 
+/// Display scaling: an event from a window whose buffer is at `scale`
+/// (positions and sizes in buffer pixels) in logical pixels. Positions
+/// round down (also when negative, outside the window during a drag).
+func guiLogical(_ e: GUIEvent, scale: Int) -> GUIEvent {
+    guard scale > 1 else { return e }
+    func down(_ v: Int) -> Int { v >= 0 ? v / scale : -((-v + scale - 1) / scale) }
+    switch e {
+    case .mouse(let x, let y, let b, let w): return .mouse(x: down(x), y: down(y), buttons: b, wheel: w)
+    case .resize(let w, let h): return .resize(width: max(w / scale, 1), height: max(h / scale, 1))
+    default: return e
+    }
+}
+
 /// The records in `bytes` (whole 16-byte records, little endian).
 func guiDecodeRecords(_ bytes: [UInt8]) -> [WinEvent] {
     var out: [WinEvent] = []

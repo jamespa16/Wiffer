@@ -29,6 +29,11 @@
 // (VNC and SPICE clients draw it); then mouse.swift's cursorDraw/cursorErase
 // don't composite a sprite at all.
 //
+// Display scaling: `width` and `height` here are device pixels; the back
+// buffer Surface wraps them at the compositor's scale, present() turns the
+// compositor's logical rects into device rects, and the hardware cursor
+// draws its sprite at the scale and takes logical positions.
+//
 // The present path never allocates (the compositor is used on the
 // exception path), and skips presenting if this CPU already holds the
 // control-queue lock (a fault inside the GPU code).
@@ -79,7 +84,7 @@ final class VirtioGPUScanout: DisplayBackend {
     static let maxBytes = 64 << 20
 
     private init(gpu: VirtioGPU, scanout: Int, resource: UInt32, format: UInt32, width: Int, height: Int,
-                 phys: UInt, frameCount: Int) {
+                 phys: UInt, frameCount: Int, scale: Int) {
         self.gpu = gpu
         self.scanout = scanout
         self.resource = resource
@@ -89,16 +94,16 @@ final class VirtioGPUScanout: DisplayBackend {
         self.phys = phys
         self.frameCount = frameCount
         surface = Surface(wrapping: pmm.identity(phys).assumingMemoryBound(to: UInt32.self),
-                          width: width, height: height, stride: width)
+                          pixelWidth: width, pixelHeight: height, stride: width, scale: scale)
     }
 
     override var name: String {
         "virtio-gpu scanout \(scanout) resource \(resource) \(width)x\(height) \(gpuFormatName(format))"
     }
 
-    /// A resource of `width` x `height` with fresh zeroed backing attached.
-    /// Not shown yet (show()).
-    static func create(gpu: VirtioGPU, scanout: Int, width: Int, height: Int, format: UInt32)
+    /// A resource of `width` x `height` device pixels with fresh zeroed
+    /// backing attached, its surface at `scale`. Not shown yet (show()).
+    static func create(gpu: VirtioGPU, scanout: Int, width: Int, height: Int, format: UInt32, scale: Int = 1)
         throws(GPUError) -> VirtioGPUScanout {
         guard width > 0, height > 0, width <= 16384, height <= 16384, width * height * 4 <= maxBytes else {
             throw .badRequest
@@ -122,7 +127,7 @@ final class VirtioGPUScanout: DisplayBackend {
             throw error
         }
         return VirtioGPUScanout(gpu: gpu, scanout: scanout, resource: id, format: format, width: width,
-                                height: height, phys: phys, frameCount: frames)
+                                height: height, phys: phys, frameCount: frames, scale: scale)
     }
 
     /// Point the scanout at this resource and flush all of it.
@@ -187,7 +192,7 @@ final class VirtioGPUScanout: DisplayBackend {
         // A fault inside the GPU code, reported through the console: the
         // queue isn't ours to use.
         if gpuControlLock.isHeldByThisCPU() { return }
-        let c = r.intersection(surface.bounds)
+        let c = surface.deviceRect(r.intersection(surface.bounds)).intersection(Rect(0, 0, width, height))
         guard !c.isEmpty else { return }
         send(GPUCmd.transferToHost2D, c)
         frameBox = frameBox.union(c)
@@ -221,6 +226,8 @@ final class HardwareCursor {
     private(set) var visible = false
     private(set) var updates = 0
     private(set) var moves = 0
+    /// The sprite is drawn at this scale; positions are logical.
+    private(set) var scale = 1
 
     static let size = 64
 
@@ -233,20 +240,29 @@ final class HardwareCursor {
         self.hotY = hotY
     }
 
+    /// Draw `sprite` at `scale` (each sprite pixel k x k, clipped to 64x64)
+    /// into the backing at `phys`.
+    private static func paint(_ phys: UInt, sprite: Sprite, ink: UInt32, paper: UInt32, scale k: Int) {
+        let n = HardwareCursor.size
+        let px = pmm.identity(phys).assumingMemoryBound(to: UInt32.self)
+        for y in 0..<n {
+            for x in 0..<n {
+                let v = sprite.at(x / k, y / k)
+                px[y * n + x] = v == 1 ? 0xFF00_0000 | ink : v == 2 ? 0xFF00_0000 | paper : 0
+            }
+        }
+    }
+
     /// A 64x64 ARGB cursor resource holding `sprite` (ink and paper as
-    /// 0xRRGGBB, opaque; the rest transparent), transferred to the host.
-    static func create(gpu: VirtioGPU, scanout: Int, sprite: Sprite, ink: UInt32, paper: UInt32)
+    /// 0xRRGGBB, opaque; the rest transparent) at `scale`, transferred to
+    /// the host.
+    static func create(gpu: VirtioGPU, scanout: Int, sprite: Sprite, ink: UInt32, paper: UInt32, scale: Int = 1)
         throws(GPUError) -> HardwareCursor {
         let n = HardwareCursor.size
         let bytes = n * n * 4
         guard let phys = pmm.allocate(count: bytes / frameSize) else { throw .outOfMemory }
-        let px = pmm.identity(phys).assumingMemoryBound(to: UInt32.self)
-        for y in 0..<n {
-            for x in 0..<n {
-                let v = x < sprite.width && y < sprite.height ? sprite.at(x, y) : 0
-                px[y * n + x] = v == 1 ? 0xFF00_0000 | ink : v == 2 ? 0xFF00_0000 | paper : 0
-            }
-        }
+        let k = max(1, scale)
+        paint(phys, sprite: sprite, ink: ink, paper: paper, scale: k)
         let id = gpu.newResourceID()
         do throws(GPUError) {
             try gpu.createResource2D(id, format: GPUFormat.b8g8r8a8, width: n, height: n)
@@ -257,23 +273,40 @@ final class HardwareCursor {
             if error != .timeout { pmm.free(phys, count: bytes / frameSize) }
             throw error
         }
-        return HardwareCursor(gpu: gpu, scanout: scanout, resource: id, phys: phys, hotX: 0, hotY: 0)
+        let c = HardwareCursor(gpu: gpu, scanout: scanout, resource: id, phys: phys, hotX: 0, hotY: 0)
+        c.scale = k
+        return c
     }
 
-    /// Show the cursor with its hot spot at (x, y) (UPDATE_CURSOR the first
-    /// time, MOVE_CURSOR after). No allocation.
+    /// Redraw the sprite at a new scale (same resource): transfer it, then
+    /// UPDATE_CURSOR if it is showing so the host picks it up.
+    func setScale(_ s: Int, sprite: Sprite, ink: UInt32, paper: UInt32) {
+        let k = max(1, s)
+        guard k != scale else { return }
+        scale = k
+        HardwareCursor.paint(phys, sprite: sprite, ink: ink, paper: paper, scale: k)
+        try? gpu.transferToHost2D(resource, rect: Rect(0, 0, HardwareCursor.size, HardwareCursor.size), offset: 0)
+        if visible {
+            updates += 1
+            gpu.cursor.send(type: GPUCmd.updateCursor, scanout: scanout, x: x * scale, y: y * scale,
+                            resource: resource, hotX: hotX, hotY: hotY)
+        }
+    }
+
+    /// Show the cursor with its hot spot at logical (x, y) (UPDATE_CURSOR
+    /// the first time, MOVE_CURSOR after). No allocation.
     func move(x: Int, y: Int) {
         self.x = x
         self.y = y
         if visible {
             moves += 1
-            gpu.cursor.send(type: GPUCmd.moveCursor, scanout: scanout, x: x, y: y, resource: resource,
-                            hotX: hotX, hotY: hotY)
+            gpu.cursor.send(type: GPUCmd.moveCursor, scanout: scanout, x: x * scale, y: y * scale,
+                            resource: resource, hotX: hotX, hotY: hotY)
         } else {
             visible = true
             updates += 1
-            gpu.cursor.send(type: GPUCmd.updateCursor, scanout: scanout, x: x, y: y, resource: resource,
-                            hotX: hotX, hotY: hotY)
+            gpu.cursor.send(type: GPUCmd.updateCursor, scanout: scanout, x: x * scale, y: y * scale,
+                            resource: resource, hotX: hotX, hotY: hotY)
         }
     }
 
@@ -282,7 +315,8 @@ final class HardwareCursor {
         guard visible else { return }
         visible = false
         updates += 1
-        gpu.cursor.send(type: GPUCmd.updateCursor, scanout: scanout, x: x, y: y, resource: 0, hotX: 0, hotY: 0)
+        gpu.cursor.send(type: GPUCmd.updateCursor, scanout: scanout, x: x * scale, y: y * scale, resource: 0,
+                        hotX: 0, hotY: 0)
     }
 }
 
@@ -342,19 +376,35 @@ func gpuSwitch(to next: VirtioGPUScanout) throws(GPUError) {
     prev?.destroy()
 }
 
-/// The screen size is the compositor's: fit the desktop layer, the WM and
-/// the pointer's limits to it.
+/// The screen size (and scale) is the compositor's: fit the desktop layer,
+/// the WM, the pointer and the cursor to it. Also after a display scale
+/// change (display_scale.swift): the pointer keeps its place on the glass.
 func screenResized() {
     guard let comp = compositor else { return }
     let b = comp.bounds
     if let d = display, d.compositor === comp { comp.setFrame(d.desktop, b) }
-    if let wm = windowManager, wm.compositor === comp { wm.setScreen(b) }
+    if let wm = windowManager, wm.compositor === comp {
+        wm.setScale(comp.scale)
+        wm.setScreen(b)
+    }
+    var moved = false
+    if mouse.scale != comp.scale {
+        mouse.x = mouse.x * mouse.scale / comp.scale
+        mouse.y = mouse.y * mouse.scale / comp.scale
+        mouse.scale = comp.scale
+        gpuCursor?.setScale(comp.scale, sprite: Sprite(art: cursorArt), ink: 0x00_0000, paper: 0xFF_FFFF)
+        moved = true
+    }
     if mouse.width != b.w || mouse.height != b.h {
         mouse.width = b.w
         mouse.height = b.h
         mouse.x = max(0, min(b.w - 1, mouse.x))
         mouse.y = max(0, min(b.h - 1, mouse.y))
+        moved = true
+    }
+    if moved {
         if let hc = hardwareCursor, hc.visible { hc.move(x: mouse.x, y: mouse.y) }
+        if let l = cursorLayer, l.visible { comp.move(l, to: Point(mouse.x, mouse.y)) }
     }
 }
 
@@ -372,7 +422,7 @@ func gpuResize(width: Int, height: Int) -> String {
     if width == cur.width && height == cur.height { return "gpu: display already \(width)x\(height)" }
     do throws(GPUError) {
         let next = try VirtioGPUScanout.create(gpu: g, scanout: cur.scanout, width: width, height: height,
-                                               format: cur.format)
+                                               format: cur.format, scale: displayScaleFor(width: width, height: height))
         try gpuSwitch(to: next)
     } catch {
         return "gpu: resize to \(width)x\(height) failed: \(error.name)"
@@ -430,8 +480,8 @@ func gpuDisplayInit(_ g: VirtioGPU) {
         return
     }
     do throws(GPUError) {
-        let s = try VirtioGPUScanout.create(gpu: g, scanout: scanout, width: comp.width, height: comp.height,
-                                            format: format)
+        let s = try VirtioGPUScanout.create(gpu: g, scanout: scanout, width: d.pixelWidth, height: d.pixelHeight,
+                                            format: format, scale: comp.scale)
         try gpuSwitch(to: s)
     } catch {
         print("gpu0: scanout setup failed (\(error.name)): staying on the boot framebuffer")
@@ -440,7 +490,7 @@ func gpuDisplayInit(_ g: VirtioGPU) {
     print("gpu0: desktop on \(comp.backend.name)")
     do throws(GPUError) {
         gpuCursor = try HardwareCursor.create(gpu: g, scanout: scanout, sprite: Sprite(art: cursorArt),
-                                              ink: 0x00_0000, paper: 0xFF_FFFF)
+                                              ink: 0x00_0000, paper: 0xFF_FFFF, scale: comp.scale)
     } catch {
         print("gpu0: hardware cursor failed (\(error.name)): the compositor draws it")
         return

@@ -196,6 +196,11 @@ CHECKS = [
     ("help", "mouse           PS/2 mouse"),
     # Phase J: compositor stats.
     ("gfx", " layers, last frame "),
+    # Display scaling: QEMU's EDID is 100 DPI, so auto is 1x; changing it
+    # needs the desktop.
+    ("scale", "scale: 1x (auto), screen "),
+    ("scale 2", "scale: the desktop isn't running"),
+    ("scale 9", "usage: scale [1|2|3|auto]"),
     # Phase G: line editing over serial with terminal escape sequences.
     # ecXX, Left x2, "ho", End, Backspace x2, " hi" -> "echo hi".
     ("ecXX\x1b[D\x1b[Dho\x1b[F\x7f\x7f hi", "\r\nhi\r\n"),
@@ -2185,6 +2190,35 @@ def desktop_checks(s: Session, timeout: float, name="desktop") -> int:
     w, h, after = read_ppm(dump)
     band = slice((h - 20) * w * 3, h * w * 3)
     check(before[band] != after[band], "taskbar clock updates")
+
+    # Display scaling on the real screen: `scale 2` lays the desktop out at
+    # half the size in logical pixels and draws it twice as big (`windows`
+    # stays logical), `scale auto` goes back to 1x (QEMU's EDID: 100 DPI).
+    info = s.command("scale")
+    m = re.search(r"on (\d+)x(\d+) device pixels", info)
+    if check(m and "scale: 1x (auto)" in info, "scale shows 1x on the device size", repr(info)):
+        dw, dh = int(m[1]), int(m[2])
+        want = 2 if dw // 2 >= 640 and dh // 2 >= 400 else 1
+        got = s.command("scale 2")
+        check(f"scale: now {want}x" in got if want == 2 else "scale: 1x" in got,
+              f"scale 2 on {dw}x{dh}: {want}x", repr(got))
+        if want == 2:
+            wins, _ = s.windows()
+            top = [v for v in wins.values() if v[4]]
+            if check(top and all(v[0] + v[2] <= dw // 2 and v[1] + v[3] <= dh // 2 for v in wins.values()),
+                     "windows fit the logical screen", str(wins)):
+                fx, fy = title_px(top[0])
+                px = s.wait_pixel(2 * fx, 2 * fy, TITLE_FOCUSED, dump)
+                px2 = s.pixel_at(2 * fx + 1, 2 * fy + 1, dump)
+                check(px == TITLE_FOCUSED and px2 == TITLE_FOCUSED,
+                      "at 2x the focused title bar is drawn at twice its logical position", f"{px.hex()} {px2.hex()}")
+        got = s.command("scale auto")
+        check("scale: now 1x (auto)" in got or ("scale: 1x (auto)" in got and want == 1),
+              "scale auto goes back to 1x", repr(got))
+        wins, _ = s.windows()
+        top = [v for v in wins.values() if v[4]]
+        check(top and s.wait_pixel(*title_px(top[0]), TITLE_FOCUSED, dump) == TITLE_FOCUSED,
+              "and the desktop is drawn at 1x again", str(wins))
     return failures
 
 

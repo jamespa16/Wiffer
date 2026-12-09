@@ -116,6 +116,7 @@ func handleSyscall(_ n: UInt64, _ a1: UInt64, _ a2: UInt64, _ a3: UInt64, _ a4: 
     case SyscallNumber.winResize: return sysWinResize(p, a1, a2, a3, a4)
     case SyscallNumber.winSetTitle: return sysWinSetTitle(p, a1, a2, a3)
     case SyscallNumber.sysinfo: return sysSysinfo(p, a1)
+    case SyscallNumber.winSetScale: return sysWinSetScale(p, a1, a2, a3)
     case SyscallNumber.sleep:
         return sysSleep(p, a1)
     case SyscallNumber.now:

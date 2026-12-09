@@ -45,7 +45,7 @@ struct Shell<T: Terminal> {
 
     init(terminal: T) {
         term = terminal
-        commands = Shell.builtins() + Shell.fileCommands() + Shell.desktopCommands()
+        commands = Shell.builtins() + Shell.fileCommands() + Shell.desktopCommands() + Shell.scaleCommands()
             + Shell.editorCommands() + Shell.terminalCommands() + Shell.diskCommands()
             + Shell.netCommands()
             + Shell.processCommands()

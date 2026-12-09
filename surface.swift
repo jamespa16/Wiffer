@@ -126,42 +126,100 @@ struct Sprite {
 
 // MARK: Surface
 
+/// A grid of UInt32 pixels with a clip rect.
+///
+/// Display scaling: a surface has a `scale`, the device pixels per logical
+/// pixel (1 by default). Everything in its API is logical: `width`,
+/// `height`, `bounds`, `clip` and every coordinate a primitive takes. The
+/// memory underneath is `pixelWidth` x `pixelHeight` device pixels, `stride`
+/// device pixels per row. At scale 2 a 1-px line is 2 device pixels thick
+/// and a glyph is drawn with each font pixel as a 2x2 block. blit(from:)
+/// converts between scales (nearest neighbour), so a scale-1 surface (an
+/// app that knows nothing about scaling) blitted into a scale-2 one comes
+/// out twice the size, and a scale-2 surface into a scale-2 one is a plain
+/// copy at full resolution. Code that writes `pixels` directly works in
+/// device pixels.
 final class Surface {
-    let width: Int
-    let height: Int
-    /// Pixels per row in memory (>= width; only wrapped memory has padding).
+    /// Logical size.
+    private(set) var width: Int
+    private(set) var height: Int
+    /// Device pixels per logical pixel (1...Surface.maxScale).
+    private(set) var scale: Int
+    /// Device pixels per row in memory (>= pixelWidth; only wrapped memory
+    /// has padding).
     let stride: Int
     let pixels: UnsafeMutablePointer<UInt32>
     let owned: Bool
-    /// Drawing is limited to this; always inside `bounds`.
+    /// Drawing is limited to this (logical); always inside `bounds`.
     private(set) var clip: Rect
+    /// The memory's extent in device pixels (setScale keeps it; at a scale
+    /// that doesn't divide it the last few rows/columns are never drawn).
+    let memoryWidth: Int
+    let memoryHeight: Int
+
+    static let maxScale = 4
 
     var bounds: Rect { Rect(0, 0, width, height) }
+    /// The drawn area in device pixels.
+    var pixelWidth: Int { width * scale }
+    var pixelHeight: Int { height * scale }
 
-    /// A heap surface filled with `color`.
-    init(width: Int, height: Int, color: UInt32 = 0) {
+    /// A heap surface of `width` x `height` logical pixels at `scale`,
+    /// filled with `color`.
+    init(width: Int, height: Int, color: UInt32 = 0, scale: Int = 1) {
+        let s = max(1, min(scale, Surface.maxScale))
         self.width = max(width, 0)
         self.height = max(height, 0)
-        stride = self.width
-        pixels = UnsafeMutablePointer<UInt32>.allocate(capacity: max(self.width * self.height, 1))
-        pixels.initialize(repeating: color, count: max(self.width * self.height, 1))
+        self.scale = s
+        memoryWidth = self.width * s
+        memoryHeight = self.height * s
+        stride = memoryWidth
+        let count = max(memoryWidth * memoryHeight, 1)
+        pixels = UnsafeMutablePointer<UInt32>.allocate(capacity: count)
+        pixels.initialize(repeating: color, count: count)
         owned = true
         clip = Rect(0, 0, self.width, self.height)
     }
 
     /// Wrap memory owned elsewhere (e.g. the framebuffer, at an HHDM address:
-    /// only the raw pointer is kept).
-    init(wrapping pixels: UnsafeMutablePointer<UInt32>, width: Int, height: Int, stride: Int) {
-        self.width = max(width, 0)
-        self.height = max(height, 0)
-        self.stride = max(stride, self.width)
+    /// only the raw pointer is kept). `width` and `height` are logical; the
+    /// memory must hold `width * scale` x `height * scale` device pixels,
+    /// `stride` of them per row.
+    convenience init(wrapping pixels: UnsafeMutablePointer<UInt32>, width: Int, height: Int, stride: Int,
+                     scale: Int = 1) {
+        let s = max(1, min(scale, Surface.maxScale))
+        self.init(wrapping: pixels, pixelWidth: max(width, 0) * s, pixelHeight: max(height, 0) * s, stride: stride,
+                  scale: s)
+    }
+
+    /// Wrap `pixelWidth` x `pixelHeight` device pixels; the logical size is
+    /// that divided by `scale` (rounded down).
+    init(wrapping pixels: UnsafeMutablePointer<UInt32>, pixelWidth: Int, pixelHeight: Int, stride: Int, scale: Int) {
+        let s = max(1, min(scale, Surface.maxScale))
+        memoryWidth = max(pixelWidth, 0)
+        memoryHeight = max(pixelHeight, 0)
+        self.scale = s
+        width = memoryWidth / s
+        height = memoryHeight / s
+        self.stride = max(stride, memoryWidth)
         self.pixels = pixels
         owned = false
-        clip = Rect(0, 0, self.width, self.height)
+        clip = Rect(0, 0, width, height)
     }
 
     deinit {
         if owned { pixels.deallocate() }
+    }
+
+    /// Reinterpret the same memory at another scale: the logical size
+    /// becomes the memory's size divided by `s`, and the clip is reset. The
+    /// pixels are left as they are (repaint everything afterwards).
+    func setScale(_ s: Int) {
+        let s = max(1, min(s, Surface.maxScale))
+        scale = s
+        width = memoryWidth / s
+        height = memoryHeight / s
+        clip = bounds
     }
 
     /// Set the clip rect (limited to the surface). nil = the whole surface.
@@ -178,26 +236,45 @@ final class Surface {
         return body()
     }
 
-    /// Read a pixel (nil outside the surface). Not for wrapped framebuffers.
+    /// Read a pixel (nil outside the surface): the top-left device pixel of
+    /// logical pixel (x, y). Not for wrapped framebuffers.
     func pixel(_ x: Int, _ y: Int) -> UInt32? {
         guard x >= 0, x < width, y >= 0, y < height else { return nil }
+        return pixels[y * scale * stride + x * scale]
+    }
+
+    /// Read device pixel (x, y) (nil outside the drawn area).
+    func devicePixel(_ x: Int, _ y: Int) -> UInt32? {
+        guard x >= 0, x < pixelWidth, y >= 0, y < pixelHeight else { return nil }
         return pixels[y * stride + x]
+    }
+
+    /// `r` (logical) in device pixels.
+    func deviceRect(_ r: Rect) -> Rect {
+        Rect(r.x * scale, r.y * scale, r.w * scale, r.h * scale)
     }
 
     // MARK: Primitives
 
+    /// Fill device-pixel rect `d` (already clipped).
+    private func fillDevice(_ d: Rect, _ color: UInt32) {
+        var row = pixels + d.y * stride + d.x
+        for _ in 0..<d.h {
+            row.update(repeating: color, count: d.w)
+            row += stride
+        }
+    }
+
     func plot(_ x: Int, _ y: Int, _ color: UInt32) {
-        if clip.contains(Point(x, y)) { pixels[y * stride + x] = color }
+        guard clip.contains(Point(x, y)) else { return }
+        if scale == 1 { pixels[y * stride + x] = color; return }
+        fillDevice(Rect(x * scale, y * scale, scale, scale), color)
     }
 
     func fill(_ r: Rect, _ color: UInt32) {
         let c = r.intersection(clip)
         guard !c.isEmpty else { return }
-        var row = pixels + c.y * stride + c.x
-        for _ in 0..<c.h {
-            row.update(repeating: color, count: c.w)
-            row += stride
-        }
+        fillDevice(scale == 1 ? c : deviceRect(c), color)
     }
 
     /// Fill the whole clip rect.
@@ -219,6 +296,7 @@ final class Surface {
 
     /// Copy `src` (in `from`'s coordinates) so its top-left lands at `to`.
     /// Clipped against both surfaces. `from` may be `self` (overlap is fine).
+    /// Surfaces of different scales are resampled (nearest neighbour).
     func blit(from: Surface, src: Rect, to: Point) {
         // Clip the source to its surface, moving the destination with it.
         let s = src.intersection(from.bounds)
@@ -227,6 +305,19 @@ final class Surface {
         let d = s.offsetBy(dx: dx, dy: dy).intersection(clip)
         guard !d.isEmpty else { return }
         let sx = d.x - dx, sy = d.y - dy
+        let ds = scale, ss = from.scale
+        if ds == ss {
+            copyDevice(from: from, sx: sx * ss, sy: sy * ss, to: deviceRect(d))
+        } else if ds % ss == 0 {
+            upscale(from: from, sx: sx * ss, sy: sy * ss, w: d.w * ss, h: d.h * ss, by: ds / ss,
+                    dx: d.x * ds, dy: d.y * ds)
+        } else {
+            resample(from: from, sx: sx * ss, sy: sy * ss, to: deviceRect(d), num: ss, den: ds)
+        }
+    }
+
+    /// Same scale: copy device pixels from (sx, sy) of `from` into `d`.
+    private func copyDevice(from: Surface, sx: Int, sy: Int, to d: Rect) {
         let overlapping = from === self && d.intersects(Rect(sx, sy, d.w, d.h))
         if overlapping && (d.y > sy || (d.y == sy && d.x > sx)) {
             // Copy backwards (bottom-up, right-to-left) so source pixels are
@@ -247,24 +338,56 @@ final class Surface {
         }
     }
 
+    /// Integer upscale: each source device pixel of the `w` x `h` block at
+    /// (sx, sy) becomes a k x k block at (dx, dy). Never `self` (the scales
+    /// differ).
+    private func upscale(from: Surface, sx: Int, sy: Int, w: Int, h: Int, by k: Int, dx: Int, dy: Int) {
+        for r in 0..<h {
+            let sp = from.pixels + (sy + r) * from.stride + sx
+            let first = pixels + (dy + r * k) * stride + dx
+            var o = 0
+            for i in 0..<w {
+                let v = sp[i]
+                for _ in 0..<k { first[o] = v; o += 1 }
+            }
+            for j in 1..<k { (first + j * stride).update(from: first, count: w * k) }
+        }
+    }
+
+    /// Any ratio: device pixel i of `d` takes source pixel i * num / den.
+    private func resample(from: Surface, sx: Int, sy: Int, to d: Rect, num: Int, den: Int) {
+        for r in 0..<d.h {
+            let sp = from.pixels + (sy + r * num / den) * from.stride + sx
+            let dst = pixels + (d.y + r) * stride + d.x
+            for i in 0..<d.w { dst[i] = sp[i * num / den] }
+        }
+    }
+
     /// Draw a `w` x `h` 1-bit image at `at`, packed MSB-first in rows of
     /// `bytesPerRow` bytes. Set bits get `fg`; clear bits get `bg`, or are
     /// left alone if `bg` is nil. With a mask (same layout), pixels whose
-    /// mask bit is clear are left alone.
+    /// mask bit is clear are left alone. Each bit is one logical pixel.
     func drawBits(_ bits: UnsafePointer<UInt8>, mask: UnsafePointer<UInt8>?, bytesPerRow: Int,
                   w: Int, h: Int, at p: Point, fg: UInt32, bg: UInt32?) {
         let c = Rect(p.x, p.y, w, h).intersection(clip)
         guard !c.isEmpty else { return }
         let x0 = c.x - p.x
+        let k = scale
         for y in c.y..<c.maxY {
             let srcRow = (y - p.y) * bytesPerRow
             let row = bits + srcRow
-            var dst = pixels + y * stride + c.x
+            var dst = pixels + y * k * stride + c.x * k
             for sx in x0..<(x0 + c.w) {
                 let byte = sx >> 3, bit = UInt8(0x80) >> UInt8(sx & 7)
-                if let mask, mask[srcRow + byte] & bit == 0 { dst += 1; continue }
-                if row[byte] & bit != 0 { dst.pointee = fg } else if let bg { dst.pointee = bg }
-                dst += 1
+                var color: UInt32? = nil
+                if mask == nil || mask![srcRow + byte] & bit != 0 { color = row[byte] & bit != 0 ? fg : bg }
+                if let color {
+                    if k == 1 { dst.pointee = color } else {
+                        var q = dst
+                        for _ in 0..<k { q.update(repeating: color, count: k); q += stride }
+                    }
+                }
+                dst += k
             }
         }
     }
@@ -284,7 +407,7 @@ final class Surface {
     /// `bg` leaves the background pixels alone.
     func drawGlyph(_ glyph: Int, font: PSFFont, at p: Point, fg: UInt32, bg: UInt32?) {
         let c = Rect(p.x, p.y, font.width, font.height)
-        if font.width == 8, let bg, clip.contains(c) {
+        if font.width == 8, scale == 1, let bg, clip.contains(c) {
             // Fast path (every console cell): unclipped, opaque, 8 wide.
             var src = font.bitmap(glyph)
             var dst = pixels + p.y * stride + p.x

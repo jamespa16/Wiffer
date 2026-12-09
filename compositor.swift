@@ -24,6 +24,13 @@
 // transfer of each rect plus one flush, with no copy. setBackend swaps the
 // backend and the back buffer (a resize: the old pixels are kept at the
 // top left and the whole screen is repainted).
+//
+// Display scaling: the back buffer is a Surface with a `scale` (device
+// pixels per logical pixel). Layers, frames and damage are all logical, so
+// the desktop, the WM and every window are laid out in logical pixels and
+// drawn at full device resolution; a backend gets logical rects and turns
+// them into device pixels with `back.deviceRect`. setScale switches the
+// scale in place (same memory, new logical size, everything repainted).
 
 /// Z-order bands, bottom to top.
 enum LayerBand: Int {
@@ -143,6 +150,8 @@ class DisplayBackend {
     func present(_ back: Surface, _ r: Rect) {}
     /// After the frame's last rect.
     func endFrame() {}
+    /// The back buffer is now at scale `s` (Compositor.setScale).
+    func scaleChanged(_ s: Int) {}
 }
 
 /// Today's path: copy each rect into `front` (the Limine framebuffer,
@@ -155,6 +164,10 @@ final class LimineFramebuffer: DisplayBackend {
     override var name: String { "framebuffer \(front.width)x\(front.height)" }
 
     override func present(_ back: Surface, _ r: Rect) { front.blit(from: back, src: r, to: r.origin) }
+
+    /// Keep the front at the back buffer's scale, so present is a straight
+    /// device-pixel copy.
+    override func scaleChanged(_ s: Int) { front.setScale(s) }
 }
 
 final class Compositor {
@@ -175,16 +188,25 @@ final class Compositor {
     private var damageList = InlineArray<17, Rect>(repeating: .empty)
     private(set) var damageCount = 0
 
+    /// The screen in logical pixels.
     var width: Int { back.width }
     var height: Int { back.height }
     var bounds: Rect { back.bounds }
+    /// Device pixels per logical pixel.
+    var scale: Int { back.scale }
 
     /// A compositor for `front`, which must be at least as large as the back
     /// buffer. The whole screen starts damaged.
     init(front: Surface, width: Int, height: Int) {
         self.front = front
         backend = LimineFramebuffer(front: front)
-        back = Surface(width: min(width, front.width), height: min(height, front.height))
+        // The front's whole device extent at its scale (so a later setScale
+        // can use every device pixel even if this scale doesn't divide it).
+        let s = front.scale
+        let w = width >= front.width ? front.memoryWidth : max(width, 0) * s
+        let h = height >= front.height ? front.memoryHeight : max(height, 0) * s
+        back = Surface(width: w, height: h)
+        back.setScale(s)
         layers.reserveCapacity(16)
         damage(back.bounds)
     }
@@ -357,6 +379,17 @@ final class Compositor {
         damage(back.bounds)
     }
 
+    /// Switch the back buffer (and the backend) to scale `s`: the logical
+    /// screen becomes the device size divided by `s`. Everything is
+    /// damaged; whoever lays out the layers (screenResized) re-fits them.
+    func setScale(_ s: Int) {
+        guard s != back.scale else { return }
+        back.setScale(s)
+        backend.scaleChanged(back.scale)
+        damageCount = 0
+        damage(back.bounds)
+    }
+
     // MARK: Layers
 
     /// Put `layer` on top of its band (removing it first if present).
@@ -438,5 +471,5 @@ var compositor: Compositor? = nil
 func compositorInfo() -> String {
     guard let c = compositor else { return "compositor: none" }
     let s = c.stats
-    return "compositor: \(c.width)x\(c.height) on \(c.backend.name), \(c.layers.count) layers, last frame \(s.rects) rects \(s.pixels) px (\(s.draws) layer draws); \(s.frames) frames, \(s.totalRects) rects, \(s.totalPixels) px in all"
+    return "compositor: \(c.width)x\(c.height) at \(c.scale)x on \(c.backend.name), \(c.layers.count) layers, last frame \(s.rects) rects \(s.pixels) px (\(s.draws) layer draws); \(s.frames) frames, \(s.totalRects) rects, \(s.totalPixels) px in all"
 }

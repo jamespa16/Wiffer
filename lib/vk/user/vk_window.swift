@@ -2,8 +2,8 @@
 // VENUS_ROADMAP.md VK9): the window side of VKWindowPresenter, and
 // VKAppRenderer, which runs a render loop inside libwiffer's App loop.
 //
-//   let app = App(title: "spin", width: 480, height: 360)!
-//   let p = try VKWindowPresenter(device: dev, width: app.window.width, height: app.window.height)
+//   let app = App(title: "spin", width: 480, height: 360, hiDPI: true)!
+//   let p = try VKWindowPresenter(device: dev, width: app.window.pixelWidth, height: app.window.pixelHeight)
 //   let r = VKAppRenderer(app: app, presenter: p, maxFPS: 60)
 //   r.render = { (f: VKPresentFrame<VKWiffer>) throws(VKError) in ... record into f.cmd ... }
 //   let code = app.run()                // events, frames and resizes in one `wait` loop
@@ -14,6 +14,10 @@
 // the next frame when one is free. Each finished frame is copied into the
 // window buffer and presented (win_present); a resize event adopts the new
 // buffer (App), then resizes the presenter.
+//
+// Display scaling: the presenter works in the window buffer's device
+// pixels (pixelWidth x pixelHeight), so a window made with `hiDPI: true`
+// renders at the display's full resolution.
 
 extension VKWindowPresenter where T == VKWiffer {
     /// The GPU fd (for `wait`): readable once an armed frame fence signals.
@@ -25,10 +29,10 @@ extension VKWindowPresenter where T == VKWiffer {
     func show(in window: AppWindow) throws(VKError) -> Int {
         try collect { img in
             let s = window.surface
-            let w = min(img.width, s.width), h = min(img.height, s.height)
+            let w = min(img.width, window.pixelWidth), h = min(img.height, window.pixelHeight)
             vkCopyPixels(img.pixels, srcRowBytes: img.rowBytes, rgba: img.rgba, width: w, height: h,
                          to: s.pixels, dstStride: s.stride)
-            window.present(Rect(0, 0, w, h))
+            window.presentPixels(Rect(0, 0, w, h))
         }
     }
 }
@@ -43,7 +47,7 @@ final class VKAppRenderer {
     var maxFPS: Int { didSet { maxFPS = max(1, min(maxFPS, 1000)) } }
     /// Record one frame into `frame.cmd` (it is presented afterwards).
     var render: ((VKPresentFrame<VKWiffer>) throws(VKError) -> Void)?
-    /// After the presenter took the window's new size.
+    /// After the presenter took the window's new size (device pixels).
     var onResize: ((Int, Int) -> Void)?
     /// Once a second: frames shown in that second.
     var onSecond: ((Int) -> Void)?
@@ -65,7 +69,8 @@ final class VKAppRenderer {
         app.watch(fd: presenter.waitFD, events: WaitEvent.readable) { _ in }   // just wakes the loop
         app.onIdle = { self.step() }
         app.nextTimeout = { self.timeoutMs() }
-        app.onResize = { w, h in
+        app.onResize = { _, _ in
+            let w = app.window.pixelWidth, h = app.window.pixelHeight
             do throws(VKError) {
                 try self.presenter.resize(width: w, height: h)
             } catch {

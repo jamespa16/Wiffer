@@ -38,6 +38,18 @@
 // with the owner's address space: another thread may not edit its tables,
 // and there is no TLB shootdown (vmm.swift).
 //
+// Display scaling. The buffer has a scale, `bufferScale`: 1 unless the
+// process asked for win_set_scale(fd, WinScaleMode.display), which makes
+// the window follow the display (followsDisplayScale) and maps a buffer of
+// logical size x the display's scale. Everything the process sees is in
+// buffer pixels: WinInfo, present rects, mouse positions (logical x
+// bufferScale) and resize events (size x scale, the scale in c). `content`
+// wraps the buffer at its scale, so the compositor shows a 1x buffer
+// enlarged and a 2x one at full resolution. When the display's scale
+// changes, a following window is treated like a WM resize: a kernel surface
+// at the new scale stands in (the old pixels resampled) and a resize event
+// with the same logical size and the new scale asks the process to adopt.
+//
 // Ownership. A window fd can be passed to a child (spawn's stdio). The
 // child may read the events; present, title and resize are the owner's
 // only (EPERM): a resize maps and unmaps in the caller's address space.
@@ -196,6 +208,8 @@ final class UserWindow: Window {
     private(set) var bufferPages: Int
     private(set) var bufferWidth: Int
     private(set) var bufferHeight: Int
+    /// Device pixels per logical pixel in the buffer (display scaling).
+    private(set) var bufferScale = 1
     private(set) var userAddress: UInt
     /// `content` is a Surface over the buffer itself (no copy needed).
     private(set) var contentIsBuffer: Bool
@@ -223,6 +237,7 @@ final class UserWindow: Window {
             ? Surface(wrapping: UnsafeMutablePointer<UInt32>(bitPattern: phys)!, width: width, height: height, stride: width)
             : Surface(width: width, height: height)
         super.init(title: title, surface: surface)
+        followsDisplayScale = false // a 1x buffer until win_set_scale
         // A hung process must not make the window unclosable.
         minContentWidth = 32
         minContentHeight = 16
@@ -232,7 +247,7 @@ final class UserWindow: Window {
 
     var info: WinInfo {
         WinInfo(address: UInt64(userAddress), width: Int32(bufferWidth), height: Int32(bufferHeight),
-                stride: Int32(bufferWidth), reserved: 0)
+                stride: Int32(bufferWidth), scale: Int32(bufferScale))
     }
 
     // MARK: present and draw
@@ -255,12 +270,19 @@ final class UserWindow: Window {
         damageLock.releaseIRQ(f)
         guard !d.isEmpty, !destroyed else { return }
         if !contentIsBuffer { copyFromBuffer(d) }
-        invalidate(d)
+        // Buffer pixels -> logical, rounding outwards.
+        let k = bufferScale
+        let x0 = d.x / k, y0 = d.y / k
+        invalidate(Rect(x0, y0, (d.maxX + k - 1) / k - x0, (d.maxY + k - 1) / k - y0))
     }
 
-    /// Copy `r` of the buffer into `content` (a kernel surface), converting.
+    /// Copy `r` (buffer pixels) of the buffer into `content` (a kernel
+    /// surface), converting. Not while content is at another scale (the
+    /// display's scale changed and the process hasn't adopted it yet).
     private func copyFromBuffer(_ r: Rect) {
-        let c = r.intersection(Rect(0, 0, bufferWidth, bufferHeight)).intersection(content.bounds)
+        guard content.scale == bufferScale else { return }
+        let c = r.intersection(Rect(0, 0, bufferWidth, bufferHeight))
+            .intersection(Rect(0, 0, content.pixelWidth, content.pixelHeight))
         guard !c.isEmpty else { return }
         let src = buffer, dst = content.pixels
         for y in c.y..<c.maxY {
@@ -306,24 +328,39 @@ final class UserWindow: Window {
         case .key(let k):
             if let e = encode(k) { channel.post(e) }
         case .mouse(let x, let y, let b):
-            channel.post(WinEvent(kind: WinEventKind.mouse, mods: UInt16(b & 7), a: Int32(truncatingIfNeeded: x),
-                                  b: Int32(truncatingIfNeeded: y), c: 0))
+            // Logical -> buffer pixels.
+            let k = bufferScale
+            channel.post(WinEvent(kind: WinEventKind.mouse, mods: UInt16(b & 7), a: Int32(truncatingIfNeeded: x * k),
+                                  b: Int32(truncatingIfNeeded: y * k), c: 0))
         case .wheel(let x, let y, let d):
             // A mouse record with the wheel in c (6F's ABI), buttons as last sent.
-            channel.post(WinEvent(kind: WinEventKind.mouse, mods: channel.buttons, a: Int32(truncatingIfNeeded: x),
-                                  b: Int32(truncatingIfNeeded: y), c: Int32(truncatingIfNeeded: max(-100, min(100, d)))))
+            let k = bufferScale
+            channel.post(WinEvent(kind: WinEventKind.mouse, mods: channel.buttons, a: Int32(truncatingIfNeeded: x * k),
+                                  b: Int32(truncatingIfNeeded: y * k), c: Int32(truncatingIfNeeded: max(-100, min(100, d)))))
         case .focus(let on):
             channel.post(WinEvent(kind: WinEventKind.focus, mods: 0, a: on ? 1 : 0, b: 0, c: 0))
         case .resize(let w, let h):
             // The WM gave `content` a kernel surface of the new size (the old
             // pixels copied in); the process adopts it with win_resize.
+            // Display scaling: the size at the scale the WM gave content.
             contentIsBuffer = false
-            channel.post(WinEvent(kind: WinEventKind.resize, mods: 0, a: Int32(w), b: Int32(h), c: 0))
+            let k = content.scale
+            channel.post(WinEvent(kind: WinEventKind.resize, mods: 0, a: Int32(w * k), b: Int32(h * k), c: Int32(k)))
         case .close:
             if channel.requestClose() { killProcess(pid) }
         default:
             break
         }
+    }
+
+    /// win_set_scale: follow the display's scale (`follow`) or go back to a
+    /// 1x buffer, then adopt the buffer that needs (CPU 0; owner only).
+    func setScaleMode(_ p: Process, wm: WindowManager, follow: Bool) -> Int {
+        guard ownerIsCurrent(p) else { return fail(Errno.EPERM) }
+        followsDisplayScale = follow
+        let r = adoptSize(p, wm: wm, width: 0, height: 0)
+        if r != 0 { followsDisplayScale = bufferScale != 1 }
+        return r
     }
 
     /// The close box and Alt-F4 ask the process; it closes the fd to agree.
@@ -352,35 +389,53 @@ final class UserWindow: Window {
 
     // MARK: resize (CPU 0)
 
-    /// win_resize: adopt the window's current content size as the buffer
-    /// size (after asking the WM for `width` x `height` if given). The new
-    /// buffer is mapped before the old one goes. Returns -errno. Only from
-    /// the owner's own thread (it maps into, and unmaps from, `p`).
+    /// win_resize: adopt the window's current content size (and scale) as
+    /// the buffer's (after asking the WM for `width` x `height` buffer
+    /// pixels at the content's scale, if given). The new buffer is mapped
+    /// before the old one goes. Returns -errno. Only from the owner's own
+    /// thread (it maps into, and unmaps from, `p`).
     func adoptSize(_ p: Process, wm: WindowManager, width: Int, height: Int) -> Int {
         guard ownerIsCurrent(p) else { return fail(Errno.EPERM) }
-        if width > 0 && height > 0 { wm.resize(self, contentWidth: width, contentHeight: height) }
-        let w = content.width, h = content.height
-        if w == bufferWidth && h == bufferHeight { return 0 }
+        let k = wm.contentScale(for: self)
+        let before = content
+        if content.scale != k { wm.setContentScale(self, k, notify: false) }
+        if width > 0 && height > 0 {
+            wm.resize(self, contentWidth: max(width / k, 1), contentHeight: max(height / k, 1))
+        }
+        // A buffer side is at most WinLimit.maxDimension: shrink to fit.
+        let limit = WinLimit.maxDimension / k
+        if content.width > limit || content.height > limit {
+            wm.setContentSize(self, min(content.width, limit), min(content.height, limit), notify: false)
+        }
+        if content !== before { contentIsBuffer = false } // the WM gave it a kernel surface
+        let w = content.width * k, h = content.height * k
+        if w == bufferWidth && h == bufferHeight && k == bufferScale { return 0 }
         guard let fresh = allocateBuffer(width: w, height: h) else { return fail(Errno.ENOMEM) }
         guard let addr = mapBuffer(p, phys: fresh.phys, pages: fresh.pages) else {
             pmm.free(fresh.phys, count: fresh.pages)
             return fail(Errno.ENOMEM)
         }
-        // Old pixels into the top-left of the new buffer.
+        // Old pixels into the top-left of the new buffer (same scale only:
+        // the process redraws at a new scale anyway).
         let old = buffer, np = UnsafeMutablePointer<UInt32>(bitPattern: fresh.phys)!
-        for y in 0..<min(h, bufferHeight) {
-            (np + y * w).update(from: old + y * bufferWidth, count: min(w, bufferWidth))
+        if k == bufferScale {
+            for y in 0..<min(h, bufferHeight) {
+                (np + y * w).update(from: old + y * bufferWidth, count: min(w, bufferWidth))
+            }
         }
         let oldPhys = bufferPhys, oldPages = bufferPages, oldAddr = userAddress
         bufferPhys = fresh.phys
         bufferPages = fresh.pages
         bufferWidth = w
         bufferHeight = h
+        bufferScale = k
         userAddress = addr
         userWindowFrames += fresh.pages - oldPages
         if convert == nil {
-            content = Surface(wrapping: np, width: w, height: h, stride: w)
+            content = Surface(wrapping: np, width: w / k, height: h / k, stride: w, scale: k)
             contentIsBuffer = true
+        } else if content.scale != k {
+            content = Surface(width: w / k, height: h / k, scale: k)
         }
         unmapBuffer(p, phys: oldPhys, pages: oldPages, address: oldAddr)
         pmm.free(oldPhys, count: oldPages)
@@ -584,6 +639,21 @@ func sysWinResize(_ p: Process, _ fd: UInt64, _ w: UInt64, _ h: UInt64, _ out: U
     var info = WinInfo()
     let r = onCPU0 { () -> Int in
         let r = f.window.adoptSize(p, wm: f.wm, width: Int(w), height: Int(h))
+        info = f.window.info
+        return r
+    }
+    guard r == 0 else { return r }
+    return copyOutValue(out, info) ? 0 : fail(Errno.EFAULT)
+}
+
+func sysWinSetScale(_ p: Process, _ fd: UInt64, _ mode: UInt64, _ out: UInt64) -> Int {
+    guard let f = windowFile(p, fd) else { return fail(Errno.EBADF) }
+    guard f.window.ownedBy(p) else { return fail(Errno.EPERM) }
+    guard mode == WinScaleMode.display || mode == WinScaleMode.fixed1 else { return fail(Errno.EINVAL) }
+    guard userRangeReady(p, UInt(out), MemoryLayout<WinInfo>.size, write: true) else { return fail(Errno.EFAULT) }
+    var info = WinInfo()
+    let r = onCPU0 { () -> Int in
+        let r = f.window.setScaleMode(p, wm: f.wm, follow: mode == WinScaleMode.display)
         info = f.window.info
         return r
     }

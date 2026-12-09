@@ -76,6 +76,7 @@ func startBootDesktop() -> WindowManager? {
         print("desktop: no framebuffer console, using the full-screen shell")
         return nil
     }
+    print(applyDisplayScale()) // the virtio-gpu's EDID may be known by now
     let wm = WindowManager(compositor: d.compositor, theme: WindowTheme(font: d.font, convert: d.color))
     d.compositor.remove(d.window)
     d.compositor.setVisible(d.status, false)
