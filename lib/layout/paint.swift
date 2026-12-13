@@ -84,7 +84,11 @@ extension LayoutEngine {
         setDisplay(d)
     }
 
-    private func isLayer(_ b: LayoutBox) -> Bool { b.style.position != .static && b.kind != .text }
+    /// Positioned boxes, and flex items with a z-index (which applies to
+    /// them even when static: apple.com's `.tile-ctas { z-index: 3 }`).
+    private func isLayer(_ b: LayoutBox) -> Bool {
+        b.kind != .text && (b.style.position != .static || (b.style.zIndex != nil && b.parent?.kind == .flex))
+    }
 
     /// A layer that starts a stacking context. A positioned box with
     /// z-index auto paints as a layer, but its positioned descendants belong

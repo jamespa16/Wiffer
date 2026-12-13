@@ -95,4 +95,25 @@ func layoutReproTests(_ t: Tests) {
     let c = reproRect(e, "c"), sb = reproRect(e, "s")
     t.check(c.x == 150 && c.y == 0, "translate(-50%, -50%) centres on left: 50%", reproDesc(c))
     t.check(sb.y == 105, "translateY on a static block", reproDesc(sb))
+
+    // apple.com: the hero buttons are a static flex item with z-index: 3;
+    // z-index applies to flex items, so they paint over the later
+    // absolutely positioned image.
+    e = layoutPage(t, """
+        <!DOCTYPE html><style>
+        body { margin: 0 } #w { position: relative; height: 100px }
+        #content { display: flex; flex-direction: column; position: relative }
+        #ctas { z-index: 3; height: 50px; background: #ff0000 }
+        #img { position: absolute; top: 0; left: 0; width: 200px; height: 100px; background: #00ff00 }
+        </style><div id=w><div id=content><div id=ctas></div></div><div id=img></div></div>
+        """, width: 400, height: 300)
+    t.check(reproPixel(e, 10, 10) == 0xff0000, "apple: a static flex item with z-index paints over a later positioned box")
+    e = layoutPage(t, """
+        <!DOCTYPE html><style>
+        body { margin: 0 } #w { position: relative; height: 100px }
+        #ctas { z-index: 3; height: 50px; background: #ff0000 }
+        #img { position: absolute; top: 0; left: 0; width: 200px; height: 100px; background: #00ff00 }
+        </style><div id=w><div id=ctas></div><div id=img></div></div>
+        """, width: 400, height: 300)
+    t.check(reproPixel(e, 10, 10) == 0x00ff00, "z-index on a static block (not a flex item) does nothing")
 }
