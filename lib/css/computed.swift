@@ -203,7 +203,7 @@ struct CSSComputedStyle {
         case .content: contentKind = s.contentKind; contentItems = s.contentItems
         case .cursor: cursor = s.cursor
         case .fill, .fillOpacity, .fillRule, .stroke, .strokeWidth, .strokeOpacity, .strokeLinecap, .strokeLinejoin,
-             .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath,
+             .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath, .clip,
              .maskImage, .maskMode, .maskRepeat, .maskSize, .maskPosition, .backgroundSize, .backgroundPosition:
             copySVGProperty(prop, from: s)
         case .custom: break
@@ -408,7 +408,7 @@ struct CSSComputedStyle {
             }
         case .cursor: if case .ident(let s) = v { cursor = s }
         case .fill, .fillOpacity, .fillRule, .stroke, .strokeWidth, .strokeOpacity, .strokeLinecap, .strokeLinejoin,
-             .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath,
+             .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath, .clip,
              .maskImage, .maskMode, .maskRepeat, .maskSize, .maskPosition, .backgroundSize, .backgroundPosition:
             applySVG(prop, v, ctx: ctx)
         case .custom: break

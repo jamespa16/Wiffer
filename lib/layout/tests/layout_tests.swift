@@ -126,7 +126,7 @@ func libTests(_ t: Tests) {
     let only = hostEnv("WIFFER_LAYOUT_ONLY")
     func want(_ g: String) -> Bool { only == nil || only == g }
     if want("fixtures") { fixtureTests(t) }
-    if want("paint") { layoutPaintTests(t) }
+    if want("paint") { layoutPaintTests(t); layoutClipOpacityTests(t) }
     if want("hit") { layoutHitTests(t) }
     if want("svg") { layoutSVGTests(t) }
     if want("api") { layoutAPITests(t) }

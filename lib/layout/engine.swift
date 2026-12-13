@@ -495,6 +495,17 @@ final class LayoutEngine {
                 b.opacityAcc = p.opacityAcc * max(0, min(1, b.style.opacity))
                 b.extentClipped = p.extentClipped || (p.kind != .inline && p.style.overflowX != .visible && p.style.overflowY != .visible)
             }
+            if b.kind != .inline && b.kind != .text {
+                // clip-path: inset() and legacy clip: rect() (absolute boxes) clip the box and its subtree.
+                if let ci = b.style.svg.clipInset {
+                    let (x, y, cw, chh) = ci.resolve(b.w, b.h, isInset: true)
+                    b.clip = b.clip.intersection(LayoutRect(x: b.ax + layoutSan(x), y: b.ay + layoutSan(y), w: layoutSan(cw), h: layoutSan(chh)))
+                }
+                if let cr = b.style.svg.clipRect, b.isAbs {
+                    let (x, y, cw, chh) = cr.resolve(b.w, b.h, isInset: false)
+                    b.clip = b.clip.intersection(LayoutRect(x: b.ax + layoutSan(x), y: b.ay + layoutSan(y), w: layoutSan(cw), h: layoutSan(chh)))
+                }
+            }
             if !b.inFixed && !b.extentClipped {
                 if b.kind == .text || b.kind == .inline {
                     for f in b.frags { maxX = max(maxX, b.ax + f.x + f.w); maxY = max(maxY, b.ay + f.y + f.h) }

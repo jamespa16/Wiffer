@@ -84,6 +84,10 @@ struct CSSSVGStyle {
     var stopOpacity = 1.0
     /// url(#id) of a clipPath; nil = none.
     var clipPath: String? = nil
+    /// clip-path: inset(...), as inset distances from the border box.
+    var clipInset: CSSClipBox? = nil
+    /// Legacy `clip: rect(...)` (absolutely positioned boxes), as offsets from the border box's top-left.
+    var clipRect: CSSClipBox? = nil
     init() {}
 
     mutating func inherit(from p: CSSSVGStyle) {
@@ -91,6 +95,29 @@ struct CSSSVGStyle {
         stroke = p.stroke; strokeWidth = p.strokeWidth; strokeOpacity = p.strokeOpacity
         strokeLinecap = p.strokeLinecap; strokeLinejoin = p.strokeLinejoin; strokeMiterlimit = p.strokeMiterlimit
         strokeDasharray = p.strokeDasharray; strokeDashoffset = p.strokeDashoffset; clipRule = p.clipRule
+    }
+}
+
+/// Four optional edges (top, right, bottom, left); nil = auto (no clipping on that edge).
+struct CSSClipBox {
+    var top: CSSLP? = nil, right: CSSLP? = nil, bottom: CSSLP? = nil, left: CSSLP? = nil
+    init() {}
+    /// The clipped rectangle (x, y, w, h) of a box of the given size; nil if empty.
+    /// `isInset`: edges are distances from each side; else offsets from the top-left (`rect()`).
+    func resolve(_ w: Double, _ h: Double, isInset: Bool) -> (Double, Double, Double, Double) {
+        var x0 = 0.0, y0 = 0.0, x1 = w, y1 = h
+        if isInset {
+            if let t = top { y0 = t.resolve(h) }
+            if let r = right { x1 = w - r.resolve(w) }
+            if let b = bottom { y1 = h - b.resolve(h) }
+            if let l = left { x0 = l.resolve(w) }
+        } else {
+            if let t = top { y0 = t.resolve(h) }
+            if let r = right { x1 = r.resolve(w) }
+            if let b = bottom { y1 = b.resolve(h) }
+            if let l = left { x0 = l.resolve(w) }
+        }
+        return (x0, y0, max(0, x1 - x0), max(0, y1 - y0))
     }
 }
 
@@ -298,8 +325,37 @@ func cssParseSVGLonghand(_ p: CSSProp, _ c: [CSSComponent], resolveURL: ((String
     case .stopColor:
         guard c.count == 1, let col = cssParseColor(c[0]) else { return nil }
         return .color(col)
+    case .clip:
+        guard c.count == 1 else { return nil }
+        if let id = cssSVGIdent(c[0]) { return id == "auto" ? .ident("auto") : nil }
+        guard case .function(let n, let args) = c[0], cssLower(n) == "rect" else { return nil }
+        var items: [CSSValue] = [.ident("rect")]
+        for a in args {
+            if case .token(.comma) = a { continue }
+            if let id = cssSVGIdent(a) {
+                guard id == "auto" else { return nil }
+                items.append(.ident("auto"))
+            } else {
+                guard let v = cssParseLengthPercentage(a) else { return nil }
+                items.append(.dimension(v))
+            }
+        }
+        return items.count == 5 ? .list(items) : nil
     case .clipPath:
         guard !c.isEmpty else { return nil }
+        if case .function(let n, let args) = c[0], cssLower(n) == "inset" {
+            // inset(<len-pct>{1,4} [round ...]) [<box>]; the radius is ignored.
+            var vals: [CSSValue] = []
+            for a in args {
+                if let id = cssSVGIdent(a) { if id == "round" { break }; return nil }
+                guard vals.count < 4, let v = cssParseLengthPercentage(a) else { return nil }
+                vals.append(.dimension(v))
+            }
+            guard !vals.isEmpty else { return nil }
+            let t = vals[0], r = vals.count > 1 ? vals[1] : t
+            let b = vals.count > 2 ? vals[2] : t, l = vals.count > 3 ? vals[3] : r
+            return .list([.ident("inset"), t, r, b, l])
+        }
         if c.count == 1, let id = cssSVGIdent(c[0]) { return id == "none" ? .ident("none") : nil }
         if let u = cssSVGURL(c[0]), c.count == 1 { return .url(u) }
         // Basic shapes (inset(), circle(), ...) and boxes are not drawn: no clip.
@@ -440,7 +496,11 @@ extension CSSComputedStyle {
                 case .currentColor: svg.stopColor = color
                 }
             }
-        case .clipPath: if case .url(let u) = v { svg.clipPath = u } else { svg.clipPath = nil }
+        case .clipPath:
+            svg.clipPath = nil; svg.clipInset = nil
+            if case .url(let u) = v { svg.clipPath = u } else if let b = clipBox(v, "inset", lp) { svg.clipInset = b }
+        case .clip:
+            svg.clipRect = clipBox(v, "rect", lp)
         case .maskImage: if case .url(let u) = v { mask.image = u } else { mask.image = nil }
         case .maskMode: mask.mode = CSSMaskMode(cssIndex: cssSVGKw(v))
         case .maskRepeat: mask.repeatMode = CSSBackgroundRepeat(cssIndex: cssSVGKw(v))
@@ -450,6 +510,17 @@ extension CSSComputedStyle {
         case .backgroundPosition: backgroundPosition = bgPosition(v, ctx)
         default: break
         }
+    }
+
+    private func clipBox(_ v: CSSValue, _ kind: String, _ lp: (CSSValue) -> CSSLP) -> CSSClipBox? {
+        guard case .list(let items) = v, items.count == 5, case .ident(let k) = items[0], k == kind else { return nil }
+        func edge(_ i: CSSValue) -> CSSLP? {
+            if case .ident = i { return nil }
+            return lp(i)
+        }
+        var b = CSSClipBox()
+        b.top = edge(items[1]); b.right = edge(items[2]); b.bottom = edge(items[3]); b.left = edge(items[4])
+        return b
     }
 
     private func bgSize(_ v: CSSValue, _ ctx: CSSContext) -> CSSBgSize {
@@ -499,7 +570,8 @@ extension CSSComputedStyle {
         case .strokeLinejoin: svg.strokeLinejoin = s.svg.strokeLinejoin
         case .strokeDasharray: svg.strokeDasharray = s.svg.strokeDasharray
         case .stopColor: svg.stopColor = s.svg.stopColor
-        case .clipPath: svg.clipPath = s.svg.clipPath
+        case .clipPath: svg.clipPath = s.svg.clipPath; svg.clipInset = s.svg.clipInset
+        case .clip: svg.clipRect = s.svg.clipRect
         case .maskImage: mask.image = s.mask.image
         case .maskMode: mask.mode = s.mask.mode
         case .maskRepeat: mask.repeatMode = s.mask.repeatMode

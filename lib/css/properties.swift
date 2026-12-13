@@ -22,7 +22,7 @@ enum CSSProp: UInt8 {
     case borderCollapse, borderSpacingH, borderSpacingV, tableLayout, content, cursor
     // SVG, masks, background geometry (svgprops.swift)
     case fill, fillOpacity, fillRule, stroke, strokeWidth, strokeOpacity, strokeLinecap, strokeLinejoin
-    case strokeMiterlimit, strokeDasharray, strokeDashoffset, clipRule, stopColor, stopOpacity, clipPath
+    case strokeMiterlimit, strokeDasharray, strokeDashoffset, clipRule, stopColor, stopOpacity, clipPath, clip
     case maskImage, maskMode, maskRepeat, maskSize, maskPosition, backgroundSize, backgroundPosition
     case custom
 }
@@ -87,7 +87,7 @@ private let cssLonghandNames: [String: CSSProp] = [
     "stroke-width": .strokeWidth, "stroke-opacity": .strokeOpacity, "stroke-linecap": .strokeLinecap,
     "stroke-linejoin": .strokeLinejoin, "stroke-miterlimit": .strokeMiterlimit,
     "stroke-dasharray": .strokeDasharray, "stroke-dashoffset": .strokeDashoffset, "clip-rule": .clipRule,
-    "stop-color": .stopColor, "stop-opacity": .stopOpacity, "clip-path": .clipPath,
+    "stop-color": .stopColor, "stop-opacity": .stopOpacity, "clip-path": .clipPath, "clip": .clip,
     "mask-image": .maskImage, "mask-mode": .maskMode, "mask-repeat": .maskRepeat, "mask-size": .maskSize,
     "mask-position": .maskPosition, "background-size": .backgroundSize, "background-position": .backgroundPosition,
 ]

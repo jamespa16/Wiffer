@@ -456,3 +456,81 @@ func layoutSVGTests(_ t: Tests) {
     let px2 = layoutRender(e, w, h, images: nil)
     t.equal(hexColor(at(px2, w, 200, 20)), "ffffff", "unloaded mask paints nothing")
 }
+
+func layoutClipOpacityTests(_ t: Tests) {
+    t.section("clip and opacity")
+    let w = 200, h = 150
+    // Visually-hidden text: a 1x1 absolute overflow:hidden box must not show its text.
+    for (i, extra) in ["", "clip-path:inset(50%)", "clip:rect(0 0 0 0)", "clip:rect(1px,1px,1px,1px)"].enumerated() {
+      for tag in ["div", "span", "a", "h2", "label"] {
+        let page = "<!DOCTYPE html><body style='margin:0'><\(tag) style='position:absolute;left:100px;top:50px;width:1px;height:1px;overflow:hidden;white-space:nowrap;\(extra)'>Skip to main content</\(tag)>"
+        let ev = layoutPage(t, page, width: w, height: h)
+        let pv = layoutRender(ev, w, h)
+        var outside = 0
+        for y in 0..<h { for x in 0..<w where at(pv, w, x, y) != 0xffffff && !(x == 100 && y == 50) { outside += 1 } }
+        t.equal(outside, 0, "visually-hidden \(tag) variant \(i) paints nothing outside its 1px box")
+      }
+    }
+    // clip-path: inset() and clip: rect() clip to a sub-rectangle.
+    for (name, extra) in [("inset px", "clip-path:inset(10px 20px 30px 40px)"), ("inset pct", "clip-path:inset(10% 20% 30% 40% round 4px)"), ("clip rect", "clip:rect(10px,80px,70px,40px)")] {
+        let ev = layoutPage(t, "<!DOCTYPE html><body style='margin:0'><div style='position:absolute;left:0;top:0;width:100px;height:100px;overflow:hidden;background:red;\(extra)'></div>", width: w, height: h)
+        let pv = layoutRender(ev, w, h)
+        t.equal(hexColor(at(pv, w, 60, 40)), "ff0000", "\(name): inside")
+        t.equal(hexColor(at(pv, w, 20, 40)), "ffffff", "\(name): left clipped")
+        t.equal(hexColor(at(pv, w, 60, 5)), "ffffff", "\(name): top clipped")
+        t.equal(hexColor(at(pv, w, 60, 95)), "ffffff", "\(name): bottom clipped")
+    }
+    let evn = layoutPage(t, "<!DOCTYPE html><body style='margin:0'><div style='position:absolute;left:0;top:0;width:100px;height:100px;background:red;clip:rect(auto,50px,auto,auto)'></div><div style='position:absolute;left:0;top:110px;width:50px;height:30px;background:blue;clip:rect(0,10px,10px,0)'></div>", width: w, height: h)
+    let pvn = layoutRender(evn, w, h)
+    t.equal(hexColor(at(pvn, w, 40, 50)), "ff0000", "clip auto edges: inside")
+    t.equal(hexColor(at(pvn, w, 70, 50)), "ffffff", "clip auto edges: right clipped")
+    t.equal(hexColor(at(pvn, w, 5, 115)), "0000ff", "clip rect: inside")
+    t.equal(hexColor(at(pvn, w, 5, 125)), "ffffff", "clip rect: below clipped")
+    t.equal(hexColor(at(pvn, w, 20, 115)), "ffffff", "clip rect: right clipped")
+    // clip applies only to absolutely positioned boxes.
+    let evs = layoutPage(t, "<!DOCTYPE html><body style='margin:0'><div style='width:100px;height:100px;background:red;clip:rect(0,10px,10px,0)'></div>", width: w, height: h)
+    t.equal(hexColor(at(layoutRender(evs, w, h), w, 60, 60)), "ff0000", "clip ignored on static boxes")
+    do {
+        let css = ".vh{border:0!important;clip-path:inset(50%)!important;height:1px!important;margin:-1px!important;overflow:hidden!important;padding:0!important;position:absolute!important;white-space:nowrap!important;width:1px!important}"
+        for (n, body) in [("plain", "<label style='display:block;position:absolute;left:100px;top:50px'><span class=vh>Filter sidebar</span></label>"),
+                          ("static", "<div style='margin:50px 0 0 100px;font:14px sans-serif'>x<label class=icon for=i><span class=vh>Filter sidebar</span></label></div>"),
+                          ("flex", "<div style='display:flex;margin:50px 0 0 100px;font:14px sans-serif'><label class=icon for=i><span class=vh>Filter sidebar</span></label><input id=i></div>"),
+                          ("shadow", "<div style='position:absolute;left:100px;top:50px'><template shadowrootmode=open><style>\(css)</style><label><span class=vh>Filter sidebar</span></label></template></div>")] {
+            let ev = layoutPage(t, "<!DOCTYPE html><body style='margin:0'><style>\(n != "shadow" ? css : "")</style>\(body)", width: w, height: h)
+            let ref = layoutPage(t, "<!DOCTYPE html><body style='margin:0'><style>\(n != "shadow" ? css : "")</style>\(body.replacingOccurrencesStr("class=vh", "style=display:none"))", width: w, height: h)
+            let pv = layoutRender(ev, w, h), pr = layoutRender(ref, w, h)
+            var cnt = 0
+            for k in 0..<(w * h) where pv[k] != pr[k] { cnt += 1 }
+            t.check(cnt <= 2, "MDN visually-hidden span (\(n)) draws at most a pixel", "\(cnt)")
+        }
+    }
+
+    // opacity applies to <img> and background images.
+    do {
+        let red = ImageBitmap(width: 4, height: 4, pixels: [UInt32](repeating: 0xffff0000, count: 16), opaque: true)
+        let get: (String) -> ImageBitmap? = { $0 == "r.png" ? red : nil }
+        for (name, body) in [("img", "<img src=r.png width=4 height=4 style='display:block;%'>"), ("bg", "<div style='width:4px;height:4px;background:url(r.png);%'></div>")] {
+            for (op, expect) in [("1", "ff0000"), ("0.5", "ff8080"), ("0", "ffffff")] {
+                let page = "<!DOCTYPE html><body style='margin:0;background:#fff'>" + body.replacingOccurrencesStr("%", "opacity:" + op)
+                let ev = layoutPage(t, page, width: 20, height: 20, images: ["r.png": (4, 4)])
+                let pv = layoutRender(ev, 20, 20, images: get)
+                let got = hexColor(at(pv, 20, 1, 1))
+                var ok = got == expect
+                if op == "0.5" { ok = got.hasPrefix("ff") && got != "ff0000" && got != "ffffff" }
+                t.check(ok, "\(name) opacity \(op)", got)
+            }
+        }
+    }
+}
+
+private extension String {
+    func replacingOccurrencesStr(_ a: String, _ b: String) -> String {
+        let s = Array(self.utf8), p = Array(a.utf8)
+        var out: [UInt8] = []
+        var i = 0
+        while i < s.count {
+            if i + p.count <= s.count && Array(s[i..<i + p.count]) == p { out += Array(b.utf8); i += p.count } else { out.append(s[i]); i += 1 }
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+}
