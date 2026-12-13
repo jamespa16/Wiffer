@@ -32,6 +32,9 @@ final class JSDOMStyleSheet {
     var textSnapshot = ""
     /// Edited by script: its rules, not the element's text, are the truth.
     var edited = false
+    /// lib/layout holds this sheet's current rules (the last edit reached
+    /// it), so the next edit can send just the rules that changed.
+    var delivered = false
     init() {}
 }
 
@@ -223,8 +226,17 @@ extension JSDOMBindings {
             throw throwDOM("SyntaxError", "Failed to execute 'insertRule' on 'CSSStyleSheet': Can't insert @import rules into a constructed stylesheet.")
         }
         if s.rules.count >= jsdomMaxSheetRules { throw realm.throwRangeError("too many rules") }
+        let before = s.parsedCache
         s.rules.insert(JSDOMCSSRule(text, s), at: index)
-        sheetChanged(s)
+        // CSS-in-JS appends one rule at a time: extend the parsed sheet
+        // instead of reparsing every rule, and restyle only what it matches.
+        let delta = parseSheetText(s, text + "\n")
+        if index == s.rules.count - 1, var p = before, jsdomRuleType(text) != 3 {
+            p.rules.append(contentsOf: delta.rules)
+            sheetChanged(s, parsed: p, delta: delta)
+        } else {
+            sheetChanged(s, delta: delta)
+        }
         return index
     }
 
@@ -233,9 +245,10 @@ extension JSDOMBindings {
         guard index >= 0 && index < s.rules.count else {
             throw throwDOM("IndexSizeError", "Failed to execute 'deleteRule' on 'CSSStyleSheet': The index provided (" + String(index) + ") is outside the range [0, " + String(s.rules.count) + ").")
         }
+        let delta = parseSheetText(s, s.rules[index].text + "\n")
         s.rules[index].sheet = nil
         s.rules.remove(at: index)
-        sheetChanged(s)
+        sheetChanged(s, delta: delta)
     }
 
     func CSSStyleSheet_addRule(_ s: JSDOMStyleSheet, _ sel: String, _ style: String, _ index: JSValue) throws(JSThrow) -> Int {
@@ -290,21 +303,35 @@ extension JSDOMBindings {
         if let c = s.parsedCache { return c }
         var text = ""
         for r in s.rules { text += r.text; text += "\n" }
-        if !s.media.isEmpty { text = "@media " + s.media + " {\n" + text + "}\n" }
-        let base = s.baseURL.flatMap { URLRecord.parseOrNil($0) }
-        let parsed = cssParseStylesheet(text, resolveURL: { (u: String) -> String in
-            guard let b = base, let r = URLRecord.parseOrNil(u, base: b) else { return u }
-            return r.href
-        })
+        let parsed = parseSheetText(s, text)
         s.parsedCache = parsed
         return parsed
     }
 
-    func sheetChanged(_ s: JSDOMStyleSheet) {
-        s.parsedCache = nil
+    /// Rules text of `s` parsed as the sheet would parse it (its media, its base URL).
+    private func parseSheetText(_ s: JSDOMStyleSheet, _ rules: String) -> CSSStylesheet {
+        var text = rules
+        if !s.media.isEmpty { text = "@media " + s.media + " {\n" + text + "}\n" }
+        let base = s.baseURL.flatMap { URLRecord.parseOrNil($0) }
+        return cssParseStylesheet(text, resolveURL: { (u: String) -> String in
+            guard let b = base, let r = URLRecord.parseOrNil(u, base: b) else { return u }
+            return r.href
+        })
+    }
+
+    /// `parsed`: the sheet already parsed (else it is reparsed when needed).
+    /// `delta`: every rule that differs from before (an inserted or deleted
+    /// rule), so lib/layout restyles only the elements it matches.
+    func sheetChanged(_ s: JSDOMStyleSheet, parsed: CSSStylesheet? = nil, delta: CSSStylesheet? = nil) {
+        s.parsedCache = parsed
         if let o = s.owner {
             s.edited = true
-            if !s.disabled, o.isConnected, let engine = host.layout() { engine.setInlineSheet(parsedSheet(s), for: o) }
+            if !s.disabled, o.isConnected, let engine = host.layout() {
+                engine.setInlineSheet(parsedSheet(s), for: o, changed: s.delivered ? delta : nil)
+                s.delivered = true
+            } else {
+                s.delivered = false
+            }
         }
         for (_, a) in sheets.adopted where a.sheets.contains(where: { $0 === s }) { deliverAdopted(a.root) }
     }
@@ -473,6 +500,13 @@ extension JSDOMBindings {
 
     func syncAllAdopted() {
         for (_, a) in sheets.adopted { deliverAdopted(a.root) }
+        // Script-edited <style> sheets too: the new engine only has their text.
+        for (_, s) in sheets.owned {
+            s.delivered = false
+            guard s.edited, !s.disabled, let o = s.owner, o.isConnected, let engine = host.layout() else { continue }
+            engine.setInlineSheet(parsedSheet(s), for: o)
+            s.delivered = true
+        }
     }
 }
 

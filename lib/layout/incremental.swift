@@ -62,7 +62,7 @@ extension LayoutEngine {
             || !pendingShadowHosts.isEmpty
     }
 
-    var hasPendingWork: Bool { needsStyle || needsLayout || !pendingHover.isEmpty || hasPendingDOMChanges }
+    var hasPendingWork: Bool { needsStyle || needsLayout || ruleIndexDirty || !pendingHover.isEmpty || hasPendingDOMChanges }
 
     /// In this document (shadow-including) and in its flat tree (so it may
     /// have boxes). A shadow root counts as its host.
@@ -100,7 +100,8 @@ extension LayoutEngine {
         guard node.kind == .element else { return }
         if name == "class" { state.classes.removeValue(forKey: ObjectIdentifier(node)) }
         if name == "class" || name == "id" { state.filters.removeAll(keepingCapacity: true) }
-        if node.namespace == .html && (node.name == "style" || node.name == "link") { pendingRescan = true; return }
+        // A <style>/<link> attribute can change the sheets; the element itself is restyled below as usual.
+        if node.namespace == .html && (node.name == "style" || node.name == "link") { pendingRescan = true }
         if let l = pendingAttr.last, l === node {} else { pendingAttr.append(node) }
         if !layoutAttributeIsStyleOnly(name) { pendingAttrRebuild.append(node) }
         overflowPending()
@@ -206,7 +207,8 @@ extension LayoutEngine {
     /// Resolve the pending DOM notes into restyles and box subtree rebuilds
     /// (called by update()).
     func processDOMChanges() {
-        let attrs = pendingAttr, rebuildAttrs = pendingAttrRebuild, kids = pendingChildren, texts = pendingText
+        var attrs = pendingAttr
+        let rebuildAttrs = pendingAttrRebuild, kids = pendingChildren, texts = pendingText
         var rescan = pendingRescan
         // A newly attached shadow root (declarative ones arrive filled) may bring style sheets.
         for h in pendingShadowHosts {
@@ -216,7 +218,9 @@ extension LayoutEngine {
         pendingShadowHosts = []
         pendingAttr = []; pendingAttrRebuild = []; pendingChildren = []; pendingText = []; pendingRescan = false
         stats.domBatches += 1
-        if rescan { rescanSources() }
+        if rescan {
+            if let roots = rescanSources() { attrs.append(contentsOf: roots) } else { needsStyle = true }
+        }
         if root == nil { needsStyle = true }
         if needsStyle { return }
 
@@ -229,6 +233,8 @@ extension LayoutEngine {
             var cands: [HTMLNode] = []
             var seen: Set<ObjectIdentifier> = []
             for s in starts where connected(s) {
+                // Inside an element that is (still) display: none, such as <head>: no boxes change.
+                if !s.isShadowRoot && insideUnrendered(s) { continue }
                 guard let (r, _) = rebuildRoot(from: s.isShadowRoot ? s.host : s) else { needsStyle = true; return }
                 if seen.insert(ObjectIdentifier(r)).inserted { cands.append(r) }
             }
@@ -302,18 +308,101 @@ extension LayoutEngine {
         }
     }
 
-    /// Re-read <style>/<link> elements, keeping fetched sheets for links that are still there.
-    private func rescanSources() {
+    /// `n` has no box because it or an ancestor computes to display: none
+    /// (with the current rules), and the nearest box is not a replaced
+    /// element (a <select>'s size depends on its hidden <option>s).
+    private func insideUnrendered(_ n: HTMLNode) -> Bool {
+        var p: HTMLNode? = n
+        var k = 0
+        var hidden = false
+        while let q = p, q.kind == .element, k < 4096 {
+            if let b = box(for: q) { return hidden && b.kind != .replaced }
+            if !hidden && unrenderedNode(q) { hidden = true }
+            p = layoutFlatParent(q)
+            k += 1
+        }
+        return false
+    }
+
+    /// Re-read <style>/<link> elements, keeping fetched sheets for links
+    /// that are still there. Returns the elements the added, removed or
+    /// changed document sheets match (to restyle in place), or nil when
+    /// everything must be restyled.
+    private func rescanSources() -> [HTMLNode]? {
         let oldSources = styleSources
         let oldSlots = slots
-        scanDocument()
+        let oldQuirks = quirksMode
+        scanDocument(rebuild: false)
         for (i, s) in styleSources.enumerated() where s.href != nil {
             for (j, o) in oldSources.enumerated() where o.node === s.node && o.href == s.href && j < oldSlots.count {
                 slots[i] = oldSlots[j]
             }
         }
-        rebuildResolver()
         styleSourcesVersion += 1
+        var changed: [CSSStylesheet]? = []
+        if root == nil || needsStyle || quirksMode != oldQuirks || oldSources.count + styleSources.count > 4000 {
+            changed = nil
+        } else {
+            // Pair sources by element; unpaired ones were added or removed.
+            // Sheets that kept their order and contents cannot restyle anything.
+            var used = [Bool](repeating: false, count: oldSources.count)
+            var lastJ = -1
+            for (i, s) in styleSources.enumerated() {
+                var j = -1
+                for (k, o) in oldSources.enumerated() where !used[k] && o.node === s.node && o.href == s.href && o.scope === s.scope {
+                    j = k
+                    break
+                }
+                if j >= 0 {
+                    used[j] = true
+                    if j < lastJ { changed = nil; break }   // reordered
+                    lastJ = j
+                    if oldSources[j].text == s.text && oldSources[j].media == s.media { continue }
+                }
+                if s.scope != nil { changed = nil; break }
+                changed!.append(contentsOf: slots[i])
+                if j >= 0 && j < oldSlots.count { changed!.append(contentsOf: oldSlots[j]) }
+            }
+            if changed != nil {
+                for (k, o) in oldSources.enumerated() where !used[k] {
+                    if o.scope != nil { changed = nil; break }
+                    if k < oldSlots.count { changed!.append(contentsOf: oldSlots[k]) }
+                }
+            }
+        }
+        rebuildResolver(restyle: changed == nil)
+        guard let c = changed else { return nil }
+        return sheetChangeRoots(c)
+    }
+
+    /// The elements whose style (or ::before/::after) the rules of `sheets`
+    /// can affect: those a selector matches, outermost only (their subtrees
+    /// are restyled with them). Nil when a full restyle is simpler: too many
+    /// elements, or shadow-scoped selectors.
+    func sheetChangeRoots(_ sheets: [CSSStylesheet]) -> [HTMLNode]? {
+        let rs = CSSRuleSet()
+        let c = resolver.ctx
+        for s in sheets { rs.add(s, origin: .author, ctx: c) }
+        if rs.hasScopedSelectors { return nil }
+        if rs.selectorCount == 0 { return [] }
+        var out: [HTMLNode] = []
+        var stack: [HTMLNode] = [document]
+        var steps = 0
+        while let n = stack.popLast() {
+            steps += 1
+            if steps > 500_000 { return nil }
+            if n.kind == .element {
+                if rs.matchesAny(LayoutElement(n, state)) {
+                    if n.parent?.kind != .element { return nil }   // the root element: everything
+                    out.append(n)
+                    if out.count > 1500 { return nil }
+                    continue
+                }
+            }
+            var i = n.children.count - 1
+            while i >= 0 { stack.append(n.children[i]); i -= 1 }
+        }
+        return out
     }
 
     // MARK: Subtree rebuild

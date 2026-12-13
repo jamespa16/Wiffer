@@ -88,6 +88,41 @@ final class CSSRuleSet {
         }
     }
 
+    /// Selectors that only apply from a shadow root's sheets (`:host`,
+    /// `::slotted`) or into shadow trees (`::part`).
+    var hasScopedSelectors: Bool {
+        !hostEntries[0].isEmpty || !hostEntries[1].isEmpty || !hostEntries[2].isEmpty
+            || !slottedEntries.isEmpty || !partEntries.isEmpty
+    }
+
+    /// Does any selector match `el`, or its ::before/::after? (Which
+    /// elements a changed sheet can restyle.)
+    func matchesAny<E: CSSElement>(_ el: E) -> Bool {
+        let filter = el.cssAncestorFilter
+        func test(_ list: [Int32]) -> Bool {
+            for ei in list {
+                if let f = filter, !entryHashes[Int(ei)].mayMatch(f) { continue }
+                var budget = 20_000
+                if cssMatchComplex(entries[Int(ei)].selector, el, &budget) { return true }
+            }
+            return false
+        }
+        let id = el.cssID
+        let tag = el.cssTagName
+        var classes: [String]? = nil
+        for slot in 0..<3 {
+            let b = buckets[slot]
+            if !id.isEmpty, let l = b.byID[id], test(l) { return true }
+            if !b.byClass.isEmpty {
+                if classes == nil { classes = el.cssClasses }
+                for c in classes! { if let l = b.byClass[c], test(l) { return true } }
+            }
+            if let l = b.byTag[tag], test(l) { return true }
+            if test(b.universal) { return true }
+        }
+        return false
+    }
+
     /// Any selector for this pseudo slot (0 none, 1 ::before, 2 ::after)?
     func hasRules(slot: Int) -> Bool {
         let b = buckets[slot]

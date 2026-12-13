@@ -77,7 +77,11 @@ final class LayoutEngine {
     private(set) var root: LayoutBox? = nil
     private(set) var styleSources: [LayoutStyleSource] = []
     var slots: [[CSSStylesheet]] = []
-    private var ruleIndexDirty = false
+    private(set) var ruleIndexDirty = false
+    /// Sheets added, removed or edited since the box tree was built (old and
+    /// new versions): only elements their rules match are restyled (see
+    /// sheetChangeRoots). Nil after a change that needs a full restyle.
+    var pendingSheetChanges: [CSSStylesheet]? = []
     /// Script-edited sheets of `<style>` elements (style.sheet.insertRule),
     /// used in place of parsing the element's text.
     var inlineSheetOverrides: [ObjectIdentifier: (node: HTMLNode, sheet: CSSStylesheet)] = [:]
@@ -182,7 +186,7 @@ final class LayoutEngine {
     /// No doctype, or a legacy one: the HTML quirks-mode UA rules apply.
     private(set) var quirksMode = false
 
-    func scanDocument() {
+    func scanDocument(rebuild: Bool = true) {
         quirksMode = true
         for c in document.children where c.kind == .doctype {
             quirksMode = htmlDoctypeQuirks(name: c.name, publicID: c.publicID, systemID: c.systemID, forceQuirks: false)
@@ -217,7 +221,7 @@ final class LayoutEngine {
             if s.href == nil, let o = inlineSheetOverrides[ObjectIdentifier(s.node)] { slots.append([o.sheet]); continue }
             slots.append(s.href == nil ? [cssParseStylesheet(s.text, resolveURL: resolveURL)] : [])
         }
-        rebuildResolver()
+        if rebuild { rebuildResolver() }
     }
 
     private func reparseInline() {
@@ -231,29 +235,40 @@ final class LayoutEngine {
     /// Supply the sheets for a `<link>` slot (its @imports first, then the sheet itself).
     func setStyleSheets(slot: Int, _ sheets: [CSSStylesheet]) {
         guard slot >= 0 && slot < slots.count else { return }
+        if styleSources[slot].scope == nil { noteSheetChange(slots[slot] + sheets) } else { pendingSheetChanges = nil }
         slots[slot] = sheets
         // Several links can finish before the next render. Index the final
         // set of sheets together, in document order, when style is needed.
         ruleIndexDirty = true
-        needsStyle = true
+    }
+
+    /// Document-scope sheets changed (old and new versions): restyle the
+    /// elements they match at the next update, or everything when there is
+    /// no box tree yet.
+    private func noteSheetChange(_ changed: [CSSStylesheet]) {
+        if root == nil || needsStyle { pendingSheetChanges = nil; needsStyle = true; return }
+        if pendingSheetChanges != nil { pendingSheetChanges!.append(contentsOf: changed) }
     }
 
     /// Use `sheet` (the JS layer's CSSStyleSheet of a `<style>` element,
     /// parsed) for that element instead of its text. Many inserts in a row
-    /// are indexed once, when style is next needed.
-    func setInlineSheet(_ sheet: CSSStylesheet, for node: HTMLNode) {
+    /// are indexed once, when style is next needed. `changed`, if given,
+    /// holds every rule that differs from the previous sheet (an inserted or
+    /// deleted rule): only elements it matches are restyled.
+    func setInlineSheet(_ sheet: CSSStylesheet, for node: HTMLNode, changed: CSSStylesheet? = nil) {
         if inlineSheetOverrides.count < 10_000 || inlineSheetOverrides[ObjectIdentifier(node)] != nil {
             inlineSheetOverrides[ObjectIdentifier(node)] = (node: node, sheet: sheet)
         }
         guard let i = styleSources.firstIndex(where: { $0.node === node && $0.href == nil }) else { return }
-        slots[i] = [sheet]
         if let sc = styleSources[i].scope, sc.isShadowRoot {
+            slots[i] = [sheet]
             applyScopeSheets(sc)
             if let h = sc.host, h.isConnected { pendingChildren.append(h) }
             return
         }
+        noteSheetChange(changed.map { [$0] } ?? (slots[i] + [sheet]))
+        slots[i] = [sheet]
         ruleIndexDirty = true
-        needsStyle = true
     }
 
     /// An extra author sheet after the document's (e.g. a user stylesheet).
@@ -310,8 +325,11 @@ final class LayoutEngine {
         return c
     }
 
-    func rebuildResolver() {
-        let c = cssContext()
+    func rebuildResolver(restyle: Bool = true) {
+        var c = cssContext()
+        // Set when the root is styled (a full restyle starts from 16 again);
+        // elements restyled in place still use it.
+        if !restyle { c.rootFontSize = resolver.ctx.rootFontSize }
         let r = CSSStyleResolver(ctx: c)
         if quirksMode { r.addStyleSheet(layoutQuirksSheet, origin: .userAgent) }
         var scopes: [HTMLNode] = []
@@ -334,7 +352,7 @@ final class LayoutEngine {
         hoverCompoundList = LayoutEngine.hoverCompounds(r)
         hasSiblingRules = LayoutEngine.scanSiblingCombinators(r)
         ruleIndexDirty = false
-        needsStyle = true
+        if restyle { needsStyle = true; pendingSheetChanges = [] }
     }
 
     static func scanHover(_ r: CSSStyleResolver) -> Bool {
@@ -409,6 +427,13 @@ final class LayoutEngine {
         reuseLayoutCaches = !needsLayout
         inUpdate = true
         defer { inUpdate = false }
+        if ruleIndexDirty && !needsStyle && root != nil {
+            // Sheets changed: re-index them, then restyle what they match.
+            let changed = pendingSheetChanges
+            rebuildResolver(restyle: false)
+            if let c = changed, let roots = sheetChangeRoots(c) { pendingAttr.append(contentsOf: roots) } else { needsStyle = true }
+            pendingSheetChanges = []
+        }
         if hasPendingDOMChanges { processDOMChanges() }
         if !needsStyle && !pendingHover.isEmpty && root != nil {
             let t0 = now()

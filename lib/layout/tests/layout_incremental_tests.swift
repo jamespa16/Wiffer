@@ -32,7 +32,11 @@ ul:empty ~ div { color: #0cc }
 private let incStyles = ["", "display:none", "float:right", "color:green", "margin:0 20px", "padding:4px", "width:50%", "position:relative;top:4px", "font-size:18px", "visibility:hidden"]
 private let incSnippets = ["<p class=hl>new text</p>", "<div><span>a</span> b</div>", "<ul><li>1<li>2</ul>", "<img src=a.png>", "<b>x</b>",
                            "<div class=a>q</div><div class=a>r</div>", "<table><tr><td>c1<td>c2</table>", "<style>.hl { color: blue }</style>",
-                           "<span class=pad>s</span>", "<div></div>"]
+                           "<span class=pad>s</span>", "<div></div>",
+                           // Sheets that restyle only what they match (or, for the root, everything).
+                           "<style>.a span, ul li { font-size: 20px; padding: 0.5rem }</style>", "<style>li::after { content: \"!\" } .x::before { content: \"x\" }</style>",
+                           "<style>div + p { margin-top: 9px } .hide { display: block }</style>", "<style>html { font-size: 20px } .pad { padding: 1rem }</style>",
+                           "<link rel=stylesheet href=none.css>", "<style media=print>p { display: none }</style>"]
 
 private func incFragment(_ s: String) -> HTMLNode? {
     let d = htmlParse("<i></i>" + s)
@@ -341,6 +345,69 @@ func layoutIncrementalTests(_ t: Tests) {
         e.document.body!.assignIndices()
         t.equal(e.computedStyle(of: e.document.getElementById("b")!)?.color.r ?? 0, 255, "inserted <style> applies")
         t.check(e.styleSourcesVersion > 0, "sources rescanned")
+    }
+
+    // Sheet changes after the first layout restyle only what their rules match.
+    do {
+        let e = layoutPage(t, """
+        <!DOCTYPE html><html style="font-size:20px"><link rel=stylesheet href=late.css>
+        <div id=a class=k>a</div><div id=b>b <span id=s>s</span></div><p id=c>c</p>
+        """)
+        let a = e.document.getElementById("a")!, s = e.document.getElementById("s")!, c = e.document.getElementById("c")!
+        func full() -> Int { e.stats.fullRebuilds }
+        func dumpHas(_ w: String) -> Bool {
+            let h = Array(e.dump().utf8), n = Array(w.utf8)
+            if n.count > h.count { return false }
+            for i in 0...(h.count - n.count) where Array(h[i..<(i + n.count)]) == n { return true }
+            return false
+        }
+        var f0 = full()
+        // A <style> for elements that are not there: nothing to restyle.
+        _ = try? e.document.head!.appendChild(incFragment("<style>.absent .x { color: red }</style>")!)
+        e.update()
+        t.equal(full(), f0, "unmatched <style>: no full restyle")
+        // One that matches: those elements (and their subtrees) only.
+        _ = try? e.document.head!.appendChild(incFragment("<style>#b { color: #f00; padding: 1rem } .k::before { content: 'x' }</style>")!)
+        e.update()
+        t.equal(full(), f0, "matching <style>: no full restyle")
+        t.equal(e.computedStyle(of: s)?.color.r ?? 0, 255, "matched element's subtree inherits")
+        t.check(e.computedStyle(of: e.document.getElementById("b")!)?.paddingTop.px == 20, "rem uses the root's font size")
+        t.check(dumpHas("<div#a.k>::before"), "new ::before box")
+        // A <link> sheet arriving late.
+        for (i, src) in e.styleSources.enumerated() where src.href == "late.css" {
+            e.setStyleSheets(slot: i, [cssParseStylesheet("p { color: #00f; margin-top: 30px }")])
+        }
+        e.update()
+        t.equal(full(), f0, "late <link> sheet: no full restyle")
+        t.equal(e.computedStyle(of: c)?.color.b ?? 0, 255, "late <link> sheet applies")
+        // Removing a sheet restyles what it matched.
+        let st = e.document.head!.children.last!
+        _ = try? e.document.head!.removeChild(st)
+        e.update()
+        t.equal(e.computedStyle(of: s)?.color.r ?? 255, 0, "removed <style> no longer applies")
+        t.check(!dumpHas("::before"), "removed ::before box")
+        // A rule on the root element restyles everything.
+        f0 = full()
+        _ = try? e.document.head!.appendChild(incFragment("<style>html { color: #0f0 }</style>")!)
+        e.update()
+        t.equal(full(), f0 + 1, "root rule: full restyle")
+        t.equal(e.computedStyle(of: a)?.color.g ?? 0, 255, "root rule inherited")
+        // The result equals a fresh engine's.
+        let fresh = LayoutEngine(document: e.document, text: layoutFonts(t), viewportWidth: 400, viewportHeight: 300)
+        for (i, src) in fresh.styleSources.enumerated() where src.href == "late.css" {
+            fresh.setStyleSheets(slot: i, [cssParseStylesheet("p { color: #00f; margin-top: 30px }")])
+        }
+        fresh.update()
+        t.equal(e.dump(), fresh.dump(), "sheet changes match a fresh engine")
+        // Script-edited sheet with a delta (CSSStyleSheet.insertRule).
+        let st2 = incFragment("<style></style>")!
+        _ = try? e.document.head!.appendChild(st2)
+        e.update()
+        f0 = full()
+        e.setInlineSheet(cssParseStylesheet("#c { padding-left: 7px }"), for: st2, changed: cssParseStylesheet("#c { padding-left: 7px }"))
+        e.update()
+        t.equal(full(), f0, "insertRule delta: no full restyle")
+        t.check(e.computedStyle(of: c)?.paddingLeft.px == 7, "insertRule delta applies")
     }
 
     // The ancestor filter (selector matching skips descendant rules whose

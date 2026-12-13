@@ -899,6 +899,7 @@ let engine = LayoutEngine(document: doc, text: textEngine, viewportWidth: 800, v
 engine.resolveURL = { base.resolve($0) }
 engine.styleSources                // <style>/<link> in order: fetch hrefs, then
 engine.setStyleSheets(slot: i, [sheets...])
+engine.setInlineSheet(sheet, for: styleElement, changed: delta)  // script-edited <style>; delta = rules that differ
 engine.imageSize = { url in store.size(url) }        // nil = not known yet
 engine.update()                                       // restyle / relayout as needed
 engine.paint(into: px, stride: s, width: w, height: h, scrollX: 0, scrollY: y,
@@ -908,6 +909,13 @@ engine.hitTest(x: Double, y: Double, scrollX: 0, scrollY: 0) -> LayoutHit   // p
 //              noteTextChanged(node), updateIfNeeded()
 // Forced layout: rect(of:), computedStyle(of:), metrics(of:)
 ```
+
+After the first layout, a document sheet that is added, removed or edited
+(`<style>`/`<link>` inserted or changed, a `<link>` sheet arriving,
+`setInlineSheet`) restyles only the elements its rules match, with their
+subtrees, in place or by subtree rebuild. A rule matching the root element,
+shadow-scoped selectors, more than 1,500 matched elements, or reordered
+sources restyle everything.
 
 Block (floats, margin collapsing, positioning), inline, flex (no `order`),
 grid, tables, inline SVG, background images, `::before`/`::after`, lists.
@@ -1050,7 +1058,8 @@ edit the output). XHR is async only. `crypto.getRandomValues` and
 sets `BrowserScriptHooks.random = { Random.bytes($0) }`. `runScript` runs the
 script's microtasks before restoring `document.currentScript`, as HTML does.
 `<style>` elements have a `sheet` (`CSSStyleSheet`, with `ownerNode`;
-`insertRule`/`deleteRule` restyle the page) and `document.styleSheets` lists them (a fresh array; `<link>`
+`insertRule`/`deleteRule` restyle what the rule matches; an append
+extends the parsed sheet instead of reparsing it) and `document.styleSheets` lists them (a fresh array; `<link>`
 sheets are not exposed). `DOMMatrix`/`DOMMatrixReadOnly`/`WebKitCSSMatrix`
 are in the JS prelude.
 
