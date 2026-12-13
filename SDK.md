@@ -658,7 +658,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | raster | — | Antialiased path fill, stroke, dash; `rasterSin/Cos/Atan2/Acos` |
 | crypto | bytes | SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, P-256/384, RSA verify, DRBG |
 | x509 | bytes crypto | ASN.1 DER, certificates, path validation, root store |
-| tls | x509 | TLS 1.3 client state machine |
+| tls | x509 | TLS 1.3 / 1.2 client state machine |
 | http | url | HTTP/1.1 response parser, request builder, cookies, cache, pool, redirects |
 | fetch | tls http inflate url | One HTTP(S) exchange: request → events, TLS + decoding glued |
 | dns | bytes | Host-test only (tests the kernel's `net_dns.swift`) |
@@ -771,8 +771,17 @@ tls.start()                                        // ClientHello queued
 // tls.state: .idle/.handshaking/.connected/.closed/.failed; tls.error; tls.close()
 ```
 
-TLS 1.3 only: AES-GCM and ChaCha20-Poly1305 suites, X25519 (P-256/384 after
-HRR), ECDSA and RSA-PSS, SNI, ALPN. No resumption, 0-RTT or client certs.
+TLS 1.3: AES-GCM and ChaCha20-Poly1305 suites, X25519 (P-256/384 after
+HRR), ECDSA and RSA-PSS, SNI, ALPN. TLS 1.2 fallback for servers without
+1.3: ECDHE (X25519, P-256, P-384) with ECDSA or RSA (PKCS#1 v1.5 or PSS)
+ServerKeyExchange signatures, AES-128/256-GCM and ChaCha20-Poly1305,
+extended master secret (used when the server has it), renegotiation_info
+(renegotiation refused), and the RFC 8446 downgrade sentinel enforced. 1.2
+is offered iff `cfg.cipherSuites` lists a 1.2 suite (the default; list only
+0x13xx suites for 1.3-only). After the handshake: `tls.protocolVersion`
+(`TLSConst.tls13` / `.tls12`), `tls.cipherSuite` (`TLSCipherSuite.name(_:)`),
+`tls.keyExchangeGroup`, `tls.signatureScheme`, `tls.extendedMasterSecret`.
+No resumption, 0-RTT, client certs, CBC or static-RSA key exchange.
 
 ### http
 

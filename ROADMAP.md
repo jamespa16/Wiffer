@@ -1460,7 +1460,9 @@ can go:
   protecting anything real. Constant-time code is a goal, not a
   guarantee.
 - **TLS 1.3 only at first.** Nearly every major site supports it. TLS 1.2
-  (ECDHE + AES-GCM) is a stretch item for older servers.
+  (ECDHE + AES-GCM) is a stretch item for older servers. (Done since:
+  ECDHE-only TLS 1.2 for 1.2-only servers such as ad and analytics hosts;
+  see Phase 8A.)
 - **Fonts: a TrueType rasterizer, not more bitmap fonts.** Web pages need
   several sizes, bold, italic and monospace. A `glyf`-outline rasterizer
   with antialiasing and a glyph cache is a few hundred lines of Swift.
@@ -2676,10 +2678,30 @@ user space (see the design decisions). They can start before Parts 6 and
     HTTP.
   - Gaps: no revocation, no Ed25519/P-521 signatures (no curve code), no
     SHA-1 (so a chain needing a SHA-1 intermediate fails), no P-521 or
-    FFDHE groups, no TLS 1.2, no resumption/0-RTT, no client
-    certificates, no exporters; the record layer never pads.
+    FFDHE groups, no TLS 1.2 (since added: see the stretch item), no
+    resumption/0-RTT, no client certificates, no exporters; the record
+    layer never pads.
 - Stretch: TLS 1.2 (ECDHE with AES-GCM or ChaCha20) for older servers,
-  and session resumption.
+  and session resumption. **TLS 1.2: done** (resumption still open).
+  Offered through supported_versions (1.3 and 1.2) whenever a 1.2 suite
+  is configured (the default). ECDHE over X25519 / P-256 / P-384;
+  ECDHE-ECDSA and ECDHE-RSA with AES-128-GCM, AES-256-GCM (SHA-384 PRF)
+  and ChaCha20-Poly1305; the TLS 1.2 PRF; extended master secret
+  (RFC 7627) when the server supports it, the classic master secret
+  otherwise; ServerKeyExchange signatures in RSA PKCS#1 v1.5, RSA-PSS or
+  ECDSA, against the chain x509 validated; renegotiation_info sent and
+  renegotiation refused (a HelloRequest gets a no_renegotiation warning);
+  1.2 warning alerts tolerated; the RFC 8446 4.1.3 DOWNGRD sentinel
+  enforced. Deliberately absent: CBC suites, static-RSA and finite-field
+  DH key exchange, resumption (session IDs and tickets), renegotiation,
+  client certificates (an empty Certificate answers a request). Host
+  tests (`./run.sh --hosttest tls`): the PRF against OpenSSL's TLS1-PRF,
+  1.2 record protection, two recorded `openssl s_server -tls1_2`
+  handshakes replayed byte for byte (lib/tls/fixtures/tls12_*.txt) with
+  downgrade and tampering variants and fuzzing, and 11 live s_server
+  -tls1_2 handshakes (every suite, all three groups, PKCS#1 / PSS /
+  ECDSA SHA-256 and SHA-384, no-EMS, CertificateRequest) whose master
+  secret is checked against the server's key log.
 
 **Done when:** the host test runner completes a handshake with a local
 server, and inside Wiffer, `fetch https://example.com/` works (a manual

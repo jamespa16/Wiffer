@@ -1,4 +1,5 @@
-// TLSClient: the TLS 1.3 client state machine (RFC 8446), I/O-free.
+// TLSClient: the TLS 1.3 client state machine (RFC 8446), with a TLS 1.2
+// path (RFC 5246, ECDHE + AEAD only) for servers without 1.3; I/O-free.
 //
 //   let c = TLSClient(config: cfg, random: { n in bytes })   // see tls.swift
 //   c.start()                  ClientHello queued
@@ -11,13 +12,15 @@
 //   c.state                    .idle / .handshaking / .connected / .closed / .failed
 //   c.error                    TLSError when .failed
 //   c.peerClosed               the server sent close_notify
+//   c.protocolVersion (0x0304 / 0x0303), c.extendedMasterSecret (1.2),
 //   c.alpnProtocol, c.cipherSuite, c.keyExchangeGroup, c.signatureScheme,
 //   c.peerCertificates (validated path, leaf first), c.didHelloRetry,
 //   c.secrets (TLSSecrets, for tests)
 //
 // `random(n)` must return n bytes from a CSPRNG (getrandom / ChaChaDRBG);
 // it is called for the client random, the legacy_session_id and each key
-// share's private key, in that order (tests inject fixed values).
+// share's private key, in that order (tests inject fixed values); in TLS
+// 1.2 once more for the ECDHE key, when ServerKeyExchange arrives.
 //
 // Every malformed or unexpected input ends the connection with the right
 // alert; nothing traps. Handshake messages are capped at 64 KiB and the
@@ -31,7 +34,13 @@ final class TLSClient {
     static let maxHandshakeMessage = 65536
     static let maxCertificates = 16
 
-    enum Wait { case serverHello, encryptedExtensions, certificateOrRequest, certificate, certificateVerify, finished, done }
+    static let maxWarningAlerts = 16
+
+    enum Wait {
+        case serverHello, encryptedExtensions, certificateOrRequest, certificate, certificateVerify, finished, done
+        // TLS 1.2
+        case certificate12, serverKeyExchange12, serverHelloDone12, changeCipherSpec12, finished12
+    }
 
     let config: TLSClientConfig
     private let random: (Int) -> [UInt8]
@@ -39,6 +48,11 @@ final class TLSClient {
     private(set) var state: TLSClientState = .idle
     private(set) var error: TLSError? = nil
     private(set) var peerClosed = false
+    /// The negotiated version: TLSConst.tls13 or .tls12 (nil before the
+    /// ServerHello).
+    private(set) var protocolVersion: UInt16? = nil
+    /// TLS 1.2: the master secret is the RFC 7627 extended one.
+    private(set) var extendedMasterSecret = false
     private(set) var alpnProtocol: String? = nil
     private(set) var cipherSuite: UInt16? = nil
     private(set) var keyExchangeGroup: UInt16? = nil
@@ -67,6 +81,15 @@ final class TLSClient {
     private var serverRecordSizeLimit: Int? = nil
     private var clientAppSecret: [UInt8] = []
     private var serverAppSecret: [UInt8] = []
+    // TLS 1.2
+    private var serverRandom: [UInt8] = []
+    private var certificateRequested12 = false
+    private var sessionTicketPromised12 = false
+    private var pendingRead12: TLSCipherState? = nil
+    private var warningAlerts = 0
+
+    private var isTLS12: Bool { protocolVersion == TLSConst.tls12 }
+    private var offersTLS12: Bool { config.cipherSuites.contains(where: { TLSCipherSuite.isTLS12Suite($0) }) }
 
     init(config: TLSClientConfig, random: @escaping (Int) -> [UInt8]) {
         self.config = config
@@ -161,6 +184,16 @@ final class TLSClient {
 
     private func handleRecord(_ rec: TLSRecord) throws(TLSError) {
         switch rec.type {
+        case TLSConst.changeCipherSpec where isTLS12:
+            // The server's ChangeCipherSpec: its write keys start here.
+            guard state == .handshaking, !rec.encrypted, rec.payload == [1], wait == .changeCipherSpec12,
+                  let rs = pendingRead12 else {
+                throw .protocolError(alert: TLSAlert.unexpectedMessage, reason: "unexpected change_cipher_spec")
+            }
+            try requireRecordBoundary()
+            records.readState = rs
+            pendingRead12 = nil
+            wait = .finished12
         case TLSConst.changeCipherSpec:
             // Middlebox compatibility: one byte 0x01, only during the
             // handshake, never encrypted; otherwise unexpected.
@@ -183,6 +216,15 @@ final class TLSClient {
                 return
             }
             if desc == TLSAlert.userCanceled { return }   // a close_notify follows
+            // TLS 1.2 and older have warning-level alerts (unrecognized_name
+            // from some servers, for one); TLS 1.3 has none (RFC 8446 6).
+            if rec.payload[0] == 1 && protocolVersion != TLSConst.tls13 {
+                warningAlerts += 1
+                guard warningAlerts <= TLSClient.maxWarningAlerts else {
+                    throw .protocolError(alert: TLSAlert.unexpectedMessage, reason: "too many warning alerts")
+                }
+                return
+            }
             fail(.peerAlert(desc), sendAlert: false)
         case TLSConst.handshake:
             // Before the server's handshake keys only ServerHello (and HRR)
@@ -226,6 +268,7 @@ final class TLSClient {
     }
 
     private func handleHandshake(type: UInt8, body: [UInt8], whole: [UInt8]) throws(TLSError) {
+        if isTLS12 { return try handleHandshake12(type: type, body: body, whole: whole) }
         switch (wait, type) {
         case (.serverHello, TLSConst.serverHello):
             try handleServerHello(body, whole)
@@ -304,7 +347,12 @@ final class TLSClient {
             tlsPut16(&sni, host.count); sni += host
             tlsExtension(&ext, TLSConst.extServerName, sni)
         }
-        if config.sendRenegotiationInfo { tlsExtension(&ext, TLSConst.extRenegotiationInfo, [0]) }
+        let tls12 = offersTLS12
+        if config.sendRenegotiationInfo || tls12 { tlsExtension(&ext, TLSConst.extRenegotiationInfo, [0]) }
+        if tls12 {
+            tlsExtension(&ext, TLSConst.extECPointFormats, [1, 0])   // uncompressed
+            tlsExtension(&ext, TLSConst.extExtendedMasterSecret, [])
+        }
         var groups: [UInt8] = []
         tlsPut16(&groups, config.supportedGroups.count * 2)
         for g in config.supportedGroups { tlsPut16(&groups, Int(g)) }
@@ -324,7 +372,7 @@ final class TLSClient {
         var ksExt: [UInt8] = []
         tlsPut16(&ksExt, ks.count); ksExt += ks
         tlsExtension(&ext, TLSConst.extKeyShare, ksExt)
-        tlsExtension(&ext, TLSConst.extSupportedVersions, [2, 0x03, 0x04])
+        tlsExtension(&ext, TLSConst.extSupportedVersions, tls12 ? [4, 0x03, 0x04, 0x03, 0x03] : [2, 0x03, 0x04])
         var sa: [UInt8] = []
         tlsPut16(&sa, config.signatureAlgorithms.count * 2)
         for s in config.signatureAlgorithms { tlsPut16(&sa, Int(s)) }
@@ -378,11 +426,17 @@ final class TLSClient {
         }
         guard r.atEnd else { throw .protocolError(alert: TLSAlert.decodeError, reason: "trailing ServerHello data") }
         guard let sv = tlsFind(exts, TLSConst.extSupportedVersions) else {
+            // Legacy version negotiation. We always offer 1.3, so a 1.3
+            // server's downgrade sentinel means an attacker removed it.
             let tail = Array(random[24..<31])
             if tail == TLSConst.downgradePrefix && (random[31] == 0 || random[31] == 1) {
                 throw .protocolError(alert: TLSAlert.illegalParameter, reason: "downgrade to an older TLS detected")
             }
-            throw .protocolError(alert: TLSAlert.protocolVersion, reason: "server does not support TLS 1.3")
+            guard offersTLS12, version == TLSConst.tls12, !isHRR, !didHelloRetry else {
+                throw .protocolError(alert: TLSAlert.protocolVersion,
+                                     reason: offersTLS12 ? "server only supports TLS 1.1 or older" : "server does not support TLS 1.3")
+            }
+            return try handleServerHello12(random, sid, suiteID, compression, exts, whole)
         }
         guard sv == [0x03, 0x04] else {
             throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server selected an unsupported version")
@@ -396,7 +450,7 @@ final class TLSClient {
         guard compression == 0 else {
             throw .protocolError(alert: TLSAlert.illegalParameter, reason: "compression selected")
         }
-        guard config.cipherSuites.contains(suiteID), let cs = TLSCipherSuite(suiteID) else {
+        guard config.cipherSuites.contains(suiteID), let cs = TLSCipherSuite(suiteID), !cs.isTLS12 else {
             throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server chose a cipher suite we did not offer")
         }
         if let prev = suite, prev.id != suiteID {
@@ -409,6 +463,7 @@ final class TLSClient {
         }
         suite = cs
         cipherSuite = suiteID
+        protocolVersion = TLSConst.tls13
 
         if isHRR {
             try handleHelloRetry(exts, whole, cs)
@@ -524,28 +579,36 @@ final class TLSClient {
             case TLSConst.extSupportedGroups:
                 break   // the server's preferences; informational
             case TLSConst.extALPN:
-                var ar = ByteReader(data)
-                guard let n = ar.u16(), var list = ar.sub(Int(n)), ar.atEnd, let pl = list.u8(), pl > 0,
-                      let p = list.bytes(Int(pl)), list.atEnd else {
-                    throw .protocolError(alert: TLSAlert.decodeError, reason: "bad ALPN response")
-                }
-                let proto = String(decoding: p, as: UTF8.self)
-                guard config.alpn.contains(proto) else {
-                    throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server chose an ALPN protocol we did not offer")
-                }
-                alpnProtocol = proto
+                try handleALPN(data)
             case TLSConst.extRecordSizeLimit:
-                guard config.recordSizeLimit != nil else {
-                    throw .protocolError(alert: TLSAlert.unsupportedExtension, reason: "unsolicited record_size_limit")
-                }
-                guard data.count == 2 else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad record_size_limit") }
-                let v = Int(data[0]) << 8 | Int(data[1])
-                guard v >= 64 else { throw .protocolError(alert: TLSAlert.illegalParameter, reason: "record_size_limit too small") }
-                serverRecordSizeLimit = v
+                try handleRecordSizeLimit(data)
             default:
                 throw .protocolError(alert: TLSAlert.unsupportedExtension, reason: "unexpected extension \(t) in EncryptedExtensions")
             }
         }
+    }
+
+    private func handleALPN(_ data: [UInt8]) throws(TLSError) {
+        var ar = ByteReader(data)
+        guard let n = ar.u16(), var list = ar.sub(Int(n)), ar.atEnd, let pl = list.u8(), pl > 0,
+              let p = list.bytes(Int(pl)), list.atEnd else {
+            throw .protocolError(alert: TLSAlert.decodeError, reason: "bad ALPN response")
+        }
+        let proto = String(decoding: p, as: UTF8.self)
+        guard config.alpn.contains(proto) else {
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server chose an ALPN protocol we did not offer")
+        }
+        alpnProtocol = proto
+    }
+
+    private func handleRecordSizeLimit(_ data: [UInt8]) throws(TLSError) {
+        guard config.recordSizeLimit != nil else {
+            throw .protocolError(alert: TLSAlert.unsupportedExtension, reason: "unsolicited record_size_limit")
+        }
+        guard data.count == 2 else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad record_size_limit") }
+        let v = Int(data[0]) << 8 | Int(data[1])
+        guard v >= 64 else { throw .protocolError(alert: TLSAlert.illegalParameter, reason: "record_size_limit too small") }
+        serverRecordSizeLimit = v
     }
 
     private func handleCertificateRequest(_ body: [UInt8]) throws(TLSError) {
@@ -583,8 +646,13 @@ final class TLSClient {
             ders.append(der)
         }
         guard list.ok else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad certificate list") }
-        guard !ders.isEmpty else { throw .certificate(.emptyChain) }
+        try validateChain(ders)
+    }
 
+    /// Validate the server's chain per `config.trust`; sets
+    /// peerCertificates and leafKey.
+    private func validateChain(_ ders: [[UInt8]]) throws(TLSError) {
+        guard !ders.isEmpty else { throw .certificate(.emptyChain) }
         switch config.trust {
         case .roots(let store):
             do throws(X509Error) {
@@ -694,6 +762,259 @@ final class TLSClient {
             }
             records.writeState = ws
         }
+    }
+
+    // MARK: TLS 1.2 (RFC 5246; ECDHE + AEAD suites only)
+
+    private func handleServerHello12(_ random: [UInt8], _ sid: [UInt8], _ suiteID: UInt16, _ compression: UInt8,
+                                     _ exts: [(UInt16, [UInt8])], _ whole: [UInt8]) throws(TLSError) {
+        guard compression == 0 else {
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "compression selected")
+        }
+        guard config.cipherSuites.contains(suiteID), let cs = TLSCipherSuite(suiteID), cs.isTLS12 else {
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server chose a cipher suite we did not offer")
+        }
+        // Echoing our (random, never issued) session id would mean an
+        // abbreviated handshake: resumption we never offered.
+        guard sid.isEmpty || sid != sessionID else {
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server resumed a session we did not offer")
+        }
+        for (t, data) in exts {
+            switch t {
+            case TLSConst.extRenegotiationInfo:
+                // Initial handshake: an empty renegotiated_connection.
+                guard data == [0] else {
+                    throw .protocolError(alert: TLSAlert.handshakeFailure, reason: "bad renegotiation_info")
+                }
+            case TLSConst.extExtendedMasterSecret:
+                guard data.isEmpty else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad extended_master_secret") }
+                extendedMasterSecret = true
+            case TLSConst.extECPointFormats:
+                var pr = ByteReader(data)
+                guard let n = pr.u8(), n > 0, let f = pr.bytes(Int(n)), pr.atEnd else {
+                    throw .protocolError(alert: TLSAlert.decodeError, reason: "bad ec_point_formats")
+                }
+                guard f.contains(0) else {
+                    throw .protocolError(alert: TLSAlert.illegalParameter, reason: "server can't take uncompressed points")
+                }
+            case TLSConst.extServerName:
+                guard data.isEmpty, config.serverName != nil else {
+                    throw .protocolError(alert: TLSAlert.illegalParameter, reason: "bad server_name response")
+                }
+            case TLSConst.extALPN:
+                try handleALPN(data)
+            case TLSConst.extRecordSizeLimit:
+                try handleRecordSizeLimit(data)
+            case TLSConst.extSessionTicket where config.sendSessionTicket:
+                guard data.isEmpty else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad session_ticket") }
+                sessionTicketPromised12 = true
+            default:
+                throw .protocolError(alert: TLSAlert.unsupportedExtension, reason: "unexpected extension \(t) in ServerHello")
+            }
+        }
+        protocolVersion = TLSConst.tls12
+        suite = cs
+        cipherSuite = suiteID
+        serverRandom = random
+        records.tls12 = true
+        shares = []   // the 1.3 key shares are unused; ServerKeyExchange picks the group
+        transcript.add(whole)
+        wait = .certificate12
+    }
+
+    private func handleHandshake12(type: UInt8, body: [UInt8], whole: [UInt8]) throws(TLSError) {
+        if type == TLSConst.helloRequest {
+            // Not part of the transcript. Ignored during the handshake;
+            // afterwards it asks for renegotiation, which we refuse.
+            guard body.isEmpty else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad HelloRequest") }
+            if wait == .done && !sentClose { output += records.encode(TLSConst.alert, [1, TLSAlert.noRenegotiation]) }
+            return
+        }
+        switch (wait, type) {
+        case (.certificate12, TLSConst.certificate):
+            try handleCertificate12(body)
+            transcript.add(whole)
+            wait = .serverKeyExchange12
+        case (.serverKeyExchange12, TLSConst.serverKeyExchange):
+            try handleServerKeyExchange12(body)
+            transcript.add(whole)
+            wait = .serverHelloDone12
+        case (.serverHelloDone12, TLSConst.certificateRequest) where !certificateRequested12:
+            try handleCertificateRequest12(body)
+            transcript.add(whole)
+        case (.serverHelloDone12, TLSConst.serverHelloDone):
+            guard body.isEmpty else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad ServerHelloDone") }
+            try requireRecordBoundary()
+            transcript.add(whole)
+            try sendClientFlight12()
+        case (.changeCipherSpec12, TLSConst.newSessionTicket) where sessionTicketPromised12:
+            // RFC 5077: before the server's CCS; in the transcript, unused.
+            sessionTicketPromised12 = false
+            transcript.add(whole)
+        case (.finished12, TLSConst.finished):
+            try handleFinished12(body)
+        default:
+            throw .protocolError(alert: TLSAlert.unexpectedMessage, reason: "unexpected handshake message \(type)")
+        }
+    }
+
+    /// Certificate (RFC 5246 7.4.2): a bare list of DER certificates.
+    private func handleCertificate12(_ body: [UInt8]) throws(TLSError) {
+        var r = ByteReader(body)
+        guard let listLen = r.u24(), var list = r.sub(Int(listLen)), r.atEnd else {
+            throw .protocolError(alert: TLSAlert.decodeError, reason: "bad Certificate message")
+        }
+        var ders: [[UInt8]] = []
+        while !list.atEnd {
+            guard let n = list.u24(), n > 0, let der = list.bytes(Int(n)) else {
+                throw .protocolError(alert: TLSAlert.decodeError, reason: "bad certificate entry")
+            }
+            guard ders.count < TLSClient.maxCertificates else { throw .certificate(.chainTooLong) }
+            ders.append(der)
+        }
+        guard list.ok else { throw .protocolError(alert: TLSAlert.decodeError, reason: "bad certificate list") }
+        try validateChain(ders)
+        // The suite names the key type that signs ServerKeyExchange.
+        let ecKey: Bool
+        switch leafKey {
+        case .ecP256, .ecP384: ecKey = true
+        case .rsa: ecKey = false
+        default: throw .protocolError(alert: TLSAlert.unsupportedCertificate, reason: "unsupported certificate key")
+        }
+        guard let cs = suite, cs.ecdsaAuth == ecKey else {
+            throw .protocolError(alert: TLSAlert.unsupportedCertificate, reason: "certificate key does not fit the cipher suite")
+        }
+    }
+
+    /// ServerKeyExchange for ECDHE (RFC 8422 5.4): named curve, the
+    /// server's point, and a signature over both randoms and the params.
+    private func handleServerKeyExchange12(_ body: [UInt8]) throws(TLSError) {
+        var r = ByteReader(body)
+        guard let curveType = r.u8(), let group = r.u16(), let pl = r.u8(), pl > 0, let point = r.bytes(Int(pl)) else {
+            throw .protocolError(alert: TLSAlert.decodeError, reason: "bad ServerKeyExchange")
+        }
+        let params = Array(body[0..<(4 + Int(pl))])
+        guard let scheme = r.u16(), let sl = r.u16(), let sig = r.bytes(Int(sl)), r.atEnd else {
+            throw .protocolError(alert: TLSAlert.decodeError, reason: "bad ServerKeyExchange")
+        }
+        guard curveType == 3, config.supportedGroups.contains(group) else {   // named_curve
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "ServerKeyExchange for a group we did not offer")
+        }
+        guard config.signatureAlgorithms.contains(scheme) else {
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "signature scheme we did not offer")
+        }
+        guard let key = leafKey else { throw .protocolError(alert: TLSAlert.internalError, reason: "no server key") }
+        let signed = clientRandom + serverRandom + params
+        var ok = false
+        switch (scheme, key) {
+        case (TLSConst.ecdsaSecp256r1SHA256, .ecP256(let q)), (TLSConst.ecdsaSecp384r1SHA384, .ecP256(let q)),
+             (TLSConst.ecdsaSecp521r1SHA512, .ecP256(let q)):
+            ok = P256.verify(publicKey: q, digest: tls12SchemeHash(scheme).hash(signed), derSignature: sig)
+        case (TLSConst.ecdsaSecp256r1SHA256, .ecP384(let q)), (TLSConst.ecdsaSecp384r1SHA384, .ecP384(let q)),
+             (TLSConst.ecdsaSecp521r1SHA512, .ecP384(let q)):
+            ok = P384.verify(publicKey: q, digest: tls12SchemeHash(scheme).hash(signed), derSignature: sig)
+        case (TLSConst.rsaPKCS1SHA256, .rsa(let n, let e)), (TLSConst.rsaPKCS1SHA384, .rsa(let n, let e)),
+             (TLSConst.rsaPKCS1SHA512, .rsa(let n, let e)):
+            guard let k = RSAPublicKey(modulus: n, exponent: e) else {
+                throw .protocolError(alert: TLSAlert.unsupportedCertificate, reason: "unsupported RSA key size")
+            }
+            let alg = tls12SchemeHash(scheme)
+            ok = k.verifyPKCS1v15(signature: sig, digest: alg.hash(signed), hash: alg)
+        case (TLSConst.rsaPSSRSAESHA256, .rsa(let n, let e)), (TLSConst.rsaPSSRSAESHA384, .rsa(let n, let e)),
+             (TLSConst.rsaPSSRSAESHA512, .rsa(let n, let e)):
+            guard let k = RSAPublicKey(modulus: n, exponent: e) else {
+                throw .protocolError(alert: TLSAlert.unsupportedCertificate, reason: "unsupported RSA key size")
+            }
+            let alg = tls12SchemeHash(scheme)
+            ok = k.verifyPSS(signature: sig, digest: alg.hash(signed), hash: alg, saltLength: nil)
+        default:
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "signature scheme does not fit the certificate key")
+        }
+        guard ok else {
+            throw .protocolError(alert: TLSAlert.decryptError, reason: "ServerKeyExchange signature does not verify")
+        }
+        guard let share = makeShare(group) else {
+            throw .protocolError(alert: TLSAlert.handshakeFailure, reason: "can't make a key for group \(group)")
+        }
+        var shared: [UInt8]? = nil
+        switch group {
+        case TLSConst.x25519:
+            if point.count == 32 { shared = X25519.sharedSecret(privateKey: share.priv, peerPublicKey: point) }
+        case TLSConst.secp256r1:
+            if point.count == 65 { shared = P256.sharedSecret(privateKey: share.priv, peerPublicKey: point) }
+        case TLSConst.secp384r1:
+            if point.count == 97 { shared = P384.sharedSecret(privateKey: share.priv, peerPublicKey: point) }
+        default: break
+        }
+        guard let pms = shared else {
+            throw .protocolError(alert: TLSAlert.illegalParameter, reason: "invalid server key share")
+        }
+        shares = [share]
+        secrets.sharedSecret = pms
+        keyExchangeGroup = group
+        signatureScheme = scheme
+    }
+
+    private func tls12SchemeHash(_ scheme: UInt16) -> CryptoHashAlgorithm {
+        switch scheme {
+        case TLSConst.ecdsaSecp384r1SHA384, TLSConst.rsaPKCS1SHA384, TLSConst.rsaPSSRSAESHA384: return .sha384
+        case TLSConst.ecdsaSecp521r1SHA512, TLSConst.rsaPKCS1SHA512, TLSConst.rsaPSSRSAESHA512: return .sha512
+        default: return .sha256
+        }
+    }
+
+    /// CertificateRequest (RFC 5246 7.4.4); we answer with no certificate.
+    private func handleCertificateRequest12(_ body: [UInt8]) throws(TLSError) {
+        var r = ByteReader(body)
+        guard let tn = r.u8(), tn > 0, r.bytes(Int(tn)) != nil, let an = r.u16(), an >= 2, r.bytes(Int(an)) != nil,
+              let cn = r.u16(), r.bytes(Int(cn)) != nil, r.atEnd else {
+            throw .protocolError(alert: TLSAlert.decodeError, reason: "bad CertificateRequest")
+        }
+        certificateRequested12 = true
+    }
+
+    /// [Certificate] ClientKeyExchange ChangeCipherSpec Finished, and the
+    /// key block.
+    private func sendClientFlight12() throws(TLSError) {
+        guard let cs = suite, let share = shares.first, !secrets.sharedSecret.isEmpty else {
+            throw .protocolError(alert: TLSAlert.unexpectedMessage, reason: "ServerHelloDone before ServerKeyExchange")
+        }
+        let h = cs.hash
+        if certificateRequested12 { sendHandshake(tlsHandshakeMessage(TLSConst.certificate, [0, 0, 0])) }
+        sendHandshake(tlsHandshakeMessage(TLSConst.clientKeyExchange, [UInt8(share.pub.count)] + share.pub))
+        shares = []
+        let pms = secrets.sharedSecret
+        let master = extendedMasterSecret
+            ? h.prf(secret: pms, label: "extended master secret", seed: transcript.current(h), length: 48)
+            : h.prf(secret: pms, label: "master secret", seed: clientRandom + serverRandom, length: 48)
+        secrets.masterSecret = master
+        let kl = cs.keyLength, il = cs.tls12IVLength
+        let kb = h.prf(secret: master, label: "key expansion", seed: serverRandom + clientRandom, length: 2 * kl + 2 * il)
+        let cKey = Array(kb[0..<kl]), sKey = Array(kb[kl..<(2 * kl)])
+        let cIV = Array(kb[(2 * kl)..<(2 * kl + il)]), sIV = Array(kb[(2 * kl + il)..<(2 * kl + 2 * il)])
+        guard let ws = cs.cipherState12(key: cKey, iv: cIV), let rs = cs.cipherState12(key: sKey, iv: sIV) else {
+            throw .protocolError(alert: TLSAlert.internalError, reason: "key setup failed")
+        }
+        output += records.encodePlain(TLSConst.changeCipherSpec, [1])
+        records.writeState = ws
+        let verify = h.prf(secret: master, label: "client finished", seed: transcript.current(h), length: 12)
+        sendHandshake(tlsHandshakeMessage(TLSConst.finished, verify))
+        pendingRead12 = rs
+        wait = .changeCipherSpec12
+    }
+
+    private func handleFinished12(_ body: [UInt8]) throws(TLSError) {
+        guard let cs = suite else { throw .protocolError(alert: TLSAlert.internalError, reason: "no suite") }
+        let h = cs.hash
+        let expect = h.prf(secret: secrets.masterSecret, label: "server finished", seed: transcript.current(h), length: 12)
+        guard body.count == 12, cryptoEqual(body, expect) else {
+            throw .protocolError(alert: TLSAlert.decryptError, reason: "server Finished does not verify")
+        }
+        if let l = serverRecordSizeLimit { records.maxSendFragment = min(TLSRecordLayer.maxPlaintext, l) }
+        wait = .done
+        state = .connected
+        for w in pendingWrites where !w.isEmpty { output += records.encode(TLSConst.applicationData, w) }
+        pendingWrites = []
     }
 
     // MARK: Errors

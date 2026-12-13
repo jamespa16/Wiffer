@@ -23,12 +23,32 @@
 // HelloRetryRequest); ECDSA P-256/P-384 and RSA-PSS CertificateVerify; SNI;
 // ALPN; middlebox compatibility mode; KeyUpdate. No client certificates
 // (an empty Certificate answers a CertificateRequest), no 0-RTT, no
-// resumption (NewSessionTicket is ignored), no TLS 1.2.
+// resumption (NewSessionTicket is ignored).
+//
+// TLS 1.2 (RFC 5246) for servers without 1.3: offered through
+// supported_versions whenever `cipherSuites` lists a 1.2 suite (the
+// default). ECDHE only (x25519, P-256, P-384) with ECDSA or RSA
+// authentication, AES-128/256-GCM (RFC 5288) and ChaCha20-Poly1305
+// (RFC 7905); the TLS 1.2 PRF; extended master secret (RFC 7627) when the
+// server supports it; renegotiation_info (RFC 5746) sent, renegotiation
+// refused; the RFC 8446 4.1.3 downgrade sentinel is enforced. No CBC, no
+// static-RSA key exchange, no resumption, no renegotiation.
 
 enum TLSConst {
     static let aes128GCMSHA256: UInt16 = 0x1301
     static let aes256GCMSHA384: UInt16 = 0x1302
     static let chacha20Poly1305SHA256: UInt16 = 0x1303
+
+    // TLS 1.2 suites (RFC 5289, RFC 7905)
+    static let ecdheECDSAAES128GCMSHA256: UInt16 = 0xc02b
+    static let ecdheECDSAAES256GCMSHA384: UInt16 = 0xc02c
+    static let ecdheRSAAES128GCMSHA256: UInt16 = 0xc02f
+    static let ecdheRSAAES256GCMSHA384: UInt16 = 0xc030
+    static let ecdheRSAChaCha20Poly1305: UInt16 = 0xcca8
+    static let ecdheECDSAChaCha20Poly1305: UInt16 = 0xcca9
+
+    static let tls12: UInt16 = 0x0303
+    static let tls13: UInt16 = 0x0304
 
     static let x25519: UInt16 = 0x001d
     static let secp256r1: UInt16 = 0x0017
@@ -36,6 +56,7 @@ enum TLSConst {
 
     static let ecdsaSecp256r1SHA256: UInt16 = 0x0403
     static let ecdsaSecp384r1SHA384: UInt16 = 0x0503
+    static let ecdsaSecp521r1SHA512: UInt16 = 0x0603
     static let rsaPSSRSAESHA256: UInt16 = 0x0804
     static let rsaPSSRSAESHA384: UInt16 = 0x0805
     static let rsaPSSRSAESHA512: UInt16 = 0x0806
@@ -50,13 +71,17 @@ enum TLSConst {
     static let applicationData: UInt8 = 23
 
     // Handshake types
+    static let helloRequest: UInt8 = 0
     static let clientHello: UInt8 = 1
     static let serverHello: UInt8 = 2
     static let newSessionTicket: UInt8 = 4
     static let encryptedExtensions: UInt8 = 8
     static let certificate: UInt8 = 11
+    static let serverKeyExchange: UInt8 = 12
     static let certificateRequest: UInt8 = 13
+    static let serverHelloDone: UInt8 = 14
     static let certificateVerify: UInt8 = 15
+    static let clientKeyExchange: UInt8 = 16
     static let finished: UInt8 = 20
     static let keyUpdate: UInt8 = 24
     static let messageHash: UInt8 = 254
@@ -66,10 +91,12 @@ enum TLSConst {
     static let extMaxFragmentLength: UInt16 = 1
     static let extStatusRequest: UInt16 = 5
     static let extSupportedGroups: UInt16 = 10
+    static let extECPointFormats: UInt16 = 11
     static let extSignatureAlgorithms: UInt16 = 13
     static let extALPN: UInt16 = 16
     static let extSCT: UInt16 = 18
     static let extPadding: UInt16 = 21
+    static let extExtendedMasterSecret: UInt16 = 23
     static let extRecordSizeLimit: UInt16 = 28
     static let extSessionTicket: UInt16 = 35
     static let extPreSharedKey: UInt16 = 41
@@ -117,6 +144,7 @@ enum TLSAlert {
     static let badCertificateStatusResponse: UInt8 = 113
     static let unknownPSKIdentity: UInt8 = 115
     static let certificateRequired: UInt8 = 116
+    static let noRenegotiation: UInt8 = 100
     static let noApplicationProtocol: UInt8 = 120
 
     static func name(_ a: UInt8) -> String {
@@ -141,6 +169,7 @@ enum TLSAlert {
         case 80: return "internal_error"
         case 86: return "inappropriate_fallback"
         case 90: return "user_canceled"
+        case 100: return "no_renegotiation"
         case 109: return "missing_extension"
         case 110: return "unsupported_extension"
         case 112: return "unrecognized_name"
@@ -221,14 +250,22 @@ struct TLSClientConfig {
     /// ALPN protocols to offer (empty: no ALPN extension).
     var alpn: [String] = ["http/1.1"]
     /// Preference order. ChaCha20 first: AES here is table-based software.
-    var cipherSuites: [UInt16] = [TLSConst.chacha20Poly1305SHA256, TLSConst.aes128GCMSHA256, TLSConst.aes256GCMSHA384]
+    /// The 1.3 suites, then the TLS 1.2 ECDHE suites; TLS 1.2 is offered
+    /// (supported_versions 1.3 and 1.2, plus the 1.2-only extensions) iff
+    /// at least one 1.2 suite is listed.
+    var cipherSuites: [UInt16] = [
+        TLSConst.chacha20Poly1305SHA256, TLSConst.aes128GCMSHA256, TLSConst.aes256GCMSHA384,
+        TLSConst.ecdheECDSAChaCha20Poly1305, TLSConst.ecdheRSAChaCha20Poly1305,
+        TLSConst.ecdheECDSAAES128GCMSHA256, TLSConst.ecdheRSAAES128GCMSHA256,
+        TLSConst.ecdheECDSAAES256GCMSHA384, TLSConst.ecdheRSAAES256GCMSHA384]
     /// Groups to send a key share for in the first ClientHello.
     var keyShareGroups: [UInt16] = [TLSConst.x25519]
     /// Groups advertised in supported_groups (a HelloRetryRequest may pick
     /// any of these that we implement: x25519, secp256r1, secp384r1).
     var supportedGroups: [UInt16] = [TLSConst.x25519, TLSConst.secp256r1, TLSConst.secp384r1]
-    /// signature_algorithms. The PKCS#1 entries are for certificates only;
-    /// CertificateVerify must use ECDSA or RSA-PSS (RFC 8446 4.2.3).
+    /// signature_algorithms. The PKCS#1 entries are for certificates (and
+    /// TLS 1.2 ServerKeyExchange) only; a TLS 1.3 CertificateVerify must
+    /// use ECDSA or RSA-PSS (RFC 8446 4.2.3).
     var signatureAlgorithms: [UInt16] = [
         TLSConst.ecdsaSecp256r1SHA256, TLSConst.ecdsaSecp384r1SHA384,
         TLSConst.rsaPSSRSAESHA256, TLSConst.rsaPSSRSAESHA384, TLSConst.rsaPSSRSAESHA512,
@@ -283,6 +320,19 @@ enum TLSHash {
     func deriveSecret(_ secret: [UInt8], _ label: String, _ transcriptHash: [UInt8]) -> [UInt8] {
         expandLabel(secret, label, transcriptHash, size)
     }
+
+    /// The TLS 1.2 PRF (RFC 5246 5): P_hash(secret, label || seed) cut to
+    /// `length` bytes (callers ask for at most a few hundred).
+    func prf(secret: [UInt8], label: String, seed: [UInt8], length: Int) -> [UInt8] {
+        let ls = Array(label.utf8) + seed
+        var out: [UInt8] = []
+        var a = ls
+        while out.count < max(0, length) {
+            a = hmac(key: secret, a)
+            out += hmac(key: secret, a + ls)
+        }
+        return Array(out.prefix(max(0, length)))
+    }
 }
 
 /// Running transcript hash: both SHA-256 and SHA-384 until the cipher
@@ -325,24 +375,66 @@ struct TLSCipherSuite {
     let id: UInt16
     let hash: TLSHash
     let keyLength: Int
+    let isChaCha: Bool
+    /// A TLS 1.2 ECDHE suite (else a TLS 1.3 suite).
+    let isTLS12: Bool
+    /// TLS 1.2: the server authenticates with ECDSA (else RSA).
+    let ecdsaAuth: Bool
 
     init?(_ id: UInt16) {
+        var tls12 = true, ecdsa = false, chacha = false
         switch id {
-        case TLSConst.aes128GCMSHA256: hash = .sha256; keyLength = 16
-        case TLSConst.aes256GCMSHA384: hash = .sha384; keyLength = 32
-        case TLSConst.chacha20Poly1305SHA256: hash = .sha256; keyLength = 32
+        case TLSConst.aes128GCMSHA256: hash = .sha256; keyLength = 16; tls12 = false
+        case TLSConst.aes256GCMSHA384: hash = .sha384; keyLength = 32; tls12 = false
+        case TLSConst.chacha20Poly1305SHA256: hash = .sha256; keyLength = 32; tls12 = false; chacha = true
+        case TLSConst.ecdheECDSAAES128GCMSHA256: hash = .sha256; keyLength = 16; ecdsa = true
+        case TLSConst.ecdheECDSAAES256GCMSHA384: hash = .sha384; keyLength = 32; ecdsa = true
+        case TLSConst.ecdheRSAAES128GCMSHA256: hash = .sha256; keyLength = 16
+        case TLSConst.ecdheRSAAES256GCMSHA384: hash = .sha384; keyLength = 32
+        case TLSConst.ecdheRSAChaCha20Poly1305: hash = .sha256; keyLength = 32; chacha = true
+        case TLSConst.ecdheECDSAChaCha20Poly1305: hash = .sha256; keyLength = 32; ecdsa = true; chacha = true
         default: return nil
         }
         self.id = id
+        isTLS12 = tls12
+        ecdsaAuth = ecdsa
+        isChaCha = chacha
     }
+
+    static func isTLS12Suite(_ id: UInt16) -> Bool { TLSCipherSuite(id)?.isTLS12 ?? false }
 
     static func name(_ id: UInt16) -> String {
         switch id {
         case TLSConst.aes128GCMSHA256: return "TLS_AES_128_GCM_SHA256"
         case TLSConst.aes256GCMSHA384: return "TLS_AES_256_GCM_SHA384"
         case TLSConst.chacha20Poly1305SHA256: return "TLS_CHACHA20_POLY1305_SHA256"
+        case TLSConst.ecdheECDSAAES128GCMSHA256: return "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+        case TLSConst.ecdheECDSAAES256GCMSHA384: return "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+        case TLSConst.ecdheRSAAES128GCMSHA256: return "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+        case TLSConst.ecdheRSAAES256GCMSHA384: return "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+        case TLSConst.ecdheRSAChaCha20Poly1305: return "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+        case TLSConst.ecdheECDSAChaCha20Poly1305: return "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
         default: return "suite \(id)"
         }
+    }
+
+    /// TLS 1.2: the fixed IV length taken from the key block (4-byte GCM
+    /// salt, RFC 5288; 12-byte ChaCha20 IV, RFC 7905).
+    var tls12IVLength: Int { isChaCha ? 12 : 4 }
+
+    /// TLS 1.2 record protection for one direction, from the key block.
+    func cipherState12(key: [UInt8], iv: [UInt8]) -> TLSCipherState? {
+        let aead: TLSAEAD
+        if isChaCha {
+            guard let c = ChaCha20Poly1305(key: key) else { return nil }
+            aead = .chacha(c)
+        } else {
+            guard let a = AESGCM(key: key) else { return nil }
+            aead = .aesGCM(a)
+        }
+        var st = TLSCipherState(aead: aead, iv: iv, secret: [])
+        st.explicitNonce = !isChaCha
+        return st
     }
 
     /// Record protection state for one direction from a traffic secret.
@@ -350,7 +442,7 @@ struct TLSCipherSuite {
         let key = hash.expandLabel(secret, "key", [], keyLength)
         let iv = hash.expandLabel(secret, "iv", [], 12)
         let aead: TLSAEAD
-        if id == TLSConst.chacha20Poly1305SHA256 {
+        if isChaCha {
             guard let c = ChaCha20Poly1305(key: key) else { return nil }
             aead = .chacha(c)
         } else {
@@ -369,6 +461,7 @@ struct TLSSecrets {
     var handshakeSecret: [UInt8] = []
     var clientHandshakeTraffic: [UInt8] = []
     var serverHandshakeTraffic: [UInt8] = []
+    /// TLS 1.3 master secret, or the TLS 1.2 48-byte master_secret.
     var masterSecret: [UInt8] = []
     var clientApplicationTraffic: [UInt8] = []
     var serverApplicationTraffic: [UInt8] = []

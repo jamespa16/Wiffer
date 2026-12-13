@@ -2,7 +2,8 @@
 // (HelloRetryRequest) replayed byte for byte, protocol error paths,
 // KeyUpdate, fuzzing of the record and handshake parsers with mutated
 // server flights, and (live_tests.swift) handshakes with a local
-// `openssl s_server` using the test PKI in tests/certs/.
+// `openssl s_server` using the test PKI in tests/certs/. TLS 1.2 is in
+// tls12_tests.swift.
 
 func libTests(_ t: Tests) {
     guard let fx = RFC8448(t) else { return }
@@ -12,6 +13,7 @@ func libTests(_ t: Tests) {
     tlsKeyUpdateTests(t, fx)
     tlsFuzzTests(t, fx)
     tlsLiveTests(t)
+    tls12Tests(t)
 }
 
 let tlsTestNow = asn1UnixTime(year: 2026, month: 11, day: 18, hour: 12, minute: 0, second: 0)

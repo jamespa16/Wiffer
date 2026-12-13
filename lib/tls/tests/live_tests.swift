@@ -20,8 +20,8 @@ struct TLSLiveServer {
     var port = 0
 
     /// Start s_server; nil if it doesn't report a port.
-    static func start(_ args: String) -> TLSLiveServer? {
-        let cmd = "openssl s_server -accept 0 -naccept 1 -www -tls1_3 \(args) 2>&1"
+    static func start(_ args: String, version: String = "-tls1_3") -> TLSLiveServer? {
+        let cmd = "openssl s_server -accept 0 -naccept 1 -www \(version) \(args) 2>&1"
         guard let p = host_popen(cmd) else { return nil }
         var s = TLSLiveServer()
         s.pipe = p
@@ -50,6 +50,9 @@ struct TLSLiveServer {
 struct TLSLiveResult {
     var response: [UInt8] = []
     var client: TLSClient
+    /// Everything sent and received on the wire (for recorded fixtures).
+    var sent: [UInt8] = []
+    var received: [UInt8] = []
 }
 
 /// Drive a TLSClient over a socket until it closes or fails.
@@ -68,15 +71,17 @@ func tlsLiveRun(port: Int, config: TLSClientConfig, seed: UInt64) -> TLSLiveResu
         if !out.isEmpty {
             let sent = out.withUnsafeBytes { host_send(fd, $0.baseAddress, out.count) }
             if sent < 0 { break }
+            res.sent += out
         }
         if c.state == .failed || c.state == .closed { break }
         let n = buf.withUnsafeMutableBytes { host_recv(fd, $0.baseAddress, 16384) }
         if n <= 0 { c.transportClosed(); res.response += c.read(); break }
+        res.received += buf[0..<Int(n)]
         c.feed(Array(buf[0..<Int(n)]))
         res.response += c.read()
     }
     let out = c.takeOutput()
-    if !out.isEmpty { _ = out.withUnsafeBytes { host_send(fd, $0.baseAddress, out.count) } }
+    if !out.isEmpty { _ = out.withUnsafeBytes { host_send(fd, $0.baseAddress, out.count) }; res.sent += out }
     return res
 }
 
