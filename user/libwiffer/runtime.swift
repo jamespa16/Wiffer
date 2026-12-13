@@ -2,24 +2,68 @@
 //
 // The heap is the kernel's heap.swift, compiled into every program a second
 // time (build.sh). It asks `pmm` for frames and takes `heapLock`; here
-// those are shims: frames come from the map() syscall (zeroed, allocated by
-// the kernel on first touch) and go back with unmap(), and the lock is a
-// no-op (processes are single-threaded). heap.swift's diagnostics print
+// those are shims: frames come from the map() syscall (allocated by the
+// kernel on first touch; small runs from reused arenas, see UserFrames),
+// and the lock is a no-op (processes are single-threaded). heap.swift's diagnostics print
 // through puts/printHex/newline, which go to debug_write.
 
 // MARK: heap.swift's environment
 
 let frameSize = 4096
 
+/// Runs of up to this many pages come from arenas and are reused, not unmapped.
+let userFramesMaxRun = 16
+/// Pages per arena (one map() region).
+let userFramesArenaPages = 512
+
+/// The heap's page source. Small runs (heap.swift's 16 KiB class chunks,
+/// and its "large" blocks just over 2 KiB, such as layout boxes) are carved
+/// from 2 MiB arenas, one map() region each, and a freed run goes on a free
+/// list for its page count instead of back to the kernel. A map()/unmap()
+/// pair per block was slow (a syscall, a demand fault, and the kernel's
+/// region list grows with every mapping). Bigger runs map and unmap directly.
 struct UserFrames {
-    /// `count` contiguous pages from map(), as an address (never 0).
+    /// Free runs by page count (address of the first page, 0 = empty); the
+    /// next link is the run's first word.
+    var freeRuns = InlineArray<17, UInt>(repeating: 0)
+    var arenaNext: UInt = 0
+    var arenaEnd: UInt = 0
+
+    /// `count` contiguous pages, as an address (never 0). Not zeroed.
     mutating func allocate(count: Int = 1) -> UInt? {
-        let r = sysMap(0, UInt64(count * frameSize), MapProt.read | MapProt.write)
-        return r > 0 ? UInt(r) : nil
+        guard count >= 1 && count <= userFramesMaxRun else { return mapPages(count) }
+        let head = freeRuns[count]
+        if head != 0 {
+            freeRuns[count] = UnsafeMutablePointer<UInt>(bitPattern: head)!.pointee
+            return head
+        }
+        let bytes = UInt(count * frameSize)
+        if arenaEnd - arenaNext < bytes {
+            // Keep the old arena's tail as a free run, then start a new arena.
+            let left = Int((arenaEnd - arenaNext) / UInt(frameSize))
+            if left > 0 { free(arenaNext, count: left) }
+            arenaNext = 0; arenaEnd = 0
+            guard let a = mapPages(userFramesArenaPages) else { return mapPages(count) }
+            arenaNext = a
+            arenaEnd = a + UInt(userFramesArenaPages * frameSize)
+        }
+        let r = arenaNext
+        arenaNext += bytes
+        return r
     }
 
     mutating func free(_ address: UInt, count: Int = 1) {
-        _ = sysUnmap(UInt64(address), UInt64(count * frameSize))
+        guard count >= 1 && count <= userFramesMaxRun else {
+            _ = sysUnmap(UInt64(address), UInt64(count * frameSize))
+            return
+        }
+        UnsafeMutablePointer<UInt>(bitPattern: address)!.pointee = freeRuns[count]
+        freeRuns[count] = address
+    }
+
+    private func mapPages(_ count: Int) -> UInt? {
+        let r = sysMap(0, UInt64(count * frameSize), MapProt.read | MapProt.write)
+        return r > 0 ? UInt(r) : nil
     }
 }
 
