@@ -866,7 +866,12 @@ cssUserAgentStyleSheet()
 ```
 
 `CSSElement` is the protocol a DOM conforms to for matching
-(`LayoutElement` for HTML, `SVGElement` for SVG).
+(`LayoutElement` for HTML, `SVGElement` for SVG). An optional
+`cssAncestorFilter` (a `CSSAncestorFilter` Bloom filter of the ancestors'
+tags, ids and classes; default nil) lets the resolver skip descendant and
+child selectors that need an ancestor feature that is absent. LayoutElement caches it
+per element in `LayoutStyleState.filters`, cleared on class/id and child
+list changes.
 
 ### html
 

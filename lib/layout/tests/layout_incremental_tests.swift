@@ -343,6 +343,27 @@ func layoutIncrementalTests(_ t: Tests) {
         t.check(e.styleSourcesVersion > 0, "sources rescanned")
     }
 
+    // The ancestor filter (selector matching skips descendant rules whose
+    // ancestor classes/ids are absent) follows class, id and tree changes.
+    do {
+        let e = layoutPage(t, """
+        <style>.on .x{color:red} #k > .x{font-size:30px}</style>
+        <div id=p><div id=q><span class=x id=x>x</span></div></div><div id=m><span class=x id=y>y</span></div>
+        """)
+        let x = e.document.getElementById("x")!, y = e.document.getElementById("y")!
+        t.equal(e.computedStyle(of: x)?.color.r ?? 0, 0, "filter: no .on ancestor yet")
+        try? e.document.getElementById("p")!.setAttribute("class", "on")
+        t.equal(e.computedStyle(of: x)?.color.r ?? 0, 255, "filter: ancestor class added")
+        try? e.document.getElementById("p")!.setAttribute("class", "off")
+        t.equal(e.computedStyle(of: x)?.color.r ?? 0, 0, "filter: ancestor class removed")
+        try? e.document.getElementById("q")!.setAttribute("id", "k")
+        t.check(e.computedStyle(of: x)?.fontSize == 30, "filter: parent id added")
+        try? e.document.getElementById("p")!.setAttribute("class", "on")
+        t.equal(e.computedStyle(of: y)?.color.r ?? 0, 0, "filter: #m is not under .on")
+        _ = try? e.document.getElementById("p")!.appendChild(e.document.getElementById("m")!)
+        t.equal(e.computedStyle(of: y)?.color.r ?? 0, 255, "filter: moved subtree sees its new ancestors")
+    }
+
     // Wired to lib/html's mutation records: public DOM API calls restyle with no manual notes.
     do {
         let e = layoutPage(t, """

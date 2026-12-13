@@ -99,6 +99,7 @@ extension LayoutEngine {
     func noteAttributeChanged(_ node: HTMLNode, name: String) {
         guard node.kind == .element else { return }
         if name == "class" { state.classes.removeValue(forKey: ObjectIdentifier(node)) }
+        if name == "class" || name == "id" { state.filters.removeAll(keepingCapacity: true) }
         if node.namespace == .html && (node.name == "style" || node.name == "link") { pendingRescan = true; return }
         if let l = pendingAttr.last, l === node {} else { pendingAttr.append(node) }
         if !layoutAttributeIsStyleOnly(name) { pendingAttrRebuild.append(node) }
@@ -110,6 +111,7 @@ extension LayoutEngine {
     /// changes and drop stale caches without scanning.
     func noteChildrenChanged(_ parent: HTMLNode, added: [HTMLNode] = [], removed: [HTMLNode] = []) {
         if removed.isEmpty { state.classes.removeAll() }
+        state.filters.removeAll(keepingCapacity: true)
         for r in removed { layoutPurgeClasses(r, state) }
         if layoutInsideSource(parent) { pendingRescan = true }
         for n in added { if layoutSubtreeHasSource(n) { pendingRescan = true } }

@@ -10,7 +10,35 @@ final class LayoutStyleState {
     var hovered: Set<ObjectIdentifier> = []
     /// Split class lists (selector matching asks for them over and over).
     var classes: [ObjectIdentifier: [String]] = [:]
+    /// Per element: the ancestor filter of its children (its own tag, id and
+    /// classes plus its ancestors'). Dropped on any class/id or child list
+    /// change (LayoutEngine's notes).
+    var filters: [ObjectIdentifier: CSSAncestorFilter] = [:]
     init() {}
+
+    /// The features of `n` and its element ancestors.
+    func filterIncluding(_ n: HTMLNode) -> CSSAncestorFilter {
+        if let f = filters[ObjectIdentifier(n)] { return f }
+        // Walk up to a cached ancestor (or the top), then fill in downwards.
+        var chain: [HTMLNode] = [n]
+        var base = CSSAncestorFilter()
+        var p = n.parent
+        while let q = p, q.kind == .element {
+            if let f = filters[ObjectIdentifier(q)] { base = f; break }
+            chain.append(q)
+            // Too deep to summarize: a filter that rules nothing out.
+            if chain.count > 4096 { return CSSAncestorFilter.all }
+            p = q.parent
+        }
+        var i = chain.count - 1
+        while i >= 0 {
+            let e = chain[i]
+            base.addElement(tag: e.name, id: e.attribute("id") ?? "", classes: LayoutElement(e, self).cssClasses)
+            filters[ObjectIdentifier(e)] = base
+            i -= 1
+        }
+        return base
+    }
 }
 
 /// An element as the selector matcher sees it.
@@ -30,6 +58,10 @@ struct LayoutElement: CSSElement {
         return c
     }
     func cssAttribute(_ name: String) -> String? { node.attribute(name) }
+    var cssAncestorFilter: CSSAncestorFilter? {
+        guard let p = node.parent, p.kind == .element else { return CSSAncestorFilter() }
+        return state.filterIncluding(p)
+    }
     var cssParent: LayoutElement? {
         guard let p = node.parent, p.kind == .element else { return nil }
         return LayoutElement(p, state)

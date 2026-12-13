@@ -28,6 +28,8 @@ struct CSSBucketSet {
 final class CSSRuleSet {
     private(set) var rules: [CSSIndexedRule] = []
     private(set) var entries: [CSSSelectorEntry] = []
+    /// Per entry: the ancestor features its selector needs.
+    fileprivate var entryHashes: [CSSAncestorHashes] = []
     fileprivate var buckets = [CSSBucketSet(), CSSBucketSet(), CSSBucketSet()]
     /// Selectors whose subject is `:host` / `:host(...)` (per pseudo slot:
     /// none, ::before, ::after), `::slotted(...)` and `::part(...)` ones.
@@ -66,6 +68,7 @@ final class CSSRuleSet {
                     used = true
                     let e = Int32(truncatingIfNeeded: entries.count)
                     entries.append(CSSSelectorEntry(selector: sel, rule: idx))
+                    entryHashes.append(CSSAncestorHashes(sel))
                     let c = sel.compounds[sel.compounds.count - 1]
                     if sel.slotted != nil { if slot == 0 { slottedEntries.append(e) }; continue }
                     if sel.parts != nil { if slot == 0 { partEntries.append(e) }; continue }
@@ -106,7 +109,13 @@ final class CSSCustomResolver {
 
     init(inherited: [String: [CSSComponent]], winners: [String: [CSSComponent]]) {
         self.values = inherited
-        self.winners = winners
+        // A value without var() substitutes to itself: store it now, so only
+        // the others go through lookup's cycle and depth tracking.
+        var rest: [String: [CSSComponent]] = [:]
+        for (name, raw) in winners {
+            if cssIsPlainCustomValue(raw) { values[name] = raw } else { rest[name] = raw }
+        }
+        self.winners = rest
     }
 
     /// Resolve every custom property this element declares.
@@ -179,6 +188,29 @@ final class CSSCustomResolver {
         }
         return nil
     }
+}
+
+/// No var() anywhere, and small and shallow enough that substitution
+/// cannot fail (cssMaxVarOutput, cssMaxVarDepth): the value is final as is.
+func cssIsPlainCustomValue(_ comps: [CSSComponent]) -> Bool {
+    var stack: [([CSSComponent], Int)] = [(comps, 1)]
+    var seen = 0
+    while let (list, depth) = stack.popLast() {
+        if depth > cssMaxVarDepth - 2 { return false }
+        for c in list {
+            seen += 1
+            if seen > cssMaxVarOutput / 2 { return false }
+            switch c {
+            case .function(let n, let args):
+                if cssLower(n) == "var" { return false }
+                if !args.isEmpty { stack.append((args, depth + 1)) }
+            case .block(_, let inner):
+                if !inner.isEmpty { stack.append((inner, depth + 1)) }
+            default: break
+            }
+        }
+    }
+    return true
 }
 
 // MARK: - The resolver
@@ -299,8 +331,10 @@ final class CSSStyleResolver {
                                                _ out: inout [CSSMatch]) {
         let b = rs.buckets[slot]
         var si: UInt8 = 255
+        let filter = el.cssAncestorFilter
         func test(_ list: [Int32]) {
             for ei in list {
+                if let f = filter, !rs.entryHashes[Int(ei)].mayMatch(f) { continue }
                 let entry = rs.entries[Int(ei)]
                 if skipAuthor && rs.rules[Int(entry.rule)].origin == .author { continue }
                 var budget = 20_000
@@ -394,7 +428,7 @@ final class CSSStyleResolver {
     /// author rule, so any author rule (or `style=""`) beats them.
     func computeStyle<E: CSSElement>(_ el: E, parent: CSSComputedStyle?, hints: [CSSDeclaration] = []) -> CSSComputedStyle {
         let isRoot = el.cssIsRoot
-        let s = compute(el, 0, parent ?? CSSComputedStyle(), inlineStyle: true, isRoot: isRoot, hints: hints)
+        let s = compute(el, 0, parent ?? CSSComputedStyle(), inlineStyle: true, isRoot: isRoot, hints: hints) ?? CSSComputedStyle()
         if isRoot { ctx.rootFontSize = s.fontSize }
         return s
     }
@@ -405,7 +439,8 @@ final class CSSStyleResolver {
         let slot = pseudo == .before ? 1 : (pseudo == .after ? 2 : 0)
         guard slot != 0 else { return nil }
         if !anyRules(slot: slot) { return nil }
-        var s = compute(el, slot, elementStyle, inlineStyle: false, isRoot: false)
+        // No rule for this pseudo-element matches: content stays `normal`.
+        guard var s = compute(el, slot, elementStyle, inlineStyle: false, isRoot: false) else { return nil }
         guard s.contentKind == .items else { return nil }
         var items: [String] = []
         for i in s.contentItems {
@@ -419,10 +454,12 @@ final class CSSStyleResolver {
     }
 
     private func compute<E: CSSElement>(_ el: E, _ slot: Int, _ parent: CSSComputedStyle, inlineStyle: Bool, isRoot: Bool,
-                                        hints: [CSSDeclaration] = []) -> CSSComputedStyle {
+                                        hints: [CSSDeclaration] = []) -> CSSComputedStyle? {
         sets.removeAll(keepingCapacity: true)
         var matches: [CSSMatch] = []
         collect(el, slot, &matches)
+        // A pseudo-element no rule matches (nil): the caller treats it as absent.
+        if slot != 0 && matches.isEmpty { return nil }
         var inline: [CSSDeclaration] = []
         if inlineStyle, let attr = el.cssAttribute("style"), !attr.isEmpty {
             inline = cssParseInlineStyle(attr)

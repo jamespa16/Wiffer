@@ -73,9 +73,15 @@ protocol CSSElement {
     /// `:focus-within`: this element or a flat-tree descendant (through
     /// shadow hosts) is focused.
     var cssIsFocusWithin: Bool { get }
+    /// The tags, ids and classes of the element's ancestors (its cssParent
+    /// chain), for skipping selectors that need an ancestor feature none of
+    /// them has. nil (the default) skips nothing. It may say yes wrongly,
+    /// never no.
+    var cssAncestorFilter: CSSAncestorFilter? { get }
 }
 
 extension CSSElement {
+    var cssAncestorFilter: CSSAncestorFilter? { nil }
     var cssIsRoot: Bool { cssParent == nil }
     var cssIsHovered: Bool { false }
     var cssIsLink: Bool { false }
@@ -861,4 +867,110 @@ func cssMatchPart<E: CSSElement>(_ s: CSSComplexSelector, _ el: E, scope: Int, _
 func cssMatches<E: CSSElement>(_ s: CSSComplexSelector, _ el: E) -> Bool {
     var budget = 50_000
     return cssMatchComplex(s, el, &budget)
+}
+
+// MARK: - Ancestor filter
+
+/// A 256-bit Bloom filter of element features (tag, id, class names), two
+/// bits per feature. Selector matching uses one of an element's ancestors
+/// to skip descendant/child selectors early (see CSSAncestorHashes).
+struct CSSAncestorFilter {
+    var w0: UInt64 = 0, w1: UInt64 = 0, w2: UInt64 = 0, w3: UInt64 = 0
+    init() {}
+
+    /// Every bit set: rules nothing out.
+    static var all: CSSAncestorFilter {
+        var f = CSSAncestorFilter()
+        f.w0 = ~0; f.w1 = ~0; f.w2 = ~0; f.w3 = ~0
+        return f
+    }
+
+    @inline(__always) private mutating func setBit(_ b: UInt32) {
+        let m = UInt64(1) << UInt64(b & 63)
+        switch b >> 6 & 3 {
+        case 0: w0 |= m
+        case 1: w1 |= m
+        case 2: w2 |= m
+        default: w3 |= m
+        }
+    }
+
+    @inline(__always) private func bit(_ b: UInt32) -> Bool {
+        let m = UInt64(1) << UInt64(b & 63)
+        switch b >> 6 & 3 {
+        case 0: return w0 & m != 0
+        case 1: return w1 & m != 0
+        case 2: return w2 & m != 0
+        default: return w3 & m != 0
+        }
+    }
+
+    mutating func add(_ h: UInt32) { setBit(h); setBit(h >> 8) }
+    func mayContain(_ h: UInt32) -> Bool { bit(h) && bit(h >> 8) }
+
+    mutating func formUnion(_ o: CSSAncestorFilter) { w0 |= o.w0; w1 |= o.w1; w2 |= o.w2; w3 |= o.w3 }
+
+    /// Add one element's features.
+    mutating func addElement(tag: String, id: String, classes: [String]) {
+        add(cssFeatureHash(0x74, tag))
+        if !id.isEmpty { add(cssFeatureHash(0x23, id)) }
+        for c in classes { add(cssFeatureHash(0x2e, c)) }
+    }
+}
+
+/// FNV-1a of a kind byte (0x74 tag, 0x23 id, 0x2e class) and the name.
+func cssFeatureHash(_ kind: UInt8, _ s: String) -> UInt32 {
+    var h: UInt32 = 2_166_136_261
+    h = (h ^ UInt32(kind)) &* 16_777_619
+    for b in s.utf8 { h = (h ^ UInt32(b)) &* 16_777_619 }
+    // Mix so both bytes used by the filter depend on every input byte.
+    h ^= h >> 15
+    h = h &* 0x2c1b_3c6d
+    h ^= h >> 12
+    return h
+}
+
+/// Up to four features some ancestor of the subject must have: from the
+/// compounds reached from the subject through child and descendant
+/// combinators only (a sibling combinator ends the walk).
+struct CSSAncestorHashes {
+    var h0: UInt32 = 0, h1: UInt32 = 0, h2: UInt32 = 0, h3: UInt32 = 0
+    var count = 0
+    init() {}
+
+    init(_ s: CSSComplexSelector) {
+        guard s.compounds.count >= 2, s.combinators.count == s.compounds.count - 1 else { return }
+        var k = s.compounds.count - 2
+        while k >= 0 && count < 4 {
+            let comb = s.combinators[k]
+            if comb != .child && comb != .descendant { break }
+            let c = s.compounds[k]
+            if c.hostArgs == nil {
+                for id in c.ids where count < 4 { append(cssFeatureHash(0x23, id)) }
+                for cl in c.classes where count < 4 { append(cssFeatureHash(0x2e, cl)) }
+                if !c.tag.isEmpty && count < 4 { append(cssFeatureHash(0x74, c.tag)) }
+            }
+            k -= 1
+        }
+    }
+
+    private mutating func append(_ h: UInt32) {
+        switch count {
+        case 0: h0 = h
+        case 1: h1 = h
+        case 2: h2 = h
+        default: h3 = h
+        }
+        count += 1
+    }
+
+    /// False if the filter proves some required ancestor feature absent.
+    @inline(__always) func mayMatch(_ f: CSSAncestorFilter) -> Bool {
+        if count == 0 { return true }
+        if !f.mayContain(h0) { return false }
+        if count > 1 && !f.mayContain(h1) { return false }
+        if count > 2 && !f.mayContain(h2) { return false }
+        if count > 3 && !f.mayContain(h3) { return false }
+        return true
+    }
 }
