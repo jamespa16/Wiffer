@@ -372,6 +372,9 @@ private func cssParseContent(_ comps: [CSSComponent]) -> CSSValue? {
     var items: [CSSValue] = []
     for c in comps {
         switch c {
+        // `content: "x" / "alt text"`: the part after the slash is the
+        // accessibility text, never rendered.
+        case .token(.delim(0x2F)) where !items.isEmpty: return .list(items)
         case .token(.string(let s)): items.append(.string(s))
         case .token(.ident(let s)):
             switch cssLower(s) {

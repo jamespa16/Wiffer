@@ -844,6 +844,15 @@ func testPseudoElements(_ t: Tests) {
     t.equal(rgba(b?.color ?? CSSColor.white), "255,0,0,255", "::before color")
     t.equal(a?.contentItems.joined(separator: "|") ?? "nil", "]", ":after single-colon legacy form")
     t.equal(rgba(a?.color ?? CSSColor.white), "0,0,255,255", "::after color")
+    // MDN: the fallback declaration is replaced by `content: X / alt`.
+    let ext = TestEl("a", cls: "ext")
+    let root2 = TestEl("html", [TestEl("body", [ext])])
+    let r2 = makeResolver([
+        ".ext::after { content: \"\\200b\" \" (external)\"; content: \"\\200b\"/\" (external)\" }",
+    ], ua: false)
+    styleTree(root2, r2, nil)
+    t.equal(r2.computePseudoStyle(ext, .after, elementStyle: ext.style)?.contentItems.joined(separator: "|") ?? "nil",
+            "\u{200B}", "content: str / alt drops the alt text")
     let p = TestEl("p")
     root.children[0].append(p)
     styleTree(root, r, nil)
