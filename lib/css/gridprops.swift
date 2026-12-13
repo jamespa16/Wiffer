@@ -92,6 +92,27 @@ struct CSSGridStyle {
     init() {}
 }
 
+/// Immutable storage for a non-default CSSGridStyle (every write makes a new box).
+final class CSSGridStyleBox {
+    let value: CSSGridStyle
+    init(_ v: CSSGridStyle) { value = v }
+}
+
+private let cssGridDefaultStyle = CSSGridStyle()
+
+extension CSSComputedStyle {
+    var grid: CSSGridStyle {
+        get { gridBox?.value ?? cssGridDefaultStyle }
+        set { gridBox = CSSGridStyleBox(newValue) }
+    }
+}
+
+/// True if two computed styles' grid properties lay out the same.
+func cssGridStylesEqual(_ a: CSSComputedStyle, _ b: CSSComputedStyle) -> Bool {
+    if a.gridBox === b.gridBox { return true }
+    return cssGridStyleEqual(a.grid, b.grid)
+}
+
 // MARK: - Equality (restyle: does a change need relayout?)
 
 private func cssGridEqLP(_ a: CSSLP, _ b: CSSLP) -> Bool {
@@ -698,6 +719,7 @@ extension CSSComputedStyle {
     }
 
     mutating func copyGridProperty(_ prop: CSSProp, from s: CSSComputedStyle) {
+        if gridBox == nil && s.gridBox == nil { return }
         switch prop {
         case .gridTemplateColumns: grid.templateColumns = s.grid.templateColumns
         case .gridTemplateRows: grid.templateRows = s.grid.templateRows

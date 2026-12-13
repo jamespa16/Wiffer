@@ -40,7 +40,7 @@ func layoutStyleAffectsLayout(_ a: CSSComputedStyle, _ b: CSSComputedStyle) -> B
         || !layoutEqDim(a.flexBasis, b.flexBasis) || a.justifyContent != b.justifyContent || a.alignItems != b.alignItems
         || a.alignSelf != b.alignSelf || !layoutEqLP(a.rowGap, b.rowGap) || !layoutEqLP(a.columnGap, b.columnGap) { return true }
     if a.contentKind != b.contentKind || a.contentItems != b.contentItems { return true }
-    if !cssGridStyleEqual(a.grid, b.grid) { return true }
+    if !cssGridStylesEqual(a, b) { return true }
     if (a.zIndex == nil) != (b.zIndex == nil) { return true }
     if a.hasTransform != b.hasTransform || !layoutEqLP(a.translateX, b.translateX) || !layoutEqLP(a.translateY, b.translateY) { return true }
     return false

@@ -76,8 +76,9 @@ struct CSSComputedStyle {
     var alignSelf = CSSAlign.auto
     var rowGap = CSSLP.zero, columnGap = CSSLP.zero
 
-    // Grid (gridprops.swift)
-    var grid = CSSGridStyle()
+    // Grid (gridprops.swift): boxed, nil until a grid property is set, so
+    // the common style stays small (`grid` reads and writes it).
+    var gridBox: CSSGridStyleBox? = nil
 
     // Generated content (::before/::after): `contentKind == .items` => `contentItems`.
     var contentKind = CSSContentKind.normal

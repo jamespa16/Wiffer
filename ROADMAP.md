@@ -2859,18 +2859,20 @@ Decisions and results:
   sets (element, `::before`, `::after`); matching has a step budget.
   `@media` is evaluated when a sheet is added (`CSSStyleResolver.setContext`
   re-evaluates after a resize); `@supports` is evaluated at parse time
-  (`display: grid` reports unsupported, so pages use their fallbacks).
+  (`display: grid` was reported unsupported until CSS Grid layout landed;
+  it is now supported).
 - **Computed values:** em/rem/vw/vh/pt/... resolve to px; percentages and
   calc() stay a `CSSLP` (px + pct%, with optional min/max/clamp bounds) or a
   `CSSDimension` (auto/none/keyword/length) for layout to resolve.
-  `display: grid` parses as block, `inline-grid` as inline-block.
+  `display: grid` / `inline-grid` are real display types (grid properties
+  in `lib/css/gridprops.swift`).
 - **Not done / known gaps:** `:has()`, `:lang()`, `::first-line`-style
   pseudo-elements never match; `@font-face`, `@keyframes`, `@container`
   ignored; `@layer` ordering ignored (contents are plain rules);
   `url()` values are resolved at parse time through an optional closure
   (pending `var()` urls are not); `text-decoration` is not inherited by the
   cascade (layout propagates it); no `counter()`, no `border-radius`,
-  `outline`, `box-shadow`, `letter-spacing` or grid properties.
+  `outline`, `box-shadow` or `letter-spacing` (grid properties were added later).
 
 ## Phase 8E: fonts and text (`lib/font`) (done)
 
@@ -3013,7 +3015,7 @@ font image). Decisions and results:
   5-14 ms. Style time is dominated by lib/css selector matching.
 - **Known gaps**: no outlines, border-radius, box-shadow, gradients, masks
   (Wikipedia's mask-image icons paint as dark squares), letter-spacing,
-  `order`, align-content, grid (block); block-in-inline is not split; abspos
+  `order`, flex align-content; block-in-inline is not split; abspos
   inside a positioned inline uses the line's container; sticky does not
   stick; only the viewport scrolls (overflow: auto/scroll clip like hidden);
   border-collapse is a simplification (no conflict resolution); table
@@ -3043,7 +3045,8 @@ font image). Decisions and results:
   are tables.
 - **Flexbox:** single-line and wrapping, direction, justify-content,
   align-items, flex-grow/shrink/basis, gap. Modern sites need it.
-  Grid is "After Part 8"; treat it as block for now.
+  Grid was "After Part 8"; it is now done (`lib/layout/grid.swift`, a
+  practical Level 1 subset: no subgrid, `order` or baseline alignment).
 - **Overflow:** visible, hidden and auto/scroll (scrollable boxes are
   a stretch; at first only the viewport scrolls).
 - **Paint:** a display list in stacking order (backgrounds,
@@ -5513,7 +5516,7 @@ Part 9.) Roughly in order of how much they'd help the browser:
   as a source of ported apps.
 - IPv6, HTTP/2, a persistent cookie jar and cache on /disk, downloads to
   /disk.
-- CSS Grid, scrollable overflow boxes, transforms, web fonts (WOFF2 needs
+- Scrollable overflow boxes, transforms, web fonts (WOFF2 needs
   Brotli), WebP. (SVG is now Phase 8J.)
 - An xHCI driver for `usb-tablet` (absolute mouse, no grab; planned in
   USB_ROADMAP.md), and real hardware networking (e1000, which QEMU also emulates, is the usual

@@ -252,7 +252,7 @@ extension LayoutContext {
         for i in 0..<g.items.count {
             let it = g.items[i]
             let w = gridSpan(g.cols, it.c0, it.c1)
-            gridLayoutItemWidth(it.box, b, areaW: w, cbH: nil)
+            gridLayoutItemWidth(it.box, b, areaW: w, cbH: gridKnownHeight(g.rows, it, gap: rowGap, contentH: contentH))
             let c = it.box
             let outer = c.h + c.margin.vertical
             g.items[i].minC = outer; g.items[i].maxC = outer
@@ -767,6 +767,23 @@ extension LayoutContext {
             tr[i].pos = pos
             if !tr[i].collapsed { pos += tr[i].base + gap + between }
         }
+    }
+
+    /// An item's grid area height before row sizing, when it is already known:
+    /// every spanned row has a fixed size, or the grid has a single row and
+    /// a definite height (BBC's `svg { height: 100% }` logo in a 26px grid).
+    /// nil: percentages in the item act as auto while rows are measured.
+    private func gridKnownHeight(_ rows: [LayoutGridTrack], _ it: LayoutGridItem, gap: Double, contentH: Double?) -> Double? {
+        let n = rows.count
+        if n == 1, let h = contentH { return h }
+        guard it.r0 < it.r1, it.r1 <= n else { return nil }
+        var s = 0.0, k = 0
+        for i in it.r0..<it.r1 where !rows[i].collapsed {
+            let t = rows[i]
+            guard t.minK == .length, t.maxK == .length, t.minV == t.maxV else { return nil }
+            s += t.minV; k += 1
+        }
+        return s + gap * Double(max(0, k - 1))
     }
 
     /// The size of tracks [a, b), with the gaps between them.

@@ -904,9 +904,23 @@ engine.hitTest(x: Double, y: Double, scrollX: 0, scrollY: 0) -> LayoutHit   // p
 ```
 
 Block (floats, margin collapsing, positioning), inline, flex (no `order`),
-tables, inline SVG, background images, `::before`/`::after`, lists.
+grid, tables, inline SVG, background images, `::before`/`::after`, lists.
 `transform` renders its translation only (other functions are parsed and
-ignored). No CSS grid yet: `display: grid` lays out as block.
+ignored).
+
+CSS Grid (`lib/layout/grid.swift`, properties in `lib/css/gridprops.swift`,
+computed as `CSSComputedStyle.grid`): `grid`/`inline-grid`, track lists
+(lengths, %, `fr`, `auto`, `min-content`, `max-content`, `minmax()`,
+`fit-content()`, `repeat(N | auto-fill | auto-fit, ...)`, `[named lines]`),
+`grid-template-areas`, `grid-auto-rows/columns/flow` (row, column, dense),
+line placement (numbers, negative, `span`, names, area names) and the
+`grid-row/column/area`, `grid-template`, `grid`, `place-*` shorthands; gaps;
+`justify/align-content`, `justify/align-items`, `-self`. Not supported:
+`subgrid`, `masonry`, `order`, baseline alignment, grid areas as the
+containing block of absolutely positioned children (they use the grid
+container), `display: contents` children (laid out as blocks). Tracks per
+axis are capped (2000; `repeat()` expands to at most 1000).
+`@supports (display: grid)` is true.
 
 ### spirv
 

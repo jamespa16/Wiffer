@@ -157,6 +157,24 @@ func layoutGridTests(_ t: Tests) {
     // 12 x 60 + 11 x 20 = 940; 1024 - 940 - 2 x 20 gaps = 44 for the two gutters.
     check(e, "gnav", 42, 10, 940, 30, "guardian: content column centred")
 
+    // BBC "NEWS" logo: an svg with height: 100% in a 26px-high single-row
+    // grid resolves against the grid area, not its intrinsic 150px.
+    e = page("#h { display: grid; place-items: center; height: 26px } #h svg { width: auto; height: 100%; display: block }",
+             "<h1 id=h><svg id=s viewBox='0 0 100 26'></svg></h1><p id=after>x</p>")
+    let s = gridRect(e, "s")
+    t.check(abs(s.h - 26) < 0.6 && abs(s.w - 100) < 1, "bbc: percentage-height svg in a definite single-row grid", gridDesc(s))
+
+    // MDN narrow header: 1fr min-content min-content; the fixed-width
+    // search button sits right of the breadcrumbs, not over them.
+    e = page("""
+        .navigation { display: grid; grid-template-columns: 1fr min-content min-content; height: 2.9rem; justify-items: start; align-items: center }
+        .search { display: flex; width: 5rem; height: 20px } .theme { white-space: nowrap }
+        """, "<nav class=navigation><div id=crumbs>Web JavaScript</div><div id=sw><button class=search id=btn>S</button></div><div class=theme id=th>Theme</div></nav>",
+        width: 400)
+    let crumbs = gridRect(e, "crumbs"), btn = gridRect(e, "btn"), th = gridRect(e, "th")
+    t.check(btn.w >= 80 && btn.x >= crumbs.x + crumbs.w - 0.5 && th.x >= btn.x + btn.w - 0.5 && th.x + th.w <= 400.5,
+            "mdn: min-content columns hold the search button and theme", "\(gridDesc(crumbs)) / \(gridDesc(btn)) / \(gridDesc(th))")
+
     // Hostile: huge spans and line numbers stay capped and fast.
     e = page("#g { display: grid; grid-template-columns: repeat(1000, 1px) } #a { grid-column: 9999 / span 9999; grid-row: -9999 } #b { grid-row: span 5000 }",
              "<div id=g><div id=a></div><div id=b></div>" + String(repeating: "<div></div>", count: 300) + "</div>")
