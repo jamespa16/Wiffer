@@ -253,7 +253,8 @@ final class LayoutContext {
     /// `cbOX` is the containing block content-left and `oy` the box's
     /// border-box top, both in the float context's coordinates.
     func layoutBlock(_ b: LayoutBox, cbW cbW0: Double, cbH: Double?, floats: LayoutFloats, cbOX: Double, oy: Double,
-                     avail availIn: Double? = nil, shrink: Bool = false, forceW: Double? = nil) {
+                     avail availIn: Double? = nil, shrink: Bool = false, forceW: Double? = nil,
+                     forceH: Double? = nil) {
         steps += 1
         let cbW = layoutPos(cbW0)
         let bfcRoot = establishesBFC(b)
@@ -319,7 +320,8 @@ final class LayoutContext {
         let inner = bfcRoot ? LayoutFloats(cap: limits.maxFloatsPerContext) : floats
         let ox = bfcRoot ? 0.0 : cbOX + b.margin.l
         let boy = bfcRoot ? 0.0 : oy
-        let specH = specifiedContentHeight(b, cbH)
+        // forceH: a border-box height a flex container has already decided (column flexing).
+        let specH = forceH.map { max(0, $0 - b.border.vertical - b.padding.vertical) } ?? specifiedContentHeight(b, cbH)
         let childCbH = specH
         var contentH = 0.0
         if b.kind == .flex {

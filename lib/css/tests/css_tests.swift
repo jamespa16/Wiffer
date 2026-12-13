@@ -711,6 +711,10 @@ func testShorthands(_ t: Tests) {
     t.check(st.svg.clipRect == nil, "clip: auto")
     st = s("flex: 1")
     t.check(st.flexGrow == 1 && st.flexShrink == 1 && st.flexBasis.lp.pct == 0 && st.flexBasis.isLength, "flex: 1 -> 1 1 0%")
+    // 0% is still a percentage: against an indefinite height it is not 0px (rust-lang.org's column main).
+    t.check(st.flexBasis.hasPercent, "flex: 1 basis 0% counts as a percentage")
+    t.check(!s("flex: 1 1 0px").flexBasis.hasPercent && s("height: 0%").height.hasPercent && !s("height: 0").height.hasPercent,
+            "0px is not a percentage, height: 0% is")
     st = s("flex: 2 3 10px")
     t.check(st.flexGrow == 2 && st.flexShrink == 3 && st.flexBasis.lp.px == 10, "flex: 2 3 10px")
     st = s("flex: none")

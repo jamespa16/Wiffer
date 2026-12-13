@@ -29,6 +29,9 @@ struct CSSContext {
 struct CSSCalc {
     var px = 0.0, em = 0.0, rem = 0.0, vw = 0.0, vh = 0.0, vmin = 0.0, vmax = 0.0
     var pct = 0.0
+    /// A percentage appeared, even one of 0 (`flex: 1` is `0%`): `0%` of an
+    /// indefinite size is not `0px`.
+    var pctRef = false
     var num = 0.0
     /// A pure number (only `num` is meaningful).
     var isNumber = false
@@ -41,10 +44,10 @@ struct CSSCalc {
     init() {}
     static func number(_ v: Double) -> CSSCalc { var c = CSSCalc(); c.num = v; c.isNumber = true; return c }
     static func px(_ v: Double) -> CSSCalc { var c = CSSCalc(); c.px = v; return c }
-    static func percent(_ v: Double) -> CSSCalc { var c = CSSCalc(); c.pct = v; return c }
+    static func percent(_ v: Double) -> CSSCalc { var c = CSSCalc(); c.pct = v; c.pctRef = true; return c }
 
     /// The single plain value, if this is just "N px" (no relative units).
-    var isPlain: Bool { !isNumber && !hasBounds && em == 0 && rem == 0 && vw == 0 && vh == 0 && vmin == 0 && vmax == 0 && pct == 0 }
+    var isPlain: Bool { !isNumber && !hasBounds && em == 0 && rem == 0 && vw == 0 && vh == 0 && vmin == 0 && vmax == 0 && pct == 0 && !pctRef }
     var isNegativeLiteral: Bool {
         if hasBounds { return false }
         let all = [px, em, rem, vw, vh, vmin, vmax, pct]
@@ -65,6 +68,7 @@ struct CSSCalc {
         var c = self
         c.px += o.px; c.em += o.em; c.rem += o.rem; c.vw += o.vw; c.vh += o.vh
         c.vmin += o.vmin; c.vmax += o.vmax; c.pct += o.pct; c.num += o.num
+        c.pctRef = pctRef || o.pctRef
         return c
     }
 }
@@ -73,12 +77,14 @@ struct CSSCalc {
 struct CSSLP {
     var px = 0.0
     var pct = 0.0
+    /// A percentage term was present (possibly 0%): see `CSSCalc.pctRef`.
+    var pctRef = false
     var lo: Float = -Float.greatestFiniteMagnitude
     var hi: Float = Float.greatestFiniteMagnitude
     init() {}
-    init(px: Double, pct: Double = 0) { self.px = px; self.pct = pct }
+    init(px: Double, pct: Double = 0) { self.px = px; self.pct = pct; pctRef = pct != 0 }
     static let zero = CSSLP()
-    var hasPercent: Bool { pct != 0 }
+    var hasPercent: Bool { pct != 0 || pctRef }
     /// Resolve against `base` (the containing block's size, when a percentage applies).
     func resolve(_ base: Double) -> Double {
         var v = px + pct * base / 100
@@ -98,6 +104,7 @@ func cssResolveCalc(_ c: CSSCalc, fontSize: Double, ctx: CSSContext) -> CSSLP {
     var r = CSSLP()
     r.px = c.isNumber ? c.num : lin(c)
     r.pct = c.pct
+    r.pctRef = c.pctRef || c.pct != 0
     for b in c.los {
         let v = Float(max(-3e38, min(3e38, lin(b))))
         r.lo = r.lo > -Float.greatestFiniteMagnitude ? max(r.lo, v) : v
@@ -123,7 +130,7 @@ struct CSSDimension {
     static let zero = CSSDimension()
     var isAuto: Bool { kind == .auto }
     var isLength: Bool { kind == .length }
-    var hasPercent: Bool { kind == .length && lp.pct != 0 }
+    var hasPercent: Bool { kind == .length && lp.hasPercent }
     /// The used px value when this is a length (percentages against `base`), else nil.
     func resolve(_ base: Double) -> Double? { kind == .length ? lp.resolve(base) : nil }
 }

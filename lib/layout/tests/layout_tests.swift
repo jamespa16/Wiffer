@@ -134,6 +134,7 @@ func libTests(_ t: Tests) {
     if want("fuzz") { layoutFuzzTests(t) }
     if want("sites") { layoutSiteTests(t) }
     if want("incremental") { layoutIncrementalTests(t) }
+    if want("repro") { layoutReproTests(t) }
     if only == "profile" {
         // Restyle the Wikipedia page repeatedly (for a sampling profiler).
         if let (e, _, _, _) = layoutSitePage(t, "lib/html/fixtures/wikipedia-html.html", "lib/layout/fixtures/wikipedia.css", width: 1024) {
@@ -147,7 +148,8 @@ func libTests(_ t: Tests) {
         let hgt = Int(hostEnv("WIFFER_LAYOUT_HEIGHT") ?? "1400") ?? 1400
         let sy = Double(Int(hostEnv("WIFFER_LAYOUT_SCROLL") ?? "0") ?? 0)
         if let h = t.readFileIfPresent(parts[0]) {
-            let e = LayoutEngine(document: htmlParse(h), text: layoutFonts(t), viewportWidth: w, viewportHeight: 768)
+            let vh = Int(hostEnv("WIFFER_LAYOUT_VIEWPORT_HEIGHT") ?? "768") ?? 768
+            let e = LayoutEngine(document: htmlParse(h), text: layoutFonts(t), viewportWidth: w, viewportHeight: vh)
             if parts.count > 1, let c = t.readFileIfPresent(parts[1]) {
                 let sheet = cssParseStylesheet(c)
                 for (i, s) in e.styleSources.enumerated() where s.href != nil { e.setStyleSheets(slot: i, [sheet]) }

@@ -11,7 +11,7 @@ private final class LayoutAllHovered {
     init() {}
 }
 
-private func layoutEqLP(_ a: CSSLP, _ b: CSSLP) -> Bool { a.px == b.px && a.pct == b.pct && a.lo == b.lo && a.hi == b.hi }
+private func layoutEqLP(_ a: CSSLP, _ b: CSSLP) -> Bool { a.px == b.px && a.pct == b.pct && a.pctRef == b.pctRef && a.lo == b.lo && a.hi == b.hi }
 private func layoutEqDim(_ a: CSSDimension, _ b: CSSDimension) -> Bool { a.kind == b.kind && layoutEqLP(a.lp, b.lp) }
 
 /// True if two computed styles differ in anything that affects layout (as

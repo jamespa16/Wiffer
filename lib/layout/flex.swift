@@ -13,6 +13,7 @@ private struct LayoutFlexItem {
     var marginMain = 0.0
     var frozen = false
     var cross = 0.0          // outer cross size
+    var measured = false     // column item already laid out at its content height
 }
 
 extension LayoutContext {
@@ -23,7 +24,7 @@ extension LayoutContext {
         let cl = b.border.l + b.padding.l, ct = b.border.t + b.padding.t
         let gapMain = layoutPos(row ? b.style.columnGap.resolve(contentW) : b.style.rowGap.resolve(contentH ?? 0))
         let gapCross = layoutPos(row ? b.style.rowGap.resolve(contentH ?? 0) : b.style.columnGap.resolve(contentW))
-        let mainSize: Double? = row ? contentW : contentH
+        var mainSize: Double? = row ? contentW : contentH
         var items: [LayoutFlexItem] = []
         for c in b.children {
             if c.isAbs { c.staticParent = b; c.staticX = cl; c.staticY = ct; continue }
@@ -41,11 +42,12 @@ extension LayoutContext {
                 if row, let w = specifiedContentWidth(c, contentW) { base = w + bpMain }
                 if !row, let h = specifiedContentHeight(c, contentH) { base = h + bpMain }
             }
+            var measuredH: Double? = nil
             if base == nil {
                 if row { base = intrinsic(c).1 }
                 else {
                     measureColumnItem(c, b, contentW: contentW, contentH: contentH)
-                    base = c.h
+                    base = c.h; measuredH = c.h
                 }
             }
             it.base = layoutPos(base ?? 0)
@@ -60,15 +62,32 @@ extension LayoutContext {
                         : contentIntrinsic(c).0 + c.border.horizontal + c.padding.horizontal
                     if let w = specifiedContentWidth(c, contentW) { m = min(m, w + bpMain) }
                     it.minMain = m
+                } else if c.style.height.isAuto && c.kind != .replaced {
+                    // Column: the content height at the item's width. (With a
+                    // specified height the measured height is not the content's;
+                    // such items keep a 0 minimum.)
+                    if measuredH == nil { measureColumnItem(c, b, contentW: contentW, contentH: contentH); measuredH = c.h }
+                    it.minMain = measuredH ?? 0
                 } else { it.minMain = 0 }
             }
             if mxD.kind == .length, let v = mxD.resolve(mainSize ?? 0), !(mxD.hasPercent && mainSize == nil) {
                 it.maxMain = max(it.minMain, layoutPos(v) + bsAdj)
             }
+            it.measured = measuredH != nil
             it.hyp = max(it.minMain, min(it.maxMain, it.base))
             items.append(it)
         }
         if items.isEmpty { return contentH ?? 0 }
+
+        // A column container of auto height still has a main size to flex
+        // into: its content height clamped by min/max-height (the
+        // `min-height: 100vh` sticky-footer pattern grows its items).
+        if !row && mainSize == nil {
+            var sum = 0.0
+            for it in items { sum += it.hyp + it.marginMain }
+            sum += gapMain * Double(items.count - 1)
+            mainSize = clampHeight(b, sum, cbH)
+        }
 
         // Lines.
         var lines: [Range<Int>] = []
@@ -147,7 +166,12 @@ extension LayoutContext {
                 resolveEdges(c, contentW)
                 items[i].cross = c.h + c.margin.vertical
             } else {
-                measureColumnItem(c, b, contentW: contentW, contentH: contentH)
+                // Laid out at content height already (base or min size)? Then
+                // only a flexed height needs another pass. The flexed height is
+                // definite: the item's own children (a nested column,
+                // percentages) see it.
+                if !items[i].measured { measureColumnItem(c, b, contentW: contentW, contentH: contentH) }
+                if abs(c.h - main) > 0.01 { measureColumnItem(c, b, contentW: contentW, contentH: contentH, forceH: main) }
                 c.h = main
                 items[i].cross = c.w + c.margin.horizontal
             }
@@ -252,20 +276,21 @@ extension LayoutContext {
         }
         let crossTotal = max(0, crossPos - gapCross)
         if row { return contentH ?? crossTotal }
-        return contentH ?? max(0, maxMainUsed)
+        return mainSize ?? max(0, maxMainUsed)
     }
 
     /// Column flex item: width from stretch or shrink-to-fit, laid out to get its height.
-    private func measureColumnItem(_ c: LayoutBox, _ f: LayoutBox, contentW: Double, contentH: Double?) {
+    private func measureColumnItem(_ c: LayoutBox, _ f: LayoutBox, contentW: Double, contentH: Double?, forceH: Double? = nil) {
         var al = c.style.alignSelf == .auto ? f.style.alignItems : c.style.alignSelf
         if al == .auto { al = .stretch }
         if al == .stretch && c.style.width.isAuto && !c.style.marginLeft.isAuto && !c.style.marginRight.isAuto {
             resolveEdges(c, contentW)
             let w = clampWidth(c, max(0, contentW - c.margin.horizontal - c.border.horizontal - c.padding.horizontal), contentW)
             layoutBlock(c, cbW: contentW, cbH: contentH, floats: LayoutFloats(cap: 1), cbOX: 0, oy: 0,
-                        forceW: w + c.border.horizontal + c.padding.horizontal)
+                        forceW: w + c.border.horizontal + c.padding.horizontal, forceH: forceH)
         } else {
-            layoutBlock(c, cbW: contentW, cbH: contentH, floats: LayoutFloats(cap: 1), cbOX: 0, oy: 0, avail: contentW, shrink: true)
+            layoutBlock(c, cbW: contentW, cbH: contentH, floats: LayoutFloats(cap: 1), cbOX: 0, oy: 0, avail: contentW, shrink: true,
+                        forceH: forceH)
         }
         resolveEdges(c, contentW)
     }
