@@ -1,8 +1,8 @@
 # Browser issues: live-site survey
 
 Findings from loading 18 live sites in `/bin/browse` on 2026-12-12.
-These are open issues, not fixes. When one is fixed, mark it here, and move
-lasting notes to `ROADMAP.md` / `JS_ROADMAP.md` / `BUGS.md` as fits.
+Each issue is marked with its status. Lasting notes are in `ROADMAP.md`,
+`JS_ROADMAP.md` and `SDK.md`.
 
 ## Method
 
@@ -16,151 +16,124 @@ lasting notes to `ROADMAP.md` / `JS_ROADMAP.md` / `BUGS.md` as fits.
   `subresource failed`, `browse: error`, `js stopped`, `css timeout` and the
   like.
 - Default flags: JS on and `/etc/roots.der` (the Mozilla roots).
-- No repo code was changed, so `--hosttest` and `./run.sh --test` were not run.
 
 **Stability: no crashes or hangs.** Every site finished loading and the
 browser survived every page. At the end the kernel heap was about 31 MiB
 with no browser running.
 
-## Results
+## Status (2026-12-13)
 
-| Site | Load | Resources | Verdict |
-|---|---|---|---|
-| https://example.com/ | 0.27 s | 1/1 | OK |
-| https://en.wikipedia.org/wiki/Swift_(programming_language) | 5.7 s | 24/24 | OK: infobox, logo, links, 0 errors |
-| https://news.ycombinator.com/ | 0.6 s | 5/5 | OK |
-| https://lobste.rs/ | 1.0 s | 32/32 | OK |
-| https://www.python.org/ | 1.7 s | 14/14 | OK |
-| https://react.dev/ | 3.7 s | 57/57 | OK, 0 JS errors |
-| https://developer.mozilla.org/en-US/docs/Web/JavaScript | 0.6 s | 23/23 | Readable; visually-hidden text drawn (#4) |
-| https://www.bbc.com/news | 7.7 s | 97/97 | Readable; 5 errors, from ad and analytics scripts |
-| https://tailwindcss.com/ | 2.7 s | 53/53 | Hero looks right; Next.js runtime error (#5) |
-| https://www.apple.com/ | 4.9 s | 70/70 | Heading clipped (#6); 3 JS errors |
-| https://www.rust-lang.org/ | 0.6 s | 16/16 | **Broken**: main content overlaps the footer (#6) |
-| https://www.swift.org/ | 1.7 s | 16/16 | **Broken**: opaque noise over half the page (#3) |
-| https://www.theguardian.com/international | 28.5 s | 160/160 | **Broken**: mostly empty grey blocks above the fold; slow (#7) |
-| https://github.com/swiftlang/swift | 5.2 s | 68/68 | **Broken**: "Unable to load page" (#1, #2) |
-| https://archive.org/ | 0.8 s | 23/23 | **Broken**: blank page (#1) |
-| https://stackoverflow.com/questions | — | — | Blocked: Cloudflare "Just a moment..." check |
-| https://www.npr.org/ | — | — | Blocked: Akamai "Access Denied" |
-| https://www.craigslist.org/ | — | — | Blocked: connection reset by peer |
+All seven issues below were worked on. A re-run of the 18 sites after the fixes
+(`build/live-sites-final/`) gives:
 
-The three blocked sites refused the client. Their pages were never rendered,
-so they tell us nothing about rendering.
+| Site | Before | After |
+|---|---|---|
+| https://example.com/ | OK | OK |
+| https://en.wikipedia.org/wiki/Swift_(programming_language) | OK, 5.7 s | OK, 2.8 s |
+| https://news.ycombinator.com/ | OK | OK |
+| https://lobste.rs/ | OK | OK |
+| https://www.python.org/ | OK | OK |
+| https://react.dev/ | OK | OK, WebP images decode |
+| https://developer.mozilla.org/en-US/docs/Web/JavaScript | hidden text drawn (#4) | OK: three-column layout, no stray labels |
+| https://www.bbc.com/news | 5 errors | 2 errors (both the sites' own bugs, see below) |
+| https://tailwindcss.com/ | Next.js runtime error (#5) | 1 error: `ReadableStream` (new, open) |
+| https://www.apple.com/ | heading clipped, 3 JS errors | OK |
+| https://www.rust-lang.org/ | **broken** (#6) | OK |
+| https://www.swift.org/ | **broken** (#3) | OK |
+| https://www.theguardian.com/international | **broken**, 28.5 s (#6, #7) | OK: header nav and cards above the fold, 1.6–7.4 s |
+| https://github.com/swiftlang/swift | **broken** (#1, #2) | OK: the repo page renders, 0 errors |
+| https://archive.org/ | **broken**: blank (#1) | OK: the home page renders |
+| stackoverflow.com, npr.org, craigslist.org | blocked | still blocked (bot checks; nothing to render) |
+
+In one of two runs, 91 Guardian image fetches from `i.guim.co.uk` failed with
+"Connection failed". A rerun of that site alone had none: a network blip.
 
 ## Issues
 
-Ordered by impact.
+### 1. `import()` only loads modules that were already fetched: FIXED
 
-### 1. `import()` only loads modules that were already fetched
+`import()` of an unfetched module now fetches it (and its static imports,
+deduplicated) through the loader. The engine parks the import job and the
+host resumes it (`realm.resumePendingImports()`). `<link rel=modulepreload>`
+is fetched. Limits: 500 modules, 64 MiB of module source per page.
+Open: a redirected module is keyed by its requested URL, not the final one.
 
-`lib/browser/scripts.swift` (`runModule`, around line 725): the
-`moduleRequestLoader` only returns source that is already in
-`moduleSources`. Any other dynamic `import()` fails with
-`Failed to fetch module <url> (dynamic import() of a module that was not
-pre-fetched)`.
+### 2. No `crypto` global: FIXED
 
-- archive.org: 8 errors. Every lazy chunk fails (`home-page`, `app-footer`,
-  `ia-dropdown-search-bar`, ...), so the page body stays empty.
-- GitHub: 12 of its 13 errors (`chunk-lazy-react-partial-*`,
-  `chunk-lazy-element-*`). The React app shows "Unable to load page".
+`crypto.getRandomValues` and `crypto.randomUUID` (js-web), from the getrandom
+syscall. `crypto.subtle` is still undefined.
 
-Fixing this needs an asynchronous module loader: fetch the module through
-the loader, then settle the `import()` promise. This is the biggest gap.
+### 3. `opacity` is ignored for `<img>` and background images: FIXED
 
-### 2. No `crypto` global (Web Crypto)
+`imageBlend` takes an `alpha`; paint passes the accumulated opacity.
 
-`getRandomValues` and `randomUUID` are not implemented anywhere in `lib/`.
+### 4. Visually-hidden text is drawn: FIXED
 
-- `ReferenceError: crypto is not defined` on GitHub (in its core bundle,
-  `core-*.js:136`), BBC and the Guardian (Criteo).
-- Apple's `ac-analytics.js`: `Cannot read properties of undefined (reading
-  'getRandomValues')`.
+The cause was not clipping. MDN's label is
+`content: "\200b" / " (external)"`. We rejected the `/ <alt text>` syntax, so
+the fallback declaration drew " (external)". The parser now drops the alt
+text. `clip-path: inset()` and legacy `clip: rect()` were added on the way.
+MDN's search icon over the breadcrumb was a CSS Grid layout (now fixed by
+grid, #6). Still open: `mask-image` icons (blank gaps after external links).
 
-`crypto.getRandomValues` and `crypto.randomUUID` are cheap to add on top of
-`getrandom`. `crypto.subtle` can wait.
+### 5. `document.currentScript` is null for some scripts: FIXED
 
-### 3. `opacity` is ignored for `<img>` and background images
+`runScript` restored `currentScript` before the microtask checkpoint, so the
+script's promise jobs saw null (Turbopack instantiates modules in them). The
+checkpoint now runs first, as in HTML's "clean up after running script".
 
-`lib/layout/paint.swift`, in the paint loop (around lines 336–372): the
-`.image` and `.bgImage` cases call `imageBlend` without the alpha in
-`it.color`, which holds the accumulated opacity. The `.svg` case right
-after them does apply it.
+### 6. Layout bugs: FIXED
 
-swift.org gives several sections a `::before` overlay:
-`background: url(/assets/images/noise.png); opacity: .04`. The noise PNG is
-opaque, so Wiffer draws full-strength black-and-white static over the hero.
-
-Fix: scale the source alpha by `it.color >> 24` in both cases. This affects
-every `img { opacity: ... }` too.
-
-### 4. Visually-hidden text is drawn
-
-On MDN, the "(external)" labels after external links, and the search
-label, are drawn over nearby text. They use the usual pattern:
-`position: absolute; width: 1px; height: 1px; overflow: hidden;
-white-space: nowrap; clip-path: inset(50%)`.
-
-- `clip-path` is only parsed as SVG `url(#id)` (`lib/css/svgprops.swift`).
-  `inset()` and the legacy `clip: rect(...)` are not supported.
-- Even without `clip-path`, the 1×1 `overflow: hidden` box should clip its
-  contents. That it does not may mean an absolutely positioned box doesn't
-  clip its inline overflow, or that the 1 px size isn't applied.
-
-The exact cause is not yet confirmed.
-
-Related: the icons after MDN's external links leave gaps. These are
-`mask-image` icons, which are a known gap.
-
-### 5. `document.currentScript` is null for some scripts
-
-tailwindcss.com: `Invariant: Expected document.currentScript to be a
-<script> element. Received null instead` (from a Next.js chunk, as an
-unhandled rejection).
-
-`currentScript` is set in `JSDOMPage` (`lib/js-dom/jsdom_page.swift` around
-line 213). It is probably not set for async scripts or for scripts
-inserted by other scripts. Not yet confirmed.
-
-### 6. Layout bugs (not yet investigated)
-
-- **rust-lang.org:** the hero section ("Rust / A language empowering
-  everyone...", the "GET STARTED" button and the version) gets no height.
-  The footer is laid out over it. The site uses Tachyons utility classes
-  with `flex-l`-style media-query variants.
-- **apple.com:** the big "iPhone" hero heading is clipped to "iPh".
-- **The Guardian:** the area above the fold is large empty grey blocks
-  (probably ad slots and placeholders that scripts would fill), and the
-  header navigation is missing.
+- rust-lang.org: `flex: 1` (basis `0%`) was treated as `0px` against an
+  indefinite height. Column flexboxes now also fill their `min-height`.
+- apple.com: every positioned box was a stacking context, so a later
+  image covered the `z-index: 2` heading. Now per CSS 2.1 Appendix E.
+  `transform` translations render (other functions are still ignored), and
+  `z-index` applies to static flex and grid items.
+- The Guardian: the masthead uses CSS Grid. Grid layout is now implemented
+  (`lib/layout/grid.swift`; no `subgrid`, `masonry`, `order` or baseline
+  alignment). The grey block at the top is an empty ad slot, as in other
+  browsers.
 
 ### 7. Other
 
-- **TLS:** some ad and analytics hosts fail with "Secure connection failed"
-  (`ads.pubmatic.com`, `secure-us.imrworldwide.com`). This is probably the
-  known missing TLS 1.2 support (see ROADMAP Phase 7 gaps).
-- **Performance:** the Guardian took 28.5 s (160 resources, 6.7 MB). BBC
-  took 7.7 s (8.2 MB). Wikipedia's 5.7 s is mostly style (3.2 s).
-- **`&amp;` in a URL:** BBC requested
-  `https://secure-us.imrworldwide.com/cgi-bin/m?ci=...&amp;cg=0&amp;...`
-  as a script, with `&amp;` left undecoded. It is not yet known whether this
-  is our entity decoding (`innerHTML` or `document.write` attributes) or the
-  site's own string.
-- **Other unexplained JS errors**, not triaged:
-  - Apple: `TypeError: undefined is not a constructor`, from
-    `endless-entertainment-gallery.built.js` and an inline script.
-  - BBC turbopack chunk and the Guardian: `Cannot read properties of
-    undefined (reading 'length')`.
-  - BBC's Ozone prebid: `undefined is not a function`.
-  - Stack Overflow's Cloudflare challenge script: `Cannot read properties of
-    null or undefined`.
+- **TLS: FIXED.** Both hosts were TLS-1.2-only. TLS 1.2 client added (ECDHE
+  x25519/P-256/P-384; AES-GCM, ChaCha20-Poly1305; EMS; downgrade sentinel).
+  Open: resumption, SHA-1 ServerKeyExchange signatures, FFDHE, Ed25519 certs.
+- **Performance: FIXED.** Three causes. User-space heap blocks over 2 KiB
+  each cost a `map()`/`unmap()`; they now come from reused arenas
+  (libwiffer). A sheet change (`<style>`, `insertRule`) restyled the whole
+  document; it now restyles what its rules match. Selector matching has an
+  ancestor Bloom filter. Still open: the Guardian does a full restyle
+  (~4,300 elements, 70–90 ms) about every frame after load, and Wikipedia
+  still has three full restyles.
+- **`&amp;` in a URL: not ours.** It is a literal string in BBC's
+  `dotcom-analytics.js`, used as `new Image().src`. Real browsers request it
+  the same way. Now that TLS 1.2 works, the response loads and gives a
+  `SyntaxError` when run as a script; that is the site's bug too.
+- **JS errors:**
+  - Apple `undefined is not a constructor`: FIXED, `DOMMatrix` /
+    `DOMMatrixReadOnly` / `WebKitCSSMatrix` added.
+  - BBC and the Guardian `reading 'length'`: FIXED, `document.styleSheets`
+    and `<style>.sheet` (with `insertRule`/`deleteRule` restyling) added.
+    `<link>` sheets are still not exposed. Chartbeat on BBC still gives a
+    `reading 'length'` error: not triaged.
+  - BBC Ozone prebid `undefined is not a function`: not reproduced; may
+    follow from `securepubads.g.doubleclick.net` failing to resolve.
+  - Stack Overflow's Cloudflare challenge: not triaged.
 
-## Suggested order
+### 8. WebP images could not be decoded: FIXED (new)
 
-1. #3 (opacity on images): small and clearly bounded.
-2. #2 (`crypto.getRandomValues` / `randomUUID`): small.
-3. #1 (async `import()`): the largest payoff (GitHub, archive.org, many
-   framework sites).
-4. #4 and #5, then the layout bugs in #6.
+Found in the re-run (BBC, GitHub, react.dev). `lib/image` now decodes WebP:
+VP8L lossless, VP8 lossy key frames, alpha, and the first frame of an
+animation.
+
+### 9. New open issues
+
+- `ReadableStream is not defined` on tailwindcss.com (Streams API).
+- `mask-image` is not supported (MDN's external-link icons).
+- Two seeds of the incremental-restyle fuzzer fail (on `hn` rounds), the
+  same way as before these changes.
 
 ## Reproducing
 
