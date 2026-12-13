@@ -28,6 +28,7 @@ No third-party code beyond the toolchain, Limine and fonts.
 ./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
 ./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
 python3 tests/serial_session.py --web-only   # just the web part of the harness
+python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)
 ./run.sh --test262               # host test262 for lib/js (floors: lib/js/tests/test262-floor.txt)
 ./run.sh --gpu / --venus         # virtio-gpu 2D (virtio-vga) / 3D+Venus (virtio-vga-gl; Linux host, VENUS_ROADMAP.md VK0)
 ./run.sh --test --gpu            # harness plus the `gpu` section; --test --venus adds `venus` (SKIP without host support)
