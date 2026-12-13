@@ -1,0 +1,794 @@
+# Self-Host Roadmap: Swallow, Wiffer's own Swift toolchain
+
+Every byte of Wiffer is compiled on a Linux or macOS host by the upstream
+toolchain: `swiftc` (Embedded Swift) to LLVM IR, `clang` to LTO bitcode,
+`ld.lld` to ELF. This document plans a **bespoke toolchain written in
+Swift**:
+- **Swallow** (`lib/swallow`, `/bin/swallow`), a Swift compiler.
+- `lib/asm`, an assembler.
+- `lib/wld`, a linker.
+
+They are good enough to build every line of Wiffer, and Wiffer runs them.
+At the end Wiffer compiles itself, inside itself, with no C, no C++, no
+libc and no LLVM anywhere in the system, and Swallow is the default
+compiler on the host too. The upstream toolchain is left only as the
+bootstrap seed.
+
+Swallow is built from as much of the Swift project as can run without its
+C++ core:
+- the Embedded **standard library**
+- **swift-syntax**'s parser and its companion modules
+- the **SIL optimizer passes** that swiftc already writes in Swift
+  (SwiftCompilerSources)
+- the Swift **test suite**
+
+What the Swift project writes in C++ (semantic analysis, SIL generation,
+the C++ SIL passes, IRGen) and LLVM's work are ours.
+
+It sits beside ROADMAP.md, JS_ROADMAP.md, VENUS_ROADMAP.md and
+USB_ROADMAP.md and uses the same rules: phases land one at a time, each
+has a "Done when" and an "As built" note, and SDK.md is updated in the same
+change as any public surface.
+
+Phases are named **SH0–SH14**.
+
+**Status (2026-12-05): planned; nothing built.** Decided so far: no libc
+ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
+works; switch the default compiler to Swallow if it isn't too slow (see
+Decisions).
+
+---
+
+# Goal
+
+`./run.sh --selfhost` boots Wiffer with its source tree on disk. In a
+terminal:
+
+```
+$ cd /disk/src/wiffer
+$ wbuild                 # swallow builds swallow, the kernel, /bin/*, rootfs.tar
+$ wbuild verify          # every output = the host's swallow build, byte for byte
+$ wbuild install         # into /boot, the previous kernel kept as a fallback
+$ reboot
+```
+
+The rebooted, self-built system passes `./run.sh --test`, and a second
+round built by it gives the same bytes again (a fixed point).
+
+Along the way:
+
+- **No C in the tree.** `boot.c`, `bridge.h`, `limine.h` and
+  `libwiffer.h` become Swift (SH1). The `.S` files are assembled by our
+  own assembler (SH2).
+- **Upstream as a seed only.** `build.sh` builds everything with Swallow
+  by default (SH10). After that, upstream `swiftc` is needed only to
+  compile the first Swallow (stage 0).
+
+Not goals: all of Swift (only Embedded Swift, plus what the vendored code
+uses); separate compilation, module files or ABI stability (every binary
+is one whole program, as today); Objective-C or C++ interop; macros;
+concurrency; matching LLVM's optimiser instruction for instruction; debug
+info at first.
+
+---
+
+# Why not port the upstream toolchain
+
+swift-frontend, clang and lld are C++ programs. They and libc++ call
+`malloc`, `fopen`, `snprintf`, `strtod`, `mmap`, `posix_spawn`,
+`pthread_mutex_lock` and a few hundred more, and whatever answers those
+calls is a libc. Libc stays out of Wiffer permanently (decided
+2026-12-05). For scale: upstream `swiftc` needed **79 s and 1.9 GB** to
+compile `/bin/js`, and its binaries are 447 MB (swift-frontend), 345 MB
+(clang) and 210 MB (lld).
+
+---
+
+# What we borrow from the Swift project
+
+Apache 2.0 with the Runtime Library Exception. Everything here was looked
+at on 2026-12-05: swiftlang/swift `f1c11f0` and swift-syntax `main`. Each
+is compiled with the host snapshot (`main-snapshot-2026-11-01`) where noted.
+
+## The standard library: vendor it
+
+The `EMBEDDED` list in `stdlib/public/core` is 231 files, **129k lines** of
+Swift. It covers `Array`, `String`, `Dictionary`, `Set`, integers,
+`Float16`, `Int128`, `InlineArray`, `Span`, the unsafe pointers, and
+`EmbeddedRuntime.swift` (retain/release in Swift). Vendoring it means
+Wiffer's code behaves exactly as it does today: the same hashing, the same
+`String` semantics, the same overflow traps.
+
+It uses far more of the language than Wiffer's code does:
+- associated types (71)
+- `~Copyable`/`~Escapable` (401)
+- `borrowing`/`consuming` (441)
+- coroutine accessors (77)
+- `@_lifetime` (379)
+- `#if` (747)
+- `rethrows` (279)
+- about 68 parameter-pack uses
+- **304 distinct `Builtin` operations**
+
+Swallow checks declarations **on demand**, so stdlib corners Wiffer
+never reaches need no support. SH0 measures what is reached.
+
+The stdlib's Unicode algorithms are C++ (`stdlib/public/stubs/Unicode`)
+over tables generated from the UCD. We vendor the UCD files (pinned data,
+like `vk.xml`), generate Swift tables with our own generator, and write
+the normalization and grapheme code in Swift. That retires the prebuilt
+`libswiftUnicodeDataTables.a`.
+
+## swift-syntax: vendor the parser and its companions
+
+**Verified here: the parser works as Embedded Swift.** SwiftSyntax and
+SwiftParser, compiled with Wiffer's own flags into **one module** with a
+small test driver, parsed:
+- every Swift file in Wiffer (452 files, 10.2 MB, 1.81M tokens) in
+  **0.50 s and 51 MB**
+- the vendored stdlib (231 files, 4.6 MB) in **0.13 s**
+
+Both had zero syntax errors and printed back byte for byte. Getting
+there took:
+
+- **Two one-line patches:** key paths (`allSatisfy(\.spec.…)`), which
+  Embedded forbids, became closures.
+- **Four tiny C shims** (atomics, a mutex, errno, stdio) stubbed. In
+  Swallow they become Swift (single-threaded: plain stores).
+- **Upstream compiler bugs at our snapshot,** for stage 0 only:
+  - the snapshot's SIL verifier (an assertions build) rejects
+    SwiftSyntax's serialized key-path accessors: `-sil-verify-none`.
+  - the `CopyPropagation` pass hits an ownership error in several parser
+    functions: `-Xllvm -sil-disable-pass=copy-propagation`.
+
+  Both go in `vendor/swift-syntax/PATCHES.md`, and in `build.sh` for
+  Swallow's own build only, until the pin moves past them.
+- **One module, not two.** Built as separate modules, the program trapped
+  on `value as! ParsingRawSyntaxArena`. In Embedded Swift, class metadata
+  isn't unique across module boundaries (the compiler warns about this),
+  so a downcast can fail. Wiffer already builds each binary as one module.
+  The cost was **248 s and 4.3 GB** with upstream (SwiftSyntax alone: 211 s,
+  3.5 GB), so Swallow's own build is the heaviest compile in the tree.
+
+The companion modules:
+
+| Module | Lines | Embedded state | Use in Swallow |
+|---|---|---|---|
+| SwiftSyntax | 108,803 | works | syntax tree |
+| SwiftParser | 53,820 | works (2 patches) | parser, with error recovery |
+| SwiftOperators | 1,959 | nothing flagged | folds operator sequences by precedence |
+| SwiftDiagnostics | 1,687 | 2 errors (a protocol cast, `String(describing:)`) | diagnostics model |
+| SwiftBasicFormat | 1,093 | 1 error (`open` generic method) | printing syntax for diagnostics |
+| SwiftParserDiagnostics | 6,741 | 1 `asProtocol` | syntax error messages |
+| SwiftIfConfig | 3,419 | `Codable` (4); depends on SwiftSyntaxBuilder | `#if` evaluation (the stdlib has 747) |
+| SwiftLexicalLookup | 8,188 | `asProtocol` (18), `Codable` (7) | unqualified lookup scopes: **vendor if SH4 finds the patches cheap** |
+| SwiftSyntaxBuilder | 5,885 | 52 result builders | not needed; cut SwiftIfConfig's dependency on it |
+
+swift-syntax's parser tests (57k lines) come too, as conformance data.
+
+## SwiftCompilerSources: vendor the optimizer by making our IR SIL
+
+swiftc's Swift-written optimizer is two layers:
+
+- `Sources/SIL` (19k lines): the Swift API to SIL: `Function`,
+  `BasicBlock`, `Instruction` and its subclasses, `Value`, `Operand`,
+  `Builder`, `Context`. It is a thin skin over the C++ SIL (1,162
+  references to the bridging layer; the C++ SIL objects pose as Swift
+  objects through registered metatypes).
+- `Sources/Optimizer` (55k lines): passes, analyses and simplifications.
+  They are written against that Swift API, with only 347 bridging
+  references. Among them: CSE, dead store and redundant load
+  elimination, stack promotion, closure specialisation, object outlining,
+  `EmbeddedWitnessCallSpecialization`, `RedundantOverflowCheckRemoval`,
+  `ReleaseDevirtualizer`, the lifetime diagnostics, the instruction
+  simplifications and a verifier.
+
+So the plan: **Swallow's middle end is SIL.** `lib/swallow`'s **NativeSIL**
+reimplements the `SIL` module's API in plain Swift, with real storage in
+place of bridging. It covers the instruction set Embedded Swift needs
+after SILGen (a subset of SIL), with ownership. The analyses the passes
+ask C++ for (dominance, alias, callee, side effects; some already exist
+in Swift) are written natively. The passes are then vendored with
+patches. The SIL API uses class-bound protocols as types (`Value:
+AnyObject`) and many class downcasts. Swallow supports what its vendored
+code needs, even where Wiffer's own code rule ("no `any`") stays.
+
+This has a second payoff. **SIL is also a text format** that upstream
+emits (`swiftc -emit-sil`). With a SIL text reader, Swallow's back end
+can compile *upstream's* SIL for every Wiffer program long before
+Swallow's own type checker exists. The back end and the front end become
+two tracks that meet at SH9.
+
+What stays ours, because the Swift project writes it in C++:
+- semantic analysis (name lookup beyond SwiftLexicalLookup, the type
+  checker)
+- SILGen
+- the C++ mandatory passes (definite initialisation, mandatory inlining,
+  closure lowering)
+- generic specialisation and the performance inliner
+- the C++ ARC and SILCombine passes
+- IRGen, LLVM's job, and the assembler and linker
+
+## The test suite: vendor it
+
+`test/embedded` has 486 files, 219 of them executable tests
+(`// RUN: … run`, expected output in `// CHECK:` lines). It becomes a
+conformance suite with floors, like test262
+(`tools/swallow/swift-tests-floor.txt`). Swift's SIL tests (`test/SILOptimizer`)
+check the vendored passes on NativeSIL.
+
+## Not borrowed
+
+swift-driver (Foundation; `wbuild` is the driver), SourceKit,
+SwiftSyntaxBuilder, the macro modules, `lib/ASTGen` (Swift, but it
+builds the C++ AST).
+
+**Layout:** borrowed sources live under `vendor/<name>/`: `swift-stdlib`,
+`swift-syntax`, `swift-compiler-sources`, `swift-tests`, `ucd`. Each is at
+a pinned commit, with `LICENSE.txt`, a `SOURCE` file (repo, commit, date)
+and `PATCHES.md` listing every local change and why. They are built as
+`lib/` libraries through `SRCS` lists, so the one-module-per-binary rule
+holds.
+
+---
+
+# Where we are
+
+- **Toolchain:** Swift `6.5-dev` (`main-snapshot-2026-11-01`, Swift
+  `2b0c27d`), invoked by `build.sh` as `swiftc -emit-ir` → `clang -flto
+  -c` → `ld.lld --lto-O2`, one whole module per binary.
+- **Wiffer's own Swift:** 175k lines in 372 files (tests excluded). It
+  uses:
+  - typed throws (5,348)
+  - closures, generics and protocols as constraints
+  - `unowned(unsafe)` (269)
+  - class `as?` downcasts
+  - `Int128`, `Float16`, `InlineArray`
+
+  It uses no `associatedtype`, property wrappers, result builders, macros
+  or `#if`.
+- **C and assembly in the tree:**
+  - `boot.c` (77 lines: `memcpy`/`memset`/`memmove`/`memcmp`, the Limine
+    base revision)
+  - `bridge.h` (464 lines, mostly inline-asm wrappers: port I/O, control
+    registers, `lidt`, `hlt`, `rdtsc`, `switch_stack`, …)
+  - `limine.h` (693) and `libwiffer.h` (27)
+  - `cpu.S` (416), `start.S` (172), `font.S` ×2 (`.incbin`)
+  - `hosttest/guard.c` (host-only watchdog)
+- **The kernel IR hack:** `build.sh` step 2 `sed`s the kernel's LLVM IR so
+  `String` literals and static objects are reached through a lower-half
+  alias. The stdlib's tag bits in those pointers collide with higher-half
+  addresses. Swallow emits the alias directly (SH6).
+- **Machine and storage:** `-m 1G`; `/disk` is a 64 MiB FAT32 volume
+  loaded wholly into RAM; argv ≤ 256 entries / 64 KiB; a fixed 1 MiB user
+  stack (SH11).
+- **Precedent:** `lib/js` (57k lines: parser, compiler, VM, GC; every gated
+  test262 test passes) was built phase by phase with host tests. Swallow
+  follows the same pattern.
+
+---
+
+# Design decisions
+
+- **Libraries first.** `lib/swallow`, `lib/asm` and `lib/wld` are
+  host-tested with `./run.sh --hosttest`. `/bin/swallow` and the host
+  `swallow` are thin drivers. Our own names are prefixed (`Swl…`, `asm…`,
+  `wld…`). Vendored names keep upstream's spelling, and SH0 checks that
+  they don't collide with Wiffer's.
+- **Pipeline:**
+  1. vendored SwiftParser (+ SwiftOperators, SwiftIfConfig) parses
+  2. our semantic analysis over the syntax tree checks
+  3. our SILGen emits ownership SIL into NativeSIL
+  4. mandatory passes (ours plus vendored diagnostics) run
+  5. optimisation (vendored Swift passes plus our specialiser, inliner
+     and ARC passes) runs
+  6. our back end emits x86-64 through `lib/asm`
+  7. `lib/wld` links
+- **Whole program, source only.** Every compile sees all of a binary's
+  sources plus the vendored stdlib, as `-wmo` does today. No module files,
+  no separate compilation. Swallow follows Swift's documented type layout
+  (`docs/ABI/TypeLayout.rst`: struct fields in order, enum spare bits and
+  extra inhabitants). Three reasons:
+  - the stdlib's `Builtin` code and Wiffer's `abi/` structs assume it
+  - it keeps upstream SIL (SH6) and Swallow's SIL interchangeable
+  - it makes differences explainable
+
+  Internal calling conventions are ours. The C convention applies only at
+  `@_cdecl`/`@_extern(c)` boundaries (syscalls, assembly, Limine).
+- **Demand-driven semantic analysis.** Parse everything (0.13 s for the
+  stdlib, measured). Check a declaration's signature when first
+  referenced and its body when first reached.
+- **Upstream as the oracle until the end.** Its `-dump-ast` says which
+  overload, conformance and conversion it chose at every call site, and
+  Swallow must choose the same. Its `-emit-sil` is input for the back end
+  (SH6) and a reference for our SILGen (SH9). Behaviour is checked by the
+  existing suites on Swallow-built binaries.
+- **Machine-level operations are compiler intrinsics,** not inline
+  assembly: port I/O, control registers, `lidt`, `hlt`, `rdtsc`, `cpuid`,
+  MSRs, `pause`, barriers, `switch_stack`. They form a fixed set in a
+  `Machine` namespace. Until SH10 the same Swift builds with both
+  compilers: one file implements `Machine` over a residual header for
+  upstream, and Swallow lowers the calls directly.
+- **Two targets, no libc on either:**
+  - `x86_64-wiffer`: the kernel and `/bin`.
+  - `x86_64-linux-raw`: static Linux executables over raw syscalls (a
+    small Swift platform file). The host `swallow`, the host tests and the
+    test262 runner then need no libc either. macOS hosts keep upstream for
+    stage 0 and QEMU.
+- **Hostile input applies:** source code is input. Our code uses explicit
+  stacks and limits. Vendored SwiftParser recurses, but with a nesting
+  limit (`maximumNestingLevel`). That is allowed as an exception, with
+  the limit set so the worst case fits the stack (SH4 measures it).
+- **A simple back end first:** tree-pattern instruction selection,
+  linear-scan register allocation, RIP-relative addressing throughout.
+  Optimisation effort goes where SH10's numbers point.
+
+---
+
+# Dependency graph
+
+```
+                     ┌─→ SH5 NativeSIL + SIL text ─→ SH6 back end (upstream SIL → Wiffer boots) ─┐
+SH0 inventory,       │                                                                           ├─→ SH9 SILGen + passes ─→ SH10 Swallow builds Wiffer, default ─┐
+    vendor/ ─────────┼─→ SH4 front end (vendored parser) ─→ SH7 declarations ─→ SH8 expressions ─┘                                                              │
+                     │                                                                                                                                         ├─→ SH13 self-host ─→ SH14 docs
+SH1 de-C ────────────┤                                                                                                                                         │
+SH2 lib/asm ─→ SH3 lib/wld ──→ (SH6) ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+SH11 kernel + storage at scale ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+SH12 wbuild + boot from disk ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Two compiler tracks run in parallel after SH0:
+- **Back:** SH5 → SH6, fed by upstream SIL.
+- **Front:** SH4 → SH7 → SH8.
+
+They meet in SH9. SH1–SH3, SH11 and SH12 are independent and pay off even
+if the compiler stalls: a C-free tree, and our own assembler and linker.
+
+---
+
+## Phase SH0: inventory and vendoring
+
+- **Pin and vendor** at the commit behind the host snapshot (Swift
+  `2b0c27d`):
+  - the embedded stdlib, its gyb files expanded on the host once and
+    checked in as Swift
+  - swift-syntax's modules from the table above, with the matching tag,
+    and its parser tests
+  - SwiftCompilerSources `Sources/Optimizer` and `Sources/SIL`. The SIL
+    layer is the API NativeSIL reimplements; it isn't compiled as is.
+  - `test/embedded` and the SIL optimizer tests
+  - the UCD files, and `docs/SIL.rst` and `docs/ABI/TypeLayout.rst` as
+    specs
+
+  Everything gets `SOURCE`, `LICENSE.txt` and `PATCHES.md`.
+- **The rule change** in CLAUDE.md, landing with the first vendored file:
+  "no third-party code beyond the toolchain, Limine, fonts, and pinned
+  Swift-project sources under `vendor/` (Apache 2.0 with the Runtime
+  Library Exception)".
+- **What Wiffer reaches:**
+  - `swiftc -emit-sil` (current flags) for the kernel and every program
+    gives the stdlib declarations, conformances and `Builtin`s that
+    survive, in `tools/swallow/reached.txt`.
+  - the SIL instruction kinds that appear after the mandatory pipeline
+    and after `-Osize`, in `tools/swallow/sil-insts.txt`. That is
+    NativeSIL's instruction set.
+- **Language inventory** of the tree, stdlib reach and vendored code
+  (`tools/swallow/features.txt`).
+- **Stage-0 recipe:** the flags vendored code needs under upstream
+  (above), checked in a host test that builds the parser and parses the
+  tree. That is the experiment from this document, kept as a regression
+  check.
+- **Numbers to beat:** per-binary code size, build time and peak RSS
+  with upstream; test262 run time; `js /js/bench/richards.js`; the
+  browser harness timings.
+
+**Done when:** `vendor/` and the rule change are checked in, the
+inventories exist, the stage-0 parse test passes under `--hosttest`, and
+the numbers are in this file.
+
+---
+
+## Phase SH1: de-C the tree (upstream toolchain still)
+
+- `limine.h` → `limine.swift`: structs with explicit layout; requests
+  placed with `@section`/`@used` (upstream's `SymbolLinkageMarkers`;
+  Swallow supports the same).
+- `boot.c` → Swift: `@_cdecl("memcpy")` etc., and the base revision as a
+  `@used` global.
+- `bridge.h` → `Machine`, over a residual inline-asm header for upstream
+  only. Swallow deletes that header in SH10.
+- `libwiffer.h` → `@_extern(c)` declarations of `start.S`'s functions.
+
+**Done when:** the only C left is the residual `Machine` header and the
+host-only `guard.c`, and `--hosttest`, `./run.sh --test` and `--test --uefi`
+are green.
+
+---
+
+## Phase SH2: the assembler (`lib/asm`)
+
+- An x86-64 encoder: what the back end emits, plus everything in `cpu.S`,
+  `start.S`, `font.S` (system instructions, `iretq`, `swapgs`, `fxsave`,
+  directives, `.incbin`, relocations).
+- An AT&T-syntax reader for that subset, and an ELF64 relocatable writer.
+- Host tests: golden encodings per instruction form. The three `.S` files
+  must give the same sections, symbols and relocations as clang's.
+
+**Done when:** `--hosttest asm` passes, and `WIFFER_ASM=swallow
+./build.sh` boots and passes `./run.sh --test`.
+
+---
+
+## Phase SH3: the linker (`lib/wld`)
+
+- Static ELF64 executables:
+  - symbol resolution and `R_X86_64_*` relocations
+  - `--gc-sections`
+  - the linker-script subset that `linker.ld` and `user.ld` use
+  - `PT_GNU_STACK` size
+  - the undefined-symbol and entry-point-SSE checks
+- `build.sh` gains a non-LTO mode (`WIFFER_NOLTO=1`) so `wld` can link
+  clang's plain objects before Swallow exists.
+
+**Done when:** `--hosttest wld` passes, and a non-LTO build linked by
+`wld` passes `./run.sh --test`.
+
+---
+
+## Phase SH4: the front end (`lib/swallow`, vendored parser)
+
+- Vendored SwiftSyntax, SwiftParser, SwiftOperators, SwiftDiagnostics,
+  SwiftBasicFormat, SwiftParserDiagnostics and SwiftIfConfig built as
+  libraries with their patches. SwiftIfConfig's SwiftSyntaxBuilder
+  dependency is cut. SwiftLexicalLookup is vendored if its patches
+  (`asProtocol` ×18, `Codable` ×7) prove cheap, and decided here.
+- `swallow parse` and `swallow check-syntax`: operators folded, `#if`
+  resolved against a fixed configuration (`$Embedded`, the features the
+  stdlib tests, `compiler(>=6)`), syntax diagnostics with source ranges.
+- The nesting limit set from a measured stack cost per level. The
+  fuzzer (mutations of real files) never traps.
+- swift-syntax's parser tests pass under `--hosttest swallow`.
+
+**Done when:** the whole tree and the vendored stdlib parse with no
+errors and round-trip byte for byte under `--hosttest swallow`, and the
+vendored parser tests pass.
+
+---
+
+## Phase SH5: NativeSIL and SIL text
+
+- `NativeSIL`: the vendored `SIL` module's public API implemented over
+  Swift storage: functions, blocks, arguments, instructions (the
+  `sil-insts.txt` set first), operands and use lists, types and the
+  declarations SIL refers to, builders, contexts, ownership kinds, and
+  vtables and witness tables as Embedded uses them.
+- The analyses the vendored passes call through bridging, written
+  natively: dominators, post-dominators, alias and side-effect queries,
+  callee analysis, loop info.
+- A **SIL text reader and printer** for the pinned version's syntax, so
+  upstream's `-emit-sil` output loads into NativeSIL.
+- Vendored passes running on it. Start with the instruction
+  simplifications, CSE, dead store and redundant load elimination, and
+  the verifier. Then the rest of `sil-insts.txt`'s pipeline.
+
+**Done when:** upstream's mandatory-pipeline SIL for every Wiffer
+binary loads, passes the vendored verifier, prints back equal, and the
+vendored passes run on it without breaking verification. The applicable
+`test/SILOptimizer` cases pass at a recorded floor.
+
+---
+
+## Phase SH6: the back end (upstream SIL → Wiffer boots)
+
+- Lowering from SIL to machine code:
+  - type layout per `TypeLayout.rst`
+  - classes with Embedded's metadata (vtables, the downcast tags)
+  - retain/release calls into the vendored `EmbeddedRuntime.swift`
+  - enums with spare bits, existentials only as Embedded allows them
+  - coroutine accessors, typed-throw returns, overflow and bounds traps
+  - the `Builtin` operations in `reached.txt`
+  - `Machine` intrinsics
+  - `@section`/`@used`/`@_cdecl`/`@_extern(c)`
+- Instruction selection, linear-scan allocation, frames, SysV at C
+  boundaries, no red zone in kernel code, SSE for floats, `Int128` in
+  register pairs.
+- **The kernel alias in the compiler:** `-kernel-alias` routes `String`
+  literal and static-object references through the lower-half alias. It
+  replaces `build.sh`'s `sed` step and its check.
+- **No SSE in the entry points:** an attribute on `kernel_main`,
+  `ap_entry` and what runs before SSE is on; `wld` still checks.
+- Output through `lib/asm`, linked by `wld`.
+- **The milestone:** `WIFFER_COMPILER=sil-route` builds every binary as
+  upstream `swiftc -emit-sil -Osize`, then the vendored passes, then the
+  Swallow back end and `wld`.
+
+**Done when:** with `WIFFER_COMPILER=sil-route`, the kernel boots and
+`./run.sh --test` and `--test262-qemu` (sampled) are green.
+`test/embedded`'s executable tests, compiled this way to
+`x86_64-linux-raw`, pass at a recorded floor. That proves the back end,
+the layouts and the runtime before Swallow type-checks anything.
+
+---
+
+## Phase SH7: declarations, types, generics
+
+- Name lookup (scopes, extensions, nested types, access levels), on
+  SwiftLexicalLookup if vendored.
+- Declarations:
+  - structs, final and non-final classes, enums with payloads and
+    `indirect`
+  - protocols with associated types
+  - typealiases and extensions with `where` clauses
+  - operators and precedence groups
+- Generic signatures and requirements, conformance checking with
+  protocol-extension defaults, `~Copyable` generics as the stdlib needs
+  them, and the Embedded restrictions.
+- Demand-driven throughout.
+
+**Done when:** every declaration reached from the kernel and every
+program (and from Swallow itself) type-checks, and the conformances found
+equal `reached.txt`.
+
+---
+
+## Phase SH8: expressions and statements
+
+The biggest phase, and the one most likely to slip.
+
+- A constraint-based expression checker:
+  - overload ranking as Swift does it
+  - literal defaulting
+  - implicit conversions (optional promotion, `inout`-to-pointer,
+    function subtyping)
+  - generic inference
+  - closures (multi-statement, captures, `$0`)
+  - typed throws inference and `rethrows`
+  - key paths, only if SH0 finds them reached
+- Statements and patterns: exhaustive `switch`, `if`/`guard` `let`/`case`,
+  `for`-`in`, `defer`, typed `do`/`catch`, labels.
+- Definite initialisation rules, `let`, `mutating`/`inout`,
+  `borrowing`/`consuming`, exclusivity as Embedded enforces it.
+- **The oracle diff:** for every call site, the declaration Swallow
+  resolves equals upstream's `-dump-ast`. Milestones go library by
+  library in dependency order (`bytes`, `text`, `crypto`, …, `js`,
+  `browser`, then the kernel, then Swallow itself).
+- Wrong programs (from `test/embedded`'s error tests and our own) get an
+  error, never a trap or acceptance.
+
+**Done when:** the whole tree, Swallow included, type-checks and the
+oracle diff is empty.
+
+---
+
+## Phase SH9: SILGen and the pass pipeline
+
+- SILGen from the checked tree into NativeSIL, in ownership form.
+- Mandatory passes:
+  - our own: definite initialisation, mandatory inlining of
+    transparent functions, closure lowering, generic specialisation
+    (Embedded needs every generic specialised), and dead-function
+    elimination
+  - vendored where they exist in Swift: lifetime diagnostics, the
+    verifier, `EmbeddedWitnessCallSpecialization`, simplifications
+- Optimisation: the vendored Swift passes plus our inliner and ARC
+  passes, in a pipeline modelled on upstream's `-Osize`.
+- **Checked twice:** our SIL for each function goes through the SH6 back
+  end and must pass the suites; and our optimised SIL is compared with
+  upstream's per function (size and shape, not exact text), so large
+  differences get looked at.
+
+**Done when:** `WIFFER_COMPILER=swallow` (Swallow end to end, upstream
+only running Swallow itself) builds every binary, and `./run.sh --test`,
+`--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
+green.
+
+---
+
+## Phase SH10: Swallow builds Wiffer, and becomes the default
+
+- **Bootstrap on the host:**
+  1. upstream builds Swallow (stage 0, the SH0 flags)
+  2. stage 0 builds stage 1
+  3. stage 1 builds stage 2
+
+  Stages 1 and 2 must be byte-identical.
+- The residual `Machine` header is deleted; no C remains outside
+  `hosttest/guard.c`, and the test runner built by Swallow doesn't need
+  it.
+- **Numbers** against SH0's: code size, build time and memory, test262
+  run time, `richards.js`, browser harness timings.
+- **The default switch** (decided 2026-12-05: switch unless it is too
+  slow). Proposed thresholds, to confirm when the numbers exist:
+  - generated code within **1.5×** of upstream on the test262 run,
+    `richards.js` and the browser harness
+  - code size within **1.5×**
+  - a clean build within **2×** of the upstream build's wall time
+
+  If they hold, `build.sh` defaults to `WIFFER_COMPILER=swallow` and
+  upstream builds only stage 0. If not, the gap goes to optimisation work
+  first (see After SH14), and this file records the numbers.
+
+**Done when:** the stage 1 = stage 2 check passes, all suites are green
+with Swallow, the numbers are recorded, and the default is decided by
+them.
+
+---
+
+## Phase SH11: kernel and storage at scale
+
+- **The `--selfhost` machine:** KVM, RAM sized from Swallow's peak RSS ×
+  jobs (Swallow building itself is the high-water mark: upstream needed
+  4.3 GB for the vendored parser alone), 4 CPUs, a GPT disk image.
+  Memory above 4 GiB gets tested.
+- **Bigger processes:** larger `maxArgs`/`maxArgBytes`, `@file` response
+  files in Swallow, streamed ELF loading, and `PT_GNU_STACK`'s size
+  honoured up to a limit, lazily mapped.
+- **GPT** partitions as block devices; **on-demand FAT32** with a bounded
+  block cache in place of "load the whole volume into RAM". The FAT32
+  selftests and `tests/fat32.py` round trips stay green.
+- `/boot` (ESP) and `/disk` (data), found by partition type.
+  `tools/selfhost/mkimage.py` builds the image:
+  - ESP: Limine, kernel, rootfs
+  - data: `git ls-files` of the checkout under `src/`
+  - one `limine bios-install`
+
+  It re-syncs `src/` when the checkout changes, and `tests/fat32.py` reads
+  results back out.
+
+**Done when:** a test program with a large `.bss`, a 32 MiB stack
+recursion and a 5,000-argument spawn runs under `--selfhost`. A 1 GiB
+file on an 8 GiB volume reads without 8 GiB of RAM. The default
+`./run.sh --test` stays green.
+
+---
+
+## Phase SH12: `wbuild` and booting from disk
+
+- **`wbuild`** (`lib/build`, `user/wbuild`): `build.sh`'s logic in Swift.
+  - the manifests (`LIBS`, `DEPS`, `SRCS`, `USERSRCS`) in `build.sh`'s
+    order
+  - SHA-256 cache keys (`lib/crypto`) and parallel jobs
+  - a ustar writer for `rootfs.tar`
+  - `verify` and `install`
+
+  `build.sh` gains `WIFFER_PRINT_COMMANDS=1`, and `--hosttest build`
+  diffs it against `wbuild --dry-run`.
+- **Boot from disk:**
+  - `limine.conf` on the ESP with **wiffer** and **wiffer-previous**.
+  - `wbuild install` keeps the old pair as `.prev`, writes the new one
+    under temporary names, renames it into place, and `sync`s.
+  - a `reboot` command.
+  - `run.sh --selfhost` boots the disk (UEFI by default, BIOS too).
+
+**Done when:** `--hosttest build` passes, and a kernel installed from
+inside Wiffer boots after `reboot`, with `wiffer-previous` restoring the
+old one.
+
+---
+
+## Phase SH13: Wiffer builds Wiffer
+
+1. The image carries `/bin/swallow` (stage 2 for `x86_64-wiffer`).
+2. Inside Wiffer, `/bin/swallow` builds Swallow; the result equals the
+   host's stage 2 byte for byte. A difference means a determinism bug
+   (paths, hash order, uninitialised memory), a kernel bug or a
+   filesystem bug.
+3. `wbuild` builds the kernel, `/bin` and `rootfs.tar`; `wbuild verify`
+   matches the host's Swallow build of the same commit.
+4. `wbuild install`, `reboot`, and the self-built system passes
+   `./run.sh --test --selfhost`, then rebuilds itself with the same
+   result.
+5. An edit in the Wiffer editor, an incremental `wbuild`, install,
+   reboot: the change is there.
+6. Timings: a clean build and a one-file rebuild, `-j1` and `-j4`.
+
+**Done when:** steps 1–5 pass and the timings are recorded.
+
+---
+
+## Phase SH14: harness and docs
+
+- `tests/serial_session.py`: a `selfhost` section (`WIFFER_SELFHOST=1`,
+  `./run.sh --test --selfhost`; KVM only, `SKIP selfhost: …` otherwise).
+  It builds `user/hello` and `user/fetch` with `/bin/swallow` and checks
+  their hashes. The full SH13 round trip is
+  `tests/serial_session.py --selfhost-full` (long; not in `--test`).
+- CLAUDE.md:
+  - the commands
+  - the verification rule: `--hosttest swallow asm wld build` and the
+    `test/embedded` floors
+  - the build flags note: the copy-on-write flag applies to upstream
+    builds; Swallow's equivalent hazards are covered by its own tests.
+- SDK.md:
+  - section 3 becomes "the language Swallow accepts"
+  - `Machine` and `/bin/swallow` usage
+  - the catalogue gains `lib/swallow`, `lib/asm`, `lib/wld`, `lib/build`,
+    and `vendor/`
+- BUILDING.md: stages, bootstrap, `--selfhost`.
+- ROADMAP.md: a pointer here.
+
+**Done when:** the section is green on a KVM host and `SKIP`s cleanly
+elsewhere, and the docs describe what was built.
+
+---
+
+# After SH14
+
+- **Optimisation:** a better register allocator, more of upstream's
+  pipeline (more vendored passes as NativeSIL covers more instructions),
+  loop passes, driven by SH10's numbers, as `lib/js`'s inline caches were.
+- **Drop the upstream seed:** bootstrap from a checked-in stage-0
+  Swallow, or keep upstream as the trust anchor with a diverse
+  double-compilation check.
+- **Moving the pin:** a documented procedure for updating `vendor/` to a
+  new Swift release: re-run SH0's inventories, re-apply `PATCHES.md`,
+  re-run the suites.
+- **Debugging:** symbols and line tables for `crash` reports, then a
+  debugger.
+- **A Swift REPL** or script runner in Wiffer (SIL interpreter on
+  NativeSIL).
+- **A git client** (zlib plus SHA-1 over `lib/http`/`lib/tls`), so source
+  moves in and out without the host.
+- **Incremental compiles** within a binary, threads in user space for
+  parallel builds, and a page cache with shared mappings.
+
+---
+
+# Risks
+
+- **The type checker.** Wiffer's code was written against `swiftc`'s
+  exact overload choices. A different choice can compile and still mean
+  something else. The oracle diff (SH8) must be empty, not "mostly".
+- **NativeSIL fidelity.** The vendored passes assume the C++ SIL's
+  invariants (ownership, use lists, verifier rules). The vendored verifier
+  runs after every pass in debug builds, and the SIL tests run on
+  NativeSIL.
+- **The vendored code's language.** Swallow must compile swift-syntax's
+  165k lines (1,011 `some`, 408 metatypes, generic methods on non-final
+  classes), the SIL API's class-bound existentials and the stdlib's
+  surface. Demand-driven checking limits it to what is reached. A
+  feature not worth building is patched out and recorded. Each patch is a
+  merge cost when the pin moves.
+- **Lifetimes change.** A different ARC strategy frees objects at
+  different moments. Any of the 269 `unowned(unsafe)` references that
+  only works because upstream kept an object alive will crash under
+  Swallow. Each is a real Wiffer bug, fixed in Wiffer.
+- **Memory.** Swallow building itself is heavy: upstream needed 4.3 GB
+  for the vendored parser in one module. SH11 sizes the machine from
+  measurements; on a small host, `-j1`.
+- **Upstream bugs at the pin.** Two compiler bugs already block the
+  vendored parser at our snapshot without workarounds. Expect more in
+  stage 0. Each workaround is recorded, and removed when the pin moves.
+- **Performance.** Without LLVM the JS engine, TLS and the browser start
+  slower. The default switch waits for SH10's numbers.
+- **Scale.** Swallow's own code (Sema, SILGen, NativeSIL, the back end,
+  the C++-equivalent passes) will likely be bigger than `lib/js`. SH1–SH3
+  pay off even if it stalls, and SH6 gives a working back end early.
+
+---
+
+# Decisions
+
+Made 2026-12-05:
+
+1. **No libc, ever,** so no ported toolchain. Wiffer gets its own
+   compiler, assembler and linker, in Swift.
+2. **Vendor the embedded stdlib.**
+3. **Vendor as much of swiftc as works:** swift-syntax's parser and
+   companions, SwiftCompilerSources' optimizer (on NativeSIL), the test
+   suites. This makes Swallow's middle end SIL.
+4. **Switch the default compiler to Swallow** unless it's too slow
+   (thresholds proposed in SH10).
+5. **The name:** Swallow.
+
+Open:
+
+1. **The thresholds** for "too slow" (SH10): 1.5× runtime, 1.5× size, 2×
+   build time are proposals.
+2. **SwiftLexicalLookup** (SH4): vendor it or write our own scopes,
+   depending on its patch cost.
+3. **The pin** (SH0): the snapshot's commit (`2b0c27d`) or a tagged Swift
+   release. A release is easier to cite and to move from, but moving the
+   host toolchain means re-checking the test262 floors and the harness.
+4. **The seed** (After SH14): upstream forever, or a checked-in Swallow.
