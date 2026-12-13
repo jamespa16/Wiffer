@@ -19,7 +19,7 @@ enum CSSProp: UInt8 {
     case listStyleType, listStylePosition, visibility, overflowX, overflowY, opacity
     case flexDirection, flexWrap, flexGrow, flexShrink, flexBasis
     case justifyContent, alignItems, alignSelf, rowGap, columnGap
-    case borderCollapse, borderSpacingH, borderSpacingV, tableLayout, content, cursor
+    case borderCollapse, borderSpacingH, borderSpacingV, tableLayout, content, cursor, transform
     // SVG, masks, background geometry (svgprops.swift)
     case fill, fillOpacity, fillRule, stroke, strokeWidth, strokeOpacity, strokeLinecap, strokeLinejoin
     case strokeMiterlimit, strokeDasharray, strokeDashoffset, clipRule, stopColor, stopOpacity, clipPath, clip
@@ -83,6 +83,7 @@ private let cssLonghandNames: [String: CSSProp] = [
     "flex-shrink": .flexShrink, "flex-basis": .flexBasis, "justify-content": .justifyContent,
     "align-items": .alignItems, "align-self": .alignSelf, "row-gap": .rowGap, "column-gap": .columnGap,
     "border-collapse": .borderCollapse, "table-layout": .tableLayout, "content": .content, "cursor": .cursor,
+    "transform": .transform,
     "fill": .fill, "fill-opacity": .fillOpacity, "fill-rule": .fillRule, "stroke": .stroke,
     "stroke-width": .strokeWidth, "stroke-opacity": .strokeOpacity, "stroke-linecap": .strokeLinecap,
     "stroke-linejoin": .strokeLinejoin, "stroke-miterlimit": .strokeMiterlimit,
@@ -94,6 +95,7 @@ private let cssLonghandNames: [String: CSSProp] = [
 
 private let cssAliases: [String: String] = [
     "-webkit-box-sizing": "box-sizing", "-moz-box-sizing": "box-sizing",
+    "-webkit-transform": "transform", "-moz-transform": "transform", "-ms-transform": "transform",
     "margin-inline-start": "margin-left", "margin-inline-end": "margin-right",
     "margin-block-start": "margin-top", "margin-block-end": "margin-bottom",
     "padding-inline-start": "padding-left", "padding-inline-end": "padding-right",
@@ -486,8 +488,47 @@ func cssParseLonghand(_ p: CSSProp, _ c: [CSSComponent], resolveURL: ((String) -
     case .cursor:
         for item in c { if let id = cssIdent(item) { return .ident(id) } }
         return nil
+    case .transform: return cssParseTransform(c)
     default: return cssParseSVGLonghand(p, c, resolveURL: resolveURL)
     }
+}
+
+/// `transform`: the translation part only, as .list([x, y]). translate*()
+/// functions add up; other transform functions are accepted and ignored
+/// (scale, rotate, ... are not rendered). `none` is .ident("none").
+private func cssParseTransform(_ c: [CSSComponent]) -> CSSValue? {
+    if c.count == 1, let id = cssIdent(c[0]) { return id == "none" ? .ident("none") : nil }
+    guard !c.isEmpty, c.count <= 32 else { return nil }
+    var x = CSSCalc(), y = CSSCalc()
+    for item in c {
+        if case .token(.whitespace) = item { continue }
+        guard case .function(let name, let args) = item else { return nil }
+        var parts: [CSSComponent] = []
+        for a in args {
+            if case .token(.whitespace) = a { continue }
+            if case .token(.comma) = a { continue }
+            parts.append(a)
+        }
+        func len(_ k: Int) -> CSSCalc? { k < parts.count ? cssParseLengthPercentage(parts[k]) : nil }
+        switch cssLower(name) {
+        case "translate", "translate3d":
+            guard parts.count >= 1, parts.count <= 3, let a = len(0) else { return nil }
+            let b = parts.count > 1 ? len(1) : CSSCalc()
+            guard let bb = b, let nx = x.adding(a), let ny = y.adding(bb) else { return nil }
+            x = nx; y = ny
+        case "translatex":
+            guard parts.count == 1, let a = len(0), let nx = x.adding(a) else { return nil }
+            x = nx
+        case "translatey":
+            guard parts.count == 1, let a = len(0), let ny = y.adding(a) else { return nil }
+            y = ny
+        case "translatez", "scale", "scalex", "scaley", "scalez", "scale3d", "rotate", "rotatex", "rotatey",
+             "rotatez", "rotate3d", "skew", "skewx", "skewy", "matrix", "matrix3d", "perspective":
+            break
+        default: return nil
+        }
+    }
+    return .list([.dimension(x), .dimension(y)])
 }
 
 // MARK: - Shorthands

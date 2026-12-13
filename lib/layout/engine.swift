@@ -472,14 +472,20 @@ final class LayoutEngine {
     // MARK: Absolute positions
 
     private func relOffset(_ b: LayoutBox, _ cc: LayoutBox?) -> (Double, Double) {
-        guard b.style.position == .relative, b.kind != .text else { return (0, 0) }
+        // transform: translate(), applied like a relative offset (percentages
+        // of the box's own border box). Not for non-replaced inline boxes.
+        var tx = 0.0, ty = 0.0
+        if b.style.hasTransform && b.kind != .text && b.kind != .inline && b.kind != .lineBreak {
+            tx = layoutSan(b.style.translateX.resolve(b.w)); ty = layoutSan(b.style.translateY.resolve(b.h))
+        }
+        guard b.style.position == .relative, b.kind != .text else { return (tx, ty) }
         let cw = cc.map { $0.w - $0.border.horizontal - $0.padding.horizontal } ?? viewportWidth
         let chh: Double? = cc.map { $0.h - $0.border.vertical - $0.padding.vertical }
         var dx = 0.0, dy = 0.0
         if let l = b.style.left.resolve(cw) { dx = l } else if let r = b.style.right.resolve(cw) { dx = -r }
         if let t = b.style.top.resolve(chh ?? 0), !(b.style.top.hasPercent && chh == nil) { dy = t }
         else if let bo = b.style.bottom.resolve(chh ?? 0) { dy = -bo }
-        return (layoutSan(dx), layoutSan(dy))
+        return (layoutSan(dx + tx), layoutSan(dy + ty))
     }
 
     func computeAbsolute(_ root: LayoutBox) {

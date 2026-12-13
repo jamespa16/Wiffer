@@ -905,6 +905,8 @@ engine.hitTest(x: Double, y: Double, scrollX: 0, scrollY: 0) -> LayoutHit   // p
 
 Block (floats, margin collapsing, positioning), inline, flex (no `order`),
 tables, inline SVG, background images, `::before`/`::after`, lists.
+`transform` renders its translation only (other functions are parsed and
+ignored). No CSS grid yet: `display: grid` lays out as block.
 
 ### spirv
 

@@ -41,6 +41,7 @@ func layoutStyleAffectsLayout(_ a: CSSComputedStyle, _ b: CSSComputedStyle) -> B
         || a.alignSelf != b.alignSelf || !layoutEqLP(a.rowGap, b.rowGap) || !layoutEqLP(a.columnGap, b.columnGap) { return true }
     if a.contentKind != b.contentKind || a.contentItems != b.contentItems { return true }
     if (a.zIndex == nil) != (b.zIndex == nil) { return true }
+    if a.hasTransform != b.hasTransform || !layoutEqLP(a.translateX, b.translateX) || !layoutEqLP(a.translateY, b.translateY) { return true }
     return false
 }
 

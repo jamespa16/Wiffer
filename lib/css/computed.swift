@@ -80,6 +80,9 @@ struct CSSComputedStyle {
     var contentKind = CSSContentKind.normal
     var contentItems: [String] = []
     var cursor = "auto"
+    /// `transform`, translation only (percentages of the border box).
+    var translateX = CSSLP(), translateY = CSSLP()
+    var hasTransform = false
 
     /// Computed custom properties (inherited), values already var()-resolved.
     var customProperties: [String: [CSSComponent]] = [:]
@@ -202,6 +205,7 @@ struct CSSComputedStyle {
         case .tableLayout: tableLayout = s.tableLayout
         case .content: contentKind = s.contentKind; contentItems = s.contentItems
         case .cursor: cursor = s.cursor
+        case .transform: translateX = s.translateX; translateY = s.translateY; hasTransform = s.hasTransform
         case .fill, .fillOpacity, .fillRule, .stroke, .strokeWidth, .strokeOpacity, .strokeLinecap, .strokeLinejoin,
              .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath, .clip,
              .maskImage, .maskMode, .maskRepeat, .maskSize, .maskPosition, .backgroundSize, .backgroundPosition:
@@ -407,6 +411,12 @@ struct CSSComputedStyle {
             default: break
             }
         case .cursor: if case .ident(let s) = v { cursor = s }
+        case .transform:
+            if case .list(let l) = v, l.count == 2, case .dimension(let x) = l[0], case .dimension(let y) = l[1] {
+                translateX = cssResolveCalc(x, fontSize: fontSize, ctx: ctx)
+                translateY = cssResolveCalc(y, fontSize: fontSize, ctx: ctx)
+                hasTransform = true
+            } else { translateX = CSSLP(); translateY = CSSLP(); hasTransform = false }
         case .fill, .fillOpacity, .fillRule, .stroke, .strokeWidth, .strokeOpacity, .strokeLinecap, .strokeLinejoin,
              .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath, .clip,
              .maskImage, .maskMode, .maskRepeat, .maskSize, .maskPosition, .backgroundSize, .backgroundPosition:

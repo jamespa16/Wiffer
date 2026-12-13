@@ -93,6 +93,7 @@ extension LayoutEngine {
     /// z-index auto siblings (apple.com's hero text over its image).
     private func isStackingContext(_ b: LayoutBox) -> Bool {
         b.style.zIndex != nil || b.style.position == .fixed || b.style.position == .sticky || b.style.opacity < 1
+            || b.style.hasTransform
     }
 
     /// `context`: false for a z-index auto layer, whose nested layers were

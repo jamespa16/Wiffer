@@ -82,4 +82,17 @@ func layoutReproTests(_ t: Tests) {
         </style><div id=w><div id=content><div id=copy></div></div><div id=img></div></div>
         """, width: 400, height: 300)
     t.check(reproPixel(e, 10, 10) == 0x00ff00, "z-index inside a z-index: 0 stacking context stays inside it")
+
+    // apple.com hero image and the Guardian's ad placeholder: `left: 50%;
+    // transform: translateX(-50%)` centres an absolutely positioned box.
+    e = layoutPage(t, """
+        <!DOCTYPE html><style>
+        body { margin: 0 } #w { position: relative; height: 100px }
+        #c { position: absolute; left: 50%; top: 10px; width: 100px; height: 20px; transform: translate(-50%, -50%) }
+        #s { width: 40px; height: 10px; transform: translateY(5px) }
+        </style><div id=w><div id=c></div></div><div id=s></div>
+        """, width: 400, height: 300)
+    let c = reproRect(e, "c"), sb = reproRect(e, "s")
+    t.check(c.x == 150 && c.y == 0, "translate(-50%, -50%) centres on left: 50%", reproDesc(c))
+    t.check(sb.y == 105, "translateY on a static block", reproDesc(sb))
 }
