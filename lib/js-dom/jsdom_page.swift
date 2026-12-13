@@ -221,9 +221,12 @@ public final class JSDOMPage {
         case .exception(let e): b.reportUncaught(e)
         case .terminated(let why): b.host.reportTermination(why)
         }
+        // HTML "clean up after running script": the microtask checkpoint
+        // comes before currentScript is restored, so promise jobs queued by
+        // the script still see it (Next.js / Turbopack read it from one).
+        loop.performMicrotaskCheckpoint()
         b.currentScript = savedScript
         b.writeTarget = savedWrite
-        loop.performMicrotaskCheckpoint()
         return c
     }
 

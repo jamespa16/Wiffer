@@ -77,6 +77,15 @@ func jsdomCoreTests(_ t: Tests) {
     let p = JSDOMTestPage("<!DOCTYPE html><html><head><title>T</title></head><body><div id=a class='x y'>hi<span>there</span></div></body></html>")
     t.equal(p.run("console.log(document.title)"), "T", "document.title")
     t.equal(p.run("console.log(document.getElementById('a').textContent)"), "hithere", "textContent")
+    // document.currentScript: the element during the script and its promise jobs, null after.
+    do {
+        let sp = JSDOMTestPage("<!DOCTYPE html><body><script id=s1></script>")
+        let el = sp.page.document.getElementById("s1")
+        sp.box.lines = []
+        sp.page.runScript("console.log('sync ' + document.currentScript.id); Promise.resolve().then(() => console.log('micro ' + document.currentScript.id)); queueMicrotask(() => console.log('qm ' + document.currentScript.id)); setTimeout(() => console.log('task ' + document.currentScript), 0)", name: "cs.js", element: el)
+        t.equal(sp.box.lines.joined(separator: ","), "sync s1,micro s1,qm s1", "currentScript visible to the script's microtasks")
+        t.equal(sp.run("console.log(document.currentScript)"), "null\ntask null", "currentScript null outside scripts (and in the later task)")
+    }
     t.equal(p.run("var d = document.getElementById('a'); console.log(d.tagName, d.className, d.classList.length, d.firstChild.data)"),
             "DIV x y 2 hi", "element basics")
     t.equal(p.run("console.log(document.querySelector('div > span').textContent, document.querySelectorAll('*').length)"),

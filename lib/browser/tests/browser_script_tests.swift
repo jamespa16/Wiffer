@@ -263,6 +263,36 @@ func browserScriptTests(_ t: Tests) {
         t.check(st.color.r == 255 && st.color.g == 0, "the new class applies")
     } else { t.check(false, "computed style") }
 
+    // document.currentScript during every kind of classic / module script.
+    r.mem.add("http://s.test/cs.html", """
+    <title>CS</title>
+    <script id=i1>console.log('inline ' + (document.currentScript && document.currentScript.id) + ' ' + (document.currentScript instanceof HTMLScriptElement))</script>
+    <script id=e1 src=cs1.js></script>
+    <script id=a1 async src=cs2.js></script>
+    <script id=d1 defer src=cs3.js></script>
+    <script id=m1 type=module>console.log('module ' + document.currentScript)</script>
+    <script id=p1>
+    const s = document.createElement('script'); s.id = 'dyn1'; s.src = 'cs4.js'; document.head.appendChild(s);
+    const i = document.createElement('script'); i.id = 'dyn2'; i.textContent = "console.log('dyninline ' + (document.currentScript && document.currentScript.id))"; document.body.appendChild(i);
+    document.write('<script id=w1>console.log("written " + (document.currentScript && document.currentScript.id))<' + '/script>');
+    console.log('after ' + (document.currentScript && document.currentScript.id));
+    </script>
+    <script id=pr1 async src=cs5.js></script>
+    <script>console.log('later ' + (document.currentScript && document.currentScript.tagName))</script>
+    """)
+    for n in ["cs1", "cs2", "cs3", "cs4"] {
+        r.mem.add("http://s.test/\(n).js", "console.log('\(n) ' + (document.currentScript && document.currentScript.id) + ' ' + document.currentScript.src.slice(-7))", type: "text/javascript", latency: 2)
+    }
+    r.mem.add("http://s.test/cs5.js", "Promise.resolve().then(() => console.log('micro ' + (document.currentScript && document.currentScript.id))); setTimeout(() => console.log('timer ' + document.currentScript), 0)", type: "text/javascript", latency: 2)
+    r.load("http://s.test/cs.html")
+    let cc = r.console
+    for want in ["inline i1 true", "cs1 e1 /cs1.js", "cs2 a1 /cs2.js", "cs3 d1 /cs3.js", "cs4 dyn1 /cs4.js", "module null", "micro pr1", "timer null",
+                 "dyninline dyn2", "written w1", "after p1", "later SCRIPT"] {
+        t.check(cc.contains(want), "currentScript: " + want, r.consoleText)
+    }
+    r.loader.page?.scripts?.page.runScript("console.log('cs after ' + document.currentScript)")
+    t.check(r.console.last == "cs after null", "currentScript is null outside scripts", r.consoleText)
+
     // A class toggle repaints with the new background.
     r.mem.add("http://s.test/tog.html", "<style>body{margin:0} #b{width:50px;height:20px;background:#2040C0} #b.on{background:#C04020}</style><div id=b></div>")
     r.load("http://s.test/tog.html")
