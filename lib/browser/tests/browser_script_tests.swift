@@ -187,6 +187,58 @@ func browserScriptTests(_ t: Tests) {
     t.check(BrowserJSONLite.parseObject(Array("{\"a\": [1, {\"b\": \"\\u00e9\"}], \"c\": \"d\"".utf8)) == nil, "JSON reader: truncated input is nil")
     t.check(BrowserJSONLite.parseObject(Array("{\"a\": [1, {\"b\": \"\\u00e9\"}], \"c\": \"d\\n\"}".utf8))?.count == 2, "JSON reader: nested values")
 
+    // import() of modules that were not pre-fetched (BROWSER_ISSUES #1: lazy
+    // chunks): fetched through the loader, with their static imports; each
+    // URL fetched and evaluated once; a failed fetch rejects with a
+    // TypeError; import() from a classic script; import.meta.url.
+    r.mem.add("http://s.test/lazy/page.html", """
+    <title>Lazy</title><link rel=modulepreload href=pre.js>
+    <script>import('./c1.js').then(m => console.log('classic ' + m.v)).catch(e => console.log('classic failed ' + e.message))</script>
+    <script type=module>
+    console.log('meta ' + import.meta.url);
+    const [a, b] = await Promise.all([import('./chunk.js'), import('./chunk.js')]);
+    console.log('chunk ' + a.v + ' ' + (a === b) + ' ' + globalThis.chunkRuns);
+    const again = await import('./sub/../chunk.js');
+    console.log('again ' + (again === a) + ' ' + globalThis.chunkRuns);
+    try { await import('./missing.js') } catch (e) { console.log('missing ' + e.name) }
+    try { await import('./badsyntax.js') } catch (e) { console.log('syntax ' + e.name) }
+    const p = await import('./pre.js');
+    console.log('pre ' + p.p);
+    </script>
+    """)
+    r.mem.add("http://s.test/lazy/chunk.js", """
+    import {dep} from './dep.js'; import {deep} from '/lazy/deep/d.js';
+    globalThis.chunkRuns = (globalThis.chunkRuns || 0) + 1;
+    export const v = dep + deep + ' ' + import.meta.url;
+    """, type: "text/javascript", latency: 2)
+    r.mem.add("http://s.test/lazy/dep.js", "export const dep = 'D';", type: "text/javascript", latency: 3)
+    r.mem.add("http://s.test/lazy/deep/d.js", "import {dep} from '../dep.js'; export const deep = dep.toLowerCase();", type: "text/javascript", latency: 1)
+    r.mem.add("http://s.test/lazy/c1.js", "export const v = 'c1';", type: "text/javascript", latency: 1)
+    r.mem.add("http://s.test/lazy/badsyntax.js", "export const = ;", type: "text/javascript")
+    r.mem.add("http://s.test/lazy/pre.js", "export const p = 'P';", type: "text/javascript")
+    r.load("http://s.test/lazy/page.html")
+    let lazyWant = "meta http://s.test/lazy/page.html,classic c1,chunk Dd http://s.test/lazy/chunk.js true 1,again true 1,"
+        + "missing TypeError,syntax SyntaxError,pre P"
+    t.check(r.consoleText == lazyWant, "dynamic import() of modules not pre-fetched: " + r.consoleText,
+            r.log.filter { $0.hasPrefix("js") || $0.hasPrefix("subresource") }.joined(separator: "; "))
+    var fetchedCounts: [String: Int] = [:]
+    for s in r.mem.started { fetchedCounts[s.request.url.href, default: 0] += 1 }
+    t.check(fetchedCounts["http://s.test/lazy/chunk.js"] == 1 && fetchedCounts["http://s.test/lazy/dep.js"] == 1
+            && fetchedCounts["http://s.test/lazy/pre.js"] == 1, "each module URL fetched once")
+    t.check(r.loader.page?.scripts?.page.realm.pendingImportCount == 0, "no import() left waiting")
+
+    // A module script whose static graph is completed only at run time (an
+    // import map registered after the graph scan) waits for the fetch.
+    r.mem.add("http://s.test/lazy/late.html", """
+    <title>Late</title>
+    <script>const m = document.createElement('script'); m.type = 'importmap'; m.textContent = '{"imports": {"late-lib": "/lazy/late-lib.js"}}'; document.head.appendChild(m)</script>
+    <script type=module>import {x} from 'late-lib'; console.log('late ' + x)</script>
+    """)
+    r.mem.add("http://s.test/lazy/late-lib.js", "export const x = 'X';", type: "text/javascript", latency: 2)
+    r.load("http://s.test/lazy/late.html")
+    t.check(r.consoleText == "late X", "a module found late is fetched, then the script runs: " + r.consoleText,
+            r.log.filter { $0.hasPrefix("js") || $0.hasPrefix("subresource") }.joined(separator: "; "))
+
     // Script-inserted scripts, a class toggle (incremental restyle), fetch.
     r.mem.add("http://s.test/dyn.html", """
     <title>Dyn</title><style>.on { color: red }</style><div id=t>x</div><script>

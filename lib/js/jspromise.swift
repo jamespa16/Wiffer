@@ -116,6 +116,10 @@ final class JSESState {
     var importMetaHook: ((JSRealm, String, JSValue) -> Void)? = nil
     var asyncOrder = 0
     var moduleRequestLoader: JSModuleRequestLoader? = nil
+    /// import() jobs waiting on a .pending module load (resumePendingImports).
+    var parkedImports: [JSJob] = []
+    /// Set by hostLoadModule when the loader answered .pending.
+    var loadPending = false
     /// T7: the module namespace exotic handler id (-1 until the first namespace).
     var namespaceHandler = -1
     /// T7: one prototype per host module source class (its [[Prototype]]
@@ -128,6 +132,7 @@ final class JSESState {
             h.markValue(jobs[i].a); h.markValue(jobs[i].b); h.markValue(jobs[i].c)
             i += 1
         }
+        for j in parkedImports { h.markValue(j.a); h.markValue(j.b); h.markValue(j.c) }
         for p in pendingRejections { h.markValue(p) }
         for m in modules { h.markValue(m) }
         for r in moduleRecords { r.mark(h) }

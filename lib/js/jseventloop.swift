@@ -199,6 +199,7 @@ public final class JSEventLoop {
         taskHead = 0
         realm.es.jobs = []
         realm.es.jobHead = 0
+        realm.es.parkedImports = []
     }
 
     public var pendingTimerCount: Int { timers.count }

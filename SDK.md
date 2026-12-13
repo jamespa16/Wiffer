@@ -980,6 +980,9 @@ loop.runDueTasks(); loop.nextDeadline()               // inside an App loop
 jsInstallConsole(realm, now: { ms }) { level, text in ... }
 realm.moduleLoader = { (realm: JSRealm, specifier: String, referrer: String) -> JSModuleLoadResult in .source(url:bytes:) }
 realm.evaluateModule(source:name:)
+// Async loading: answer .pending (and start the fetch); import() then waits.
+realm.resumePendingImports()    // after a fetch settles: parked import()s retry as jobs
+realm.pendingImportCount; realm.cancelPendingImports()   // .pending outside import() is a TypeError
 ```
 
 Native functions:
@@ -1028,7 +1031,10 @@ edit the output). XHR is async only.
 scripts), `BrowserHTTPTransport` (pool, cookies, cache, redirects, gzip),
 `BrowserStream`/`BrowserTLSStream`, `BrowserHistory`, forms
 (`browserFormSubmission`), built-in pages (`browserHomePage`,
-`browserErrorPage`, ...), `BrowserScripts`. `user/browse` supplies the
+`browserErrorPage`, ...), `BrowserScripts` (modules: static graphs are
+pre-fetched; `import()` of anything else fetches asynchronously through the
+loader, with its imports, via the realm's `.pending` loader answer;
+`<link rel=modulepreload>` is fetched up front). `user/browse` supplies the
 window, sockets (`sockstream.swift`) and `file://` (`filetransport.swift`).
 Host test with `./run.sh --hosttest browser`.
 

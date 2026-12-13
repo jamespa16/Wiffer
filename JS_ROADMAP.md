@@ -838,6 +838,17 @@ language/module-code lowered to the new counts.
   `+json` subtype; a response with no Content-Type is accepted), and it
   rejects other types (text and bytes are not in HTML yet). It records each
   module's Content-Type when the module is fetched.
+- **Async module loading (BROWSER_ISSUES #1).** A loader may answer
+  `.pending`: the module is being fetched. `import()` then parks its job
+  (promise pending) until the host calls `realm.resumePendingImports()`,
+  which re-queues it to load its graph again from the start (modules already
+  answered are in the module map, so a retry costs a walk). Outside
+  `import()` `.pending` is a TypeError. lib/browser answers `.pending` for
+  modules it has not fetched, fetches them and their static imports through
+  the loader (one fetch per URL, `maxModules` and `maxModuleBytes` per
+  page), and resumes once an arrival's known graph has settled; a failed
+  fetch rejects with a TypeError. A `<script type=module>` that hits
+  `.pending` (a module found late) reruns once the fetch settles.
 
 Validation: the freestanding Embedded build passed (`./build.sh`). Full host
 run: **4,714 checks, zero failures**. Ordinary host sample: **4,709 checks,

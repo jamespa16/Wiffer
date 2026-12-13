@@ -5042,8 +5042,7 @@ Results:
   session): tests/web/js/ title, toggle (click + pixels + console eval),
   fetch (/json), cors (`-r o.t:10.0.2.2`: blocked, allowed with ACAO,
   XHR error), timers, loop (budget, Escape stops, browser alive), jquery.
-- **Gaps:** dynamic `import()` of a module that was not pre-fetched
-  fails; no import maps; inline script-inserted scripts run one task
+- **Gaps:** no import maps; inline script-inserted scripts run one task
   late; alert/confirm/prompt only log (confirm is false, prompt null);
   the console is a panel, not a window; whole-view repaint per rendering
   step; no ReadableStream bodies; events read while the hang bar is up

@@ -46,6 +46,14 @@
 //       immutable ArrayBuffer. A JSON syntax error is a SyntaxError at load.
 //       .moduleSource(url:className:) answers with a module that has a
 //       source-phase object (an %AbstractModuleSource% instance).
+//   .pending (from either loader): the module is being fetched. An
+//       import() parks (its promise stays pending; the loader is asked
+//       again later) until the host calls realm.resumePendingImports(),
+//       which re-queues every parked import() to load its graph again from
+//       the start (modules already returned are in the module map). Hosts
+//       that fetch asynchronously answer .pending, start the fetch, and
+//       resume when it settles. realm.pendingImportCount;
+//       realm.cancelPendingImports(). Elsewhere .pending is a TypeError.
 //   realm.moduleRequestList(source:) -> [JSModuleRequest]?   with attributes
 //   realm.abstractModuleSource   %AbstractModuleSource% (not a global)
 //
@@ -90,6 +98,12 @@ public enum JSModuleLoadResult {
     /// an instance of %AbstractModuleSource% whose @@toStringTag is
     /// `className`. It has no exports and evaluates to nothing.
     case moduleSource(url: String, className: String)
+    /// The module is not available yet (the host started fetching it).
+    /// Only meaningful while an import() loads its graph: the import is
+    /// parked (its promise stays pending) until the host calls
+    /// realm.resumePendingImports(), which retries it from the start.
+    /// Anywhere else (evaluateModule, importModule) it is a TypeError.
+    case pending
 }
 
 public typealias JSModuleLoader = (_ realm: JSRealm, _ specifier: String, _ referrer: String) -> JSModuleLoadResult
@@ -553,6 +567,9 @@ extension JSRealm {
         }
         switch result {
         case .error(let m): throw throwTypeError(m)
+        case .pending:
+            es.loadPending = true
+            throw throwTypeError("Module '" + req.specifier + "' is not loaded yet")
         case .moduleSource(let url, let className):
             let key = url + "\u{0}source"
             if let i = es.moduleMap[moduleMapKey(key)] { return i }
@@ -1192,6 +1209,27 @@ extension JSRealm {
         runModule { () throws(JSThrow) -> Int in try self.hostLoadModule(JSModuleRequest(specifier: specifier), referrer: referrer) }
     }
 
+    /// The most import() calls that may wait on .pending loads at once
+    /// (more reject with a TypeError).
+    static let maxParkedImports = 10_000
+
+    /// import() calls parked on a .pending load.
+    public var pendingImportCount: Int { es.parkedImports.count }
+
+    /// Queue every parked import() again (as jobs; run them with runJobs or
+    /// a microtask checkpoint). Call when modules the host answered .pending
+    /// for have arrived or failed; an import still missing a module parks
+    /// again.
+    public func resumePendingImports() {
+        if es.parkedImports.isEmpty { return }
+        let list = es.parkedImports
+        es.parkedImports = []
+        es.jobs.append(contentsOf: list)
+    }
+
+    /// Drop parked import() calls (their promises stay pending forever).
+    public func cancelPendingImports() { es.parkedImports = [] }
+
     /// import(specifier, options) / import.defer / import.source: a promise;
     /// the loading happens in a job. The options' `with` attributes are read
     /// now (EvaluateImportCall), and a bad one rejects with a TypeError.
@@ -1262,12 +1300,31 @@ extension JSRealm {
                 req.attributes.append(JSImportAttribute(key: heap.swiftString(heap.slot(reqObj, i)), value: heap.swiftString(heap.slot(reqObj, i + 1))))
                 i += 2
             }
-            let m = try hostLoadModule(req, referrer: heap.swiftString(heap.slot(reqObj, 0)))
+            // Load the graph. A host answer of .pending parks the import
+            // (retried by resumePendingImports) instead of rejecting.
+            es.loadPending = false
+            let m: Int
+            do throws(JSThrow) {
+                m = try hostLoadModule(req, referrer: heap.swiftString(heap.slot(reqObj, 0)))
+                if !req.isSourcePhase { try loadModuleGraph(m) }
+            } catch {
+                if heap.termination == nil && es.loadPending {
+                    es.loadPending = false
+                    _ = takeException()
+                    if es.parkedImports.count >= JSRealm.maxParkedImports {
+                        throw throwTypeError("Too many pending import() calls")
+                    }
+                    var j = JSJob(kind: 5, a: p, b: spec, c: reqObj)
+                    j.realm = UInt16(truncatingIfNeeded: realmID)
+                    es.parkedImports.append(j)
+                    return
+                }
+                throw error
+            }
             if req.isSourcePhase {
                 try resolvePromise(p, try moduleSourceObject(m))
                 return
             }
-            try loadModuleGraph(m)
             try linkModule(m)
             let depth = heap.rootDepth
             defer { heap.popRoots(to: depth) }

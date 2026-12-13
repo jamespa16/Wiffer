@@ -15,6 +15,16 @@
 //     synchronous module loader from the fetched sources. After the ordered
 //     list: DOMContentLoaded; once nothing is pending (subresources and
 //     async scripts): load.
+//   * import() of a module not fetched yet (lazy chunks): the realm's module
+//     loader answers .pending and starts the fetch through the loader; the
+//     engine parks the import(). Each arriving module's static imports are
+//     fetched too (one fetch per URL: the module map is moduleSources). Once
+//     the arrival's known graph is settled (loaded or failed) the parked
+//     imports are retried (realm.resumePendingImports, as microtasks), which
+//     link and evaluate them, or reject with a TypeError on a failed fetch.
+//     A <script type=module> whose graph still misses a module at run time
+//     (found late, e.g. after an import map) waits the same way and reruns.
+//     Limits: maxModules URLs and maxModuleBytes of module source per page.
 //   * Script-inserted scripts (createElement + appendChild, document.write)
 //     are found through a lib/html mutation observer; inline ones run as the
 //     next task (not synchronously inside the insertion: the DOM operation is
@@ -197,6 +207,20 @@ final class BrowserScripts {
     var hungLogged = false
     var maxScripts = 2000
     var maxModules = 500
+    /// Module source bytes per page (all modules together).
+    var maxModuleBytes = 64 << 20
+    var moduleBytes = 0
+    /// Parsed static import specifiers per module URL (import() prefetch).
+    var moduleSpecifiers: [String: [String]] = [:]
+    /// Inline module names (their base URL is the document's).
+    var inlineModuleNames: Set<String> = []
+    /// <script type=module> items whose graph missed a module at run time:
+    /// rerun once it settles (with how often each has been retried).
+    var lateModules: [(item: BrowserScriptItem, tries: Int)] = []
+    var lateRetryQueued = false
+    /// The module loader answered .pending during the current evaluation.
+    var sawPendingModule = false
+    var inModuleLoader = false
     /// Scripts may grow the document to this many nodes (9J: a million
     /// script-made nodes, each with a JS wrapper and later layout boxes,
     /// would exhaust a 1 GiB machine long before the JS heap cap). Past it
@@ -264,6 +288,7 @@ final class BrowserScripts {
         if let items = loader.sessionStorage[origin] { page.bindings.sessionItems = items }
         page.bindings.host.storageChanged = { items in loader.localStorage[origin] = items }
         observerID = document.addMutationObserver { m in me.mutated(m) }
+        installModuleLoader()
         _ = base
     }
 
@@ -281,6 +306,10 @@ final class BrowserScripts {
         observerID = -1
         web.tearDown()
         page.runtime.interruptHandler = nil
+        page.realm.cancelPendingImports()
+        page.realm.moduleRequestLoader = nil
+        page.realm.importMetaHook = nil
+        lateModules = []
         page.tearDown()
     }
 
@@ -377,10 +406,19 @@ final class BrowserScripts {
     /// The parser's scripts, in document order. Starts their fetches.
     func collect() {
         var nodes: [HTMLNode] = []
+        var preloads: [String] = []
         page.document.walk { n in
             if n.kind == .element && n.name == "script" && (n.namespace == .html || n.namespace == .svg) { nodes.append(n) }
+            if n.kind == .element && n.name == "link" && n.namespace == .html, let rel = n.attribute("rel"),
+               browserLowerTrim(rel).split(separator: " ").contains("modulepreload"),
+               let h = n.attribute("href"), !h.isEmpty, let u = loader.page?.resolve(h), preloads.count < maxModules {
+                preloads.append(u.href)
+            }
             return nodes.count < maxScripts
         }
+        // <link rel=modulepreload>: fetched now into the module map (not
+        // evaluated), so later imports of them need no round trip.
+        for u in preloads { startModuleFetch(u) }
         for n in nodes { prepare(n, dynamic: false) }
     }
 
@@ -428,6 +466,7 @@ final class BrowserScripts {
             if isModule {
                 inlineModules += 1
                 item.moduleName = url.href + "#module" + String(inlineModules)
+                inlineModuleNames.insert(item.moduleName)
                 item.source = text
                 moduleSources[item.moduleName] = text
                 scanImports(item.moduleName, text, for: item)
@@ -521,6 +560,56 @@ final class BrowserScripts {
         loader.fetchModule(rec, key: u)
     }
 
+    /// Fetch `u` for import() (no item waits): false if over the limits or
+    /// unfetchable (then it is in moduleFailed).
+    @discardableResult
+    func startModuleFetch(_ u: String) -> Bool {
+        if moduleSources[u] != nil || moduleWaiters[u] != nil { return true }
+        if moduleFailed.contains(u) { return false }
+        if moduleWaiters.count + moduleSources.count >= maxModules || stopped {
+            moduleFailed.insert(u)
+            log("subresource failed: " + u + ": module (limit)")
+            return false
+        }
+        moduleWaiters[u] = []
+        guard let rec = URLRecord.parseOrNil(u) else {
+            moduleArrived(u, nil)
+            return false
+        }
+        loader.fetchModule(rec, key: u)
+        return !moduleFailed.contains(u)
+    }
+
+    /// The import specifiers of a fetched module (cached; [] on a syntax error).
+    func specifiers(_ u: String) -> [String] {
+        if let s = moduleSpecifiers[u] { return s }
+        guard let src = moduleSources[u] else { return [] }
+        let s = page.realm.moduleRequests(source: src) ?? []
+        moduleSpecifiers[u] = s
+        return s
+    }
+
+    /// Fetch what the graph from `root` imports that is not here yet, walking
+    /// through the modules already fetched (iteratively; bounded by
+    /// maxModules). True when nothing reachable is still being fetched.
+    @discardableResult
+    func prefetchGraph(_ root: String) -> Bool {
+        var settled = true
+        var work = [root]
+        var seen: Set<String> = [root]
+        while let k = work.popLast() {
+            if moduleWaiters[k] != nil { settled = false; continue }
+            guard moduleSources[k] != nil else { continue }
+            for spec in specifiers(k) {
+                guard let u = resolveModule(spec, referrer: k), seen.insert(u).inserted else { continue }
+                if seen.count > maxModules { return settled }
+                if moduleSources[u] == nil && !moduleFailed.contains(u) && moduleWaiters[u] == nil { startModuleFetch(u) }
+                work.append(u)
+            }
+        }
+        return settled
+    }
+
     /// Resolve a module specifier: relative or absolute URLs, and bare
     /// specifiers through the page's import map (9J: GitHub's React bundles
     /// import "react").
@@ -529,7 +618,9 @@ final class BrowserScripts {
         let relative = spec.hasPrefix("/") || spec.hasPrefix("./") || spec.hasPrefix("../")
         var asURL: String? = nil
         if relative {
-            guard let base = URLRecord.parseOrNil(referrer) ?? loader.page?.base else { return nil }
+            // Inline scripts and modules resolve against the document's base URL.
+            let inline = referrer == url.href || inlineModuleNames.contains(referrer)
+            guard let base = (inline ? loader.page?.base : nil) ?? URLRecord.parseOrNil(referrer) ?? loader.page?.base else { return nil }
             asURL = base.resolve(b)?.href
         } else if let u = URLRecord.parseOrNil(spec) {
             asURL = u.href
@@ -608,16 +699,78 @@ final class BrowserScripts {
 
     func moduleArrived(_ key: String, _ resp: BrowserResponse?) {
         let waiters = moduleWaiters.removeValue(forKey: key) ?? []
-        if let r = resp, r.status < 400 {
+        if let r = resp, r.status < 400, moduleBytes + r.body.count <= maxModuleBytes {
             let body = decode(r.body, contentType: r.contentType, element: page.document)
+            moduleBytes += body.count
             moduleSources[key] = body
             if let ct = r.contentType { moduleContentTypes[key] = ct }
             for w in waiters { scanImports(key, body, for: w) }
         } else {
             moduleFailed.insert(key)
-            log("subresource failed: " + key + ": module")
+            log("subresource failed: " + key + ": module" + (resp != nil && resp!.status < 400 ? " (limit)" : ""))
         }
         for w in waiters { w.modulesPending -= 1 }
+        if stopped || inModuleLoader { return }
+        // Waiting import() calls and late module scripts: fetch the new
+        // module's imports, and retry once its known graph has settled.
+        if page.realm.pendingImportCount > 0 || !lateModules.isEmpty {
+            if prefetchGraph(key) {
+                page.realm.resumePendingImports()
+                queueLateModules()
+                loader.scheduleScripts()
+            }
+        }
+    }
+
+    /// Rerun the late module scripts (as a task).
+    func queueLateModules() {
+        if lateModules.isEmpty || lateRetryQueued { return }
+        lateRetryQueued = true
+        page.loop.queueTask { [unowned(unsafe) self] in
+            self.lateRetryQueued = false
+            if self.stopped { return }
+            let list = self.lateModules
+            self.lateModules = []
+            for (item, tries) in list {
+                self.currentName = item.moduleName
+                self.runModule(item, tries: tries + 1)
+                self.currentName = ""
+            }
+        }
+    }
+
+    /// The realm's module loader: answers from moduleSources, or starts the
+    /// fetch and answers .pending (import() then waits; see the header).
+    func installModuleLoader() {
+        let realm = page.realm
+        unowned(unsafe) let me = self
+        realm.moduleRequestLoader = { (realm: JSRealm, req: JSModuleRequest, referrer: String) -> JSModuleLoadResult in
+            let specifier = req.specifier
+            guard let u = me.resolveModule(specifier, referrer: referrer) else {
+                return .error("Failed to resolve module specifier \"" + specifier + "\"")
+            }
+            // Import attributes: HTML supports `type: "json"` (the engine
+            // has already rejected unknown keys and types).
+            if let t = req.type {
+                guard t == "json" else { return .error("Module " + u + ": unsupported module type \"" + t + "\"") }
+                if let ct = me.moduleContentTypes[u], !BrowserScripts.isJSONMIME(ct) {
+                    return .error("Failed to load JSON module " + u + ": the MIME type \"" + String(decoding: ct, as: UTF8.self) + "\" is not JSON")
+                }
+            }
+            if let s = me.moduleSources[u] { return .source(url: u, bytes: s) }
+            if me.moduleFailed.contains(u) || me.stopped { return .error("Failed to fetch module " + u) }
+            me.inModuleLoader = true
+            let ok = me.startModuleFetch(u)
+            me.inModuleLoader = false
+            if !ok { return .error("Failed to fetch module " + u) }
+            me.sawPendingModule = true
+            return .pending
+        }
+        // import.meta.url of an inline module is the document's base URL.
+        realm.importMetaHook = { (realm: JSRealm, name: String, meta: JSValue) in
+            guard me.inlineModuleNames.contains(name), let b = me.loader.page?.base else { return }
+            _ = realm.heap.createDataProperty(meta, realm.heap.key("url"), realm.string(b.href))
+        }
     }
 
     // MARK: Running
@@ -704,28 +857,20 @@ final class BrowserScripts {
         if item.src != nil { beginTask(); page.fireElementEvent("load", at: item.node) }
     }
 
-    func runModule(_ item: BrowserScriptItem) {
+    func runModule(_ item: BrowserScriptItem, tries: Int = 0) {
         let realm = page.realm
-        let sources = moduleSources
-        unowned(unsafe) let me = self
-        realm.moduleRequestLoader = { (realm: JSRealm, req: JSModuleRequest, referrer: String) -> JSModuleLoadResult in
-            let specifier = req.specifier
-            guard let u = me.resolveModule(specifier, referrer: referrer) else {
-                return .error("Failed to resolve module specifier \"" + specifier + "\"")
-            }
-            // Import attributes: HTML supports `type: "json"` (the engine
-            // has already rejected unknown keys and types).
-            if let t = req.type {
-                guard t == "json" else { return .error("Module " + u + ": unsupported module type \"" + t + "\"") }
-                if let ct = me.moduleContentTypes[u], !BrowserScripts.isJSONMIME(ct) {
-                    return .error("Failed to load JSON module " + u + ": the MIME type \"" + String(decoding: ct, as: UTF8.self) + "\" is not JSON")
-                }
-            }
-            if let s = me.moduleSources[u] ?? sources[u] { return .source(url: u, bytes: s) }
-            return .error("Failed to fetch module " + u + " (dynamic import() of a module that was not pre-fetched)")
-        }
         beginTask()
+        sawPendingModule = false
         let c = realm.evaluateModule(source: moduleSources[item.moduleName] ?? [], name: item.moduleName)
+        if case .exception = c, sawPendingModule, tries < 8, !stopped {
+            // A module of the graph was found late and is being fetched:
+            // the root stays registered; evaluate again once it settles.
+            sawPendingModule = false
+            lateModules.append((item: item, tries: tries))
+            if moduleWaiters.isEmpty { queueLateModules() }
+            return
+        }
+        sawPendingModule = false
         switch c {
         case .normal(let p):
             let d = realm.heap.rootDepth

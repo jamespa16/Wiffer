@@ -436,6 +436,45 @@ func jsVM2ModuleTests(_ t: Tests, stress: Bool) {
     t.equal((realm.moduleRequests(source: Array("import a from 'p'; export * from 'q'; import 'p'".utf8)) ?? []).joined(separator: ","),
             "p,q", "moduleRequests")
     t.check(realm.moduleNamespace(url: "x") != nil, "moduleNamespace")
+
+    // .pending: import() parks until the host resumes it (an async loader).
+    do {
+        let ar = rt.makeRealm()
+        ar.heap.gcEveryAllocation = stress
+        var out: [String] = []
+        ar.printHandler = { (s: String) in out.append(s) }
+        var have: [String: String] = [:]
+        var asked: [String] = []
+        let all = ["a": "import {b} from 'b'; globalThis.na = (globalThis.na || 0) + 1; export const v = 'a' + b",
+                   "b": "export const b = 'B'", "c": "export default 1"]
+        ar.moduleLoader = { (r: JSRealm, spec: String, ref: String) -> JSModuleLoadResult in
+            if let s = have[spec] { return .source(url: spec, bytes: Array(s.utf8)) }
+            if spec == "gone" && asked.contains(spec) { return .error("failed: gone") }
+            if !asked.contains(spec) { asked.append(spec) }
+            return .pending
+        }
+        _ = ar.evaluate(source: "import('a').then(m => print('1 ' + m.v)); import('a').then(m => print('2 ' + m.v + ' ' + na));"
+                        + "import('gone').catch(e => print(e.name + ': ' + e.message)); print('sync')", name: "classic.js")
+        _ = ar.runJobs()
+        t.equal(out.joined(separator: "|"), "sync", "pending import() stays pending")
+        t.equal(ar.pendingImportCount, 3, "three parked imports")
+        have["a"] = all["a"]
+        ar.resumePendingImports()
+        _ = ar.runJobs()
+        t.equal(asked.joined(separator: ","), "a,gone,b", "the transitive import is asked for on retry")
+        t.equal(ar.pendingImportCount, 2, "still parked on b; the failed load rejected")
+        ar.heap.collectGarbage()
+        have["b"] = all["b"]
+        ar.resumePendingImports()
+        _ = ar.runJobs()
+        t.equal(out.joined(separator: "|"), "sync|TypeError: failed: gone|1 aB|2 aB 1", "resumed imports settle; evaluated once")
+        t.equal(ar.pendingImportCount, 0, "nothing parked")
+        // .pending outside import() is a TypeError.
+        have["c"] = nil
+        if case .exception(let e) = ar.evaluateModule(source: "import 'c'", name: "root2") {
+            t.check(e.message.hasPrefix("TypeError"), "static .pending is a TypeError: " + e.message)
+        } else { t.check(false, "static .pending is a TypeError") }
+    }
 }
 
 func jsVM2Fuzz(_ t: Tests) {
