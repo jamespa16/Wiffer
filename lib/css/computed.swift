@@ -71,10 +71,13 @@ struct CSSComputedStyle {
     var flexWrap = CSSFlexWrap.nowrap
     var flexGrow = 0.0, flexShrink = 1.0
     var flexBasis = CSSDimension.auto
-    var justifyContent = CSSJustifyContent.flexStart
+    var justifyContent = CSSJustifyContent.normal
     var alignItems = CSSAlign.stretch
     var alignSelf = CSSAlign.auto
     var rowGap = CSSLP.zero, columnGap = CSSLP.zero
+
+    // Grid (gridprops.swift)
+    var grid = CSSGridStyle()
 
     // Generated content (::before/::after): `contentKind == .items` => `contentItems`.
     var contentKind = CSSContentKind.normal
@@ -210,6 +213,9 @@ struct CSSComputedStyle {
              .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath, .clip,
              .maskImage, .maskMode, .maskRepeat, .maskSize, .maskPosition, .backgroundSize, .backgroundPosition:
             copySVGProperty(prop, from: s)
+        case .gridTemplateColumns, .gridTemplateRows, .gridTemplateAreas, .gridAutoColumns, .gridAutoRows, .gridAutoFlow,
+             .gridColumnStart, .gridColumnEnd, .gridRowStart, .gridRowEnd, .justifyItems, .justifySelf, .alignContent:
+            copyGridProperty(prop, from: s)
         case .custom: break
         }
     }
@@ -421,6 +427,9 @@ struct CSSComputedStyle {
              .strokeMiterlimit, .strokeDasharray, .strokeDashoffset, .clipRule, .stopColor, .stopOpacity, .clipPath, .clip,
              .maskImage, .maskMode, .maskRepeat, .maskSize, .maskPosition, .backgroundSize, .backgroundPosition:
             applySVG(prop, v, ctx: ctx)
+        case .gridTemplateColumns, .gridTemplateRows, .gridTemplateAreas, .gridAutoColumns, .gridAutoRows, .gridAutoFlow,
+             .gridColumnStart, .gridColumnEnd, .gridRowStart, .gridRowEnd, .justifyItems, .justifySelf, .alignContent:
+            applyGrid(prop, v, ctx: ctx)
         case .custom: break
         }
     }
@@ -445,6 +454,7 @@ struct CSSComputedStyle {
                 display = .block
             case .inlineTable: display = .table
             case .inlineFlex: display = .flex
+            case .inlineGrid: display = .grid
             default: break
             }
         }

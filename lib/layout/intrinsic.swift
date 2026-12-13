@@ -62,6 +62,8 @@ extension LayoutContext {
                 n += 1
             }
             if row && n > 1 { mx += gap * Double(n - 1); if b.style.flexWrap == .nowrap { mn += gap * Double(n - 1) } }
+        case .grid:
+            (mn, mx) = gridIntrinsic(b)
         case .block, .cell, .caption:
             if b.childrenInline { return inlineIntrinsic(b) }
             var floatRow = 0.0

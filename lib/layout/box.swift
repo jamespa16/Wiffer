@@ -98,6 +98,7 @@ enum LayoutBoxKind: UInt8 {
     case marker         // outside list marker
     case table, rowGroup, row, cell, caption
     case flex
+    case grid
 }
 
 enum LayoutReplacedKind: UInt8 {
@@ -237,7 +238,7 @@ final class LayoutBox {
     var isOutOfFlow: Bool { isFloat || isAbs }
     /// Inline-level box that is laid out as a unit inside a line.
     var isAtomicInline: Bool {
-        inlineLevel && (kind == .block || kind == .replaced || kind == .table || kind == .flex)
+        inlineLevel && (kind == .block || kind == .replaced || kind == .table || kind == .flex || kind == .grid)
     }
     /// The element this box represents, for hit testing (text: its parent element).
     var element: HTMLNode? {

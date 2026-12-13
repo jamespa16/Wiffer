@@ -24,6 +24,9 @@ enum CSSProp: UInt8 {
     case fill, fillOpacity, fillRule, stroke, strokeWidth, strokeOpacity, strokeLinecap, strokeLinejoin
     case strokeMiterlimit, strokeDasharray, strokeDashoffset, clipRule, stopColor, stopOpacity, clipPath, clip
     case maskImage, maskMode, maskRepeat, maskSize, maskPosition, backgroundSize, backgroundPosition
+    // Grid (gridprops.swift)
+    case gridTemplateColumns, gridTemplateRows, gridTemplateAreas, gridAutoColumns, gridAutoRows, gridAutoFlow
+    case gridColumnStart, gridColumnEnd, gridRowStart, gridRowEnd, justifyItems, justifySelf, alignContent
     case custom
 }
 
@@ -91,6 +94,11 @@ private let cssLonghandNames: [String: CSSProp] = [
     "stop-color": .stopColor, "stop-opacity": .stopOpacity, "clip-path": .clipPath, "clip": .clip,
     "mask-image": .maskImage, "mask-mode": .maskMode, "mask-repeat": .maskRepeat, "mask-size": .maskSize,
     "mask-position": .maskPosition, "background-size": .backgroundSize, "background-position": .backgroundPosition,
+    "grid-template-columns": .gridTemplateColumns, "grid-template-rows": .gridTemplateRows,
+    "grid-template-areas": .gridTemplateAreas, "grid-auto-columns": .gridAutoColumns, "grid-auto-rows": .gridAutoRows,
+    "grid-auto-flow": .gridAutoFlow, "grid-column-start": .gridColumnStart, "grid-column-end": .gridColumnEnd,
+    "grid-row-start": .gridRowStart, "grid-row-end": .gridRowEnd, "justify-items": .justifyItems,
+    "justify-self": .justifySelf, "align-content": .alignContent,
 ]
 
 private let cssAliases: [String: String] = [
@@ -147,7 +155,7 @@ func cssCanonicalPropertyName(_ name: String) -> String {
 /// The longhands a (canonical, lowercase) property name sets; nil if unknown.
 func cssLonghands(of name: String) -> [CSSProp]? {
     if let p = cssLonghandNames[name] { return [p] }
-    return cssShorthands[name]
+    return cssShorthands[name] ?? cssGridShorthands[name]
 }
 
 // MARK: - Component helpers
@@ -205,8 +213,8 @@ private func cssKeywordTable(_ p: CSSProp) -> [String]? {
     case .listStylePosition: return CSSListStylePosition.cssNames
     case .flexDirection: return CSSFlexDirection.cssNames
     case .flexWrap: return CSSFlexWrap.cssNames
-    case .justifyContent: return CSSJustifyContent.cssNames
-    case .alignItems, .alignSelf: return CSSAlign.cssNames
+    case .justifyContent, .alignContent: return CSSJustifyContent.cssNames
+    case .alignItems, .alignSelf, .justifyItems, .justifySelf: return CSSAlign.cssNames
     case .borderCollapse: return CSSBorderCollapse.cssNames
     case .tableLayout: return CSSTableLayout.cssNames
     case .borderTopStyle, .borderRightStyle, .borderBottomStyle, .borderLeftStyle: return CSSBorderStyle.cssNames
@@ -219,8 +227,7 @@ private func cssKeywordTable(_ p: CSSProp) -> [String]? {
 private func cssKeywordAlias(_ p: CSSProp, _ s: String) -> String {
     switch p {
     case .display:
-        if s == "flow-root" || s == "grid" { return "block" }
-        if s == "inline-grid" { return "inline-block" }
+        if s == "flow-root" { return "block" }
         if s == "-webkit-flex" { return "flex" }
         if s == "-webkit-inline-flex" { return "inline-flex" }
         return s
@@ -245,17 +252,19 @@ private func cssKeywordAlias(_ p: CSSProp, _ s: String) -> String {
         case "upper-latin": return "upper-alpha"
         default: return s
         }
-    case .justifyContent:
+    case .justifyContent, .alignContent:
         switch s {
-        case "start", "left", "normal", "stretch", "flex-start": return "flex-start"
+        case "start", "left", "flex-start": return "flex-start"
+        case "normal", "stretch": return "normal"
         case "end", "right": return "flex-end"
         default: return s
         }
-    case .alignItems, .alignSelf:
+    case .alignItems, .alignSelf, .justifyItems, .justifySelf:
         switch s {
         case "normal": return p == .alignItems ? "stretch" : "auto"
-        case "start", "self-start": return "flex-start"
-        case "end", "self-end": return "flex-end"
+        case "legacy": return p == .justifyItems ? "auto" : s
+        case "start", "self-start", "left": return "flex-start"
+        case "end", "self-end", "right": return "flex-end"
         case "first baseline", "last baseline": return "baseline"
         default: return s
         }
@@ -410,6 +419,9 @@ func cssParseLonghand(_ p: CSSProp, _ c: [CSSComponent], resolveURL: ((String) -
             // align-items has no `auto`.
             if p == .alignItems && k == "auto" { return nil }
         }
+        if p == .justifyItems || p == .justifySelf {
+            if k == "baseline" { return nil }
+        }
         return .keyword(UInt8(idx))
     }
     switch p {
@@ -492,7 +504,9 @@ func cssParseLonghand(_ p: CSSProp, _ c: [CSSComponent], resolveURL: ((String) -
         for item in c { if let id = cssIdent(item) { return .ident(id) } }
         return nil
     case .transform: return cssParseTransform(c)
-    default: return cssParseSVGLonghand(p, c, resolveURL: resolveURL)
+    default:
+        if cssIsGridProp(p) { return cssParseGridLonghand(p, c) }
+        return cssParseSVGLonghand(p, c, resolveURL: resolveURL)
     }
 }
 
@@ -810,7 +824,7 @@ func cssExpandDeclaration(_ name: String, _ comps: [CSSComponent], resolveURL: (
     case "gap": return cssPair([.rowGap, .columnGap], comps, resolveURL)
     case "border-spacing": return cssPair([.borderSpacingH, .borderSpacingV], comps, resolveURL)
     case "text-decoration": return cssParseTextDecoration(comps)
-    default: return nil
+    default: return cssExpandGridShorthand(name, comps, resolveURL)
     }
 }
 

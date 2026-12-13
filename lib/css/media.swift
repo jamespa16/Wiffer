@@ -308,8 +308,7 @@ func cssEvalMedia(_ c: CSSMediaCondition, _ ctx: CSSContext) -> Int8 {
 // MARK: - @supports
 
 /// Evaluates a (keepWS) @supports condition: declarations we can parse,
-/// selector(), not/and/or and parentheses. `display: grid` is reported
-/// unsupported so pages fall back to layouts we can do.
+/// selector(), not/and/or and parentheses.
 func cssEvalSupports(_ comps: [CSSComponent]) -> Bool {
     let c = cssStripWSKeepingStructure(comps)
     return cssEvalSupportsList(c, 0) == 1
@@ -365,9 +364,5 @@ private func cssEvalSupportsBlock(_ inner: [CSSComponent], _ depth: Int) -> Int8
     if value.isEmpty { return name.hasPrefix("--") ? 1 : 0 }
     let decls = cssMakeDeclarations(name: name, value, important: false, resolveURL: nil)
     if decls.isEmpty { return 0 }
-    if cssCanonicalPropertyName(name) == "display", value.count == 1, case .token(.ident(let v)) = value[0] {
-        let l = cssLower(v)
-        if l == "grid" || l == "inline-grid" { return 0 }
-    }
     return 1
 }

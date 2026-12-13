@@ -14,13 +14,15 @@ extension CSSKeywordEnum {
 enum CSSDisplay: UInt8, CSSKeywordEnum {
     case none, block, inline, inlineBlock, listItem, table, inlineTable, tableRowGroup,
          tableHeaderGroup, tableFooterGroup, tableRow, tableColumnGroup, tableColumn,
-         tableCell, tableCaption, flex, inlineFlex, contents
+         tableCell, tableCaption, flex, inlineFlex, contents, grid, inlineGrid
     static let cssNames = ["none", "block", "inline", "inline-block", "list-item", "table", "inline-table",
                            "table-row-group", "table-header-group", "table-footer-group", "table-row",
                            "table-column-group", "table-column", "table-cell", "table-caption", "flex",
-                           "inline-flex", "contents"]
+                           "inline-flex", "contents", "grid", "inline-grid"]
     static var cssDefault: CSSDisplay { .inline }
-    var isInlineLevel: Bool { self == .inline || self == .inlineBlock || self == .inlineTable || self == .inlineFlex }
+    var isInlineLevel: Bool {
+        self == .inline || self == .inlineBlock || self == .inlineTable || self == .inlineFlex || self == .inlineGrid
+    }
 }
 
 enum CSSPosition: UInt8, CSSKeywordEnum {
@@ -108,9 +110,10 @@ enum CSSFlexWrap: UInt8, CSSKeywordEnum {
 }
 
 enum CSSJustifyContent: UInt8, CSSKeywordEnum {
-    case flexStart, flexEnd, center, spaceBetween, spaceAround, spaceEvenly
-    static let cssNames = ["flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly"]
-    static var cssDefault: CSSJustifyContent { .flexStart }
+    /// `normal` (also `stretch`): flex-start for flex; stretches auto tracks in grid.
+    case flexStart, flexEnd, center, spaceBetween, spaceAround, spaceEvenly, normal
+    static let cssNames = ["flex-start", "flex-end", "center", "space-between", "space-around", "space-evenly", "normal"]
+    static var cssDefault: CSSJustifyContent { .normal }
 }
 
 enum CSSAlign: UInt8, CSSKeywordEnum {

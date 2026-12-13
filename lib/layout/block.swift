@@ -194,8 +194,8 @@ final class LayoutContext {
     func establishesBFC(_ b: LayoutBox) -> Bool {
         if b.parent == nil || b.isFloat || b.isAbs { return true }
         if b.inlineLevel && b.kind != .inline && b.kind != .text { return true }
-        if b.kind == .cell || b.kind == .caption || b.kind == .flex || b.kind == .table || b.kind == .replaced { return true }
-        if let p = b.parent, p.kind == .flex { return true }
+        if b.kind == .cell || b.kind == .caption || b.kind == .flex || b.kind == .grid || b.kind == .table || b.kind == .replaced { return true }
+        if let p = b.parent, p.kind == .flex || p.kind == .grid { return true }
         if b.style.overflowX != .visible || b.style.overflowY != .visible { return true }
         return false
     }
@@ -261,7 +261,7 @@ final class LayoutContext {
         // Flex/table/inline parents can overwrite their atomic children's
         // measured sizes after this call. Reuse only ordinary block BFCs,
         // whose parents change their position but preserve local geometry.
-        let reusable = bfcRoot && b.kind == .block && !b.inlineLevel && b.parent?.kind != .flex
+        let reusable = bfcRoot && b.kind == .block && !b.inlineLevel && b.parent?.kind != .flex && b.parent?.kind != .grid
         if reusable && b.layoutGen == gen && b.layoutKeyW == cbW && b.layoutKeyH == (cbH ?? -1)
             && b.layoutKeyAvail == (availIn ?? -1) && b.layoutKeyForce == (forceW ?? -1) && b.layoutKeyShrink == shrink {
             // The parent adds its content offset after every call. Return
@@ -326,6 +326,8 @@ final class LayoutContext {
         var contentH = 0.0
         if b.kind == .flex {
             contentH = layoutFlex(b, contentW: cw, contentH: specH, cbH: cbH, minH: clampHeight(b, 0, cbH), maxCbH: cbH)
+        } else if b.kind == .grid {
+            contentH = layoutGrid(b, contentW: cw, contentH: specH, cbH: cbH)
         } else if b.childrenInline {
             contentH = layoutInline(b, contentW: cw, cbH: childCbH, floats: inner, ox: ox, oy: boy)
         } else {

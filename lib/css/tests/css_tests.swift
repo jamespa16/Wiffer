@@ -139,6 +139,7 @@ func libTests(_ t: Tests) {
     testPseudoElements(t)
     cssShadowTests(t)
     testSVGProperties(t)
+    cssGridTests(t)
     testFuzz(t)
     testPerformance(t)
 }
@@ -197,7 +198,7 @@ func testParser(_ t: Tests) {
     s = cssParseStylesheet("a { width: calc(1px + (2px; } b { color: red }")
     t.equal(ruleCount(s), 0, "unbalanced paren swallows the rest (like browsers)")
     s = cssParseStylesheet("@supports (display: flex) { a { color: red } } @supports (display: grid) { b { color: red } } @supports not (foo: bar) { c { color: red } } @supports (color: red) and (width: 1px) { d { top: 0 } } @supports selector(a > b) { e { top: 0 } }")
-    t.equal(ruleCount(s), 4, "@supports: flex yes, grid no, not(unknown) yes, and yes, selector() yes")
+    t.equal(ruleCount(s), 5, "@supports: flex yes, grid yes, not(unknown) yes, and yes, selector() yes")
     s = cssParseStylesheet("@layer base { a { color: red } } @layer x, y;")
     t.equal(ruleCount(s), 1, "@layer block contents kept")
     // Deep nesting must not overflow anything.

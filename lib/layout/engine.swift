@@ -703,6 +703,7 @@ private func layoutKindName(_ b: LayoutBox) -> String {
     case .cell: k = "cell"
     case .caption: k = "caption"
     case .flex: k = b.inlineLevel ? "inline-flex" : "flex"
+    case .grid: k = b.inlineLevel ? "inline-grid" : "grid"
     }
     if b.anonymous { k = "anon-" + k }
     return k

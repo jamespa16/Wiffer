@@ -100,6 +100,8 @@ final class LayoutBuilder {
             case .tableColumn, .tableColumnGroup: return nil
             case .flex: kind = .flex
             case .inlineFlex: kind = .flex; inlineLevel = true
+            case .grid: kind = .grid
+            case .inlineGrid: kind = .grid; inlineLevel = true
             case .none: return nil
             }
         }
@@ -208,6 +210,8 @@ final class LayoutBuilder {
         case .inlineBlock: kind = .block; inl = true
         case .flex: kind = .flex
         case .inlineFlex: kind = .flex; inl = true
+        case .grid: kind = .grid
+        case .inlineGrid: kind = .grid; inl = true
         default: kind = .block
         }
         let p = newBox(kind, box.node, style)
@@ -308,7 +312,7 @@ final class LayoutBuilder {
         case .table: fixTable(box)
         case .rowGroup: fixRowGroup(box)
         case .row: fixRow(box)
-        case .flex: fixFlex(box)
+        case .flex, .grid: fixFlex(box)
         default: break
         }
     }

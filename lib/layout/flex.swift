@@ -208,7 +208,7 @@ extension LayoutContext {
             if autoMargins > 0 && remaining > 0 { autoShare = remaining / Double(autoMargins) }
             else {
                 switch b.style.justifyContent {
-                case .flexStart: break
+                case .flexStart, .normal: break
                 case .flexEnd: start = remaining
                 case .center: start = remaining / 2
                 case .spaceBetween: if remaining > 0 && line.count > 1 { between = remaining / (n - 1) }

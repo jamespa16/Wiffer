@@ -496,7 +496,7 @@ func jsdomComputedPairs(_ s: CSSComputedStyle, rect: LayoutRect?) -> [(String, S
     p.append(("flex-grow", jsdomFormatNumber(s.flexGrow)))
     p.append(("flex-shrink", jsdomFormatNumber(s.flexShrink)))
     p.append(("flex-basis", jsdomDimension(s.flexBasis, used: nil)))
-    p.append(("justify-content", s.justifyContent == .flexStart ? "normal" : jsdomKeyword(s.justifyContent)))
+    p.append(("justify-content", jsdomKeyword(s.justifyContent)))
     p.append(("align-items", s.alignItems == .stretch ? "normal" : jsdomKeyword(s.alignItems)))
     p.append(("align-self", jsdomKeyword(s.alignSelf)))
     p.append(("row-gap", s.rowGap.px == 0 && s.rowGap.pct == 0 ? "normal" : jsdomLP(s.rowGap)))
