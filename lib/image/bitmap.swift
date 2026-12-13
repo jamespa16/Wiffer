@@ -208,9 +208,12 @@ func imageScaleBilinear(_ src: ImageBitmap, width dw: Int, height dh: Int, maxBy
 
 /// Composite `src` (straight alpha) over the XRGB destination with its
 /// top-left at (x, y), clipping to the destination. `stride` is in pixels.
-/// Written destination pixels keep a zero high byte.
+/// Written destination pixels keep a zero high byte. `alpha` (0...255)
+/// scales the source alpha (CSS opacity); 255 takes the unscaled fast path.
 func imageBlend(into dst: UnsafeMutablePointer<UInt32>, stride: Int, width dw: Int, height dh: Int,
-                src: ImageBitmap, x: Int, y: Int) {
+                src: ImageBitmap, x: Int, y: Int, alpha: Int = 255) {
+    let gal = max(0, min(255, alpha))
+    if gal == 0 { return }
     guard src.pixels.count >= src.width * src.height, stride >= dw else { return }
     let x0 = max(x, 0), y0 = max(y, 0)
     let x1 = min(x &+ src.width, dw), y1 = min(y &+ src.height, dh)
@@ -221,7 +224,8 @@ func imageBlend(into dst: UnsafeMutablePointer<UInt32>, stride: Int, width dw: I
             let drow = dy * stride
             for dx in x0..<x1 {
                 let s = sp[srow + dx]
-                let a = Int(s >> 24)
+                var a = Int(s >> 24)
+                if gal < 255 { a = (a * gal + 127) / 255 }
                 if a == 255 { dst[drow + dx] = s & 0x00ff_ffff; continue }
                 if a == 0 { continue }
                 let d = dst[drow + dx]

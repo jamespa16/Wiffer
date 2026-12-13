@@ -341,7 +341,7 @@ extension LayoutEngine {
                 let w = layoutInt(r.w), h = layoutInt(r.h)
                 if w <= 0 || h <= 0 { continue }
                 guard let scaled = scaledImage(src, bm, w, h) else { continue }
-                imageBlend(into: sub, stride: stride, width: sw, height: sh, src: scaled, x: layoutInt(r.x) - cx0, y: layoutInt(r.y) - cy0)
+                imageBlend(into: sub, stride: stride, width: sw, height: sh, src: scaled, x: layoutInt(r.x) - cx0, y: layoutInt(r.y) - cy0, alpha: Int(it.color >> 24))
             case .bgImage:
                 guard let url = it.box.style.backgroundImage, let get = images, let bm0 = get(url), bm0.width > 0, bm0.height > 0 else { continue }
                 let st = it.box.style
@@ -366,7 +366,7 @@ extension LayoutEngine {
                 if nx * ny > 20_000 { continue }
                 for ty in 0..<max(1, ny) {
                     for tx in 0..<max(1, nx) {
-                        imageBlend(into: tsub, stride: stride, width: tw2, height: th2, src: bm, x: bx + tx * tw, y: by + ty * th)
+                        imageBlend(into: tsub, stride: stride, width: tw2, height: th2, src: bm, x: bx + tx * tw, y: by + ty * th, alpha: Int(it.color >> 24))
                     }
                 }
             case .svg:

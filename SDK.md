@@ -837,7 +837,7 @@ complex-script shaping. `user/browse/main.swift` is the reference setup.
 let bmp = try imageDecode(bytes, maxBytes: 64 << 20)   // PNG/GIF/JPEG/SVG, sniffed; throws(ImageError)
 // ImageBitmap: width, height, pixels [UInt32] 0xAARRGGBB straight alpha, opaque, svg
 imageResample(bmp, width:height:maxBytes:) -> ImageBitmap?     // SVG re-renders sharp
-imageBlend(into: dst, stride:, width:, height:, ...)          // over an XRGB surface
+imageBlend(into: dst, stride:, width:, height:, src:, x:, y:, alpha: 255)  // over an XRGB surface; alpha scales source alpha (opacity)
 imageSniff(bytes) -> ImageFormat
 ```
 
