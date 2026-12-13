@@ -7,6 +7,14 @@ private func reproRect(_ e: LayoutEngine, _ id: String) -> LayoutRect {
     return r
 }
 
+private func reproPixel(_ e: LayoutEngine, _ x: Int, _ y: Int, width: Int = 400, height: Int = 300) -> UInt32 {
+    var px = [UInt32](repeating: 0, count: width * height)
+    px.withUnsafeMutableBufferPointer { p in
+        e.paint(into: p.baseAddress!, stride: width, width: width, height: height, scrollX: 0, scrollY: 0)
+    }
+    return px[y * width + x] & 0xffffff
+}
+
 private func reproDesc(_ r: LayoutRect) -> String { "\(r.x),\(r.y) \(r.w)x\(r.h)" }
 
 func layoutReproTests(_ t: Tests) {
@@ -49,4 +57,29 @@ func layoutReproTests(_ t: Tests) {
         """, width: 400, height: 300)
     let a = reproRect(e, "a"), b = reproRect(e, "b")
     t.check(a.h == 40 && b.y == 40 && b.h == 40, "column item min-height: auto is its content height", "\(reproDesc(a)) / \(reproDesc(b))")
+
+    // apple.com: the hero copy is `position: relative; z-index: 2` inside a
+    // `position: relative` (z-index auto) flex item; the hero image is a later
+    // absolutely positioned sibling. z-index auto makes no stacking context,
+    // so the z-index: 2 copy paints above the image (it was hidden under it:
+    // "iPhone" clipped to "iPh").
+    e = layoutPage(t, """
+        <!DOCTYPE html><style>
+        body { margin: 0 } #w { position: relative; height: 100px }
+        #content { position: relative } #copy { position: relative; z-index: 2; height: 50px; background: #ff0000 }
+        #img { position: absolute; top: 0; left: 0; width: 200px; height: 100px; background: #00ff00 }
+        </style><div id=w><div id=content><div id=copy></div></div><div id=img></div></div>
+        """, width: 400, height: 300)
+    t.check(reproPixel(e, 10, 10) == 0xff0000, "apple: z-index 2 inside a z-index auto layer paints over a later positioned sibling",
+            hex([UInt8(reproPixel(e, 10, 10) >> 16 & 255), UInt8(reproPixel(e, 10, 10) >> 8 & 255), UInt8(reproPixel(e, 10, 10) & 255)]))
+    t.check(reproPixel(e, 10, 70) == 0x00ff00, "apple: the positioned sibling still paints over the auto layer's own area")
+    // A real stacking context (z-index: 0) still contains its children's z-index.
+    e = layoutPage(t, """
+        <!DOCTYPE html><style>
+        body { margin: 0 } #w { position: relative; height: 100px }
+        #content { position: relative; z-index: 0 } #copy { position: relative; z-index: 2; height: 50px; background: #ff0000 }
+        #img { position: absolute; top: 0; left: 0; width: 200px; height: 100px; background: #00ff00 }
+        </style><div id=w><div id=content><div id=copy></div></div><div id=img></div></div>
+        """, width: 400, height: 300)
+    t.check(reproPixel(e, 10, 10) == 0x00ff00, "z-index inside a z-index: 0 stacking context stays inside it")
 }

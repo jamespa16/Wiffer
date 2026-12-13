@@ -86,7 +86,18 @@ extension LayoutEngine {
 
     private func isLayer(_ b: LayoutBox) -> Bool { b.style.position != .static && b.kind != .text }
 
-    private func paintLayer(_ L: LayoutBox, _ list: inout [LayoutDisplayItem], _ depth: Int) {
+    /// A layer that starts a stacking context. A positioned box with
+    /// z-index auto paints as a layer, but its positioned descendants belong
+    /// to the enclosing stacking context (CSS 2.1 Appendix E): a z-index: 2
+    /// child of a `position: relative` box paints above that box's
+    /// z-index auto siblings (apple.com's hero text over its image).
+    private func isStackingContext(_ b: LayoutBox) -> Bool {
+        b.style.zIndex != nil || b.style.position == .fixed || b.style.position == .sticky || b.style.opacity < 1
+    }
+
+    /// `context`: false for a z-index auto layer, whose nested layers were
+    /// collected by the stacking context that contains it.
+    private func paintLayer(_ L: LayoutBox, _ list: inout [LayoutDisplayItem], _ depth: Int, context: Bool = true) {
         if depth > limits.maxDepth + 16 { return }
         var neg: [(Int, Int, LayoutBox)] = [], zero: [LayoutBox] = [], pos: [(Int, Int, LayoutBox)] = []
         var floats: [LayoutBox] = []
@@ -106,12 +117,7 @@ extension LayoutEngine {
         var i = L.children.count - 1
         while i >= 0 { stack.append(L.children[i]); i -= 1 }
         while let b = stack.popLast() {
-            if isLayer(b) {
-                let z = b.style.zIndex ?? 0
-                order += 1
-                if z < 0 { neg.append((z, order, b)) } else if z > 0 { pos.append((z, order, b)) } else { zero.append(b) }
-                continue
-            }
+            if isLayer(b) { continue }
             if b.isFloat { floats.append(b); continue }
             if b.isAtomicInline { continue }
             if b.kind == .inline || b.kind == .text || b.kind == .lineBreak {
@@ -124,6 +130,28 @@ extension LayoutEngine {
             if b.marker != nil { markers.append(b) }
             var k = b.children.count - 1
             while k >= 0 { stack.append(b.children[k]); k -= 1 }
+        }
+        // Layers of this stacking context, in tree order: through z-index
+        // auto layers, not into nested stacking contexts, floats or atomic
+        // inlines (those paint their own).
+        if context {
+            var k = L.children.count - 1
+            while k >= 0 { stack.append(L.children[k]); k -= 1 }
+            while let b = stack.popLast() {
+                var descend = true
+                if isLayer(b) {
+                    let z = b.style.zIndex ?? 0
+                    order += 1
+                    if z < 0 { neg.append((z, order, b)) } else if z > 0 { pos.append((z, order, b)) } else { zero.append(b) }
+                    descend = !isStackingContext(b)
+                } else if b.isFloat || b.isAtomicInline {
+                    descend = false
+                }
+                if descend {
+                    var c = b.children.count - 1
+                    while c >= 0 { stack.append(b.children[c]); c -= 1 }
+                }
+            }
         }
         neg.sort { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
         pos.sort { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
@@ -140,7 +168,7 @@ extension LayoutEngine {
         }
         for r in ifcRoots { if let items = r.items { paintItems(items, 0, items.count, &list, depth) } }
         for m in markers { if let mk = m.marker { paintMarker(mk, &list) } }
-        for b in zero { paintLayer(b, &list, depth + 1) }
+        for b in zero { paintLayer(b, &list, depth + 1, context: isStackingContext(b)) }
         for (_, _, b) in pos { paintLayer(b, &list, depth + 1) }
     }
 

@@ -150,6 +150,11 @@ func libTests(_ t: Tests) {
         if let h = t.readFileIfPresent(parts[0]) {
             let vh = Int(hostEnv("WIFFER_LAYOUT_VIEWPORT_HEIGHT") ?? "768") ?? 768
             let e = LayoutEngine(document: htmlParse(h), text: layoutFonts(t), viewportWidth: w, viewportHeight: vh)
+            // WIFFER_LAYOUT_IMAGE_SIZE=WxH: every image is known with that size.
+            if let sz = hostEnv("WIFFER_LAYOUT_IMAGE_SIZE") {
+                let d = sz.split(separator: "x").map { Int($0) ?? 0 }
+                if d.count == 2 { e.imageSize = { _ in (d[0], d[1]) } }
+            }
             if parts.count > 1, let c = t.readFileIfPresent(parts[1]) {
                 let sheet = cssParseStylesheet(c)
                 for (i, s) in e.styleSources.enumerated() where s.href != nil { e.setStyleSheets(slot: i, [sheet]) }
