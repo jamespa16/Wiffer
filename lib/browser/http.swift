@@ -165,7 +165,7 @@ final class BrowserHTTPTransport: BrowserTransport {
         var headers: [HTTPHeader] = j.req.headers
         if !headers.httpHas("Accept") {
             switch j.req.kind {
-            case .image: headers.append(HTTPHeader("Accept", "image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5"))
+            case .image: headers.append(HTTPHeader("Accept", "image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8,*/*;q=0.5"))
             case .stylesheet: headers.append(HTTPHeader("Accept", "text/css,*/*;q=0.1"))
             case .script, .fetch: headers.append(HTTPHeader("Accept", "*/*"))
             case .document: break

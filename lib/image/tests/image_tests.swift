@@ -86,6 +86,7 @@ func libTests(_ t: Tests) {
     t.check(decode(ihdr(65535, 65535), 1 << 30).1 == .tooLarge, "65535^2 over a 1 GiB cap")
     t.check(decode(ihdr(100, 100), 1 << 30).1 == .truncated, "valid header, no data")
     runFormatTests(t)
+    runWebPTests(t)
     runSVGImageTests(t)
     runFuzz(t)
 }

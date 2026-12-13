@@ -446,6 +446,7 @@ final class BrowserLoader {
         case .png: return "image/png"
         case .gif: return "image/gif"
         case .jpeg: return "image/jpeg"
+        case .webp: return "image/webp"
         case .svg: return "image/svg+xml"
         default: break
         }

@@ -663,7 +663,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | fetch | tls http inflate url | One HTTP(S) exchange: request → events, TLS + decoding glued |
 | dns | bytes | Host-test only (tests the kernel's `net_dns.swift`) |
 | font | bytes | TrueType reader, rasterizer, glyph cache, text runs, line breaking, font registry |
-| image | inflate bytes svg | PNG, GIF (first frame), JPEG, SVG → `ImageBitmap`; scaling, blending |
+| image | inflate bytes svg | PNG, GIF (first frame), JPEG, WebP (lossless, lossy, alpha; first frame), SVG → `ImageBitmap`; scaling, blending |
 | svg | xml raster css | SVG DOM, CSS styling, renderer |
 | css | — | Tokenizer, parser, selectors, cascade, computed style, media queries, UA sheet |
 | html | — | WHATWG HTML parser, DOM with checked mutation, mutation observers, shadow DOM, serializer |
@@ -834,7 +834,8 @@ complex-script shaping. `user/browse/main.swift` is the reference setup.
 ### image
 
 ```swift
-let bmp = try imageDecode(bytes, maxBytes: 64 << 20)   // PNG/GIF/JPEG/SVG, sniffed; throws(ImageError)
+let bmp = try imageDecode(bytes, maxBytes: 64 << 20)   // PNG/GIF/JPEG/WebP/SVG, sniffed; throws(ImageError)
+// GIF and animated WebP: first frame. WebP: lossless, lossy key frames, ALPH alpha
 // ImageBitmap: width, height, pixels [UInt32] 0xAARRGGBB straight alpha, opaque, svg
 imageResample(bmp, width:height:maxBytes:) -> ImageBitmap?     // SVG re-renders sharp
 imageBlend(into: dst, stride:, width:, height:, src:, x:, y:, alpha: 255)  // over an XRGB surface; alpha scales source alpha (opacity)

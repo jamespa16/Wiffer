@@ -3070,9 +3070,9 @@ font image). Decisions and results:
 - **JPEG:** baseline Huffman, 4:2:0/4:2:2/4:4:4 chroma subsampling
   (plus 4:4:0, 4:1:1 and any integral ratio), and then progressive (a
   lot of the web is progressive JPEG).
-- **WebP:** lossless and lossy (VP8) are a stretch, but many sites serve
-  WebP when the `Accept` header allows it. Don't advertise it, and most
-  servers fall back to JPEG/PNG. Skipped.
+- **WebP:** done later (lossless VP8L, lossy VP8 key frames, alpha,
+  first frame of animations); `Accept` now advertises `image/webp`
+  because many sites serve it regardless of the header.
 - Scaling: bilinear, with alpha blending into the page. A decoded-image
   cache with a memory cap. Decode limits (dimensions × 4 bytes under a
   cap), because image headers lie.
@@ -3114,6 +3114,20 @@ font image). Decisions and results:
   Arithmetic coding, lossless and 12-bit precision are `.unsupported`.
   Not done: EXIF orientation, ICC profiles, JPEG-in-CMYK without an
   Adobe marker beyond the plain inverse.
+- **WebP details** (`webp.swift`, `webp_lossless.swift`, `webp_lossy.swift`,
+  written from RFC 9649 and RFC 6386): the simple lossy/lossless and
+  extended (VP8X) layouts; ALPH alpha (raw or VP8L-compressed, all three
+  filters); ICCP/EXIF/XMP skipped; animations decode their first ANMF
+  frame onto a transparent canvas. VP8L: simple and normal prefix codes
+  (8-bit table plus a canonical slow path), color cache, LZ77 with the
+  distance map, meta prefix codes (groups built only for codes the
+  entropy image uses, at most 4096), and all four transforms including
+  pixel bundling. VP8: key frames only (inter frames are `.unsupported`),
+  segmentation, loop-filter deltas, token partitions, both loop filters,
+  the RFC's exact integer reconstruction, then 9-3-3-1 chroma upsampling
+  and BT.601 RGB, which differ from libwebp by at most a level on the
+  fixtures. Decode errors (including a truncated VP8L stream) throw; a
+  short VP8 partition decodes as zeros like libvpx.
 - **Inflate details:** table-driven (10-bit literal/length and 8-bit
   distance tables with a canonical slow path for longer codes), a 64-bit
   bit buffer, and unit-granular resumption: each symbol, dynamic table
@@ -3134,8 +3148,13 @@ distances too far back, output limits, and fuzzing. `image`: PngSuite
 files must be rejected; license in `fixtures/pngsuite/`), GIFs from a
 small encoder in `tests/gen_fixtures.py`, JPEGs from `cjpeg` compared
 with `djpeg` output (all subsamplings, restart markers, grayscale,
-progressive, CMYK against Pillow), cap checks, truncation, and fuzzing
-of all three decoders.
+progressive, CMYK against Pillow), WebPs from libwebp
+(`tests/gen_webp.py`: lossless with every transform and bundling width,
+lossy with both filters, sharpness, segmentation, several token
+partitions, skipped macroblocks, odd sizes, raw/compressed/filtered
+alpha, animations) compared with libwebp's decode (lossless exactly,
+lossy within 3 levels), cap checks, truncation, bit flips, and fuzzing
+of all four decoders.
 
 **Results** (host, `-Osize`, Apple silicon): inflate about 215 MB/s of
 output; PNG about 53 MP/s and JPEG about 62 MP/s (baseline) and 55 MP/s
@@ -3300,7 +3319,7 @@ in the harness). Decisions and results:
   truncation, reset). Drive the browser with sendkey/mouse, then check
   the title, screendumps for a few pages, and that the browser process
   is still alive after each hostile case.
-- **Fuzzing on the host:** HTML, CSS, PNG, JPEG, inflate, DNS, X.509 and
+- **Fuzzing on the host:** HTML, CSS, PNG, JPEG, WebP, inflate, DNS, X.509 and
   TLS record parsing get a simple mutation fuzzer in the host test
   runner (random flips, truncation, and splicing of fixtures), run
   for a fixed number of iterations in `--hosttest`. A crash or a
@@ -3365,7 +3384,7 @@ lib/dns, hosttest/guard.c). Results:
   style, layout and paint). lib/layout already had the html -> layout ->
   paint pipeline fuzz. Iterations (per seed set, deterministic): bytes 2000;
   inflate 6000; html 3000; css 6000 + 4000 (selectors); url 60000; http 40000
-  (parser) + 40000 (cookies); text 20000; image (PNG, JPEG, GIF) 6000;
+  (parser) + 40000 (cookies); text 20000; image (PNG, JPEG, GIF) 6000 + 3000 (WebP);
   font (TrueType) 400; x509 10000 (certificates) + 1500 (validator); tls 3000
   (records) + 3000 (ServerHello) + 4000 (server flight); crypto ECDSA 300 +
   3000 (DER), RSA 400 + 200; layout pipeline 400; **dns 30000 (parser) +

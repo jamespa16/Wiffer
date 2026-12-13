@@ -1,4 +1,4 @@
-// Images: PNG, GIF and JPEG decoding to a common bitmap, plus bilinear
+// Images: PNG, GIF, JPEG and WebP decoding to a common bitmap, plus bilinear
 // scaling and alpha blending into an XRGB buffer. SVG is an image format too
 // (ROADMAP Phase 8J): its bitmap is rasterized at the intrinsic size and
 // keeps the document (`svg`), so imageResample draws it again, sharp, at
@@ -56,7 +56,7 @@ enum ImageError: Error, Equatable {
 }
 
 enum ImageFormat {
-    case png, gif, jpeg, svg, unknown
+    case png, gif, jpeg, webp, svg, unknown
 }
 
 /// Identify a format from its magic bytes.
@@ -66,17 +66,20 @@ func imageSniff(_ d: [UInt8]) -> ImageFormat {
     if d.count >= 6 && d[0] == 0x47 && d[1] == 0x49 && d[2] == 0x46 && d[3] == 0x38
         && (d[4] == 0x37 || d[4] == 0x39) && d[5] == 0x61 { return .gif }
     if d.count >= 3 && d[0] == 0xff && d[1] == 0xd8 && d[2] == 0xff { return .jpeg }
+    if d.count >= 16 && d[0] == 0x52 && d[1] == 0x49 && d[2] == 0x46 && d[3] == 0x46        // "RIFF"
+        && d[8] == 0x57 && d[9] == 0x45 && d[10] == 0x42 && d[11] == 0x50 { return .webp }   // "WEBP"
     if svgSniff(d) { return .svg }
     return .unknown
 }
 
-/// Decode PNG, GIF (first frame) or JPEG by sniffing the magic bytes.
+/// Decode PNG, GIF (first frame), JPEG, WebP (first frame) or SVG by sniffing the magic bytes.
 /// `maxBytes` caps width * height * 4.
 func imageDecode(_ data: [UInt8], maxBytes: Int) throws(ImageError) -> ImageBitmap {
     switch imageSniff(data) {
     case .png: return try PNGDecoder.decode(data, maxBytes: maxBytes)
     case .gif: return try GIFDecoder.decode(data, maxBytes: maxBytes)
     case .jpeg: return try JPEGDecoder.decode(data, maxBytes: maxBytes)
+    case .webp: return try WebPDecoder.decode(data, maxBytes: maxBytes)
     case .svg: return try imageDecodeSVG(data, maxBytes: maxBytes)
     case .unknown: throw ImageError.unknownFormat
     }

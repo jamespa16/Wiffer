@@ -85,6 +85,7 @@ func browseFileType(_ path: String) -> [UInt8]? {
     case "png": return Array("image/png".utf8)
     case "gif": return Array("image/gif".utf8)
     case "jpg", "jpeg": return Array("image/jpeg".utf8)
+    case "webp": return Array("image/webp".utf8)
     case "txt", "md", "swift", "c", "h", "s", "py", "sh", "conf", "js", "json", "xml": return Array("text/plain".utf8)
     default: return nil
     }
