@@ -1014,7 +1014,7 @@ var host = JSDOMHost()
 host.now = { ms }; host.console = { level, text in ... }
 host.layout = { engine }; host.navigate = { url, replace in ... }
 let page = JSDOMPage(document: doc, url: "https://example.com/", host: host)
-let web = JSWeb(page: page, network: net)            // net: JSWebNetwork with start/cancel closures
+let web = JSWeb(page: page, network: net)            // net: JSWebNetwork with start/cancel/random closures
 page.runScript(source, name: url, element: scriptNode)
 page.finishParsing(); page.finishLoading()           // DOMContentLoaded, load
 page.loop.runDueTasks(); page.dispatchMouse("click", at: node, ...)
@@ -1023,7 +1023,10 @@ web.tearDown(); page.tearDown()                      // on navigation
 
 Bindings are generated from `lib/js-dom/idl/*.txt` by
 `lib/js-dom/tools/gen_bindings.py` into `jsdom_generated.swift` (do not
-edit the output). XHR is async only.
+edit the output). XHR is async only. `crypto.getRandomValues` and
+`crypto.randomUUID` (no `subtle`) draw from `JSWebNetwork.random`; the browser
+sets `BrowserScriptHooks.random = { Random.bytes($0) }`. `runScript` runs the
+script's microtasks before restoring `document.currentScript`, as HTML does.
 
 ### browser
 

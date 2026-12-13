@@ -93,6 +93,7 @@ func libTests(_ t: Tests) {
     jswebCORSTests(t)
     jswebRedirectTests(t)
     jswebXHRTests(t)
+    jswebCryptoTests(t)
 }
 
 /// BUGS #4: redirects are followed by the CORS layer, one checked hop at a
@@ -386,4 +387,28 @@ private func jswebXHRTests(_ t: Tests) {
     t.equal(p.run("const ab = new XMLHttpRequest(); ab.responseType = 'arraybuffer'; ab.onload = () => console.log(ab.response.byteLength); ab.open('GET', '/x'); ab.send()"),
             "1", "responseType arraybuffer")
     t.check(p.web.xhrCount >= 6, "xhr count")
+}
+
+private func jswebCryptoTests(_ t: Tests) {
+    t.section("jsweb crypto")
+    let p = JSWebTestPage()
+    var calls: [Int] = []
+    p.tn.net.random = { n in calls.append(n); return [UInt8](repeating: 0xAB, count: n) }
+    t.equal(p.run("console.log(typeof crypto, crypto === self.crypto, crypto === window.crypto, Object.prototype.toString.call(crypto), typeof crypto.subtle)"),
+            "object true true [object Crypto] undefined", "crypto global")
+    t.equal(p.run("const u = new Uint8Array(4); const r = crypto.getRandomValues(u); console.log(r === u, u.join())"),
+            "true 171,171,171,171", "fills in place and returns the same array")
+    t.equal(p.run("const w = new Uint32Array(2); crypto.getRandomValues(w); const b = new BigUint64Array(1); crypto.getRandomValues(b); const c = new Uint8ClampedArray(1); crypto.getRandomValues(c); const v = new Int16Array(new ArrayBuffer(8), 2, 2); crypto.getRandomValues(v); console.log(w[0], b[0], c[0], v[0])"),
+            "2880154539 12370169555311111083n 171 -21589", "integer array types")
+    t.equal(p.run("for (const T of [Float32Array, Float64Array]) { try { crypto.getRandomValues(new T(2)) } catch (e) { console.log(e.name, e.code, e instanceof DOMException) } }"),
+            "TypeMismatchError 17 true\nTypeMismatchError 17 true", "floats are refused")
+    t.equal(p.run("for (const x of [[1, 2], {}, null, undefined, new ArrayBuffer(4)]) { try { crypto.getRandomValues(x) } catch (e) { console.log(e.name) } }"),
+            "TypeMismatchError\nTypeMismatchError\nTypeMismatchError\nTypeMismatchError\nTypeMismatchError", "non-typed-arrays are refused")
+    t.equal(p.run("crypto.getRandomValues(new Uint8Array(65536)); try { crypto.getRandomValues(new Uint8Array(65537)) } catch (e) { console.log(e.name, e.code) } try { crypto.getRandomValues(new Uint32Array(16385)) } catch (e) { console.log(e.name) }"),
+            "QuotaExceededError 22\nQuotaExceededError", "65536 byte limit")
+    t.equal(p.run("const id = crypto.randomUUID(); console.log(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id))"),
+            "abababab-abab-4bab-abab-abababababab true", "randomUUID v4 layout")
+    t.equal(p.run("try { crypto.getRandomValues.call({}, new Uint8Array(1)) } catch (e) { console.log(e.name) }"), "TypeError", "illegal invocation")
+    p.tn.net.random = { n in jswebFallbackRandom(n) }
+    t.equal(p.run("const u1 = crypto.randomUUID(), u2 = crypto.randomUUID(); console.log(u1 !== u2, u1 === u1.toLowerCase(), u1.length)"), "true true 36", "UUIDs differ")
 }

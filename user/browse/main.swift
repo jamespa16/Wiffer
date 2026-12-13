@@ -665,6 +665,7 @@ func installScriptHooks() {
     h.hung = { ms in hungUI(ms) }
     h.wallClock = { Double(Time.unixSeconds) * 1000 + Double(Time.now % 1000) }
     h.intlData = { try? browseReadFile("/share/intl.dat", max: 16 << 20) }
+    h.random = { Random.bytes($0) }
     loader.scriptHooks = h
 }
 installScriptHooks()

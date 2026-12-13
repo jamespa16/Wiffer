@@ -65,6 +65,8 @@ struct BrowserScriptHooks {
     var historyPush: (_ id: Int, _ url: String, _ replace: Bool) -> Void = { _, _, _ in }
     var historyGo: (_ delta: Int) -> Void = { _ in }
     var historyLength: () -> Int = { 1 }
+    /// Random bytes for crypto.getRandomValues (the OS generator).
+    var random: (Int) -> [UInt8] = { jswebFallbackRandom($0) }
     var getCookie: (URLRecord) -> String = { _ in "" }
     var setCookie: (URLRecord, String) -> Void = { _, _ in }
     var scrollPosition: () -> (Double, Double) = { (0, 0) }
@@ -282,6 +284,8 @@ final class BrowserScripts {
         page.runtime.interruptHandler = { _ in me.interrupt() }
         net.start = { req, done in loader.startFetch(req, done) }
         net.cancel = { id in loader.cancelFetch(id) }
+        let rnd = loader.scriptHooks.random
+        net.random = { n in rnd(n) }
         // Storage per origin, in memory for the browser's lifetime.
         let origin = url.origin
         if let items = loader.localStorage[origin] { page.bindings.storageItems = items }

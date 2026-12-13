@@ -75,6 +75,9 @@ final class JSWebNetwork {
         return 0
     }
     var cancel: (_ id: Int) -> Void = { _ in }
+    /// Random bytes for crypto.getRandomValues / randomUUID (the OS DRBG;
+    /// the default is a deterministic generator for host tests).
+    var random: (_ count: Int) -> [UInt8] = { jswebFallbackRandom($0) }
     /// Requests started (diagnostics, tests).
     var started = 0
     init() {}
@@ -174,6 +177,8 @@ final class JSWeb {
     var headersClass: JSHostClass<JSWebHeaders>!
     var requestClass: JSHostClass<JSWebRequestObject>!
     var responseClass: JSHostClass<JSWebResponseObject>!
+    var cryptoClass: JSHostClass<JSWebCrypto>!
+    var cryptoObject: JSWebCrypto!
     /// XMLHttpRequest.prototype (wrappers are EventTarget objects).
     var xhrProto: JSValue = .undefined
     var xhrUploadProto: JSValue = .undefined
@@ -206,6 +211,7 @@ final class JSWeb {
         installBlobAndFormData()
         installFetch()
         installXHR()
+        installCrypto()
     }
 
     /// Cancel in-flight requests; call before page.tearDown().
