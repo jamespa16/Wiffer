@@ -13,6 +13,7 @@ func libTests(_ t: Tests) {
     run("ce", jsdomLitTests)
     run("ce", jsdomVueTests)
     run("core", jsdomPreludeTests)
+    run("core", jsdomElementSheetTests)
     run("jquery", jsdomJQueryTests)
     run("fuzz", jsdomFuzzTests)
     run("bench", jsdomBenchTests)

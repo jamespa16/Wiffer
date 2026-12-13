@@ -78,6 +78,9 @@ final class LayoutEngine {
     private(set) var styleSources: [LayoutStyleSource] = []
     var slots: [[CSSStylesheet]] = []
     private var ruleIndexDirty = false
+    /// Script-edited sheets of `<style>` elements (style.sheet.insertRule),
+    /// used in place of parsing the element's text.
+    var inlineSheetOverrides: [ObjectIdentifier: (node: HTMLNode, sheet: CSSStylesheet)] = [:]
     private var extraSheets: [CSSStylesheet] = []
     /// adoptedStyleSheets per document / shadow root (see setAdoptedStyleSheets).
     var adoptedSheets: [ObjectIdentifier: (root: HTMLNode, sheets: [CSSStylesheet])] = [:]
@@ -211,6 +214,7 @@ final class LayoutEngine {
         }
         title = t ?? ""
         for s in styleSources {
+            if s.href == nil, let o = inlineSheetOverrides[ObjectIdentifier(s.node)] { slots.append([o.sheet]); continue }
             slots.append(s.href == nil ? [cssParseStylesheet(s.text, resolveURL: resolveURL)] : [])
         }
         rebuildResolver()
@@ -218,6 +222,7 @@ final class LayoutEngine {
 
     private func reparseInline() {
         for (i, s) in styleSources.enumerated() where s.href == nil {
+            if let o = inlineSheetOverrides[ObjectIdentifier(s.node)] { slots[i] = [o.sheet]; continue }
             slots[i] = [cssParseStylesheet(s.text, resolveURL: resolveURL)]
         }
         rebuildResolver()
@@ -229,6 +234,24 @@ final class LayoutEngine {
         slots[slot] = sheets
         // Several links can finish before the next render. Index the final
         // set of sheets together, in document order, when style is needed.
+        ruleIndexDirty = true
+        needsStyle = true
+    }
+
+    /// Use `sheet` (the JS layer's CSSStyleSheet of a `<style>` element,
+    /// parsed) for that element instead of its text. Many inserts in a row
+    /// are indexed once, when style is next needed.
+    func setInlineSheet(_ sheet: CSSStylesheet, for node: HTMLNode) {
+        if inlineSheetOverrides.count < 10_000 || inlineSheetOverrides[ObjectIdentifier(node)] != nil {
+            inlineSheetOverrides[ObjectIdentifier(node)] = (node: node, sheet: sheet)
+        }
+        guard let i = styleSources.firstIndex(where: { $0.node === node && $0.href == nil }) else { return }
+        slots[i] = [sheet]
+        if let sc = styleSources[i].scope, sc.isShadowRoot {
+            applyScopeSheets(sc)
+            if let h = sc.host, h.isConnected { pendingChildren.append(h) }
+            return
+        }
         ruleIndexDirty = true
         needsStyle = true
     }

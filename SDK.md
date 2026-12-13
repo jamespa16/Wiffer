@@ -1027,6 +1027,10 @@ edit the output). XHR is async only. `crypto.getRandomValues` and
 `crypto.randomUUID` (no `subtle`) draw from `JSWebNetwork.random`; the browser
 sets `BrowserScriptHooks.random = { Random.bytes($0) }`. `runScript` runs the
 script's microtasks before restoring `document.currentScript`, as HTML does.
+`<style>` elements have a `sheet` (`CSSStyleSheet`, with `ownerNode`;
+`insertRule`/`deleteRule` restyle the page) and `document.styleSheets` lists them (a fresh array; `<link>`
+sheets are not exposed). `DOMMatrix`/`DOMMatrixReadOnly`/`WebKitCSSMatrix`
+are in the JS prelude.
 
 ### browser
 

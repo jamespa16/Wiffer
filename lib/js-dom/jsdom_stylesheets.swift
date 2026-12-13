@@ -11,8 +11,14 @@
 // setAdoptedStyleSheets(_:for:); JSDOMPage.syncAdoptedStyleSheets()
 // re-delivers everything (a new engine for the same document).
 //
-// Only constructed sheets exist as objects: `style.sheet` and
-// document.styleSheets are still absent.
+// A connected `<style>` element also has a sheet (`style.sheet`,
+// `document.styleSheets`, the document's own sheets as a plain array):
+// created on first use from the element's text, with `ownerNode`. Script
+// edits to it (insertRule / deleteRule / ...) replace the element's text as
+// the source of its rules in lib/layout (LayoutEngine.setInlineSheet), which
+// is how CSS-in-JS libraries in "speedy" mode style a page. A later change
+// to the element's text re-reads an unedited sheet; an edited one keeps its
+// rules. `<link>` sheets are not exposed.
 
 final class JSDOMStyleSheet {
     var rules: [JSDOMCSSRule] = []
@@ -21,6 +27,11 @@ final class JSDOMStyleSheet {
     var baseURL: String? = nil
     var disallowModification = false
     var parsedCache: CSSStylesheet? = nil
+    /// The `<style>` element a document sheet belongs to.
+    var owner: HTMLNode? = nil
+    var textSnapshot = ""
+    /// Edited by script: its rules, not the element's text, are the truth.
+    var edited = false
     init() {}
 }
 
@@ -44,6 +55,7 @@ struct JSDOMAdoptedList {
 final class JSDOMSheetState {
     var adopted: [ObjectIdentifier: JSDOMAdoptedList] = [:]
     var all: [JSDOMStyleSheet] = []
+    var owned: [ObjectIdentifier: JSDOMStyleSheet] = [:]
     var recheckScheduled = false
     var rechecker: JSValue = .undefined
     init() {}
@@ -59,6 +71,12 @@ final class JSDOMSheetState {
             for r in s.rules { r.sheet = nil }
             s.rules = []
         }
+        for (_, s) in owned {
+            for r in s.rules { r.sheet = nil }
+            s.rules = []
+            s.owner = nil
+        }
+        owned = [:]
         all = []
         adopted = [:]
     }
@@ -179,7 +197,7 @@ extension JSDOMBindings {
 
     func CSSStyleSheet_type(_ s: JSDOMStyleSheet) -> String { "text/css" }
     func CSSStyleSheet_href(_ s: JSDOMStyleSheet) -> String? { nil }
-    func CSSStyleSheet_ownerNode(_ s: JSDOMStyleSheet) -> JSValue { .null }
+    func CSSStyleSheet_ownerNode(_ s: JSDOMStyleSheet) -> JSValue { s.owner.map { wrapNode($0) } ?? .null }
     func CSSStyleSheet_parentStyleSheet(_ s: JSDOMStyleSheet) -> JSValue { .null }
     func CSSStyleSheet_title(_ s: JSDOMStyleSheet) -> String? { nil }
     func CSSStyleSheet_media(_ s: JSDOMStyleSheet) -> JSValue { str(s.media) }
@@ -201,7 +219,7 @@ extension JSDOMBindings {
         guard parts.count == 1, let text = parts.first, jsdomRuleIsValid(text) else {
             throw throwDOM("SyntaxError", "Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule '" + rule + "'.")
         }
-        if jsdomRuleType(text) == 3 {
+        if jsdomRuleType(text) == 3 && s.owner == nil {
             throw throwDOM("SyntaxError", "Failed to execute 'insertRule' on 'CSSStyleSheet': Can't insert @import rules into a constructed stylesheet.")
         }
         if s.rules.count >= jsdomMaxSheetRules { throw realm.throwRangeError("too many rules") }
@@ -284,6 +302,10 @@ extension JSDOMBindings {
 
     func sheetChanged(_ s: JSDOMStyleSheet) {
         s.parsedCache = nil
+        if let o = s.owner {
+            s.edited = true
+            if !s.disabled, o.isConnected, let engine = host.layout() { engine.setInlineSheet(parsedSheet(s), for: o) }
+        }
         for (_, a) in sheets.adopted where a.sheets.contains(where: { $0 === s }) { deliverAdopted(a.root) }
     }
 
@@ -313,6 +335,60 @@ extension JSDOMBindings {
     func CSSRule_selectorText(_ r: JSDOMCSSRule) -> String {
         guard jsdomRuleType(r.text) == 1, let i = r.text.firstIndex(of: "{") else { return "" }
         return jsdomTrimCSS(Array(r.text[r.text.startIndex..<i].utf8))
+    }
+
+    // MARK: <style> element sheets
+
+    /// The sheet of a connected `<style>` element (nil otherwise).
+    func elementSheet(_ n: HTMLNode) -> JSDOMStyleSheet? {
+        guard n.kind == .element, n.namespace == .html, n.name == "style", n.isConnected else { return nil }
+        let id = ObjectIdentifier(n)
+        let text = n.textContent
+        if let s = sheets.owned[id] {
+            if !s.edited && s.textSnapshot != text { fillElementSheet(s, text) }
+            return s
+        }
+        guard sheets.owned.count < 10_000 else { return nil }
+        let s = JSDOMStyleSheet()
+        s.owner = n
+        s.baseURL = url?.href
+        s.media = n.attribute("media") ?? ""
+        fillElementSheet(s, text)
+        sheets.owned[id] = s
+        return s
+    }
+
+    private func fillElementSheet(_ s: JSDOMStyleSheet, _ text: String) {
+        for r in s.rules { r.sheet = nil }
+        s.rules = []
+        s.textSnapshot = text
+        s.parsedCache = nil
+        for t in jsdomSplitRules(text) where jsdomRuleIsValid(t) { s.rules.append(JSDOMCSSRule(t, s)) }
+    }
+
+    func HTMLStyleElement_sheet(_ n: HTMLNode) -> JSValue {
+        guard let s = elementSheet(n) else { return .null }
+        return classes.CSSStyleSheet.wrap(s)
+    }
+
+    /// document.styleSheets: the document's `<style>` sheets in tree order,
+    /// as a new array each read.
+    func DocumentOrShadowRoot_styleSheets(_ root: HTMLNode) -> JSValue {
+        var found: [JSValue] = []
+        var stack: [HTMLNode] = [root]
+        var visited = 0
+        while let n = stack.popLast(), visited < 1_000_000 {
+            visited += 1
+            if n.kind == .element, n.name == "style", n.namespace == .html, let s = elementSheet(n) {
+                found.append(classes.CSSStyleSheet.wrap(s))
+            }
+            var i = n.children.count - 1
+            while i >= 0 { stack.append(n.children[i]); i -= 1 }
+        }
+        let d = heap.rootDepth
+        defer { heap.popRoots(to: d) }
+        for v in found { _ = heap.root(v) }
+        return array(found)
     }
 
     // MARK: adoptedStyleSheets

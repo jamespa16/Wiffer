@@ -3302,6 +3302,10 @@ extension JSDOMBindings {
             guard let this = b.thisNode(args.this, .Document) else { throw b.illegal("Document", "adoptedStyleSheets") }
             return try b.DocumentOrShadowRoot_adoptedStyleSheets(this)
         }
+        defineAttribute(p, "styleSheets", setter: nil) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            guard let this = b.thisNode(args.this, .Document) else { throw b.illegal("Document", "styleSheets") }
+            return b.DocumentOrShadowRoot_styleSheets(this)
+        }
         defineAttribute(p, "children", setter: nil) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             guard let this = b.thisNode(args.this, .Document) else { throw b.illegal("Document", "children") }
             return try b.sameObject(args.this, slot: 11) { () throws(JSThrow) -> JSValue in
@@ -10854,6 +10858,10 @@ extension JSDOMBindings {
         }) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
             guard let this = b.thisNode(args.this, .ShadowRoot) else { throw b.illegal("ShadowRoot", "adoptedStyleSheets") }
             return try b.DocumentOrShadowRoot_adoptedStyleSheets(this)
+        }
+        defineAttribute(p, "styleSheets", setter: nil) { (realm: JSRealm, args: JSArgs) throws(JSThrow) -> JSValue in
+            guard let this = b.thisNode(args.this, .ShadowRoot) else { throw b.illegal("ShadowRoot", "styleSheets") }
+            return b.DocumentOrShadowRoot_styleSheets(this)
         }
     }
 }

@@ -813,7 +813,6 @@ extension JSDOMBindings {
         return String(decoding: bytes, as: UTF8.self)
     }
     func HTMLScriptElement_set_text(_ n: HTMLNode, _ v: String) { n.setTextContent(v) }
-    func HTMLStyleElement_sheet(_ n: HTMLNode) -> JSValue { .null }
 
     func HTMLIFrameElement_contentDocument(_ n: HTMLNode) -> JSValue { .null }
     func HTMLIFrameElement_contentWindow(_ n: HTMLNode) -> JSValue { .null }
