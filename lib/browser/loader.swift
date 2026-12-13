@@ -738,13 +738,14 @@ final class BrowserLoader {
         }
         if !p.engine.hasPendingWork { return }
         let before = p.engine.stats.styledElements
+        let fullBefore = p.engine.stats.fullRebuilds
         let t0 = clock()
         p.engine.update()
         let ms = clock() - t0
         let n = p.engine.stats.styledElements &- before
         if now - lastRestyleLog >= 250 || ms >= 50 {
             lastRestyleLog = now
-            log?("restyle \(n) nodes \(ms) ms")
+            log?("restyle \(n) nodes \(ms) ms" + (p.engine.stats.fullRebuilds != fullBefore ? " (full)" : ""))
         }
         changes.layout = true
         afterScripts(now: now)

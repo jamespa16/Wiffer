@@ -270,13 +270,12 @@ extension LayoutEngine {
         }
         // A child list change can flip :empty / :nth-child on the parent, which
         // sibling combinators carry to the parent's following siblings.
-        var kidSiblings = false
         if hasSiblingRules {
             for k in kids where connected(k) {
                 guard let gp = k.parent, k.kind == .element else { continue }
                 var after = false
                 for c in gp.children where c.kind == .element {
-                    if after { roots.append(c); kidSiblings = true } else if c === k { after = true }
+                    if after { roots.append(c) } else if c === k { after = true }
                 }
             }
         }
@@ -284,11 +283,9 @@ extension LayoutEngine {
         if !roots.isEmpty {
             if restyleInPlace(roots, widen: false) {
                 restyled = true
-            } else if kidSiblings {
-                needsStyle = true
-                return
             } else {
-                // Rebuild around each root (siblings share their parent's rebuild root).
+                // Rebuild around each root (siblings share their parent's rebuild root;
+                // so do a changed parent's following siblings, `kidSiblings`).
                 var done: Set<ObjectIdentifier> = []
                 for d in roots where connected(d) {
                     let fp = layoutFlatParent(d)
