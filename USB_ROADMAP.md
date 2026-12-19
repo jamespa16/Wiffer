@@ -17,7 +17,8 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-05): planned; nothing built.**
+**Status (2026-12-18): `lib/usb` built and host-tested (the library parts
+of USB0, USB3, USB4, USB5, USB8); the kernel driver is not yet wired in.**
 
 ---
 
@@ -147,6 +148,17 @@ lib/usb descriptors + HID parser (host-only, from USB0 on) ───────
 controller), `lspci` lists it as `0c.03`, and `./run.sh --hosttest usb`
 passes.
 
+**As built (lib/usb):** `usb_desc.swift` (device, configuration,
+interface, endpoint, HID, SS endpoint companion and string descriptors;
+`usbDescParseConfiguration` walks a whole configuration into interfaces
+with their endpoints and HID descriptors; typed `USBDescError`, limits in
+`USBDescLimits`) and `usb_request.swift` (every SETUP packet the later
+phases need). Fixtures for the tablet, mouse and keyboard are in
+`lib/usb/fixtures/`, written from the standard layouts and marked
+provisional in its README: USB2 still has to replace them with the bytes
+read from the devices. `./run.sh --hosttest usb` passes; the run.sh and
+harness halves of USB0 are not done.
+
 ## Phase USB1: xHCI controller bring-up
 
 - Find the controller (class 0C/03/30), map BAR0, read the capability
@@ -205,6 +217,25 @@ fixtures in `lib/usb` are the bytes read here.
 controller, and on `--usb` an interrupt endpoint completes reports
 continuously with no leaks (`mem` before and after) and no stray events.
 
+**As built (lib/usb):** `usb_xhci_trb.swift` (TRB builders for every
+transfer and command TRB above, event decoding, completion codes as
+`USBError`), `usb_xhci_ring.swift` (`XHCIRingMemory` over a raw pointer
+plus physical base, so the kernel passes PMM frames and the tests pass
+heap buffers; `XHCIProducerRing` for command and transfer rings: cycle
+bit, Link TRB with Toggle Cycle rewritten every wrap and carrying the
+chain bit, all-or-nothing TDs whose first TRB is made valid last,
+free space returned only by completions, `abandon()` for Set TR Dequeue
+Pointer; `XHCIEventRing`: pop while the cycle matches, ERDP value with
+EHB, the ERST entry) and `usb_xhci_context.swift` (input control, slot
+and endpoint contexts at CSZ 32 or 64, DCI, EP types, intervals per
+speed, EP0 packet sizes, PORTSC decoding and safe write values). TRBs
+are published with dwords 2-3 as one seq-cst 8-byte store, cycle bit
+last; the kernel adds a compiler barrier before doorbell and ERDP
+writes (SDK.md, usb). The scripted fake controller
+(`lib/usb/tests/usb_fake_xhci.swift`) runs 20,000 commands and 30,000
+transfers through 255- and 63-TRB rings with a 16-TRB event ring that
+backs up behind ERDP.
+
 ## Phase USB4: HID pointer (tablet, mouse)
 
 - `lib/usb` HID report descriptor parser: global/local item state, usage
@@ -224,6 +255,15 @@ where sent (scaled), across a `gpu mode` resize too, and clicks and the
 wheel reach a window. By hand: `./run.sh --usb --venus` on a Wayland host
 moves the cursor with the host mouse and no click-to-grab.
 
+**As built (lib/usb):** `usb_hid.swift`: `hidReportParse` (global
+state with an 8-deep Push/Pop stack, locals per main item, extended
+4-byte usages, report ids, a 16-deep collection stack, long items
+skipped, Logical Maximum read unsigned when the signed value is below
+the minimum, limits in `HIDLimits`), `hidPointerSummary` (X, Y, wheel
+and up to 16 buttons per input report; absolute or relative),
+`hidPointerExtract` (signed extraction for negative logical minimums),
+`hidScaleAbsolute`, and boot-protocol mouse fallbacks.
+
 ## Phase USB5: HID keyboard
 
 - Boot protocol (SET_PROTOCOL 0) 8-byte reports: modifiers byte plus a
@@ -237,6 +277,13 @@ moves the cursor with the host mouse and no click-to-grab.
 **Done when:** QMP key events sent to the `usb-kbd` device type in the
 terminal exactly as `sendkey` through PS/2 does (same transcript), with
 modifiers, and a held key repeats.
+
+**As built (lib/usb):** `usb_keyboard.swift`: `HIDBootKeyboard.apply`
+diffs 8-byte boot reports into key-down/key-up `HIDKeyList`s (six
+usages packed in a UInt64, no allocation) and modifier bits set and
+cleared; ErrorRollOver reports keep the held keys and apply only the
+modifier byte. The usage → `Key` table and typematic repeat are kernel
+work.
 
 ## Phase USB6: hotplug and robustness
 
@@ -277,6 +324,15 @@ track the host mouse without a grab, and `./run.sh --test` exits 0.
 
 **Done when:** a FAT32 image on `usb-storage` mounts read/write and
 survives a reboot, and a tablet behind a `usb-hub` works.
+
+**As built (lib/usb):** `usb_bot.swift` (CBW encode, CSW decode with
+signature, tag, status and residue checks; SCSI INQUIRY, TEST UNIT
+READY, REQUEST SENSE, READ CAPACITY(10), READ(10), WRITE(10) and their
+parsers, fixed and descriptor sense) and `usb_hub.swift` (USB 2 and
+SuperSpeed hub descriptors, port status and change bits with the
+C_PORT_* features to clear, route strings to 5 tiers); the hub class
+requests are in `usb_request.swift`, the slot context's hub and TT
+fields in `XHCISlotContext`.
 
 ---
 

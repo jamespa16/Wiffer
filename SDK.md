@@ -715,6 +715,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | browser | url http text inflate html css font image layout tls js js-dom js-web | Page loader, HTTP transport, forms, history, scripts, built-in pages |
 | venus | — | Venus (Vulkan over virtio-gpu): generated command encoders and reply decoders for the VK6/VK7 subset, and the runtime (`VenusContext`: ring, replies, object ids) over a `VenusTransport` |
 | vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
+| usb | — | USB host logic for the kernel's xHCI driver: descriptors, SETUP packets, HID report parser and pointer/keyboard reports, xHCI TRBs, rings and contexts, Bulk-Only/SCSI, hubs |
 
 ### bytes
 
@@ -1449,6 +1450,163 @@ cmd.endRendering()
 - `/bin/vktest` (`user/vktest`) runs one check per VK7 step and is the
   worked example; `./run.sh --hosttest vk` tests lib/vk against
   `venus`'s scripted fake host (`lib/vk/TESTSRCS`).
+
+### usb
+
+USB host-side logic for the kernel's xHCI driver (USB_ROADMAP.md): pure,
+host-tested, no DEPS. The kernel compiles `lib/usb/*.swift` into its
+module (the `SRCS` pattern in reverse); nothing here does I/O, MMIO or
+allocation after init. Every parser takes device bytes as hostile input
+and returns a typed error (`USBDescError`, `HIDReportError`,
+`USBHubError`, `USBBOTError`, `SCSIError`), never traps. Fixtures for
+QEMU's tablet, mouse and keyboard are in `lib/usb/fixtures/`
+(provisional until USB2 records the real bytes).
+
+```swift
+// Descriptors (usb_desc.swift)
+let mps0 = try usbDescParseDevicePrefix(first8)          // bMaxPacketSize0 from GET_DESCRIPTOR(device, 8)
+let dev  = try usbDescParseDevice(bytes18)               // USBDeviceDescriptor: vendorID, productID, class, strings...
+let hdr  = try usbDescParseConfigHeader(bytes9)          // .totalLength for the second GET_DESCRIPTOR
+let cfg  = try usbDescParseConfiguration(all)            // USBConfiguration { descriptor, interfaces }
+for i in cfg.defaultInterfaces {                         // alt setting 0; i.descriptor (class/subclass/protocol)
+    i.hid?.reportDescriptorLength                        // HID class descriptor, if any
+    for e in i.endpoints { e.descriptor.address / .isIn / .transferType / .maxPacketSize / .interval; e.companion }
+}
+try usbDescParseLanguages(string0) -> [UInt16]           // LANGIDs
+try usbDescParseString(desc) -> String                   // UTF-16LE; lone surrogates → U+FFFD; bounded (126 units)
+// Limits: USBDescLimits.maxInterfaces 32, .maxEndpoints 32, .maxDescriptors 1024.
+
+// SETUP packets (usb_request.swift): USBSetupPacket { requestType, request, value, index, length,
+// .bytes, .immediate (UInt64 for the Setup Stage TRB), .isIn }
+usbReqGetDescriptor(type:index:language:length:)  usbReqGetHIDReportDescriptor(interface:length:)
+usbReqSetAddress(_:)  usbReqSetConfiguration(_:)  usbReqSetInterface(interface:alternate:)
+usbReqGetStatus(recipient:index:)  usbReqClearHalt(endpointAddress:)
+usbReqHIDSetIdle(interface:duration:reportID:)  usbReqHIDSetProtocol(interface:boot:)
+usbReqHIDSetReport(interface:type:reportID:length:)  usbReqHIDGetReport(...)
+usbReqHubGetDescriptor(superSpeed:length:)  usbReqHubGetStatus()  usbReqHubGetPortStatus(port:)
+usbReqHubSetPortFeature(port:feature:selector:)  usbReqHubClearPortFeature(port:feature:)  // USBHubFeature.*
+usbReqHubClearHubFeature(feature:)  usbReqHubSetDepth(_:)
+usbReqBOTReset(interface:)  usbReqBOTGetMaxLUN(interface:)
+
+// HID (usb_hid.swift)
+let d = try hidReportParse(reportDescriptor)   // HIDReportDescriptor { fields: [HIDField], usesReportIDs, applications }
+d.reportLength(.input, id: 0)                  // bytes, incl. the id byte when ids are used
+if let s = hidPointerSummary(d) {              // nil: no X/Y → use boot protocol
+    s.primary?.absolute                        // tablet (true) or mouse (false)
+    let p = hidPointerExtract(s, report)       // HIDPointerSample? { x, y, wheel, buttons, absolute, xMin...yMax }
+    hidScaleAbsolute(p.x, min: p.xMin, max: p.xMax, extent: screenWidth)   // 0...width-1
+}
+hidBootMouseExtract(report)                    // boot mouse: buttons, int8 dx/dy, optional wheel
+hidBootMouseSummary()                          // the same as a summary
+hidLooksLikeBootKeyboard(d)                    // report protocol == boot layout
+// Limits: HIDLimits (16 KiB descriptor, 256 fields, collection depth 16, push depth 8,
+// 64 usages per item, 4 KiB reports, 16 buttons).
+
+// Boot keyboard (usb_keyboard.swift): no allocation per report.
+var kb = HIDBootKeyboard()
+if let diff = kb.apply(report8) {              // HIDKeyboardDiff
+    diff.down / diff.up                        // HIDKeyList (≤ 6 usages, packed): .count, [i], .contains
+    diff.modifiersDown / .modifiersUp / .modifiers   // HIDModifier bits (usage 0xE0 + bit)
+    diff.rollOver                              // ErrorRollOver report: keys unchanged
+}
+kb.reset()                                     // device gone: releases everything
+// LEDs: SET_REPORT(output) with one HIDKeyboardLED byte.
+```
+
+#### xHCI ring layer
+
+```swift
+// TRBs (usb_xhci_trb.swift): XHCITRB { d0, d1, d2, d3 }, .type, .cycle, .parameter, .slotID, .endpointID
+XHCITRB.normal(buffer:length:tdSize:interrupter:ioc:isp:chain:)
+XHCITRB.setupStage(_:transfer:) / dataStage(buffer:length:directionIn:...) / statusStage(directionIn:ioc:)
+XHCITRB.controlTransfer(setup, buffer: phys) -> [XHCITRB]   // Setup, [Data], Status+IOC (set .chain yourself if wanted)
+XHCITRB.noOpCommand() / enableSlot() / disableSlot(slot:) / addressDevice(slot:inputContext:blockSetAddress:)
+XHCITRB.configureEndpoint(slot:inputContext:deconfigure:) / evaluateContext(slot:inputContext:)
+XHCITRB.resetEndpoint(slot:endpoint:) / stopEndpoint(slot:endpoint:) / resetDevice(slot:)
+XHCITRB.setTRDequeuePointer(slot:endpoint:pointer:cycle:)    // endpoint = DCI everywhere
+xhciDecodeEvent(trb) -> XHCIEvent   // .transfer(XHCITransferEvent) .commandCompletion(...) .portStatusChange(port:code:)
+                                    // .hostController(code:) .other(type:)
+event.error -> USBError?            // nil = Success; .shortPacket, .stall, .babble, .transaction, .trb, .contextState, ...
+usbErrorHaltsEndpoint(e), usbErrorName(e)
+
+// Memory: one ring = one segment of TRBs in contiguous memory.
+let m = XHCIRingMemory(base: ptr, physical: phys, trbCount: 256)!   // 64-byte aligned, no 64 KiB crossing
+var cmd = XHCIProducerRing(memory: m)          // zeroes it, writes the Link TRB (last slot)
+CRCR = cmd.dequeuePointerForHardware           // phys | RCS
+let p = cmd.enqueue(XHCITRB.enableSlot())      // phys of the TRB, or nil when full (255 usable)
+// compiler_barrier(); doorbell 0 = 0
+var ev = XHCIEventRing(memory: em)!            // 16...4096 TRBs; zeroes it
+ev.writeERSTEntry(at: erstPtr)                 // ERSTSZ = 1, ERSTBA = erst phys, ERDP = ev.erdpValue(clearBusy: false)
+while let e = ev.popEvent() {                  // reads while the cycle bit matches; wraps and toggles
+    if case .commandCompletion(let c) = e { _ = cmd.complete(trbPhysical: c.commandPointer) }
+    if case .transfer(let x) = e { _ = ring[x.slot, x.endpoint].complete(trbPhysical: x.trbPointer) }
+}
+// compiler_barrier(); ERDP = ev.erdpValue()      // dequeue pointer | EHB (write-1-to-clear)
+
+var tr = XHCIProducerRing(memory: frameForEndpoint)  // transfer ring; ep context gets tr.dequeuePointerForHardware
+tr.enqueue(XHCITRB.normal(buffer: reportPhys, length: 8, isp: true))   // interrupt IN, one report
+tr.enqueueTD(XHCITRB.controlTransfer(setup, buffer: bufPhys))          // all or nothing; first TRB made valid last
+tr.freeCount / tr.inFlight / tr.isInFlight(phys)
+let (ptr, cyc) = tr.abandon()                  // after Reset Endpoint: Set TR Dequeue Pointer(ptr, cyc)
+tr.reset() / ev.reset()                        // after a controller reset
+```
+
+How the kernel uses it: allocate one 4 KiB PMM frame per ring (256 TRBs;
+identity-mapped, so `base` is `UnsafeMutableRawPointer(bitPattern: phys)`
+and `physical` is the same address); a frame for the ERST entry (it may
+share the DCBAA's frame if 64-byte aligned and not overlapping); frames
+for the input and output contexts. Free space on a ring comes back only
+through `complete(trbPhysical:)`, so every TD must end in a TRB with IOC
+(the builders set it on Normal and Status Stage TRBs by default), and the
+ring refuses (`nil`) instead of overrunning. Single-threaded: call the
+ring methods from the main loop (the IRQ handler only sets a flag).
+
+Ordering: `XHCIRingMemory.store` writes dwords 0-1 and then dwords 2-3
+as one seq-cst 8-byte atomic (cycle bit last); `load` reads dwords 2-3
+atomically first. The kernel's doorbell and ERDP writes are volatile
+MMIO, so put a `compiler_barrier()` (or `dma_fence()`) between the ring
+writes and the doorbell, and between draining events and writing ERDP.
+
+```swift
+// Contexts (usb_xhci_context.swift)
+let layout = XHCIContextLayout(hccparams1: hcc1)  // contextSize 32/64; inputSlotOffset, inputEndpointOffset(dci:),
+                                                  // deviceEndpointOffset(dci:), inputContextBytes (≤ 4 KiB)
+var icc = XHCIInputControlContext(); icc.addSlot(); icc.addEndpoint(dci: 1)
+var slot = XHCISlotContext(); slot.speed = port.speed; slot.rootHubPort = n; slot.contextEntries = 1
+// hubs: .routeString (usbHubRouteString), .hub, .numberOfPorts, .ttThinkTime, .multiTT; LS/FS behind HS: .ttHubSlot, .ttPort
+let ep0 = XHCIEndpointContext.control(maxPacketSize: xhciDefaultMaxPacket0(speed: s), ring: tr.dequeuePointerForHardware & ~1)
+let ep  = XHCIEndpointContext.forEndpoint(desc, companion: e.companion, speed: s, ring: ...)   // type, interval, burst, ESIT
+xhciWriteContext(icc.dwords, to: inputBase, offset: layout.inputControlOffset, contextSize: layout.contextSize)
+XHCISlotContext(dwords: xhciReadContext(from: outBase, offset: 0)).slotState / .deviceAddress
+xhciEndpointDCI(address: 0x81) == 3; xhciEndpointType(.interrupt, directionIn: true) == 7
+xhciInterval(speed:type:bInterval:)   // FS/LS interrupt frames → exponent (3...10); HS/SS bInterval-1
+usbEP0MaxPacket(descriptorValue:speed:)   // after GET_DESCRIPTOR(device, 8), for Evaluate Context
+XHCIPortStatus(portsc).connected / .enabled / .speed / .connectChange / .resetChange ... ;
+    .writeReset, .writeClearChanges, .writePower   // safe PORTSC values (RW1C bits and PED handled)
+XHCISpeed.full/.low/.high/.superSpeed, XHCISpeed.name(_:)
+
+// Mass storage (usb_bot.swift)
+let cbw = USBBOTCommand(tag:, dataLength:, directionIn:, lun:, cdb: scsiRead10(lba:, blocks:)).encode()  // 31 bytes
+let csw = try usbBOTDecodeStatus(bytes13, expectedTag: tag, dataLength: n)   // .passed, .residue; .phaseError thrown
+scsiInquiry() scsiTestUnitReady() scsiRequestSense() scsiReadCapacity10() scsiRead10(lba:blocks:) scsiWrite10(lba:blocks:)
+try scsiParseInquiry(b) -> SCSIInquiry { deviceType, removable, vendor, product, revision }
+try scsiParseReadCapacity10(b) -> SCSICapacity { blockCount, blockSize }
+try scsiParseSense(b) -> SCSISense { key, asc, ascq }   // fixed or descriptor format
+
+// Hubs (usb_hub.swift)
+let hub = try usbHubParseDescriptor(b)    // USB 2 (0x29) or SS (0x2A): numberOfPorts, perPortPower,
+                                          // powerOnToGoodMs, ttThinkTime, isRemovable(port:)
+let ps = USBHubPortStatus(reply4, superSpeed: hub.superSpeed)   // connected, enabled, powered, speed, *Changed
+ps?.changeFeaturesToClear                 // C_PORT_* selectors to CLEAR_FEATURE
+usbHubRouteString(hubRoute:hubDepth:port:) // nil past 5 tiers or port > 15; usbHubRouteDepth, usbHubRoutePorts
+```
+
+Tests: `./run.sh --hosttest usb` (fixtures, every builder against known
+bytes, a scripted fake xHCI controller in `lib/usb/tests/usb_fake_xhci.swift`
+that consumes command and transfer rings and produces events with
+correct cycle bits; tens of thousands of commands and transfers across
+link-TRB wraps, event ring wrap and backpressure; fuzzing of every
+parser).
 
 ---
 
