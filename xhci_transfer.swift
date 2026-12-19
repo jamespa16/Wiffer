@@ -99,9 +99,10 @@ func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: U
 /// counting.
 func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
     guard let cfg = dev.configuration else { return }
+    c.attachStorage(dev) // USB8: a Bulk-Only mass storage interface
     for ep in dev.interruptEndpoints {
         guard let iface = cfg.defaultInterfaces.first(where: { $0.descriptor.interfaceNumber == ep.interfaceNumber }),
-              iface.descriptor.interfaceClass == USBClass.hid else { continue }
+              iface.descriptor.interfaceClass == USBClass.hid, case .count = ep.sink else { continue }
         let n = ep.interfaceNumber
         var parsed: HIDReportDescriptor? = nil
         if let bytes = dev.reportDescriptors.first(where: { $0.interface == n })?.bytes {
@@ -122,59 +123,77 @@ func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
 func usbDetachClassDrivers(_ dev: USBDevice) {
     usbPointerDetach(dev)
     usbKeyboardDetach(dev)
+    usbStorageDetach(dev) // USB8: the disk's I/O fails from now on, and it leaves `disks`
 }
 
 extension XHCIController {
     /// Rings, buffers and the Configure Endpoint command for every
-    /// interrupt IN endpoint of the default interfaces (other endpoint
-    /// types wait for their class: bulk is USB8). Throws on a failed
-    /// command or memory (frames freed).
-    func configureInterruptEndpoints(_ dev: USBDevice) throws(USBError) {
+    /// interrupt IN endpoint of the default interfaces, and (USB8) the bulk
+    /// endpoints of a mass storage (Bulk-Only) interface. Other endpoints
+    /// are logged and left alone. Throws on a failed command or memory
+    /// (frames freed).
+    func configureEndpoints(_ dev: USBDevice) throws(USBError) {
         guard let cfg = dev.configuration else { throw .badDevice }
         var eps: [USBInterruptEndpoint] = []
-        func release() { for e in eps { pmm.free(e.ringPhys, count: 1); pmm.free(e.bufferPhys, count: 1) } }
+        var bulks: [USBBulkEndpoint] = []
+        func release() {
+            for e in eps { pmm.free(e.ringPhys, count: 1); pmm.free(e.bufferPhys, count: 1) }
+            for b in bulks { pmm.free(b.ringPhys, count: 1) }
+        }
+        func taken(_ dci: UInt8) -> Bool { eps.contains { $0.dci == dci } || bulks.contains { $0.dci == dci } }
+        var companions: [(dci: UInt8, companion: USBSSCompanionDescriptor?)] = []
         for i in cfg.defaultInterfaces {
+            let storage = usbStorageInterface(i.descriptor)
             for e in i.endpoints {
                 let d = e.descriptor
-                guard d.transferType == .interrupt && d.isIn else {
+                let dci = xhciEndpointDCI(address: d.address)
+                let interrupt = d.transferType == .interrupt && d.isIn
+                let bulk = d.transferType == .bulk && storage
+                guard interrupt || bulk else {
                     xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(d.address), 2)) "
-                        + "\(usbTransferTypeName(d.transferType)) \(d.isIn ? "IN" : "OUT"): not used yet")
+                        + "\(usbTransferTypeName(d.transferType)) \(d.isIn ? "IN" : "OUT"): not used")
                     continue
                 }
-                guard d.maxPacketSize > 0, d.maxPacketSize <= 1024, eps.count < 30,
-                      !eps.contains(where: { $0.dci == xhciEndpointDCI(address: d.address) }) else {
+                guard d.maxPacketSize > 0, d.maxPacketSize <= 1024, eps.count + bulks.count < 30, !taken(dci) else {
                     xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(d.address), 2)) skipped (max packet \(d.maxPacketSize))")
                     continue
                 }
-                guard let ringPhys = dmaFrames(1, "interrupt ring") else { release(); throw .resource }
-                guard let bufPhys = dmaFrames(1, "report buffers") else { pmm.free(ringPhys, count: 1); release(); throw .resource }
+                guard let ringPhys = dmaFrames(1, bulk ? "bulk ring" : "interrupt ring") else { release(); throw .resource }
                 guard let mem = XHCIRingMemory(base: pmm.identity(ringPhys), physical: UInt64(ringPhys)) else {
-                    pmm.free(ringPhys, count: 1); pmm.free(bufPhys, count: 1); release(); throw .resource
+                    pmm.free(ringPhys, count: 1); release(); throw .resource
                 }
-                let ring = XHCIProducerRing(memory: mem)
+                companions.append((dci: dci, companion: e.companion))
+                if bulk {
+                    bulks.append(USBBulkEndpoint(descriptor: d, interfaceNumber: i.descriptor.interfaceNumber,
+                                                 ring: XHCIProducerRing(memory: mem), ringPhys: ringPhys))
+                    continue
+                }
+                guard let bufPhys = dmaFrames(1, "report buffers") else { pmm.free(ringPhys, count: 1); release(); throw .resource }
                 let stride = (d.maxPacketSize + 63) & ~63
                 let ep = USBInterruptEndpoint(descriptor: d, interfaceNumber: i.descriptor.interfaceNumber,
                                               interval: xhciInterval(speed: dev.speed, type: .interrupt, bInterval: d.interval),
-                                              ring: ring, ringPhys: ringPhys, bufferPhys: bufPhys, stride: stride,
-                                              depth: min(8, frameSize / stride))
+                                              ring: XHCIProducerRing(memory: mem), ringPhys: ringPhys, bufferPhys: bufPhys,
+                                              stride: stride, depth: min(8, frameSize / stride))
                 eps.append(ep)
             }
         }
-        guard !eps.isEmpty else { return }
+        guard !eps.isEmpty || !bulks.isEmpty else { return }
         let layout = XHCIContextLayout(hccparams1: hccParams1)
         let input = pmm.identity(dev.inputPhys)
         var icc = XHCIInputControlContext()
         icc.addSlot()
         icc.configurationValue = cfg.descriptor.configurationValue
         var maxDCI: UInt8 = 1
-        for ep in eps {
-            icc.addEndpoint(dci: ep.dci)
-            maxDCI = max(maxDCI, ep.dci)
-            let r = ep.ring.dequeuePointerForHardware
-            let companion: USBSSCompanionDescriptor? = nil
-            guard let ctx = XHCIEndpointContext.forEndpoint(ep.descriptor, companion: companion, speed: dev.speed,
-                                                            ring: r & ~1, cycle: r & 1 != 0) else { continue }
-            xhciWriteContext(ctx.dwords, to: input, offset: layout.inputEndpointOffset(dci: ep.dci), contextSize: layout.contextSize)
+        var contexts: [(dci: UInt8, descriptor: USBEndpointDescriptor, ring: UInt64)] = []
+        for ep in eps { contexts.append((dci: ep.dci, descriptor: ep.descriptor, ring: ep.ring.dequeuePointerForHardware)) }
+        for b in bulks { contexts.append((dci: b.dci, descriptor: b.descriptor, ring: b.ring.dequeuePointerForHardware)) }
+        for c in contexts {
+            let companion = companions.first(where: { $0.dci == c.dci })?.companion
+            guard let ctx = XHCIEndpointContext.forEndpoint(c.descriptor, companion: companion, speed: dev.speed,
+                                                            ring: c.ring & ~1, cycle: c.ring & 1 != 0) else { continue }
+            icc.addEndpoint(dci: c.dci)
+            maxDCI = max(maxDCI, c.dci)
+            xhciWriteContext(ctx.dwords, to: input, offset: layout.inputEndpointOffset(dci: c.dci), contextSize: layout.contextSize)
         }
         xhciWriteContext(icc.dwords, to: input, offset: layout.inputControlOffset, contextSize: layout.contextSize)
         var slot = XHCISlotContext(dwords: xhciReadContext(from: pmm.identity(dev.outputPhys), offset: layout.deviceSlotOffset))
@@ -190,12 +209,19 @@ extension XHCIController {
             throw error
         }
         dev.interruptEndpoints = eps
+        dev.bulkEndpoints = bulks
         dev.endpointByDCI = [USBInterruptEndpoint?](repeating: nil, count: 32)
         for ep in eps { dev.endpointByDCI[Int(ep.dci)] = ep }
         for ep in eps {
             xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(ep.descriptor.address), 2)) (DCI \(ep.dci)): "
                 + "interrupt IN, max packet \(ep.maxPacket), bInterval \(ep.descriptor.interval) -> interval \(ep.interval) "
                 + "(\((1 << Int(ep.interval)) * 125) us), \(ep.depth) reports queued")
+        }
+        for b in bulks {
+            xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(b.descriptor.address), 2)) (DCI \(b.dci)): "
+                + "bulk \(b.isIn ? "IN" : "OUT"), max packet \(b.descriptor.maxPacketSize)"
+                + (b.descriptor.maxPacketSize > 0 && dev.speed >= XHCISpeed.superSpeed
+                   ? ", burst \(companions.first(where: { $0.dci == b.dci })?.companion?.maxBurst ?? 0)" : ""))
         }
     }
 

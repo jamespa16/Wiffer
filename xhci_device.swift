@@ -23,10 +23,45 @@
 // Memory per device: four 4 KiB frames (output context, input context,
 // EP0 ring, a buffer for control data), allocated at enumeration.
 
-/// One enumerated device (a root-port device; hubs are USB8).
+/// Every enumeration gets a new id: slots are reused, so what outlives a
+/// device (a USB disk, a hub's child) names it by slot *and* id, never by
+/// reference.
+var usbNextDeviceID = 0
+
+/// Where a device hangs (USB8): a root port, or a port of a hub.
+struct USBAttachPoint {
+    /// The root port the path starts at.
+    var rootPort: Int
+    var speed: UInt8
+    /// Hub tiers below the root (route string, 4 bits per tier); 0 on a root port.
+    var route: UInt32 = 0
+    /// The hub it hangs from (0 = a root port), that hub's id and port.
+    var parentSlot: UInt8 = 0
+    var parentID = 0
+    var hubPort = 0
+    /// A low- or full-speed device behind a high-speed hub: that hub's
+    /// slot and port (its transaction translator) and whether it is multi-TT.
+    var ttHubSlot: UInt8 = 0
+    var ttPort: UInt8 = 0
+    var multiTT = false
+
+    /// "5" for root port 5, "5.1.3" for port 3 of a hub on port 1 of a hub on root port 5.
+    var location: String {
+        var s = "\(rootPort)"
+        for p in usbHubRoutePorts(route) { s += ".\(p)" }
+        return s
+    }
+}
+
+/// One enumerated device: on a root port, or behind a hub (USB8).
 final class USBDevice {
     let slot: UInt8
+    /// The root port (for a device behind hubs: the root port of the path).
     let port: Int
+    /// Unique per enumeration (usbNextDeviceID).
+    let id: Int
+    /// Where it hangs: route, parent hub, TT (USB8).
+    let attach: USBAttachPoint
     /// XHCISpeed (PORTSC speed ID).
     let speed: UInt8
     let outputPhys: UInt
@@ -65,12 +100,28 @@ final class USBDevice {
     /// configured) for the event path.
     var interruptEndpoints: [USBInterruptEndpoint] = []
     var endpointByDCI: [USBInterruptEndpoint?] = []
+    /// USB8: bulk endpoints (mass storage), configured with the interrupt ones.
+    var bulkEndpoints: [USBBulkEndpoint] = []
+    /// USB8 class drivers holding state beyond the endpoints.
+    var storage: USBStorage? = nil
+    /// DMA frames a class driver allocated (freed with the device).
+    var classFrames: [(phys: UInt, count: Int)] = []
 
-    init(slot: UInt8, port: Int, speed: UInt8, output: UInt, input: UInt, ep0Phys: UInt, buffer: UInt,
+    init(slot: UInt8, attach: USBAttachPoint, output: UInt, input: UInt, ep0Phys: UInt, buffer: UInt,
          ep0: XHCIProducerRing, maxPacket0: Int) {
-        self.slot = slot; self.port = port; self.speed = speed
+        usbNextDeviceID += 1
+        id = usbNextDeviceID
+        self.slot = slot; self.attach = attach; port = attach.rootPort; speed = attach.speed
         outputPhys = output; inputPhys = input; self.ep0Phys = ep0Phys; bufferPhys = buffer
         self.ep0 = ep0; self.maxPacket0 = maxPacket0
+    }
+
+    /// Root port and hub ports: "5", "5.2".
+    var location: String { attach.location }
+    var parentSlot: UInt8 { attach.parentSlot }
+    /// Its frames: the four of every device, each endpoint's, the class drivers'.
+    var frameCount: Int {
+        released ? 0 : 4 + 2 * interruptEndpoints.count + bulkEndpoints.count + classFrames.reduce(0) { $0 + $1.count }
     }
 
     var name: String { product.isEmpty ? "device \(hexDigits(UInt64(descriptor.vendorID), 4)):\(hexDigits(UInt64(descriptor.productID), 4))" : product }
@@ -247,9 +298,10 @@ extension XHCIController {
         }
     }
 
-    /// Drops an endpoint's queued TRBs: EP0's ring or an interrupt endpoint's.
+    /// Drops an endpoint's queued TRBs: EP0's ring, an interrupt or a bulk endpoint's.
     func abandonRing(_ dev: USBDevice, dci: UInt8) -> (pointer: UInt64, cycle: Bool) {
         if dci != 1, Int(dci) < dev.endpointByDCI.count, let ep = dev.endpointByDCI[Int(dci)] { return ep.ring.abandon() }
+        if dci != 1, let b = dev.bulkEndpoints.first(where: { $0.dci == dci }) { return b.ring.abandon() }
         return dev.ep0.abandon()
     }
 
@@ -311,33 +363,43 @@ extension XHCIController {
         return true
     }
 
-    /// Reset, address and configure the device on `port`.
+    /// Reset, address and configure the device on root port `port`.
     func enumerate(port: Int) {
         guard resetPort(port) else { return }
-        let speed = XHCIPortStatus(portSC(port)).speed
+        enumerateDevice(USBAttachPoint(rootPort: port, speed: XHCIPortStatus(portSC(port)).speed))
+    }
+
+    /// Address and configure the device at `at`, whose port (root or hub)
+    /// has just been reset and enabled: Enable Slot, Address Device,
+    /// descriptors, configuration, class drivers. Returns the device (also
+    /// in `devices`), or nil if it never got a slot.
+    @discardableResult
+    func enumerateDevice(_ at: USBAttachPoint) -> USBDevice? {
+        let port = at.rootPort
         let slot: UInt8
         do throws(USBError) {
             slot = try runCommand(XHCITRB.enableSlot(slotType: protocolOf(port)?.slotType ?? 0), "Enable Slot").slot
         } catch {
-            xhciLogEvent("port \(port): Enable Slot failed (\(usbErrorName(error)))")
-            return
+            xhciLogEvent("port \(at.location): Enable Slot failed (\(usbErrorName(error)))")
+            return nil
         }
         // A disabled device's record (frames already freed) gives way.
         guard slot >= 1, Int(slot) <= slotsEnabled, Int(slot) < devices.count,
               devices[Int(slot)] == nil || devices[Int(slot)]!.released else {
-            xhciLogEvent("port \(port): Enable Slot gave unusable slot \(slot)")
-            return
+            xhciLogEvent("port \(at.location): Enable Slot gave unusable slot \(slot)")
+            return nil
         }
         retiredSlots[Int(slot)] = false
         devices[Int(slot)] = nil
-        guard let dev = addressDevice(port: port, slot: slot, speed: speed) else {
+        guard let dev = addressDevice(at, slot: slot) else {
             _ = try? runCommand(XHCITRB.disableSlot(slot: slot), "Disable Slot")
             retiredSlots[Int(slot)] = true
-            return
+            return nil
         }
         devices[Int(slot)] = dev
-        xhciLogEvent("port \(port): slot \(slot) addressed, \(usbSpeedName(speed)), "
-            + "address \(XHCISlotContext(dwords: xhciReadContext(from: pmm.identity(dev.outputPhys), offset: 0)).deviceAddress)")
+        xhciLogEvent("port \(at.location): slot \(slot) addressed, \(usbSpeedName(at.speed)), "
+            + "address \(XHCISlotContext(dwords: xhciReadContext(from: pmm.identity(dev.outputPhys), offset: 0)).deviceAddress)"
+            + (at.ttHubSlot != 0 ? ", TT hub slot \(at.ttHubSlot) port \(at.ttPort)" : ""))
         do throws(USBError) {
             try readDescriptors(dev)
             try configure(dev)
@@ -350,11 +412,14 @@ extension XHCIController {
         } else {
             xhciLogEvent("slot \(slot): left unconfigured: \(dev.problem)")
         }
+        return dev
     }
 
-    /// Frames, the input context, DCBAA entry, Address Device. nil (logged,
-    /// frames freed) on failure.
-    func addressDevice(port: Int, slot: UInt8, speed: UInt8) -> USBDevice? {
+    /// Frames, the input context (slot context: route string, root port,
+    /// speed, TT; EP0), DCBAA entry, Address Device. nil (logged, frames
+    /// freed) on failure.
+    func addressDevice(_ at: USBAttachPoint, slot: UInt8) -> USBDevice? {
+        let port = at.rootPort, speed = at.speed
         var frames: [UInt] = []
         for what in ["device context", "input context", "EP0 ring", "control buffer"] {
             guard let f = dmaFrames(1, what) else {
@@ -368,7 +433,7 @@ extension XHCIController {
             return nil
         }
         let mps = xhciDefaultMaxPacket0(speed: speed)
-        let dev = USBDevice(slot: slot, port: port, speed: speed, output: frames[0], input: frames[1], ep0Phys: frames[2],
+        let dev = USBDevice(slot: slot, attach: at, output: frames[0], input: frames[1], ep0Phys: frames[2],
                             buffer: frames[3], ep0: XHCIProducerRing(memory: mem), maxPacket0: mps)
         let layout = XHCIContextLayout(hccparams1: hccParams1)
         let input = pmm.identity(dev.inputPhys)
@@ -378,8 +443,12 @@ extension XHCIController {
         xhciWriteContext(icc.dwords, to: input, offset: layout.inputControlOffset, contextSize: layout.contextSize)
         var sc = XHCISlotContext()
         sc.speed = speed
+        sc.routeString = at.route
         sc.rootHubPort = UInt8(port)
         sc.contextEntries = 1
+        sc.ttHubSlot = at.ttHubSlot
+        sc.ttPort = at.ttPort
+        sc.multiTT = at.multiTT
         xhciWriteContext(sc.dwords, to: input, offset: layout.inputSlotOffset, contextSize: layout.contextSize)
         let ep0 = XHCIEndpointContext.control(maxPacketSize: mps, ring: dev.ep0.dequeuePointerForHardware & ~1,
                                               cycle: dev.ep0.dequeuePointerForHardware & 1 != 0)
@@ -389,7 +458,7 @@ extension XHCIController {
         do throws(USBError) {
             _ = try runCommand(XHCITRB.addressDevice(slot: slot, inputContext: UInt64(dev.inputPhys)), "Address Device")
         } catch {
-            xhciLogEvent("port \(port): Address Device failed (\(usbErrorName(error)))")
+            xhciLogEvent("port \(at.location): Address Device failed (\(usbErrorName(error)))")
             pmm.identity(dcbaaPhys).assumingMemoryBound(to: UInt64.self)[Int(slot)] = 0
             for g in frames { pmm.free(g, count: 1) }
             return nil
@@ -479,11 +548,11 @@ extension XHCIController {
     }
 
     /// The first configuration: Configure Endpoint for its interrupt IN
-    /// endpoints (USB3), SET_CONFIGURATION, the class drivers, then the
+    /// endpoints (USB3) and mass storage bulk endpoints (USB8), SET_CONFIGURATION, the class drivers, then the
     /// endpoints armed.
     func configure(_ dev: USBDevice) throws(USBError) {
         guard let cfg = dev.configuration else { throw .badDevice }
-        try configureInterruptEndpoints(dev)
+        try configureEndpoints(dev)
         _ = try controlTransfer(dev, usbReqSetConfiguration(cfg.descriptor.configurationValue))
         dev.configured = true
         usbAttachClassDrivers(self, dev)
@@ -522,7 +591,7 @@ extension XHCIController {
         for case let dev? in devices {
             let d = dev.descriptor
             let ids = "\(hexDigits(UInt64(d.vendorID), 4)):\(hexDigits(UInt64(d.productID), 4))"
-            var line = "Bus 001 Port \(dev.port): slot \(dev.slot), \(usbSpeedName(dev.speed)), ID \(ids), "
+            var line = "Bus 001 Port \(dev.location): slot \(dev.slot), \(usbSpeedName(dev.speed)), ID \(ids), "
                 + "class \(hexDigits(UInt64(d.deviceClass), 2))/\(hexDigits(UInt64(d.deviceSubClass), 2))/\(hexDigits(UInt64(d.deviceProtocol), 2))"
             line += ", '\(dev.product)'"
             if !dev.manufacturer.isEmpty { line += " by '\(dev.manufacturer)'" }
@@ -555,6 +624,7 @@ extension XHCIController {
                     }
                 }
             }
+            out += storageLines(dev)
             if hex {
                 out.append("    device descriptor (\(dev.deviceBytes.count) bytes):")
                 out += usbHex(dev.deviceBytes)

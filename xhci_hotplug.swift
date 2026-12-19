@@ -159,8 +159,13 @@ extension XHCIController {
             ep.sink = .count
             n += 2
         }
+        for b in dev.bulkEndpoints { pmm.free(b.ringPhys, count: 1); n += 1 }
+        for f in dev.classFrames { pmm.free(f.phys, count: f.count); n += f.count }
         dev.interruptEndpoints = []
         dev.endpointByDCI = []
+        dev.bulkEndpoints = []
+        dev.classFrames = []
+        dev.storage = nil
         dev.configured = false
         dev.released = true
         devicesFreed += 1
@@ -214,6 +219,7 @@ extension XHCIController {
             if !d.released { usbDetachClassDrivers(d) }
         }
         control = USBControlWait()
+        bulk = USBBulkWait()
         pendingCommand = 0
         pendingCompletion = nil
         portChangesPending = 0

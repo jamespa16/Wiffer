@@ -99,6 +99,7 @@ Don't run two builds in one checkout at once. See `BUILDING.md`.
 ./run.sh --nographic       # serial only; Ctrl-A X quits
 ./run.sh --nodesktop       # full-screen shell instead of the desktop
 ./run.sh --nousb           # without the default xHCI + USB tablet and keyboard
+./run.sh --usbdisk usb.img # plus a USB disk (usb-storage; made 64 MiB FAT32 if missing): sda
 ```
 
 In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
@@ -137,6 +138,19 @@ done in the kernel (500 ms, ~33/s) and the Caps/Num Lock LEDs set; `usb`
 shows a line per keyboard (reports, keys, repeats, held modifiers and
 locks, LEDs).
 
+USB disks (USB8; `./run.sh --usbdisk IMG`, QEMU's `usb-storage`): a
+Bulk-Only SCSI device becomes a block device named `sda`, `sdb`, ... (the
+first name no disk and no mounted volume uses), beside virtio's `vda`:
+`disks` lists it, `mkfs sda` formats it, and `mkdir /usb; mount sda /usb`
+mounts its FAT32 (nothing is mounted automatically). Only 512-byte
+blocks; READ(10)/WRITE(10), so at most 2 TiB. `lsusb` adds a `mass
+storage:` line (disk, sectors read and written, INQUIRY strings, BOT
+commands, failures, resets, last sense) and the bulk endpoints' counters.
+Unplugged, the disk leaves `disks` and every read, write and flush on it
+fails with `I/O error`; a volume still mounted on it stays mounted (the
+kernel prints `sda: USB disk removed while mounted at /usb (umount it)`)
+until `umount`, which works. Plugged back in it is a new disk.
+
 Devices can be unplugged and plugged in at any time (USB6): a new
 connection is enumerated after a 100 ms debounce, a removed device's
 held buttons and keys are released and its memory freed, and `usb`
@@ -158,7 +172,13 @@ device's memory is freed). USB4's pointer driver is `usb_pointer.swift`
 (`.keyboard(USBKeyboard)`). Teardown and controller reset are in
 `xhci_hotplug.swift` (`releaseDevice`, `freeDeviceMemory`,
 `resetController`): a class driver with frames of its own frees them
-there.
+there (USB8: `dev.classFrames`). USB8's mass storage driver is
+`usb_storage.swift`: `XHCIController.bulkTransfer(dev, ep, buffer:,
+length:, ticksAllowed:) throws(USBError) -> Int` (synchronous, chained
+TRBs split at 64 KiB boundaries, the endpoint recovered on an error),
+`botCommand` / `scsiCommand` (CBW, data, CSW; BOT error recovery; REQUEST
+SENSE on a failed command, thrown as `USBStorageError.failed(sense)`),
+and `USBDisk`, the `BlockDevice`.
 
 ### Testing it
 
@@ -1644,6 +1664,7 @@ XHCISpeed.full/.low/.high/.superSpeed, XHCISpeed.name(_:)
 let cbw = USBBOTCommand(tag:, dataLength:, directionIn:, lun:, cdb: scsiRead10(lba:, blocks:)).encode()  // 31 bytes
 let csw = try usbBOTDecodeStatus(bytes13, expectedTag: tag, dataLength: n)   // .passed, .residue; .phaseError thrown
 scsiInquiry() scsiTestUnitReady() scsiRequestSense() scsiReadCapacity10() scsiRead10(lba:blocks:) scsiWrite10(lba:blocks:)
+scsiSynchronizeCache10()                    // USB8: the flush (no data; a cacheless device may reject it)
 try scsiParseInquiry(b) -> SCSIInquiry { deviceType, removable, vendor, product, revision }
 try scsiParseReadCapacity10(b) -> SCSICapacity { blockCount, blockSize }
 try scsiParseSense(b) -> SCSISense { key, asc, ascq }   // fixed or descriptor format

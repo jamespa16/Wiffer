@@ -105,6 +105,7 @@ enum SCSIOp {
     static let readCapacity10: UInt8 = 0x25
     static let read10: UInt8 = 0x28
     static let write10: UInt8 = 0x2A
+    static let synchronizeCache10: UInt8 = 0x35
 }
 
 func scsiTestUnitReady() -> [UInt8] { [SCSIOp.testUnitReady, 0, 0, 0, 0, 0] }
@@ -129,6 +130,11 @@ func scsiRead10(lba: UInt32, blocks: UInt16) -> [UInt8] { scsiRW10(SCSIOp.read10
 
 /// WRITE(10): data OUT.
 func scsiWrite10(lba: UInt32, blocks: UInt16) -> [UInt8] { scsiRW10(SCSIOp.write10, lba: lba, blocks: blocks) }
+
+/// SYNCHRONIZE CACHE(10) of the whole medium (LBA 0, 0 blocks = to the
+/// end): no data. A device without a write cache may fail it with
+/// ILLEGAL REQUEST.
+func scsiSynchronizeCache10() -> [UInt8] { scsiRW10(SCSIOp.synchronizeCache10, lba: 0, blocks: 0) }
 
 // MARK: - SCSI responses
 

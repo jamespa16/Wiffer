@@ -42,6 +42,13 @@
 #                      =0 with --nousb) every harness machine gets the
 #                      devices, bound to its display, plus the `usb` section.
 #                      --usb is accepted and does nothing (the old opt-in)
+#   ./run.sh --usbdisk IMG   also a USB disk: the raw image IMG as a
+#                      usb-storage device on the xHCI (USB8); the kernel
+#                      names it sda (sdb, ... for more --usbdisk) and
+#                      `mkdir /usb; mount sda /usb` mounts its FAT32. A
+#                      missing IMG is made: 64 MiB FAT32, label USBDISK.
+#                      Repeatable; not with --nousb or --test (the harness
+#                      makes its own)
 #   ./run.sh --nodisk  no virtio disk (default: build/disk.img, 64 MiB FAT32,
 #                      mounted at /disk; made by tests/fat32.py if missing,
 #                      never touched if present); with --test the harness's
@@ -82,6 +89,7 @@ fi
 
 KVM="${WIFFER_KVM:-0}"
 TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0 GPU=0 VENUS=0 USB=1
+USBDISKS=()
 SMP="${WIFFER_SMP:-4}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -96,6 +104,10 @@ while [[ $# -gt 0 ]]; do
     --venus) VENUS=1 ;;
     --usb) USB=1 ;; # the default since USB7
     --nousb) USB=0 ;;
+    --usbdisk)
+      [[ $# -ge 2 ]] || { echo "--usbdisk needs an image path" >&2; exit 1; }
+      USBDISKS+=("$2"); shift ;;
+    --usbdisk=*) USBDISKS+=("${1#--usbdisk=}") ;;
     --kvm) KVM=1 ;;
     --stride)
       (( TEST262_QEMU )) || { echo "--stride is a --test262-qemu option" >&2; exit 1; }
@@ -111,6 +123,10 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$SMP" =~ ^[1-9][0-9]*$ ]] || { echo "invalid --smp count: $SMP" >&2; exit 1; }
 # (With --test both may be given: each is its own harness section.)
+if (( ${#USBDISKS[@]} )); then
+  (( USB )) || { echo "--usbdisk needs USB (not with --nousb)" >&2; exit 1; }
+  (( TEST || TEST262_QEMU )) && { echo "--usbdisk is for interactive runs (the harness makes its own USB disk)" >&2; exit 1; }
+fi
 (( GPU && VENUS && ! TEST )) && { echo "--gpu and --venus are exclusive outside --test" >&2; exit 1; }
 
 # The QEMU binary: WIFFER_QEMU, else qemu-system-x86_64 from PATH. --venus
@@ -216,6 +232,15 @@ fi
 # them (the harness binds them to its display instead, see USB_ROADMAP.md
 # USB0). The PS/2 mouse and keyboard stay (Decision 2).
 (( USB )) && EXTRA+=(-device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0 -device usb-kbd,bus=xhci.0)
+# USB8: --usbdisk images as usb-storage devices (sda, sdb, ... in the guest).
+for i in "${!USBDISKS[@]}"; do
+  img="${USBDISKS[$i]}"
+  if [[ ! -f "$img" ]]; then
+    echo "creating $img (64 MiB FAT32, label USBDISK)"
+    python3 tests/fat32.py mkfs "$img" --size 64M --label USBDISK
+  fi
+  EXTRA+=(-drive "file=$img,if=none,id=usbdisk$i,format=raw" -device "usb-storage,bus=xhci.0,drive=usbdisk$i")
+done
 # Phase V: the virtio disk. VK1: virtio 1.x only (disable-legacy=on).
 DISK=build/disk.img
 if (( ! NODISK )); then

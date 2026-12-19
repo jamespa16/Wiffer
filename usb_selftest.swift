@@ -1,4 +1,4 @@
-// USB1-USB6 selftests (USB_ROADMAP.md): on the live xHCI under
+// USB1-USB8 selftests (USB_ROADMAP.md): on the live xHCI under
 // ./run.sh (USB is on by default); nothing to check (and nothing run) without a controller.
 
 func usbTests(_ t: inout SelfTest) {
@@ -16,6 +16,7 @@ func usbTests(_ t: inout SelfTest) {
     usbTransferTests(&t, c)
     usbPointerTests(&t, c)
     usbKeyboardTests(&t, c)
+    usbStorageTests(&t, c)
     usbResetTests(&t, c)
 }
 
@@ -26,8 +27,9 @@ func usbResetTests(_ t: inout SelfTest, _ c: XHCIController) {
     var before: [String] = [], deviceFrames = 0
     for case let d? in c.devices where !d.released {
         before.append("\(d.product) \(d.configured)")
-        deviceFrames += 4 + 2 * d.interruptEndpoints.count
+        deviceFrames += d.frameCount
     }
+    let disksBefore = blockDevices.filter { $0 is USBDisk }.count
     let freed = c.framesFreed, used = pmm.usedFrames
     let ok = c.resetController("selftest")
     var after: [String] = []
@@ -38,7 +40,7 @@ func usbResetTests(_ t: inout SelfTest, _ c: XHCIController) {
             ok && c.framesFreed - freed == deviceFrames && before.sorted() == after.sorted() && !after.isEmpty)
     t.check("USB6: after the reset: running, no error, the class drivers attached again",
             c.running && c.status & (XHCISts.hostSystemError | XHCISts.hostControllerError | XHCISts.halted) == 0
-                && pointers && !usbKeyboards.isEmpty)
+                && pointers && !usbKeyboards.isEmpty && blockDevices.filter { $0 is USBDisk }.count == disksBefore)
 }
 
 /// USB2: the devices at boot are enumerated and configured, and a control
@@ -67,7 +69,10 @@ func usbDeviceTests(_ t: inout SelfTest, _ c: XHCIController) {
 /// endpoint has its reports queued, and a stop / Set TR Dequeue Pointer /
 /// re-arm cycle leaves it the same.
 func usbTransferTests(_ t: inout SelfTest, _ c: XHCIController) {
-    let devs = c.devices.compactMap { $0 }
+    // The HID devices (QEMU's tablet and keyboard); a USB disk has no interrupt endpoint.
+    let devs = c.devices.compactMap { $0 }.filter { d in
+        d.configuration?.defaultInterfaces.contains { $0.descriptor.interfaceClass == USBClass.hid } == true
+    }
     guard let d = devs.first else { return }
     // SYNCH_FRAME (isochronous only): QEMU's HID devices stall it.
     var stalled = false
@@ -252,4 +257,82 @@ func usbKeyboardTests(_ t: inout SelfTest, _ c: XHCIController) {
     t.check("USB5: typematic repeat: starts on a key down, moves to the next key, stops on release and on detach, not for modifiers or Caps Lock",
             started && moved && stopped && modifierIgnored && lockIgnored && k.repeatUsage == 0 && keys.isEmpty
                 && !k.decoder.shift && k.decoder.capsLock)
+}
+
+/// USB8: a USB disk (the harness gives the main machine a blank usb-storage
+/// image): configured with bulk endpoints and a disk; a write/read/flush
+/// round trip on the last sector and across the 64 KiB data buffer (both
+/// restored); a SCSI command the device rejects gives ILLEGAL REQUEST sense
+/// and the next works; a data stage longer than the command moves (the
+/// device stalls or short-packets it) and a forced reset recovery leave the
+/// device working; no stray events. Nothing to do without one.
+func usbStorageTests(_ t: inout SelfTest, _ c: XHCIController) {
+    guard let disk = blockDevices.compactMap({ $0 as? USBDisk }).first(where: { !$0.gone }),
+          let r = try? disk.resolve() else {
+        puts("  note no USB disk: mass storage checks skipped\n")
+        return
+    }
+    let dev = r.1, st = r.2
+    t.check("USB8: the USB disk's device is configured: 08/06/50 with bulk IN and OUT, INQUIRY and capacity read",
+            dev.configured && dev.bulkEndpoints.count == 2 && st.inquiry?.deviceType == 0
+                && st.capacity.map { $0.blockCount >= disk.sectorCount && $0.blockSize == 512 } == true)
+    let strays = c.strayEvents
+    let last = disk.sectorCount - 1
+    guard let saved = try? disk.read(last, count: 1) else {
+        t.check("USB8: read the USB disk's last sector", false)
+        return
+    }
+    var pattern = [UInt8](repeating: 0, count: sectorSize)
+    for i in 0..<sectorSize { pattern[i] = UInt8(truncatingIfNeeded: i &* 29 &+ 3) }
+    let wrote = (try? disk.write(last, pattern)) != nil
+    let back = try? disk.read(last, count: 1)
+    let flushed = (try? disk.flush()) != nil
+    let restored = (try? disk.write(last, saved)) != nil && (try? disk.read(last, count: 1)) == saved
+    t.check("USB8: write/read/flush round trip on the USB disk's last sector (restored)",
+            wrote && back == pattern && flushed && restored)
+    // More than the data buffer: split into READ(10)/WRITE(10) commands.
+    let span = st.dataSectors + 3
+    let start = disk.sectorCount - UInt64(span)
+    if let savedSpan = try? disk.read(start, count: span) {
+        var big = [UInt8](repeating: 0, count: span * sectorSize)
+        for i in 0..<big.count { big[i] = UInt8(truncatingIfNeeded: (i / sectorSize) &* 11 &+ i) }
+        let w = (try? disk.write(start, big)) != nil
+        let rb = try? disk.read(start, count: span)
+        let undo = (try? disk.write(start, savedSpan)) != nil && (try? disk.read(start, count: span)) == savedSpan
+        t.check("USB8: multi-command write/read (128 + 3 sectors) on the USB disk, restored", w && rb == big && undo)
+    } else {
+        t.check("USB8: multi-command read on the USB disk", false)
+    }
+    // A command the device rejects: CSW status 1, REQUEST SENSE says why.
+    var rejected = false
+    do throws(USBStorageError) {
+        try c.scsiCommand(dev, st, [0xFF, 0, 0, 0, 0, 0], dataIn: false, length: 0)
+    } catch {
+        if case .failed(let s) = error, s?.key == SCSISenseKey.illegalRequest { rejected = true }
+        else { print("  note usb: opcode 0xFF: \(usbStorageErrorName(error))") }
+    }
+    let ready = (try? c.scsiCommand(dev, st, scsiTestUnitReady(), dataIn: false, length: 0)) != nil
+    t.check("USB8: a SCSI command the device rejects fails with ILLEGAL REQUEST sense; the next command works",
+            rejected && ready)
+    // The host expects more data than READ(10) of one block moves (BOT
+    // case Hi > Di): the device ends the data stage early (short packet
+    // or stall, then clear halt) and reports the residue, or the CSW is
+    // bad and reset recovery runs. Either way the disk works afterwards.
+    let resetsBefore = st.resets
+    var outcome = ""
+    do throws(USBStorageError) {
+        let s = try c.botCommand(dev, st, scsiRead10(lba: UInt32(last), blocks: 1), dataIn: true, length: 2 * sectorSize)
+        outcome = "status \(s.status), residue \(s.residue)"
+    } catch {
+        outcome = usbStorageErrorName(error)
+    }
+    print("  note usb: READ(10) of 1 block with a 1024-byte data stage: \(outcome), stalls \(st.bulkIn.stalls), "
+        + "resets \(st.resets - resetsBefore)")
+    let afterMismatch = (try? disk.read(last, count: 1)) == saved
+    t.check("USB8: a data stage longer than the command (Hi > Di) is recovered and the disk reads again", afterMismatch)
+    c.storageResetRecovery(dev, st, "selftest")
+    let afterReset = (try? disk.read(0, count: 2)) != nil && (try? disk.read(last, count: 1)) == saved
+    t.check("USB8: a forced Bulk-Only reset recovery (reset, clear both halts) leaves the disk working",
+            afterReset && st.resets > resetsBefore && dev.connected && !dev.disabled)
+    t.check("USB8: no stray events from the bulk transfers", c.strayEvents == strays)
 }

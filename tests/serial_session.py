@@ -71,6 +71,12 @@ def scratch_disk(mib=DISK_MIB, fat=True):
             f.truncate(mib << 20)
     return path, d
 
+def usb_storage_args(path, n=0):
+    """USB8: a raw image as a usb-storage device on the harness's xHCI
+    (Session(usb_devices=...)): drive usbdisk<n>, device usbstorage<n>."""
+    return ["-drive", f"file={path},if=none,id=usbdisk{n},format=raw",
+            "-device", f"usb-storage,bus=xhci.0,drive=usbdisk{n},id=usbstorage{n}"]
+
 def remove_disk(path, d):
     if os.path.exists(path):
         os.unlink(path)
@@ -362,7 +368,7 @@ if int(SMP) >= 2:
 
 class Session:
     def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
-                 display="none", qemu=None, usb=None):
+                 display="none", qemu=None, usb=None, usb_devices=()):
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
         self.qmp_path = None  # USB0: the QMP socket beside it
@@ -374,6 +380,9 @@ class Session:
             usb = USB
         if usb:
             extra_args, self.usb_display = usb_args(extra_args)
+            # USB8: more devices on the xHCI (after it: QEMU creates devices
+            # in command-line order), e.g. usb_storage_args(...).
+            extra_args = list(extra_args) + list(usb_devices)
         mon = "none"
         if monitor:  # a short path: unix socket paths are limited to ~104 bytes
             self.mondir = tempfile.mkdtemp(prefix="wiffer")
@@ -577,8 +586,15 @@ class Session:
         """device_del, then wait for DEVICE_DELETED (USB unplug completes
         asynchronously). True once it is gone."""
         self.qmp("device_del", {"id": dev_id})
-        e = self.qmp_wait_event("DEVICE_DELETED", timeout)
-        return e is not None and e.get("data", {}).get("device") == dev_id
+        # A device with children (a usb-storage's SCSI disk, a hub's
+        # devices) sends one event each: wait for this device's own.
+        deadline = time.time() + timeout
+        while True:
+            e = self.qmp_wait_event("DEVICE_DELETED", max(0.05, deadline - time.time()))
+            if e is None:
+                return False
+            if e.get("data", {}).get("device") == dev_id:
+                return True
 
     def device_add(self, driver: str, **props):
         """device_add driver with properties (id=..., bus=..., display=...)."""
@@ -898,7 +914,8 @@ def main():
                     help="no scratch virtio disk on the main session")
     ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
-    ap.add_argument("--usb-only", action="store_true", help="run only the USB `usb` section (qemu-xhci)")
+    ap.add_argument("--usb-only", action="store_true", help="run only the USB sections (qemu-xhci; usb, usb-storage)")
+    ap.add_argument("--usb-storage-only", action="store_true", help="run only the USB8 usb-storage sections")
     opts = ap.parse_args()
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
@@ -908,7 +925,11 @@ def main():
             return 1 if n else 0
         finally:
             w.close()
-    if opts.usb_only:  # development: just the USB section
+    if opts.usb_storage_only:
+        n = usb_storage_section(opts.timeout)
+        print(f"{n} usb-storage check failure(s)")
+        return 1 if n else 0
+    if opts.usb_only:  # development: just the USB sections
         n = usb_section(opts.timeout)
         print(f"{n} usb check failure(s)")
         return 1 if n else 0
@@ -932,6 +953,9 @@ def main():
             j.close()
     print(f"harness: -smp {SMP}" + (", no disk" if opts.nodisk else f", {DISK_MIB} MiB scratch disk"))
     disk, disk_dir = (None, None) if opts.nodisk else scratch_disk()
+    # USB8: with a disk, the main session also gets a blank USB disk, so
+    # the selftest's mass storage checks (raw block I/O, BOT recovery) run.
+    usb_disk = None if opts.nodisk or not USB or opts.command else scratch_disk(mib=8, fat=False)
 
     # Each fault halts its machine, so every kind gets its own QEMU, booted now
     # so they run alongside the main session.
@@ -942,7 +966,8 @@ def main():
     # The Part 2 checks (full-screen shell, screen vs serial, selftest) boot
     # the `nodesktop` entry (Phase L).
     s = Session(monitor=True, iso=NODESKTOP_ISO if opts.nodesktop or not opts.command else ISO,
-                extra_args=disk_args(disk) if disk else (), hostfwd=(TCP_FWD_HOST, TCP_FWD_GUEST))
+                extra_args=disk_args(disk) if disk else (), hostfwd=(TCP_FWD_HOST, TCP_FWD_GUEST),
+                usb_devices=usb_storage_args(usb_disk[0]) if usb_disk else ())
     # Phase K runs on its own machine: `desktop` switches the full-screen
     # shell to the WM (the console becomes window #1).
     desk = None if opts.command else Session(monitor=True, iso=NODESKTOP_ISO)
@@ -1190,6 +1215,11 @@ def main():
             ok = b"ok   USB1: a No-Op command completes with Success" in rest
             failures += not ok
             print(f"{'PASS' if ok else 'FAIL'}: usb: the selftest runs a No-Op command on the xHCI")
+        if usb_disk:  # USB8: and the mass storage checks on the blank USB disk
+            ok = (b"ok   USB8: write/read/flush round trip on the USB disk's last sector" in rest
+                  and b"ok   USB8: a forced Bulk-Only reset recovery" in rest)
+            failures += not ok
+            print(f"{'PASS' if ok else 'FAIL'}: usb: the selftest runs the USB disk checks (block I/O, BOT recovery)")
         # Phase Y: the scratch image, written by the kernel, read on the host.
         if disk:
             problems = fat32.fsck(disk)
@@ -1206,6 +1236,8 @@ def main():
         s.close()
         if disk_dir:
             remove_disk(disk, disk_dir)
+        if usb_disk:
+            remove_disk(*usb_disk)
         for sess, img in ((persist, persist_img if persist else None), (blank, blank_img if blank else None)):
             if sess:
                 sess.close()
@@ -5021,7 +5053,183 @@ USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, 
              usb_reset_step, usb_pointer, usb_hotplug_cycles, usb_hotplug_plumbing, usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:
-    return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)
+    return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout) \
+        + usb_storage_section(timeout)
+
+
+# ---- USB8: mass storage -----------------------------------------------------
+# Its own machine (the full-screen shell) with a 64 MiB FAT32 image (made by
+# tests/fat32.py, like the virtio disks) as a usb-storage device beside the
+# tablet and keyboard; then a second boot on the same image.
+
+USB_STORAGE_HELLO = b"hello from the host, over USB\n"
+USB_STORAGE_BIG = bytes((i * 131 + (i >> 9)) & 0xFF for i in range(3 << 20))  # 3 MiB, multi-command reads
+USB_STORAGE_PRODUCT = "QEMU USB HARDDRIVE"
+
+def usb_storage_image():
+    d = tempfile.mkdtemp(prefix="wifferusb")
+    path = os.path.join(d, "usb.img")
+    fat32.mkfs(path, 64 << 20, "USBDISK")
+    fat32.write_file(path, "/hello.txt", USB_STORAGE_HELLO)
+    fat32.write_file(path, "/big.bin", USB_STORAGE_BIG)
+    return path, d
+
+def usb_storage_wait_line(s, needle: bytes, timeout):
+    """The kernel's own line for an attach or detach (printed to the console)."""
+    got = s.read_until(needle, timeout)
+    return needle in got
+
+def usb_storage_attach(s, timeout, check):
+    """USB8: the usb-storage device enumerates as mass storage (class
+    08/06/50, bulk IN and OUT) and becomes sda, 64 MiB."""
+    check(b"sda: USB mass storage at port " in s.log, "boot: the kernel reports sda (USB mass storage)",
+          repr(s.log[-1500:]))
+    got = s.command("lsusb", timeout)
+    for line in got.replace("\r", "").splitlines()[1:-1]:
+        if "HARDDRIVE" in line or "mass storage" in line or "bulk" in line:
+            print(f"harness: {line}")
+    check(re.search(rf"Bus 001 Port \d+: slot \d+, (super|high)-speed, ID 46f4:0001, [^\r\n]*'{USB_STORAGE_PRODUCT}'"
+                    r"[^\r\n]*, configured", got) is not None
+          and "interface 0: class 08/06/50 (mass storage), 2 endpoint(s)" in got
+          and re.search(r"endpoint 0x81 IN bulk, max packet (512|1024)", got) is not None
+          and re.search(r"endpoint 0x02 OUT bulk, max packet (512|1024)", got) is not None
+          and "mass storage: sda, 131072 sectors of 512" in got,
+          "USB8: lsusb shows the storage device (08/06/50, bulk IN and OUT) as sda", repr(got))
+    got = s.command("disks", timeout)
+    check("sda   64 MiB    131072" in got, "USB8: disks lists sda, 64 MiB", repr(got))
+
+def usb_storage_readwrite(s, timeout, check):
+    """USB8: FAT32 on the USB disk mounts read/write: the host's files read
+    back (one of 3 MiB: many READ(10)s), files and directories are written,
+    /bin/iotest runs on it from ring 3, fsck is clean."""
+    s.command("mkdir /usb", timeout)
+    got = s.command("mount sda /usb", timeout)
+    check("sda: FAT32 'USBDISK' mounted at /usb" in got, "USB8: mount sda /usb", repr(got))
+    got = s.command("cat /usb/hello.txt", timeout)
+    check(USB_STORAGE_HELLO.decode().strip() in got, "USB8: cat a file the host wrote", repr(got))
+    got = s.command("/bin/wc /usb/big.bin", timeout * 3)
+    check(f" {len(USB_STORAGE_BIG)} /usb/big.bin" in got, "USB8: /bin/wc reads the host's 3 MiB file", repr(got))
+    for cmd in ["write /usb/usb.txt written over USB", "mkdir /usb/dir", "write /usb/dir/deep.txt nested on USB"]:
+        s.command(cmd, timeout)
+    got = s.command("cat /usb/usb.txt", timeout) + s.command("cat /usb/dir/deep.txt", timeout)
+    check("written over USB" in got and "nested on USB" in got, "USB8: write files and a directory", repr(got))
+    got = s.command("/bin/iotest /usb", timeout * 6)
+    check(" 0 failed" in got, "USB8: /bin/iotest /usb (ring-3 file I/O on the USB disk)", repr(got[-600:]))
+    got = s.command("fsck /usb", timeout * 3)
+    check("fsck: /usb: clean" in got, "USB8: fsck /usb clean", repr(got))
+    got = s.command("df", timeout)
+    check(re.search(r"/usb: sda 'USBDISK'", got) is not None, "USB8: df lists /usb on sda", repr(got))
+    got = s.command("usb log", timeout)
+    check(not any(w in got for w in ("stray", "failed", "timeout", "reset recovery")),
+          "USB8: usb log: no stray events, failures, timeouts or BOT resets", repr(got[-1500:]))
+
+def usb_storage_plug(s, img, timeout):
+    """Plug the disk (back) in: QEMU dropped the drive with the device at
+    the unplug, so it is added again first. True once the kernel reports it."""
+    s.monitor(f"drive_add 0 if=none,id=usbdisk0,file={img},format=raw")
+    s.device_add("usb-storage", bus="xhci.0", drive="usbdisk0", id="usbstorage0")
+    return usb_storage_wait_line(s, b"USB mass storage at port ", timeout)
+
+def usb_storage_hotplug(s, timeout, check, img):
+    """USB8: unplugged while mounted, the disk's I/O fails (no crash),
+    `disks` drops it, umount works; plugged back in it is sda again and the
+    files written are there. Unplugged during a long read: the read ends
+    (data or an I/O error), the shell carries on. Then unplug/replug cycles
+    while unmounted, with frames and the heap steady."""
+    s.command("sync", timeout)
+    gone = s.device_del("usbstorage0", timeout)
+    msg = usb_storage_wait_line(s, b"sda: USB disk removed while mounted at /usb", timeout)
+    check(gone and msg, "USB8: unplugged while mounted: the kernel says so", f"deleted {gone}, message {msg}")
+    got = s.command("write /usb/after.txt too late", timeout)
+    got += s.command("/bin/wc /usb/big.bin", timeout * 3)
+    check("I/O error" in got or "error" in got.lower(), "USB8: I/O on the unplugged disk fails (no crash)", repr(got))
+    got = s.command("disks", timeout)
+    check("sda" not in got, "USB8: disks no longer lists sda", repr(got))
+    got = s.command("umount /usb", timeout)
+    mounts = s.command("mount", timeout)
+    check("umount:" not in got and "on /usb" not in mounts, "USB8: umount /usb after the unplug", repr(got + mounts))
+    got = s.command("echo alive", timeout)
+    check("alive" in got, "USB8: the shell carries on", repr(got))
+
+    back = usb_storage_plug(s, img, timeout)
+    got = s.command("disks", timeout) + s.command("mount sda /usb", timeout) + s.command("cat /usb/usb.txt", timeout)
+    check(back and "sda   64 MiB" in got and "mounted at /usb" in got and "written over USB" in got,
+          "USB8: plugged back in: sda again, mounts, the file written before the unplug is there", repr(got))
+
+    # A long read cut off by the unplug.
+    s.send("/bin/wc /usb/big.bin")
+    time.sleep(0.15)
+    gone = s.device_del("usbstorage0", timeout)
+    got = s.read_prompt(timeout * 3).decode(errors="replace")
+    got += s.command("echo still alive", timeout)
+    check(gone and "still alive" in got, "USB8: unplugged during a 3 MiB read: the read ends, the shell carries on",
+          repr(got[-600:]))
+    s.command("umount /usb", timeout)
+
+    # Cycles while unmounted (it is unplugged now): memory steady.
+    def cycle():
+        ok = usb_storage_plug(s, img, timeout)
+        got = s.command("disks", timeout)
+        gone = s.device_del("usbstorage0", timeout)
+        out = usb_storage_wait_line(s, b"sda: USB disk removed", timeout)
+        return ok and "sda   64 MiB" in got and gone and out
+    cycle()  # warm-up
+    for _ in range(3):
+        cycle()
+    s.command("mem", timeout)
+    mem0 = usb_mem_split(s, timeout)
+    bad = [i for i in range(5) if not cycle()]
+    s.command("mem", timeout)
+    mem1 = usb_mem_split(s, timeout)
+    print(f"harness: usb-storage: 5 unplug/replug cycles; mem (frames used, of them heap, heap bytes) {mem0} -> {mem1}")
+    check(not bad and mem0 is not None and mem1 is not None and mem1[0] - mem1[1] == mem0[0] - mem0[1]
+          and abs(mem1[2] - mem0[2]) < 16384,
+          "USB8: 5 storage unplug/replug cycles: each attaches and detaches, frames outside the heap and the heap steady",
+          f"bad {bad}, {mem0} -> {mem1}")
+    # Plugged in for the reboot step.
+    back = usb_storage_plug(s, img, timeout)
+    got = s.command("mount sda /usb", timeout)
+    check(back and "mounted at /usb" in got, "USB8: plugged in again and mounted", repr(got))
+    for cmd in ["write /usb/reboot.txt kept across a reboot", "sync"]:
+        s.command(cmd, timeout)
+    log = s.command("usb log", timeout)
+    check(not any(w in log for w in ("stray", "timeout", "controller error")),
+          "USB8: usb log: no stray events, timeouts or controller errors over the hotplug", repr(log[-1500:]))
+
+def usb_storage_section(timeout: float) -> int:
+    """USB8's "done when": a FAT32 image on usb-storage mounts read/write
+    and survives a reboot (a second QEMU on the same image); the host reads
+    the image too (fat32.fsck, the files)."""
+    img, d = usb_storage_image()
+    failures = 0
+    try:
+        args = dict(monitor=True, usb=True, iso=NODESKTOP_ISO, usb_devices=usb_storage_args(img))
+        steps = [usb_storage_attach, usb_storage_readwrite,
+                 lambda s, t, check: usb_storage_hotplug(s, t, check, img)]
+        failures += run_section("usb-storage", args, steps, timeout)
+        def check(ok, label, detail=""):
+            nonlocal failures
+            failures += not ok
+            print(f"{'PASS' if ok else 'FAIL'}: usb-storage: {label}" + ("" if ok else f"\n  {detail}"))
+            return ok
+        problems = fat32.fsck(img)
+        files = {p: fat32.read_file(img, p) for p in ["/usb.txt", "/dir/deep.txt", "/reboot.txt", "/big.bin"]}
+        check(not problems and files["/usb.txt"] == b"written over USB\n" and files["/dir/deep.txt"] == b"nested on USB\n"
+              and files["/reboot.txt"] == b"kept across a reboot\n" and files["/big.bin"] == USB_STORAGE_BIG,
+              "USB8: the host reads the USB image (fsck clean, the files the guest wrote)",
+              f"problems {problems}, {[(k, (v or b'')[:40]) for k, v in files.items()]}")
+        def reboot_steps(s, t, check):
+            got = s.command("mkdir /usb", t) + s.command("mount sda /usb", t)
+            check("sda: FAT32 'USBDISK' mounted at /usb" in got, "USB8 boot 2: the same image mounts", repr(got))
+            got = s.command("cat /usb/reboot.txt", t) + s.command("cat /usb/dir/deep.txt", t)
+            check("kept across a reboot" in got and "nested on USB" in got,
+                  "USB8 boot 2: files written before the reboot read back", repr(got))
+            got = s.command("fsck /usb", t * 3)
+            check("fsck: /usb: clean" in got, "USB8 boot 2: fsck /usb clean", repr(got))
+        failures += run_section("usb-storage-reboot", args, [reboot_steps], timeout)
+    finally:
+        remove_disk(img, d)
+    return failures
 
 
 def wait_exit(s: Session, timeout: float):

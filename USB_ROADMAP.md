@@ -26,7 +26,9 @@ boot are reset, addressed, read and configured, and `lsusb` lists them;
 control transfers and interrupt IN endpoints run; the tablet and a USB
 mouse drive the pointer, and the USB keyboard types like PS/2 with
 software repeat; devices are hot-plugged and torn down, and controller
-errors reset and re-enumerate). USB8 (mass storage, hubs) is next.**
+errors reset and re-enumerate). USB8's mass storage is done (a
+usb-storage FAT32 disk mounts read/write as `sda` and survives a reboot,
+`./run.sh --usbdisk IMG`); hubs are next.**
 
 ---
 
@@ -896,10 +898,125 @@ track the host mouse without a grab, and `./run.sh --test` exits 0.
 **Done when:** a FAT32 image on `usb-storage` mounts read/write and
 survives a reboot, and a tablet behind a `usb-hub` works.
 
+**As built, mass storage (2026-12-19):** `usb_storage.swift`, with
+changes in `xhci_device.swift` (attach points), `xhci_transfer.swift`
+(Configure Endpoint for bulk) and `xhci_hotplug.swift` (freeing).
+
+- **What QEMU's `usb-storage` is** (10.2, read with `lsusb`): `46f4:0001`
+  'QEMU USB HARDDRIVE' by 'QEMU', USB 3.00, class 00 with one interface
+  08/06/50 (SCSI, Bulk-Only), bulk IN 0x81 and OUT 0x02. On `qemu-xhci`
+  it is a **SuperSpeed** device on a USB 3 root port (1-4): EP0 512,
+  bulk max packet 1024 with an SS companion (max burst 15); behind a
+  full-speed hub it is full speed with 64-byte bulk packets (the hub
+  part). INQUIRY 'QEMU QEMU HARDDISK 2.5+', type 0 (disk), 512-byte
+  blocks. Its first TEST UNIT READY already passes (no unit attention);
+  GET MAX LUN answers 0.
+- **Attach points.** `USBDevice` now records where it hangs
+  (`USBAttachPoint`: root port, speed, route string, parent hub slot and
+  id, hub port, TT hub slot and port; `dev.location` is `5` or `5.1.3`),
+  and every device gets a unique `id` (slots are reused; what outlives a
+  device names it by slot and id). `enumerate(port:)` resets the root port
+  and calls `enumerateDevice(at)`, the path the hub driver uses too;
+  `addressDevice(at, slot:)` writes the route string and TT fields.
+  `lsusb` prints `Port <location>`.
+- **Bulk endpoints:** `configureEndpoints` (was `configureInterruptEndpoints`)
+  adds, in the same Configure Endpoint, a ring for each bulk endpoint of a
+  mass storage interface (08/06/50; other bulk endpoints are logged `not
+  used`), with the SS companion's max burst (`forEndpoint(companion:)`
+  now gets the real companion). `USBBulkEndpoint` (ring frame, counters);
+  `abandonRing` and `freeDeviceMemory` know them. `bulkTransfer(dev, ep,
+  buffer:, length:, ticksAllowed:)` is synchronous like
+  `controlTransfer`: the buffer is cut at 64 KiB physical boundaries into
+  chained Normal TRBs (TD Size from the packets left, ISP on IN, IOC on
+  the last), one doorbell, drain until the TD's event, an error or the
+  timeout (5 s; 2 s for wrappers), and returns the bytes moved (a short
+  packet: the pieces before the event's TRB plus its length less the
+  residual). A short packet ends the TD early: its remaining TRBs are
+  freed, and a late event for the last one is swallowed (QEMU sends none).
+  An error runs `recoverEndpoint` (Reset Endpoint after stall / babble /
+  transaction, Stop Endpoint after a timeout, then Set TR Dequeue
+  Pointer) before it is thrown; an unplug during the wait throws at once
+  (`rootPortConnected`, as for control transfers).
+- **Bulk-Only Transport** (`botCommand`): CBW (31 bytes) from a wrapper
+  frame, the data stage in a 64 KiB DMA buffer (16 frames), CSW (13 bytes)
+  checked by `usbBOTDecodeStatus` against the tag and length. Per the BOT
+  spec: a stalled data stage → CLEAR_FEATURE(HALT) and read the CSW; a
+  stalled CSW → clear and read it once more; a failed CBW, a transport
+  error or timeout, a phase error or an invalid CSW → reset recovery
+  (`storageResetRecovery`: Bulk-Only Mass Storage Reset, then each bulk
+  endpoint's xHCI ring stopped and restarted if it still had TRBs, and
+  CLEAR_FEATURE(HALT) on IN then OUT). `scsiCommand`: CSW status 1 →
+  REQUEST SENSE, thrown as `USBStorageError.failed(sense)`.
+- **Attach** (`attachStorage`, first in `usbAttachClassDrivers`): GET MAX
+  LUN (a stall = one LUN; LUN 0 is used), INQUIRY, TEST UNIT READY until
+  it passes (UNIT ATTENTION retried at once, NOT READY after 100 ms, 30
+  tries), READ CAPACITY(10). A device that isn't a disk (type 0) or has
+  blocks other than 512 bytes is logged and gets no disk; capacity is cut
+  at 2^32 blocks (READ(10)). Then a `USBDisk` (a `BlockDevice`) named
+  `sda`, `sdb`, ... (the first name neither a block device nor a mounted
+  volume uses), appended to `blockDevices`; the kernel prints `sda: USB
+  mass storage at port 3 (slot 1), 'QEMU QEMU HARDDISK 2.5+', 131072
+  sectors (64 MiB)`. Nothing is mounted automatically: `mkdir /usb;
+  mount sda /usb` (`mkfs sda` formats it).
+- **I/O:** `USBDisk` holds the device's slot and id only and looks the
+  device up for every chunk (`resolve()`; gone, released, disconnected or
+  another device in the slot → `.io`). Reads and writes are split into
+  READ(10)/WRITE(10) of at most 128 sectors (the data buffer), under
+  `diskOperationLock`; a unit attention is retried once. `flush()` is
+  SYNCHRONIZE CACHE(10) (new in lib/usb); a device that rejects it with
+  ILLEGAL REQUEST is taken to have no cache (QEMU accepts it). Block I/O
+  runs on CPU 0 (the VFS's `onCPU0`), and like every USB transfer never
+  yields, so it can't interleave with the main loop's drain.
+- **Teardown:** `usbDetachClassDrivers` → `usbStorageDetach`: the disk is
+  marked gone (every later read, write, flush throws `.io`) and removed
+  from `blockDevices`; a volume mounted on it stays mounted (the kernel
+  prints `sda: USB disk removed while mounted at /usb (umount it)`), its
+  writes fail with `I/O error` (cached directory listings and small
+  cached files still show), and `umount` works (it ignores the failing
+  sync). The device's frames are 4 + 2 bulk rings + 17 BOT frames = 23,
+  freed by `freeDeviceMemory` (`dev.classFrames`); `dev.frameCount`
+  counts them for the selftests.
+- `lsusb`: a `mass storage:` line (disk, sectors, read and written,
+  INQUIRY strings, BOT commands, failed, resets, last sense) and a `bulk:`
+  line (transfers, bytes, errors, stalls per endpoint).
+- `run.sh --usbdisk IMG` (repeatable) adds `-drive
+  file=IMG,if=none,id=usbdiskN,format=raw -device
+  usb-storage,bus=xhci.0,drive=usbdiskN`; a missing image is made 64 MiB
+  FAT32, label USBDISK, by `tests/fat32.py`. Not with `--nousb` or
+  `--test`.
+- **Selftest** (`usbStorageTests`, when there is a USB disk: the harness
+  gives the main machine a blank 8 MiB one): the device configured with
+  two bulk endpoints, INQUIRY and capacity; a write/read/flush round trip
+  on the last sector and a 131-sector one across the data buffer (both
+  restored); an unknown opcode fails with ILLEGAL REQUEST sense and the
+  next command works; a READ(10) of one block with a 1024-byte data stage
+  (BOT case Hi > Di; QEMU answers with a short packet, CSW passed with
+  residue 512, no stall); a forced reset recovery; no stray events. The
+  reset test counts `frameCount` (35 frames with the disk) and checks the
+  disk comes back.
+- **Harness** (`usb-storage`, its own machine, plus `usb-storage-reboot`):
+  a 64 MiB FAT32 image made by `tests/fat32.py` with `/hello.txt` and a
+  3 MiB `/big.bin`, attached with `Session(usb_devices=usb_storage_args(img))`.
+  `lsusb` (08/06/50, bulk IN and OUT, sda), `disks`, mount, the host's
+  files read back (`/bin/wc` over the 3 MiB file), files and a directory
+  written, `/bin/iotest /usb` (ring 3), `fsck`, `df`. Unplugged while
+  mounted: the kernel's message, a write and a read fail, `disks` drops
+  it, `umount` works; plugged back in (`drive_add` + `device_add`: QEMU
+  drops the drive with the device) it is `sda` again with the files;
+  unplugged in the middle of a 3 MiB read: the read ends, the shell
+  carries on. Five unplug/replug cycles while unmounted: frames outside
+  the heap unchanged, heap +7 KiB (the log ring). Then `reboot.txt` is
+  written, QEMU is killed, the host reads the image (`fat32.fsck` clean,
+  every file the guest wrote, the 3 MiB file intact), and a second QEMU
+  on the same image mounts it and reads the files back, `fsck` clean.
+  `Session.device_del` now waits for the device's own DEVICE_DELETED (a
+  usb-storage sends one for its SCSI disk first). `--usb-storage-only`
+  runs just these. `./run.sh --test`: 699 PASS, 0 FAIL, 972 selftests.
+
 **As built (lib/usb):** `usb_bot.swift` (CBW encode, CSW decode with
 signature, tag, status and residue checks; SCSI INQUIRY, TEST UNIT
 READY, REQUEST SENSE, READ CAPACITY(10), READ(10), WRITE(10) and their
-parsers, fixed and descriptor sense) and `usb_hub.swift` (USB 2 and
+parsers, fixed and descriptor sense; USB8 added SYNCHRONIZE CACHE(10)) and `usb_hub.swift` (USB 2 and
 SuperSpeed hub descriptors, port status and change bits with the
 C_PORT_* features to clear, route strings to 5 tiers); the hub class
 requests are in `usb_request.swift`, the slot context's hub and TT

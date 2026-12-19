@@ -705,6 +705,7 @@ func usbTestBOT(_ t: Tests) {
     t.equal(scsiTestUnitReady(), [0, 0, 0, 0, 0, 0], "TEST UNIT READY")
     t.equal(scsiRequestSense(), [3, 0, 0, 0, 18, 0], "REQUEST SENSE")
     t.equal(scsiReadCapacity10().count, 10, "READ CAPACITY(10)")
+    t.equal(scsiSynchronizeCache10(), [0x35, 0, 0, 0, 0, 0, 0, 0, 0, 0], "SYNCHRONIZE CACHE(10)")
     do throws(USBBOTError) {
         let s = try usbBOTDecodeStatus(usbBOTEncodeStatus(tag: 0x1234_5678, residue: 12, status: 0),
                                        expectedTag: 0x1234_5678, dataLength: 512)

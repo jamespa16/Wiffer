@@ -348,6 +348,8 @@ final class XHCIController {
     var devices: [USBDevice?] = []
     /// The synchronous control transfer in progress, if any.
     var control = USBControlWait()
+    /// The synchronous bulk transfer in progress, if any (USB8).
+    var bulk = USBBulkWait()
     /// An interrupt endpoint needs recovery (USB3; serviceRecovery).
     var recoveryPending = false
 
@@ -812,7 +814,7 @@ final class XHCIController {
     /// A Transfer Event: EP0's synchronous control transfer, an interrupt
     /// endpoint's report (USB3), else stray.
     func handleTransfer(_ x: XHCITransferEvent) {
-        if handleControlEvent(x) || handleReport(x) { return }
+        if handleControlEvent(x) || handleReport(x) || handleBulkEvent(x) { return }
         // Stop Endpoint ends the TRB in progress with Stopped: expected.
         if x.code == 26 || x.code == 27 { return }
         // A device torn down (USB6): its last events, not strays.
