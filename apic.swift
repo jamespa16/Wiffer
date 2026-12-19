@@ -10,6 +10,8 @@ enum Vector {
     static let net: UInt8 = 0x50
     /// VK3c: virtio-gpu MSI-X (control queue completions), aimed at CPU 0.
     static let gpu: UInt8 = 0x51
+    /// USB4: xHCI MSI-X (interrupter 0's event ring), aimed at CPU 0.
+    static let usb: UInt8 = 0x52
     static let reschedule: UInt8 = 0xF0
     static let halt: UInt8 = 0xF1
     static let ping: UInt8 = 0xF2

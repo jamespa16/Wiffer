@@ -17,14 +17,14 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-18): USB0-USB2 done (`./run.sh --usb`, harness QMP,
+**Status (2026-12-19): USB0-USB4 done (`./run.sh --usb`, harness QMP,
 the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
-USB3, USB4, USB5 and USB8; the xHCI runs with command and event rings;
+USB5 and USB8; the xHCI runs with command and event rings and MSI-X;
 devices at boot are reset, addressed, read and configured, and `lsusb`
-lists them; control transfers and interrupt IN endpoints run, with the
-HID reports counted). USB4 (tablet/mouse) and USB5 (keyboard) are next,
-on USB3's report seam.**
+lists them; control transfers and interrupt IN endpoints run; the tablet
+and a USB mouse drive the pointer). USB5 (keyboard) is next, on USB3's
+report seam.**
 
 ---
 
@@ -523,6 +523,101 @@ backs up behind ERDP.
 where sent (scaled), across a `gpu mode` resize too, and clicks and the
 wheel reach a window. By hand: `./run.sh --usb --venus` on a Wayland host
 moves the cursor with the host mouse and no click-to-grab.
+
+**As built (kernel, 2026-12-19):** `usb_pointer.swift`, MSI-X in
+`xhci.swift`.
+
+- Class drivers: `usbAttachClassDrivers` parses each HID interface's
+  report descriptor (`hidReportParse`; a rejected one is logged) and offers
+  the interface to the pointer driver (`attachPointer`). X and Y in an
+  input report make it a pointer in report protocol (`hidPointerSummary`);
+  a boot mouse (03/01/02) without a usable descriptor gets SET_PROTOCOL(boot)
+  and `hidBootMouseSummary`. SET_IDLE(0) either way (a stall is logged and
+  ignored). The endpoint's sink becomes `.pointer(USBPointer)`; anything
+  unclaimed keeps `.count` and a `no driver` log line. QEMU's tablet logs
+  `HID absolute pointer (X 0..32767, Y 0..32767), 5 buttons, wheel, report
+  protocol`.
+- Reports (`usbPointerReport`, the event path, no allocation): the
+  endpoint's `lastReport` array (now zeroed past the bytes received) goes
+  to `hidPointerExtract` / `hidBootMouseExtract`. Absolute X/Y are scaled
+  with `hidScaleAbsolute` to `mouse.width/height`, the logical screen *at
+  report time*, and set directly: `screenResized` already keeps those
+  current through `gpu mode` / VNC resizes and `scale`, so nothing else
+  was needed. A tablet report whose X/Y equal its previous ones (a button
+  or the wheel alone) doesn't move the pointer, so a tablet click doesn't
+  drag it back from a PS/2 move made since. Relative X/Y are deltas (+Y
+  down), clamped. Buttons 1-3 are the PS/2 bits (left, right, middle);
+  the wheel is posted as `.wheel` with HID's sign (+ = away from the
+  user = up, Event.wheel's), at most 8 notches a report. Events go through
+  `events.postMouse` like PS/2 packets; the cursor moves once per drain
+  (`usbPointerFlush` from `poll`).
+- Last mover: `pointerLastMoved` (`.ps2` set by PS/2 packets that move,
+  `.usb(slot)` by USB reports that move). `mouse` now prints `last moved by
+  PS/2 | USB slot N '<product>' | none` and a line per USB pointer (kind,
+  protocol, reports, moves, wheel notches, buttons); without a PS/2 mouse
+  it still reports when a USB pointer exists.
+- Lifecycle: `usbDetachClassDrivers(dev)` (called on a port disconnect and
+  from `disableDevice`; USB6's hotplug uses the same) runs
+  `usbPointerDetach`: the device's held buttons are released (a
+  `.mouse` event with buttons 0) and it is forgotten as the last mover.
+- **MSI-X:** `enableInterrupts()` at the end of bring-up:
+  `pciEnableMSIX(vector: Vector.usb = 0x52, apicID: CPU 0)` (only with
+  x2APIC, like virtio: the EOI needs it), IMOD 1000 (250 us), IMAN = IE |
+  IP, USBCMD.INTE. `xhciInterrupt` (interrupts.swift dispatch) writes
+  USBSTS.EINT then IMAN (IP acknowledged, IE kept) through raw MMIO
+  pointers (no class reference in the handler), sets `xhciIRQPending`,
+  mixes entropy and EOIs. The interrupt wakes the main loop's `hlt`
+  (idleStep), and `pollEvents` → `xhciPoll` drains as before. The drain
+  writes ERDP with EHB even when it found no events if an interrupt came
+  (a synchronous drain may have taken them), so EHB never stays set and
+  blocks the next interrupt; it acknowledges IMAN with IE kept on. No
+  MSI-X (or no x2APIC): logged, and the ring stays polled. `usb` shows
+  `interrupts: MSI-X vector 0x52, N taken`.
+- Throughput (3000 unpaced QMP moves, sent in 0.72 s): polled 608 tablet
+  reports, MSI-X 711. The tablet's endpoint interval is 1 ms and QEMU
+  honours it, so about 720 reports is the ceiling for that burst: the
+  guest is now limited by the device, not by the 10 ms tick (the USB3
+  note's 8 reports a tick). The paced 3000-move test gives about 2200
+  either way.
+- Harness (`usb_pointer`, in the `usb` section, on the desktop): `usb
+  log` claims the tablet as above; `usb` shows MSI-X; five QMP absolute
+  positions (corners included) land exactly on `x * (w - 1) / 0x7FFF`
+  for the screen `mouse` reports, with `last moved by USB slot 1 'QEMU USB
+  Tablet'`; an HMP `mouse_move` then takes over (`last moved by PS/2`,
+  exact position) and a tablet right button press/release keeps that
+  position; `wintest`'s button gets a tablet click (`ev click 1`) and its
+  window the wheel (`ev wheel 1 at 100 120`, then a negative one: wintest
+  now logs wheel records); `scale 2` halves the logical screen and the
+  positions are exact on it, and again after `scale auto`. Under `--usb
+  --gpu`, `gpu_resize` checks the same exact positions after each VNC
+  resize (1280x720, 800x600, back). The USB0 binding (`display=<id>`)
+  still keeps HMP `mouse_move` / `mouse_button` on PS/2 with the tablet
+  polled: every existing desktop check passes under `--test --usb`.
+  Selftest: the tablet claimed (report protocol, 0..32767), MSI-X on,
+  synthetic reports through the tablet's summary (absolute, scaled),
+  QEMU's usb-mouse descriptor (relative, clamped) and boot protocol.
+- A `usb-mouse` isn't in the harness: with the tablet and a mouse both
+  bound to the display, QEMU sends button events to whichever HID pointer
+  it polled last, so button checks would be racy. Its report-protocol
+  path (QEMU's descriptor) and boot protocol are covered by the selftest.
+- **By hand (not run here; needs a Wayland desktop):** `./run.sh --usb
+  --venus` (or `--usb --gpu`, or plain `--usb`) on a Wayland session:
+  1. Boot to the desktop; don't click into the window.
+  2. Move the host pointer into the QEMU window: the Wiffer cursor should
+     jump to it and follow with no click-to-grab and no offset (GTK hides
+     the host pointer over the window; the guest's sprite is what you
+     see). Move to all four corners and check the sprite reaches each
+     edge exactly.
+  3. In the shell window run `mouse`: `last moved by USB slot 1 'QEMU USB
+     Tablet'`. Click a taskbar button and scroll a terminal / the browser
+     with the wheel.
+  4. Resize the QEMU window (`--gpu` / `--venus`: the guest follows) and
+     repeat the corners; `scale 2` and repeat.
+  5. With `gl=on`, if the pointer is offset or scaled wrongly, note the
+     QEMU version and display (QEMU issues #761 / #2447; USB7 records the
+     workaround).
+  6. `usb` should show `interrupts: MSI-X vector 0x52` with a count that
+     grows as you move.
 
 **As built (lib/usb):** `usb_hid.swift`: `hidReportParse` (global
 state with an 8-deep Push/Pop stack, locals per main item, extended

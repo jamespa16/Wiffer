@@ -20,13 +20,13 @@
 // `usbMaxConsecutiveErrors` in a row disable the device (Disable Slot),
 // never the controller.
 
-/// The HID seam: where an interrupt IN endpoint's reports go. USB3 only
-/// counts them (`.count`; the endpoint keeps the last one). USB4 (tablet,
-/// mouse) and USB5 (keyboard) add cases carrying their parsed state (a
-/// pointer summary, a boot keyboard), set them in `usbAttachClassDrivers`
-/// and handle them in `usbDispatchReport`.
+/// The HID seam: where an interrupt IN endpoint's reports go. `.count`
+/// only counts them (the endpoint keeps the last one): an interface no
+/// class driver claimed. USB4: `.pointer` (tablet, mouse; usb_pointer.swift).
+/// Set in `usbAttachClassDrivers`, handled in `usbDispatchReport`.
 enum USBReportSink {
     case count
+    case pointer(USBPointer)
 }
 
 /// Repeated errors on one endpoint (no good report between) before the
@@ -74,21 +74,47 @@ final class USBInterruptEndpoint {
     var maxPacket: Int { descriptor.maxPacketSize }
 }
 
-/// One report, in the event path: no allocation, no waiting. USB4/USB5
-/// add their sinks here.
+/// One report, in the event path: no allocation, no waiting. `report`
+/// is the bytes received; the sinks read `ep.lastReport` (the same bytes,
+/// zero to max packet size), which lib/usb's decoders take as an array.
 func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: UnsafeRawBufferPointer) {
     switch ep.sink {
     case .count:
         break // counted (and kept) by the caller
+    case .pointer(let p):
+        usbPointerReport(dev, p, ep.lastReport)
     }
 }
 
 /// After SET_CONFIGURATION, before the interrupt endpoints are armed: the
 /// class drivers claim their interfaces here. Synchronous control
-/// transfers are fine (`c.controlTransfer(dev, usbReqHIDSetIdle(...))`),
-/// as is parsing `dev.reportDescriptors` and setting each endpoint's
-/// `sink`. USB3 leaves every endpoint counting.
+/// transfers are fine (`c.controlTransfer(dev, usbReqHIDSetIdle(...))`).
+/// Each HID interface's report descriptor is parsed (hostile input: a
+/// bad one is logged, and a boot device falls back to boot protocol);
+/// USB4 claims pointers. Anything unclaimed keeps counting.
 func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
+    guard let cfg = dev.configuration else { return }
+    for ep in dev.interruptEndpoints {
+        guard let iface = cfg.defaultInterfaces.first(where: { $0.descriptor.interfaceNumber == ep.interfaceNumber }),
+              iface.descriptor.interfaceClass == USBClass.hid else { continue }
+        let n = ep.interfaceNumber
+        var parsed: HIDReportDescriptor? = nil
+        if let bytes = dev.reportDescriptors.first(where: { $0.interface == n })?.bytes {
+            do throws(HIDReportError) { parsed = try hidReportParse(bytes) } catch {
+                xhciLogEvent("slot \(dev.slot) interface \(n): report descriptor rejected (\(hidReportErrorName(error)))")
+            }
+        }
+        if c.attachPointer(dev, ep, iface.descriptor, parsed) { continue }
+        xhciLogEvent("slot \(dev.slot) interface \(n): HID \(hexDigits(UInt64(iface.descriptor.interfaceSubClass), 2))/"
+            + "\(hexDigits(UInt64(iface.descriptor.interfaceProtocol), 2)): no driver, reports counted")
+    }
+}
+
+/// The device is going away (a disconnect, disabled after errors; USB6's
+/// hotplug): the class drivers let go of what they hold (buttons and
+/// keys pressed, the last-mover record).
+func usbDetachClassDrivers(_ dev: USBDevice) {
+    usbPointerDetach(dev)
 }
 
 extension XHCIController {
@@ -219,6 +245,8 @@ extension XHCIController {
             let src = UnsafeRawPointer(bitPattern: UInt(trb.parameter))!
             let n = min(got, ep.lastReport.count)
             for i in 0..<n { ep.lastReport[i] = src.load(fromByteOffset: i, as: UInt8.self) }
+            var z = n
+            while z < ep.lastReport.count { ep.lastReport[z] = 0; z += 1 }
             ep.lastLength = n
             usbDispatchReport(dev, ep, UnsafeRawBufferPointer(start: src, count: n))
         }
@@ -262,6 +290,7 @@ extension XHCIController {
         dev.disabled = true
         dev.configured = false
         dev.problem = "disabled: " + why
+        usbDetachClassDrivers(dev)
         xhciLogEvent("slot \(dev.slot) '\(dev.product)' disabled: \(why)")
         _ = try? runCommand(XHCITRB.disableSlot(slot: dev.slot), "Disable Slot")
     }

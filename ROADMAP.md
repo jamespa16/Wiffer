@@ -493,7 +493,8 @@ Pick and choose. Each is independent.
 - **More apps** to prove the WM API: a clock, a system monitor (frames,
   heap, tasks, compositor stats), and a file browser that opens the editor.
 - **Better input.** QEMU's `usb-tablet` gives absolute mouse coordinates
-  and no grab, but needs an xHCI driver, which is a big job. Keyboard
+  and no grab: done under `./run.sh --usb` (xHCI driver, USB_ROADMAP.md
+  USB0-USB4: tablet and USB mouse, MSI-X); on by default at USB7. Keyboard
   typematic repeat for held arrows can be done in software, from key-down
   plus timer.
 - **Isolation.** Your own page tables (guard pages, then ring-3 apps via

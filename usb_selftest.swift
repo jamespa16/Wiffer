@@ -14,6 +14,7 @@ func usbTests(_ t: inout SelfTest) {
             c.status & (XHCISts.hostSystemError | XHCISts.hostControllerError | XHCISts.halted) == 0)
     usbDeviceTests(&t, c)
     usbTransferTests(&t, c)
+    usbPointerTests(&t, c)
 }
 
 /// USB2: the devices at boot are enumerated and configured, and a control
@@ -96,4 +97,73 @@ func usbTransferTests(_ t: inout SelfTest, _ c: XHCIController) {
     c.drainEvents()
     t.check("USB3: Stop Endpoint + Set TR Dequeue Pointer + re-arm: reports queued again, no stray events",
             idle && ep.ring.inFlight == ep.depth && c.strayEvents == strays && !d.disabled)
+}
+
+/// QEMU's usb-mouse report descriptor (lib/usb/fixtures/mouse_report.bin):
+/// 5 buttons, relative 8-bit X, Y, wheel.
+let usbTestMouseReportDescriptor: [UInt8] = [
+    0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x09, 0x01, 0xA1, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x05,
+    0x15, 0x00, 0x25, 0x01, 0x95, 0x05, 0x75, 0x01, 0x81, 0x02, 0x95, 0x01, 0x75, 0x03, 0x81, 0x01,
+    0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03,
+    0x81, 0x06, 0xC0, 0xC0,
+]
+
+/// USB4: the tablet is claimed as an absolute pointer and MSI-X is on;
+/// reports through the pointer path (the tablet's own summary, and a
+/// relative mouse in report and boot protocol on the same device) move
+/// the pointer exactly. The pointer is put back afterwards.
+func usbPointerTests(_ t: inout SelfTest, _ c: XHCIController) {
+    let devs = c.devices.compactMap { $0 }
+    var tablet: (USBDevice, USBPointer)? = nil
+    for d in devs {
+        for ep in d.interruptEndpoints {
+            if case .pointer(let p) = ep.sink, p.absolute { tablet = (d, p) }
+        }
+    }
+    guard let (dev, tp) = tablet else {
+        t.check("USB4: the tablet is claimed as an absolute pointer", false)
+        return
+    }
+    t.check("USB4: the tablet is claimed as an absolute pointer (report protocol, X/Y 0..32767)",
+            !tp.boot && tp.summary.primary?.x?.logicalMax == 0x7FFF && tp.summary.primary?.y?.logicalMax == 0x7FFF)
+    t.check("USB4: the xHCI raises MSI-X on vector 0x52", c.msix == x2apicEnabled)
+    guard mouse.width > 1 && mouse.height > 1 else { return }
+    let saved = (mouse.x, mouse.y, mouse.buttons, pointerLastMoved)
+    let savedLast = (tp.lastX, tp.lastY, tp.haveLast)
+    let w = mouse.width, h = mouse.height
+
+    // Absolute: the tablet's report layout (buttons, X, Y, wheel).
+    var r: [UInt8] = [0, 0xFF, 0x7F, 0x00, 0x40, 0, 0, 0]
+    usbPointerReport(dev, tp, r)
+    let corner = mouse.x == w - 1 && mouse.y == hidScaleAbsolute(0x4000, min: 0, max: 0x7FFF, extent: h)
+    r = [0, 0, 0, 0, 0, 0, 0, 0]
+    usbPointerReport(dev, tp, r)
+    let origin = mouse.x == 0 && mouse.y == 0 && pointerLastMoved == .usb(dev.slot)
+    t.check("USB4: tablet reports set the pointer absolutely, scaled to the screen", corner && origin)
+
+    // Relative, report protocol (QEMU's usb-mouse descriptor).
+    var relOK = false
+    if let d = try? hidReportParse(usbTestMouseReportDescriptor), let s = hidPointerSummary(d) {
+        let m = USBPointer(summary: s, boot: false)
+        mouse.x = 100; mouse.y = 100
+        r = [0, 5, 0xFD, 0, 0, 0, 0, 0] // +5, -3
+        usbPointerReport(dev, m, r)
+        relOK = !m.absolute && mouse.x == 105 && mouse.y == 97
+        r = [0, 0x80, 0x80, 0, 0, 0, 0, 0] // -128 each: clamped at 0
+        usbPointerReport(dev, m, r)
+        usbPointerReport(dev, m, r)
+        relOK = relOK && mouse.x == 0 && mouse.y == 0
+    }
+    t.check("USB4: a relative mouse (QEMU's usb-mouse descriptor) moves by deltas, clamped", relOK)
+
+    // Relative, boot protocol.
+    let b = USBPointer(summary: hidBootMouseSummary(), boot: true)
+    mouse.x = 50; mouse.y = 60
+    r = [0, 0xFE, 0x03, 0, 0, 0, 0, 0] // -2, +3
+    usbPointerReport(dev, b, r)
+    t.check("USB4: a boot-protocol mouse report moves by its deltas", mouse.x == 48 && mouse.y == 63 && b.moves == 1)
+
+    (mouse.x, mouse.y, mouse.buttons, pointerLastMoved) = saved
+    (tp.lastX, tp.lastY, tp.haveLast) = savedLast
+    cursorMove(x: mouse.x, y: mouse.y)
 }

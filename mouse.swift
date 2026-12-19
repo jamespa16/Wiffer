@@ -85,6 +85,7 @@ func pollMouse() {
         if let packet = mouseParser.feed(byte) {
             mouse.apply(packet)
             mouseMoved = true
+            if packet.dx != 0 || packet.dy != 0 { pointerLastMoved = .ps2 } // USB4
             events.postMouse(x: mouse.x, y: mouse.y, buttons: mouse.buttons)
             if packet.dz != 0 { events.post(.wheel(x: mouse.x, y: mouse.y, delta: -packet.dz)) }
         }

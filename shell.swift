@@ -365,8 +365,8 @@ struct Shell<T: Terminal> {
             Command(name: "uptime", args: "", help: "time since boot (timer ticks at 100 Hz)") { sh, _ in
                 sh.say(uptimeInfo())
             },
-            Command(name: "mouse", args: "", help: "PS/2 mouse position and buttons") { sh, _ in
-                sh.say(mouseInfo())
+            Command(name: "mouse", args: "", help: "PS/2 mouse and USB pointers: position, buttons, last mover") { sh, _ in
+                for l in mouseInfo().split(separator: "\n") { sh.say(String(l)) }
             },
             Command(name: "gfx", args: "", help: "compositor layers and damage stats") { sh, _ in
                 sh.say(compositorInfo())
@@ -494,10 +494,15 @@ func raiseFault(_ kind: String) {
     }
 }
 
+/// `mouse`: the pointer (PS/2 and USB share it), the PS/2 counters, the
+/// device that moved it last (USB4), and a line per USB pointer.
 func mouseInfo() -> String {
-    guard ps2.mouse else { return "mouse: none" }
     pollMouse()
-    return "mouse: x=\(mouse.x) y=\(mouse.y) buttons=\(mouse.buttons) packets=\(mouse.packets) (screen \(mouse.width)x\(mouse.height), resyncs \(mouseParser.resyncs), overflows \(mouseParser.overflows))"
+    let usb = usbPointerLines()
+    guard ps2.mouse || !usb.isEmpty else { return "mouse: none" }
+    var s = "mouse: x=\(mouse.x) y=\(mouse.y) buttons=\(mouse.buttons) packets=\(mouse.packets) (screen \(mouse.width)x\(mouse.height), resyncs \(mouseParser.resyncs), overflows \(mouseParser.overflows)); last moved by \(pointerLastMovedName())"
+    for l in usb { s += "\n" + l }
+    return s
 }
 
 func uptimeInfo() -> String {

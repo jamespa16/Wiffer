@@ -326,6 +326,8 @@ final class XHCIController {
     var pendingCompletion: XHCICommandCompletionEvent? = nil
     /// Re-entrancy guard for drainEvents.
     var draining = false
+    /// USB4: interrupter 0 raises MSI-X (Vector.usb); else polled.
+    var msix = false
 
     // Counters (`usb`).
     var commandsSubmitted = 0
@@ -451,6 +453,7 @@ final class XHCIController {
         noOpCheck()
         devices = [USBDevice?](repeating: nil, count: slotsEnabled + 1)
         enumeratePorts()
+        enableInterrupts()
         let connected = (1...max(maxPorts, 1)).filter { maxPorts > 0 && portSC($0) & XHCIPort.connected != 0 }
         xhciLogEvent("ready: \(state); connected ports \(connected.map { String($0) }.joined(separator: ","))")
     }
@@ -621,6 +624,30 @@ final class XHCIController {
         return true
     }
 
+    /// USB4: MSI-X on Vector.usb (0x52), aimed at this CPU (CPU 0: xhciInit
+    /// runs there, as does everything USB). The handler (`xhciInterrupt`)
+    /// only acknowledges and sets a flag; the hlt in the main loop's idle
+    /// step wakes on it and pollEvents drains the ring, so a report no
+    /// longer waits for the next timer tick. Interrupter 0: IMOD 250 us,
+    /// IMAN.IE, then USBCMD.INTE. Without MSI-X (or x2APIC, which the EOI
+    /// needs, like virtio's) the ring stays polled from the main loop.
+    func enableInterrupts() {
+        guard running else { return }
+        guard x2apicEnabled, pciEnableMSIX(pci, vector: Vector.usb, apicID: apicID()) else {
+            xhciLogEvent("interrupts: no MSI-X\(x2apicEnabled ? "" : " (no x2APIC)"); event ring polled")
+            return
+        }
+        xhciIRQIman = runtime + XHCIIntr.base + XHCIIntr.iman
+        xhciIRQStatus = op + XHCIOp.usbSts
+        intrWrite(XHCIIntr.imod, xhciIMODInterval) // IMODI in 250 ns units; IMODC 0
+        msix = true
+        intrWrite(XHCIIntr.iman, 3) // IP acknowledged, IE on
+        opWrite(XHCIOp.usbCmd, opRead(XHCIOp.usbCmd) | XHCICmd.interrupterEnable)
+        drainEvents() // anything that arrived before IE: the next event interrupts
+        xhciLogEvent("interrupts: MSI-X vector 0x\(hexDigits(UInt64(Vector.usb), 2)) to APIC \(apicID()), "
+            + "IMOD \(Int(xhciIMODInterval) / 4) us")
+    }
+
     /// The first command: a No-Op, run to completion (USB1's test).
     func noOpCheck() {
         do throws(USBError) {
@@ -683,6 +710,10 @@ final class XHCIController {
     func drainEvents() {
         guard running, !draining, eventRing != nil else { return }
         draining = true
+        // An interrupt set EHB: ERDP must be written (EHB cleared) even if
+        // a synchronous drain already took its events.
+        let interrupted = xhciIRQPending
+        xhciIRQPending = false
         var n = 0
         while let t = eventRing!.pop() {
             n += 1
@@ -692,13 +723,14 @@ final class XHCIController {
                 intrWrite64(XHCIIntr.erdp, eventRing!.erdpValue(clearBusy: false))
             }
         }
-        if n > 0 {
+        if n > 0 || interrupted {
             eventsHandled += n
             compiler_barrier() // the event reads before ERDP
             intrWrite64(XHCIIntr.erdp, eventRing!.erdpValue())
-            // Polling: acknowledge the interrupt state the events raised
-            // (IMAN.IP, USBSTS.EINT; both write-1-to-clear, IE stays off).
-            intrWrite(XHCIIntr.iman, 1)
+            // Acknowledge the interrupt state the events raised (IMAN.IP,
+            // USBSTS.EINT; both write-1-to-clear). IE stays as it is: on
+            // with MSI-X, off while polled.
+            intrWrite(XHCIIntr.iman, msix ? 3 : 1)
             opWrite(XHCIOp.usbSts, XHCISts.eventInterrupt)
         }
         draining = false
@@ -756,6 +788,7 @@ final class XHCIController {
             if !ps.connected {
                 for case let dev? in devices where dev.port == port && dev.connected {
                     dev.connected = false
+                    usbDetachClassDrivers(dev)
                     xhciLogEvent("slot \(dev.slot) '\(dev.product)' disconnected")
                 }
             }
@@ -767,6 +800,7 @@ final class XHCIController {
     func poll() {
         guard running else { return }
         drainEvents()
+        usbPointerFlush()
         if portChangesPending != 0 { servicePortChanges() }
         if recoveryPending { serviceRecovery() }
     }
@@ -794,6 +828,8 @@ final class XHCIController {
         } else {
             out.append("  rings: none")
         }
+        out.append(msix ? "  interrupts: MSI-X vector 0x\(hexDigits(UInt64(Vector.usb), 2)), \(xhciInterrupts) taken"
+            : "  interrupts: none (event ring polled)")
         out.append("  commands \(commandsSubmitted) (completed \(commandsCompleted), timeouts \(commandTimeouts)); "
             + "events \(eventsHandled) (transfer \(transferEvents), port \(portEvents), controller \(controllerEvents), "
             + "stray \(strayEvents), unknown \(unknownEvents))")
@@ -821,6 +857,30 @@ final class XHCIController {
 
 /// The controller, once found (the first one; more are logged and ignored).
 var xhciController: XHCIController?
+
+/// USB4: interrupter 0's IMAN and USBSTS, for the interrupt handler (raw
+/// MMIO pointers: no class reference in the handler). Set when MSI-X is on.
+var xhciIRQIman: UnsafeMutableRawPointer? = nil
+var xhciIRQStatus: UnsafeMutableRawPointer? = nil
+/// Set by the handler; the next drain clears it (and EHB).
+var xhciIRQPending = false
+var xhciInterrupts: UInt64 = 0
+/// Interrupter moderation: 1000 x 250 ns = 250 us between interrupts.
+let xhciIMODInterval: UInt32 = 1000
+
+/// Vector.usb (MSI-X), from interrupt_dispatch, on CPU 0. No allocation:
+/// acknowledge (USBSTS.EINT, then IMAN.IP with IE kept on), set the flag
+/// and EOI. EHB stays set until the main loop's drain writes ERDP, which
+/// holds off further interrupts until then (xHCI 4.17.5). The interrupt
+/// itself wakes the main loop's hlt (idleStep), whose pollEvents drains.
+func xhciInterrupt() {
+    xhciInterrupts &+= 1
+    if let s = xhciIRQStatus { mmio_write32(s, XHCISts.eventInterrupt) }
+    if let i = xhciIRQIman { mmio_write32(i, 3) }
+    xhciIRQPending = true
+    entropyAddInterrupt(0x52)
+    if x2apicEnabled { apicEOI() }
+}
 
 /// USB1: find an xHCI controller (class 0C/03/30), bring it up and run
 /// it. Nothing at all happens without one.

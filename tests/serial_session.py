@@ -3897,6 +3897,8 @@ def gpu_resize(s, timeout, check):
             mm = MOUSE_RE.search(mouse)
             check(mm and int(mm.group(1)) < w and int(mm.group(2)) < h and f"screen {w}x{h}" in mouse,
                   f"resize to {w}x{h}: the pointer stays on screen", mouse)
+            if s.usb_display:  # USB4 (--usb): the tablet scales to the new size with nothing more
+                usb_check_tablet_position(s, timeout, check, f"USB4 after the resize to {w}x{h}")
     finally:
         v.close()
 
@@ -4633,6 +4635,20 @@ def usb_reports(s, timeout, check):
     check(mem_before is not None and mem_after is not None and mem_after[0] == mem_before[0]
           and abs(mem_after[1] - mem_before[1]) < 16384,
           "USB3: no frames or heap leaked by the report stream (mem before and after)", f"{mem_before} -> {mem_after}")
+    # USB4: unpaced. QEMU merges moves that wait behind the reports in
+    # flight, so how many arrive measures how fast the guest takes them:
+    # about 560 of 3000 while polled once per 10 ms tick (USB3), more
+    # with MSI-X waking the main loop for each batch.
+    t0 = time.time()
+    for i in range(n):
+        s.input_send([abs_event("x", (i * 53) % 0x8000), abs_event("y", (i * 29) % 0x8000)], usb=True)
+    elapsed = time.time() - t0
+    time.sleep(1.0)
+    burst = tablet()
+    got = burst and storm and burst[0] - storm[0]
+    print(f"harness: usb: {n} unpaced moves in {elapsed:.2f} s -> {got} tablet reports")
+    check(got is not None and got > 0 and burst[1] == 0 and burst[2] == storm[2],
+          f"USB4: {n} unpaced QMP moves: reports keep completing, no errors ({got} reports)", f"{storm} -> {burst}")
     got = s.command("usb", timeout)
     m = re.search(r"commands (\d+) \(completed (\d+), timeouts (\d+)\); events \d+ \(transfer (\d+), port \d+, "
                   r"controller (\d+), stray (\d+), unknown (\d+)\)", got)
@@ -4643,7 +4659,127 @@ def usb_reports(s, timeout, check):
     check(not any(w in log for w in ("stray", "unhandled", "failed", "disabled", "timeout", "recovering")),
           "USB3: usb log has no stray events, errors or recoveries", repr(log))
 
-USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_hotplug_plumbing,
+USB_MOUSE_RE = re.compile(r"mouse: x=(\d+) y=(\d+) buttons=(\d+) packets=\d+ \(screen (\d+)x(\d+)[^)]*\); "
+                          r"last moved by ([^\r\n]+)")
+
+def usb_mouse(s, timeout):
+    """`mouse`: (x, y, buttons, screen w, screen h, last mover) or None."""
+    m = USB_MOUSE_RE.search(s.command("mouse", timeout))
+    return (int(m[1]), int(m[2]), int(m[3]), int(m[4]), int(m[5]), m[6].strip()) if m else None
+
+def tablet_scale(raw: int, extent: int) -> int:
+    """The kernel's scaling of a tablet axis (0..0x7FFF) to a screen extent."""
+    return raw * (extent - 1) // 0x7FFF
+
+def tablet_raw(px: int, extent: int) -> int:
+    """The smallest tablet value that lands on pixel `px`."""
+    return min(0x7FFF, -(-px * 0x7FFF // (extent - 1)))
+
+def usb_tablet_move(s, x_raw: int, y_raw: int, wait=0.3):
+    s.input_send([abs_event("x", x_raw), abs_event("y", y_raw)], usb=True)
+    time.sleep(wait)
+
+def usb_click(s, button="left"):
+    s.input_send([btn_event(button, True)], usb=True)
+    time.sleep(0.15)
+    s.input_send([btn_event(button, False)], usb=True)
+    time.sleep(0.15)
+
+def usb_check_tablet_position(s, timeout, check, label):
+    """Absolute moves land exactly where sent (scaled to the screen as it is
+    now), corners included, and `mouse` names the tablet as the last mover."""
+    m = usb_mouse(s, timeout)
+    if not check(m is not None and m[3] > 1 and m[4] > 1, f"{label}: mouse shows the screen size", repr(m)):
+        return None
+    w, h = m[3], m[4]
+    bad = []
+    for xr, yr in [(0x1234, 0x2345), (0, 0), (0x7FFF, 0x7FFF), (0x4000, 0x0100), (0x0777, 0x6666)]:
+        usb_tablet_move(s, xr, yr)
+        got = usb_mouse(s, timeout)
+        want = (tablet_scale(xr, w), tablet_scale(yr, h))
+        if got is None or (got[0], got[1]) != want or "QEMU USB Tablet" not in got[5]:
+            bad.append(f"({xr:#x},{yr:#x}) -> {got}, want {want}")
+    check(not bad, f"{label}: QMP absolute moves put the pointer exactly where sent on {w}x{h} (scaled), "
+          "last moved by the tablet", "; ".join(bad))
+    return w, h
+
+def usb_pointer(s, timeout, check):
+    """USB4: the tablet drives the pointer. On the desktop: QMP absolute
+    moves land exactly where sent, scaled to the screen, and again after a
+    display-scale change (`scale 2`: a new logical size); a PS/2 move
+    takes over (last mover) and a tablet button without movement doesn't
+    pull the pointer back; a tablet click reaches a program's button and
+    its wheel reaches the window, both ways. `usb` shows MSI-X."""
+    got = s.command("desktop", timeout)
+    if not check("desktop: on" in got, "USB4: the desktop starts", repr(got)):
+        return
+    log = s.command("usb log", timeout)
+    check(log.count("HID absolute pointer (X 0..32767, Y 0..32767), 5 buttons, wheel, report protocol") == 1,
+          "USB4: usb log: the tablet is claimed as an absolute pointer (report protocol)", repr(log[-800:]))
+    info = s.command("usb", timeout)
+    msix = re.search(r"interrupts: MSI-X vector 0x52, (\d+) taken", info)
+    check(msix is not None, "USB4: the xHCI interrupts through MSI-X on vector 0x52", repr(info))
+    size = usb_check_tablet_position(s, timeout, check, "USB4")
+    if size is None:
+        return
+    w, h = size
+
+    # PS/2 takes over; a tablet button that doesn't move leaves it there.
+    usb_tablet_move(s, tablet_raw(w // 2, w), tablet_raw(h // 2, h))
+    s.monitor("mouse_move 7 5")
+    time.sleep(0.3)
+    ps2 = usb_mouse(s, timeout)
+    check(ps2 is not None and (ps2[0], ps2[1]) == (w // 2 + 7, h // 2 + 5) and ps2[5] == "PS/2",
+          "USB4: a PS/2 move takes over from the tablet (mouse: last moved by PS/2)", repr(ps2))
+    s.input_send([btn_event("right", True)], usb=True)
+    time.sleep(0.3)
+    held = usb_mouse(s, timeout)
+    s.input_send([btn_event("right", False)], usb=True)
+    time.sleep(0.3)
+    up = usb_mouse(s, timeout)
+    check(held is not None and up is not None and (held[0], held[1]) == (up[0], up[1]) == (w // 2 + 7, h // 2 + 5)
+          and held[2] == 2 and up[2] == 0 and held[5] == "PS/2",
+          "USB4: a tablet button press and release (no movement) keep the PS/2 position", f"{held} {up}")
+
+    # A program's button and the wheel, through the tablet.
+    s.command("wintest &", timeout)
+    s.read_until(b"wintest: window", timeout)
+    time.sleep(0.5)
+    wins, _ = s.windows()
+    win = next((v for v in wins.values() if v[5] == "wintest"), None)
+    if check(win is not None and win[4], "USB4: wintest opens, focused", str(wins)):
+        cx, cy = win[0] + 2, win[1] + 22  # the content's top left (title bar 22, border 2)
+        usb_tablet_move(s, tablet_raw(cx + 20, w), tablet_raw(cy + 20, h))
+        usb_click(s)
+        check(b"ev click 1" in s.read_until(b"ev click 1", timeout), "USB4: a tablet click runs the program's button")
+        usb_tablet_move(s, tablet_raw(cx + 100, w), tablet_raw(cy + 120, h))
+        usb_click(s, "wheel-up")
+        got = s.read_until(b"ev wheel", timeout) + s.read_until(b"\n", 2)
+        up_m = re.search(rb"ev wheel (-?\d+) at (\d+) (\d+)", got)
+        usb_click(s, "wheel-down")
+        got = s.read_until(b"ev wheel -", timeout) + s.read_until(b"\n", 2)
+        down_m = re.search(rb"ev wheel (-\d+) at", got)
+        check(up_m is not None and int(up_m[1]) > 0 and (int(up_m[2]), int(up_m[3])) == (100, 120)
+              and down_m is not None, "USB4: the tablet's wheel reaches the window under the pointer (up +, down -)",
+              repr(got[-300:]))
+        pid = re.search(r"^\s*(\d+)\s+\d+\s+running\s+\d+\s+wintest", s.command("ps", timeout), re.M)
+        if pid:
+            s.command(f"kill {pid[1]}", timeout)
+            time.sleep(0.5)
+
+    # A resize: display scaling halves the logical screen; the tablet
+    # follows with nothing more (it scales at report time).
+    got = s.command("scale 2", timeout)
+    if "scale: now 2x" in got:
+        size2 = usb_check_tablet_position(s, timeout, check, "USB4 at scale 2")
+        check(size2 == (w // 2, h // 2), "USB4: scale 2 halves the pointer's screen", f"{size} -> {size2}")
+        got = s.command("scale auto", timeout)
+        check("scale: now 1x" in got, "USB4: scale auto goes back", repr(got))
+        usb_check_tablet_position(s, timeout, check, "USB4 back at 1x")
+    else:
+        print(f"harness: usb: scale 2 not available here ({got.strip()!r}); resize step skipped")
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_pointer, usb_hotplug_plumbing,
              usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:

@@ -119,14 +119,24 @@ interfaces (class, HID report descriptor length) and endpoints (for
 interrupt IN endpoints: the context interval, reports completed, errors,
 TRBs in flight, recoveries and the last report in hex); `lsusb -x` adds
 hex dumps of the device, configuration and HID report descriptors. There
-is no user-space USB API; HID reports are only counted until USB4-USB5.
+is no user-space USB API: HID devices feed the same input path as PS/2.
+The tablet (absolute, scaled to the current screen) and a USB mouse
+(relative; boot protocol if its report descriptor is unusable) move the
+one pointer: whichever device moved last wins, and the shell's `mouse`
+command shows the position, buttons, screen size, PS/2 counters, `last
+moved by PS/2 | USB slot N '<product>' | none`, and one line per USB
+pointer (kind, protocol, reports, moves, wheel notches, buttons). `usb`
+shows `interrupts: MSI-X vector 0x52, N taken` (or `none (event ring
+polled)` without MSI-X / x2APIC).
 
 In the kernel, `XHCIController.controlTransfer(dev, setup, data:,
 ticksAllowed:) throws(USBError) -> [UInt8]` runs one control transfer
 synchronously on a device's EP0 (CPU 0 only, never from the event path),
 and HID class drivers hook in through `usbAttachClassDrivers` and
 `USBReportSink` / `usbDispatchReport` (`xhci_transfer.swift`;
-USB_ROADMAP.md USB3).
+USB_ROADMAP.md USB3), and let go through `usbDetachClassDrivers(dev)`
+(a disconnect or a disabled device; USB6's hotplug). USB4's pointer
+driver is `usb_pointer.swift` (`.pointer(USBPointer)`).
 
 ### Testing it
 

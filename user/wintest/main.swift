@@ -176,7 +176,8 @@ field.onSubmit = { debugPrint("ev submit \($0)\n") }
 app.onEvent = { e in
     switch e {
     case .key(let k): debugPrint("ev key \(k.code) ctrl=\(k.ctrl)\n")
-    case .mouse(let x, let y, let b, _): debugPrint("ev mouse \(x) \(y) b=\(b)\n")
+    case .mouse(let x, let y, let b, let wheel):
+        debugPrint(wheel == 0 ? "ev mouse \(x) \(y) b=\(b)\n" : "ev wheel \(wheel) at \(x) \(y)\n")
     case .resize(let w, let h): debugPrint("ev resize \(w) \(h)\n")
     case .focus(let on): debugPrint("ev focus \(on ? 1 : 0)\n")
     case .close: debugPrint("ev close\n")
