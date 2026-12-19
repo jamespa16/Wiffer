@@ -1,0 +1,529 @@
+// USB2 (USB_ROADMAP.md): root-port reset and device enumeration, control
+// transfers on EP0, and `lsusb`.
+//
+// Each connected root port at boot: reset it (a USB 2 port needs Port
+// Reset; a USB 3 port trains to Enabled by itself), read the speed, Enable
+// Slot, Address Device with an input context (slot context: route string
+// 0, the root port, the speed; EP0: control, max packet for the speed),
+// the output device context in the DCBAA. Then, on EP0: the device
+// descriptor's first 8 bytes (the real bMaxPacketSize0, Evaluate Context
+// if it differs), the whole device descriptor, the configuration (header,
+// then wTotalLength), string descriptors (languages, manufacturer, product,
+// serial), each HID interface's report descriptor, and SET_CONFIGURATION.
+// Everything the device sends is parsed by lib/usb as hostile input: a
+// malformed descriptor or a failed request leaves the device unconfigured
+// and logged (`lsusb` says why), never trapped.
+//
+// Control transfers are synchronous (`XHCIController.controlTransfer`):
+// the TD goes on the device's EP0 ring, and the caller drains the event
+// ring until its last TRB completes (bounded). A stall halts EP0: Reset
+// Endpoint, then Set TR Dequeue Pointer past the abandoned TD; a timeout
+// stops the endpoint first. Like commands they run on CPU 0 only.
+//
+// Memory per device: four 4 KiB frames (output context, input context,
+// EP0 ring, a buffer for control data), allocated at enumeration.
+
+/// One enumerated device (a root-port device; hubs are USB8).
+final class USBDevice {
+    let slot: UInt8
+    let port: Int
+    /// XHCISpeed (PORTSC speed ID).
+    let speed: UInt8
+    let outputPhys: UInt
+    let inputPhys: UInt
+    let ep0Phys: UInt
+    /// Control transfer data (up to one frame).
+    let bufferPhys: UInt
+    var ep0: XHCIProducerRing
+    var maxPacket0: Int
+
+    /// The raw descriptors as read (`lsusb -x`; lib/usb fixtures).
+    var deviceBytes: [UInt8] = []
+    var configBytes: [UInt8] = []
+    var descriptor = USBDeviceDescriptor()
+    var configuration: USBConfiguration? = nil
+    var manufacturer = ""
+    var product = ""
+    var serial = ""
+    /// HID report descriptors by interface number.
+    var reportDescriptors: [(interface: UInt8, bytes: [UInt8])] = []
+    /// SET_CONFIGURATION done.
+    var configured = false
+    /// Why the device is not configured (empty when it is).
+    var problem = ""
+    /// False once its port reports a disconnect (USB6 frees it).
+    var connected = true
+
+    init(slot: UInt8, port: Int, speed: UInt8, output: UInt, input: UInt, ep0Phys: UInt, buffer: UInt,
+         ep0: XHCIProducerRing, maxPacket0: Int) {
+        self.slot = slot; self.port = port; self.speed = speed
+        outputPhys = output; inputPhys = input; self.ep0Phys = ep0Phys; bufferPhys = buffer
+        self.ep0 = ep0; self.maxPacket0 = maxPacket0
+    }
+
+    var name: String { product.isEmpty ? "device \(hexDigits(UInt64(descriptor.vendorID), 4)):\(hexDigits(UInt64(descriptor.productID), 4))" : product }
+}
+
+/// The largest control transfer data stage: one frame.
+let usbControlBufferBytes = 4096
+
+func usbDescErrorName(_ e: USBDescError) -> String {
+    switch e {
+    case .truncated: return "truncated"
+    case .badLength: return "bad bLength"
+    case .badType: return "wrong descriptor type"
+    case .badTotalLength: return "bad wTotalLength"
+    case .tooMany: return "too many interfaces or endpoints"
+    }
+}
+
+func usbSpeedName(_ s: UInt8) -> String {
+    switch s {
+    case XHCISpeed.low: return "low-speed"
+    case XHCISpeed.full: return "full-speed"
+    case XHCISpeed.high: return "high-speed"
+    case XHCISpeed.superSpeed: return "super-speed"
+    case XHCISpeed.superSpeedPlus: return "super-speed+"
+    default: return "speed \(s)"
+    }
+}
+
+func usbClassName(_ c: UInt8) -> String {
+    switch c {
+    case 0: return "per-interface"
+    case 1: return "audio"
+    case 2: return "communications"
+    case USBClass.hid: return "HID"
+    case 6: return "image"
+    case 7: return "printer"
+    case USBClass.massStorage: return "mass storage"
+    case USBClass.hub: return "hub"
+    case 0x0A: return "CDC data"
+    case 0x0E: return "video"
+    case 0xE0: return "wireless"
+    case 0xEF: return "miscellaneous"
+    case USBClass.vendor: return "vendor"
+    default: return "class \(hexDigits(UInt64(c), 2))"
+    }
+}
+
+/// Where a synchronous control transfer stands (one at a time, CPU 0).
+struct USBControlWait {
+    var slot: UInt8 = 0
+    var dataTRB: UInt64 = 0
+    var lastTRB: UInt64 = 0
+    var done = false
+    var code: UInt8 = 0
+    /// Bytes the Data Stage did not transfer (short IN).
+    var residual: UInt32 = 0
+}
+
+extension XHCIController {
+    // MARK: Control transfers
+
+    /// One control transfer on `dev`'s EP0, synchronously: Setup, Data (IN
+    /// into the device's buffer, or OUT from `data`: as immediate data when
+    /// it is 8 bytes or less), Status. Returns the bytes an IN data stage
+    /// delivered (possibly fewer than asked: a short packet is not an
+    /// error), empty otherwise. Throws the completion code as a USBError,
+    /// `.timeout` after `ticksAllowed`, `.badDevice` for a request the
+    /// buffer can't hold or a disconnected device. EP0 is recovered (Reset
+    /// Endpoint / Stop Endpoint, Set TR Dequeue Pointer) before throwing.
+    func controlTransfer(_ dev: USBDevice, _ setup: USBSetupPacket, data: [UInt8] = [],
+                         ticksAllowed: UInt64 = timerHz) throws(USBError) -> [UInt8] {
+        let length = Int(setup.length)
+        guard running, dev.connected, length <= usbControlBufferBytes,
+              setup.isIn || data.count == length else { throw .badDevice }
+        let tt = XHCITRB.transferType(for: setup)
+        var trbs = [XHCITRB.setupStage(setup, transfer: tt)]
+        if length > 0 {
+            if setup.isIn {
+                trbs.append(XHCITRB.dataStage(buffer: UInt64(dev.bufferPhys), length: length, directionIn: true, isp: true))
+            } else if length <= 8 {
+                var imm: UInt64 = 0
+                for (i, b) in data.enumerated() { imm |= UInt64(b) << UInt64(8 * i) }
+                var t = XHCITRB.dataStage(buffer: imm, length: length, directionIn: false)
+                t.d3 |= XHCITRBFlag.idt
+                trbs.append(t)
+            } else {
+                let buf = pmm.identity(dev.bufferPhys)
+                for (i, b) in data.enumerated() { buf.storeBytes(of: b, toByteOffset: i, as: UInt8.self) }
+                trbs.append(XHCITRB.dataStage(buffer: UInt64(dev.bufferPhys), length: length, directionIn: false))
+            }
+        }
+        trbs.append(XHCITRB.statusStage(directionIn: !(length > 0 && setup.isIn)))
+        guard let td = dev.ep0.enqueueTD(trbs) else { throw .resource }
+        control = USBControlWait()
+        control.slot = dev.slot
+        control.dataTRB = length > 0 ? td.first + 16 : 0
+        control.lastTRB = td.last
+        ringDoorbell(Int(dev.slot), 1)
+        let finished = wait("control transfer slot \(dev.slot) request \(hexDigits(UInt64(setup.request), 2))",
+                            ticksAllowed: ticksAllowed) {
+            drainEvents()
+            return control.done
+        }
+        let result = control
+        control = USBControlWait()
+        guard finished else {
+            recoverEndpoint(dev, dci: 1, halted: false)
+            throw .timeout
+        }
+        if let e = xhciCompletionError(result.code), e != .shortPacket {
+            recoverEndpoint(dev, dci: 1, halted: usbErrorHaltsEndpoint(e))
+            throw e
+        }
+        guard length > 0 && setup.isIn else { return [] }
+        let got = max(0, length - Int(min(result.residual, UInt32(length))))
+        let buf = UnsafeRawPointer(pmm.identity(dev.bufferPhys))
+        var out = [UInt8](repeating: 0, count: got)
+        for i in 0..<got { out[i] = buf.load(fromByteOffset: i, as: UInt8.self) }
+        return out
+    }
+
+    /// A Transfer Event for EP0's synchronous transfer: free the ring up
+    /// to it; the Data Stage's (short packet) records the residual, the
+    /// last TRB's or any error ends the wait. False if it isn't for it.
+    func handleControlEvent(_ x: XHCITransferEvent) -> Bool {
+        guard x.endpoint == 1, x.slot != 0, x.slot == control.slot, let dev = device(x.slot) else { return false }
+        guard dev.ep0.complete(trbPhysical: x.trbPointer) else { return false }
+        if x.trbPointer == control.dataTRB { control.residual = x.residual }
+        let err = xhciCompletionError(x.code)
+        if x.trbPointer == control.lastTRB || (err != nil && err != .shortPacket) {
+            control.done = true
+            control.code = x.code
+        }
+        return true
+    }
+
+    /// After an error or timeout: Reset Endpoint (when halted) or Stop
+    /// Endpoint (when running), then Set TR Dequeue Pointer past every
+    /// TRB the endpoint had queued, so it restarts clean.
+    func recoverEndpoint(_ dev: USBDevice, dci: UInt8, halted: Bool) {
+        do throws(USBError) {
+            if halted {
+                _ = try runCommand(XHCITRB.resetEndpoint(slot: dev.slot, endpoint: dci), "Reset Endpoint")
+            } else {
+                _ = try runCommand(XHCITRB.stopEndpoint(slot: dev.slot, endpoint: dci), "Stop Endpoint")
+            }
+        } catch {
+            // Context State Error: already stopped or halted; the dequeue
+            // pointer can still be moved.
+            if error != .contextState { xhciLogEvent("slot \(dev.slot) ep \(dci): recovery failed (\(usbErrorName(error)))"); return }
+        }
+        let (ptr, cyc) = abandonRing(dev, dci: dci)
+        do throws(USBError) {
+            _ = try runCommand(XHCITRB.setTRDequeuePointer(slot: dev.slot, endpoint: dci, pointer: ptr, cycle: cyc),
+                               "Set TR Dequeue Pointer")
+            xhciLogEvent("slot \(dev.slot) ep \(dci): \(halted ? "reset" : "stopped"), ring restarted")
+        } catch {
+            xhciLogEvent("slot \(dev.slot) ep \(dci): Set TR Dequeue Pointer failed (\(usbErrorName(error)))")
+        }
+    }
+
+    func abandonRing(_ dev: USBDevice, dci: UInt8) -> (pointer: UInt64, cycle: Bool) {
+        dev.ep0.abandon()
+    }
+
+    // MARK: Enumeration
+
+    func device(_ slot: UInt8) -> USBDevice? {
+        Int(slot) < devices.count ? devices[Int(slot)] : nil
+    }
+
+    /// Every root port with a device at boot.
+    func enumeratePorts() {
+        guard running, maxPorts > 0 else { return }
+        for port in 1...maxPorts where portSC(port) & XHCIPort.connected != 0 {
+            enumerate(port: port)
+        }
+        // The port changes these resets raised are handled.
+        portChangesPending = 0
+    }
+
+    /// Reset a root port and wait for it to be enabled. USB 2: Port Reset,
+    /// then Port Reset Change (the Port Status Change event; PORTSC is
+    /// polled while draining). USB 3: the link trains by itself, so an
+    /// enabled port is used as is (a warm reset is USB6 work).
+    func resetPort(_ port: Int) -> Bool {
+        let usb3 = (protocolOf(port)?.major ?? 2) >= 3
+        var ps = XHCIPortStatus(portSC(port))
+        if !(usb3 && ps.enabled) {
+            setPortSC(port, ps.writeReset)
+            let done = wait("port \(port) reset", ticksAllowed: timerHz / 2 + 2) {
+                drainEvents()
+                let v = XHCIPortStatus(portSC(port))
+                return v.resetChange && !v.reset
+            }
+            if !done { return false }
+        }
+        ps = XHCIPortStatus(portSC(port))
+        setPortSC(port, ps.writeClearChanges)
+        // Reset recovery (USB 2.0 7.1.7.3: 10 ms) before the first request.
+        let start = ticks
+        _ = wait("port \(port) reset recovery", ticksAllowed: timerHz) { ticks &- start >= timerHz / 50 + 1 }
+        guard ps.connected, ps.enabled else {
+            xhciLogEvent("port \(port): not enabled after reset (portsc 0x\(hexDigits(UInt64(ps.raw), 8)))")
+            return false
+        }
+        return true
+    }
+
+    /// Reset, address and configure the device on `port`.
+    func enumerate(port: Int) {
+        guard resetPort(port) else { return }
+        let speed = XHCIPortStatus(portSC(port)).speed
+        let slot: UInt8
+        do throws(USBError) {
+            slot = try runCommand(XHCITRB.enableSlot(slotType: protocolOf(port)?.slotType ?? 0), "Enable Slot").slot
+        } catch {
+            xhciLogEvent("port \(port): Enable Slot failed (\(usbErrorName(error)))")
+            return
+        }
+        guard slot >= 1, Int(slot) <= slotsEnabled, Int(slot) < devices.count, devices[Int(slot)] == nil else {
+            xhciLogEvent("port \(port): Enable Slot gave unusable slot \(slot)")
+            return
+        }
+        guard let dev = addressDevice(port: port, slot: slot, speed: speed) else {
+            _ = try? runCommand(XHCITRB.disableSlot(slot: slot), "Disable Slot")
+            return
+        }
+        devices[Int(slot)] = dev
+        xhciLogEvent("port \(port): slot \(slot) addressed, \(usbSpeedName(speed)), "
+            + "address \(XHCISlotContext(dwords: xhciReadContext(from: pmm.identity(dev.outputPhys), offset: 0)).deviceAddress)")
+        do throws(USBError) {
+            try readDescriptors(dev)
+            try configure(dev)
+        } catch {
+            if dev.problem.isEmpty { dev.problem = usbErrorName(error) }
+        }
+        if dev.problem.isEmpty {
+            xhciLogEvent("slot \(slot): \(hexDigits(UInt64(dev.descriptor.vendorID), 4)):\(hexDigits(UInt64(dev.descriptor.productID), 4)) "
+                + "'\(dev.product)' configured")
+        } else {
+            xhciLogEvent("slot \(slot): left unconfigured: \(dev.problem)")
+        }
+    }
+
+    /// Frames, the input context, DCBAA entry, Address Device. nil (logged,
+    /// frames freed) on failure.
+    func addressDevice(port: Int, slot: UInt8, speed: UInt8) -> USBDevice? {
+        var frames: [UInt] = []
+        for what in ["device context", "input context", "EP0 ring", "control buffer"] {
+            guard let f = dmaFrames(1, what) else {
+                for g in frames { pmm.free(g, count: 1) }
+                return nil
+            }
+            frames.append(f)
+        }
+        guard let mem = XHCIRingMemory(base: pmm.identity(frames[2]), physical: UInt64(frames[2])) else {
+            for g in frames { pmm.free(g, count: 1) }
+            return nil
+        }
+        let mps = xhciDefaultMaxPacket0(speed: speed)
+        let dev = USBDevice(slot: slot, port: port, speed: speed, output: frames[0], input: frames[1], ep0Phys: frames[2],
+                            buffer: frames[3], ep0: XHCIProducerRing(memory: mem), maxPacket0: mps)
+        let layout = XHCIContextLayout(hccparams1: hccParams1)
+        let input = pmm.identity(dev.inputPhys)
+        var icc = XHCIInputControlContext()
+        icc.addSlot()
+        icc.addEndpoint(dci: 1)
+        xhciWriteContext(icc.dwords, to: input, offset: layout.inputControlOffset, contextSize: layout.contextSize)
+        var sc = XHCISlotContext()
+        sc.speed = speed
+        sc.rootHubPort = UInt8(port)
+        sc.contextEntries = 1
+        xhciWriteContext(sc.dwords, to: input, offset: layout.inputSlotOffset, contextSize: layout.contextSize)
+        let ep0 = XHCIEndpointContext.control(maxPacketSize: mps, ring: dev.ep0.dequeuePointerForHardware & ~1,
+                                              cycle: dev.ep0.dequeuePointerForHardware & 1 != 0)
+        xhciWriteContext(ep0.dwords, to: input, offset: layout.inputEndpointOffset(dci: 1), contextSize: layout.contextSize)
+        pmm.identity(dcbaaPhys).assumingMemoryBound(to: UInt64.self)[Int(slot)] = UInt64(dev.outputPhys)
+        dma_fence()
+        do throws(USBError) {
+            _ = try runCommand(XHCITRB.addressDevice(slot: slot, inputContext: UInt64(dev.inputPhys)), "Address Device")
+        } catch {
+            xhciLogEvent("port \(port): Address Device failed (\(usbErrorName(error)))")
+            pmm.identity(dcbaaPhys).assumingMemoryBound(to: UInt64.self)[Int(slot)] = 0
+            for g in frames { pmm.free(g, count: 1) }
+            return nil
+        }
+        return dev
+    }
+
+    /// GET_DESCRIPTOR: device (8 bytes, then 18), configuration (9, then
+    /// wTotalLength), strings, HID report descriptors. A parse error sets
+    /// `problem` and throws `.badDevice`.
+    func readDescriptors(_ dev: USBDevice) throws(USBError) {
+        let first8 = try controlTransfer(dev, usbReqGetDescriptor(type: USBDescType.device, length: 8))
+        let raw0: UInt8
+        do throws(USBDescError) { raw0 = try usbDescParseDevicePrefix(first8) } catch {
+            dev.problem = "device descriptor prefix: \(usbDescErrorName(error))"
+            throw .badDevice
+        }
+        let mps = usbEP0MaxPacket(descriptorValue: raw0, speed: dev.speed)
+        if mps != dev.maxPacket0 { try evaluateMaxPacket0(dev, mps) }
+
+        dev.deviceBytes = try controlTransfer(dev, usbReqGetDescriptor(type: USBDescType.device, length: 18))
+        do throws(USBDescError) { dev.descriptor = try usbDescParseDevice(dev.deviceBytes) } catch {
+            dev.problem = "device descriptor: \(usbDescErrorName(error))"
+            throw .badDevice
+        }
+        guard dev.descriptor.numConfigurations >= 1 else { dev.problem = "no configurations"; throw .badDevice }
+
+        let header = try controlTransfer(dev, usbReqGetDescriptor(type: USBDescType.configuration, length: 9))
+        let total: Int
+        do throws(USBDescError) { total = Int(try usbDescParseConfigHeader(header).totalLength) } catch {
+            dev.problem = "configuration header: \(usbDescErrorName(error))"
+            throw .badDevice
+        }
+        guard total <= usbControlBufferBytes else { dev.problem = "configuration of \(total) bytes"; throw .badDevice }
+        dev.configBytes = try controlTransfer(dev, usbReqGetDescriptor(type: USBDescType.configuration, length: UInt16(total)))
+        do throws(USBDescError) { dev.configuration = try usbDescParseConfiguration(dev.configBytes) } catch {
+            dev.problem = "configuration: \(usbDescErrorName(error))"
+            throw .badDevice
+        }
+
+        // Strings are optional: a device that stalls them still works.
+        if dev.descriptor.manufacturerIndex != 0 || dev.descriptor.productIndex != 0 || dev.descriptor.serialIndex != 0,
+           let langs = try? controlTransfer(dev, usbReqGetDescriptor(type: USBDescType.string, length: 255)),
+           let ids = try? usbDescParseLanguages(langs), let lang = ids.first {
+            dev.manufacturer = readString(dev, dev.descriptor.manufacturerIndex, lang)
+            dev.product = readString(dev, dev.descriptor.productIndex, lang)
+            dev.serial = readString(dev, dev.descriptor.serialIndex, lang)
+        }
+
+        for i in dev.configuration?.defaultInterfaces ?? [] {
+            guard let hid = i.hid, hid.reportDescriptorLength > 0 else { continue }
+            guard Int(hid.reportDescriptorLength) <= usbControlBufferBytes else {
+                xhciLogEvent("slot \(dev.slot) interface \(i.descriptor.interfaceNumber): report descriptor of \(hid.reportDescriptorLength) bytes skipped")
+                continue
+            }
+            do throws(USBError) {
+                let r = try controlTransfer(dev, usbReqGetHIDReportDescriptor(interface: i.descriptor.interfaceNumber,
+                                                                              length: hid.reportDescriptorLength))
+                dev.reportDescriptors.append((interface: i.descriptor.interfaceNumber, bytes: r))
+            } catch {
+                xhciLogEvent("slot \(dev.slot) interface \(i.descriptor.interfaceNumber): report descriptor: \(usbErrorName(error))")
+            }
+        }
+    }
+
+    func readString(_ dev: USBDevice, _ index: UInt8, _ lang: UInt16) -> String {
+        guard index != 0,
+              let b = try? controlTransfer(dev, usbReqGetDescriptor(type: USBDescType.string, index: index, language: lang, length: 255)),
+              let s = try? usbDescParseString(b) else { return "" }
+        return s
+    }
+
+    /// Evaluate Context with EP0's real max packet size.
+    func evaluateMaxPacket0(_ dev: USBDevice, _ mps: Int) throws(USBError) {
+        let layout = XHCIContextLayout(hccparams1: hccParams1)
+        let input = pmm.identity(dev.inputPhys)
+        var icc = XHCIInputControlContext()
+        icc.addEndpoint(dci: 1)
+        xhciWriteContext(icc.dwords, to: input, offset: layout.inputControlOffset, contextSize: layout.contextSize)
+        var ep0 = XHCIEndpointContext(dwords: xhciReadContext(from: input, offset: layout.inputEndpointOffset(dci: 1)))
+        ep0.maxPacketSize = UInt16(mps)
+        xhciWriteContext(ep0.dwords, to: input, offset: layout.inputEndpointOffset(dci: 1), contextSize: layout.contextSize)
+        dma_fence()
+        _ = try runCommand(XHCITRB.evaluateContext(slot: dev.slot, inputContext: UInt64(dev.inputPhys)), "Evaluate Context")
+        xhciLogEvent("slot \(dev.slot): EP0 max packet \(dev.maxPacket0) -> \(mps)")
+        dev.maxPacket0 = mps
+    }
+
+    /// SET_CONFIGURATION with the first configuration.
+    func configure(_ dev: USBDevice) throws(USBError) {
+        guard let cfg = dev.configuration else { throw .badDevice }
+        _ = try controlTransfer(dev, usbReqSetConfiguration(cfg.descriptor.configurationValue))
+        dev.configured = true
+    }
+}
+
+// MARK: lsusb
+
+func usbHex(_ b: [UInt8]) -> [String] {
+    var out: [String] = []
+    var i = 0
+    while i < b.count {
+        var line = "      "
+        for k in i..<min(i + 16, b.count) { line += hexDigits(UInt64(b[k]), 2) + (k + 1 < min(i + 16, b.count) ? " " : "") }
+        out.append(line)
+        i += 16
+    }
+    return out
+}
+
+func usbTransferTypeName(_ t: USBTransferType) -> String {
+    switch t {
+    case .control: return "control"
+    case .isochronous: return "isochronous"
+    case .bulk: return "bulk"
+    case .interrupt: return "interrupt"
+    }
+}
+
+extension XHCIController {
+    /// `lsusb`: one line per device, its interfaces and endpoints; `hex`
+    /// adds the raw descriptors.
+    func lsusbLines(hex: Bool) -> [String] {
+        var out: [String] = []
+        for case let dev? in devices {
+            let d = dev.descriptor
+            let ids = "\(hexDigits(UInt64(d.vendorID), 4)):\(hexDigits(UInt64(d.productID), 4))"
+            var line = "Bus 001 Port \(dev.port): slot \(dev.slot), \(usbSpeedName(dev.speed)), ID \(ids), "
+                + "class \(hexDigits(UInt64(d.deviceClass), 2))/\(hexDigits(UInt64(d.deviceSubClass), 2))/\(hexDigits(UInt64(d.deviceProtocol), 2))"
+            line += ", '\(dev.product)'"
+            if !dev.manufacturer.isEmpty { line += " by '\(dev.manufacturer)'" }
+            if !dev.serial.isEmpty { line += ", serial '\(dev.serial)'" }
+            line += dev.configured ? ", configured" : ", unconfigured (\(dev.problem))"
+            if !dev.connected { line += ", disconnected" }
+            out.append(line)
+            out.append("  USB \(hexDigits(UInt64(d.bcdUSB >> 8), 1)).\(hexDigits(UInt64(d.bcdUSB & 0xFF), 2)), "
+                + "device \(hexDigits(UInt64(d.bcdDevice), 4)), EP0 max packet \(dev.maxPacket0), \(d.numConfigurations) configuration(s)")
+            if let cfg = dev.configuration {
+                let c = cfg.descriptor
+                out.append("  configuration \(c.configurationValue): \(cfg.interfaces.count) interface(s), "
+                    + "\(Int(c.maxPower) * (dev.speed >= XHCISpeed.superSpeed ? 8 : 2)) mA"
+                    + (c.selfPowered ? ", self-powered" : "") + (c.remoteWakeup ? ", remote wakeup" : ""))
+                for i in cfg.interfaces {
+                    let id = i.descriptor
+                    var l = "    interface \(id.interfaceNumber)"
+                    if id.alternateSetting != 0 { l += " alt \(id.alternateSetting)" }
+                    l += ": class \(hexDigits(UInt64(id.interfaceClass), 2))/\(hexDigits(UInt64(id.interfaceSubClass), 2))/"
+                        + "\(hexDigits(UInt64(id.interfaceProtocol), 2)) (\(usbClassName(id.interfaceClass))), \(i.endpoints.count) endpoint(s)"
+                    if let h = i.hid {
+                        l += ", HID \(hexDigits(UInt64(h.bcdHID >> 8), 1)).\(hexDigits(UInt64(h.bcdHID & 0xFF), 2)) report descriptor \(h.reportDescriptorLength) bytes"
+                    }
+                    out.append(l)
+                    for e in i.endpoints {
+                        let ed = e.descriptor
+                        out.append("      endpoint 0x\(hexDigits(UInt64(ed.address), 2)) \(ed.isIn ? "IN" : "OUT") "
+                            + "\(usbTransferTypeName(ed.transferType)), max packet \(ed.maxPacketSize), interval \(ed.interval)"
+                            + endpointStatus(dev, ed))
+                    }
+                }
+            }
+            if hex {
+                out.append("    device descriptor (\(dev.deviceBytes.count) bytes):")
+                out += usbHex(dev.deviceBytes)
+                out.append("    configuration descriptor (\(dev.configBytes.count) bytes):")
+                out += usbHex(dev.configBytes)
+                for r in dev.reportDescriptors {
+                    out.append("    interface \(r.interface) HID report descriptor (\(r.bytes.count) bytes):")
+                    out += usbHex(r.bytes)
+                }
+            }
+        }
+        return out.isEmpty ? ["lsusb: no devices"] : out
+    }
+
+    /// USB3 fills this in (reports per interrupt endpoint).
+    func endpointStatus(_ dev: USBDevice, _ e: USBEndpointDescriptor) -> String { "" }
+}
+
+func lsusbLines(_ args: [Substring]) -> [String] {
+    guard let c = xhciController else { return ["lsusb: no xHCI controller"] }
+    if args.count == 1 && args[0] == "-x" { return c.lsusbLines(hex: true) }
+    guard args.isEmpty else { return ["usage: lsusb [-x]"] }
+    return c.lsusbLines(hex: false)
+}

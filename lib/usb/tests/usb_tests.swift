@@ -26,9 +26,9 @@ func usbTestDescriptors(_ t: Tests) {
             t.equal(Int(d.vendorID), 0x0627, "\(name) vendor")
             t.equal(Int(d.productID), pid, "\(name) product")
             t.equal(Int(d.bcdUSB), 0x0200, "\(name) bcdUSB")
-            t.equal(Int(d.maxPacketSize0), 8, "\(name) mps0")
+            t.equal(Int(d.maxPacketSize0), 64, "\(name) mps0") // high-speed on qemu-xhci
             t.equal(Int(d.numConfigurations), 1, "\(name) configs")
-            t.equal(Int(try usbDescParseDevicePrefix(Array(dev.prefix(8)))), 8, "\(name) prefix mps0")
+            t.equal(Int(try usbDescParseDevicePrefix(Array(dev.prefix(8)))), 64, "\(name) prefix mps0")
         } catch { t.check(false, "\(name) device parses") }
     }
     do throws(USBDescError) {
@@ -44,10 +44,14 @@ func usbTestDescriptors(_ t: Tests) {
         let e = i.endpoints[0].descriptor
         t.check(e.isIn && e.number == 1 && e.transferType == .interrupt, "interrupt IN 1")
         t.equal(e.maxPacketSize, 8, "endpoint mps")
-        t.equal(Int(e.interval), 10, "endpoint interval")
+        t.equal(Int(e.interval), 4, "endpoint interval") // high-speed: 2^(4-1) microframes = 1 ms
+        t.equal(Int(xhciInterval(speed: XHCISpeed.high, type: .interrupt, bInterval: e.interval)), 3, "tablet context interval")
         let k = try usbDescParseConfiguration(usbFixture(t, "kbd_config.bin"))
         t.check(k.interfaces[0].descriptor.interfaceSubClass == 1 && k.interfaces[0].descriptor.interfaceProtocol == 1,
                 "keyboard boot interface")
+        t.equal(Int(k.interfaces.count), 1, "keyboard interfaces")
+        t.equal(Int(k.interfaces[0].endpoints[0].descriptor.interval), 7, "keyboard interval (2^6 microframes: 8 ms)")
+        t.equal(Int(k.interfaces[0].hid?.reportDescriptorLength ?? 0), 63, "keyboard report descriptor length")
         let m = try usbDescParseConfiguration(usbFixture(t, "mouse_config.bin"))
         t.equal(Int(m.interfaces[0].descriptor.interfaceProtocol), 2, "mouse boot protocol")
     } catch { t.check(false, "configurations parse") }
@@ -166,7 +170,7 @@ func usbTestHID(_ t: Tests) {
         t.equal(r.x?.bitSize ?? -1, 16, "X size")
         t.equal(Int(r.x?.logicalMax ?? 0), 0x7FFF, "X max")
         t.check(r.wheel?.relative == true && r.wheel?.signed == true, "wheel relative signed")
-        t.equal(r.buttonBits, [0, 1, 2], "buttons")
+        t.equal(r.buttonBits, [0, 1, 2, 3, 4], "buttons (QEMU's tablet has five)")
         let sample = hidPointerExtract(s, [0x05, 0xFF, 0x3F, 0x00, 0x40, 0xFE])
         t.check(sample?.x == 0x3FFF && sample?.y == 0x4000, "tablet X/Y")
         t.check(sample?.wheel == -2, "tablet wheel")

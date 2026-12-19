@@ -342,6 +342,11 @@ final class XHCIController {
     /// Root ports (bit n = port n) with a Port Status Change event not yet serviced.
     var portChangesPending: UInt64 = 0
 
+    // Devices (USB2), indexed by slot id (0 unused); sized once at bring-up.
+    var devices: [USBDevice?] = []
+    /// The synchronous control transfer in progress, if any.
+    var control = USBControlWait()
+
     init?(_ dev: PCIDevice) {
         pci = dev
         guard let bar = dev.bars.first, !bar.isIO, bar.address != 0, bar.size >= 0x1000, bar.size <= 1 << 24 else {
@@ -442,6 +447,8 @@ final class XHCIController {
         ok = true
         state = "running"
         noOpCheck()
+        devices = [USBDevice?](repeating: nil, count: slotsEnabled + 1)
+        enumeratePorts()
         let connected = (1...max(maxPorts, 1)).filter { maxPorts > 0 && portSC($0) & XHCIPort.connected != 0 }
         xhciLogEvent("ready: \(state); connected ports \(connected.map { String($0) }.joined(separator: ","))")
     }
@@ -723,8 +730,11 @@ final class XHCIController {
         }
     }
 
-    /// A Transfer Event (USB2/USB3 fill this in).
+    /// A Transfer Event: EP0's synchronous control transfer, else stray.
     func handleTransfer(_ x: XHCITransferEvent) {
+        if handleControlEvent(x) { return }
+        // Stop Endpoint ends the TRB in progress with Stopped: expected.
+        if x.code == 26 || x.code == 27 { return }
         strayEvents += 1
         xhciLogEvent("stray transfer event: slot \(x.slot) ep \(x.endpoint) code \(x.code)")
     }
@@ -738,6 +748,14 @@ final class XHCIController {
             let ps = XHCIPortStatus(portSC(port))
             setPortSC(port, ps.writeClearChanges)
             xhciLogEvent("port \(port): status change, " + xhciPortStatus(ps.raw, protocolOf(port)))
+            // Hotplug proper is USB6: a device whose port lost its
+            // connection is only marked, and its events ignored.
+            if !ps.connected {
+                for case let dev? in devices where dev.port == port && dev.connected {
+                    dev.connected = false
+                    xhciLogEvent("slot \(dev.slot) '\(dev.product)' disconnected")
+                }
+            }
         }
     }
 
@@ -825,6 +843,9 @@ func usbLines() -> [String] {
 extension Shell {
     static func usbCommands() -> [Command<T>] {
         [
+            Command(name: "lsusb", args: "[-x]", help: "USB devices, interfaces and endpoints; -x: raw descriptors") { sh, args in
+                for l in lsusbLines(args) { sh.say(l) }
+            },
             Command(name: "usb", args: "[log]", help: "xHCI controller and root ports; usb log: driver events") { sh, args in
                 if args.count == 1 && args[0] == "log" {
                     for l in xhciLogLines() { sh.say(l) }

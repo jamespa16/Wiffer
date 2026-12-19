@@ -112,8 +112,13 @@ scratchpads, state), its command and event rings with their counters
 (commands submitted / completed / timed out; events by kind, stray and
 unknown ones counted apart) and each root port's protocol and decoded
 PORTSC; `usb log` dumps the driver's event log. Without a controller `usb`
-says `no xHCI controller`. There is no user-space USB API, and the guest
-does not use USB devices yet (USB2-USB5).
+says `no xHCI controller`. `lsusb` lists the devices enumerated at boot
+(root port, slot, speed, vendor:product, class, product/manufacturer/
+serial strings, configured or why not) with their configuration,
+interfaces (class, HID report descriptor length) and endpoints;
+`lsusb -x` adds hex dumps of the device, configuration and HID report
+descriptors. There is no user-space USB API, and the guest does not use
+USB input yet (USB4-USB5).
 
 ### Testing it
 
@@ -1469,8 +1474,8 @@ module (the `SRCS` pattern in reverse); nothing here does I/O, MMIO or
 allocation after init. Every parser takes device bytes as hostile input
 and returns a typed error (`USBDescError`, `HIDReportError`,
 `USBHubError`, `USBBOTError`, `SCSIError`), never traps. Fixtures for
-QEMU's tablet, mouse and keyboard are in `lib/usb/fixtures/`
-(provisional until USB2 records the real bytes).
+QEMU's tablet, mouse and keyboard are in `lib/usb/fixtures/`, recorded
+from the devices with `lsusb -x`.
 
 ```swift
 // Descriptors (usb_desc.swift)

@@ -17,11 +17,12 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-18): USB0 and USB1 done (`./run.sh --usb`, harness
-QMP, the `usb` section, the input-routing finding; `lib/usb` built,
+**Status (2026-12-18): USB0-USB2 done (`./run.sh --usb`, harness QMP,
+the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
-USB3, USB4, USB5 and USB8; the xHCI runs with command and event rings and
-completes a No-Op). USB2 (enumeration) is next.**
+USB3, USB4, USB5 and USB8; the xHCI runs with command and event rings;
+devices at boot are reset, addressed, read and configured, and `lsusb`
+lists them). USB3 (interrupt transfers) is next.**
 
 ---
 
@@ -319,7 +320,8 @@ read from the devices. `./run.sh --hosttest usb` passes.
   unknown)`. The harness checks those, the log, and (under `--test
   --usb`) the selftest's No-Op line.
 - QEMU leaves CSC set on every port after the controller reset but sends
-  no Port Status Change events for it; USB2's port resets clear them.
+  no Port Status Change events for it; USB2's port resets clear it on
+  the connected ports (the empty ones keep it).
 
 ## Phase USB2: port reset and device enumeration
 
@@ -339,6 +341,66 @@ read from the devices. `./run.sh --hosttest usb` passes.
 **Done when:** `lsusb` on `--usb` shows QEMU's tablet and keyboard
 (vendor 0627) with their product strings, interfaces and endpoints, and the descriptor
 fixtures in `lib/usb` are the bytes read here.
+
+**As built (2026-12-18):** `xhci_device.swift`.
+
+- `USBDevice` (a class, one per slot; `XHCIController.devices` is a
+  `[USBDevice?]` sized MaxSlotsEn + 1 at bring-up, so the event path
+  finds a device by slot id without allocating): four frames (output
+  device context, input context, EP0 ring, a 4 KiB control buffer), the
+  raw and parsed descriptors, strings, HID report descriptors by
+  interface, `configured` / `problem` / `connected`.
+- Boot: `enumeratePorts()` after the No-Op, for each port with CCS.
+  `resetPort`: a USB 2 port gets PR (`XHCIPortStatus.writeReset`), then
+  the driver drains events and polls PORTSC until PRC is set and PR clear
+  (half a second at most), clears the change bits, waits 10 ms of reset
+  recovery and checks PED; a USB 3 port that is already enabled is used
+  as is (warm reset is USB6). Enable Slot (the protocol's slot type), the
+  DCBAA entry, an input context (add slot + EP0; route string 0, root
+  port, speed, one context entry; EP0 control with
+  `xhciDefaultMaxPacket0`), Address Device.
+- `controlTransfer(dev, setup, data:, ticksAllowed:) throws(USBError) ->
+  [UInt8]`: synchronous. Setup (immediate), Data (IN into the device's
+  buffer with ISP, so a short packet reports its residual; OUT from the
+  buffer, or as immediate data when 8 bytes or less), Status (IOC),
+  queued as one TD (`enqueueTD`), doorbell (slot, DCI 1), then drain until
+  the Status TRB's event or an error (a second by default). Returns what
+  arrived (short packets are not errors). Errors are the completion code
+  as `USBError`; a halting one (stall, babble, transaction) is followed by
+  Reset Endpoint + Set TR Dequeue Pointer (`ring.abandon()`), a timeout by
+  Stop Endpoint + Set TR Dequeue Pointer, so EP0 is usable again.
+- Descriptors: device (8 bytes → `usbEP0MaxPacket`; Evaluate Context if
+  it differs from the speed default, never on QEMU: every device is
+  high-speed with 64), device (18), configuration header (9) then
+  wTotalLength (at most 4 KiB), strings (LANGID list, then manufacturer,
+  product, serial in the first language; a failed string is just empty),
+  each HID interface's report descriptor (GET_DESCRIPTOR(report) to the
+  interface), then SET_CONFIGURATION with the first configuration. Any
+  parse error or failed request leaves the device unconfigured with the
+  reason in `lsusb` and the log.
+- Port Status Change events after boot only mark a device whose port lost
+  its connection as disconnected (`lsusb` says so); enumeration on
+  connect, and freeing, are USB6.
+- `lsusb` / `lsusb -x` (hex dumps). QEMU 10.2's devices, recorded into
+  `lib/usb/fixtures/` (README there): tablet, keyboard and mouse are all
+  0627:0001, USB 2.00, high-speed on ports 5, 6 (and 7), bMaxPacketSize0
+  64, one configuration (remote wakeup, 100 mA), one HID interface
+  (tablet 03/00/00 with bcdHID 0x0001 and a 74-byte report descriptor:
+  5 buttons, 16-bit absolute X/Y, 8-bit wheel; keyboard 03/01/01, HID
+  1.11, 63 bytes; mouse 03/01/02, HID 0x0001, 52 bytes), and interrupt IN
+  0x81 (tablet max packet 8, bInterval 4 = 1 ms; keyboard 8, bInterval 7
+  = 8 ms; mouse 4, bInterval 7). Strings: manufacturer "QEMU", products
+  "QEMU USB Tablet" / "QEMU USB Keyboard" / "QEMU USB Mouse", serials
+  like "28754-0000:00:02.0-1". The provisional fixtures had full-speed
+  values (mps0 8, bInterval 10, 3 tablet buttons); the host tests now
+  expect the recorded ones.
+- Each device takes about 3 ticks (30 ms) to enumerate, mostly the reset
+  recovery wait.
+- Selftest: one configured device per connected port, descriptors and
+  product string read, GET_STATUS on each EP0. Harness: `lsusb` shows
+  both devices (0627, product strings, configured), a HID interface and
+  interrupt IN endpoint each; `lsusb -x` dumps; the log has two
+  `configured` lines and no failures; `usb` shows the ports enabled.
 
 ## Phase USB3: transfers
 

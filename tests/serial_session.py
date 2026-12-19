@@ -310,7 +310,8 @@ CHECKS = [
 ]
 # USB1: without --usb there is no controller, and the driver does nothing.
 if not USB:
-    CHECKS += [("usb", "\r\nno xHCI controller\r\n"), ("usb log", "usb log: empty")]
+    CHECKS += [("usb", "\r\nno xHCI controller\r\n"), ("usb log", "usb log: empty"),
+               ("lsusb", "lsusb: no xHCI controller")]
 
 MOUSE_RE = re.compile(r"mouse: x=(\d+) y=(\d+) buttons=(\d+)")
 
@@ -4549,10 +4550,10 @@ def usb_command(s, timeout, check):
           "USB1: commands all completed, events counted, none stray or unknown", repr(m and m[0]))
     check("protocol USB 2.0: ports " in got and "protocol USB 3.0: ports " in got,
           "Supported Protocol capabilities: USB 2 and USB 3 port ranges", repr(got))
-    connected = re.findall(r"port (\d+) USB(\d): connected power", got)
+    connected = re.findall(r"port (\d+) USB(\d): connected enabled power", got)
     devs = usb_info(s)
     check(len(connected) == len(devs) == 2 and all(v == "2" for _, v in connected),
-          "the tablet's and keyboard's ports are connected and powered (USB 2 ports)",
+          "the tablet's and keyboard's ports are connected, enabled (reset) and powered (USB 2 ports)",
           f"usb: {connected}, info usb: {devs}")
     log = s.command("usb log", timeout)
     check("ready: running; connected ports " in log and "timeout" not in log,
@@ -4560,7 +4561,29 @@ def usb_command(s, timeout, check):
     check("No-Op command: completed (Success)" in log and "rings: command 0x" in log,
           "USB1: command and event rings set up, the No-Op command completes", repr(log))
 
-USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_hotplug_plumbing, usb_hotplug_ports]
+def usb_lsusb(s, timeout, check):
+    """USB2: both devices enumerated and configured: `lsusb` shows QEMU's
+    tablet and keyboard (vendor 0627) with their product strings, a HID
+    interface each and its interrupt IN endpoint; `lsusb -x` dumps the
+    descriptors; the log has no failures."""
+    got = s.command("lsusb", timeout)
+    for line in got.replace("\r", "").splitlines()[1:-1]:
+        print(f"harness: {line}")
+    devs = re.findall(r"Bus 001 Port (\d+): slot (\d+), (\S+), ID (\w{4}):(\w{4}), class [\w/]+, '([^']*)'[^\r\n]*, configured", got)
+    names = sorted(d[5] for d in devs)
+    check(names == ["QEMU USB Keyboard", "QEMU USB Tablet"] and all(d[3] == "0627" for d in devs),
+          "USB2: lsusb shows the tablet and keyboard (vendor 0627) with product strings, configured", repr(got))
+    check(len(re.findall(r"interface 0: class 03/\d\d/\d\d \(HID\), 1 endpoint\(s\), HID [\d.]+ report descriptor \d+ bytes", got)) == 2
+          and len(re.findall(r"endpoint 0x81 IN interrupt, max packet \d+, interval \d+", got)) == 2,
+          "USB2: each has a HID interface with its interrupt IN endpoint", repr(got))
+    hexed = s.command("lsusb -x", timeout)
+    check(hexed.count("device descriptor (18 bytes):") == 2 and hexed.count("HID report descriptor (") == 2,
+          "USB2: lsusb -x dumps the device, configuration and report descriptors", repr(hexed[-600:]))
+    log = s.command("usb log", timeout)
+    check(log.count("' configured") == 2 and "unconfigured" not in log and "failed" not in log and "timeout" not in log
+          and "stray" not in log, "USB2: usb log: both devices addressed and configured, no failures", repr(log))
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_hotplug_plumbing, usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:
     return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)
