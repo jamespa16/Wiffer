@@ -160,10 +160,11 @@ USB_DISPLAY_ID = "wifferdisplay"
 USB_TABLET_ID = "usbtablet"
 USB_KBD_ID = "usbkbd"
 
-def usb_args(extra_args) -> tuple:
+def usb_args(extra_args, root_devices=True) -> tuple:
     """(`extra_args` plus an xHCI with a tablet and keyboard bound to the
     display device, that display's id): the -device that follows `-vga
-    none` gets an id, or a plain VGA (the q35 default) is added with one."""
+    none` gets an id, or a plain VGA (the q35 default) is added with one.
+    root_devices=False: the xHCI alone (USB8's hub section adds its own)."""
     args = list(extra_args)
     if "-vga" in args and args[args.index("-vga") + 1] == "none":
         i = args.index("-device", args.index("-vga"))
@@ -173,9 +174,11 @@ def usb_args(extra_args) -> tuple:
     else:
         args = ["-vga", "none", "-device", f"VGA,id={USB_DISPLAY_ID}"] + args
         display = USB_DISPLAY_ID
-    return args + ["-device", "qemu-xhci,id=xhci",
-                   "-device", f"usb-tablet,bus=xhci.0,id={USB_TABLET_ID},display={display}",
-                   "-device", f"usb-kbd,bus=xhci.0,id={USB_KBD_ID},display={display}"], display
+    args += ["-device", "qemu-xhci,id=xhci"]
+    if root_devices:
+        args += ["-device", f"usb-tablet,bus=xhci.0,id={USB_TABLET_ID},display={display}",
+                 "-device", f"usb-kbd,bus=xhci.0,id={USB_KBD_ID},display={display}"]
+    return args, display
 
 def qemu_has_device(name: str, qemu: str = QEMU) -> bool:
     """True if this QEMU lists the device in `-device help`."""
@@ -368,7 +371,7 @@ if int(SMP) >= 2:
 
 class Session:
     def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
-                 display="none", qemu=None, usb=None, usb_devices=()):
+                 display="none", qemu=None, usb=None, usb_devices=(), usb_root=True):
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
         self.qmp_path = None  # USB0: the QMP socket beside it
@@ -379,7 +382,7 @@ class Session:
         if usb is None:
             usb = USB
         if usb:
-            extra_args, self.usb_display = usb_args(extra_args)
+            extra_args, self.usb_display = usb_args(extra_args, root_devices=usb_root)
             # USB8: more devices on the xHCI (after it: QEMU creates devices
             # in command-line order), e.g. usb_storage_args(...).
             extra_args = list(extra_args) + list(usb_devices)
@@ -914,8 +917,9 @@ def main():
                     help="no scratch virtio disk on the main session")
     ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
-    ap.add_argument("--usb-only", action="store_true", help="run only the USB sections (qemu-xhci; usb, usb-storage)")
+    ap.add_argument("--usb-only", action="store_true", help="run only the USB sections (qemu-xhci; usb, usb-storage, usb-hub)")
     ap.add_argument("--usb-storage-only", action="store_true", help="run only the USB8 usb-storage sections")
+    ap.add_argument("--usb-hub-only", action="store_true", help="run only the USB8 usb-hub section")
     opts = ap.parse_args()
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
@@ -925,6 +929,10 @@ def main():
             return 1 if n else 0
         finally:
             w.close()
+    if opts.usb_hub_only:
+        n = usb_hub_section(opts.timeout)
+        print(f"{n} usb-hub check failure(s)")
+        return 1 if n else 0
     if opts.usb_storage_only:
         n = usb_storage_section(opts.timeout)
         print(f"{n} usb-storage check failure(s)")
@@ -5054,7 +5062,7 @@ USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, 
 
 def usb_section(timeout: float) -> int:
     return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout) \
-        + usb_storage_section(timeout)
+        + usb_storage_section(timeout) + usb_hub_section(timeout)
 
 
 # ---- USB8: mass storage -----------------------------------------------------
@@ -5230,6 +5238,194 @@ def usb_storage_section(timeout: float) -> int:
     finally:
         remove_disk(img, d)
     return failures
+
+
+# ---- USB8: hubs ---------------------------------------------------------------
+# Its own machine: QEMU's usb-hub on root port 1 with the tablet, keyboard
+# and a usb-storage disk behind it (ports 1.1-1.3; the tablet and keyboard
+# bound to the display like the others), and nothing else on the xHCI.
+
+USB_HUB_ID = "usbhub0"
+USB_HUB_PRODUCT = "QEMU USB Hub"
+
+def usb_hub_children(s, display):
+    """device_add the tablet and keyboard behind the hub (after the hub)."""
+    s.device_add("usb-tablet", bus="xhci.0", port="1.1", id=USB_TABLET_ID, display=display)
+    s.device_add("usb-kbd", bus="xhci.0", port="1.2", id=USB_KBD_ID, display=display)
+
+def usb_hub_lsusb(s, timeout, want, limit=10.0):
+    """Poll lsusb until every product in `want` is listed configured."""
+    deadline = time.time() + limit
+    while True:
+        got = s.command("lsusb", timeout)
+        if all(re.search(rf"'{re.escape(p)}'[^\r\n]*, configured", got) for p in want) or time.time() > deadline:
+            return got
+        time.sleep(0.3)
+
+USB_HUB_DEV_RE = re.compile(r"Bus 001 Port ([\d.]+): slot (\d+), (\S+), ID (\w{4}):(\w{4}), class ([\w/]+), '([^']*)'")
+
+def usb_hub_tree(got):
+    """{product: (location, speed, class)} from lsusb."""
+    return {m[7]: (m[1], m[3], m[6]) for m in USB_HUB_DEV_RE.finditer(got)}
+
+def usb_hub_enumerate(s, timeout, check):
+    """USB8: the hub (class 09) on a root port, its descriptor read, the
+    slot context made a hub's; the tablet, keyboard and disk behind it
+    enumerated through its ports (route string, full speed behind QEMU's
+    full-speed hub), all configured; lsusb shows the hierarchy."""
+    got = usb_hub_lsusb(s, timeout, [USB_HUB_PRODUCT, "QEMU USB Tablet", "QEMU USB Keyboard", USB_STORAGE_PRODUCT])
+    for line in got.replace("\r", "").splitlines()[1:-1]:
+        if line.startswith("Bus") or "hub" in line:
+            print(f"harness: {line}")
+    tree = usb_hub_tree(got)
+    hub = tree.get(USB_HUB_PRODUCT)
+    ok = hub is not None and hub[2] == "09/00/00" and "." not in hub[0]
+    kids = [tree.get(p) for p in ("QEMU USB Tablet", "QEMU USB Keyboard", USB_STORAGE_PRODUCT)]
+    check(ok and all(k is not None and k[0].startswith(hub[0] + ".") for k in kids)
+          and sorted(k[0] for k in kids) == [hub[0] + ".1", hub[0] + ".2", hub[0] + ".3"],
+          "USB8: lsusb shows the hub (class 09) on a root port and the tablet, keyboard and disk on its ports 1-3",
+          repr(got))
+    check(re.search(r"  hub: 8 ports, tier 1, [^\r\n]*connects 3", got) is not None
+          and len(re.findall(r"'[^']*'[^\r\n]*, configured", got)) == 4,
+          "USB8: the hub's 8 ports, 3 connects; all four devices configured", repr(got))
+    log = s.command("usb log", timeout)
+    check(re.search(r"hub at port \d+, 8 ports, ganged power|hub at port \d+, 8 ports, [^\r\n]*tier 1", log) is not None,
+          "USB8: usb log: the hub descriptor read (8 ports, tier 1)", repr(log[-2000:]))
+    check(not any(w in log for w in ("stray", "failed", "timeout", "unconfigured")),
+          "USB8: usb log: the hub and its devices enumerate with no failures, timeouts or stray events", repr(log[-2000:]))
+
+def usb_hub_keyboard(s, timeout, check):
+    """USB8: the keyboard behind the hub types."""
+    usb_sendkeys(s, key_names("echo through the hub") + ["ret"])
+    got = s.read_prompt(timeout).decode(errors="replace")
+    check("\r\nthrough the hub\r\n" in got, "USB8: the usb-kbd behind the hub types", repr(got))
+
+def usb_hub_storage(s, timeout, check):
+    """USB8: a usb-storage disk behind the hub (full speed: 64-byte bulk
+    packets) mounts, reads the host's file, writes one, fsck clean."""
+    got = s.command("disks", timeout)
+    check("sda   64 MiB" in got, "USB8: the disk behind the hub is sda", repr(got))
+    got = s.command("mkdir /usb", timeout) + s.command("mount sda /usb", timeout)
+    got += s.command("cat /usb/hello.txt", timeout) + s.command("/bin/wc /usb/big.bin", timeout * 6)
+    s.command("write /usb/hub.txt written through the hub", timeout)
+    got += s.command("cat /usb/hub.txt", timeout) + s.command("fsck /usb", timeout * 3)
+    check("mounted at /usb" in got and USB_STORAGE_HELLO.decode().strip() in got
+          and f" {len(USB_STORAGE_BIG)} /usb/big.bin" in got and "written through the hub" in got
+          and "fsck: /usb: clean" in got,
+          "USB8: the disk behind the hub (full-speed bulk) mounts, reads 3 MiB, writes, fsck clean", repr(got[-1500:]))
+    s.command("umount /usb", timeout)
+
+def usb_hub_tablet(s, timeout, check):
+    """USB8: on the desktop, the tablet behind the hub puts the pointer
+    exactly where sent; unplugged from the hub port and plugged back in,
+    it works again (the hub's port change path)."""
+    got = s.command("desktop", timeout)
+    if not check("desktop: on" in got, "USB8: the desktop starts", repr(got)):
+        return
+    usb_check_tablet_position(s, timeout, check, "USB8 tablet behind the hub")
+    gone = s.device_del(USB_TABLET_ID, timeout)
+    out, got = usb_wait_lsusb(s, timeout, absent="QEMU USB Tablet")
+    hub_left = USB_HUB_PRODUCT in got
+    s.device_add("usb-tablet", bus="xhci.0", port="1.1", id=USB_TABLET_ID, display=s.usb_display)
+    back, got2 = usb_wait_lsusb(s, timeout, present="QEMU USB Tablet", limit=10.0)
+    check(gone and out and hub_left and back,
+          "USB8: the tablet unplugged from the hub port is removed (the hub stays), plugged back in it enumerates",
+          f"{gone} {out} {hub_left} {back}: {got[-400:]!r} / {got2[-400:]!r}")
+    usb_check_tablet_position(s, timeout, check, "USB8 tablet replugged behind the hub")
+
+def usb_hub_nested(s, timeout, check):
+    """USB8: a second hub on the first hub's port 4 (tier 2) with a USB
+    mouse behind it (route string two tiers deep: location N.4.1); removing
+    the inner hub removes the mouse first, the outer hub's devices stay;
+    `usb reset` brings back the whole tree and the tablet works."""
+    s.device_add("usb-hub", bus="xhci.0", port="1.4", id="usbhub1")
+    s.device_add("usb-mouse", bus="xhci.0", port="1.4.1", id="usbmouse0")  # (usb-mouse has no display property)
+    got = usb_hub_lsusb(s, timeout, ["QEMU USB Mouse"], limit=12.0)
+    tree = usb_hub_tree(got)
+    hubs = [m[1] for m in USB_HUB_DEV_RE.finditer(got) if m[7] == USB_HUB_PRODUCT and "." not in m[1]]
+    outer = (hubs[0],) if hubs else None
+    mouse = tree.get("QEMU USB Mouse")
+    check(outer is not None and mouse is not None and mouse[0] == outer[0] + ".4.1"
+          and re.search(rf"Port {re.escape(outer[0])}\.4: slot \d+, full-speed, ID 0409:55aa, class 09", got) is not None
+          and "hub: 8 ports, tier 2" in got,
+          "USB8: a hub behind the hub (tier 2) and a mouse behind it, at port N.4.1", repr(got))
+    gone = s.device_del("usbhub1", timeout)
+    out, got = usb_wait_lsusb(s, timeout, absent="QEMU USB Mouse")
+    counts = usb_counts(s, timeout)
+    log = s.command("usb log", timeout).replace("\r", "")
+    order = [l for l in log.splitlines() if "freed" in l][-2:]
+    check(gone and out and counts is not None and counts[:2] == (4, 4) and len(order) == 2
+          and "QEMU USB Mouse" in order[0] and "behind a removed hub" in order[0] and USB_HUB_PRODUCT in order[1],
+          "USB8: removing the inner hub removes its mouse first, then the hub; the outer hub and its 3 devices stay",
+          f"{gone} {out} {counts} {order}")
+    got = s.command("usb reset", timeout * 2)
+    back = usb_hub_lsusb(s, timeout, [USB_HUB_PRODUCT, "QEMU USB Tablet", "QEMU USB Keyboard", USB_STORAGE_PRODUCT],
+                         limit=12.0)
+    check("usb reset: done" in got and len(usb_hub_tree(back)) == 4
+          and len(re.findall(r"'[^']*'[^\r\n]*, configured", back)) == 4,
+          "USB8: usb reset: the hub comes back and its devices are enumerated again", repr(got) + repr(back[-800:]))
+    usb_check_tablet_position(s, timeout, check, "USB8 tablet behind the hub after usb reset")
+
+def usb_hub_unplug(s, timeout, check, img):
+    """USB8: unplugging the hub removes its devices first (lsusb empty,
+    `usb` 0 devices); plugged back in with its tablet and keyboard, all
+    enumerate again and the tablet works. Cycles with frames and the heap
+    steady."""
+    def cycle():
+        gone = s.device_del(USB_HUB_ID, timeout)
+        out, got = usb_wait_lsusb(s, timeout, absent=USB_HUB_PRODUCT)
+        empty = "lsusb: no devices" in got
+        s.device_add("usb-hub", bus="xhci.0", port="1", id=USB_HUB_ID)
+        usb_hub_children(s, s.usb_display)
+        got2 = usb_hub_lsusb(s, timeout, [USB_HUB_PRODUCT, "QEMU USB Tablet", "QEMU USB Keyboard"], limit=12.0)
+        tree = usb_hub_tree(got2)
+        back = all(re.search(rf"'{re.escape(p)}'[^\r\n]*, configured", got2)
+                   for p in (USB_HUB_PRODUCT, "QEMU USB Tablet", "QEMU USB Keyboard")) and len(tree) == 3
+        return gone and out and empty, back, f"{gone} {out} {empty} {back}: {got[-300:]!r} / {got2[-600:]!r}"
+    out, back, why = cycle()  # the first one: the disk goes with the hub and isn't added back
+    check(out and back, "USB8: unplugging the hub removes it and every device behind it; plugged back in, all enumerate",
+          why)
+    counts = usb_counts(s, timeout)
+    log = s.command("usb log", timeout)
+    check(counts is not None and counts[:2] == (3, 3) and "sda: removed" in log,
+          "USB8: after the hub unplug: the disk behind it was removed with it; 3 devices back", f"{counts} {log[-1200:]!r}")
+    usb_check_tablet_position(s, timeout, check, "USB8 tablet after replugging the hub")
+    for _ in range(2):  # warm-up (and the log ring filled)
+        cycle()
+    s.command("mem", timeout)
+    mem0, c0 = usb_mem_split(s, timeout), usb_counts(s, timeout)
+    bad = []
+    for i in range(4):
+        o, b, why = cycle()
+        if not (o and b):
+            bad.append(f"cycle {i + 1}: {why}")
+    s.command("mem", timeout)
+    mem1, c1 = usb_mem_split(s, timeout), usb_counts(s, timeout)
+    print(f"harness: usb-hub: 4 hub unplug/replug cycles; mem {mem0} -> {mem1}; usb {c0} -> {c1}")
+    check(not bad and mem0 is not None and mem1 is not None and mem1[0] - mem1[1] == mem0[0] - mem0[1]
+          and abs(mem1[2] - mem0[2]) < 16384 and c0 is not None and c1 is not None and c1[:2] == c0[:2] == (3, 3)
+          and c1[4] - c0[4] == 12,
+          "USB8: 4 hub unplug/replug cycles: 3 devices freed and back each time, frames and heap steady",
+          f"{bad} {mem0} -> {mem1}; {c0} -> {c1}")
+    usb_check_tablet_position(s, timeout, check, "USB8 tablet after the hub cycles")
+    log = s.command("usb log", timeout)
+    check(not any(w in log for w in ("stray", "timeout", "controller error")),
+          "USB8: usb log: no stray events, timeouts or controller errors over the hub cycles", repr(log[-1500:]))
+
+def usb_hub_section(timeout: float) -> int:
+    img, d = usb_storage_image()
+    try:
+        extra = ["-device", f"usb-hub,bus=xhci.0,port=1,id={USB_HUB_ID}",
+                 "-device", f"usb-tablet,bus=xhci.0,port=1.1,id={USB_TABLET_ID},display={USB_DISPLAY_ID}",
+                 "-device", f"usb-kbd,bus=xhci.0,port=1.2,id={USB_KBD_ID},display={USB_DISPLAY_ID}",
+                 "-drive", f"file={img},if=none,id=usbdisk0,format=raw",
+                 "-device", "usb-storage,bus=xhci.0,port=1.3,drive=usbdisk0,id=usbstorage0"]
+        args = dict(monitor=True, usb=True, usb_root=False, iso=NODESKTOP_ISO, usb_devices=extra)
+        steps = [usb_hub_enumerate, usb_hub_keyboard, usb_hub_storage, usb_hub_tablet, usb_hub_nested,
+                 lambda s, t, check: usb_hub_unplug(s, t, check, img)]
+        return run_section("usb-hub", args, steps, timeout)
+    finally:
+        remove_disk(img, d)
 
 
 def wait_exit(s: Session, timeout: float):

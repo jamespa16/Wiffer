@@ -29,6 +29,8 @@ enum USBReportSink {
     case count
     case pointer(USBPointer)
     case keyboard(USBKeyboard)
+    /// USB8: a hub's status change endpoint (usb_hub_driver.swift).
+    case hub(USBHub)
 }
 
 /// Repeated errors on one endpoint (no good report between) before the
@@ -87,6 +89,8 @@ func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: U
         usbPointerReport(dev, p, ep.lastReport)
     case .keyboard(let k):
         usbKeyboardReport(k, ep.lastReport)
+    case .hub(let h):
+        usbHubReport(h, ep.lastReport, length: ep.lastLength)
     }
 }
 
@@ -100,6 +104,7 @@ func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: U
 func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
     guard let cfg = dev.configuration else { return }
     c.attachStorage(dev) // USB8: a Bulk-Only mass storage interface
+    c.attachHub(dev) // USB8: a hub (its status change endpoint becomes a .hub sink)
     for ep in dev.interruptEndpoints {
         guard let iface = cfg.defaultInterfaces.first(where: { $0.descriptor.interfaceNumber == ep.interfaceNumber }),
               iface.descriptor.interfaceClass == USBClass.hid, case .count = ep.sink else { continue }
@@ -124,6 +129,7 @@ func usbDetachClassDrivers(_ dev: USBDevice) {
     usbPointerDetach(dev)
     usbKeyboardDetach(dev)
     usbStorageDetach(dev) // USB8: the disk's I/O fails from now on, and it leaves `disks`
+    usbHubDetach(dev) // USB8 (its devices are removed before it: removeDevice)
 }
 
 extension XHCIController {
@@ -321,6 +327,7 @@ extension XHCIController {
     /// record stays for `lsusb` until the port disconnects or Enable Slot
     /// reuses the slot. The controller and the other devices carry on.
     func disableDevice(_ dev: USBDevice, _ why: String) {
+        removeDescendants(of: dev) // USB8: a hub's devices go first
         dev.disabled = true
         dev.configured = false
         dev.problem = "disabled: " + why

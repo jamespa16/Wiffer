@@ -17,7 +17,8 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-19): USB0-USB7 done (USB on by default in `./run.sh`
+**Status (2026-12-19): USB0-USB8 done; every phase of this plan is
+built (see "After USB8" for what is left). USB0-USB7: USB on by default in `./run.sh`
 and `--test`, `--nousb` to opt out; harness QMP,
 the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
@@ -26,9 +27,10 @@ boot are reset, addressed, read and configured, and `lsusb` lists them;
 control transfers and interrupt IN endpoints run; the tablet and a USB
 mouse drive the pointer, and the USB keyboard types like PS/2 with
 software repeat; devices are hot-plugged and torn down, and controller
-errors reset and re-enumerate). USB8's mass storage is done (a
-usb-storage FAT32 disk mounts read/write as `sda` and survives a reboot,
-`./run.sh --usbdisk IMG`); hubs are next.**
+errors reset and re-enumerate. USB8: a usb-storage FAT32 disk mounts
+read/write as `sda` and survives a reboot (`./run.sh --usbdisk IMG`),
+and devices behind hubs (two tiers checked) work, the tablet behind a
+usb-hub exactly as on a root port.**
 
 ---
 
@@ -1013,6 +1015,89 @@ changes in `xhci_device.swift` (attach points), `xhci_transfer.swift`
   usb-storage sends one for its SCSI disk first). `--usb-storage-only`
   runs just these. `./run.sh --test`: 699 PASS, 0 FAIL, 972 selftests.
 
+**As built, hubs (2026-12-19):** `usb_hub_driver.swift`, with the
+tree teardown in `xhci_hotplug.swift`.
+
+- **What QEMU's `usb-hub` is** (10.2): `0409:55aa` 'QEMU USB Hub', USB
+  1.10, **full speed** (so on a USB 2 root port, 5-8), EP0 8, class 09,
+  one interrupt IN endpoint 0x81 (max packet 2, bInterval 255 → context
+  interval 10, 128 ms); hub descriptor: 8 ports, no power switching,
+  bPwrOn2PwrGood 1 (2 ms), no TT (a full-speed hub has none). Devices
+  behind it are **full speed** too (EP0 8, so the Evaluate Context path
+  of USB2 now runs: 64 → 8; the tablet's and keyboard's bInterval 10 →
+  context interval 6; usb-storage's bulk max packet 64). `-device
+  usb-hub,bus=xhci.0,port=1` sits on bus port 1, its devices at
+  `port=1.1` ... `1.8`, a hub on its port 4 at `1.4`, and so on.
+- **Attach** (`attachHub`, after `attachStorage` in
+  `usbAttachClassDrivers`): SET_HUB_DEPTH for a SuperSpeed hub,
+  GET_HUB_DESCRIPTOR (`usbHubParseDescriptor`), then Configure Endpoint
+  with only the slot context added: Hub = 1, Number of Ports, TT Think
+  Time for a high-speed hub, MTT off (multi-TT hubs run single-TT at
+  alternate setting 0), as Linux does after reading the descriptor.
+  Every port gets SET_PORT_FEATURE(PORT_POWER), then the power-on-to-good
+  time (at least 20 ms), then GET_PORT_STATUS: change bits cleared
+  (CLEAR_FEATURE C_PORT_*, `changeFeaturesToClear`) and a connected port
+  given the root ports' 100 ms debounce. The status change endpoint's
+  sink becomes `.hub(USBHub)`. A hub at tier 5 (its devices would need a
+  sixth route nibble) or ports past 15 are logged and not used.
+- **Port changes:** the event path ORs the report's bitmap into
+  `hub.pending` and sets `hubChangesPending` (no allocation).
+  `serviceHubChanges` (main loop, after the drain): GET_HUB_STATUS for
+  bit 0 (C_HUB_* cleared), and for each flagged port GET_PORT_STATUS,
+  the changes cleared, then like a root port: not connected → its
+  devices removed; connect change → old device removed, debounce.
+  `serviceHubConnects` (once per tick, from `serviceConnects`):
+  PORT_RESET, GET_PORT_STATUS each tick until C_PORT_RESET (500 ms at
+  most; a disconnect ends it), C_PORT_RESET and the others cleared but
+  C_PORT_CONNECTION (a change during the reset stays for the status
+  endpoint to report again), 10 ms recovery, the speed from wPortStatus,
+  then `enumerateDevice` with the attach point from `usbHubChildAttach`:
+  route string (`usbHubRouteString`: the hub's route plus the port at the
+  hub's tier), the root port of the path, the parent hub's slot, id and
+  port, and for a low- or full-speed device behind a high-speed hub that
+  hub's slot and port as TT (inherited from a LS/FS parent hub that has
+  one). Every slot on the path uses the root port's slot type.
+- **Teardown:** `removeDevice` first removes everything behind the
+  device: a list built breadth-first by parent slot *and* id (slots are
+  reused), removed from its end, so the deepest go first (`usb log`: the
+  mouse behind the inner hub `behind a removed hub: freed`, then the
+  inner hub), then the device itself. Root port changes look only at
+  root devices (`parentSlot == 0`); `disableDevice` of a hub removes its
+  devices too. A controller reset frees every device as before; the root
+  hub comes back at once and its devices after their debounce.
+- Control transfers to a device behind a hub use `rootPortConnected` of
+  the path's root port, as before; a device unplugged from a hub port
+  makes QEMU fail its transfers quickly, so no extra check was needed.
+- `lsusb`: `Port 5.4.1` locations; for a hub `hub: 8 ports, tier 1, no
+  power switching, power-on to good 2 ms; status reports N, port changes
+  N, connects N, disconnects N` and `hub ports: 1 full-speed; 2 -; ...`.
+- **Selftest** (`usbHubAttachTests`, pure, every run with a controller):
+  route strings, parents and TT for FS on HS (TT = the hub), HS on HS (no
+  TT), LS behind a FS hub behind a HS hub (TT inherited, route 0x42,
+  location `5.2.4`), nothing past 5 tiers or port 15. The TT cases can't
+  happen on QEMU (its only hub is full speed): they are untested on a
+  device.
+- **Harness** (`usb-hub`, its own machine): `usb_args(...,
+  root_devices=False)` gives the xHCI alone, then `usb-hub` on port 1
+  with the tablet (1.1) and keyboard (1.2), both bound to the display,
+  and a usb-storage disk (1.3). `lsusb` shows the hub on root port 5
+  and the three devices at 5.1-5.3, all full speed and configured; the
+  keyboard types; the disk mounts, reads the 3 MiB file (full-speed bulk:
+  64-byte packets), writes, `fsck` clean; on the desktop the tablet's QMP
+  absolute moves land exactly; the tablet unplugged from its hub port is
+  removed (the hub stays) and plugged back in works; a second hub on
+  port 1.4 (tier 2) with a usb-mouse at 1.4.1 enumerates (`Port
+  5.4.1`), and removing that hub removes the mouse first; `usb reset`
+  brings the whole tree back; unplugging the outer hub removes it and
+  every device behind it (the disk too: `sda: removed`), and four
+  unplug/replug cycles of the hub with tablet and keyboard leave frames
+  outside the heap unchanged and the heap within a few KiB, 3 devices
+  freed and back each time, the tablet exact after each. `--usb-hub-only`
+  runs just this section.
+- Full run with both USB8 parts: `./run.sh --test` 726 PASS, 0 FAIL, 973
+  selftests, 466 s (USB7: 671 PASS, 436 s; the `usb-storage`,
+  `usb-storage-reboot` and `usb-hub` machines are the difference).
+
 **As built (lib/usb):** `usb_bot.swift` (CBW encode, CSW decode with
 signature, tag, status and residue checks; SCSI INQUIRY, TEST UNIT
 READY, REQUEST SENSE, READ CAPACITY(10), READ(10), WRITE(10) and their
@@ -1026,6 +1111,20 @@ fields in `XHCISlotContext`.
 
 # After USB8
 
+- **USB 2 hubs with a TT, and SuperSpeed hubs, on a device:** QEMU's
+  only hub is full speed, so the TT fields (LS/FS behind a HS hub), MTT,
+  TT Think Time and SET_HUB_DEPTH / the SuperSpeed hub descriptor are
+  written but only checked by the selftest's arithmetic. A SuperSpeed
+  hub's USB 2 half (a second hub on the USB 2 ports) is untested too.
+- **Storage:** LUNs past 0, READ(16)/WRITE(16) for disks over 2 TiB,
+  4096-byte blocks, write protection (MODE SENSE), UAS (`usb-uas`), and a
+  BOT stall on QEMU (it never stalls: a too-long data stage ends with a
+  short packet and the residue; the stall paths are written to the spec
+  but unexercised). The xHCI data toggle after CLEAR_FEATURE(HALT) on an
+  endpoint that wasn't halted on the xHCI side isn't reset (Linux does a
+  Configure Endpoint drop/add); QEMU doesn't model toggles.
+- **Automount:** a USB disk is mounted by hand (`mount sda /usb`); an
+  automount on attach would run FAT32 I/O from the main loop.
 - **Real hardware:** BIOS handoff timing, controller quirks, USB 3 link
   training, multiple controllers, MSI fallback when there's no MSI-X.
 - **Interrupters per CPU,** and a USB input path that doesn't depend on

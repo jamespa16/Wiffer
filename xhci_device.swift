@@ -104,6 +104,7 @@ final class USBDevice {
     var bulkEndpoints: [USBBulkEndpoint] = []
     /// USB8 class drivers holding state beyond the endpoints.
     var storage: USBStorage? = nil
+    var hub: USBHub? = nil
     /// DMA frames a class driver allocated (freed with the device).
     var classFrames: [(phys: UInt, count: Int)] = []
 
@@ -624,6 +625,7 @@ extension XHCIController {
                     }
                 }
             }
+            out += hubLines(dev)
             out += storageLines(dev)
             if hex {
                 out.append("    device descriptor (\(dev.deviceBytes.count) bytes):")

@@ -151,6 +151,13 @@ fails with `I/O error`; a volume still mounted on it stays mounted (the
 kernel prints `sda: USB disk removed while mounted at /usb (umount it)`)
 until `umount`, which works. Plugged back in it is a new disk.
 
+Hubs (USB8; QEMU's `usb-hub`) work at any depth a route string allows (5
+tiers, ports 1-15): `lsusb` prints a device's location as the root port
+and the hub ports on its path (`Port 5.4.1`), and for a hub `hub: N
+ports, tier T, ...` and `hub ports: 1 full-speed; 2 -; ...`. Devices
+behind hubs are hot-plugged like root ones (100 ms debounce); unplugging
+a hub removes everything behind it first.
+
 Devices can be unplugged and plugged in at any time (USB6): a new
 connection is enumerated after a 100 ms debounce, a removed device's
 held buttons and keys are released and its memory freed, and `usb`
@@ -178,7 +185,12 @@ length:, ticksAllowed:) throws(USBError) -> Int` (synchronous, chained
 TRBs split at 64 KiB boundaries, the endpoint recovered on an error),
 `botCommand` / `scsiCommand` (CBW, data, CSW; BOT error recovery; REQUEST
 SENSE on a failed command, thrown as `USBStorageError.failed(sense)`),
-and `USBDisk`, the `BlockDevice`.
+and `USBDisk`, the `BlockDevice`. Each `USBDevice` has an attach point
+(`dev.attach`: root port, speed, route string, parent hub slot and id,
+hub port, TT; `dev.location`) and a unique `dev.id`; `enumerateDevice(at)`
+addresses and configures a device whose port was just reset, root or hub.
+The hub driver is `usb_hub_driver.swift` (`attachHub`, `.hub(USBHub)`,
+`serviceHubChanges`, `usbHubChildAttach`).
 
 ### Testing it
 

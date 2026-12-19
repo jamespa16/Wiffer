@@ -17,6 +17,7 @@ func usbTests(_ t: inout SelfTest) {
     usbPointerTests(&t, c)
     usbKeyboardTests(&t, c)
     usbStorageTests(&t, c)
+    usbHubAttachTests(&t)
     usbResetTests(&t, c)
 }
 
@@ -49,7 +50,7 @@ func usbDeviceTests(_ t: inout SelfTest, _ c: XHCIController) {
     let devs = c.devices.compactMap { $0 }
     let connected = (1...max(c.maxPorts, 1)).filter { c.maxPorts > 0 && c.portSC($0) & XHCIPort.connected != 0 }
     t.check("USB2: one configured device per connected port",
-            devs.count == connected.count && devs.allSatisfy { $0.configured && $0.problem.isEmpty })
+            devs.filter { $0.parentSlot == 0 }.count == connected.count && devs.allSatisfy { $0.configured && $0.problem.isEmpty })
     t.check("USB2: descriptors read: vendor, configuration, product string",
             devs.allSatisfy { $0.descriptor.vendorID != 0 && $0.configuration != nil && !$0.product.isEmpty })
     var statusOK = !devs.isEmpty
@@ -335,4 +336,30 @@ func usbStorageTests(_ t: inout SelfTest, _ c: XHCIController) {
     t.check("USB8: a forced Bulk-Only reset recovery (reset, clear both halts) leaves the disk working",
             afterReset && st.resets > resetsBefore && dev.connected && !dev.disabled)
     t.check("USB8: no stray events from the bulk transfers", c.strayEvents == strays)
+}
+
+/// USB8: where a device behind a hub hangs (route string, parent, TT):
+/// a full-speed device on a high-speed hub uses that hub's TT; behind a
+/// full-speed hub that is itself behind the high-speed hub it inherits the
+/// same TT; a high-speed device needs none; past 5 tiers or port 15 there
+/// is no route string. (QEMU's usb-hub is full speed, so the TT cases are
+/// checked here rather than on a device.)
+func usbHubAttachTests(_ t: inout SelfTest) {
+    let hsHub = USBAttachPoint(rootPort: 5, speed: XHCISpeed.high)
+    let fsOnHS = usbHubChildAttach(hub: hsHub, hubSlot: 3, hubID: 30, hubDepth: 0, port: 2, speed: XHCISpeed.full)
+    let hsOnHS = usbHubChildAttach(hub: hsHub, hubSlot: 3, hubID: 30, hubDepth: 0, port: 7, speed: XHCISpeed.high)
+    var inherited: USBAttachPoint? = nil
+    if let fsHub = fsOnHS {
+        inherited = usbHubChildAttach(hub: fsHub, hubSlot: 9, hubID: 90, hubDepth: 1, port: 4, speed: XHCISpeed.low)
+    }
+    var deep = USBAttachPoint(rootPort: 1, speed: XHCISpeed.high)
+    deep.route = 0x1_1111 // a hub five tiers down
+    t.check("USB8: hub children: route strings, parent, TT from the nearest high-speed hub; no route past 5 tiers or port 15",
+            fsOnHS.map { $0.route == 2 && $0.parentSlot == 3 && $0.parentID == 30 && $0.hubPort == 2
+                && $0.ttHubSlot == 3 && $0.ttPort == 2 && $0.rootPort == 5 && $0.location == "5.2" } == true
+            && hsOnHS.map { $0.route == 7 && $0.ttHubSlot == 0 && $0.ttPort == 0 } == true
+            && inherited.map { $0.route == 0x42 && $0.ttHubSlot == 3 && $0.ttPort == 2 && $0.parentSlot == 9
+                && $0.location == "5.2.4" } == true
+            && usbHubChildAttach(hub: deep, hubSlot: 1, hubID: 1, hubDepth: 5, port: 1, speed: XHCISpeed.full) == nil
+            && usbHubChildAttach(hub: hsHub, hubSlot: 1, hubID: 1, hubDepth: 0, port: 16, speed: XHCISpeed.full) == nil)
 }

@@ -496,7 +496,8 @@ Pick and choose. Each is independent.
   coordinates and no grab, on by default since USB7 (`./run.sh --nousb`
   for PS/2 only): xHCI driver, USB_ROADMAP.md USB0-USB7 (tablet and USB
   mouse, MSI-X, a USB keyboard with typematic repeat in software,
-  hotplug and controller reset). The PS/2 mouse and keyboard stay.
+  hotplug and controller reset). The PS/2 mouse and keyboard stay. USB8
+  added USB disks (`sda`, `./run.sh --usbdisk IMG`) and hubs.
 - **Isolation.** Your own page tables (guard pages, then ring-3 apps via
   the GDT user slots and TSS `rsp0` from Phase A), and preemptive
   scheduling on the timer. This is where a "basic" WM turns into a real OS.

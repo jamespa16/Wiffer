@@ -31,13 +31,13 @@
 // same release but keeps its record for `lsusb` until its port disconnects
 // or the slot is handed out again.
 //
-// USB8's hubs and storage plug in here: a hub's children are torn down
-// before the hub (removeDevice on each device whose parent is the hub, as a
-// loop over `devices`, not recursion), and new endpoint kinds (bulk) add
-// their frames to freeDeviceMemory and their detach to
+// USB8: a hub's devices are torn down before the hub, deepest first
+// (removeDescendants: a list built by parent slot and id, no recursion);
+// bulk rings and the class drivers' frames (`dev.classFrames`) are freed in
+// freeDeviceMemory, and the storage and hub detaches are in
 // usbDetachClassDrivers. A hub port's connect goes through the same
-// debounce-then-enumerate path with the route string in place of the root
-// port.
+// debounce-then-enumerate path (usb_hub_driver.swift) with the route
+// string and parent hub in the attach point.
 //
 // Controller errors: USBSTS.HSE or HCE (checked once per tick, and when a
 // command times out), the controller halting on its own, or a Host
@@ -74,8 +74,8 @@ extension XHCIController {
             let ps = XHCIPortStatus(portSC(port))
             setPortSC(port, ps.writeClearChanges)
             xhciLogEvent("port \(port): status change, " + xhciPortStatus(ps.raw, protocolOf(port)))
-            var here: [USBDevice] = []
-            for case let d? in devices where d.port == port { here.append(d) }
+            var here: [USBDevice] = [] // on the root port itself (a hub's devices go with the hub)
+            for case let d? in devices where d.port == port && d.parentSlot == 0 { here.append(d) }
             if !ps.connected {
                 if connectDue[port] != 0 {
                     connectDue[port] = 0
@@ -94,20 +94,44 @@ extension XHCIController {
     /// Once per tick: enumerate the ports whose new connection has been
     /// stable for the debounce time.
     func serviceConnects() {
+        serviceHubConnects() // USB8: hub ports, the same debounce
         guard connectDue.count > 1 else { return }
         for port in 1..<connectDue.count where connectDue[port] != 0 && ticks >= connectDue[port] {
             connectDue[port] = 0
             guard running, portSC(port) & XHCIPort.connected != 0 else { continue }
             var taken = false
-            for case let d? in devices where d.port == port && !d.released { taken = true }
+            for case let d? in devices where d.port == port && d.parentSlot == 0 && !d.released { taken = true }
             if taken { continue }
             connects += 1
             enumerate(port: port)
         }
     }
 
-    /// A device's port lost it (or got a new one): tear it down and forget it.
+    /// A device's port lost it (or got a new one): tear it down and forget
+    /// it. A hub's devices go first (removeDescendants).
     func removeDevice(_ dev: USBDevice, _ why: String) {
+        removeDescendants(of: dev)
+        removeOne(dev, why)
+    }
+
+    /// USB8: every device behind `dev` (a hub), deepest first. The tree is
+    /// a list built breadth-first by parent slot and id (no recursion),
+    /// removed from its end.
+    func removeDescendants(of dev: USBDevice) {
+        guard dev.hub != nil || devices.contains(where: { $0?.parentSlot == dev.slot }) else { return }
+        var tree: [USBDevice] = [dev]
+        var i = 0
+        while i < tree.count {
+            let p = tree[i]
+            for case let d? in devices where d.parentSlot == p.slot && d.attach.parentID == p.id && d !== p {
+                if !tree.contains(where: { $0 === d }) { tree.append(d) }
+            }
+            i += 1
+        }
+        for d in tree.dropFirst().reversed() { removeOne(d, "behind a removed hub") }
+    }
+
+    func removeOne(_ dev: USBDevice, _ why: String) {
         if !dev.released || dev.connected { disconnects += 1 }
         dev.connected = false
         xhciLogEvent("slot \(dev.slot) '\(dev.name)' \(why): freed")
@@ -166,6 +190,7 @@ extension XHCIController {
         dev.bulkEndpoints = []
         dev.classFrames = []
         dev.storage = nil
+        dev.hub = nil
         dev.configured = false
         dev.released = true
         devicesFreed += 1
@@ -220,6 +245,7 @@ extension XHCIController {
         }
         control = USBControlWait()
         bulk = USBBulkWait()
+        hubChangesPending = false
         pendingCommand = 0
         pendingCompletion = nil
         portChangesPending = 0

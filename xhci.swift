@@ -350,6 +350,8 @@ final class XHCIController {
     var control = USBControlWait()
     /// The synchronous bulk transfer in progress, if any (USB8).
     var bulk = USBBulkWait()
+    /// USB8: a hub's status change endpoint reported; serviceHubChanges acts.
+    var hubChangesPending = false
     /// An interrupt endpoint needs recovery (USB3; serviceRecovery).
     var recoveryPending = false
 
@@ -832,6 +834,7 @@ final class XHCIController {
         usbPointerFlush()
         if !usbKeyboards.isEmpty { keyboardPoll() } // USB5: typematic repeat, LEDs
         if portChangesPending != 0 { servicePortChanges() } // USB6: hotplug
+        if hubChangesPending { serviceHubChanges() } // USB8: hub port changes
         if recoveryPending { serviceRecovery() }
         let t = ticks
         if t != lastStatusCheck { // USB6: HSE/HCE, once per tick
