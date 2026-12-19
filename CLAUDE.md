@@ -24,7 +24,7 @@ No third-party code beyond the toolchain, Limine and fonts.
 
 ```
 ./build.sh                       # kernel, /bin programs, ISOs (cached; WIFFER_REBUILD=1 forces)
-./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N
+./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N, --nousb
 ./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
 ./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
 python3 tests/serial_session.py --web-only   # just the web part of the harness

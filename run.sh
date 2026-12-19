@@ -31,14 +31,17 @@
 #                      WIFFER_VENUS=1: the `venus` section, SKIP without host
 #                      support). Host Vulkan driver: VK_DRIVER_FILES=... (e.g.
 #                      /usr/share/vulkan/icd.d/lvp_icd.json for lavapipe)
-#   ./run.sh --usb     a USB 3 (xHCI) controller with a tablet and keyboard:
-#                      -device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0
-#                      -device usb-kbd,bus=xhci.0 (USB_ROADMAP.md); combines
-#                      with --gpu / --venus / --uefi; works with --test (env
-#                      WIFFER_USB=1: every harness machine gets the devices,
-#                      plus the `usb` section). The usb-kbd takes the
-#                      window's keys from QEMU, and the guest drives it
-#                      (USB5), so the window keyboard works as with PS/2
+#   ./run.sh --nousb   no USB. By default (USB7) every run has a USB 3 (xHCI)
+#                      controller with a tablet and keyboard: -device
+#                      qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0
+#                      -device usb-kbd,bus=xhci.0 (USB_ROADMAP.md), on any
+#                      display and with --gpu / --venus / --uefi. The tablet
+#                      gives the pointer absolute positions (no click-to-grab);
+#                      the usb-kbd takes the window's keys; the PS/2 mouse and
+#                      keyboard stay too. With --test (env WIFFER_USB=1,
+#                      =0 with --nousb) every harness machine gets the
+#                      devices, bound to its display, plus the `usb` section.
+#                      --usb is accepted and does nothing (the old opt-in)
 #   ./run.sh --nodisk  no virtio disk (default: build/disk.img, 64 MiB FAT32,
 #                      mounted at /disk; made by tests/fat32.py if missing,
 #                      never touched if present); with --test the harness's
@@ -78,7 +81,7 @@ if [[ "${1:-}" == "--test262-qemu" ]]; then
 fi
 
 KVM="${WIFFER_KVM:-0}"
-TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0 GPU=0 VENUS=0 USB=0
+TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0 GPU=0 VENUS=0 USB=1
 SMP="${WIFFER_SMP:-4}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -91,7 +94,8 @@ while [[ $# -gt 0 ]]; do
     --pcap) PCAP=1 ;;
     --gpu) GPU=1 ;;
     --venus) VENUS=1 ;;
-    --usb) USB=1 ;;
+    --usb) USB=1 ;; # the default since USB7
+    --nousb) USB=0 ;;
     --kvm) KVM=1 ;;
     --stride)
       (( TEST262_QEMU )) || { echo "--stride is a --test262-qemu option" >&2; exit 1; }
@@ -158,6 +162,7 @@ fi
 
 if (( TEST262_QEMU )); then
   export WIFFER_SMP="$SMP"
+  export WIFFER_USB="$USB"
   (( UEFI )) && export WIFFER_UEFI=1
   exec python3 tests/serial_session.py --test262
 fi
@@ -168,7 +173,7 @@ if (( TEST )); then
   (( NONET )) && export WIFFER_NONET=1
   (( GPU )) && export WIFFER_GPU=1
   (( VENUS )) && export WIFFER_VENUS=1
-  (( USB )) && export WIFFER_USB=1
+  export WIFFER_USB="$USB"
   exec python3 tests/serial_session.py
 fi
 
@@ -206,7 +211,10 @@ elif (( VENUS )); then
     DISPLAY_ARGS=(-display "${WIFFER_GL_DISPLAY:-sdl},gl=on" -serial stdio)
   fi
 fi
-# USB0: an xHCI controller with QEMU's tablet and keyboard.
+# USB0/USB7: an xHCI controller with QEMU's tablet and keyboard (default;
+# --nousb leaves them out). Unbound: the window's pointer and keys go to
+# them (the harness binds them to its display instead, see USB_ROADMAP.md
+# USB0). The PS/2 mouse and keyboard stay (Decision 2).
 (( USB )) && EXTRA+=(-device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0 -device usb-kbd,bus=xhci.0)
 # Phase V: the virtio disk. VK1: virtio 1.x only (disable-legacy=on).
 DISK=build/disk.img

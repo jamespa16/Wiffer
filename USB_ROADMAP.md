@@ -17,7 +17,8 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-19): USB0-USB6 done (`./run.sh --usb`, harness QMP,
+**Status (2026-12-19): USB0-USB7 done (USB on by default in `./run.sh`
+and `--test`, `--nousb` to opt out; harness QMP,
 the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
 USB8; the xHCI runs with command and event rings and MSI-X; devices at
@@ -25,7 +26,7 @@ boot are reset, addressed, read and configured, and `lsusb` lists them;
 control transfers and interrupt IN endpoints run; the tablet and a USB
 mouse drive the pointer, and the USB keyboard types like PS/2 with
 software repeat; devices are hot-plugged and torn down, and controller
-errors reset and re-enumerate). USB7 (on by default) is next.**
+errors reset and re-enumerate). USB8 (mass storage, hubs) is next.**
 
 ---
 
@@ -843,6 +844,46 @@ where they started and input still works.
 **Done when:** `./run.sh`, `./run.sh --gpu` and `./run.sh --venus` all
 track the host mouse without a grab, and `./run.sh --test` exits 0.
 
+**As built (2026-12-19):** run.sh and the harness only; no kernel change.
+
+- `./run.sh` adds `-device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0
+  -device usb-kbd,bus=xhci.0` to every run: the plain desktop, `--gpu`,
+  `--venus` (sdl,gl=on or egl-headless with `--nographic`), `--uefi`,
+  `--nodesktop`, `--nographic`. Interactively the devices are *not* bound
+  to a display, so the window's absolute pointer goes to the tablet and
+  its keys to the usb-kbd. `--nousb` leaves them out; `--usb` is still
+  accepted and does nothing. The PS/2 mouse and keyboard stay (Decision 2).
+- `--test` exports `WIFFER_USB=1` (`=0` with `--nousb`); the harness
+  treats an unset `WIFFER_USB` as on, so running `tests/serial_session.py`
+  directly (`--web-only`, `--usb-only`, ...) has USB too unless
+  `WIFFER_USB=0`. Every harness machine keeps USB0's `display=<id>`
+  binding, so HMP `mouse_move` / `mouse_button` / `sendkey` reach PS/2 and
+  every existing check passes unchanged; the `usb` section runs in every
+  full run. `--test262-qemu` passes the same setting through.
+- **Harness time:** `./run.sh --test` went from 367 s (599 PASS, 943
+  selftests) to 436 s (671 PASS, 965 selftests); `--test --nousb` is 367
+  s, the old run. The 69 s are the `usb` section's own machine (about 70
+  s alone); the devices on every other machine cost nothing measurable
+  (`--test --usb` at USB6 was 435 s), so there was no need to bind them
+  only where needed.
+- **GL displays and pointer scaling (QEMU issues #761, #2447).** Those
+  reports are about QEMU's GTK/SDL window mapping the *host* pointer's
+  window position to the tablet's 0..0x7FFF range under `gl=on` (HiDPI
+  scale factors, the GL drawing area's size). Checked here: under
+  `egl-headless,gl=on` with virtio-vga-gl (the `venus-desktop` section,
+  host Venus on lavapipe; it ran here), QMP absolute moves through the
+  tablet land exactly on `x * (w - 1) / 0x7FFF` (`venus_usb_tablet`),
+  as on VGA and virtio-vga (and after `gpu_resize`'s VNC resizes under
+  `--test --gpu`). That covers the guest side and QEMU's console path, not
+  the window mapping. Not checked: an actual `gtk,gl=on` / `sdl,gl=on`
+  window with a host pointer moving over it. This machine has a Wayland
+  session, but no Xvfb or xdotool, and driving the user's real pointer
+  over a window on their desktop isn't something the harness (or an
+  agent) should do; the "By hand" list in USB4 is the check. No
+  workaround is recorded because no offset has been seen; if one shows
+  up, `WIFFER_GL_DISPLAY=gtk` / `sdl` swaps the backend for comparison,
+  and the fallback is `--nousb` (PS/2 with grab).
+
 ## Phase USB8: mass storage and hubs
 
 - Bulk endpoints (USB3's rings, bulk type); Bulk-Only Transport (CBW /
@@ -897,15 +938,16 @@ fields in `XHCISlotContext`.
 
 # Decisions
 
-Open:
+Resolved:
 
-1. **USB or virtio-input first?** The immediate problem (no pointer under
-   `--venus` on Wayland) is also solved by `-device virtio-tablet-pci`:
-   a virtio-input driver is one small phase on the existing
-   `VirtioModern` transport (an event queue of 8-byte evdev events), far
-   less than USB1–USB4. It does nothing for real hardware or USB storage.
-   This roadmap assumes USB is wanted for its own sake; if the goal is
-   only the pointer, do virtio-input first and USB later.
-2. **Default devices at USB7:** whether interactive runs keep the PS/2
-   mouse alongside the tablet (harmless; QEMU routes host motion to the
-   absolute device).
+1. **USB or virtio-input first?** USB was done first (USB0-USB7), for its
+   own sake as well as the pointer: it also gives real-hardware input and,
+   with USB8, storage. A virtio-tablet stays a possible small extra
+   (After USB8).
+2. **Default devices at USB7:** interactive runs keep the PS/2 mouse and
+   keyboard alongside the tablet and usb-kbd. Harmless: QEMU routes the
+   window's absolute pointer motion to the tablet and the window's keys to
+   the usb-kbd (the most recently activated keyboard), and the guest's
+   PS/2 drivers just see nothing; HMP `mouse_move` / `sendkey` and the
+   harness (which binds the USB devices to its display) still reach PS/2.
+   `--nousb` gives the PS/2-only machine.

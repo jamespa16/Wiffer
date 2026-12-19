@@ -98,6 +98,7 @@ Don't run two builds in one checkout at once. See `BUILDING.md`.
 ./run.sh                   # QEMU with the desktop (serial on this terminal)
 ./run.sh --nographic       # serial only; Ctrl-A X quits
 ./run.sh --nodesktop       # full-screen shell instead of the desktop
+./run.sh --nousb           # without the default xHCI + USB tablet and keyboard
 ```
 
 In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
@@ -105,8 +106,10 @@ In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
 SLIRP: guest `10.0.2.15`, host/gateway `10.0.2.2`, DNS `10.0.2.3`. `/disk` is
 a persistent FAT32 volume (`build/disk.img`); everything else is RAM.
 
-`./run.sh --usb` adds a USB 3 (xHCI) controller with QEMU's tablet and
-keyboard (USB_ROADMAP.md). The kernel shell's `usb` command shows the
+Every run has a USB 3 (xHCI) controller with QEMU's tablet and keyboard
+beside the PS/2 mouse and keyboard (USB_ROADMAP.md; `--nousb` leaves the
+USB devices out, `--usb` is an accepted no-op). The tablet gives the
+pointer the host pointer's position with no click-to-grab. The kernel shell's `usb` command shows the
 controller (version, slots, ports, interrupters, context size,
 scratchpads, state), its command and event rings with their counters
 (commands submitted / completed / timed out; events by kind, stray and

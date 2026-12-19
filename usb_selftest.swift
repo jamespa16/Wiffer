@@ -1,5 +1,5 @@
-// USB1-USB3 selftests (USB_ROADMAP.md): on the live xHCI under
-// ./run.sh --usb; nothing to check (and nothing run) without a controller.
+// USB1-USB6 selftests (USB_ROADMAP.md): on the live xHCI under
+// ./run.sh (USB is on by default); nothing to check (and nothing run) without a controller.
 
 func usbTests(_ t: inout SelfTest) {
     guard let c = xhciController else { return }

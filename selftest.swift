@@ -108,7 +108,7 @@ func runSelfTests() -> Never {
     rtcTests(&t)
     virtioTests(&t)
     gpuTests(&t) // VK1: virtio-gpu (only with run.sh --gpu / --venus)
-    usbTests(&t) // USB1-USB3: xHCI (only with run.sh --usb)
+    usbTests(&t) // USB1-USB6: xHCI (with USB, the default; not with run.sh --nousb)
     gpu3DTests(&t) // VK3: PAT, region allocator; capsets/contexts/fences/blobs under --venus
 
     // Phases W and X: FAT32.

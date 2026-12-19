@@ -138,8 +138,9 @@ else:
                   "-vga", "none", "-device", "virtio-vga-gl,hostmem=1G,blob=true,venus=true"]
     VENUS_DISPLAY = "egl-headless,gl=on"
 
-# USB0: run.sh --usb (WIFFER_USB=1) gives every machine a qemu-xhci with a
-# usb-tablet and a usb-kbd, and adds the `usb` section. QEMU routes input
+# USB0/USB7: every machine has a qemu-xhci with a usb-tablet and a usb-kbd,
+# and the `usb` section runs (the default since USB7; WIFFER_USB=0, from
+# run.sh --nousb, leaves them out). QEMU routes input
 # that names no console (HMP sendkey / mouse_move / mouse_button, QMP
 # input-send-event without `device`) to the first *unbound* handler that
 # takes it, and a usb-kbd activates itself at realize, so it would take
@@ -148,7 +149,7 @@ else:
 # (`display=<id>`): console-less input keeps going to PS/2, as every
 # existing check expects, and input meant for USB names that display
 # (Session.input_send(..., usb=True)). Findings: USB_ROADMAP.md, USB0.
-USB = bool(os.environ.get("WIFFER_USB"))
+USB = os.environ.get("WIFFER_USB", "1") != "0"
 USB_DISPLAY_ID = "wifferdisplay"
 USB_TABLET_ID = "usbtablet"
 USB_KBD_ID = "usbkbd"
@@ -308,7 +309,7 @@ CHECKS = [
     ("/bin/iotest /disk", " 0 failed"),
     ("echo after the programs", "\r\nafter the programs\r\n"),
 ]
-# USB1: without --usb there is no controller, and the driver does nothing.
+# USB1: without USB (--nousb) there is no controller, and the driver does nothing.
 if not USB:
     CHECKS += [("usb", "\r\nno xHCI controller\r\n"), ("usb log", "usb log: empty"),
                ("lsusb", "lsusb: no xHCI controller")]
@@ -1168,7 +1169,7 @@ def main():
             failures += gpu_section(opts.timeout)
         if VENUS:
             failures += venus_section(opts.timeout)
-        if USB:  # USB0: the xHCI section (its own QEMU)
+        if USB:  # USB0: the xHCI section (its own QEMU); on by default (USB7)
             failures += usb_section(opts.timeout)
 
         # The boot mounted the scratch image (or, with --nodisk, there was none).
@@ -4399,7 +4400,15 @@ def venus_launcher(s, timeout, check):
         check(find_window(s, "vkinfo")[1] is None and pid_of(s, "vkinfo", timeout) is None,
               "launcher: vkinfo's window closes and the program exits")
 
-VENUS_DESKTOP_STEPS = [venus_desktop_on, venus_vkspin, venus_vkspin_devices, venus_launcher]
+def venus_usb_tablet(s, timeout, check):
+    """USB7: on the GL display (virtio-vga-gl, egl-headless,gl=on) the
+    tablet's absolute moves land exactly where sent, as on VGA. This is
+    QEMU's console-to-device path only: no host window maps a host pointer
+    here (QEMU issues #761 / #2447 are about that mapping)."""
+    if s.usb_display:
+        usb_check_tablet_position(s, timeout, check, "USB7 on virtio-vga-gl (GL display)")
+
+VENUS_DESKTOP_STEPS = [venus_desktop_on, venus_usb_tablet, venus_vkspin, venus_vkspin_devices, venus_launcher]
 
 def venus_section(timeout: float) -> int:
     """VK0c: the `venus` section, under run.sh --venus. SKIP (not FAIL) when
@@ -4437,7 +4446,7 @@ def venus_section(timeout: float) -> int:
 
 
 # ---- USB: xHCI sections (USB_ROADMAP.md) -------------------------------------
-# run.sh --usb (WIFFER_USB=1): every machine has the xHCI, tablet and
+# By default (WIFFER_USB unset or 1): every machine has the xHCI, tablet and
 # keyboard (bound to the display, see usb_args), and this section boots
 # one more (the desktop) for the USB checks. Stock QEMU has qemu-xhci, so
 # it never SKIPs. Later phases append steps.
