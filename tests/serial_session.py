@@ -18,7 +18,7 @@ isa-debug-exit, stays up after `fault ud` so the on-screen report can be
 dumped. Exits non-zero if any expectation fails.
 Assumes ./build.sh has already been run.
 """
-import argparse, os, re, select, socket, struct, subprocess, sys, tempfile, time
+import argparse, json, os, re, select, socket, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fat32  # Phase Z: the host-side FAT32 tool (formats and checks images)
@@ -137,6 +137,38 @@ else:
     VENUS_ARGS = ["-object", "memory-backend-memfd,id=mem,size=1G,share=on", "-machine", "memory-backend=mem",
                   "-vga", "none", "-device", "virtio-vga-gl,hostmem=1G,blob=true,venus=true"]
     VENUS_DISPLAY = "egl-headless,gl=on"
+
+# USB0: run.sh --usb (WIFFER_USB=1) gives every machine a qemu-xhci with a
+# usb-tablet and a usb-kbd, and adds the `usb` section. QEMU routes input
+# that names no console (HMP sendkey / mouse_move / mouse_button, QMP
+# input-send-event without `device`) to the first *unbound* handler that
+# takes it, and a usb-kbd activates itself at realize, so it would take
+# every sendkey from the PS/2 keyboard (and a tablet the guest polls takes
+# mouse_button, USB4). So the harness binds both USB devices to the display
+# (`display=<id>`): console-less input keeps going to PS/2, as every
+# existing check expects, and input meant for USB names that display
+# (Session.input_send(..., usb=True)). Findings: USB_ROADMAP.md, USB0.
+USB = bool(os.environ.get("WIFFER_USB"))
+USB_DISPLAY_ID = "wifferdisplay"
+USB_TABLET_ID = "usbtablet"
+USB_KBD_ID = "usbkbd"
+
+def usb_args(extra_args) -> tuple:
+    """(`extra_args` plus an xHCI with a tablet and keyboard bound to the
+    display device, that display's id): the -device that follows `-vga
+    none` gets an id, or a plain VGA (the q35 default) is added with one."""
+    args = list(extra_args)
+    if "-vga" in args and args[args.index("-vga") + 1] == "none":
+        i = args.index("-device", args.index("-vga"))
+        if ",id=" not in args[i + 1]:
+            args[i + 1] += f",id={USB_DISPLAY_ID}"
+        display = re.search(r",id=([^,]+)", args[i + 1]).group(1)
+    else:
+        args = ["-vga", "none", "-device", f"VGA,id={USB_DISPLAY_ID}"] + args
+        display = USB_DISPLAY_ID
+    return args + ["-device", "qemu-xhci,id=xhci",
+                   "-device", f"usb-tablet,bus=xhci.0,id={USB_TABLET_ID},display={display}",
+                   "-device", f"usb-kbd,bus=xhci.0,id={USB_KBD_ID},display={display}"], display
 
 def qemu_has_device(name: str, qemu: str = QEMU) -> bool:
     """True if this QEMU lists the device in `-device help`."""
@@ -325,15 +357,25 @@ if int(SMP) >= 2:
 
 class Session:
     def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
-                 display="none", qemu=None):
+                 display="none", qemu=None, usb=None):
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
+        self.qmp_path = None  # USB0: the QMP socket beside it
+        self.qmp_sock = None
+        self.qmp_events = []  # asynchronous QMP events seen so far
         self.cursor = None  # mouse sprite (x, y) on screen, if known
+        self.usb_display = None  # USB0: the display the USB devices are bound to
+        if usb is None:
+            usb = USB
+        if usb:
+            extra_args, self.usb_display = usb_args(extra_args)
         mon = "none"
         if monitor:  # a short path: unix socket paths are limited to ~104 bytes
             self.mondir = tempfile.mkdtemp(prefix="wiffer")
             self.monitor_path = os.path.join(self.mondir, "mon.sock")
             mon = f"unix:{self.monitor_path},server,nowait"
+            self.qmp_path = os.path.join(self.mondir, "qmp.sock")
+            extra_args = list(extra_args) + ["-qmp", f"unix:{self.qmp_path},server,nowait"]
         args = [qemu or QEMU, "-M", "q35", "-m", "1G", "-cpu", "max", "-smp", SMP, "-cdrom", iso,
                 "-boot", "d", "-no-reboot", "-display", display,
                 "-serial", "stdio", "-monitor", mon, *ACCEL, *FIRMWARE, *extra_args]
@@ -439,6 +481,104 @@ class Session:
             buf += chunk
         return buf.decode(errors="replace")
 
+    # ---- USB0: QMP (input-send-event, device_del / device_add) ----
+
+    def qmp(self, execute: str, arguments=None, timeout=10.0):
+        """Run a QMP command; returns its "return" value, or raises
+        RuntimeError with QMP's error. Events that arrive meanwhile go to
+        self.qmp_events. Like the monitor, one shared connection."""
+        if self.qmp_sock is None:
+            deadline = time.time() + timeout
+            while True:
+                try:
+                    self.qmp_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    self.qmp_sock.connect(self.qmp_path)
+                    break
+                except OSError:
+                    self.qmp_sock.close()
+                    self.qmp_sock = None
+                    if time.time() > deadline:
+                        raise
+                    time.sleep(0.05)
+            self._qmp_buf = b""
+            self._qmp_message(timeout)  # the greeting
+            self._qmp_send("qmp_capabilities", None, timeout)
+        return self._qmp_send(execute, arguments, timeout)
+
+    def _qmp_send(self, execute, arguments, timeout):
+        msg = {"execute": execute}
+        if arguments is not None:
+            msg["arguments"] = arguments
+        self.qmp_sock.sendall(json.dumps(msg).encode() + b"\n")
+        while True:
+            reply = self._qmp_message(timeout)
+            if reply is None:
+                raise RuntimeError(f"QMP {execute}: no reply")
+            if "event" in reply:
+                self.qmp_events.append(reply)
+                continue
+            if "error" in reply:
+                raise RuntimeError(f"QMP {execute}: {reply['error'].get('desc', reply['error'])}")
+            return reply.get("return")
+
+    def _qmp_message(self, timeout):
+        """The next JSON line from QMP, or None on timeout/EOF."""
+        deadline = time.time() + timeout
+        while b"\n" not in self._qmp_buf:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                return None
+            r, _, _ = select.select([self.qmp_sock], [], [], remaining)
+            if not r:
+                return None
+            chunk = self.qmp_sock.recv(4096)
+            if not chunk:
+                return None
+            self._qmp_buf += chunk
+        line, self._qmp_buf = self._qmp_buf.split(b"\n", 1)
+        return json.loads(line)
+
+    def qmp_wait_event(self, name: str, timeout=10.0):
+        """Wait for (and consume) a QMP event by name; None on timeout."""
+        deadline = time.time() + timeout
+        while True:
+            for i, e in enumerate(self.qmp_events):
+                if e.get("event") == name:
+                    return self.qmp_events.pop(i)
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                return None
+            if self.qmp_sock is None:
+                self.qmp("query-status")
+                continue
+            m = self._qmp_message(remaining)
+            if m is not None and "event" in m:
+                self.qmp_events.append(m)
+
+    def input_send(self, events, usb=False):
+        """QMP input-send-event. `events` are QMP InputEvent dicts; helpers:
+        abs_event / rel_event / btn_event / key_event. usb=True sends them to
+        the display the USB devices are bound to (so they reach the tablet /
+        usb-kbd); otherwise QEMU routes them like HMP input (PS/2). Note:
+        QMP's `device` names a *display*, not an input device: naming any
+        other device aborts QEMU 10.2 under -display none."""
+        args = {"events": events}
+        if usb:
+            assert self.usb_display, "no USB devices on this machine"
+            args["device"] = self.usb_display
+        return self.qmp("input-send-event", args)
+
+    def device_del(self, dev_id: str, timeout=10.0) -> bool:
+        """device_del, then wait for DEVICE_DELETED (USB unplug completes
+        asynchronously). True once it is gone."""
+        self.qmp("device_del", {"id": dev_id})
+        e = self.qmp_wait_event("DEVICE_DELETED", timeout)
+        return e is not None and e.get("data", {}).get("device") == dev_id
+
+    def device_add(self, driver: str, **props):
+        """device_add driver with properties (id=..., bus=..., display=...)."""
+        self.qmp("device_add", {"driver": driver, **props})
+
     def sendkeys(self, keys):
         for k in keys:
             self.monitor(f"sendkey {k}")
@@ -518,11 +658,14 @@ class Session:
     def close(self):
         if self.mon is not None:
             self.mon.close()
+        if self.qmp_sock is not None:
+            self.qmp_sock.close()
         self.p.kill()
         self.p.wait()
         if self.monitor_path:
-            if os.path.exists(self.monitor_path):
-                os.unlink(self.monitor_path)
+            for path in (self.monitor_path, self.qmp_path):
+                if os.path.exists(path):
+                    os.unlink(path)
             os.rmdir(self.mondir)
 
 
@@ -750,6 +893,7 @@ def main():
                     help="no scratch virtio disk on the main session")
     ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
+    ap.add_argument("--usb-only", action="store_true", help="run only the USB `usb` section (qemu-xhci)")
     opts = ap.parse_args()
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
@@ -759,6 +903,10 @@ def main():
             return 1 if n else 0
         finally:
             w.close()
+    if opts.usb_only:  # development: just the USB section
+        n = usb_section(opts.timeout)
+        print(f"{n} usb check failure(s)")
+        return 1 if n else 0
     if opts.gpu_only or opts.venus_only:  # development: just the VK sections
         n = 0
         if opts.gpu_only:
@@ -1016,6 +1164,8 @@ def main():
             failures += gpu_section(opts.timeout)
         if VENUS:
             failures += venus_section(opts.timeout)
+        if USB:  # USB0: the xHCI section (its own QEMU)
+            failures += usb_section(opts.timeout)
 
         # The boot mounted the scratch image (or, with --nodisk, there was none).
         mounted = b"vda: FAT32 'WIFFER' mounted at /disk" in s.log
@@ -4274,6 +4424,89 @@ def venus_section(timeout: float) -> int:
     args = dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO, qemu=VENUS_QEMU)
     return run_section("venus", args, VENUS_STEPS, timeout) \
         + run_section("venus-desktop", args, VENUS_DESKTOP_STEPS, timeout, boot=False)
+
+
+# ---- USB: xHCI sections (USB_ROADMAP.md) -------------------------------------
+# run.sh --usb (WIFFER_USB=1): every machine has the xHCI, tablet and
+# keyboard (bound to the display, see usb_args), and this section boots
+# one more (the desktop) for the USB checks. Stock QEMU has qemu-xhci, so
+# it never SKIPs. Later phases append steps.
+
+def abs_event(axis: str, value: int):
+    """QMP InputEvent: an absolute axis ("x"/"y"), 0..0x7FFF."""
+    return {"type": "abs", "data": {"axis": axis, "value": value}}
+
+def rel_event(axis: str, value: int):
+    return {"type": "rel", "data": {"axis": axis, "value": value}}
+
+def btn_event(button: str, down: bool):
+    """button: left, middle, right, wheel-up, wheel-down, ..."""
+    return {"type": "btn", "data": {"button": button, "down": down}}
+
+def key_event(qcode: str, down: bool):
+    return {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": qcode}}}
+
+USB_INFO_RE = re.compile(r"Device (\d+)\.(\d+), Port (\S+), Speed ([\d.]+) Mb/s, Product ([^,\r\n]+)(?:, ID: (\S+))?")
+
+def usb_info(s: Session):
+    """HMP `info usb`: [(port, speed Mb/s, product, id)]."""
+    return [(m[2], m[3], m[4].strip(), m[5]) for m in USB_INFO_RE.findall(s.monitor("info usb"))]
+
+def usb_lspci(s, timeout, check):
+    got = s.command("lspci", timeout)
+    check("1b36:000d 0c.03 USB" in got, "lspci shows the xHCI controller (1b36:000d, class 0c.03)", repr(got))
+
+def usb_input_routing(s, timeout, check):
+    """USB0: with the USB devices bound to the display, console-less input
+    (HMP mouse_move / mouse_button / sendkey) still reaches PS/2, and QMP
+    input sent to the USB display is accepted (it reaches the tablet and
+    usb-kbd, which the guest doesn't drive yet: USB4/USB5)."""
+    devs = usb_info(s)
+    check(any(d[2] == "QEMU USB Tablet" and d[3] == USB_TABLET_ID for d in devs)
+          and any(d[2] == "QEMU USB Keyboard" and d[3] == USB_KBD_ID for d in devs),
+          "info usb lists the tablet and the keyboard", repr(devs))
+    before = s.pointer()
+    s.monitor("mouse_move 20 10")
+    s.monitor("mouse_button 1")
+    time.sleep(0.3)
+    after = s.pointer()
+    s.monitor("mouse_button 0")
+    check(before is not None and after is not None and after[0] == before[0] + 20 and after[1] == before[1] + 10
+          and after[2] == 1, "HMP mouse_move/mouse_button still drive the PS/2 mouse", f"{before} -> {after}")
+    s.sendkeys(key_names("echo ps2 keys") + ["ret"])
+    got = s.read_prompt(timeout).decode(errors="replace")
+    check("\r\nps2 keys\r\n" in got, "HMP sendkey still types on the PS/2 keyboard", repr(got))
+    try:
+        s.input_send([abs_event("x", 0x4000), abs_event("y", 0x4000)], usb=True)
+        s.input_send([key_event("shift", True), key_event("shift", False)], usb=True)
+        ok, why = s.p.poll() is None, ""
+    except (RuntimeError, OSError) as e:
+        ok, why = False, repr(e)
+    check(ok, "QMP input-send-event to the USB display is accepted", why)
+
+def usb_hotplug_plumbing(s, timeout, check):
+    """USB0: QMP device_del / device_add of the tablet (for USB6): the
+    DEVICE_DELETED event arrives and `info usb` follows; the guest is
+    unaffected (still at a prompt)."""
+    try:
+        gone = s.device_del(USB_TABLET_ID, timeout)
+        after_del = usb_info(s)
+        s.device_add("usb-tablet", bus="xhci.0", id=USB_TABLET_ID, display=s.usb_display)
+        time.sleep(0.5)
+        after_add = usb_info(s)
+    except (RuntimeError, OSError) as e:
+        check(False, "device_del / device_add the tablet", repr(e))
+        return
+    check(gone and not any(d[3] == USB_TABLET_ID for d in after_del)
+          and any(d[3] == USB_TABLET_ID for d in after_add),
+          "device_del / device_add the tablet over QMP", f"deleted {gone}, {after_del} then {after_add}")
+    got = s.command("echo still here", timeout)
+    check("still here" in got, "the guest carries on after the unplug and replug", repr(got))
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_hotplug_plumbing]
+
+def usb_section(timeout: float) -> int:
+    return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)
 
 
 def wait_exit(s: Session, timeout: float):

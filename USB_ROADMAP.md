@@ -17,7 +17,8 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-05): planned; nothing built.**
+**Status (2026-12-18): USB0's `./run.sh --usb` and harness plumbing done
+(QMP, the `usb` section, the input-routing finding); `lib/usb` in progress.**
 
 ---
 
@@ -146,6 +147,60 @@ lib/usb descriptors + HID parser (host-only, from USB0 on) ───────
 **Done when:** `./run.sh --usb` boots unchanged (the guest ignores the
 controller), `lspci` lists it as `0c.03`, and `./run.sh --hosttest usb`
 passes.
+
+**As built (run.sh and harness, 2026-12-18):**
+
+- `./run.sh --usb` adds exactly the three devices above (no ids), on any
+  display and with `--gpu` / `--venus` / `--uefi`. `--test --usb` exports
+  `WIFFER_USB=1`: *every* harness machine then gets an xHCI, tablet and
+  keyboard (so the whole existing harness runs with them present), and a
+  `usb` section boots one more machine (`--usb-only` runs just that).
+- QMP: every `Session(monitor=True)` also has `-qmp unix:<dir>/qmp.sock`.
+  Helpers: `Session.qmp(execute, args)` (one shared connection, events
+  kept in `qmp_events`), `qmp_wait_event`, `input_send(events, usb=)`
+  with `abs_event` / `rel_event` / `btn_event` / `key_event`,
+  `device_del(id)` (waits for `DEVICE_DELETED`) and `device_add(driver,
+  **props)`. `usb_info(s)` parses HMP `info usb`.
+- **Finding: how QEMU 10.2 routes input with USB devices present**
+  (checked against the real QEMU here). QEMU sends each event to the first
+  *handler* whose mask takes it (`ui/input.c`): handlers bound to the
+  event's console first, then unbound ones, most recently activated first.
+  - `info mice` at boot lists `Mouse #3: QEMU HID Tablet (absolute)` and
+    `* Mouse #2: QEMU PS/2 Mouse`: the PS/2 mouse stays the active (`*`)
+    mouse while the guest doesn't poll the tablet (a HID pointer activates
+    itself when polled, i.e. from USB4 on). `mouse_set 2` is accepted but
+    changes nothing now.
+  - HMP `mouse_move` is always *relative*, so it reaches the first handler
+    taking relative motion: the PS/2 mouse, even with the tablet active
+    (the tablet takes only absolute axes and buttons). It keeps working
+    unchanged. `mouse_button`, though, goes to the active mouse, so once
+    USB4 polls the tablet it would go there.
+  - **The keyboard is the real problem:** a `usb-kbd` activates itself at
+    realize, so with one present HMP `sendkey` (and QMP key events with no
+    `device`) go to it and the PS/2 keyboard gets nothing. Under `--usb`
+    the harness's keyboard checks failed until this was handled, and
+    interactively the window's keys go to the (not yet driven) usb-kbd
+    until USB5: type over serial meanwhile.
+  - QMP `input-send-event`'s `device` argument names a **display**
+    (console), not an input device. Naming the tablet's id aborted QEMU
+    under `-display none` (`Property 'qemu-fixed-text-console.device' not
+    found`, an `&error_abort` in the console lookup).
+  - **The fix in the harness:** bind the USB devices to the display with
+    their `display=<id>` property (the harness gives the display device an
+    id: a `-vga none -device VGA,id=wifferdisplay` in place of q35's
+    default VGA, same 1234:1111 at 00:01.0, or an id on the
+    virtio-vga / virtio-vga-gl device). Bound handlers only see input for
+    that console, so console-less HMP `sendkey` / `mouse_move` /
+    `mouse_button` keep reaching PS/2 exactly as before (no `mouse_set`
+    needed, now or after USB4), and USB input is sent with
+    `input_send(..., usb=True)` (QMP `device` = that display). USB4/USB5
+    tests use that path; USB7 should keep the binding for `--test`.
+- The `usb` section checks `lspci` (`1b36:000d 0c.03 USB`), `info usb`
+  (tablet and keyboard with their ids), that HMP mouse and keys still
+  drive PS/2, that QMP input to the USB display is accepted, and a QMP
+  `device_del` / `device_add` round trip of the tablet (for USB6).
+- `lib/usb` is being written separately (descriptors, HID parser, the
+  ring layer with a fake controller).
 
 ## Phase USB1: xHCI controller bring-up
 
