@@ -45,9 +45,12 @@ XCC=(); for f in "${KFLAGS[@]}"; do XCC+=(-Xcc "$f"); done
 #    KERNEL_CRYPTO (Phase 8A getrandom): lib/crypto's ChaChaDRBG and what it
 #      needs (ChaCha20, SHA-256, the shared helpers and tables). LTO drops
 #      the unused parts (AES tables, Poly1305, SHA-512).
+#    KERNEL_USB (USB1-USB3): lib/usb (descriptors, HID, the xHCI ring and
+#      context layer) for xhci.swift; pure, host-tested (--hosttest usb).
+KERNEL_USB=(lib/usb/*.swift)
 KERNEL_CRYPTO=(lib/crypto/common.swift lib/crypto/tables.swift lib/crypto/sha2.swift lib/crypto/chacha.swift
   lib/crypto/drbg.swift)
-kernel_key="$(cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" \
+kernel_key="$(cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" "${KERNEL_USB[@]}" \
   bridge.h limine.h boot.c cpu.S font.S fonts linker.ld "$UNICODE_TABLES")"
 if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
   echo "CACHED: build/kernel.elf"
@@ -61,7 +64,7 @@ swiftc \
   -Xfrontend -disable-swift-specific-llvm-optzns \
   -import-objc-header bridge.h \
   "${XCC[@]}" \
-  -emit-ir *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o build/kernel.raw.ll
+  -emit-ir *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" "${KERNEL_USB[@]}" -o build/kernel.raw.ll
 
 # 2. Drop @llvm.used, which pins embedded runtime stubs
 #    (swift_isClassType, _swift_fatalError, ...) so they survive DCE.

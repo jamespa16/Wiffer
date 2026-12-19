@@ -108,10 +108,12 @@ a persistent FAT32 volume (`build/disk.img`); everything else is RAM.
 `./run.sh --usb` adds a USB 3 (xHCI) controller with QEMU's tablet and
 keyboard (USB_ROADMAP.md). The kernel shell's `usb` command shows the
 controller (version, slots, ports, interrupters, context size,
-scratchpads, state) and each root port's protocol and decoded PORTSC;
-`usb log` dumps the driver's event log. Without a controller `usb` says
-`no xHCI controller`. There is no user-space USB API, and the guest does
-not use USB devices yet (USB2-USB5).
+scratchpads, state), its command and event rings with their counters
+(commands submitted / completed / timed out; events by kind, stray and
+unknown ones counted apart) and each root port's protocol and decoded
+PORTSC; `usb log` dumps the driver's event log. Without a controller `usb`
+says `no xHCI controller`. There is no user-space USB API, and the guest
+does not use USB devices yet (USB2-USB5).
 
 ### Testing it
 

@@ -134,6 +134,7 @@ func pollEvents() {
     if moved { cursorMove(x: mouse.x, y: mouse.y) }
 
     netPollHook() // Part 7: wake netd if the NIC or a stack timer has work
+    xhciPoll() // USB1-USB3: drain the xHCI event ring (polled until USB4)
 
     let t = ticks
     if t != lastTickPosted {

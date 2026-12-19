@@ -1184,6 +1184,10 @@ def main():
         if status != 1:
             print(f"FAIL: selftest exit status {status} (want 1)")
             return 1
+        if USB:  # USB1: the selftest ran the xHCI checks (a No-Op command)
+            ok = b"ok   USB1: a No-Op command completes with Success" in rest
+            failures += not ok
+            print(f"{'PASS' if ok else 'FAIL'}: usb: the selftest runs a No-Op command on the xHCI")
         # Phase Y: the scratch image, written by the kernel, read on the host.
         if disk:
             problems = fat32.fsck(disk)
@@ -4525,8 +4529,8 @@ def usb_hotplug_ports(s, timeout, check):
           f"deleted {gone}, connected {during} then {after}")
 
 def usb_command(s, timeout, check):
-    """USB1: `usb` shows the controller (xHCI 1.x, register level: reset
-    and halted, no error) with QEMU's USB 2 and USB 3 port ranges, and the
+    """USB1: `usb` shows the controller (xHCI 1.x, running, no error, the
+    command and event counters) with QEMU's USB 2 and USB 3 port ranges, and the
     tablet's and keyboard's ports connected and powered (as many as `info
     usb` lists); `usb log` has the bring-up. Runs before the hotplug step,
     and the port count is re-read after it."""
@@ -4536,8 +4540,13 @@ def usb_command(s, timeout, check):
     check(re.search(r"usb: xHCI 1\.\d\d at \S+ \(1b36:000d\)", got) is not None
           and re.search(r"slots \d+ \(enabled \d+\), ports \d+, interrupters \d+, context (32|64) bytes", got) is not None,
           "usb shows the controller: version, slots, ports, interrupters, context size", repr(got))
-    check("state: reset, halted (rings pending)" in got and "HSE" not in got and "HCE" not in got,
-          "the controller is reset and halted, with no error", repr(got))
+    check("state: running" in got and "HSE" not in got and "HCE" not in got and "halted" not in got,
+          "the controller is running, with no error", repr(got))
+    m = re.search(r"commands (\d+) \(completed (\d+), timeouts (\d+)\); events (\d+) \(transfer \d+, port \d+, "
+                  r"controller (\d+), stray (\d+), unknown (\d+)\)", got)
+    check(m is not None and int(m[1]) >= 1 and m[1] == m[2] and m[3] == "0" and int(m[4]) >= 1
+          and m[5] == m[6] == m[7] == "0",
+          "USB1: commands all completed, events counted, none stray or unknown", repr(m and m[0]))
     check("protocol USB 2.0: ports " in got and "protocol USB 3.0: ports " in got,
           "Supported Protocol capabilities: USB 2 and USB 3 port ranges", repr(got))
     connected = re.findall(r"port (\d+) USB(\d): connected power", got)
@@ -4546,8 +4555,10 @@ def usb_command(s, timeout, check):
           "the tablet's and keyboard's ports are connected and powered (USB 2 ports)",
           f"usb: {connected}, info usb: {devs}")
     log = s.command("usb log", timeout)
-    check("ready: reset, halted (rings pending); connected ports " in log and "timeout" not in log,
+    check("ready: running; connected ports " in log and "timeout" not in log,
           "usb log records the bring-up, no timeouts", repr(log))
+    check("No-Op command: completed (Success)" in log and "rings: command 0x" in log,
+          "USB1: command and event rings set up, the No-Op command completes", repr(log))
 
 USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_hotplug_plumbing, usb_hotplug_ports]
 

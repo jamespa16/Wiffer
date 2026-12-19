@@ -17,11 +17,11 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-18): USB0 done (`./run.sh --usb`, harness QMP, the
-`usb` section, the input-routing finding; `lib/usb` built and host-tested,
-including the library parts of USB3, USB4, USB5 and USB8). USB1's register
-half done (`xhci.swift`); its rings and No-Op are next, on `lib/usb`'s ring
-layer.**
+**Status (2026-12-18): USB0 and USB1 done (`./run.sh --usb`, harness
+QMP, the `usb` section, the input-routing finding; `lib/usb` built,
+host-tested and compiled into the kernel, including the library parts of
+USB3, USB4, USB5 and USB8; the xHCI runs with command and event rings and
+completes a No-Op). USB2 (enumeration) is next.**
 
 ---
 
@@ -281,6 +281,45 @@ read from the devices. `./run.sh --hosttest usb` passes.
   says `no xHCI controller`.
 - Left for the ring phase: command ring, event ring, Run, the No-Op
   command (and the selftest that runs it), command/event counters.
+
+**As built, rings (2026-12-18):**
+
+- `build.sh` compiles `lib/usb/*.swift` into the kernel (`KERNEL_USB`,
+  in the kernel's cache key); no name clashed.
+- `setupRings()`: one PMM frame each for the command ring
+  (`XHCIProducerRing`, 255 usable TRBs + Link) and interrupter 0's event
+  ring (`XHCIEventRing`, 256 TRBs); the one-entry ERST sits in the
+  DCBAA's frame at +0x800 (the DCBAA needs at most 2 KiB). Order: CRCR
+  (pointer | RCS), ERSTSZ = 1, ERDP, then ERSTBA (which arms the ring),
+  IMAN = IP acknowledged with IE off, then R/S and a bounded wait for HCH
+  to clear. Polling only (USBCMD.INTE off) until USB4's MSI-X.
+- `runCommand(trb, what) throws(USBError)`: enqueue, doorbell 0 (after a
+  `compiler_barrier()`), drain the event ring until that TRB's Command
+  Completion Event (a second at most), the code mapped by
+  `xhciCompletionError`. A timeout aborts the command ring (CRCR.CA,
+  wait for CRR clear) and throws `.timeout`.
+- `drainEvents()`: pops while the cycle matches, dispatches by event
+  type, moves ERDP every 64 events during a burst and at the end (with
+  EHB), then acknowledges IMAN.IP and USBSTS.EINT. Not re-entrant (a
+  guard flag). The main loop calls it through `xhciPoll()` in
+  `pollEvents` (beside `netPollHook`); a quiet poll is one TRB's cycle
+  bit read. Everything USB runs on CPU 0 (the main loop and the shells are
+  cooperative `.cpu(0)` tasks), so a synchronous command, which never
+  yields, can't interleave with the main loop's drain: no lock needed.
+- Port Status Change events only set a bit; after the drain the port's
+  change bits are cleared (so the next change raises a new event) and the
+  change is logged.
+- Bring-up ends with a No-Op command (`usb log`: `No-Op command:
+  completed (Success)`); `usbTests` (`usb_selftest.swift`, called from the
+  selftest list) runs another and checks there's no HSE/HCE, and does
+  nothing without a controller. On QEMU the first command completes in
+  the same tick.
+- `usb`: `state: running`, the rings' addresses, and `commands N
+  (completed N, timeouts 0); events E (transfer, port, controller, stray,
+  unknown)`. The harness checks those, the log, and (under `--test
+  --usb`) the selftest's No-Op line.
+- QEMU leaves CSC set on every port after the controller reset but sends
+  no Port Status Change events for it; USB2's port resets clear them.
 
 ## Phase USB2: port reset and device enumeration
 

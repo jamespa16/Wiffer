@@ -1,14 +1,20 @@
-// USB1 (USB_ROADMAP.md): the xHCI host controller, register level.
+// USB1 (USB_ROADMAP.md): the xHCI host controller.
 //
 // Find the controller (PCI class 0C/03/30), map BAR0, read the capability
 // registers, walk the extended capabilities (USB Legacy Support: BIOS
 // handoff; Supported Protocol: which ports are USB 2 and which USB 3),
 // halt and reset it, program CONFIG.MaxSlotsEn and the DCBAA (with the
-// scratchpad buffer array in entry 0). The command ring (CRCR), interrupter
-// 0's event ring (ERST, ERDP) and Run come with lib/usb's ring layer: see
-// `XHCIController.setupRings`. Until then the controller stays reset and
-// halted (a clean state: HCH set, no error), and its ports are read-only
-// status (PORTSC) for the `usb` command.
+// scratchpad buffer array in entry 0), then the command ring (CRCR) and
+// interrupter 0's event ring (a one-segment ERST, ERDP) on lib/usb's ring
+// layer, and Run. Commands are synchronous (`runCommand`: submit, ring
+// doorbell 0, drain the event ring until its completion, bounded); the
+// main loop drains the event ring too (`xhciPoll`, from pollEvents), with
+// no allocation on the normal path. Polling only: no MSI-X until USB4.
+//
+// Single-threaded: everything here runs on CPU 0 (the main loop and the
+// shell tasks are cooperative `.cpu(0)` tasks, task.swift), so a
+// synchronous command, which never yields, can't interleave with the
+// main loop's drain.
 //
 // No controller: xhciInit does nothing, and `usb` says so.
 //
@@ -43,6 +49,9 @@ enum XHCIOp {
     static let crcr = 0x18 // 64 bits
     static let dcbaap = 0x30 // 64 bits
     static let config = 0x38
+    /// CRCR bits: Command Stop, Command Abort, Command Ring Running.
+    static let crcrCommandAbort: UInt64 = 1 << 2
+    static let crcrRunning: UInt64 = 1 << 3
     /// Port register set n (1-based) at portBase + 0x10 * (n - 1): PORTSC first.
     static let portBase = 0x400
 }
@@ -61,6 +70,16 @@ enum XHCISts {
     static let portChange: UInt32 = 1 << 4
     static let notReady: UInt32 = 1 << 11
     static let hostControllerError: UInt32 = 1 << 12
+}
+
+/// Interrupter register set n at runtime + 0x20 + 0x20 * n.
+enum XHCIIntr {
+    static let base = 0x20
+    static let iman = 0x00 // IP (bit 0, write 1 to clear), IE (bit 1)
+    static let imod = 0x04
+    static let erstsz = 0x08
+    static let erstba = 0x10 // 64 bits
+    static let erdp = 0x18 // 64 bits; EHB is bit 3 (write 1 to clear)
 }
 
 /// PORTSC bits.
@@ -294,6 +313,35 @@ final class XHCIController {
     var state = "probed"
     var ok = false
 
+    // Rings (USB1): the command ring and interrupter 0's event ring, each
+    // one 4 KiB frame of 256 TRBs; the one-entry ERST sits in the DCBAA's
+    // frame past its entries.
+    var commandRing: XHCIProducerRing? = nil
+    var eventRing: XHCIEventRing? = nil
+    var erstPhys: UInt = 0
+    /// R/S set and HCH clear: rings live, commands and the drain allowed.
+    var running = false
+    /// The command `runCommand` waits for, and its completion once drained.
+    var pendingCommand: UInt64 = 0
+    var pendingCompletion: XHCICommandCompletionEvent? = nil
+    /// Re-entrancy guard for drainEvents.
+    var draining = false
+
+    // Counters (`usb`).
+    var commandsSubmitted = 0
+    var commandsCompleted = 0
+    var commandTimeouts = 0
+    var eventsHandled = 0
+    var transferEvents = 0
+    var portEvents = 0
+    var controllerEvents = 0
+    /// Command completions and transfer events that match nothing in flight.
+    var strayEvents = 0
+    /// Event TRB types the driver doesn't handle.
+    var unknownEvents = 0
+    /// Root ports (bit n = port n) with a Port Status Change event not yet serviced.
+    var portChangesPending: UInt64 = 0
+
     init?(_ dev: PCIDevice) {
         pci = dev
         guard let bar = dev.bars.first, !bar.isIO, bar.address != 0, bar.size >= 0x1000, bar.size <= 1 << 24 else {
@@ -348,6 +396,18 @@ final class XHCIController {
         UInt64(mmio_read32(op + offset)) | UInt64(mmio_read32(op + offset + 4)) << 32
     }
     var status: UInt32 { opRead(XHCIOp.usbSts) }
+    /// Interrupter 0's registers.
+    func intrRead(_ offset: Int) -> UInt32 { mmio_read32(runtime + XHCIIntr.base + offset) }
+    func intrWrite(_ offset: Int, _ value: UInt32) { mmio_write32(runtime + XHCIIntr.base + offset, value) }
+    func intrWrite64(_ offset: Int, _ value: UInt64) {
+        mmio_write32(runtime + XHCIIntr.base + offset, UInt32(truncatingIfNeeded: value))
+        mmio_write32(runtime + XHCIIntr.base + offset + 4, UInt32(truncatingIfNeeded: value >> 32))
+    }
+    /// Doorbell `slot` (0 = the command ring) with `target` (a DCI for a device).
+    func ringDoorbell(_ slot: Int, _ target: UInt32) {
+        compiler_barrier() // the TRBs before the doorbell
+        mmio_write32(doorbells + 4 * slot, target)
+    }
     func portSC(_ port: Int) -> UInt32 { opRead(XHCIOp.portBase + 0x10 * (port - 1)) }
     func setPortSC(_ port: Int, _ value: UInt32) { opWrite(XHCIOp.portBase + 0x10 * (port - 1), value) }
     func protocolOf(_ port: Int) -> XHCIProtocol? { protocols.first { $0.contains(port) } }
@@ -378,9 +438,10 @@ final class XHCIController {
         guard haltAndReset() else { state = "reset failed"; return }
         guard setupDeviceContexts() else { state = "out of memory"; return }
         powerPorts()
-        setupRings()
+        guard setupRings() else { state = "rings failed"; return }
         ok = true
-        state = "reset, halted (rings pending)"
+        state = "running"
+        noOpCheck()
         let connected = (1...max(maxPorts, 1)).filter { maxPorts > 0 && portSC($0) & XHCIPort.connected != 0 }
         xhciLogEvent("ready: \(state); connected ports \(connected.map { String($0) }.joined(separator: ","))")
     }
@@ -517,20 +578,175 @@ final class XHCIController {
         if powered > 0 { xhciLogEvent("powered \(powered) ports (PPC)") }
     }
 
-    /// The ring seam. TODO(USB1, lib/usb ring layer): once lib/usb's TRB /
-    /// ring layer lands, allocate here
-    ///  - the command ring (a frame of TRBs ending in a link TRB, cycle
-    ///    state 1) and write its address | RCS to CRCR (XHCIOp.crcr);
-    ///  - interrupter 0's event ring: one segment, a one-entry ERST
-    ///    (segment address, size) at runtime + 0x20 + 0x10 (ERSTBA), ERSTSZ
-    ///    at runtime + 0x28, ERDP at runtime + 0x38 (written before ERSTBA);
-    ///  - then USBCMD.R/S (and INTE/HSEE once USB4 adds MSI-X on vector
-    ///    0x52), wait for HCH to clear, and run a No-Op command (doorbell 0)
-    ///    to completion as the first test.
-    /// Until then the controller is left reset and halted: no rings, so it
-    /// must not run.
-    func setupRings() {
-        xhciLogEvent("command and event rings: pending (lib/usb ring layer); controller left halted")
+    /// The command ring (CRCR), interrupter 0's event ring (a one-entry
+    /// ERST, ERSTSZ, ERDP, then ERSTBA, which the controller acts on), and
+    /// Run. Polling: IMAN.IE stays clear and USBCMD.INTE off (MSI-X on
+    /// vector 0x52 is USB4). False, logged, and the controller left halted
+    /// if memory or the controller fails.
+    func setupRings() -> Bool {
+        guard let cmdPhys = dmaFrames(1, "command ring") else { return false }
+        guard let evPhys = dmaFrames(1, "event ring") else { pmm.free(cmdPhys, count: 1); return false }
+        guard let cm = XHCIRingMemory(base: pmm.identity(cmdPhys), physical: UInt64(cmdPhys)),
+              let em = XHCIRingMemory(base: pmm.identity(evPhys), physical: UInt64(evPhys)),
+              let ev = XHCIEventRing(memory: em) else {
+            xhciLogEvent("ring memory rejected (alignment)")
+            return false
+        }
+        let cmd = XHCIProducerRing(memory: cm)
+        commandRing = cmd
+        eventRing = ev
+        // The DCBAA has at most 256 8-byte entries: its frame's upper half is free.
+        erstPhys = dcbaaPhys + 0x800
+        ev.writeERSTEntry(at: pmm.identity(erstPhys))
+        dma_fence()
+        opWrite64(XHCIOp.crcr, cmd.dequeuePointerForHardware)
+        intrWrite(XHCIIntr.erstsz, (intrRead(XHCIIntr.erstsz) & ~0xFFFF) | 1)
+        intrWrite64(XHCIIntr.erdp, ev.erdpValue(clearBusy: false))
+        intrWrite64(XHCIIntr.erstba, UInt64(erstPhys))
+        intrWrite(XHCIIntr.iman, 1) // IP acknowledged, IE off
+        opWrite(XHCIOp.usbCmd, (opRead(XHCIOp.usbCmd) & ~XHCICmd.interrupterEnable) | XHCICmd.run)
+        guard wait("run (HCH clear)", ticksAllowed: timerHz / 10 + 2, { status & XHCISts.halted == 0 }) else { return false }
+        running = true
+        xhciLogEvent("rings: command 0x\(hexDigits(UInt64(cmdPhys), 8)), event 0x\(hexDigits(UInt64(evPhys), 8)) "
+            + "(\(em.trbCount) TRBs, ERST 0x\(hexDigits(UInt64(erstPhys), 8))); running, usbsts 0x\(hexDigits(UInt64(status), 8))")
+        return true
+    }
+
+    /// The first command: a No-Op, run to completion (USB1's test).
+    func noOpCheck() {
+        do throws(USBError) {
+            _ = try runCommand(XHCITRB.noOpCommand(), "No-Op")
+            xhciLogEvent("No-Op command: completed (Success)")
+        } catch {
+            xhciLogEvent("No-Op command failed: \(usbErrorName(error))")
+        }
+    }
+
+    // MARK: Commands and events
+
+    /// Submits one command TRB, rings doorbell 0 and drains the event ring
+    /// until its Command Completion Event (at most a second). Returns the
+    /// completion on Success; otherwise throws its code as a USBError
+    /// (`.timeout` if none came: the command ring is then aborted).
+    func runCommand(_ trb: XHCITRB, _ what: String) throws(USBError) -> XHCICommandCompletionEvent {
+        guard running, commandRing != nil else { throw .badDevice }
+        guard let at = commandRing!.enqueue(trb) else {
+            xhciLogEvent("command ring full: \(what)")
+            throw .resource
+        }
+        commandsSubmitted += 1
+        pendingCommand = at
+        pendingCompletion = nil
+        ringDoorbell(0, 0)
+        let done = wait("command \(what)", ticksAllowed: timerHz) {
+            drainEvents()
+            return pendingCompletion != nil
+        }
+        pendingCommand = 0
+        guard done, let c = pendingCompletion else {
+            commandTimeouts += 1
+            abortCommandRing()
+            throw .timeout
+        }
+        pendingCompletion = nil
+        if let e = c.error {
+            xhciLogEvent("command \(what): \(usbErrorName(e)) (code \(c.code), slot \(c.slot))")
+            throw e
+        }
+        return c
+    }
+
+    /// After a command timed out: Command Abort (CRCR.CA), wait for the
+    /// ring to stop, and take the completions it produces.
+    func abortCommandRing() {
+        opWrite64(XHCIOp.crcr, XHCIOp.crcrCommandAbort)
+        _ = wait("command ring abort", ticksAllowed: timerHz) {
+            drainEvents()
+            return opRead64(XHCIOp.crcr) & XHCIOp.crcrRunning == 0
+        }
+        drainEvents()
+    }
+
+    /// Pops every event the controller has written and dispatches it, then
+    /// moves ERDP (clearing EHB). No allocation on the normal path (logging
+    /// is for errors and port changes). Not re-entrant: a nested call (a
+    /// handler that waits) returns at once.
+    func drainEvents() {
+        guard running, !draining, eventRing != nil else { return }
+        draining = true
+        var n = 0
+        while let t = eventRing!.pop() {
+            n += 1
+            handleEvent(xhciDecodeEvent(t))
+            if n & 63 == 0 { // keep ERDP moving during a long burst
+                compiler_barrier()
+                intrWrite64(XHCIIntr.erdp, eventRing!.erdpValue(clearBusy: false))
+            }
+        }
+        if n > 0 {
+            eventsHandled += n
+            compiler_barrier() // the event reads before ERDP
+            intrWrite64(XHCIIntr.erdp, eventRing!.erdpValue())
+            // Polling: acknowledge the interrupt state the events raised
+            // (IMAN.IP, USBSTS.EINT; both write-1-to-clear, IE stays off).
+            intrWrite(XHCIIntr.iman, 1)
+            opWrite(XHCIOp.usbSts, XHCISts.eventInterrupt)
+        }
+        draining = false
+    }
+
+    func handleEvent(_ e: XHCIEvent) {
+        switch e {
+        case .commandCompletion(let c):
+            // Command Ring Stopped (after an abort) points at the next,
+            // unexecuted TRB: nothing completed there.
+            if c.code == 24 { return }
+            if commandRing!.complete(trbPhysical: c.commandPointer) {
+                commandsCompleted += 1
+                if c.commandPointer == pendingCommand { pendingCompletion = c }
+            } else {
+                strayEvents += 1
+                xhciLogEvent("stray command completion 0x\(hexDigits(c.commandPointer, 8)) code \(c.code)")
+            }
+        case .transfer(let x):
+            transferEvents += 1
+            handleTransfer(x)
+        case .portStatusChange(let port, _):
+            portEvents += 1
+            if port >= 1 && Int(port) <= maxPorts && port < 64 { portChangesPending |= 1 << UInt64(port) }
+        case .hostController(let code):
+            controllerEvents += 1
+            xhciLogEvent("host controller event: code \(code)")
+        case .other(let type):
+            unknownEvents += 1
+            xhciLogEvent("unhandled event TRB type \(type)")
+        }
+    }
+
+    /// A Transfer Event (USB2/USB3 fill this in).
+    func handleTransfer(_ x: XHCITransferEvent) {
+        strayEvents += 1
+        xhciLogEvent("stray transfer event: slot \(x.slot) ep \(x.endpoint) code \(x.code)")
+    }
+
+    /// Port Status Change events, after a drain: clear the port's change
+    /// bits (so the next change raises a new event) and log it.
+    func servicePortChanges() {
+        while portChangesPending != 0 {
+            let port = portChangesPending.trailingZeroBitCount
+            portChangesPending &= portChangesPending - 1
+            let ps = XHCIPortStatus(portSC(port))
+            setPortSC(port, ps.writeClearChanges)
+            xhciLogEvent("port \(port): status change, " + xhciPortStatus(ps.raw, protocolOf(port)))
+        }
+    }
+
+    /// The main loop's share (pollEvents): drain, then the work the event
+    /// handlers deferred.
+    func poll() {
+        guard running else { return }
+        drainEvents()
+        if portChangesPending != 0 { servicePortChanges() }
     }
 
     // MARK: `usb`
@@ -550,7 +766,15 @@ final class XHCIController {
         if s & XHCISts.portChange != 0 { flags.append("port-change") }
         out.append("  state: \(state); usbsts 0x\(hexDigits(UInt64(s), 8)) \(flags.joined(separator: " "))")
         out.append("  dcbaa 0x\(hexDigits(UInt64(dcbaaPhys), 8)), page \(pageSize >> 10)K, legacy: \(legacy)")
-        out.append("  rings: pending (lib/usb); commands 0, events 0")
+        if let cr = commandRing, let er = eventRing {
+            out.append("  rings: command 0x\(hexDigits(cr.memory.physical, 8)) (\(cr.inFlight) in flight), "
+                + "event 0x\(hexDigits(er.memory.physical, 8)) (\(er.memory.trbCount) TRBs), ERST 0x\(hexDigits(UInt64(erstPhys), 8))")
+        } else {
+            out.append("  rings: none")
+        }
+        out.append("  commands \(commandsSubmitted) (completed \(commandsCompleted), timeouts \(commandTimeouts)); "
+            + "events \(eventsHandled) (transfer \(transferEvents), port \(portEvents), controller \(controllerEvents), "
+            + "stray \(strayEvents), unknown \(unknownEvents))")
         if protocols.isEmpty { out.append("  protocols: none listed") }
         for p in protocols {
             out.append("  protocol USB \(p.version): ports \(p.firstPort)-\(p.firstPort + p.portCount - 1)")
@@ -569,8 +793,8 @@ final class XHCIController {
 /// The controller, once found (the first one; more are logged and ignored).
 var xhciController: XHCIController?
 
-/// USB1: find an xHCI controller (class 0C/03/30) and bring it up to the
-/// ring seam. Nothing at all happens without one.
+/// USB1: find an xHCI controller (class 0C/03/30), bring it up and run
+/// it. Nothing at all happens without one.
 func xhciInit() {
     let found = pciDevices.filter { $0.classCode == 0x0C && $0.subclass == 0x03 && $0.progIF == 0x30 }
     guard let dev = found.first else { return }
@@ -582,6 +806,12 @@ func xhciInit() {
     xhciController = c
     c.bringUp()
     print("usb: xHCI \(c.versionString) at \(dev.location): \(c.maxPorts) ports, \(c.maxSlots) slots, \(c.state)")
+}
+
+/// The main loop (pollEvents): drain the event ring. Cheap without a
+/// controller or with nothing new (one TRB's cycle bit read).
+func xhciPoll() {
+    xhciController?.poll()
 }
 
 /// `usb`: the controller and its ports.
