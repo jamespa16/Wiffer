@@ -18,7 +18,9 @@ change as any public surface.
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
 **Status (2026-12-18): USB0's `./run.sh --usb` and harness plumbing done
-(QMP, the `usb` section, the input-routing finding); `lib/usb` in progress.**
+(QMP, the `usb` section, the input-routing finding); USB1's register
+half done (`xhci.swift`: capabilities, handoff, reset, DCBAA, ports, `usb`);
+USB1's rings and No-Op wait for `lib/usb`'s ring layer (in progress).**
 
 ---
 
@@ -223,6 +225,53 @@ passes.
 **Done when:** the selftest runs a No-Op command to completion on
 `--usb`, `usb` lists the tablet's and keyboard's ports as connected, and
 `./run.sh --test` (no USB) is unchanged.
+
+**As built, register half (2026-12-18; rings pending `lib/usb`):**
+
+- `xhci.swift`: `xhciInit()` (called from kernel.swift after `netInit`)
+  takes the first PCI function of class 0C/03/30; none, and nothing at
+  all happens (no log line, no allocation). `XHCIController` maps BAR0
+  (`mapMMIO`), turns on memory decoding and bus mastering, and reads the
+  capability registers, refusing a layout whose operational, port,
+  runtime or doorbell registers fall outside the BAR. CAPLENGTH and
+  HCIVERSION are read as one dword: QEMU's xHCI answers a 16-bit read of
+  HCIVERSION with 0.
+- Extended capabilities (`xhciWalkExtCaps`: bounded by the BAR and 64
+  entries): Legacy Support does the BIOS handoff (OS-owned semaphore, up
+  to a second for the BIOS to let go, else taken anyway and logged; SMIs
+  off); Supported Protocol is parsed (`xhciParseProtocol`: port range,
+  slot type, speed IDs) and rejected if impossible.
+- Halt (R/S off, wait for HCH), reset (HCRST, wait for it and CNR), each
+  wait bounded by timer ticks *and* a spin count, logging a timeout
+  instead of hanging. Then CONFIG.MaxSlotsEn = MaxSlots, a zeroed DCBAA
+  frame in DCBAAP (read back to check), the scratchpad array and buffers
+  in entry 0 (4 KiB page size only; QEMU has no scratchpads), and port
+  power (PP) when HCCPARAMS1.PPC says the ports have switches.
+- **Seam:** `XHCIController.setupRings()` is where the command ring
+  (CRCR), interrupter 0's event ring (ERSTSZ / ERDP / ERSTBA) and R/S go,
+  on `lib/usb`'s ring layer; its comment lists the registers. Until then
+  the controller is left reset and **halted** (USBSTS 0x1, no HSE/HCE):
+  it never runs without rings. The `usb` line `rings: pending (lib/usb);
+  commands 0, events 0` is the placeholder for the counters.
+- Ports: PORTSC is read live (connected, enabled, power, reset,
+  over-current, speed by the protocol's speed IDs or the defaults, link
+  state, change bits). QEMU's `qemu-xhci`: xHCI 1.00, 64 slots, 8 ports,
+  16 interrupters, 32-byte contexts, 0 scratchpads, AC64, no Legacy
+  Support capability; **ports 1-4 are USB 3.0 and 5-8 USB 2.0**; the
+  tablet and keyboard sit on ports 5 and 6 as high-speed devices,
+  `connected power`, link `Polling` (a USB 2 port waits for a port reset,
+  USB2), with CSC set from the reset.
+- `usb` (shell; `Shell.usbCommands()`): controller, state and USBSTS,
+  DCBAA, legacy state, protocols, and one line per port. `usb log`: the
+  driver's event log, a 128-line ring (`xhciLogEvent`, spinlocked,
+  tick-stamped). Without a controller: `no xHCI controller`.
+- Harness: the `usb` section checks `usb` (version, the USB 2 / USB 3
+  ranges, two connected USB 2 ports matching `info usb`, halted without
+  error), `usb log` (no timeouts), and that PORTSC follows a QMP unplug
+  and replug of the tablet. Without `--usb` the main session checks `usb`
+  says `no xHCI controller`.
+- Left for the ring phase: command ring, event ring, Run, the No-Op
+  command (and the selftest that runs it), command/event counters.
 
 ## Phase USB2: port reset and device enumeration
 

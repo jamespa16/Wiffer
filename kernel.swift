@@ -84,6 +84,7 @@ func kernelMain() -> Never {
     randomInit() // Phase 8A: seed the getrandom DRBG (RDSEED/RDRAND, TSC jitter, RTC)
     print("random: ChaCha20 DRBG seeded from \(randomSource)")
     netInit() // Part 7: virtio-net (eth0), DHCP, the netd task
+    xhciInit() // USB1: xHCI controller (registers; rings pending lib/usb), if there is one
 
     if ps2.mouse { cursorDraw(x: mouse.x, y: mouse.y) }
 

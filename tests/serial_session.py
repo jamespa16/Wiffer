@@ -308,6 +308,9 @@ CHECKS = [
     ("/bin/iotest /disk", " 0 failed"),
     ("echo after the programs", "\r\nafter the programs\r\n"),
 ]
+# USB1: without --usb there is no controller, and the driver does nothing.
+if not USB:
+    CHECKS += [("usb", "\r\nno xHCI controller\r\n"), ("usb log", "usb log: empty")]
 
 MOUSE_RE = re.compile(r"mouse: x=(\d+) y=(\d+) buttons=(\d+)")
 
@@ -4503,7 +4506,50 @@ def usb_hotplug_plumbing(s, timeout, check):
     got = s.command("echo still here", timeout)
     check("still here" in got, "the guest carries on after the unplug and replug", repr(got))
 
-USB_STEPS = [usb_lspci, usb_input_routing, usb_hotplug_plumbing]
+def usb_hotplug_ports(s, timeout, check):
+    """USB1: PORTSC is read live: unplugging the tablet empties its port
+    in `usb` (one connected), replugging fills it again (two)."""
+    def connected():
+        return len(re.findall(r"port \d+ USB\d: connected", s.command("usb", timeout)))
+    try:
+        gone = s.device_del(USB_TABLET_ID, timeout)
+        time.sleep(0.3)
+        during = connected()
+        s.device_add("usb-tablet", bus="xhci.0", id=USB_TABLET_ID, display=s.usb_display)
+        time.sleep(0.5)
+        after = connected()
+    except (RuntimeError, OSError) as e:
+        check(False, "usb follows an unplug and replug", repr(e))
+        return
+    check(gone and during == 1 and after == 2, "usb follows an unplug and replug (PORTSC connected 1, then 2)",
+          f"deleted {gone}, connected {during} then {after}")
+
+def usb_command(s, timeout, check):
+    """USB1: `usb` shows the controller (xHCI 1.x, register level: reset
+    and halted, no error) with QEMU's USB 2 and USB 3 port ranges, and the
+    tablet's and keyboard's ports connected and powered (as many as `info
+    usb` lists); `usb log` has the bring-up. Runs before the hotplug step,
+    and the port count is re-read after it."""
+    got = s.command("usb", timeout)
+    for line in got.replace("\r", "").splitlines()[1:-1]:
+        print(f"harness: {line}")
+    check(re.search(r"usb: xHCI 1\.\d\d at \S+ \(1b36:000d\)", got) is not None
+          and re.search(r"slots \d+ \(enabled \d+\), ports \d+, interrupters \d+, context (32|64) bytes", got) is not None,
+          "usb shows the controller: version, slots, ports, interrupters, context size", repr(got))
+    check("state: reset, halted (rings pending)" in got and "HSE" not in got and "HCE" not in got,
+          "the controller is reset and halted, with no error", repr(got))
+    check("protocol USB 2.0: ports " in got and "protocol USB 3.0: ports " in got,
+          "Supported Protocol capabilities: USB 2 and USB 3 port ranges", repr(got))
+    connected = re.findall(r"port (\d+) USB(\d): connected power", got)
+    devs = usb_info(s)
+    check(len(connected) == len(devs) == 2 and all(v == "2" for _, v in connected),
+          "the tablet's and keyboard's ports are connected and powered (USB 2 ports)",
+          f"usb: {connected}, info usb: {devs}")
+    log = s.command("usb log", timeout)
+    check("ready: reset, halted (rings pending); connected ports " in log and "timeout" not in log,
+          "usb log records the bring-up, no timeouts", repr(log))
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_hotplug_plumbing, usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:
     return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)

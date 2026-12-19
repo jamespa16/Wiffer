@@ -105,6 +105,14 @@ In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
 SLIRP: guest `10.0.2.15`, host/gateway `10.0.2.2`, DNS `10.0.2.3`. `/disk` is
 a persistent FAT32 volume (`build/disk.img`); everything else is RAM.
 
+`./run.sh --usb` adds a USB 3 (xHCI) controller with QEMU's tablet and
+keyboard (USB_ROADMAP.md). The kernel shell's `usb` command shows the
+controller (version, slots, ports, interrupters, context size,
+scratchpads, state) and each root port's protocol and decoded PORTSC;
+`usb log` dumps the driver's event log. Without a controller `usb` says
+`no xHCI controller`. There is no user-space USB API, and the guest does
+not use USB devices yet (USB2-USB5).
+
 ### Testing it
 
 * **Library code**: put it in `lib/`, test it on the host
