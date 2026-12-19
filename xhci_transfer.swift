@@ -1,0 +1,283 @@
+// USB3 (USB_ROADMAP.md): interrupt IN endpoints and the report path.
+//
+// At configuration (before SET_CONFIGURATION, xHCI 4.3.5): every
+// interrupt IN endpoint of the default interfaces gets a transfer ring
+// (one frame) and a report buffer frame (`depth` buffers), and one
+// Configure Endpoint command adds them all (type, max packet, interval
+// converted for the port speed, ESIT payload). After SET_CONFIGURATION the
+// class drivers attach (`usbAttachClassDrivers`, the place for SET_IDLE /
+// SET_PROTOCOL), then each ring is armed: `depth` Normal TRBs, so a
+// report is always in flight.
+//
+// The event path (`handleReport`, from drainEvents) does no allocation:
+// the Transfer Event's slot and DCI find the endpoint (fixed tables), its
+// TRB pointer frees the ring up to it and names the buffer (the TRB's own
+// parameter), the report goes to the endpoint's sink, and the same buffer
+// is queued again with a doorbell. Errors: a halting one (stall, babble,
+// transaction) marks the endpoint for recovery, done after the drain
+// (`serviceRecovery`: Reset Endpoint, Set TR Dequeue Pointer past the
+// abandoned TRBs, CLEAR_FEATURE(ENDPOINT_HALT) after a stall, re-arm);
+// `usbMaxConsecutiveErrors` in a row disable the device (Disable Slot),
+// never the controller.
+
+/// The HID seam: where an interrupt IN endpoint's reports go. USB3 only
+/// counts them (`.count`; the endpoint keeps the last one). USB4 (tablet,
+/// mouse) and USB5 (keyboard) add cases carrying their parsed state (a
+/// pointer summary, a boot keyboard), set them in `usbAttachClassDrivers`
+/// and handle them in `usbDispatchReport`.
+enum USBReportSink {
+    case count
+}
+
+/// Repeated errors on one endpoint (no good report between) before the
+/// device is disabled.
+let usbMaxConsecutiveErrors = 8
+
+/// One interrupt IN endpoint: its ring, buffers, sink and counters.
+final class USBInterruptEndpoint {
+    let descriptor: USBEndpointDescriptor
+    let interfaceNumber: UInt8
+    /// Device Context Index.
+    let dci: UInt8
+    /// The endpoint context's Interval (period 2^interval x 125 us).
+    let interval: UInt8
+    var ring: XHCIProducerRing
+    let ringPhys: UInt
+    /// `depth` buffers of `stride` bytes.
+    let bufferPhys: UInt
+    let stride: Int
+    let depth: Int
+    var sink = USBReportSink.count
+
+    var reports: UInt64 = 0
+    var shortReports: UInt64 = 0
+    var errors: UInt64 = 0
+    var consecutiveErrors = 0
+    var recoveries = 0
+    var lastError: USBError? = nil
+    /// Set by the event path after a halting error; `serviceRecovery` acts.
+    var needsRecovery = false
+    var stalled = false
+    /// The last report (allocated once at max packet size, rewritten in place).
+    var lastReport: [UInt8]
+    var lastLength = 0
+
+    init(descriptor: USBEndpointDescriptor, interfaceNumber: UInt8, interval: UInt8, ring: XHCIProducerRing,
+         ringPhys: UInt, bufferPhys: UInt, stride: Int, depth: Int) {
+        self.descriptor = descriptor; self.interfaceNumber = interfaceNumber
+        dci = xhciEndpointDCI(address: descriptor.address); self.interval = interval
+        self.ring = ring; self.ringPhys = ringPhys; self.bufferPhys = bufferPhys
+        self.stride = stride; self.depth = depth
+        lastReport = [UInt8](repeating: 0, count: max(1, descriptor.maxPacketSize))
+    }
+
+    var maxPacket: Int { descriptor.maxPacketSize }
+}
+
+/// One report, in the event path: no allocation, no waiting. USB4/USB5
+/// add their sinks here.
+func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: UnsafeRawBufferPointer) {
+    switch ep.sink {
+    case .count:
+        break // counted (and kept) by the caller
+    }
+}
+
+/// After SET_CONFIGURATION, before the interrupt endpoints are armed: the
+/// class drivers claim their interfaces here. Synchronous control
+/// transfers are fine (`c.controlTransfer(dev, usbReqHIDSetIdle(...))`),
+/// as is parsing `dev.reportDescriptors` and setting each endpoint's
+/// `sink`. USB3 leaves every endpoint counting.
+func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
+}
+
+extension XHCIController {
+    /// Rings, buffers and the Configure Endpoint command for every
+    /// interrupt IN endpoint of the default interfaces (other endpoint
+    /// types wait for their class: bulk is USB8). Throws on a failed
+    /// command or memory (frames freed).
+    func configureInterruptEndpoints(_ dev: USBDevice) throws(USBError) {
+        guard let cfg = dev.configuration else { throw .badDevice }
+        var eps: [USBInterruptEndpoint] = []
+        func release() { for e in eps { pmm.free(e.ringPhys, count: 1); pmm.free(e.bufferPhys, count: 1) } }
+        for i in cfg.defaultInterfaces {
+            for e in i.endpoints {
+                let d = e.descriptor
+                guard d.transferType == .interrupt && d.isIn else {
+                    xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(d.address), 2)) "
+                        + "\(usbTransferTypeName(d.transferType)) \(d.isIn ? "IN" : "OUT"): not used yet")
+                    continue
+                }
+                guard d.maxPacketSize > 0, d.maxPacketSize <= 1024, eps.count < 30,
+                      !eps.contains(where: { $0.dci == xhciEndpointDCI(address: d.address) }) else {
+                    xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(d.address), 2)) skipped (max packet \(d.maxPacketSize))")
+                    continue
+                }
+                guard let ringPhys = dmaFrames(1, "interrupt ring") else { release(); throw .resource }
+                guard let bufPhys = dmaFrames(1, "report buffers") else { pmm.free(ringPhys, count: 1); release(); throw .resource }
+                guard let mem = XHCIRingMemory(base: pmm.identity(ringPhys), physical: UInt64(ringPhys)) else {
+                    pmm.free(ringPhys, count: 1); pmm.free(bufPhys, count: 1); release(); throw .resource
+                }
+                let ring = XHCIProducerRing(memory: mem)
+                let stride = (d.maxPacketSize + 63) & ~63
+                let ep = USBInterruptEndpoint(descriptor: d, interfaceNumber: i.descriptor.interfaceNumber,
+                                              interval: xhciInterval(speed: dev.speed, type: .interrupt, bInterval: d.interval),
+                                              ring: ring, ringPhys: ringPhys, bufferPhys: bufPhys, stride: stride,
+                                              depth: min(8, frameSize / stride))
+                eps.append(ep)
+            }
+        }
+        guard !eps.isEmpty else { return }
+        let layout = XHCIContextLayout(hccparams1: hccParams1)
+        let input = pmm.identity(dev.inputPhys)
+        var icc = XHCIInputControlContext()
+        icc.addSlot()
+        icc.configurationValue = cfg.descriptor.configurationValue
+        var maxDCI: UInt8 = 1
+        for ep in eps {
+            icc.addEndpoint(dci: ep.dci)
+            maxDCI = max(maxDCI, ep.dci)
+            let r = ep.ring.dequeuePointerForHardware
+            let companion: USBSSCompanionDescriptor? = nil
+            guard let ctx = XHCIEndpointContext.forEndpoint(ep.descriptor, companion: companion, speed: dev.speed,
+                                                            ring: r & ~1, cycle: r & 1 != 0) else { continue }
+            xhciWriteContext(ctx.dwords, to: input, offset: layout.inputEndpointOffset(dci: ep.dci), contextSize: layout.contextSize)
+        }
+        xhciWriteContext(icc.dwords, to: input, offset: layout.inputControlOffset, contextSize: layout.contextSize)
+        var slot = XHCISlotContext(dwords: xhciReadContext(from: pmm.identity(dev.outputPhys), offset: layout.deviceSlotOffset))
+        slot.contextEntries = maxDCI
+        slot.slotState = 0
+        slot.deviceAddress = 0
+        xhciWriteContext(slot.dwords, to: input, offset: layout.inputSlotOffset, contextSize: layout.contextSize)
+        dma_fence()
+        do throws(USBError) {
+            _ = try runCommand(XHCITRB.configureEndpoint(slot: dev.slot, inputContext: UInt64(dev.inputPhys)), "Configure Endpoint")
+        } catch {
+            release()
+            throw error
+        }
+        dev.interruptEndpoints = eps
+        dev.endpointByDCI = [USBInterruptEndpoint?](repeating: nil, count: 32)
+        for ep in eps { dev.endpointByDCI[Int(ep.dci)] = ep }
+        for ep in eps {
+            xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(ep.descriptor.address), 2)) (DCI \(ep.dci)): "
+                + "interrupt IN, max packet \(ep.maxPacket), bInterval \(ep.descriptor.interval) -> interval \(ep.interval) "
+                + "(\((1 << Int(ep.interval)) * 125) us), \(ep.depth) reports queued")
+        }
+    }
+
+    /// Fill an endpoint's ring with one Normal TRB per buffer and ring its
+    /// doorbell: a report is then always in flight.
+    func armEndpoint(_ dev: USBDevice, _ ep: USBInterruptEndpoint) {
+        var queued = 0
+        for i in 0..<ep.depth {
+            let buf = UInt64(ep.bufferPhys) + UInt64(i * ep.stride)
+            if ep.ring.enqueue(XHCITRB.normal(buffer: buf, length: ep.maxPacket, isp: true)) != nil { queued += 1 }
+        }
+        if queued > 0 { ringDoorbell(Int(dev.slot), UInt32(ep.dci)) }
+    }
+
+    func armInterruptEndpoints(_ dev: USBDevice) {
+        for ep in dev.interruptEndpoints { armEndpoint(dev, ep) }
+    }
+
+    /// A Transfer Event on an interrupt endpoint (event path: no
+    /// allocation). False if no endpoint matches (a stray).
+    func handleReport(_ x: XHCITransferEvent) -> Bool {
+        guard let dev = device(x.slot), Int(x.endpoint) < dev.endpointByDCI.count,
+              let ep = dev.endpointByDCI[Int(x.endpoint)] else { return false }
+        guard let idx = ep.ring.memory.index(ofPhysical: x.trbPointer), ep.ring.complete(trbPhysical: x.trbPointer) else {
+            return false
+        }
+        if !dev.connected || dev.disabled { return true } // its last events; nothing re-queued
+        let trb = ep.ring.memory.load(idx)
+        let requested = Int(trb.d2 & 0x1_FFFF)
+        let err = x.error
+        // Stop Endpoint (recovery, a timeout) ends the TRB in flight:
+        // not an error, and nothing is re-queued (the ring is abandoned).
+        if err == .stopped || err == .stoppedLengthInvalid || err == .stoppedShortPacket { return true }
+        if let e = err, e != .shortPacket {
+            ep.errors &+= 1
+            ep.consecutiveErrors += 1
+            ep.lastError = e
+            if usbErrorHaltsEndpoint(e) {
+                ep.needsRecovery = true
+                ep.stalled = e == .stall
+                recoveryPending = true
+                return true
+            }
+            if ep.consecutiveErrors >= usbMaxConsecutiveErrors {
+                ep.needsRecovery = true
+                recoveryPending = true
+                return true
+            }
+        } else {
+            let got = max(0, requested - Int(min(x.residual, UInt32(requested))))
+            ep.reports &+= 1
+            if err == .shortPacket { ep.shortReports &+= 1 }
+            ep.consecutiveErrors = 0
+            let src = UnsafeRawPointer(bitPattern: UInt(trb.parameter))!
+            let n = min(got, ep.lastReport.count)
+            for i in 0..<n { ep.lastReport[i] = src.load(fromByteOffset: i, as: UInt8.self) }
+            ep.lastLength = n
+            usbDispatchReport(dev, ep, UnsafeRawBufferPointer(start: src, count: n))
+        }
+        if ep.ring.enqueue(XHCITRB.normal(buffer: trb.parameter, length: requested, isp: true)) != nil {
+            ringDoorbell(Int(x.slot), UInt32(x.endpoint))
+        }
+        return true
+    }
+
+    /// After a drain: endpoints a halting error stopped. Reset Endpoint
+    /// and Set TR Dequeue Pointer (recoverEndpoint), CLEAR_FEATURE(HALT)
+    /// on the device after a stall, re-arm; too many errors in a row
+    /// disable the device instead.
+    func serviceRecovery() {
+        recoveryPending = false
+        for case let dev? in devices where dev.connected && !dev.disabled {
+            for ep in dev.interruptEndpoints where ep.needsRecovery {
+                ep.needsRecovery = false
+                if ep.consecutiveErrors >= usbMaxConsecutiveErrors {
+                    disableDevice(dev, "\(ep.consecutiveErrors) errors in a row on endpoint "
+                        + "0x\(hexDigits(UInt64(ep.descriptor.address), 2)) (last: \(ep.lastError.map { usbErrorName($0) } ?? "?"))")
+                    break
+                }
+                ep.recoveries += 1
+                xhciLogEvent("slot \(dev.slot) endpoint 0x\(hexDigits(UInt64(ep.descriptor.address), 2)): "
+                    + "\(ep.lastError.map { usbErrorName($0) } ?? "error"), recovering")
+                recoverEndpoint(dev, dci: ep.dci, halted: true)
+                if ep.stalled {
+                    ep.stalled = false
+                    _ = try? controlTransfer(dev, usbReqClearHalt(endpointAddress: ep.descriptor.address))
+                }
+                armEndpoint(dev, ep)
+            }
+        }
+    }
+
+    /// Stop using a misbehaving device: Disable Slot (its endpoints stop),
+    /// keep its record for `lsusb`. The controller and the other devices
+    /// carry on. Its memory is freed by USB6's hotplug work.
+    func disableDevice(_ dev: USBDevice, _ why: String) {
+        dev.disabled = true
+        dev.configured = false
+        dev.problem = "disabled: " + why
+        xhciLogEvent("slot \(dev.slot) '\(dev.product)' disabled: \(why)")
+        _ = try? runCommand(XHCITRB.disableSlot(slot: dev.slot), "Disable Slot")
+    }
+
+    /// `lsusb`: an endpoint's report counters.
+    func endpointStatus(_ dev: USBDevice, _ e: USBEndpointDescriptor) -> String {
+        let dci = Int(xhciEndpointDCI(address: e.address))
+        guard dci < dev.endpointByDCI.count, let ep = dev.endpointByDCI[dci] else { return "" }
+        var s = " (ctx interval \(ep.interval)): reports \(ep.reports)"
+        if ep.shortReports > 0 { s += " (short \(ep.shortReports))" }
+        s += ", errors \(ep.errors), in flight \(ep.ring.inFlight)"
+        if ep.recoveries > 0 { s += ", recoveries \(ep.recoveries)" }
+        if ep.lastLength > 0 {
+            s += ", last"
+            for i in 0..<ep.lastLength { s += " " + hexDigits(UInt64(ep.lastReport[i]), 2) }
+        }
+        return s
+    }
+}

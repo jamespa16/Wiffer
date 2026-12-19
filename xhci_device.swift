@@ -53,6 +53,12 @@ final class USBDevice {
     var problem = ""
     /// False once its port reports a disconnect (USB6 frees it).
     var connected = true
+    /// Disabled after repeated errors (USB3): Disable Slot done, events ignored.
+    var disabled = false
+    /// Interrupt IN endpoints (USB3), and the same by DCI (32 entries once
+    /// configured) for the event path.
+    var interruptEndpoints: [USBInterruptEndpoint] = []
+    var endpointByDCI: [USBInterruptEndpoint?] = []
 
     init(slot: UInt8, port: Int, speed: UInt8, output: UInt, input: UInt, ep0Phys: UInt, buffer: UInt,
          ep0: XHCIProducerRing, maxPacket0: Int) {
@@ -155,7 +161,11 @@ extension XHCIController {
         guard let td = dev.ep0.enqueueTD(trbs) else { throw .resource }
         control = USBControlWait()
         control.slot = dev.slot
-        control.dataTRB = length > 0 ? td.first + 16 : 0
+        // The Data Stage follows the Setup Stage, past the Link TRB if the
+        // Setup Stage took the ring's last usable slot.
+        if length > 0, let first = dev.ep0.memory.index(ofPhysical: td.first) {
+            control.dataTRB = dev.ep0.memory.physicalAddress(of: (first + 1) % dev.ep0.capacity)
+        }
         control.lastTRB = td.last
         ringDoorbell(Int(dev.slot), 1)
         let finished = wait("control transfer slot \(dev.slot) request \(hexDigits(UInt64(setup.request), 2))",
@@ -221,8 +231,10 @@ extension XHCIController {
         }
     }
 
+    /// Drops an endpoint's queued TRBs: EP0's ring or an interrupt endpoint's.
     func abandonRing(_ dev: USBDevice, dci: UInt8) -> (pointer: UInt64, cycle: Bool) {
-        dev.ep0.abandon()
+        if dci != 1, Int(dci) < dev.endpointByDCI.count, let ep = dev.endpointByDCI[Int(dci)] { return ep.ring.abandon() }
+        return dev.ep0.abandon()
     }
 
     // MARK: Enumeration
@@ -431,11 +443,16 @@ extension XHCIController {
         dev.maxPacket0 = mps
     }
 
-    /// SET_CONFIGURATION with the first configuration.
+    /// The first configuration: Configure Endpoint for its interrupt IN
+    /// endpoints (USB3), SET_CONFIGURATION, the class drivers, then the
+    /// endpoints armed.
     func configure(_ dev: USBDevice) throws(USBError) {
         guard let cfg = dev.configuration else { throw .badDevice }
+        try configureInterruptEndpoints(dev)
         _ = try controlTransfer(dev, usbReqSetConfiguration(cfg.descriptor.configurationValue))
         dev.configured = true
+        usbAttachClassDrivers(self, dev)
+        armInterruptEndpoints(dev)
     }
 }
 
@@ -516,9 +533,6 @@ extension XHCIController {
         }
         return out.isEmpty ? ["lsusb: no devices"] : out
     }
-
-    /// USB3 fills this in (reports per interrupt endpoint).
-    func endpointStatus(_ dev: USBDevice, _ e: USBEndpointDescriptor) -> String { "" }
 }
 
 func lsusbLines(_ args: [Substring]) -> [String] {

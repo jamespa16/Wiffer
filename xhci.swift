@@ -346,6 +346,8 @@ final class XHCIController {
     var devices: [USBDevice?] = []
     /// The synchronous control transfer in progress, if any.
     var control = USBControlWait()
+    /// An interrupt endpoint needs recovery (USB3; serviceRecovery).
+    var recoveryPending = false
 
     init?(_ dev: PCIDevice) {
         pci = dev
@@ -730,9 +732,10 @@ final class XHCIController {
         }
     }
 
-    /// A Transfer Event: EP0's synchronous control transfer, else stray.
+    /// A Transfer Event: EP0's synchronous control transfer, an interrupt
+    /// endpoint's report (USB3), else stray.
     func handleTransfer(_ x: XHCITransferEvent) {
-        if handleControlEvent(x) { return }
+        if handleControlEvent(x) || handleReport(x) { return }
         // Stop Endpoint ends the TRB in progress with Stopped: expected.
         if x.code == 26 || x.code == 27 { return }
         strayEvents += 1
@@ -765,6 +768,7 @@ final class XHCIController {
         guard running else { return }
         drainEvents()
         if portChangesPending != 0 { servicePortChanges() }
+        if recoveryPending { serviceRecovery() }
     }
 
     // MARK: `usb`
@@ -793,6 +797,13 @@ final class XHCIController {
         out.append("  commands \(commandsSubmitted) (completed \(commandsCompleted), timeouts \(commandTimeouts)); "
             + "events \(eventsHandled) (transfer \(transferEvents), port \(portEvents), controller \(controllerEvents), "
             + "stray \(strayEvents), unknown \(unknownEvents))")
+        var configured = 0, reports: UInt64 = 0, errors: UInt64 = 0, recoveries = 0
+        for case let d? in devices {
+            if d.configured { configured += 1 }
+            for ep in d.interruptEndpoints { reports &+= ep.reports; errors &+= ep.errors; recoveries += ep.recoveries }
+        }
+        out.append("  devices \(devices.reduce(0) { $0 + ($1 == nil ? 0 : 1) }) (configured \(configured)); "
+            + "interrupt reports \(reports), errors \(errors), recoveries \(recoveries)")
         if protocols.isEmpty { out.append("  protocols: none listed") }
         for p in protocols {
             out.append("  protocol USB \(p.version): ports \(p.firstPort)-\(p.firstPort + p.portCount - 1)")

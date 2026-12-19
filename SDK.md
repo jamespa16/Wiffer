@@ -115,10 +115,18 @@ PORTSC; `usb log` dumps the driver's event log. Without a controller `usb`
 says `no xHCI controller`. `lsusb` lists the devices enumerated at boot
 (root port, slot, speed, vendor:product, class, product/manufacturer/
 serial strings, configured or why not) with their configuration,
-interfaces (class, HID report descriptor length) and endpoints;
-`lsusb -x` adds hex dumps of the device, configuration and HID report
-descriptors. There is no user-space USB API, and the guest does not use
-USB input yet (USB4-USB5).
+interfaces (class, HID report descriptor length) and endpoints (for
+interrupt IN endpoints: the context interval, reports completed, errors,
+TRBs in flight, recoveries and the last report in hex); `lsusb -x` adds
+hex dumps of the device, configuration and HID report descriptors. There
+is no user-space USB API; HID reports are only counted until USB4-USB5.
+
+In the kernel, `XHCIController.controlTransfer(dev, setup, data:,
+ticksAllowed:) throws(USBError) -> [UInt8]` runs one control transfer
+synchronously on a device's EP0 (CPU 0 only, never from the event path),
+and HID class drivers hook in through `usbAttachClassDrivers` and
+`USBReportSink` / `usbDispatchReport` (`xhci_transfer.swift`;
+USB_ROADMAP.md USB3).
 
 ### Testing it
 

@@ -22,7 +22,9 @@ the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
 USB3, USB4, USB5 and USB8; the xHCI runs with command and event rings;
 devices at boot are reset, addressed, read and configured, and `lsusb`
-lists them). USB3 (interrupt transfers) is next.**
+lists them; control transfers and interrupt IN endpoints run, with the
+HID reports counted). USB4 (tablet/mouse) and USB5 (keyboard) are next,
+on USB3's report seam.**
 
 ---
 
@@ -418,6 +420,71 @@ fixtures in `lib/usb` are the bytes read here.
 **Done when:** host tests cover the ring logic against the fake
 controller, and on `--usb` an interrupt endpoint completes reports
 continuously with no leaks (`mem` before and after) and no stray events.
+
+**As built (kernel, 2026-12-18):** `xhci_transfer.swift` (and
+`controlTransfer` in `xhci_device.swift`).
+
+- Control transfers: `c.controlTransfer(dev, setup, data: [], ticksAllowed:
+  timerHz) throws(USBError) -> [UInt8]` (USB2's as-built note): IN, OUT
+  (immediate data up to 8 bytes) and no-data, a timeout, the completion
+  code as the error, EP0 recovered after a stall or a timeout. The
+  selftest stalls EP0 on purpose (SYNCH_FRAME, which QEMU's HID devices
+  stall; a missing string index is *not* stalled: QEMU answers with zero
+  bytes) and checks GET_STATUS works after the Reset Endpoint + Set TR
+  Dequeue Pointer recovery, runs 120 descriptor reads across EP0's ring
+  wrap (the Data Stage's address is taken past the Link TRB when the
+  Setup Stage is the last usable TRB), and sends SET_IDLE (no data).
+- Interrupt IN endpoints: `USBInterruptEndpoint` (a class): a transfer
+  ring frame, a buffer frame of `depth` reports (`depth` = min(8, 4096 /
+  stride), stride = max packet rounded up to 64), the context interval,
+  counters, the last report (an array allocated once at max packet size
+  and rewritten in place) and a `sink`. `configure(dev)`: one Configure
+  Endpoint for every interrupt IN endpoint of the default interfaces
+  (input control context: add slot + each DCI, configuration value; the
+  slot context copied from the output context with Context Entries = the
+  highest DCI; endpoint contexts from `XHCIEndpointContext.forEndpoint`),
+  then SET_CONFIGURATION, then `usbAttachClassDrivers(c, dev)`, then
+  `armEndpoint`: `depth` Normal TRBs (ISP + IOC), one doorbell. Other
+  endpoint types are logged and left alone (bulk is USB8).
+- Event path (`handleReport`, from `handleTransfer` after the EP0 check):
+  slot → `devices[slot]`, DCI → `dev.endpointByDCI` (32 entries, filled at
+  configure), `ring.complete(trbPhysical:)`, the TRB itself gives the
+  buffer and length, the report goes to `usbDispatchReport`, and the same
+  TRB is queued again with a doorbell. No allocation, no logging on
+  success. Stopped codes (after Stop Endpoint) are dropped without
+  re-queueing. A halting error (stall, babble, transaction) marks the
+  endpoint; after the drain `serviceRecovery` runs Reset Endpoint, Set TR
+  Dequeue Pointer (`ring.abandon()`), CLEAR_FEATURE(ENDPOINT_HALT) after
+  a stall, and re-arms. `usbMaxConsecutiveErrors` (8) errors in a row
+  without a good report disable the device (Disable Slot, `lsusb` shows
+  why); the controller and other devices carry on. Events for a
+  disconnected or disabled device are swallowed (not stray).
+- **The HID seam for USB4/USB5:** `enum USBReportSink { case count }`
+  on each endpoint, `usbDispatchReport(dev, ep, report:
+  UnsafeRawBufferPointer)` (event path: must not allocate or wait) and
+  `usbAttachClassDrivers(c, dev)` (after SET_CONFIGURATION, before the
+  endpoints are armed: synchronous control transfers allowed, e.g.
+  `try c.controlTransfer(dev, usbReqHIDSetIdle(interface: n))`,
+  `usbReqHIDSetProtocol(interface:boot:)`). A class driver parses
+  `dev.reportDescriptors` (by interface number) and sets `ep.sink` to a
+  new case carrying its state (e.g. `.pointer(HIDPointerSummary)`,
+  `.bootKeyboard`), and adds the branch in `usbDispatchReport`.
+- QEMU: the tablet's bInterval 4 at high speed becomes context interval 3
+  (1 ms), the keyboard's 7 becomes 6 (8 ms). Reports come only on input
+  (QEMU's HID idle rate is 0): the count follows QMP events. The
+  harness sends 3000 QMP absolute moves, paced (4 per 10 ms): about
+  2200 reports complete here (at least 1000 required; both rings wrap many
+  times), with no errors, frames used and heap bytes unchanged, and no
+  stray or unknown events. Unpaced, only about 560 arrive: while polled,
+  the guest drains about once per 10 ms tick, at most 8 reports (the
+  queue depth) each time, and QEMU merges the moves that wait behind
+  them. USB4's MSI-X removes the tick from that path.
+- Hot-unplug (still USB6): the port change marks the device
+  disconnected, and nothing stray arrives; a replugged tablet comes back
+  on the next free port (7) and is left alone.
+- `lsusb`: per interrupt endpoint, the context interval, reports (short
+  ones), errors, TRBs in flight, recoveries and the last report in hex.
+  `usb`: devices, configured, interrupt reports, errors, recoveries.
 
 **As built (lib/usb):** `usb_xhci_trb.swift` (TRB builders for every
 transfer and command TRB above, event decoding, completion codes as

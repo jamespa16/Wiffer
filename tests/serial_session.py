@@ -4583,7 +4583,68 @@ def usb_lsusb(s, timeout, check):
     check(log.count("' configured") == 2 and "unconfigured" not in log and "failed" not in log and "timeout" not in log
           and "stray" not in log, "USB2: usb log: both devices addressed and configured, no failures", repr(log))
 
-USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_hotplug_plumbing, usb_hotplug_ports]
+USB_TABLET_EP_RE = re.compile(r"'QEMU USB Tablet'.*?endpoint 0x81 IN interrupt[^\r\n]*?: reports (\d+)[^\r\n]*?, "
+                              r"errors (\d+), in flight (\d+)([^\r\n]*)", re.S)
+
+def usb_mem(s, timeout):
+    """(frames used, heap bytes in use) from `mem`."""
+    got = s.command("mem", timeout)
+    f, h = re.search(r"(\d+) used \(", got), re.search(r"heap: (\d+) bytes", got)
+    return (int(f[1]), int(h[1])) if f and h else None
+
+def usb_reports(s, timeout, check):
+    """USB3: the tablet's interrupt IN endpoint has reports in flight; a
+    QMP absolute move completes a report with that position; thousands of
+    moves complete thousands of reports (the 255-TRB transfer ring and the
+    event ring wrap many times) with no errors, no frames or heap leaked,
+    and no stray or unknown events."""
+    def tablet():
+        m = USB_TABLET_EP_RE.search(s.command("lsusb", timeout))
+        return (int(m[1]), int(m[2]), int(m[3]), m[4]) if m else None
+    before = tablet()
+    s.input_send([abs_event("x", 0x1234), abs_event("y", 0x2345)], usb=True)
+    time.sleep(0.5)
+    after = tablet()
+    check(before is not None and after is not None and after[0] > before[0] and after[1] == 0
+          and after[2] == before[2] > 0 and "last 00 34 12 45 23 00" in after[3],
+          "USB3: a QMP move completes a tablet report (X 0x1234, Y 0x2345), reports stay queued",
+          f"{before} -> {after}")
+    s.command("mem", timeout)  # warm up the command's own allocations
+    mem_before = usb_mem(s, timeout)
+    n = 3000
+    try:
+        # Paced: until USB4's MSI-X the guest drains the event ring from
+        # its main loop, about once per 10 ms tick, and QEMU merges moves
+        # that queue up behind the 8 reports in flight.
+        for i in range(n):
+            s.input_send([abs_event("x", (i * 37) % 0x8000), abs_event("y", (i * 91) % 0x8000)], usb=True)
+            if i % 4 == 3:
+                time.sleep(0.01)
+    except (RuntimeError, OSError) as e:
+        check(False, "USB3: QMP report storm", repr(e))
+        return
+    time.sleep(1.0)
+    storm = tablet()
+    mem_after = usb_mem(s, timeout)
+    print(f"harness: usb: {n} moves -> {storm and after and storm[0] - after[0]} tablet reports; mem {mem_before} -> {mem_after}")
+    check(storm is not None and after is not None and storm[0] - after[0] >= 1000 and storm[1] == 0
+          and storm[2] == after[2], f"USB3: {n} QMP moves complete thousands of reports, no errors, still queued",
+          f"{after} -> {storm}")
+    check(mem_before is not None and mem_after is not None and mem_after[0] == mem_before[0]
+          and abs(mem_after[1] - mem_before[1]) < 16384,
+          "USB3: no frames or heap leaked by the report stream (mem before and after)", f"{mem_before} -> {mem_after}")
+    got = s.command("usb", timeout)
+    m = re.search(r"commands (\d+) \(completed (\d+), timeouts (\d+)\); events \d+ \(transfer (\d+), port \d+, "
+                  r"controller (\d+), stray (\d+), unknown (\d+)\)", got)
+    check(m is not None and m[1] == m[2] and m[3] == "0" and int(m[4]) >= 1000 and m[5] == m[6] == m[7] == "0"
+          and re.search(r"interrupt reports \d+, errors 0, recoveries 0", got) is not None,
+          "USB3: usb: transfer events counted, no stray, unknown or controller events, no errors", repr(got))
+    log = s.command("usb log", timeout)
+    check(not any(w in log for w in ("stray", "unhandled", "failed", "disabled", "timeout", "recovering")),
+          "USB3: usb log has no stray events, errors or recoveries", repr(log))
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_hotplug_plumbing,
+             usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:
     return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)
