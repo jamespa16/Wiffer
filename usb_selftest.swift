@@ -16,6 +16,29 @@ func usbTests(_ t: inout SelfTest) {
     usbTransferTests(&t, c)
     usbPointerTests(&t, c)
     usbKeyboardTests(&t, c)
+    usbResetTests(&t, c)
+}
+
+/// USB6: a forced controller reset frees every device frame (contexts,
+/// rings, buffers) and brings the same devices back configured, with
+/// their class drivers, and the controller running without error.
+func usbResetTests(_ t: inout SelfTest, _ c: XHCIController) {
+    var before: [String] = [], deviceFrames = 0
+    for case let d? in c.devices where !d.released {
+        before.append("\(d.product) \(d.configured)")
+        deviceFrames += 4 + 2 * d.interruptEndpoints.count
+    }
+    let freed = c.framesFreed, used = pmm.usedFrames
+    let ok = c.resetController("selftest")
+    var after: [String] = []
+    for case let d? in c.devices where !d.released { after.append("\(d.product) \(d.configured)") }
+    let pointers = c.devices.contains { d in d?.interruptEndpoints.contains { if case .pointer = $0.sink { return true } else { return false } } ?? false }
+    print("  note usb: reset: frames used \(used) -> \(pmm.usedFrames), \(c.framesFreed - freed) freed of \(deviceFrames)")
+    t.check("USB6: a controller reset frees every device frame and re-enumerates the same devices",
+            ok && c.framesFreed - freed == deviceFrames && before.sorted() == after.sorted() && !after.isEmpty)
+    t.check("USB6: after the reset: running, no error, the class drivers attached again",
+            c.running && c.status & (XHCISts.hostSystemError | XHCISts.hostControllerError | XHCISts.halted) == 0
+                && pointers && !usbKeyboards.isEmpty)
 }
 
 /// USB2: the devices at boot are enumerated and configured, and a control

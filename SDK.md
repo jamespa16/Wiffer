@@ -134,15 +134,28 @@ done in the kernel (500 ms, ~33/s) and the Caps/Num Lock LEDs set; `usb`
 shows a line per keyboard (reports, keys, repeats, held modifiers and
 locks, LEDs).
 
+Devices can be unplugged and plugged in at any time (USB6): a new
+connection is enumerated after a 100 ms debounce, a removed device's
+held buttons and keys are released and its memory freed, and `usb`
+counts it (`hotplug: connects N, disconnects N, devices freed N (F
+frames); controller resets N`). `usb reset` resets the controller and
+enumerates the ports again (the path a Host System Error, Host
+Controller Error or error Host Controller Event takes by itself) and
+prints `usb reset: done; N device(s) configured; state: running`.
+
 In the kernel, `XHCIController.controlTransfer(dev, setup, data:,
 ticksAllowed:) throws(USBError) -> [UInt8]` runs one control transfer
 synchronously on a device's EP0 (CPU 0 only, never from the event path),
 and HID class drivers hook in through `usbAttachClassDrivers` and
 `USBReportSink` / `usbDispatchReport` (`xhci_transfer.swift`;
 USB_ROADMAP.md USB3), and let go through `usbDetachClassDrivers(dev)`
-(a disconnect or a disabled device; USB6's hotplug). USB4's pointer
-driver is `usb_pointer.swift` (`.pointer(USBPointer)`), USB5's keyboard
-`usb_kbd.swift` (`.keyboard(USBKeyboard)`).
+(a disconnect, a disabled device, a controller reset; called before the
+device's memory is freed). USB4's pointer driver is `usb_pointer.swift`
+(`.pointer(USBPointer)`), USB5's keyboard `usb_kbd.swift`
+(`.keyboard(USBKeyboard)`). Teardown and controller reset are in
+`xhci_hotplug.swift` (`releaseDevice`, `freeDeviceMemory`,
+`resetController`): a class driver with frames of its own frees them
+there.
 
 ### Testing it
 

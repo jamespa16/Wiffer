@@ -4714,7 +4714,7 @@ def usb_pointer(s, timeout, check):
     if not check("desktop: on" in got, "USB4: the desktop starts", repr(got)):
         return
     log = s.command("usb log", timeout)
-    check(log.count("HID absolute pointer (X 0..32767, Y 0..32767), 5 buttons, wheel, report protocol") == 1,
+    check(log.count("HID absolute pointer (X 0..32767, Y 0..32767), 5 buttons, wheel, report protocol") >= 1,
           "USB4: usb log: the tablet is claimed as an absolute pointer (report protocol)", repr(log[-800:]))
     info = s.command("usb", timeout)
     msix = re.search(r"interrupts: MSI-X vector 0x52, (\d+) taken", info)
@@ -4856,8 +4856,160 @@ def usb_keyboard(s, timeout, check):
     check(re.search(r"keyboard slot \d+ interface 0: reports \d+, keys \d+, repeats [1-9]\d*", info) is not None
           and "repeating" not in info, "USB5: usb shows the keyboard's repeats, and no key still repeating", repr(info))
 
-USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_keyboard, usb_pointer,
-             usb_hotplug_plumbing, usb_hotplug_ports]
+# USB6: hotplug, teardown and controller reset.
+USB_COUNTS_RE = re.compile(r"devices (\d+) \(configured (\d+)\)")
+USB_HOTPLUG_RE = re.compile(r"hotplug: connects (\d+), disconnects (\d+), devices freed (\d+) \((\d+) frames\); "
+                            r"controller resets (\d+)")
+
+def usb_wait_lsusb(s, timeout, present=None, absent=None, limit=8.0):
+    """Poll `lsusb` until the product `present` is listed configured and
+    `absent` isn't listed at all. (ok, last lsusb output)."""
+    deadline = time.time() + limit
+    while True:
+        got = s.command("lsusb", timeout)
+        ok = ((present is None or re.search(rf"'{re.escape(present)}'[^\r\n]*, configured", got) is not None)
+              and (absent is None or f"'{absent}'" not in got))
+        if ok or time.time() > deadline:
+            return ok, got
+        time.sleep(0.2)
+
+def usb_mem_split(s, timeout):
+    """(frames used, frames the heap holds, heap bytes in use) from `mem`:
+    the heap keeps the chunk frames it grows into."""
+    got = s.command("mem", timeout)
+    f, h = re.search(r"(\d+) used \(", got), re.search(r"heap: (\d+) bytes in \d+ blocks, (\d+) chunk frames", got)
+    l = re.search(r"large:\d+ \((\d+) frames\)", got)
+    return (int(f[1]), int(h[2]) + int(l[1]), int(h[1])) if f and h and l else None
+
+def usb_counts(s, timeout):
+    """(devices, configured, connects, disconnects, freed, frames freed, resets) from `usb`."""
+    got = s.command("usb", timeout)
+    a, b = USB_COUNTS_RE.search(got), USB_HOTPLUG_RE.search(got)
+    return tuple(int(x) for x in a.groups() + b.groups()) if a and b else None
+
+def usb_replug(s, timeout, dev_id, driver, product):
+    """Unplug and replug one USB device; (unplugged and gone from lsusb,
+    back and configured, detail)."""
+    gone = s.device_del(dev_id, timeout)
+    out, got = usb_wait_lsusb(s, timeout, absent=product)
+    s.device_add(driver, bus="xhci.0", id=dev_id, display=s.usb_display)
+    back, got2 = usb_wait_lsusb(s, timeout, present=product)
+    return gone and out, back, f"deleted {gone}, gone {out}, back {back}: {got[-300:]!r} / {got2[-300:]!r}"
+
+def usb_hotplug_keyboard(s, timeout, check):
+    """USB6: the usb-kbd unplugged (torn down: no keyboard in `usb`) and
+    plugged back in (enumerated again on whatever port QEMU picks) types
+    in the shell."""
+    out, back, why = usb_replug(s, timeout, USB_KBD_ID, "usb-kbd", "QEMU USB Keyboard")
+    check(out and back, "USB6: the keyboard unplugged and replugged is torn down and enumerated again", why)
+    usb_sendkeys(s, key_names("echo replugged") + ["ret"])
+    got = s.read_prompt(timeout).decode(errors="replace")
+    check("\r\nreplugged\r\n" in got, "USB6: the replugged usb-kbd types", repr(got))
+
+def usb_reset_step(s, timeout, check):
+    """USB6: `usb reset` forces the controller-error path (reset, free,
+    re-enumerate): both devices come back configured, the keyboard types
+    and the tablet's moves land exactly."""
+    got = s.command("usb reset", timeout)
+    check("usb reset: done; 2 device(s) configured; state: running" in got, "USB6: usb reset re-enumerates both devices",
+          repr(got))
+    log = s.command("usb log", timeout)
+    check("controller reset: requested (usb reset)" in log and "controller reset done: running, 2 device(s) configured" in log,
+          "USB6: usb log records the reset", repr(log[-800:]))
+    usb_sendkeys(s, key_names("echo after reset") + ["ret"])
+    got = s.read_prompt(timeout).decode(errors="replace")
+    check("\r\nafter reset\r\n" in got, "USB6: the keyboard types after the controller reset", repr(got))
+    usb_check_tablet_position(s, timeout, check, "USB6 after usb reset")
+    info = s.command("usb", timeout)
+    check("state: running" in info and "HSE" not in info and "HCE" not in info and "halted" not in info
+          and "interrupts: MSI-X vector 0x52" in info, "USB6: after the reset: running, no error, MSI-X on", repr(info))
+
+def usb_hotplug_cycles(s, timeout, check):
+    """USB6: ten unplug/replug cycles of the tablet. Unplugged, the pointer
+    falls back to PS/2 (an HMP move moves it and `mouse` says PS/2 moved
+    it last); replugged, a tablet move lands exactly where sent. Frames
+    are where they started, the heap within a little (the bounded log), the
+    `usb` device count the same. Then an unplug in the middle of the
+    replug's enumeration leaves things clean too."""
+    m = usb_mouse(s, timeout)
+    if not check(m is not None, "USB6: mouse shows the screen", repr(m)):
+        return
+    w, h = m[3], m[4]
+    cx, cy = w // 2, h // 2
+    def cycle():
+        usb_tablet_move(s, tablet_raw(cx, w), tablet_raw(cy, h))
+        gone = s.device_del(USB_TABLET_ID, timeout)
+        out, got = usb_wait_lsusb(s, timeout, absent="QEMU USB Tablet")
+        s.monitor("mouse_move 5 3")
+        time.sleep(0.3)
+        ps2 = usb_mouse(s, timeout)
+        fell_back = ps2 is not None and (ps2[0], ps2[1]) == (cx + 5, cy + 3) and ps2[5] == "PS/2"
+        s.device_add("usb-tablet", bus="xhci.0", id=USB_TABLET_ID, display=s.usb_display)
+        back, got2 = usb_wait_lsusb(s, timeout, present="QEMU USB Tablet")
+        xr, yr = tablet_raw(cx // 2, w), tablet_raw(cy // 2, h)
+        usb_tablet_move(s, xr, yr)
+        tab = usb_mouse(s, timeout)
+        works = tab is not None and (tab[0], tab[1]) == (cx // 2, cy // 2) and "QEMU USB Tablet" in tab[5]
+        ok_out = gone and out and fell_back
+        return ok_out, back and works, f"deleted {gone}, gone {out}, PS/2 {ps2}, back {back}, tablet {tab}"
+    # Warm-up: the first teardown's own allocations, and the driver's log
+    # (a 128-line ring) filled, so its lines are replaced, not added.
+    for _ in range(12):
+        cycle()
+        if "older lines dropped" in s.command("usb log", timeout):
+            break
+    s.command("mem", timeout)
+    mem0, counts0 = usb_mem_split(s, timeout), usb_counts(s, timeout)
+    bad = []
+    t0 = time.time()
+    for i in range(10):
+        out, back, why = cycle()
+        if not (out and back):
+            bad.append(f"cycle {i + 1}: {why}")
+    elapsed = time.time() - t0
+    s.command("mem", timeout)
+    mem1, counts1 = usb_mem_split(s, timeout), usb_counts(s, timeout)
+    print(f"harness: usb: 10 tablet unplug/replug cycles in {elapsed:.1f} s; mem (frames used, of them heap, "
+          f"heap bytes) {mem0} -> {mem1}; "
+          f"usb (devices, configured, connects, disconnects, freed, frames freed, resets) {counts0} -> {counts1}")
+    check(not bad, "USB6: 10 tablet cycles: unplugged, the PS/2 mouse moves the pointer (last moved by PS/2); "
+          "replugged, tablet moves land exactly", "; ".join(bad))
+    check(mem0 is not None and mem1 is not None and mem1[0] - mem1[1] == mem0[0] - mem0[1]
+          and abs(mem1[2] - mem0[2]) < 16384,
+          "USB6: frames used outside the heap unchanged, heap steady over 10 unplug/replug cycles", f"{mem0} -> {mem1}")
+    check(counts0 is not None and counts1 is not None and counts1[:2] == counts0[:2] == (2, 2)
+          and counts1[2] - counts0[2] == 10 and counts1[3] - counts0[3] == 10 and counts1[4] - counts0[4] == 10,
+          "USB6: usb: 2 devices before and after; 10 connects, disconnects and devices freed", f"{counts0} -> {counts1}")
+    log = s.command("usb log", timeout)
+    check(not any(w in log for w in ("stray", "unhandled", "failed", "timeout", "controller error", "recovering")),
+          "USB6: usb log: no stray events, failures, timeouts or controller errors over the cycles", repr(log[-1500:]))
+    # Unplugged again while the replug is being debounced or enumerated:
+    # torn down, nothing hangs, and a clean replug works.
+    try:
+        s.device_del(USB_TABLET_ID, timeout)
+        usb_wait_lsusb(s, timeout, absent="QEMU USB Tablet")
+        for delay in (0.05, 0.12, 0.2):
+            s.device_add("usb-tablet", bus="xhci.0", id=USB_TABLET_ID, display=s.usb_display)
+            time.sleep(delay)
+            s.device_del(USB_TABLET_ID, timeout)
+        out, got = usb_wait_lsusb(s, timeout, absent="QEMU USB Tablet")
+        s.device_add("usb-tablet", bus="xhci.0", id=USB_TABLET_ID, display=s.usb_display)
+        back, got2 = usb_wait_lsusb(s, timeout, present="QEMU USB Tablet")
+    except (RuntimeError, OSError) as e:
+        check(False, "USB6: unplug during enumeration", repr(e))
+        return
+    counts = usb_counts(s, timeout)
+    log = s.command("usb log", timeout).replace("\r", "")
+    for line in log.splitlines()[-60:]:
+        if any(w in line for w in ("gone", "unconfigured", "timeout", "failed", "freed")):
+            print(f"harness: usb log: {line}")
+    check(out and back and counts is not None and counts[:2] == (2, 2),
+          "USB6: unplugged during the replug's debounce or enumeration (3 times): torn down, then a replug works",
+          f"{out} {back} {counts} {got2[-400:]!r}")
+    usb_check_tablet_position(s, timeout, check, "USB6 after the quick replugs")
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_keyboard, usb_hotplug_keyboard,
+             usb_reset_step, usb_pointer, usb_hotplug_cycles, usb_hotplug_plumbing, usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:
     return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)

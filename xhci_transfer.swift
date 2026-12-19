@@ -217,7 +217,7 @@ extension XHCIController {
     /// A Transfer Event on an interrupt endpoint (event path: no
     /// allocation). False if no endpoint matches (a stray).
     func handleReport(_ x: XHCITransferEvent) -> Bool {
-        guard let dev = device(x.slot), Int(x.endpoint) < dev.endpointByDCI.count,
+        guard let dev = device(x.slot), !dev.released, Int(x.endpoint) < dev.endpointByDCI.count,
               let ep = dev.endpointByDCI[Int(x.endpoint)] else { return false }
         guard let idx = ep.ring.memory.index(ofPhysical: x.trbPointer), ep.ring.complete(trbPhysical: x.trbPointer) else {
             return false
@@ -290,16 +290,16 @@ extension XHCIController {
         }
     }
 
-    /// Stop using a misbehaving device: Disable Slot (its endpoints stop),
-    /// keep its record for `lsusb`. The controller and the other devices
-    /// carry on. Its memory is freed by USB6's hotplug work.
+    /// Stop using a misbehaving device: the class drivers let go, Disable
+    /// Slot (its endpoints stop), its frames are freed (USB6), and its
+    /// record stays for `lsusb` until the port disconnects or Enable Slot
+    /// reuses the slot. The controller and the other devices carry on.
     func disableDevice(_ dev: USBDevice, _ why: String) {
         dev.disabled = true
         dev.configured = false
         dev.problem = "disabled: " + why
-        usbDetachClassDrivers(dev)
         xhciLogEvent("slot \(dev.slot) '\(dev.product)' disabled: \(why)")
-        _ = try? runCommand(XHCITRB.disableSlot(slot: dev.slot), "Disable Slot")
+        releaseDevice(dev, keepRecord: true)
     }
 
     /// `lsusb`: an endpoint's report counters.

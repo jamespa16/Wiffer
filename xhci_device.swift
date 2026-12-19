@@ -55,6 +55,12 @@ final class USBDevice {
     var connected = true
     /// Disabled after repeated errors (USB3): Disable Slot done, events ignored.
     var disabled = false
+    /// Disable Slot has completed for it (USB6).
+    var slotDisabled = false
+    /// USB6: its frames are freed and its endpoints dropped (a disabled
+    /// device kept for `lsusb`, or one being removed). Nothing may touch
+    /// its rings, contexts or buffers.
+    var released = false
     /// Interrupt IN endpoints (USB3), and the same by DCI (32 entries once
     /// configured) for the event path.
     var interruptEndpoints: [USBInterruptEndpoint] = []
@@ -138,7 +144,7 @@ extension XHCIController {
     func controlTransfer(_ dev: USBDevice, _ setup: USBSetupPacket, data: [UInt8] = [],
                          ticksAllowed: UInt64 = timerHz) throws(USBError) -> [UInt8] {
         let length = Int(setup.length)
-        guard running, dev.connected, length <= usbControlBufferBytes,
+        guard running, dev.connected, !dev.released, length <= usbControlBufferBytes,
               setup.isIn || data.count == length else { throw .badDevice }
         let tt = XHCITRB.transferType(for: setup)
         var trbs = [XHCITRB.setupStage(setup, transfer: tt)]
@@ -168,13 +174,23 @@ extension XHCIController {
         }
         control.lastTRB = td.last
         ringDoorbell(Int(dev.slot), 1)
+        var gone = false
         let finished = wait("control transfer slot \(dev.slot) request \(hexDigits(UInt64(setup.request), 2))",
                             ticksAllowed: ticksAllowed) {
             drainEvents()
-            return control.done
+            if control.done { return true }
+            // USB6: unplugged while waiting (QEMU then completes nothing):
+            // give up now rather than at the timeout. The slot is disabled
+            // by the teardown that follows.
+            if !rootPortConnected(dev.port) { gone = true; return true }
+            return false
         }
         let result = control
         control = USBControlWait()
+        if gone && !result.done {
+            dev.connected = false
+            throw .badDevice
+        }
         guard finished else {
             recoverEndpoint(dev, dci: 1, halted: false)
             throw .timeout
@@ -195,7 +211,7 @@ extension XHCIController {
     /// to it; the Data Stage's (short packet) records the residual, the
     /// last TRB's or any error ends the wait. False if it isn't for it.
     func handleControlEvent(_ x: XHCITransferEvent) -> Bool {
-        guard x.endpoint == 1, x.slot != 0, x.slot == control.slot, let dev = device(x.slot) else { return false }
+        guard x.endpoint == 1, x.slot != 0, x.slot == control.slot, let dev = device(x.slot), !dev.released else { return false }
         guard dev.ep0.complete(trbPhysical: x.trbPointer) else { return false }
         if x.trbPointer == control.dataTRB { control.residual = x.residual }
         let err = xhciCompletionError(x.code)
@@ -243,14 +259,26 @@ extension XHCIController {
         Int(slot) < devices.count ? devices[Int(slot)] : nil
     }
 
-    /// Every root port with a device at boot.
+    /// Every root port with a device at boot (and after a controller
+    /// reset). Every port's change bits are cleared first: QEMU leaves CSC
+    /// set after a reset, and a change bit already set raises no Port
+    /// Status Change event, so a later unplug or plug would go unseen.
     func enumeratePorts() {
         guard running, maxPorts > 0 else { return }
+        for port in 1...maxPorts {
+            let ps = XHCIPortStatus(portSC(port))
+            if ps.raw & XHCIPortStatus.changeBits != 0 { setPortSC(port, ps.writeClearChanges) }
+        }
         for port in 1...maxPorts where portSC(port) & XHCIPort.connected != 0 {
             enumerate(port: port)
         }
-        // The port changes these resets raised are handled.
-        portChangesPending = 0
+        // The port changes these resets raised are handled; a port whose
+        // connection changed meanwhile (CSC set again) stays pending.
+        var keep: UInt64 = 0
+        for port in 1...min(maxPorts, 63) where portChangesPending & (1 << UInt64(port)) != 0 {
+            if XHCIPortStatus(portSC(port)).connectChange { keep |= 1 << UInt64(port) }
+        }
+        portChangesPending = keep
     }
 
     /// Reset a root port and wait for it to be enabled. USB 2: Port Reset,
@@ -265,12 +293,14 @@ extension XHCIController {
             let done = wait("port \(port) reset", ticksAllowed: timerHz / 2 + 2) {
                 drainEvents()
                 let v = XHCIPortStatus(portSC(port))
-                return v.resetChange && !v.reset
+                return (v.resetChange && !v.reset) || !v.connected // USB6: unplugged meanwhile
             }
             if !done { return false }
         }
         ps = XHCIPortStatus(portSC(port))
-        setPortSC(port, ps.writeClearChanges)
+        // The reset's change bits, but not CSC: one set now is a new
+        // unplug or plug during the reset, for servicePortChanges (USB6).
+        setPortSC(port, ps.writeClearChanges & ~(1 << 17))
         // Reset recovery (USB 2.0 7.1.7.3: 10 ms) before the first request.
         let start = ticks
         _ = wait("port \(port) reset recovery", ticksAllowed: timerHz) { ticks &- start >= timerHz / 50 + 1 }
@@ -292,12 +322,17 @@ extension XHCIController {
             xhciLogEvent("port \(port): Enable Slot failed (\(usbErrorName(error)))")
             return
         }
-        guard slot >= 1, Int(slot) <= slotsEnabled, Int(slot) < devices.count, devices[Int(slot)] == nil else {
+        // A disabled device's record (frames already freed) gives way.
+        guard slot >= 1, Int(slot) <= slotsEnabled, Int(slot) < devices.count,
+              devices[Int(slot)] == nil || devices[Int(slot)]!.released else {
             xhciLogEvent("port \(port): Enable Slot gave unusable slot \(slot)")
             return
         }
+        retiredSlots[Int(slot)] = false
+        devices[Int(slot)] = nil
         guard let dev = addressDevice(port: port, slot: slot, speed: speed) else {
             _ = try? runCommand(XHCITRB.disableSlot(slot: slot), "Disable Slot")
+            retiredSlots[Int(slot)] = true
             return
         }
         devices[Int(slot)] = dev

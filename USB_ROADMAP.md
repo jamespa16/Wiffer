@@ -17,15 +17,15 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-19): USB0-USB5 done (`./run.sh --usb`, harness QMP,
+**Status (2026-12-19): USB0-USB6 done (`./run.sh --usb`, harness QMP,
 the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
 USB8; the xHCI runs with command and event rings and MSI-X; devices at
 boot are reset, addressed, read and configured, and `lsusb` lists them;
 control transfers and interrupt IN endpoints run; the tablet and a USB
 mouse drive the pointer, and the USB keyboard types like PS/2 with
-software repeat). USB6 (hotplug) is next: see USB5's lifecycle note for
-what it must tear down.**
+software repeat; devices are hot-plugged and torn down, and controller
+errors reset and re-enumerate). USB7 (on by default) is next.**
 
 ---
 
@@ -727,6 +727,106 @@ work.
 
 **Done when:** ten unplug/replug cycles leave memory and slot counts
 where they started and input still works.
+
+**As built (2026-12-19):** `xhci_hotplug.swift` (and small changes in
+`xhci.swift`, `xhci_device.swift`, `xhci_transfer.swift`).
+
+- **Hotplug, all in the main loop.** The event path still only sets a
+  port's bit. `servicePortChanges` (from `poll`, after the drain) reads
+  and clears the port's change bits; not connected → every device on the
+  port is removed; connected with CSC (a new connection, or an unplug and
+  replug faster than the poll) → any old device there is removed and the
+  port gets a debounce deadline (`usbConnectDebounceTicks`, 100 ms; a
+  change in between restarts it, a disconnect cancels it).
+  `serviceConnects` (once per tick) enumerates ports whose deadline has
+  passed and that still have a connection and no device, through the boot
+  path (`enumerate(port:)`). The bring-up now clears every port's change
+  bits first: QEMU leaves CSC set after the controller reset, and a change
+  bit already set raises no Port Status Change event, so a later plug on
+  an empty port went unseen (that was the "replugged tablet left alone on
+  port 7" of USB3).
+- **Unplug during enumeration.** Enumeration is synchronous, so the waits
+  watch for it: `rootPortConnected(port)` (PORTSC read only after a Port
+  Status Change for that port) ends the port reset wait and a control
+  transfer's wait at once (QEMU completes nothing for a detached device:
+  without this each request would wait out its second), the half-made
+  device stays with its reason, and the next `servicePortChanges` tears it
+  down. `resetPort` clears the reset's change bits but not CSC, so an
+  unplug or replug during the reset is still seen afterwards. The harness
+  unplugs during the replug's debounce or enumeration three times (50,
+  120, 200 ms after `device_add`) and then replugs cleanly.
+- **Teardown** (`removeDevice` → `releaseDevice`): `usbDetachClassDrivers`
+  first (buttons and keys released, the repeat stopped, the keyboard
+  dropped from `usbKeyboards`, the last mover forgotten), then Disable
+  Slot (it stops every endpoint, so nothing of the slot runs after it
+  completes; no separate Stop Endpoint), then `freeDeviceMemory`: the
+  DCBAA entry cleared (if it still points at this device's output
+  context), the four device frames (output and input contexts, EP0 ring,
+  control buffer) and each interrupt endpoint's ring and report-buffer
+  frames freed, the endpoints dropped (`interruptEndpoints`,
+  `endpointByDCI`, each sink back to `.count`), `released` set. The
+  slot is marked retired: its late Transfer Events are swallowed, not
+  stray, until Enable Slot hands it out again. A failed Disable Slot
+  keeps the memory (the controller may still use it) and requests a
+  controller reset, which frees it. `disableDevice` (USB3's error path)
+  goes through the same release and keeps the record for `lsusb` until
+  the port disconnects or the slot is reused. Nothing touches a released
+  device's rings: the event path checks `released` before the ring.
+- **Controller errors:** USBSTS HSE, HCE, or HCH while it should run
+  (checked once per tick in `poll`, and when a command times out), and a
+  Host Controller Event with any code but Success (Event Ring Full, Event
+  Lost: events may be gone, the rings can't be trusted) log and set
+  `resetPending`; `poll` then runs `resetController` (never the event
+  path). `resetController`: every device's class drivers detached,
+  in-flight bookkeeping cleared, halt + HCRST, *then* every device's memory
+  freed (halted: nothing reads it), the DCBAA's device entries zeroed
+  (entry 0, the scratchpad array, kept), MaxSlotsEn and DCBAAP written
+  again, ports powered, `commandRing.reset()` / `eventRing.reset()`
+  (lib/usb), `startRings()` (split out of `setupRings`), No-Op, the ports
+  enumerated, and the interrupter re-armed (IMOD, IMAN.IE, INTE; the PCI
+  MSI-X setup survives HCRST, so `pciEnableMSIX` isn't called again, which
+  would map another table). More than three automatic resets in ten
+  seconds and the controller is halted, its devices freed, and left alone
+  (`state: failed: repeated controller errors`). QEMU's xHCI can't be made
+  to raise HSE/HCE from outside, so `usb reset` (shell) forces the same
+  path; the selftest does one too.
+- `usb`: `hotplug: connects N, disconnects N, devices freed N (F frames);
+  controller resets N`; `usb reset` prints `usb reset: done; N device(s)
+  configured; state: running`.
+- Selftest (`usbResetTests`): a forced reset frees exactly the device
+  frames counted before it (4 + 2 per interrupt endpoint), brings back the
+  same devices configured with their class drivers, running without
+  error.
+- Harness (in the `usb` section): the keyboard unplugged and replugged
+  types in the shell; `usb reset` brings both devices back (keyboard types,
+  tablet positions exact, MSI-X still on: interrupts keep arriving after
+  HCRST in QEMU); on the desktop, ten tablet cycles: `device_del` → gone
+  from `lsusb` → an HMP `mouse_move` moves the pointer by exactly that
+  and `mouse` says `last moved by PS/2` → `device_add` with the same bus,
+  id and `display=` binding → configured again → a QMP absolute move lands
+  exactly. Before measuring, warm-up cycles run until the 128-line log
+  ring is full (its lines are then replaced, not added). Over the ten
+  cycles (about 1.3 s each): frames used outside the heap 574 → 574
+  (8347 used, 7773 of them heap chunks, both unchanged), heap bytes
+  31,736,960 → 31,737,472 (+512); `usb` 2 devices (2 configured) before
+  and after; 10 connects, 10 disconnects, 10 devices and 60 frames freed
+  (6 a tablet: 4 + ring + report buffers). `usb log` has no stray events,
+  failures, timeouts or controller errors. QEMU puts a replugged device on
+  a free physical port, so the tablet moves between root ports from cycle
+  to cycle. The three unplugs during the replug logged `port N: gone
+  before enumeration` (inside the debounce) and `Address Device failed
+  (TRB)` (mid-enumeration: QEMU fails the command for a detached port),
+  each cleaned up, then the clean replug worked. Full runs: `./run.sh
+  --test` 599 PASS, 0 FAIL, 943 selftests, 367 s; `./run.sh --test --usb`
+  671 PASS, 0 FAIL, 965 selftests, 435 s.
+- **Where USB8 plugs in:** a hub's port changes go through the same
+  debounce-then-`enumerate` path (route string and parent hub in place of
+  the root port; `rootPortConnected` becomes "the hub port still has it");
+  removing a hub removes its children first (a loop over `devices` by
+  parent slot, deepest first, not recursion). Bulk endpoints (storage) add
+  their frames to `freeDeviceMemory` and their detach (fail outstanding
+  block requests, unregister the `BlockDevice`) to
+  `usbDetachClassDrivers`.
 
 ## Phase USB7: on by default
 

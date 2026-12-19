@@ -351,6 +351,28 @@ final class XHCIController {
     /// An interrupt endpoint needs recovery (USB3; serviceRecovery).
     var recoveryPending = false
 
+    // Hotplug and controller recovery (USB6, xhci_hotplug.swift).
+    /// Per root port (index = port): the tick at which a new connection is
+    /// enumerated (debounce), 0 when none is waiting.
+    var connectDue: [UInt64] = []
+    /// Slots disabled by a teardown: their late Transfer Events are
+    /// swallowed, not counted stray, until Enable Slot hands them out again.
+    var retiredSlots: [Bool] = []
+    /// A controller reset the main loop must do (why), from an error seen
+    /// in the event path or a failed command.
+    var resetPending: String? = nil
+    /// USBSTS checked for HSE/HCE once per tick (poll).
+    var lastStatusCheck: UInt64 = 0
+    /// Automatic resets in the current window (repeated errors give up).
+    var recentResets = 0
+    var recentResetsSince: UInt64 = 0
+    // Counters (`usb`).
+    var connects = 0
+    var disconnects = 0
+    var devicesFreed = 0
+    var framesFreed = 0
+    var controllerResets = 0
+
     init?(_ dev: PCIDevice) {
         pci = dev
         guard let bar = dev.bars.first, !bar.isIO, bar.address != 0, bar.size >= 0x1000, bar.size <= 1 << 24 else {
@@ -452,6 +474,8 @@ final class XHCIController {
         state = "running"
         noOpCheck()
         devices = [USBDevice?](repeating: nil, count: slotsEnabled + 1)
+        retiredSlots = [Bool](repeating: false, count: slotsEnabled + 1)
+        connectDue = [UInt64](repeating: 0, count: maxPorts + 1)
         enumeratePorts()
         enableInterrupts()
         let connected = (1...max(maxPorts, 1)).filter { maxPorts > 0 && portSC($0) & XHCIPort.connected != 0 }
@@ -604,11 +628,22 @@ final class XHCIController {
             xhciLogEvent("ring memory rejected (alignment)")
             return false
         }
-        let cmd = XHCIProducerRing(memory: cm)
-        commandRing = cmd
+        commandRing = XHCIProducerRing(memory: cm)
         eventRing = ev
         // The DCBAA has at most 256 8-byte entries: its frame's upper half is free.
         erstPhys = dcbaaPhys + 0x800
+        guard startRings() else { return false }
+        xhciLogEvent("rings: command 0x\(hexDigits(UInt64(cmdPhys), 8)), event 0x\(hexDigits(UInt64(evPhys), 8)) "
+            + "(\(em.trbCount) TRBs, ERST 0x\(hexDigits(UInt64(erstPhys), 8))); running, usbsts 0x\(hexDigits(UInt64(status), 8))")
+        return true
+    }
+
+    /// Program the rings (as they are now: fresh, or reset after a
+    /// controller reset) into the controller and Run: the ERST entry, CRCR,
+    /// ERSTSZ, ERDP, then ERSTBA (which arms the event ring), IMAN with IE
+    /// off, R/S. False, logged, if HCH doesn't clear.
+    func startRings() -> Bool {
+        guard let cmd = commandRing, let ev = eventRing else { return false }
         ev.writeERSTEntry(at: pmm.identity(erstPhys))
         dma_fence()
         opWrite64(XHCIOp.crcr, cmd.dequeuePointerForHardware)
@@ -619,8 +654,6 @@ final class XHCIController {
         opWrite(XHCIOp.usbCmd, (opRead(XHCIOp.usbCmd) & ~XHCICmd.interrupterEnable) | XHCICmd.run)
         guard wait("run (HCH clear)", ticksAllowed: timerHz / 10 + 2, { status & XHCISts.halted == 0 }) else { return false }
         running = true
-        xhciLogEvent("rings: command 0x\(hexDigits(UInt64(cmdPhys), 8)), event 0x\(hexDigits(UInt64(evPhys), 8)) "
-            + "(\(em.trbCount) TRBs, ERST 0x\(hexDigits(UInt64(erstPhys), 8))); running, usbsts 0x\(hexDigits(UInt64(status), 8))")
         return true
     }
 
@@ -633,6 +666,13 @@ final class XHCIController {
     /// needs, like virtio's) the ring stays polled from the main loop.
     func enableInterrupts() {
         guard running else { return }
+        if msix { // after a controller reset: the PCI MSI-X setup survives HCRST
+            intrWrite(XHCIIntr.imod, xhciIMODInterval)
+            intrWrite(XHCIIntr.iman, 3)
+            opWrite(XHCIOp.usbCmd, opRead(XHCIOp.usbCmd) | XHCICmd.interrupterEnable)
+            drainEvents()
+            return
+        }
         guard x2apicEnabled, pciEnableMSIX(pci, vector: Vector.usb, apicID: apicID()) else {
             xhciLogEvent("interrupts: no MSI-X\(x2apicEnabled ? "" : " (no x2APIC)"); event ring polled")
             return
@@ -682,6 +722,7 @@ final class XHCIController {
         guard done, let c = pendingCompletion else {
             commandTimeouts += 1
             abortCommandRing()
+            checkControllerStatus("command \(what) timed out")
             throw .timeout
         }
         pendingCompletion = nil
@@ -757,7 +798,11 @@ final class XHCIController {
             if port >= 1 && Int(port) <= maxPorts && port < 64 { portChangesPending |= 1 << UInt64(port) }
         case .hostController(let code):
             controllerEvents += 1
-            xhciLogEvent("host controller event: code \(code)")
+            let name = xhciCompletionError(code).map { usbErrorName($0) } ?? "Success"
+            xhciLogEvent("host controller event: code \(code) (\(name))")
+            // Any error (Event Ring Full, Event Lost, ...): events may have
+            // been dropped and the rings can't be trusted. Reset (USB6).
+            if code != 1 { requestReset("host controller event code \(code) (\(name))") }
         case .other(let type):
             unknownEvents += 1
             xhciLogEvent("unhandled event TRB type \(type)")
@@ -770,29 +815,11 @@ final class XHCIController {
         if handleControlEvent(x) || handleReport(x) { return }
         // Stop Endpoint ends the TRB in progress with Stopped: expected.
         if x.code == 26 || x.code == 27 { return }
+        // A device torn down (USB6): its last events, not strays.
+        if Int(x.slot) < retiredSlots.count && retiredSlots[Int(x.slot)] { return }
+        if let d = device(x.slot), d.released || !d.connected { return }
         strayEvents += 1
         xhciLogEvent("stray transfer event: slot \(x.slot) ep \(x.endpoint) code \(x.code)")
-    }
-
-    /// Port Status Change events, after a drain: clear the port's change
-    /// bits (so the next change raises a new event) and log it.
-    func servicePortChanges() {
-        while portChangesPending != 0 {
-            let port = portChangesPending.trailingZeroBitCount
-            portChangesPending &= portChangesPending - 1
-            let ps = XHCIPortStatus(portSC(port))
-            setPortSC(port, ps.writeClearChanges)
-            xhciLogEvent("port \(port): status change, " + xhciPortStatus(ps.raw, protocolOf(port)))
-            // Hotplug proper is USB6: a device whose port lost its
-            // connection is only marked, and its events ignored.
-            if !ps.connected {
-                for case let dev? in devices where dev.port == port && dev.connected {
-                    dev.connected = false
-                    usbDetachClassDrivers(dev)
-                    xhciLogEvent("slot \(dev.slot) '\(dev.product)' disconnected")
-                }
-            }
-        }
     }
 
     /// The main loop's share (pollEvents): drain, then the work the event
@@ -802,8 +829,18 @@ final class XHCIController {
         drainEvents()
         usbPointerFlush()
         if !usbKeyboards.isEmpty { keyboardPoll() } // USB5: typematic repeat, LEDs
-        if portChangesPending != 0 { servicePortChanges() }
+        if portChangesPending != 0 { servicePortChanges() } // USB6: hotplug
         if recoveryPending { serviceRecovery() }
+        let t = ticks
+        if t != lastStatusCheck { // USB6: HSE/HCE, once per tick
+            lastStatusCheck = t
+            checkControllerStatus(nil)
+            serviceConnects()
+        }
+        if let why = resetPending {
+            resetPending = nil
+            automaticReset(why)
+        }
     }
 
     // MARK: `usb`
@@ -841,6 +878,8 @@ final class XHCIController {
         }
         out.append("  devices \(devices.reduce(0) { $0 + ($1 == nil ? 0 : 1) }) (configured \(configured)); "
             + "interrupt reports \(reports), errors \(errors), recoveries \(recoveries)")
+        out.append("  hotplug: connects \(connects), disconnects \(disconnects), devices freed \(devicesFreed) "
+            + "(\(framesFreed) frames); controller resets \(controllerResets)")
         out += usbKeyboardLines()
         if protocols.isEmpty { out.append("  protocols: none listed") }
         for p in protocols {
@@ -919,12 +958,17 @@ extension Shell {
             Command(name: "lsusb", args: "[-x]", help: "USB devices, interfaces and endpoints; -x: raw descriptors") { sh, args in
                 for l in lsusbLines(args) { sh.say(l) }
             },
-            Command(name: "usb", args: "[log]", help: "xHCI controller and root ports; usb log: driver events") { sh, args in
+            Command(name: "usb", args: "[log|reset]",
+                    help: "xHCI controller and root ports; usb log: driver events; usb reset: reset and re-enumerate") { sh, args in
                 if args.count == 1 && args[0] == "log" {
                     for l in xhciLogLines() { sh.say(l) }
                     return
                 }
-                if !args.isEmpty { sh.say("usage: usb [log]"); return }
+                if args.count == 1 && args[0] == "reset" {
+                    for l in usbResetCommand() { sh.say(l) }
+                    return
+                }
+                if !args.isEmpty { sh.say("usage: usb [log|reset]"); return }
                 for l in usbLines() { sh.say(l) }
             },
         ]
