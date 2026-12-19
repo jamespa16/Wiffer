@@ -494,9 +494,8 @@ Pick and choose. Each is independent.
   heap, tasks, compositor stats), and a file browser that opens the editor.
 - **Better input.** QEMU's `usb-tablet` gives absolute mouse coordinates
   and no grab: done under `./run.sh --usb` (xHCI driver, USB_ROADMAP.md
-  USB0-USB4: tablet and USB mouse, MSI-X); on by default at USB7. Keyboard
-  typematic repeat for held arrows can be done in software, from key-down
-  plus timer.
+  USB0-USB5: tablet and USB mouse, MSI-X, a USB keyboard with typematic
+  repeat in software from key-down plus timer); on by default at USB7.
 - **Isolation.** Your own page tables (guard pages, then ring-3 apps via
   the GDT user slots and TSS `rsp0` from Phase A), and preemptive
   scheduling on the timer. This is where a "basic" WM turns into a real OS.

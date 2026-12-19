@@ -127,7 +127,12 @@ command shows the position, buttons, screen size, PS/2 counters, `last
 moved by PS/2 | USB slot N '<product>' | none`, and one line per USB
 pointer (kind, protocol, reports, moves, wheel notches, buttons). `usb`
 shows `interrupts: MSI-X vector 0x52, N taken` (or `none (event ring
-polled)` without MSI-X / x2APIC).
+polled)` without MSI-X / x2APIC). A USB keyboard (boot protocol) types
+exactly like the PS/2 one (its usages become set 1 scancodes for the
+same decoder, so programs get the same `Key`s), with typematic repeat
+done in the kernel (500 ms, ~33/s) and the Caps/Num Lock LEDs set; `usb`
+shows a line per keyboard (reports, keys, repeats, held modifiers and
+locks, LEDs).
 
 In the kernel, `XHCIController.controlTransfer(dev, setup, data:,
 ticksAllowed:) throws(USBError) -> [UInt8]` runs one control transfer
@@ -136,7 +141,8 @@ and HID class drivers hook in through `usbAttachClassDrivers` and
 `USBReportSink` / `usbDispatchReport` (`xhci_transfer.swift`;
 USB_ROADMAP.md USB3), and let go through `usbDetachClassDrivers(dev)`
 (a disconnect or a disabled device; USB6's hotplug). USB4's pointer
-driver is `usb_pointer.swift` (`.pointer(USBPointer)`).
+driver is `usb_pointer.swift` (`.pointer(USBPointer)`), USB5's keyboard
+`usb_kbd.swift` (`.keyboard(USBKeyboard)`).
 
 ### Testing it
 

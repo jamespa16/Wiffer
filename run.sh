@@ -36,9 +36,9 @@
 #                      -device usb-kbd,bus=xhci.0 (USB_ROADMAP.md); combines
 #                      with --gpu / --venus / --uefi; works with --test (env
 #                      WIFFER_USB=1: every harness machine gets the devices,
-#                      plus the `usb` section). Until USB5 the guest doesn't
-#                      drive the usb-kbd, which takes the window's keys from
-#                      QEMU: type over serial (this terminal) meanwhile
+#                      plus the `usb` section). The usb-kbd takes the
+#                      window's keys from QEMU, and the guest drives it
+#                      (USB5), so the window keyboard works as with PS/2
 #   ./run.sh --nodisk  no virtio disk (default: build/disk.img, 64 MiB FAT32,
 #                      mounted at /disk; made by tests/fat32.py if missing,
 #                      never touched if present); with --test the harness's

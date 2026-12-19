@@ -22,11 +22,13 @@
 
 /// The HID seam: where an interrupt IN endpoint's reports go. `.count`
 /// only counts them (the endpoint keeps the last one): an interface no
-/// class driver claimed. USB4: `.pointer` (tablet, mouse; usb_pointer.swift).
-/// Set in `usbAttachClassDrivers`, handled in `usbDispatchReport`.
+/// class driver claimed. USB4: `.pointer` (tablet, mouse; usb_pointer.swift);
+/// USB5: `.keyboard` (boot keyboard; usb_kbd.swift). Set in
+/// `usbAttachClassDrivers`, handled in `usbDispatchReport`.
 enum USBReportSink {
     case count
     case pointer(USBPointer)
+    case keyboard(USBKeyboard)
 }
 
 /// Repeated errors on one endpoint (no good report between) before the
@@ -83,6 +85,8 @@ func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: U
         break // counted (and kept) by the caller
     case .pointer(let p):
         usbPointerReport(dev, p, ep.lastReport)
+    case .keyboard(let k):
+        usbKeyboardReport(k, ep.lastReport)
     }
 }
 
@@ -91,7 +95,8 @@ func usbDispatchReport(_ dev: USBDevice, _ ep: USBInterruptEndpoint, _ report: U
 /// transfers are fine (`c.controlTransfer(dev, usbReqHIDSetIdle(...))`).
 /// Each HID interface's report descriptor is parsed (hostile input: a
 /// bad one is logged, and a boot device falls back to boot protocol);
-/// USB4 claims pointers. Anything unclaimed keeps counting.
+/// USB5 claims keyboards, then USB4 pointers. Anything unclaimed keeps
+/// counting.
 func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
     guard let cfg = dev.configuration else { return }
     for ep in dev.interruptEndpoints {
@@ -104,6 +109,7 @@ func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
                 xhciLogEvent("slot \(dev.slot) interface \(n): report descriptor rejected (\(hidReportErrorName(error)))")
             }
         }
+        if c.attachKeyboard(dev, ep, iface.descriptor, parsed) { continue }
         if c.attachPointer(dev, ep, iface.descriptor, parsed) { continue }
         xhciLogEvent("slot \(dev.slot) interface \(n): HID \(hexDigits(UInt64(iface.descriptor.interfaceSubClass), 2))/"
             + "\(hexDigits(UInt64(iface.descriptor.interfaceProtocol), 2)): no driver, reports counted")
@@ -112,9 +118,10 @@ func usbAttachClassDrivers(_ c: XHCIController, _ dev: USBDevice) {
 
 /// The device is going away (a disconnect, disabled after errors; USB6's
 /// hotplug): the class drivers let go of what they hold (buttons and
-/// keys pressed, the last-mover record).
+/// keys pressed, the last-mover record, the key repeat).
 func usbDetachClassDrivers(_ dev: USBDevice) {
     usbPointerDetach(dev)
+    usbKeyboardDetach(dev)
 }
 
 extension XHCIController {

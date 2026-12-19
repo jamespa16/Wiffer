@@ -801,6 +801,7 @@ final class XHCIController {
         guard running else { return }
         drainEvents()
         usbPointerFlush()
+        if !usbKeyboards.isEmpty { keyboardPoll() } // USB5: typematic repeat, LEDs
         if portChangesPending != 0 { servicePortChanges() }
         if recoveryPending { serviceRecovery() }
     }
@@ -840,6 +841,7 @@ final class XHCIController {
         }
         out.append("  devices \(devices.reduce(0) { $0 + ($1 == nil ? 0 : 1) }) (configured \(configured)); "
             + "interrupt reports \(reports), errors \(errors), recoveries \(recoveries)")
+        out += usbKeyboardLines()
         if protocols.isEmpty { out.append("  protocols: none listed") }
         for p in protocols {
             out.append("  protocol USB \(p.version): ports \(p.firstPort)-\(p.firstPort + p.portCount - 1)")

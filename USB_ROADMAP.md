@@ -17,14 +17,15 @@ change as any public surface.
 
 Phases are named **USB0–USB8** (ROADMAP.md already has a Phase U).
 
-**Status (2026-12-19): USB0-USB4 done (`./run.sh --usb`, harness QMP,
+**Status (2026-12-19): USB0-USB5 done (`./run.sh --usb`, harness QMP,
 the `usb` section, the input-routing finding; `lib/usb` built,
 host-tested and compiled into the kernel, including the library parts of
-USB5 and USB8; the xHCI runs with command and event rings and MSI-X;
-devices at boot are reset, addressed, read and configured, and `lsusb`
-lists them; control transfers and interrupt IN endpoints run; the tablet
-and a USB mouse drive the pointer). USB5 (keyboard) is next, on USB3's
-report seam.**
+USB8; the xHCI runs with command and event rings and MSI-X; devices at
+boot are reset, addressed, read and configured, and `lsusb` lists them;
+control transfers and interrupt IN endpoints run; the tablet and a USB
+mouse drive the pointer, and the USB keyboard types like PS/2 with
+software repeat). USB6 (hotplug) is next: see USB5's lifecycle note for
+what it must tear down.**
 
 ---
 
@@ -185,8 +186,9 @@ passes.
     realize, so with one present HMP `sendkey` (and QMP key events with no
     `device`) go to it and the PS/2 keyboard gets nothing. Under `--usb`
     the harness's keyboard checks failed until this was handled, and
-    interactively the window's keys go to the (not yet driven) usb-kbd
-    until USB5: type over serial meanwhile.
+    interactively the window's keys go to the usb-kbd (driven since USB5,
+    so the window keyboard works under `--usb`; before that it was dead
+    and you typed over serial).
   - QMP `input-send-event`'s `device` argument names a **display**
     (console), not an input device. Naming the tablet's id aborted QEMU
     under `-display none` (`Property 'qemu-fixed-text-console.device' not
@@ -648,6 +650,70 @@ usages packed in a UInt64, no allocation) and modifier bits set and
 cleared; ErrorRollOver reports keep the held keys and apply only the
 modifier byte. The usage → `Key` table and typematic repeat are kernel
 work.
+
+**As built (kernel, 2026-12-19):** `usb_kbd.swift`.
+
+- Attach (`attachKeyboard`, offered before the pointer driver): a 03/01/01
+  interface, or a report descriptor laid out like the boot report
+  (`hidLooksLikeBootKeyboard`), gets SET_PROTOCOL(boot) (if that fails a
+  boot-layout one carries on in report protocol) and SET_IDLE(0), so
+  reports come only on a change. The sink is `.keyboard(USBKeyboard)`;
+  the keyboard is added to `usbKeyboards`. `usb log`: `HID keyboard, boot
+  protocol`.
+- Reports (`usbKeyboardReport`, event path, no allocation):
+  `HIDBootKeyboard.apply` diffs; each change becomes the scancode set 1
+  bytes the PS/2 keyboard would send (`usbUsageScancode`: usage → make
+  code, 0x100 for E0-prefixed; letters, digits, punctuation, F1-F12,
+  arrows and the navigation block, the keypad, Caps/Num/Scroll Lock, the
+  eight modifiers, the menu key; Pause and the international keys map to
+  nothing) and is fed to the keyboard's own `ScancodeDecoder`, the PS/2
+  decoder type, so the `Key`s are identical by construction and Shift,
+  Ctrl, Alt/AltGr, Super, Caps and Num Lock are tracked by the same code.
+  Each USB keyboard has its own decoder (modifier and lock state, and no
+  shared E0 state with the PS/2 byte stream). Order within a report:
+  modifiers down, modifiers up, keys up, keys down. Keys go to
+  `events.post(.key)` like PS/2's.
+- Typematic repeat in software: a key down (not a modifier, Caps, Num or
+  Scroll Lock) becomes the repeating key, first repeat after 50 ticks
+  (500 ms), then every 3 ticks (30 ms, ~33/s), by feeding its make code
+  again, as a PS/2 keyboard's own repeat does. It stops when that key is
+  released, when another key goes down (which repeats instead, as on
+  PS/2), and on detach. Run from `poll` after the drain
+  (`keyboardPoll`), which the 100 Hz timer wakes; one repeat per poll at
+  most, so a late loop doesn't burst. The harness's 1 s hold types 18
+  characters.
+- LEDs: `keyboardPoll` sends SET_REPORT(output) with the Num/Caps Lock
+  bits whenever the decoder's lock state differs from what was last sent
+  (once at start: 0x00). A control transfer, so never from the event
+  path; three failures and it stops trying. `usb` shows `LEDs 0x02`
+  with Caps Lock on.
+- `usb`: a line per keyboard (reports, keys, repeats, roll-overs, held
+  modifiers and locks, the repeating usage, LEDs).
+- **Lifecycle (what USB6's hotplug must tear down):** `usbDetachClassDrivers
+  (dev)`, already called on a port disconnect and from `disableDevice`,
+  runs `usbKeyboardDetach` (stops the repeat, releases every held key and
+  modifier through the decoder via `HIDBootKeyboard.reset()`, removes the
+  keyboard from `usbKeyboards`) and `usbPointerDetach` (releases held
+  buttons, forgets the device as `pointerLastMoved`). The sinks are owned
+  by the endpoints (`USBInterruptEndpoint.sink`); `USBKeyboard` holds the
+  slot number, not the device, so there is no reference cycle. USB6 must
+  call it *before* it frees the endpoint rings and the slot, and reset
+  `ep.sink` with the endpoints. A re-enumerated device gets fresh sinks
+  from `usbAttachClassDrivers`.
+- Harness (`usb_keyboard`, before the desktop): every PS/2
+  `KEYBOARD_CHECKS` entry plus Shift symbols, Caps Lock, the keypad
+  operators and Enter, Ctrl-A, Ctrl-C and Delete are typed through HMP
+  `sendkey` (PS/2) and then as QMP key events to the usb-kbd (each
+  modifier down, key down, key up, modifiers up, paced 30 ms); the two
+  transcripts must match (colour resets and uptime's digits aside). Caps
+  Lock's LED goes to 0x02 and back. A 1 s hold of `x` types 8-45 `x`s
+  and nothing after the release. On the desktop, usb-kbd keys reach
+  `wintest`. Selftest: boot reports through a scratch keyboard give the
+  same `Key`s as the PS/2 decoder fed the matching scancodes, and the
+  repeat bookkeeping (start, move, stop, modifiers, Caps Lock, detach).
+- Interactive `./run.sh --usb`: the window's keys go to the usb-kbd
+  (QEMU activates it), which now types; PS/2 stays for the harness's
+  console-less `sendkey`.
 
 ## Phase USB6: hotplug and robustness
 

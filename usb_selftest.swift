@@ -15,6 +15,7 @@ func usbTests(_ t: inout SelfTest) {
     usbDeviceTests(&t, c)
     usbTransferTests(&t, c)
     usbPointerTests(&t, c)
+    usbKeyboardTests(&t, c)
 }
 
 /// USB2: the devices at boot are enumerated and configured, and a control
@@ -166,4 +167,66 @@ func usbPointerTests(_ t: inout SelfTest, _ c: XHCIController) {
     (mouse.x, mouse.y, mouse.buttons, pointerLastMoved) = saved
     (tp.lastX, tp.lastY, tp.haveLast) = savedLast
     cursorMove(x: mouse.x, y: mouse.y)
+}
+
+/// USB5: the keyboard is claimed in boot protocol; boot reports through a
+/// scratch keyboard give the Keys the PS/2 decoder gives for the same
+/// keys (modifiers, Ctrl, arrows, function keys, keypad), in order; the
+/// typematic repeat starts on a key down, moves to the next key, ignores
+/// modifiers and stops on release and on detach.
+func usbKeyboardTests(_ t: inout SelfTest, _ c: XHCIController) {
+    var claimed = false
+    for case let d? in c.devices {
+        for ep in d.interruptEndpoints { if case .keyboard = ep.sink { claimed = true } }
+    }
+    t.check("USB5: the keyboard is claimed (boot protocol, SET_IDLE)", claimed && !usbKeyboards.isEmpty)
+
+    let k = USBKeyboard(slot: 0, interface: 0)
+    var keys: [Key] = []
+    func report(_ mods: UInt8, _ a: UInt8 = 0, _ b: UInt8 = 0) {
+        if let d = k.state.apply([mods, 0, a, b, 0, 0, 0, 0]) { usbKeyboardApply(k, d) { keys.append($0) } }
+    }
+    report(HIDModifier.leftShift)         // Shift
+    report(HIDModifier.leftShift, 0x04)   // Shift+A
+    report(0, 0x04)                       // Shift up: nothing new
+    report(0)                             // A up
+    report(HIDModifier.rightCtrl, 0x06)   // Ctrl+C at once
+    report(0)
+    report(0, 0x52)                       // Up
+    report(0, 0x52, 0x3E)                 // + F5
+    report(0)
+    report(0, 0x55); report(0, 0x58); report(0, 0x4C); report(0, 0x1F); report(0) // keypad *, keypad Enter, Delete, 2
+    report(HIDModifier.leftShift, 0x1F); report(0)                                  // @
+    let want: [Key] = [
+        Key(.char(0x41), shift: true), Key(.char(0x03), ctrl: true), Key(.up), Key(.function(5)),
+        Key(.char(0x2A)), Key(.char(0x0D)), Key(.delete), Key(.char(0x32)), Key(.char(0x40), shift: true),
+    ]
+    // The same keys through the PS/2 decoder (scancode set 1).
+    var ps2 = ScancodeDecoder()
+    var ps2Keys: [Key] = []
+    for b: UInt8 in [0x2A, 0x1E, 0xAA, 0x9E, 0xE0, 0x1D, 0x2E, 0xE0, 0x9D, 0xAE, 0xE0, 0x48, 0x3F, 0xE0, 0xC8, 0xBF,
+                     0x37, 0xB7, 0xE0, 0x1C, 0xE0, 0x9C, 0xE0, 0x53, 0xE0, 0xD3, 0x03, 0x83, 0x2A, 0x03, 0xAA, 0x83] {
+        if let key = ps2.feedKey(b) { ps2Keys.append(key) }
+    }
+    t.check("USB5: boot reports give the Keys PS/2 scancodes give (Shift, Ctrl, arrows, F5, keypad, Delete)",
+            keys == want && ps2Keys == want)
+
+    // Typematic repeat bookkeeping.
+    report(0, 0x0B) // h down
+    let started = k.repeatUsage == 0x0B && k.repeatAt &+ 2 > ticks &+ usbRepeatDelayTicks
+    report(0, 0x0B, 0x0C) // + i: i repeats now
+    let moved = k.repeatUsage == 0x0C
+    report(0, 0x0B) // i up: stops (h doesn't resume, as on PS/2)
+    let stopped = k.repeatUsage == 0
+    report(HIDModifier.leftShift, 0x0B) // a modifier alone doesn't start one
+    let modifierIgnored = k.repeatUsage == 0
+    report(HIDModifier.leftShift, 0x0B, 0x39) // Caps Lock doesn't repeat (and stops h's)
+    let lockIgnored = k.repeatUsage == 0
+    report(HIDModifier.leftShift, 0x0B, 0x39)
+    report(0, 0x0D) // j
+    keys = []
+    usbKeyboardApply(k, k.state.reset()) { keys.append($0) }
+    t.check("USB5: typematic repeat: starts on a key down, moves to the next key, stops on release and on detach, not for modifiers or Caps Lock",
+            started && moved && stopped && modifierIgnored && lockIgnored && k.repeatUsage == 0 && keys.isEmpty
+                && !k.decoder.shift && k.decoder.capsLock)
 }

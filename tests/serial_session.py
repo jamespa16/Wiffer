@@ -4470,7 +4470,7 @@ def usb_input_routing(s, timeout, check):
     """USB0: with the USB devices bound to the display, console-less input
     (HMP mouse_move / mouse_button / sendkey) still reaches PS/2, and QMP
     input sent to the USB display is accepted (it reaches the tablet and
-    usb-kbd, which the guest doesn't drive yet: USB4/USB5)."""
+    usb-kbd: USB4/USB5 check what the guest does with it)."""
     devs = usb_info(s)
     check(any(d[2] == "QEMU USB Tablet" and d[3] == USB_TABLET_ID for d in devs)
           and any(d[2] == "QEMU USB Keyboard" and d[3] == USB_KBD_ID for d in devs),
@@ -4752,6 +4752,10 @@ def usb_pointer(s, timeout, check):
         usb_tablet_move(s, tablet_raw(cx + 20, w), tablet_raw(cy + 20, h))
         usb_click(s)
         check(b"ev click 1" in s.read_until(b"ev click 1", timeout), "USB4: a tablet click runs the program's button")
+        usb_sendkeys(s, ["a", "shift-b"])  # USB5: the usb-kbd types into the focused window
+        got = s.read_until(b"ev key 66", timeout)
+        check(b"ev key 97" in got and b"ev key 66" in got, "USB5: usb-kbd keys reach the focused program's window",
+              repr(got[-300:]))
         usb_tablet_move(s, tablet_raw(cx + 100, w), tablet_raw(cy + 120, h))
         usb_click(s, "wheel-up")
         got = s.read_until(b"ev wheel", timeout) + s.read_until(b"\n", 2)
@@ -4779,8 +4783,81 @@ def usb_pointer(s, timeout, check):
     else:
         print(f"harness: usb: scale 2 not available here ({got.strip()!r}); resize step skipped")
 
-USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_pointer, usb_hotplug_plumbing,
-             usb_hotplug_ports]
+# USB5: the same keys typed on the PS/2 keyboard (HMP sendkey) and on the
+# usb-kbd (QMP key events to the USB display) must give the same
+# transcript. (keys in sendkey's names, expected output fragment.)
+USB_KEYBOARD_CHECKS = KEYBOARD_CHECKS + [
+    # Shift with symbols, Caps Lock (toggled back), keypad operators.
+    (["e", "c", "h", "o", "spc", "shift-a", "shift-minus", "shift-2", "b", "shift-slash", "ret"], "\r\nA_@b?\r\n"),
+    (["e", "c", "h", "o", "spc", "caps_lock", "a", "b", "caps_lock", "c", "ret"], "\r\nABc\r\n"),
+    (["e", "c", "h", "o", "spc", "kp_multiply", "kp_subtract", "kp_add", "kp_divide", "kp_enter"], "\r\n*-+/\r\n"),
+    # Ctrl: Ctrl-A goes to the start of the line, Ctrl-C abandons it; Delete.
+    (["c", "h", "o", "spc", "h", "m", "ctrl-a", "e", "ret"], "\r\nhm\r\n"),
+    (["e", "c", "h", "o", "spc", "n", "o", "ctrl-c"], "^C"),
+    (["e", "c", "h", "o", "spc", "a", "x", "b", "left", "left", "delete", "ret"], "\r\nab\r\n"),
+]
+
+def usb_sendkeys(s, keys, pause=0.03):
+    """Type `keys` (sendkey names, "shift-a" style combos) on the usb-kbd:
+    each modifier down, the key down and up, the modifiers up, one QMP
+    event at a time and paced (the keyboard's endpoint is polled every
+    8 ms; QEMU reports one change per poll)."""
+    for k in keys:
+        *mods, key = k.split("-")
+        for m in mods:
+            s.input_send([key_event(m, True)], usb=True)
+            time.sleep(pause)
+        s.input_send([key_event(key, True)], usb=True)
+        time.sleep(pause)
+        s.input_send([key_event(key, False)], usb=True)
+        time.sleep(pause)
+        for m in reversed(mods):
+            s.input_send([key_event(m, False)], usb=True)
+            time.sleep(pause)
+
+def usb_keyboard(s, timeout, check):
+    """USB5: keys typed on the usb-kbd give exactly the transcript the same
+    keys give on the PS/2 keyboard (modifiers, Caps Lock, arrows, Delete,
+    Tab completion, history, keypad, Ctrl-A / Ctrl-C); a held key repeats
+    in software (500 ms delay, about 33/s) and stops on release."""
+    log = s.command("usb log", timeout)
+    check("HID keyboard, boot protocol" in log, "USB5: usb log: the keyboard is claimed (boot protocol)", repr(log[-600:]))
+    def norm(t):  # colour resets fall either side of a read; uptime's numbers differ
+        return re.sub(r"\d+", "#", re.sub(r"\x1b\[[0-9;]*m", "", t))
+    for keys, want in USB_KEYBOARD_CHECKS:
+        s.sendkeys(keys)
+        ps2 = s.read_prompt(timeout).decode(errors="replace")
+        usb_sendkeys(s, keys)
+        usb = s.read_prompt(timeout).decode(errors="replace")
+        check(want in ps2 and norm(usb) == norm(ps2), f"USB5: usb-kbd types like PS/2: {' '.join(keys)}",
+              f"PS/2 {ps2!r}\n  USB  {usb!r}")
+    # Caps Lock's LED: SET_REPORT(output) from the main loop.
+    usb_sendkeys(s, ["caps_lock"])
+    time.sleep(0.3)
+    on = re.search(r"keyboard slot \d+ interface 0: [^\r\n]*LEDs 0x(\w\w)", s.command("usb", timeout))
+    usb_sendkeys(s, ["caps_lock"])
+    time.sleep(0.3)
+    off = re.search(r"keyboard slot \d+ interface 0: [^\r\n]*LEDs 0x(\w\w)", s.command("usb", timeout))
+    check(on is not None and off is not None and on[1] == "02" and off[1] == "00",
+          "USB5: Caps Lock's LED is set and cleared with SET_REPORT", f"{on and on[0]} / {off and off[0]}")
+    # Typematic repeat: hold x for a second.
+    usb_sendkeys(s, ["e", "c", "h", "o", "spc"])
+    s.input_send([key_event("x", True)], usb=True)
+    time.sleep(1.0)
+    s.input_send([key_event("x", False)], usb=True)
+    time.sleep(0.6)  # a repeat that didn't stop would type more x's here
+    usb_sendkeys(s, ["ret"])
+    got = s.read_prompt(timeout).decode(errors="replace")
+    m = re.search(r"\r\n(x+)\r\n", got)
+    n = len(m[1]) if m else 0
+    print(f"harness: usb: a 1 s hold of x typed {n} x's")
+    check(m is not None and 8 <= n <= 45, "USB5: a held key repeats (500 ms delay, about 30/s)", repr(got))
+    info = s.command("usb", timeout)
+    check(re.search(r"keyboard slot \d+ interface 0: reports \d+, keys \d+, repeats [1-9]\d*", info) is not None
+          and "repeating" not in info, "USB5: usb shows the keyboard's repeats, and no key still repeating", repr(info))
+
+USB_STEPS = [usb_lspci, usb_input_routing, usb_command, usb_lsusb, usb_reports, usb_keyboard, usb_pointer,
+             usb_hotplug_plumbing, usb_hotplug_ports]
 
 def usb_section(timeout: float) -> int:
     return run_section("usb", dict(monitor=True, usb=True, iso=NODESKTOP_ISO), USB_STEPS, timeout)
