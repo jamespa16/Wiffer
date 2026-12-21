@@ -30,6 +30,8 @@ extension Parser {
   }
 
   mutating func parseTypeScalar(misplacedSpecifiers: [RawTokenSyntax] = []) -> RawTypeSyntax {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     let specifiersAndAttributes = self.parseTypeAttributeList(misplacedSpecifiers: misplacedSpecifiers)
     var base = self.parseSimpleOrCompositionType()
     if self.withLookahead({ $0.canParseFunctionTypeArrow() }) {
@@ -969,6 +971,8 @@ extension Parser.Lookahead {
   }
 
   mutating func canParseTypeScalar() -> Bool {
+    defer { leaveRecursion() }
+    guard enterRecursion() else { return false }
     guard self.canParseTypeAttributeList() else {
       return false
     }

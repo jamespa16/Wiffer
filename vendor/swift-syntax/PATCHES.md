@@ -91,6 +91,23 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     all the symbol table's extension, member-type and registration requests, are
     `fatalError("TODO")` upstream. Nothing else in the module needs it.
 
+15. **Limits on the parser's recursion and work.** Upstream's
+    `maximumNestingLevel` counts open brackets, and only in some constructs:
+    `- - - x`, `try try x`, `else if` chains, `a -> b -> c`, `a ? b ? c` and
+    `A<A<A<` recurse without it, and lookahead has no limit at all, so a short
+    file could overflow the stack. Lookahead also takes time exponential in the
+    length of `actor actor actor` or of `[[[[` in a type. This can't be prevented
+    from outside the parser.
+    - `Parser` and `Parser.Lookahead` have a `recursionLevel`, counted by at
+      least one function in every cycle of calls, and `LookaheadTracker` counts
+      `steps`. The limits are in `lib/swallow/swl_parser_limits.swift` (which stage
+      0 compiles too), derived from `maximumNestingLevel` and the file's size.
+    - Past one, `remainingTokensIfMaximumNestingLevelReached` answers as it does
+      for brackets, or `skippedTokens` collects the rest of the file for
+      `expectEndOfFile`, which marks it `isMaximumNestingLevelOverflow`.
+
+    A file within the limits gets the tree it got before.
+
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the
 literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored.

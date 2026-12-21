@@ -104,6 +104,12 @@ public struct Parser {
   /// which have been consumed so far.
   var nestingLevel: Int = 0
 
+  /// Depth of the calls that count themselves (swl_parser_limits.swift).
+  var recursionLevel: Int = 0
+
+  /// What was left of the file when a limit was passed.
+  var skippedTokens: [RawSyntax] = []
+
   /// When this nesting level is exceeded, the parser should stop parsing.
   let maximumNestingLevel: Int
 
@@ -277,6 +283,7 @@ public struct Parser {
     self.lexerStateAllocator = Lexer.StateAllocator()
     self.nodeListAllocator = RawSyntaxNodeListAllocator()
 
+    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumSteps = Self.maximumSteps(forSourceOf: input.count)
     self.lexemes = Lexer.tokenize(
       input,
       lookaheadTracker: lookaheadTrackerOwner.lookaheadTracker,
@@ -997,12 +1004,15 @@ extension Parser {
 /// Record the furthest offset to `sourceBufferStart` that is reached by  `LexemeSequence.advance()` or `LexemeSequence.peek()`.
 public struct LookaheadTracker {
   private(set) var furthestOffset: Int = 0
+  private(set) var steps = 0
+  var maximumSteps = Int.max
 
   public init() {}
 
   mutating func recordFurthestOffset(_ furthestOffset: Int) {
     /// We could lookahead multi-times to find different valid part of a node, so we should take the maximum of the lookahead offset as the possible affect range of a node.
     self.furthestOffset = max(furthestOffset, self.furthestOffset)
+    self.steps &+= 1
   }
 }
 

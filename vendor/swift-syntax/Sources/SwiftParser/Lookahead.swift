@@ -25,6 +25,9 @@ extension Parser {
     /// Number of tokens this ``Lookahead`` has consumed from where it was started,
     /// i.e. how far it looked ahead.
     var tokensConsumed: Int = 0
+    /// Continues the parser's count (swl_parser_limits.swift).
+    var recursionLevel: Int
+    let maximumRecursionLevel: Int
 
     /// The Swift version as which this source file should be parsed.
     let swiftVersion: SwiftVersion
@@ -34,11 +37,15 @@ extension Parser {
     let languageFeatures: LanguageFeatures
 
     private init(
+      recursionLevel: Int,
+      maximumRecursionLevel: Int,
       lexemes: Lexer.LexemeSequence,
       currentToken: Lexer.Lexeme,
       swiftVersion: SwiftVersion,
       languageFeatures: LanguageFeatures
     ) {
+      self.recursionLevel = recursionLevel
+      self.maximumRecursionLevel = maximumRecursionLevel
       self.lexemes = lexemes
       self.currentToken = currentToken
       self.swiftVersion = swiftVersion
@@ -47,6 +54,8 @@ extension Parser {
 
     fileprivate init(cloning other: Parser) {
       self.init(
+        recursionLevel: other.recursionLevel,
+        maximumRecursionLevel: other.maximumRecursionLevel,
         lexemes: other.lexemes,
         currentToken: other.currentToken,
         swiftVersion: other.swiftVersion,
@@ -58,6 +67,8 @@ extension Parser {
     /// lookahead session.
     func lookahead() -> Lookahead {
       return Lookahead(
+        recursionLevel: self.recursionLevel,
+        maximumRecursionLevel: self.maximumRecursionLevel,
         lexemes: self.lexemes,
         currentToken: self.currentToken,
         swiftVersion: self.swiftVersion,
@@ -223,6 +234,8 @@ extension Parser.Lookahead {
   ///  - the directive contained non-attributes
   ///  - the directive did not contain any attributes
   mutating func consumeIfConfigOfAttributes() -> Bool {
+    defer { leaveRecursion() }
+    guard enterRecursion() else { return false }
     precondition(self.at(.poundIf))
     var didSeeAnyAttributes = false
     var poundIfLoopProgress = LoopProgressCondition()

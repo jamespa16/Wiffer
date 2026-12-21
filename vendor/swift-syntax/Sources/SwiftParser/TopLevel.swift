@@ -14,7 +14,8 @@
 extension Parser {
   /// Consumes and returns all remaining tokens in the source file.
   mutating func consumeRemainingTokens() -> [RawSyntax] {
-    var extraneousTokens = [RawSyntax]()
+    var extraneousTokens = self.skippedTokens
+    self.skippedTokens = []
     while !self.at(.endOfFile) {
       extraneousTokens.append(RawSyntax(consumeAnyToken()))
     }
@@ -25,7 +26,7 @@ extension Parser {
   /// as unexpected nodes that have the `isMaximumNestingLevelOverflow` bit set.
   /// Check this in places that are likely to cause deep recursion and if this returns non-nil, abort parsing.
   mutating func remainingTokensIfMaximumNestingLevelReached() -> RawUnexpectedNodesSyntax? {
-    if nestingLevel > self.maximumNestingLevel && !self.at(.endOfFile) {
+    if (nestingLevel > self.maximumNestingLevel || self.isOverLimit) && !self.at(.endOfFile) {
       let remainingTokens = self.consumeRemainingTokens()
       return RawUnexpectedNodesSyntax(elements: remainingTokens, isMaximumNestingLevelOverflow: true, arena: self.arena)
     } else {
@@ -64,6 +65,16 @@ extension Parser {
 
   /// Faster `.expect(.endOfFile)`.
   mutating func expectEndOfFile() -> (unexpected: RawUnexpectedNodesSyntax?, endOfFileToken: RawTokenSyntax) {
+    if !self.skippedTokens.isEmpty {
+      return (
+        unexpected: RawUnexpectedNodesSyntax(
+          elements: self.consumeRemainingTokens(),
+          isMaximumNestingLevelOverflow: true,
+          arena: self.arena
+        ),
+        endOfFileToken: self.consume(if: .endOfFile)!
+      )
+    }
     return (
       unexpected: RawUnexpectedNodesSyntax(self.consumeRemainingTokens(), arena: self.arena),
       endOfFileToken: self.consume(if: .endOfFile)!
@@ -147,6 +158,8 @@ extension Parser {
     allowInitDecl: Bool,
     until stopCondition: (inout Parser) -> Bool
   ) -> RawCodeBlockItemSyntax? {
+    self.recursionLevel += 1
+    defer { self.recursionLevel -= 1 }
     let startToken = self.currentToken
     if let syntax = self.loadCurrentSyntaxNodeFromCache(for: .codeBlockItem) {
       return RawCodeBlockItemSyntax(syntax.raw)

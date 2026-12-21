@@ -62,6 +62,7 @@ extension TokenConsumer {
     requiresDecl: Bool = false
   ) -> Bool {
     var subparser = self.lookahead()
+    guard subparser.enterRecursion() else { return false }
 
     let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()
 
@@ -936,6 +937,8 @@ extension Parser {
 
 extension Parser {
   mutating func parseMemberBlockItem(until stopCondition: (inout Parser) -> Bool) -> RawMemberBlockItemSyntax? {
+    self.recursionLevel += 1
+    defer { self.recursionLevel -= 1 }
     let startToken = self.currentToken
     if let syntax = self.loadCurrentSyntaxNodeFromCache(for: .memberBlockItem) {
       return RawMemberBlockItemSyntax(syntax.raw)

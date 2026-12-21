@@ -11,6 +11,7 @@ func libTests(_ t: Tests) {
     swlTestParserDiagnostics(t)
     swlTestBasicFormat(t)
     swlTestLookup(t)
+    swlFrontEndTests(t)
 }
 
 private func swlTestTree(_ source: String) -> SourceFileSyntax { Parser.parse(source: source) }

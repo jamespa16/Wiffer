@@ -430,3 +430,93 @@ def syntax_casts():
 casts_file = root.parents[2] / "lib/swallow/swl_syntax_casts.swift"
 if not casts_file.exists() or casts_file.read_text() != syntax_casts():
     casts_file.write_text(syntax_casts()); print("generated", casts_file.name)
+
+# 15. Limits on the parser's recursion and work. lib/swallow/swl_parser_limits.swift
+# has the counting, and says why; these are the fields and the calls to it. Every
+# cycle in the parser's call graph has to pass one of these functions.
+sub("SwiftParser/Parser.swift",
+    ("  var nestingLevel: Int = 0\n",
+     "  var nestingLevel: Int = 0\n\n"
+     "  /// Depth of the calls that count themselves (swl_parser_limits.swift).\n"
+     "  var recursionLevel: Int = 0\n\n"
+     "  /// What was left of the file when a limit was passed.\n"
+     "  var skippedTokens: [RawSyntax] = []\n"),
+    ("    self.lexemes = Lexer.tokenize(\n",
+     "    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumSteps = Self.maximumSteps(forSourceOf: input.count)\n"
+     "    self.lexemes = Lexer.tokenize(\n"),
+    ("  private(set) var furthestOffset: Int = 0\n",
+     "  private(set) var furthestOffset: Int = 0\n"
+     "  private(set) var steps = 0\n"
+     "  var maximumSteps = Int.max\n"),
+    ("    self.furthestOffset = max(furthestOffset, self.furthestOffset)\n",
+     "    self.furthestOffset = max(furthestOffset, self.furthestOffset)\n"
+     "    self.steps &+= 1\n"))
+sub("SwiftParser/Lookahead.swift",
+    ("    var tokensConsumed: Int = 0\n",
+     "    var tokensConsumed: Int = 0\n"
+     "    /// Continues the parser's count (swl_parser_limits.swift).\n"
+     "    var recursionLevel: Int\n"
+     "    let maximumRecursionLevel: Int\n"),
+    ("    private init(\n      lexemes: Lexer.LexemeSequence,\n",
+     "    private init(\n      recursionLevel: Int,\n      maximumRecursionLevel: Int,\n      lexemes: Lexer.LexemeSequence,\n"),
+    ("      self.lexemes = lexemes\n",
+     "      self.recursionLevel = recursionLevel\n      self.maximumRecursionLevel = maximumRecursionLevel\n"
+     "      self.lexemes = lexemes\n"),
+    ("        lexemes: other.lexemes,\n",
+     "        recursionLevel: other.recursionLevel,\n        maximumRecursionLevel: other.maximumRecursionLevel,\n"
+     "        lexemes: other.lexemes,\n"),
+    ("        lexemes: self.lexemes,\n",
+     "        recursionLevel: self.recursionLevel,\n        maximumRecursionLevel: self.maximumRecursionLevel,\n"
+     "        lexemes: self.lexemes,\n"),
+    ("  mutating func consumeIfConfigOfAttributes() -> Bool {\n",
+     "  mutating func consumeIfConfigOfAttributes() -> Bool {\n    defer { leaveRecursion() }\n"
+     "    guard enterRecursion() else { return false }\n"))
+sub("SwiftParser/TopLevel.swift",
+    ("    var extraneousTokens = [RawSyntax]()\n",
+     "    var extraneousTokens = self.skippedTokens\n    self.skippedTokens = []\n"),
+    ("    if nestingLevel > self.maximumNestingLevel && !self.at(.endOfFile) {\n",
+     "    if (nestingLevel > self.maximumNestingLevel || self.isOverLimit) && !self.at(.endOfFile) {\n"),
+    ("    return (\n      unexpected: RawUnexpectedNodesSyntax(self.consumeRemainingTokens(), arena: self.arena),\n",
+     "    if !self.skippedTokens.isEmpty {\n"
+     "      return (\n"
+     "        unexpected: RawUnexpectedNodesSyntax(\n"
+     "          elements: self.consumeRemainingTokens(),\n"
+     "          isMaximumNestingLevelOverflow: true,\n"
+     "          arena: self.arena\n"
+     "        ),\n"
+     "        endOfFileToken: self.consume(if: .endOfFile)!\n"
+     "      )\n"
+     "    }\n"
+     "    return (\n      unexpected: RawUnexpectedNodesSyntax(self.consumeRemainingTokens(), arena: self.arena),\n"),
+    ("  ) -> RawCodeBlockItemSyntax? {\n    let startToken = self.currentToken\n",
+     "  ) -> RawCodeBlockItemSyntax? {\n    self.recursionLevel += 1\n    defer { self.recursionLevel -= 1 }\n"
+     "    let startToken = self.currentToken\n"))
+ENTER = "    self.enterRecursion()\n    defer { self.leaveRecursion() }\n"
+sub("SwiftParser/Declarations.swift",
+    ("RawMemberBlockItemSyntax? {\n    let startToken = self.currentToken\n",
+     "RawMemberBlockItemSyntax? {\n    self.recursionLevel += 1\n    defer { self.recursionLevel -= 1 }\n"
+     "    let startToken = self.currentToken\n"),
+    ("    var subparser = self.lookahead()\n\n    let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()\n",
+     "    var subparser = self.lookahead()\n    guard subparser.enterRecursion() else { return false }\n\n"
+     "    let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()\n"))
+sub("SwiftParser/Attributes.swift",
+    ("    var (unexpectedBeforeAtSign, atSign) = self.expect(.atSign)\n",
+     "    var (unexpectedBeforeAtSign, atSign) = self.expect(.atSign)\n" + ENTER))
+def enter_after(rel, *heads):
+    sub(rel, *((h, h + ENTER) for h in heads))
+enter_after("SwiftParser/Expressions.swift",
+    "  mutating func parseSequenceExpressionOperator(\n    flavor: ExprFlavor,\n    pattern: PatternContext\n"
+    "  ) -> (operator: RawExprSyntax, rhs: RawExprSyntax?)? {\n",
+    "  mutating func parseSequenceExpressionElement(\n    flavor: ExprFlavor,\n    pattern: PatternContext = .none\n"
+    "  ) -> RawExprSyntax {\n",
+    "  mutating func parseUnaryExpression(\n    flavor: ExprFlavor,\n    pattern: PatternContext = .none\n"
+    "  ) -> RawExprSyntax {\n",
+    "    let (unexpectedBeforeIfKeyword, ifKeyword) = self.eat(ifHandle)\n")
+enter_after("SwiftParser/Patterns.swift",
+    "  mutating func parsePattern() -> RawPatternSyntax {\n",
+    "  mutating func parseMatchingPattern(context: PatternContext) -> RawPatternSyntax {\n")
+enter_after("SwiftParser/Types.swift",
+    "  mutating func parseTypeScalar(misplacedSpecifiers: [RawTokenSyntax] = []) -> RawTypeSyntax {\n")
+LOOK = "    defer { leaveRecursion() }\n    guard enterRecursion() else { return false }\n"
+sub("SwiftParser/Patterns.swift", ("  mutating func canParsePattern() -> Bool {\n", "  mutating func canParsePattern() -> Bool {\n" + LOOK))
+sub("SwiftParser/Types.swift", ("  mutating func canParseTypeScalar() -> Bool {\n", "  mutating func canParseTypeScalar() -> Bool {\n" + LOOK))

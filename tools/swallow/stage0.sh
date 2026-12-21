@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT=build/stage0; rm -rf "$OUT"; mkdir -p "$OUT"
-SRCS=(lib/swallow/swl_cshims.swift $(grep -E '/Sources/(SwiftSyntax|SwiftParser)/' lib/swallow/SRCS))
+SRCS=(lib/swallow/swl_cshims.swift lib/swallow/swl_parser_limits.swift $(grep -E '/Sources/(SwiftSyntax|SwiftParser)/' lib/swallow/SRCS))
 
 RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
 TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
