@@ -27,15 +27,15 @@ func runSelfTests() -> Never {
     t.check("memory map present", (memmap_request.response?.pointee.entry_count ?? 0) > 0)
 
     // Phase A: descriptor tables.
-    let gdtr = read_gdtr()
+    let gdtr = Machine.readGDTR()
     let bsp = perCPUEntry(0)
     t.check("GDT loaded", gdtr.base == address(of: &bsp.pointee.gdt) && Int(gdtr.limit) == bsp.pointee.gdt.count * 8 - 1)
-    t.check("CS/SS are kernel selectors", read_cs() == Selector.kernelCode && read_ss() == Selector.kernelData)
-    t.check("TSS loaded (TR)", read_tr() == Selector.tss)
+    t.check("CS/SS are kernel selectors", Machine.readCS() == Selector.kernelCode && Machine.readSS() == Selector.kernelData)
+    t.check("TSS loaded (TR)", Machine.readTR() == Selector.tss)
     t.check("TSS ist1 = top of #DF stack",
             UInt64(bsp.pointee.tss[10]) << 32 | UInt64(bsp.pointee.tss[9])
                 == address(of: &doubleFaultStack) + UInt64(doubleFaultStack.count))
-    let idtr = read_idtr()
+    let idtr = Machine.readIDTR()
     t.check("IDT loaded", idtr.base == address(of: &idt) && Int(idtr.limit) == idtVectors * 16 - 1)
     t.check("#DF gate uses IST1", (idt[doubleFaultVector * 2] >> 32) & 7 == 1)
     t.check("IRQ gates present", (idt[47 * 2] >> 47) & 1 == 1 && (idt[48 * 2] >> 47) & 1 == 1)
@@ -50,13 +50,13 @@ func runSelfTests() -> Never {
         interruptDisk = disk.nextInterruptDevice
     }
     t.check("PIC unmasks platform and registered disk IRQs only",
-            inb(PIC.masterData) == masterMask && inb(PIC.slaveData) == slaveMask)
+            Machine.inb(PIC.masterData) == masterMask && Machine.inb(PIC.slaveData) == slaveMask)
     t.check("interrupts enabled", interruptsEnabled)
     let start = ticks
-    for _ in 0..<5 { hlt() }
+    for _ in 0..<5 { Machine.hlt() }
     t.check("ticks advance across hlt", ticks > start)
     let wait = ticks
-    while ticks < wait + 10 { hlt() }
+    while ticks < wait + 10 { Machine.hlt() }
     t.check("timer keeps firing (EOI sent)", ticks >= wait + 10)
 
     // Phase Q: x2APIC, IPIs, 256 vectors.
@@ -161,7 +161,7 @@ func runSelfTests() -> Never {
 /// Write to QEMU's isa-debug-exit device. Without that device, just halt.
 func qemuExit(_ code: UInt8) -> Never {
     consoleFlush()
-    outb(0xF4, code)
+    Machine.outb(0xF4, code)
     hcf()
 }
 
@@ -506,11 +506,11 @@ func sseTests(_ t: inout SelfTest) {
     t.check("Dictionary/Set/String freed", HeapUsage() == base)
 
     // Interrupts must not leak SSE state into the interrupted code.
-    let mxcsr = read_mxcsr()
+    let mxcsr = Machine.readMXCSR()
     t.check("xmm preserved across timer ticks", xmmSurvivesTicks(5))
     sseClobberInIRQ = true
     let survived = xmmSurvivesTicks(5)
-    let mxcsrAfter = read_mxcsr()
+    let mxcsrAfter = Machine.readMXCSR()
     let floatsAfter = floatArithmetic()
     sseClobberInIRQ = false
     t.check("xmm preserved when the IRQ handler clobbers SSE", survived)

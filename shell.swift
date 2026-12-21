@@ -467,8 +467,8 @@ func parseInt(_ s: Substring) -> Int? {
 
 func reboot() -> Never {
     // Wait for the keyboard controller input buffer to drain, then pulse reset.
-    while inb(0x64) & 0x02 != 0 {}
-    outb(0x64, 0xFE)
+    while Machine.inb(0x64) & 0x02 != 0 {}
+    Machine.outb(0x64, 0xFE)
     hcf()
 }
 

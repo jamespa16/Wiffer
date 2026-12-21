@@ -28,7 +28,7 @@ struct SpinLock {
     var acquisitions: UInt64 = 0
 
     var ownerWord: UInt64 {
-        mutating get { withUnsafeMutablePointer(to: &owner) { atomic_load64($0) } }
+        mutating get { withUnsafeMutablePointer(to: &owner) { Machine.atomicLoad64($0) } }
     }
 
     mutating func isHeldByThisCPU() -> Bool { ownerWord == cpuIndex() + 1 }
@@ -39,7 +39,7 @@ struct SpinLock {
 
     mutating func tryAcquire() -> Bool {
         let me = cpuIndex() + 1
-        guard withUnsafeMutablePointer(to: &owner, { atomic_cas64($0, 0, me) }) != 0 else { return false }
+        guard withUnsafeMutablePointer(to: &owner, { Machine.atomicCAS64($0, 0, me) }) else { return false }
         acquisitions &+= 1
         return true
     }
@@ -49,7 +49,7 @@ struct SpinLock {
         if tryAcquire() { return }
         // Test-and-test-and-set: spin on plain loads, retry the CAS when free.
         while true {
-            while ownerWord != 0 { cpu_pause() }
+            while ownerWord != 0 { Machine.pause() }
             if tryAcquire() { break }
         }
         contended &+= 1
@@ -58,12 +58,12 @@ struct SpinLock {
 
     mutating func release() {
         if checkRelease() != nil { lockPanic("spinlock released by a CPU that doesn't hold it") }
-        withUnsafeMutablePointer(to: &owner) { atomic_store64($0, 0) }
+        withUnsafeMutablePointer(to: &owner) { Machine.atomicStore64($0, 0) }
     }
 
     /// irq_save, then acquire. Returns the saved flags for releaseIRQ.
     mutating func acquireIRQ() -> UInt64 {
-        let flags = irq_save()
+        let flags = Machine.irqSave()
         acquire()
         return flags
     }
@@ -71,7 +71,7 @@ struct SpinLock {
     /// release, then irq_restore.
     mutating func releaseIRQ(_ flags: UInt64) {
         release()
-        irq_restore(flags)
+        Machine.irqRestore(flags)
     }
 
     /// Run `body` holding the lock with interrupts off on this CPU.
@@ -94,7 +94,7 @@ struct RecursiveSpinLock {
     var acquisitions: UInt64 = 0
 
     var ownerWord: UInt64 {
-        mutating get { withUnsafeMutablePointer(to: &owner) { atomic_load64($0) } }
+        mutating get { withUnsafeMutablePointer(to: &owner) { Machine.atomicLoad64($0) } }
     }
 
     mutating func isHeldByThisCPU() -> Bool { ownerWord == cpuIndex() + 1 }
@@ -103,7 +103,7 @@ struct RecursiveSpinLock {
     mutating func tryAcquire() -> Bool {
         let me = cpuIndex() + 1
         if ownerWord == me { depth += 1; return true }
-        guard withUnsafeMutablePointer(to: &owner, { atomic_cas64($0, 0, me) }) != 0 else { return false }
+        guard withUnsafeMutablePointer(to: &owner, { Machine.atomicCAS64($0, 0, me) }) else { return false }
         depth = 1
         acquisitions &+= 1
         return true
@@ -112,7 +112,7 @@ struct RecursiveSpinLock {
     mutating func acquire() {
         if tryAcquire() { return }
         while true {
-            while ownerWord != 0 { cpu_pause() }
+            while ownerWord != 0 { Machine.pause() }
             if tryAcquire() { break }
         }
         contended &+= 1
@@ -124,7 +124,7 @@ struct RecursiveSpinLock {
             lockPanic("recursive spinlock released by a CPU that doesn't hold it")
         }
         depth -= 1
-        if depth == 0 { withUnsafeMutablePointer(to: &owner) { atomic_store64($0, 0) } }
+        if depth == 0 { withUnsafeMutablePointer(to: &owner) { Machine.atomicStore64($0, 0) } }
     }
 
     /// For exception and panic paths: try for a bounded number of spins, then
@@ -134,11 +134,11 @@ struct RecursiveSpinLock {
         var n = 0
         while n < spins {
             if tryAcquire() { return true }
-            cpu_pause()
+            Machine.pause()
             n += 1
         }
         depth = 1
-        withUnsafeMutablePointer(to: &owner) { atomic_store64($0, cpuIndex() + 1) }
+        withUnsafeMutablePointer(to: &owner) { Machine.atomicStore64($0, cpuIndex() + 1) }
         return false
     }
 }

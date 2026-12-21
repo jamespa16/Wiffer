@@ -244,7 +244,7 @@ func taskTests(_ t: inout SelfTest) {
     watchdogLimit = 3
     watchdogPet()
     let start = ticks
-    while ticks < start + 6 { hlt() }
+    while ticks < start + 6 { Machine.hlt() }
     let tripped = watchdogTripped
     let canReport = scheduler.hasReady
     yield() // the switch reports it

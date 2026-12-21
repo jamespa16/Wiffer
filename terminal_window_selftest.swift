@@ -60,7 +60,7 @@ func consoleResizeTests(_ t: inout SelfTest) {
 
 func terminalWindowTests(_ t: inout SelfTest) {
     consoleResizeTests(&t)
-    guard let font = PSFFont(font_data(), size: Int(font_psf_size)) else {
+    guard let font = PSFFont(font_data(), size: Int(font_size())) else {
         t.check("terminal: font", false)
         return
     }

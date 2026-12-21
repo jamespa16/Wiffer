@@ -553,7 +553,7 @@ final class GPU3D {
             if process?.killRequested == true { return .interrupted }
             if ticks >= deadline { return .timedOut }
             guard let me = scheduler.current, !me.isMain else {
-                cpu_pause() // task 0 can't park: poll
+                Machine.pause() // task 0 can't park: poll
                 continue
             }
             waits.add(me)

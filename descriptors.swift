@@ -97,5 +97,5 @@ func idtInit() {
 /// Load the shared IDT on this CPU (APs call this; the gates are built once).
 func idtLoad() {
     var idtr = descriptor_ptr(limit: UInt16(idtVectors * 16 - 1), base: address(of: &idt))
-    lidt(&idtr)
+    Machine.lidt(&idtr)
 }

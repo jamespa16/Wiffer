@@ -10,8 +10,8 @@ typealias RTCTime = (year: Int, month: Int, day: Int, hour: Int, minute: Int, se
 let rtcFallback: RTCTime = (year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0)
 
 private func cmosRead(_ register: UInt8) -> UInt8 {
-    outb(0x70, register) // bit 7 clear: NMIs stay enabled
-    return inb(0x71)
+    Machine.outb(0x70, register) // bit 7 clear: NMIs stay enabled
+    return Machine.inb(0x71)
 }
 
 private struct RTCRaw: Equatable {
@@ -25,7 +25,7 @@ private func cmosSnapshot(_ out: inout RTCRaw) -> Bool {
     while cmosRead(0x0A) & 0x80 != 0 {
         spins += 1
         if spins > 100_000 { return false }
-        cpu_pause()
+        Machine.pause()
     }
     out = RTCRaw(second: cmosRead(0x00), minute: cmosRead(0x02), hour: cmosRead(0x04),
                  day: cmosRead(0x07), month: cmosRead(0x08), year: cmosRead(0x09))

@@ -38,22 +38,22 @@ var apicPingCount: UInt64 { thisCPU().pointee.ipisReceived }
 
 /// CPUID.1:ECX bit 21.
 func x2apicSupported() -> Bool {
-    cpuid(1, 0).ecx & (1 << 21) != 0
+    Machine.cpuid(1, 0).ecx & (1 << 21) != 0
 }
 
 /// Enable x2APIC on the calling CPU: IA32_APIC_BASE bits 11 (enable) and 10
 /// (x2APIC), software-enable via the spurious-vector register, TPR 0.
 /// `bsp` programs LINT0 = ExtINT and LINT1 = NMI; APs mask both.
 func apicEnableThisCPU(bsp: Bool) {
-    wrmsr(APICReg.base, rdmsr(APICReg.base) | (1 << 11) | (1 << 10))
-    wrmsr(APICReg.spurious, 0x100 | UInt64(Vector.spurious))
-    wrmsr(APICReg.tpr, 0)
+    Machine.wrmsr(APICReg.base, Machine.rdmsr(APICReg.base) | (1 << 11) | (1 << 10))
+    Machine.wrmsr(APICReg.spurious, 0x100 | UInt64(Vector.spurious))
+    Machine.wrmsr(APICReg.tpr, 0)
     if bsp {
-        wrmsr(APICReg.lint0, 0x700) // ExtINT, unmasked
-        wrmsr(APICReg.lint1, 0x400) // NMI, unmasked
+        Machine.wrmsr(APICReg.lint0, 0x700) // ExtINT, unmasked
+        Machine.wrmsr(APICReg.lint1, 0x400) // NMI, unmasked
     } else {
-        wrmsr(APICReg.lint0, 0x10000)
-        wrmsr(APICReg.lint1, 0x10000)
+        Machine.wrmsr(APICReg.lint0, 0x10000)
+        Machine.wrmsr(APICReg.lint1, 0x10000)
     }
 }
 
@@ -67,10 +67,10 @@ func apicInit() {
 }
 
 func apicID() -> UInt32 {
-    x2apicEnabled ? UInt32(truncatingIfNeeded: rdmsr(APICReg.id)) : 0
+    x2apicEnabled ? UInt32(truncatingIfNeeded: Machine.rdmsr(APICReg.id)) : 0
 }
 
-func apicEOI() { wrmsr(APICReg.eoi, 0) }
+func apicEOI() { Machine.wrmsr(APICReg.eoi, 0) }
 
 enum IPIShorthand: UInt64 {
     case none = 0, this = 1, all = 2, others = 3
@@ -80,7 +80,7 @@ enum IPIShorthand: UInt64 {
 func apicSend(vector: UInt8, shorthand: IPIShorthand, dest: UInt32 = 0, nmi: Bool = false) {
     guard x2apicEnabled else { return }
     let mode: UInt64 = nmi ? 0x400 : 0
-    wrmsr(APICReg.icr, UInt64(dest) << 32 | shorthand.rawValue << 18 | 1 << 14 | mode | UInt64(vector))
+    Machine.wrmsr(APICReg.icr, UInt64(dest) << 32 | shorthand.rawValue << 18 | 1 << 14 | mode | UInt64(vector))
 }
 
 func sendIPI(apicID: UInt32, vector: UInt8) {
@@ -132,15 +132,15 @@ let apicTimerDivide: UInt64 = 0x3
 func apicTimerCalibrate() {
     guard x2apicEnabled, interruptsEnabled else { return }
     let calibrationTicks: UInt64 = 5
-    wrmsr(APICReg.timerDivide, apicTimerDivide)
-    wrmsr(APICReg.lvtTimer, 0x10000 | UInt64(Vector.timer)) // masked, one-shot
+    Machine.wrmsr(APICReg.timerDivide, apicTimerDivide)
+    Machine.wrmsr(APICReg.lvtTimer, 0x10000 | UInt64(Vector.timer)) // masked, one-shot
     let edge = ticks
-    while ticks == edge { hlt() } // start on a tick edge
+    while ticks == edge { Machine.hlt() } // start on a tick edge
     let start = ticks
-    wrmsr(APICReg.timerInitial, 0xFFFF_FFFF)
-    while ticks < start + calibrationTicks { hlt() }
-    let left = rdmsr(APICReg.timerCurrent)
-    wrmsr(APICReg.timerInitial, 0)
+    Machine.wrmsr(APICReg.timerInitial, 0xFFFF_FFFF)
+    while ticks < start + calibrationTicks { Machine.hlt() }
+    let left = Machine.rdmsr(APICReg.timerCurrent)
+    Machine.wrmsr(APICReg.timerInitial, 0)
     apicTimerCountPerTick = max((0xFFFF_FFFF - left) / calibrationTicks, 1)
     puts("apic: LAPIC timer "); printDec(apicTimerCountPerTick); puts(" counts per tick (/16)\n")
 }
@@ -149,9 +149,9 @@ func apicTimerCalibrate() {
 /// apMain, once its IDT is loaded.
 func apicTimerStart() {
     guard x2apicEnabled, apicTimerCountPerTick != 0 else { return }
-    wrmsr(APICReg.timerDivide, apicTimerDivide)
-    wrmsr(APICReg.lvtTimer, 0x20000 | UInt64(Vector.timer)) // periodic
-    wrmsr(APICReg.timerInitial, apicTimerCountPerTick)
+    Machine.wrmsr(APICReg.timerDivide, apicTimerDivide)
+    Machine.wrmsr(APICReg.lvtTimer, 0x20000 | UInt64(Vector.timer)) // periodic
+    Machine.wrmsr(APICReg.timerInitial, apicTimerCountPerTick)
 }
 
 /// Vector 0xEF: EOI, then count the tick for the slice (preempt.swift).
@@ -168,24 +168,24 @@ func apicTests(_ t: inout SelfTest) {
         t.check("x2APIC absent: PIC-only", !x2apicEnabled)
         return
     }
-    t.check("x2APIC enabled in IA32_APIC_BASE", rdmsr(APICReg.base) & 0xC00 == 0xC00)
-    t.check("spurious vector register", rdmsr(APICReg.spurious) == 0x1FF)
-    t.check("LINT0 ExtINT, LINT1 NMI", rdmsr(APICReg.lint0) == 0x700 && rdmsr(APICReg.lint1) == 0x400)
+    t.check("x2APIC enabled in IA32_APIC_BASE", Machine.rdmsr(APICReg.base) & 0xC00 == 0xC00)
+    t.check("spurious vector register", Machine.rdmsr(APICReg.spurious) == 0x1FF)
+    t.check("LINT0 ExtINT, LINT1 NMI", Machine.rdmsr(APICReg.lint0) == 0x700 && Machine.rdmsr(APICReg.lint1) == 0x400)
     let before = apicPingCount
     sendSelfIPI(vector: Vector.ping)
     var spins = 0
-    while apicPingCount == before && spins < 10_000_000 { spins += 1; cpu_pause() }
+    while apicPingCount == before && spins < 10_000_000 { spins += 1; Machine.pause() }
     t.check("self-IPI 0xF2 counted", apicPingCount == before + 1)
     let b2 = apicPingCount
     sendIPI(apicID: apicID(), vector: Vector.ping)
     spins = 0
-    while apicPingCount == b2 && spins < 10_000_000 { spins += 1; cpu_pause() }
+    while apicPingCount == b2 && spins < 10_000_000 { spins += 1; Machine.pause() }
     t.check("physical-destination IPI to self", apicPingCount == b2 + 1)
     // The timer still ticks after IPIs (EOI sent, PIC path intact).
     let tk = ticks
-    while ticks < tk + 3 { hlt() }
+    while ticks < tk + 3 { Machine.hlt() }
     t.check("PIC timer ticks through LINT0", ticks >= tk + 3)
     // 6D1: the BSP's LAPIC timer was measured (and left off).
     t.check("6D: LAPIC timer calibrated, BSP timer off", apicTimerCountPerTick > 0
-            && rdmsr(APICReg.timerInitial) == 0)
+            && Machine.rdmsr(APICReg.timerInitial) == 0)
 }

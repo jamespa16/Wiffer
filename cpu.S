@@ -405,12 +405,107 @@ isr_stub_table:
 .endr
 .noaltmacro
 
+    .text
+// Address accessors for Swift (it cannot name an assembly data symbol).
+//   uint64_t *isr_stubs(void)           the isr_stub_table above
+//   uint64_t task_trampoline_address(void)   the first-run trampoline
+//   uint64_t syscall_entry_address(void)     the SYSCALL entry stub
+    .globl isr_stubs
+    .type isr_stubs, @function
+isr_stubs:
+    leaq isr_stub_table(%rip), %rax
+    ret
+    .size isr_stubs, . - isr_stubs
+
     .globl task_trampoline_address
+    .type task_trampoline_address, @function
 task_trampoline_address:
-    .quad task_trampoline
+    leaq task_trampoline(%rip), %rax
+    ret
+    .size task_trampoline_address, . - task_trampoline_address
 
     .globl syscall_entry_address
+    .type syscall_entry_address, @function
 syscall_entry_address:
-    .quad syscall_entry
+    leaq syscall_entry(%rip), %rax
+    ret
+    .size syscall_entry_address, . - syscall_entry_address
+
+// ---- Deliberate faults and selftest helpers (from the old bridge.h) ----------
+
+// void fault_invalid_opcode(void)
+    .globl fault_invalid_opcode
+    .type fault_invalid_opcode, @function
+fault_invalid_opcode:
+    ud2
+    .size fault_invalid_opcode, . - fault_invalid_opcode
+
+// void fault_divide_by_zero(void)
+    .globl fault_divide_by_zero
+    .type fault_divide_by_zero, @function
+fault_divide_by_zero:
+    xorl %ecx, %ecx
+    xorl %edx, %edx
+    movl $1, %eax
+    divl %ecx
+    ret
+    .size fault_divide_by_zero, . - fault_divide_by_zero
+
+// void fault_double(void): rsp to unmapped memory, then push; the #PF can't
+// be delivered on that stack, so the CPU raises #DF (IST1).
+    .globl fault_double
+    .type fault_double, @function
+fault_double:
+    movabsq $0x0000700000000000, %rsp
+    pushq $0
+    .size fault_double, . - fault_double
+
+// void sse_hold_across_ticks(uint64_t a, uint64_t b, const uint64_t *ticks,
+//                            uint64_t n, uint64_t out[2])
+//   rdi = a, rsi = b, rdx = ticks, rcx = n, r8 = out
+// Hold a in xmm0 and b in xmm15 while *ticks advances by n timer interrupts,
+// then store what the registers hold.
+    .globl sse_hold_across_ticks
+    .type sse_hold_across_ticks, @function
+sse_hold_across_ticks:
+    movq (%rdx), %rax
+    addq %rcx, %rax             // target
+    movq %rdi, %xmm0
+    movq %rsi, %xmm15
+1:  pause
+    cmpq (%rdx), %rax
+    ja 1b
+    movq %xmm0, (%r8)
+    movq %xmm15, 8(%r8)
+    ret
+    .size sse_hold_across_ticks, . - sse_hold_across_ticks
+
+// void sse_clobber_all(void): overwrite every xmm register and change MXCSR
+// (rounding mode: toward zero), as an SSE-using interrupt handler might.
+    .globl sse_clobber_all
+    .type sse_clobber_all, @function
+sse_clobber_all:
+    pcmpeqd %xmm0, %xmm0
+    movdqa %xmm0, %xmm1
+    movdqa %xmm0, %xmm2
+    movdqa %xmm0, %xmm3
+    movdqa %xmm0, %xmm4
+    movdqa %xmm0, %xmm5
+    movdqa %xmm0, %xmm6
+    movdqa %xmm0, %xmm7
+    movdqa %xmm0, %xmm8
+    movdqa %xmm0, %xmm9
+    movdqa %xmm0, %xmm10
+    movdqa %xmm0, %xmm11
+    movdqa %xmm0, %xmm12
+    movdqa %xmm0, %xmm13
+    movdqa %xmm0, %xmm14
+    movdqa %xmm0, %xmm15
+    subq $8, %rsp
+    movl $0x7F80, (%rsp)
+    ldmxcsr (%rsp)
+    addq $8, %rsp
+    ret
+    .size sse_clobber_all, . - sse_clobber_all
 
     .section .note.GNU-stack, "", @progbits

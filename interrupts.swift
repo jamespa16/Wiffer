@@ -6,10 +6,14 @@
 /// Phase 6B: returns 0, or (for an interrupt from ring 3 whose process is
 /// leaving) user_run's stack point, which the stub returns to instead.
 @_cdecl("interrupt_dispatch")
-public func interruptDispatch(_ frame: UnsafeMutablePointer<interrupt_frame>) -> UInt64 {
+public func interruptDispatchEntry(_ frame: UnsafeMutableRawPointer) -> UInt64 {
+    interruptDispatch(frame.assumingMemoryBound(to: interrupt_frame.self))
+}
+
+func interruptDispatch(_ frame: UnsafeMutablePointer<interrupt_frame>) -> UInt64 {
     let vector = frame.pointee.vector
     let fromUser = frame.pointee.cs & 3 == 3
-    if fromUser { load_ss(Selector.kernelData) } // (the CPU loaded a null SS)
+    if fromUser { Machine.loadSS(Selector.kernelData) } // (the CPU loaded a null SS)
     if gsBaseReady {
         let e = thisCPU()
         if fromUser { e.pointee.userInterrupts &+= 1 } else if e.pointee.inSyscall != 0 { e.pointee.syscallInterrupts &+= 1 }
@@ -85,11 +89,11 @@ func exceptionReport(_ f: interrupt_frame) -> Never {
     puts("\n    rsp    "); printHex(f.rsp)
     puts("\n    rflags "); printHex(f.rflags)
     if f.vector == 14 {
-        puts("\n    cr2    "); printHex(read_cr2())
+        puts("\n    cr2    "); printHex(Machine.readCR2())
     }
     puts("\n\u{1B}[1;97;41m*** System halted. ***\u{1B}[0m\n")
     panicFlush() // on the desktop: straight to the framebuffer (Phase L)
-    outb(0xF4, exceptionExitCode)
+    Machine.outb(0xF4, exceptionExitCode)
     hcf()
 }
 
@@ -108,32 +112,32 @@ enum PIC {
 
 /// Remap IRQ0-15 to vectors 0x20-0x2F (out of the CPU exception range).
 func picInit() {
-    outb(PIC.masterCommand, 0x11); io_wait() // ICW1: init, expect ICW4
-    outb(PIC.slaveCommand, 0x11); io_wait()
-    outb(PIC.masterData, PIC.vectorBase); io_wait() // ICW2: vector offsets
-    outb(PIC.slaveData, PIC.vectorBase + 8); io_wait()
-    outb(PIC.masterData, 0x04); io_wait() // ICW3: slave on IRQ2
-    outb(PIC.slaveData, 0x02); io_wait() //       slave cascade identity
-    outb(PIC.masterData, 0x01); io_wait() // ICW4: 8086 mode
-    outb(PIC.slaveData, 0x01); io_wait()
-    outb(PIC.masterData, PIC.masterMask)
-    outb(PIC.slaveData, PIC.slaveMask)
+    Machine.outb(PIC.masterCommand, 0x11); Machine.ioWait() // ICW1: init, expect ICW4
+    Machine.outb(PIC.slaveCommand, 0x11); Machine.ioWait()
+    Machine.outb(PIC.masterData, PIC.vectorBase); Machine.ioWait() // ICW2: vector offsets
+    Machine.outb(PIC.slaveData, PIC.vectorBase + 8); Machine.ioWait()
+    Machine.outb(PIC.masterData, 0x04); Machine.ioWait() // ICW3: slave on IRQ2
+    Machine.outb(PIC.slaveData, 0x02); Machine.ioWait() //       slave cascade identity
+    Machine.outb(PIC.masterData, 0x01); Machine.ioWait() // ICW4: 8086 mode
+    Machine.outb(PIC.slaveData, 0x01); Machine.ioWait()
+    Machine.outb(PIC.masterData, PIC.masterMask)
+    Machine.outb(PIC.slaveData, PIC.slaveMask)
 }
 
 func picUnmask(_ irq: UInt8) {
     let port = irq < 8 ? PIC.masterData : PIC.slaveData
-    outb(port, inb(port) & ~(1 << (irq & 7)))
+    Machine.outb(port, Machine.inb(port) & ~(1 << (irq & 7)))
 }
 
 func picEOI(_ irq: UInt8) {
-    if irq >= 8 { outb(PIC.slaveCommand, PIC.eoi) }
-    outb(PIC.masterCommand, PIC.eoi)
+    if irq >= 8 { Machine.outb(PIC.slaveCommand, PIC.eoi) }
+    Machine.outb(PIC.masterCommand, PIC.eoi)
 }
 
 /// In-service register: tells a real IRQ7/IRQ15 from a spurious one.
 func picInService(_ command: UInt16) -> UInt8 {
-    outb(command, 0x0B) // OCW3: read ISR
-    return inb(command)
+    Machine.outb(command, 0x0B) // OCW3: read ISR
+    return Machine.inb(command)
 }
 
 func handleIRQ(_ irq: UInt8) {
@@ -141,7 +145,7 @@ func handleIRQ(_ irq: UInt8) {
     // still needs one for a spurious IRQ15, which came through the cascade).
     if irq == 7 && picInService(PIC.masterCommand) & 0x80 == 0 { return }
     if irq == 15 && picInService(PIC.slaveCommand) & 0x80 == 0 {
-        outb(PIC.masterCommand, PIC.eoi)
+        Machine.outb(PIC.masterCommand, PIC.eoi)
         return
     }
     switch irq {
@@ -166,9 +170,9 @@ var ticks: UInt64 = 0
 /// Channel 0, lobyte/hibyte, mode 3 (square wave) at ~timerHz.
 func pitInit() {
     let divisor = UInt16(pitBaseHz / timerHz)
-    outb(0x43, 0x36)
-    outb(0x40, UInt8(truncatingIfNeeded: divisor))
-    outb(0x40, UInt8(truncatingIfNeeded: divisor >> 8))
+    Machine.outb(0x43, 0x36)
+    Machine.outb(0x40, UInt8(truncatingIfNeeded: divisor))
+    Machine.outb(0x40, UInt8(truncatingIfNeeded: divisor >> 8))
 }
 
-var interruptsEnabled: Bool { read_rflags() & 0x200 != 0 }
+var interruptsEnabled: Bool { Machine.readRFLAGS() & 0x200 != 0 }

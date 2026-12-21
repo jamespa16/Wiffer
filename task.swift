@@ -134,7 +134,7 @@ final class Task {
             setGuardPage(guardPage, guarded: false)
             pmm.free(guardPage)
         }
-        _ = withUnsafeMutablePointer(to: &tasksFreed) { atomic_fetch_add64($0, 1) }
+        _ = withUnsafeMutablePointer(to: &tasksFreed) { Machine.atomicFetchAdd64($0, 1) }
     }
 
     var canaryWords: UnsafeMutablePointer<UInt64> { UnsafeMutablePointer(bitPattern: stackBottom)! }
@@ -168,7 +168,7 @@ final class Task {
         let words = UnsafeMutablePointer<UInt64>(bitPattern: top - 8 * 8)!
         words[0] = UInt64(Task.initialMXCSR) | UInt64(Task.initialFCW) << 32
         for i in 1...6 { words[i] = 0 } // r15, r14, r13, r12, rbx, rbp
-        words[7] = task_trampoline_address
+        words[7] = task_trampoline_address()
         rspSlot.pointee = UInt64(top - 8 * 8)
     }
 
@@ -289,11 +289,11 @@ var wakeCursor = 0
 /// before it sleeps or has its bit set by then.
 func wakeIdleCPU(for task: Task) {
     let me = cpuIndex()
-    let idle = withUnsafeMutablePointer(to: &idleCPUMask) { atomic_load64($0) }
+    let idle = withUnsafeMutablePointer(to: &idleCPUMask) { Machine.atomicLoad64($0) }
     let allowed = idle & task.affinity.mask & ~(1 << me)
     guard allowed != 0, x2apicEnabled else { return }
     func wake(_ cpu: Int) {
-        _ = withUnsafeMutablePointer(to: &idleCPUMask) { atomic_fetch_and64($0, ~(1 << UInt64(cpu))) }
+        _ = withUnsafeMutablePointer(to: &idleCPUMask) { Machine.atomicFetchAnd64($0, ~(1 << UInt64(cpu))) }
         sendIPI(apicID: UInt32(perCPUEntry(cpu).pointee.apicID), vector: Vector.reschedule)
     }
     // Its home CPU first, if that one is idle (soft affinity).
@@ -329,7 +329,7 @@ func enqueue(_ task: Task) {
 func setIdle(_ on: Bool) {
     let bit: UInt64 = 1 << cpuIndex()
     withUnsafeMutablePointer(to: &idleCPUMask) {
-        if on { _ = atomic_fetch_or64($0, bit) } else { _ = atomic_fetch_and64($0, ~bit) }
+        if on { _ = Machine.atomicFetchOr64($0, bit) } else { _ = Machine.atomicFetchAnd64($0, ~bit) }
     }
 }
 
@@ -459,9 +459,9 @@ func reschedule(_ why: SwitchReason) {
 @inline(__always)
 func switchStacks(_ save: UnsafeMutablePointer<UInt64>, _ load: UnsafeMutablePointer<UInt64>) {
     let onCPU = load + 1
-    while atomic_load64(onCPU) != 0 { cpu_pause() }
-    atomic_store64(onCPU, 1)
-    context_switch(save, atomic_load64(load), save + 1)
+    while Machine.atomicLoad64(onCPU) != 0 { Machine.pause() }
+    Machine.atomicStore64(onCPU, 1)
+    context_switch(save, Machine.atomicLoad64(load), save + 1)
 }
 
 // MARK: Soft affinity
@@ -618,7 +618,7 @@ func switchedIn(_ next: Task, _ sched: CPUSched) {
     e.pointee.processRunning = next.process != nil ? 1 : 0
     // Phase 6B: its page tables, and the kernel stack ring 3 enters on.
     let cr3 = next.cr3 != 0 ? next.cr3 : kernelCR3
-    if cr3 != 0 && read_cr3() != cr3 { write_cr3(cr3) }
+    if cr3 != 0 && Machine.readCR3() != cr3 { Machine.writeCR3(cr3) }
     let entry = next.userEntry.pointee
     if entry != 0 {
         e.pointee.syscallKernelRSP = entry
@@ -716,14 +716,14 @@ func apSchedInit(cpu: Int) {
 /// bit under schedLock) to `sti; hlt`, and a pending IPI ends the hlt.
 func apIdleLoop() -> Never {
     while true {
-        cli()
+        Machine.cli()
         if let (save, load) = idlePick() {
-            sti()
+            Machine.sti()
             switchStacks(save, load)
             afterSwitch()
             continue
         }
-        sti_hlt()
+        Machine.stiHlt()
         thisCPU().pointee.idleWakeups &+= 1
     }
 }

@@ -34,7 +34,7 @@ func enterBootStack() -> Never {
         if pmm.mapLowerHalf() {
             kernelAliasMapped = true
             let top = (UInt(address(of: &bootStack)) + UInt(bootStack.count) - kernelAliasOffset) & ~15
-            switch_stack(UInt64(top)) { kernelMain() }
+            Machine.switchStack(UInt64(top)) { kernelMain() }
         }
     }
     kernelMain()
@@ -43,9 +43,10 @@ func enterBootStack() -> Never {
 @inline(never)
 func kernelMain() -> Never {
     serialInit()
+    limineKeepRequests()
 
     // Limine zeroes the third word if it supports our base revision.
-    guard limine_base_revision.2 == 0 else {
+    guard limineBaseRevisionSupported() else {
         puts("Limine base revision not supported\n")
         hcf()
     }
@@ -72,7 +73,7 @@ func kernelMain() -> Never {
     apicInit() // x2APIC if present; the PIC then runs through LINT0 (Phase Q)
     pitInit()
     ps2Init() // unmasks IRQ1/IRQ2/IRQ12 if the devices answer
-    sti()
+    Machine.sti()
     puts("GDT, IDT, PIC, PIT and PS/2 ready; interrupts on.\n")
     apicTimerCalibrate() // Phase 6D1: LAPIC timer counts per PIT tick (for the APs)
 

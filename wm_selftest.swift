@@ -69,7 +69,7 @@ func damageCovers(_ c: Compositor, _ r: Rect) -> Bool {
 }
 
 func wmTests(_ t: inout SelfTest) {
-    guard let font = PSFFont(font_data(), size: Int(font_psf_size)) else {
+    guard let font = PSFFont(font_data(), size: Int(font_size())) else {
         t.check("wm: font", false)
         return
     }

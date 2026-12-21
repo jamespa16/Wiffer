@@ -273,7 +273,7 @@ final class TCPLayer {
         if rng != nil { return UInt32(truncatingIfNeeded: rng!.next() >> 7) }
         let a = tcpMix(UInt64(local) << 32 | UInt64(remote) ^ secret0)
         let b = tcpMix(a ^ (UInt64(localPort) << 16 | UInt64(remotePort)) ^ secret1)
-        return UInt32(truncatingIfNeeded: b) &+ UInt32(truncatingIfNeeded: rdtsc() >> 12)
+        return UInt32(truncatingIfNeeded: b) &+ UInt32(truncatingIfNeeded: Machine.rdtsc() >> 12)
     }
 
     // MARK: Timers
@@ -428,7 +428,6 @@ func tcpMix(_ x: UInt64) -> UInt64 {
 /// 64 random bits: RDRAND (CPUID.1:ECX[30]) mixed with the TSC, or the TSC
 /// and the stack's xorshift alone without it.
 func tcpHardwareRandom() -> UInt64 {
-    var v: UInt64 = 0
-    if cpuid(1, 0).ecx & (1 << 30) != 0 && rdrand64(&v) != 0 { return v ^ tcpMix(rdtsc()) }
-    return tcpMix(rdtsc() ^ netRandom())
+    if Machine.cpuid(1, 0).ecx & (1 << 30) != 0, let v = Machine.rdrand64() { return v ^ tcpMix(Machine.rdtsc()) }
+    return tcpMix(Machine.rdtsc() ^ netRandom())
 }

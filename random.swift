@@ -37,12 +37,12 @@ func entropyAddInterrupt(_ tag: UInt64) {
     let n = entropyEvents
     entropyEvents = n &+ 1
     let i = Int(n & 7)
-    let t = rdtsc() ^ (tag << 56)
+    let t = Machine.rdtsc() ^ (tag << 56)
     entropyPool[i] = (entropyPool[i] << 7 | entropyPool[i] >> 57) ^ t
 }
 
-var hasRDRAND: Bool { cpuid(1, 0).ecx & (1 << 30) != 0 }
-var hasRDSEED: Bool { cpuid(7, 0).ebx & (1 << 18) != 0 }
+var hasRDRAND: Bool { Machine.cpuid(1, 0).ecx & (1 << 30) != 0 }
+var hasRDSEED: Bool { Machine.cpuid(7, 0).ebx & (1 << 18) != 0 }
 
 func appendLE(_ out: inout [UInt8], _ v: UInt64) {
     for i in 0..<8 { out.append(UInt8(truncatingIfNeeded: v >> UInt64(8 * i))) }
@@ -53,10 +53,9 @@ func hardwareEntropy(_ count: Int) -> [UInt8] {
     var out: [UInt8] = []
     let seed = hasRDSEED, rand = hasRDRAND
     for _ in 0..<count {
-        var v: UInt64 = 0
-        if seed && rdseed64(&v) != 0 {
+        if seed, let v = Machine.rdseed64() {
             appendLE(&out, v)
-        } else if rand && rdrand64(&v) != 0 {
+        } else if rand, let v = Machine.rdrand64() {
             appendLE(&out, v)
         }
     }
@@ -69,11 +68,11 @@ func randomInit() {
     seed += hardwareEntropy(32)
     randomSource = hasRDSEED ? "rdseed" : hasRDRAND ? "rdrand" : "jitter"
     // TSC jitter: how long a few slow port reads take varies a little.
-    var last = rdtsc()
+    var last = Machine.rdtsc()
     for _ in 0..<64 {
-        _ = inb(0x80)
-        _ = inb(0x61)
-        let t = rdtsc()
+        _ = Machine.inb(0x80)
+        _ = Machine.inb(0x61)
+        let t = Machine.rdtsc()
         appendLE(&seed, t &- last)
         last = t
     }
@@ -93,7 +92,7 @@ func randomFill(_ buffer: UnsafeMutableRawBufferPointer) {
     if randomRequests % reseedInterval == 0 || entropyEvents &- entropyEventsAtReseed >= 64 {
         var more = hardwareEntropy(4)
         for i in 0..<8 { appendLE(&more, entropyPool[i]) }
-        appendLE(&more, rdtsc())
+        appendLE(&more, Machine.rdtsc())
         let flags = rngLock.acquireIRQ()
         kernelRNG.reseed(more)
         entropyEventsAtReseed = entropyEvents

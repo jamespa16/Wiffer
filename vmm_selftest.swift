@@ -3,7 +3,7 @@
 func vmmTests(_ t: inout SelfTest) {
     let kernel = AddressSpace.kernel
     t.check("vmm: kernel CR3 is the boot PML4", kernelCR3 != 0 && kernel.root == kernelCR3 & PTE.address)
-    t.check("vmm: kernel runs on its own PML4", read_cr3() == kernelCR3)
+    t.check("vmm: kernel runs on its own PML4", Machine.readCR3() == kernelCR3)
     var upperFull = true
     let pml4 = pageTable(kernelCR3)
     for slot in 256..<512 where pml4[slot] & PTE.present == 0 { upperFull = false }
@@ -18,12 +18,12 @@ func vmmTests(_ t: inout SelfTest) {
         pmm.free(frame)
     }
     t.check("vmm: kernel mappings are supervisor-only", kernelSupervisor)
-    t.check("vmm: EFER.NXE set", nxEnabled && rdmsr(msrEFER) & (1 << 11) != 0)
-    let leaf7 = cpuid(7, 0).ebx
+    t.check("vmm: EFER.NXE set", nxEnabled && Machine.rdmsr(msrEFER) & (1 << 11) != 0)
+    let leaf7 = Machine.cpuid(7, 0).ebx
     t.check("vmm: SMEP on iff CPUID has it", smepEnabled == (leaf7 & (1 << 7) != 0)
-            && (read_cr4() & (1 << 20) != 0) == smepEnabled)
+            && (Machine.readCR4() & (1 << 20) != 0) == smepEnabled)
     t.check("vmm: SMAP on iff CPUID has it", smapEnabled == (leaf7 & (1 << 20) != 0)
-            && (read_cr4() & (1 << 21) != 0) == smapEnabled)
+            && (Machine.readCR4() & (1 << 21) != 0) == smapEnabled)
     if !smapEnabled { puts("  note SMAP not available: user-access brackets are no-ops\n") }
 
     // Map / translate / protect / unmap in a fresh space.
@@ -60,12 +60,12 @@ func vmmTests(_ t: inout SelfTest) {
         UnsafeMutablePointer<UInt64>(bitPattern: f)!.pointee = magic
         let v: UInt = 0x0000_2000_0000_0000
         _ = space.map(v, f, flags: [.owned]) // supervisor page in user space
-        let flags = irq_save() // nothing may switch tasks while it's loaded
+        let flags = Machine.irqSave() // nothing may switch tasks while it's loaded
         space.activate()
         seenInside = UnsafePointer<UInt64>(bitPattern: v)!.pointee == magic
         enterKernelAddressSpace()
-        irq_restore(flags)
-        goneOutside = kernel.translate(v) == nil && read_cr3() == kernelCR3
+        Machine.irqRestore(flags)
+        goneOutside = kernel.translate(v) == nil && Machine.readCR3() == kernelCR3
     }
     t.check("vmm: test page visible in its space (CR3 in)", seenInside)
     t.check("vmm: and not in the kernel's (CR3 out)", goneOutside)
@@ -123,7 +123,7 @@ func vmmTests(_ t: inout SelfTest) {
     // Guard page below a new task's stack.
     var guardAbsent = false, stackPresent = false
     var guardPhys: UInt = 0
-    let freed = withUnsafeMutablePointer(to: &tasksFreed) { atomic_load64($0) }
+    let freed = withUnsafeMutablePointer(to: &tasksFreed) { Machine.atomicLoad64($0) }
     if let task = spawn("guarded", { }) {
         guardPhys = task.guardPage
         guardAbsent = guardPhys != 0 && guardPhys == task.stackBottom - pageSize && !identityMapped(guardPhys)
@@ -132,6 +132,6 @@ func vmmTests(_ t: inout SelfTest) {
     t.check("vmm: page below a task stack is unmapped", guardAbsent)
     t.check("vmm: the stack itself is mapped", stackPresent)
     var spins = 0
-    while withUnsafeMutablePointer(to: &tasksFreed, { atomic_load64($0) }) == freed && spins < 1000 { yield(); spins += 1 }
+    while withUnsafeMutablePointer(to: &tasksFreed, { Machine.atomicLoad64($0) }) == freed && spins < 1000 { yield(); spins += 1 }
     t.check("vmm: guard page mapped again after the task is freed", guardPhys != 0 && identityMapped(guardPhys))
 }

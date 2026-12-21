@@ -217,12 +217,12 @@ final class VirtioModern {
 
     // MARK: common_cfg access
 
-    func read8(_ off: Int) -> UInt8 { mmio_read8(common + off) }
-    func read16(_ off: Int) -> UInt16 { mmio_read16(common + off) }
-    func read32(_ off: Int) -> UInt32 { mmio_read32(common + off) }
-    func write8(_ off: Int, _ v: UInt8) { mmio_write8(common + off, v) }
-    func write16(_ off: Int, _ v: UInt16) { mmio_write16(common + off, v) }
-    func write32(_ off: Int, _ v: UInt32) { mmio_write32(common + off, v) }
+    func read8(_ off: Int) -> UInt8 { Machine.mmioRead8(common + off) }
+    func read16(_ off: Int) -> UInt16 { Machine.mmioRead16(common + off) }
+    func read32(_ off: Int) -> UInt32 { Machine.mmioRead32(common + off) }
+    func write8(_ off: Int, _ v: UInt8) { Machine.mmioWrite8(common + off, v) }
+    func write16(_ off: Int, _ v: UInt16) { Machine.mmioWrite16(common + off, v) }
+    func write32(_ off: Int, _ v: UInt32) { Machine.mmioWrite32(common + off, v) }
     /// 64-bit fields as two 32-bit halves, low first (allowed by the spec).
     func write64(_ off: Int, _ v: UInt64) {
         write32(off, UInt32(truncatingIfNeeded: v))
@@ -248,7 +248,7 @@ final class VirtioModern {
         while status != 0 {
             spins += 1
             if spins > 1 << 22 { return false }
-            cpu_pause()
+            Machine.pause()
         }
         return true
     }
@@ -396,23 +396,23 @@ final class VirtioModern {
     func driverOK() { addStatus(VirtioStatus.driverOK) }
 
     /// Read (and so acknowledge) the ISR status: bit 0 queue, bit 1 config.
-    func isrStatus() -> UInt8 { mmio_read8(isr) }
+    func isrStatus() -> UInt8 { Machine.mmioRead8(isr) }
 
     // MARK: Device config (bounded by the device block)
 
     func config8(_ off: Int) -> UInt8? {
         guard let d = device, off >= 0, off + 1 <= deviceLength else { return nil }
-        return mmio_read8(d + off)
+        return Machine.mmioRead8(d + off)
     }
 
     func config16(_ off: Int) -> UInt16? {
         guard let d = device, off >= 0, off & 1 == 0, off + 2 <= deviceLength else { return nil }
-        return mmio_read16(d + off)
+        return Machine.mmioRead16(d + off)
     }
 
     func config32(_ off: Int) -> UInt32? {
         guard let d = device, off >= 0, off & 3 == 0, off + 4 <= deviceLength else { return nil }
-        return mmio_read32(d + off)
+        return Machine.mmioRead32(d + off)
     }
 
     /// Write a device config field (e.g. virtio-gpu's events_clear). False
@@ -420,7 +420,7 @@ final class VirtioModern {
     @discardableResult
     func setConfig32(_ off: Int, _ v: UInt32) -> Bool {
         guard let d = device, off >= 0, off & 3 == 0, off + 4 <= deviceLength else { return false }
-        mmio_write32(d + off, v)
+        Machine.mmioWrite32(d + off, v)
         return true
     }
 
