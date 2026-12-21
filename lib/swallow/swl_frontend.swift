@@ -90,6 +90,8 @@ public final class SwlFile {
     /// Height of `tree`, counting what folding adds (swlMeasure).
     public let treeHeight: Int
     var map = SwlPositionMap()
+    /// Some diagnostics were left out.
+    var isTruncated = false
     private lazy var lineStarts = swlLineStarts(source)
 
     init(index: Int, source: SwlSource, tree: SourceFileSyntax, isOverLimit: Bool, roundTrips: Bool, treeHeight: Int) {
@@ -232,11 +234,11 @@ public final class SwlFrontEnd {
         let work = file.tree.anotherRoot
         let regions = work.configuredRegions(in: configuration)
         if work.hasError || work.hasWarning {
-            for diagnostic in ParseDiagnosticsGenerator.diagnostics(for: work) {
-                // `#if compiler(>=9)` and the like may hold what we can't parse.
-                if !regions.isEmpty, regions.isActive(diagnostic.node) == .unparsed { continue }
-                add(diagnostic, to: file)
-            }
+            // `#if compiler(>=9)` and the like may hold what we can't parse.
+            let found = ParseDiagnosticsGenerator.diagnostics(for: work, maximumCount: limits.diagnostics + 1, ignoring: regions.isEmpty ? nil : {
+                regions.isActive($0) == .unparsed
+            })
+            for diagnostic in found { add(diagnostic, to: file) }
         }
         for diagnostic in regions.diagnostics { add(diagnostic, to: file) }
         if !regions.isEmpty {
@@ -272,7 +274,7 @@ public final class SwlFrontEnd {
                 if let old, let oldFile = fileOfRoot[old.root.id] {
                     diagnostic.notes = [SwlNote(message: "previous declaration is here", file: oldFile.index, range: oldFile.range(of: old))]
                 }
-                file.diagnostics.append(diagnostic)
+                add(diagnostic, to: file)
             }
             if own.count != before { declared.append(file) }
         }
@@ -282,7 +284,7 @@ public final class SwlFrontEnd {
         // folding doesn't trip over them at every use.
         func unknown(_ name: String, _ node: Syntax?) {
             guard let node, let file = fileOfRoot[node.root.id] else { return }
-            file.diagnostics.append(make(.missingGroup(name, referencedFrom: node), file, shift: 0))
+            add(make(.missingGroup(name, referencedFrom: node), file, shift: 0), to: file)
         }
         for (name, group) in own.precedenceGraph.precedenceGroups {
             let known = group.relations.filter { all.precedenceGraph.lookupGroup($0.groupName) != nil }
@@ -312,12 +314,11 @@ public final class SwlFrontEnd {
         guard file.resolved.hasSequenceExpr else { return }
         let folder = SwlFolder(table)
         guard let folded = folder.rewrite(file.resolved.anotherRoot, detach: true).as(SourceFileSyntax.self) else { return }
-        for (error, shift) in folder.errors.prefix(limits.diagnostics) {
+        for (error, shift) in folder.errors {
             let diagnostic = make(error, file, shift: shift)
             // Folding looks the same operator up again as it goes.
             if file.diagnostics.contains(where: { $0.range == diagnostic.range && $0.id == diagnostic.id }) { continue }
-            if file.diagnostics.count >= limits.diagnostics { break }
-            file.diagnostics.append(diagnostic)
+            add(diagnostic, to: file)
         }
         file.resolved = folded.anotherRoot
         if !folder.errors.isEmpty { sort(file) }
@@ -337,7 +338,6 @@ public final class SwlFrontEnd {
 
     /// From a diagnostic about `file.tree`.
     private func add(_ diagnostic: Diagnostic, to file: SwlFile) {
-        guard file.diagnostics.count < limits.diagnostics else { return }
         func range(_ node: Syntax, from position: AbsolutePosition) -> SwlRange {
             let start = max(0, min(position.utf8Offset, file.source.count))
             // Something missing is reported just after what comes before it.
@@ -350,7 +350,7 @@ public final class SwlFrontEnd {
         case .warning: severity = .warning
         case .note, .remark: severity = .remark
         }
-        file.diagnostics.append(SwlDiagnostic(
+        add(SwlDiagnostic(
             severity: severity, message: diagnostic.message, id: diagnostic.diagnosticID.text, file: file.index,
             range: range(diagnostic.node, from: diagnostic.position),
             notes: diagnostic.notes.map { SwlNote(message: $0.message, file: file.index, range: range($0.node, from: $0.position)) },
@@ -358,7 +358,19 @@ public final class SwlFrontEnd {
                 SwlFixIt(message: fixIt.message.message, edits: fixIt.edits.map {
                     SwlEdit(range: SwlRange($0.range.lowerBound.utf8Offset, $0.range.upperBound.utf8Offset), replacement: $0.replacementBytes)
                 })
-            }))
+            }), to: file)
+    }
+
+    /// Past the limit, one more says that there were others: an error if one was, so
+    /// that the file isn't taken for a good one.
+    private func add(_ diagnostic: SwlDiagnostic, to file: SwlFile) {
+        if file.diagnostics.count < limits.diagnostics { file.diagnostics.append(diagnostic); return }
+        if file.isTruncated && (diagnostic.severity != .error || file.diagnostics.contains { $0.id == "Swallow.tooMany" && $0.severity == .error }) { return }
+        file.diagnostics.removeAll { $0.id == "Swallow.tooMany" }
+        file.isTruncated = true
+        file.diagnostics.append(SwlDiagnostic(
+            severity: diagnostic.severity == .error ? .error : .warning, message: "too many errors or warnings; the rest are not shown",
+            id: "Swallow.tooMany", file: file.index, range: SwlRange(file.source.count, file.source.count)))
     }
 
     private func sort(_ file: SwlFile) {

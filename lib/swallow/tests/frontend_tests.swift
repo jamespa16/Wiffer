@@ -34,6 +34,15 @@ private func swlShort(_ front: SwlFrontEnd) -> String {
     }.joined(separator: "; ")
 }
 
+/// The file with its first fix-it applied.
+private func swlApply(_ fixIts: [SwlFixIt], to file: SwlFile) -> String {
+    var fixed = file.source
+    for edit in (fixIts.first?.edits ?? []).sorted(by: { $0.range.start > $1.range.start }) {
+        fixed.replaceSubrange(edit.range.start..<edit.range.end, with: edit.replacement)
+    }
+    return String(decoding: fixed, as: UTF8.self)
+}
+
 private func swlTestDiagnostics(_ t: Tests) {
     t.section("front end: diagnostics")
     var front = swlCompile("let x = 1 + 2\n")
@@ -43,11 +52,7 @@ private func swlTestDiagnostics(_ t: Tests) {
     t.equal(swlShort(front), "1:8-1:8 expected ')' to end parameter clause / 1:7-1:8 to match this opening '('; "
         + "2:11-2:11 consecutive statements on a line must be separated by newline or ';'", "positions, note")
     t.equal(front.diagnostics.first?.fixIts.first?.message ?? "", "insert ')'", "fix-it")
-    var fixed = front.files[0].source
-    for edit in (front.diagnostics.first?.fixIts.first?.edits ?? []).sorted(by: { $0.range.start > $1.range.start }) {
-        fixed.replaceSubrange(edit.range.start..<edit.range.end, with: edit.replacement)
-    }
-    t.equal(String(decoding: fixed, as: UTF8.self), "func f() {}\nlet y = ab cd\n", "fix-it applied")
+    t.equal(swlApply(front.diagnostics.first?.fixIts ?? [], to: front.files[0]), "func f() {}\nlet y = ab cd\n", "fix-it applied")
     t.equal(front.diagnostics.first.map { front.format($0) } ?? "", """
         t.swift:1:8: error: expected ')' to end parameter clause
         func f( {}
@@ -100,6 +105,32 @@ private func swlTestIfs(_ t: Tests) {
              diagnostics: "2:5-2:5 expected pattern in variable")
     resolved("#if a + b\nx\n#endif\n", "\n", "bad condition",
              diagnostics: "1:7-1:8 expected '&&' or '||' expression")
+    // Each message SwiftIfConfig has a fix for, and what the fix makes.
+    let fixes: [(String, String, String)] = [
+        ("0", "false", "'0' is not a valid conditional compilation expression, use 'false'"),
+        ("a && 1", "a && true", "'1' is not a valid conditional compilation expression, use 'true'"),
+        ("defined(A)", "A", "compilation conditions in Swift are always boolean and do not need to be checked for existence with 'defined()'"),
+        ("targetEnvironment(macabi)", "targetEnvironment(macCatalyst)", "'macabi' has been renamed to 'macCatalyst'"),
+        ("os(iOS) && arch(x86_64)", "targetEnvironment(simulator)",
+         "platform condition appears to be testing for simulator environment; use 'targetEnvironment(simulator)' instead"),
+        ("!TARGET_OS_LINUX", "!os(Linux)", "'TARGET_OS_*' preprocessor macros are not available in Swift; use 'os(Linux)' instead"),
+        ("TARGET_OS_SIMULATOR", "targetEnvironment(simulator)",
+         "'TARGET_OS_*' preprocessor macros are not available in Swift; use 'targetEnvironment(simulator)' instead"),
+        ("TARGET_OS_MAC", "", "'TARGET_OS_*' preprocessor macros are not available in Swift; use 'os(...)' conditionals instead"),
+        ("_endian(middle)", "", "unknown endianness for build configuration '_endian' (must be 'big' or 'little')"),
+        ("a = b", "", "invalid conditional compilation expression"),
+        ("-a", "", "expected unary '!' expression"),
+        ("nope(1)", "", "invalid conditional compilation expression"),
+        ("os(\"a\")", "", "'os' requires a single unlabeled argument for the operating system"),
+        ("swift(>=x)", "", "'swift' version check has invalid version 'x'"),
+        ("canImport()", "", "'canImport' requires a module name"),
+    ]
+    for (condition, want, message) in fixes {
+        let front = swlCompile("#if \(condition)\n#endif\n")
+        t.equal(front.diagnostics.map(\.message).joined(separator: "; "), message, "#if \(condition)")
+        let fixed = front.diagnostics.first.map { swlApply($0.fixIts, to: front.files[0]) } ?? ""
+        t.equal(fixed, "#if \(want.isEmpty ? condition : want)\n#endif\n", "#if \(condition), fixed")
+    }
     let front = swlCompile("#if false\n#endif\nlet x = 1 +++ 2\nlet y = f(1 +++ 2) + 3 +++ 4")
     t.equal(swlShort(front), "3:11-3:14 unknown infix operator '+++'; 4:13-4:16 unknown infix operator '+++'; 4:24-4:27 unknown infix operator '+++'",
             "positions after an #if, and around a folded sequence")
@@ -239,8 +270,8 @@ private func swlTestTreeFiles(_ t: Tests) {
     let front = SwlFrontEnd()
     var milliseconds = 0, bytes = 0
     var tallest = (0, ""), steps = 0
-    func add(_ front: SwlFrontEnd, _ name: String, _ paths: [String]) {
-        let sources = paths.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
+    func add(_ front: SwlFrontEnd, _ name: String, _ paths: [String], _ extra: [SwlSource] = []) {
+        let sources = paths.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } } + extra
         bytes += sources.reduce(0) { $0 + $1.bytes.count }
         let start = hostMillis()
         let module = front.addModule(name, sources)
@@ -255,7 +286,16 @@ private func swlTestTreeFiles(_ t: Tests) {
             steps += 1
         }
     }
-    add(front, "Swift", stdlib)
+    // The stdlib's SIMDVector.swift, which declares the operators of the SIMD files
+    // that are vendored, isn't.
+    let simd = "infix operator .== : ComparisonPrecedence\ninfix operator .!= : ComparisonPrecedence\n"
+        + "infix operator .< : ComparisonPrecedence\ninfix operator .<= : ComparisonPrecedence\n"
+        + "infix operator .> : ComparisonPrecedence\ninfix operator .>= : ComparisonPrecedence\n"
+        + "infix operator .& : LogicalConjunctionPrecedence\ninfix operator .^ : LogicalDisjunctionPrecedence\n"
+        + "infix operator .| : LogicalDisjunctionPrecedence\ninfix operator .&= : AssignmentPrecedence\n"
+        + "infix operator .^= : AssignmentPrecedence\ninfix operator .|= : AssignmentPrecedence\nprefix operator .!\n"
+    let vendored = stdlib.contains { $0.hasSuffix("/SIMDVector.swift") }
+    add(front, "Swift", stdlib, vendored ? [] : [SwlSource(path: "SIMDVector.swift (not vendored)", bytes: Array(simd.utf8))])
     let stdlibTime = milliseconds
     // One module at a time of the others, as a program would be, but in small ones:
     // both trees of all of it at once would take over a gigabyte.

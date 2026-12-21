@@ -80,12 +80,12 @@ private enum NodesDescriptionPart {
         } else {
           let (rawKind, text) = token.tokenKind.decomposeToRaw()
           if let text = text, !text.isEmpty {
-            let presentToken = token.with(\.presence, .present)
+            let presentToken = token.detached.with(\.presence, .present)
             originalTokens[presentToken] = token
             newPart = .tokensWithDefaultText([presentToken])
           } else if let defaultText = rawKind.defaultText {
             let newKind = TokenKind.fromRaw(kind: rawKind, text: String(syntaxText: defaultText))
-            let presentToken = token.with(\.tokenKind, newKind).with(\.presence, .present)
+            let presentToken = token.detached.with(\.tokenKind, newKind).with(\.presence, .present)
             originalTokens[presentToken] = token
             newPart = .tokensWithDefaultText([presentToken])
           } else {

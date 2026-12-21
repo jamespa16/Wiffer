@@ -9,19 +9,20 @@
 // through a function that counts itself in `recursionLevel`, and lookahead
 // inherits the count.
 //
-// The lookahead also backtracks: `actor actor actor ...` and `[[[[[...` in a type
-// take time exponential in their length, and one unclosed bracket per line takes
-// quadratic time. `LookaheadTracker.steps` counts tokens looked at, and a
-// parse that looks at far more of them than the file can hold is given up.
+// The lookahead also backtracks: `actor actor actor ...` takes time exponential in
+// its length, and one unclosed bracket per line quadratic time.
+// `LookaheadTracker.steps` counts tokens looked at, and a parse that looks at far
+// more of them than the file can hold is given up.
 //
 // Giving up means: the rest of the file becomes unexpected nodes before the end
 // of file token, marked as upstream marks a nesting overflow, and the parser winds
 // down as at the end of a truncated file. The tree still prints back exactly.
 
 extension Parser {
-    /// Calls counted in `recursionLevel` that one level of nesting may take. Most
-    /// constructs take 2 to 4 (swl_frontend_limits.swift has the measurements).
-    static var recursionPerNestingLevel: Int { 4 }
+    /// Counted calls allowed for each level of `maximumNestingLevel`. Some
+    /// constructs take one a level, some four, so it is this limit that ends most
+    /// deep nesting (swl_frontend_limits.swift).
+    static var recursionPerNestingLevel: Int { 2 }
 
     /// Tokens the parse and its lookahead may look at in a file of `byteCount`.
     static func maximumSteps(forSourceOf byteCount: Int) -> Int { byteCount &* 32 &+ 65536 }

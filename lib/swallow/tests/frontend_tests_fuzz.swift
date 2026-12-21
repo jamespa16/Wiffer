@@ -19,6 +19,22 @@ private let swlFragments: [String] = [
     "/a", "#/", "/#", "\r\n", "\r", "\n", "\t", "\u{b}", "\u{0}", "\u{feff}", "\u{200b}", "é", "<#x#>", "<<<<<<< a\n", ">>>>>>> b\n", "=======\n",
 ]
 
+/// `#if` conditions, right and wrong: every message SwiftIfConfig has, among them
+/// those whose fix-its build expressions.
+private let swlConditions: [String] = [
+    "0", "1", "a && 1", "!0", "defined(A)", "defined(a.b)", "defined()", "TARGET_OS_LINUX", "TARGET_OS_SIMULATOR", "TARGET_OS_MAC",
+    "TARGET_OS_", "!TARGET_OS_VISION || b", "targetEnvironment(macabi)", "targetEnvironment(simulator)", "targetEnvironment(nope)",
+    "targetEnvironment()", "os(iOS) && arch(x86_64)", "(os(tvOS) || os(watchOS)) && (arch(i386) || arch(x86_64))", "os(Nope)", "os(linux)",
+    "arch(nope)", "arch(\"x\")", "os(a, b)", "os(a: b)", "a = b", "a == b", "a + b", "a & b", "a ? b : c", "-a", "!", "a &&", "&& a", "(a", "()",
+    "a.b", "a as b", "try a", "{ a }", "\"a\"", "1.5", "nil", "#file", "_endian(middle)", "_endian(little)", "_runtime(_ObjC)", "_ptrauth(_none)",
+    "_pointerBitWidth(_64)", "_pointerBitWidth(64)", "_hasAtomicBitWidth(_128)", "_hasAtomicBitWidth(_x)", "_objectFileFormat(ELF)",
+    "swift(>=5.10)", "swift(<6)", "swift(>5)", "swift(>=)", "swift(>=5.x)", "swift(5)", "compiler(>=6.5.1.2.3.4.5)", "compiler(>=99999999999999999999)",
+    "_compiler_version(\"6.*.1.2\")", "_compiler_version(\"999999.1.2.3.4.5.6\")", "_compiler_version(\"\")", "_compiler_version(6)",
+    "canImport(Swift)", "canImport(a.b.c)", "canImport()", "canImport(1)", "canImport(A, _version: 1.2.3.4.5.6)", "canImport(A, _version: \"1.x\")",
+    "canImport(A, _underlyingVersion: 5)", "canImport(A, b: 1)", "canImport(A, _version: 1, c)", "hasFeature(Embedded)", "hasFeature(1)",
+    "hasAttribute(frozen)", "$Embedded", "$Nope", "nope(1)", "_multithreaded()", "_hasX(y)",
+]
+
 func swlTestFuzz(_ t: Tests) {
     t.section("front end: fuzz")
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
@@ -35,9 +51,22 @@ func swlTestFuzz(_ t: Tests) {
         seeds.append(Array(bytes[from..<min(bytes.count, from + size)]))
     }
     t.check(seeds.count > 30, "seeds")
+    // A tenth of the seeds are conditions, in places where a `#if` can be.
+    let places = [("", "a\n", "b\n"), ("struct A {\n", "var a = 1\n", "case b\n}\n"), ("x\n", ".a\n", ".b\n"),
+                  ("switch a {\n", "case 1: b\n", "default: c\n"), ("", "@a\n", "func f() {}\n")]
+    for i in 0..<max(6, seeds.count / 9) {
+        var text = ""
+        for (index, condition) in swlConditions.enumerated() where i == 0 || index % 6 == i % 6 {
+            let place = places[(index + i) % places.count]
+            let other = swlConditions[(index &* 7 + i) % swlConditions.count]
+            text += place.0 + "#if " + condition + "\n" + place.1 + "#elseif " + other + "\n" + place.2 + "#endif\n"
+        }
+        seeds.append(Array(text.utf8))
+    }
     guard !seeds.isEmpty else { return }
 
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e1f))
+    var fixes: Set<String> = []
     var slowest = 0, overLimit = 0, withErrors = 0, deepest = 0, reported = 0
     func run(_ bytes: [UInt8], _ label: String) {
         if long != nil { _ = hostWriteFile("build/hosttest/swallow-fuzz.swift", bytes) }
@@ -52,6 +81,9 @@ func swlTestFuzz(_ t: Tests) {
                 problem = "range of \(diagnostic.message)"
             }
             _ = front.format(diagnostic)
+            if diagnostic.id.hasPrefix("SwiftIfConfig.") {
+                for fixIt in diagnostic.fixIts { fixes.insert(fixIt.message) }
+            }
         }
         if file.diagnostics.isEmpty && file.tree.hasError { problem = "an error without a diagnostic" }
         if file.isOverLimit { overLimit += 1 }
@@ -76,7 +108,10 @@ func swlTestFuzz(_ t: Tests) {
             run(m, "mutant \(i)")
         }
     }
-    t.passed += 1
+    // 0, 1; defined; macabi; simulator; TARGET_OS_*.
+    let reached = ["replace with Boolean literal 'false'", "replace with Boolean literal 'true'", "remove 'defined()'",
+                   "replace with 'macCatalyst'", "replace with 'targetEnvironment(simulator)'", "replace with 'os(Linux)'"]
+    for fix in reached { t.check(fixes.contains(fix), "reached: " + fix) }
     print("front end: \(count) mutants, \(withErrors) with errors, \(overLimit) over a limit, slowest \(slowest) ms, tallest tree \(deepest)")
 }
 
@@ -101,7 +136,12 @@ private func swlMutate(_ m: inout [UInt8], _ seeds: [[UInt8]], _ random: inout T
         }
         return low..<high
     }
-    func fragment() -> [UInt8] { Array(swlFragments[random.below(swlFragments.count)].utf8) }
+    func fragment() -> [UInt8] {
+        let n = random.below(swlFragments.count + swlConditions.count / 2)
+        if n < swlFragments.count { return Array(swlFragments[n].utf8) }
+        let condition = swlConditions[random.below(swlConditions.count)]
+        return Array((random.below(2) == 0 ? condition : "\n#if " + condition + "\n").utf8)
+    }
     switch random.below(13) {
     case 0 where !m.isEmpty:
         m[random.below(m.count)] ^= UInt8(1 << random.below(8))

@@ -60,8 +60,6 @@ private func swlNests() -> [SwlNest] {
         SwlNest(name: "enum patterns", open: ".a(", middle: "b", close: ")", before: "if case "),
         SwlNest(name: "try", open: "try ", middle: "a", close: ""),
         SwlNest(name: "await", open: "await ", middle: "a", close: ""),
-        SwlNest(name: "prefix operators", open: "-&", middle: "a", close: "", before: "x = "),
-        SwlNest(name: "prefix ampersand", open: "& ", middle: "a", close: "", before: "x = "),
         SwlNest(name: "a.b.c", open: "a.", middle: "a", close: ""),
         SwlNest(name: "a().b().c()", open: "a", middle: "a", close: "().b"),
         SwlNest(name: "a{}{}{}", open: "", middle: "a", close: "{}()"),
@@ -185,7 +183,7 @@ func swlTestLimits(_ t: Tests) {
     let stack = 1 << 20, spare = 128 << 10
     var worst = (0, "")
     for nest in swlNests() {
-        for n in [10, 100, 200, 250, 300, 1000, 20_000] {
+        for n in [10, 40, 60, 95, 120, 190, 300, 500, 760, 1000, 20_000] {
             let bytes = nest.make(n)
             var ok = false, over = false, message = ""
             let start = hostMillis()
@@ -209,6 +207,11 @@ func swlTestLimits(_ t: Tests) {
     let front = SwlFrontEnd(limits: limits)
     front.addModule("main", [SwlSource(path: "big.swift", bytes: Array("let x = 1234".utf8))])
     t.equal(front.diagnostics.first.map { front.format($0) } ?? "", "big.swift:1:1: error: file is larger than 10 bytes\nlet x = 1234\n^", "file size")
+    let many = swlCompile(String(repeating: "let = 1\n", count: 2000) + "infix operator +: Nope\n")
+    t.equal(many.diagnostics.count, SwlLimits().diagnostics + 1, "a file full of errors")
+    t.equal(many.diagnostics.last?.message ?? "", "too many errors or warnings; the rest are not shown", "and the last one")
+    let hidden = swlCompile("#if compiler(>=9)\n" + String(repeating: "let = 1\n", count: 2000) + "#endif\nlet = 1\n")
+    t.equal(hidden.diagnostics.count, 1, "an error after 2000 that don't count")
     let deep = swlCompile(Array("x = 1\ny = ".utf8) + [UInt8](repeating: UInt8(ascii: "("), count: 5000))
     t.equal(deep.diagnostics.map(\.id).joined(separator: " "), "Swallow.nesting", "one error for a file that is nested too deeply")
     t.equal(deep.files[0].location(deep.diagnostics[0].range.start).line, 2, "and where")

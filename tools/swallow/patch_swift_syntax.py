@@ -559,3 +559,31 @@ sub("SwiftParser/Types.swift",
     }
     if self.consume(if: .colon) != nil {
 """))
+# 16. A file full of errors. Describing or fixing a missing token copies every node
+# above it, and in a list of thousands of statements that is 100 KB a time: 260 KB
+# of `func f(a: Int = ` took over 6 GB.
+sub("SwiftParserDiagnostics/ParseDiagnosticsGenerator.swift",
+    ("  private var suppressRemainingDiagnostics: Bool = false\n",
+     "  private var suppressRemainingDiagnostics: Bool = false\n\n"
+     "  /// Stop after this many.\n  private var maximumCount: Int = .max\n\n"
+     "  /// These nodes are not looked at.\n  private var isIgnored: ((Syntax) -> Bool)? = nil\n"),
+    ("    for tree: some SyntaxProtocol\n  ) -> [Diagnostic] {\n    let diagProducer = ParseDiagnosticsGenerator()\n",
+     "    for tree: some SyntaxProtocol,\n    maximumCount: Int = .max,\n    ignoring isIgnored: ((Syntax) -> Bool)? = nil\n  ) -> [Diagnostic] {\n"
+     "    let diagProducer = ParseDiagnosticsGenerator()\n    diagProducer.maximumCount = maximumCount\n    diagProducer.isIgnored = isIgnored\n"),
+    ("    diagnostics.append(diagnostic)\n    self.handledNodes.append(contentsOf: handledNodes)\n",
+     "    self.handledNodes.append(contentsOf: handledNodes)\n    if let isIgnored, isIgnored(diagnostic.node) { return }\n"
+     "    diagnostics.append(diagnostic)\n"
+     "    if diagnostics.count >= maximumCount { suppressRemainingDiagnostics = true }\n"),
+    ("    if !node.hasError && !node.hasWarning {\n      return true\n    }\n    return handledNodes",
+     "    if suppressRemainingDiagnostics || (!node.hasError && !node.hasWarning) {\n      return true\n    }\n"
+     "    if let isIgnored, isIgnored(Syntax(node)) { return true }\n    return handledNodes"))
+sub("SwiftParserDiagnostics/MissingNodesError.swift",
+    ("            let presentToken = token.with(\\.presence, .present)\n",
+     "            let presentToken = token.detached.with(\\.presence, .present)\n"),
+    ("            let presentToken = token.with(\\.tokenKind, newKind).with(\\.presence, .present)\n",
+     "            let presentToken = token.detached.with(\\.tokenKind, newKind).with(\\.presence, .present)\n"))
+# 17. A Fix-It without changes traps. `a \x1d= b` got one: the character before `=`
+# is no space, but the trivia before it has one.
+sub("SwiftParserDiagnostics/LexerDiagnosticMessages.swift",
+    ("      return [\n        FixIt(message: .insertWhitespace, changes: changes)\n      ]\n",
+     "      if changes.isEmpty { return [] }\n      return [\n        FixIt(message: .insertWhitespace, changes: changes)\n      ]\n"))

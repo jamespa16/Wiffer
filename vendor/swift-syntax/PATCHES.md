@@ -111,6 +111,17 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
 
     A file within the limits gets the tree it got before.
 
+16. **Files full of errors.** Describing a missing token, or making a Fix-It that
+    inserts one, copied every node above it, and in a long statement list that is
+    100 KB or more each time: a 260 KB file of unfinished functions took over 6 GB.
+    `MissingNodesError` works on detached tokens, and
+    `ParseDiagnosticsGenerator.diagnostics(for:maximumCount:ignoring:)` can stop
+    early.
+
+17. **A trap in a Fix-It.** For a `=` after a control character after a space,
+    `TokenDiagnostic.fixIts(in:)` made a Fix-It with no changes, which its
+    initializer forbids. It makes none. Found by the front end's fuzzer.
+
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the
 literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored, apart

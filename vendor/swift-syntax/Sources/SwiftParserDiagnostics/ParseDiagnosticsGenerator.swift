@@ -88,14 +88,24 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
   /// Useful to stop any diagnostics after a maximum nesting level overflow was detected.
   private var suppressRemainingDiagnostics: Bool = false
 
+  /// Stop after this many.
+  private var maximumCount: Int = .max
+
+  /// These nodes are not looked at.
+  private var isIgnored: ((Syntax) -> Bool)? = nil
+
   private init() {
     super.init(viewMode: .all)
   }
 
   public static func diagnostics(
-    for tree: some SyntaxProtocol
+    for tree: some SyntaxProtocol,
+    maximumCount: Int = .max,
+    ignoring isIgnored: ((Syntax) -> Bool)? = nil
   ) -> [Diagnostic] {
     let diagProducer = ParseDiagnosticsGenerator()
+    diagProducer.maximumCount = maximumCount
+    diagProducer.isIgnored = isIgnored
     diagProducer.walk(tree)
     diagProducer.diagnostics.sort {
       if $0.position != $1.position {
@@ -149,16 +159,19 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
       return
     }
     diagnostics.removeAll(where: { handledNodes.contains($0.node.id) })
-    diagnostics.append(diagnostic)
     self.handledNodes.append(contentsOf: handledNodes)
+    if let isIgnored, isIgnored(diagnostic.node) { return }
+    diagnostics.append(diagnostic)
+    if diagnostics.count >= maximumCount { suppressRemainingDiagnostics = true }
   }
 
   /// Whether the node should be skipped for diagnostic emission.
   /// Every visit method must check this at the beginning.
   func shouldSkip(_ node: some SyntaxProtocol) -> Bool {
-    if !node.hasError && !node.hasWarning {
+    if suppressRemainingDiagnostics || (!node.hasError && !node.hasWarning) {
       return true
     }
+    if let isIgnored, isIgnored(Syntax(node)) { return true }
     return handledNodes.contains(node.id)
   }
 

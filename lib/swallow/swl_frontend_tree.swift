@@ -54,7 +54,8 @@ func swlMeasure(_ root: RawSyntax, source: UnsafeBufferPointer<UInt8>) -> (heigh
         if level.node.kind == .exprList, stack[parent].node.kind == .sequenceExpr {
             height += level.children.count / 2
         }
-        if stack[parent].node.kind == .ifConfigClause, RawExprSyntax.isKindOf(level.node) { height *= 3 }
+        // Its fourth child is the condition.
+        if stack[parent].node.kind == .ifConfigClause, stack[parent].next == 4 { height *= 3 }
         if stack[parent].node.kind == .postfixIfConfigExpr {
             stack[parent].below += height
         } else {
