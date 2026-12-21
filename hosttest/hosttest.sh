@@ -106,9 +106,9 @@ run_lib() {
   fi
   # lib/<lib>/tests/prepare.sh: writes generated test sources (*.swift, with
   # names unique in the module) into the directory it is given.
-  if [[ -x "lib/$lib/tests/prepare.sh" ]]; then
+  if [[ -f "lib/$lib/tests/prepare.sh" ]]; then
     rm -rf "$OUT/$lib.prepared"; mkdir -p "$OUT/$lib.prepared"
-    if ! "lib/$lib/tests/prepare.sh" "$OUT/$lib.prepared"; then
+    if ! bash "lib/$lib/tests/prepare.sh" "$OUT/$lib.prepared"; then
       echo "FAIL $lib: tests/prepare.sh failed"; return 1
     fi
     while IFS= read -r f; do TESTS+=("$f"); done < <(find "$OUT/$lib.prepared" -name '*.swift' | sort)
