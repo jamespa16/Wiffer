@@ -26,7 +26,7 @@ Update this file when you change a public surface.
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
 | `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 8 documented patches), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into Wiffer yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
 | `tools/swallow/` | SH0 tooling: `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
-| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. |
+| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
 
@@ -717,6 +717,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | browser | url http text inflate html css font image layout tls js js-dom js-web | Page loader, HTTP transport, forms, history, scripts, built-in pages |
 | venus | — | Venus (Vulkan over virtio-gpu): generated command encoders and reply decoders for the VK6/VK7 subset, and the runtime (`VenusContext`: ring, replies, object ids) over a `VenusTransport` |
 | vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
+| asm | — | x86-64 assembler (SH2): AT&T reader for what `cpu.S`, `start.S` and `font.S` use, encoder, branch relaxation, ELF64 relocatable writer and reader |
 
 ### bytes
 
@@ -1451,6 +1452,57 @@ cmd.endRendering()
 - `/bin/vktest` (`user/vktest`) runs one check per VK7 step and is the
   worked example; `./run.sh --hosttest vk` tests lib/vk against
   `venus`'s scripted fake host (`lib/vk/TESTSRCS`).
+
+### asm
+
+Swallow's assembler (SELF_HOST_ROADMAP.md SH2). AT&T source in, an ELF64
+x86-64 relocatable object out, byte-for-byte the same instructions,
+symbols and relocations as clang's integrated assembler for the subset it
+supports. No I/O: `.incbin` files come from a closure.
+
+```swift
+let obj = try asmAssemble(source, include: { path in readFile(path) })   // [UInt8] ELF; throws(AsmError) {line, message}
+// Lower level:
+let a = AsmAssembler(limits: AsmLimits())   // maxSourceBytes, maxStatements (after expansion), maxNesting, ...
+try a.assemble(source, include: ...)        // may be called for more than one source
+try a.finish()                              // layout, branch relaxation, fixups -> a.sections (data, relocs), a.symbols
+let bytes = try asmWriteELF(a)
+let o = asmReadELF(bytes)                   // AsmELFObject? (sections, symbols, relocs); hostile-input safe
+let enc = try asmEncode(AsmInst(...))       // one instruction: .bytes(bytes, fixups) or .branch(cc:target:)
+```
+
+- **Instructions:** the integer set (mov/movabs/movzx/movsx forms, ALU,
+  test, shifts incl. shld/shrd, mul/div/imul, inc/dec, xchg, bt*, bsf/bsr,
+  popcnt/lzcnt/tzcnt, bswap, cmpxchg/xadd, setcc, cmovcc, push/pop, lea,
+  call/jmp/jcc/ret, string ops with rep/repe/repne/lock), system
+  instructions (lgdt/lidt/sgdt/sidt/ltr/lldt/invlpg, mov to/from segment,
+  control and debug registers, iretq, lretq, sysretq, syscall, swapgs,
+  rdmsr/wrmsr, rdtsc, cpuid, cli/sti, hlt, in/out), x87/SSE state
+  (fxsave/fxrstor(64), xsave/xrstor, ldmxcsr/stmxcsr, fnstcw/fldcw,
+  fninit) and common SSE/SSE2 (movaps/movups/movdqa/movdqu/movss/movsd,
+  scalar and packed add/sub/mul/div/min/max/sqrt, ucomis/comis, logic ops,
+  pxor/por/pand/padd/psub/pcmpeq, cvt between int and float, movd/movq).
+  `lib/asm/fixtures/golden.txt` lists every form tested, with clang's bytes.
+- **Directives:** `.text .data .bss .section .pushsection .popsection
+  .previous .globl .weak .local .hidden .type .size .p2align .balign .align
+  .byte .short .word .long .int .quad (.2/.4/.8byte) .ascii .asciz .string
+  .zero .skip .space .fill .incbin .set .equ .equiv = .macro .endm .purgem
+  .rept .irp .irpc .endr .if .ifdef .ifndef .ifeq .ifne .ifb .ifnb .else
+  .elseif .endif .altmacro .noaltmacro .error .end`; `.file .ident .code64
+  .att_syntax` are accepted and ignored. Labels: named, `.L` temporaries,
+  numeric `1:` with `1f`/`1b`, and `.`.
+- **Not supported:** the C preprocessor (`#include`/`#define` are errors;
+  comments are `//`, `/* */` and `#`), Intel syntax, `.cfi_*`, `@GOTPCREL`
+  and other relocation modifiers except `@PLT`, 32-bit addressing, AVX.
+- **Matching LLVM:** reg-reg ALU uses the `r/m, reg` opcodes; imm8 forms
+  when the immediate fits; short accumulator forms; jumps to labels start
+  short and grow to rel32 until everything fits; alignment in code pads with
+  LLVM's NOPs (at most 10 bytes each); branches to symbols use
+  `R_X86_64_PLT32`, absolute disp32/imm32 in 64-bit operations `_32S`;
+  relocations against local symbols use the section symbol.
+- Host driver: `tools/asm/wiffer_as.swift` (`build/tools/wiffer-as [-o
+  out.o] in.S`, clang-style flags ignored), used by `WIFFER_ASM=swallow
+  ./build.sh`.
 
 ---
 

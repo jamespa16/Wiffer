@@ -515,6 +515,59 @@ are green.
 **Done when:** `--hosttest asm` passes, and `WIFFER_ASM=swallow
 ./build.sh` boots and passes `./run.sh --test`.
 
+**As built (2026-12-21):**
+- `lib/asm` (no deps), all names `asm`/`Asm`-prefixed:
+  - `lex.swift`: comments, statements, tokens.
+  - `expr.swift`: expressions; an explicit operator stack, LLVM's GNU
+    precedence.
+  - `encode.swift`: the encoder, table-driven by mnemonic.
+  - `reader.swift`: the AT&T reader. Macros, `.altmacro`, `.rept`/`.irp`,
+    `.if` and the directive set; expansion runs on an explicit frame stack.
+  - `object.swift`: sections and fragments, LLVM-style branch relaxation
+    (short first, grow until everything fits), LLVM's NOP padding, fixups
+    and relocations.
+  - `elf.swift`: the ELF64 relocatable writer, and a bounds-checked reader
+    for the tests and SH3.
+
+  Hostile input: limits in `AsmLimits`, no recursion on input, fuzzed.
+  The public surface is in SDK.md (`asm`).
+- **Against clang:** `--hosttest asm` assembles `cpu.S`, `font.S`,
+  `user/libwiffer/start.S` and `user/libwiffer/font.S` with lib/asm and
+  with clang (skipped if clang is missing). It then checks that the
+  sections match (with their bytes), and so do the symbols and the
+  relocations. All four match. `llvm-objdump -dr` output is identical too.
+  The files are not byte-identical: string table order and file layout
+  differ, and the symbol table order differs within the locals.
+- **Golden encodings:** `lib/asm/fixtures/golden.txt` has 263 instruction
+  forms with clang's bytes. There are also relocation cases, relaxation
+  cases, directive and macro cases, error cases, and an assembler and ELF
+  reader fuzzer.
+- **`WIFFER_ASM=swallow ./build.sh`** builds the host driver
+  `build/tools/wiffer-as` (`tools/asm/wiffer_as.swift`, Embedded Swift for
+  the host) and uses it for all four `.S` files. The mode is in every cache
+  key. Run on macOS (arm64 host):
+  - The build succeeds.
+  - The loaded images match clang's byte for byte (`llvm-objcopy -O
+    binary` of `kernel.elf` and of `/bin/hello`, relinked with
+    clang-assembled objects). Only the symbol tables differ.
+  - `WIFFER_ASM=swallow ./run.sh --test` exits 0 with no FAIL lines. A
+    first run under heavy machine load (load average 78) timed out in the
+    selftest's exit wait; it passed when re-run at normal load.
+
+  **SH2 is done** by its "Done when".
+- **Not done / limits:**
+  - "What the back end emits" can only be guessed until SH5/SH6 exist. The
+    encoder covers the integer set, the system instructions, x87/SSE state
+    and common SSE/SSE2. It has no AVX, no 32-bit addressing (`0x67`), no
+    `@GOTPCREL` or other relocation modifiers (only `@PLT`), and no
+    `.cfi_*` or other debug directives.
+  - There is no C preprocessor. The `.S` files need none; `#include` and
+    `#define` are errors.
+  - In `.altmacro` mode, only `%expr` arguments and `\arg` are supported.
+    Bare parameter names and `<...>` strings are not.
+  - The ELF writer orders symbols as: section symbols, then locals, then
+    globals. LLVM uses creation order.
+
 ---
 
 ## Phase SH3: the linker (`lib/wld`)

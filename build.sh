@@ -29,6 +29,39 @@ UNICODE_TABLES="$SWIFT_RESOURCES/embedded/x86_64-unknown-none-elf/libswiftUnicod
 KFLAGS=(-mno-red-zone -mcmodel=kernel)
 XCC=(); for f in "${KFLAGS[@]}"; do XCC+=(-Xcc "$f"); done
 
+# SH2 (SELF_HOST_ROADMAP.md): WIFFER_ASM=swallow assembles the .S files with
+# lib/asm through a host driver (tools/asm/wiffer_as.swift, Embedded Swift
+# built for the host like the host tests) instead of clang. The mode is part
+# of every cache key, so switching it rebuilds.
+ASM_MODE="${WIFFER_ASM:-clang}"
+case "$ASM_MODE" in
+  clang) assemble() { clang -target x86_64-unknown-none-elf "$@"; } ;;
+  swallow)
+    mkdir -p build/tools
+    asm_key="$(cache_key lib/asm/*.swift tools/asm/*.swift hosttest/host.h hosttest/runtime.swift)"
+    if cache_hit build/cache/wiffer-as "$asm_key" build/tools/wiffer-as; then
+      echo "CACHED: build/tools/wiffer-as"
+    else
+      rm -f build/cache/wiffer-as
+      HOST_RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
+      HOST_TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
+      case "$HOST_TRIPLE" in
+        *apple*) HOST_EMB="$HOST_RES/embedded/$(echo "$HOST_TRIPLE" | sed 's/-apple-.*/-apple-macos/')" ;;
+        *) HOST_EMB="$HOST_RES/embedded/$HOST_TRIPLE" ;;
+      esac
+      swiftc -enable-experimental-feature Embedded -wmo -parse-as-library -Osize \
+        -Xfrontend -disable-swift-specific-llvm-optzns -import-objc-header hosttest/host.h \
+        lib/asm/*.swift tools/asm/*.swift hosttest/runtime.swift \
+        "$HOST_EMB/libswiftUnicodeDataTables.a" "$HOST_EMB/libswiftEmbeddedPlatformPOSIX.a" \
+        -o build/tools/wiffer-as
+      printf '%s\n' "$asm_key" > build/cache/wiffer-as
+      echo "OK: build/tools/wiffer-as"
+    fi
+    TOOLCHAIN+=$'\n'"asm=swallow $asm_key"
+    assemble() { build/tools/wiffer-as "$@"; } ;;
+  *) echo "invalid WIFFER_ASM: $ASM_MODE (clang or swallow)" >&2; exit 1 ;;
+esac
+
 # 1. Swift -> LLVM IR.
 #    (heap on: _swift_allocate etc. are implemented in heap.swift/platform.swift)
 #    -disable-stack-protector : no __stack_chk_guard/__stack_chk_fail
@@ -100,9 +133,9 @@ clang -target x86_64-unknown-none-elf -flto -ffreestanding -nostdlib -O2 \
   -Wall -Wextra "${KFLAGS[@]}" -fno-stack-protector -fno-pic \
   -c boot.c -o build/boot.o
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
-clang -target x86_64-unknown-none-elf "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
+assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
 #    The console font (.incbin of fonts/spleen-8x16.psfu).
-clang -target x86_64-unknown-none-elf "${KFLAGS[@]}" -c font.S -o build/font.o
+assemble "${KFLAGS[@]}" -c font.S -o build/font.o
 
 # 4. Link. Only ENTRY(kernel_main), the Limine requests, and what they reach is kept.
 #    libswiftUnicodeDataTables: the Unicode normalization/grapheme tables that
@@ -138,8 +171,8 @@ fi
 #     0x100_0000_0000 (user/user.ld). The programs go into rootfs /bin.
 #     Same -disable-swift-specific-llvm-optzns as the kernel (copy-on-write).
 mkdir -p build/user
-clang -target x86_64-unknown-none-elf -c user/libwiffer/start.S -o build/user/start.o
-clang -target x86_64-unknown-none-elf -c user/libwiffer/font.S -o build/user/font.o # Phase 6F: Spleen, for GUIs
+assemble -c user/libwiffer/start.S -o build/user/start.o
+assemble -c user/libwiffer/font.S -o build/user/font.o # Phase 6F: Spleen, for GUIs
 declare -a USER_LIB_ORDER=()
 user_lib_visit() { # <lib>: append it after its DEPS, once
   local n="$1" d
