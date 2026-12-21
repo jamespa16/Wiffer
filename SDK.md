@@ -24,7 +24,7 @@ Update this file when you change a public surface.
 | `lib/<name>/` | Pure-Swift libraries (no OS calls), host-testable. |
 | `surface.swift`, `psf.swift`, `heap.swift` | Kernel files that are compiled into programs too (Surface/fonts via `lib/gui/SRCS`; the heap always). |
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
-| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. |
+| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/wld/` is the host driver for lib/wld (SH3). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
 
@@ -715,6 +715,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | browser | url http text inflate html css font image layout tls js js-dom js-web | Page loader, HTTP transport, forms, history, scripts, built-in pages |
 | venus | — | Venus (Vulkan over virtio-gpu): generated command encoders and reply decoders for the VK6/VK7 subset, and the runtime (`VenusContext`: ring, replies, object ids) over a `VenusTransport` |
 | vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
+| wld | — | Static ELF64 x86-64 linker (SELF_HOST_ROADMAP SH3): objects and ar archives, linker-script subset, `--gc-sections`, R_X86_64_* relocations, the entry-point SIMD check. Host driver `tools/wld` |
 
 ### bytes
 
@@ -1449,6 +1450,57 @@ cmd.endRendering()
 - `/bin/vktest` (`user/vktest`) runs one check per VK7 step and is the
   worked example; `./run.sh --hosttest vk` tests lib/vk against
   `venus`'s scripted fake host (`lib/vk/TESTSRCS`).
+
+### wld
+
+A static linker for ELF64 x86-64 (SELF_HOST_ROADMAP.md SH3), pure Swift
+and I/O-free: inputs and the output are byte arrays.
+
+```swift
+var o = WLDOptions()
+o.script = try wldParseScript(scriptBytes)   // nil: default layout at 0x200000, ENTRY _start
+o.gcSections = true                          // --gc-sections
+o.entry = "kernel_main"                      // overrides the script's ENTRY
+o.maxPageSize = 0x1000                       // -z max-page-size; CONSTANT(MAXPAGESIZE)
+o.stackSize = 0x10000                        // -z stack-size: PT_GNU_STACK p_memsz
+o.noSIMDSymbols = ["kernel_main", "*kernelEntry*"]   // globs; SSE/VEX/MMX in them is an error
+let out = try wldLink([WLDInput(name: "a.o", bytes: a), WLDInput(name: "lib.a", bytes: ar)], o)  // throws(WLDError)
+out.bytes; out.entry; out.sections; out.segments; out.symbols["name"]; out.warnings
+```
+
+- **Inputs:** ET_REL objects (SHT_RELA, SHN_XINDEX, COMDAT groups,
+  SHF_EXCLUDE) and System V/GNU/BSD `ar` archives; a member is pulled in
+  when it defines a symbol a strong undefined reference needs.
+- **Resolution:** global beats weak, two globals are a duplicate-symbol
+  error, COMMON symbols take the largest size and alignment and go to
+  `COMMON` in `.bss`; undefined weak is 0; any other undefined symbol
+  referenced from a live section is an error. `__start_X`/`__stop_X`,
+  `_GLOBAL_OFFSET_TABLE_` and script symbols are defined by the linker.
+- **Scripts** (`wldParseScript`): `ENTRY`, `OUTPUT_FORMAT`/`OUTPUT_ARCH`
+  (ignored), `PHDRS` with `FLAGS`, `SECTIONS` with `. =`, symbol
+  assignments, `PROVIDE`, output sections with an address or `ALIGN`,
+  `KEEP`, file and section globs, `:phdr`, `/DISCARD/`; expressions with
+  `ALIGN`, `CONSTANT(MAXPAGESIZE)`, `MAX`, `MIN`, `SIZEOF_HEADERS`. No
+  `SORT`, `AT`, `FILEHDR`, fill or memory regions (they are parse errors).
+  Unmatched sections are orphans, placed after the last output section of
+  the same kind, with a warning.
+- **Relocations:** `64`, `PC32`, `PLT32`, `32`, `32S`, `16`, `PC16`, `8`,
+  `PC8`, `PC64`, `SIZE32/64`, `GOTPC32`, `GOTOFF64`, `GOTPCREL`,
+  `GOTPCRELX`, `REX_GOTPCRELX` (mov relaxed to lea, call/jmp through the
+  GOT to direct ones; the rest get a `.got` slot). Overflow is an error.
+  No TLS, no shared objects, no dynamic relocations.
+- **Output:** ET_EXEC with the script's PT_LOADs (empty ones dropped, as
+  lld does; offsets congruent to addresses modulo the page size;
+  executable sections padded with int3), `.symtab`/`.strtab`.
+- `wldX86Length(code, at)` / `wldFindSIMD(code)`: the x86-64 instruction-
+  length decoder behind the SIMD check.
+- **Host driver:** `tools/wld/build-wld.sh` builds `build/tools/wld`,
+  which takes the ld.lld options build.sh uses plus `--no-simd=a,b*`.
+  `WIFFER_NOLTO=1 ./build.sh` compiles plain objects; `WIFFER_LINKER=wld
+  ./build.sh` (implies NOLTO) links the kernel and every program with it.
+- Not done: SHF_MERGE string deduplication (merge sections are
+  concatenated, so `.rodata` is a little larger than lld's), `.debug_*`
+  (non-alloc sections are dropped), ICF.
 
 ---
 

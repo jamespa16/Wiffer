@@ -18,3 +18,10 @@ are unchanged.
 Use `WIFFER_REBUILD=1 ./build.sh` to force all stages to rebuild. Removing
 `build/` also performs a clean build. Avoid running separate builds concurrently
 in the same checkout because they share output paths.
+
+`WIFFER_NOLTO=1 ./build.sh` compiles plain objects (`-O2 -ffunction-sections
+-fdata-sections`) instead of LTO bitcode and links them with ld.lld.
+`WIFFER_LINKER=wld ./build.sh` (implies `WIFFER_NOLTO=1`) links them with
+lib/wld instead (SELF_HOST_ROADMAP.md SH3); it builds the host driver
+`build/tools/wld` first. Both are part of every cache key, so switching modes
+rebuilds.
