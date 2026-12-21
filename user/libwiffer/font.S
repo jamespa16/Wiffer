@@ -13,4 +13,19 @@ wiffer_font_psf_end:
 wiffer_font_psf_size:
     .quad wiffer_font_psf_end - wiffer_font_psf
 
+    .text
+    .globl wiffer_font_data
+    .type wiffer_font_data, @function
+wiffer_font_data:
+    leaq wiffer_font_psf(%rip), %rax
+    ret
+    .size wiffer_font_data, . - wiffer_font_data
+
+    .globl wiffer_font_size
+    .type wiffer_font_size, @function
+wiffer_font_size:
+    movq wiffer_font_psf_size(%rip), %rax
+    ret
+    .size wiffer_font_size, . - wiffer_font_size
+
     .section .note.GNU-stack, "", @progbits

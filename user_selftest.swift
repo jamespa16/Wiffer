@@ -29,7 +29,7 @@ func runToExit(_ p: Process, during: (() -> Void)? = nil) -> BlobRun {
         while p.state != .zombie {
             if ticks != last { last = ticks; during() }
             yield()
-            cpu_pause()
+            Machine.pause()
         }
     }
     var bytes: [UInt8] = []
@@ -70,17 +70,17 @@ func runProgramForTest(_ argv: [String]) -> BlobRun {
 func gsBalanced(on cpu: Int) -> Bool {
     var result: UInt64 = 2
     let slot = withUnsafeMutablePointer(to: &result) { $0 }
-    let freedBefore = withUnsafeMutablePointer(to: &tasksFreed) { atomic_load64($0) }
+    let freedBefore = withUnsafeMutablePointer(to: &tasksFreed) { Machine.atomicLoad64($0) }
     guard spawn("gscheck", affinity: .cpu(cpu), {
-        let ok = rdmsr(msrGSBase) == perCPUAddress(cpu) && rdmsr(msrKernelGSBase) == 0
-        atomic_store64(slot, ok ? 1 : 0)
+        let ok = Machine.rdmsr(msrGSBase) == perCPUAddress(cpu) && Machine.rdmsr(msrKernelGSBase) == 0
+        Machine.atomicStore64(slot, ok ? 1 : 0)
     }) != nil else { return false }
     var spins = 0
-    while atomic_load64(slot) == 2 && spins < 100_000 { yield(); cpu_pause(); spins += 1 }
-    while withUnsafeMutablePointer(to: &tasksFreed, { atomic_load64($0) }) == freedBefore && spins < 200_000 {
+    while Machine.atomicLoad64(slot) == 2 && spins < 100_000 { yield(); Machine.pause(); spins += 1 }
+    while withUnsafeMutablePointer(to: &tasksFreed, { Machine.atomicLoad64($0) }) == freedBefore && spins < 200_000 {
         yield(); spins += 1
     }
-    return atomic_load64(slot) == 1
+    return Machine.atomicLoad64(slot) == 1
 }
 
 let base = UInt64(UserLayout.imageBase)
@@ -96,8 +96,8 @@ func has(_ text: String, _ sub: String) -> Bool {
 
 func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: PerCPU offsets match cpu.S", perCPUOffsetsOK())
-    t.check("6B: EFER.SCE, LSTAR, STAR set", rdmsr(msrEFER) & 1 == 1 && rdmsr(msrLSTAR) == syscall_entry_address
-            && rdmsr(msrSTAR) >> 32 == sysretSelectorBase << 16 | UInt64(Selector.kernelCode))
+    t.check("6B: EFER.SCE, LSTAR, STAR set", Machine.rdmsr(msrEFER) & 1 == 1 && Machine.rdmsr(msrLSTAR) == syscall_entry_address()
+            && Machine.rdmsr(msrSTAR) >> 32 == sysretSelectorBase << 16 | UInt64(Selector.kernelCode))
     t.check("6B: #BP gate is DPL3, others DPL0", (idt[3 * 2] >> 45) & 3 == 3 && (idt[13 * 2] >> 45) & 3 == 0)
     // exit(42). (Run once first so the tables' arrays have grown.)
     let exit42 = [0xBF] + imm32(42) + blobSyscall(SyscallNumber.exit) + [0x0F, 0x0B]
@@ -151,10 +151,10 @@ func ringThreeTests(_ t: inout SelfTest) {
     // count is over in less than a tick under KVM, before any interrupt.
     let n: UInt32 = 4_000_000
     let t0 = ticks
-    while ticks == t0 { cpu_pause() }
-    let c0 = rdtsc(), t1 = ticks
-    while ticks < t1 + 2 { cpu_pause() }
-    let tscPerTick = (rdtsc() &- c0) / 2
+    while ticks == t0 { Machine.pause() }
+    let c0 = Machine.rdtsc(), t1 = ticks
+    while ticks < t1 + 2 { Machine.pause() }
+    let tscPerTick = (Machine.rdtsc() &- c0) / 2
     let minTSC = min(3 * tscPerTick, 1 << 40) // a broken TSC: bounded
     let rdtscRDX: [UInt8] = [0x0F, 0x31, 0x48, 0xC1, 0xE2, 0x20, 0x48, 0x09, 0xC2] // rdx = tsc
     let outer: [UInt8] = [0xB9] + imm32(n) + [0x31, 0xC0, 0xBB] + imm32(1)
@@ -189,7 +189,7 @@ func ringThreeTests(_ t: inout SelfTest) {
     t.check("6B: GS_BASE / KERNEL_GS_BASE balanced on every CPU", allGS)
     // SYSRET's SS and CS come from STAR[63:48] (+8, +16). AMD doesn't force
     // RPL 3 into SS, so the base must carry it (the user selectors exactly).
-    let star = rdmsr(msrSTAR) >> 48
+    let star = Machine.rdmsr(msrSTAR) >> 48
     t.check("6B: STAR sysret base yields user SS 0x1B and CS 0x23",
             star + 8 == UInt64(Selector.userData) && star + 16 == UInt64(Selector.userCode))
 
@@ -307,7 +307,7 @@ func processTests(_ t: inout SelfTest) {
             let p = try spawnProcess(path: "/bin/spin", argv: ["spin"], output: ConsoleChannel(reader: me), waiter: me,
                                      affinity: .cpu(1))
             let start = ticks
-            while ticks - start < 10 { yield(); cpu_pause() }
+            while ticks - start < 10 { yield(); Machine.pause() }
             let listed = psLines().contains { $0.hasSuffix("spin") && has($0, "running") }
             killProcess(p.pid)
             let r = runToExit(p)

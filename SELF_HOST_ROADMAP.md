@@ -501,6 +501,52 @@ beyond SwiftSyntax + SwiftParser in stage 0, and a clean (unloaded) timing run.
 host-only `guard.c`, and `--hosttest`, `./run.sh --test` and `--test --uefi`
 are green.
 
+**As built.** `limine.h` and `boot.c` are gone, replaced by `limine.swift`
+and `boot.swift`; `libwiffer.h` is `user/libwiffer/asm.swift`
+(`@_extern(c, ...)` declarations, so `-enable-experimental-feature Extern`;
+the new `wiffer_font_data`/`wiffer_font_size` functions in `font.S` replace
+the header's inline accessors); `bridge.h` is now a 150-line header of
+one-instruction `wm_*` inline functions (port I/O, control registers, MSRs,
+`cpuid`, `rdrand`, atomics, volatile MMIO and DMA accesses, `lidt`/`sgdt`,
+`switch_stack`), wrapped by `enum Machine` in `machine.swift`. What the
+header lost to Swift or assembly: the `interrupt_frame`, `descriptor_ptr`
+(five 16-bit words, since Swift has no packed structs) and `cpuid_result`
+types, `hcf`, `irq_save`/`irq_restore`, the RDRAND/RDSEED retry loops, the
+fault helpers and the two SSE selftest helpers (now routines in `cpu.S`),
+and the address accessors for assembly data (`isr_stubs()`,
+`task_trampoline_address()`, `syscall_entry_address()`, `font_data()`, also
+`cpu.S`/`font.S`: Swift cannot name an assembly data symbol).
+Things that differ from the plan or were learnt on the way:
+
+- Requests are `@section`/`@used` globals (`-enable-experimental-feature
+  SymbolLinkageMarkers`), but must be plain integer tuples: upstream
+  rejects a struct initialiser in a `@section` global ("not supported in a
+  literal expression"). Response structs stay Swift structs, read through a
+  volatile load (`Machine.mmioRead64`) of word 5, because the bootloader's
+  write is invisible to the compiler and a plain load of a never-stored
+  global could be folded to nil. For the same reason the base-revision
+  check is a volatile read.
+- `build.sh` deletes `@llvm.used`, so `@used` alone does not keep the
+  request objects and markers through LTO; `limineKeepRequests()` (called
+  from `kernelMain`) references each once with a volatile load. The
+  `.limine_requests*` sections are ordered by `linker.ld` as before; a
+  built `kernel.elf` has the markers and revision words first.
+- `memcpy`/`memset` as plain Swift loops were turned by LLVM's loop-idiom
+  pass into calls to themselves (a `@_cdecl` thunk is a different function
+  from the loop, so the "not inside memcpy" guard does not apply): an
+  infinite loop that the undefined-symbol check does not see. The loops
+  use volatile byte accesses (`Machine.mmio*`) so no idiom or vector code
+  can appear (also keeping xmm out of pre-SSE code). Check the disassembly
+  if these are touched.
+- `@_cdecl` cannot take a pointer to a Swift struct, so `interrupt_dispatch`,
+  `syscall_dispatch` and `ap_entry` take raw pointers and forward.
+- The residual header is inline asm and builtins that upstream `swiftc`
+  cannot express; it stays until SH10 (Swallow intrinsics). `build.sh`
+  changes were small: the `boot.c` compile/link lines are gone, `limine.h`,
+  `boot.c` and `libwiffer.h` left the cache keys, `-import-objc-header` is
+  gone from user builds, and the experimental features `SymbolLinkageMarkers`
+  (kernel) and `Extern` (kernel and user) were added.
+
 ---
 
 ## Phase SH2: the assembler (`lib/asm`)

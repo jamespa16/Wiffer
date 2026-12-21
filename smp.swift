@@ -36,7 +36,7 @@ func onlineCPUCount() -> Int {
 
 func smpInit() {
     let bsp = perCPUEntry(0)
-    bsp.pointee.cr3 = read_cr3()
+    bsp.pointee.cr3 = Machine.readCR3()
     guard x2apicEnabled, let resp = mp_request.response,
           resp.pointee.flags & UInt32(LIMINE_MP_RESPONSE_X86_64_X2APIC) != 0,
           let cpus = resp.pointee.cpus else {
@@ -67,8 +67,8 @@ func smpInit() {
     smpStarted = next
 
     let deadline = ticks + smpTimeoutTicks
-    while ticks < deadline && withUnsafeMutablePointer(to: &apsOnline, { atomic_load64($0) }) < UInt64(next - 1) {
-        hlt()
+    while ticks < deadline && withUnsafeMutablePointer(to: &apsOnline, { Machine.atomicLoad64($0) }) < UInt64(next - 1) {
+        Machine.hlt()
     }
     let up = onlineCPUCount()
     if up < next { print("smp: only \(up) of \(next) CPUs came up") }
@@ -82,9 +82,9 @@ func smpInit() {
 /// stack, interrupts off). Like kernel_main: SSE first, then on. build.sh
 /// checks this function and apEnterStack for xmm instructions.
 @_cdecl("ap_entry")
-public func apEntry(_ info: UnsafeMutablePointer<limine_mp_info>?) {
+public func apEntry(_ info: UnsafeMutableRawPointer?) {
     enableSSE()
-    apEnterStack(info!)
+    apEnterStack(info!.assumingMemoryBound(to: limine_mp_info.self))
 }
 
 /// Leave Limine's high-memory AP stack for this CPU's lower-half stack (same
@@ -93,7 +93,7 @@ public func apEntry(_ info: UnsafeMutablePointer<limine_mp_info>?) {
 func apEnterStack(_ info: UnsafeMutablePointer<limine_mp_info>) -> Never {
     let cpu = info.pointee.extra_argument
     let top = perCPUEntry(Int(cpu)).pointee.stackTop & ~15
-    switch_stack_arg(top, cpu) { apMain(Int($0)) }
+    Machine.switchStack(top, arg: cpu) { apMain(Int($0)) }
 }
 
 @inline(never)
@@ -104,9 +104,9 @@ func apMain(_ cpu: Int) -> Never {
     apicEnableThisCPU(bsp: false)
     apicTimerStart() // Phase 6D1: preempts ring 3 here
     let e = thisCPU()
-    e.pointee.cr3 = read_cr3()
+    e.pointee.cr3 = Machine.readCR3()
     e.pointee.online = true
-    _ = withUnsafeMutablePointer(to: &apsOnline) { atomic_fetch_add64($0, 1) }
+    _ = withUnsafeMutablePointer(to: &apsOnline) { Machine.atomicFetchAdd64($0, 1) }
     apIdleLoop()
 }
 
@@ -126,9 +126,9 @@ var cpusHalted: UInt64 = 0
 /// nested panic on the winning CPU carries on. Allocation-free, no locks.
 func panicBegin() {
     let me = cpuIndex() + 1
-    let won = withUnsafeMutablePointer(to: &panicOwner) { atomic_cas64($0, 0, me) } != 0
+    let won = withUnsafeMutablePointer(to: &panicOwner) { Machine.atomicCAS64($0, 0, me) }
     if !won {
-        if withUnsafeMutablePointer(to: &panicOwner, { atomic_load64($0) }) == me { return }
+        if withUnsafeMutablePointer(to: &panicOwner, { Machine.atomicLoad64($0) }) == me { return }
         panicHaltThisCPU()
     }
     guard x2apicEnabled, smpStarted > 1 else { return }
@@ -144,11 +144,11 @@ func panicBegin() {
 /// Spin up to ~10 ms (by the TSC, assuming >= 1 GHz; capped in spins too)
 /// for `n` CPUs to report themselves halted.
 func waitForHalted(_ n: UInt64) -> Bool {
-    let start = rdtsc()
+    let start = Machine.rdtsc()
     var spins = 0
-    while withUnsafeMutablePointer(to: &cpusHalted, { atomic_load64($0) }) < n {
-        if rdtsc() &- start > 10_000_000 || spins > 50_000_000 { return false }
-        cpu_pause()
+    while withUnsafeMutablePointer(to: &cpusHalted, { Machine.atomicLoad64($0) }) < n {
+        if Machine.rdtsc() &- start > 10_000_000 || spins > 50_000_000 { return false }
+        Machine.pause()
         spins += 1
     }
     return true
@@ -156,8 +156,8 @@ func waitForHalted(_ n: UInt64) -> Bool {
 
 /// Stop this CPU for good (another CPU is panicking).
 func panicHaltThisCPU() -> Never {
-    cli()
-    _ = withUnsafeMutablePointer(to: &cpusHalted) { atomic_fetch_add64($0, 1) }
+    Machine.cli()
+    _ = withUnsafeMutablePointer(to: &cpusHalted) { Machine.atomicFetchAdd64($0, 1) }
     hcf()
 }
 
@@ -222,12 +222,12 @@ func smpBringUpTests(_ t: inout SelfTest) {
     var pinged = true
     for i in 1..<max(smpStarted, 1) {
         let e = perCPUEntry(i)
-        let before = withUnsafeMutablePointer(to: &e.pointee.ipisReceived) { atomic_load64($0) }
+        let before = withUnsafeMutablePointer(to: &e.pointee.ipisReceived) { Machine.atomicLoad64($0) }
         let wakes = e.pointee.idleWakeups
         sendIPI(apicID: UInt32(e.pointee.apicID), vector: Vector.ping)
         var spins = 0
-        while withUnsafeMutablePointer(to: &e.pointee.ipisReceived, { atomic_load64($0) }) == before && spins < 20_000_000 {
-            spins += 1; cpu_pause()
+        while withUnsafeMutablePointer(to: &e.pointee.ipisReceived, { Machine.atomicLoad64($0) }) == before && spins < 20_000_000 {
+            spins += 1; Machine.pause()
         }
         if e.pointee.ipisReceived == before { pinged = false; puts("  smp: CPU "); printDec(UInt64(i)); puts(" did not answer\n") }
         _ = wakes

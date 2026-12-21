@@ -64,11 +64,11 @@ struct VirtQueue {
     /// after a reset, or if it was never enabled).
     func free() { pmm.free(phys, count: frames) }
 
-    var hasUsed: Bool { dma_load16(used + 2) != usedIdx }
+    var hasUsed: Bool { Machine.dmaLoad16(used + 2) != usedIdx }
 
     /// Ask the device not to interrupt for this queue (avail flags bit 0), or
     /// to interrupt again.
-    func suppressInterrupts(_ suppress: Bool) { dma_store16(avail, suppress ? 1 : 0) }
+    func suppressInterrupts(_ suppress: Bool) { Machine.dmaStore16(avail, suppress ? 1 : 0) }
 
     func setDescriptor(_ i: Int, _ addr: UInt, _ length: Int, _ flags: UInt16, next: Int = 0) {
         let d = desc + 16 * (i & (size - 1))
@@ -87,14 +87,14 @@ struct VirtQueue {
 
     /// Make everything published so far visible to the device.
     func commit() {
-        dma_store16(avail + 2, availIdx)
-        dma_fence()
+        Machine.dmaStore16(avail + 2, availIdx)
+        Machine.dmaFence()
     }
 
     /// Tell the device there is new work (after commit).
     func notify() {
         guard let a = notifyAddress else { return }
-        mmio_write16(a, index)
+        Machine.mmioWrite16(a, index)
     }
 
     /// Next used element (id, length written by the device), if any. Both

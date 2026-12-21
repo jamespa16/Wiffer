@@ -121,7 +121,7 @@ struct FrameAllocator {
     func mapLowerHalf() -> Bool {
         let span: UInt = 1 << 39 // one PML4 entry covers 512 GiB
         guard hhdmOffset % span == 0 else { return false }
-        let cr3 = read_cr3()
+        let cr3 = Machine.readCR3()
         let pml4 = virt(UInt(cr3 & 0x000F_FFFF_FFFF_F000)).assumingMemoryBound(to: UInt64.self)
         func alias(_ to: Int, _ from: Int) -> Bool {
             let entry = pml4[from]
@@ -135,7 +135,7 @@ struct FrameAllocator {
         guard UInt(kernelAliasSlot) << 39 == kernelSlotBase &- kernelAliasOffset,
               alias(0, Int((hhdmOffset / span) & 511)),
               alias(kernelAliasSlot, kernelSlot) else { return false }
-        write_cr3(cr3) // flush the TLB
+        Machine.writeCR3(cr3) // flush the TLB
         return true
     }
 
@@ -287,6 +287,6 @@ func heapAllocationFailed(_ size: UInt) -> UnsafeMutableRawPointer? {
     puts("\n    free   "); printDec(UInt64(pmm.freeFrames)); puts(" frames")
     puts("\n\u{1B}[1;97;41m*** System halted. ***\u{1B}[0m\n")
     panicFlush()
-    outb(0xF4, exceptionExitCode)
+    Machine.outb(0xF4, exceptionExitCode)
     hcf()
 }

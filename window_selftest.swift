@@ -22,7 +22,7 @@ func debugHas(_ p: Process, _ text: String) -> Bool {
 func windowTests(_ t: inout SelfTest) {
     channelTests(&t)
     guard let me = scheduler.current, (try? vfs.lookup("/bin/wintest")) != nil,
-          let font = PSFFont(font_data(), size: Int(font_psf_size)) else {
+          let font = PSFFont(font_data(), size: Int(font_size())) else {
         t.check("6F: /bin/wintest and the font", false)
         return
     }

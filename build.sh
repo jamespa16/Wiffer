@@ -70,7 +70,7 @@ esac
 #      retain past Embedded Swift's inlined uniqueness check (an atomic load
 #      of that same refcount): `var b = a; b[i] = x` then wrote into `a`'s
 #      buffer too, breaking copy-on-write (fs_selftest copyOnWrite).
-#    -import-objc-header      : Limine structs + outb/inb/hcf from C
+#    -import-objc-header      : bridge.h, the residual inline-asm functions (machine.swift wraps them)
 #    lib/bytes/reader.swift   : the shared bounds-checked ByteReader (Part 7's
 #      packet and DNS/DHCP parsers use it); it is the one lib/ file the
 #      kernel compiles in directly. Other lib/ modules join this list as
@@ -81,14 +81,14 @@ esac
 KERNEL_CRYPTO=(lib/crypto/common.swift lib/crypto/tables.swift lib/crypto/sha2.swift lib/crypto/chacha.swift
   lib/crypto/drbg.swift)
 kernel_key="$(cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" \
-  bridge.h limine.h boot.c cpu.S font.S fonts linker.ld "$UNICODE_TABLES")"
+  bridge.h cpu.S font.S fonts linker.ld "$UNICODE_TABLES")"
 if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
   echo "CACHED: build/kernel.elf"
 else
 rm -f build/cache/kernel
 swiftc \
   -target x86_64-unknown-none-elf \
-  -enable-experimental-feature Embedded \
+  -enable-experimental-feature Embedded -enable-experimental-feature SymbolLinkageMarkers -enable-experimental-feature Extern \
   -wmo -parse-as-library -Osize \
   -Xfrontend -disable-stack-protector \
   -Xfrontend -disable-swift-specific-llvm-optzns \
@@ -129,9 +129,6 @@ fi
 #    get internalized and deleted first.
 clang -target x86_64-unknown-none-elf -flto -Wno-override-module \
   -c build/kernel.ll -o build/kernel.o
-clang -target x86_64-unknown-none-elf -flto -ffreestanding -nostdlib -O2 \
-  -Wall -Wextra "${KFLAGS[@]}" -fno-stack-protector -fno-pic \
-  -c boot.c -o build/boot.o
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
 assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
 #    The console font (.incbin of fonts/spleen-8x16.psfu).
@@ -142,7 +139,7 @@ assemble "${KFLAGS[@]}" -c font.S -o build/font.o
 #    String ==, < and hashing need (prebuilt for x86_64-unknown-none-elf). Its
 #    code uses only PC-relative relocations (fine in the top 2 GiB), no red zone.
 ld.lld -T linker.ld -nostdlib -static --gc-sections -z norelro -z max-page-size=0x1000 \
-  --build-id=none --lto-O2 build/kernel.o build/boot.o build/cpu.o build/font.o \
+  --build-id=none --lto-O2 build/kernel.o build/cpu.o build/font.o \
   "$UNICODE_TABLES" -o build/kernel.elf
 
 # 5. Verify: no undefined symbols (swift_retain etc. are compiled in, but
@@ -191,9 +188,9 @@ build_user() {
   local prog="$1" key="$2"; shift 2
   local -a SRCS=("$@")
   rm -f "build/cache/user-$prog"
-  swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -wmo -Osize \
+  swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
-    -import-objc-header user/libwiffer/libwiffer.h -module-name "$prog" \
+    -module-name "$prog" \
     -emit-ir "${SRCS[@]}" -o "build/user/$prog.ll"
   clang -target x86_64-unknown-none-elf -flto -fPIC -Wno-override-module \
     -c "build/user/$prog.ll" -o "build/user/$prog.o"
@@ -235,7 +232,7 @@ for dir in user/*/; do
     done
   fi
   key="$(cache_key "${SRCS[@]}" "${MANIFESTS[@]}" "$dir/LIBS" "$dir/SRCS" \
-    user/libwiffer/libwiffer.h user/libwiffer/start.S user/libwiffer/font.S \
+    user/libwiffer/start.S user/libwiffer/font.S \
     fonts user/user.ld "$UNICODE_TABLES")"
   if cache_hit "build/cache/user-$prog" "$key" "build/user/$prog"; then
     echo "CACHED: user/$prog"

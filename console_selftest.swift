@@ -99,7 +99,7 @@ func consoleTests(_ t: inout SelfTest) {
     t.check("console: UTF-8 decode", utf8 && u.col == want.count)
 
     // Font.
-    let font = PSFFont(font_data(), size: Int(font_psf_size))
+    let font = PSFFont(font_data(), size: Int(font_size()))
     t.check("font: PSF1 8x16, 512 glyphs", font?.height == 16 && font?.glyphCount == 512)
     if let font {
         t.check("font: ASCII maps to itself", font.glyph(0x41) == 0x41 && font.glyph(0x7E) == 0x7E)

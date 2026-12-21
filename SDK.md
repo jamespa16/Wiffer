@@ -84,7 +84,8 @@ from:
    (`lib/<l>/*.swift`, plus files named in `lib/<l>/SRCS` and `USERSRCS`)
 4. files in `user/<prog>/SRCS`
 
-with `user/libwiffer/libwiffer.h` as the bridging header, then links it with
+(no bridging header: libwiffer's assembly entry points are `@_extern(c)`
+declarations in `user/libwiffer/asm.swift`), then links it with
 `start.S` and `font.S` (LTO, `--gc-sections`). **Any undefined symbol fails
 the build** (there is no libc). The binary goes to `build/user/<prog>` and
 into the rootfs as `/bin/<prog>`.
@@ -389,11 +390,13 @@ s.close()
 For real HTTP(S) use `lib/fetch` (section 7); `user/fetch/main.swift` is
 the reference client, `user/nc` the raw-socket one.
 
-### C-level hooks (libwiffer.h)
+### Assembly hooks (user/libwiffer/asm.swift)
 
 `wiffer_syscall(n, a1...a6)`, `wiffer_rdtsc()`, `wiffer_pause()`,
-`wiffer_font_data()`/`wiffer_font_size()` (Spleen 8x16 PSF, dropped by the
+`wiffer_font_data() -> UnsafePointer<UInt8>?`/`wiffer_font_size()` (Spleen 8x16 PSF, dropped by the
 linker if unused), `wiffer_fault_*` (deliberate faults for `/bin/crash`).
+They are `@_extern(c, ...)` Swift declarations of the functions in `start.S`/`font.S`
+(build with `-enable-experimental-feature Extern`); the tree has no C header for them.
 From Swift: `syscall(_ n: UInt64, _ a1: UInt64 = 0, ...) -> Int`.
 
 ---

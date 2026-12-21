@@ -13,4 +13,20 @@ font_psf_end:
 font_psf_size:
     .quad font_psf_end - font_psf
 
+    .text
+// const uint8_t *font_data(void); uint64_t font_size(void): for Swift.
+    .globl font_data
+    .type font_data, @function
+font_data:
+    leaq font_psf(%rip), %rax
+    ret
+    .size font_data, . - font_data
+
+    .globl font_size
+    .type font_size, @function
+font_size:
+    movq font_psf_size(%rip), %rax
+    ret
+    .size font_size, . - font_size
+
     .section .note.GNU-stack, "", @progbits

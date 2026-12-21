@@ -151,7 +151,7 @@ func surfaceTests(_ t: inout SelfTest) {
     t.check("surface: overlapping self-blit (down/up/right)", down && up && right)
 
     // Glyphs: opaque and transparent, clipped at every edge.
-    if let font = display?.font ?? PSFFont(font_data(), size: Int(font_psf_size)) {
+    if let font = display?.font ?? PSFFont(font_data(), size: Int(font_size())) {
         let g = font.glyph(0x41) // 'A'
         let gs = Surface(width: 12, height: 20, color: bg)
         var glyphsOK = true

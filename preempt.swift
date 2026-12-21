@@ -52,9 +52,9 @@ func preemptIfSliceUsed() {
         return
     }
     e.pointee.sliceTicks = 0 // nothing to switch to: check again next slice
-    sti()
+    Machine.sti()
     reschedule(.preempt)
-    cli()
+    Machine.cli()
 }
 
 // MARK: The deadline list
@@ -111,7 +111,7 @@ var deadlineWakeups: UInt64 = 0
 
 /// Under schedLock.
 func publishNextDeadline() {
-    withUnsafeMutablePointer(to: &nextSleeperDeadline) { atomic_store64($0, sleepers.next) }
+    withUnsafeMutablePointer(to: &nextSleeperDeadline) { Machine.atomicStore64($0, sleepers.next) }
 }
 
 /// CPU 0's timer IRQ, after `ticks` advanced: unpark every task whose
@@ -119,7 +119,7 @@ func publishNextDeadline() {
 /// schedLock can't deadlock (it's only ever held with interrupts off).
 func expireDeadlines() {
     let now = ticks
-    guard now >= withUnsafeMutablePointer(to: &nextSleeperDeadline, { atomic_load64($0) }) else { return }
+    guard now >= withUnsafeMutablePointer(to: &nextSleeperDeadline, { Machine.atomicLoad64($0) }) else { return }
     schedLock.acquire()
     while let task = sleepers.popExpired(now) {
         deadlineWakeups &+= 1
@@ -215,7 +215,7 @@ func spawnForTest(_ argv: [String], affinity: Affinity) -> Process? {
 /// Yield until `cond` or `limit` ticks pass. The result of `cond`.
 func yieldUntil(_ limit: UInt64, _ cond: () -> Bool) -> Bool {
     let end = ticks + limit
-    while !cond() && ticks < end { yield(); cpu_pause() }
+    while !cond() && ticks < end { yield(); Machine.pause() }
     return cond()
 }
 
@@ -259,9 +259,9 @@ func timedParkTests(_ t: inout SelfTest) {
     let helper = spawn("timedpark", affinity: .cpu(cpu)) {
         let start = ticks
         let timedOut = parkUntil(start + 1000)
-        atomic_store64(preemptWord(1), timedOut ? 1 : 2)
-        atomic_store64(preemptWord(2), ticks - start)
-        atomic_store64(preemptWord(0), 1)
+        Machine.atomicStore64(preemptWord(1), timedOut ? 1 : 2)
+        Machine.atomicStore64(preemptWord(2), ticks - start)
+        Machine.atomicStore64(preemptWord(0), 1)
     }
     // Wait until it's parked (blocked, on the list), then unpark it.
     let parked = yieldUntil(100) {
@@ -269,9 +269,9 @@ func timedParkTests(_ t: inout SelfTest) {
         return schedLock.withIRQsOff { helper.state == .blocked && sleepers.contains(helper) }
     }
     if let helper { unpark(helper) }
-    let woke = yieldUntil(100) { atomic_load64(done) == 1 }
+    let woke = yieldUntil(100) { Machine.atomicLoad64(done) == 1 }
     t.check("6D: unpark before the deadline wakes a timed park (from another CPU)", parked && woke
-            && atomic_load64(result) == 2 && atomic_load64(elapsed) < 50)
+            && Machine.atomicLoad64(result) == 2 && Machine.atomicLoad64(elapsed) < 50)
     _ = yieldUntil(50) { schedLock.withIRQsOff { sleepers.isEmpty } }
     t.check("6D: an early wakeup leaves the list", schedLock.withIRQsOff { sleepers.isEmpty })
 
@@ -285,12 +285,12 @@ func timedParkTests(_ t: inout SelfTest) {
         spawn("sleeper\(k)", affinity: .cpu(k)) {
             let deadline = base + UInt64(k)
             sleepUntil(deadline)
-            if ticks >= deadline && ticks <= deadline + 3 { _ = atomic_fetch_add64(preemptWord(4), 1) }
-            _ = atomic_fetch_add64(preemptWord(3), 1)
+            if ticks >= deadline && ticks <= deadline + 3 { _ = Machine.atomicFetchAdd64(preemptWord(4), 1) }
+            _ = Machine.atomicFetchAdd64(preemptWord(3), 1)
         }
     }
-    let allWoke = yieldUntil(200) { atomic_load64(preemptWord(3)) == UInt64(n) }
-    t.check("6D: a sleeper per CPU wakes on time", allWoke && atomic_load64(preemptWord(4)) == UInt64(n)
+    let allWoke = yieldUntil(200) { Machine.atomicLoad64(preemptWord(3)) == UInt64(n) }
+    t.check("6D: a sleeper per CPU wakes on time", allWoke && Machine.atomicLoad64(preemptWord(4)) == UInt64(n)
             && deadlineWakeups >= woken0 + UInt64(n))
 
     // Race: unparks landing on and around deadlines, from this CPU, while
@@ -298,12 +298,12 @@ func timedParkTests(_ t: inout SelfTest) {
     preemptWord(5).pointee = 0
     let racer = spawn("parkrace", affinity: .cpu(cpu)) {
         for _ in 0..<300 { parkUntil(ticks + 1) }
-        atomic_store64(preemptWord(5), 1)
+        Machine.atomicStore64(preemptWord(5), 1)
     }
     var unparks = 0
     let raced = yieldUntil(1000) {
         if let racer, unparks < 100_000 { unpark(racer); unparks += 1 }
-        return atomic_load64(preemptWord(5)) == 1
+        return Machine.atomicLoad64(preemptWord(5)) == 1
     }
     _ = yieldUntil(50) { schedLock.withIRQsOff { sleepers.isEmpty } }
     t.check("6D: unpark/deadline races: no hang, list empty", raced && schedLock.withIRQsOff { sleepers.isEmpty })
@@ -317,7 +317,7 @@ func preemptionTests(_ t: inout SelfTest) {
         var before: [UInt64] = []
         for i in 1..<n { before.append(perCPUEntry(i).pointee.lapicTicks) }
         let t0 = ticks
-        while ticks < t0 + 20 { yield(); cpu_pause() }
+        while ticks < t0 + 20 { yield(); Machine.pause() }
         var ok = true
         for i in 1..<n {
             let d = perCPUEntry(i).pointee.lapicTicks &- before[i - 1]
@@ -367,11 +367,11 @@ func preemptionTests(_ t: inout SelfTest) {
     _ = yieldUntil(100) { spins.allSatisfy { $0.thread.map { $0.runs > 0 } ?? false } }
     preemptWord(6).pointee = 0
     for k in 0..<n {
-        spawn("beside\(k)", affinity: .cpu(k)) { _ = atomic_fetch_add64(preemptWord(6), 1) }
+        spawn("beside\(k)", affinity: .cpu(k)) { _ = Machine.atomicFetchAdd64(preemptWord(6), 1) }
     }
-    let ran = yieldUntil(100) { atomic_load64(preemptWord(6)) == UInt64(n) }
+    let ran = yieldUntil(100) { Machine.atomicLoad64(preemptWord(6)) == UInt64(n) }
     t0 = ticks
-    while ticks < t0 + 10 { yield(); cpu_pause() }
+    while ticks < t0 + 10 { yield(); Machine.pause() }
     var everyCPU = true
     for k in 0..<n where perCPUEntry(k).pointee.preemptions <= preBefore[k] { everyCPU = false }
     t.check("6D: a spin per CPU: a task pinned to each CPU still runs", spins.count == n && ran)

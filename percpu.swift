@@ -109,7 +109,7 @@ func perCPUEntry(_ cpu: Int) -> UnsafeMutablePointer<PerCPU> {
 
 /// This CPU's entry. Only valid after gdtInit(cpu:) on this CPU.
 func thisCPU() -> UnsafeMutablePointer<PerCPU> {
-    UnsafeMutablePointer<PerCPU>(bitPattern: UInt(this_cpu_address()))!
+    UnsafeMutablePointer<PerCPU>(bitPattern: UInt(Machine.thisCPUAddress()))!
 }
 
 /// thisCPU(), or nil this early in boot (BSP before gdtInit).
@@ -119,7 +119,7 @@ func thisCPUIfReady() -> UnsafeMutablePointer<PerCPU>? {
 
 /// This CPU's index (0 before GS base is set up: only the BSP runs then).
 func cpuIndex() -> UInt64 {
-    gsBaseReady ? this_cpu_index() : 0
+    gsBaseReady ? Machine.thisCPUIndex() : 0
 }
 
 /// Fill in the entry's identity and point GS base at it.
@@ -128,7 +128,7 @@ func perCPUBind(cpu: Int) {
     let e = perCPUEntry(cpu)
     e.pointee.selfAddress = addr
     e.pointee.index = UInt64(cpu)
-    wrmsr(msrGSBase, addr)
+    Machine.wrmsr(msrGSBase, addr)
     if cpu == 0 { // APs mark themselves online later in bring-up (Phase R)
         e.pointee.online = true
         gsBaseReady = true

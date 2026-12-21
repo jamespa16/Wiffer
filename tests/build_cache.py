@@ -13,12 +13,12 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / 'tools').mkdir()
     shutil.copy(REPO / 'tools/build-key.py', root / 'tools')
     files = ['kernel.swift', 'abi/syscalls.swift', 'heap.swift', 'bridge.h',
-             'limine.h', 'boot.c', 'cpu.S', 'font.S', 'fonts/font', 'linker.ld',
+             'cpu.S', 'font.S', 'fonts/font', 'linker.ld',
              'lib/bytes/reader.swift', 'lib/crypto/common.swift',
              'lib/crypto/tables.swift', 'lib/crypto/sha2.swift',
              'lib/crypto/chacha.swift', 'lib/crypto/drbg.swift',
              'user/hello/main.swift', 'user/echo/main.swift',
-             'user/libwiffer/runtime.swift', 'user/libwiffer/libwiffer.h',
+             'user/libwiffer/runtime.swift', 'user/libwiffer/asm.swift',
              'user/libwiffer/start.S', 'user/libwiffer/font.S', 'user/user.ld',
              'rootfs/js/example', 'lib/js/fixtures/bench/example',
              'tests/fixtures/fat32-lfn.sparse', 'limine.conf',

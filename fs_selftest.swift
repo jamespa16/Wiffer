@@ -101,7 +101,7 @@ func modificationTicks() -> Bool {
     guard let f = try? fs.create("/t") else { return false }
     let t0 = f.modified
     let wait = ticks
-    while ticks < wait + 2 { hlt() }
+    while ticks < wait + 2 { Machine.hlt() }
     _ = try? fs.write("/t", [1])
     return f.modified > t0 && fs.root.modified >= t0
 }

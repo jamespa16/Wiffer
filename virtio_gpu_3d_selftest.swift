@@ -9,17 +9,17 @@ func patOn(cpu: Int) -> UInt64? {
     var result: UInt64 = 1
     let slot = withUnsafeMutablePointer(to: &result) { $0 }
     guard spawn("patcheck", affinity: .cpu(cpu), {
-        atomic_store64(slot, rdmsr(msrPAT))
+        Machine.atomicStore64(slot, Machine.rdmsr(msrPAT))
     }) != nil else { return nil }
     var spins = 0
-    while atomic_load64(slot) == 1 && spins < 200_000 { yield(); cpu_pause(); spins += 1 }
-    let v = atomic_load64(slot)
+    while Machine.atomicLoad64(slot) == 1 && spins < 200_000 { yield(); Machine.pause(); spins += 1 }
+    let v = Machine.atomicLoad64(slot)
     return v == 1 ? nil : v
 }
 
 func gpu3DPureTests(_ t: inout SelfTest) {
     // VK3e: the same IA32_PAT everywhere.
-    var allSame = rdmsr(msrPAT) == patValue
+    var allSame = Machine.rdmsr(msrPAT) == patValue
     for cpu in 0..<smpStarted where perCPUEntry(cpu).pointee.online {
         if patOn(cpu: cpu) != patValue { allSame = false; print("  cpu \(cpu): IA32_PAT differs") }
     }

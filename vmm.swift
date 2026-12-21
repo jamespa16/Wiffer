@@ -85,16 +85,16 @@ var patWrites: UInt64 = 0
 /// AP). A changed value is written as the SDM asks: caches written back
 /// and invalidated, then the TLB flushed, around the write.
 func patInit() {
-    let old = rdmsr(msrPAT)
+    let old = Machine.rdmsr(msrPAT)
     if bootPAT == 0 { bootPAT = old }
     guard old != patValue else { return }
-    let f = irq_save()
-    wbinvd()
-    wrmsr(msrPAT, patValue)
-    wbinvd()
-    write_cr3(read_cr3())
-    irq_restore(f)
-    _ = withUnsafeMutablePointer(to: &patWrites) { atomic_fetch_add64($0, 1) }
+    let f = Machine.irqSave()
+    Machine.wbinvd()
+    Machine.wrmsr(msrPAT, patValue)
+    Machine.wbinvd()
+    Machine.writeCR3(Machine.readCR3())
+    Machine.irqRestore(f)
+    _ = withUnsafeMutablePointer(to: &patWrites) { Machine.atomicFetchAdd64($0, 1) }
 }
 
 /// The memory type a 4 KiB leaf's caching bits select under `patValue`.
@@ -152,7 +152,7 @@ let msrEFER: UInt32 = 0xC000_0080
 
 /// CPU 0, after pmm.initialize and before any address space or AP exists.
 func vmmInit() {
-    kernelCR3 = read_cr3()
+    kernelCR3 = Machine.readCR3()
     let pml4 = pageTable(kernelCR3)
     for slot in 256..<512 where pml4[slot] & PTE.present == 0 {
         guard let pdpt = newTableFrame() else {
@@ -162,22 +162,22 @@ func vmmInit() {
         pml4[slot] = pdpt | PTE.present | PTE.write
         preallocatedPDPTs += 1
     }
-    write_cr3(kernelCR3)
+    Machine.writeCR3(kernelCR3)
     cpuProtectionInit()
-    print("vmm: IA32_PAT 0x\(hexDigits(bootPAT, 16)) at boot, now 0x\(hexDigits(rdmsr(msrPAT), 16)) (WB, WT, UC-, UC, WP, WC, UC-, UC)")
+    print("vmm: IA32_PAT 0x\(hexDigits(bootPAT, 16)) at boot, now 0x\(hexDigits(Machine.rdmsr(msrPAT), 16)) (WB, WT, UC-, UC, WP, WC, UC-, UC)")
     print("vmm: \(preallocatedPDPTs) kernel PDPTs preallocated, NX \(nxEnabled ? "on" : "off"), SMEP \(smepEnabled ? "on" : "off"), SMAP \(smapEnabled ? "on" : "off")")
 }
 
 /// Every CPU: check EFER.NXE and turn on SMEP/SMAP if CPUID has them.
 func cpuProtectionInit() {
-    nxEnabled = rdmsr(msrEFER) & (1 << 11) != 0
-    let leaf7 = cpuid(7, 0)
-    let smep = cpuid(0, 0).eax >= 7 && leaf7.ebx & (1 << 7) != 0
-    let smap = cpuid(0, 0).eax >= 7 && leaf7.ebx & (1 << 20) != 0
-    var cr4 = read_cr4()
+    nxEnabled = Machine.rdmsr(msrEFER) & (1 << 11) != 0
+    let leaf7 = Machine.cpuid(7, 0)
+    let smep = Machine.cpuid(0, 0).eax >= 7 && leaf7.ebx & (1 << 7) != 0
+    let smap = Machine.cpuid(0, 0).eax >= 7 && leaf7.ebx & (1 << 20) != 0
+    var cr4 = Machine.readCR4()
     if smep { cr4 |= 1 << 20 }
     if smap { cr4 |= 1 << 21 }
-    write_cr4(cr4)
+    Machine.writeCR4(cr4)
     smepEnabled = smep
     smapEnabled = smap
     patInit() // VK3e: the same memory types on every CPU
@@ -185,12 +185,12 @@ func cpuProtectionInit() {
 
 /// Bracket a kernel access to user pages (SMAP). Must not switch tasks in
 /// between: AC lives in RFLAGS, which context_switch doesn't carry.
-@inline(__always) func userAccessBegin() { if smapEnabled { stac() } }
-@inline(__always) func userAccessEnd() { if smapEnabled { clac() } }
+@inline(__always) func userAccessBegin() { if smapEnabled { Machine.stac() } }
+@inline(__always) func userAccessEnd() { if smapEnabled { Machine.clac() } }
 
 /// Load the kernel's page tables if this CPU isn't already on them.
 func enterKernelAddressSpace() {
-    if read_cr3() != kernelCR3 { write_cr3(kernelCR3) }
+    if Machine.readCR3() != kernelCR3 { Machine.writeCR3(kernelCR3) }
 }
 
 // MARK: AddressSpace (6A1)
@@ -229,7 +229,7 @@ final class AddressSpace {
 
     deinit {
         guard !isKernel else { return }
-        if read_cr3() & PTE.address == root { enterKernelAddressSpace() }
+        if Machine.readCR3() & PTE.address == root { enterKernelAddressSpace() }
         let pml4 = pageTable(root)
         for s in 1..<255 where pml4[s] & PTE.present != 0 {
             let pdpt = pageTable(pml4[s])
@@ -287,11 +287,11 @@ final class AddressSpace {
     }
 
     /// This space is loaded on the calling CPU.
-    var isActive: Bool { read_cr3() & PTE.address == root }
+    var isActive: Bool { Machine.readCR3() & PTE.address == root }
 
     /// Load it (CR3) on this CPU.
     func activate() {
-        if !isActive { write_cr3(root) }
+        if !isActive { Machine.writeCR3(root) }
     }
 
     /// May this space map `virt`? User spaces: slots 1-254. The kernel
@@ -324,7 +324,7 @@ final class AddressSpace {
     }
 
     func invalidate(_ virt: UInt) {
-        if isKernel || isActive { invlpg(UInt64(virt)) }
+        if isKernel || isActive { Machine.invlpg(UInt64(virt)) }
     }
 
     /// Map `count` pages from `virt` to `phys` (both page-aligned). Fails,
@@ -577,8 +577,8 @@ func setGuardPage(_ phys: UInt, guarded: Bool) -> Bool {
     defer { kernelMapLock.releaseIRQ(flags) }
     guard let e = identityLeaf(phys) else { return false }
     if guarded { e.pointee &= ~PTE.present } else { e.pointee |= PTE.present }
-    invlpg(UInt64(phys))
-    invlpg(UInt64(phys &+ pmm.hhdmOffset))
+    Machine.invlpg(UInt64(phys))
+    Machine.invlpg(UInt64(phys &+ pmm.hhdmOffset))
     return true
 }
 

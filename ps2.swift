@@ -43,7 +43,7 @@ var ps2 = PS2Devices()
 /// One slot stays empty to tell full from empty; on overflow the new byte is
 /// dropped and counted.
 ///
-/// Visibility: the consumer polls between `hlt()` calls, whose asm has a
+/// Visibility: the consumer polls between `Machine.hlt()` calls, whose asm has a
 /// "memory" clobber, so `head` is reloaded every time round the loop. Inside
 /// `pop`, compiler barriers keep the slot read after the `head` check and
 /// before the `tail` store. On one CPU that is all the ordering needed: the
@@ -68,10 +68,10 @@ struct ByteRing {
     /// Consumer side.
     mutating func pop() -> UInt8? {
         let h = head
-        compiler_barrier()
+        Machine.compilerBarrier()
         if h == tail { return nil }
         let byte = bytes[tail]
-        compiler_barrier()
+        Machine.compilerBarrier()
         tail = (tail + 1) & (ByteRing.capacity - 1)
         return byte
     }
@@ -83,48 +83,48 @@ var mouseRing = ByteRing()
 // MARK: IRQ handlers (called from handleIRQ before the EOI)
 
 func keyboardIRQ() {
-    keyboardRing.push(inb(PS2.data))
+    keyboardRing.push(Machine.inb(PS2.data))
 }
 
 func mouseIRQ() {
-    mouseRing.push(inb(PS2.data))
+    mouseRing.push(Machine.inb(PS2.data))
 }
 
 // MARK: Controller access, with timeouts
 
 func ps2WaitWritable() -> Bool {
-    for _ in 0..<PS2.timeout where inb(PS2.status) & PS2.inputFull == 0 { return true }
+    for _ in 0..<PS2.timeout where Machine.inb(PS2.status) & PS2.inputFull == 0 { return true }
     return false
 }
 
 func ps2WaitReadable() -> Bool {
-    for _ in 0..<PS2.timeout where inb(PS2.status) & PS2.outputFull != 0 { return true }
+    for _ in 0..<PS2.timeout where Machine.inb(PS2.status) & PS2.outputFull != 0 { return true }
     return false
 }
 
 func ps2Command(_ cmd: UInt8) -> Bool {
     guard ps2WaitWritable() else { return false }
-    outb(PS2.command, cmd)
+    Machine.outb(PS2.command, cmd)
     return true
 }
 
 func ps2WriteData(_ byte: UInt8) -> Bool {
     guard ps2WaitWritable() else { return false }
-    outb(PS2.data, byte)
+    Machine.outb(PS2.data, byte)
     return true
 }
 
 func ps2ReadData() -> UInt8? {
     guard ps2WaitReadable() else { return nil }
-    return inb(PS2.data)
+    return Machine.inb(PS2.data)
 }
 
 /// Discard anything waiting in the output buffer (bounded: a broken
 /// controller may report "full" forever).
 func ps2Flush() {
     for _ in 0..<256 {
-        if inb(PS2.status) & PS2.outputFull == 0 { return }
-        _ = inb(PS2.data)
+        if Machine.inb(PS2.status) & PS2.outputFull == 0 { return }
+        _ = Machine.inb(PS2.data)
     }
 }
 
@@ -151,7 +151,7 @@ func ps2SetSampleRate(_ rate: UInt8) -> Bool {
 /// run after picInit and before sti.
 func ps2Init() {
     // A missing controller floats the bus: status reads as 0xFF.
-    guard inb(PS2.status) != 0xFF,
+    guard Machine.inb(PS2.status) != 0xFF,
           ps2Command(0xAD), ps2Command(0xA7) // disable both ports
     else { puts("ps2: no controller\n"); return }
     ps2Flush()

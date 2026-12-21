@@ -72,7 +72,7 @@ struct NetRNG {
 var netRNG = NetRNG(seed: 0)
 var netRNGSeeded = false
 func netRandom() -> UInt64 {
-    if !netRNGSeeded { netRNGSeeded = true; netRNG = NetRNG(seed: rdtsc() ^ 0xA5A5_5A5A_1234_5678) }
+    if !netRNGSeeded { netRNGSeeded = true; netRNG = NetRNG(seed: Machine.rdtsc() ^ 0xA5A5_5A5A_1234_5678) }
     return netRNG.next()
 }
 

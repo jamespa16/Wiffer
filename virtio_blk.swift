@@ -60,7 +60,7 @@ final class VirtioBlock: BlockDevice {
 
     func interrupt() {
         guard transport.isrStatus() & 1 != 0 else { return }
-        if dma_load16(used + 2) != queue.usedIdx, let waiter = completionWaiter { unpark(waiter) }
+        if Machine.dmaLoad16(used + 2) != queue.usedIdx, let waiter = completionWaiter { unpark(waiter) }
     }
 
     private init(name: String, transport: VirtioModern, queue: VirtQueue, sectors: UInt64, readOnly: Bool,
@@ -99,10 +99,10 @@ final class VirtioBlock: BlockDevice {
                               readOnly: v.has(VirtioBlkFeature.readOnly), canFlush: v.has(VirtioBlkFeature.flush),
                               requestPhys: requestPhys, bouncePhys: bouncePhys)
         if interruptible {
-            let flags = irq_save()
+            let flags = Machine.irqSave()
             blk.nextInterruptDevice = diskInterruptHead
             diskInterruptHead = blk
-            irq_restore(flags)
+            Machine.irqRestore(flags)
             let command = pciRead32(dev.bus, dev.device, dev.function, 4)
             pciWrite32(dev.bus, dev.device, dev.function, 4, (command & 0xFFFF) & ~(1 << 10))
             picUnmask(irq)
@@ -135,7 +135,7 @@ final class VirtioBlock: BlockDevice {
         queue.notify()
 
         let deadline = ticks + 2 * timerHz
-        let canSleep = read_rflags() & (1 << 9) != 0
+        let canSleep = Machine.readRFLAGS() & (1 << 9) != 0
         if canSleep, let me = scheduler.current, !me.isMain {
             completionWaiter = me
             parkedRequests &+= 1
@@ -153,20 +153,20 @@ final class VirtioBlock: BlockDevice {
             if completionWaiter != nil {
                 // The IRQ may already have arrived before waiter publication;
                 // recheck after publishing, and bound the wait even on lost IRQs.
-                let flags = irq_save()
+                let flags = Machine.irqSave()
                 let pending = !queue.hasUsed
-                irq_restore(flags)
+                Machine.irqRestore(flags)
                 if pending { parkUntil(min(deadline, ticks + 1)) }
             } else if canSleep {
-                let flags = irq_save()
-                if !queue.hasUsed { sti_hlt() }
-                irq_restore(flags)
-            } else { cpu_pause() }
+                let flags = Machine.irqSave()
+                if !queue.hasUsed { Machine.stiHlt() }
+                Machine.irqRestore(flags)
+            } else { Machine.pause() }
         }
         _ = queue.popUsed()
         _ = transport.isrStatus() // reading ISR status acknowledges any interrupt
         requests += 1
-        guard dma_load8(req + 16) == 0 else { throw .io }
+        guard Machine.dmaLoad8(req + 16) == 0 else { throw .io }
     }
 
     override func readSectors(_ lba: UInt64, count: Int, into buf: UnsafeMutableRawBufferPointer) throws(BlockError) {
@@ -211,9 +211,9 @@ func diskInit() {
     for dev in virtioFind([VirtioPCIID.block, VirtioPCIID.blockTransitional]) {
         let name = "vd" + String(decoding: [letter], as: UTF8.self)
         guard let blk = VirtioBlock.probe(dev, name: name) else { continue }
-        let flags = irq_save()
+        let flags = Machine.irqSave()
         blockDevices.append(blk)
-        irq_restore(flags)
+        Machine.irqRestore(flags)
         print("\(name): virtio-blk at \(dev.location), \(blk.sectorCount) sectors (\(blk.byteCount >> 20) MiB)\(blk.readOnly ? ", read-only" : "")\(blk.canFlush ? "" : ", no flush")")
         letter += 1
     }
