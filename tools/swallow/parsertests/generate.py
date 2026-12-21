@@ -36,15 +36,8 @@ def die(msg):
 # so that line numbers stay right.
 EDITS = {
     "SwiftParserTest/Assertions.swift": [
-        # Key paths (Embedded has none).
-        ("diag.highlights.map(\\.description)", "diag.highlights.map { $0.description }", 1),
-        ("diag.notes.map(\\.debugDescription)", "diag.notes.map { $0.debugDescription }", 1),
-        ("diag.fixIts.map(\\.message.message)", "diag.fixIts.map { $0.message.message }", 2),
-        ("diags.map(\\.debugDescription)", "diags.map { $0.debugDescription }", 1),
-        ("token.with(\\.presence, .missing)", "swlPTWith(token) { $0.presence = .missing }", 1),
-        ("token.with(\\.presence, .present)", "swlPTWith(token) { $0.presence = .present }", 1),
-        ("token.with(\\.leadingTrivia, []).with(\\.trailingTrivia, [])",
-         "swlPTWith(token) { $0.leadingTrivia = []; $0.trailingTrivia = [] }", 1),
+        # A key path through an existential.
+        ("diag.fixIts.map(\\.message.message)", "diag.fixIts.map({ $0.message.message })", 2),
         # No descriptions of enums, arrays or arbitrary errors.
         ("Expected token kind \\(expectedLexeme.rawTokenKind) but got \\(actualLexeme.rawTokenKind)",
          "Expected RawTokenKind #\\(expectedLexeme.rawTokenKind.rawValue) but got #\\(actualLexeme.rawTokenKind.rawValue)", 1),
@@ -55,7 +48,14 @@ EDITS = {
     "SwiftParserTest/Utils.swift": [
         # Dispatch: the runner has worker processes instead.
         ("  #if os(WASI)\n", "\n", 1),
+        ("    work(i)\n", "    work(i); _ = host_counter_next(SwlPT.current.mutations)\n", 1),
         ("  #else\n  DispatchQueue.concurrentPerform(iterations: iterations, execute: work)\n  #endif\n", "", 1),
+    ],
+    "SwiftParserTest/ExpressionInterpretedAsVersionTupleTests.swift": [
+        # lib/swallow's ExprSyntax literals must be valid; these are not.
+        ("= \"2.0 + 1. + 1\"", "= swlPTParse(\"2.0 + 1. + 1\")", 1),
+        ("= \".1.2\"", "= swlPTParse(\".1.2\")", 1),
+        ("= \"1.2.\"\n", "= swlPTParse(\"1.2.\")\n", 1),
     ],
     "SwiftParserTest/LexerTests.swift": [
         ("SwiftSyntax.TokenDiagnostic", "TokenDiagnostic", 1),
@@ -128,18 +128,8 @@ EDITS = {
         ("enum DifferenceReason {", "enum DifferenceReason: String {", 1),
         ("due to \\(reason) in", "due to \\(reason.rawValue) in", 1),
     ],
-    "SwiftParserTest/TypeMemberTests.swift": [
-        ("expectedSyntax.with(\n          \\.genericArgumentClause,\n          GenericArgumentClauseSyntax(",
-         "swlPTWith(expectedSyntax) {\n          $0.genericArgumentClause =\n          GenericArgumentClauseSyntax(", 1),
-        ("            ])\n          )\n        ),\n        line: line", "            ])\n          )\n        },\n        line: line", 1),
-    ],
     "Support/FixItApplier.swift": [
         ("@_spi(FixItApplier)\n", "\n", 1),
-        (".flatMap(\\.fixIts)", ".flatMap { $0.fixIts }", 1),
-        (".flatMap(\\.edits)", ".flatMap { $0.edits }", 1),
-    ],
-    "Support/String+TrimmingTrailingWhitespace.swift": [
-        ("while: \\.isWhitespace", "while: { $0.isWhitespace }", 1),
     ],
     "Support/IncrementalParseTestUtils.swift": [
         ("failed with error: \\(error)", "failed with error: \\(swlPTDescribe(error))", 1),
@@ -154,9 +144,6 @@ EDITS = {
         ("some Sequence<StmtSyntaxProtocol>", "some Sequence<some StmtSyntaxProtocol>", 1),
         ("some Sequence<DeclSyntaxProtocol>", "some Sequence<some DeclSyntaxProtocol>", 2),
         ("some Sequence<SyntaxProtocol>", "some Sequence<some SyntaxProtocol>", 1),
-        ("where: \\.isNewline", "where: { $0.isNewline }", 1),
-        ("expression.with(\\.leadingTrivia, .newline.merging(expression.leadingTrivia))",
-         "swlPTWith(expression) { $0.leadingTrivia = .newline.merging(expression.leadingTrivia) }", 1),
     ],
     "Support/ConvenienceInitializers.swift": [
         # ExprSyntax(literal:) and float literals pull in the rest of
@@ -171,8 +158,6 @@ EDITS = {
         ("elements.map { Syntax(fromProtocol: $0) } as [Syntax]",
          "(elements.map { Syntax(fromProtocol: $0) } as [Syntax])[...]", 1),
         ("element.ensuringTrailingComma()", "element.swlPTEnsuringTrailingComma()", 1),
-        ("attributes: attributes.with(\\.trailingTrivia, .space)",
-         "attributes: swlPTWith(attributes) { $0.trailingTrivia = .space }", 1),
     ],
     "Support/Syntax+Assertions.swift": [
         ("String(describing: baseline.syntaxNodeType)", "baseline.debugDescription", 1),
@@ -214,6 +199,8 @@ def transform(rel):
         text = text.replace(old, new + "\n" * pad)
     if text.count("\n") != count:
         die(f"{rel}: the line count changed")
+    if rel == "SwiftParserTest/Utils.swift":  # SwiftSyntax has a Utils.swift too, and
+        return text  # swiftc warns when two locations have the same #fileID
     return f'#sourceLocation(file: "vendor/swift-syntax/Tests/{rel}", line: 1)\n{text}'
 
 

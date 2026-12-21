@@ -105,17 +105,18 @@ func swlPTEnv(_ name: String) -> String? {
 
 /// Runs the generated registry (swlPTRegistry). Environment:
 ///   WIFFER_PARSERTESTS=<text>     only tests whose Class.method contains it
-///   WIFFER_PARSERTESTS_MUTATE=1   the long mutation tests (each token of each
-///                                 input removed or inserted in turn)
-///   WIFFER_PARSERTESTS_JOBS=n     worker processes (1; one per CPU if mutating);
-///                                 0 runs in this process, for a debugger
+///   WIFFER_PARSERTESTS_MUTATE=0   without the mutation tests (each token of each
+///                                 input removed or inserted in turn, which must
+///                                 round-trip and not trap)
+///   WIFFER_PARSERTESTS_JOBS=n     worker processes (default 1); 0 runs in this
+///                                 process, for a debugger
 final class SwlPT {
     nonisolated(unsafe) static var current: SwlPT! = nil
 
-    static let mutate = swlPTEnv("WIFFER_PARSERTESTS_MUTATE") == "1"
+    static let mutate = swlPTEnv("WIFFER_PARSERTESTS_MUTATE") != "0"
 
     // Shared with the forked workers.
-    let next, passed, failed, skipped: UnsafeMutablePointer<Int>
+    let next, passed, failed, skipped, mutations: UnsafeMutablePointer<Int>
     /// The test a worker is in (one slot per worker), for reporting a trap.
     var running: [UnsafeMutablePointer<Int>] = []
 
@@ -123,6 +124,9 @@ final class SwlPT {
     var className = ""
     var testName = ""
     var failures = 0
+    /// Keep failure messages in `captured` instead of printing them.
+    var capturing = false
+    var captured = ""
     /// Counts registered tests as the registry goes by; `claimed` is the one
     /// this worker runs next.
     var index = 0
@@ -135,11 +139,13 @@ final class SwlPT {
     init() {
         next = host_shared_counter(); passed = host_shared_counter()
         failed = host_shared_counter(); skipped = host_shared_counter()
+        mutations = host_shared_counter()
     }
 
     static func fail(_ message: String, _ file: StaticString, _ line: UInt) {
         guard let r = current else { return }
         r.failures += 1
+        if r.capturing { r.captured += message + "\n"; return }
         print("FAIL swallow: \(r.className).\(r.testName) \(file):\(line): \(message)")
     }
 
@@ -195,7 +201,8 @@ final class SwlPT {
     func run(_ t: Tests) {
         SwlPT.current = self
         let start = host_wall_millis()
-        var jobs = SwlPT.mutate ? Int(host_ncpu()) : 1
+        swlPTTestAssertions(self, t)
+        var jobs = 1
         if let s = swlPTEnv("WIFFER_PARSERTESTS_JOBS"), let n = Int(s), n > 0 { jobs = min(n, 64) }
         var workers: [Int32: Int] = [:]
         func spawn(_ slot: Int) {
@@ -239,7 +246,7 @@ final class SwlPT {
             t.check(total == swlPTTestCount, "every registered test ran", "\(total) of \(swlPTTestCount)")
         }
         print("swallow parser tests: \(total) tests, \(passed.pointee) passed, \(failed.pointee) failed, "
-            + "\(skipped.pointee) skipped\(SwlPT.mutate ? ", with mutations" : "") (\(host_wall_millis() - start) ms)")
+            + "\(skipped.pointee) skipped; \(mutations.pointee) mutated inputs (\(host_wall_millis() - start) ms)")
     }
 }
 
