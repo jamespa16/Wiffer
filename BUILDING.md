@@ -23,3 +23,9 @@ in the same checkout because they share output paths.
 `.S` files with Wiffer's own assembler (`lib/asm`, through the host driver
 `build/tools/wiffer-as`, built and cached on first use) instead of clang
 (SELF_HOST_ROADMAP.md SH2). The mode is part of every cache key.
+`WIFFER_NOLTO=1 ./build.sh` compiles plain objects (`-O2 -ffunction-sections
+-fdata-sections`) instead of LTO bitcode and links them with ld.lld.
+`WIFFER_LINKER=wld ./build.sh` (implies `WIFFER_NOLTO=1`) links them with
+lib/wld instead (SELF_HOST_ROADMAP.md SH3); it builds the host driver
+`build/tools/wld` first. Both are part of every cache key, so switching modes
+rebuilds.

@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 done (see its "As built"); the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0, SH1, SH2 and SH3 done (see their "As built" notes); the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -629,6 +629,47 @@ Things that differ from the plan or were learnt on the way:
 
 **Done when:** `--hosttest wld` passes, and a non-LTO build linked by
 `wld` passes `./run.sh --test`.
+
+**As built (2026-12-21):**
+
+- `lib/wld` (SDK.md "wld"): `wld_elf.swift` (ET_REL and `ar` readers,
+  bounds-checked, explicit limits), `wld_script.swift` (the script subset;
+  expressions kept in postfix form, so no recursion on nesting),
+  `wld_link.swift` (resolution, archives, COMDAT, COMMON, `--gc-sections`
+  with KEEP / SHF_GNU_RETAIN / `__start_`/`__stop_` / LINK_ORDER roots,
+  layout and orphans, relocations, GOTPCRELX relaxation and a `.got` for
+  the rest, PT_GNU_STACK, `.symtab`) and `wld_x86.swift` (an x86-64
+  instruction-length decoder for the entry-point SIMD check, which
+  replaces build.sh's objdump grep in wld builds).
+- Host driver `tools/wld` (Embedded Swift on the host, built by
+  `tools/wld/build-wld.sh` into `build/tools/wld`), ld.lld-compatible
+  options plus `--no-simd=`.
+- `build.sh`: `WIFFER_NOLTO=1` (plain `-O2 -ffunction-sections
+  -fdata-sections` objects, linked by ld.lld) and `WIFFER_LINKER=wld`
+  (implies NOLTO; the kernel and every program are linked by wld). LTO +
+  ld.lld stays the default.
+- `--hosttest wld`: hand-built objects for every relocation, resolution
+  rule, gc root, layout rule and the SIMD check; clang objects (user PIC,
+  kernel model, no function sections) linked by wld and ld.lld with entry,
+  symbol addresses and `.text`/`.data` bytes compared equal; the decoder
+  against known encodings; fuzzing of objects, archives and scripts.
+- On the real kernel the decoder agrees with objdump: every function
+  objdump shows an `%xmm`/`%ymm` in, wld flags, and every instruction
+  decodes. The non-LTO kernel linked by wld matches ld.lld's segments
+  except `.rodata` (+0.4%, below).
+- `WIFFER_LINKER=wld ./run.sh --test` exits 0 with no FAIL lines (596
+  PASS, selftest 943/0): the kernel and all 27 programs linked by wld.
+  The first run found one bug, a `.bss`-only PT_LOAD whose p_offset was
+  past the end of the file (elf.swift: "segment outside the file"); fixed
+  and covered by a host test.
+
+Missing (not needed by the tree today): SHF_MERGE deduplication (merge
+sections are concatenated, so `.rodata` is a little larger than lld's),
+ICF, `.debug_*` (non-alloc input sections are dropped), TLS, shared
+objects and dynamic relocations, `SORT`/`AT`/`FILEHDR`/fill/memory
+regions in scripts, `--orphan-handling`, a `/bin/wld` for Wiffer itself
+(the library is I/O-free and builds freestanding, so it is a small step),
+and SHT_REL inputs.
 
 ---
 

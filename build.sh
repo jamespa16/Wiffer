@@ -9,6 +9,13 @@ JOBS="${WIFFER_JOBS:-4}"
 mkdir -p build/cache
 # Include tool versions/locations and this script in every compilation key.
 TOOLCHAIN="$(for tool in swiftc clang ld.lld; do command -v "$tool"; "$tool" --version; done)"
+# SH3 (SELF_HOST_ROADMAP.md): WIFFER_NOLTO=1 compiles plain objects instead of
+# LTO bitcode; WIFFER_LINKER=wld (implies NOLTO) links them with lib/wld's
+# host driver, build/tools/wld (tools/wld/build-wld.sh). Default: LTO + ld.lld.
+LINKER="${WIFFER_LINKER:-lld}"
+[[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
+NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
+TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
 cache_key() {
   { printf '%s\n' "$TOOLCHAIN"; python3 tools/build-key.py build.sh tools/build-key.py "$@"; } |
     python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
@@ -21,6 +28,18 @@ cache_hit() { # <stamp> <key> <outputs...>
 SWIFT_RESOURCES="$(swiftc -print-target-info -target x86_64-unknown-none-elf |
   sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
 UNICODE_TABLES="$SWIFT_RESOURCES/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a"
+if [[ "$LINKER" == wld ]]; then
+  wld_key="$(cache_key lib/wld/*.swift tools/wld/main.swift tools/wld/wld_host.h tools/wld/build-wld.sh hosttest/runtime.swift)"
+  if ! cache_hit build/cache/wld "$wld_key" build/tools/wld; then
+    rm -f build/cache/wld
+    tools/wld/build-wld.sh build/tools/wld
+    printf '%s\n' "$wld_key" > build/cache/wld
+  fi
+  TOOLCHAIN+=$'\n'"$wld_key"
+fi
+# Codegen for non-LTO objects: one section per function/object so
+# --gc-sections can drop what is unreachable (LTO internalizes instead).
+NOLTO_CG=(-O2 -ffunction-sections -fdata-sections)
 
 # Kernel codegen flags shared by Swift (via -Xcc) and C:
 #   no red zone (interrupts clobber below %rsp), kernel code model (Limine
@@ -127,7 +146,8 @@ fi
 # 3. IR / C -> LTO bitcode objects. Codegen is deferred to the linker so unused
 #    runtime functions (e.g. swift_intToFloat32, which can't codegen without SSE)
 #    get internalized and deleted first.
-clang -target x86_64-unknown-none-elf -flto -Wno-override-module \
+if [[ "$NOLTO" == 1 ]]; then KLTO=("${NOLTO_CG[@]}" "${KFLAGS[@]}"); else KLTO=(-flto); fi
+clang -target x86_64-unknown-none-elf "${KLTO[@]}" -Wno-override-module \
   -c build/kernel.ll -o build/kernel.o
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
 assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
@@ -138,9 +158,16 @@ assemble "${KFLAGS[@]}" -c font.S -o build/font.o
 #    libswiftUnicodeDataTables: the Unicode normalization/grapheme tables that
 #    String ==, < and hashing need (prebuilt for x86_64-unknown-none-elf). Its
 #    code uses only PC-relative relocations (fine in the top 2 GiB), no red zone.
+#    WIFFER_LINKER=wld also runs the entry-point SSE check below itself.
+if [[ "$LINKER" == wld ]]; then
+  build/tools/wld -T linker.ld --gc-sections -z max-page-size=0x1000 \
+    '--no-simd=kernel_main,ap_entry,*kernelEntry*,*apEnterStack*' \
+    build/kernel.o build/boot.o build/cpu.o build/font.o "$UNICODE_TABLES" -o build/kernel.elf
+else
 ld.lld -T linker.ld -nostdlib -static --gc-sections -z norelro -z max-page-size=0x1000 \
   --build-id=none --lto-O2 build/kernel.o build/cpu.o build/font.o \
   "$UNICODE_TABLES" -o build/kernel.elf
+fi
 
 # 5. Verify: no undefined symbols (swift_retain etc. are compiled in, but
 #    there is no external runtime), and no SSE in the entry point, which runs
@@ -192,11 +219,17 @@ build_user() {
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
     -module-name "$prog" \
     -emit-ir "${SRCS[@]}" -o "build/user/$prog.ll"
-  clang -target x86_64-unknown-none-elf -flto -fPIC -Wno-override-module \
+  local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
+  clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
     -c "build/user/$prog.ll" -o "build/user/$prog.o"
+  if [[ "$LINKER" == wld ]]; then
+    build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
+      "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" -o "build/user/$prog"
+  else
   ld.lld -T user/user.ld -nostdlib -static --gc-sections -z max-page-size=0x1000 --build-id=none \
     --lto-O2 -mllvm -relocation-model=pic "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" \
     -o "build/user/$prog"
+  fi
   if [[ -n "$(llvm-nm -u "build/user/$prog")" ]]; then
     echo "error: undefined symbols in $prog:" >&2; llvm-nm -u "build/user/$prog" >&2; exit 1
   fi
