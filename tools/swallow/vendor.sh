@@ -38,6 +38,16 @@ for m in SwiftSyntax SwiftParser SwiftOperators SwiftDiagnostics SwiftBasicForma
   cp_tree "$SS/Sources/$m" $V/swift-syntax/Sources/$m
 done
 cp_tree "$SS/Tests/SwiftParserTest" $V/swift-syntax/Tests/SwiftParserTest
+# The parts of non-vendored modules the parser tests use
+# (tools/swallow/parsertests transforms them along with the tests).
+mkdir -p $V/swift-syntax/Tests/Support
+for f in _SwiftSyntaxTestSupport/{IncrementalParseTestUtils,LocationMarkers,Syntax+Assertions,SyntaxComparison} \
+         _SwiftSyntaxGenericTestSupport/{AssertEqualWithDiff,String+TrimmingTrailingWhitespace} \
+         SwiftIDEUtils/FixItApplier \
+         SwiftSyntaxBuilder/{ListBuilder,ResultBuilderExtensions,ConvenienceInitializers} \
+         SwiftSyntaxBuilder/generated/{ResultBuilders,BuildableNodes}; do
+  cp "$SS/Sources/$f.swift" $V/swift-syntax/Tests/Support/
+done
 cp "$SS/Package.swift" $V/swift-syntax/Package.swift.upstream
 
 # --- swift-compiler-sources --------------------------------------------------

@@ -1,0 +1,4 @@
+# swift-syntax parser tests that don't run under `./run.sh --hosttest swallow`,
+# one per line: Class.method, then the reason. A parser or diagnostics
+# difference does not belong here: it is a bug.
+ParserTests.testSwiftValidationTestsuite  needs the Swift compiler's validation-test directory, which is not vendored
