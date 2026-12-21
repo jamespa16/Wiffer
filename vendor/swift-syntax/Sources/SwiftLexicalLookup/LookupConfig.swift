@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
 
 public struct LookupConfig {
   /// Specifies whether lookup should finish in the closest sequential scope.

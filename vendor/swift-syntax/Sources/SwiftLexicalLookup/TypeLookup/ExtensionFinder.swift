@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 extension SourceFileSyntax {
   /// Helper visitor for `findExtensions`, handling `#if`

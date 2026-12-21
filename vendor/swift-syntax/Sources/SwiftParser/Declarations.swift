@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) internal import SwiftSyntax
 
 extension DeclarationModifier {
   var canHaveParenthesizedArgument: Bool {
@@ -387,7 +386,7 @@ extension TokenConsumer {
 
     if self.at(.identifier) {
       return nextTokenIsLeftParenOrLeftAngle
-    } else if self.at(anyIn: Operator.self) != nil {
+    } else if self.at(anyIn: OperatorTokenSpecSet.self) != nil {
       if self.currentToken.tokenText.hasSuffix("<") && self.peek(isAt: .identifier) {
         return true
       }
@@ -1351,7 +1350,7 @@ extension Parser {
     let unexpectedBeforeIdentifier: RawUnexpectedNodesSyntax?
     let unexpectedAfterIdentifier: RawUnexpectedNodesSyntax?
     let identifier: RawTokenSyntax
-    if self.at(anyIn: Operator.self) != nil || self.at(.exclamationMark, .prefixAmpersand) {
+    if self.at(anyIn: OperatorTokenSpecSet.self) != nil || self.at(.exclamationMark, .prefixAmpersand) {
       // If the name is an operator token that ends in '<' followed by an identifier or 'let',
       // leave the '<' so it's parsed as a generic parameter clause. This allows things like
       // 'func ==<T>(x:T, y:T) {}'.

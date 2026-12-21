@@ -13,7 +13,6 @@
 // Do not edit directly!
 // swift-format-ignore-file
 
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) internal import SwiftSyntax
 
 struct RawKeyPathComponentListSyntax: RawSyntaxNodeProtocol {
   var layoutView: RawSyntaxLayoutView {

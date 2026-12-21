@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// Describes a kind of value declaration to filter results in qualified lookup.
 ///

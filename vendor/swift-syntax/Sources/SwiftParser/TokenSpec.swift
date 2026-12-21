@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 /// Describes a token that should be consumed by the parser.
 ///

@@ -13,7 +13,6 @@
 // Do not edit directly!
 // swift-format-ignore-file
 
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) public import SwiftSyntax
 
 extension Keyword {
   /// Whether the token kind is switched from being an identifier to being a keyword in the lexer.

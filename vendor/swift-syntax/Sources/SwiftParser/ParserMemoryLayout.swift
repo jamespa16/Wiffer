@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(Testing) public import SwiftSyntax
 
 /// The memory layout of `T`, as a ``SyntaxMemoryLayout/Value``.
 ///

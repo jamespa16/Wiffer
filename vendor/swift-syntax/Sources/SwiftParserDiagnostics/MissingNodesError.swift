@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftBasicFormat
-internal import SwiftDiagnostics
-@_spi(RawSyntax) public import SwiftSyntax
 
 // MARK: - Shared code
 
@@ -257,6 +254,8 @@ fileprivate extension SyntaxProtocol {
 // MARK: - Error
 
 public struct MissingNodesError: ParserError {
+  public static var messageTypeName: String { "MissingNodesError" }
+
   public let missingNodes: [Syntax]
 
   init(missingNodes: [Syntax]) {
@@ -346,6 +345,8 @@ public struct MissingNodesError: ParserError {
 // MARK: - Note
 
 public struct MatchingOpeningTokenNote: ParserNote {
+  public static var messageTypeName: String { "MatchingOpeningTokenNote" }
+
   let openingToken: TokenSyntax
 
   public var message: String { "to match this opening '\(openingToken.text)'" }
@@ -354,6 +355,8 @@ public struct MatchingOpeningTokenNote: ParserNote {
 // MARK: - Fix-It
 
 public struct InsertTokenFixIt: ParserFixIt {
+  public static var messageTypeName: String { "InsertTokenFixIt" }
+
   public let missingNodes: [Syntax]
 
   init(missingNodes: [Syntax]) {
@@ -365,6 +368,20 @@ public struct InsertTokenFixIt: ParserFixIt {
 }
 
 // MARK: - Generate Error
+
+extension Syntax {
+  /// `asProtocol(MissingNodeSyntax.self)?.placeholder`, by node type: Embedded
+  /// Swift can't cast to a protocol.
+  fileprivate var missingNodePlaceholder: TokenSyntax? {
+    if let node = self.as(MissingDeclSyntax.self) { return node.placeholder }
+    if let node = self.as(MissingExprSyntax.self) { return node.placeholder }
+    if let node = self.as(MissingPatternSyntax.self) { return node.placeholder }
+    if let node = self.as(MissingStmtSyntax.self) { return node.placeholder }
+    if let node = self.as(MissingSyntax.self) { return node.placeholder }
+    if let node = self.as(MissingTypeSyntax.self) { return node.placeholder }
+    return nil
+  }
+}
 
 extension ParseDiagnosticsGenerator {
   func handleMissingSyntax(
@@ -423,10 +440,10 @@ extension ParseDiagnosticsGenerator {
     }
 
     let changes = missingNodes.map { node in
-      if let missing = node.asProtocol(MissingNodeSyntax.self) {
+      if let placeholder = node.missingNodePlaceholder {
         // For missing nodes, only make the placeholder present. Don’t make any
         // missing nodes, e.g. in a malformed attribute, present.
-        return FixIt.MultiNodeChange.makePresent(missing.placeholder)
+        return FixIt.MultiNodeChange.makePresent(placeholder)
       } else {
         return FixIt.MultiNodeChange.makePresent(node)
       }

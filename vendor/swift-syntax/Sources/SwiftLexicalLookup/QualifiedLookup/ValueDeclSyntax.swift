@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// A value declaration is a declaration that evaluates to a value and
 /// which typically has a type and a name.
@@ -198,7 +197,7 @@ extension ValueDeclSyntax {
         arguments: enumElement.parameterClause.flatMap(_enumParametersToArguments(_:))
       )
     default:
-      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 }
@@ -278,7 +277,7 @@ extension ValueDeclSyntax {
     case .enumCaseElement(let enumElement):
       return _findEnumCaseDeclSyntax(enumElement)?.modifiers
     default:
-      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 
@@ -318,7 +317,7 @@ extension ValueDeclSyntax {
     case .enumCaseElement(let enumElement):
       return _findEnumCaseDeclSyntax(enumElement)?.attributes
     default:
-      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 
@@ -433,7 +432,7 @@ extension ValueDeclSyntax {
     case .macroDecl:
       return .failure(StaticLookupFailure.macrosOnlyAtFileScope)
     default:
-      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for ValueDeclSyntax: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 

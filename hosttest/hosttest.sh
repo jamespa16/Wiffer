@@ -15,6 +15,9 @@
 # dependency order; transitive deps are followed). One module per binary, so
 # type and function names must be unique across a lib and everything it
 # depends on: prefix them (HTMLNode, CSSToken, TLSRecord, ...).
+#
+# Optional, per lib (lib/README.md): FLAGS (extra swiftc flags), SLOW (only
+# runs when named), tests/prepare.sh <outdir> (writes generated test sources).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # `swallow-stage0` (SELF_HOST_ROADMAP.md SH0) is not a lib/: it builds the vendored
@@ -54,7 +57,13 @@ visit() {
 }
 
 if [[ $# -gt 0 ]]; then LIBS=("$@"); else
-  LIBS=(); for d in lib/*/; do [[ -d "$d/tests" ]] && LIBS+=("$(basename "$d")"); done
+  LIBS=()
+  for d in lib/*/; do
+    [[ -d "$d/tests" ]] || continue
+    if [[ -f "$d/SLOW" ]]; then
+      echo "skipped (slow): $(basename "$d"); run it with ./run.sh --hosttest $(basename "$d")"
+    else LIBS+=("$(basename "$d")"); fi
+  done
 fi
 
 # The runaway guard (hosttest/guard.c), linked into every test binary.
@@ -67,9 +76,15 @@ run_lib() {
   local lib="$1" n f e dup
   ORDER=(); visit "$lib"
   SRCS=()
+  FLAGS=("${SWIFT_FLAGS[@]}")
   for n in "${ORDER[@]}"; do
     for f in lib/"$n"/*.swift; do [[ -e "$f" ]] && SRCS+=("$f"); done
-    # lib/<n>/SRCS: repo files shared with the kernel (e.g. surface.swift).
+    # lib/<n>/FLAGS: extra swiftc flags, whitespace-separated.
+    if [[ -f "lib/$n/FLAGS" ]]; then
+      for f in $(cat "lib/$n/FLAGS"); do FLAGS+=("$f"); done
+    fi
+    # lib/<n>/SRCS: repo files shared with the kernel (e.g. surface.swift) or
+    # vendored; globs allowed.
     if [[ -f "lib/$n/SRCS" ]]; then
       for f in $(cat "lib/$n/SRCS"); do
         dup=0; for e in "${SRCS[@]}"; do [[ "$e" == "$f" ]] && dup=1; done
@@ -78,7 +93,7 @@ run_lib() {
     fi
   done
   # 1. Freestanding Embedded compile (what user programs get).
-  if ! swiftc -target x86_64-unknown-none-elf "${SWIFT_FLAGS[@]}" \
+  if ! swiftc -target x86_64-unknown-none-elf "${FLAGS[@]}" \
        -Xcc -mno-red-zone -emit-ir "${SRCS[@]}" -o "$OUT/$lib.elf.ll"; then
     echo "FAIL $lib: does not build for x86_64-unknown-none-elf"; return 1
   fi
@@ -89,7 +104,16 @@ run_lib() {
   if [[ -f "lib/$lib/TESTSRCS" ]]; then
     for f in $(cat "lib/$lib/TESTSRCS"); do TESTS+=("$f"); done
   fi
-  if ! swiftc "${SWIFT_FLAGS[@]}" -import-objc-header hosttest/host.h \
+  # lib/<lib>/tests/prepare.sh: writes generated test sources (*.swift, with
+  # names unique in the module) into the directory it is given.
+  if [[ -f "lib/$lib/tests/prepare.sh" ]]; then
+    rm -rf "$OUT/$lib.prepared"; mkdir -p "$OUT/$lib.prepared"
+    if ! bash "lib/$lib/tests/prepare.sh" "$OUT/$lib.prepared"; then
+      echo "FAIL $lib: tests/prepare.sh failed"; return 1
+    fi
+    while IFS= read -r f; do TESTS+=("$f"); done < <(find "$OUT/$lib.prepared" -name '*.swift' | sort)
+  fi
+  if ! swiftc "${FLAGS[@]}" -import-objc-header hosttest/host.h \
        "${SRCS[@]}" "${TESTS[@]}" hosttest/harness.swift hosttest/runtime.swift \
        "$OUT/guard.o" "${HOST_LIBS[@]}" -o "$OUT/$lib"; then
     echo "FAIL $lib: host test build failed"; return 1

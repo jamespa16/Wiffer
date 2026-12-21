@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 fileprivate extension OperatorKind {
   var keyword: Keyword {

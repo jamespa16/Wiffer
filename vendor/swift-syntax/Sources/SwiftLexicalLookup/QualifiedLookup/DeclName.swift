@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 // MARK: DeclName
 
@@ -116,7 +115,7 @@ import SwiftSyntax
       case .identifier(let identifier, let arguments):
         "\(identifier.name)\(describeArguments(arguments))"
       case .invalid(let nonIdentifier, let macro, let arguments):
-        "\(describeMacro(macro))<?\(nonIdentifier)?>\(describeArguments(arguments))"
+        "\(describeMacro(macro))<?\(nonIdentifier.debugDescription)?>\(describeArguments(arguments))"
       case .callAsFunction(let arguments):
         "*callAsFunction*\(describeArguments(arguments))"
       case .subscript(let arguments):

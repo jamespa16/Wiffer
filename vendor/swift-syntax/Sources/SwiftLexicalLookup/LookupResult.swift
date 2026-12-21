@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// Represents result from a specific scope.
 public enum LookupResult {
@@ -77,14 +76,14 @@ public enum LookupResult {
   static func getResultArray(for scope: ScopeSyntax, withNames names: [LookupName]) -> [LookupResult] {
     guard !names.isEmpty else { return [] }
 
-    return [.fromScope(Syntax(scope), withNames: names)]
+    return [.fromScope(scope._syntaxNode, withNames: names)]
   }
 
   /// Debug description of this lookup name.
   public var debugDescription: String {
     var description =
       resultKindDebugName + ": "
-      + ((Syntax(scope).asProtocol(SyntaxProtocol.self) as? ScopeSyntax)?.scopeDebugDescription ?? "NOT-A-SCOPE")
+      + ((scope._syntaxNode.asProtocol(ScopeSyntax.self))?.scopeDebugDescription ?? "NOT-A-SCOPE")
 
     switch self {
     case .lookForMembers:

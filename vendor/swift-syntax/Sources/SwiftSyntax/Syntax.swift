@@ -10,11 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#if RESILIENT_LIBRARIES
-@_implementationOnly private import _SwiftSyntaxCShims
-#else
-private import _SwiftSyntaxCShims
-#endif
 
 // `Syntax` is a user facing tree wrapping `RawSyntax` tree. A value is a pair
 // of strong reference to the `SyntaxDataArena` and a pointer to the `SyntaxData`

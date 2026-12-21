@@ -13,7 +13,6 @@
 // Do not edit directly!
 // swift-format-ignore-file
 
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) internal import SwiftSyntax
 
 struct RawGenericArgumentClauseSyntax: RawSyntaxNodeProtocol {
   var layoutView: RawSyntaxLayoutView {

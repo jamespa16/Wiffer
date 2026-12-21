@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftBasicFormat
-internal import SwiftDiagnostics
-@_spi(RawSyntax) internal import SwiftSyntax
 
 extension FixIt {
   /// A more complex set of changes that affects multiple syntax nodes and thus

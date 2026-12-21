@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension Diagnostic {
   /// Construct a new diagnostic that has exactly one Fix-It.

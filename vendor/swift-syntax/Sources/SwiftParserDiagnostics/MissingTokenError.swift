@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftDiagnostics
-@_spi(Diagnostics) internal import SwiftParser
-@_spi(RawSyntax) internal import SwiftSyntax
 
 extension ParseDiagnosticsGenerator {
   func handleMissingToken(_ missingToken: TokenSyntax) {

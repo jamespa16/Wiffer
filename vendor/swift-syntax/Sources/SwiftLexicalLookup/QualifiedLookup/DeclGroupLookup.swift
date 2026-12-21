@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 @_spi(_QualifiedLookup) public struct DeclGroupSyntaxType: SyntaxProtocol, SyntaxHashable {
   public internal(set) var _syntaxNode: Syntax
@@ -25,61 +23,58 @@ import SwiftSyntax
     }
   }
 
-  public static let structure: SwiftSyntax.SyntaxNodeStructure = .choices([
+  public static let structure: SyntaxNodeStructure = .choices([
     .node(NominalTypeDeclSyntax.self), .node(ExtensionDeclSyntax.self),
   ])
 }
 
 @_spi(_QualifiedLookup) extension DeclGroupSyntaxType: DeclGroupSyntax {
-  private func _getGroupProp<T>(_ prop: KeyPath<(any DeclGroupSyntax), T>) -> T {
+  private func _getGroupProp<T>(_ prop: (any DeclGroupSyntax) -> T) -> T {
     switch _syntaxNode.as(SyntaxEnum.self) {
     case .structDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .enumDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .classDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .actorDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .protocolDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .extensionDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     default:
-      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
-  private mutating func _setGroupProp<T>(
-    _ keyPath: WritableKeyPath<(any DeclGroupSyntax), T>,
-    newValue: T
-  ) {
+  private mutating func _setGroupProp(_ update: (inout any DeclGroupSyntax) -> Void) {
     switch _syntaxNode.as(SyntaxEnum.self) {
     case .structDecl(let declGroup):
       var box: any DeclGroupSyntax = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .enumDecl(let declGroup):
       var box: any DeclGroupSyntax = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .classDecl(let declGroup):
       var box: any DeclGroupSyntax = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .actorDecl(let declGroup):
       var box: any DeclGroupSyntax = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .protocolDecl(let declGroup):
       var box: any DeclGroupSyntax = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .extensionDecl(let declGroup):
       var box: any DeclGroupSyntax = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     default:
-      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 
@@ -88,37 +83,37 @@ import SwiftSyntax
   }
 
   public var attributes: AttributeListSyntax {
-    get { _getGroupProp(\.attributes) }
-    set { _setGroupProp(\.attributes, newValue: newValue) }
+    get { _getGroupProp { $0.attributes } }
+    set { _setGroupProp { $0.attributes = newValue } }
   }
 
   public var modifiers: DeclModifierListSyntax {
-    get { _getGroupProp(\.modifiers) }
-    set { _setGroupProp(\.modifiers, newValue: newValue) }
+    get { _getGroupProp { $0.modifiers } }
+    set { _setGroupProp { $0.modifiers = newValue } }
   }
   public var introducer: TokenSyntax {
-    get { _getGroupProp(\.introducer) }
-    set { _setGroupProp(\.introducer, newValue: newValue) }
+    get { _getGroupProp { $0.introducer } }
+    set { _setGroupProp { $0.introducer = newValue } }
   }
 
   public var inheritanceClause: InheritanceClauseSyntax? {
-    get { _getGroupProp(\.inheritanceClause) }
-    set { _setGroupProp(\.inheritanceClause, newValue: newValue) }
+    get { _getGroupProp { $0.inheritanceClause } }
+    set { _setGroupProp { $0.inheritanceClause = newValue } }
   }
 
   public var genericWhereClause: GenericWhereClauseSyntax? {
-    get { _getGroupProp(\.genericWhereClause) }
-    set { _setGroupProp(\.genericWhereClause, newValue: newValue) }
+    get { _getGroupProp { $0.genericWhereClause } }
+    set { _setGroupProp { $0.genericWhereClause = newValue } }
   }
 
   public var memberBlock: MemberBlockSyntax {
-    get { _getGroupProp(\.memberBlock) }
-    set { _setGroupProp(\.memberBlock, newValue: newValue) }
+    get { _getGroupProp { $0.memberBlock } }
+    set { _setGroupProp { $0.memberBlock = newValue } }
   }
 
   // Useful for ASTGen validation
   public var _asLookInMembersScope: LookInMembersScopeSyntax? {
-    Syntax(self).asProtocol((any SyntaxProtocol).self) as? any LookInMembersScopeSyntax
+    _syntaxNode.asProtocol(LookInMembersScopeSyntax.self)
   }
 }
 
@@ -261,7 +256,7 @@ extension DeclGroupSyntaxType {
     case .extensionDecl(let extensionDecl):
       return extensionDecl.extendedType
     default:
-      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 }
@@ -272,7 +267,9 @@ extension DeclGroupSyntax {
   /// Removes member blocks and gets trimmed description for better
   /// readability in debug output.
   @_spi(_QualifiedLookupTests) public var _memberlessDescription: String {
-    self.with(\.memberBlock, MemberBlockSyntax(members: [])).trimmedDescription
+    var copy = self
+    copy.memberBlock = MemberBlockSyntax(members: [])
+    return copy.trimmedDescription
   }
 }
 

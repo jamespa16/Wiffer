@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Indent this node’s lines by the provided amount.
@@ -32,6 +31,7 @@ private class Indenter: SyntaxRewriter {
   init(indentation: Trivia, indentFirstLine: Bool) {
     self.indentation = indentation
     self.shouldIndent = indentFirstLine
+    super.init(viewMode: .sourceAccurate)
   }
 
   private func indentationIfNeeded() -> [TriviaPiece] {

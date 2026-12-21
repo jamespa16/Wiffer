@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(ExperimentalLanguageFeatures) public import SwiftParser
-public import SwiftSyntax
 
 /// A statically-determined build configuration that can be used with any
 /// API that requires a build configuration. Static build configurations can
@@ -19,7 +17,7 @@ public import SwiftSyntax
 ///
 /// Static build configurations can not be used for canImport checks, because
 /// such checks require deeper integration with the compiler itself.
-public struct StaticBuildConfiguration: Codable {
+public struct StaticBuildConfiguration {
   public init(
     customConditions: Set<String> = [],
     features: Set<String> = [],

@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 /// Captures sufficient information to determine the active clause for an `#if`
 /// either by querying existing configured regions or by evaluating the

@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// Helper scope for nominal types (structs, enums, classes, actors, protocols).
 @_spi(Experimental)

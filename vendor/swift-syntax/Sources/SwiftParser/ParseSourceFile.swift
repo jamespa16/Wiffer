@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 extension Parser {
   /// Parse the source code in the given string as Swift source file. See

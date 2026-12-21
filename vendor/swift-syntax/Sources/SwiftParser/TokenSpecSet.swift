@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) internal import SwiftSyntax
 
 /// A set of `TokenSpecs`. We expect to consume one of the sets specs in the
 /// parser.
@@ -518,7 +517,7 @@ enum DeclarationStart: TokenSpecSet {
   }
 }
 
-enum Operator: TokenSpecSet {
+enum OperatorTokenSpecSet: TokenSpecSet {
   case binaryOperator
   case postfixOperator
   case prefixOperator

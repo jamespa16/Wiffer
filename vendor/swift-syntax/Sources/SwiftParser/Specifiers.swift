@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(ExperimentalLanguageFeatures) @_spi(RawSyntax) public import SwiftSyntax
 
 // MARK: - TokenSpecSet
 

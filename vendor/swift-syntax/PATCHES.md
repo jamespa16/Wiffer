@@ -1,42 +1,114 @@
 # Local changes to vendor/swift-syntax
 
-All are applied by `tools/swallow/patch_swift_syntax.py` (idempotent; run it
-after `tools/swallow/vendor.sh`). Needed to compile SwiftSyntax + SwiftParser
-as ONE Embedded Swift module with the snapshot swiftc (`stage0.sh`).
+All are applied by `tools/swallow/patch_swift_syntax.py` (the numbers match its
+comments; idempotent; it stops with an error if upstream's text no longer
+matches). Run it after `tools/swallow/vendor.sh`. They make the vendored modules
+compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
+(`./run.sh --hosttest swallow`), and SwiftSyntax + SwiftParser alone in stage 0
+(`tools/swallow/stage0.sh`). Vendored tests are not patched.
 
-1. **Key paths** (`allCases.map(\.spec)`, `allSatisfy(\.spec.…)`) in
-   SwiftParser/TokenConsumer.swift and Recovery.swift became closures.
-   Embedded forbids key paths.
-2. **`Mirror` / `CustomReflectable`** extensions (TokenSyntax, TokenSequence,
-   RawSyntax) and the `SyntaxProtocol` conformance and `customMirror`:
-   `#if !hasFeature(Embedded)`. Unavailable in Embedded.
-3. **`Codable`** dropped from `SourceLocation` and `SourceRange`.
-4. **`asProtocol(_:)` / `isProtocol(_:)`** for the ~40 syntax-trait and base
-   node protocols (generated/SyntaxTraits.swift, SyntaxBaseNodes.swift): under
-   `#if !hasFeature(Embedded)`. They use `as?` to protocol existentials, which
-   Embedded rejects. Nothing in the parser calls them.
-5. **`Syntax.asProtocol(SyntaxProtocol.self)`** and
-   `SourceLocationConverter.init(file:tree:)` (deprecated): same guard; they
-   build `SyntaxProtocol` existentials, whose generic `init` requirement
-   Embedded rejects.
-6. `debugWrite`: `mark.id` became `mark._syntaxNode.id` (a default protocol
-   method on an existential is rejected).
-7. SwiftParser/Specifiers.swift: `SwiftSyntax.RawSyntaxArena` became
-   `RawSyntaxArena` (module qualifier breaks in a merged module).
-8. SwiftSyntax/Assert.swift: `@_disfavoredOverload` on `assert`,
-   `assertionFailure`, `precondition`. In one module their signatures (String
-   message) are ambiguous with the stdlib's (StaticString).
+1. **One module, no C.** Every `import` of a vendored module, of
+   SwiftSyntaxBuilder and of `_SwiftSyntaxCShims` is removed. The C shims
+   (atomics, mutex) are Swift in `lib/swallow/swl_cshims.swift`, single-threaded.
+   Three files whose base name another module also uses are renamed, because
+   swiftc wants unique file names in a module: `SwiftParser/MemoryLayout` to
+   `ParserMemoryLayout`, `SwiftDiagnostics/Convenience` to
+   `DiagnosticConvenience`, `SwiftParserDiagnostics/Utils` to
+   `ParserDiagnosticsUtils`. (`SyntaxText.swift` still imports Darwin/Glibc
+   under `canImport`, for `memcmp` on a host.)
+2. **Name clashes** in one module:
+   - Module qualifiers (`SwiftSyntax.X`, `SwiftDiagnostics.X`) are dropped.
+   - `@_disfavoredOverload` on SwiftSyntax's `assert`, `assertionFailure` and
+     `precondition`: ambiguous with the stdlib's.
+   - SwiftParser's internal token set `Operator` is now `OperatorTokenSpecSet`;
+     SwiftOperators' public `Operator` keeps the name.
+   - SwiftBasicFormat's copy of `Trivia.startsWithNewline` is guarded out;
+     SwiftSyntax has the same one.
+3. **`Mirror` / `CustomReflectable`** (TokenSyntax, TokenSequence, RawSyntax,
+   SyntaxProtocol): `#if !hasFeature(Embedded)`.
+4. **`Codable`** dropped from SourceLocation, SourceRange, VersionTuple,
+   Endianness and StaticBuildConfiguration.
+5. **Key paths to closures** at three `allCases.map(\.spec)`-like sites in
+   SwiftParser. Embedded Swift has key paths at this snapshot (`with(\.x, y)`,
+   `keyPathInParent` and comparing them all work), so no others are changed.
+6. **Protocol existentials.** Embedded rejects `as? SomeProtocol`, and generic
+   calls on an existential.
+   - `asProtocol(_:)` / `isProtocol(_:)` for the syntax-trait and base-node
+     protocols, `Syntax.asProtocol(SyntaxProtocol.self)`, and the deprecated
+     `SourceLocationConverter.init(file:tree:)`: guarded out.
+   - `debugWrite` compares `mark._syntaxNode.id`; the base nodes'
+     `init(fromProtocol:)` start from `syntax._syntaxNode`. Same result.
+   - In the diagnostics: `isProtocol(TypeSyntaxProtocol.self)` is
+     `is(TypeSyntax.self)` (the same node kinds);
+     `asProtocol(MissingNodeSyntax.self)?.placeholder` is a cast to each of the
+     six missing-node types; MissingConditionInStatement and
+     MissingExpressionInStatement hold a `Syntax`, not a `SyntaxProtocol`.
+7. **Names for message IDs.** `"\(self)"` and `type(of:)` print "(cannot print
+   value in embedded Swift)" instead of a type or case name. Message types have
+   a `messageTypeName`, enums a `caseName`, so `MessageID`s are upstream's, with
+   one difference: an OperatorError's ID is the case name alone
+   ("missingOperator"), where upstream prints the payload too. Also
+   `ConfiguredRegions.debugDescription` (same text), and
+   `Note.debugDescription`, which prints "line:column: message" where upstream
+   dumps the SourceLocation struct. Two kinds of trap message (a lexer state, type
+   names in RawSyntax.allocate) still print the placeholder.
+8. **`Error.asDiagnostics(at:)`** and DiagnosticFromError are guarded out: they
+   cast to `any DiagnosticMessage` and print by reflection. SwiftIfConfig calls
+   `swlDiagnostics(for:at:)` (`lib/swallow/swl_vendor_support.swift`), which
+   knows the vendored error types by name. A build configuration that wants its
+   own error text must throw a `DiagnosticsError`.
+9. **`BasicFormat.requiresIndent`** takes a `Syntax`, not `some SyntaxProtocol`:
+   an `open` method can't be generic in Embedded.
+10. **`any BuildConfiguration`** replaces `some BuildConfiguration` throughout
+    SwiftIfConfig, and the generic parameters of ConfiguredRegionVisitor and
+    CanImportSuppressingBuildConfiguration. Upstream's evaluator recurses with
+    its configuration wrapped in that generic adaptor, so specializing it (all
+    Embedded can do) never ends.
+11. **`super.init(viewMode: .sourceAccurate)`** spelled out in Indenter and
+    ActiveSyntaxRewriter: with SwiftSyntax's `@_spi` initializer visible, the
+    implicit call is ambiguous.
+12. **`DiagnosticDecorator.decorateDiagnosticMessage`** is a protocol requirement
+    (same default implementation): an extension method can't be called on an
+    existential.
+13. **Implicit array conversions** are dynamic casts: three `correctNodes:`
+    arguments in ParseDiagnosticsGenerator (`[T]` to `[T?]`) map `Optional($0)`,
+    and ConfiguredRegionVisitor's `regions` has the tuple labels its user wants.
 
-Build-time (not source) changes, in `tools/swallow/stage0.sh`:
-- `import SwiftSyntax` / `import SwiftParser` lines are stripped (one module).
-- `-package-name swallow`.
-- `-Xfrontend -sil-verify-none` and `-Xllvm -sil-disable-pass=copy-propagation`
-  are the roadmap's workarounds for snapshot compiler bugs; this run did NOT
-  test whether they are still needed.
-- The C shims (`_SwiftSyntaxCShims`: atomics, mutex) are compiled as host C.
-  They become Swift in Swallow.
+14. **SwiftLexicalLookup** without `TypeLookup/`:
+    - Its casts to seven protocols (`asProtocol(SyntaxProtocol.self) as? P`)
+      are `asProtocol(P.self)`, a switch over the node kinds that conform to `P`.
+      The script generates `lib/swallow/swl_syntax_casts.swift` from the
+      conformances in the sources, so a new snapshot regenerates it.
+    - Key paths rooted in an existential (DeclGroupSyntaxType,
+      NominalTypeDeclSyntax) are closures.
+    - `x._syntaxNode` where an existential was passed to generic code;
+      `scopeDebugDescription` is a protocol requirement.
+    - `DeclName.debugDescription` prints the token kind's `debugDescription`
+      (same text); trap messages print a node type's name for its kind.
 
-Not vendored: SwiftSyntaxBuilder (SwiftIfConfig imports it; cut that
-dependency in SH4). Only SwiftSyntax + SwiftParser are compiled so far;
-SwiftOperators, SwiftDiagnostics, SwiftBasicFormat, SwiftParserDiagnostics,
-SwiftIfConfig and SwiftLexicalLookup are vendored unpatched and unbuilt.
+    `TypeLookup/` (3,200 lines) is vendored but not in `lib/swallow/SRCS`, and
+    patched only by 1 and 10: at this snapshot eight of its functions, among them
+    all the symbol table's extension, member-type and registration requests, are
+    `fatalError("TODO")` upstream. Nothing else in the module needs it.
+
+SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
+`ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the
+literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored.
+
+## Compiler flags
+
+`lib/swallow/FLAGS` (used by stage 0 too) works around a compiler bug that no
+patch here avoids. With this snapshot (an assertions build) at `-Osize`, the SIL
+for `Parser.parseSimpleString()` has two nested borrow scopes ended in the wrong
+order ("Found outside of lifetime use?!"). It is the only function reported,
+though the compiler stops there. All four combinations were tried:
+
+| Flags | Result |
+| --- | --- |
+| neither | CopyPropagation, which verifies ownership itself, aborts |
+| only `-Xfrontend -sil-verify-none` | the same |
+| only `-Xllvm -sil-disable-pass=copy-propagation` | the SIL verifier aborts in a later pass, OwnershipModelEliminator |
+| both | compiles |
+
+Reading `self.arena` once at the top of that function does not help. At `-Onone`
+the verifier accepts the whole module. Try dropping both at each new snapshot.

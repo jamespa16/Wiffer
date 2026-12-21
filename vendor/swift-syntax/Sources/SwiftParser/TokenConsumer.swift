@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) internal import SwiftSyntax
 
 /// A type that consumes  instances of ``TokenSyntax``.
 protocol TokenConsumer {
