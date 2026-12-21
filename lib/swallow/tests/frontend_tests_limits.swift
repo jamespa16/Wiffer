@@ -11,6 +11,8 @@ private struct SwlNest {
     let middle: String
     let close: String
     var before = ""
+    /// As many levels as must be within the limits.
+    var fits = 10
     func make(_ n: Int) -> [UInt8] {
         var out = Array(before.utf8)
         for _ in 0..<n { out += open.utf8 }
@@ -78,6 +80,7 @@ private func swlNests() -> [SwlNest] {
         SwlNest(name: "#if after #if in postfix", open: "\n#if true\n.b.c\n#endif", middle: "", close: "", before: "a"),
         SwlNest(name: "#if conditions, !(", open: "!(", middle: "a", close: ")", before: "#if "),
         SwlNest(name: "#if conditions, &&", open: "a && ", middle: "a\n#endif", close: "", before: "#if "),
+        SwlNest(name: "#if in #if conditions", open: "#if if ", middle: "a", close: "", fits: 3),
         SwlNest(name: "#if conditions, a.b.c", open: "canImport(a", middle: "", close: ".a", before: "#if "),
         // Lookahead that backtracks.
         SwlNest(name: "a < ((((", open: "(", middle: "", close: "", before: "a<"),
@@ -89,6 +92,14 @@ private func swlNests() -> [SwlNest] {
         SwlNest(name: "unclosed functions", open: "func f(a: Int = \n", middle: "", close: ""),
         SwlNest(name: "missing names", open: "class : ", middle: "", close: ""),
         SwlNest(name: "closing braces", open: "} ", middle: "", close: ""),
+        SwlNest(name: "@abi(var @abi(var", open: "@abi( var ", middle: "a", close: ")", before: "var "),
+        SwlNest(name: "throws(throws(", open: "() async throws(() -> ", middle: "a", close: ") async -> a", before: "var x: "),
+        SwlNest(name: "curly quotes in attributes", open: "@objc(“", middle: "", close: ""),
+        SwlNest(name: "conflict markers", open: "<<<<<<< a\n", middle: "", close: ""),
+        SwlNest(name: "curly quotes", open: "precedencegroup “ ", middle: "", close: ""),
+        SwlNest(name: "slashes", open: "a /(b ", middle: "", close: ""),
+        SwlNest(name: "placeholders", open: "<# ", middle: "", close: ""),
+        SwlNest(name: "comments", open: "/* ", middle: "", close: ""),
         SwlNest(name: "quotes", open: "\" ' “ ", middle: "", close: ""),
     ]
 }
@@ -183,7 +194,7 @@ func swlTestLimits(_ t: Tests) {
     let stack = 1 << 20, spare = 128 << 10
     var worst = (0, "")
     for nest in swlNests() {
-        for n in [10, 40, 60, 95, 120, 190, 300, 500, 760, 1000, 20_000] {
+        for n in [3, 10, 40, 60, 95, 120, 190, 300, 500, 760, 1000, 20_000] {
             let bytes = nest.make(n)
             var ok = false, over = false, message = ""
             let start = hostMillis()
@@ -197,7 +208,7 @@ func swlTestLimits(_ t: Tests) {
             t.check(ok, "\(nest.name) x \(n)")
             t.check(used < stack - spare, "stack: \(nest.name) x \(n)", "\(used) bytes")
             t.check(hostMillis() - start < 20_000, "time: \(nest.name) x \(n)", "\(hostMillis() - start) ms")
-            t.check(n > 10 || !over, "\(nest.name) x \(n) is within the limits", message)
+            t.check(n > nest.fits || !over, "\(nest.name) x \(n) is within the limits", message)
             if used > worst.0 { worst = (used, "\(nest.name) x \(n)") }
         }
     }

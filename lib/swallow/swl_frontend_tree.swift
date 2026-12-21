@@ -55,7 +55,9 @@ func swlMeasure(_ root: RawSyntax, source: UnsafeBufferPointer<UInt8>) -> (heigh
             height += level.children.count / 2
         }
         // Its fourth child is the condition.
-        if stack[parent].node.kind == .ifConfigClause, stack[parent].next == 4 { height *= 3 }
+        if stack[parent].node.kind == .ifConfigClause, stack[parent].next == 4 {
+            height = min(height, 1 << 24) * 3  // `#if` can be in an `#if`'s condition
+        }
         if stack[parent].node.kind == .postfixIfConfigExpr {
             stack[parent].below += height
         } else {

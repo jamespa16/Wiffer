@@ -105,6 +105,7 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     - Past one, `remainingTokensIfMaximumNestingLevelReached` answers as it does
       for brackets, or `skippedTokens` collects the rest of the file for
       `expectEndOfFile`, which marks it `isMaximumNestingLevelOverflow`.
+    - `canRecoverTo` stops looking once past the limit on steps.
     - `canParseCollectionTypeBody` tried `[N of T]` and then `[T]`, parsing the
       first type twice at each level: `[[[[1]]]]` took 2^depth steps. It now parses
       it once and then looks for `of`.
@@ -121,6 +122,17 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
 17. **A trap in a Fix-It.** For a `=` after a control character after a space,
     `TokenDiagnostic.fixIts(in:)` made a Fix-It with no changes, which its
     initializer forbids. It makes none. Found by the front end's fuzzer.
+
+18. **Quadratic lexing.** Every `“` without a `”` scanned the rest of its line, and
+    every `<<<<<<< ` without an end the rest of the file, again at each lookahead:
+    40 KB of `@objc(“` took minutes. Both scans stop at the next opening
+    one, as the scan for the end of an editor placeholder does. Found by the fuzzer.
+
+19. **Trees exponential in the source.** To recover from `var @a(...) x` and
+    `() throws(T) -> U` with misplaced parts, the parser keeps the misplaced part and
+    puts a copy with missing tokens where it belongs; `@abi(var @abi(var` nests
+    that, doubling at each level. `withAllTokensMarkedMissing` makes no copy of more
+    than 500 nodes, and the place stays empty. Found by the fuzzer.
 
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the

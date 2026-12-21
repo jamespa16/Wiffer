@@ -85,7 +85,12 @@ func swlTestFuzz(_ t: Tests) {
                 for fixIt in diagnostic.fixIts { fixes.insert(fixIt.message) }
             }
         }
-        if file.diagnostics.isEmpty && file.tree.hasError { problem = "an error without a diagnostic" }
+        if file.diagnostics.isEmpty && file.tree.hasError {
+            // Only in code for a later compiler.
+            let regions = file.tree.configuredRegions(in: front.configuration)
+            let all = ParseDiagnosticsGenerator.diagnostics(for: file.tree)
+            if all.isEmpty || all.contains(where: { regions.isActive($0.node) != .unparsed }) { problem = "an error without a diagnostic" }
+        }
         if file.isOverLimit { overLimit += 1 }
         if front.hasErrors { withErrors += 1 }
         let time = hostMillis() - start

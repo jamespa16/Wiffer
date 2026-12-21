@@ -587,3 +587,40 @@ sub("SwiftParserDiagnostics/MissingNodesError.swift",
 sub("SwiftParserDiagnostics/LexerDiagnosticMessages.swift",
     ("      return [\n        FixIt(message: .insertWhitespace, changes: changes)\n      ]\n",
      "      if changes.isEmpty { return [] }\n      return [\n        FixIt(message: .insertWhitespace, changes: changes)\n      ]\n"))
+# 18. Quadratic lexing, times what lookahead lexes again: every `“` without a `”`
+# scanned the rest of its line, and every `<<<<<<< ` without an end the rest of the
+# file. Both now stop at the next one like them, as editor placeholders do.
+sub("SwiftParser/Lexer/Cursor.swift",
+    ("        // If the character was incorrectly encoded, give up.\n        return nil\n",
+     "        // If the character was incorrectly encoded, give up.\n        return nil\n"
+     "      case .success(\"\\u{201C}\"):\n        return nil\n"),
+    ("    while !restOfBuffer.isAtEndOfFile {\n      restOfBuffer.advance(while: { $0.value != terminatorStart })\n\n",
+     "    let introducerStart = markerKind.introducer.first!\n"
+     "    while !restOfBuffer.isAtEndOfFile {\n"
+     "      restOfBuffer.advance(while: { $0.value != terminatorStart && $0.value != introducerStart })\n\n"
+     "      if restOfBuffer.previous == \"\\n\" || restOfBuffer.previous == \"\\r\", restOfBuffer.starts(with: markerKind.introducer),\n"
+     "        !restOfBuffer.starts(with: terminator)\n      {\n        return nil\n      }\n"))
+# 19. Trees exponential in the source: recovery for `var @a(...) x` keeps the
+# attributes and adds a copy with missing tokens, and `@abi(var @abi(var` nests that.
+sub("SwiftParser/Parser.swift",
+    ("  /// Creates a replicate of `syntax` with all tokens marked as missing.\n"
+     "  func withAllTokensMarkedMissing<T: RawSyntaxNodeProtocol>(syntax: T) -> T {\n",
+     "  /// Creates a replicate of `syntax` with all tokens marked as missing.\n"
+     "  /// Nil if `syntax` is large: replicas in replicas double the tree at each level.\n"
+     "  func withAllTokensMarkedMissing<T: RawSyntaxNodeProtocol>(syntax: T) -> T? {\n"
+     "    if RawSyntax(syntax).totalNodes > 500 { return nil }\n"))
+sub("SwiftParser/Declarations.swift",
+    ("          attrs.attributes = withAllTokensMarkedMissing(syntax: recoveredAttributes)\n",
+     "          attrs.attributes = withAllTokensMarkedMissing(syntax: recoveredAttributes) ?? attrs.attributes\n"))
+sub("SwiftParser/Specifiers.swift",
+    ("            type: self.withAllTokensMarkedMissing(syntax: type),\n",
+     "            type: self.withAllTokensMarkedMissing(syntax: type) ?? RawTypeSyntax(RawMissingTypeSyntax(arena: self.arena)),\n"))
+# 15, also: recovery looks along the whole line, in a loop that calls nothing with
+# a limit.
+sub("SwiftParser/Recovery.swift",
+    ("    while !self.at(.endOfFile) {\n      if !shouldSkipOverNewlines, self.atStartOfLine {\n",
+     "    while !self.at(.endOfFile), !self.lexemes.lookaheadTracker.pointee.isOverLimit {\n"
+     "      if !shouldSkipOverNewlines, self.atStartOfLine {\n"),
+    ("          while !lookahead.at(.endOfFile), !lookahead.currentToken.isAtStartOfLine {\n",
+     "          while !lookahead.at(.endOfFile), !lookahead.currentToken.isAtStartOfLine,\n"
+     "            !lookahead.lexemes.lookaheadTracker.pointee.isOverLimit\n          {\n"))

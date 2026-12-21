@@ -24,8 +24,9 @@ extension Parser {
     /// deep nesting (swl_frontend_limits.swift).
     static var recursionPerNestingLevel: Int { 2 }
 
-    /// Tokens the parse and its lookahead may look at in a file of `byteCount`.
-    static func maximumSteps(forSourceOf byteCount: Int) -> Int { byteCount &* 32 &+ 65536 }
+    /// Tokens the parse and its lookahead may look at in a file of `byteCount`. No
+    /// file in this repo of any size needs more than one a byte.
+    static func maximumSteps(forSourceOf byteCount: Int) -> Int { byteCount &* 8 &+ 65536 }
 
     /// `maximumNestingLevel` as a limit on `recursionLevel`.
     var maximumRecursionLevel: Int { maximumNestingLevel &* Parser.recursionPerNestingLevel }

@@ -1538,7 +1538,7 @@ extension Parser {
             arena: self.arena
           )
 
-          attrs.attributes = withAllTokensMarkedMissing(syntax: recoveredAttributes)
+          attrs.attributes = withAllTokensMarkedMissing(syntax: recoveredAttributes) ?? attrs.attributes
         }
 
         var (pattern, typeAnnotation) = self.parseTypedPattern()

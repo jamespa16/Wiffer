@@ -926,7 +926,7 @@ extension Parser {
           synthesizedThrowsClause = RawThrowsClauseSyntax(
             throwsSpecifier: synthesizedThrows,
             leftParen: missingToken(.leftParen),
-            type: self.withAllTokensMarkedMissing(syntax: type),
+            type: self.withAllTokensMarkedMissing(syntax: type) ?? RawTypeSyntax(RawMissingTypeSyntax(arena: self.arena)),
             rightParen: rightParen.isMissing ? nil : missingToken(.rightParen),
             arena: self.arena
           )

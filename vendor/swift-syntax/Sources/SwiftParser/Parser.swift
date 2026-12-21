@@ -949,7 +949,9 @@ extension Parser {
   }
 
   /// Creates a replicate of `syntax` with all tokens marked as missing.
-  func withAllTokensMarkedMissing<T: RawSyntaxNodeProtocol>(syntax: T) -> T {
+  /// Nil if `syntax` is large: replicas in replicas double the tree at each level.
+  func withAllTokensMarkedMissing<T: RawSyntaxNodeProtocol>(syntax: T) -> T? {
+    if RawSyntax(syntax).totalNodes > 500 { return nil }
     let tokenMissingMaker = TokenMissingMaker(rawAllocationArena: self.arena)
     let allMissing = tokenMissingMaker.rewrite(
       Syntax(raw: RawSyntax(syntax), rawNodeArena: self.arena)
