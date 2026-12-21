@@ -40,16 +40,18 @@ private func swlTestDiagnostics(_ t: Tests) {
     t.equal(swlShort(front), "", "good source")
     t.check(!front.hasErrors && front.files[0].roundTrips, "no errors, round trip")
     front = swlCompile("func f( {}\nlet y = ab cd\n")
-    t.equal(swlShort(front), "1:9-1:9 expected ')' to end parameter clause / 1:7-1:8 to match this opening '('; "
+    t.equal(swlShort(front), "1:8-1:8 expected ')' to end parameter clause / 1:7-1:8 to match this opening '('; "
         + "2:11-2:11 consecutive statements on a line must be separated by newline or ';'", "positions, note")
     t.equal(front.diagnostics.first?.fixIts.first?.message ?? "", "insert ')'", "fix-it")
-    let edit = front.diagnostics.first?.fixIts.first?.edits.first
-    t.equal(edit?.replacement ?? [], Array(")".utf8), "fix-it text")
-    t.equal(edit?.range.start ?? -1, 7, "fix-it place")
+    var fixed = front.files[0].source
+    for edit in (front.diagnostics.first?.fixIts.first?.edits ?? []).sorted(by: { $0.range.start > $1.range.start }) {
+        fixed.replaceSubrange(edit.range.start..<edit.range.end, with: edit.replacement)
+    }
+    t.equal(String(decoding: fixed, as: UTF8.self), "func f() {}\nlet y = ab cd\n", "fix-it applied")
     t.equal(front.diagnostics.first.map { front.format($0) } ?? "", """
-        t.swift:1:9: error: expected ')' to end parameter clause
+        t.swift:1:8: error: expected ')' to end parameter clause
         func f( {}
-                ^
+               ^
           fix-it: insert ')'
         t.swift:1:7: note: to match this opening '('
         func f( {}
@@ -161,7 +163,7 @@ private func swlTestModules(_ t: Tests) {
     }
     func source(_ path: String, _ text: String) -> SwlSource { SwlSource(path: path, bytes: Array(text.utf8)) }
     t.equal(shape(swlCompile("a = b ? c + d * e : try f && g as T == h").files[0]), "(a=(b?(c+(d*e)):try (f&&((g as T)==h))))", "standard operators")
-    t.equal(shape(swlCompile("a + b + c ?? d ?? e").files[0]), "((a+b)+(c??(d??e)))", "associativity")
+    t.equal(shape(swlCompile("a + b + c ?? d ?? e").files[0]), "(((a+b)+c)??(d??e))", "associativity")
 
     let front = SwlFrontEnd()
     let swift = front.addModule("Swift", [
@@ -186,7 +188,7 @@ private func swlTestModules(_ t: Tests) {
     ])
     t.equal(swlShort(bad), "1:20-1:24 unknown precedence group 'Nope'; 2:53-2:54 unknown precedence group 'Q'; "
         + "1:1-1:18 redefinition of infix operator '<>' / 1:1-1:24 previous declaration is here; "
-        + "2:1-2:21 redefinition of precedence group 'P' / 2:1-2:55 previous declaration is here; "
+        + "2:1-2:21 redefinition of precedence group 'P' / 2:1-2:56 previous declaration is here; "
         + "6:8-6:11 unknown infix operator '+++'; 7:3-7:5 adjacent operators are in non-associative precedence group 'ComparisonPrecedence'; "
         + "8:3-8:5 unknown infix operator '<-'", "errors")
 
@@ -196,8 +198,12 @@ private func swlTestModules(_ t: Tests) {
     stdlib.addModule("Swift", [SwlSource(path: "Policy.swift", bytes: policy)])
     let built = OperatorTable.standardOperators, read = stdlib.modules[0].operators
     var missing = ""
-    for (name, op) in read.infixOperators where built.infixOperators[name]?.precedenceGroup != op.precedenceGroup { missing += " " + name }
-    for (name, op) in built.infixOperators where read.infixOperators[name]?.precedenceGroup != op.precedenceGroup { missing += " (" + name + ")" }
+    // `~>` names no group in Policy.swift.
+    func same(_ a: Operator?, _ b: Operator) -> Bool {
+        a != nil && (a?.precedenceGroup ?? "DefaultPrecedence") == (b.precedenceGroup ?? "DefaultPrecedence")
+    }
+    for (name, op) in read.infixOperators where !same(built.infixOperators[name], op) { missing += " " + name }
+    for (name, op) in built.infixOperators where !same(read.infixOperators[name], op) { missing += " (" + name + ")" }
     for (name, group) in read.precedenceGraph.precedenceGroups {
         let other = built.precedenceGraph.precedenceGroups[name]
         if other?.associativity != group.associativity || other?.relations.map(\.groupName) != group.relations.map(\.groupName) { missing += " " + name }

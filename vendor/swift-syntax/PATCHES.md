@@ -105,6 +105,9 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     - Past one, `remainingTokensIfMaximumNestingLevelReached` answers as it does
       for brackets, or `skippedTokens` collects the rest of the file for
       `expectEndOfFile`, which marks it `isMaximumNestingLevelOverflow`.
+    - `canParseCollectionTypeBody` tried `[N of T]` and then `[T]`, parsing the
+      first type twice at each level: `[[[[1]]]]` took 2^depth steps. It now parses
+      it once and then looks for `of`.
 
     A file within the limits gets the tree it got before.
 

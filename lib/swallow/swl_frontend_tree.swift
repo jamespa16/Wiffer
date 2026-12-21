@@ -8,7 +8,8 @@
 ///
 /// Folding `a + b + c` makes a tree one deeper per operator, and removing an `#if`
 /// around `.b.c` puts its base under `.b`, so those two nodes count what they can
-/// become.
+/// become. The levels of an `#if`'s condition count three times: evaluating one
+/// takes that much more stack than anything else does for a level.
 func swlMeasure(_ root: RawSyntax, source: UnsafeBufferPointer<UInt8>) -> (height: Int, roundTrips: Bool) {
     struct Level {
         let node: RawSyntax
@@ -53,6 +54,7 @@ func swlMeasure(_ root: RawSyntax, source: UnsafeBufferPointer<UInt8>) -> (heigh
         if level.node.kind == .exprList, stack[parent].node.kind == .sequenceExpr {
             height += level.children.count / 2
         }
+        if stack[parent].node.kind == .ifConfigClause, RawExprSyntax.isKindOf(level.node) { height *= 3 }
         if stack[parent].node.kind == .postfixIfConfigExpr {
             stack[parent].below += height
         } else {

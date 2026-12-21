@@ -340,6 +340,8 @@ public final class SwlFrontEnd {
         guard file.diagnostics.count < limits.diagnostics else { return }
         func range(_ node: Syntax, from position: AbsolutePosition) -> SwlRange {
             let start = max(0, min(position.utf8Offset, file.source.count))
+            // Something missing is reported just after what comes before it.
+            if node.raw.byteLength == 0 { return SwlRange(start, start) }
             return SwlRange(start, max(start, min(node.endPositionBeforeTrailingTrivia.utf8Offset, file.source.count)))
         }
         let severity: SwlSeverity

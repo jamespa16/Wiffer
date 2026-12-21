@@ -520,3 +520,42 @@ enter_after("SwiftParser/Types.swift",
 LOOK = "    defer { leaveRecursion() }\n    guard enterRecursion() else { return false }\n"
 sub("SwiftParser/Patterns.swift", ("  mutating func canParsePattern() -> Bool {\n", "  mutating func canParsePattern() -> Bool {\n" + LOOK))
 sub("SwiftParser/Types.swift", ("  mutating func canParseTypeScalar() -> Bool {\n", "  mutating func canParseTypeScalar() -> Bool {\n" + LOOK))
+# One pass over the element type instead of two at each level: `[[[[` took time
+# exponential in its depth, for array literals too (is `[[[[1]]]]` a type?).
+sub("SwiftParser/Types.swift",
+    ("""    // Check to see if we have an InlineArray sugar type.
+    do {
+      var lookahead = self.lookahead()
+      if lookahead.canParseInlineArrayTypeBody() {
+        self = lookahead
+        return true
+      }
+    }
+    guard self.canParseType() else {
+      return false
+    }
+    if self.consume(if: .colon) != nil {
+""", """    // Check to see if we have an InlineArray sugar type.
+    if self.at(.keyword(.repeat)) || withLookahead({ $0.canParseValueGenericArgument() }) {
+      var lookahead = self.lookahead()
+      if lookahead.canParseInlineArrayTypeBody() {
+        self = lookahead
+        return true
+      }
+      guard self.canParseType() else {
+        return false
+      }
+    } else {
+      // Both kinds start with a type: parse it once (PATCHES.md patch 15).
+      guard self.canParseTypeScalar() else {
+        return false
+      }
+      if self.consume(if: TokenSpec(.of, allowAtStartOfLine: false)) != nil {
+        return self.canParseGenericArgument() && self.consume(if: .rightSquare) != nil
+      }
+      if self.atContextualPunctuator("...") {
+        self.consumeAnyToken()
+      }
+    }
+    if self.consume(if: .colon) != nil {
+"""))
