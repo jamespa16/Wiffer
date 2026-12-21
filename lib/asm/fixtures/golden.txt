@@ -1,0 +1,266 @@
+# lib/asm golden encodings: one instruction per line, a tab, then the bytes
+# clang (LLVM's integrated assembler, x86_64-unknown-none-elf) gives for it.
+# Regenerate a line with: clang -target x86_64-unknown-none-elf -c t.s && llvm-objcopy -O binary --only-section=.text t.o t.bin
+addq %rax, %rbx	4801c3
+addl $1, %eax	83c001
+addq $0x12345, %rax	480545230100
+addq $0x12345, %rbx	4881c345230100
+addb $3, %al	0403
+addb $3, %bl	80c303
+addw $0x1234, %cx	6681c13412
+addw $5, %cx	6683c105
+subq $8, %rsp	4883ec08
+subq $512, %rsp	4881ec00020000
+andq $-16, %rsp	4883e4f0
+andl $0xFFC0, %edx	81e2c0ff0000
+andl $0x12345, %eax	2545230100
+orl $64, %eax	83c840
+xorl %eax, %eax	31c0
+xorl %r15d, %r15d	4531ff
+xorw 20(%rsp), %dx	6633542414
+cmpq %rdx, %rbx	4839d3
+cmpq %rsi, %rdi	4839f7
+cmpl $5, (%rax)	833805
+cmpb $1, 3(%rbx,%rcx,8)	807ccb0301
+adcq %rdx, %rax	4811d0
+sbbl %ecx, %ecx	19c9
+subl %ecx, %eax	29c8
+addq (%rdi), %rax	480307
+addq %rax, (%rdi)	480107
+testq %rax, %rax	4885c0
+testq %rcx, %rcx	4885c9
+testb $3, 24(%rsp)	f644241803
+testb $64, %cl	f6c140
+testb $3, %al	a803
+testl $0x100, %eax	a900010000
+testq $0x100, %rbx	48f7c300010000
+testl %eax, (%rbx)	8503
+movq %rsp, %rbx	4889e3
+movq %rbx, %rsp	4889dc
+movq %rsp, (%rdi)	488927
+movq %rsp, (%rdx)	488922
+movq (%rsp), %rcx	488b0c24
+movq 8(%rsp), %r9	4c8b4c2408
+movq 16(%rsp), %r11	4c8b5c2410
+movq 24(%rsp), %rsp	488b642418
+movq %rcx, %r11	4989cb
+movl %edx, 16(%rsp)	89542410
+movl 24(%rsp), %edx	8b542418
+movl (%r12), %edi	418b3c24
+movl (%r13), %eax	418b4500
+movl (,%rax,4), %eax	8b048500000000
+movl 8(%rbp,%rcx,2), %eax	8b444d08
+movl 0x1000(%rax,%r9,8), %r10d	468b94c800100000
+movb %sil, %al	4088f0
+movb %ah, %al	88e0
+movb $1, (%rax)	c60001
+movw $1, (%rax)	66c7000100
+movl $0x1F80, -8(%rsp)	c74424f8801f0000
+movq $0, -8(%rsp)	48c74424f800000000
+movq $0, (%rdx)	48c70200000000
+movl $1, %eax	b801000000
+movl $0xffffffff, %eax	b8ffffffff
+movq $-1, %rax	48c7c0ffffffff
+movq $0xffffffff, %rax	48b8ffffffff00000000
+movq $0x123456789, %r8	49b88967452301000000
+movabsq $0x1122334455667788, %rax	48b88877665544332211
+movb $0x7f, %r9b	41b17f
+movw $0x1234, %ax	66b83412
+movq %rsp, %gs:16	654889242510000000
+movq %gs:24, %rsp	65488b242518000000
+pushq %gs:16	65ff342510000000
+movw %dx, %ds	8eda
+movw %dx, %ss	8ed2
+movl %eax, %ds	8ed8
+movq %rax, %ds	488ed8
+movw %ds, %ax	668cd8
+movl %ds, %eax	8cd8
+movw %ds, (%rax)	8c18
+movq %cr3, %rax	0f20d8
+movq %rax, %cr3	0f22d8
+movq %cr8, %r9	450f20c1
+movzwq %si, %rsi	480fb7f6
+movzwl 28(%rsp), %edx	0fb754241c
+movzbl -1(%rdi), %eax	0fb647ff
+movzbl %al, %eax	0fb6c0
+movzbq %r8b, %r9	4d0fb6c8
+movsbq (%rax), %rax	480fbe00
+movswl %cx, %edx	0fbfd1
+movslq %eax, %rax	4863c0
+movslq (%rdi), %r10	4c6317
+leaq 1(%rsi), %rbx	488d5e01
+leaq 6(%rsi), %r15	4c8d7e06
+leaq -1(%rsi,%rdx), %rsi	488d7416ff
+leaq 8(%r12), %rsi	498d742408
+leaq (%rax,%rax,2), %rax	488d0440
+leal 4(%rdi), %eax	8d4704
+pushq %rax	50
+pushq %r15	4157
+pushq $0	6a00
+pushq $0x7f	6a7f
+pushq $0x80	6880000000
+pushq $0x1B	6a1b
+pushq $0x100	6800010000
+pushq (%rax)	ff30
+popq %rax	58
+popq %r12	415c
+popq (%rbx)	8f03
+pushw %ax	6650
+pushq %fs	0fa0
+popq %gs	0fa9
+shlq $32, %rdx	48c1e220
+shrq $47, %r11	49c1eb2f
+shlq $1, %rax	48d1e0
+shlq %rax	48d1e0
+sarl $3, %ecx	c1f903
+shrq %cl, %rdx	48d3ea
+shlq %cl, %rax	48d3e0
+rolb $1, %al	d0c0
+rorw $4, %dx	66c1ca04
+shrdq %cl, %rdx, %rax	480fadd0
+shldq %cl, %rax, %rdx	480fa5c2
+shldl $5, %ebx, %ecx	0fa4d905
+notq %rax	48f7d0
+negl %ecx	f7d9
+mulq %rbx	48f7e3
+divl %ecx	f7f1
+idivq (%rsp)	48f73c24
+imulq %rcx, %rax	480fafc1
+imulq $10, %rax, %rbx	486bd80a
+imulq $1000, %rax, %rbx	4869d8e8030000
+imull $3, %ecx	6bc903
+incl (%rax)	ff00
+decq %r11	49ffcb
+incb %al	fec0
+xchgq %rax, %rbx	4893
+xchgq %rbx, %rax	4893
+xchgl %ecx, %eax	91
+xchgq %rcx, (%rdx)	48870a
+btq $5, %rax	480fbae005
+btsl %ecx, (%rdi)	0fab0f
+bsfq %rax, %rcx	480fbcc8
+bsrl (%rdi), %eax	0fbd07
+popcntq %rax, %rbx	f3480fb8d8
+bswapq %r10	490fca
+bswapl %eax	0fc8
+cmpxchgq %rcx, (%rdi)	480fb10f
+xaddl %eax, (%rbx)	0fc103
+sete %al	0f94c0
+setne %r10b	410f95c2
+setb (%rdi)	0f9207
+cmovneq %rax, %rbx	480f45d8
+cmovll (%rsi), %eax	0f4c06
+call *%rdi	ffd7
+call *(%rax)	ff10
+call *16(%rbx)	ff5310
+jmp *%rax	ffe0
+jmp *%r11	41ffe3
+jmp *(%rax,%rcx,8)	ff24c8
+ret	c3
+retq $8	c20800
+lretq	48cb
+lret	cb
+iretq	48cf
+sysretq	480f07
+syscall	0f05
+swapgs	0f01f8
+cli	fa
+sti	fb
+cld	fc
+std	fd
+hlt	f4
+nop	90
+pause	f390
+int3	cc
+int $0x80	cd80
+ud2	0f0b
+rdtsc	0f31
+rdmsr	0f32
+wrmsr	0f30
+cpuid	0fa2
+cltq	4898
+cqto	4899
+cltd	99
+leave	c9
+pushfq	9c
+popfq	9d
+fninit	dbe3
+mfence	0faef0
+lfence	0faee8
+sfence	0faef8
+lgdt (%rdi)	0f0117
+lidt (%rax)	0f0118
+sgdt 8(%rsp)	0f01442408
+ltr %cx	0f00d9
+lldt %ax	0f00d0
+invlpg (%rdi)	0f013f
+fxsave (%rsp)	0fae0424
+fxrstor (%rsp)	0fae0c24
+fxsave64 (%rax)	480fae00
+xsave (%rdi)	0fae27
+stmxcsr (%rsp)	0fae1c24
+ldmxcsr (%rsp)	0fae1424
+ldmxcsr -8(%rsp)	0fae5424f8
+stmxcsr 24(%rsp)	0fae5c2418
+fnstcw 4(%rsp)	d97c2404
+fldcw 4(%rsp)	d96c2404
+fnstcw 28(%rsp)	d97c241c
+fnstsw %ax	dfe0
+rep movsb	f3a4
+rep stosb	f3aa
+rep stosq	f348ab
+repe cmpsb	f3a6
+movsq	48a5
+stosl	ab
+lodsb	ac
+scasw	66af
+lock incl (%rax)	f0ff00
+lock cmpxchgq %rcx, (%rdi)	f0480fb10f
+inb $0x60, %al	e460
+inb %dx, %al	ec
+inw %dx, %ax	66ed
+inl $0x71, %eax	e571
+outb %al, $0x80	e680
+outb %al, %dx	ee
+outw %ax, %dx	66ef
+outl %eax, %dx	ef
+nopl (%rax)	0f1f00
+nopw 0(%rax,%rax,1)	660f1f0400
+pxor %xmm0, %xmm0	660fefc0
+pxor %xmm8, %xmm8	66450fefc0
+pxor %xmm15, %xmm15	66450fefff
+pxor (%rax), %xmm1	660fef08
+movaps %xmm1, %xmm2	0f28d1
+movaps %xmm0, (%rsp)	0f290424
+movaps 16(%rsp), %xmm9	440f284c2410
+movups (%rdi), %xmm0	0f1007
+movdqu %xmm0, (%rdi)	f30f7f07
+movdqa %xmm3, %xmm4	660f6fe3
+movss (%rax), %xmm0	f30f1000
+movss %xmm0, (%rax)	f30f1100
+movsd %xmm1, %xmm2	f20f10d1
+movsd 8(%rsp), %xmm0	f20f10442408
+addsd %xmm1, %xmm0	f20f58c1
+mulss %xmm2, %xmm3	f30f59da
+divsd (%rax), %xmm1	f20f5e08
+subsd %xmm9, %xmm10	f2450f5cd1
+sqrtsd %xmm0, %xmm0	f20f51c0
+ucomisd %xmm1, %xmm0	660f2ec1
+comiss (%rdi), %xmm2	0f2f17
+xorps %xmm0, %xmm0	0f57c0
+andpd %xmm1, %xmm2	660f54d1
+cvtss2sd %xmm0, %xmm1	f30f5ac8
+cvtsi2sdq %rax, %xmm0	f2480f2ac0
+cvtsi2sdl %eax, %xmm0	f20f2ac0
+cvtsi2ssl (%rdi), %xmm1	f30f2a0f
+cvttsd2si %xmm0, %rax	f2480f2cc0
+cvttss2si %xmm1, %ecx	f30f2cc9
+movq %xmm0, %rax	66480f7ec0
+movq %rax, %xmm0	66480f6ec0
+movq %xmm1, %xmm2	f30f7ed1
+movq (%rdi), %xmm3	f30f7e1f
+movq %xmm3, (%rdi)	660fd61f
+movd %eax, %xmm3	660f6ed8
+movd %xmm3, %ecx	660f7ed9
+movq %r12, %rdi	4c89e7
+movq %rax, %r10	4989c2

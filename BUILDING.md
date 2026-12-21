@@ -18,3 +18,8 @@ are unchanged.
 Use `WIFFER_REBUILD=1 ./build.sh` to force all stages to rebuild. Removing
 `build/` also performs a clean build. Avoid running separate builds concurrently
 in the same checkout because they share output paths.
+
+`WIFFER_ASM=swallow ./build.sh` assembles `cpu.S`, `font.S` and libwiffer's
+`.S` files with Wiffer's own assembler (`lib/asm`, through the host driver
+`build/tools/wiffer-as`, built and cached on first use) instead of clang
+(SELF_HOST_ROADMAP.md SH2). The mode is part of every cache key.
