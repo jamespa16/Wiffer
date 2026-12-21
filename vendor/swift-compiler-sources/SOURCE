@@ -1,0 +1,7 @@
+repo:    https://github.com/swiftlang/swift
+commit:  2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d
+date:    2026-10-31
+from:    SwiftCompilerSources/Sources/{SIL,Optimizer}; docs/SIL/ (SIL.rst of older trees is now this directory: Instructions.md, Ownership.md, ...); docs/ABI/TypeLayout.rst
+skipped: SwiftCompilerSources/Sources/{AST,Basic} and the C++ bridging headers (the SIL layer is the API NativeSIL reimplements; nothing here is compiled as is)
+license: Apache 2.0 with Runtime Library Exception (LICENSE.txt)
+fetched: 2026-12-21 by tools/swallow/vendor.sh

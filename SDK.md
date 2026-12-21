@@ -24,6 +24,8 @@ Update this file when you change a public surface.
 | `lib/<name>/` | Pure-Swift libraries (no OS calls), host-testable. |
 | `surface.swift`, `psf.swift`, `heap.swift` | Kernel files that are compiled into programs too (Surface/fonts via `lib/gui/SRCS`; the heap always). |
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
+| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 8 documented patches), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into Wiffer yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
+| `tools/swallow/` | SH0 tooling: `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
 | `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |

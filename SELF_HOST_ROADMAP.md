@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-05): planned; nothing built.** Decided so far: no libc
+**Status (2026-12-21): SH0 done (see its "As built"); the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -386,6 +386,103 @@ if the compiler stalls: a C-free tree, and our own assembler and linker.
 **Done when:** `vendor/` and the rule change are checked in, the
 inventories exist, the stage-0 parse test passes under `--hosttest`, and
 the numbers are in this file.
+
+### As built (2026-12-21)
+
+Done: `vendor/` (about 49 MB, 2,800 files), the CLAUDE.md rule change, the
+three inventories, the stage-0 test and the numbers below. Not done: anything
+beyond SwiftSyntax + SwiftParser in stage 0, and a clean (unloaded) timing run.
+
+- **Pin.** The host snapshot's commit, `2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d`
+  (2026-10-31), and swift-syntax tag `swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a`
+  (`248dea41`). That settles Open decision 3 for now: the snapshot, not a
+  release. `tools/swallow/vendor.sh` reproduces `vendor/` from fresh checkouts
+  (scratch dir, outside the repo), then `tools/swallow/patch_swift_syntax.py`.
+- **Stdlib.** 240 files (not 231: the pinned commit's EMBEDDED list), 193k
+  lines after expanding the 9 `.gyb` files with `-DCMAKE_SIZEOF_VOID_P=8`.
+  Unpatched.
+- **swift-syntax.** SwiftSyntax, SwiftParser, SwiftOperators, SwiftDiagnostics,
+  SwiftBasicFormat, SwiftParserDiagnostics, SwiftIfConfig, SwiftLexicalLookup,
+  `_SwiftSyntaxCShims`, and `Tests/SwiftParserTest`. SwiftSyntaxBuilder is
+  skipped. Only SwiftSyntax and SwiftParser are patched or compiled.
+- **Compiler sources and tests.** `Sources/SIL`, `Sources/Optimizer`,
+  `docs/SIL/` (the old `SIL.rst` is now a directory of markdown files),
+  `docs/ABI/TypeLayout.rst`, `test/embedded`, `test/SILOptimizer` (17 MB, the
+  bulk of `vendor/`). Nothing runs these yet.
+- **UCD.** Unicode 17 data and upstream's `gen-unicode-data` generator (Swift),
+  from `utils/gen-unicode-data`.
+- **Stage 0 is harder than the plan said.** The "two one-line patches" above
+  were not enough at this snapshot. Getting SwiftSyntax + SwiftParser to
+  compile as one Embedded module took eight patches (`vendor/swift-syntax/PATCHES.md`):
+  key paths (3 sites), `Mirror`/`CustomReflectable`, `Codable`, `as?` casts
+  to protocol existentials (the `asProtocol`/`isProtocol` family), two uses of
+  a `SyntaxProtocol` existential with a generic `init`, a module-qualified
+  name, `precondition`/`assert` overload ambiguity in one module, plus
+  `-package-name`. The two compiler-bug flags (`-sil-verify-none`,
+  `-sil-disable-pass=copy-propagation`) are kept but this run did not check
+  whether they are still needed. Result: `./run.sh --hosttest swallow-stage0`
+  (opt-in, never in the default run) compiles in about 340 s and 3.3 GB
+  (297 s and 5.1 GB the first time; a loaded machine), and parses all 706
+  files (the tree plus vendored stdlib, 17.5 MB) with 0 syntax errors, each
+  printing back byte for byte, in under 1 s. The C shims are host C for now.
+- **Inventories** (`tools/swallow/inventory.sh` runs `build.sh` with a `swiftc`
+  shim that also emits SIL; `analyze.py` writes the files):
+  - `sil-insts.txt`: 96 instruction kinds after the mandatory pipeline
+    (-Onone), 93 after -Osize (NativeSIL's target set). The kernel and 28
+    programs total 6.9M (-Onone) and 10.5M (-Osize) instructions.
+  - `reached.txt`: 280 distinct `Builtin` operations after -Osize (286 at
+    -Onone; the roadmap's 304 is what the stdlib defines), 3,430 distinct
+    stdlib functions emitted into binaries, witness tables.
+  - `features.txt`: line counts per feature for Wiffer, the stdlib,
+    SwiftSyntax+SwiftParser and the compiler sources. Rough regexes over
+    source lines (comments skipped, strings not): the swift-syntax key-path
+    count (3,575) is mostly false positives from `\.` in string literals.
+  - Name collisions between vendored names and Wiffer's were not checked.
+- **Numbers to beat** (upstream swiftc, `-Osize`, one whole module per binary).
+  Sizes are the linked ELF files in `build/`. Times are the `-emit-ir` compile
+  only, minimum of the samples (the machine ran other builds, and two copies
+  of this build overlapped by accident, so treat times as noisy, within about
+  2x). RSS is the highest sample. Whole `build.sh` (clean): 1,913 s with the
+  extra SIL compiles and the overlap; not a clean number.
+
+| binary | ELF bytes | compile s | peak RSS MB |
+|---|---|---|---|
+| browse | 7,453,648 | 314 | 3970 |
+| js | 2,957,640 | 120 | 2165 |
+| kernel | 2,007,456 | 102 | 1532 |
+| fetch | 1,140,824 | 22 | 568 |
+| vktest | 607,928 | 68 | 584 |
+| vkcompute | 524,872 | 62 | 600 |
+| vkspin | 513,768 | 60 | 595 |
+| vkinfo | 305,032 | 40 | 512 |
+| wintest | 164,240 | 14 | 266 |
+| iotest | 152,864 | 7 | 243 |
+| gputest | 139,472 | 6 | 259 |
+| host | 129,728 | 5 | 209 |
+| ls | 125,648 | 5 | 211 |
+| nettest | 123,976 | 5 | 235 |
+| crash | 120,128 | 4 | 216 |
+| nc | 108,816 | 4 | 216 |
+| ping | 108,592 | 12 | 205 |
+| alloc | 104,920 | 5 | 205 |
+| cat | 98,120 | 4 | 203 |
+| sleep | 93,600 | 10 | 192 |
+| echo | 93,400 | 3 | 204 |
+| sysmon | 58,424 | 14 | 259 |
+| clock | 57,368 | 5 | 255 |
+| hexdump | 32,432 | 3 | 203 |
+| wc | 31,848 | 7 | 202 |
+| args | 26,968 | 3 | 194 |
+| spin | 22,312 | 8 | 185 |
+| hello | 14,056 | 3 | 188 |
+
+  - `./run.sh --test262`: whole run 14 min (host, includes building); the
+    full run itself 123.9 s for 48,914 tests (0 failed), parse 2.4 s, the
+    `js` hosttest lib 5,042 passed in 34.8 s, GC stress 192.6 s.
+  - `js --budget 120000 /js/bench/richards.js` under QEMU TCG on this Mac:
+    4,520 and 5,010 ms (x20). (The default 5 s budget is too tight for TCG.)
+    The host build's Richards numbers are in JS_ROADMAP.md (about 110 ms).
+  - Browser harness timings: not measured.
 
 ---
 

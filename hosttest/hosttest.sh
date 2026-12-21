@@ -17,6 +17,13 @@
 # depends on: prefix them (HTMLNode, CSSToken, TLSRecord, ...).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# `swallow-stage0` (SELF_HOST_ROADMAP.md SH0) is not a lib/: it builds the vendored
+# SwiftParser (slow, several GB) and parses the tree. Opt-in only; never in the
+# default run.
+if [[ "${1:-}" == swallow-stage0 ]]; then
+  shift; tools/swallow/stage0.sh || exit 1
+  [[ $# -eq 0 ]] && exit 0
+fi
 OUT=build/hosttest
 mkdir -p "$OUT"
 

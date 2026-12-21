@@ -1,0 +1,7 @@
+repo:    https://github.com/swiftlang/swift
+commit:  2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d (Swift 6.5-dev; host snapshot swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a)
+date:    2026-10-31
+from:    stdlib/public/core, the files marked EMBEDDED in its CMakeLists.txt (list in EMBEDDED_SOURCES.txt: 240 entries)
+gyb:     the 9 .gyb entries expanded with utils/gyb.py -DCMAKE_SIZEOF_VOID_P=8 (x86_64); the output replaces the .gyb name
+license: Apache 2.0 with Runtime Library Exception (LICENSE.txt)
+fetched: 2026-12-21 by tools/swallow/vendor.sh

@@ -2,7 +2,9 @@
 
 A hobby x86_64 OS in Embedded Swift: kernel, ring-3 user programs, a
 desktop, networking, TLS, and a web browser with its own JavaScript engine.
-No third-party code beyond the toolchain, Limine and fonts.
+No third-party code beyond the toolchain, Limine, fonts, and pinned
+Swift-project sources under `vendor/` (Apache 2.0 with the Runtime Library
+Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 
 ## Read first
 
@@ -26,6 +28,7 @@ No third-party code beyond the toolchain, Limine and fonts.
 ./build.sh                       # kernel, /bin programs, ISOs (cached; WIFFER_REBUILD=1 forces)
 ./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N
 ./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
+./run.sh --hosttest swallow-stage0  # slow (~5 min, 5 GB): vendored SwiftParser, one module, parses the tree (SH0)
 ./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
 python3 tests/serial_session.py --web-only   # just the web part of the harness
 python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)
