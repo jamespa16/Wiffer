@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 protocol IntroducingToSequentialParentScopeSyntax: ScopeSyntax {
   /// Returns all names introduced to parent.

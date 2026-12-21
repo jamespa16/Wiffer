@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) internal import SwiftSyntax
 
 extension Parser {
   /// Consumes and returns all remaining tokens in the source file.

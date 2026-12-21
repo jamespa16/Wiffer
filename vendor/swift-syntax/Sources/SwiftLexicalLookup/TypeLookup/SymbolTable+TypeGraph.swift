@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 // MARK: Requested Extensions
 

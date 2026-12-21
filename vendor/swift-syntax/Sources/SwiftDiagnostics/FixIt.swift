@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 /// Types conforming to this protocol represent Fix-It messages that can be
 /// shown to the client.

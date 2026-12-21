@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) internal import SwiftSyntax
 
 // MARK: - Check multiline string literal indentation
 

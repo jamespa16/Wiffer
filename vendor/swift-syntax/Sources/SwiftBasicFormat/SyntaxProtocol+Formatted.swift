@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Build a syntax node from this `Buildable` and format it with the given format.

@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftBasicFormat
-@_spi(RawSyntax) internal import SwiftSyntax
 
 /// Walks a tree and checks whether the tree contained any present tokens.
 class PresentNodeChecker: SyntaxAnyVisitor {

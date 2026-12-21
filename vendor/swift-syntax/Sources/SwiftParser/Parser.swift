@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 /// A parser for the Swift programming language.
 ///

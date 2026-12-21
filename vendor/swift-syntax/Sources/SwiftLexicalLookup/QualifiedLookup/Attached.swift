@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 /// A syntax node attached to a file, i.e., whose `root` is a `SourceFileSyntax`.
 ///

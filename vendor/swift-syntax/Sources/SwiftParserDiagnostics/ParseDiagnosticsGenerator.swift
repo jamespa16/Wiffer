@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftDiagnostics
-@_spi(Diagnostics) internal import SwiftParser
-@_spi(ExperimentalLanguageFeatures) public import SwiftSyntax
 
 private func getTokens(between first: TokenSyntax, and second: TokenSyntax) -> [TokenSyntax] {
   var first = first
@@ -68,7 +65,7 @@ fileprivate extension TokenSyntax {
 }
 
 fileprivate extension DiagnosticSeverity {
-  func matches(_ lexerErorSeverity: SwiftSyntax.TokenDiagnostic.Severity) -> Bool {
+  func matches(_ lexerErorSeverity: TokenDiagnostic.Severity) -> Bool {
     switch (self, lexerErorSeverity) {
     case (.error, .error):
       return true
@@ -264,7 +261,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
           return EffectSpecifier(token: token) != nil || token.tokenKind == .leftParen || token.tokenKind == .rightParen
         } else {
           // the thrown type
-          return $0.isProtocol(TypeSyntaxProtocol.self)
+          return $0.is(TypeSyntax.self)
         }
       },
       correctNodes: [
@@ -1023,7 +1020,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
     exchangeNodes(
       unexpected: node.unexpectedBetweenModifiersAndFirstName,
       unexpectedNodeCondition: { SimpleTypeSpecifierSyntax.SpecifierOptions(token: $0) != nil },
-      correctNodes: node.type.as(AttributedTypeSyntax.self)?.specifiers.simpleSpecifiers ?? [],
+      correctNodes: node.type.as(AttributedTypeSyntax.self)?.specifiers.simpleSpecifiers.map { Optional($0) } ?? [],
       message: { SpecifierOnParameterName(misplacedSpecifiers: $0) },
       moveFixIt: { MoveTokensInFrontOfTypeFixIt(movedTokens: $0) },
       removeRedundantFixIt: { RemoveRedundantFixIt(removeTokens: $0) }
@@ -1257,7 +1254,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
     if node.conditions.only?.condition.is(MissingExprSyntax.self) == true,
       !node.body.leftBrace.isMissingAllTokens
     {
-      addDiagnostic(node.conditions, MissingConditionInStatement(node: node), handledNodes: [node.conditions.id])
+      addDiagnostic(node.conditions, MissingConditionInStatement(node: Syntax(node)), handledNodes: [node.conditions.id])
     }
 
     if let leftBrace = node.elseBody?.as(CodeBlockSyntax.self)?.leftBrace, leftBrace.isMissing {
@@ -1924,7 +1921,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
     }
 
     if node.subject.is(MissingExprSyntax.self) && !node.cases.isEmpty {
-      addDiagnostic(node.subject, MissingExpressionInStatement(node: node), handledNodes: [node.subject.id])
+      addDiagnostic(node.subject, MissingExpressionInStatement(node: Syntax(node)), handledNodes: [node.subject.id])
     }
 
     return .visitChildren
@@ -2000,7 +1997,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
     exchangeNodes(
       unexpected: node.unexpectedBetweenInoutKeywordAndFirstName,
       unexpectedNodeCondition: { SimpleTypeSpecifierSyntax.SpecifierOptions(token: $0) != nil },
-      correctNodes: node.type.as(AttributedTypeSyntax.self)?.specifiers.simpleSpecifiers ?? [],
+      correctNodes: node.type.as(AttributedTypeSyntax.self)?.specifiers.simpleSpecifiers.map { Optional($0) } ?? [],
       message: { SpecifierOnParameterName(misplacedSpecifiers: $0) },
       moveFixIt: { MoveTokensInFrontOfTypeFixIt(movedTokens: $0) },
       removeRedundantFixIt: { RemoveRedundantFixIt(removeTokens: $0) }
@@ -2165,7 +2162,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
     exchangeNodes(
       unexpected: node.unexpectedBetweenModifiersAndBindingSpecifier,
       unexpectedNodeCondition: { $0.tokenKind == .keyword(.try) },
-      correctNodes: missingTries,
+      correctNodes: missingTries.map { Optional($0) },
       message: { _ in .tryOnInitialValueExpression },
       moveFixIt: { MoveTokensAfterFixIt(movedTokens: $0, after: .equal) },
       removeRedundantFixIt: { RemoveRedundantFixIt(removeTokens: $0) }
@@ -2226,7 +2223,7 @@ public class ParseDiagnosticsGenerator: SyntaxAnyVisitor {
     if node.conditions.only?.condition.is(MissingExprSyntax.self) == true,
       !node.body.leftBrace.isMissingAllTokens
     {
-      addDiagnostic(node.conditions, MissingConditionInStatement(node: node), handledNodes: [node.conditions.id])
+      addDiagnostic(node.conditions, MissingConditionInStatement(node: Syntax(node)), handledNodes: [node.conditions.id])
     }
 
     return .visitChildren

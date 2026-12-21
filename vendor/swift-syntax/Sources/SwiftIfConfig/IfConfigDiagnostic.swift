@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
-import SwiftSyntaxBuilder
 
 /// Describes the kinds of diagnostics that can occur when processing #if
 /// conditions. This is an Error-conforming type so we can throw errors when
@@ -151,7 +148,7 @@ extension IfConfigDiagnostic: DiagnosticMessage {
     .init(domain: "SwiftIfConfig", id: "IfConfigDiagnostic")
   }
 
-  var severity: SwiftDiagnostics.DiagnosticSeverity {
+  var severity: DiagnosticSeverity {
     switch self {
     case .compilerVersionSecondComponentNotWildcard,
       .ignoredTrailingComponents,

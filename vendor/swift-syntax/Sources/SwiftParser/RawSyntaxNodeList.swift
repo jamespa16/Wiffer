@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) internal import SwiftSyntax
 
 /// The elements to build a syntax collection from, held contiguously in memory
 /// the caller owns.

@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftDiagnostics
-@_spi(RawSyntax) internal import SwiftSyntax
 
 /// A diagnostic that `MultiLineStringLiteralIndentationDiagnosticsGenerator` is building.
 /// As indentation errors are found on more lines, this diagnostic is modified

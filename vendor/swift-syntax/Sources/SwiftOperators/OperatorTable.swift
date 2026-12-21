@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftSyntax
 
 /// Maintains and validates information about all operators in a Swift program.
 ///

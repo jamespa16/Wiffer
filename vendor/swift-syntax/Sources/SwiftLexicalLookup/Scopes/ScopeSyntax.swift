@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Returns all names that `identifier` refers to at this syntax node.

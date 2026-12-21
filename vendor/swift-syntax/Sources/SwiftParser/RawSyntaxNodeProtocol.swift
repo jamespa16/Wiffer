@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) internal import SwiftSyntax
 
 /// All typed raw syntax nodes conform to this protocol.
 /// `RawXXXSyntax` is a typed wrapper of ``RawSyntax``.

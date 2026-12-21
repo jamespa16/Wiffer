@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftBasicFormat
-@_spi(Diagnostics) internal import SwiftParser
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) internal import SwiftSyntax
 
 extension UnexpectedNodesSyntax {
   func presentTokens(satisfying isIncluded: (TokenSyntax) -> Bool) -> [TokenSyntax] {

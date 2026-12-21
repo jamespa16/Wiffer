@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// Scope that introduces generic parameter names and directs
 /// futher lookup to its `WithGenericParametersScopeSyntax`

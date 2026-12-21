@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(ExperimentalLanguageFeatures) @_spi(RawSyntax) internal import SwiftSyntax
 
 extension Parser {
   private mutating func parseAttributeListElement() -> RawAttributeListSyntax.Element {

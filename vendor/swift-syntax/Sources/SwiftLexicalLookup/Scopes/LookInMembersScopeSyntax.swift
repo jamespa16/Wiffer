@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 public protocol LookInMembersScopeSyntax: SyntaxProtocol {
   /// Position used for member lookup.

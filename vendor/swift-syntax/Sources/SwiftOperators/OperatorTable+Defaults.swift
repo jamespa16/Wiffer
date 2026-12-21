@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-internal import SwiftSyntax
 
 /// Prefabricated operator precedence graphs.
 extension OperatorTable {

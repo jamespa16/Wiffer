@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// Scope that, in addition to names introduced by itself,
 /// also handles names introduced by

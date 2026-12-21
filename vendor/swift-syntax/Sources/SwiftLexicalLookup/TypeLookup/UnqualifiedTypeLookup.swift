@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 @_spi(_QualifiedLookupTests)
 public enum GenericUnqualifiedTypeLookupResult<Scope: Sendable> {

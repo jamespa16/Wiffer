@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Determine whether the given syntax node is active within the given build configuration.
@@ -42,7 +40,7 @@ extension SyntaxProtocol {
   /// small number of `isActive(_:)` queries, please form a `ConfiguredRegions`
   /// instance and use `ConfiguredRegions.isActive(_:)` instead.
   public func isActive(
-    in configuration: some BuildConfiguration
+    in configuration: any BuildConfiguration
   ) -> (state: IfConfigRegionState, diagnostics: [Diagnostic]) {
     let configuredRegions = root.configuredRegions(in: configuration)
     return (configuredRegions.isActive(self), configuredRegions.diagnostics)

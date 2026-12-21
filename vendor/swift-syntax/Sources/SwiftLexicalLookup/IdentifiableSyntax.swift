@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// Syntax node that can be refered to with an identifier.
 protocol IdentifiableSyntax: SyntaxProtocol {

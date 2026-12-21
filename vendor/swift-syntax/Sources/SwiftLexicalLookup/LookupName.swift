@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// An entity that is implicitly declared based on the syntactic structure of the program.
 public enum ImplicitDecl {

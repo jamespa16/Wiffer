@@ -216,7 +216,7 @@ public struct DeclSyntax: DeclSyntaxProtocol, SyntaxHashable {
   public init(fromProtocol syntax: __shared DeclSyntaxProtocol) {
     // We know this cast is going to succeed. Go through `init(_: SyntaxData)` just to double-check and
     // verify the kind matches in debug builds and get maximum performance in release builds.
-    self = Syntax(syntax).cast(Self.self)
+    self = syntax._syntaxNode.cast(Self.self)
   }
 
   /// Create a ``DeclSyntax`` node from a specialized optional syntax node.
@@ -559,7 +559,7 @@ public struct ExprSyntax: ExprSyntaxProtocol, SyntaxHashable {
   public init(fromProtocol syntax: __shared ExprSyntaxProtocol) {
     // We know this cast is going to succeed. Go through `init(_: SyntaxData)` just to double-check and
     // verify the kind matches in debug builds and get maximum performance in release builds.
-    self = Syntax(syntax).cast(Self.self)
+    self = syntax._syntaxNode.cast(Self.self)
   }
 
   /// Create a ``ExprSyntax`` node from a specialized optional syntax node.
@@ -886,7 +886,7 @@ public struct PatternSyntax: PatternSyntaxProtocol, SyntaxHashable {
   public init(fromProtocol syntax: __shared PatternSyntaxProtocol) {
     // We know this cast is going to succeed. Go through `init(_: SyntaxData)` just to double-check and
     // verify the kind matches in debug builds and get maximum performance in release builds.
-    self = Syntax(syntax).cast(Self.self)
+    self = syntax._syntaxNode.cast(Self.self)
   }
 
   /// Create a ``PatternSyntax`` node from a specialized optional syntax node.
@@ -1175,7 +1175,7 @@ public struct StmtSyntax: StmtSyntaxProtocol, SyntaxHashable {
   public init(fromProtocol syntax: __shared StmtSyntaxProtocol) {
     // We know this cast is going to succeed. Go through `init(_: SyntaxData)` just to double-check and
     // verify the kind matches in debug builds and get maximum performance in release builds.
-    self = Syntax(syntax).cast(Self.self)
+    self = syntax._syntaxNode.cast(Self.self)
   }
 
   /// Create a ``StmtSyntax`` node from a specialized optional syntax node.
@@ -1477,7 +1477,7 @@ public struct TypeSyntax: TypeSyntaxProtocol, SyntaxHashable {
   public init(fromProtocol syntax: __shared TypeSyntaxProtocol) {
     // We know this cast is going to succeed. Go through `init(_: SyntaxData)` just to double-check and
     // verify the kind matches in debug builds and get maximum performance in release builds.
-    self = Syntax(syntax).cast(Self.self)
+    self = syntax._syntaxNode.cast(Self.self)
   }
 
   /// Create a ``TypeSyntax`` node from a specialized optional syntax node.

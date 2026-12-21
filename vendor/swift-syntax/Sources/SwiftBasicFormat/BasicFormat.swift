@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 /// A rewriter that performs a "basic" format of the passed tree.
 ///
@@ -183,7 +182,7 @@ open class BasicFormat: SyntaxRewriter {
   open var inferInitialTokenIndentation: Bool { true }
 
   /// Whether a leading newline on `token` should be added.
-  open func requiresIndent(_ node: some SyntaxProtocol) -> Bool {
+  open func requiresIndent(_ node: Syntax) -> Bool {
     guard let keyPath = node.keyPathInParent else {
       return false
     }

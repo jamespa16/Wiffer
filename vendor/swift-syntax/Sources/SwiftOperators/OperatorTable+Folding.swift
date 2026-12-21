@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(ExperimentalLanguageFeatures) public import SwiftSyntax
 
 extension ExprSyntax {
   // Is this an unresolved explicit cast?

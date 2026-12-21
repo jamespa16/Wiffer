@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftDiagnostics
-internal import SwiftParser
-internal import SwiftSyntax
 
 extension OperatorError: DiagnosticMessage {
   public var severity: DiagnosticSeverity {
@@ -28,7 +25,7 @@ extension OperatorError: DiagnosticMessage {
       return "unknown precedence group '\(groupName)'"
 
     case .operatorAlreadyExists(let existing, _):
-      return "redefinition of \(existing.kind) operator '\(existing.name)'"
+      return "redefinition of \(existing.kind.rawValue) operator '\(existing.name)'"
 
     case .missingOperator(let operatorName, _):
       return "unknown infix operator '\(operatorName)'"
@@ -43,7 +40,15 @@ extension OperatorError: DiagnosticMessage {
   }
 
   public var diagnosticID: MessageID {
-    MessageID(domain: "SwiftOperators", id: "\(self)")
+    let caseName: String
+    switch self {
+    case .groupAlreadyExists: caseName = "groupAlreadyExists"
+    case .missingGroup: caseName = "missingGroup"
+    case .operatorAlreadyExists: caseName = "operatorAlreadyExists"
+    case .missingOperator: caseName = "missingOperator"
+    case .incomparableOperators: caseName = "incomparableOperators"
+    }
+    return MessageID(domain: "SwiftOperators", id: caseName)
   }
 }
 

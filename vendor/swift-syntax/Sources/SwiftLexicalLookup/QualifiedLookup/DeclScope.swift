@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// A declaration scope is basically any ``CodeBlockItemListSyntax``, whose
 /// child declarations can only be referenced within said scope's block

@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// A nominal type declaration (struct, enum, class, actor, protocol), type
 /// alias, associated type or generic parameter.

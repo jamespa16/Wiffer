@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftOperators
-@_spi(RawSyntax) import SwiftSyntax
 
 /// Evaluate the condition of an `#if`.
 /// - Parameters:
@@ -30,7 +27,7 @@ import SwiftOperators
 ///   diagnose syntax errors in blocks where the check fails.
 func evaluateIfConfig(
   condition: ExprSyntax,
-  configuration: some BuildConfiguration
+  configuration: any BuildConfiguration
 ) -> (active: Bool, syntaxErrorsAllowed: Bool, diagnostics: [Diagnostic]) {
   var extraDiagnostics: [Diagnostic] = []
 
@@ -42,7 +39,7 @@ func evaluateIfConfig(
     return (
       active: false,
       syntaxErrorsAllowed: true,
-      diagnostics: extraDiagnostics + error.asDiagnostics(at: node)
+      diagnostics: extraDiagnostics + swlDiagnostics(for: error, at: node)
     )
   }
 
@@ -771,7 +768,7 @@ extension IfConfigClauseSyntax {
         return
       }
 
-      foldingDiagnostics.append(contentsOf: error.asDiagnostics(at: condition))
+      foldingDiagnostics.append(contentsOf: swlDiagnostics(for: error, at: condition))
     }.cast(ExprSyntax.self)
     return (folded: foldedCondition, diagnostics: foldingDiagnostics)
   }
@@ -841,8 +838,8 @@ extension ExprSyntaxProtocol {
 
 /// Build configuration adaptor that suppresses calls to canImport, which
 /// can have side effects. This is somewhat of a hack for the compiler.
-private struct CanImportSuppressingBuildConfiguration<Other: BuildConfiguration>: BuildConfiguration {
-  var other: Other
+private struct CanImportSuppressingBuildConfiguration: BuildConfiguration {
+  var other: any BuildConfiguration
 
   func isCustomConditionSet(name: String) throws -> Bool {
     return try other.isCustomConditionSet(name: name)

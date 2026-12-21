@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Returns all labeled statements available at a particular syntax node.

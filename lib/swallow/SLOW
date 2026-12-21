@@ -1,0 +1,2 @@
+Two whole-module compiles of about 176,000 lines of vendored swift-syntax,
+several minutes and GBs each.

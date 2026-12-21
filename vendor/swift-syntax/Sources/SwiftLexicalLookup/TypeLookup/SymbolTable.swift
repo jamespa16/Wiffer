@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 /// The symbol table drives lookup. Given a collection of files, their modules,
 /// and the build configuration, it can resolve type syntax by correctly

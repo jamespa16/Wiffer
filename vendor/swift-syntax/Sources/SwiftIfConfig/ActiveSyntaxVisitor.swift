@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 /// A syntax visitor that only visits the syntax nodes that are active
 /// according to a particular build configuration.
@@ -47,7 +45,7 @@ open class ActiveSyntaxVisitor: SyntaxVisitor {
   /// The diagnostics accumulated during this walk of active syntax.
   public private(set) var diagnostics: [Diagnostic] = []
 
-  public init(viewMode: SyntaxTreeViewMode, configuration: some BuildConfiguration) {
+  public init(viewMode: SyntaxTreeViewMode, configuration: any BuildConfiguration) {
     self.activeClauses = .configuration(configuration)
     self.diagnostics = activeClauses.priorDiagnostics
     super.init(viewMode: viewMode)
@@ -108,7 +106,7 @@ open class ActiveSyntaxAnyVisitor: SyntaxAnyVisitor {
   /// The diagnostics accumulated during this walk of active syntax.
   public private(set) var diagnostics: [Diagnostic] = []
 
-  public init(viewMode: SyntaxTreeViewMode, configuration: some BuildConfiguration) {
+  public init(viewMode: SyntaxTreeViewMode, configuration: any BuildConfiguration) {
     self.activeClauses = .configuration(configuration)
     self.diagnostics = activeClauses.priorDiagnostics
     super.init(viewMode: viewMode)

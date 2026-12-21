@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(BumpPtrAllocator) internal import SwiftSyntax
 
 /// Owns the memory that ``RawSyntaxNodeList`` gathers into.
 ///

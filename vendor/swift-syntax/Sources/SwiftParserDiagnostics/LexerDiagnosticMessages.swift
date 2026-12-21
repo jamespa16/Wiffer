@@ -10,19 +10,18 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftDiagnostics
-@_spi(Diagnostics) internal import SwiftParser
-@_spi(RawSyntax) public import SwiftSyntax
 
 private let diagnosticDomain: String = "SwiftLexer"
 
 /// An error diagnostic whose ID is determined by the diagnostic's type.
 public protocol TokenError: DiagnosticMessage {
+  /// The type's name, for the message ID.
+  static var messageTypeName: String { get }
 }
 
 extension TokenError {
   public static var diagnosticID: MessageID {
-    return MessageID(domain: diagnosticDomain, id: "\(self)")
+    return MessageID(domain: diagnosticDomain, id: messageTypeName)
   }
 
   public var diagnosticID: MessageID {
@@ -36,11 +35,13 @@ extension TokenError {
 
 /// A warning diagnostic whose ID is determined by the diagnostic's type.
 public protocol TokenWarning: DiagnosticMessage {
+  /// The type's name, for the message ID.
+  static var messageTypeName: String { get }
 }
 
 extension TokenWarning {
   public static var diagnosticID: MessageID {
-    return MessageID(domain: diagnosticDomain, id: "\(self)")
+    return MessageID(domain: diagnosticDomain, id: messageTypeName)
   }
 
   public var diagnosticID: MessageID {
@@ -87,10 +88,41 @@ public enum StaticTokenError: String, DiagnosticMessage {
   public var message: String { self.rawValue }
 
   public var diagnosticID: MessageID {
-    MessageID(domain: diagnosticDomain, id: "\(type(of: self)).\(self)")
+    MessageID(domain: diagnosticDomain, id: "StaticTokenError.\(caseName)")
   }
 
   public var severity: DiagnosticSeverity { .error }
+
+  private var caseName: String {
+    switch self {
+    case .editorPlaceholder: return "editorPlaceholder"
+    case .equalMustHaveConsistentWhitespaceOnBothSides: return "equalMustHaveConsistentWhitespaceOnBothSides"
+    case .expectedBinaryExponentInHexFloatLiteral: return "expectedBinaryExponentInHexFloatLiteral"
+    case .expectedClosingBraceInUnicodeEscape: return "expectedClosingBraceInUnicodeEscape"
+    case .expectedDigitInFloatLiteral: return "expectedDigitInFloatLiteral"
+    case .expectedHexCodeInUnicodeEscape: return "expectedHexCodeInUnicodeEscape"
+    case .expectedHexDigitInHexLiteral: return "expectedHexDigitInHexLiteral"
+    case .invalidBackslashInRawIdentifier: return "invalidBackslashInRawIdentifier"
+    case .invalidCharacter: return "invalidCharacter"
+    case .invalidEscapeSequenceInStringLiteral: return "invalidEscapeSequenceInStringLiteral"
+    case .invalidIdentifierStartCharacter: return "invalidIdentifierStartCharacter"
+    case .invalidNumberOfHexDigitsInUnicodeEscape: return "invalidNumberOfHexDigitsInUnicodeEscape"
+    case .invalidUtf8: return "invalidUtf8"
+    case .invalidWhitespaceInRawIdentifier: return "invalidWhitespaceInRawIdentifier"
+    case .rawIdentifierCannotBeAllWhitespace: return "rawIdentifierCannotBeAllWhitespace"
+    case .rawIdentifierCannotBeEmpty: return "rawIdentifierCannotBeEmpty"
+    case .rawIdentifierCannotBeOperator: return "rawIdentifierCannotBeOperator"
+    case .tokenDiagnosticOffsetOverflow: return "tokenDiagnosticOffsetOverflow"
+    case .sourceConflictMarker: return "sourceConflictMarker"
+    case .unexpectedBlockCommentEnd: return "unexpectedBlockCommentEnd"
+    case .unicodeCurlyQuote: return "unicodeCurlyQuote"
+    case .spaceAtStartOfRegexLiteral: return "spaceAtStartOfRegexLiteral"
+    case .spaceAtEndOfRegexLiteral: return "spaceAtEndOfRegexLiteral"
+    case .multilineRegexClosingNotOnNewline: return "multilineRegexClosingNotOnNewline"
+    case .unprintableAsciiCharacter: return "unprintableAsciiCharacter"
+    case .unterminatedBlockComment: return "unterminatedBlockComment"
+    }
+  }
 }
 
 /// Please order the cases in this enum alphabetically by case name.
@@ -101,14 +133,23 @@ public enum StaticTokenWarning: String, DiagnosticMessage {
   public var message: String { self.rawValue }
 
   public var diagnosticID: MessageID {
-    MessageID(domain: diagnosticDomain, id: "\(type(of: self)).\(self)")
+    MessageID(domain: diagnosticDomain, id: "StaticTokenWarning.\(caseName)")
   }
 
   public var severity: DiagnosticSeverity { .warning }
+
+  private var caseName: String {
+    switch self {
+    case .nonBreakingSpace: return "nonBreakingSpace"
+    case .nulCharacter: return "nulCharacter"
+    }
+  }
 }
 
 @_spi(SyntaxText)
 public struct ExtraneousLeadingWhitespaceError: TokenError {
+  public static var messageTypeName: String { "ExtraneousLeadingWhitespaceError" }
+
   public let tokenText: SyntaxText
 
   public var message: String {
@@ -118,6 +159,8 @@ public struct ExtraneousLeadingWhitespaceError: TokenError {
 
 @_spi(SyntaxText)
 public struct ExtraneousTrailingWhitespaceError: TokenError {
+  public static var messageTypeName: String { "ExtraneousTrailingWhitespaceError" }
+
   public let tokenText: SyntaxText
 
   public var message: String {
@@ -126,6 +169,8 @@ public struct ExtraneousTrailingWhitespaceError: TokenError {
 }
 
 public struct InvalidFloatingPointExponentDigit: TokenError {
+  public static var messageTypeName: String { "InvalidFloatingPointExponentDigit" }
+
   public enum Kind: Sendable {
     case digit(Unicode.Scalar)
     case character(Unicode.Scalar)
@@ -143,6 +188,8 @@ public struct InvalidFloatingPointExponentDigit: TokenError {
 }
 
 public struct InvalidDigitInIntegerLiteral: TokenError {
+  public static var messageTypeName: String { "InvalidDigitInIntegerLiteral" }
+
   public enum Kind: Sendable {
     case binary(Unicode.Scalar)
     case octal(Unicode.Scalar)
@@ -168,6 +215,8 @@ public struct InvalidDigitInIntegerLiteral: TokenError {
 
 /// Downgrades a ``TokenError`` to a ``TokenWarning`` until Swift 6.
 public struct ErrorToWarningDowngrade: TokenWarning {
+  public static var messageTypeName: String { "ErrorToWarningDowngrade" }
+
   public let error: TokenError
 
   public var message: String {
@@ -177,7 +226,7 @@ public struct ErrorToWarningDowngrade: TokenWarning {
 
 // MARK: - Convert TokenDiagnostic from SwiftSyntax to error messages
 
-extension SwiftSyntax.TokenDiagnostic {
+extension TokenDiagnostic {
   /// `tokenText` is the entire text of the token in which the ``TokenDiagnostic``
   /// occurred, including trivia.
   @_spi(RawSyntax)
