@@ -13,7 +13,6 @@
 // Do not edit directly!
 // swift-format-ignore-file
 
-@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) public import SwiftSyntax
 
 extension AccessorDeclSyntax {
   @_spi(Diagnostics)

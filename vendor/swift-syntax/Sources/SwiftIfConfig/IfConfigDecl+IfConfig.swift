@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 extension IfConfigDeclSyntax {
   /// Given a particular build configuration, determine which clause (if any) is the "active" clause.
@@ -34,7 +32,7 @@ extension IfConfigDeclSyntax {
   /// that clause will be considered inactive and this operation will
   /// continue to evaluate later clauses.
   public func activeClause(
-    in configuration: some BuildConfiguration
+    in configuration: any BuildConfiguration
   ) -> (clause: IfConfigClauseSyntax?, diagnostics: [Diagnostic]) {
     var diagnostics: [Diagnostic] = []
     for clause in clauses {

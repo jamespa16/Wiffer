@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 /// Finds the main declaration and qualified name of the nominal types
 /// to which the the given type syntax refers.

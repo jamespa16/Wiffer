@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 protocol CanInterleaveResultsLaterScopeSyntax: ScopeSyntax {
   /// Perform lookup in this scope and later introduce results

@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(ExperimentalLanguageFeatures) public import SwiftSyntax
 
 extension ExprSyntax {
   // Is this an unresolved explicit cast?
@@ -565,7 +564,7 @@ extension OperatorTable {
       // error.
       if let origFatalError = folder.firstFatalError {
         try errorHandler(origFatalError)
-        fatalError("error handler did not throw again after \(origFatalError)")
+        fatalError("error handler did not throw again after \(origFatalError.message)")
       }
 
       return result

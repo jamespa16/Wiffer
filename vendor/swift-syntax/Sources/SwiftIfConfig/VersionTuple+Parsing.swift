@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 extension VersionTuple {
   /// Parse a compiler build version of the form "5007.*.1.2.3*", which is
@@ -31,7 +29,7 @@ extension VersionTuple {
       version = try parseCompilerBuildVersion(versionString, versionSyntax, extraDiagnostics: &extraDiagnostics)
     } catch {
       version = nil
-      extraDiagnostics.append(contentsOf: error.asDiagnostics(at: versionSyntax))
+      extraDiagnostics.append(contentsOf: swlDiagnostics(for: error, at: versionSyntax))
     }
 
     return (version, extraDiagnostics)

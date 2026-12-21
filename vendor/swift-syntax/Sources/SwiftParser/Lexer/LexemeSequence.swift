@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(BumpPtrAllocator) internal import SwiftSyntax
 
 extension Lexer {
   /// Owns the memory that the lexer's state stack spills into.

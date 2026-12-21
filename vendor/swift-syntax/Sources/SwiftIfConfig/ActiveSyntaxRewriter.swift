@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Produce a copy of this syntax node that removes all syntax regions that
@@ -27,7 +25,7 @@ extension SyntaxProtocol {
   /// - Returns: the syntax node with all inactive regions removed, along with
   ///   an array containing any diagnostics produced along the way.
   public func removingInactive(
-    in configuration: some BuildConfiguration
+    in configuration: any BuildConfiguration
   ) -> (result: Syntax, diagnostics: [Diagnostic]) {
     return removingInactive(in: configuration, retainFeatureCheckIfConfigs: false)
   }
@@ -49,7 +47,7 @@ extension SyntaxProtocol {
   ///   an array containing any diagnostics produced along the way.
   @_spi(Compiler)
   public func removingInactive(
-    in configuration: some BuildConfiguration,
+    in configuration: any BuildConfiguration,
     retainFeatureCheckIfConfigs: Bool
   ) -> (result: Syntax, diagnostics: [Diagnostic]) {
     // Rewrite the syntax tree by removing the inactive clauses
@@ -156,12 +154,14 @@ class ActiveSyntaxRewriter: SyntaxRewriter {
     self.activeClauses = .configuredRegions(configuredRegions)
     self.diagnostics = activeClauses.priorDiagnostics
     self.retainFeatureCheckIfConfigs = retainFeatureCheckIfConfigs
+    super.init(viewMode: .sourceAccurate)
   }
 
-  init(configuration: some BuildConfiguration, retainFeatureCheckIfConfigs: Bool) {
+  init(configuration: any BuildConfiguration, retainFeatureCheckIfConfigs: Bool) {
     self.activeClauses = .configuration(configuration)
     self.diagnostics = activeClauses.priorDiagnostics
     self.retainFeatureCheckIfConfigs = retainFeatureCheckIfConfigs
+    super.init(viewMode: .sourceAccurate)
   }
 
   private func dropInactive<List: SyntaxCollection>(

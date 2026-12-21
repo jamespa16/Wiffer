@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(BumpPtrAllocator) public import SwiftSyntax
 
 extension StringLiteralExprSyntax {
 

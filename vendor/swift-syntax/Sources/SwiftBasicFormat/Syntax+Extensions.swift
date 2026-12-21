@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension TokenSyntax {
   /// The indentation of this token

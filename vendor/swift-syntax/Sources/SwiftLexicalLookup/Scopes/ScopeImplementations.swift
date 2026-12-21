@@ -10,13 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftIfConfig
-import SwiftSyntax
 
 @_spi(Experimental) extension SyntaxProtocol {
   /// Parent scope of this syntax node, or scope introduced by this syntax node.
   @_spi(Experimental) public var scope: ScopeSyntax? {
-    if let scopeSyntax = Syntax(self).asProtocol(SyntaxProtocol.self) as? ScopeSyntax {
+    if let scopeSyntax = _syntaxNode.asProtocol(ScopeSyntax.self) {
       return scopeSyntax
     } else {
       return self.parent?.scope
@@ -254,8 +252,8 @@ import SwiftSyntax
   private func getParent(for syntax: Syntax?, previousIfElse: Bool) -> ScopeSyntax? {
     guard let syntax else { return nil }
 
-    if let lookedUpScope = syntax.scope, lookedUpScope.id != self.id {
-      if let currentIfExpr = lookedUpScope.as(IfExprSyntax.self), previousIfElse {
+    if let lookedUpScope = syntax.scope, lookedUpScope._syntaxNode.id != self.id {
+      if let currentIfExpr = lookedUpScope._syntaxNode.as(IfExprSyntax.self), previousIfElse {
         return getParent(for: syntax.parent, previousIfElse: currentIfExpr.elseKeyword == nil)
       } else {
         return lookedUpScope
@@ -564,8 +562,7 @@ import SwiftSyntax
     with config: LookupConfig
   ) -> [LookupResult] {
     guard let parentScope,
-      let canInterleaveLaterScope = Syntax(parentScope).asProtocol(SyntaxProtocol.self)
-        as? CanInterleaveResultsLaterScopeSyntax
+      let canInterleaveLaterScope = parentScope._syntaxNode.asProtocol(CanInterleaveResultsLaterScopeSyntax.self)
     else {
       return defaultLookupImplementation(identifier, at: lookUpPosition, with: config)
     }
@@ -922,8 +919,7 @@ extension SubscriptDeclSyntax: WithGenericParametersScopeSyntax, CanInterleaveRe
     resultsToInterleave: [LookupResult]
   ) -> [LookupResult] {
     guard let parentScope,
-      let canInterleaveLaterScope = Syntax(parentScope).asProtocol(SyntaxProtocol.self)
-        as? CanInterleaveResultsLaterScopeSyntax
+      let canInterleaveLaterScope = parentScope._syntaxNode.asProtocol(CanInterleaveResultsLaterScopeSyntax.self)
     else {
       return lookupInParent(identifier, at: lookUpPosition, with: config)
     }

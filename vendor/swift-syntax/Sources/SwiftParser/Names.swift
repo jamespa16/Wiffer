@@ -10,13 +10,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(ExperimentalLanguageFeatures) @_spi(RawSyntax) internal import SwiftSyntax
 
 extension Parser {
   mutating func parseAnyIdentifier() -> RawTokenSyntax {
     if let token = self.consume(if: .identifier) {
       return token
-    } else if let (_, handle) = self.at(anyIn: Operator.self) {
+    } else if let (_, handle) = self.at(anyIn: OperatorTokenSpecSet.self) {
       return self.eat(handle)
     } else {
       return RawTokenSyntax(missing: .identifier, arena: arena)
@@ -203,7 +202,7 @@ extension Parser {
       if moduleSelector == nil, let selfOrSelf = self.consume(if: .keyword(.`self`), .keyword(.`Self`)) {
         return (moduleSelector, selfOrSelf)
       }
-      if flags.contains(.operators), let (_, _) = self.at(anyIn: Operator.self) {
+      if flags.contains(.operators), let (_, _) = self.at(anyIn: OperatorTokenSpecSet.self) {
         return (moduleSelector, self.consumeAnyToken(remapping: .binaryOperator))
       }
       if flags.contains(.keywordsUsingSpecialNames),
@@ -423,7 +422,7 @@ extension Lexer.Lexeme {
   func isContextualPunctuator(_ name: SyntaxText) -> Bool {
     // Currently we can ignore experimental features since a new kind of
     // non-prefix/infix/postfix operator seems unlikely.
-    return Operator(lexeme: self, languageFeatures: []) != nil && self.tokenText == name
+    return OperatorTokenSpecSet(lexeme: self, languageFeatures: []) != nil && self.tokenText == name
   }
 
   var isLexerClassifiedKeyword: Bool {

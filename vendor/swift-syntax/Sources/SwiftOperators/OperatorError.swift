@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 /// Describes errors that can occur when working with user-defined operators.
 public enum OperatorError: Error, Sendable {

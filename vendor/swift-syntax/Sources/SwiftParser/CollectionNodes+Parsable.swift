@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 extension SyntaxCollection where Self: SyntaxParseable {
   fileprivate static func parse(

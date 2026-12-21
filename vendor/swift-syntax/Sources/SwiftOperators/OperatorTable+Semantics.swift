@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension PrecedenceGroup {
   /// Form the semantic definition of a precedence group given its syntax.

@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(BumpPtrAllocator) internal import SwiftSyntax
 
 /// A separate lexer specifically for regex literals.
 private struct RegexLiteralLexer {

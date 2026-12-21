@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 extension Lexer {
   /// A trivia-delimited region of source text.

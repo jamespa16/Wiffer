@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 extension TypeResolver {
   @_spi(_QualifiedLookupTests)

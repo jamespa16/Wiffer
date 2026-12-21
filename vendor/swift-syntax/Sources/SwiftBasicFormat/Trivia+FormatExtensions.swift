@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension Trivia {
   /// Removes all whitespaces that is trailing before a newline trivia,
@@ -98,12 +97,14 @@ extension Trivia {
     return Trivia(pieces: indentedPieces)
   }
 
+#if !hasFeature(Embedded)
   var startsWithNewline: Bool {
     guard let first = self.first else {
       return false
     }
     return first.isNewline
   }
+#endif
 
   var startsWithWhitespace: Bool {
     guard let first = self.first else {

@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) public import SwiftSyntax
 
 extension ExprSyntax {
   /// Parse the source code of this node as a `VersionTupleSyntax`.

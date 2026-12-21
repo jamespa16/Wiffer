@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 /// Types conforming to this protocol represent note messages that can be
 /// shown to the client.
@@ -66,7 +65,7 @@ public struct Note: CustomDebugStringConvertible, Sendable {
     if let root = node.root.as(SourceFileSyntax.self) {
       let locationConverter = SourceLocationConverter(fileName: "", tree: root)
       let location = location(converter: locationConverter)
-      return "\(location): \(message)"
+      return "\(location.line):\(location.column): \(message)"
     } else {
       return "<unknown>: \(message)"
     }

@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-@_spi(RawSyntax) @_spi(BumpPtrAllocator) internal import SwiftSyntax
 
 extension SyntaxText {
   fileprivate func containsPlaceholderEnd() -> Bool {

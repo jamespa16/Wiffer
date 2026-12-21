@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 public struct GroupedDiagnostics {
   /// A unique identifier for a source file.

@@ -10,19 +10,18 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftDiagnostics
-@_spi(Diagnostics) internal import SwiftParser
-@_spi(RawSyntax) public import SwiftSyntax
 
 private let diagnosticDomain: String = "SwiftParser"
 
 /// An error diagnostic whose ID is determined by the diagnostic's type.
 public protocol ParserError: DiagnosticMessage {
+  /// The type's name, for the message ID.
+  static var messageTypeName: String { get }
 }
 
 extension ParserError {
   public static var diagnosticID: MessageID {
-    return MessageID(domain: diagnosticDomain, id: "\(self)")
+    return MessageID(domain: diagnosticDomain, id: messageTypeName)
   }
 
   public var diagnosticID: MessageID {
@@ -35,6 +34,8 @@ extension ParserError {
 }
 
 public protocol ParserNote: NoteMessage {
+  /// The type's name, for the message ID.
+  static var messageTypeName: String { get }
 }
 
 extension ParserNote {
@@ -44,7 +45,7 @@ extension ParserNote {
   }
 
   public static var noteID: MessageID {
-    return MessageID(domain: diagnosticDomain, id: "\(self)")
+    return MessageID(domain: diagnosticDomain, id: messageTypeName)
   }
 
   public var noteID: MessageID {
@@ -53,11 +54,13 @@ extension ParserNote {
 }
 
 public protocol ParserFixIt: FixItMessage {
+  /// The type's name, for the message ID.
+  static var messageTypeName: String { get }
 }
 
 extension ParserFixIt {
   public static var fixItID: MessageID {
-    return MessageID(domain: diagnosticDomain, id: "\(self)")
+    return MessageID(domain: diagnosticDomain, id: messageTypeName)
   }
 
   public var fixItID: MessageID {
@@ -81,7 +84,7 @@ public struct StaticParserError: DiagnosticMessage {
   }
 
   public var diagnosticID: MessageID {
-    MessageID(domain: diagnosticDomain, id: "\(type(of: self)).\(messageID)")
+    MessageID(domain: diagnosticDomain, id: "StaticParserError.\(messageID)")
   }
 
   public var severity: DiagnosticSeverity { .error }
@@ -268,6 +271,8 @@ extension DiagnosticMessage where Self == StaticParserError {
 // MARK: - Diagnostics (please sort alphabetically)
 
 public struct AsyncMustPrecedeThrows: ParserError {
+  public static var messageTypeName: String { "AsyncMustPrecedeThrows" }
+
   public let asyncKeywords: [TokenSyntax]
   public let throwsKeyword: TokenSyntax
 
@@ -278,6 +283,8 @@ public struct AsyncMustPrecedeThrows: ParserError {
 }
 
 public struct AvailabilityConditionAsExpression: ParserError {
+  public static var messageTypeName: String { "AvailabilityConditionAsExpression" }
+
   public let availabilityToken: TokenSyntax
   public let negatedAvailabilityToken: TokenSyntax
 
@@ -287,6 +294,8 @@ public struct AvailabilityConditionAsExpression: ParserError {
 }
 
 public struct AvailabilityConditionInExpression: ParserError {
+  public static var messageTypeName: String { "AvailabilityConditionInExpression" }
+
   public let availabilityCondition: AvailabilityConditionSyntax
 
   public var message: String {
@@ -296,6 +305,8 @@ public struct AvailabilityConditionInExpression: ParserError {
 }
 
 public struct CannotParseVersionTuple: ParserError {
+  public static var messageTypeName: String { "CannotParseVersionTuple" }
+
   public let versionTuple: UnexpectedNodesSyntax
 
   public var message: String {
@@ -304,6 +315,8 @@ public struct CannotParseVersionTuple: ParserError {
 }
 
 public struct DeclarationNotPermittedInContext: ParserError {
+  public static var messageTypeName: String { "DeclarationNotPermittedInContext" }
+
   public var missingDecl: MissingDeclSyntax
   public var invalidDecl: DeclSyntax
 
@@ -328,6 +341,8 @@ public struct DeclarationNotPermittedInContext: ParserError {
 }
 
 public struct DeinitializerSignatureError: ParserError {
+  public static var messageTypeName: String { "DeinitializerSignatureError" }
+
   public let name: TokenSyntax?
   public let params: FunctionParameterClauseSyntax?
   public let returnClause: ReturnClauseSyntax?
@@ -358,6 +373,8 @@ public struct DeinitializerSignatureError: ParserError {
 }
 
 public struct DuplicateEffectSpecifiers: ParserError {
+  public static var messageTypeName: String { "DuplicateEffectSpecifiers" }
+
   public let correctSpecifier: TokenSyntax
   public let unexpectedSpecifier: TokenSyntax
 
@@ -372,6 +389,8 @@ public struct DuplicateEffectSpecifiers: ParserError {
 }
 
 public struct EffectsSpecifierAfterArrow: ParserError {
+  public static var messageTypeName: String { "EffectsSpecifierAfterArrow" }
+
   public let effectsSpecifiersAfterArrow: [TokenSyntax]
 
   public var message: String {
@@ -380,6 +399,8 @@ public struct EffectsSpecifierAfterArrow: ParserError {
 }
 
 public struct ExtraneousCodeAtTopLevel: ParserError {
+  public static var messageTypeName: String { "ExtraneousCodeAtTopLevel" }
+
   public let extraneousCode: UnexpectedNodesSyntax
 
   public var message: String {
@@ -388,6 +409,8 @@ public struct ExtraneousCodeAtTopLevel: ParserError {
 }
 
 public struct ExtraneousWhitespace: ParserError {
+  public static var messageTypeName: String { "ExtraneousWhitespace" }
+
   public let tokenWithWhitespace: TokenSyntax
 
   public var message: String {
@@ -396,6 +419,8 @@ public struct ExtraneousWhitespace: ParserError {
 }
 
 public struct IdentifierNotAllowedInOperatorName: ParserError {
+  public static var messageTypeName: String { "IdentifierNotAllowedInOperatorName" }
+
   public let identifier: TokenSyntax
 
   public var message: String {
@@ -405,6 +430,8 @@ public struct IdentifierNotAllowedInOperatorName: ParserError {
 }
 
 public struct IfConfigDeclNotAllowedInContext: ParserError {
+  public static var messageTypeName: String { "IfConfigDeclNotAllowedInContext" }
+
   public let context: Syntax
 
   private var contextDescription: String {
@@ -420,6 +447,8 @@ public struct IfConfigDeclNotAllowedInContext: ParserError {
 }
 
 public struct InvalidFloatLiteralMissingLeadingZero: ParserError {
+  public static var messageTypeName: String { "InvalidFloatLiteralMissingLeadingZero" }
+
   public let decimalDigits: TokenSyntax
 
   public var message: String {
@@ -429,6 +458,8 @@ public struct InvalidFloatLiteralMissingLeadingZero: ParserError {
 }
 
 public struct InvalidIdentifierError: ParserError {
+  public static var messageTypeName: String { "InvalidIdentifierError" }
+
   public let invalidIdentifier: TokenSyntax
   public let missingIdentifier: TokenSyntax
 
@@ -450,6 +481,8 @@ public struct InvalidIdentifierError: ParserError {
 }
 
 public struct InvalidIndentationInMultiLineStringLiteralError: ParserError {
+  public static var messageTypeName: String { "InvalidIndentationInMultiLineStringLiteralError" }
+
   public enum Kind: Sendable {
     case insufficientIndentation
     case unexpectedSpace
@@ -477,6 +510,8 @@ public struct InvalidIndentationInMultiLineStringLiteralError: ParserError {
 }
 
 public struct MissingAttributeArgument: ParserError {
+  public static var messageTypeName: String { "MissingAttributeArgument" }
+
   /// The name of the attribute that's missing the argument, without `@`.
   public let attributeName: TypeSyntax
 
@@ -486,6 +521,8 @@ public struct MissingAttributeArgument: ParserError {
 }
 
 public struct MissingBothStringQuotesOfStringSegments: ParserError {
+  public static var messageTypeName: String { "MissingBothStringQuotesOfStringSegments" }
+
   public let stringSegments: StringLiteralSegmentListSyntax
 
   public var message: String {
@@ -494,7 +531,9 @@ public struct MissingBothStringQuotesOfStringSegments: ParserError {
 }
 
 public struct MissingConditionInStatement: ParserError {
-  let node: SyntaxProtocol
+  public static var messageTypeName: String { "MissingConditionInStatement" }
+
+  let node: Syntax
 
   public var message: String {
     if let name = node.nodeTypeNameForDiagnostics(allowBlockNames: false) {
@@ -506,7 +545,9 @@ public struct MissingConditionInStatement: ParserError {
 }
 
 public struct MissingExpressionInStatement: ParserError {
-  let node: SyntaxProtocol
+  public static var messageTypeName: String { "MissingExpressionInStatement" }
+
+  let node: Syntax
 
   public var message: String {
     if let name = node.nodeTypeNameForDiagnostics(allowBlockNames: false) {
@@ -518,6 +559,8 @@ public struct MissingExpressionInStatement: ParserError {
 }
 
 public struct NegatedAvailabilityCondition: ParserError {
+  public static var messageTypeName: String { "NegatedAvailabilityCondition" }
+
   public let availabilityCondition: AvailabilityConditionSyntax
   public let negatedAvailabilityKeyword: TokenSyntax
 
@@ -528,6 +571,8 @@ public struct NegatedAvailabilityCondition: ParserError {
 }
 
 public struct SpaceSeparatedIdentifiersError: ParserError {
+  public static var messageTypeName: String { "SpaceSeparatedIdentifiersError" }
+
   public let firstToken: TokenSyntax
   public let additionalTokens: [TokenSyntax]
 
@@ -543,6 +588,8 @@ public struct SpaceSeparatedIdentifiersError: ParserError {
 }
 
 public struct SpecifierOnParameterName: ParserError {
+  public static var messageTypeName: String { "SpecifierOnParameterName" }
+
   public let misplacedSpecifiers: [TokenSyntax]
 
   public var message: String {
@@ -551,6 +598,8 @@ public struct SpecifierOnParameterName: ParserError {
 }
 
 public struct TokensNotAllowedInOperatorName: ParserError {
+  public static var messageTypeName: String { "TokensNotAllowedInOperatorName" }
+
   public let tokens: [TokenSyntax]
 
   public var message: String {
@@ -559,6 +608,8 @@ public struct TokensNotAllowedInOperatorName: ParserError {
 }
 
 public struct TrailingVersionAreIgnored: ParserError {
+  public static var messageTypeName: String { "TrailingVersionAreIgnored" }
+
   public let major: TokenSyntax
   public let components: VersionComponentListSyntax
 
@@ -570,6 +621,8 @@ public struct TrailingVersionAreIgnored: ParserError {
 }
 
 public struct TryCannotBeUsed: ParserError {
+  public static var messageTypeName: String { "TryCannotBeUsed" }
+
   public let nextToken: TokenSyntax
 
   public var message: String {
@@ -578,6 +631,8 @@ public struct TryCannotBeUsed: ParserError {
 }
 
 public struct UnexpectedNodesError: ParserError {
+  public static var messageTypeName: String { "UnexpectedNodesError" }
+
   public let unexpectedNodes: UnexpectedNodesSyntax
 
   public var message: String {
@@ -599,6 +654,8 @@ public struct UnexpectedNodesError: ParserError {
 }
 
 public struct UnknownDirectiveError: ParserError {
+  public static var messageTypeName: String { "UnknownDirectiveError" }
+
   public let unexpected: UnexpectedNodesSyntax
 
   public var message: String {
@@ -607,6 +664,8 @@ public struct UnknownDirectiveError: ParserError {
 }
 
 public struct UnknownParameterError: ParserError {
+  public static var messageTypeName: String { "UnknownParameterError" }
+
   public let parameter: TokenSyntax
   public let validParameters: [TokenSyntax]
 
@@ -628,6 +687,8 @@ public struct UnknownParameterError: ParserError {
 // MARK: - Notes (please sort alphabetically)
 
 public struct EffectSpecifierDeclaredHere: ParserNote {
+  public static var messageTypeName: String { "EffectSpecifierDeclaredHere" }
+
   let specifier: TokenSyntax
 
   public var message: String {
@@ -649,7 +710,7 @@ public struct StaticParserNote: NoteMessage {
   }
 
   public var noteID: MessageID {
-    MessageID(domain: diagnosticDomain, id: "\(type(of: self)).\(messageID)")
+    MessageID(domain: diagnosticDomain, id: "StaticParserNote.\(messageID)")
   }
 }
 
@@ -676,7 +737,7 @@ public struct StaticParserFixIt: FixItMessage {
   }
 
   public var fixItID: MessageID {
-    MessageID(domain: diagnosticDomain, id: "\(type(of: self)).\(messageID)")
+    MessageID(domain: diagnosticDomain, id: "StaticParserFixIt.\(messageID)")
   }
 }
 
@@ -739,6 +800,8 @@ extension FixItMessage where Self == StaticParserFixIt {
 }
 
 public struct InsertFixIt: ParserFixIt {
+  public static var messageTypeName: String { "InsertFixIt" }
+
   public let tokenToBeInserted: TokenSyntax
 
   public var message: String {
@@ -747,6 +810,8 @@ public struct InsertFixIt: ParserFixIt {
 }
 
 public struct MoveTokensAfterFixIt: ParserFixIt {
+  public static var messageTypeName: String { "MoveTokensAfterFixIt" }
+
   /// The token that should be moved
   public let movedTokens: [TokenSyntax]
 
@@ -759,6 +824,12 @@ public struct MoveTokensAfterFixIt: ParserFixIt {
 }
 
 public struct MoveNodesInFrontOfFixIt<Node: SyntaxProtocol>: ParserFixIt {
+  public static var messageTypeName: String {
+    if Node.self == TokenSyntax.self { return "MoveNodesInFrontOfFixIt<TokenSyntax>" }
+    if Node.self == UnexpectedNodesSyntax.self { return "MoveNodesInFrontOfFixIt<UnexpectedNodesSyntax>" }
+    return "MoveNodesInFrontOfFixIt"
+  }
+
   /// The nodes that should be moved
   public let movedNodes: [Node]
 
@@ -771,6 +842,8 @@ public struct MoveNodesInFrontOfFixIt<Node: SyntaxProtocol>: ParserFixIt {
 }
 
 public struct MoveTokensInFrontOfTypeFixIt: ParserFixIt {
+  public static var messageTypeName: String { "MoveTokensInFrontOfTypeFixIt" }
+
   /// The token that should be moved
   public let movedTokens: [TokenSyntax]
 
@@ -780,6 +853,8 @@ public struct MoveTokensInFrontOfTypeFixIt: ParserFixIt {
 }
 
 public struct RemoveRedundantFixIt: ParserFixIt {
+  public static var messageTypeName: String { "RemoveRedundantFixIt" }
+
   public let removeTokens: [TokenSyntax]
 
   public var message: String {
@@ -788,6 +863,8 @@ public struct RemoveRedundantFixIt: ParserFixIt {
 }
 
 public struct RemoveNodesFixIt: ParserFixIt {
+  public static var messageTypeName: String { "RemoveNodesFixIt" }
+
   public let nodesToRemove: [Syntax]
 
   init(_ nodesToRemove: [some SyntaxProtocol]) {
@@ -804,6 +881,8 @@ public struct RemoveNodesFixIt: ParserFixIt {
 }
 
 public struct ReplaceTokensFixIt: ParserFixIt {
+  public static var messageTypeName: String { "ReplaceTokensFixIt" }
+
   public let replaceTokens: [TokenSyntax]
 
   public let replacements: [TokenSyntax]

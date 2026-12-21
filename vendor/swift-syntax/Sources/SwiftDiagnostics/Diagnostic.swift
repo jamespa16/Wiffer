@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 public struct Diagnostic: CustomDebugStringConvertible, Sendable {
   /// The message that should be displayed to the user
@@ -90,6 +89,7 @@ public struct DiagnosticsError: Error, Sendable {
 }
 
 /// Diagnostic message used for thrown errors.
+#if !hasFeature(Embedded)
 private struct DiagnosticFromError: DiagnosticMessage {
   let error: Error
   let severity: DiagnosticSeverity = .error
@@ -102,7 +102,9 @@ private struct DiagnosticFromError: DiagnosticMessage {
     .init(domain: "SwiftDiagnostics", id: "\(type(of: error))")
   }
 }
+#endif
 
+#if !hasFeature(Embedded)
 extension Error {
   /// Given an error, produce an array of diagnostics reporting the error,
   /// using the given syntax node as the location if it wasn't otherwise known.
@@ -123,3 +125,4 @@ extension Error {
     return [Diagnostic(node: Syntax(node), message: DiagnosticFromError(error: self))]
   }
 }
+#endif

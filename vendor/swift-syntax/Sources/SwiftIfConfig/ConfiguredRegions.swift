@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftSyntax
 
 /// Describes all of the #if/#elseif/#else clauses within the given syntax node,
 /// indicating their active state. This operation will recurse into all
@@ -121,7 +119,7 @@ extension ConfiguredRegions: CustomDebugStringConvertible {
     let regionDescriptions = regions.map { (ifClause, state) in
       let startPosition = converter.location(for: ifClause.position)
       let endPosition = converter.location(for: ifClause.endPosition)
-      return "[\(startPosition.line):\(startPosition.column) - \(endPosition.line):\(endPosition.column)] = \(state)"
+      return "[\(startPosition.line):\(startPosition.column) - \(endPosition.line):\(endPosition.column)] = \(state.caseName)"
     }
 
     return "[\(regionDescriptions.joined(separator: ", ")))]"
@@ -168,7 +166,7 @@ extension SyntaxProtocol {
   ///   - Unparsed region for the `#elseif compiler(>= 12.0)`.
   ///   - Inactive region for the final `#else`.
   public func configuredRegions(
-    in configuration: some BuildConfiguration
+    in configuration: any BuildConfiguration
   ) -> ConfiguredRegions {
     let visitor = ConfiguredRegionVisitor(configuration: configuration)
     visitor.walk(self)
@@ -181,11 +179,11 @@ extension SyntaxProtocol {
 }
 
 /// Helper class that walks a syntax tree looking for configured regions.
-private class ConfiguredRegionVisitor<Configuration: BuildConfiguration>: SyntaxVisitor {
-  let configuration: Configuration
+private class ConfiguredRegionVisitor: SyntaxVisitor {
+  let configuration: any BuildConfiguration
 
   /// The regions we've found so far.
-  var regions: [(IfConfigClauseSyntax, IfConfigRegionState)] = []
+  var regions: [(ifClause: IfConfigClauseSyntax, state: IfConfigRegionState)] = []
 
   /// Whether we are currently within an active region.
   var inActiveRegion = true
@@ -202,7 +200,7 @@ private class ConfiguredRegionVisitor<Configuration: BuildConfiguration>: Syntax
   // itself is inactive.
   var activeClauses: [IfConfigDeclSyntax: IfConfigClauseSyntax] = [:]
 
-  init(configuration: Configuration) {
+  init(configuration: any BuildConfiguration) {
     self.configuration = configuration
     super.init(viewMode: .sourceAccurate)
   }

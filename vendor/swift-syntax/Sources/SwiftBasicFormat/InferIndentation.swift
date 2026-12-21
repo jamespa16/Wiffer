@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-public import SwiftSyntax
 
 extension BasicFormat {
   /// Uses heuristics to infer the indentation width used in the given syntax tree.

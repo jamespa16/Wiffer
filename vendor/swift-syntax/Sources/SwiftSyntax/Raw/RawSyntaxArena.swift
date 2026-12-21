@@ -10,11 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#if RESILIENT_LIBRARIES
-@_implementationOnly private import _SwiftSyntaxCShims
-#else
-private import _SwiftSyntaxCShims
-#endif
 
 /// A syntax arena owns the memory for all syntax nodes within it.
 ///

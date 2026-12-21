@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 /// A nominal type declaration (struct, enum, class, actor, protocol), type
 /// alias, associated type or generic parameter.
@@ -63,7 +62,7 @@ extension TypeDeclSyntax {
     case .genericParameter(let genericParameter):
       return genericParameter.name
     default:
-      fatalError("[Internal Error] Invalid syntax kind for TypeDeclSyntax: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for TypeDeclSyntax: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 }

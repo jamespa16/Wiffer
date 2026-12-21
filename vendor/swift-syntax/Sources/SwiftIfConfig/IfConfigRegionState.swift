@@ -10,9 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftDiagnostics
-import SwiftOperators
-import SwiftSyntax
 
 /// Describes the state of a particular region guarded by `#if` or similar.
 public enum IfConfigRegionState {
@@ -24,12 +21,21 @@ public enum IfConfigRegionState {
   /// The region is active and is part of the compiled program.
   case active
 
+  /// The case's name (`"\(self)"` can't print it).
+  var caseName: String {
+    switch self {
+    case .unparsed: return "unparsed"
+    case .inactive: return "inactive"
+    case .active: return "active"
+    }
+  }
+
   /// Evaluate the given `#if` condition using the given build configuration
   /// to determine its state, whether syntax errors in inactive conditions are
   /// permitted, and to identify any problems encountered along the way.
   public static func evaluating(
     _ condition: some ExprSyntaxProtocol,
-    in configuration: some BuildConfiguration
+    in configuration: any BuildConfiguration
   ) -> (state: IfConfigRegionState, syntaxErrorsAllowed: Bool, diagnostics: [Diagnostic]) {
     // Apply operator folding for !/&&/||.
     let (foldedCondition, foldingDiagnostics) = IfConfigClauseSyntax.foldOperators(condition)

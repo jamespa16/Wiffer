@@ -10,7 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SwiftSyntax
 
 extension SyntaxProtocol {
   /// Returns all names that `identifier` refers to at this syntax node.
@@ -57,6 +56,7 @@ extension SyntaxProtocol {
   var defaultIntroducedNames: [LookupName] { get }
   /// Debug description of this scope.
   var scopeDebugName: String { get }
+  var scopeDebugDescription: String { get }
   /// Finds all declarations `identifier` refers to. `syntax` specifies the node lookup was triggered with.
   /// If `identifier` set to `nil`, returns all available names at the given node.
   func lookup(
@@ -120,9 +120,9 @@ extension SyntaxProtocol {
   }
 
   var isMember: Bool {
-    if parentScope?.is(MemberBlockSyntax.self) ?? false {
+    if parentScope?._syntaxNode.is(MemberBlockSyntax.self) ?? false {
       return true
-    } else if let parentIfConfig = parentScope?.as(IfConfigDeclSyntax.self) {
+    } else if let parentIfConfig = parentScope?._syntaxNode.as(IfConfigDeclSyntax.self) {
       return parentIfConfig.isMember
     } else {
       return false
