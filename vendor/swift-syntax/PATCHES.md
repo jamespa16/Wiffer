@@ -50,8 +50,8 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
    ("missingOperator"), where upstream prints the payload too. Also
    `ConfiguredRegions.debugDescription` (same text), and
    `Note.debugDescription`, which prints "line:column: message" where upstream
-   dumps the SourceLocation struct. Two trap messages (a lexer state, a type
-   name in RawSyntax.allocate) still print the placeholder.
+   dumps the SourceLocation struct. Two kinds of trap message (a lexer state, type
+   names in RawSyntax.allocate) still print the placeholder.
 8. **`Error.asDiagnostics(at:)`** and DiagnosticFromError are guarded out: they
    cast to `any DiagnosticMessage` and print by reflection. SwiftIfConfig calls
    `swlDiagnostics(for:at:)` (`lib/swallow/swl_vendor_support.swift`), which
@@ -74,6 +74,41 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     arguments in ParseDiagnosticsGenerator (`[T]` to `[T?]`) map `Optional($0)`,
     and ConfiguredRegionVisitor's `regions` has the tuple labels its user wants.
 
+14. **SwiftLexicalLookup** without `TypeLookup/`:
+    - Its casts to seven protocols (`asProtocol(SyntaxProtocol.self) as? P`)
+      are `asProtocol(P.self)`, a switch over the node kinds that conform to `P`.
+      The script generates `lib/swallow/swl_syntax_casts.swift` from the
+      conformances in the sources, so a new snapshot regenerates it.
+    - Key paths rooted in an existential (DeclGroupSyntaxType,
+      NominalTypeDeclSyntax) are closures.
+    - `x._syntaxNode` where an existential was passed to generic code;
+      `scopeDebugDescription` is a protocol requirement.
+    - `DeclName.debugDescription` prints the token kind's `debugDescription`
+      (same text); trap messages print a node type's name for its kind.
+
+    `TypeLookup/` (3,200 lines) is vendored but not in `lib/swallow/SRCS`, and
+    patched only by 1 and 10: at this snapshot eight of its functions, among them
+    all the symbol table's extension, member-type and registration requests, are
+    `fatalError("TODO")` upstream. Nothing else in the module needs it.
+
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the
 literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored.
+
+## Compiler flags
+
+`lib/swallow/FLAGS` (used by stage 0 too) works around a compiler bug that no
+patch here avoids. With this snapshot (an assertions build) at `-Osize`, the SIL
+for `Parser.parseSimpleString()` has two nested borrow scopes ended in the wrong
+order ("Found outside of lifetime use?!"). It is the only function reported,
+though the compiler stops there. All four combinations were tried:
+
+| Flags | Result |
+| --- | --- |
+| neither | CopyPropagation, which verifies ownership itself, aborts |
+| only `-Xfrontend -sil-verify-none` | the same |
+| only `-Xllvm -sil-disable-pass=copy-propagation` | the SIL verifier aborts in a later pass, OwnershipModelEliminator |
+| both | compiles |
+
+Reading `self.arena` once at the top of that function does not help. At `-Onone`
+the verifier accepts the whole module. Try dropping both at each new snapshot.

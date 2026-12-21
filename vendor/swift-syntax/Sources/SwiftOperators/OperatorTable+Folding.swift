@@ -564,7 +564,7 @@ extension OperatorTable {
       // error.
       if let origFatalError = folder.firstFatalError {
         try errorHandler(origFatalError)
-        fatalError("error handler did not throw again after \(origFatalError)")
+        fatalError("error handler did not throw again after \(origFatalError.message)")
       }
 
       return result

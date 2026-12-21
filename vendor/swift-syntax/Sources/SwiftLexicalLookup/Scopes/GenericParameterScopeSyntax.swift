@@ -79,8 +79,7 @@
   ) -> [LookupResult] {
     guard let parentScope else { return [] }
 
-    if let parentScope = Syntax(parentScope).asProtocol(SyntaxProtocol.self)
-      as? WithGenericParametersScopeSyntax
+    if let parentScope = parentScope._syntaxNode.asProtocol(WithGenericParametersScopeSyntax.self)
     {
       return parentScope.returningLookupFromGenericParameterScope(identifier, at: lookUpPosition, with: config)
     } else {

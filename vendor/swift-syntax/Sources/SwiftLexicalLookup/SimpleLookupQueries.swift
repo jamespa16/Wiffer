@@ -137,7 +137,7 @@ extension SyntaxProtocol {
     var matches: [T] = []
     var nextSyntax: Syntax? = Syntax(self)
     while let currentSyntax = nextSyntax {
-      if stopAt.contains(where: { currentSyntax.is($0) }) {
+      if stopAt.contains(where: { currentSyntax.kind.syntaxNodeType == $0 }) {
         break
       }
 

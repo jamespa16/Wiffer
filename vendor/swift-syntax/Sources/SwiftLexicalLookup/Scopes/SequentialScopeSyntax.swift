@@ -73,8 +73,7 @@ extension SequentialScopeSyntax {
         collectedNamedDecls += ifConfigDecl.getNamedDecls(for: config)
       }
 
-      if let introducingToParentScope = Syntax(codeBlockItem.item).asProtocol(SyntaxProtocol.self)
-        as? IntroducingToSequentialParentScopeSyntax
+      if let introducingToParentScope = codeBlockItem.item._syntaxNode.asProtocol(IntroducingToSequentialParentScopeSyntax.self)
       {
         // Get results from encountered scope.
         let introducedResults = introducingToParentScope.lookupFromSequentialParent(
@@ -114,7 +113,7 @@ extension SequentialScopeSyntax {
     for namedDecl in collectedNamedDecls.reversed() {
       currentChunk += LookupName.getNames(
         from: namedDecl,
-        accessibleAfter: namedDecl.endPosition
+        accessibleAfter: namedDecl._syntaxNode.endPosition
       ).filter { introducedName in
         checkIdentifier(identifier, refersTo: introducedName, at: lookUpPosition)
       }

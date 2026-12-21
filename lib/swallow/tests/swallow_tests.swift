@@ -1,6 +1,8 @@
 // lib/swallow: one smoke test per vendored swift-syntax module, aimed at what
 // the Embedded patches touched (vendor/swift-syntax/PATCHES.md). The expected
-// strings are upstream's. swift-syntax's own parser tests run beside these.
+// strings are upstream's: this file was also run against the toolchain's own
+// unpatched swift-syntax (usr/lib/swift/host, same snapshot). The two that differ
+// are marked "not upstream's". swift-syntax's own parser tests run beside these.
 
 func libTests(_ t: Tests) {
     swlTestParse(t)
@@ -8,6 +10,7 @@ func libTests(_ t: Tests) {
     swlTestIfConfig(t)
     swlTestParserDiagnostics(t)
     swlTestBasicFormat(t)
+    swlTestLookup(t)
 }
 
 private func swlTestTree(_ source: String) -> SourceFileSyntax { Parser.parse(source: source) }
@@ -65,6 +68,7 @@ private func swlTestOperators(_ t: Tests) {
     if let error = comparison.first {
         t.equal(error.asDiagnostic.message,
                 "adjacent operators are in non-associative precedence group 'ComparisonPrecedence'", "message")
+        // Not upstream's, which is a dump of the case and its syntax nodes.
         t.check(error.asDiagnostic.diagnosticID == MessageID(domain: "SwiftOperators", id: "incomparableOperators"), "ID")
     }
     t.equal(swlTestFold("a +++ b").1.first?.message ?? "", "unknown infix operator '+++'", "unknown operator")
@@ -86,17 +90,19 @@ private func swlTestIfConfig(_ t: Tests) {
     let configuration = StaticBuildConfiguration(
         customConditions: ["DEBUG"], features: ["Embedded"], targetOSs: ["Linux"],
         languageVersion: VersionTuple(6), compilerVersion: VersionTuple(6, 5))
-    func evaluate(_ condition: String) -> (Bool, [Diagnostic]) {
+    func evaluate(_ condition: String) -> (String, [Diagnostic]) {
         let tree = swlTestTree("#if \(condition)\nyes\n#else\nno\n#endif\n")
         let result = tree.removingInactive(in: configuration)
-        return (result.result.trimmedDescription == "yes", result.diagnostics)
+        let statements = result.result.as(SourceFileSyntax.self)?.statements
+        return (statements?.trimmedDescription ?? "not a file", result.diagnostics)
     }
     for (condition, active) in [
         ("DEBUG", true), ("RELEASE", false), ("$Embedded && os(Linux)", true), ("hasFeature(Embedded)", true),
         ("!DEBUG || os(macOS)", false), ("compiler(>=6.0)", true), ("swift(<6)", false), ("_endian(little)", true),
     ] {
-        let (isActive, diagnostics) = evaluate(condition)
-        t.check(isActive == active && diagnostics.isEmpty, condition, diagnostics.first?.message ?? "")
+        let (kept, diagnostics) = evaluate(condition)
+        t.equal(kept, active ? "yes" : "no", condition)
+        t.equal(diagnostics.map(\.message).joined(separator: "; "), "", "\(condition): no diagnostic")
     }
     func one(_ condition: String, _ message: String, fixed: String?) {
         let diagnostics = evaluate(condition).1
@@ -110,7 +116,7 @@ private func swlTestIfConfig(_ t: Tests) {
     one("DEBUG + DEBUG", "expected '&&' or '||' expression", fixed: nil)
     one("canImport(X)", "canImportUnavailable", fixed: nil)
     let regions = swlTestTree("#if DEBUG\na\n#else\nb\n#endif").configuredRegions(in: configuration)
-    t.equal(regions.debugDescription, "[[1:1 - 3:1] = active, [3:1 - 5:1] = inactive)]", "regions")
+    t.equal(regions.debugDescription, "[[1:1 - 2:2] = active, [2:2 - 4:2] = inactive)]", "regions")
 }
 
 private struct SwlTestDiagnostic {
@@ -144,8 +150,9 @@ private func swlTestParserDiagnostics(_ t: Tests) {
         t.equal(d.fixIts, fixIts, "\(source): Fix-It")
         t.equal(d.fixed, fixed ?? source, "\(source): fixed source")
     }
-    one("func f( {}", "1:9: expected ')' to end parameter clause", id: "MissingNodesError",
-        notes: "1:7: to match this opening '('", fixIts: "insert ')'", fixed: "func f( ){}")
+    // The note's location is not upstream's, which prints all of SourceLocation's fields.
+    one("func f( {}", "1:8: expected ')' to end parameter clause", id: "MissingNodesError",
+        notes: "1:7: to match this opening '('", fixIts: "insert ')'", fixed: "func f() {}")
     one("let x = ", "1:9: expected expression in variable", id: "MissingNodesError",
         fixIts: "insert expression", fixed: "let x = <#expression#>")
     one("if {}", "1:4: missing condition in 'if' statement", id: "MissingConditionInStatement")
@@ -154,7 +161,7 @@ private func swlTestParserDiagnostics(_ t: Tests) {
     one("let x = 0b12", "1:12: '2' is not a valid binary digit (0 or 1) in integer literal", id: "InvalidDigitInIntegerLiteral")
     one("let x = “a”", "1:9: unicode curly quote found; use '\"' instead", id: "StaticTokenError.unicodeCurlyQuote",
         fixIts: "replace curly quotes with '\"'", fixed: "let x = \"a\"")
-    one("a; ;", "1:4: standalone ';' statements are not allowed", id: "StaticParserError.standaloneSemicolonStatement",
+    one("a; ;", "1:4: unexpected ';' separator", id: "StaticParserError.unexpectedSemicolon",
         fixIts: "remove ';'", fixed: "a; ")
 
     let source = "func f( {}\n"
@@ -162,8 +169,7 @@ private func swlTestParserDiagnostics(_ t: Tests) {
     let shown = DiagnosticsFormatter.annotatedSource(tree: tree, diags: ParseDiagnosticsGenerator.diagnostics(for: tree))
     t.equal(shown, """
         1 | func f( {}
-          |       | `- error: expected ')' to end parameter clause
-          |       `- note: to match this opening '('
+          |        `- error: expected ')' to end parameter clause
         2 |\u{20}
 
         """, "annotated source")
@@ -188,4 +194,59 @@ private func swlTestBasicFormat(_ t: Tests) {
     t.equal(swlTestTree("a\nb").indented(by: .spaces(2), indentFirstLine: true).description, "  a\n  b", "indented")
     t.equal(BasicFormat.inferIndentation(of: swlTestTree("class A {\n  func f() {\n    g()\n  }\n}\n"))?.description ?? "",
             "  ", "inferred indentation")
+}
+
+private func swlTestFind(_ tree: some SyntaxProtocol, _ name: String) -> TokenSyntax? {
+    tree.tokens(viewMode: .sourceAccurate).reversed().first { $0.text == name }
+}
+
+private func swlTestLookup(_ t: Tests) {
+    t.section("SwiftLexicalLookup")
+    let tree = swlTestTree("""
+        struct Box<T> {
+          var a = 0
+          func f(a: T, b: Int) {
+            let c = 1
+            guard let d = g() else { return }
+            for e in 0..<b { use(e) }
+            struct Local {}
+          }
+        }
+        """)
+    guard let use = swlTestFind(tree, "use") else { return t.check(false, "find the lookup position") }
+    func names(_ name: String?) -> String {
+        let token = name.map { TokenSyntax.identifier($0) }
+        return withExtendedLifetime(token) {  // an Identifier doesn't retain its token's arena
+            use.lookup(token.flatMap { Identifier($0) }).flatMap(\.names).map(\.debugDescription).joined(separator: "; ")
+        }
+    }
+    t.equal(names("e"), "identifier: e at: 6:9", "for pattern")
+    t.equal(names("d"), "identifier: d at: 5:15 after: 5:23", "guard introduces into the parent scope")
+    t.equal(names("a"), "identifier: a at: 3:10", "parameter")
+    t.equal(names("T"), "identifier: T at: 1:12", "generic parameter")
+    t.equal(names("Local"), "declaration: Local at: 7:12", "local type")
+    t.equal(names("Box"), "", "top-level names are left to the caller")
+    t.equal(names("missing"), "", "unknown name")
+
+    // Stops at the function boundary: a list of node types compared by metatype.
+    let loops = swlTestTree("""
+        one: while x {
+          func f() {
+            two: while y { three: while z { inner } }
+          }
+          outer
+        }
+        """)
+    func labels(_ name: String) -> String {
+        swlTestFind(loops, name)?.lookupLabeledStmts().map(\.label.text).joined(separator: " ") ?? "not found"
+    }
+    t.equal(labels("inner"), "three two", "labels stop at the function")
+    t.equal(labels("outer"), "one", "labels outside it")
+    let group = tree.statements.first?.item.as(DeclGroupSyntaxType.self)
+    t.equal(group?.memberBlock.members.count ?? 0, 2, "DeclGroupSyntaxType getter")
+    var renamed = tree.statements.first?.item.as(NominalTypeDeclSyntax.self)
+    renamed?.name = .identifier("Crate")
+    t.equal(renamed?.name.text ?? "", "Crate", "NominalTypeDeclSyntax setter")
+    let invalid = DeclName.invalid(nonIdentifier: .binaryOperator("+"), macro: nil, arguments: nil)
+    t.equal(invalid.debugDescription, "''<?binaryOperator(\"+\")?>''", "DeclName prints a token kind")
 }

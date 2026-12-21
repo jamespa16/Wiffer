@@ -62,7 +62,7 @@ extension TypeDeclSyntax {
     case .genericParameter(let genericParameter):
       return genericParameter.name
     default:
-      fatalError("[Internal Error] Invalid syntax kind for TypeDeclSyntax: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for TypeDeclSyntax: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 }

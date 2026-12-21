@@ -171,9 +171,9 @@ public enum LookupName {
   public var identifier: Identifier {
     switch self {
     case .identifier(let syntax, _):
-      return Identifier((syntax.asProtocol(SyntaxProtocol.self) as! IdentifiableSyntax).identifier)!
+      return Identifier((syntax.asProtocol(IdentifiableSyntax.self)!).identifier)!
     case .declaration(let syntax):
-      return Identifier((syntax.asProtocol(SyntaxProtocol.self) as! NamedDeclSyntax).name)!
+      return Identifier((syntax.asProtocol(NamedDeclSyntax.self)!).name)!
     case .implicit(let kind):
       return kind.identifier
     case .equivalentNames(let names):
@@ -191,10 +191,10 @@ public enum LookupName {
   public var position: AbsolutePosition {
     switch self {
     case .identifier(let syntax, _):
-      return (syntax.asProtocol(SyntaxProtocol.self) as! IdentifiableSyntax).identifier
+      return (syntax.asProtocol(IdentifiableSyntax.self)!).identifier
         .positionAfterSkippingLeadingTrivia
     case .declaration(let syntax):
-      return (syntax.asProtocol(SyntaxProtocol.self) as! NamedDeclSyntax).name.positionAfterSkippingLeadingTrivia
+      return (syntax.asProtocol(NamedDeclSyntax.self)!).name.positionAfterSkippingLeadingTrivia
     case .implicit(let implicitName):
       return implicitName.position
     case .equivalentNames(let names):
@@ -236,7 +236,7 @@ public enum LookupName {
     from syntax: SyntaxProtocol,
     accessibleAfter: AbsolutePosition? = nil
   ) -> [LookupName] {
-    switch Syntax(syntax).as(SyntaxEnum.self) {
+    switch syntax._syntaxNode.as(SyntaxEnum.self) {
     case .variableDecl(let variableDecl):
       return variableDecl.bindings.reversed().flatMap { binding in
         getNames(
@@ -275,9 +275,9 @@ public enum LookupName {
     case .optionalChainingExpr(let optionalChainingExpr):
       return getNames(from: optionalChainingExpr.expression, accessibleAfter: accessibleAfter)
     default:
-      if let namedDecl = Syntax(syntax).asProtocol(SyntaxProtocol.self) as? NamedDeclSyntax {
+      if let namedDecl = syntax._syntaxNode.asProtocol(NamedDeclSyntax.self) {
         return handle(namedDecl: namedDecl, accessibleAfter: accessibleAfter)
-      } else if let identifiable = Syntax(syntax).asProtocol(SyntaxProtocol.self) as? IdentifiableSyntax {
+      } else if let identifiable = syntax._syntaxNode.asProtocol(IdentifiableSyntax.self) {
         return handle(identifiable: identifiable, accessibleAfter: accessibleAfter)
       } else {
         return []
@@ -294,7 +294,7 @@ public enum LookupName {
       return []
     }
 
-    return [.identifier(Syntax(identifiable), accessibleAfter: accessibleAfter)]
+    return [.identifier(identifiable._syntaxNode, accessibleAfter: accessibleAfter)]
   }
 
   /// Extracts name introduced by `NamedDeclSyntax` node.
@@ -302,12 +302,12 @@ public enum LookupName {
     namedDecl: NamedDeclSyntax,
     accessibleAfter: AbsolutePosition? = nil
   ) -> [LookupName] {
-    [.declaration(Syntax(namedDecl))]
+    [.declaration(namedDecl._syntaxNode)]
   }
 
   /// Debug description of this lookup name.
   public var debugDescription: String {
-    let sourceLocationConverter = SourceLocationConverter(fileName: "", tree: syntax.root)
+    let sourceLocationConverter = SourceLocationConverter(fileName: "", tree: syntax._syntaxNode.root)
     let location = sourceLocationConverter.location(for: position)
     let strName = identifier.name + " at: \(location.line):\(location.column)"
 

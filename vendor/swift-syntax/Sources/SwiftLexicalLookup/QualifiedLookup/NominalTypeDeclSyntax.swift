@@ -42,50 +42,47 @@
 // MARK: Properties
 
 extension NominalTypeDeclSyntax: DeclGroupSyntax {
-  private func _getGroupProp<T>(_ prop: KeyPath<any NominalTypeDeclSyntaxProtocol, T>) -> T {
+  private func _getGroupProp<T>(_ prop: (any NominalTypeDeclSyntaxProtocol) -> T) -> T {
     switch _syntaxNode.as(SyntaxEnum.self) {
     case .structDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .enumDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .classDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .actorDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     case .protocolDecl(let declGroup):
-      return declGroup[keyPath: prop]
+      return prop(declGroup)
     default:
-      fatalError("[Internal Error] Invalid syntax kind for NominalTypeDeclSyntax \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for NominalTypeDeclSyntax \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 
-  private mutating func _setGroupProp<T>(
-    _ keyPath: WritableKeyPath<any NominalTypeDeclSyntaxProtocol, T>,
-    newValue: T
-  ) {
+  private mutating func _setGroupProp(_ update: (inout any NominalTypeDeclSyntaxProtocol) -> Void) {
     switch _syntaxNode.as(SyntaxEnum.self) {
     case .structDecl(let declGroup):
       var box: any NominalTypeDeclSyntaxProtocol = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .enumDecl(let declGroup):
       var box: any NominalTypeDeclSyntaxProtocol = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .classDecl(let declGroup):
       var box: any NominalTypeDeclSyntaxProtocol = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .actorDecl(let declGroup):
       var box: any NominalTypeDeclSyntaxProtocol = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     case .protocolDecl(let declGroup):
       var box: any NominalTypeDeclSyntaxProtocol = declGroup
-      box[keyPath: keyPath] = newValue
+      update(&box)
       _syntaxNode = box._syntaxNode
     default:
-      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind)")
+      fatalError("[Internal Error] Invalid syntax kind for DeclGroupSyntaxType: \(_syntaxNode.kind.syntaxNodeTypeName)")
     }
   }
 
@@ -94,37 +91,37 @@ extension NominalTypeDeclSyntax: DeclGroupSyntax {
   }
 
   public var name: TokenSyntax {
-    get { _getGroupProp(\.name) }
-    set { _setGroupProp(\.name, newValue: newValue) }
+    get { _getGroupProp { $0.name } }
+    set { _setGroupProp { $0.name = newValue } }
   }
 
   public var attributes: AttributeListSyntax {
-    get { _getGroupProp(\.attributes) }
-    set { _setGroupProp(\.attributes, newValue: newValue) }
+    get { _getGroupProp { $0.attributes } }
+    set { _setGroupProp { $0.attributes = newValue } }
   }
 
   public var modifiers: DeclModifierListSyntax {
-    get { _getGroupProp(\.modifiers) }
-    set { _setGroupProp(\.modifiers, newValue: newValue) }
+    get { _getGroupProp { $0.modifiers } }
+    set { _setGroupProp { $0.modifiers = newValue } }
   }
   public var introducer: TokenSyntax {
-    get { _getGroupProp(\.introducer) }
-    set { _setGroupProp(\.introducer, newValue: newValue) }
+    get { _getGroupProp { $0.introducer } }
+    set { _setGroupProp { $0.introducer = newValue } }
   }
 
   public var inheritanceClause: InheritanceClauseSyntax? {
-    get { _getGroupProp(\.inheritanceClause) }
-    set { _setGroupProp(\.inheritanceClause, newValue: newValue) }
+    get { _getGroupProp { $0.inheritanceClause } }
+    set { _setGroupProp { $0.inheritanceClause = newValue } }
   }
 
   public var genericWhereClause: GenericWhereClauseSyntax? {
-    get { _getGroupProp(\.genericWhereClause) }
-    set { _setGroupProp(\.genericWhereClause, newValue: newValue) }
+    get { _getGroupProp { $0.genericWhereClause } }
+    set { _setGroupProp { $0.genericWhereClause = newValue } }
   }
 
   public var memberBlock: MemberBlockSyntax {
-    get { _getGroupProp(\.memberBlock) }
-    set { _setGroupProp(\.memberBlock, newValue: newValue) }
+    get { _getGroupProp { $0.memberBlock } }
+    set { _setGroupProp { $0.memberBlock = newValue } }
   }
 }
 
@@ -149,7 +146,7 @@ extension NominalTypeDeclSyntax {
       parameterClause = nil
     default:
       assertionFailure(
-        "[SwiftLexicalLookup] Internal error: Unexpectedly got nominal type declaration of unrecognized kind '\(kind)'."
+        "[SwiftLexicalLookup] Internal error: Unexpectedly got nominal type declaration of unrecognized kind '\(kind.syntaxNodeTypeName)'."
       )
       return []
     }

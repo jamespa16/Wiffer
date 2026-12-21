@@ -268,6 +268,8 @@ sub("SwiftOperators/OperatorError+Diagnostics.swift",
     return MessageID(domain: "SwiftOperators", id: caseName)
 """),
     ("\\(existing.kind) operator", "\\(existing.kind.rawValue) operator"))
+sub("SwiftOperators/OperatorTable+Folding.swift",
+    ("throw again after \\(origFatalError)", "throw again after \\(origFatalError.message)"))
 sub("SwiftIfConfig/ConfiguredRegions.swift", (" = \\(state)\"", " = \\(state.caseName)\""))
 sub("SwiftIfConfig/IfConfigRegionState.swift", ("  case active\n\n  /// Evaluate", """  case active
 
@@ -341,3 +343,90 @@ sub("SwiftIfConfig/ConfiguredRegions.swift",
 sub("SwiftParserDiagnostics/ParseDiagnosticsGenerator.swift",
     ("      correctNodes: missingTries,\n", "      correctNodes: missingTries.map { Optional($0) },\n"),
     (".specifiers.simpleSpecifiers ?? [],", ".specifiers.simpleSpecifiers.map { Optional($0) } ?? [],"))
+
+# 14. SwiftLexicalLookup, without TypeLookup/ (not built: upstream's symbol table is
+# still `fatalError("TODO")` at this snapshot). Its casts to a protocol become asProtocol(P.self), written
+# out by node kind in lib/swallow/swl_syntax_casts.swift (generated here).
+L = "SwiftLexicalLookup/"
+CAST = re.compile(r"(\w+(?:\([\w.]+\))?)\.asProtocol\((?:\(any )?SyntaxProtocol\)?\.self\)\s*as([?!]) (?:any )?(\w+)")
+def cast(m):
+    node = m[1]
+    if node.startswith("Syntax("):  # may wrap an existential, which can't be passed to init
+        node = "_syntaxNode" if node == "Syntax(self)" else node[7:-1] + "._syntaxNode"
+    return f"{node}.asProtocol({m[3]}.self)" + ("!" if m[2] == "!" else "")
+for name, count in [("LookupName", 6), ("LookupResult", 1), ("QualifiedLookup/DeclGroupLookup", 1),
+                    ("Scopes/GenericParameterScopeSyntax", 1), ("Scopes/ScopeImplementations", 3),
+                    ("Scopes/SequentialScopeSyntax", 1)]:
+    def casts(s):
+        t, n = CAST.subn(cast, s)
+        if n not in (0, count) or t.count(".asProtocol(") < count:
+            fail(L + name, f"{count} casts to a protocol (found {n})")
+        return t
+    edit(L + name + ".swift", casts)
+# Existentials passed to generic code, as in 6.
+sub(L + "LookupName.swift", ("switch Syntax(syntax).as(", "switch syntax._syntaxNode.as("),
+    ("Syntax(identifiable)", "identifiable._syntaxNode"), ("Syntax(namedDecl)", "namedDecl._syntaxNode"),
+    ("tree: syntax.root", "tree: syntax._syntaxNode.root"))
+sub(L + "LookupResult.swift", ("Syntax(scope)", "scope._syntaxNode"))
+sub(L + "Scopes/ScopeImplementations.swift", ("lookedUpScope.as(IfExpr", "lookedUpScope._syntaxNode.as(IfExpr"),
+    ("lookedUpScope.id", "lookedUpScope._syntaxNode.id"))
+sub(L + "Scopes/SequentialScopeSyntax.swift", ("namedDecl.endPosition", "namedDecl._syntaxNode.endPosition"))
+sub(L + "Scopes/ScopeSyntax.swift", ("parentScope?.is(", "parentScope?._syntaxNode.is("),
+    ("parentScope?.as(", "parentScope?._syntaxNode.as("),
+    ("  var scopeDebugName: String { get }\n",
+     "  var scopeDebugName: String { get }\n  var scopeDebugDescription: String { get }\n"))
+sub(L + "SimpleLookupQueries.swift", ("currentSyntax.is($0)", "currentSyntax.kind.syntaxNodeType == $0"))
+# Key paths rooted in an existential or a protocol: closures.
+for name, proto in [("DeclGroupLookup", "any DeclGroupSyntax"), ("NominalTypeDeclSyntax", "any NominalTypeDeclSyntaxProtocol")]:
+    rel = L + "QualifiedLookup/" + name + ".swift"
+    def props(s):
+        s = re.sub(r"_getGroupProp\(\\\.(\w+)\)", r"_getGroupProp { $0.\1 }", s)
+        s = re.sub(r"_setGroupProp\(\\\.(\w+), newValue: newValue\)", r"_setGroupProp { $0.\1 = newValue }", s)
+        return s
+    edit(rel, props)
+    root_type = f"({proto})" if name == "DeclGroupLookup" else proto
+    sub(rel, (f"(_ prop: KeyPath<{root_type}, T>)", f"(_ prop: ({proto}) -> T)"),
+        (f"_setGroupProp<T>(\n    _ keyPath: WritableKeyPath<{root_type}, T>,\n    newValue: T\n  )",
+         f"_setGroupProp(_ update: (inout {proto}) -> Void)"),
+        ("declGroup[keyPath: prop]", "prop(declGroup)"), ("box[keyPath: keyPath] = newValue", "update(&box)"))
+sub(L + "QualifiedLookup/DeclGroupLookup.swift", ("SwiftSyntax.SyntaxNodeStructure", "SyntaxNodeStructure"),
+    ("    self.with(\\.memberBlock, MemberBlockSyntax(members: [])).trimmedDescription\n",
+     "    var copy = self\n    copy.memberBlock = MemberBlockSyntax(members: [])\n    return copy.trimmedDescription\n"))
+
+# Placeholders, as in 7: a syntax kind in trap messages, a token kind.
+for name in ["DeclGroupLookup", "TypeDeclSyntax", "NominalTypeDeclSyntax", "ValueDeclSyntax"]:
+    sub(L + "QualifiedLookup/" + name + ".swift", ("\\(_syntaxNode.kind)", "\\(_syntaxNode.kind.syntaxNodeTypeName)"))
+sub(L + "QualifiedLookup/NominalTypeDeclSyntax.swift", ("kind '\\(kind)'", "kind '\\(kind.syntaxNodeTypeName)'"))
+sub(L + "QualifiedLookup/DeclName.swift", ("<?\\(nonIdentifier)?>", "<?\\(nonIdentifier.debugDescription)?>"))
+
+# asProtocol(P.self) for the protocols SwiftLexicalLookup casts to: which nodes
+# conform is read from the sources.
+def syntax_casts():
+    wanted = ["NamedDeclSyntax", "IdentifiableSyntax", "ScopeSyntax", "LookInMembersScopeSyntax",
+              "WithGenericParametersScopeSyntax", "CanInterleaveResultsLaterScopeSyntax", "IntroducingToSequentialParentScopeSyntax"]
+    text = "\n".join(p.read_text() for p in [root / "SwiftSyntax/generated/SyntaxTraits.swift",
+                                             *sorted((root / "SwiftLexicalLookup").rglob("*.swift"))])
+    case_of = {t: c for c, t in re.findall(r"^  case (\w+)\((\w+)\)$",
+                                           (root / "SwiftSyntax/generated/SyntaxEnum.swift").read_text(), re.M)}
+    inherits = {}
+    for m in re.finditer(r"^(?:@_spi\(\w+\) )?(?:public )?(?:protocol|extension) (\w+)\s*: ([\w, ]+?)\s*\{", text, re.M):
+        inherits.setdefault(m[1], set()).update(x.strip() for x in m[2].split(","))
+    def conforms(t, proto):
+        return t == proto or any(conforms(u, proto) for u in inherits.get(t, ()))
+    out = ["// Generated by tools/swallow/patch_swift_syntax.py: do not edit.",
+           "// swift-syntax's asProtocol(_:), which casts to a protocol (Embedded Swift can't),",
+           "// by node kind instead, for the protocols the vendored sources cast to.", "",
+           "extension SyntaxProtocol {"]
+    for w in wanted:
+        nodes = sorted(c for t, c in case_of.items() if conforms(t, w))
+        if not nodes:
+            fail("SwiftLexicalLookup", f"no node conforms to {w}")
+        out += [f"    func asProtocol(_: (any {w}).Type) -> (any {w})? {{",
+                "        switch _syntaxNode.as(SyntaxEnum.self) {",
+                *(f"        case .{c}(let node): return node" for c in nodes),
+                "        default: return nil", "        }", "    }", ""]
+    out[-1] = "}"
+    return "\n".join(out) + "\n"
+casts_file = root.parents[2] / "lib/swallow/swl_syntax_casts.swift"
+if not casts_file.exists() or casts_file.read_text() != syntax_casts():
+    casts_file.write_text(syntax_casts()); print("generated", casts_file.name)
