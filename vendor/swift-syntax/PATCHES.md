@@ -5,7 +5,7 @@ comments; idempotent; it stops with an error if upstream's text no longer
 matches). Run it after `tools/swallow/vendor.sh`. They make the vendored modules
 compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
 (`./run.sh --hosttest swallow`), and SwiftSyntax + SwiftParser alone in stage 0
-(`tools/swallow/stage0.sh`). Vendored tests are not patched.
+(`tools/swallow/stage0.sh`).
 
 1. **One module, no C.** Every `import` of a vendored module, of
    SwiftSyntaxBuilder and of `_SwiftSyntaxCShims` is removed. The C shims
@@ -113,7 +113,10 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
 
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the
-literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored.
+literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored, apart
+from the five files in `Tests/Support` that swift-syntax's parser tests build
+expected trees with. `Tests/` is never patched:
+`tools/swallow/parsertests/generate.py` edits copies at build time.
 
 ## Compiler flags
 
