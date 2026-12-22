@@ -1,5 +1,7 @@
 // A standard library in a page, for the fuzzer: checking the real one again for every
-// mutant would take too long. Compiled as module `Swift`.
+// mutant would take too long. Compiled as module `Swift`. Not named .swift: it declares
+// the standard operators, and the front end's test puts all Swift files of the tree
+// into modules that have them already.
 
 @_marker public protocol Copyable: Deinitable {}
 @_marker public protocol Escapable {}

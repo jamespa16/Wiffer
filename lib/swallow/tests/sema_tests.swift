@@ -98,7 +98,7 @@ private func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource]) {
     t.check(sema.diagnostics.count > 50, "messages")
 }
 
-private func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift") ?? []) }
+private func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift.txt") ?? []) }
 
 private func swlMiniSema(_ source: [UInt8], stdlib: SwlSource) -> SwlSema {
     let front = SwlFrontEnd()
