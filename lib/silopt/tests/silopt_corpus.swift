@@ -51,7 +51,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         var start = 0, changed: Set<String> = []
         r.before += stInstructions(l.module)
         m.willRun = { _, _ in start = Int(clock()) }
-        m.didRun = { _, f, isChanged in
+        m.didRun = { [unowned(unsafe) m] _, f, isChanged in
             r.micros += Int(clock()) - start
             if !isChanged { return }
             if let f { changed.insert(f.name.string); m.verify(f) } else { changed.insert("module"); m.verifyModule() }

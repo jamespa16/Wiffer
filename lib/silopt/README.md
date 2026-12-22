@@ -50,6 +50,8 @@ for e in manager.errors { ... }                     // with options.verifyEach
 - `maxPasses` and `maxSubpasses` stop early, to find the change that breaks something, and
   `disabledPasses` and `simplifyOnly` are upstream's `-sil-disable-pass` and
   `-simplify-instruction`.
+- `willRun` and `didRun` are told about each run. A closure there that uses the manager needs
+  `[unowned(unsafe) manager]`, or it keeps the whole module alive.
 - No variable may hold an instruction while a pass can erase it (lib/nativesil/README.md).
 
 ## Which passes need ownership SSA
@@ -105,8 +107,8 @@ fresh copy, the verifiers after it, and how much it changed.
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
-toolchain's sil-opt with the same passes and compares function by function, new functions by
-their bodies. (`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc
+toolchain's sil-opt with the same passes and compares function by function, with the types and
+ownership of all values, new functions by their bodies. (`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc
 prints for a whole module: static stored properties, `@lifetime`, globals named by `$e...vp`,
 some internal classes, and `argno` in functions with inlined code have to be edited out first,
 and a few bodies dropped.

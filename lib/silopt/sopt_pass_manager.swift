@@ -43,6 +43,8 @@ public final class SoptPassManager {
   /// A function of the standard library by its Swift name, such as "_diagnoseUnexpected...".
   public var stdlibLoader: ((String) -> Function?)? = nil
   /// Told about each run: the pass, the function (nil: a module pass), whether it changed.
+  /// A closure that uses the manager needs `[unowned(unsafe) manager]`: a cycle keeps the
+  /// whole module alive.
   public var willRun: ((String, Function?) -> ())? = nil
   public var didRun: ((String, Function?, Bool) -> ())? = nil
 
