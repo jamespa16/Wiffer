@@ -485,14 +485,14 @@ extension Instruction {
   }
 
   var isTriviallyDead: Bool {
-    if results.contains(where: { !$0.uses.isEmpty }) {
+    if nsilInst(SwiftObject(self)).isUsed(ignoringDebugUses: false) {
       return false
     }
     return self.canBeRemovedIfNotUsed
   }
 
   var isTriviallyDeadIgnoringDebugUses: Bool {
-    if results.contains(where: { !$0.uses.ignoreDebugUses.isEmpty }) {
+    if nsilInst(SwiftObject(self)).isUsed(ignoringDebugUses: true) {
       return false
     }
     return self.canBeRemovedIfNotUsed

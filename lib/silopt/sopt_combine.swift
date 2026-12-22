@@ -12,33 +12,10 @@ let soptCombine = FunctionPass(name: "sil-combine") { (f: Function, c: FunctionP
 /// Loads are removed as well if they don't take, and an enum's payload if it consumed nothing.
 /// What makes something trivial of an owned value stays: it ends that value.
 func soptIsDead(_ i: Instruction) -> Bool {
-  if nsilInst(SwiftObject(i)).isUsedOrTerminator { return false }
+  if nsilInst(SwiftObject(i)).isUsed(ignoringDebugUses: true) { return false }
   if let l = i as? LoadInst { return l.loadOwnership != .take && l.uses.ignoreDebugUses.isEmpty }
   if let e = i as? UncheckedEnumDataInst { return e.enum.ownership != .owned && e.uses.ignoreDebugUses.isEmpty }
   return i.isTriviallyDeadIgnoringDebugUses && !i.operands.contains { $0.endsLifetime }
-}
-
-extension NsilInstNode {
-  /// Something other than a debug_value uses a result, or it ends a block: a quick test for
-  /// most of what isn't dead.
-  var isUsedOrTerminator: Bool {
-    func isUsed(_ v: NsilValueNode) -> Bool {
-      var u = v.firstUse
-      while let o = u {
-        if nsilInst(o.pointee.user).nsilKind != .debugValueInst { return true }
-        u = o.pointee.nextUse
-      }
-      return false
-    }
-    switch nsilKind.category {
-    case .single: return isUsed(self)
-    case .term: return true
-    case .multiple:
-      for r in extra?.results ?? [] where isUsed(r.getAs(NsilValueNode.self)) { return true }
-      return false
-    default: return false
-    }
-  }
 }
 
 extension NsilInstKind {
