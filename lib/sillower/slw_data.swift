@@ -94,6 +94,16 @@ extension SlwModule {
             guard let f = i as? FunctionRefInst else { throw SlwError("function_ref") }
             return try address(try symbol(f.referencedFunction))
         case .addressToPointerInst: return try operand(0)
+        case .builtinInst:
+            guard let b = i as? BuiltinInst else { throw SlwError("builtin") }
+            let name = b.name.string
+            // A pointer and an integer of its size are the same bytes.
+            guard name == "inttoptr_Word" || name == "inttoptr_Int64" || name == "ptrtoint_Word" || name == "ptrtoint_Int64" else {
+                throw SlwError("builtin \"" + name + "\" in an initialiser")
+            }
+            let x = try operand(0)
+            guard x.bytes.count == 8, l.size == 8 else { throw SlwError("builtin \"" + name + "\" in an initialiser: another size") }
+            return x
         case .thinToThickFunctionInst: c.put(try operand(0), at: 0)
         default: throw SlwError("\(i.nsilKind.name) in an initialiser")
         }
