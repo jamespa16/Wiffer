@@ -545,6 +545,8 @@ extension SgnEmitter {
         func add(_ c: SgnConstant, _ over: SgnConstant?) {
             if let over, let i = out.firstIndex(where: { $0.method == over || $0.implementation == over }) {
                 for k in out.indices where out[k].method == out[i].method || out[k].implementation == over { out[k].implementation = c; out[k].kind = .Override }
+                // Callers that know the class see its own type.
+                if needsNewEntry(decl(c), over: decl(over)) { out.append(Entry(method: c, implementation: c, kind: .Normal)) }
                 return
             }
             // One with generic parameters of its own can only be called directly.
@@ -571,6 +573,25 @@ extension SgnEmitter {
         return out
     }
 
+    /// Whether an override has another type than the method (NeedsNewVTableEntryRequest).
+    /// Classes are pointers either way.
+    private func needsNewEntry(_ d: SwlDecl, over b: SwlDecl) -> Bool {
+        if d.kind == .initializer || d.kind == .accessor { return false }
+        guard let owner = d.parent?.selfNominal, let up = b.parent?.selfNominal else { return false }
+        var over = sema.selfType(of: owner), steps = 0
+        while types.kind(over) == .nominal, types.payload(over) != up.id, steps < 1000 {
+            let cl = sema.decls[Int(types.payload(over))], (params, args) = sema.contextSubstitution(of: cl, for: over)
+            over = sema.substitute(sema.superclass(of: cl), params, args)
+            steps += 1
+        }
+        let (names, args) = sema.contextSubstitution(of: up, for: over)
+        func isReference(_ t: SwlType) -> Bool { type(sema.object(t, types) ?? t).sgnIsReference }
+        func same(_ x: SwlType, _ y: SwlType) -> Bool { x == y || isReference(x) && isReference(y) }
+        let mine = sema.params(of: d), theirs = sema.params(of: b)
+        guard mine.count == theirs.count, d.modifiers.contains(.throwing) == b.modifiers.contains(.throwing) else { return true }
+        for (x, y) in zip(mine, theirs) where !same(x.type, sema.substitute(y.type, names, args)) { return true }
+        return !same(sema.resultType(of: d), sema.substitute(sema.resultType(of: b), names, args)) || sema.thrownType(of: d) != sema.substitute(sema.thrownType(of: b), names, args)
+    }
     private func vtable(_ d: SwlDecl) throws(SgnError) {
         guard let cl = nominal(d) as? ClassDecl else { return }
         var list: [BridgedVTableEntry] = []
@@ -591,7 +612,7 @@ extension SgnEmitter {
     /// Whether the implementation can be called as the method, `self` aside.
     private func fits(_ a: SgnConstant, _ b: SgnConstant) -> Bool {
         let f = info(a).type.node.function!, g = info(b).type.node.function!
-        guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, (f.errorResult == nil) == (g.errorResult == nil) else { return false }
+        guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, f.errorResult == nil || f.errorResult?.convention == g.errorResult?.convention, f.errorResult != nil || g.errorResult?.convention != .Indirect else { return false }
         func isReference(_ t: BridgedASTType) -> Bool { t.sgnIsReference || t.isOptional() && t.node.children[0].sgnIsReference }
         func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || isReference(x.getRawType()) && isReference(y.getRawType()) }
         for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(x.type, y.type) { return false }
