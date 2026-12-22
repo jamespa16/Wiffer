@@ -204,7 +204,7 @@ final class Gen {
         case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
         case 32, 33: bounds()
         case 34: fields()
-        case 35: halves()
+        case 35: if chance(50) { halves() } else { tags() }
         default: if f.noSSE { op() } else { floatOp() }
         }
     }
@@ -224,6 +224,26 @@ final class Gen {
             add(f.icmp(.sge, i, k(8)))
         } else { add(c) }
         if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// Runs of bits of a word, as tagged values keep them: masked, moved and compared.
+    func tags() {
+        let low = rng.below(62), high = low + 1 + rng.below(64 - low)
+        let ones: UInt64 = high - low == 64 ? ~0 : (1 << UInt64(high - low)) - 1, mask = (chance(85) ? ones : rng.next()) << UInt64(low)
+        func some() -> UInt64 { chance(30) ? 0 : chance(40) ? mask : rng.next() & mask }
+        // Often a word that has this tag, or nearly
+        var w = pick(.i64)
+        let tag = some()
+        if chance(60) { w = f.bin(.or, f.bin(.and, w, f.iconst(.i64, Int64(bitPattern: chance(50) ? ~mask : rng.next()))), f.iconst(.i64, Int64(bitPattern: tag))) }
+        let p = f.bin(.and, w, f.iconst(.i64, Int64(bitPattern: mask)))
+        switch rng.below(5) {
+        case 0: add(p)
+        case 1: add(f.bin(.lshr, p, f.iconst(.i64, Int64(chance(70) ? low : rng.below(64)))))
+        case 2, 3: add(f.icmp(chance(50) ? .eq : .ne, p, f.iconst(.i64, Int64(bitPattern: tag))))
+        default:
+            let k = tag &- UInt64(rng.below(2))
+            add(f.icmp([.ult, .uge, .ule, .ugt][rng.below(4)], chance(80) ? w : p, f.iconst(.i64, Int64(bitPattern: k))))
+        }
+        if chance(15) { add(p) }
     }
     /// Numbers below 2^32 in 64 bits, compared with such numbers, and signs turned around.
     func halves() {

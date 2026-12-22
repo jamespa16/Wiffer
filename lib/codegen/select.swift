@@ -633,8 +633,71 @@ final class CgSelector {
             aluRI(4, x.type == .i64 ? 8 : 4, d, reg(a), n)
         } else if let bit = CgSelector.oneBit(~k) {
             begin(CgMInst(.bitRI, size: 8, sub: 6, imm: Int64(bit))); o(.defReuse, d); o(.useGap, reg(a)); end()
+        } else if k > 0 && k & (k + 1) == 0 {
+            // The low bits: away with the others, and back
+            let t = newVReg(.i64), n = Int64(k.leadingZeroBitCount)
+            shiftImm(4, 8, t, reg(a), n); shiftImm(5, 8, d, t, n)
+        } else if ~k & (~k &+ 1) == 0 {
+            let t = newVReg(.i64), n = Int64(k.trailingZeroBitCount)
+            shiftImm(5, 8, t, reg(a), n); shiftImm(4, 8, d, t, n)
         } else {
             aluRR(4, 8, d, reg(a), constReg(k))
+        }
+    }
+
+    /// The `and` that makes `v`, if nobody else wants it and its mask is a constant that no
+    /// instruction holds.
+    private func farMask(_ v: Int32) -> (a: Int32, mask: UInt64)? {
+        guard let y = def(v), y.op == .and, y.type == .i64, uses[v] == 1, vregOf[v] < 0 else { return nil }
+        let left = f.constant(y.a) != nil
+        guard let k = f.constant(left ? y.a : y.b), Int32(exactly: k) == nil, k < 0 || k > 0xffff_ffff else { return nil }
+        return (left ? y.b : y.a, UInt64(bitPattern: k))
+    }
+    private func andSmall(_ d: Int32, _ a: Int32, _ k: UInt64) {
+        if k == 0xff || k == 0xffff { begin(CgMInst(.movzx, size: k == 0xff ? 1 : 2)); o(.def, d); o(.useAny, a); end() }
+        else { aluRI(4, 4, d, a, Int32(truncatingIfNeeded: k)) }
+    }
+    /// A comparison with a constant of which only high bits count: they are moved down, and
+    /// the constants fit the instructions.
+    private func compareHigh(_ a: Int32, _ cc: CgCC, _ c: UInt64) -> CgCond? {
+        func shifted(_ v: Int32, _ n: Int, _ to: UInt64, _ cc: CgCC) -> CgCond {
+            let t = newVReg(.i64)
+            shiftImm(5, 8, t, reg(v), Int64(n))
+            var cc = cc, to = to
+            if to == 1 && cc == .ult { cc = .eq; to = 0 } else if to == 1 && cc == .uge { cc = .ne; to = 0 }
+            begin(CgMInst(.cmpRI, size: to == 0 ? 8 : 4, imm: Int64(Int32(truncatingIfNeeded: to)))); o(.useAny, t); end()
+            return CgCond(cc: cc.rawValue)
+        }
+        switch cc {
+        case .eq, .ne:
+            guard let (p, k) = farMask(a), c & ~k == 0 else { return nil }
+            let s = k.trailingZeroBitCount, w = k >> UInt64(s)
+            if w & (w &+ 1) != 0 || (c == 0 && w == 1) { return nil }
+            if s == 0 && c == 0 {
+                let t = newVReg(.i64)
+                shiftImm(4, 8, t, reg(p), Int64(k.leadingZeroBitCount))
+                begin(CgMInst(.cmpRI, size: 8, imm: 0)); o(.useAny, t); end()
+                return CgCond(cc: cc.rawValue)
+            }
+            if s < 32 { return nil }
+            if k >> 63 == 1 { return shifted(p, s, c >> UInt64(s), cc) }
+            let t = newVReg(.i64)
+            shiftImm(5, 8, t, reg(p), Int64(s))
+            if c == 0 { begin(CgMInst(.testRI, size: 4, imm: Int64(Int32(truncatingIfNeeded: w)))); o(.useAny, t); end() }
+            else {
+                let u = newVReg(.i64)
+                andSmall(u, t, w)
+                begin(CgMInst(.cmpRI, size: 4, imm: Int64(Int32(truncatingIfNeeded: c >> UInt64(s))))); o(.useAny, u); end()
+            }
+            return CgCond(cc: cc.rawValue)
+        case .ult, .uge:
+            if c == 0 || c.trailingZeroBitCount < 32 { return nil }
+            return shifted(a, c.trailingZeroBitCount, c >> UInt64(c.trailingZeroBitCount), cc)
+        case .ugt, .ule:
+            let n = c &+ 1
+            if n == 0 || n.trailingZeroBitCount < 32 { return nil }
+            return shifted(a, n.trailingZeroBitCount, n >> UInt64(n.trailingZeroBitCount), cc == .ugt ? .uge : .ult)
+        default: return nil
         }
     }
 
@@ -668,6 +731,16 @@ final class CgSelector {
         let op = x.op == .shl ? 4 : x.op == .lshr ? 5 : x.op == .ashr ? 7 : 0
         let a: Int32
         if let c = f.constant(alias(x.b, widen: false)) {
+            if x.op == .lshr, x.type == .i64, c & 63 != 0, let (p, k) = farMask(x.a) {
+                // (p & k) >> c: the mask fits after the shift.
+                let w = k >> UInt64(c & 63)
+                if w == ~0 >> UInt64(c & 63) { shiftImm(5, 8, d, reg(p), c & 63); return }
+                if w <= 0xffff_ffff {
+                    let t = newVReg(.i64)
+                    shiftImm(5, 8, t, reg(p), c & 63); andSmall(d, t, w)
+                    return
+                }
+            }
             a = x.op == .lshr ? extended(x.a, signed: false) : x.op == .ashr ? extended(x.a, signed: true) : reg(x.a)
             shiftImm(op, size, d, a, c & Int64(size * 8 - 1))
             return
@@ -824,6 +897,7 @@ final class CgSelector {
         var a = x.a, b = x.b, cc = CgCC(rawValue: x.aux)!
         let size = x.type.size
         if f.constant(a) != nil && f.constant(b) == nil { swap(&a, &b); cc = cc.swapped }
+        if x.type == .i64, let c = f.constant(b), let r = compareHigh(a, cc, UInt64(bitPattern: c)) { return r }
         if let c = imm32(b) {
             if c == 0 {
                 if let y = def(a), y.op == .and, uses[a] == 1, vregOf[a] < 0 {
