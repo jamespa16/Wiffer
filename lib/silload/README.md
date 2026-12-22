@@ -66,6 +66,8 @@ None of it is in Wiffer's programs.
 `fixtures/module.sil` is a whole program (`module.swift`), `fixtures/printing.sil` what sil-opt
 makes of hand-written functions, `fixtures/lowering.sil` how upstream lowers functions that are
 stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had,
+`fixtures/typed.sil` and `fixtures/owned.sil` what sil-opt prints with `-sil-print-types` and
+`-sil-print-ownership` of functions about `@moveOnly` types and kinds of ownership,
 `fixtures/Swift.decls` the standard library's header, trimmed.
 
 `SILLOAD_CORPUS=build/silcorpus` runs every binary that `tools/swallow/silcorpus/corpus.sh` wrote
@@ -82,4 +84,4 @@ for the same reasons.
 
 `SILLOAD_FILES=<files or directories>` with `SILLOAD_LIB=build/silcorpus/Stdlib/Swift.decls` loads
 other files; `SILLOAD_PRINTED=1` for what a compiler printed, `SILLOAD_PRINT=1` to print it back and
-compare, `SILLOAD_NOVERIFY=1` to leave out the verifier.
+compare, `SILLOAD_WITH=types` or `=ownership` if it was printed with these, `SILLOAD_NOVERIFY=1` to leave out the verifier.

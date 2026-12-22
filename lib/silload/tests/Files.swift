@@ -59,6 +59,18 @@ func contains(_ text: [UInt8], _ s: StaticString) -> Bool {
     return false
 }
 
+/// SILLOAD_WITH=types,ownership: the files were printed with sil-opt's -sil-print-types and
+/// -sil-print-ownership. The names of fixtures say it: `typed.sil`, `owned.sil`.
+nonisolated(unsafe) var printedWith = getenv("SILLOAD_WITH").map { String(cString: $0) } ?? ""
+
+extension SldLoader {
+    func printer() -> SldPrinter {
+        let p = SldPrinter(self), with = printedWith.split(separator: ",")
+        p.printsTypes = with.contains("types"); p.printsOwnership = with.contains("ownership")
+        return p
+    }
+}
+
 /// Loads everything in the file; `verify`: and runs the vendored verifier on each function.
 func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true, print shouldPrint: Bool = false, isOpaque: Bool = false) {
     stats.files += 1
@@ -105,7 +117,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
             s.loaded += 1
             s.instructions += f.body!.insts.count
             if shouldPrint && !hasScopes {
-                if printer == nil { printer = SldPrinter(l) }
+                if printer == nil { printer = l.printer() }
                 let item = StxItem.function(printer!.function(r, debugInfo: hasScopes))
                 compare(withoutBareError(l.ctx, f, itemText(l.ctx, withoutSugar(.function(f), types))), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
             }
@@ -129,7 +141,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
                 return itemText(l.ctx, i)
             }
             var have: [[UInt8]] = []
-            (printer ?? SldPrinter(l)).each(debugInfo: hasScopes) { have.append(text($0)) }
+            (printer ?? l.printer()).each(debugInfo: hasScopes) { have.append(text($0)) }
             let want = items.filter(isCompared).map { text(withoutSugar($0, types)) }
             compareItems(want, have, name, &s.printed)
         }

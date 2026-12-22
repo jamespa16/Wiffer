@@ -66,8 +66,12 @@ func fixtures(_ t: Tests, _ library: StxTypeTable) {
     // properties and payloads, packs, `inout` and `consuming`, `partial_apply` of `@substituted`.
     // shapes.sil is written by hand from what the corpus has: a global that refers to a later
     // one, a result with labels, a type in a function, a use order inside a transform.
-    for name in ["module.sil", "printing.sil", "lowering.sil", "shapes.sil"] {
+    // typed.sil and owned.sil are what sil-opt prints of the same functions, about `@moveOnly`
+    // types and kinds of ownership, with -sil-print-types and with -sil-print-ownership.
+    for name in ["module.sil", "printing.sil", "lowering.sil", "shapes.sil", "typed.sil", "owned.sil"] {
         guard let text = t.readFile("lib/silload/fixtures/" + name) else { continue }
+        printedWith = name == "typed.sil" ? "types" : name == "owned.sil" ? "ownership" : ""
+        defer { printedWith = "" }
         var s = LoadStats()
         loadFile(library, text, .printed, name, &s, print: true)
         t.equal(s.errors.count, 0, name + ": errors")
