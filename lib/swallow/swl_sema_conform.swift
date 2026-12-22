@@ -340,8 +340,14 @@ extension SwlSema {
         case .layout:
             let subject = reduced(r.subject)
             if types.isTypeParameter(subject) { return signature?.isClass(subject) ?? false }
-            return isClassType(subject)
+            return isClassArgument(subject)
         }
+    }
+    /// Whether it can stand for a `T: AnyObject`: not an existential with witness tables,
+    /// which is more than one reference.
+    func isClassArgument(_ type: SwlType) -> Bool {
+        guard types.kind(type) == .existential else { return isClassType(type) }
+        return isClassType(type) && types.existentialProtocols(type).allSatisfy { isSendable(decls[Int($0)]) || isInvertible(decls[Int($0)]) }
     }
     func isClassType(_ type: SwlType) -> Bool {
         switch types.kind(type) {

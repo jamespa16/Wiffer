@@ -463,7 +463,7 @@ extension SwlExprChecker {
             let a = resolvedValue(c.a)
             if isVariableOrMember(a) { return .unsolved }
             if types.isTypeParameter(a) { return signature?.isClass(a) == true ? .solved : .failed }
-            return sema.isClassType(a) ? .solved : .failed
+            return sema.isClassArgument(a) ? .solved : .failed
         case .forEach: return simplifyForEach(c)
         case .arguments: return simplifyArguments(c)
         }

@@ -106,3 +106,11 @@ func e87() { let x = if true { 1 } else { "a" }; _ = x }  // ! branches have mis
 func e88() { let x = if true { 1 }; _ = x }  // ! 'if' must have an unconditional 'else' to be used as expression
 func e89() { _ = &g78 }  // ! '&' may only be used to pass an argument to an inout parameter
 func e90() { defer { return } }  // ! 'return' cannot transfer control out of a defer statement
+protocol P91 { var n: Int { get } }
+protocol O91: AnyObject {}
+func object91<T: AnyObject>(_ t: T) -> Int { 1 }
+func e91(_ x: Any) -> Bool { x is P91 }  // ! cannot perform a dynamic cast to a type involving protocol 'P91' in Embedded Swift
+func e92(_ x: Any) -> P91.Type? { x as? P91.Type }  // ! cannot perform a dynamic cast to a type involving protocol 'P91' in Embedded Swift
+func e93(_ x: Any) -> Bool { x is Sendable }  // ! marker protocol 'Sendable' cannot be used in a conditional cast
+func e94(_ x: Any) -> Bool { x is [P91] }
+func e95(_ o: O91) -> Int { object91(o) }  // ! no way to call this with arguments of type (main.O91)

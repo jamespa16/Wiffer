@@ -233,11 +233,19 @@ func swlWrittenType(_ b: PatternBindingSyntax) -> TypeSyntax? {
 }
 
 extension SwlExprChecker {
-    /// The value of `var a: Int?`, which has none written: `nil`.
+    /// The value of `var a: Int?`, which has none written: `nil`; of a tuple of such, one of them.
     func implicitNil(_ b: PatternBindingSyntax, _ d: VariableDeclSyntax) -> Int32? {
-        guard b.initializer == nil, d.bindingSpecifier.tokenKind == .keyword(.var), let type = swlWrittenType(b),
-              type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) else { return nil }
-        return body.add(.nilLiteral, SwlRange(offset(swlStart(d)), max(span(type).end, span(b).end)), [], .implicit)
+        guard b.initializer == nil, d.bindingSpecifier.tokenKind == .keyword(.var), let type = swlWrittenType(b), sema.startsAsNil(type) else { return nil }
+        return implicitNil(type, SwlRange(offset(swlStart(d)), max(span(type).end, span(b).end)))
+    }
+    private func implicitNil(_ type: TypeSyntax, _ range: SwlRange) -> Int32 {
+        guard let tuple = type.as(TupleTypeSyntax.self) else { return body.add(.nilLiteral, range, [], .implicit) }
+        if tuple.elements.count == 1, let only = tuple.elements.first { return implicitNil(only.type, range) }
+        return body.add(.tuple, range, tuple.elements.map { e in
+            let id = implicitNil(e.type, range)
+            body[id].label = sema.label(e.firstName)
+            return id
+        }, .implicit)
     }
 
     // MARK: What is in scope at the start

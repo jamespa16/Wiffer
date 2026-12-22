@@ -769,7 +769,7 @@ extension SwlSema {
         // `var a: Int?`, written so, is nil.
         return decl.typeSyntax.map { startsAsNil($0) } ?? false
     }
-    private func startsAsNil(_ syntax: TypeSyntax) -> Bool {
+    func startsAsNil(_ syntax: TypeSyntax) -> Bool {
         if let tuple = syntax.as(TupleTypeSyntax.self) { return tuple.elements.allSatisfy { startsAsNil($0.type) } }
         return syntax.is(OptionalTypeSyntax.self) || syntax.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
     }

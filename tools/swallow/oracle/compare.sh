@@ -10,6 +10,7 @@
 #
 # x:<program>, x:lib/<library>, x:<file>.swift: every expression, pattern and loop of the bodies of that
 # program, or of one library or file by itself (expressions.py), with the time for each.
+# x:stdlib: those of the stdlib's own bodies.
 #
 # The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
 # $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
@@ -69,17 +70,19 @@ program() {
   differences "$n"
 }
 bodies() {
-  local what="$1" n flags=(); n="$(basename "$what" .swift)"
+  local what="$1" n flags=(--module main) facts=main main=(); n="$(basename "$what" .swift)"
+  main=(--module main "@$O/$n.list")
   case "$what" in
-  *.swift) flags=(--flag=-parse-as-library); echo "$what" > "$O/$n.list" ;;
-  lib/*) flags=(--flag=-parse-as-library); ls "$what"/*.swift > "$O/$n.list" ;;
+  stdlib) n=SwiftX; flags=(--stdlib); facts=Swift; main=(); cp $O/Swift.list $O/SwiftX.list ;;
+  *.swift) flags+=(--flag=-parse-as-library); echo "$what" > "$O/$n.list" ;;
+  lib/*) flags+=(--flag=-parse-as-library); ls "$what"/*.swift > "$O/$n.list" ;;
   *) grep '\.swift$' "$CMD/$n" > "$O/$n.list" ;;
   esac
   echo "=== expressions of $what"
   [[ -f $O/Swift.usrs ]] || python3 $T/expressions.py usrs $O/Swift.usrs --stdlib "@$O/Swift.list"
-  [[ -f "$O/$n.x" ]] || python3 $T/expressions.py facts "$O/$n.x" --usrs $O/Swift.usrs --module main ${flags[@]+"${flags[@]}"} "@$O/$n.list"
-  $O/swallow-facts "${CONDITIONS[@]}" --expressions --time --facts main --module SwiftShims lib/swallow/shims/SwiftShims.swift \
-    --module Swift "@$O/Swift.list" --module main "@$O/$n.list" > "$O/$n.y" 2> "$O/$n.xdiag" || { tail -5 "$O/$n.xdiag"; status=1; }
+  [[ -f "$O/$n.x" ]] || python3 $T/expressions.py facts "$O/$n.x" --usrs $O/Swift.usrs "${flags[@]}" "@$O/$n.list"
+  $O/swallow-facts "${CONDITIONS[@]}" --expressions --time --facts $facts --module SwiftShims lib/swallow/shims/SwiftShims.swift \
+    --module Swift "@$O/Swift.list" ${main[@]+"${main[@]}"} > "$O/$n.y" 2> "$O/$n.xdiag" || { tail -5 "$O/$n.xdiag"; status=1; }
   grep -E ' error: |^expressions|^check|errors, ' "$O/$n.xdiag" | tail -${SHOW:-5}
   python3 $T/expressions.py diff "$O/$n.x" "$O/$n.y" --show "${SHOW:-5}" --allow $T/allow-expressions.txt || status=1
 }
@@ -106,7 +109,7 @@ for what in "$@"; do
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
     done
     F=lib/swallow/tests/expr
-    for n in calls statements; do
+    for n in calls statements existentials values; do
       SHOW=0 bodies "$F/$n.swift"
       python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
     done ;;

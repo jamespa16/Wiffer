@@ -844,6 +844,20 @@ extension SwlExprChecker {
 
     // MARK: Casts
 
+    /// Embedded Swift can't find out at run time what a type conforms to (upstream says
+    /// nothing about patterns, nor about protocols further inside of a type).
+    private func checkCast(_ to: SwlType, _ id: Int32, _ isForced: Bool) {
+        var type = withoutOptionals(to)
+        while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype { type = types.typeOperand(type, 0) }
+        guard types.kind(type) == .existential else { return }
+        let protocols = types.existentialProtocols(type).map { sema.decls[Int($0)] }
+        if let p = protocols.first(where: { !sema.isSendable($0) && !sema.isInvertible($0) }) {
+            fail(id, "cannot perform a dynamic cast to a type involving protocol '\(types.text(p.name))' in Embedded Swift")
+        }
+        if !isForced, let p = protocols.first(where: { sema.isSendable($0) }) {
+            fail(id, "marker protocol '\(types.text(p.name))' cannot be used in a conditional cast")
+        }
+    }
     /// How a checked cast is done.
     func castKind(_ from: SwlType, _ to: SwlType) -> SwlCastKind {
         if from == to || canConvert(from, to) { return .coercion }
@@ -857,6 +871,7 @@ extension SwlExprChecker {
         let kind = body[id].kind
         let from = type(value)
         let to = kind == .conditionalCast ? object(body[id].type)! : kind == .isCast ? simplify(body[id].thrown) : body[id].type
+        checkCast(to, id, kind == .forcedCast)
         let how = castKind(from, to)
         body[id].value = how.rawValue
         if how == .coercion || kind == .isCast { return id }
