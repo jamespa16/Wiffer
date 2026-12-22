@@ -121,7 +121,7 @@ extension StxContext {
                 var r = es[es.endIndex - 1].type
                 // `@lifetime(copy 0) (@out A, @error B)` is about all of them.
                 var inside = r
-                while self[inside].kind == .attributed, convention(self[inside].name) == nil { inside = elem(inside, 0).type }
+                while self[inside].kind == .attributed, bytes(self[inside].name).elementsEqual([0x6c, 0x69, 0x66, 0x65, 0x74, 0x69, 0x6d, 0x65]) { inside = elem(inside, 0).type }
                 if self[inside].kind == .tuple { r = inside }
                 // The elements of a tuple are results, but labels say that one result is
                 // a tuple: specialized functions have such.
