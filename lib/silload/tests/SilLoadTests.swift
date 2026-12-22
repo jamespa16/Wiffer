@@ -16,6 +16,7 @@ func libTests(_ t: Tests) {
     errorCases(t, library)
     declarationCases(t, library)
     invalidFunctions(t, library)
+    memoryLifetimes(t, library)
     brokenGraphs(t, library)
     graphMutants(t, library)
     upstreamTests(t, text)
@@ -37,7 +38,7 @@ func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ ful
     func text(_ d: StxTypeDecl) -> String {
         func list(_ l: [StxType]) -> String { l.map { ctx.text($0) }.joined(separator: ",") }
         func clause(_ c: StxType) -> String { list(ctx.elems(c).map { $0.type }) }
-        var s = "\(ctx.string(d.path)) \(d.kind.rawValue) \(ctx.text(d.signature)):\(list(d.inherited)) where \(clause(d.requirements)) \(d.hasDeinit) \(d.isNoncopyable) \(d.hasRawLayout)"
+        var s = "\(ctx.string(d.path)) \(d.kind.rawValue) \(ctx.text(d.signature)):\(list(d.inherited)) where \(clause(d.requirements)) \(d.hasDeinit) \(d.isNoncopyable) \(d.hasRawLayout) \(d.alignment)"
         for a in d.associatedTypes { s += ";\(ctx.string(a.name)):\(list(a.inherited)) \(clause(a.requirements))" }
         for f in d.fields where !f.isStatic { s += ";\(ctx.string(f.name)):\(ctx.text(f.type)) \(f.isLet) \(f.ownership.rawValue)" }
         for c in d.cases { s += ";\(ctx.string(c.name))\(ctx.text(c.payload)) \(c.isIndirect)" }
@@ -76,11 +77,13 @@ func fixtures(_ t: Tests, _ library: StxTypeTable) {
     // `@dynamic_self`, opened types, `struct $NC ()`, debug variables with two transforms.
     // lowering.sil, from lowering.swift as module.sil from module.swift: functions in stored
     // properties and payloads, packs, `inout` and `consuming`, `partial_apply` of `@substituted`.
+    // throwing.sil, from throwing.swift in the same way: typed errors where a type parameter is
+    // declared, default values in a payload.
     // shapes.sil is written by hand from what the corpus has: a global that refers to a later
     // one, a result with labels, a type in a function, a use order inside a transform.
     // typed.sil and owned.sil are what sil-opt prints of the same functions, about `@moveOnly`
     // types and kinds of ownership, with -sil-print-types and with -sil-print-ownership.
-    for name in ["module.sil", "printing.sil", "lowering.sil", "shapes.sil", "typed.sil", "owned.sil"] {
+    for name in ["module.sil", "printing.sil", "lowering.sil", "shapes.sil", "throwing.sil", "typed.sil", "owned.sil"] {
         guard let text = t.readFile("lib/silload/fixtures/" + name) else { continue }
         printedWith = name == "typed.sil" ? "types" : name == "owned.sil" ? "ownership" : ""
         defer { printedWith = "" }
@@ -195,7 +198,7 @@ func accessCases(_ t: Tests, _ library: StxTypeTable) {
     t.section("access levels")
     load(library, """
     struct Outer { public struct Inner { var x: Int } }
-    public struct Seen { private struct Hidden { var x: Int }; public struct Shown { var x: Int } }
+    @_alignment(16) public struct Seen { private struct Hidden { var x: Int }; public struct Shown { var x: Int } }
     open class C { func m() }
     protocol P : C {}
     sil @f : $@convention(thin) (Outer.Inner, Seen.Hidden, Seen.Shown, @guaranteed C) -> () {
@@ -214,6 +217,9 @@ func accessCases(_ t: Tests, _ library: StxTypeTable) {
         let p = try? l.nominalDecl(l.ctx.internType(.name, name: l.ctx.intern("P"))) as? ProtocolDecl
         t.check(p?.requiresClass == true, "only subclasses of C conform to P")
         t.check(l.module.declares(f.arguments[0].type.nominal!), "declared here")
+        let seen = try? l.nominalDecl(l.ctx.internType(.name, name: l.ctx.intern("Seen")))
+        t.equal(seen?.nsilAlignment ?? -1, 16, "@_alignment")
+        t.equal(f.arguments[2].type.nominal!.nsilAlignment, 0, "none")
     }
 }
 
@@ -289,6 +295,8 @@ let upstreamRejects: [(file: String, functions: [String])] = [
     ("cyclic_entry.sil", ["patatino"]),
     ("dead_code_elimination_nontrivial_ossa.sil", ["dce_dead_guaranteedphi"]),
     ("lifetime_resolution_block_order.sil", ["storage_laid_out_after_load"]),
+    ("lifetime_resolution_remove_silgen_lifetimes.sil", ["test_move_value_load_copy_nonlexical", "test_move_value_load_copy_lexical"]),
+    ("lifetime_resolution_storage_unit.sil", ["cpa_indirect_in_apply_is_take", "cpa_indirect_in_apply_is_take_twice", "cpa_indirect_in_apply_is_take_twice_nc", "cpa_loop_reinit_is_take", "cpa_field_take_then_whole"]),
     ("lifetime_resolution_resolve_markdep.sil", ["test_markdep_escaping_interior_consume"]),
     ("lifetime_resolution_resolve_unit_xfail.sil", ["test_two_consumes_one_instruction"]),
     ("lifetime_resolution_resolve_unit.sil", ["test_copy_before_interior_consume", "test_copy_before_interior_consume_noncopyable", "test_use_before_final_consume", "test_hoist_destroy_across_branch", "test_copy_and_hoist_across_branch", "test_hoist_into_dead_end", "test_consume_inside_loop", "test_copy_before_assign", "test_hoist_destroy_across_assign_branch", "test_deinit_barrier_forces_boundary_consume_copy", "test_lexical_hoist_across_branch_with_barrier", "test_lexical_hoist_join_point_barrier", "test_use_before_branch_consume", "test_interior_destroy", "test_borrow_scope_then_consume", "test_consume_one_path_no_use", "test_lexical_barrier_below_consume", "test_lexical_barrier_below_consume_branch"]),

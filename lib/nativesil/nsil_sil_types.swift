@@ -779,8 +779,8 @@ extension NsilASTContext {
     var parts: [BridgedASTType] = []
     for i in 0 ..< last { parts.append(generalize(n.children[i], pattern: part(i), &g)) }
     if f.parameters.count == last { for i in 0 ..< last { f.parameters[i].type = parts[i].canonical } }
-    if let e = f.errorResult, let o = isOpaque ? e : p.node.function!.errorResult {
-      f.errorResult!.type = generalize(e.type.getRawType(), pattern: o.type.getRawType(), &g).canonical
+    if let e = f.errorResult, let o = isOpaque ? p : p.node.function!.errorResult?.type.getRawType() {
+      f.errorResult!.type = generalize(e.type.getRawType(), pattern: o, &g).canonical
     }
     let r = generalize(n.children[last], pattern: part(last), &g)
     return functionType(parameters: parts, result: r, f)

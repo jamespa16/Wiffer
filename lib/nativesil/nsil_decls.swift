@@ -259,6 +259,7 @@ final class NsilNominalInfo {
   var traitsKnown = false
   var providerAsked = false
   var traits = NsilDeclTraits()
+  var alignment = 0
   var fields: [VarDecl] = []
   var cases: [EnumElementDecl] = []
   var superclass = BridgedASTType(type: nil)
@@ -353,6 +354,9 @@ extension NominalTypeDecl {
   public var nsilFields: [VarDecl] { nsilResolve().fields }
   public var nsilCases: [EnumElementDecl] { nsilResolve().cases }
   public var nsilTraits: NsilDeclTraits { nsilResolve().traits }
+  /// `@_alignment(n)`; 0: none. No SIL depends on it, only the layout in memory.
+  public var nsilAlignment: Int { nsilResolve().alignment }
+  public func nsilSetAlignment(_ n: Int) { nsilNominal!.alignment = n; changed() }
 
   /// Declares the stored properties of a struct or class, in order. For a class,
   /// only its own.
