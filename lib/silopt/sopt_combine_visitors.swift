@@ -11,6 +11,7 @@ extension SoptCombiner {
     case let x as InjectEnumAddrInst: visitInject(x)
     case let x as UncheckedEnumDataAddrInstBase: visitEnumDataAddress(x)
     case let x as CondBranchInst: visitBranch(x)
+    case let x as SwitchValueInst: visitSwitch(x)
     case let x as SelectEnumInst: visitSelect(x)
     case let x as TupleExtractInst:
       if x.fieldIndex == 1, let b = x.tuple as? BuiltinInst, !canOverflow(b), let zero = integer(0, x.type, before: x) { replaceTrivial(x, zero) }
@@ -392,6 +393,23 @@ extension SoptCombiner {
   }
 
   // MARK: Control flow
+
+  /// On a truth value it is a cond_br.
+  private func visitSwitch(_ i: SwitchValueInst) {
+    let c = i.operands[0].value, n = i.operands.count - 1
+    if fixedWidth(c.type) != 1 { return }
+    var ways: (zero: BasicBlock?, one: BasicBlock?) = (nil, nil)
+    for k in 0 ..< n {
+      guard let x = literal(i.operands[k + 1].value) else { return }
+      if x.bits == 0 { ways.zero = i.successors[k] } else { ways.one = i.successors[k] }
+    }
+    if i.successors.count > n {
+      if ways.zero == nil { ways.zero = i.successors[n] } else if ways.one == nil { ways.one = i.successors[n] }
+    }
+    guard let zero = ways.zero, let one = ways.one else { return }
+    Builder(before: i, edit).createCondBranch(condition: c, trueBlock: one, falseBlock: zero)
+    edit.erase(instruction: i)
+  }
 
   private func visitBranch(_ i: CondBranchInst) {
     let c = i.condition

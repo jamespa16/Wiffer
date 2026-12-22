@@ -3,7 +3,8 @@
 // SILROUTE_TIMES=1 prints the time of each pass, SILROUTE_VERIFY=1 checks after each,
 // SILROUTE_TRACE=1 names each pass and function before it runs (the last line is what
 // trapped), SILROUTE_DUMP=<file> writes the SIL, SILROUTE_PASSES=<n> stops after n passes and
-// SILROUTE_DISABLE=<names> leaves some out.
+// SILROUTE_DISABLE=<names> leaves some out. SILROUTE_FUNCTION=<symbol> prints that function
+// before the first pass and after each that changes it.
 
 func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
     let module = p.loader.module
@@ -29,6 +30,20 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
         m.didRun = { n, _, _ in
             times[n, default: (0, 0)].micros += Int(clock()) - t0
             times[n]!.runs += 1
+        }
+    }
+    if let n = getenv("SILROUTE_FUNCTION") {
+        let name = String(cString: n), printer = SldPrinter(p.loader)
+        func show(_ pass: String, _ f: Function?) {
+            guard let f, f.name.string == name else { return }
+            print("--- " + pass)
+            print(String(decoding: printer.text(f), as: UTF8.self))
+        }
+        for f in module.functions { show("before", f) }
+        let next = m.didRun
+        m.didRun = { n, f, isChanged in
+            next?(n, f, isChanged)
+            if isChanged { show(n, f) }
         }
     }
     start = clock()

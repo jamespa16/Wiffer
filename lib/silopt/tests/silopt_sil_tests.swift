@@ -63,6 +63,23 @@ func stTestSil(_ t: Tests) {
     """, ["sil-combine"]) { f in
         t.check(stCount(f["twice"], "strong_re") == 0 && stCount(f["twice"], "struct") == 0, "nothing counts it", f["twice"] ?? "")
     }
+    t.section("a switch on a truth value")
+    stRun(t, library, """
+    import Builtin
+    sil @truth : $@convention(thin) (Builtin.Int1, Builtin.Int64, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64, %2 : $Builtin.Int64):
+      %3 = integer_literal $Builtin.Int1, -1
+      switch_value %0 : $Builtin.Int1, case %3: bb1, default bb2
+    bb1:
+      br bb3(%1 : $Builtin.Int64)
+    bb2:
+      br bb3(%2 : $Builtin.Int64)
+    bb3(%8 : $Builtin.Int64):
+      return %8 : $Builtin.Int64
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stHas(f["truth"], "cond_br %0, bb1, bb2"), "is a branch", f["truth"] ?? "")
+    }
     t.section("moves that separate nothing")
     stRun(t, library, """
     import Builtin
