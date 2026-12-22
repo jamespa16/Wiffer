@@ -47,8 +47,7 @@
 // # Size
 //
 // Declarations, types and rules are small next to the syntax trees: the stdlib's
-// 17,000 declarations are 38 MB on 102 MB of trees, Swallow itself with the stdlib
-// needs 333 MB for everything.
+// 17,000 declarations with all answers about them are 65 MB on 102 MB of trees.
 //
 // # Who uses it
 //
