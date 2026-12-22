@@ -60,6 +60,13 @@ final class SoptInitMemory {
   var isDerivedSelf: Bool { mark.kind == .derivedSelf }
   var isAnyDerivedSelf: Bool { mark.kind == .derivedSelf || mark.kind == .derivedSelfOnly }
 
+  /// Whether a superclass has the property. Upstream takes the number of its field in the
+  /// superclass for one in this class, and stops at an assertion if that goes wrong.
+  func isInherited(_ property: VarDecl) -> Bool {
+    guard let own = type.nominal as? ClassDecl else { return false }
+    return !own.nsilInitAccessorProperties.contains { $0 === property }
+  }
+
   /// Without the one for `super.init`.
   var numMemoryElements: Int { numElements - (isDerivedSelf ? 1 : 0) }
 
@@ -150,6 +157,7 @@ extension MarkUninitializedInst {
     switch operand.value {
     case let s as AllocStackInst: v = s.debugVariable; d = s.varDecl
     case let b as AllocBoxInst: v = b.debugVariable; d = b.varDecl
+    case let a as FunctionArgument: d = a.decl as? VarDecl      // what an `init` accessor initialises
     case let g as GlobalAddrInst:
       if let d = g.global.varDecl { return (d.nsilNameIdentifier.description, d.isLet, d) }
     default: break
@@ -496,9 +504,10 @@ private struct SoptInitCollector {
         || s is CopyValueInst || s is MarkUnresolvedNonCopyableValueInst:
         work += s.uses
         continue
-      case let a as AssignOrInitInst:
+      case let a as AssignOrInitInst where a.soptProperty.map({ p in !memory.isInherited(p) }) ?? true:
         collectAssignOrInit(a, 0)
         continue
+      case is AssignOrInitInst: break      // it can only be set, by all of `self`
       case let p as PartialApplyInst:
         if p.soptIsOnlyForAssignOrInit || collectClosure(p, o, &visited) { continue }
         kind = .escape

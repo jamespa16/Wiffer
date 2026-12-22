@@ -208,6 +208,8 @@ final class SoptInitChecker {
   // MARK: The uses
 
   func run() {
+    // Upstream adds hop_to_executor where `self` is complete.
+    if memory.isSelf, f.isAsync, let k = memory.type.nominal as? ClassDecl, k.nsilFlags.contains(.isActor) { report("an async initialiser of an actor") }
     var n = 0
     while n < uses.count {
       let u = uses[n]
@@ -221,6 +223,7 @@ final class SoptInitChecker {
         case .load, .indirectIn:
           let a = check(u)
           if !a.isInitialized { diagnoseLoad(u, a) }
+          else if let x = i as? AssignOrInitInst, u.field == nil { diagnoseSecondInit(x); uses[n].kind = .set; toUpdate.append(n) }
         case .inOutArgument, .inOutSelfArgument: checkInOut(u)
         case .escape:
           let a = check(u)
@@ -234,7 +237,8 @@ final class SoptInitChecker {
     }
     if !errors.isEmpty {
       // The checker of noncopyable types would only repeat them.
-      f.bridged.node.nsilSemanticsAttrs.append(f.bridged.node.module.ast.string("sil.optimizer.moveonly.diagnostic.ignore"))
+      let ignore = f.bridged.node.module.ast.string("sil.optimizer.moveonly.diagnostic.ignore")
+      if !f.bridged.node.nsilSemanticsAttrs.contains(where: { $0.isSame(ignore) }) { f.bridged.node.nsilSemanticsAttrs.append(ignore) }
       return
     }
     if memory.mark.kind == .indirectResult && !checkResult() { return }
@@ -272,7 +276,7 @@ final class SoptInitChecker {
       uses[n].kind = a != nil && u.count == 0 && isAllInitialized() ? .set : .initialization
     } else if isInitialized {
       if let a {
-        if a.setter is Undef { diagnose(.immutable_property_already_initialized, [a.soptPropertyName], at: a.location) }
+        diagnoseSecondInit(a)
         uses[n].kind = isAllInitialized() ? .set : .assign
       } else { uses[n].kind = .assign }
     } else {
@@ -282,6 +286,11 @@ final class SoptInitChecker {
       return
     }
     toUpdate.append(n)
+  }
+
+  /// Without a setter there is only the first value.
+  private func diagnoseSecondInit(_ a: AssignOrInitInst) {
+    if a.setter is Undef { diagnose(.immutable_property_already_initialized, [a.soptPropertyName], at: a.location) }
   }
 
   private func isStoreToAll(_ i: Instruction) -> Bool {

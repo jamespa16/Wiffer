@@ -4,7 +4,7 @@
 
 extension Location {
   /// Not of code that the compiler has added without a place of its own.
-  var soptHasSource: Bool { sourceLoc != nil || fileNameAndPosition != nil }
+  var soptHasSource: Bool { sourceLoc != nil || fileNameAndPosition.map { $0.line > 0 } ?? false }
 }
 
 /// The function as a method would name it: `x` of a property's accessor.

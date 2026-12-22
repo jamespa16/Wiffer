@@ -66,6 +66,16 @@ dead_debug_variable_elimination.sil:1 ok
 dead_store_elim.sil:1 ok
 dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
+definite_init_closures.sil:1 ok
+definite_init_crashes.sil:1 ok
+definite_init_crashes_objc.sil:1 ok
+definite_init_markuninitialized_delegatingself.sil:1 ok
+definite_init_markuninitialized_derivedself.sil:1 ok
+definite_init_markuninitialized_rootself.sil:1 ok
+definite_init_markuninitialized_var.sil:1 ok
+definite_init_moveonly.sil:1 ok
+definite_init_moveonly_controlflowdep_init.sil:1 ok
+definite_init_tuple.sil:1 ok
 destroy-hoisting.sil:1 ok
 devirt_release.sil:4 ok
 devirt_try_apply.sil:2 -devirt
@@ -79,6 +89,7 @@ globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
 implicit_destroy_checker.sil:1 -deinitable
+init_accessors.sil:1 ok
 init_static_globals.sil:1 ok
 inline_begin_apply.sil:2 ok
 let-property-lowering.sil:1 ok
@@ -114,6 +125,7 @@ mandatory_templvalueopt.sil:2 ok
 merge_borrow_scopes.sil:1 ok
 merge_cond_fail.sil:1 ok
 merge_cond_fail.sil:2 ok
+moveonly_addresschecker_di_interactions.sil:1 ok
 moveonly_deinit_devirtualization.sil:1 ok
 named_return_value_opt.sil:1 ok
 noreturn_folding.sil:1 ok
@@ -128,6 +140,7 @@ pack_specialization.sil:1 -loader
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
 predictable_memopt_ownership.sil:1 ok
+raw_sil_inst_lowering.sil:1 ok
 read_only_global_vars.sil:1 ok
 redundant_load_and_dead_store_elim.sil:1 ok
 redundant_load_elim.sil:1 ok

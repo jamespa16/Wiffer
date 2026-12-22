@@ -2,21 +2,25 @@
 // files can't be read here or don't say. What comes out is what sil-opt makes of the same text;
 // for the linker, what swiftc has after it.
 
-private func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], bodies: String? = nil,
-                         _ change: (inout SoptOptions) -> () = { _ in }, _ body: (SldLoader) -> ()) {
+/// `prepare` gets the module before the passes, to add what the text doesn't say. Locations are lines.
+func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], bodies: String? = nil,
+                 _ change: (inout SoptOptions) -> () = { _ in }, prepare: (SldLoader) -> () = { _ in }, _ body: (SldLoader) -> ()) {
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
+    reader.recordsLines = true
     do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes[0], "line \(error.line): \(error.message)"); return }
     var run = StUpstreamRun("", line: 0, [], nil)
     run.reason = nil
     run.wholeModule = true
     run.features = [.Embedded]
+    run.declarationLines = reader.declarationLines
     change(&run.options)
     stLoadAll(library, items, run) { l, errors in
         for e in errors { t.check(false, passes[0], e.message) }
         let m = SoptPassManager(l.module, run.options), other = bodies.map { StLibrary(Array($0.utf8)) }
         other?.attach(m, l)
         defer { other?.detach() }
+        prepare(l)
         t.equal(m.run(named: passes), [], "passes")
         for e in other?.errors ?? [] { t.check(false, passes[0], e) }
         m.verifyModule()
@@ -37,6 +41,7 @@ private func stShape(_ bodies: [String: String], _ name: String) -> String {
 }
 
 func stTestMandatory(_ t: Tests) {
+    stTestInitialization(t)
     guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = StxTypeTable(StxContext())
     library.add(header); library.addShims(); library.endLibrary()

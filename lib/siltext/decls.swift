@@ -19,8 +19,6 @@ struct StxField {
     var hasInitialValue = false
     /// Where it is in the text if `add` was told where that starts, or 0.
     var line = 0
-    /// `x` if the field is the `_x` that `@Wrapper var x` stands for.
-    var wrappedName = StxName.none
 }
 
 /// `var x: Int { @storageRestrictions(initializes: _x, accesses: _y) init; set }`
@@ -28,6 +26,8 @@ struct StxInitAccessor {
     var name: StxName, type: StxType
     var initializes: [StxName] = [], accesses: [StxName] = []
     var hasSetter = false
+    /// `@Wrapper var x`, which initialises `_x`.
+    var isWrapper = false
 }
 
 struct StxCase {
@@ -74,6 +74,8 @@ struct StxTypeDecl {
     /// `@_eagerMove`, `@_lexical`: when values of the type end.
     var isEagerMove = false, isLexical = false
     var isFinal = false
+    /// `actor A`; then `kind` is `.class`.
+    var isActor = false
     enum Access: UInt8 { case `private`, `fileprivate`, `internal`, package, `public`, open }
     /// As declared, whatever is around it; `@usableFromInline` is as good as public.
     var access = Access.internal
@@ -272,17 +274,23 @@ extension StxTypeTable {
                     let type = try q.type()
                     q.blanks()
                     if !stored && q.c == 0x7b && !hasObservers(q) {
-                        if !isStatic, let name = list.first, let a = initAccessor(q, name, type) { decls[decl].initAccessors.append(a) }
+                        guard !isStatic, let name = list.first else { return }
+                        var a = StxInitAccessor(name: name, type: type)
+                        if !initAccessor(q, &a) {
+                            // Printed SIL has `@Wrapper var x: T { get set }` and then the `_x`.
+                            if wrapper.isEmpty { return }
+                            a.initializes = [underscored(name)]
+                            a.isWrapper = true
+                        }
+                        decls[decl].initAccessors.append(a)
                         return
                     }
                     // `@Box var x: T` in a hand-written test; printed SIL has the fields themselves.
                     if !wrapper.isEmpty && !stored && !isStatic {
                         let storage = ctx.internType(.name, name: wrapper, [StxTypeElem(type)])
                         for x in list {
-                            let name = ctx.intern([UInt8(ascii: "_")] + ctx.bytes(x))
-                            add([name], storage, hasInitialValue: false)
-                            decls[decl].fields[decls[decl].fields.count - 1].wrappedName = x
-                            decls[decl].initAccessors.append(StxInitAccessor(name: x, type: type, initializes: [name], hasSetter: !isLet))
+                            add([underscored(x)], storage, hasInitialValue: false)
+                            decls[decl].initAccessors.append(StxInitAccessor(name: x, type: type, initializes: [underscored(x)], hasSetter: !isLet, isWrapper: true))
                         }
                     } else { add(list, type, hasInitialValue: initialValue) }
                 } while q.accept(0x2c)
@@ -322,12 +330,14 @@ extension StxTypeTable {
                 return
             }
             let kind: StxTypeDecl.Kind
+            var isActor = false
             if isWord("struct") { kind = .struct }
             else if isWord("enum") { kind = .enum }
             else if isWord("class") || isWord("actor") {
                 q.blanks()
                 if q.looking(atWord: "func") || q.looking(atWord: "var") || q.looking(atWord: "subscript") { isStatic = true; continue }
                 kind = .class
+                isActor = isWord("actor")
             } else if isWord("protocol") { kind = .protocol }
             else if isWord("extension") {
                 q.blanks()
@@ -359,6 +369,7 @@ extension StxTypeTable {
             d.isEagerMove = eagerMove
             d.isLexical = lexical
             d.isFinal = final
+            d.isActor = isActor
             d.access = usableFromInline ? .public : access
             d.isAddressableForDeps = addressable
             d.alignment = alignment
@@ -406,12 +417,15 @@ extension StxTypeTable {
         return q.looking(atWord: "willSet") || q.looking(atWord: "didSet")
     }
 
-    /// What the accessors in the braces say about `init`. Leaves the position where it is.
-    private func initAccessor(_ q: StxParser, _ name: StxName, _ type: StxType) -> StxInitAccessor? {
+    private func underscored(_ n: StxName) -> StxName { ctx.intern([UInt8(ascii: "_")] + ctx.bytes(n)) }
+
+    /// What the accessors in the braces are; false if there is no `init`. Leaves the position
+    /// where it is.
+    private func initAccessor(_ q: StxParser, _ a: inout StxInitAccessor) -> Bool {
         let save = q.pos
         defer { q.pos = save }
         q.pos += 1
-        var a = StxInitAccessor(name: name, type: type), isInit = false
+        var isInit = false
         func list() -> [StxName] {
             var out: [StxName] = []
             guard q.accept(0x3a) else { return out }
@@ -434,13 +448,13 @@ extension StxTypeTable {
                 repeat {
                     if q.accept(word: "initializes") { a.initializes = list() } else if q.accept(word: "accesses") { a.accesses = list() } else { break }
                 } while q.accept(0x2c)
-                if !q.accept(0x29) { return nil }
+                if !q.accept(0x29) { return false }
                 continue
             } else if StxParser.isIdent(q.c) { while StxParser.isIdent(q.c) { q.pos += 1 } }
             else if q.c == 0x7b { q.pos += 1; var depth = 1; while q.pos < q.end && depth > 0 { depth += q.c == 0x7b ? 1 : q.c == 0x7d ? -1 : 0; q.pos += 1 } }
             else { q.pos += 1 }
         }
-        return isInit ? a : nil
+        return isInit
     }
 
     /// `: A, @unchecked B & C`, or nothing.

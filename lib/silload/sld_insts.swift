@@ -220,8 +220,9 @@ extension SldLoader {
     private func undef(_ t: BridgedType, _ b: SldBody) -> Value { BridgedValue(obj: nsilUndef(b.function, t)).value }
 
     private func attributeText(_ a: ArraySlice<StxArg>) -> BridgedStringRef {
-        var out = ctx.string(StxName(id: a[a.startIndex].a))
-        for x in a.dropFirst() { out += x.kind == .word ? "=" + ctx.string(StxName(id: x.a)) : " " + String(x.int) }
+        let name = StxName(id: a[a.startIndex].a), isAssign = instAttributes[name] == .assign      // `[assign=0]`
+        var out = ctx.string(name)
+        for x in a.dropFirst() { out += x.kind == .word ? "=" + ctx.string(StxName(id: x.a)) : (isAssign ? "=" : " ") + String(x.int) }
         return interned(Array(out.utf8))
     }
 

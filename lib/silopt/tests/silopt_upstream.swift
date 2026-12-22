@@ -4,6 +4,7 @@
 //
 //   SILOPT_ROOT=dir      other files than vendor/swift-tests/SILOptimizer
 //   SILOPT_ONLY=name     only files whose name contains it; prints what happens to each run
+//                        and what is diagnosed
 //   SILOPT_PRINT=1       and the module afterwards
 //   SILOPT_ORACLE=path   runs upstream's sil-opt with the same command, loads what it
 //                        prints, and compares the functions with ours; SDKROOT for files
@@ -529,7 +530,12 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         if verbose { m.willRun = { n, f in print("    \(n) \(f?.name.string ?? "")") } }
         if run.incompleteLifetimes { for f in l.module.functions where f.hasOwnership { f.bridged.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true } }
         var diagnosed: [NsilDiagnostic] = []
-        l.module.ast.diagnosticHandler = { diagnosed.append($0) }
+        l.module.ast.diagnosticHandler = { d in
+            diagnosed.append(d)
+            if !verbose { return }
+            let at = d.filePosition.map { "\(String($0.path)):\($0.line):\($0.column)" } ?? "\(d.location.position)"
+            print("    \(at): \(d.id.severity == .error ? "error" : d.id.severity == .note ? "note" : "warning"): \(d.message)")
+        }
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
         s.clock += Int(clock() - start)
