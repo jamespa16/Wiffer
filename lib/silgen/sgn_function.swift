@@ -530,9 +530,13 @@ final class SgnFunction {
         let value = v.value!, t = value.bridged.getType()
         if t.isAddress() { return v }
         let a = try temporary(t)
-        if v.hasCleanup || isTrivial(value) || value.bridged.getOwnership() == .None {
+        if v.hasCleanup {
             try store(try forward(v), a)
-            return isTrivial(value) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
+            return SgnValue(a, push(.destroy(a)))
+        }
+        if isTrivial(value) || value.bridged.getOwnership() == .None {
+            _ = try builder().createStore(value.bridged, a.bridged, 3)
+            return SgnValue(a)
         }
         // Only lent: so is the copy in memory.
         let b = try single(builder().createStoreBorrow(value.bridged, a.bridged))

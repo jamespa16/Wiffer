@@ -55,7 +55,14 @@ extension SgnFunction {
         case .tuple: return try tuple(id, want)
         case .array:
             let element = types.kind(t) == .nominal && types.payload(t) == sema.known("Array")?.id ? types.typeOperand(t, 0) : nil
-            guard let element else { throw unsupported("an array literal of another type", id) }
+            guard let element else {
+                // `init(arrayLiteral:)` gets an array.
+                guard let d = e.literalInitializers(node, t, sema.signature(of: owner)).initializer, let proto = sema.known("ExpressibleByArrayLiteral"), let a = sema.associatedType(types.name("ArrayLiteralElement"), in: proto),
+                      let array = sema.known("Array") else { throw unsupported("an array literal of another type", id) }
+                let member = sema.memberType(a, of: t), x = sema.signature(of: owner)?.reduce(member) ?? member, at = types.nominal(array, [x])
+                let v = SgnRValue(at, try self.array(body.children(id).map { [$0] }, x, at))
+                return try initialize(with: d, t, [v], t, want)
+            }
             return SgnRValue(t, try array(body.children(id).map { [$0] }, element, t))
         case .varargs: return SgnRValue(t, try array(body.children(id).map { [$0] }, types.typeOperand(t, 0), t))
         case .dictionary: return try dictionary(id, want)
@@ -78,6 +85,10 @@ extension SgnFunction {
         case .dynamicType: return try dynamicType(id)
         case .functionConversion:
             let inner = stripped(child()), wanted = want.function ?? lowered(t)
+            // `{ $0 + $1 }` for a function of a tuple: taken apart by a thunk.
+            if types.kind(type(inner)) == .function, types.functionParams(type(inner)).count != types.functionParams(t).count {
+                return SgnRValue(t, try converted(try single(try emit(child(), SgnWant(zero: want.zero))), wanted))
+            }
             if body[inner].kind == .closure || body[inner].kind == .autoclosure || isFunctionReference(inner) {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
             }
@@ -92,11 +103,12 @@ extension SgnFunction {
             let made = child(1)
             var open: [Int32] = []
             opened(made, &open)
-            for (n, x) in zip(open, v) { opaqueRValues[n] = x }
+            // Each in one piece; taken apart again where it is used.
+            for (n, x) in zip(open, v) { opaqueRValues[n] = isTuple(x.type) && !x.values.isEmpty ? SgnRValue(x.type, try single(x)) : x }
             defer { for n in open { opaqueRValues[n] = nil } }
             return try emit(made, want)
         case .openedValue:
-            if let v = opaqueRValues[id] { return v }
+            if let v = opaqueRValues[id] { return isTuple(v.type) && v.values.count == 1 ? try rvalue(v.type, v.values[0]) : v }
             if let v = opaqueValues[id] { return SgnRValue(t, v) }
             throw error("internal error: an opened value without its source", id)
         case .matchVariable:
@@ -586,14 +598,14 @@ extension SgnFunction {
     }
 
     /// `!`
-    func forced(_ v: SgnValue, isLValue: Bool, at id: Int32 = -1) throws(SgnError) -> SgnValue {
+    func forced(_ v: SgnValue, isLValue: Bool, at id: Int32 = -1, position: Int32 = -1) throws(SgnError) -> SgnValue {
         let yes = makeBlock(), no = makeBlock()
         let had = v.hasCleanup, isLent = !isPlusOne(v), t = v.type
         guard let given = v.value else { throw error("internal error: `!` of nothing") }
         let x = t.isAddress() ? given : isLent ? given : try forward(v)
         try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
         block = no
-        var args = try sourceLocation(id >= 0 ? forceOffset(id) : 0)
+        var args = try sourceLocation(position >= 0 ? position : id >= 0 ? forceOffset(id) : 0)
         let implicit = id >= 0 && body[id].flags.contains(.implicit) ? 1 : 0
         args.append(.value(SgnRValue(types.builtin(.int, 1), SgnValue(try integerLiteral(ast.builtinInteger(width: 1), implicit)))))
         _ = try call(try plain(try library("_diagnoseUnexpectedNilOptional"), []), nil, args, .void, .none)

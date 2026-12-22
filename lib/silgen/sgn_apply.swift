@@ -78,7 +78,10 @@ extension SgnFunction {
             if flags.contains(.inout) { return true }
             guard case .node(let id) = a else { return false }
             switch body[stripped(id)].kind {
-            case .defaultArgument, .inoutToPointer, .arrayToPointer, .stringToPointer: return true
+            case .defaultArgument:
+                let n = body[stripped(id)]
+                return e.callSideDefault(sema.decls[Int(n.decl)], Int(n.value)) == nil
+            case .inoutToPointer, .arrayToPointer, .stringToPointer: return true
             case .injectIntoOptional:
                 let inner = body[stripped(body.child(stripped(id), 0))].kind
                 return inner == .inoutToPointer || inner == .arrayToPointer || inner == .stringToPointer
@@ -89,7 +92,11 @@ extension SgnFunction {
             if isDelayed(a, flags) {
                 var a = a
                 // The place is found now, the access starts later.
-                if flags.contains(.inout), case .node(let id) = a { a = .place(try lvalue(id, .readWrite)) }
+                if flags.contains(.inout), case .node(let id) = a {
+                    var l = try lvalue(id, .readWrite)
+                    l.position = body[id].start
+                    a = .place(l)
+                }
                 delayed.append((k, a, pattern, flags))
                 return
             }
@@ -155,13 +162,14 @@ extension SgnFunction {
             let v = try borrowedValue(try lvalue(stripped(id), t.isAddress() ? .borrowedAddress : .borrowedObject))
             return try adjusted(v, t, c)
         }
-        return try argument(a, t, c)
+        // A pointer's access lasts until the call is over.
+        return try argument(a, t, c, isDelayed: true)
     }
 
     private func isConsumed(_ c: BridgedArgumentConvention) -> Bool { c == .Direct_Owned || c == .Indirect_In }
 
     /// The value for one SIL parameter.
-    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false) throws(SgnError) -> SgnValue {
         let v: SgnValue
         switch a {
         case .value(let r): v = try single(r)
@@ -177,7 +185,7 @@ extension SgnFunction {
                 return SgnValue(to.to, to.cleanup)
             }
             if t.ast.isLoweredFunction() { want.function = t.getObjectType() }
-            if isConsumed(c) { v = try single(try emit(id, want)) } else {
+            if isConsumed(c) || isDelayed { v = try single(try emit(id, want)) } else {
                 let r = want
                 v = try evaluation { () throws(SgnError) in try self.single(try self.emit(id, r)) }
             }
@@ -355,9 +363,9 @@ extension SgnFunction {
     /// `begin_apply`: what it yields and the cleanup that ends it.
     func callCoroutine(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
-        // The arguments live as long as the access: their cleanups stay.
-        let values = try arguments(c, t, me, args)
-        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup)) }
+        // The arguments live as long as the access: they are lent.
+        var values = try arguments(c, t, me, args)
+        for (i, v) in values.enumerated() where v.hasCleanup && !v.isAddress && !isConsumed(info.parameters[i].convention) { values[i] = try borrowed(v) }
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         let made = try raw(f, c, t, [], values, true)
         guard let token = made.last else { throw error("internal error: a coroutine without a token") }
@@ -606,14 +614,18 @@ extension SgnFunction {
 
     /// An initialiser as `T(...)` calls it, for literals.
     func initialize(with d: SwlDecl, _ t: SwlType, _ args: [SgnRValue], _ result: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
-        let k = e.constant(.allocator, d), me = try metatypeValue(types.metatype(t))
+        let k = e.constant(.allocator, d), mt = types.metatype(t)
         let subs: [SwlType]
         if d.parent?.kind == .protocol {
             subs = [t]
-            return try call(callee(.witness(k, t), k, subs), .value(me), args.map { .value($0) }, result, want)
+            return try call(callee(.witness(k, t), k, subs), .value(try metatypeValue(mt)), args.map { .value($0) }, result, want)
         }
         subs = e.contextArguments(of: d, for: t)
-        return try call(callee(.constant(k), k, subs), .value(me), args.map { .value($0) }, result, want)
+        let c = try callee(.constant(k), k, subs)
+        // An extension of a protocol wants to know the type at run time.
+        let own = c.type.nsilSubstGenericArgs(c.substitutions).node.function!.parameters.last?.type.getRawType()
+        let me = SgnRValue(mt, SgnValue(try metatype(own.map { $0.isMetatypeType() ? BridgedType($0) : lowered(mt) } ?? lowered(mt))))
+        return try call(c, .value(me), args.map { .value($0) }, result, want)
     }
     func metatypeValue(_ t: SwlType) throws(SgnError) -> SgnRValue { SgnRValue(t, SgnValue(try metatype(lowered(t)))) }
 }

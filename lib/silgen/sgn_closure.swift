@@ -237,9 +237,31 @@ extension SgnFunction {
         if from == want { return v }
         if from.ast.isLoweredFunction(), want.ast.isLoweredFunction() { return try function(v, want) }
         if from.ast.isMetatypeType(), want.ast.isMetatypeType() { return SgnValue(try metatype(want)) }
+        if !v.isAddress, want.ast.isOptional() { return try optional(v, want) }
         if v.isAddress { throw unsupported("\(nsilDescribe(from)) in memory as \(nsilDescribe(want))") }
         if from.ast.sgnIsReference, want.ast.sgnIsReference { return try upcast(v, want) }
         throw unsupported("\(nsilDescribe(from)) as \(nsilDescribe(want))")
+    }
+
+    /// An optional whose value has to be converted (emitOptionalToOptional), or a value as one.
+    private func optional(_ v: SgnValue, _ want: BridgedType) throws(SgnError) -> SgnValue {
+        let inner = want.getEnumCasePayload(someIndex, fb), t = v.type
+        guard t.ast.isOptional(), isLoadable(want) else {
+            guard isLoadable(want) else { throw unsupported("\(nsilDescribe(t)) as \(nsilDescribe(want))") }
+            let x = try converted(v, inner)
+            return x.hasCleanup ? managed(try enumValue(want, someIndex, try forward(x))) : SgnValue(try enumValue(want, someIndex, x.value!))
+        }
+        if let e = v.value as? EnumInst, e.caseIndex == noneIndex { return SgnValue(try none(want)) }
+        let next = makeBlock(), no = makeBlock(), yes = makeBlock(), x = try forward(try plusOne(v))
+        try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
+        block = yes
+        let some = managed(forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), .owned))
+        let made = try scope { () throws(SgnError) in try self.enumValue(want, self.someIndex, try self.forward(try self.plusOne(try self.converted(some, inner)))) }
+        try branch(next, [made])
+        block = no
+        try branch(next, [try none(want)])
+        block = next
+        return managed(argument(next, want))
     }
 
     /// Whether a function of one type can be called as one of the other.

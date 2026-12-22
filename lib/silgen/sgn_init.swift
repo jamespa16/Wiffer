@@ -54,10 +54,27 @@ extension SgnFunction {
         try describeError()
         try bindCaptures(s.captures)
         try prepareEpilog()
+        if s.params.contains(where: { isUninhabited($0.type, 0) }) {
+            // Nobody can call it.
+            try unreachable()
+            return try emitEpilog()
+        }
         if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
             try result(of: root)
         } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else if body[root].kind == .deferStmt { try emitStatement(body.child(root, 0)) } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
         try emitEpilog()
+    }
+    /// isStructurallyUninhabited
+    private func isUninhabited(_ t: SwlType, _ depth: Int) -> Bool {
+        guard depth < 50, !t.isNone else { return false }
+        if isTuple(t) { return types.tupleElements(t).contains { isUninhabited($0.type, depth + 1) } }
+        guard types.kind(t) == .nominal else { return false }
+        let d = sema.decls[Int(types.payload(t))]
+        if d.kind != .enum { return false }
+        let (params, args) = sema.contextSubstitution(of: d, for: t)
+        return sema.enumElements(of: d).allSatisfy { c in
+            sema.hasPayload(c.decl) && sema.params(of: c.decl).contains { isUninhabited(sema.substitute($0.type, params, args), depth + 1) }
+        }
     }
     private func isStatement(_ id: Int32) -> Bool { id >= 0 && body[id].kind.isStatement }
     /// The closure's node, or the body's.
@@ -427,13 +444,51 @@ extension SgnFunction {
     }
     private func fields(_ nominal: SwlDecl) -> [SwlDecl] { sema.storedProperties(of: nominal).map { $0.decl } }
     private func destroyMembers(_ nominal: SwlDecl, _ v: Value) throws(SgnError) {
-        for d in fields(nominal) {
+        // `var next: Node?` of a Node: a long list must not need a long stack.
+        let own = sema.selfType(of: nominal), links = fields(nominal).filter { sema.object(sema.valueType(of: $0), types) == own && sema.referenceType(of: $0) == sema.valueType(of: $0) }
+        let link = links.count == 1 ? links[0] : nil
+        for d in fields(nominal) where d !== link {
             let t = v.bridged.getType().getFieldType(e.fieldIndex(d)! + inheritedFields(d), fb, false)
             if isTrivial(t) { continue }
             let a = try beginAccess(try refElementAddr(v, d), 3, 1)
             _ = try builder().createDestroyAddr(a.bridged)
             try ends(.endAccessInst, [a])
         }
+        if let link { try destroyChain(link, v) }
+    }
+    /// emitRecursiveChainDestruction
+    private func destroyChain(_ link: SwlDecl, _ v: Value) throws(SgnError) {
+        let t = v.bridged.getType().getFieldType(e.fieldIndex(link)! + inheritedFields(link), fb, false).getObjectType()
+        func begin(_ a: Value, _ kind: Int) throws(SgnError) -> Value { try simple(.beginAccessInst, [a], a.bridged.getType(), UInt32(kind) << 8 | 1 << 10 | 1 << UInt32(NsilBit.noNestedConflict)) }
+        let clean = makeBlock(), none = makeBlock(), shared = makeBlock(), unique = makeBlock(), some = makeBlock(), loop = makeBlock()
+        let empty = try self.none(t), place = try refElementAddr(v, link), at = try allocStack(t)
+        var a = try begin(place, 2)
+        var x = try load(a, take: true)
+        _ = try builder().createStore(empty.bridged, a.bridged, 1)
+        try ends(.endAccessInst, [a])
+        try store(x, at)
+        try branch(loop)
+        block = loop
+        let copy = try load(at)
+        try switchEnum(copy, [(someIndex, some), (noneIndex, none)])
+        block = some
+        try destroy(forwardingArgument(some, t.getEnumCasePayload(someIndex, fb), .owned))
+        try condBranch(try simple(.isUniqueInst, [at], BridgedType(ast.builtinInteger(width: 1))), unique, shared)
+        block = none
+        try branch(clean)
+        block = unique
+        let lent = try loadBorrow(at), object = try enumPayload(.uncheckedEnumDataInst, lent, someIndex)
+        a = try begin(try refElementAddr(object, link), 1)
+        x = try load(a)
+        try ends(.endAccessInst, [a])
+        try ends(.endBorrowInst, [lent])
+        _ = try builder().createStore(x.bridged, at.bridged, 2)
+        try branch(loop)
+        block = shared
+        try branch(clean)
+        block = clean
+        try destroy(at)
+        try ends(.deallocStackInst, [at])
     }
 
     /// emitDestroyingDestructor
@@ -539,6 +594,16 @@ extension SgnFunction {
         try prepareEpilog()
         try emitReturn(expression: id)
         try emitEpilog()
+    }
+    /// The default argument of a memberwise initialiser: the property's initial value.
+    func emitStoredDefault(_ d: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        if let a = returnAddresses.first, returnAddresses.count == 1 { try initialValue(of: d, SgnAddressInit(a), isCalled: true); try emitReturn([]) } else {
+            guard returnAddresses.isEmpty else { throw unsupported("a stored tuple as a default argument") }
+            let v = try plusOne(try initialValue(of: d, nil, isCalled: true))
+            try emitReturn(directResultTypes().count == 1 ? [try forward(v)] : try elements(v).map { (x) throws(SgnError) in try forward(x) })
+        }
     }
     /// `lazy var a: Int`, `var a: Int?`: nil.
     func emitNoValue() throws(SgnError) {

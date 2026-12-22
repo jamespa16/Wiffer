@@ -432,7 +432,73 @@ extension SgnEmitter {
 
     private func isRequirement(_ d: SwlDecl) -> Bool { d.parent?.kind == .protocol }
 
-    func lower(_ s: SgnShape, of proto: SwlDecl? = nil) -> BridgedASTType {
+    /// What a value that can't escape depends on: `@_lifetime` as written, else what is
+    /// clear without it (LifetimeDependenceInfo).
+    private func lifetimes(_ d: SwlDecl, _ s: SgnShape, _ info: NsilFunctionInfo, _ sig: BridgedGenericSignature) -> [BridgedLifetimeDependenceInfo] {
+        guard let escapable = sema.known("Escapable") else { return [] }
+        func escapes(_ t: SwlType) -> Bool {
+            types.kind(t) == .metatype || types.kind(t) == .function || types.kind(t) == .builtin || types.kind(t) == .tuple && types.tupleElements(t).isEmpty || sema.satisfies(t, escapable, s.signature)
+        }
+        // Where each parameter starts in the lowered type.
+        let declared = d.kind == .accessor && d.storage?.kind == .subscript ? sema.params(of: d.storage!) : sema.params(of: d)
+        let offset = max(0, s.params.count - declared.count)
+        var list: [(name: String, param: SwlParam, at: Int)] = [], at = 0
+        for (i, p) in s.params.enumerated() {
+            list.append((i >= offset ? types.text(declared[i - offset].name) : "newValue", p, at))
+            at += parameters(p, s.style, isSelf: false, sig).count
+        }
+        if let me = s.me { list.append(("self", me, at)) }
+        var out: [Int: BridgedLifetimeDependenceInfo] = [:]
+        let result = info.parameters.count
+        func scoped(_ i: BridgedLifetimeDependenceInfo, _ p: (name: String, param: SwlParam, at: Int)) -> BridgedLifetimeDependenceInfo {
+            var i = i
+            if i.scope.contains(p.at) { return i }
+            i.scope.append(p.at)
+            if p.param.flags.contains(.inout) { return i }
+            let q = properties(lowered(p.param.type, sig), sig)
+            if q.contains(.addressableForDeps) { i.conditionallyAddressable.append(p.at) }
+            return i
+        }
+        for a in d.attributes + (d.kind == .accessor ? d.storage?.attributes ?? [] : []) where types.text(a.name) == "_lifetime" || types.text(a.name) == "lifetime" {
+            var text = argument(a), target = result
+            if let colon = text.firstIndex(of: ":") {
+                let name = String(text[..<colon])
+                guard let p = list.first(where: { $0.name == name }) else { continue }
+                target = p.at
+                text = String(text[text.index(after: colon)...])
+            }
+            if target != result, out[target] != nil { continue }
+            var i = out[target] ?? BridgedLifetimeDependenceInfo()
+            i.targetIndex = target
+            i.fromAnnotation = true
+            for item in text.split(separator: ",") {
+                let words = item.split(separator: " ")
+                guard var name = words.last.map(String.init) else { continue }
+                if name == "immortal" { i.hasImmortalSpecifier = true; continue }
+                var isScope = words.count > 1 && words[0] == "borrow"
+                if name.hasPrefix("&") { name.removeFirst(); isScope = true }
+                guard let p = list.first(where: { $0.name == name }) else { continue }
+                if words.count == 1, !isScope { isScope = escapes(p.param.type) }
+                if isScope { i = scoped(i, p) } else if !i.inherit.contains(p.at) { i.inherit.append(p.at) }
+            }
+            out[target] = i
+        }
+        for p in list where p.param.flags.contains(.inout) && out[p.at] == nil && !escapes(p.param.type) {
+            var i = BridgedLifetimeDependenceInfo()
+            i.targetIndex = p.at
+            i.inherit = [p.at]
+            out[p.at] = i
+        }
+        if out[result] == nil, s.coroutine == 0, !escapes(s.result), let p = list.last, s.me != nil && d.kind != .initializer || list.count == 1 {
+            var i = BridgedLifetimeDependenceInfo()
+            i.targetIndex = result
+            if escapes(p.param.type) { i = scoped(i, p) } else { i.inherit = [p.at] }
+            out[result] = i
+        }
+        return out.keys.sorted().compactMap { out[$0]!.empty() ? nil : out[$0]! }
+    }
+
+    func lower(_ s: SgnShape, of proto: SwlDecl? = nil, for d: SwlDecl? = nil) -> BridgedASTType {
         let sig = signature(s.signature), info = NsilFunctionInfo()
         info.representation = s.representation
         if s.representation == .WitnessMethod, let p = proto.flatMap({ nominal($0) as? ProtocolDecl }) {
@@ -462,6 +528,7 @@ extension SgnEmitter {
             let e = lowered(s.thrown, sig)
             info.errorResult = BridgedResultInfo(e.canonical, properties(e, sig).contains(.addressOnly) ? .Indirect : .Owned)
         }
+        if let d { info.lifetimes = lifetimes(d, s, info, sig) }
         if !sig.isNull, !sig.areAllParamsConcrete() { info.invocationSignature = sig }
         return ast.silFunctionType(info)
     }
@@ -500,7 +567,7 @@ extension SgnEmitter {
         var s = shape(c)
         if c.isForeign { s.representation = .CFunctionPointer }
         let t: BridgedASTType
-        if c.kind == .entryPoint { t = entryPointType() } else if c.kind == .closure, let own = closures[Int(c.decl)].lowered { t = closureType(own, s) } else { t = lower(s, of: decl(c).parent) }
+        if c.kind == .entryPoint { t = entryPointType() } else if c.kind == .closure, let own = closures[Int(c.decl)].lowered { t = closureType(own, s) } else { t = lower(s, of: decl(c).parent, for: [.function, .allocator, .initializer].contains(c.kind) ? decl(c) : nil) }
         let made = SgnConstantInfo(c, name(c), s, t, signature(s.signature))
         constants[c] = made
         return made

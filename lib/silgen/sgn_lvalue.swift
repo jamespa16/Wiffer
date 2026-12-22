@@ -38,7 +38,7 @@ enum SgnPart {
     case structField(SwlDecl)
     case classField(SwlDecl)
     case tupleElement(Int)
-    case forceValue(isObject: Bool)
+    case forceValue(isObject: Bool, Int32)
     case accessor(SgnAccessorUse)
     /// `weak` and `unowned` storage as the value it refers to.
     case ownership(SwlType)
@@ -51,7 +51,7 @@ enum SgnPart {
             if case .accessor(let k, _) = u.strategy { return k != .get && k != .set }
             return false
         case .ownership: return false
-        case .forceValue(let isObject): return !isObject
+        case .forceValue(let isObject, _): return !isObject
         default: return true
         }
     }
@@ -62,6 +62,8 @@ struct SgnLValue {
     var kind: SgnAccessKind
     /// The formal type of the value.
     var type: SwlType
+    /// Where the source says what happens with it, if that is known.
+    var position: Int32 = -1
 }
 
 extension SgnFunction {
@@ -199,7 +201,7 @@ extension SgnFunction {
         case .forceValue:
             var l = try lvalue(body.child(id, 0), kind == .write ? .readWrite : kind)
             let isObject = kind != .readWrite && kind != .write && !(l.parts.last?.isPhysical ?? true)
-            l.parts.append(.forceValue(isObject: isObject))
+            l.parts.append(.forceValue(isObject: isObject, id))
             l.type = objectType(type(id)); l.kind = kind
             return l
         case .bindOptional:
@@ -316,7 +318,7 @@ extension SgnFunction {
         if k == .defaultArgument { return .node(id) }
         // A closure needs the parameter's own type.
         let p = sema.params(of: d)[i]
-        if types.kind(p.type) == .function || p.flags.contains(.inout) { return .node(id) }
+        if p.flags.contains(.inout) { return .node(id) }
         return .value(try emit(id, .none))
     }
 
@@ -339,10 +341,10 @@ extension SgnFunction {
                 let b = enforcement >= 0 ? try enterAccess(a, l.kind, enforcement) : a
                 return SgnValue(try marked(b, l.kind), isLValue: true)
             }
-            return enforcement < 0 ? v : SgnValue(try enterAccess(a, l.kind, enforcement), isLValue: true)
+            return enforcement < 0 ? v : SgnValue(try enterAccess(a, l.kind, enforcement), isLValue: !l.kind.isRead)
         case .structField(let d):
             guard let base, let v = base.value, let i = e.fieldIndex(d) else { throw error("internal error: no such field") }
-            if v.bridged.getType().isAddress() { return SgnValue(try structElementAddr(v, i), isLValue: true) }
+            if v.bridged.getType().isAddress() { return SgnValue(try structElementAddr(v, i), isLValue: !l.kind.isRead) }
             return SgnValue(try structExtract(try borrowed(base).value!, i))
         case .classField(let d):
             guard let base, let v = base.value else { throw error("internal error: a field of nothing") }
@@ -357,14 +359,14 @@ extension SgnFunction {
                 if e.has(d, "exclusivity"), e.argument(e.attribute(d, "exclusivity")!) == "checked" { a = try enterAccess(a, l.kind, 2) }
                 else if a.bridged.getType().isMoveOnly() { a = try enterAccess(a, l.kind, 3) }
             }
-            return SgnValue(try marked(a, l.kind), isLValue: true)
+            return SgnValue(try marked(a, l.kind), isLValue: !l.kind.isRead)
         case .tupleElement(let i):
             guard let base, let v = base.value else { throw error("internal error: an element of nothing") }
-            if v.bridged.getType().isAddress() { return SgnValue(try tupleElementAddr(v, i), isLValue: true) }
+            if v.bridged.getType().isAddress() { return SgnValue(try tupleElementAddr(v, i), isLValue: !l.kind.isRead) }
             return SgnValue(try single(builder().createTupleExtract(try borrowed(base).value!.bridged, i)))
-        case .forceValue:
+        case .forceValue(_, let id):
             guard let base else { throw error("internal error: `!` of nothing") }
-            return try forced(base, isLValue: !l.kind.isRead)
+            return try forced(base, isLValue: !l.kind.isRead, at: id, position: l.position)
         case .borrow:
             guard let base, let v = base.value else { throw error("internal error: a borrow of nothing") }
             if !v.bridged.getType().isAddress() { return try borrowed(base) }
@@ -390,8 +392,9 @@ extension SgnFunction {
                     let y = yields[0]
                     if y.isAddress || l.kind != .borrowedAddress && l.kind != .ownedAddress { return y }
                     let t = try temporary(y.type)
+                    if isTrivial(y.type) { try store(y.value!, t); return SgnValue(t) }
                     let b = try single(builder().createStoreBorrow(y.value!.bridged, t.bridged))
-                    if !isTrivial(y.type) { access(.endBorrow(b)) }
+                    access(.endBorrow(b))
                     return SgnValue(b)
                 }
             }
@@ -452,23 +455,27 @@ extension SgnFunction {
         if a.selfFlags.contains(.inout) || v.bridged.getType().ast.isMetatypeType() { return SgnRValue(u.baseType, base) }
         let isIndirect = isSelfIndirect(a)
         if v.bridged.getType().isAddress() {
-            if isIndirect || !isLoadable(v) { return SgnRValue(u.baseType, SgnValue(v)) }
-            if isTrivial(v) { return SgnRValue(u.baseType, SgnValue(try load(v))) }
-            let b = try loadBorrow(v)
-            access(.endBorrow(b))
-            return SgnRValue(u.baseType, SgnValue(b))
+            // What changes later isn't lent as it is (shouldLoadBaseAddress).
+            let isLent = isIndirect && (!base.isLValue || a.accessorKind == .borrow)
+            if isLent || !isLoadable(v) { return SgnRValue(u.baseType, SgnValue(v)) }
+            let b = SgnValue(try isTrivial(v) ? load(v) : loadBorrow(v))
+            if !isTrivial(v) { access(.endBorrow(b.value!)) }
+            return SgnRValue(u.baseType, b)
         }
         if a.selfFlags.contains(.owned) { return SgnRValue(u.baseType, base) }
         let b = isSet && !isIndirect ? SgnValue(v) : try borrowed(base)
-        if !isIndirect { return SgnRValue(u.baseType, b) }
-        let t = try temporary(v.bridged.getType())
-        if isTrivial(v) {
-            try store(b.value!, t)
-            return SgnRValue(u.baseType, SgnValue(t))
+        return SgnRValue(u.baseType, isIndirect ? try inMemory(b) : b)
+    }
+    /// Memory for as long as the access (formallyMaterialize).
+    private func inMemory(_ v: SgnValue) throws(SgnError) -> SgnValue {
+        let t = try temporary(v.type)
+        if isTrivial(v.type) {
+            try store(v.value!, t)
+            return SgnValue(t)
         }
-        let lent = try single(builder().createStoreBorrow(b.value!.bridged, t.bridged))
+        let lent = try single(builder().createStoreBorrow(v.value!.bridged, t.bridged))
         access(.endBorrow(lent))
-        return SgnRValue(u.baseType, SgnValue(lent))
+        return SgnValue(lent)
     }
 
     // MARK: Reading and writing
@@ -645,7 +652,7 @@ extension SgnFunction {
     /// emitAssignLValueToLValue: a write always might be in the way of the read.
     func copy(_ from: SgnLValue, _ to: SgnLValue) throws(SgnError) {
         var from = from
-        from.kind = .ownedObject
+        if !from.parts[from.parts.count - 1].isPhysical { from.kind = .ownedObject }
         try assign(.value(try load(from, .none)), to)
     }
     // MARK: Accessors

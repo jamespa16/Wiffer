@@ -32,9 +32,10 @@ extension SgnEmitter {
         if let v = b.selfDecl {
             v.selfFlags = a.selfFlags
             if isPlace { v.modifiers.remove(.let) }
-        } else if let nominal, !d.isStatic {
+        } else if let nominal {
             var own = sema.selfType(of: nominal)
             if let s = sema.signature(of: d) { own = s.reduce(own) }
+            if d.isStatic { own = types.metatype(own) }
             let v = variable("self", own, isPlace ? [] : .let)
             v.selfFlags = a.selfFlags
             b.selfDecl = v

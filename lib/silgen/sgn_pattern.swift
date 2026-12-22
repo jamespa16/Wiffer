@@ -767,8 +767,10 @@ final class SgnMatch {
         }
         if let other {
             s.block = other
-            if !t.isAddress(), v.bridged.getOwnership() != .None {
-                // What none of them is.
+            let rest = (0..<s.caseCount(t)).filter { i in !out.contains { $0.index == i } }
+            if !t.isAddress(), v.bridged.getOwnership() != .None, rest.count > 1 || t.nsilHasPayload(rest[0], s.fb) {
+                // What none of them is; the payload if only one is left.
+                let t = rest.count == 1 ? t.getEnumCasePayload(rest[0], s.fb) : t
                 let a = s.forwardingArgument(other, t, v.ownership)
                 if a.bridged.getOwnership() == .Owned { s.push(.destroy(a)) }
             }

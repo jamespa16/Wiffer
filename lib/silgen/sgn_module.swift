@@ -109,6 +109,7 @@ extension SgnEmitter {
             guard let b = sema.checkInitializer(of: d) else { throw SgnError("internal error: a global without a value") }
             try named(b, .initialValue(d)).emitOnce(sema.siblings(of: d))
         case .defaultArgument:
+            if let v = property(d, Int(c.index)) { return try make(none, SgnBodyNames()).emitStoredDefault(v) }
             guard let b = sema.checkDefaultArgument(of: d, Int(c.index)) else { throw SgnError("internal error: no default argument") }
             try named(b, .defaultArgument(d, Int(c.index))).emitValue(b.root)
         case .initialValue:
@@ -152,6 +153,7 @@ extension SgnEmitter {
                 } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : d.binding?.initializer != nil { force(constant(.initialValue, d)) }
             }
             for a in d.accessors where a.syntax != nil { force(constant(.function, a)) }
+            if d.kind == .variable, d.modifiers.contains(.lazy), !d.isStatic { force(constant(.function, accessor(d, .get))) }
         case .struct, .enum, .class: visit(type: d)
         case .extension:
             for m in d.members { visit(m) }
@@ -355,8 +357,7 @@ extension SgnEmitter {
         return nominal.members.first { $0.kind == .variable && !$0.isStatic && $0.name == name }
     }
     func defaultArgument(_ d: SwlDecl, _ i: Int) -> SgnConstant {
-        if let v = property(d, i) { return constant(.initialValue, v) }
-        return constant(.defaultArgument, d, i)
+        constant(.defaultArgument, d, i)
     }
 
     /// SwlExprChecker.literalInitializers, for a tree that is done.

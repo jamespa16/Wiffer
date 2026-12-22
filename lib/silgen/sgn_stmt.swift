@@ -69,7 +69,7 @@ extension SgnFunction {
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let name = types.text(d.name), st = value.bridged.getType()
         if name == "_" || name.isEmpty {
-            try debugValue(value, "", isLet: true, argument: n)
+            try debugValue(value, "_\(n - 1)", isLet: true, argument: n)
             if v.hasCleanup { try end(v) }
             return
         }
@@ -527,8 +527,18 @@ extension SgnFunction {
             let x = try initialization(pattern: children[0], again)
             try scope { () throws(SgnError) in
                 let at = self.variables[d.id]!.value
+                if at.bridged.getType().isAddress(), !self.isTuple(element), !at.bridged.getType().isMoveOnly() {
+                    try x.store(self, SgnValue(at), isInit: false)
+                    return try x.finish(self)
+                }
                 let v = at.bridged.getType().isAddress() ? try self.plusOne(SgnValue(at)) : try self.readLet(at, .none)
-                try self.into(try self.plusOne(try self.rvalue(element, v)), x)
+                let whole = try self.plusOne(try self.rvalue(element, v))
+                guard self.isTuple(element), self.type(children[0]) != element, let parts = try x.split(self, element) else { return try self.into(whole, x) }
+                // Without its labels: another tuple, made of the elements.
+                var made: [SgnRValue] = []
+                for one in self.elements(whole) { made.append(self.isTuple(one.type) ? SgnRValue(one.type, try self.single(one)) : one) }
+                for (one, p) in zip(made, parts) { try self.into(self.isTuple(one.type) && one.values.count == 1 ? try self.rvalue(one.type, one.values[0]) : one, p) }
+                try x.finish(self)
             }
         }
         if body[children[2]].kind != .none {
@@ -607,9 +617,10 @@ extension SgnFunction {
             for (c, y) in zip(body.children(id), info.yields) {
                 let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions))
                 if y.convention == .Indirect_Inout { values.append(try addressOf(try lvalue(c, .readWrite)).value!); continue }
-                let isPlace = isBorrowedPlace(c)
-                let v = isPlace ? try borrowedValue(try lvalue(stripped(c), .borrowedObject)) : try single(try emit(c, .guaranteed))
                 let isIndirect = nsilIsIndirect(y.convention, true)
+                // Whatever is a place is lent as it is (ArgEmitter::IsYield).
+                let isPlace = isBorrowedPlace(c) || [.load, .memberRef, .subscriptRef].contains(body[stripped(c)].kind)
+                let v = isPlace ? try borrowedValue(try lvalue(stripped(c), isIndirect ? .borrowedAddress : .borrowedObject)) : try single(try emit(c, .guaranteed))
                 var x = try converted(v, environment(t))
                 if isIndirect { x = try materialize(x) } else if x.isAddress { x = try load(x.value!, .guaranteed, isGuaranteed: true) }
                 values.append(x.value!)
