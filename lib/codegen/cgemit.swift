@@ -72,6 +72,9 @@ final class CgCodeEmitter {
     private var pushed: Int32 = 0           // bytes of pushes, with rbp
     private var saved: [Int] = []
     private var usesRBP = false, dynamic = false
+    /// rbp is `bias` bytes above rsp and the frame is addressed from it.
+    private var basedOnRBP = false, bias: Int32 = 0
+    private let slotUses = CgVec<Int32>()
     private var adjust: Int32 = 0           // bytes pushed at the moment
     private var trapLabel: Int32 = -1
     private var traps: [(label: Int32, inst: Int32)] = []
@@ -198,18 +201,48 @@ final class CgCodeEmitter {
         for r in [3, 5, 12, 13, 14, 15] where alloc.usedCalleeSaved & (1 << UInt32(r)) != 0 && !(r == 5 && usesRBP) { saved.append(r) }
         pushed = Int32(saved.count * 8 + (usesRBP ? 8 : 0))
         var at: Int32 = dynamic ? 0 : m.outgoingBytes
-        // Spill slots first (short displacements), then the big ones.
-        spillOffset.removeAll(); slotOffset.removeAll()
-        for k in 0..<alloc.slotSizes.count { spillOffset.append(alloc.slotSizes[k] == 2 ? -1 : at); if alloc.slotSizes[k] == 1 { at += 8 } }
-        for k in 0..<alloc.slotSizes.count where alloc.slotSizes[k] == 2 { at = (at + 15) & ~15; spillOffset[k] = at; at += 16 }
-        for k in 0..<f.slots.count {
-            let s = f.slots[k]
-            // More than 16 is made up inside the slot (select's slotaddr).
-            let align = min(s.align, 16), size = s.align > 16 ? s.size + s.align : s.size
-            at = (at + align - 1) & ~(align - 1)
-            slotOffset.append(at)
-            at += size
+        // What is used most for its size comes first: short displacements.
+        let spills = alloc.slotSizes.count
+        spillOffset.fill(-1, spills); slotOffset.fill(-1, f.slots.count)
+        slotUses.fill(0, spills + f.slots.count)
+        var uses = 0
+        for i in 0..<m.insts.count {
+            let x = m.insts[i]
+            if x.memKind == .slot { slotUses[spills + Int(x.ref)] += 1; uses += 1 }
+            for k in x.opStart..<(x.opStart + Int32(x.opCount)) where m.operands[k].loc >= cgSlotBase {
+                slotUses[m.operands[k].loc - cgSlotBase] += 1; uses += 1
+            }
         }
+        for k in 0..<moves.count {
+            let v = moves[k]
+            if v.src >= cgSlotBase { slotUses[v.src - cgSlotBase] += 1; uses += 1 }
+            if v.dst >= cgSlotBase { slotUses[v.dst - cgSlotBase] += 1; uses += 1 }
+            let r = m.vregs[v.vreg].remat
+            if v.src < 0 && r >= 0 && m.remats[r].kind == .slot { slotUses[spills + Int(m.remats[r].sym)] += 1; uses += 1 }
+        }
+        var order: [Int32] = []
+        for k in 0..<Int32(spills) where alloc.slotSizes[k] != 0 { order.append(k) }
+        for k in 0..<Int32(f.slots.count) where slotUses[Int32(spills) + k] > 0 { order.append(Int32(spills) + k) }
+        func shape(_ k: Int32) -> (size: Int32, align: Int32) {
+            if k < Int32(spills) { return alloc.slotSizes[k] == 2 ? (16, 16) : (8, 8) }
+            // More than 16 is made up inside the slot (select's slotaddr).
+            let s = f.slots[k - Int32(spills)]
+            return (s.align > 16 ? s.size + s.align : s.size, min(s.align, 16))
+        }
+        func weight(_ k: Int32) -> Int64 { (Int64(slotUses[k]) << 20) / Int64(max(8, shape(k).size)) }
+        order.sort { let a = weight($0), b = weight($1); return a != b ? a > b : $0 < $1 }
+        // From an rbp above the frame, what is highest is nearest.
+        if dynamic { order.reverse() }
+        for k in order {
+            let s = shape(k)
+            at = (at + s.align - 1) & ~(s.align - 1)
+            if k < Int32(spills) { spillOffset[k] = at } else { slotOffset[k - Int32(spills)] = at }
+            at += s.size
+        }
+        // rbp, if nothing else is in it, makes each of these a byte shorter, and reaches twice as far.
+        basedOnRBP = !usesRBP && alloc.usedCalleeSaved & (1 << 5) == 0 && uses > 12 && module.options.optimize
+        bias = at > 128 ? 120 : 0
+        if basedOnRBP { pushed += 8 }
         var calls = dynamic
         if !calls { for i in 0..<m.insts.count { switch m.insts[i].op { case .call, .callR, .callM: calls = true; default: break }; if calls { break } } }
         if at > 0 || calls {
@@ -222,8 +255,10 @@ final class CgCodeEmitter {
 
     private func prologue() {
         if usesRBP { e.push(5); e.mov(8, .reg(5), 4) }
+        if basedOnRBP { e.push(5) }
         for r in saved { e.push(r) }
         if frameSize == 8 { e.push(0) } else { addSP(-frameSize, flags: false) }
+        if basedOnRBP { if bias == 0 { e.mov(8, .reg(5), 4) } else { e.lea(8, 5, .mem(4, bias)) } }
     }
     private func addSP(_ n: Int32, flags: Bool) {
         if n == 0 { return }
@@ -242,13 +277,13 @@ final class CgCodeEmitter {
             else if frameSize != 0 { e.aluImm(0, 8, .reg(4), frameSize) }
             for r in saved.reversed() { e.mark(); e.pop(r) }
         }
-        if usesRBP { e.mark(); e.pop(5) }
+        if usesRBP || basedOnRBP { e.mark(); e.pop(5) }
         e.mark()
     }
 
     /// A frame offset (from rsp after the prologue) as an address.
     private func frame(_ off: Int32) -> AsmRM {
-        dynamic ? .mem(5, off - frameSize - pushed + 8) : .mem(4, off + adjust)
+        dynamic ? .mem(5, off - frameSize - pushed + 8) : basedOnRBP ? .mem(5, off - bias) : .mem(4, off + adjust)
     }
     private func incoming(_ off: Int32) -> AsmRM {
         dynamic ? .mem(5, 16 + off) : .mem(4, frameSize + pushed + 8 + off + adjust)
