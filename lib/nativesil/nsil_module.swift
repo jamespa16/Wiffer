@@ -30,8 +30,13 @@ public final class NsilModule {
   func vTable(of cl: SwiftObject) -> NsilVTable? { vTableByClass[cl].map { vTables[$0] } }
   /// The table for exactly this conformance.
   func witnessTable(of c: BridgedConformance) -> NsilWitnessTable? {
-    c.opaqueValue.flatMap { witnessTableByConformance[$0] }.map { witnessTables[$0] }
+    guard let key = c.opaqueValue else { return nil }
+    if let i = witnessTableByConformance[key], !witnessTables[i].isDeclaration { return witnessTables[i] }
+    witnessTableLoader?(c)
+    return witnessTableByConformance[key].map { witnessTables[$0] }
   }
+  /// Asked for a table that the module doesn't have or only declares, each time: may make it.
+  public var witnessTableLoader: ((BridgedConformance) -> ())? = nil
   public private(set) var witnessTables: [NsilWitnessTable] = []
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
   public var properties: [NsilProperty] = []

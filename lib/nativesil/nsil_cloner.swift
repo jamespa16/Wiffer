@@ -52,6 +52,8 @@ final class NsilInstCloner {
   var fixedLocation: NsilLocation? = nil
   /// Inlining: the scope of the call; the callee's scopes are copied as inlined there.
   var inlinedAt: NsilDebugScope? = nil
+  /// Instructions without results that `cloneBlocks` skips.
+  var leavesOut: [NsilInstKind] = []
   /// The clone will be in debug reconstruction blocks or globals: no archetype definitions.
   var definesArchetypes = true
 
@@ -217,6 +219,7 @@ final class NsilInstCloner {
     for b in order {
       var i = nsilBlock(b).first
       while let p = i {
+        if leavesOut.contains(BridgedInstruction(p).kind) { i = nsilInst(p).nsilNext; continue }
         let c = clone(p)
         module.insert(c, in: blocks[b]!, before: nil)
         clones.append((p, c))

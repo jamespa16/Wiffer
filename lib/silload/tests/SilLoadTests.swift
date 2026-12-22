@@ -6,6 +6,7 @@ func libTests(_ t: Tests) {
     fixtures(t, library)
     loadCases(t, library)
     accessCases(t, library)
+    boxCases(t, library)
     errorCases(t, library)
     upstreamTests(t, text)
     fuzz(t, text)
@@ -187,6 +188,29 @@ func accessCases(_ t: Tests, _ library: StxTypeTable) {
         for i in f.instructions { if let m = i as? ClassMethodInst { got += " \(m.member.decl.nsilAccess.rawValue)" } }
         t.equal(got, "2 1 4 5 5", "Outer.Inner, Seen.Hidden, Seen.Shown, C, C.m")
         t.check(l.module.declares(f.arguments[0].type.nominal!), "declared here")
+    }
+}
+
+/// A box in a method with parameters of its own has a list for each depth.
+func boxCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("boxes")
+    load(library, """
+    struct S<T> { func m<U>(_ u: U) }
+    sil [ossa] @f : $@convention(method) <T><U> (@in_guaranteed U, S<T>) -> () {
+    bb0(%0 : $*U, %1 : $S<T>):
+      %2 = alloc_box $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, var, name "u"
+      %3 = project_box %2 : $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, 0
+      copy_addr %0 to [init] %3 : $*U
+      destroy_value %2 : $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>
+      %6 = tuple ()
+      return %6 : $()
+    }
+    """) { l, errors in
+        for e in errors { t.check(false, "loads", e.message) }
+        guard let f = l.module.function(named: "f" as String) else { t.check(false, "f"); return }
+        let p = Array(f.instructions).compactMap { $0 as? ProjectBoxInst }.first
+        t.check(p?.type == f.arguments[0].type, "the field has the caller's type")
+        t.check(contains(SldPrinter(l).text(), "alloc_box $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, var, name \"u\""), "printed")
     }
 }
 

@@ -65,11 +65,14 @@ extension SldLoader {
         case .inverse, .composition: return try existential(t, s)
         case .box: return try box(t, [], nil, s)
         case .boxArguments:
-            let base = ctx.elem(t, 0).type
-            var args: [BridgedASTType] = []
+            var base = ctx.elem(t, 0).type
+            var args: [BridgedASTType] = [], levels: [StxType] = []
             for e in ctx.elems(t).dropFirst() { args.append(try type(e.type, s, lowered: true)) }
-            guard ctx[base].kind == .generic else { return try box(base, args, nil, s) }
-            return try box(ctx.elem(base, 1).type, args, try scope(ctx.elem(base, 0).type), s)
+            // `<A><B> { var B } <Int, Bool>`: each depth has its own list.
+            while ctx[base].kind == .generic { levels.append(ctx.elem(base, 0).type); base = ctx.elem(base, 1).type }
+            guard var sig = levels.popLast() else { return try box(base, args, nil, s) }
+            while let outer = levels.popLast() { sig = ctx.internType(.generic, [StxTypeElem(outer), StxTypeElem(sig)]) }
+            return try box(base, args, try scope(sig), s)
         case .pack:
             var types: [BridgedASTType] = []
             for e in ctx.elems(t) { types.append(try type(e.type, s, lowered: lowered)) }
