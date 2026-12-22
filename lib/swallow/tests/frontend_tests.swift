@@ -270,8 +270,8 @@ private func swlTestTreeFiles(_ t: Tests) {
     let front = SwlFrontEnd()
     var milliseconds = 0, bytes = 0
     var tallest = (0, ""), steps = 0
-    func add(_ front: SwlFrontEnd, _ name: String, _ paths: [String], _ extra: [SwlSource] = []) {
-        let sources = paths.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } } + extra
+    func add(_ front: SwlFrontEnd, _ name: String, _ paths: [String]) {
+        let sources = paths.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
         bytes += sources.reduce(0) { $0 + $1.bytes.count }
         let start = hostMillis()
         let module = front.addModule(name, sources)
@@ -286,16 +286,7 @@ private func swlTestTreeFiles(_ t: Tests) {
             steps += 1
         }
     }
-    // The stdlib's SIMDVector.swift, which declares the operators of the SIMD files
-    // that are vendored, isn't.
-    let simd = "infix operator .== : ComparisonPrecedence\ninfix operator .!= : ComparisonPrecedence\n"
-        + "infix operator .< : ComparisonPrecedence\ninfix operator .<= : ComparisonPrecedence\n"
-        + "infix operator .> : ComparisonPrecedence\ninfix operator .>= : ComparisonPrecedence\n"
-        + "infix operator .& : LogicalConjunctionPrecedence\ninfix operator .^ : LogicalDisjunctionPrecedence\n"
-        + "infix operator .| : LogicalDisjunctionPrecedence\ninfix operator .&= : AssignmentPrecedence\n"
-        + "infix operator .^= : AssignmentPrecedence\ninfix operator .|= : AssignmentPrecedence\nprefix operator .!\n"
-    let vendored = stdlib.contains { $0.hasSuffix("/SIMDVector.swift") }
-    add(front, "Swift", stdlib, vendored ? [] : [SwlSource(path: "SIMDVector.swift (not vendored)", bytes: Array(simd.utf8))])
+    add(front, "Swift", stdlib)
     let stdlibTime = milliseconds
     // One module at a time of the others, as a program would be, but in small ones:
     // both trees of all of it at once would take over a gigabyte.

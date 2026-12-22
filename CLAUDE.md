@@ -28,7 +28,8 @@ Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 ./build.sh                       # kernel, /bin programs, ISOs (cached; WIFFER_REBUILD=1 forces)
 ./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N
 ./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
-./run.sh --hosttest swallow-stage0  # slow (~5 min, 5 GB): vendored SwiftParser, one module, parses the tree (SH0)
+./run.sh --hosttest swallow      # slow (~10 min, 8 GB): lib/swallow, the vendored parser tests, fuzzer, whole-tree parse (SH4). Only runs when named
+./run.sh --hosttest swallow-stage0  # slow (~5 min, 6 GB): vendored SwiftParser, one module, parses the tree (SH0)
 ./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
 python3 tests/serial_session.py --web-only   # just the web part of the harness
 python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)

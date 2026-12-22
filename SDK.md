@@ -24,8 +24,8 @@ Update this file when you change a public surface.
 | `lib/<name>/` | Pure-Swift libraries (no OS calls), host-testable. |
 | `surface.swift`, `psf.swift`, `heap.swift` | Kernel files that are compiled into programs too (Surface/fonts via `lib/gui/SRCS`; the heap always). |
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
-| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 8 documented patches), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into Wiffer yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
-| `tools/swallow/` | SH0 tooling: `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
+| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into any Wiffer program yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
+| `tools/swallow/` | Swallow tooling: `driver/` (the host `swallow`), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
 | `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
@@ -1558,6 +1558,42 @@ out.bytes; out.entry; out.sections; out.segments; out.symbols["name"]; out.warni
 - Not done: SHF_MERGE string deduplication (merge sections are
   concatenated, so `.rodata` is a little larger than lld's), `.debug_*`
   (non-alloc sections are dropped), ICF.
+
+### swallow
+
+Swallow's front end (SELF_HOST_ROADMAP.md SH4): Swift source to syntax trees
+and diagnostics, on the vendored swift-syntax. I/O-free. Marked `SLOW`: its
+host tests run only as `./run.sh --hosttest swallow`.
+
+```swift
+let front = SwlFrontEnd(configuration: SwlBuildConfiguration(target: .wiffer, conditions: ["DEBUG"]),  // or .linuxRaw
+                        limits: SwlLimits(),          // SwlLimits(stack: 8 << 20) for a bigger stack
+                        standardOperators: false)     // true: stdlib operators built in, no stdlib sources needed
+front.addModule("Swift", stdlibSources)               // [SwlSource(path:, bytes:)]
+let main = front.addModule("main", sources)           // sees operators of the modules before it
+for f in main.files { f.tree; f.resolved }            // as written; #if removed and operators folded
+for d in front.diagnostics { print(front.format(d)) }
+front.hasErrors; front.files; main.operators; front.parseOnly(source)
+```
+
+- `SwlFile`: `index path source tree resolved diagnostics isOverLimit
+  roundTrips treeHeight`. `range(of: node)` and `offset(of: position)` map
+  `resolved` back to bytes of the file; `location(offset)` gives a 1-based
+  line and byte column. `#sourceLocation` is not applied.
+- `SwlDiagnostic`: `severity message id file range notes fixIts`. `file`
+  indexes `front.files`, ranges are byte offsets (`SwlRange`), and nothing in
+  it refers to the tree.
+- `SwlLimits`: `nesting treeHeight fileSize diagnostics`. A file over a limit
+  gets one error, and its `resolved` is just `tree`.
+- Bad input gives diagnostics, never a trap. A module may redeclare another
+  module's operators, but not its own.
+- The vendored SwiftSyntax API is available in the same module. An
+  `Identifier` does not keep its token's arena alive, and an `ExprSyntax`
+  string literal traps if it isn't valid: use those for constants only.
+- **Host driver:** `tools/swallow/driver/build-driver.sh` builds
+  `build/tools/swallow`: `parse [--dump] [--time] <files|@list>` and
+  `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
+  [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.
 
 ---
 
