@@ -445,6 +445,14 @@ extension SlwFunctionLowering {
         if !l.isTrivial && !isTake {
             try loop(n) { (k) throws(SlwError) in try count(.copy, l, at: f.ptradd(from, k, scale: Int64(l.stride))) }
         }
+        if m.copiesWords && l.align >= 4 {
+            let word = l.align >= 8 ? CgType.i64 : .i32, bytes = l.align >= 8 ? 8 : 4
+            let words = l.stride == bytes ? n : f.bin(.mul, n, f.iconst(.i64, Int64(l.stride / bytes)))
+            try loop(words, backwards: name.hasSuffix("BackToFront")) { (k) throws(SlwError) in
+                f.store(f.load(word, f.ptradd(from, k, scale: Int64(bytes))), f.ptradd(to, k, scale: Int64(bytes)))
+            }
+            return
+        }
         let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
         let overlaps = name.hasSuffix("BackToFront") || name.hasSuffix("FrontToBack")
         try cg { () throws(CgError) in try f.libcall(overlaps ? "memmove" : "memcpy", [to, from, size]) }

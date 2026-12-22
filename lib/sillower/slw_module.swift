@@ -18,12 +18,16 @@ struct SlwOptions {
     /// Symbols of functions that run before SSE is on, or without saving it: a name, or
     /// `*part*` for all that have it in them. wld checks the same list (`--no-simd`).
     var noSIMD: [String] = []
+    /// Elements that need no counting are copied by a loop over words, not by memmove: the
+    /// kernel's copies a byte at a time.
+    var copiesWords = false
     init() { codegen.check = true }
 
     /// What Wiffer's kernel needs. Its entry points are build.sh's.
     static var kernel: SlwOptions {
         var o = SlwOptions()
         o.dataAlias = 0x8000_0000_0000
+        o.copiesWords = true
         o.noSIMD = ["kernel_main", "ap_entry", "*kernelEntry*", "*apEnterStack*"]
         return o
     }
@@ -46,6 +50,7 @@ final class SlwModule {
     private(set) var functionCount = 0, globalCount = 0
     let dataAlias: Int64
     private let noSIMD: [[UInt8]]
+    let copiesWords: Bool
     /// The largest stack frames, largest first.
     private(set) var largestFrames: [(bytes: Int, item: String)] = []
 
@@ -83,6 +88,7 @@ final class SlwModule {
         self.sil = sil; self.layouts = layouts
         dataAlias = options.dataAlias
         noSIMD = options.noSIMD.map { Array($0.utf8) }
+        copiesWords = options.copiesWords
         module = CgModule(options.codegen)
         code = CgFunction(module)
         for f in defined ?? sil.functions.filter({ slwHasBody($0) }) { bodies[SlwModule.symbolName(f)] = f }

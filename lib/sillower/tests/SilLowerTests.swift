@@ -26,7 +26,7 @@ final class Library {
     }
 }
 
-@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false) -> Lowered {
+@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false, _ options: SlwOptions = SlwOptions()) -> Lowered {
     var r = Lowered()
     let reader = StxReader(library.ctx, text, mode: mode)
     var items: [StxItem] = []
@@ -36,7 +36,7 @@ final class Library {
     let l = SldLoader(types)
     r.errors = l.load(items)
     do {
-        let m = SlwModule(l.module, SlwLayouts(l.ast))
+        let m = SlwModule(l.module, SlwLayouts(l.ast), options)
         m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : m.isRoot($0) })
         r.problems = m.problems
         r.functions = m.functionCount
@@ -70,10 +70,12 @@ func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
     for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
-        for level in ["Onone", "Osize"] {
-            let what = name + " -" + level
+        for (level, words) in [("Onone", false), ("Osize", false), ("Osize", true)] {
+            let what = name + " -" + level + (words ? ", copying words" : "")
             guard let sil = t.readFile("lib/sillower/fixtures/\(name).\(level).sil") else { continue }
-            let r = lowerText(library, sil, .printed)
+            var options = SlwOptions()
+            options.copiesWords = words
+            let r = lowerText(library, sil, .printed, options)
             t.check(r.errors.isEmpty, what + ": loads", r.errors.first?.message ?? "")
             guard let object = r.object else { t.check(false, what + ": lowers", r.failure); continue }
             let (out, stop) = runProgram(object)
