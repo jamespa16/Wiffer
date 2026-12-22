@@ -35,6 +35,25 @@ final class StxTypeTable {
         return decls.count - 1
     }
 
+    /// The C structs of the runtime (SwiftShims' GlobalObjects.h) that the
+    /// stdlib stores. No header declares what comes from C; a program that
+    /// imports structs of its own (the kernel) must add them the same way.
+    func addShims() {
+        let text: StaticString = """
+        struct _SwiftArrayBodyStorage {
+          @_hasStorage var count: Int
+          @_hasStorage var _capacityAndFlags: UInt
+        }
+        struct _SwiftHashingParameters {
+          @_hasStorage var seed0: UInt64
+          @_hasStorage var seed1: UInt64
+          @_hasStorage var deterministic: Bool
+        }
+
+        """
+        add(Array(UnsafeBufferPointer(start: text.utf8Start, count: text.utf8CodeUnitCount)))
+    }
+
     func addAlias(_ path: StxName, _ parameters: [StxName], _ type: StxType) {
         if aliases[path] == nil { aliases[path] = (parameters, type) }
     }

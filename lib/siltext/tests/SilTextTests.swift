@@ -55,8 +55,13 @@ func upstreamTests(_ t: Tests) {
 
 /// SILTEXT_CORPUS=build/silcorpus: every file that corpus.sh and upstream.sh wrote.
 func corpus(_ t: Tests, _ dir: String) {
+    t.section("type tables")
+    let library = "\(dir)/Stdlib/Swift.sil.zst"
+    if hostReadFile(library) != nil {
+        typeTables(t, "\(library),\(dir)/Osize/hello.sil.zst,\(dir)/Onone/hello.sil.zst", complete: true)
+    } else { print("  no \(library): run tools/swallow/silcorpus/stdlib.sh") }
     t.section("corpus")
-    for form in ["Onone", "Osize", "Raw", "Upstream", "UpstreamLoc", "Parser", "ParserLoc"] {
+    for form in ["Stdlib", "Onone", "Osize", "Raw", "Upstream", "UpstreamLoc", "Parser", "ParserLoc"] {
         let paths = hostLines("find '\(dir)/\(form)' -name '*.sil.zst' 2>/dev/null | sort")
         if paths.isEmpty { print("  \(form): no files"); continue }
         var sum = RoundTripStats(), ms = 0
@@ -66,7 +71,7 @@ func corpus(_ t: Tests, _ dir: String) {
             guard let s = roundTrip(StxContext(), path: path) else { t.check(false, "read \(path)"); continue }
             let took = hostMillis() - start
             ms += took; sum.add(s)
-            if form == "Onone" || form == "Osize" || form == "Raw" { print("  \(path.dropFirst(dir.utf8.count + 1)): \(describe(s, took))") }
+            if form == "Onone" || form == "Osize" || form == "Stdlib" || form == "Raw" { print("  \(path.dropFirst(dir.utf8.count + 1)): \(describe(s, took))") }
             for d in s.differences { print("    line \(d.line)\n      want \(d.want)\n      got  \(d.got)") }
             t.check(s.error == nil && s.differentItems == 0 && s.items > 1, path, s.error.map { "\($0.line):\($0.column): \($0.message)" } ?? "\(s.differentItems) of \(s.items) items differ")
         }

@@ -82,7 +82,8 @@ func mentionedTypes(_ ctx: StxContext, _ item: StxItem, _ out: inout Set<StxType
 }
 
 /// `list`: the stdlib's SIL, then programs' SIL, comma-separated.
-func typeTables(_ t: Tests, _ list: String) {
+/// `complete`: every type must be found.
+func typeTables(_ t: Tests, _ list: String, complete: Bool = false) {
     let paths = list.split(separator: ",").map { String($0) }
     for path in paths.dropFirst() {
         let start = hostMillis()
@@ -94,6 +95,7 @@ func typeTables(_ t: Tests, _ list: String) {
             default: return !started
             }
         }
+        table.addShims()
         let library = table.decls.count
         var types: Set<StxType> = []
         t.check(eachItem(ctx, path) { i in
@@ -105,6 +107,7 @@ func typeTables(_ t: Tests, _ list: String) {
         print("  \(path): \(library) stdlib types, \(table.decls.count - library) of its own; \(table.duplicates) duplicates, \(table.unread) lines not read")
         print("    \(r.mentioned) types mentioned, \(r.all) reached: \(r.structs) structs, \(r.enums) enums, \(r.classes) classes, \(r.other) other; "
             + "\(r.trivial) trivial, \(r.nontrivial) not, \(r.unknown.count) unknown; \(r.unresolved.count) unresolved; \(hostMillis() - start) ms")
+        if complete { t.check(r.unresolved.isEmpty && r.unknown.isEmpty && table.unread == 0 && r.structs > 50, "a complete type table for \(path)") }
         for x in r.unresolved.prefix(40) { print("      unresolved: \(x)") }
         for x in r.unknown.prefix(10) { print("      unknown: \(x)") }
     }
