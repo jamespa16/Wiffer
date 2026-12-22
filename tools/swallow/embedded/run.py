@@ -37,6 +37,13 @@ TARGET = ['-target', 'x86_64-unknown-none-elf']
 CFLAGS = TARGET + ['-O1', '-ffreestanding', '-fno-stack-protector', '-mno-red-zone', '-w', '-isystem', os.path.join(HERE, 'rt/include')]
 
 
+# Why a test fails whose message doesn't say it.
+CAUSES = {
+    'linkage/weak_linkage_bug': 'vtable slots come from the class declaration upstream, and the SIL text of the module has only the sil_vtable',
+    'sensitive': '@sensitive is not honoured: the stack is not cleared',
+}
+
+
 class Other(Exception):
     """Nothing to compare."""
 
@@ -371,7 +378,7 @@ def main():
         except Other as e:
             r = 'other ' + str(e)
         except Fail as e:
-            r = 'fail ' + str(e)
+            r = 'fail ' + str(e) + (' [%s]' % CAUSES[t.name] if t.name in CAUSES else '')
         except Exception as e:
             r = 'other run.py: %s: %s' % (type(e).__name__, e)
         if not names:
