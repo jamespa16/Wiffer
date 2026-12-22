@@ -1,0 +1,398 @@
+// Name lookup for the declaration checker: modules, scopes, members, and what
+// inheritance clauses bring in.
+
+extension SwlSema {
+    // MARK: Tables
+
+    func fillMemberTables(of container: SwlDecl) {
+        var stack = container.members
+        while let decl = stack.popLast() {
+            guard decl.kind.isNominal else { continue }
+            decl.hasMemberTable = true
+            for member in decl.members { decl.memberTable[member.name, default: []].append(member) }
+            for member in decl.members where member.kind.isNominal { stack.append(member) }
+        }
+    }
+
+    /// Finds what each extension of a module extends. An extension can add the type
+    /// that another one extends, so this goes round until nothing changes.
+    func bindExtensions(of module: SwlDecl) {
+        var waiting = module.members.filter { $0.kind == .extension }
+        for decl in waiting { fillMemberTables(of: decl) }
+        while !waiting.isEmpty {
+            var left: [SwlDecl] = []
+            for decl in waiting {
+                guard let syntax = decl.typeSyntax, let nominal = nominal(namedBy: syntax, from: decl) else { left.append(decl); continue }
+                decl.extended = nominal
+                nominal.extensions.append(decl)
+                for member in decl.members { nominal.memberTable[member.name, default: []].append(member) }
+            }
+            if left.count == waiting.count {
+                for decl in left {
+                    if let syntax = decl.typeSyntax {
+                        report("cannot find type '\(syntax.trimmedDescription)' in scope", syntax, in: decl, id: "unknownType")
+                    }
+                }
+                break
+            }
+            waiting = left
+        }
+        // In source order, whatever order they were found in.
+        for decl in module.members where decl.kind == .extension {
+            if let nominal = decl.extended, nominal.extensions.count > 1 { nominal.extensions.sort { $0.id < $1.id } }
+        }
+    }
+
+    /// The nominal type that a type names, found without generic arguments,
+    /// conformances or anything else that depends on extensions being bound.
+    func nominal(namedBy syntax: TypeSyntax, from context: SwlDecl, _ depth: Int = 0) -> SwlDecl? {
+        if depth > 32 { return nil }
+        func follow(_ found: [SwlDecl]) -> SwlDecl? {
+            for decl in found {
+                if decl.kind.isNominal { return decl }
+                if decl.kind == .typealias, let syntax = decl.typeSyntax { return nominal(namedBy: syntax, from: decl, depth + 1) }
+            }
+            return nil
+        }
+        switch syntax.as(TypeSyntaxEnum.self) {
+        case .identifierType(let type):
+            let name = self.name(type.name)
+            var at: SwlDecl? = context
+            while let scope = at {
+                if let nominal = scope.selfNominal, scope !== context || context.kind != .extension {
+                    if let found = follow(nominal.memberTable[name] ?? []) { return found }
+                }
+                at = scope.parent
+            }
+            return follow(lookupInModules(name, from: context).filter { $0.kind.isType })
+        case .memberType(let type):
+            let name = self.name(type.name)
+            if let base = type.baseType.as(IdentifierTypeSyntax.self), let module = module(named: self.name(base.name)),
+               lookupInModules(self.name(base.name), from: context).isEmpty {
+                return follow((module.memberTable[name] ?? []).filter { $0.kind.isType })
+            }
+            guard let base = nominal(namedBy: type.baseType, from: context, depth + 1) else { return nil }
+            return follow((base.memberTable[name] ?? []).filter { $0.kind.isType })
+        case .arrayType: return known("Array")
+        case .dictionaryType: return known("Dictionary")
+        case .optionalType: return known("Optional")
+        case .attributedType(let type): return nominal(namedBy: type.baseType, from: context, depth + 1)
+        case .tupleType(let type):
+            guard type.elements.count == 1, let only = type.elements.first else { return nil }
+            return nominal(namedBy: only.type, from: context, depth + 1)
+        default: return nil
+        }
+    }
+
+    // MARK: Modules
+
+    func module(named name: SwlName) -> SwlDecl? {
+        name == names.Builtin ? builtin : modules.first { $0.name == name }
+    }
+
+    /// A declaration of the stdlib that the checker itself needs.
+    func known(_ text: String) -> SwlDecl? { known(types.name(text)) }
+    func known(_ name: SwlName) -> SwlDecl? {
+        if let decl = knownDecls[name] { return decl }
+        let decl = swift?.memberTable[name]?.first { $0.kind.isType }
+        if let decl { knownDecls[name] = decl }
+        return decl
+    }
+
+    /// Declarations at the top level of a module, then of the ones it can see. A
+    /// module's own hide those of others with the same name. `private` ones are
+    /// only seen from their file.
+    func lookupInModules(_ name: SwlName, from context: SwlDecl, all: Bool = false) -> [SwlDecl] {
+        var out: [SwlDecl] = []
+        let own = context.kind == .module ? context : context.module
+        if let own {
+            for decl in own.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
+            if !out.isEmpty, !all { return out }
+        }
+        // The stdlib uses its C shims, and those the stdlib's integers.
+        for module in modules.reversed() where module !== own {
+            if let own, module.id > own.id, !(own === swift && module.name == names.SwiftShims) { continue }
+            for decl in module.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
+            if !out.isEmpty, !all { return out }
+        }
+        return out
+    }
+
+    /// Whether access control lets `context` see a declaration.
+    func isVisible(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
+        if decl.file == context.file || decl.file < 0 { return true }
+        switch accessAsWritten(decl) {
+        case .private, .fileprivate: return false
+        case .internal, .package: return decl.module === context.module || isStdlibPair(decl, context)
+        case .public, .open: return true
+        }
+    }
+    private func isStdlibPair(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        a.module?.name == names.SwiftShims || a.module === swift && has(a, names.usableFromInline)
+            || a.module === swift && b.module?.name == names.SwiftShims
+    }
+
+    /// Without asking for other types' access.
+    private func accessAsWritten(_ decl: SwlDecl) -> SwlAccess {
+        if let access = decl.writtenAccess { return access }
+        if let parent = decl.parent {
+            if parent.kind == .extension, let access = parent.writtenAccess { return access == .private ? .fileprivate : access }
+            if parent.kind == .protocol { return accessAsWritten(parent) }
+        }
+        return .internal
+    }
+
+    // MARK: Types
+
+    /// Something a type name can mean, and the scope whose member it is, which
+    /// says what its generic context's parameters are there.
+    struct FoundType {
+        var decl: SwlDecl
+        /// The nominal type or extension it was found through, if it is a member.
+        var scope: SwlDecl?
+        /// The class or protocol among the scope's supertypes that has it.
+        var via: SwlDecl?
+    }
+
+    /// What `name` means as a type inside `context`.
+    func lookupType(_ name: SwlName, from context: SwlDecl) -> FoundType? {
+        var at: SwlDecl? = context
+        while let scope = at {
+            for param in genericParams(of: scope) where param.name == name { return FoundType(decl: param) }
+            if let nominal = scope.selfNominal {
+                // An extension's own type name and clauses are outside it, but what
+                // its members see includes the type's members.
+                if let found = lookupMemberType(name, in: nominal, from: context, extension: scope.kind == .extension ? scope : nil) {
+                    return FoundType(decl: found.decl, scope: scope, via: found.via)
+                }
+            } else {
+                for decl in scope.memberTable[name] ?? [] where decl.kind.isType && scope.kind != .module { return FoundType(decl: decl) }
+            }
+            at = scope.parent
+        }
+        return lookupInModules(name, from: context).first { $0.kind.isType }.map { FoundType(decl: $0) }
+    }
+
+    /// A type that is a member of a nominal type: its own, an associated type or
+    /// typealias of a protocol it conforms to, or its superclass's.
+    func lookupMemberType(_ name: SwlName, in nominal: SwlDecl, from context: SwlDecl?, extension ext: SwlDecl? = nil) -> (decl: SwlDecl, via: SwlDecl?)? {
+        func pick(_ list: [SwlDecl]?) -> SwlDecl? {
+            guard let list else { return nil }
+            var best: SwlDecl?
+            for decl in list where decl.kind.isType {
+                if let context, !isVisible(decl, from: context) { continue }
+                // An associated type before a typealias with its default.
+                if best == nil || (decl.kind == .associatedType && best!.kind != .associatedType) { best = decl }
+            }
+            return best
+        }
+        if let decl = pick(nominal.memberTable[name]) { return (decl, nil) }
+        var seen: Set<Int32> = [nominal.id]
+        var queue: [SwlDecl] = []
+        func addProtocols(of decl: SwlDecl) {
+            for p in directProtocols(of: decl) where seen.insert(p.id).inserted { queue.append(p) }
+        }
+        if let ext { for p in selfBounds(of: ext) where seen.insert(p.id).inserted { queue.append(p) } }
+        // A superclass's own members come before protocols' defaults.
+        var superclass = superclassDecl(of: nominal)
+        while let decl = superclass, seen.insert(decl.id).inserted {
+            if let found = pick(decl.memberTable[name]) { return (found, decl) }
+            addProtocols(of: decl)
+            superclass = superclassDecl(of: decl)
+        }
+        addProtocols(of: nominal)
+        var next = 0
+        var alias: (SwlDecl, SwlDecl)?
+        while next < queue.count {
+            let proto = queue[next]
+            next += 1
+            if let found = pick(proto.memberTable[name]) {
+                if found.kind == .associatedType { return (found, proto) }
+                if alias == nil { alias = (found, proto) }
+            }
+            for p in inheritedProtocols(of: proto) where seen.insert(p.id).inserted { queue.append(p) }
+        }
+        return alias
+    }
+
+    /// Protocols that an extension's or protocol's `where Self: P` clause names.
+    func selfBounds(of decl: SwlDecl) -> [SwlDecl] {
+        guard let clause = decl.whereClause else { return [] }
+        var out: [SwlDecl] = []
+        for requirement in clause.requirements {
+            guard case .conformanceRequirement(let r) = requirement.requirement,
+                  let left = r.leftType.as(IdentifierTypeSyntax.self), name(left.name) == names.bigSelf else { continue }
+            collectProtocols(r.rightType, from: decl, &out)
+        }
+        return out
+    }
+
+    private func collectProtocols(_ syntax: TypeSyntax, from context: SwlDecl, _ out: inout [SwlDecl]) {
+        if let composition = syntax.as(CompositionTypeSyntax.self) {
+            for element in composition.elements { collectProtocols(element.type, from: context, &out) }
+            return
+        }
+        // From outside the declaration: its clauses don't see its members.
+        guard let decl = nominal(namedBy: syntax, from: context) else { return }
+        if decl.kind == .protocol { out.append(decl) }
+    }
+
+    // MARK: Inheritance clauses
+
+    /// The types an inheritance clause lists.
+    func inherited(by decl: SwlDecl) -> [SwlInherited] {
+        guard decl.inheritedState == .none else { return decl.inherited }
+        guard let clause = decl.inheritance else { decl.inheritedState = .done; return [] }
+        decl.inheritedState = .running
+        decl.inherited = enter(decl, []) {
+            var out: [SwlInherited] = []
+            let scope = SwlTypeScope(decl: decl, stage: .structural, isClause: true)
+            for entry in clause.inheritedTypes {
+                var syntax = entry.type
+                var isUnchecked = false
+                while let attributed = syntax.as(AttributedTypeSyntax.self) {
+                    for case .attribute(let attribute) in attributed.attributes where attribute.attributeName.trimmedDescription == "unchecked" { isUnchecked = true }
+                    syntax = attributed.baseType
+                }
+                if let suppressed = syntax.as(SuppressedTypeSyntax.self) {
+                    if let proto = invertible(suppressed.type, from: decl) {
+                        out.append(SwlInherited(type: .void, syntax: entry, suppressed: proto))
+                    } else {
+                        report("'\(suppressed.type.trimmedDescription)' cannot be suppressed", suppressed, in: decl)
+                    }
+                    continue
+                }
+                if syntax.is(ClassRestrictionTypeSyntax.self) {
+                    out.append(SwlInherited(type: types.existential([], .anyObject), syntax: entry))
+                    continue
+                }
+                let type = resolve(syntax, scope)
+                if !type.isError { out.append(SwlInherited(type: type, syntax: entry, isUnchecked: isUnchecked)) }
+            }
+            return out
+        }
+        decl.inheritedState = .done
+        return decl.inherited
+    }
+
+    /// Copyable, Escapable or Deinitable, named by the X of `~X`.
+    func invertible(_ syntax: TypeSyntax, from context: SwlDecl) -> SwlDecl? {
+        guard let decl = nominal(namedBy: syntax, from: context), isInvertible(decl) else { return nil }
+        return decl
+    }
+    func isInvertible(_ decl: SwlDecl) -> Bool {
+        decl.module === swift && (decl.name == names.Copyable || decl.name == names.Escapable || decl.name == names.Deinitable)
+    }
+
+    /// The protocols of a type's inheritance clause and its extensions', with the
+    /// members of compositions; not those that they inherit.
+    func directProtocols(of nominal: SwlDecl) -> [SwlDecl] {
+        var out = protocols(in: inherited(by: nominal))
+        for ext in nominal.extensions where ext.inheritance != nil { out += protocols(in: inherited(by: ext)) }
+        return out
+    }
+    func protocols(in list: [SwlInherited]) -> [SwlDecl] {
+        var out: [SwlDecl] = []
+        for entry in list where types.kind(entry.type) == .existential {
+            for id in types.existentialProtocols(entry.type) { out.append(decls[Int(id)]) }
+        }
+        return out
+    }
+
+    /// What a protocol inherits directly: its clause, `where Self: P`, and Copyable
+    /// and Escapable unless they are suppressed.
+    func inheritedProtocols(of proto: SwlDecl) -> [SwlDecl] {
+        var out = protocols(in: inherited(by: proto)) + selfBounds(of: proto)
+        for ext in proto.extensions where ext.inheritance != nil { out += protocols(in: inherited(by: ext)) }
+        for p in defaultProtocols(suppressed: suppressed(by: proto), for: proto) where !out.contains(where: { $0 === p }) { out.append(p) }
+        return out
+    }
+
+    func suppressed(by decl: SwlDecl) -> [SwlDecl] {
+        var out = inherited(by: decl).compactMap(\.suppressed)
+        if decl.kind == .protocol, let clause = decl.whereClause {
+            for requirement in clause.requirements {
+                guard case .conformanceRequirement(let r) = requirement.requirement, let not = r.rightType.as(SuppressedTypeSyntax.self),
+                      let left = r.leftType.as(IdentifierTypeSyntax.self), name(left.name) == names.bigSelf,
+                      let p = invertible(not.type, from: decl) else { continue }
+                out.append(p)
+            }
+        }
+        return out
+    }
+
+    /// Copyable and Escapable, minus the suppressed ones; and Deinitable where
+    /// Copyable, which implies it, is gone.
+    func defaultProtocols(suppressed: [SwlDecl], for proto: SwlDecl? = nil) -> [SwlDecl] {
+        if let proto, isInvertible(proto) { return [] }
+        guard let copyable = known(names.Copyable), let escapable = known(names.Escapable) else { return [] }
+        var out: [SwlDecl] = []
+        func has(_ p: SwlDecl) -> Bool { suppressed.contains { $0 === p } }
+        if !has(copyable) { out.append(copyable) }
+        if !has(escapable) { out.append(escapable) }
+        if has(copyable), let deinitable = known(names.Deinitable), !has(deinitable) { out.append(deinitable) }
+        return out
+    }
+
+    /// Everything a protocol inherits, directly or not; not itself.
+    func allInheritedProtocols(of proto: SwlDecl) -> [SwlDecl] {
+        if proto.allInheritedState == .done { return proto.allInherited }
+        if proto.allInheritedState == .running { return [] }
+        proto.allInheritedState = .running
+        var out: [SwlDecl] = []
+        var seen: Set<Int32> = [proto.id]
+        var queue = inheritedProtocols(of: proto)
+        var next = 0
+        while next < queue.count {
+            let p = queue[next]
+            next += 1
+            if p === proto {
+                report("protocol '\(types.text(proto.name))' refines itself", proto, id: "circular")
+                continue
+            }
+            guard seen.insert(p.id).inserted else { continue }
+            out.append(p)
+            queue += inheritedProtocols(of: p)
+        }
+        proto.allInherited = out
+        proto.allInheritedSet = Set(out.map(\.id))
+        proto.allInheritedState = .done
+        return out
+    }
+    func inherits(_ proto: SwlDecl, from other: SwlDecl) -> Bool {
+        _ = allInheritedProtocols(of: proto)
+        return proto.allInheritedSet.contains(other.id)
+    }
+
+    /// The class a class inherits from, as a type of the subclass's parameters.
+    func superclass(of decl: SwlDecl) -> SwlType {
+        guard decl.kind == .class else { return .none }
+        if decl.superclassState == .none {
+            decl.superclassState = .running
+            var found = SwlType.none
+            for entry in inherited(by: decl) {
+                if types.kind(entry.type) == .nominal, decls[Int(types.payload(entry.type))].kind == .class { found = entry.type; break }
+            }
+            decl.superclass = found
+            decl.superclassState = .done
+            // `class A: B {}`, `class B: A {}`.
+            var at = found
+            var steps = 0
+            while !at.isNone, steps < 1000 {
+                let next = decls[Int(types.payload(at))]
+                if next === decl {
+                    report("'\(types.text(decl.name))' inherits from itself", decl, id: "circular")
+                    decl.superclass = .none
+                    break
+                }
+                at = next.superclassState == .running ? .none : superclass(of: next)
+                steps += 1
+            }
+        }
+        return decl.superclass
+    }
+    func superclassDecl(of decl: SwlDecl) -> SwlDecl? {
+        let type = superclass(of: decl)
+        return type.isNone ? nil : decls[Int(types.payload(type))]
+    }
+}

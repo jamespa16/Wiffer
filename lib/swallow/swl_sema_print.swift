@@ -1,0 +1,185 @@
+// Types as text, for messages and for comparing with swiftc: the form that
+// `swift-demangle -compact` prints, less what it says about where extensions and
+// private declarations are (tools/swallow/oracle strips that).
+
+extension SwlSema {
+    /// A generic parameter's name there: A, B, ... and A1, B1, ... one level in.
+    func paramText(_ payload: Int32) -> String {
+        let depth = Int(payload >> 16)
+        var index = Int(payload & 0xffff) >> 2
+        var out = ""
+        repeat { out.append(Character(UnicodeScalar(UInt8(65 + index % 26)))); index /= 26 } while index > 0
+        return depth == 0 ? out : out + "\(depth)"
+    }
+
+    func text(_ list: [SwlType], _ separator: String = ", ") -> String { swlJoined(list.map { text($0) }, separator) }
+
+    public func text(_ type: SwlType) -> String {
+        if type.isNone { return "<none>" }
+        switch types.kind(type) {
+        case .error: return "<<error type>>"
+        case .tuple:
+            return "(" + swlJoined(types.tupleElements(type).map { ($0.label.isEmpty ? "" : types.text($0.label) + ": ") + text($0.type) }, ", ") + ")"
+        case .nominal: return nominalText(type)
+        case .builtin: return "Builtin." + builtinText(type)
+        case .param: return paramText(types.payload(type))
+        case .member: return text(types.typeOperand(type, 0)) + "." + types.text(decls[Int(types.payload(type))].name)
+        case .nameMember: return text(types.typeOperand(type, 0)) + "." + types.text(SwlName(id: types.payload(type)))
+        case .function: return functionText(type)
+        case .existential: return existentialText(type)
+        case .metatype:
+            let base = types.typeOperand(type, 0)
+            return wrapped(base) + (types.kind(base) == .existential ? ".Protocol" : ".Type")
+        case .existentialMetatype: return wrapped(types.typeOperand(type, 0)) + ".Type"
+        case .reference:
+            let word: String
+            switch SwlReferenceKind(rawValue: types.payload(type))! {
+            case .weak: word = "weak "
+            case .unowned: word = "unowned "
+            case .unmanaged: word = "unowned(unsafe) "
+            }
+            return word + text(types.typeOperand(type, 0))
+        case .integer: return "\(types.integerValue(type))"
+        case .packExpansion: return "repeat " + text(types.typeOperand(type, 0))
+        case .pack: return "Pack{" + text((0..<types.operandCount(type)).map { types.typeOperand(type, $0) }) + "}"
+        case .opaque: return "<<opaque return type of \(describe(decls[Int(types.payload(type))]))>>.\(types.operand(type, 0))"
+        case .dynamicSelf: return "Self"
+        case .lvalue: return "inout " + text(types.typeOperand(type, 0))
+        case .variable: return "$\(types.payload(type))"
+        case .module: return types.text(decls[Int(types.payload(type))].name)
+        }
+    }
+
+    private func wrapped(_ type: SwlType) -> String {
+        let text = text(type)
+        return types.kind(type) == .function || (types.kind(type) == .existential && types.operand(type, 1) > 1) ? "(" + text + ")" : text
+    }
+
+    /// The names around a declaration: `Swift.Dictionary`.
+    func qualifiedName(_ decl: SwlDecl) -> String {
+        var out = types.text(decl.name)
+        var at = decl.parent
+        while let next = at {
+            if next.kind == .extension {
+                if let nominal = next.extended { return qualifiedName(nominal) + "." + out }
+            } else if next.kind == .module { out = (next.name == names.SwiftShims ? "__C" : types.text(next.name)) + "." + out }
+            else if next.kind.isNominal { out = types.text(next.name) + "." + out }
+            else { out = fullName(next) + "." + out }
+            at = next.parent
+        }
+        return out
+    }
+
+    private func nominalText(_ type: SwlType) -> String {
+        let decl = decls[Int(types.payload(type))]
+        let args = (0..<types.operandCount(type)).map { types.typeOperand(type, $0) }
+        if decl.parent === swift {
+            if args.count == 1, decl === known("Array") { return "[" + text(args[0]) + "]" }
+            if args.count == 1, decl === known("Optional") { return wrapped(args[0]) + "?" }
+            if args.count == 2, decl === known("Dictionary") { return "[" + text(args[0]) + " : " + text(args[1]) + "]" }
+        }
+        // Each type around it takes the arguments of its own parameters.
+        var parts: [String] = []
+        var end = args.count
+        var at: SwlDecl? = decl
+        while let next = at {
+            if next.kind == .extension { at = next.extended; continue }
+            if next.kind == .module { parts.append(next.name == names.SwiftShims ? "__C" : types.text(next.name)); break }
+            let own = next.kind == .protocol ? 0 : genericParams(of: next).count
+            var part = next.kind.isNominal ? types.text(next.name) : fullName(next)
+            if own > 0, own <= end { part += "<" + text(Array(args[(end - own)..<end])) + ">"; end -= own }
+            parts.append(part)
+            at = next.parent
+        }
+        return swlJoined(parts.reversed(), ".")
+    }
+
+    func paramText(_ param: SwlParam) -> String {
+        var out = param.label.isEmpty ? "" : types.text(param.label) + ": "
+        if param.flags.contains(.isolated) { out += "isolated " }
+        if param.flags.contains(.sending) { out += "sending " }
+        if param.flags.contains(.inout) { out += "inout " }
+        if param.flags.contains(.owned) { out += "__owned " }
+        if param.flags.contains(.shared) { out += "__shared " }
+        if param.flags.contains(.autoclosure) { out += "@autoclosure " }
+        return out + text(param.type) + (param.flags.contains(.variadic) ? "..." : "")
+    }
+
+    private func functionText(_ type: SwlType) -> String {
+        let flags = SwlFunctionFlags(rawValue: types.payload(type))
+        var out = ""
+        if flags.contains(.conventionC) { out += "@convention(c) " }
+        if flags.contains(.thin) { out += "@convention(thin) " }
+        if flags.contains(.sendable) { out += "@Sendable " }
+        out += "(" + swlJoined(types.functionParams(type).map { paramText($0) }, ", ") + ")"
+        if flags.contains(.async) { out += " async" }
+        out += throwsText(flags.contains(.throwing), SwlType(id: types.operand(type, 1)))
+        return out + " -> " + (flags.contains(.sendingResult) ? "sending " : "") + text(types.typeOperand(type, 0))
+    }
+    func throwsText(_ throwing: Bool, _ type: SwlType) -> String {
+        !throwing ? "" : type.isNone ? " throws" : " throws(" + text(type) + ")"
+    }
+
+    private func existentialText(_ type: SwlType) -> String {
+        let flags = SwlExistentialFlags(rawValue: types.payload(type))
+        var parts: [String] = []
+        let superclass = SwlType(id: types.operand(type, 0))
+        if !superclass.isNone { parts.append(text(superclass)) }
+        for id in types.existentialProtocols(type) { parts.append(qualifiedName(decls[Int(id)])) }
+        if flags.contains(.anyObject), superclass.isNone { parts.append("Swift.AnyObject") }
+        var out = parts.isEmpty ? "Any" : swlJoined(parts, " & ")
+        var rest: [String] = []
+        for m in types.existentialMembers(type) { rest.append("Self" + text(m.member).dropFirst() + " == " + text(m.type)) }
+        if flags.contains(.noncopyable) { rest.append("Self: ~Swift.Copyable") }
+        if flags.contains(.nonescapable) { rest.append("Self: ~Swift.Escapable") }
+        if flags.contains(.nondeinitable) { rest.append("Self: ~Swift.Deinitable") }
+        if !rest.isEmpty { out = "any " + out + "<" + swlJoined(rest, ", ") + ">" }
+        return out
+    }
+
+    private func builtinText(_ type: SwlType) -> String {
+        let width = types.operand(type, 0)
+        let element = SwlType(id: types.operand(type, 1))
+        switch SwlBuiltinType(rawValue: types.payload(type))! {
+        case .int: return "Int\(width)"
+        case .word: return "Word"
+        case .intLiteral: return "IntLiteral"
+        case .fpIEEE: return "FPIEEE\(width)"
+        case .rawPointer: return "RawPointer"
+        case .nativeObject: return "NativeObject"
+        case .bridgeObject: return "BridgeObject"
+        case .unsafeValueBuffer: return "UnsafeValueBuffer"
+        case .vector: return "Vec\(width)x" + builtinText(element)
+        case .fixedArray: return "FixedArray<" + text(types.typeOperand(type, 0)) + ", " + text(element) + ">"
+        case .rawUnsafeContinuation: return "RawUnsafeContinuation"
+        case .executor: return "Executor"
+        case .job: return "Job"
+        case .defaultActorStorage: return "DefaultActorStorage"
+        case .packIndex: return "PackIndex"
+        case .borrow: return "Borrow<" + text(element) + ">"
+        case .silToken: return "SILToken"
+        case .implicitActor: return "ImplicitActor"
+        case .nonDefaultDistributedActorStorage: return "NonDefaultDistributedActorStorage"
+        }
+    }
+
+    /// `A: Swift.Sequence`, `A.Element == B`.
+    public func text(_ r: SwlRequirement) -> String {
+        switch r.kind {
+        case .conformance: return text(r.subject) + ": " + qualifiedName(r.proto!)
+        case .superclass: return text(r.subject) + ": " + text(r.type)
+        case .layout: return text(r.subject) + ": AnyObject"
+        case .sameType: return text(r.subject) + " == " + text(r.type)
+        }
+    }
+    /// `<A, B where A: Swift.Sequence>`
+    public func text(_ signature: SwlSignature) -> String {
+        "<" + text(signature.params) + (signature.requirements.isEmpty ? "" : " where " + swlJoined(signature.requirements.map { text($0) }, ", ")) + ">"
+    }
+}
+
+func swlJoined(_ parts: [String], _ separator: String) -> String {
+    var out = ""
+    for (i, part) in parts.enumerated() { if i > 0 { out += separator }; out += part }
+    return out
+}

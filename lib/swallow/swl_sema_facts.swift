@@ -1,0 +1,177 @@
+// What the checker found out about a file's declarations, one fact a line, for
+// comparing with swiftc: tools/swallow/oracle makes the same lines from its output.
+//
+//   <file>:<offset> <kind>\t<field>\t<value>
+//
+// The offset is where the introducer is (`func`, `struct`), or the name of a
+// variable or enum element.
+
+extension SwlSema {
+    public func facts(of module: SwlDecl, _ emit: (String) -> Void) {
+        var stack = Array(module.members.reversed())
+        while let decl = stack.popLast() {
+            facts(decl, emit)
+            stack += decl.members.reversed()
+        }
+    }
+
+    private func kindText(_ decl: SwlDecl) -> String {
+        switch decl.kind {
+        case .struct: return "struct"
+        case .class: return "class"
+        case .enum: return "enum"
+        case .protocol: return "protocol"
+        case .extension: return "extension"
+        case .typealias: return "typealias"
+        case .associatedType: return "associatedtype"
+        case .function: return "func"
+        case .initializer: return "init"
+        case .deinitializer: return "deinit"
+        case .accessor: return decl.accessorKind.text
+        case .variable: return "var"
+        case .subscript: return "subscript"
+        case .enumElement: return "case"
+        default: return ""
+        }
+    }
+
+    func key(_ decl: SwlDecl) -> String {
+        guard decl.file >= 0 else { return "?" }
+        return front.files[Int(decl.file)].path + ":\(decl.offset)"
+    }
+
+    private func facts(_ decl: SwlDecl, _ emit: (String) -> Void) {
+        let kind = kindText(decl)
+        if kind.isEmpty || decl.file < 0 { return }
+        let start = key(decl) + " " + kind + "\t"
+        func fact(_ field: String, _ value: String) { emit(start + field + "\t" + value) }
+        func signatureFact() {
+            if let signature = signature(of: decl) { fact("signature", text(signature)) }
+        }
+        func paramsFact(_ params: [SwlParamDecl]) {
+            fact("params", "(" + swlJoined(params.map { p in
+                (p.label.isEmpty ? "_" : types.text(p.label)) + ": " + factText(p)
+            }, ", ") + ")")
+        }
+        func conformanceFacts(_ nominal: SwlDecl) {
+            for c in conformances(of: nominal).list where c.context === decl && !isInvertible(c.proto) {
+                let source: String
+                switch c.source {
+                case .explicit: source = "explicit"
+                case .implied: source = "implied"
+                case .synthesized: source = "synthesized"
+                case .inherited: continue
+                }
+                let proto = qualifiedName(c.proto)
+                fact("conforms " + proto, source)
+                for assoc in c.proto.members where assoc.kind == .associatedType {
+                    fact("type " + proto + "." + types.text(assoc.name), text(typeWitness(assoc.name, c)))
+                }
+                checkWitnesses(c)
+                for w in c.witnesses {
+                    let name = proto + "." + fullName(w.requirement) + "@\(w.requirement.offset)"
+                    fact("witness " + name, w.decl.map { $0.modifiers.contains(.implicit) ? "derived" : key($0) } ?? "missing")
+                }
+            }
+        }
+        if decl.kind != .extension { fact("access", access(of: decl).text) }
+        switch decl.kind {
+        case .struct, .class, .enum:
+            fact("name", fullName(decl))
+            signatureFact()
+            let up = superclass(of: decl)
+            if !up.isNone { fact("superclass", text(up)) }
+            let raw = rawType(of: decl)
+            if !raw.isNone { fact("raw", text(raw)) }
+            conformanceFacts(decl)
+            synthesizeInitializers(of: decl)
+            for made in decl.synthesized where made.kind == .initializer {
+                emit(start + "init" + "\t(" + swlJoined(made.params.map { types.text($0.label) + ": " + factText($0) }, ", ") + ") " + access(of: made).text)
+            }
+        case .protocol:
+            fact("name", fullName(decl))
+            ensureRules(for: decl)
+            fact("requirements", swlJoined(decl.requirementSignature.map { text($0) }, ", "))
+        case .extension:
+            signatureFact()
+            if let nominal = decl.extended { fact("extends", qualifiedName(nominal)); conformanceFacts(nominal) }
+        case .typealias:
+            fact("name", fullName(decl))
+            signatureFact()
+            fact("type", text(underlyingType(of: decl)))
+        case .associatedType:
+            fact("name", fullName(decl))
+            if decl.typeSyntax != nil { fact("default", text(underlyingType(of: decl))) }
+        case .function, .initializer, .deinitializer, .accessor:
+            fact("name", decl.kind == .accessor ? decl.storage.map { fullName($0) } ?? "" : fullName(decl))
+            signatureFact()
+            paramsFact(params(of: decl))
+            if decl.kind == .function || decl.kind == .accessor { fact("result", text(resultType(of: decl))) }
+            fact("throws", decl.modifiers.contains(.throwing) ? decl.thrownType.isNone ? "Swift.Error" : text(decl.thrownType) : "")
+            fact("flags", flagsText(decl))
+            if let over = overridden(by: decl) { fact("overrides", key(over)) }
+        case .variable, .subscript:
+            fact("name", fullName(decl))
+            if decl.kind == .subscript { signatureFact(); paramsFact(params(of: decl)); fact("type", text(resultType(of: decl))) }
+            else { fact("type", needsExpressionChecker.contains { $0 === decl } ? "?" : text(referenceType(of: decl))) }
+            fact("storage", storageText(storage(of: decl)))
+            fact("flags", flagsText(decl))
+            if let over = overridden(by: decl) { fact("overrides", key(over)) }
+            for accessor in decl.accessors { facts(accessor, emit) }
+        case .enumElement:
+            fact("name", fullName(decl))
+            fact("type", text(interfaceType(of: decl)))
+        default: break
+        }
+    }
+
+    private func factText(_ p: SwlParamDecl) -> String {
+        var out = ""
+        if p.flags.contains(.inout) { out += "inout " }
+        if p.flags.contains(.owned) { out += p.flags.contains(.noImplicitCopy) ? "consuming " : "__owned " }
+        if p.flags.contains(.shared) { out += p.flags.contains(.noImplicitCopy) ? "borrowing " : "__shared " }
+        if p.flags.contains(.autoclosure) { out += "@autoclosure " }
+        if p.flags.contains(.nonEphemeral) { out += "@_nonEphemeral " }
+        out += text(p.type)
+        if p.flags.contains(.variadic) { out += "..." }
+        if p.hasDefault { out += " = " }
+        return out
+    }
+
+    private func flagsText(_ decl: SwlDecl) -> String {
+        var out: [String] = []
+        if decl.isStatic { out.append("static") }
+        if decl.modifiers.contains(.failable) { out.append("failable") }
+        if decl.modifiers.contains(.let) { out.append("let") }
+        if decl.kind.isFunction, decl.kind != .deinitializer, decl.isInTypeContext, !decl.isStatic {
+            resolveInterface(decl)
+            if decl.selfFlags.contains(.inout) { out.append("inout-self") }
+            if decl.selfFlags.contains(.owned) { out.append("owned-self") }
+            if decl.selfFlags.contains(.shared) { out.append("shared-self") }
+        }
+        return swlJoined(out, " ")
+    }
+
+    private func storageText(_ s: SwlStorage) -> String {
+        let read: String, write: String
+        switch s.read {
+        case .stored: read = "stored"
+        case .getter: read = "getter"
+        case .read: read = "read_coroutine"
+        case .address: read = "addressor"
+        case .borrow: read = "borrow"
+        case .inherited: read = "inherited"
+        }
+        switch s.write {
+        case .immutable: return read
+        case .stored: write = "stored"
+        case .setter: write = "setter"
+        case .modify: write = "modify_coroutine"
+        case .address: write = "mutable_addressor"
+        case .mutate: write = "mutate"
+        case .storedWithObservers: write = "stored_with_observers"
+        case .inheritedWithObservers: write = "inherited_with_observers"
+        }
+        return read + " " + write
+    }
+}
