@@ -2,9 +2,8 @@
 // SILGlobalVariable, SILVTable, SILWitnessTable.
 
 /// A SIL module. It owns its functions, globals and tables; the AST context, which
-/// can be shared, must outlive it.
+/// can be shared, lives at least as long.
 public final class NsilModule {
-  public let ast: NsilASTContext
   public let swiftModule: ModuleDecl
   public var stage = BridgedContext.SILStage.Raw
   /// False in modules with opaque values: `alloc_stack`-free SIL before AddressLowering.
@@ -33,6 +32,7 @@ public final class NsilModule {
   }
   public private(set) var witnessTables: [NsilWitnessTable] = []
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
+  public var properties: [NsilProperty] = []
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
   var deinits: [(decl: NominalTypeDecl, function: SwiftObject)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
@@ -43,6 +43,9 @@ public final class NsilModule {
   /// What the verifier found.
   public var verifierErrors: [NsilVerifierError] = []
   private var fileLocations: [NsilFileLocation] = []
+  /// The last one, because stored properties are released in order and everything above
+  /// may refer to the context's declarations.
+  public let ast: NsilASTContext
 
   public init(_ ast: NsilASTContext, swiftModule: ModuleDecl) {
     self.ast = ast
@@ -51,9 +54,10 @@ public final class NsilModule {
 
   deinit {
     for f in functionList { dropAll(f) }
-    for f in functionList { nsilFree(f) }
+    // Initialisers refer to functions.
     for g in globalList { freeGlobal(g) }
-    if let f = globalTypeFunction { nsilFree(f) }
+    for f in functionList { nsilFree(f) }
+    if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
     flushDeleted()
     operandPool.freeAll()
@@ -289,6 +293,15 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilScope: NsilDebugScope? = nil
   /// Attributes that no pass asks about, as the text writes them: `[asmname "f"]`.
   public final var nsilOtherAttributes: [BridgedStringRef] = []
+  /// Only for printing. The source's names of the parameters of `signature`; empty: `τ_0_0`.
+  public final var nsilParameterNames: [swift.Identifier] = []
+  /// What upstream's comments say about the declaration: its actor isolation and C name.
+  public final var nsilIsolation = BridgedStringRef()
+  public final var nsilClangName = BridgedStringRef()
+  /// `!function_entry_count(n)`
+  public final var nsilEntryCount: UInt64? = nil
+  /// Only something like a debug scope refers to it; the module doesn't say what it is.
+  public final var nsilIsOnlyMentioned = false
 
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
@@ -305,6 +318,7 @@ public class NsilGlobalNode: NsilObject {
   public final var nsilIsConst = false
   public final var nsilMustBeStatic = false
   public final var nsilOtherAttributes: [BridgedStringRef] = []
+  public final var nsilClangName = BridgedStringRef()
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
 
@@ -313,6 +327,7 @@ public final class NsilVTable {
   public let specializedType: BridgedType?
   public fileprivate(set) var entries: [BridgedVTableEntry]
   public var conformances: [(proto: ProtocolDecl, conformance: BridgedConformance?)] = []
+  public var attributes: [BridgedStringRef] = []
   init(_ c: ClassDecl, _ s: BridgedType?, _ e: [BridgedVTableEntry], _ m: NsilModule) {
     classDecl = c; specializedType = s; entries = e
     for x in e { x.getImplementation().node.refCount += 1 }
@@ -324,6 +339,19 @@ public final class NsilVTable {
   }
 }
 
+/// sil_property: that other modules can make key paths to a property.
+public final class NsilProperty {
+  public let property: Decl
+  public let signature: BridgedGenericSignature
+  public var attributes: [BridgedStringRef] = []
+  /// How clients in other modules get at it, if they can't do as they do in this one.
+  public let component: NsilKeyPathComponent?
+  public init(_ d: Decl, _ s: BridgedGenericSignature, _ c: NsilKeyPathComponent? = nil) {
+    property = d; signature = s; component = c
+    for f in c?.functions ?? [] { f.refCount += 1 }
+  }
+}
+
 public final class NsilWitnessTable {
   /// Null for a default witness table, which has `defaultProtocol`.
   public let conformance: BridgedConformance
@@ -332,6 +360,10 @@ public final class NsilWitnessTable {
   public let isDeclaration: Bool
   public let isSpecialized: Bool
   public let linkage: BridgedLinkage
+  /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming
+  /// type's parameters, and what satisfies it.
+  public var conditionalConformances: [(type: BridgedASTType, conformance: BridgedConformance)] = []
+  public var attributes: [BridgedStringRef] = []
   init(_ c: BridgedConformance, _ p: ProtocolDecl?, _ e: [BridgedWitnessTableEntry], _ d: Bool, _ s: Bool, _ l: BridgedLinkage) {
     conformance = c; defaultProtocol = p; entries = e; isDeclaration = d; isSpecialized = s; linkage = l
     for x in e { x.getMethodWitness().obj?.getAs(NsilFunctionNode.self).refCount += 1 }

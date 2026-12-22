@@ -60,8 +60,9 @@ extension SldLoader {
         return i
     }
 
-    /// `type`: the interface type after the colon, or null.
-    func member(_ d: StxDeclRef, _ type: BridgedASTType = BridgedASTType(type: nil)) throws(SldError) -> BridgedDeclRef {
+    /// `written`: the interface type after the colon, `<T> (C<T>) -> () -> ()`, or none.
+    func member(_ d: StxDeclRef, _ written: StxType = .none) throws(SldError) -> BridgedDeclRef {
+        let type = written.isNone ? BridgedASTType(type: nil) : try type(written, root, lowered: false)
         var kind = BridgedDeclRef.Kind.function, accessor = StxName.none, isForeign = false, isType = false, suffix: [UInt8] = []
         var argument = 0, last = ""
         for e in ctx.elems(d) where e.flags & (StxElemFlags.bang | StxElemFlags.dot) != 0 {
@@ -76,7 +77,7 @@ extension SldLoader {
             case "enumelt": kind = .enumElement
             case "destroyer": kind = .destroyer; isType = true
             case "deallocator": kind = .deallocator; isType = true
-            case "isolated_deallocator": kind = .isolatedDeallocator; isType = true
+            case "isolateddeallocator", "isolated_deallocator": kind = .isolatedDeallocator; isType = true
             case "globalaccessor": kind = .globalAccessor
             case "propertyinit": kind = .storedPropertyInitializer
             case "backinginit": kind = .propertyWrapperBackingInitializer
@@ -107,8 +108,12 @@ extension SldLoader {
             r = BridgedDeclRef(c, kind)
         } else if isType || name == deinitName, let o = owner as? NominalTypeDecl {
             r = BridgedDeclRef(o.nsilSetDestructor(), kind)
+            if type.type != nil { r.decl.nsilInterfaceType = type }
         } else {
             r = BridgedDeclRef(method(d, owner, name, accessor, kind, type), kind)
+        }
+        if r.decl.nsilParameterNames.isEmpty, let sig = ctx.functionType(written)?.signature, !sig.isNone {
+            r.decl.nsilParameterNames = try scope(sig).paramNames.map { identifier($0) }
         }
         r.isForeign = isForeign
         r.defaultArgIndex = argument
@@ -130,7 +135,7 @@ extension SldLoader {
         let m: Decl
         let isStatic = accessor.isEmpty && kind == .function && (owner as? NominalTypeDecl).map { o in o.nsilFields.contains { $0.nsilNameIdentifier == identifier(name) } } ?? false
         if isStatic, let o = owner as? NominalTypeDecl { m = o.nsilFields.first { $0.nsilNameIdentifier == identifier(name) }! }
-        else if !accessor.isEmpty { m = ast.makeAccessor(ctx.string(name), in: owner) }
+        else if !accessor.isEmpty { m = ast.makeAccessor(ctx.string(name), in: owner); m.nsilAccessorKind = string(accessor) }
         else if kind == .allocator || kind == .initializer { m = ast.makeConstructor(in: owner) }
         else { m = ast.makeFunc(ctx.string(name), in: owner) }
         if !isStatic { m.nsilInterfaceType = type }

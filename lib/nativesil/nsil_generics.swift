@@ -324,9 +324,41 @@ extension NsilASTContext {
         let base = substitute(n.children[0], subs)
         if base.type == n.children[0].type { return x }
         return memberType(base, n.name, n.decl.decl as? ProtocolDecl, subs)
+      case .tuple, .pack, .silPack:
+        return n.children.contains { $0.node.kind == .packExpansion } ? expanded(n, subs) : nil
       default: return nil
       }
     }
+  }
+
+  /// `(Int, repeat each T)` for a pack `T`: with an element for each of the pack's.
+  private func expanded(_ n: NsilTypeNode, _ subs: BridgedSubstitutionMap) -> BridgedASTType {
+    var k = NsilTypeKey(n.kind)
+    k.a = n.a
+    func add(_ t: BridgedASTType, _ label: swift.Identifier) {
+      k.children.append(t)
+      k.labels.append(label)
+    }
+    for (i, c) in n.children.enumerated() {
+      let label = i < n.labels.count ? n.labels[i] : swift.Identifier()
+      guard c.node.kind == .packExpansion, case let count = substitute(c.node.children[1], subs), count.node.kind == .pack || count.node.kind == .silPack else {
+        add(substitute(c, subs), label)
+        continue
+      }
+      for j in 0 ..< count.node.children.count {
+        // The pattern with the packs' elements at this place.
+        let replacements = subs.replacements.map { r -> BridgedASTType in
+          guard r.type != nil, r.node.kind == .pack || r.node.kind == .silPack, j < r.node.children.count else { return r }
+          let e = r.node.children[j]
+          return e.node.kind == .packExpansion ? e.node.children[0] : e
+        }
+        let p = substitute(c.node.children[0], substitutionMap(subs.signature, replacements)), e = count.node.children[j]
+        add(e.node.kind == .packExpansion ? packExpansion(pattern: p, count: e.node.children[1]) : p, j == 0 ? label : swift.Identifier())
+      }
+    }
+    if !k.labels.contains(where: { !$0.isEmpty }) { k.labels = [] }
+    if n.kind == .tuple && k.children.count == 1 && k.labels.isEmpty && k.children[0].node.kind != .packExpansion { return k.children[0] }
+    return type(k)
   }
 
   /// The associated type `name` of `base`. If its witness is not known, a dependent
@@ -371,6 +403,10 @@ public final class NsilConformanceNode: NsilObject {
   public var associatedConformances: [(type: BridgedASTType, proto: ProtocolDecl, conformance: BridgedConformance)] = []
   /// Conformance requirements of a conditional conformance, about the generic parameters.
   public var conditionalRequirements: [NsilRequirement] = []
+  /// Only for printing: the signature of the extension that declares the conformance, if it
+  /// is not the type's own, and the module that this is in.
+  public var signature = BridgedGenericSignature()
+  public var moduleName = swift.Identifier()
   unowned(unsafe) let context: NsilASTContext
 
   init(_ k: NsilConformanceKind, _ t: BridgedASTType, _ p: ProtocolDecl, _ b: BridgedConformance,

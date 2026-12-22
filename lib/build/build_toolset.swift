@@ -1,0 +1,252 @@
+// The command lines, for the two toolchains. Neither half knows about files,
+// caches or jobs: each function takes sources and returns the steps.
+
+enum BuildToolset { case upstream, swallow }
+
+/// Which of build.sh's modes (WIFFER_ASM, WIFFER_NOLTO, WIFFER_LINKER).
+struct BuildModes {
+    var swallowAsm = false
+    var noLTO = false
+    var wld = false
+
+    /// wld can't link bitcode, so it implies plain objects.
+    var plainObjects: Bool { noLTO || wld }
+}
+
+/// Where the upstream toolchain's own files are on this machine.
+struct BuildUpstream {
+    /// swiftc -print-target-info's runtimeResourcePath for x86_64-unknown-none-elf.
+    var resources = ""
+    /// The directory of the host's own Embedded libraries (for host tools).
+    var hostEmbedded = ""
+    var limineShare = ""
+    /// `command -v` of these: their contents are part of the package's key.
+    var bsdtar = "bsdtar", xorriso = "xorriso", limine = "limine"
+    /// What build.sh calls TOOLCHAIN: the tools' paths and --version texts.
+    var versions = ""
+
+    var unicodeTables: String { resources + "/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a" }
+}
+
+/// One line of a build.
+enum BuildStep {
+    /// Run a command; it must succeed. `stdout`: its output goes to this file.
+    case run([String], stdout: String? = nil)
+    /// Run a command without its error output.
+    case runQuiet([String])
+    /// Run a command that must print nothing, else fail with this message.
+    case refuseOutput([String], String)
+    /// Run a grep that must find nothing (exit status 1), else fail.
+    case refuseMatch([String], String)
+    /// Run llvm-nm on the kernel, and keep the list for the next step.
+    case listSymbols([String])
+    /// Disassemble the entry-point symbols (`$ENTRY_SYMS` in the arguments
+    /// becomes their names) and refuse SSE there.
+    case refuseSIMD([String])
+    /// Write a line, then a file's contents, to a file.
+    case prepend(line: String, input: String, output: String)
+    /// Write a ustar archive (build_ustar.swift).
+    case tar(output: String, parts: [BuildTarPart])
+
+    /// The line --dry-run prints: the same text as WIFFER_PRINT_COMMANDS=1
+    /// ./build.sh, and valid shell.
+    var text: String {
+        switch self {
+        case .run(let argv, let stdout): return buildQuote(argv) + (stdout.map { " > " + $0 } ?? "")
+        case .runQuiet(let argv): return buildQuote(argv) + " 2>/dev/null"
+        case .refuseOutput(let argv, _), .listSymbols(let argv), .refuseSIMD(let argv): return buildQuote(argv)
+        case .refuseMatch(let argv, _): return "! " + buildQuote(argv)
+        case .prepend(let line, let input, let output): return "{ echo '\(line)'; cat \(input); } > \(output)"
+        case .tar(let output, let parts):
+            return buildQuote(["wbuild", "tar", output] + parts.map { "\($0.name)=\($0.path)" })
+        }
+    }
+}
+
+// MARK: Upstream: exactly build.sh's commands (--hosttest build compares them)
+
+let buildEntrySymbols = "$ENTRY_SYMS"
+
+/// Files outside *.swift and abi/ that the kernel compiles (build.sh's
+/// lib/bytes/reader.swift and KERNEL_CRYPTO).
+let buildKernelLibSources = [
+    "lib/bytes/reader.swift", "lib/crypto/common.swift", "lib/crypto/tables.swift", "lib/crypto/sha2.swift",
+    "lib/crypto/chacha.swift", "lib/crypto/drbg.swift",
+]
+
+struct BuildUpstreamTools {
+    var modes: BuildModes
+    var paths: BuildUpstream
+
+    private var target: [String] { ["-target", "x86_64-unknown-none-elf"] }
+    private var plainCodegen: [String] { ["-O2", "-ffunction-sections", "-fdata-sections"] }
+    private var kernelFlags: [String] { ["-mno-red-zone", "-mcmodel=kernel"] }
+
+    private func assemble(_ args: [String]) -> BuildStep {
+        .run(modes.swallowAsm ? ["build/tools/wiffer-as"] + args : ["clang"] + target + args)
+    }
+
+    func wldTool() -> [BuildStep] { [.run(["tools/wld/build-wld.sh", "build/tools/wld"])] }
+
+    func asmTool(sources: [String]) -> [BuildStep] {
+        [.run(["swiftc", "-enable-experimental-feature", "Embedded", "-wmo", "-parse-as-library", "-Osize",
+               "-Xfrontend", "-disable-swift-specific-llvm-optzns", "-import-objc-header", "hosttest/host.h"]
+              + sources + ["hosttest/runtime.swift", paths.hostEmbedded + "/libswiftUnicodeDataTables.a",
+                           paths.hostEmbedded + "/libswiftEmbeddedPlatformPOSIX.a", "-o", "build/tools/wiffer-as"])]
+    }
+
+    func kernel(sources: [String]) -> [BuildStep] {
+        var compile = ["swiftc"] + target
+        compile += ["-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "SymbolLinkageMarkers",
+                    "-enable-experimental-feature", "Extern", "-wmo", "-parse-as-library", "-Osize",
+                    "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns",
+                    "-import-objc-header", "bridge.h"]
+        for f in kernelFlags { compile += ["-Xcc", f] }
+        compile += ["-emit-ir"] + sources + ["-o", "build/kernel.raw.ll"]
+
+        // See build.sh step 2: String literals and static objects are reached
+        // through the kernel image's lower-half alias.
+        let literal = #"\(ptr (@\.str[^ ]*|@"\.str[^"]*") to i64\)"#
+        let alias = "inttoptr (i64 add (i64 ptrtoint (ptr \\1 to i64), i64 140737488355328) to ptr)"
+        let object = #"@"(\$es[0-9]+_swiftEmpty[^"]*|\$es[0-9]+_empty[A-Za-z]*Storage[^"]*|[^"]*Tv_r?)""#
+        let rewrite = ["sed", "-E", "-e", "/^@llvm\\.used = /d",
+                       "-e", "s/sub \\(i64 ptrtoint \(literal), i64 32\\)/sub (i64 ptrtoint (ptr \\1 to i64), i64 -140737488355296)/g",
+                       "-e", "s/add \\(i64 ptrtoint \(literal), i64 9223372036854775776\\)/add (i64 ptrtoint (ptr \\1 to i64), i64 -9223231299366420512)/g",
+                       "-e", "s/ (\(object))/ \(alias)/g", "build/kernel.raw.ll"]
+
+        var link: [String]
+        if modes.wld {
+            link = ["build/tools/wld", "-T", "linker.ld", "--gc-sections", "-z", "max-page-size=0x1000",
+                    "--no-simd=kernel_main,ap_entry,*kernelEntry*,*apEnterStack*"]
+        } else {
+            link = ["ld.lld", "-T", "linker.ld", "-nostdlib", "-static", "--gc-sections", "-z", "norelro",
+                    "-z", "max-page-size=0x1000", "--build-id=none", "--lto-O2"]
+        }
+        link += ["build/kernel.o", "build/cpu.o", "build/font.o", paths.unicodeTables, "-o", "build/kernel.elf"]
+        return [
+            .run(compile),
+            .run(rewrite, stdout: "build/kernel.ll"),
+            .refuseMatch(["grep", "-qE", "ptrtoint \(literal), i64 (32|9223372036854775776)\\)", "build/kernel.ll"],
+                         "String literal reference not rewritten to the lower-half alias"),
+            .run(["clang"] + target + (modes.plainObjects ? plainCodegen + kernelFlags : ["-flto"])
+                 + ["-Wno-override-module", "-c", "build/kernel.ll", "-o", "build/kernel.o"]),
+            assemble(kernelFlags + ["-c", "cpu.S", "-o", "build/cpu.o"]),
+            assemble(kernelFlags + ["-c", "font.S", "-o", "build/font.o"]),
+            .run(link),
+            .refuseOutput(["llvm-nm", "-u", "build/kernel.elf"], "undefined symbols"),
+            .listSymbols(["llvm-nm", "build/kernel.elf"]),
+            .refuseSIMD(["llvm-objdump", "-d", "--disassemble-symbols=" + buildEntrySymbols, "build/kernel.elf"]),
+        ]
+    }
+
+    /// libwiffer's assembly, linked into every program.
+    func userStart() -> [BuildStep] {
+        [assemble(["-c", "user/libwiffer/start.S", "-o", "build/user/start.o"]),
+         assemble(["-c", "user/libwiffer/font.S", "-o", "build/user/font.o"])]
+    }
+
+    func program(_ p: BuildProgram) -> [BuildStep] {
+        let out = "build/user/" + p.name
+        var compile = ["swiftc"] + target
+        compile += ["-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern", "-wmo", "-Osize",
+                    "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns"]
+        compile += p.flags + ["-module-name", p.name, "-emit-ir"] + p.sources + ["-o", out + ".ll"]
+        var link: [String]
+        if modes.wld {
+            link = ["build/tools/wld", "-T", "user/user.ld", "--gc-sections", "-z", "max-page-size=0x1000"]
+        } else {
+            link = ["ld.lld", "-T", "user/user.ld", "-nostdlib", "-static", "--gc-sections", "-z", "max-page-size=0x1000",
+                    "--build-id=none", "--lto-O2", "-mllvm", "-relocation-model=pic"]
+        }
+        link += [out + ".o", "build/user/start.o", "build/user/font.o", paths.unicodeTables, "-o", out]
+        return [
+            .run(compile),
+            .run(["clang"] + target + (modes.plainObjects ? plainCodegen : ["-flto"])
+                 + ["-fPIC", "-Wno-override-module", "-c", out + ".ll", "-o", out + ".o"]),
+            .run(link),
+            .refuseOutput(["llvm-nm", "-u", out], "undefined symbols in \(p.name)"),
+        ]
+    }
+
+    /// rootfs.tar and the two ISOs.
+    func package(programs: [String]) -> [BuildStep] {
+        var steps: [BuildStep] = [
+            .run(["rm", "-rf", "build/rootfs"]),
+            .run(["cp", "-R", "rootfs", "build/rootfs"]),
+            .run(["mkdir", "-p", "build/rootfs/bin"]),
+            .run(["cp", "-R", "lib/js/fixtures/bench", "build/rootfs/js/bench"]),
+        ]
+        for p in programs { steps.append(.run(["cp", "build/user/" + p, "build/rootfs/bin/"])) }
+        steps.append(.run(["env", "COPYFILE_DISABLE=1", "bsdtar", "--format", "ustar", "--no-mac-metadata", "--no-xattrs",
+                           "--no-fflags", "--uid", "0", "--gid", "0", "--uname", "root", "--gname", "root",
+                           "-cf", "build/rootfs.tar", "-C", "build/rootfs", "."]))
+        steps += iso("build/wiffer.iso", entry: 1)
+        steps += iso("build/wiffer-nodesktop.iso", entry: 2)
+        return steps
+    }
+
+    private func iso(_ path: String, entry: Int) -> [BuildStep] {
+        let root = "build/iso_root", limine = paths.limineShare
+        return [
+            .run(["rm", "-rf", root]),
+            .run(["mkdir", "-p", root + "/boot/limine", root + "/EFI/BOOT"]),
+            .run(["cp", "build/kernel.elf", "build/rootfs.tar", "tests/fixtures/fat32-lfn.sparse", root + "/boot/"]),
+            .prepend(line: "default_entry: \(entry)", input: "limine.conf", output: root + "/boot/limine/limine.conf"),
+            .run(["cp", limine + "/limine-bios.sys", limine + "/limine-bios-cd.bin", limine + "/limine-uefi-cd.bin",
+                  root + "/boot/limine/"]),
+            .run(["cp", limine + "/BOOTX64.EFI", limine + "/BOOTIA32.EFI", root + "/EFI/BOOT/"]),
+            .runQuiet(["xorriso", "-as", "mkisofs", "-R", "-r", "-J", "-b", "boot/limine/limine-bios-cd.bin",
+                       "-no-emul-boot", "-boot-load-size", "4", "-boot-info-table", "-hfsplus",
+                       "-apm-block-size", "2048", "--efi-boot", "boot/limine/limine-uefi-cd.bin",
+                       "-efi-boot-part", "--efi-boot-image", "--protective-msdos-label", root, "-o", path]),
+            .runQuiet(["limine", "bios-install", path]),
+        ]
+    }
+}
+
+// MARK: Swallow: PROVISIONAL
+//
+// lib/swallow has no driver yet and its options aren't settled, so this table
+// is a placeholder with as few of them as possible. Change it here, in one
+// place, when SH4-SH10 decide. What is already true: one command compiles a
+// whole module to an object, with no IR to rewrite (Swallow reaches the
+// lower-half alias itself, SH6) and no prebuilt Unicode tables; wld refuses
+// undefined symbols and SIMD in the entry points, so nothing checks after it.
+
+struct BuildSwallowTools {
+    private func compile(_ module: String, _ flags: [String], _ sources: [String], _ output: String) -> BuildStep {
+        .run(["swallow", "-target", "x86_64-wiffer", "-module-name", module] + flags + sources + ["-o", output])
+    }
+
+    private func assemble(_ source: String, _ output: String) -> BuildStep { .run(["wiffer-as", "-o", output, source]) }
+
+    func kernel(sources: [String]) -> [BuildStep] {
+        [compile("kernel", [], sources, "build/kernel.o"),
+         assemble("cpu.S", "build/cpu.o"),
+         assemble("font.S", "build/font.o"),
+         .run(["wld", "-T", "linker.ld", "--gc-sections", "-z", "max-page-size=0x1000",
+               "--no-simd=kernel_main,ap_entry,*kernelEntry*,*apEnterStack*",
+               "build/kernel.o", "build/cpu.o", "build/font.o", "-o", "build/kernel.elf"])]
+    }
+
+    func userStart() -> [BuildStep] {
+        [assemble("user/libwiffer/start.S", "build/user/start.o"),
+         assemble("user/libwiffer/font.S", "build/user/font.o")]
+    }
+
+    /// lib/<l>/FLAGS are workarounds for upstream's compiler: not passed.
+    func program(_ p: BuildProgram) -> [BuildStep] {
+        let out = "build/user/" + p.name
+        return [compile(p.name, [], p.sources, out + ".o"),
+                .run(["wld", "-T", "user/user.ld", "--gc-sections", "-z", "max-page-size=0x1000",
+                      out + ".o", "build/user/start.o", "build/user/font.o", "-o", out])]
+    }
+
+    /// rootfs.tar only: no staging copy, and no ISO (SH11's disk image and
+    /// `wbuild install` take its place).
+    func package(programs: [String]) -> [BuildStep] {
+        [.tar(output: "build/rootfs.tar",
+              parts: [BuildTarPart(name: ".", path: "rootfs"), BuildTarPart(name: "js/bench", path: "lib/js/fixtures/bench")]
+                + programs.map { BuildTarPart(name: "bin/" + $0, path: "build/user/" + $0) })]
+    }
+}

@@ -34,7 +34,8 @@ extension SldLoader {
             return try type(table.canonical(t), s, lowered: lowered)
         case .tuple:
             let es = ctx.elems(t)
-            if es.count == 1, let e = es.first, e.label.isEmpty, e.flags & StxElemFlags.variadic == 0 { return try type(e.type, s, lowered: lowered) }
+            if es.count == 1, let e = es.first, e.label.isEmpty, e.flags & StxElemFlags.variadic == 0,
+               ctx[e.type].kind != .prefixed || ctx[e.type].name != ctx.words.repeat { return try type(e.type, s, lowered: lowered) }
             var types: [BridgedASTType] = [], labels: [swift.Identifier] = []
             for e in es {
                 types.append(try element(e, s, lowered))
@@ -54,6 +55,12 @@ extension SldLoader {
                 return ast.packExpansion(pattern: p, count: count)
             }
             if n.name == ctx.words.some { throw unsupported("opaque type " + ctx.text(t)) }
+            if n.name == words.nonisolated && ctx.functionType(base) != nil {
+                let r = try type(base, s, lowered: lowered)
+                guard let c = r.node.function?.copy() else { return r }
+                c.isCallerIsolated = true
+                return ast.functionType(parameters: Array(r.node.children.dropLast()), result: r.node.children[r.node.children.count - 1], c)
+            }
             return try type(base, s, lowered: lowered)      // any, each, and what parameters have
         case .inverse, .composition: return try existential(t, s)
         case .box: return try box(t, [], nil, s)
@@ -138,6 +145,13 @@ extension SldLoader {
         }
     }
 
+    /// `(@opened("id", any P) Self).A`
+    private func isLocalArchetype(_ t: StxType) -> Bool {
+        var t = t
+        while case let n = ctx[t], n.kind == .member || n.kind == .tuple && n.count == 1 { t = ctx.elem(t, 0).type }
+        return ctx[t].kind == .attributed && (ctx[t].name == ctx.words.opened || ctx[t].name == words.packElement)
+    }
+
     private func named(_ t: StxType, _ n: StxTypeNode, _ s: SldScope, _ lowered: Bool) throws(SldError) -> BridgedASTType {
         if let p = parameter(n, s) { return p }
         if n.kind == .name {
@@ -145,6 +159,7 @@ extension SldLoader {
         } else {
             let base = ctx.elem(t, 0).type
             if ctx[base].kind == .name && ctx[base].name == ctx.words.Builtin { return try builtin(t, n, s) }
+            if isLocalArchetype(base) { return try memberType(ofArchetype: try type(base, s, lowered: false), n.name) }
             if isMemberOfParameter(base, s) { return memberType(try type(base, s, lowered: false), n.name, s) }
         }
         let c = table.canonical(t)
@@ -282,9 +297,10 @@ extension SldLoader {
     /// The number of an opened type's environment.
     func openedID(_ label: StxName) -> Int {
         if let i = openedIDs[label] { return i }
-        openedNames.append(label)
-        openedIDs[label] = openedNames.count
-        return openedNames.count
+        let i = names.opened.count + 1
+        names.opened[i] = label
+        openedIDs[label] = i
+        return i
     }
 
     // MARK: attributes
@@ -554,15 +570,23 @@ extension SldLoader {
         if n.flags & StxTypeFlags.typedThrows != 0 {
             info.errorResult = BridgedResultInfo(try type(es[1].type, s, lowered: false).canonical, .Owned)
         }
-        if n.flags & StxTypeFlags.yields != 0 { info.coroutineKind = 1 }
+        if n.flags & StxTypeFlags.yields != 0 {
+            info.coroutineKind = 1
+            for e in ctx.elems(es[es.count - 2].type) {
+                let isInout = ctx[e.type].kind == .prefixed && ctx[e.type].name == ctx.words.inout
+                let t = isInout ? ctx.elem(e.type, 0).type : e.type
+                info.yields.append(BridgedParameterInfo(try type(t, s, lowered: false).canonical, isInout ? .Indirect_Inout : .Direct_Unowned))
+            }
+        }
         var params: [BridgedASTType] = [], modified: [BridgedParameterInfo] = [], isModified = false
         for e in ctx.elems(es[0].type) {
             var p = e.type, c = BridgedArgumentConvention.Direct_Unowned, o: UInt8 = 0
             while ctx[p].kind == .prefixed {
                 let w = ctx[p].name
                 if w == ctx.words.inout { c = .Indirect_Inout }
-                else if w == ctx.words.__owned || w == ctx.words.consuming { c = .Direct_Owned }
-                else if w == ctx.words.__shared || w == ctx.words.borrowing { c = .Direct_Guaranteed }
+                else if w == ctx.words.__owned { c = .Direct_Owned } else if w == ctx.words.__shared { c = .Direct_Guaranteed }
+                else if w == ctx.words.consuming { c = .Direct_Owned; o |= 32 }     // the same, spelled the new way
+                else if w == ctx.words.borrowing { c = .Direct_Guaranteed; o |= 32 }
                 else if w == ctx.words.isolated { o |= 4 } else if w == ctx.words.sending { o |= 2 }
                 else if w == ctx.words._const { o |= 16 } else { break }
                 p = ctx.elem(p, 0).type

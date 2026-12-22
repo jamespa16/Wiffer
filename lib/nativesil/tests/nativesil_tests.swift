@@ -36,14 +36,15 @@ func libTests(_ t: Tests) {
 /// struct Int { var _value: Builtin.Int64 }, enum Optional<T>, class C { x: Int; next: Optional<C> },
 /// class D: C, struct Pair { a: C; b: Int }, protocol P.
 final class NtWorld {
-    let ast = NsilASTContext()
-    let module: NsilModule
     let main: ModuleDecl
     let int, optC, pair, bool: Type
     let c, d: Type
     let i1, i64: Type
     let pairDecl: StructDecl, classDecl: ClassDecl, subDecl: ClassDecl, protoDecl: ProtocolDecl
     let optionalDecl: EnumDecl
+    // Released last: declarations go with their context.
+    let module: NsilModule
+    let ast = NsilASTContext()
 
     init() {
         let swiftModule = ast.makeModule("Swift")
@@ -144,11 +145,45 @@ func ntCount<S: Sequence>(_ s: S) -> Int { var n = 0; for _ in s { n += 1 }; ret
 private func ntTestStorage(_ t: Tests, _ w: NtWorld) {
     t.section("storage")
     let f = w.function("f", [(w.c, .Direct_Owned), (w.int, .Direct_Unowned)], [(w.c, .Owned)])
-    let b = f.b
     t.equal(f.entry.arguments.count, 2, "arguments")
     t.check(f.args(0).ownership == .owned && f.args(1).ownership == .none, "argument ownership")
     t.check(f.args(0) is FunctionArgument && !(f.args(0) is Instruction), "argument casts")
 
+    storageBeforeFlush(t, w, f)
+    let live = w.module.liveInstructions
+    w.module.flushDeleted()
+    t.equal(w.module.liveInstructions, live, "flush")
+    t.equal(live, 3, "live instructions")
+
+    guard let copy2 = f.entry.instructions.first as? CopyValueInst, let destroy = copy2.next as? DestroyValueInst, let ret = destroy.next else {
+        t.check(false, "what remains after the flush"); return
+    }
+
+    // Moving.
+    destroy.move(before: copy2, f.context)
+    t.equal(f.kinds(f.entry), "destroy_value copy_value return", "move")
+    copy2.move(before: destroy, f.context)
+    t.check(copy2.dominatesInBlock(destroy) && destroy.dominatesInBlock(ret), "order after moving")
+
+    // Many insertions at one place exhaust the gaps between order numbers.
+    for _ in 0 ..< 200 { _ = Builder(before: destroy, f.context).createIntegerLiteral(1, type: w.i64) }
+    var previous: Instruction? = nil, ok = true
+    for i in f.entry.instructions {
+        if let p = previous { ok = ok && p.dominatesInBlock(i) && !i.dominatesInBlock(p) }
+        previous = i
+    }
+    t.check(ok, "order after many insertions")
+    t.equal(ntCount(f.entry.instructions), 203, "count")
+    var back = 0
+    for _ in f.entry.instructions.reversed() { back += 1 }
+    t.equal(back, 203, "reversed")
+    t.check(w.module.shortDescription.utf8.count > 100, "description")
+}
+
+/// Deletes instructions that it holds references to. They end with this function: a release
+/// of a node after flushDeleted() touches freed memory, which an unoptimised build does.
+@inline(never) private func storageBeforeFlush(_ t: Tests, _ w: NtWorld, _ f: NtFunction) {
+    let b = f.b
     let copy = b.createCopyValue(operand: f.args(0))
     let borrow = b.createBeginBorrow(of: copy)
     let addr = b.createRefElementAddrForTest(borrow, fieldIndex: 0, w)
@@ -198,30 +233,6 @@ private func ntTestStorage(_ t: Tests, _ w: NtWorld) {
     t.check(end.isDeleted && borrow.isDeleted && addr.isDeleted, "erased while iterating")
     t.equal(f.kinds(f.entry), "copy_value destroy_value return", "what remains")
     t.check(f.native.changes & 1 != 0, "change notification")
-    let live = w.module.liveInstructions
-    w.module.flushDeleted()
-    t.equal(w.module.liveInstructions, live, "flush")
-    t.equal(live, 3, "live instructions")
-
-    // Moving.
-    destroy.move(before: copy2, f.context)
-    t.equal(f.kinds(f.entry), "destroy_value copy_value return", "move")
-    copy2.move(before: destroy, f.context)
-    t.check(copy2.dominatesInBlock(destroy) && destroy.dominatesInBlock(ret), "order after moving")
-
-    // Many insertions at one place exhaust the gaps between order numbers.
-    for _ in 0 ..< 200 { _ = Builder(before: destroy, f.context).createIntegerLiteral(1, type: w.i64) }
-    var previous: Instruction? = nil, ok = true
-    for i in f.entry.instructions {
-        if let p = previous { ok = ok && p.dominatesInBlock(i) && !i.dominatesInBlock(p) }
-        previous = i
-    }
-    t.check(ok, "order after many insertions")
-    t.equal(ntCount(f.entry.instructions), 203, "count")
-    var back = 0
-    for _ in f.entry.instructions.reversed() { back += 1 }
-    t.equal(back, 203, "reversed")
-    t.check(w.module.shortDescription.utf8.count > 100, "description")
 }
 
 extension Builder {

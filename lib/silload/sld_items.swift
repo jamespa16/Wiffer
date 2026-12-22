@@ -28,6 +28,7 @@ extension SldLoader {
                     r.nsilOtherAttributes.append(interned(Array(ctx.text(a).utf8)))
                 }
             }
+            r.nsilClangName = string(g.clangName)
             if let b = g.initializer { try initializer(b, r) }
         } catch {
             var e = error
@@ -65,42 +66,118 @@ extension SldLoader {
         var entries: [BridgedVTableEntry] = []
         for e in t.entries {
             let kind: BridgedVTableEntry.Kind = e.kind == .normal ? .Normal : e.kind == .inherited ? .Inherited : .Override
-            let m = try member(e.method, e.type.isNone ? BridgedASTType(type: nil) : try type(e.type, root, lowered: false))
+            let m = try member(e.method, e.type)
             entries.append(BridgedVTableEntry.create(kind, e.isNonOverridden, m, try function(named: e.function).bridged))
         }
         let special = t.className.isEmpty ? BridgedType(try type(t.classType.type, root, lowered: true)) : nil
-        _ = module.makeVTable(c, specialized: special, entries: entries)
+        let r = module.makeVTable(c, specialized: special, entries: entries)
+        r.attributes = texts(t.attributes)
+        for k in t.conformances {
+            guard let n = k.conformance else {
+                guard let p = try nominalDecl(ctx.internType(.name, name: k.protocol), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
+                r.conformances.append((p, nil))
+                continue
+            }
+            let x = try conformance(n)
+            r.conformances.append((x.node.proto, x))
+        }
+    }
+
+    /// `s`: the scope of the types in `specialize <T.A> (...)`.
+    private func conformance(_ c: StxConformance, _ s: SldScope? = nil) throws(SldError) -> BridgedConformance {
+        guard c.builtinType.isNone else { throw unsupported("builtin conformances") }
+        var r = try normalConformance(c)
+        for step in c.steps.reversed() {
+            let s = s ?? root
+            if let args = step.arguments {
+                var types: [BridgedASTType] = []
+                for a in args { types.append(try type(a, s, lowered: false)) }
+                let sig = r.node.signature.isNull ? (r.node.type.node.decl.decl as? NominalTypeDecl)?.nsilSignature ?? BridgedGenericSignature() : r.node.signature
+                guard !sig.isNull && sig.node.params.count == types.count else { throw SldError("wrong number of arguments for a conformance") }
+                r = ast.specializedConformance(r, ast.substitutionMap(sig, types))
+            } else { r = ast.inheritedConformance(try type(step.type, s, lowered: false), r) }
+        }
+        return r
     }
 
     /// A type's own conformance: with its parameters, not with arguments.
-    private func conformance(_ c: StxConformance) throws(SldError) -> BridgedConformance {
-        guard c.steps.isEmpty && c.builtinType.isNone else { throw unsupported("reader for this conformance yet") }
+    private func normalConformance(_ c: StxConformance) throws(SldError) -> BridgedConformance {
         let p = try nominalDecl(ctx.internType(.name, name: c.protocol), expectProtocol: true)
         guard let p = p as? ProtocolDecl, let d = try nominalDecl(table.canonical(c.type)), !(d is ProtocolDecl) else { throw SldError("not a conformance") }
-        return ast.declareConformance(d, p)
+        let r = ast.declareConformance(d, p)
+        if !c.signature.isNone { r.node.signature = try scope(c.signature).signature }
+        r.node.moduleName = identifier(c.module)
+        return r
     }
 
     func witnessTable(_ t: StxWitnessTable) throws(SldError) {
-        guard !t.isDefault else { throw unsupported("reader for default witness tables yet") }
-        let c = try conformance(t.conformance), s = try scope(t.conformance.signature)
-        var entries: [BridgedWitnessTableEntry] = []
+        var c = BridgedConformance(), s = root, proto: ProtocolDecl
+        if t.isDefault {
+            guard let p = try nominalDecl(ctx.internType(.name, name: t.protocol), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
+            proto = p
+        } else {
+            guard t.conformance.steps.isEmpty else { throw unsupported("specialized witness tables") }
+            c = try conformance(t.conformance)
+            s = try scope(t.conformance.signature)
+            proto = c.node.proto
+        }
+        var entries: [BridgedWitnessTableEntry] = [], conditional: [(type: BridgedASTType, conformance: BridgedConformance)] = []
+        func theProtocol(_ n: StxName) throws(SldError) -> ProtocolDecl {
+            guard let p = try nominalDecl(ctx.internType(.name, name: n), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
+            return p
+        }
         for e in t.entries {
             switch e {
             case .method(let d, let u, let f):
-                let m = try member(d, u.isNone ? BridgedASTType(type: nil) : try type(u, root, lowered: false))
+                let m = try member(d, u)
                 entries.append(BridgedWitnessTableEntry.createMethod(m, OptionalBridgedFunction(obj: f.isEmpty ? nil : try function(named: f).bridged.obj)))
-            case .baseProtocol(let p, _):
-                guard let p = try nominalDecl(ctx.internType(.name, name: p), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
-                entries.append(BridgedWitnessTableEntry.createBaseProtocol(p.bridged, ast.declareConformance(c.node.type.node.decl.decl as! NominalTypeDecl, p)))
+            case .baseProtocol(let p, let base): entries.append(BridgedWitnessTableEntry.createBaseProtocol(try theProtocol(p).bridged, try conformance(base, s)))
+            case .associatedConformance(let path, let p, let witness, let dependent):
+                // `Self.A.B` in terms of the protocol.
+                let me = StxTypeElem(ctx.internType(.name, name: words.selfWord)), own = StxTypeElem(ctx.internType(.name, name: name(of: proto)))
+                let inner = try scope(ctx.internType(.genericSignature, [me, StxTypeElem(ctx.internType(.conforms, [me, own]))]))
+                var u = me.type
+                for n in path { u = ctx.internType(.member, name: n, [StxTypeElem(u)]) }
+                let w: BridgedConformance
+                if let witness { w = try conformance(witness, s) } else { w = ast.abstractConformance(try type(dependent, s, lowered: false), try theProtocol(p)) }
+                entries.append(BridgedWitnessTableEntry.createAssociatedConformance(try type(u, inner, lowered: false).canonical, w))
+            case .conditionalConformance(let u, let p, let witness, let dependent):
+                let w: BridgedConformance
+                if let witness { w = try conformance(witness, s) } else { w = ast.abstractConformance(try type(dependent, s, lowered: false), try theProtocol(p)) }
+                conditional.append((try type(u, s, lowered: false), w))
+            case .noDefault: entries.append(BridgedWitnessTableEntry.createInvalid())
             case .associatedType(let n, let u):
                 let w = try type(u, s, lowered: false)
-                c.node.typeWitnesses.append((identifier(n), w))
-                guard let p = associatedTypeProtocol(n, [c.node.proto]) else { throw SldError("no associated type " + ctx.string(n)) }
+                if c.isValid() { c.node.typeWitnesses.append((identifier(n), w)) }
+                guard let p = associatedTypeProtocol(n, [proto]) else { throw SldError("no associated type " + ctx.string(n)) }
                 entries.append(BridgedWitnessTableEntry.createAssociatedType(associatedType(n, p).bridged, w.canonical))
-            default: throw unsupported("reader for this witness table entry yet")
             }
         }
-        _ = module.makeWitnessTable(c, linkage: try linkage(t.linkage, isDeclaration: t.isDeclaration), isDeclaration: t.isDeclaration, entries: entries)
+        if t.isDefault {
+            module.makeDefaultWitnessTable(proto, linkage: try linkage(t.linkage, isDeclaration: false), entries: entries).attributes = texts(t.attributes)
+            return
+        }
+        let r = module.makeWitnessTable(c, linkage: try linkage(t.linkage, isDeclaration: t.isDeclaration), isDeclaration: t.isDeclaration, entries: entries)
+        r.conditionalConformances = conditional
+        r.attributes = texts(t.attributes)
+    }
+
+    private func texts(_ attributes: [StxType]) -> [BridgedStringRef] { attributes.map { interned(Array(ctx.text($0).utf8)) } }
+    private func name(of p: ProtocolDecl) -> StxName {
+        let b = p.nsilName
+        return ctx.intern(UnsafeBufferPointer(start: b.data, count: b.count))
+    }
+
+    func property(_ p: StxProperty) throws(SldError) {
+        let s = try scope(p.signature)
+        var component: NsilKeyPathComponent? = nil
+        if !p.body.args.isEmpty {
+            var at = 0
+            component = try keyPathComponent(p.body.args[...], &at, s)
+        }
+        let r = NsilProperty(try member(p.property).decl, p.signature.isNone ? BridgedGenericSignature() : s.signature, component)
+        r.attributes = texts(p.attributes)
+        module.properties.append(r)
     }
 
     private func associatedType(_ n: StxName, _ p: ProtocolDecl) -> Decl {
@@ -131,6 +208,7 @@ extension SldLoader {
         }
         let inlined = s.inlinedAt == 0 ? nil : try known(s.inlinedAt - 1)
         debugScopes[s.id] = module.makeScope(loc: try location(s.loc), parent: parent, function: function, inlinedAt: inlined)
+        if let all = unplaced.removeValue(forKey: s.id) { for (f, l) in all { f.bridged.nsilSetLocation(try location(l)) } }
     }
 
     // MARK: a file
@@ -140,21 +218,28 @@ extension SldLoader {
     func load(_ items: [StxItem], bodies: Bool = true) -> [SldError] {
         var errors: [SldError] = [], functions: [(StxFunction, Function)] = []
         func attempt(_ what: () throws(SldError) -> Void) { do throws(SldError) { try what() } catch { errors.append(error) } }
-        for i in items {
-            switch i {
-            case .function(let f): attempt { () throws(SldError) in functions.append((f, try declare(f))) }
-            case .vtable, .witnessTable, .moveOnlyDeinit: break
-            default: attempt { () throws(SldError) in try load(i) }
+        for phase in 0 ..< Self.phases {
+            for i in items where Self.phase(i) == phase {
+                if case .function(let f) = i { attempt { () throws(SldError) in functions.append((f, try declare(f))) } }
+                else { attempt { () throws(SldError) in try load(i) } }
             }
         }
-        for i in items {
-            switch i {
-            case .vtable, .witnessTable, .moveOnlyDeinit: attempt { () throws(SldError) in try load(i) }
-            default: break
-            }
-        }
+        for id in unplaced.keys.sorted() { errors.append(SldError("unknown scope \(id)")) }
+        unplaced = [:]
         if bodies { for (f, r) in functions { attempt { () throws(SldError) in try loadBody(f, r) } } }
         return errors
+    }
+
+    /// When an item is loaded. Functions are declared before anything that refers to them
+    /// (globals do too), so that the module has them in the order of the text.
+    static var phases: Int { 4 }
+    static func phase(_ i: StxItem) -> Int {
+        switch i {
+        case .stage, .imports: return 0
+        case .function: return 1
+        case .vtable, .witnessTable, .moveOnlyDeinit: return 3
+        default: return 2
+        }
     }
 
     /// Loads one item. Tables refer to functions, so they come after all of these.
@@ -174,7 +259,7 @@ extension SldLoader {
         case .imports(let names): for n in names { moduleNames.insert(n) }
         case .declaration, .visibleDecls, .fileMap, .end: break
         case .defaultOverrideTable: throw unsupported("default override tables")
-        case .property: throw unsupported("property descriptors")
+        case .property(let p): try property(p)
         case .differentiabilityWitness: throw unsupported("differentiability witnesses")
         case .coverageMap: throw unsupported("coverage maps")
         }

@@ -26,7 +26,7 @@ Update this file when you change a public surface.
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
 | `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into any Wiffer program yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
 | `tools/swallow/` | Swallow tooling: `driver/` (the host `swallow`), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
-| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3). |
+| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12), `tools/selfhost/mkimage.py` builds the self-host disk (SH11). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
 
@@ -84,8 +84,10 @@ from:
    (`lib/<l>/*.swift`, plus files named in `lib/<l>/SRCS` and `USERSRCS`)
 4. files in `user/<prog>/SRCS`
 
-(no bridging header: libwiffer's assembly entry points are `@_extern(c)`
-declarations in `user/libwiffer/asm.swift`), then links it with
+with the extra swiftc flags in its libs' `lib/<l>/FLAGS`, if any
+
+(No bridging header: libwiffer's assembly entry points are `@_extern(c)`
+declarations in `user/libwiffer/asm.swift`.) It then links it with
 `start.S` and `font.S` (LTO, `--gc-sections`). **Any undefined symbol fails
 the build** (there is no libc). The binary goes to `build/user/<prog>` and
 into the rootfs as `/bin/<prog>`.
@@ -746,6 +748,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
 | asm | — | x86-64 assembler (SH2): AT&T reader for what `cpu.S`, `start.S` and `font.S` use, encoder, branch relaxation, ELF64 relocatable writer and reader |
 | wld | — | Static ELF64 x86-64 linker (SELF_HOST_ROADMAP SH3): objects and ar archives, linker-script subset, `--gc-sections`, R_X86_64_* relocations, the entry-point SIMD check. Host driver `tools/wld` |
+| build | crypto | build.sh's logic (SH12): manifests, command lines, job graph, scheduler, cache keys, `rootfs.tar`. Drivers: `/bin/wbuild`, `tools/wbuild` |
 
 ### bytes
 
@@ -1583,6 +1586,61 @@ out.bytes; out.entry; out.sections; out.segments; out.symbols["name"]; out.warni
   concatenated, so `.rodata` is a little larger than lld's), `.debug_*`
   (non-alloc sections are dropped), ICF.
 
+### build
+
+What `build.sh` does, without I/O (SELF_HOST_ROADMAP.md SH12). The caller
+implements `BuildHost` (files, directories, `spawn`, `waitAny`, output);
+`buildMain(host, options)` is the whole `wbuild` command. Drivers:
+`user/wbuild` (Wiffer; the default toolchain is Swallow, which isn't there
+yet) and `tools/wbuild/build-wbuild.sh`, which builds `build/tools/wbuild` for
+the build host (default: upstream, with build.sh's environment variables).
+
+```
+wbuild [target...]            all, or: kernel, rootfs, a program's name
+wbuild -n | --dry-run         every command of a full build, in order; runs nothing
+wbuild keys                   the cache keys
+wbuild manifest [file]        the products' SHA-256, in sha256sum's format (build/manifest.sha256)
+wbuild verify [file]          compare the products with a manifest; exit 1 if any differs
+wbuild tar <out> <name>=<path>...   a rootfs archive on its own
+wbuild jobs <file>            run a job list: `name [after a,b] : command args`
+wbuild install                a stub: says what is missing (SH11's /boot)
+-j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
+```
+
+```swift
+let tree = BuildTree(host)                       // manifests and globs; throws(BuildError) {message}
+try tree.program("js")                           // libs, sources, flags, in build.sh's order
+let plan = try buildPlan(tree, .upstream, BuildModes(), upstream)   // jobs: steps, needs, inputs, outputs
+plan.commands                                    // the dry run
+BuildKeys(host, plan).key(job)
+BuildRunner(host, plan, BuildRunOptions()).run() // Bool
+var s = BuildScheduler(needs:memory:maxJobs:memoryLimit:); s.next(); s.finish(i, ok:)
+try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], ustar
+```
+
+- **Same commands as build.sh.** `WIFFER_PRINT_COMMANDS=1 ./build.sh` prints
+  every command of a full build, shell-quoted, one per line, and runs
+  nothing. `--hosttest build` requires `wbuild --dry-run` to print the same,
+  in every mode. **Change a command in both** `build.sh` and
+  `lib/build/build_toolset.swift`. Both take files in byte order
+  (build.sh sets `LC_ALL=C`), whatever your locale.
+- **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
+  Swallow: the commands, the tools' contents
+  and the inputs' contents, without permission bits, so a tree has the same
+  keys in Wiffer and on the host.
+- **Jobs** start in order as soon as their needs are done, within `-j`
+  (default 4) and `-m` (a guess at each compile's peak memory, from its
+  source size). After a failure nothing new starts and running jobs finish.
+  Each job's output is printed in one piece, in job order.
+- **`rootfs.tar`** (`buildTar`): entries in byte order, all times 0, owner
+  root, mode 0755 for directories and `bin/`, else 0644. Same files, same
+  bytes, on any machine. Names over 255 bytes (or that ustar can't split)
+  are an error. build.sh still uses bsdtar.
+- **Swallow's command lines** (`BuildSwallowTools`) are provisional: one
+  small table until its driver exists.
+- A manifest may not name files outside the tree, and circular `DEPS` are an
+  error.
+
 ### swallow
 
 Swallow's front end (SELF_HOST_ROADMAP.md SH4): Swift source to syntax trees
@@ -1654,6 +1712,21 @@ ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
   `triviality(t)`. No layout.
 - Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
   also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
+
+### silload
+
+SIL text into NativeSIL and back (SELF_HOST_ROADMAP.md SH5), between `siltext`
+and `nativesil`. I/O-free. `lib/silload/README.md` is its reference, with what
+doesn't load and what printing loses.
+
+```swift
+let l = SldLoader(table)                    // a StxTypeTable with the module's declarations
+let errors = l.load(items)                  // [SldError]; everything else is loaded
+SldPrinter(l).text(); SldPrinter(l).text(function)   // the module; one function
+```
+
+The loader owns the module and must outlive every reference into it. For one body
+at a time: `declare`, `loadBody`, `module.eraseBody`.
 
 ### codegen
 

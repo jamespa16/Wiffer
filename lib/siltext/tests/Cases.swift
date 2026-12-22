@@ -265,6 +265,8 @@ func sourceDeclarationCases(_ t: Tests) {
       static var shared: Int
       var inner: Inner
     }
+    struct I { var c = C(); let i = Outer.Inner(i: 1), n = -7
+      var d = 1.5; var t = true; var f = { 1 }; var s = "a" }
 
     """))
     func show(_ n: String) -> String {
@@ -280,6 +282,7 @@ func sourceDeclarationCases(_ t: Tests) {
     t.equal(show("D"), "up: D?; n: Int; watched: Int; last: Int", "D")
     t.equal(show("P"), "A", "P")
     t.equal(show("E"), "a(E); b; c", "E")
+    t.equal(show("I"), "c: C; i: Outer.Inner; d: Double; t: Bool; s: String", "types of initial values")
     t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }
 

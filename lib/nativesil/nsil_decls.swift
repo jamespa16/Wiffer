@@ -271,6 +271,10 @@ public class NsilDeclNode: NsilObject {
   public final var nsilLoc = swift.SourceLoc()
   public final var nsilFlags = NsilDeclFlags()
   public final var nsilAccess = swift.AccessLevel.Internal
+  /// Only for printing: the names of the generic parameters in `nsilInterfaceType`, and
+  /// which accessor this is, as in `#C.x!getter`.
+  public final var nsilParameterNames: [swift.Identifier] = []
+  public final var nsilAccessorKind = BridgedStringRef()
 
   final var nsilAST: NsilASTContext { nsilContext.takeUnretainedValue() }
   public final var nsilName: BridgedStringRef { nsilNameIdentifier.str() }

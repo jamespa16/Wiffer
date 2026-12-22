@@ -160,6 +160,15 @@ extension StxTypeTable {
                     q.blanks()
                     var list = [try q.word()]
                     while q.accept(0x2c) { q.blanks(); list.append(try q.word()) }      // `var a, b: Int`
+                    // `var c = C()`, `var n = 0`: hand-written tests have no more than that.
+                    if !stored && q.accept(0x3d) {
+                        q.blanks()
+                        guard let type = try initialType(q) else { return }
+                        for name in list {
+                            decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership))
+                        }
+                        return
+                    }
                     // Only a stored property matters; another's type may be anything.
                     if !stored && !q.accept(0x3a) { return }
                     if stored { try q.expect(0x3a, "expected ':'") }
@@ -248,6 +257,20 @@ extension StxTypeTable {
     private func open(_ q: StxParser) throws(StxError) {
         while q.c == 0x20 || q.c == 10 { q.pos += 1 }
         try q.expect(0x7b, "expected '{'")
+    }
+
+    /// The type of `C()`, `7`, `"a"` or `true`; nil for anything else.
+    private func initialType(_ q: StxParser) throws(StxError) -> StxType? {
+        func swift(_ s: StaticString) -> StxType { ctx.internType(.name, name: ctx.intern(s)) }
+        if q.c == 0x22 { return swift("String") }
+        if q.c == 0x2d || StxParser.isDigit(q.c) {
+            while q.c == 0x2d || StxParser.isIdent(q.c) { q.pos += 1 }
+            return swift(q.c == 0x2e ? "Double" : "Int")
+        }
+        if q.looking(atWord: "true") || q.looking(atWord: "false") { return swift("Bool") }
+        guard StxParser.isIdent(q.c) || q.c == 0x5b else { return nil }
+        let t = try q.type()
+        return q.c == 0x28 ? t : nil
     }
 
     /// At the `{` after a property's type: `{ didSet {...} }`.

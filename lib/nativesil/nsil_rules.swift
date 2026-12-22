@@ -16,8 +16,10 @@ func nsilMerge(_ a: NsilOwnership?, _ b: NsilOwnership) -> NsilOwnership? {
   return a == .None ? b : nil
 }
 
-/// The ownership that a forwarding instruction with these operands gets.
-func nsilForwardedOwnership(_ operands: [SwiftObject]) -> NsilOwnership {
+/// The ownership that a forwarding instruction with these operands gets. A noncopyable
+/// value made of nothing is owned, though nothing was consumed: destroying it runs its deinit.
+func nsilForwardedOwnership(_ operands: [SwiftObject], of inst: NsilInstNode? = nil) -> NsilOwnership {
+  if operands.isEmpty, let inst, inst.nsilValueType.isMoveOnly() { return .Owned }
   var o: NsilOwnership? = .None
   for p in operands { o = nsilMerge(o, BridgedValue(obj: p).getOwnership()) }
   return o ?? .None     // upstream asserts; the verifier reports it

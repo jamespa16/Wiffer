@@ -74,6 +74,7 @@ extension SldLoader {
             return f
         }
         guard let f = module.makeFunction(String(n), type, linkage: .HiddenExternal) else { throw SldError("not a function type: " + nsilDescribe(type)) }
+        f.nsilIsOnlyMentioned = true
         return f
     }
 
@@ -97,12 +98,23 @@ extension SldLoader {
         }
         let r = try functionReference(f.name, type)
         guard defined.insert(SwiftObject(r)).inserted else { throw SldError("two functions with this name") }
+        r.nsilIsOnlyMentioned = false
         r.nsilLinkage = try linkage(f.linkage, isDeclaration: f.body == nil)
         r.nsilStage = module.stage == .Raw ? 0 : module.stage == .Canonical ? 1 : 2
+        r.nsilFlags.remove(.hasOwnership)
         for a in f.attributes { try attribute(a, r) }
+        if let sig = ctx.functionType(f.type)?.signature, !sig.isNone { r.nsilParameterNames = try scope(sig).paramNames.map { identifier($0) } }
+        r.nsilIsolation = string(f.isolation)
+        r.nsilClangName = string(f.clangName)
+        r.nsilEntryCount = f.entryCount
         // `[%0: noescape **, read v**]`
         if !f.effects.isEmpty { try effects(f, r) }
-        if !f.location.isEmpty { r.bridged.nsilSetLocation(try location(f.location)) }
+        if !f.location.isEmpty {
+            // A scope names its function, so in a whole module the scopes are not there yet.
+            // Scope 0 is none: what upstream prints for a function without a body.
+            if f.location.scope <= 1 || debugScopes[f.location.scope - 1] != nil { r.bridged.nsilSetLocation(try location(f.location)) }
+            else { unplaced[f.location.scope - 1, default: []].append((r, f.location)) }
+        }
         return r
     }
 
@@ -192,7 +204,9 @@ extension SldLoader {
         for i in body.insts where i.op == .open_pack_element {
             let args = body.args(i)
             if let g = args.first(where: { $0.kind == .astType }), let n = body.arg(i, .int) {
-                packScopes[openedID(ctx.intern("\(n.int)"))] = try self.scope(StxType(id: g.a))
+                let id = openedID(ctx.intern("\(n.int)")), own = try self.scope(StxType(id: g.a))
+                packScopes[id] = own
+                names.packParameters[id] = own.paramNames
             }
         }
         let expected = nsilArgumentTypes(r.bridged.getLoweredFunctionTypeInContext().getRawType(), module.hasLoweredAddresses)
@@ -213,14 +227,16 @@ extension SldLoader {
     private func argument(_ a: StxBlockArgument, _ type: BridgedType, _ n: BridgedBasicBlock, isEntry: Bool, _ r: Function) throws(SldError) -> BridgedArgument {
         var ownership = BridgedValue.Ownership.None
         switch a.ownership {
-        case .none: break
+        case .none: if a.flags & StxBlockArgument.Flags.reborrow != 0 { ownership = .Guaranteed }
         case ctx.words.owned: ownership = .Owned
         case ctx.words.guaranteed: ownership = .Guaranteed
         case ctx.words.unowned: ownership = .Unowned
+        case words.none: break
         default: throw SldError("unknown ownership @" + ctx.string(a.ownership))
         }
         let i = n.getNumArguments()
         let x = isEntry ? n.insertFunctionArgument(i, type, ownership, OptionalBridgedDeclObj(nil)) : n.insertPhiArgument(i, type, ownership, OptionalBridgedDeclObj(nil))
+        if !a.name.isEmpty { x.nsilSetDecl(parameterDecl(a.name)) }
         if a.flags & StxBlockArgument.Flags.reborrow != 0 { x.setReborrow(true) }
         if a.flags & StxBlockArgument.Flags.lexical != 0 { x.nsilSetLexical(true) }
         if a.flags & StxBlockArgument.Flags.eagerMove != 0 { x.nsilSetLexical(false) }
@@ -229,6 +245,14 @@ extension SldLoader {
         if a.flags & StxBlockArgument.Flags.pointerEscape != 0 { x.nsilHasPointerEscape = true }
         if a.flags & StxBlockArgument.Flags.inferredImmutable != 0 { x.nsilInferredImmutable = true }
         return x
+    }
+
+    /// `// %0 "x"`. One declaration for all parameters of a name: nobody asks for more.
+    private func parameterDecl(_ n: StxName) -> Decl {
+        if let d = parameterDecls[n] { return d }
+        let d = ast.makeParam(ctx.string(n), in: nil, type: BridgedASTType(type: nil))
+        parameterDecls[n] = d
+        return d
     }
 
     /// The order in which the blocks are filled, so that values come before their uses:
