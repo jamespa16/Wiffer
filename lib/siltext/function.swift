@@ -118,7 +118,11 @@ extension StxContext {
                     out.yields = self[y].kind == .tuple ? elems(y).map { parameter($0.type) } : [parameter(y)]
                 }
                 if n.flags & StxTypeFlags.async != 0 { out.attributes.append(words.async) }
-                let r = es[es.endIndex - 1].type
+                var r = es[es.endIndex - 1].type
+                // `@lifetime(copy 0) (@out A, @error B)` is about all of them.
+                var inside = r
+                while self[inside].kind == .attributed, convention(self[inside].name) == nil { inside = elem(inside, 0).type }
+                if self[inside].kind == .tuple { r = inside }
                 // The elements of a tuple are results, but labels say that one result is
                 // a tuple: specialized functions have such.
                 let results = self[r].kind == .tuple && elems(r).allSatisfy({ $0.label.isEmpty }) ? elems(r).map { $0.type } : [r]
