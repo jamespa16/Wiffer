@@ -363,7 +363,9 @@ extension SwlExprChecker {
             }
             return forced(id, o.loc.node)
         }
-        let ref = body.add(.declRef, SwlRange(Int(body[id].end), Int(body[id].end)), [], body[id].flags.intersection(.implicit))
+        // `init(side:)` starts at its first word.
+        let start = body[id].kind == .unresolvedDot && body[id].flags.contains(.compound) && body[id].decl >= 0 ? body[id].decl : body[id].end
+        let ref = body.add(.declRef, SwlRange(Int(start), Int(body[id].end)), [], body[id].flags.intersection(.implicit))
         body[ref].decl = d.id
         body[ref].subs = subs
         if isSuper { body[ref].flags.insert(.viaSuper) }
@@ -429,7 +431,8 @@ extension SwlExprChecker {
         let list = types.functionParams(function)
         let declared = sema.params(of: d)
         let params = list.enumerated().map { i, p -> SwlDecl in
-            let decl = makeLocal(i < declared.count ? declared[i].name : .empty, Int(body[at].start), isLet: !p.flags.contains(.inout))
+            // As swiftc calls them.
+            let decl = makeLocal(i < declared.count && !declared[i].name.isEmpty ? declared[i].name : types.name("__argument\(i + 1)"), Int(body[at].start), isLet: !p.flags.contains(.inout))
             decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
             return decl
         }
@@ -450,7 +453,7 @@ extension SwlExprChecker {
     private func isOwnInitializer(_ d: SwlDecl, _ base: Int32) -> Bool {
         var at = base
         while body[at].kind == .load || body[at].kind == .paren || body[at].kind == .inoutRef { at = body[at].first }
-        guard body[at].kind == .declRef, body[at].decl == selfDecl?.id, d.binding?.initializer == nil else { return false }
+        guard body[at].kind == .declRef, body[at].decl == selfDecl?.id else { return false }
         var up = Optional(context)
         while let f = up, !f.kind.isFunction { up = f.parent }
         return up?.kind == .initializer && up?.nominalParent === d.nominalParent

@@ -61,15 +61,45 @@ extension SwlExprChecker {
     var typeScope: SwlTypeScope { SwlTypeScope(decl: context, allowsUnbound: true) }
 
     /// A use of a local variable inside closures that it is outside of.
-    func capture(_ decl: SwlDecl) {
-        guard decl.kind == .variable || decl === selfDecl else { return }
-        guard outer.contains(decl.id) || home[decl.id] != nil else { return }
-        if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl) }
+    func capture(_ decl: SwlDecl) { _ = capture(decl, in: closure) }
+    /// Whether that is news.
+    private func capture(_ decl: SwlDecl, in closure: Int32) -> Bool {
+        if decl.kind == .function, decl.isLocal, !decl.isInTypeContext {
+            functionUses.append((decl, closure))
+            return true
+        }
+        guard decl.kind == .variable || decl === selfDecl else { return false }
+        guard outer.contains(decl.id) || home[decl.id] != nil else { return false }
+        var isNew = false
+        if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
         let from = home[decl.id] ?? -1
         var at = closure
         while at >= 0, at != from {
-            if !body.closures[Int(at)].captures.contains(where: { $0 === decl }) { body.closures[Int(at)].captures.append(decl) }
+            if !body.closures[Int(at)].captures.contains(where: { $0 === decl }) { body.closures[Int(at)].captures.append(decl); isNew = true }
             at = body.closures[Int(at)].parent
+        }
+        return isNew
+    }
+    /// What a local function captures is also captured by whatever has it or uses it. They
+    /// can use each other, in any order.
+    func settleCaptures() {
+        if locals.isEmpty { return }
+        var all: [SwlExprChecker] = [], functions: [Int32: SwlExprChecker] = [:]
+        var stack = [self]
+        while let c = stack.popLast() {
+            all.append(c)
+            for l in c.locals {
+                if l.decl.kind == .function { functions[l.decl.id] = l.checker }
+                stack.append(l.checker)
+            }
+        }
+        var isChanged = true
+        while isChanged {
+            isChanged = false
+            for c in all.reversed() {
+                for l in c.locals { for d in l.checker.body.captures where c.capture(d, in: l.home) { isChanged = true } }
+                for use in c.functionUses { for d in functions[use.decl.id]?.body.captures ?? [] where c.capture(d, in: use.closure) { isChanged = true } }
+            }
         }
     }
 
@@ -536,6 +566,7 @@ extension SwlExprChecker {
         default: name = types.name(token.text)
         }
         let id = unresolved(.unresolvedDot, name, range, [inner], e.declName.argumentNames == nil ? [] : .compound)
+        if e.declName.argumentNames != nil { body[id].decl = Int32(offset(e.declName.positionAfterSkippingLeadingTrivia)) }
         if let names = e.declName.argumentNames { body[id].subs = types.make(.tuple, 0, names.arguments.flatMap { [SwlType.void.id, sema.label($0.name).id] }) }
         return chain(id, e)
     }
@@ -567,6 +598,7 @@ extension SwlExprChecker {
         // `type(of: x)`
         if body[function].kind == .declRef || body[function].kind == .unresolvedName, let ref = e.calledExpression.as(DeclReferenceExprSyntax.self), ref.baseName.text == "type",
            args.count == 1, types.text(body[args[0]].label) == "of" { return chain(body.add(.dynamicType, span(e), [args[0]]), e) }
+        if let id = literalInit(function, args, span(e)) { return chain(id, e) }
         body[function].flags.insert(.applied)
         let id = body.add(.call, span(e), [function] + args, trailing)
         // Where arguments that aren't written are.
@@ -574,6 +606,17 @@ extension SwlExprChecker {
         return chain(id, e)
     }
 
+    /// `UInt8(5)` is the literal as a UInt8, not a conversion of an Int.
+    private func literalInit(_ function: Int32, _ args: [Int32], _ range: SwlRange) -> Int32? {
+        guard body[function].kind == .typeRef, args.count == 1, body[args[0]].label.isEmpty else { return nil }
+        var literal = args[0]
+        while body[literal].kind == .paren { literal = body[literal].first }
+        let type = types.typeOperand(body[function].type, 0)
+        guard types.kind(type) == .nominal, let name = literalProtocol(literal), let p = proto(name), sema.conformance(of: type, to: p) != nil else { return nil }
+        let id = body.add(.coerce, range, [literal])
+        body[id].type = type
+        return id
+    }
     private func make(string e: StringLiteralExprSyntax) -> Int32 {
         let range = SwlRange(span(e).start, span(e).start)
         let hasExpression = e.segments.contains { if case .expressionSegment = $0 { return true }; return false }

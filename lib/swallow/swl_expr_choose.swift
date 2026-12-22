@@ -330,17 +330,20 @@ extension SwlExprChecker {
         return Info(score: favored.isEmpty ? 0 : 100, favored: favored)
     }
     private func literalType(_ node: Int32) -> SwlType {
-        let name: String
-        switch body[node].kind {
-        case .integerLiteral: name = "ExpressibleByIntegerLiteral"
-        case .floatLiteral: name = "ExpressibleByFloatLiteral"
-        case .booleanLiteral: name = "ExpressibleByBooleanLiteral"
-        case .stringLiteral: name = stringProtocol(node)
-        case .interpolatedString: name = "ExpressibleByStringInterpolation"
-        case .magicLiteral: name = body[node].decl == 1 ? "ExpressibleByIntegerLiteral" : "ExpressibleByStringLiteral"
-        default: return .none
-        }
+        guard body[node].kind != .nilLiteral, let name = literalProtocol(node) else { return .none }
         return proto(name).map { defaultType(ofLiteral: $0.id) } ?? .none
+    }
+    func literalProtocol(_ node: Int32) -> String? {
+        switch body[node].kind {
+        case .integerLiteral: return "ExpressibleByIntegerLiteral"
+        case .floatLiteral: return "ExpressibleByFloatLiteral"
+        case .booleanLiteral: return "ExpressibleByBooleanLiteral"
+        case .nilLiteral: return "ExpressibleByNilLiteral"
+        case .stringLiteral: return stringProtocol(node)
+        case .interpolatedString: return "ExpressibleByStringInterpolation"
+        case .magicLiteral: return body[node].decl == 1 ? "ExpressibleByIntegerLiteral" : "ExpressibleByStringLiteral"
+        default: return nil
+        }
     }
 
     /// The one type that every part of `a + b * 2` has, or none. Each part is looked at once

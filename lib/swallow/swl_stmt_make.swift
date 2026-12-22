@@ -58,6 +58,7 @@ extension SwlExprChecker {
     private func localDecl(_ decl: SwlDecl, _ range: SwlRange) -> Int32 {
         let id = body.add(.localDecl, range)
         body[id].decl = decl.id
+        localHome[id] = closure
         snapshots[id] = scopes
         return id
     }
@@ -79,14 +80,9 @@ extension SwlExprChecker {
         let isLet = d.bindingSpecifier.tokenKind == .keyword(.let)
         var out: [Int32] = []
         var made: [(SwlDecl)] = []
-        for (i, binding) in bindings.enumerated() {
-            var type = binding.typeAnnotation?.type
-            var next = i + 1
-            while type == nil, binding.initializer == nil, bindings[next - 1].initializer == nil, next < bindings.count {
-                type = bindings[next].typeAnnotation?.type
-                next += 1
-            }
-            let value = binding.initializer.map { make($0.value) }
+        for binding in bindings {
+            let type = swlWrittenType(binding)
+            let value = binding.initializer.map { make($0.value) } ?? implicitNil(binding, d)
             patternDecls = []
             var pattern = inPattern(isLet) { make(pattern: binding.pattern) }
             if let type { pattern = typed(pattern, type) }

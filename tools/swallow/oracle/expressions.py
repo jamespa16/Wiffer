@@ -111,6 +111,8 @@ class Walk:
                 stack.append((x['rhs'], at)); continue
             # Of derived members.
             if k == 'pattern_binding_decl' and x.get('implicit'): continue
+            # Its elements are there by themselves too.
+            if k == 'enum_case_decl': continue
             r = x.get('range')
             if isinstance(r, dict) and 'start' in r and k not in ('argument_list', 'parameter_list'): at = (r['start'], r['end'])
             place = '%s:%s' % (path, '%d-%d' % at if at != '?' else at)

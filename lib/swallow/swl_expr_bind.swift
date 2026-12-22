@@ -271,6 +271,8 @@ extension SwlExprChecker {
             }
             if checks, !isVariableOrMember(rvalue(b.type)), !out.protocols.allSatisfy({ couldSubtypeConform(rvalue(b.type), decl($0)) }) { out.isConflicting = true; b.kind = .exact }
         case .supertypes:
+            // `(a, b)` of variables is a tuple of their values.
+            if !out.mayBeLValue, types.kind(b.type) == .tuple { b.type = rvalues(b.type) }
             let type = rvalue(b.type)
             if checks, !isVariableOrMember(type), !out.protocols.allSatisfy({ couldSupertypeConform(type, decl($0)) }) { out.isConflicting = true; b.kind = .exact; return }
             if !hasProperSupertypes(b.type), out.protocols.contains(where: { decl($0).name != sema.names.Error && isTransitive(decl($0)) }) { b.kind = .exact }

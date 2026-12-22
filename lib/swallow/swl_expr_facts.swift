@@ -21,8 +21,9 @@ extension SwlSema {
             case .function, .initializer, .deinitializer: one(d, checkBody(of: d))
             case .variable:
                 if siblings(of: d).first === d {
-                    if d.binding?.initializer != nil { one(d, checkInitializer(of: d)) } else { patternFacts(of: d, emit) }
+                    if hasInitialValue(d) { one(d, checkInitializer(of: d)) } else { patternFacts(of: d, emit) }
                 }
+            case .enum: one(d, checkRawValues(of: d))
             default: break
             }
             for a in d.accessors { one(a, checkBody(of: a)) }
@@ -41,7 +42,7 @@ extension SwlSema {
         let file = file(of: d)
         let start = file.path + ":\(file.offset(of: swlStart(whole)))\t"
         for s in siblings(of: d) {
-            if d.typeSyntax != nil, s === d, binding.typeAnnotation != nil { emit(start + "pattern_typed\t" + text(variableType(of: s))) }
+            if d.typeSyntax != nil, s === d, swlWrittenType(binding) != nil { emit(start + "pattern_typed\t" + text(variableType(of: s))) }
             emit(start + "pattern_named\t" + text(variableType(of: s)) + " | " + types.text(s.name))
         }
     }

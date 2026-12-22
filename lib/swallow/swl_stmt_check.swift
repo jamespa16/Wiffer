@@ -25,6 +25,27 @@ extension SwlSema {
         c.checkBinding(binding, siblings(of: d))
         return finished(c)
     }
+    /// Whether a variable has one, if only the `nil` of `var a: Int?`.
+    func hasInitialValue(_ d: SwlDecl) -> Bool {
+        guard let binding = d.binding else { return false }
+        if binding.initializer != nil { return true }
+        if d.modifiers.contains(.lazy) || d.nominalParent?.kind == .protocol { return false }
+        if let block = binding.accessorBlock {
+            guard case .accessors(let list) = block.accessors, list.allSatisfy({ $0.accessorSpecifier.tokenKind == .keyword(.willSet) || $0.accessorSpecifier.tokenKind == .keyword(.didSet) }) else { return false }
+        }
+        guard let type = swlWrittenType(binding) else { return false }
+        return !d.modifiers.contains(.let) && (type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self))
+    }
+    /// The literals that an enum's elements stand for, in order, each of the raw type: the
+    /// children of the root, a brace.
+    public func checkRawValues(of d: SwlDecl) -> SwlBody? {
+        guard d.kind == .enum, d.file >= 0 else { return nil }
+        let raw = rawType(of: d)
+        if raw.isNone || raw.isError { return nil }
+        let c = SwlExprChecker(self, d, file(of: d))
+        c.checkRawValues(d.members.filter { $0.kind == .enumElement }, raw)
+        return finished(c)
+    }
     /// All the variables of a binding, in order.
     func siblings(of d: SwlDecl) -> [SwlDecl] {
         guard let binding = d.binding, !d.patternPath.isEmpty, let parent = d.parent else { return [d] }
@@ -54,6 +75,7 @@ extension SwlSema {
     private func finished(_ c: SwlExprChecker) -> SwlBody {
         exprWork += c.totalWork
         mostExprWork = max(mostExprWork, c.mostWork)
+        c.settleCaptures()
         c.body.hasErrors = c.hasErrors
         return c.body
     }
@@ -105,7 +127,29 @@ func swlStart(_ d: VariableDeclSyntax) -> AbsolutePosition {
     return (modifier?.name ?? d.bindingSpecifier).positionAfterSkippingLeadingTrivia
 }
 
+/// The type that a variable is declared with, which can be at the end: `var a, b: Int`.
+func swlWrittenType(_ b: PatternBindingSyntax) -> TypeSyntax? {
+    if let type = b.typeAnnotation?.type { return type }
+    guard b.initializer == nil, let list = b.parent?.as(PatternBindingListSyntax.self) else { return nil }
+    var isAfter = false
+    for other in list {
+        if isAfter {
+            if let type = other.typeAnnotation?.type { return type }
+            if other.initializer != nil { return nil }
+        }
+        if other.id == b.id { isAfter = true }
+    }
+    return nil
+}
+
 extension SwlExprChecker {
+    /// The value of `var a: Int?`, which has none written: `nil`.
+    func implicitNil(_ b: PatternBindingSyntax, _ d: VariableDeclSyntax) -> Int32? {
+        guard b.initializer == nil, d.bindingSpecifier.tokenKind == .keyword(.var), let type = swlWrittenType(b),
+              type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) else { return nil }
+        return body.add(.nilLiteral, SwlRange(offset(swlStart(d)), max(span(type).end, span(b).end)), [], .implicit)
+    }
+
     // MARK: What is in scope at the start
 
     /// `self` and the parameters.
@@ -235,12 +279,11 @@ extension SwlExprChecker {
 
     func checkBinding(_ binding: PatternBindingSyntax, _ variables: [SwlDecl]) {
         enter()
-        guard let initializer = binding.initializer?.value else { return }
-        let value = make(initializer)
+        guard let value = binding.initializer.map({ make($0.value) }) ?? binding.parent?.parent?.as(VariableDeclSyntax.self).flatMap({ implicitNil(binding, $0) }) else { return }
         existingDecls = variables
         patternDecls = []
         var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }
-        if let type = binding.typeAnnotation?.type { pattern = typed(pattern, type) }
+        if let type = swlWrittenType(binding) { pattern = typed(pattern, type) }
         existingDecls = nil
         let start = binding.parent?.parent?.as(VariableDeclSyntax.self).map { swlStart($0) }
         let range = SwlRange(start.map { offset($0) } ?? span(binding).start, span(binding).end)
@@ -254,6 +297,45 @@ extension SwlExprChecker {
         body.root = node
         run(SwlGoal(node: node, wanted: wanted, purpose: .argument))
         checkEffects()
+    }
+
+    /// `case a = 1, b`: what isn't written counts on, or is the element's name.
+    func checkRawValues(_ elements: [SwlDecl], _ raw: SwlType) {
+        let isString = proto("ExpressibleByStringLiteral").map { conforms(raw, $0) } ?? false
+        var next: (magnitude: UInt64, isNegative: Bool)? = (0, false)
+        var seen: Set<String> = []
+        var list: [Int32] = []
+        for d in elements {
+            guard let syntax = d.syntax?.as(EnumCaseElementSyntax.self) else { continue }
+            let node: Int32
+            if let value = syntax.rawValue?.value {
+                node = make(value)
+                if literalProtocol(node) == nil || body[node].kind == .interpolatedString || body[node].kind == .nilLiteral { fail(node, "raw value for enum case must be a literal"); continue }
+                next = body[node].kind == .integerLiteral ? swlInteger(body.texts[Int(body[node].value)]) : nil
+            } else {
+                let place = SwlRange(offset(syntax.name.positionAfterSkippingLeadingTrivia), offset(syntax.name.positionAfterSkippingLeadingTrivia))
+                node = body.add(isString ? .stringLiteral : .integerLiteral, place, [], .implicit)
+                if isString { body[node].value = body.text(types.text(d.name)) }
+                else {
+                    guard let value = next else { fail(node, "enum case must declare a raw value when the preceding raw value is not an integer"); continue }
+                    body[node].value = body.text((value.isNegative ? "-" : "") + String(value.magnitude))
+                }
+            }
+            if let value = next {
+                next = value.isNegative ? (value.magnitude - 1, value.magnitude > 1) : value.magnitude == .max ? nil : (value.magnitude + 1, false)
+            }
+            if body[node].value >= 0, body[node].kind != .booleanLiteral {
+                let text = body.texts[Int(body[node].value)]
+                let key = body[node].kind == .integerLiteral ? swlInteger(text).map { ($0.isNegative ? "-" : "") + String($0.magnitude) } ?? text : text
+                if !seen.insert(key).inserted { fail(node, "raw value for enum case is not unique") }
+            }
+            list.append(node)
+        }
+        body.root = body.add(.brace, list.isEmpty ? SwlRange(Int(context.offset), Int(context.offset)) : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end)), list)
+        for i in list.indices {
+            run(SwlGoal(node: list[i], wanted: raw, purpose: .initialization))
+            list[i] = body.child(body.root, i)
+        }
     }
 
     func checkTopLevel() -> Bool {
@@ -289,13 +371,13 @@ extension SwlExprChecker {
             totalWork += c.totalWork
             mostWork = max(mostWork, c.mostWork)
             body.nested.append(c.body)
-            for d in c.body.captures { capture(d) }
+            locals.append((d, c, localHome[id] ?? -1))
         }
         var stack = [d]
         while let d = stack.popLast() {
             sema.check(d)
             if d.kind.isStorage {
-                if let value = d.binding, value.initializer != nil {
+                if let value = d.binding, sema.hasInitialValue(d) {
                     let c = SwlExprChecker(sema, d, file)
                     c.scopes = scopes.filter { $0.decl.kind != .variable || !d.isInTypeContext }.map { ($0.name, $0.decl, -1) }
                     c.checkBinding(value, sema.siblings(of: d))

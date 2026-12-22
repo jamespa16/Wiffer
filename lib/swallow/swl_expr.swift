@@ -114,6 +114,11 @@ final class SwlExprChecker {
     var branchTypes: [(type: SwlType, loc: SwlLoc)] = []
     /// Inside closures: local declarations and switches to look at when all is solved.
     var pendingLocals: [Int32] = []
+    /// Which closure a local declaration is in; the checkers of local functions' bodies;
+    /// and the uses of local functions, whose captures are captured there too.
+    var localHome: [Int32: Int32] = [:]
+    var locals: [(decl: SwlDecl, checker: SwlExprChecker, home: Int32)] = []
+    var functionUses: [(decl: SwlDecl, closure: Int32)] = []
     var pendingSwitches: [Int32] = []
     /// Declarations of the functions around a local one.
     var outer: Set<Int32> = []
