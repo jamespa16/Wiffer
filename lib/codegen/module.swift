@@ -22,6 +22,8 @@ struct CgOptions {
     var separateTraps = false
     /// Equal ends of blocks are kept once (lib/asm/tails.swift).
     var mergeTails = true
+    /// A function that is the same as one before it is a second name for that.
+    var mergeFunctions = true
     /// Run optimize.swift's passes.
     var optimize = true
     /// Put functions into their callers (inline.swift): nothing is compiled before finish().
@@ -73,6 +75,7 @@ struct CgStats {
     var spilledValues = 0, reloads = 0, moves = 0, rematerialised = 0
     var frameBytes = 0
     var inlinedCalls = 0
+    var mergedFunctions = 0, mergedBytes = 0
 }
 
 final class CgModule {

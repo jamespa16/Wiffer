@@ -127,6 +127,32 @@ func optimizerTests(_ t: Tests) {
     }, [(.icmp, 1), (.switch_, 0), (.load, 0)])
     chainTests(t)
     storeTests(t)
+    sameTests(t)
+}
+
+/// cgemit.swift: functions that are the same are written once.
+private func sameTests(_ t: Tests) {
+    t.section("same functions")
+    let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
+    func add(_ name: String, _ merged: Int, _ build: (Int32) throws(CgError) -> Void) {
+        do throws(CgError) {
+            let sig = try m.signature(CgSignature(.c, [CgParam(.i64)], [.i64]))
+            f.begin(symbol: m.symbol(name), sig: sig)
+            try build(sig)
+            try m.compile(f)
+            t.check(m.stats.mergedFunctions == merged, name, "\(m.stats.mergedFunctions) merged, want \(merged)")
+        } catch { t.check(false, name, error.message) }
+    }
+    func calls(_ to: String, _ plus: Int64) -> (Int32) throws(CgError) -> Void {
+        { (sig) throws(CgError) in f.ret([f.bin(.add, f.call(m.symbol(to), sig, [f.arg(0)]), f.iconst(.i64, plus))]) }
+    }
+    func triple(_ sig: Int32) throws(CgError) { f.ret([f.bin(.mul, f.arg(0), f.iconst(.i64, 77))]) }
+    add("a", 0, triple); add("b", 1, triple)
+    add("calls something", 1, calls("x", 1)); add("calls something else", 1, calls("y", 1)); add("adds something else", 1, calls("x", 2))
+    add("calls it, too", 2, calls("x", 1))
+    add("calls itself", 2, calls("calls itself", 3)); add("calls itself, too", 3, calls("calls itself, too", 3))
+    add("calls a", 3, calls("a", 1)); add("calls b, which is a", 4, calls("b", 1))
+    do throws(CgError) { t.check(try m.finish().count > 0, "the object") } catch { t.check(false, "the object", error.message) }
 }
 
 /// stores.swift: which stores of constants become one, and which must not.

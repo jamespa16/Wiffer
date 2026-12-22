@@ -349,6 +349,10 @@ final class CgOptimizer {
                 if x.op == .sub && constant(x.a) == 0 && constant(x.b) == nil { x = CgInst(op: .neg, type: t, a: x.b); changes += 1; return nil }
                 if let y = def(x.b), y.op == .neg { x.op = x.op == .add ? .sub : .add; x.b = find(y.a); changes += 1; return nil }
                 if let c = constant(x.b), let y = def(x.a) {
+                    if y.op == .symaddr && t == .i64 {
+                        let at = y.imm &+ Int64(bitPattern: x.op == .add ? c : 0 &- c)
+                        if at.magnitude < 1 << 20 { x = y; x.imm = at; x.result = -1; x.resultCount = 0; changes += 1; return shared(x) }
+                    }
                     // -a - 1 is ~a, ~a + 1 is -a
                     let isDown = c == (x.op == .sub ? 1 : ones), isUp = c == (x.op == .add ? 1 : ones)
                     if y.op == .neg && isDown { x = CgInst(op: .not, type: t, a: find(y.a)); changes += 1; return nil }
@@ -651,6 +655,11 @@ final class CgOptimizer {
         list.removeAll(); listStart.fill(0, n); listCount.fill(0, n); prelude.removeAll()
         known.removeAll(); knownBlock = -1
         live[0] = true
+        uses.fill(0, f.values.count)
+        for k in 0..<cfg.order.count {
+            let blk = f.blocks[cfg.order[k]]
+            for i in blk.first..<(blk.first + blk.count) { f.forEachUse(f.insts[i]) { uses[$0] += 1 } }
+        }
         for k in 0..<cfg.order.count {
             let b = cfg.order[k]
             if live[b] { visit(b) }
@@ -727,6 +736,17 @@ final class CgOptimizer {
     private func instruction(_ i: Int32) -> Bool {
         var x = f.insts[i]
         operands(&x)
+        if x.resultCount == 2, uses[x.result + 1] == 0 {
+            // Nobody asks whether it overflows.
+            var op = x.op
+            switch x.op {
+            case .saddo, .uaddo: op = .add
+            case .ssubo, .usubo: op = .sub
+            case .smulo, .umulo: op = .mul
+            default: break
+            }
+            if op != x.op { x.op = op; x.resultCount = 1; f.values[x.result + 1].def = -1; f.insts[i] = x; changes += 1 }
+        }
         switch x.op {
         case .iconst, .fconst, .vzero, .symaddr, .symabs, .slotaddr:
             let v = shared(CgInst(op: x.op, type: x.type, a: x.a, sym: x.sym, imm: x.imm))

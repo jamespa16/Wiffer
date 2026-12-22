@@ -183,6 +183,12 @@ final class CgCodeEmitter {
     private func write(_ f: CgFunction) throws(CgError) {
         try module.markDefined(f.symbol)
         let o = module.object
+        let canMerge = module.options.mergeFunctions && module.options.optimize && f.section == nil && !f.retain
+        if canMerge, let s = same(f) {
+            o.define(module.symbols[Int(f.symbol)].object, section: s, value: 0, size: UInt64(e.code.count), type: asmSTT_FUNC)
+            module.stats.mergedFunctions += 1; module.stats.mergedBytes += e.code.count
+            return
+        }
         let name = module.symbols[Int(f.symbol)].name, obj = module.symbols[Int(f.symbol)].object
         let flags = asmSHF_ALLOC | asmSHF_EXECINSTR | (f.retain ? asmSHF_GNU_RETAIN : 0)
         let s: Int32
@@ -194,6 +200,48 @@ final class CgCodeEmitter {
             o.reloc(s, offset: Int(r.offset), type: r.type, symbol: module.symbols[Int(r.symbol)].object, addend: r.addend)
         }
         o.define(obj, section: s, value: 0, size: UInt64(e.code.count), type: asmSTT_FUNC)
+        if canMerge { remember(f, s) }
+    }
+
+    // MARK: Functions that are the same
+
+    private struct Written { var section: Int32, symbol: Int32, align: Int32, firstReloc: Int32, relocCount: Int32, next: Int32 }
+    private var written: [Written] = [], writtenRelocs: [AsmEmitReloc] = []
+    /// By hash, the last one written; and what a merged function's symbol is the same as.
+    private var writtenAt: [UInt64: Int32] = [:], sameAs: [Int32: Int32] = [:]
+    private var codeHash: UInt64 = 0
+
+    /// A relocation in terms of functions that are left: -7 is the function itself.
+    private func canonical(_ r: AsmEmitReloc, _ f: CgFunction) -> AsmEmitReloc {
+        var x = r
+        x.symbol = r.symbol == f.symbol ? -7 : sameAs[r.symbol] ?? r.symbol
+        return x
+    }
+    private func same(_ f: CgFunction) -> Int32? {
+        var h: UInt64 = 0xcbf2_9ce4_8422_2325
+        func add(_ v: UInt64) { h = (h ^ v) &* 0x100_0000_01b3; h ^= h >> 29 }
+        for k in 0..<e.code.count { add(UInt64(e.code[k])) }
+        for k in 0..<e.relocs.count { let r = canonical(e.relocs[k], f); add(UInt64(UInt32(bitPattern: r.symbol))); add(UInt64(bitPattern: r.addend)) }
+        codeHash = h
+        var at = writtenAt[h] ?? -1, steps = 0
+        while at >= 0 && steps < 16 {
+            let w = written[Int(at)]
+            steps += 1; at = w.next
+            if Int(w.relocCount) != e.relocs.count || Int(w.align) < f.align || !module.object.isSection(w.section, e.code.base, e.code.count) { continue }
+            var isSame = true
+            for k in 0..<e.relocs.count {
+                let p = writtenRelocs[Int(w.firstReloc) + k], q = canonical(e.relocs[k], f)
+                if p.offset != q.offset || p.type != q.type || p.symbol != q.symbol || p.addend != q.addend { isSame = false; break }
+            }
+            if isSame { sameAs[f.symbol] = w.symbol; return w.section }
+        }
+        return nil
+    }
+    private func remember(_ f: CgFunction, _ s: Int32) {
+        written.append(Written(section: s, symbol: f.symbol, align: Int32(f.align), firstReloc: Int32(writtenRelocs.count),
+                               relocCount: Int32(e.relocs.count), next: writtenAt[codeHash] ?? -1))
+        writtenAt[codeHash] = Int32(written.count - 1)
+        for k in 0..<e.relocs.count { writtenRelocs.append(canonical(e.relocs[k], f)) }
     }
 
     /// Where jumps to each block really go: past blocks that only jump on.
