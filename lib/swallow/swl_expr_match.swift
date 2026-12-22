@@ -351,7 +351,6 @@ extension SwlExprChecker {
             if behavior(from) == .array { from = argument(from, 0) }
             return pointees(from, to, loc)
         case .pointerToPointer:
-            for _ in 0..<wraps() { score.add(.valueToOptional) }
             note()
             let x = withoutOptionals(a), y = withoutOptionals(b)
             return types.operandCount(x) == 1 && types.operandCount(y) == 1 ? later(.bind, pointee(x), pointee(y), loc) : .solved

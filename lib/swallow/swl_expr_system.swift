@@ -405,7 +405,9 @@ extension SwlExprChecker {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
                     states[Int(id)] = .waiting
                     let c = constraints[Int(id)]
-                    setTypes(id, simplify(c.a), c.b.isNone ? c.b : simplify(c.b))
+                    // Whether a pointer's parameter was known by itself makes a difference (convert).
+                    let isPointer = c.kind == .argument && pointerKind(withoutOptionals(c.b)) != nil
+                    setTypes(id, simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
                 }
             }
         }
