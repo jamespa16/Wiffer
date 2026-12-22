@@ -65,6 +65,7 @@ extension SgnEmitter {
     private func write(_ c: SgnConstant, _ f: Function, _ given: SwlBody?) throws(SgnError) {
         var last: SgnFunction?
         try write(c, f, given, &last)
+        if let s = last { for d in s.declared { if let k = try s.localFunction(d) { _ = function(k) } } }
         // finalizeEmission: swiftc does it for these only.
         switch c.kind {
         case .function, .defaultArgument, .initialValue: if !c.isForeign { last?.mergeCleanupBlocks() }
@@ -221,6 +222,16 @@ extension SgnEmitter {
 
     // MARK: Accessors
 
+    /// The requirement that has the table's entry, if this one only repeats it
+    /// (getOverriddenWitnessTableEntry).
+    func firstRequirement(_ k: SgnConstant) -> SgnConstant? {
+        let d = decl(k)
+        if d.kind == .accessor {
+            guard let s = d.storage, let kind = d.accessorKind, let b = sema.overriddenRequirements(by: s).first(where: { opaqueAccessors($0).contains(kind) }) else { return nil }
+            return constant(k.kind, accessor(b, kind))
+        }
+        return sema.overriddenRequirements(by: d).first.map { constant(k.kind, $0) }
+    }
     /// The accessors by which a property or subscript is used from outside, in order.
     func opaqueAccessors(_ d: SwlDecl) -> [SwlAccessorKind] {
         var out = [opaqueRead(d)]
@@ -302,25 +313,33 @@ extension SgnEmitter {
         return made
     }
     /// The variables of the main file that a closure uses.
-    func globalUses(of c: SgnConstant) -> [SwlDecl] {
-        if let b = localBodies[c.decl], c.kind == .function { return globalUses(in: b, b.root) }
+    /// The main file's variables that a function mentions and what it captures itself, not
+    /// only by way of a local function that it calls.
+    func ownUses(of c: SgnConstant) -> [SwlDecl] {
+        let captured = Set(info(c).shape.captures.map(\.decl.id))
+        return uses(of: c) { captured.contains($0.id) || self.isOfMain($0) }
+    }
+    func ownUses(in b: SwlBody, _ root: Int32) -> [SwlDecl] { uses(in: b, root) { self.isOfMain($0) } }
+    private func isOfMain(_ d: SwlDecl) -> Bool { isGlobal(d) && !isLazyGlobal(d) || localsOfMain.contains(d.id) }
+    private func uses(of c: SgnConstant, _ isWanted: (SwlDecl) -> Bool) -> [SwlDecl] {
+        if let b = localBodies[c.decl], c.kind == .function { return uses(in: b, b.root, isWanted) }
         guard c.kind == .closure else { return [] }
         let s = closures[Int(c.decl)]
-        return globalUses(in: s.body, s.node)
+        return uses(in: s.body, s.node, isWanted)
     }
-    func globalUses(in b: SwlBody, _ root: Int32) -> [SwlDecl] {
+    private func uses(in b: SwlBody, _ root: Int32, _ isWanted: (SwlDecl) -> Bool) -> [SwlDecl] {
         var out: [SwlDecl] = [], seen: Set<Int32> = [], work = [root]
         while let id = work.popLast() {
             if id < 0 { continue }
             let n = b[id]
             if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl }) {
                 // A function inside; the recursion goes with the source's nesting.
-                for d in globalUses(in: inner, inner.root) where seen.insert(d.id).inserted { out.append(d) }
+                for d in uses(in: inner, inner.root, isWanted) where seen.insert(d.id).inserted { out.append(d) }
                 continue
             }
             if n.kind == .declRef, n.decl >= 0, seen.insert(n.decl).inserted {
                 let d = sema.decls[Int(n.decl)]
-                if isGlobal(d), !isLazyGlobal(d) { out.append(d) }
+                if isWanted(d) { out.append(d) }
             }
             work += b.children(id).reversed()
         }
@@ -510,7 +529,7 @@ extension SgnEmitter {
 
     private func isFinal(_ d: SwlDecl) -> Bool {
         let s = d.kind == .accessor ? d.storage ?? d : d
-        return s.modifiers.contains(.final) || s.parent?.modifiers.contains(.final) == true || s.modifiers.contains(.static) && !s.modifiers.contains(.class)
+        return s.modifiers.contains(.final) || s.parent?.selfNominal?.modifiers.contains(.final) == true || s.modifiers.contains(.static) && !s.modifiers.contains(.class)
             || s.kind == .variable && s.modifiers.contains(.let)
     }
 
@@ -532,7 +551,8 @@ extension SgnEmitter {
             if !isInit && isFinal(x) || !(x.kind == .accessor ? x.storage! : x).genericParams.isEmpty { return }
             out.append(Entry(method: c, implementation: c, kind: .Normal))
         }
-        for m in d.members + d.synthesized {
+        // Not what an extension's conformance made there.
+        for m in d.members + d.synthesized.filter({ $0.parent?.kind != .extension }) {
             switch m.kind {
             case .function: add(constant(.function, m), sema.overridden(by: m).map { constant(.function, $0) })
             case .initializer:
@@ -643,10 +663,13 @@ extension SgnEmitter {
         }
         sema.checkWitnesses(c)
         for w in c.witnesses {
-            if w.requirement.overriddenState == .done && w.requirement.overridden != nil || !sema.overriddenRequirements(by: w.requirement).isEmpty { continue }
+            var bases = sema.overriddenRequirements(by: w.requirement)
+            if w.requirement.overriddenState == .done, let b = w.requirement.overridden { bases.append(b) }
             if w.requirement.kind.isStorage {
-                for k in opaqueAccessors(w.requirement) { entries.append(try entry(accessor(w.requirement, k), k, w, c, made)) }
-            } else { entries.append(try entry(w.requirement, nil, w, c, made)) }
+                // Only what the other one doesn't have, like a setter.
+                let known = bases.flatMap { opaqueAccessors($0) }
+                for k in opaqueAccessors(w.requirement) where !known.contains(k) { entries.append(try entry(accessor(w.requirement, k), k, w, c, made)) }
+            } else if bases.isEmpty { entries.append(try entry(w.requirement, nil, w, c, made)) }
         }
         let isPublic = effectiveAccess(c.nominal) >= .public && effectiveAccess(c.proto) >= .public
         let t = module.makeWitnessTable(made, linkage: .Shared, entries: entries)
@@ -655,6 +678,42 @@ extension SgnEmitter {
             if case .conformance(let s, let q) = $0 { return (s, ast.abstractConformance(s, q)) }
             return nil
         }
+    }
+
+    /// The table by which `any Error` conforms to Error, if a call needs it
+    /// (emitSelfConformanceWitnessTable).
+    func useConformances(_ map: BridgedSubstitutionMap) throws(SgnError) {
+        guard !hasErrorTable, let proto = sema.known("Error") else { return }
+        guard map.conformances.contains(where: { $0.isValid() && $0.node.kind == .normal && $0.node.type.isExistential() }), let p = nominal(proto) as? ProtocolDecl else { return }
+        hasErrorTable = true
+        let made = ast.selfConformance(p)
+        made.node.moduleName = ast.identifier("Swift")
+        var entries: [BridgedWitnessTableEntry] = []
+        sema.ensureRules(for: proto)
+        for r in proto.members where r.kind == .variable {
+            let k = constant(.function, accessor(r, opaqueRead(r)))
+            let d = decl(k)
+            let name = names.selfConformanceWitness(d), abstract = info(k).type, error = type(types.anyError)
+            let t = abstract.nsilSubstGenericArgs(ast.substitutionMap(abstract.node.function!.invocationSignature, [error])).node.function!.copy()
+            t.representation = .WitnessMethod
+            t.witnessConformance = made
+            t.invocationSubstitutions = BridgedSubstitutionMap()
+            t.invocationSignature = BridgedGenericSignature()
+            let lowered = ast.silFunctionType(t)
+            guard let f = module.makeFunction(name, lowered, linkage: .Shared) else { throw SgnError("internal error: not a function type: \(name)") }
+            f.nsilSerialized = .IsSerialized
+            f.nsilFlags.insert(.isTransparent)
+            f.nsilThunkKind = .IsThunk
+            let s = SgnFunction(self, f, SgnConstantInfo(k, name, shape(k), lowered, BridgedGenericSignature()), SwlBody(owner: d, file: -1), owner: d)
+            do throws(SgnError) { try s.emitSelfConformance(p, k) } catch {
+                module.eraseBody(f)
+                f.nsilLinkage = .PublicExternal
+                throw error
+            }
+            entries.append(BridgedWitnessTableEntry.createMethod(member(k), OptionalBridgedFunction(obj: f.bridged.obj)))
+        }
+        let table = module.makeWitnessTable(made, linkage: .Shared, entries: entries)
+        table.attributes = [ast.string("[serialized]")]
     }
 
     /// A coroutine that stands for another one has its types as abstract as they are there:
@@ -672,7 +731,15 @@ extension SgnEmitter {
                 args.append(u.substLowered(map))
                 if abstract.invocationSignature.mapTypeIntoEnvironment(u).archetypeRequiresClass() { requirements.append(.layout(p, name: swift.Identifier(), isClass: true)) }
                 return p
-            case .nominal: return ast.nominalType(n.decl.decl as! NominalTypeDecl, n.children.map { opened($0, depth + 1) })
+            case .nominal:
+                let decl = n.decl.decl as! NominalTypeDecl, made = n.children.map { opened($0, depth + 1) }
+                // What the type asks of its arguments.
+                let sig = decl.nsilGenericSignature(argumentCount: made.count)
+                if made.contains(where: { $0.isKind(.genericParam) }) {
+                    let subs = ast.substitutionMap(sig, made)
+                    for r in sig.node.requirements { if let r = r.subst(subs, ast) { requirements.append(r) } }
+                }
+                return ast.nominalType(decl, made)
             case .tuple: return ast.tupleType(n.children.map { opened($0, depth + 1) }, labels: n.labels, keepsOne: true)
             default: isGood = false; return u
             }
@@ -759,6 +826,34 @@ extension SgnEmitter {
 }
 
 extension SgnFunction {
+    /// The requirement of what is inside of an `any Error`.
+    func emitSelfConformance(_ proto: ProtocolDecl, _ k: SgnConstant) throws(SgnError) {
+        try makeEntry()
+        let box = managed(try load(try nextParameter(), take: false))
+        let b = try beginBorrow(box.value!)
+        push(.endBorrow(b))
+        e.openedCount += 1
+        let me = ast.genericParam(depth: 0, index: 0, name: ast.identifier("Self"))
+        let inside = ast.archetype(.opened, me, ast.genericSignature([me], [.conformance(me, proto)]), id: e.openedCount)
+        var o = NsilInstSpec(.openExistentialBoxInst)
+        o.operands = [b]; o.types = [BridgedType(inside).getAddressType()]
+        o.environment = BridgedGenericEnvironment(signature: inside.node.signature, id: e.openedCount)
+        let a = try value(o)
+        let t = e.info(k).type
+        var s = NsilInstSpec(.witnessMethodInst)
+        s.member = e.member(k); s.formalTypes = [inside]; s.types = [BridgedType(t)]
+        s.conformances = [ast.lookupConformance(inside, proto)]
+        let f = try value(s)
+        var c = NsilInstSpec(.applyInst)
+        c.operands = [f, a]
+        c.substitutions = ast.substitutionMap(t.node.function!.invocationSignature, [inside])
+        c.types = [nsilResultType(t.nsilSubstGenericArgs(c.substitutions), module.hasLoweredAddresses)]
+        let r = try value(c)
+        try emitCleanups(to: 0)
+        cleanups = []
+        try emitReturn(value: r)
+    }
+
     /// emitNativeToForeignThunk, for types that C and Swift pass alike.
     func emitForeignThunk() throws(SgnError) {
         try makeEntry()

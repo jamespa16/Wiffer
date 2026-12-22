@@ -53,6 +53,11 @@ final class SgnEmitter {
     var localUses: [Int32: [SwlDecl]] = [:]
     var localCaptures: [Int32: [SgnCapture]] = [:]
     var captureListItems: Set<Int32> = []
+    /// Functions of the main file that use what a `guard let` there made: the variables,
+    /// and then how each is captured.
+    var localsOfMain: Set<Int32> = [], usesOfMain: [Int32: [SwlDecl]] = [:], capturesOfMain: [Int32: [SgnCapture]] = [:]
+    /// Whether `any Error: Error` has its table; numbers for opened existentials.
+    var hasErrorTable = false, openedCount = 0
     var localTypes: [SwlDecl] = []
     /// Without them, instructions have no source.
     var hasLocations = true
@@ -299,6 +304,7 @@ final class SgnEmitter {
             conditions.append((one, SwlConformanceRef(type: me, proto: c.proto, normal: c)))
         }
         for (made, ref) in conditions {
+            if let c = ref.normal, let sig = sema.signature(of: c.context) { made.node.signature = signature(sig) }
             made.node.conditionalRequirements = sema.conditionalRequirements(of: ref).filter { r in
                 !(r.kind == .conformance && sema.isInvertible(r.proto!))
             }.map { requirement($0) }
@@ -457,6 +463,8 @@ final class SgnEmitter {
     /// The conformance of a formal type; invalid if there is none.
     func conformance(_ t: BridgedASTType, _ proto: SwlDecl) -> BridgedConformance {
         guard let p = nominal(proto) as? ProtocolDecl else { return BridgedConformance() }
+        // The declared type's own is the conformance as it is written, not one for its parameters.
+        if t.node.kind == .nominal, let d = t.node.decl.decl as? NominalTypeDecl, let c = d.nsilConformances.first(where: { $0.node.proto === p }), c.node.type.type == t.type { return c }
         return ast.lookupConformance(t, p)
     }
 

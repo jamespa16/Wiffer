@@ -101,6 +101,8 @@ final class SgnFunction {
     var cleanups: [SgnCleanup] = []
     var cleanupSerial: Int32 = 0
     var accesses: [SgnAccess] = []
+    /// Local functions that were passed: made also if nothing uses them.
+    var declared: [SwlDecl] = []
     var evaluationDepth = 0
 
     var variables: [Int32: SgnVarLoc] = [:]

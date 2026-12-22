@@ -102,7 +102,8 @@ extension SgnFunction {
         if d.modifiers.contains(.static), !d.modifiers.contains(.class) { return true }
         if d.kind == .variable, d.modifiers.contains(.let) { return true }
         if d.kind == .accessor, let s = d.storage { return isFinal(s) }
-        return false
+        // Embedded Swift has no table entries for them (mustBeStaticallyDispatchedInEmbedded).
+        return d.kind != .initializer && !d.genericParams.isEmpty
     }
 
     func strategy(_ d: SwlDecl, isDirect: Bool, _ kind: SgnAccessKind) -> SgnStrategy {
@@ -183,6 +184,12 @@ extension SgnFunction {
 
     // MARK: Making places
 
+    /// `at`: the offset that a failing `!` in it reports, if not its own.
+    func lvalue(_ id: Int32, _ kind: SgnAccessKind, at: Int32) throws(SgnError) -> SgnLValue {
+        var l = try lvalue(id, kind)
+        l.position = at
+        return l
+    }
     func lvalue(_ id: Int32, _ kind: SgnAccessKind) throws(SgnError) -> SgnLValue {
         depth += 1
         defer { depth -= 1 }
@@ -430,14 +437,14 @@ extension SgnFunction {
         let write = again
         let t = lowered(l.type)
         let to = try temporary(t)
+        // Before what the value needs on its way, like temporaries of its own.
+        let release = isTrivial(t) ? SgnCleanupHandle.none : access(.destroyAddr(to))
+        if !isTrivial(t) { try set(release, .dormant) }
         let v = try get(p, base, l.type, SgnWant(SgnAddressInit(to)))
         if !v.isInContext { try into(try plusOne(v), SgnAddressInit(to)) }
-        if l.kind.isRead {
-            if !isTrivial(t) { access(.destroyAddr(to)) }
-            return SgnValue(to)
-        }
+        if !isTrivial(t) { try set(release, .active) }
+        if l.kind.isRead { return SgnValue(to, release) }
         let kept = base
-        let release = isTrivial(t) ? SgnCleanupHandle.none : access(.destroyAddr(to))
         // On the way out of a coroutine or because of an error it is written back too.
         func back(_ s: SgnFunction, isFinal: Bool) throws(SgnError) {
             let depth = s.cleanups.count, access = s.accesses.count

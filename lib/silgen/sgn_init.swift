@@ -59,7 +59,7 @@ extension SgnFunction {
             try unreachable()
             return try emitEpilog()
         }
-        if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
+        if c.kind == .closure, body.children(root).count < 2, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure || isIgnoredReturn(body.child(root, 0)) {
             try result(of: root)
         } else if body[root].kind == .closure {
             let depth = cleanups.count, access = accesses.count
@@ -84,12 +84,16 @@ extension SgnFunction {
     private func isStatement(_ id: Int32) -> Bool { id >= 0 && body[id].kind.isStatement }
     /// The closure's node, or the body's.
     private var root: Int32 { info.constant.kind == .closure ? e.closures[Int(info.constant.decl)].node : body.root }
+    /// `{ a?.f() }` where nothing is wanted: some of the checker's trees return it.
+    private func isIgnoredReturn(_ id: Int32) -> Bool {
+        body[id].kind == .returnStmt && body[id].first >= 0 && info.shape.result == .void && type(body[id].first) != .void && !isNever(type(body[id].first))
+    }
     /// `{ 1 }` or an autoclosure.
     private func result(of id: Int32) throws(SgnError) {
         let children = body.children(id)
-        guard let only = children.first else { return }
-        if children.count > 1 { for c in children { try emitStatement(c) }; return }
-        if info.type.node.function!.results.isEmpty { try scope { () throws(SgnError) in try self.ignored(only) } } else if isNever(type(only)) { try ignored(only) } else { try emitReturn(expression: only) }
+        guard let first = children.first else { return }
+        let only = isIgnoredReturn(first) ? body.child(first, 0) : first
+        if info.type.node.function!.results.isEmpty { try scope { () throws(SgnError) in try self.ignored(only) } } else if isNever(type(only)) { try ignored(only) } else if info.shape.result == .void, type(only) != .void { try scope { () throws(SgnError) in try self.ignored(only) } } else { try emitReturn(expression: only) }
     }
     private func selfFlags(_ d: SwlDecl, _ me: SwlParam) -> SwlParam { var p = me; if !p.flags.contains(.inout) { p.type = d.type }; return p }
 
@@ -286,7 +290,9 @@ extension SgnFunction {
         let k = e.constant(.initializer, d)
         let c = callee(.constant(k), k, e.identity(d)), f = try functionRef(e.function(k))
         if info.type.node.function!.errorResult != nil { try prepareEpilog() }
-        try emitReturn(try applied(f, c, (indirectError.map { [$0] } ?? []) + args))
+        let made = try applied(f, c, (indirectError.map { [$0] } ?? []) + args)
+        if let d = returnDest { erase(d.block); returnDest = nil }
+        try emitReturn(made)
         try emitOtherWaysOut()
     }
     private func selfType(_ d: SwlDecl) -> SwlType {
@@ -396,7 +402,7 @@ extension SgnFunction {
         guard let text = sema.known("StaticString"), let int = sema.known("UInt"), let file = e.file(nominal.file) else { throw unsupported("an initialiser that a subclass doesn't have") }
         let at = file.location(nominal.syntax?.as(ClassDeclSyntax.self).map { file.offset(of: $0.name.positionAfterSkippingLeadingTrivia) } ?? Int(nominal.offset)), st = types.nominal(text), it = types.nominal(int)
         var values: [SgnValue] = []
-        for s in [(nominal.module.map { types.text($0.name) + "." } ?? "") + sema.fullName(nominal), sema.fullName(d), file.path] { values.append(try literal(.stringLiteral, st, s)) }
+        for s in [(nominal.module.map { types.text($0.name) + "." } ?? "") + sema.fullName(nominal), sema.fullName(d), fileID(file)] { values.append(try literal(.stringLiteral, st, s)) }
         for i in [at.line, at.column] { values.append(try literal(.integerLiteral, it, String(i))) }
         let r = try callLibrary("_unimplementedInitializer", [], values, [st, st, st, it, it], types.never)
         for v in r.values { try ends(.ignoredUseInst, [v.value!]) }
@@ -700,14 +706,19 @@ extension SgnFunction {
             }
         }
         parts.sort { $0.offset < $1.offset }
-        // swiftc numbers a `defer` when it is first called, which is at the end.
+        // The checker numbers what has closures. The rest gets its numbers when a name is
+        // needed: a `defer` when it is first called, for the file's own at the end, the last first.
         var next = 0
-        for last in [false, true] {
-            for i in parts.indices {
-                guard let b = parts[i].body, (b[parts[i].node].kind == .deferStmt) == last else { continue }
+        for pass in 0..<3 {
+            for k in parts.indices {
+                let i = pass == 2 ? parts.count - 1 - k : k
+                guard let b = parts[i].body else { continue }
+                let has = e.names.numbered(b, parts[i].node)
+                guard has.closures ? pass == 0 : has.functions && pass == (b[parts[i].node].kind == .deferStmt ? 2 : 1) else { continue }
                 e.names.number(b, .decl(owner), parts[i].node, &next, &parts[i].names)
             }
         }
+        findUsesOfMain(parts.compactMap { p in p.body.map { ($0, p.node) } })
         for p in parts { if let b = p.body { (body, bodyNames) = (b, p.names); declareLocalFunctions(for: p.node) } }
         return parts
     }
@@ -720,7 +731,7 @@ extension SgnFunction {
         for p in try mainParts() {
             guard block != nil else { break }
             if p.node == -2 {
-                if let own = sema.checkBody(of: p.variable!) { try markGlobals(e.globalUses(in: own, own.root)) }
+                if let own = sema.checkBody(of: p.variable!) { try markGlobals(e.ownUses(in: own, own.root)) }
                 continue
             }
             guard let own = p.body else {
@@ -733,6 +744,7 @@ extension SgnFunction {
             try emitStatement(p.node)
             opaqueValues = [:]
         }
+        for d in e.usesOfMain.keys.sorted() { resolveCaptures(of: sema.decls[Int(d)]) }
         if block != nil {
             try endAccesses(to: 0)
             try popCleanups(to: 0)

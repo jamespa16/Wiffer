@@ -18,7 +18,7 @@ final class SgnLetInit: SgnInit {
         decl = d; self.hasDebugValue = hasDebugValue
         let t = s.lowered(s.mapped(s.sema.valueType(of: d)))
         if isUninitialized || !s.isLoadable(t) || t.isMoveOnly() {
-            var a = try s.allocStack(t, s.debugVariable(s.types.text(d.name), isLet: true), lexical: s.isLexical(t))
+            var a = try s.allocStack(t, s.isDerived ? BridgedSILDebugVariable() : s.debugVariable(s.types.text(d.name), isLet: true), lexical: s.isLexical(t))
             s.push(.deallocStack(a))
             if isUninitialized { a = try s.markUninitialized(a, .variable) }
             to = a
@@ -47,7 +47,7 @@ final class SgnLetInit: SgnInit {
         }
         s.variables[decl.id] = SgnVarLoc(value: value, box: nil)
         s.cleanups[Int(cleanup.index)].action = .endLet(value)
-        if hasDebugValue, !decl.name.isEmpty, !s.isDerivedEquality { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
+        if hasDebugValue, !decl.name.isEmpty, !s.isDerived { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
@@ -147,7 +147,8 @@ final class SgnRefutableInit: SgnInit {
     }
     private func payload(_ s: SgnFunction, _ v: SgnValue, _ index: Int, _ t: SwlType) throws(SgnError) {
         let next = s.makeBlock()
-        try matched(s, v, index, t)
+        // The variables' own cleanups were there before.
+        try s.scope { () throws(SgnError) in try self.matched(s, v, index, t) }
         try s.branch(next)
         s.block = next
     }
@@ -187,7 +188,6 @@ final class SgnRefutableInit: SgnInit {
         }
         guard let inner else { return try s.end(p) }
         if pt.ast.node.kind == .box {
-            let boxed = p
             let a = try s.projectBox(p.value!)
             let held = s.isLoadable(a) ? try s.scope { () throws(SgnError) in try s.copy(try s.load(a, .guaranteed, isGuaranteed: true).value!) } : try { () throws(SgnError) in
                 let to = try s.temporary(a.bridged.getType())
@@ -195,7 +195,11 @@ final class SgnRefutableInit: SgnInit {
                 return to
             }()
             p = s.isTrivial(held) ? SgnValue(held) : SgnValue(held, s.push(.destroy(held)))
-            _ = boxed
+        }
+        // `(grab: Int)` is a tuple of one.
+        if p.type.getObjectType().sgnIsTuple, p.type.getObjectType().getNumTupleElements() == 1, !s.isTuple(t) {
+            if inner is SgnTupleInit { return try inner.store(s, p, isInit: true) }
+            p = try s.elements(p)[0]
         }
         try inner.store(s, try s.natural(p, t), isInit: true)
     }
@@ -545,7 +549,7 @@ final class SgnMatch {
         guard let shared = r.cases.shared else {
             for d in own {
                 guard let at = s.variables[d.id] else { continue }
-                if !s.isDerivedEquality { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
+                if !s.isDerived { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
             }
             return try finish(r.cases)
         }
@@ -893,7 +897,11 @@ extension SgnFunction {
         if let failed {
             if hasPredecessors(failed.block) {
                 block = failed.block
-                try scope { () throws(SgnError) in try self.emitThrow(exn, body[id].type) }
+                try scope { () throws(SgnError) in
+                    // Thrown on, not again.
+                    let isAddress = exn.isAddress
+                    try self.rethrow(try self.forward(exn), isAddress: isAddress)
+                }
             } else { erase(failed.block) }
         }
     }

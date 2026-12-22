@@ -244,6 +244,8 @@ extension SgnEmitter {
                 || isExportImplementation(d) || d.kind == .accessor && d.storage.map { isExportImplementation($0) } == true
         }
         if d.isLocal { return hidden }
+        // Made only because a protocol asks for one (hasForcedStaticDispatch).
+        if d.kind == .accessor, d.syntax == nil, d.accessorKind == .read, let s = d.storage, !has(s, "_borrowed"), s.parent?.kind != .protocol { return .Shared }
         var a = effectiveAccess(d)
         if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = d.parent?.selfNominal.map { effectiveAccess($0) } ?? effectiveAccess(d) }
         if d.kind == .accessor, let s = d.storage {
@@ -361,6 +363,7 @@ extension SgnEmitter {
                 if let up = d.parent, !d.isInTypeContext, let b = localBodies[d.id], sema.contextParams(of: d).count == sema.contextParams(of: up).count,
                    !(s.params.map(\.type) + [s.result, s.thrown]).contains(where: { !$0.isNone && types.contains($0, types.isTypeParameter) }), !usesGenerics(b, b.root) { s.signature = nil }
             }
+            if let c = capturesOfMain[d.id] { s.captures = c }
             guard d.kind == .accessor, let storage = d.storage else { break }
             switch d.accessorKind {
             case .set: s.style = .setter
@@ -651,8 +654,7 @@ extension SgnEmitter {
         var out: [swift.Identifier] = []
         for p in sema.contextParams(of: d.kind == .accessor ? d.storage ?? d : d) {
             // `some P` has no name.
-            if p.modifiers.contains(.implicit), p.parent?.kind != .protocol { return [] }
-            out.append(identifier(p.name))
+            out.append(p.modifiers.contains(.implicit) && p.parent?.kind != .protocol ? swift.Identifier() : identifier(p.name))
         }
         return out
     }
@@ -679,7 +681,10 @@ extension SgnEmitter {
             if e.isAuto { f.nsilFlags.insert(.isTransparent) }
             if c.isForeign { f.nsilThunkKind = .IsThunk }
             // Only the wish to be inlined holds for what is inside.
-            if e.isDefer { return }
+            if e.isDefer {
+                if case .implementation = codeModel(d, [d], signature(sema.signature(of: e.owner))) { f.nsilOtherAttributes.append(ast.string("[export_implementation]")) }
+                return
+            }
             inlining([d, d.storage ?? d], f)
             if f.nsilInlineStrategy != .HeuristicAlwaysInline { f.nsilInlineStrategy = .InlineDefault }
             return

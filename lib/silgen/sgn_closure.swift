@@ -27,7 +27,7 @@ extension SgnFunction {
 
     /// What a local function captures, in the order of its first uses; what the local
     /// functions that it calls capture comes where they are named.
-    private func uses(of b: SwlBody) -> [SwlDecl] { ordered(b.captures, b.root, of: b) }
+    private func uses(of b: SwlBody) -> [SwlDecl] { ordered(b.captures + localsOfMain(in: b.root, except: b.captures, of: b), b.root, of: b) }
     /// `captures` of what is at `root` in that order.
     private func ordered(_ captures: [SwlDecl], _ root: Int32, of b: SwlBody? = nil) -> [SwlDecl] {
         if captures.count < 2 { return captures }
@@ -76,7 +76,7 @@ extension SgnFunction {
             case .declRef:
                 if n.decl >= 0 {
                     let d = sema.decls[Int(n.decl)]
-                    if d.kind == .variable { add(d) } else if d.kind == .function, d.isLocal { resolveCaptures(of: d); for x in e.localCaptures[d.id] ?? [] { add(x.decl) } }
+                    if d.kind == .variable { add(d) } else if d.kind == .function { for x in captures(ofFunction: d) { add(x.decl) } }
                 }
             case .namedPattern: own.insert(n.decl)
             case .tap: own.insert(n.decl)
@@ -105,7 +105,7 @@ extension SgnFunction {
             case .declRef where n.decl >= 0:
                 let d = sema.decls[Int(n.decl)]
                 if keeps, d.kind == .variable { out.insert(d.id) }
-                if d.kind == .function, d.isLocal { resolveCaptures(of: d); for x in e.localCaptures[d.id] ?? [] { out.insert(x.decl.id) } }
+                if d.kind == .function { for x in captures(ofFunction: d) { out.insert(x.decl.id) } }
             case .closure, .autoclosure:
                 if id != root, types.kind(n.type) == .function, SwlFunctionFlags(rawValue: types.payload(n.type)).contains(.escaping) { keeps = true }
             default: break
@@ -177,16 +177,68 @@ extension SgnFunction {
             s.params = c.params
             // What the capture list makes is a variable of this function.
             for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
-            used = ordered(c.captures, node)
+            used = ordered(c.captures + localsOfMain(in: node, except: c.captures), node)
         } else {
             if n.value >= 0 { s.params = body.closures[Int(n.value)].params }
             used = self.used(in: node)
         }
-        used = used.filter { variables[$0.id] != nil || !e.isGlobal($0) }
+        used = used.filter { !e.isGlobal($0) }
         let escaping = isNoEscape ? self.escaping(in: node) : []
         s.captures = used.map { capture($0, isNoEscape: isNoEscape && !escaping.contains($0.id)) } + dynamicSelf(body, node)
         s.lowered = isForC ? lowered(t).ast : expected.ast
         return entity(node, s)
+    }
+    /// What `guard let` makes in the main file is a variable of its function, which the
+    /// checker doesn't say.
+    private func localsOfMain(in root: Int32, except known: [SwlDecl], of given: SwlBody? = nil) -> [SwlDecl] {
+        guard isTopLevel || !e.localsOfMain.isEmpty else { return [] }
+        let body = given ?? self.body
+        var out: [SwlDecl] = [], seen = Set(known.map(\.id)), work = [root]
+        while let id = work.popLast() {
+            let n = body[id]
+            if n.kind == .declRef, n.decl >= 0, e.localsOfMain.contains(n.decl) || isTopLevel && given == nil && variables[n.decl] != nil, let d = Optional(sema.decls[Int(n.decl)]), d.kind == .variable, !e.isGlobal(d), seen.insert(d.id).inserted { out.append(d) }
+            if n.kind == .declRef, n.decl >= 0, let list = e.usesOfMain[n.decl] ?? e.localUses[n.decl]?.filter({ e.localsOfMain.contains($0.id) }) { for d in list where seen.insert(d.id).inserted { out.append(d) } }
+            work += body.children(id)
+        }
+        return out
+    }
+    /// Finds the functions of the main file that use its `guard let`s, also by way of
+    /// another function: they capture them like local ones.
+    func findUsesOfMain(_ parts: [(body: SwlBody, node: Int32)]) {
+        var own: Set<Int32> = []
+        for (b, node) in parts where b[node].kind == .guardStmt {
+            var work = Array(b.children(node).prefix(Int(b[node].value)))
+            while let id = work.popLast() {
+                if id < 0 { continue }
+                if b[id].kind == .namedPattern, b[id].decl >= 0 { own.insert(b[id].decl) }
+                if b[id].kind != .closure { work += b.children(id) }
+            }
+        }
+        e.localsOfMain = own
+        if own.isEmpty { return }
+        // What each names, in the order of the source.
+        var named: [(d: SwlDecl, uses: [SwlDecl])] = []
+        for d in e.mainModule.members where d.kind == .function && d.file == e.mainFile {
+            guard let b = sema.checkBody(of: d) else { continue }
+            var uses: [SwlDecl] = [], seen: Set<Int32> = [], work = [(b, b.root)]
+            while let (b, id) = work.popLast() {
+                if id < 0 { continue }
+                let n = b[id]
+                if n.kind == .declRef, n.decl >= 0, let x = Optional(sema.decls[Int(n.decl)]), own.contains(x.id) || x.kind == .function && !x.isLocal, seen.insert(x.id).inserted { uses.append(x) }
+                if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl }) { work.append((inner, inner.root)) }
+                for c in b.children(id).reversed() { work.append((b, c)) }
+            }
+            named.append((d, uses))
+        }
+        var isChanged = true
+        while isChanged {
+            isChanged = false
+            for (d, uses) in named {
+                var all: [SwlDecl] = [], seen: Set<Int32> = []
+                for x in uses { for v in x.kind == .variable ? [x] : e.usesOfMain[x.id] ?? [] where seen.insert(v.id).inserted { all.append(v) } }
+                if all.count != e.usesOfMain[d.id]?.count ?? 0 { e.usesOfMain[d.id] = all; isChanged = true }
+            }
+        }
     }
     private var names: SgnNames { e.names }
 
@@ -236,7 +288,12 @@ extension SgnFunction {
             if d.kind.isNominal || d.kind == .extension, !e.localTypes.contains(where: { $0 === d }) { e.localTypes.append(d) }
         }
     }
+    private func captures(ofFunction d: SwlDecl) -> [SgnCapture] {
+        resolveCaptures(of: d)
+        return (d.isLocal ? e.localCaptures[d.id] : e.capturesOfMain[d.id]) ?? []
+    }
     func resolveCaptures(of d: SwlDecl) {
+        if let list = e.usesOfMain[d.id], isTopLevel, e.capturesOfMain[d.id] == nil { e.capturesOfMain[d.id] = list.map { capture($0, isNoEscape: false) } }
         guard e.localCaptures[d.id] == nil, let list = e.localUses[d.id] else { return }
         e.localCaptures[d.id] = list.filter { !e.isGlobal($0) }.map { capture($0, isNoEscape: false) } + (e.localBodies[d.id].map { dynamicSelf($0, $0.root) } ?? [])
     }
@@ -258,6 +315,13 @@ extension SgnFunction {
                     continue
                 }
                 if own.ast.node.kind.isReference {
+                    if own.ast.node.kind == .unmanagedStorage {
+                        let strong = managed(try simple(.strongCopyUnmanagedValueInst, [try load(v)], lowered(sema.valueType(of: c.decl))))
+                        let u = try simple(.refToUnmanagedInst, [strong.value!], own)
+                        try destroy(try forward(strong))
+                        out.append(SgnValue(u))
+                        continue
+                    }
                     let b = try loadBorrow(v)
                     let strong = managed(try simple(.strongCopyUnownedValueInst, [b], lowered(sema.valueType(of: c.decl))))
                     try ends(.endBorrowInst, [b])
@@ -323,7 +387,7 @@ extension SgnFunction {
     }
 
     func markCaptures(of c: SgnConstant) throws(SgnError) {
-        if isTopLevel { try markGlobals(e.globalUses(of: c) + e.info(c).shape.captures.map(\.decl)) }
+        if isTopLevel { try markGlobals(e.ownUses(of: c)) }
     }
     /// Variables of the main file that a function uses may change whenever it is called.
     func markGlobals(_ uses: [SwlDecl]) throws(SgnError) {
@@ -458,7 +522,7 @@ extension SgnFunction {
         let from = BridgedType(ast.silFunctionType(v.type.ast.node.function!.sgnUnsubstituted()))
         let plain = BridgedType(ast.silFunctionType(to.ast.node.function!.sgnUnsubstituted()))
         if v.type != from { v = try convertFunction(v, from) }
-        let g = try e.reabstractionThunk(from.ast, plain.ast, info.shape.signature)
+        let g = try e.reabstractionThunk(from.ast, plain.ast, info.shape.signature, names: f.nsilParameterNames)
         let fn = try functionRef(g), f = g.bridged.getLoweredFunctionType().getRawType()
         var s = NsilInstSpec(.partialApplyInst)
         s.operands = [fn, try forward(try plusOne(v))]

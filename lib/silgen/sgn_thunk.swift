@@ -32,7 +32,8 @@ extension BridgedType { var sgnIsTuple: Bool { ast.node.kind == .tuple } }
 
 extension SgnEmitter {
     /// `from` and `to` without patterns; `to` escapes.
-    func reabstractionThunk(_ from: BridgedASTType, _ to: BridgedASTType, _ sig: SwlSignature?) throws(SgnError) -> Function {
+    /// `names`: of the parameters, those of the function that needs it.
+    func reabstractionThunk(_ from: BridgedASTType, _ to: BridgedASTType, _ sig: SwlSignature?, names given: [swift.Identifier]) throws(SgnError) -> Function {
         let isGeneric = from.contains(.archetype) || to.contains(.archetype), own = isGeneric ? sig : nil
         guard let name = mangled(thunk: from, to, own) else { throw SgnError("not supported yet: \(nsilDescribe(from)) as \(nsilDescribe(to))") }
         if let f = module.function(named: name) { return f }
@@ -48,6 +49,7 @@ extension SgnEmitter {
         guard let f = module.makeFunction(name, lowered, linkage: .Shared) else { throw SgnError("internal error: not a function type: \(name)") }
         f.nsilFlags.insert(.isTransparent)
         f.nsilThunkKind = .IsReabstractionThunk
+        if own != nil { f.nsilParameterNames = given }
         f.nsilSerialized = .IsSerialized
         var shape = SgnShape()
         shape.signature = own
@@ -238,7 +240,18 @@ extension SgnFunction {
         if v.isAddress, v.type.getObjectType() != want, isLoadable(v.type) {
             return try adjusted(v.hasCleanup ? managed(try load(try forward(v), take: true)) : try load(v.value!, .guaranteed, isGuaranteed: true), t, c)
         }
-        return try adjusted(v, t, c)
+        if v.isAddress, v.hasCleanup, !t.isAddress(), !isConsumed(c), isLoadable(v.type) {
+            // The caller's to give away, and only lent on.
+            return try adjusted(try scopeBorrowed(managed(try load(try forward(v), take: true))), t, c)
+        }
+        let r = try adjusted(v, t, c)
+        if c == .Indirect_In, let a = r.value, r.value === v.value, r.isAddress, !r.hasCleanup, isTrivial(a) {
+            // The callee may write to it.
+            let to = try temporary(r.type.getObjectType())
+            try copyAddr(a, to, take: false, initialize: true)
+            return SgnValue(to)
+        }
+        return r
     }
 
     private func destructuring(_ v: Value) -> NsilInstSpec {
@@ -247,16 +260,47 @@ extension SgnFunction {
         s.types = (0..<v.bridged.getType().getNumTupleElements()).map { v.bridged.getType().getTupleElementType($0) }
         return s
     }
+    /// translateYields
+    private func yielded(_ queue: inout [SgnValue], _ type: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+        let t = sig.isNull ? type : BridgedType(sig.mapTypeIntoEnvironment(type.ast)), isIndirect = nsilIsIndirect(c, true)
+        guard let v = queue.first else { throw unsupported("a witness that yields in another number") }
+        if t.sgnIsTuple, !v.type.getObjectType().sgnIsTuple, isIndirect {
+            let to = try temporary(t.getObjectType())
+            try fill(to, &queue, 0)
+            return isTrivial(to) ? SgnValue(to) : SgnValue(to, push(.destroy(to)))
+        }
+        queue.removeFirst()
+        if v.isLValue { return v }
+        if v.isAddress == isIndirect { return v }
+        return isIndirect ? try materialize(v) : try load(v.value!, .guaranteed, isGuaranteed: true)
+    }
+    private func fill(_ to: Value, _ queue: inout [SgnValue], _ depth: Int) throws(SgnError) {
+        guard depth < 50 else { throw unsupported("tuples in tuples") }
+        for i in 0..<to.bridged.getType().getNumTupleElements() {
+            let a = try tupleElementAddr(to, i), t = a.bridged.getType()
+            guard let v = queue.first else { throw unsupported("a witness that yields in another number") }
+            if t.sgnIsTuple, !v.type.getObjectType().sgnIsTuple { try fill(a, &queue, depth + 1); continue }
+            queue.removeFirst()
+            try initialize(a, try plusOne(v), isInit: true)
+        }
+    }
     private func yielding(_ c: SgnCallee, _ args: [SgnValue]) throws(SgnError) {
+        let depth = cleanups.count
         let (values, _) = try beginApply(c, args)
         guard let u = unwindDest else { throw error("internal error: not a coroutine") }
         let y = info.type.node.function!.yields
-        guard y.count == values.count else { throw unsupported("a witness that yields in another number") }
-        for (v, p) in zip(values, y) where nsilIsIndirect(p.convention, true) != v.isAddress { throw unsupported("a witness that yields in another form") }
-        try yield(values.map { $0.value! }, u, isThunk: true)
+        var queue = values, out: [Value] = []
+        for p in y {
+            let t = info.type.node.function!.patternSubstitutions
+            out.append(try yielded(&queue, BridgedType(p.type.getRawType().substLowered(t)), p.convention).value!)
+        }
+        guard queue.isEmpty else { throw unsupported("a witness that yields in another number") }
+        try yield(out, u, isThunk: true)
+        try popCleanups(to: depth)
+        let v = try returnValue([])
         try emitCleanups(to: 0)
         cleanups = []
-        try emitReturn([])
+        try emitReturn(value: v)
         returnDest.map { erase($0.block) }
         returnDest = nil
         try emitOtherWaysOut()

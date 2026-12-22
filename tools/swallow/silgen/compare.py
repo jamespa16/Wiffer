@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares our raw SIL with swiftc's, function by function.
 
-  compare.py ours.sil theirs.sil [-v NAME] [--list] [--limit N]
+  compare.py ours.sil theirs.sil [-v NAME] [--list] [--limit N] [--facts OUT]
 
 Both texts lose what isn't instructions: comments, the numbers of values and blocks (new
 ones are given in the order of the text, so the order of the blocks counts). The formal types
@@ -9,12 +9,16 @@ that members are named with (in tables, `class_method` and `witness_method`) los
 sugar: `[X]` is `Array<X>`, `X?` is `Optional<X>`; and a generic table's parameters are
 called by their numbers. Everything else counts.
 A function is `equal`, or its first difference is put under a cause: the opcodes on both
-sides. Functions of only one side are counted too."""
+sides. Functions of only one side are counted too.
+--facts writes a line for each function and table of ours, for lib/silgen's tests, and only
+if everything is equal."""
 
 import argparse, collections, difflib, re, sys
 
 VALUE = re.compile(r'%\d+')
 OPCODE = re.compile(r'^(?:\(?%[\d, %]+\)? = )?([a-z_0-9]+)')
+
+SELF = ('$es5ErrorP7_domainSSvgTS', '$es5ErrorP5_codeSivgTS')
 
 
 def strip(line):
@@ -49,6 +53,8 @@ def read(path):
                 m = re.match(r'^(bb\d+)(?:\((.*)\))?:', line)
                 block = m.group(1)
                 current.blocks[block] = []
+                if in_self and m.group(2) == '%0 : $*Error':
+                    m = re.match(r'(bb\d+)\((.*)\)', block + '(%0 : $*any Error)')
                 current.args[block] = re.findall(r'(%\d+) : ((?:[^%]|%(?!\d))*?)(?:, (?=%)|$)', m.group(2) or '')
                 current.order.append(block)
             elif not current.order:
@@ -65,8 +71,10 @@ def read(path):
             continue
         m = re.match(r'^sil (.*?)@(\S+) : (.*?)( \{)?$', line)
         if m:
-            f = Function((m.group(1), m.group(3)))
-            functions[m.group(2)] = f
+            # swiftc leaves out the `any` of the type itself in the thunks of `any Error: Error`.
+            own = m.group(3).replace('(@in_guaranteed Error)', '(@in_guaranteed any Error)') if m.group(2) in SELF else m.group(3)
+            f = Function((m.group(1), own))
+            functions[m.group(2)], in_self = f, m.group(2) in SELF
             if m.group(4):
                 current = f
             continue
@@ -76,6 +84,17 @@ def read(path):
             if m.group(3):
                 table = m.group(1) + ' ' + m.group(2)
     return functions, numbered(tables)
+
+
+def grouped(t):
+    """`(() -> X)`: parentheses only around a function."""
+    depth, arrow = 0, False
+    for i, c in enumerate(t):
+        depth += (c in '(<[') - (c in ')]' or c == '>' and t[i - 1] != '-')
+        if depth == 0 and i < len(t) - 1 or depth == 1 and c == ',':
+            return False
+        arrow |= depth == 1 and t.startswith('->', i)
+    return arrow
 
 
 def desugar(t):
@@ -111,7 +130,10 @@ def desugar(t):
             i = j + 1
             continue
         if c == '?':
-            out = out[:atom] + 'Optional<' + out[atom:] + '>'
+            inner = out[atom:]
+            if grouped(inner):
+                inner = inner[1:-1]
+            out = out[:atom] + 'Optional<' + inner + '>'
         else:
             if not (c.isalnum() or c in '_.$'):
                 out += c
@@ -142,24 +164,22 @@ def associated(line):
 def numbered(tables):
     out = {}
     for title, lines in tables.items():
-        m = re.match(r'^sil_witness_table (?:\w+ )*<([\w, ]+?)(?: where .*?)?> ', title)
-        names = {n.strip(): 'τ_0_%d' % i for i, n in enumerate(m.group(1).split(','))} if m else {}
+        m = re.match(r'^sil_witness_table (?:\w+ )*((?:<[^<>]*>)+) ', title)
+        names = {}
+        for depth, part in enumerate(re.findall(r'<([\w, ]+?)(?: where [^<>]*)?>', m.group(1)) if m else []):
+            names.update({n.strip(): 'τ_%d_%d' % (depth, i) for i, n in enumerate(part.split(','))})
         if names and not title.count('τ_'):
             change = lambda s: re.sub(r'(?<![\w.#$@"])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], s)
-            title, lines = change(title), [l if l.startswith(('method', 'base_protocol')) else change(l) for l in lines]
+            title, lines = change(title), [l if l.startswith('method') else change(l) for l in lines]
         lines = [associated(l) for l in lines]
         # NativeSIL has no variadic parameters: `Int...` is an array there.
         out[title] = [re.sub(r'([\w.]+)\.\.\.', r'Array<\1>', member(l)) for l in lines]
     return out
 
 
-def successors(ins):
-    return re.findall(r'\bbb\d+\b', ins)
-
-
 def flat(f):
     """The function's lines with its values and blocks numbered in the order of the text."""
-    names, where, lines = {}, {b: 'bb%d' % i for i, b in enumerate(f.order)}, []
+    names, opened, where, lines = {}, {}, {b: 'bb%d' % i for i, b in enumerate(f.order)}, []
 
     def value(m):
         return names.setdefault(m.group(0), '%' + str(len(names)))
@@ -167,6 +187,7 @@ def flat(f):
         lines.append(where[b] + '(' + ', '.join(VALUE.sub(value, a) + ' : ' + t for a, t in f.args[b]) + '):')
         for ins in f.blocks[b]:
             ins = re.sub(r'\bbb\d+\b', lambda m: where[m.group(0)], VALUE.sub(value, ins))
+            ins = re.sub(r'@opened\((\d+),', lambda m: '@opened(%s,' % opened.setdefault(m.group(1), len(opened)), ins)
             lines.append(member(ins) if '_method ' in ins else ins)
     return lines
 
@@ -191,12 +212,30 @@ def cause(a, b):
     return '?', '', ''
 
 
+def facts(path):
+    """Lines and FNV-1a of each item, as silgen_tests.swift's silgenFacts has them."""
+    out = []
+    for line in open(path, 'rb').read().split(b'\n'):
+        if not line or line.startswith(b'//'):
+            continue
+        if line.startswith(b'sil'):
+            words = line.split(b' ')
+            name = next((w for w in words if w.startswith(b'@')), words[1])
+            out.append([name.decode(), 0, 0xcbf29ce484222325])
+        if out:
+            out[-1][1] += 1
+            for c in line + b'\n':
+                out[-1][2] = (out[-1][2] ^ c) * 0x100000001b3 & 0xffffffffffffffff
+    return ''.join('%016x %d %s\n' % (h, n, name) for name, n, h in out)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('ours'); p.add_argument('theirs')
     p.add_argument('-v', action='append', default=[], help='show the differences of functions whose name contains this')
     p.add_argument('--list', action='store_true', help='each function with its cause')
     p.add_argument('--limit', type=int, default=40)
+    p.add_argument('--facts')
     o = p.parse_args()
     (ours, ourTables), (theirs, theirTables) = read(o.ours), read(o.theirs)
     equal = same = 0
@@ -235,6 +274,10 @@ def main():
         print('%5d  %s' % (len(list_), c))
         for n, l, m in list_ if o.list else list_[:1]:
             print('         %s\n           ours   %s\n           theirs %s' % (n, l[:200], m[:200]))
+    if o.facts:
+        if not wanted or wanted != mine or equal != len(wanted) or heads or theirTables != ourTables:
+            sys.exit('not equal: %s is not written' % o.facts)
+        open(o.facts, 'w').write(facts(o.ours))
 
 
 if __name__ == '__main__':

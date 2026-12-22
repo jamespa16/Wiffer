@@ -1,0 +1,235 @@
+// SILGen (lib/silgen). What the functions of tests/cases should be comes from swiftc:
+// tools/swallow/silgen/fixtures.sh writes the *.facts, and refuses while a function's raw SIL
+// differs from the pinned toolchain's.
+
+func libTests(_ t: Tests) {
+    let list = hostLines("git ls-files 'vendor/swift-stdlib/*.swift'")
+    let stdlib = list.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
+    t.section("cases")
+    let cases = ["structs", "calls", "initializers", "classes", "observers", "witnesses", "toplevel", "delegation", "convenience", "inlinearrays", "programs",
+                 "noreturn", "loops", "places", "literals", "public", "statics", "errors", "closures", "patterns", "optionals", "rethrowing", "names",
+                 "thunks", "weakself", "walks", "devices", "chains", "conformances", "collections", "hashing", "functionnames", "cases", "captures", "numbering",
+                 "drivers", "documents", "engine", "tasks"]
+    var total = 0
+    for name in cases { total += silgenCase(t, stdlib, name) }
+    print("silgen: \(total) functions as swiftc's")
+    t.section("errors")
+    silgenErrors(t, stdlib)
+    t.section("hostile")
+    silgenHostile(t, stdlib)
+    t.section("fuzz")
+    silgenFuzz(t, stdlib, cases)
+}
+
+private func hostLines(_ command: String) -> [String] {
+    guard let f = host_popen(command) else { return [] }
+    defer { _ = host_pclose(f) }
+    var out: [UInt8] = [], buf = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = buf.withUnsafeMutableBytes { fread($0.baseAddress, 1, 65536, f) }
+        if n <= 0 { break }
+        out.append(contentsOf: buf[0..<n])
+    }
+    return out.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+}
+
+/// A checker of the standard library and `programs`, each a module.
+private func silgenSema(_ stdlib: [SwlSource], _ programs: [(name: String, source: SwlSource)]) -> SwlSema {
+    var configuration = SwlBuildConfiguration()
+    configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
+    let front = SwlFrontEnd(configuration: configuration), shims = "lib/swallow/shims/SwiftShims.swift"
+    _ = front.addModule("SwiftShims", [SwlSource(path: shims, bytes: hostReadFile(shims) ?? [])])
+    _ = front.addModule("Swift", stdlib)
+    for p in programs { _ = front.addModule(p.name, [p.source]) }
+    return SwlSema(front)
+}
+
+private func silgenEmit(_ sema: SwlSema, _ name: String, isMain: Bool = false) -> SgnEmitter {
+    for m in sema.modules where sema.types.text(m.name) == name { sema.checkAll(m) }
+    let e = SgnEmitter(sema, moduleName: name)
+    e.emitModule(main: isMain ? sema.front.modules.first { $0.name == name }?.files.first.map { Int32($0.index) } ?? -1 : -1)
+    return e
+}
+
+/// What is wrong with the functions that were made.
+private func silgenVerify(_ e: SgnEmitter) -> [String] {
+    let context = NsilContext(e.module)
+    var out: [String] = []
+    for f in e.module.functions where f.blocks.first != nil {
+        // swiftc's raw SIL has these as well; its first passes take them away.
+        for v in sldVerify(f, context, lifetimes: .incomplete, limit: 4) where !v.text.hasSuffix("block is unreachable") && !v.text.hasSuffix("function has infinite loop") {
+            out.append("\(f.name): \(v.text)")
+        }
+    }
+    return out
+}
+
+/// Lines and FNV-1a of each function and table, as compare.py's facts() has them.
+private func silgenFacts(_ text: [UInt8]) -> [String] {
+    var out: [String] = [], name = "", lines = 0, hash: UInt64 = 0
+    func finish() {
+        if lines == 0 { return }
+        let digits = String(hash, radix: 16)
+        out.append(String(repeating: "0", count: 16 - digits.utf8.count) + digits + " \(lines) " + name)
+    }
+    for line in text.split(separator: 10) where !line.starts(with: [47, 47]) {
+        if line.starts(with: Array("sil".utf8)) {
+            finish()
+            let words = line.split(separator: 32, omittingEmptySubsequences: false)
+            name = String(decoding: words.first { $0.first == 64 } ?? words[1], as: UTF8.self)
+            (lines, hash) = (0, 0xcbf2_9ce4_8422_2325)
+        } else if name.isEmpty { continue }
+        lines += 1
+        for c in line { hash = (hash ^ UInt64(c)) &* 0x100_0000_01b3 }
+        hash = (hash ^ 10) &* 0x100_0000_01b3
+    }
+    finish()
+    return out
+}
+
+private func silgenCase(_ t: Tests, _ stdlib: [SwlSource], _ name: String) -> Int {
+    let path = "lib/silgen/tests/cases/" + name
+    let source = t.readFile(path + ".swift") ?? [], sema = silgenSema(stdlib, [("main", SwlSource(path: path + ".swift", bytes: source))])
+    let e = silgenEmit(sema, "main", isMain: source.starts(with: Array("// main\n".utf8)))
+    t.equal(sema.diagnostics.count, 0, name + ": diagnostics")
+    t.equal(e.errors.first?.message ?? "", "", name + ": errors")
+    t.equal(silgenVerify(e).first ?? "", "", name + ": valid")
+    let got = silgenFacts(SldPrinter(e.module, StxContext(), SldNames()).text())
+    let want = String(decoding: t.readFile(path + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
+    t.check(!want.isEmpty, name + ": fixture read")
+    t.equal(got.count, want.count, name + ": items")
+    for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
+    return e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
+}
+
+/// What can't be made says so, with its place; the rest of the module is made.
+private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
+    let programs: [(name: String, source: String, line: Int, made: Int)] = [
+        ("a body with an error", "func f() -> Int { 1 }\nfunc g() -> Int { nope }\nfunc h() -> Int { f() }", 2, 2),
+        ("a key path", "struct S { var a = 1 }\nfunc f() -> Int { 2 }\nfunc g(_ s: S) -> Int { let k = \\S.a; return s[keyPath: k] }", 3, 2),
+    ]
+    for p in programs {
+        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])
+        let e = silgenEmit(sema, "main")
+        t.equal(e.errors.count, 1, p.name + ": errors")
+        if let x = e.errors.first {
+            t.equal(x.file < 0 ? -1 : sema.front.files[Int(x.file)].location(Int(x.offset)).line, p.line, p.name + ": line")
+        }
+        t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid")
+        t.equal(e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }, p.made, p.name + ": functions")
+    }
+}
+
+/// Programs that ask for a lot: each ends, soon, on a stack of 1 MB.
+private func silgenHostile(_ t: Tests, _ stdlib: [SwlSource]) {
+    func times(_ n: Int, _ separator: String, _ item: (Int) -> String) -> String { (0..<n).map(item).joined(separator: separator) }
+    let programs: [(name: String, source: String)] = [
+        ("a long sum", "func f(_ x: Int) -> Int { " + times(300, " + ") { _ in "x" } + " }"),
+        ("a large array", "let a: [UInt8] = [" + times(5000, ", ") { "\($0 % 256)" } + "]"),
+        ("arrays in arrays", "let a = " + String(repeating: "[", count: 60) + "1" + String(repeating: "]", count: 60)),
+        ("closures in closures", "let a = " + String(repeating: "{ ", count: 60) + "1" + String(repeating: " }", count: 60)),
+        ("a long chain of calls", "struct S { var a: [Int] = []; func s() -> S { self } }\nlet a = S()" + String(repeating: ".s()", count: 200)),
+        ("many conditional values", "func f(_ b: Bool) -> Int { " + String(repeating: "b ? 1 : ", count: 100) + "2 }"),
+        ("a type that doubles", "func f() { let a0 = (1, 2); " + times(20, "; ") { "let a\($0 + 1) = (a\($0), a\($0))" } + "; _ = a20 }"),
+        ("structs that double", "struct S0 { var a = 1 }\n" + times(30, "\n") { "struct S\($0 + 1) { var a = S\($0)(), b = S\($0)() }" } + "\nfunc f() -> S30 { S30() }"),
+        ("a value in itself", "struct A { var b: B? }\nstruct B { var a: A? }\nfunc f(_ x: A) -> A { x }"),
+        ("a case in itself", "enum E { case a(E), b }\nfunc f(_ x: E) -> E { x }"),
+        ("a class above itself", "class A: B { var a = 1 }\nclass B: A { var b = 1 }\nfunc f() -> A { A() }"),
+        ("a switch of tuples", "enum E { case a, b, c, d }\nfunc f(_ e: (E, E, E, E, E, E)) -> Int { switch e {\n" + times(64, "\n") { n in "case (" + times(6, ", ") { ["_", ".a", ".b", ".c"][n >> ($0 % 6) & 3] } + "): \(n)" } + "\ndefault: 0 } }"),
+        ("a switch of a thousand cases", "enum E { case " + times(1000, ", ") { "c\($0)" } + " }\nfunc f(_ e: E) -> Int { switch e {\n" + times(1000, "\n") { "case .c\($0): \($0)" } + "\n} }"),
+        ("ifs in ifs", "func f(_ x: Int) -> Int { " + times(100, " ") { "if x > \($0) {" } + " return 1 " + String(repeating: "}", count: 100) + "; return 2 }"),
+        ("loops in loops", "func f(_ x: Int) { " + times(60, " ") { "for a\($0) in 0..<x {" } + String(repeating: "}", count: 60) + " }"),
+        ("many defers", "func g() {}\nfunc f(_ x: [Int]) { " + times(200, "; ") { "defer { g() }; if x.count == \($0) { return }" } + " }"),
+    ]
+    var slowest = (0, "")
+    for p in programs {
+        var took = 0, invalid = ""
+        silgenOnStack {
+            let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])
+            let start = hostMillis()
+            let e = silgenEmit(sema, "main")
+            took = hostMillis() - start
+            if sema.diagnostics.isEmpty { invalid = silgenVerify(e).first ?? "" }
+        }
+        t.equal(invalid, "", p.name + ": valid")
+        t.check(took < 10000, p.name, "took \(took) ms")
+        if took > slowest.0 { slowest = (took, p.name) }
+    }
+    print("silgen: hostile programs, slowest \(slowest.0) ms (\(slowest.1))")
+}
+private var silgenJob: () -> Void = {}
+/// With 1 MB of stack, or WIFFER_SILGEN_STACK.
+private func silgenOnStack(_ body: @escaping () -> Void) {
+    silgenJob = body
+    _ = host_run_with_stack((getenv("WIFFER_SILGEN_STACK").flatMap { Int(String(cString: $0)) } ?? 1) << 20, { _ in silgenJob(); return nil }, nil)
+    silgenJob = {}
+}
+
+/// Mutants of the cases: never a trap, and never wrong SIL for what the checker takes.
+///
+///   WIFFER_SILGEN_FUZZ=20000 WIFFER_HOSTTEST_MAX_SECS=7200 ./run.sh --hosttest silgen
+///
+/// runs that many, and keeps those it is at in build/hosttest/silgen-<n>.swift.
+private func silgenFuzz(_ t: Tests, _ stdlib: [SwlSource], _ cases: [String]) {
+    func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
+    let long = number("WIFFER_SILGEN_FUZZ"), count = long ?? 300, batch = 25
+    let seeds = cases.compactMap { hostReadFile("lib/silgen/tests/cases/" + $0 + ".swift") }
+    var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SILGEN_SEED") ?? 0x519))
+    var made = 0, errors = 0, whole = 0
+    silgenOnStack {
+        for first in stride(from: 0, to: count, by: batch) {
+            let mutants = (0..<batch).map { i -> (name: String, source: SwlSource) in
+                var m = seeds[random.below(seeds.count)]
+                for _ in 0..<(1 + random.below(3)) { silgenMutate(&m, seeds, &random) }
+                if long != nil { _ = hostWriteFile("build/hosttest/silgen-\(i).swift", m) }
+                return ("m\(first + i)", SwlSource(path: "m\(first + i).swift", bytes: m))
+            }
+            let sema = silgenSema(stdlib, mutants)
+            for (name, _) in mutants {
+                let before = sema.diagnostics.count
+                let e = silgenEmit(sema, name)
+                errors += e.errors.count
+                for x in e.errors where x.file < 0 { t.check(false, name, "an error without a place: \(x.message)") }
+                made += e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
+                if sema.diagnostics.count == before {
+                    whole += 1
+                    t.equal(silgenVerify(e).first ?? "", "", "\(name): valid")
+                }
+            }
+        }
+    }
+    t.check(whole > 0, "mutants without errors")
+    print("silgen: \(count) mutants, \(whole) of them right, \(made) functions, \(errors) not made")
+}
+/// By lines, words and `;`, so that much of it is still Swift.
+private func silgenMutate(_ m: inout [UInt8], _ seeds: [[UInt8]], _ random: inout TestRandom) {
+    func words(_ s: [UInt8]) -> [Range<Int>] {
+        var out: [Range<Int>] = [], at = 0
+        while at < s.count {
+            func isWord(_ c: UInt8) -> Bool { c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95 }
+            var end = at + 1
+            if isWord(s[at]) { while end < s.count, isWord(s[end]) { end += 1 } }
+            if s[at] > 32 { out.append(at..<end) }
+            at = end
+        }
+        return out
+    }
+    let mine = words(m)
+    if mine.isEmpty { return }
+    let a = mine[random.below(mine.count)], b = mine[random.below(mine.count)]
+    switch random.below(5) {
+    case 0: m.replaceSubrange(a, with: Array(m[b]))
+    case 1: m.removeSubrange(a)
+    case 2:
+        let other = seeds[random.below(seeds.count)], theirs = words(other)
+        m.replaceSubrange(a, with: Array(other[theirs[random.below(theirs.count)]]))
+    case 3:
+        let tokens: [StaticString] = ["?", "!", "inout ", "&", "try ", "Int", "String", "[Int]", "nil", "self", "()", "0", "{ }", "throws ", "static ", "let ", "var ", "return ", "any ", ".", "-", "\"\\(1)\"", "Any", "_"]
+        let x = tokens[random.below(tokens.count)]
+        m.replaceSubrange(a, with: Array(UnsafeBufferPointer(start: x.utf8Start, count: x.utf8CodeUnitCount)))
+    default:
+        // A line of another case.
+        let lines = seeds[random.below(seeds.count)].split(separator: 10)
+        m += [10] + Array(lines[random.below(lines.count)])
+    }
+}

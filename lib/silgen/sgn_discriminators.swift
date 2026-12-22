@@ -28,6 +28,22 @@ extension SgnNames {
         number(body, context, body.root, &next, &out)
         return out
     }
+    /// Whether a statement of a file has closures, or else functions, of its own: swiftc
+    /// numbers only such, and those with closures first, as the checker asks for them.
+    func numbered(_ body: SwlBody, _ root: Int32) -> (closures: Bool, functions: Bool) {
+        var work = [root], functions = false
+        while let id = work.popLast() {
+            guard id >= 0 else { continue }
+            switch body[id].kind {
+            case .closure, .autoclosure: return (true, functions)
+            case .deferStmt: functions = true; continue
+            case .localDecl: functions = true
+            default: break
+            }
+            work += body.children(id)
+        }
+        return (false, functions)
+    }
     /// One statement of a file, say. `next`: the number to begin with, and the next one's.
     func number(_ body: SwlBody, _ context: SgnContext, _ root: Int32, _ next: inout Int, _ out: inout SgnBodyNames) {
         guard root >= 0 else { return }
@@ -39,6 +55,7 @@ extension SgnNames {
             counters[c].names[d.name.id] = n + 1
             localIndex[d.id] = n
         }
+        func count(_ name: Int32, _ n: Int, _ c: Int) { counters[c].names[name] = (counters[c].names[name] ?? counters[c].first) + n }
         if case .decl(let d) = context, d.kind.isFunction {
             for p in sema.params(of: d) where !p.name.isEmpty { counters[0].names[p.name.id] = 1 }
         }
@@ -77,6 +94,18 @@ extension SgnNames {
                     default: break
                     }
                 }
+            case .caseClause:
+                // The variables of its body are others than those of its patterns.
+                var names: Set<Int32> = [], work: [Int32] = []
+                for item in body.children(id) where item >= 0 && body[item].kind == .caseItem { work.append(body.child(item, 0)) }
+                while let p = work.popLast() {
+                    guard p >= 0 else { continue }
+                    if body[p].kind == .namedPattern, body[p].decl >= 0 { names.insert(sema.decls[Int(body[p].decl)].name.id) }
+                    work += body.children(p)
+                }
+                for n in names { count(n, 1, c) }
+            case .forStmt: count(-2, 1, c)
+            case .tap: count(-3, 1, c)
             default: break
             }
             for child in body.children(id).reversed() { stack.append((child, inner)) }

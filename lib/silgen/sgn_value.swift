@@ -21,11 +21,13 @@ struct SgnWant {
     var zero = Zero.none
     /// The lowered type that a closure should have.
     var function: BridgedType?
+    /// A result of this lowered type isn't converted to the natural one.
+    var kept: BridgedType?
     static let none = SgnWant()
     static let immediate = SgnWant(zero: .immediate)
     static let guaranteed = SgnWant(zero: .guaranteed)
     init(_ i: SgnInit? = nil, zero: Zero = .none, function: BridgedType? = nil) { initialization = i; self.zero = zero; self.function = function }
-    var afterSideEffects: SgnWant { SgnWant(initialization, zero: zero == .immediate ? .none : zero, function: function) }
+    var afterSideEffects: SgnWant { var w = self; if zero == .immediate { w.zero = .none }; return w }
     var ofProjection: SgnWant { SgnWant(zero: zero) }
 }
 
@@ -78,6 +80,14 @@ final class SgnTupleInit: SgnInit {
         }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) { for p in parts { try p.finish(s) } }
+}
+
+/// Memory for a value of another abstraction (ConvertingInitialization).
+final class SgnConvertedInit: SgnInit {
+    let to: SgnInit, type: BridgedType
+    init(_ i: SgnInit, _ t: BridgedType) { to = i; type = t }
+    override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try to.store(s, try s.converted(v, type), isInit: isInit) }
+    override func finish(_ s: SgnFunction) throws(SgnError) { try to.finish(s) }
 }
 
 /// A result that is returned directly.
@@ -134,7 +144,7 @@ extension SgnFunction {
     /// SILGenFunction::emitLoad with the same type on both sides.
     func load(_ a: Value, _ want: SgnWant, take: Bool = false, isGuaranteed: Bool = false) throws(SgnError) -> SgnValue {
         let t = a.bridged.getType()
-        let isZeroOk = !take && (isGuaranteed ? want.zero == .guaranteed : want.zero != .none)
+        let isZeroOk = !take && (isGuaranteed ? want.zero != .none : want.zero == .immediate)
         if !isLoadable(t) {
             if isZeroOk { return SgnValue(a) }
             return try buffer(t, want) { (to) throws(SgnError) in try self.copyAddr(a, to, take: take, initialize: true) }

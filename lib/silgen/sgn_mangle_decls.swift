@@ -945,6 +945,7 @@ extension SgnNames {
             if c != nil { m.op("TW") }
         }
     }
+    func selfConformanceWitness(_ requirement: SwlDecl) -> String { mangle(nil) { $0.entity(requirement); $0.op("TS") } }
     func vtableThunk(_ base: SwlDecl, _ derived: SwlDecl) -> String {
         mangle(nil) { $0.entity(derived); $0.entity(base); $0.op("TV") }
     }

@@ -425,10 +425,11 @@ extension SgnFunction {
         }
         if block == nil, node.kind == .bindingDecl || !node.kind.isStatement { return }
     }
-    private func isFunctionWithoutResult(_ id: Int32) -> Bool { info.type.node.function!.results.isEmpty && isTuple(type(id)) && types.tupleElements(type(id)).isEmpty }
+    private func isFunctionWithoutResult(_ id: Int32) -> Bool { info.type.node.function!.results.isEmpty && (!isTuple(type(id)) || types.tupleElements(type(id)).isEmpty) }
     /// A local function is known even where nothing arrives.
     private func declare(_ id: Int32) throws(SgnError) {
         if body[id].kind == .brace { for c in body.children(id) where body[c].kind == .localDecl { try declare(c) } }
+        if body[id].kind == .localDecl, body[id].decl >= 0, let d = Optional(sema.decls[Int(body[id].decl)]), d.kind == .function { declared.append(d) }
     }
 
     func emitThrow(_ v: SgnValue, _ t: SwlType) throws(SgnError) {
@@ -509,11 +510,13 @@ extension SgnFunction {
         try join(condition.block)
         if block != nil {
             let c = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(children[1], .none))) }, 0)
-            let no = makeBlock(), yes = makeBlock()
+            let next = makeBlock(), no = makeBlock(), yes = makeBlock()
             try condBranch(c, yes, no)
             block = yes
             try branch(loop)
             block = no
+            try branch(next)
+            block = next
         }
         try join(end.block)
     }
@@ -638,8 +641,9 @@ extension SgnFunction {
             try emitStatement(children[0])
             return try join(end.block)
         }
-        // In a closure the checker leaves it open: any error.
-        let t = body[id].type.isNone ? types.anyError : mapped(body[id].type)
+        // In a closure the checker leaves it open: what it says itself or any error.
+        let node = body[id], known = node.type.isNone && node.flags.contains(.explicit) ? node.thrown : node.type
+        let t = known.isNone ? types.anyError : mapped(known)
         let saved = (throwDest, throwAddress)
         var caught: SgnJumpDest?
         var room: Value?
@@ -678,13 +682,30 @@ extension SgnFunction {
         })
     }
 
+    private func leaves(_ v: SgnValue, _ depth: Int) throws(SgnError) -> [SgnValue] {
+        guard v.type.getObjectType().sgnIsTuple, depth < 50 else { return [v] }
+        var out: [SgnValue] = []
+        guard let a = v.value, !v.isAddress else {
+            for x in try elements(v) { out += try leaves(x, depth + 1) }
+            return out
+        }
+        for i in 0..<a.bridged.getType().getNumTupleElements() { out += try leaves(SgnValue(try single(builder().createTupleExtract(a.bridged, i))), depth + 1) }
+        return out
+    }
     private func emitYield(_ id: Int32) throws(SgnError) {
         let info = self.info.type.node.function!
         guard let u = unwindDest else { throw error("internal error: `yield` outside of an accessor", id) }
         try evaluation { () throws(SgnError) in
             let depth = cleanups.count
-            var values: [Value] = []
-            for (c, y) in zip(body.children(id), info.yields) {
+            var values: [Value] = [], given = body.children(id)
+            if given.count == 1, info.yields.count > 1, isTuple(type(given[0])) {
+                // The elements of one tuple.
+                let whole = try scopeBorrowed(try single(try emit(given[0], .none)))
+                for v in try leaves(whole, 0) { values.append(v.value!) }
+                guard values.count == info.yields.count, zip(values, info.yields).allSatisfy({ $0.bridged.getType().isAddress() == nsilIsIndirect($1.convention, true) }) else { throw unsupported("a tuple yielded in another form", id) }
+                given = []
+            }
+            for (c, y) in zip(given, info.yields) {
                 let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions))
                 if y.convention == .Indirect_Inout { values.append(try addressOf(try lvalue(c, .readWrite)).value!); continue }
                 let isIndirect = nsilIsIndirect(y.convention, true)

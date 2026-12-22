@@ -29,9 +29,9 @@ extension SgnFunction {
         case .tap: return try tap(id, want)
         case .declRef: return try reference(id, want)
         case .memberRef, .subscriptRef:
-            return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects) }
+            return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }
         case .load:
-            return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(child(), .ownedObject), want.afterSideEffects) }
+            return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(child(), .ownedObject, at: self.position(child())), want.afterSideEffects) }
         case .tupleElement:
             if let i = want.initialization {
                 // The other elements are ignored one by one.
@@ -46,7 +46,7 @@ extension SgnFunction {
             return list[Int(node.value)]
         case .call, .binary, .prefixUnary, .postfixUnary: return try emitCall(id, want)
         case .dotSyntaxBaseIgnored:
-            try ignored(child())
+            try ignored(child(), isMetatype: types.kind(type(child())) == .metatype)
             return try emit(child(1), want)
         case .dotSyntaxCall, .constructorRefCall: return try unapplied(id, want)
         case .rebindSelf: return try rebindSelf(id)
@@ -89,8 +89,8 @@ extension SgnFunction {
             if types.kind(type(inner)) == .function, types.functionParams(type(inner)).count != types.functionParams(t).count {
                 return SgnRValue(t, try converted(try single(try emit(child(), SgnWant(zero: want.zero))), wanted))
             }
-            if isFunctionReference(inner), !isCompatible(lowered(type(inner)).ast, wanted.ast) {
-                // By way of the type that the conversion is to.
+            if isFunctionReference(inner), wanted.ast.node.function?.representation != .CFunctionPointer {
+                // By way of its own type and the one that the conversion is to.
                 let v = try single(try emit(inner, SgnWant(zero: want.zero)))
                 return SgnRValue(t, try converted(try converted(v, lowered(types.sgnEscaping(t))), wanted))
             }
@@ -108,6 +108,9 @@ extension SgnFunction {
         case .derivedToBase:
             let v = try single(try emit(child(), want.ofProjection))
             return SgnRValue(t, try upcast(v, lowered(t)))
+        case .archetypeToSuper:
+            let v = try single(try emit(child(), .none)), to = lowered(t)
+            return SgnRValue(t, v.type == to ? v : try upcast(v, to))
         case .destructureTuple:
             let v = elements(try emit(child(), .none))
             let made = child(1)
@@ -155,7 +158,7 @@ extension SgnFunction {
     func emit(_ id: Int32, into i: SgnInit) throws(SgnError) {
         if body[id].kind == .load {
             return try evaluation { () throws(SgnError) in
-                let l = try self.lvalue(self.body.child(id, 0), .ownedAddress)
+                let l = try self.lvalue(self.body.child(id, 0), .ownedAddress, at: self.position(self.body.child(id, 0)))
                 if l.parts.allSatisfy({ $0.isPhysical }), let to = try i.address(self) {
                     try self.copyAddr(try self.addressOf(l).value!, to, take: false, initialize: true)
                     return try i.finish(self)
@@ -187,7 +190,7 @@ extension SgnFunction {
         try scope { () throws(SgnError) in
             if self.types.kind(node.type) == .lvalue { return _ = try self.lvalue(id, .ignoredRead) }
             if node.kind == .load {
-                let l = try self.lvalue(self.body.child(id, 0), .ignoredRead)
+                let l = try self.lvalue(self.body.child(id, 0), .ignoredRead, at: self.position(self.body.child(id, 0)))
                 let isPure = l.parts.allSatisfy { p in
                     switch p {
                     case .value, .structField, .tupleElement: return true
@@ -271,21 +274,26 @@ extension SgnFunction {
         return try value(s)
     }
 
+    /// What `#function` is there.
+    private func functionName(_ d: SwlDecl) -> String {
+        if let v = d.storage { return sema.fullName(v) }
+        return d.kind == .variable && !d.modifiers.contains(.lazy) ? sema.fullName(d.parent ?? d) : sema.fullName(d)
+    }
+    func fileID(_ f: SwlFile) -> String { types.text(e.mainModule.name) + "/" + String(f.path.split(separator: "/").last ?? "") }
     /// What `#line` and `#file` are as a default argument: those of the call.
     private func magicText(_ id: Int32) -> String? {
         let node = body[id], own = e.file(body.file), at = Int(node.start)
         guard let f = callSite.map({ e.file($0.body.file) }) ?? own else { return nil }
         guard node.decl == 1 else {
-            // The library is built so that its `#file` is `#fileID`.
             func says(_ s: StaticString) -> Bool {
                 guard let own, at + 1 + s.utf8CodeUnitCount <= own.source.count else { return false }
                 return (0..<s.utf8CodeUnitCount).allSatisfy { own.source[at + 1 + $0] == s.utf8Start[$0] }
             }
+            if says("function") { return functionName(callSite?.body.owner ?? body.owner) }
+            // The library is built so that its `#file` is `#fileID`.
             let isID = says("fileID") || says("file") && !says("filePath") && body.owner.module.map { types.text($0.name) == "Swift" } == true
             if !isID { return callSite != nil || says("file") ? f.path : nil }
-            var name = f.path
-            if let i = name.utf8.lastIndex(of: 0x2f) { name = String(name[name.utf8.index(after: i)...]) }
-            return types.text(e.mainModule.name) + "/" + name
+            return fileID(f)
         }
         guard let call = callSite else { return nil }
         let isColumn = own.map { at + 7 <= $0.source.count && $0.source[at + 1] == 0x63 } ?? false
@@ -354,6 +362,8 @@ extension SgnFunction {
             try ignored(body.child(id, 1), isMetatype: true)
             return try inject(sema.decls[Int(ref.decl)], [], t, want)
         }
+        // The closure of `self` that the checker makes, called at once.
+        if ref.kind == .autoclosure { return try apply(body.child(id, 0), [.node(body.child(id, 1))], t, want, id) }
         throw unsupported("a method that isn't called", id)
     }
 
@@ -508,8 +518,7 @@ extension SgnFunction {
     private func sourceLocation(_ offset: Int32) throws(SgnError) -> [SgnArg] {
         guard let f = e.file(body.file) else { throw error("internal error: no file") }
         let p = f.location(Int(offset)), word = formal(types.builtin(.word))
-        let name = types.text(e.mainModule.name) + "/" + String(f.path.split(separator: "/").last ?? "")
-        let s = try stringArguments(name)
+        let s = try stringArguments(fileID(f))
         let line = try integerLiteral(word, p.line)
         _ = try integerLiteral(word, p.column)
         return [.value(SgnRValue(types.builtin(.rawPointer), SgnValue(s[0]))), .value(SgnRValue(types.builtin(.word), SgnValue(s[1]))),
@@ -555,10 +564,11 @@ extension SgnFunction {
     }
     /// emitOptionalSome
     private func some(_ t: SwlType, _ want: SgnWant, _ make: (SgnWant) throws(SgnError) -> SgnRValue) throws(SgnError) -> SgnRValue {
-        let lt = lowered(t), pt = lt.getEnumCasePayload(someIndex, fb)
+        // A closure is made as what is wanted, not as its own type says.
+        let lt = want.function.flatMap { $0.ast.isOptional() ? $0 : nil } ?? lowered(t), pt = lt.getEnumCasePayload(someIndex, fb)
         if isLoadable(lt) {
             var w = SgnWant.none
-            if pt.ast.isLoweredFunction() { w.function = pt }
+            if pt.ast.isLoweredFunction() || want.function != nil { w.function = pt }
             let v = try converted(try plusOne(try single(try make(w))), pt)
             return SgnRValue(t, managed(try enumValue(lt, someIndex, try forward(v))))
         }
@@ -595,7 +605,9 @@ extension SgnFunction {
             let source = body.child(body.child(inner, 0), 0)
             if type(source) == t { return try emit(source, want) }
         }
-        let isLoaded = isLoadable(lt)
+        // In memory if there is some for it already, or it has to be.
+        let given = try want.initialization?.address(self)
+        let isLoaded = isLoadable(lt) && given?.bridged.getType().getObjectType() != lt.getObjectType()
         let room = isLoaded ? nil : try place(for: lt, want)
         let failure = makeBlock(postmatter: nil)
         optionalDests.append(SgnJumpDest(block: failure, depth: cleanups.count))
@@ -603,7 +615,11 @@ extension SgnFunction {
         do {
             defer { optionalDests.removeLast() }
             value = try scope { () throws(SgnError) -> Value? in
-                if let room { try self.emit(inner, into: SgnAddressInit(room)); return nil }
+                if let room {
+                    let i = SgnAddressInit(room), v = try self.emit(inner, SgnWant(i))
+                    if !v.isInContext { try self.into(try self.plusOne(v), i) }
+                    return nil
+                }
                 return try self.forward(try self.plusOne(try self.single(try self.emit(inner, .none))))
             }
         }
@@ -637,12 +653,29 @@ extension SgnFunction {
         if block != nil { try unreachable() }
         block = yes
         if t.isAddress() {
+            // The payload is destroyed where the optional would have been.
+            let isAccess = had && accesses.contains { $0.cleanup == v.cleanup }
             if had { try forward(v.cleanup) }
-            let p = try enumPayload(had ? .uncheckedTakeEnumDataAddrInst : .uncheckedInPlaceEnumDataAddrInst, x, someIndex)
-            return had && !isTrivial(p) ? SgnValue(p, push(.destroy(p))) : SgnValue(p, isLValue: isLValue || v.isLValue)
+            let p = try enumPayload(.uncheckedInPlaceEnumDataAddrInst, x, someIndex)
+            return had && !isTrivial(p) ? SgnValue(p, isAccess ? access(.destroyAddr(p)) : push(.destroy(p))) : SgnValue(p, isLValue: isLValue || v.isLValue)
         }
         let p = forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), isLent ? .guaranteed : .owned)
         return isLent ? SgnValue(p) : managed(p)
+    }
+    /// Where swiftc says that an expression is.
+    func position(_ id: Int32) -> Int32 {
+        switch body[id].kind {
+        case .memberRef, .tupleElement, .forceValue: return body[id].end
+        case .subscriptRef: return next(UInt8(ascii: "["), body.child(id, 0))
+        default: return body[id].start
+        }
+    }
+    /// The next `c` after an expression.
+    private func next(_ c: UInt8, _ id: Int32) -> Int32 {
+        guard id >= 0, let f = e.file(body.file) else { return 0 }
+        var i = Int(max(body[id].end, body[id].start))
+        while i < f.source.count { if f.source[i] == c { return Int32(i) }; i += 1 }
+        return body[id].start
     }
     /// The `!` itself.
     private func forceOffset(_ id: Int32) -> Int32 { body[id].end >= 0 ? body[id].end : body[id].start }
@@ -650,15 +683,15 @@ extension SgnFunction {
     // MARK: Assigning
 
     private func assignment(_ id: Int32) throws(SgnError) {
-        let to = body.child(id, 0), from = body.child(id, 1), k = body[stripped(to)].kind
+        let to = body.child(id, 0), from = body.child(id, 1), k = body[stripped(to)].kind, at = next(UInt8(ascii: "="), to)
         if k == .discardAssignment {
             guard body[from].kind == .load else { return try ignored(from) }
-            return try scope { () throws(SgnError) in _ = try self.load(try self.lvalue(self.body.child(from, 0), .ignoredRead), .none) }
+            return try scope { () throws(SgnError) in _ = try self.load(try self.lvalue(self.body.child(from, 0), .ignoredRead, at: at), .none) }
         }
         if k == .tuple {
             try scope { () throws(SgnError) in
                 var places: [(SgnLValue?, Int)] = []
-                try self.destinations(self.stripped(to), &places)
+                try self.destinations(self.stripped(to), &places, at)
                 let v = try self.emit(from, .none)
                 var at = 0
                 for (l, n) in places {
@@ -671,20 +704,20 @@ extension SgnFunction {
         }
         try scope { () throws(SgnError) in
             if self.body[from].kind == .load {
-                let place = try self.lvalue(to, .write)
-                return try self.copy(try self.lvalue(self.body.child(from, 0), .ownedAddress), place)
+                let place = try self.lvalue(to, .write, at: at)
+                return try self.copy(try self.lvalue(self.body.child(from, 0), .ownedAddress, at: at), place)
             }
-            let l = try self.lvalue(to, .write)
+            let l = try self.lvalue(to, .write, at: at)
             try self.assign(.node(from), l)
         }
     }
-    private func destinations(_ id: Int32, _ out: inout [(SgnLValue?, Int)]) throws(SgnError) {
+    private func destinations(_ id: Int32, _ out: inout [(SgnLValue?, Int)], _ at: Int32) throws(SgnError) {
         for c in body.children(id) {
             let s = stripped(c)
             switch body[s].kind {
-            case .tuple: try destinations(s, &out)
+            case .tuple: try destinations(s, &out, at)
             case .discardAssignment: out.append((nil, leafCount(objectType(type(s)))))
-            default: out.append((try lvalue(s, .write), leafCount(objectType(type(s)))))
+            default: out.append((try lvalue(s, .write, at: at), leafCount(objectType(type(s)))))
             }
         }
     }
@@ -813,13 +846,14 @@ extension SgnFunction {
         }
         // emitIsa
         let next = makeBlock(), one = ast.builtinInteger(width: 1)
+        let out = SgnJumpDest(block: next, depth: cleanups.count)
         try scope { () throws(SgnError) in
             let v = SgnMatched(value: try self.plusOne(try self.single(try self.emit(child, .none))), how: .takeAlways)
             try self.castBranch(v, from, to, nil) { (x) throws(SgnError) in
                 let yes = try self.integerLiteral(one, 1)
                 if x.hasCleanup { try self.destroy(try self.forward(x)) }
-                try self.branch(next, [yes])
-            } _: { () throws(SgnError) in try self.branch(next, [try self.integerLiteral(one, 0)]) }
+                try self.branchThroughCleanups(out, [yes])
+            } _: { () throws(SgnError) in try self.branchThroughCleanups(out, [try self.integerLiteral(one, 0)]) }
         }
         let r = argument(next, BridgedType(one))
         block = next
