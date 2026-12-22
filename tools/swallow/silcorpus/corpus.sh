@@ -73,7 +73,7 @@ fi
 
 # 2. Emit.
 emit() { # <form> <binary>
-  local form="$1" p="$2" out="$C/$1/$2.sil.zst" x s e mode=() a=()
+  local form="$1" p="$2" out="$C/$1/$2.sil.zst" x mode=() a=()
   [[ -f "$C/cmd/$p" ]] || { echo "corpus.sh: no such binary: $p" >&2; return 1; }
   [[ -f "$out" && "$REDO" == 0 ]] && return 0
   case "$form" in
@@ -85,15 +85,18 @@ emit() { # <form> <binary>
   esac; done < "$C/cmd/$p"
   mkdir -p "$C/$form"
   local run=(); [[ "$HEAVY_PROGS" == *" $p "* && -n "${SILCORPUS_HEAVY:-}" ]] && run=($SILCORPUS_HEAVY)
-  s=$(date +%s)
   if ! ${run[@]+"${run[@]}"} /usr/bin/time -l -o "$C/time.$form.$p" swiftc "${a[@]}" "${mode[@]}" ${SILCORPUS_FLAGS:-} -o - \
        2> "$C/err.$form.$p" | tee >(wc -lc > "$C/wc.$form.$p") | zstd -q -3 -f -o "$out.tmp"; then
     echo "FAIL $form/$p: see $C/err.$form.$p" >&2; rm -f "$out.tmp"; return 1
   fi
-  e=$(date +%s)
   mv "$out.tmp" "$out"; while [[ ! -s "$C/wc.$form.$p" ]]; do sleep 0.1; done
+  # One line per file; a redone one replaces its line. (The time is the
+  # compiler's own, without waiting for SILCORPUS_HEAVY.)
+  touch "$C/corpus.tsv"
+  awk -F'\t' -v f="$form" -v p="$p" '!($1==f && $2==p)' "$C/corpus.tsv" > "$C/corpus.tmp"; mv "$C/corpus.tmp" "$C/corpus.tsv"
+  [[ -s "$C/wc.$form.$p" ]] && (( $(awk '{print $2}' "$C/wc.$form.$p") > 0 )) || { echo "FAIL $form/$p: no output" >&2; rm -f "$out"; return 1; }
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$form" "$p" "$(awk '{print $2}' "$C/wc.$form.$p")" "$(wc -c < "$out" | tr -d ' ')" \
-    "$(awk '{print $1}' "$C/wc.$form.$p")" "$((e-s))" \
+    "$(awk '{print $1}' "$C/wc.$form.$p")" "$(awk '/ real/{printf "%d", $1+0.5; exit}' "$C/time.$form.$p")" \
     "$(awk '/maximum resident/{r=$1; if (r>1e7) r/=1048576; else r/=1024; printf "%d", r}' "$C/time.$form.$p")" | tee -a "$C/corpus.tsv"
   rm -f "$C/wc.$form.$p" "$C/time.$form.$p" "$C/err.$form.$p"
 }

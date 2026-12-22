@@ -874,8 +874,10 @@ extension StxContext {
         for e in es {
             if e.flags & StxElemFlags.bang != 0 { w.append(StxTypeOp("!")) }
             else if e.flags & StxElemFlags.dot != 0 { w.append(StxTypeOp(".")) }
-            else if e.flags & StxElemFlags.comma != 0 { w.append(StxTypeOp(", ")) }
-            else if e.flags & StxElemFlags.path != 0 { if path { w.append(StxTypeOp(".")) }; path = true }
+            else if e.flags & StxElemFlags.path != 0 {
+                if path && e.flags & StxElemFlags.joined == 0 { w.append(StxTypeOp(".")) }
+                path = true
+            } else if e.flags & StxElemFlags.comma != 0 { w.append(StxTypeOp(", ")) }
             else if space { w.append(StxTypeOp(" ")) }
             space = true
             if !e.type.isNone { w.append(StxTypeOp(e.type)); continue }

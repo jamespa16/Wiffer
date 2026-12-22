@@ -117,6 +117,7 @@ struct StxElemFlags {
     // tuple
     static let variadic: UInt8 = 1
     static let path: UInt8 = 1          // a path component (declRef)
+    static let joined: UInt8 = 16       // follows the last path component without a dot
     static let labelEscaped: UInt8 = 2, secondEscaped: UInt8 = 4
     // attribute arguments (label is the word), declaration references
     static let string: UInt8 = 8        // "label"

@@ -118,17 +118,21 @@ extension StxParser {
         pos &+= 1
         elemStack.removeAll(keepingCapacity: true)
         // The path.
+        var joined = false
         while true {
-            var e = StxTypeElem(label: .none, flags: StxElemFlags.path)
+            var e = StxTypeElem(label: .none, flags: StxElemFlags.path | (joined ? StxElemFlags.joined : 0))
+            joined = false
             if c == 0x22 { // an operator
                 e.label = try string()
                 e.flags |= StxElemFlags.string
-            } else if c == 0x3c { // <anonymous function>
+            } else if c == 0x3c, Self.isIdent(at(1)) { // <anonymous function>
                 let s = pos
                 while pos < end && p[pos] != 0x3e && p[pos] != 10 { pos &+= 1 }
                 guard c == 0x3e else { throw error("expected '>'") }
                 pos &+= 1
                 e.label = try name(s, pos)
+                // `#<abstract function>Frame.kind`: a type in a function.
+                if Self.isIdent(c) { joined = true; elemStack.append(e); continue }
             } else {
                 e.label = try declWord()
                 if wordEscaped { e.flags |= StxElemFlags.labelEscaped }

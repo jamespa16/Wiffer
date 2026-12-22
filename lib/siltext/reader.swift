@@ -11,6 +11,10 @@ final class StxReader {
     private var buffer: UnsafeMutableBufferPointer<UInt8>
     private var from = 0, to = 0
     private var atEnd = false, isDone = false
+    /// Upstream prints nothing, and its two line breaks, for some
+    /// declarations: how many of those come next.
+    private var emptyDeclarations = 0
+    private var afterDeclaration = false
     /// Position of `from` in the file.
     private(set) var offset = 0, line = 1
 
@@ -66,11 +70,24 @@ final class StxReader {
             isDone = true
             return nil
         }
+        if emptyDeclarations > 0 { emptyDeclarations -= 1; return .declaration([]) }
         // Blank lines.
+        var blank = 0
         while true {
-            while from < to && buffer[from] == 10 { from += 1; offset += 1; line += 1 }
+            while from < to && buffer[from] == 10 { from += 1; offset += 1; line += 1; blank += 1 }
             if from < to { break }
             if !(try fill()) { isDone = true; return .end }
+        }
+        if afterDeclaration && blank > 2 {
+            // The file mappings have two line breaks of their own.
+            while to - from < 12, try fill() {}
+            let mappings: StaticString = "// Mappings "
+            if to - from >= 12, (0..<12).allSatisfy({ buffer[from + $0] == mappings.utf8Start[$0] }) { blank -= 2 }
+        }
+        if afterDeclaration && blank > 2 {
+            afterDeclaration = false
+            emptyDeclarations = (blank - 1) / 2 - 1
+            return .declaration([])
         }
         let (n, lines) = try itemLength()
         parser.start(UnsafeBufferPointer(rebasing: buffer[from..<from + n]), baseOffset: offset, baseLine: line)
@@ -84,6 +101,10 @@ final class StxReader {
         offset += n
         line += lines
         guard let item else { throw parser.error("a comment without an item") }
+        switch item {
+        case .declaration, .imports: afterDeclaration = true
+        default: afterDeclaration = false
+        }
         return item
     }
 
@@ -139,7 +160,9 @@ final class StxReader {
         }
         var t = i - 1
         while t > last && (byte(t) == 10 || byte(t) == 0x20) { t -= 1 }
-        guard byte(t) == 0x7b else {
+        // `sil_coverage_map ... {`, tab, `// name`
+        let opens = byte(t) == 0x7b || byte(last) == 0x73 && byte(last + 4) == 0x63 && byte(last + 5) == 0x6f
+        guard opens else {
             // Imports are one item.
             while byte(last) == 0x69 && byte(last + 1) == 0x6d && byte(last + 2) == 0x70 {
                 if from + i >= to, !(try fill()) { break }
