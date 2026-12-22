@@ -2,7 +2,7 @@
 // Built by tools/wbuild/build-wbuild.sh; run it from the repository root. The
 // defaults are build.sh's: the upstream toolchain, and its environment
 // variables (WIFFER_JOBS, WIFFER_REBUILD, WIFFER_ASM, WIFFER_NOLTO,
-// WIFFER_LINKER, LIMINE_SHARE).
+// WIFFER_LINKER, WIFFER_COMPILER, LIMINE_SHARE).
 
 @_cdecl("main")
 func wbuildMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
@@ -14,6 +14,7 @@ func wbuildMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
     inherit("WIFFER_JOBS", "-j")
     inherit("WIFFER_ASM", "--asm")
     inherit("WIFFER_LINKER", "--linker")
+    inherit("WIFFER_COMPILER", "--compiler")
     if WBuildHost.environment("WIFFER_NOLTO") == "1" { args.append("--nolto") }
     if WBuildHost.environment("WIFFER_REBUILD") == "1" { args.append("--force") }
     for i in 1..<max(1, Int(argc)) {

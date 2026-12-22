@@ -3,11 +3,15 @@
 
 enum BuildToolset { case upstream, swallow }
 
-/// Which of build.sh's modes (WIFFER_ASM, WIFFER_NOLTO, WIFFER_LINKER).
+/// Which of build.sh's modes (WIFFER_ASM, WIFFER_NOLTO, WIFFER_LINKER, WIFFER_COMPILER).
 struct BuildModes {
     var swallowAsm = false
     var noLTO = false
     var wld = false
+    /// Programs go from swiftc's SIL through lib/sillower; the linker is wld then.
+    var silRoute = false {
+        didSet { if silRoute { wld = true } }
+    }
 
     /// wld can't link bitcode, so it implies plain objects.
     var plainObjects: Bool { noLTO || wld }
@@ -74,6 +78,14 @@ let buildKernelLibSources = [
     "lib/crypto/chacha.swift", "lib/crypto/drbg.swift",
 ]
 
+/// What `silroute` is made from, and the declarations of the standard library.
+let buildSilRouteInputs = [
+    "lib/asm", "lib/codegen", "lib/nativesil", "lib/siltext", "lib/silload", "lib/sillower",
+    "tools/swallow/silroute", "tools/swallow/silcorpus/local", "tools/swallow/silcorpus/stdlib.sh",
+    "vendor/swift-compiler-sources", "vendor/swift-stdlib/core", "hosttest/host.h", "hosttest/runtime.swift",
+]
+let buildStdlibDecls = "build/silcorpus/Stdlib/Swift.decls"
+
 struct BuildUpstreamTools {
     var modes: BuildModes
     var paths: BuildUpstream
@@ -87,6 +99,10 @@ struct BuildUpstreamTools {
     }
 
     func wldTool() -> [BuildStep] { [.run(["tools/wld/build-wld.sh", "build/tools/wld"])] }
+
+    func silRouteTool() -> [BuildStep] {
+        [.run(["tools/swallow/silroute/build-silroute.sh", "build/tools/silroute"]), .run(["tools/swallow/silcorpus/stdlib.sh"])]
+    }
 
     func asmTool(sources: [String]) -> [BuildStep] {
         [.run(["swiftc", "-enable-experimental-feature", "Embedded", "-wmo", "-parse-as-library", "-Osize",
@@ -150,7 +166,7 @@ struct BuildUpstreamTools {
         var compile = ["swiftc"] + target
         compile += ["-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern", "-wmo", "-Osize",
                     "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns"]
-        compile += p.flags + ["-module-name", p.name, "-emit-ir"] + p.sources + ["-o", out + ".ll"]
+        compile += p.flags + ["-module-name", p.name, modes.silRoute ? "-emit-sil" : "-emit-ir"] + p.sources + ["-o", out + (modes.silRoute ? ".sil" : ".ll")]
         var link: [String]
         if modes.wld {
             link = ["build/tools/wld", "-T", "user/user.ld", "--gc-sections", "-z", "max-page-size=0x1000"]
@@ -161,8 +177,13 @@ struct BuildUpstreamTools {
         link += [out + ".o", "build/user/start.o", "build/user/font.o", paths.unicodeTables, "-o", out]
         return [
             .run(compile),
+        ] + (modes.silRoute ? [
+            .run(["build/tools/silroute", "object", buildStdlibDecls, out + ".sil", out + ".o"]),
+            .run(["rm", out + ".sil"]),
+        ] : [
             .run(["clang"] + target + (modes.plainObjects ? plainCodegen : ["-flto"])
                  + ["-fPIC", "-Wno-override-module", "-c", out + ".ll", "-o", out + ".o"]),
+        ]) + [
             .run(link),
             .refuseOutput(["llvm-nm", "-u", out], "undefined symbols in \(p.name)"),
         ]

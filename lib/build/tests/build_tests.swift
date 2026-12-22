@@ -368,7 +368,7 @@ func buildKeyTests(_ t: Tests) {
     func keys(_ toolset: BuildToolset, _ modes: BuildModes? = nil, versions: String = "v1",
               changing change: [(String, String?)] = []) -> [String: String] {
         let h = buildSmallTree()
-        for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift",
+        for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift", "lib/sillower/s.swift",
                   "build.sh", "user/libwiffer/start.S"] { h.files[f] = [] }
         for (p, c) in change { h.files[p] = c.map { Array($0.utf8) } }
         var up = BuildUpstream()
@@ -410,10 +410,12 @@ func buildKeyTests(_ t: Tests) {
     var wld = BuildModes(); wld.wld = true
     var plain = BuildModes(); plain.noLTO = true
     var asm = BuildModes(); asm.swallowAsm = true
-    let modes = [base, keys(.upstream, wld), keys(.upstream, plain), keys(.upstream, asm)].map { $0["kernel"] ?? "" }
-    t.check(Set(modes).count == 4, "every mode has its own keys")
+    var route = BuildModes(); route.silRoute = true
+    let modes = [base, keys(.upstream, wld), keys(.upstream, plain), keys(.upstream, asm), keys(.upstream, route)].map { $0["kernel"] ?? "" }
+    t.check(Set(modes).count == 5, "every mode has its own keys")
     t.check(keys(.upstream, wld, changing: [("lib/wld/w.swift", "x")])["hi"] != keys(.upstream, wld)["hi"], "the linker's sources")
     t.check(keys(.upstream, asm, changing: [("lib/asm/a.swift", "x")])["hi"] != keys(.upstream, asm)["hi"], "the assembler's sources")
+    t.check(keys(.upstream, route, changing: [("lib/sillower/s.swift", "x")])["hi"] != keys(.upstream, route)["hi"], "the SIL route's sources")
 
     // Against tools/build-key.py itself: links, modes, order, missing files.
     let host = BuildFixtureHost()
@@ -636,6 +638,7 @@ func buildFixtureTests(_ t: Tests) {
 let buildModeList: [(String, [String])] = [
     ("", []), ("WIFFER_ASM=swallow", ["--asm", "swallow"]), ("WIFFER_NOLTO=1", ["--nolto"]), ("WIFFER_LINKER=wld", ["--linker", "wld"]),
     ("WIFFER_ASM=swallow WIFFER_LINKER=wld", ["--asm", "swallow", "--linker", "wld"]),
+    ("WIFFER_COMPILER=sil-route", ["--compiler", "sil-route"]),
 ]
 
 /// This repository: build.sh's commands are wbuild's, in every mode.

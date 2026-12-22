@@ -106,6 +106,14 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
                 outputs: ["build/tools/wiffer-as"], steps: up.asmTool(sources: sources),
                 keyTools: plan.keyTools.count - 1, memoryMB: 600))
         }
+        if modes.silRoute {
+            toolJobs.append(plan.jobs.count)
+            plan.keyTools.append((plan.jobs.count, "compiler=sil-route "))
+            plan.jobs.append(BuildJob(
+                label: "build/tools/silroute", target: "silroute", stamp: "silroute", inputs: scripts + buildSilRouteInputs,
+                outputs: ["build/tools/silroute", buildStdlibDecls], steps: up.silRouteTool(),
+                keyTools: plan.keyTools.count - 1, memoryMB: 3000))
+        }
     } else {
         // The tools are ordinary files here, so their contents stand for their versions.
         plan.salt = "swallow 1"

@@ -44,7 +44,12 @@ TOOLCHAIN=""
 # SH3 (SELF_HOST_ROADMAP.md): WIFFER_NOLTO=1 compiles plain objects instead of
 # LTO bitcode; WIFFER_LINKER=wld (implies NOLTO) links them with lib/wld's
 # host driver, build/tools/wld (tools/wld/build-wld.sh). Default: LTO + ld.lld.
-LINKER="${WIFFER_LINKER:-lld}"
+# SH6: WIFFER_COMPILER=sil-route (implies wld) takes the programs' optimized SIL from
+# swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
+# tool build/tools/silroute. The kernel is still upstream's.
+COMPILER="${WIFFER_COMPILER:-upstream}"
+[[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
+LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
 TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
@@ -113,6 +118,22 @@ case "$ASM_MODE" in
     assemble() { run build/tools/wiffer-as "$@"; } ;;
   *) echo "invalid WIFFER_ASM: $ASM_MODE (clang or swallow)" >&2; exit 1 ;;
 esac
+
+# The declarations of the standard library, which a program's SIL leaves out, are
+# made once from vendor/swift-stdlib.
+STDLIB_DECLS=build/silcorpus/Stdlib/Swift.decls
+if [[ "$COMPILER" == sil-route ]]; then
+  silroute_key="$(cache_key lib/asm lib/codegen lib/nativesil lib/siltext lib/silload lib/sillower \
+    tools/swallow/silroute tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
+    vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift)"
+  if ! cache_hit build/cache/silroute "$silroute_key" build/tools/silroute "$STDLIB_DECLS"; then
+    unstamp build/cache/silroute
+    run tools/swallow/silroute/build-silroute.sh build/tools/silroute
+    run tools/swallow/silcorpus/stdlib.sh
+    stamp build/cache/silroute "$silroute_key"
+  fi
+  TOOLCHAIN+=$'\n'"compiler=sil-route $silroute_key"
+fi
 
 # 1. Swift -> LLVM IR.
 #    (heap on: _swift_allocate etc. are implemented in heap.swift/platform.swift)
@@ -258,13 +279,20 @@ build_user() {
   local prog="$1" key="$2"; shift 2
   local -a SRCS=("$@")
   unstamp "build/cache/user-$prog"
+  local emit=(-emit-ir) mid="build/user/$prog.ll"
+  [[ "$COMPILER" == sil-route ]] && emit=(-emit-sil) mid="build/user/$prog.sil"
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
     ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
-    -emit-ir "${SRCS[@]}" -o "build/user/$prog.ll"
+    "${emit[@]}" "${SRCS[@]}" -o "$mid"
+  if [[ "$COMPILER" == sil-route ]]; then
+    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o"
+    run rm "$mid" # browse's is 770 MB
+  else
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
   run clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
     -c "build/user/$prog.ll" -o "build/user/$prog.o"
+  fi
   if [[ "$LINKER" == wld ]]; then
     run build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
       "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" -o "build/user/$prog"
