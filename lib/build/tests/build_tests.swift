@@ -117,6 +117,7 @@ func libTests(_ t: Tests) {
     buildTarTests(t)
     buildVerifyTests(t)
     buildCommandTests(t)
+    buildInstallTests(t)
     buildFuzzTests(t)
     buildFixtureTests(t)
     buildTreeTests(t)
@@ -531,8 +532,7 @@ func buildCommandTests(_ t: Tests) {
     let h = buildSmallTree()
     var s = BuildOptions(toolset: .swallow)
     s.words = ["install"]
-    t.equal(buildMain(h, s), 1, "install isn't there yet")
-    t.check(buildFind("/boot", in: h.errors.utf8) != nil && buildFind("build/kernel.elf: not built", in: h.errors.utf8) != nil, "and says why")
+    t.equal(buildMain(h, s), 1, "install: not without a boot partition")
     var u = BuildOptions(toolset: .upstream)
     u.dryRun = true
     h.errors = ""

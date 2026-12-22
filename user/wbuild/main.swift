@@ -2,7 +2,7 @@
 // Wiffer (SELF_HOST_ROADMAP.md SH12). All of the logic is lib/build; this
 // is its BuildHost over libwiffer. The default toolchain is Swallow, which
 // isn't in /bin yet (SH10), so for now --dry-run, keys, tar, manifest,
-// verify and jobs are what works.
+// verify, jobs and install are what works.
 
 final class WifferBuildHost: BuildHost {
     func stat(_ path: String) -> BuildStat? {
@@ -63,6 +63,25 @@ final class WifferBuildHost: BuildHost {
     func milliseconds() -> Int { Time.now }
     func output(_ bytes: [UInt8]) { File.stdout.writeAll(bytes) }
     func errorOutput(_ bytes: [UInt8]) { File.stderr.writeAll(bytes) }
+
+    // Installing.
+
+    var bootDirectory: String? { buildBootDirectory }
+    func rename(_ from: String, _ to: String) -> Bool { (try? FS.rename(from, to: to)) != nil }
+    func sync() -> Bool { (try? FS.sync()) != nil }
+    func freeSpace(_ path: String) -> Int? {
+        // RAM (nothing mounted there) isn't a place to install to.
+        guard let s = try? FS.space(path), s.onDisk != 0 else { return nil }
+        return Int(clamping: s.free)
+    }
+
+    func running() -> BuildBootPair? {
+        guard let info = try? bootInfo() else { return nil }
+        func file(_ size: UInt64, _ hash: (UInt64, UInt64, UInt64, UInt64)) -> BuildBootFile {
+            BuildBootFile(size: Int(clamping: size), hash: buildHex(withUnsafeBytes(of: hash) { Array($0) }))
+        }
+        return BuildBootPair(kernel: file(info.kernelSize, info.kernelHash), rootfs: file(info.rootfsSize, info.rootfsHash))
+    }
 
     /// swiftc, clang and ld.lld never run here.
     func upstream(versions: Bool) -> BuildUpstream? { nil }

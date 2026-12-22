@@ -405,10 +405,7 @@ extension Shell {
                 do throws(FSError) { try sh.fs.unmount(at: String(args[0]), cwd: sh.cwd) } catch { sh.fsFail("umount", args[0], error) }
             },
             Command(name: "sync", args: "", help: "flush every mounted disk") { sh, _ in
-                for m in sh.fs.mounts {
-                    guard let v = m.volume else { continue }
-                    do throws(FATError) { try v.sync() } catch { sh.say("sync: \(sh.fs.path(of: m)): \(error.message)") }
-                }
+                for problem in sh.fs.syncDisks() { sh.say("sync: " + problem) }
             },
             Command(name: "fsck", args: "<dir>", help: "check a mounted FAT32 volume") { sh, args in
                 guard args.count == 1 else { sh.say("usage: fsck <dir>"); return }

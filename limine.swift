@@ -103,6 +103,17 @@ struct limine_memmap_response {
     var entries: UnsafeMutablePointer<UnsafeMutablePointer<limine_memmap_entry>?>!
 }
 
+struct limine_executable_file_response {
+    var revision: UInt64
+    var executable_file: UnsafeMutablePointer<limine_file>?
+}
+
+struct limine_rsdp_response {
+    var revision: UInt64
+    /// In the HHDM or physical, depending on the base revision.
+    var address: UInt64
+}
+
 struct limine_module_response {
     var revision: UInt64
     var module_count: UInt64
@@ -155,6 +166,14 @@ private var cmdlineStorage: LimineRequest = (0xc7b1dd30df4c8b88, 0x0a82e883a194f
 @section(".limine_requests") @used
 private var mpStorage: LimineMPRequest = (0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x95a67b819a1b857e, 0xa0b61b723b6a73e0, 0, 0, 1) // flags: LIMINE_MP_REQUEST_X86_64_X2APIC
 
+/// SH12: the kernel's own file (`wbuild install` asks which kernel is running).
+@section(".limine_requests") @used
+private var kernelFileStorage: LimineRequest = (0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xad97e90e83f1ed67, 0x31eb5d1c5ff23b69, 0, 0)
+
+/// SH12: the ACPI tables, for the reset register (reboot.swift).
+@section(".limine_requests") @used
+private var rsdpStorage: LimineRequest = (0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xc5e77b6b397e7b43, 0x27637845accdcf3c, 0, 0)
+
 @section(".limine_requests_end") @used
 private var limineEndMarker: (UInt64, UInt64) = (0xadc0e0531bb10d03, 0x9572709f31764c62)
 
@@ -198,6 +217,13 @@ var mp_request: LimineResponse<limine_mp_response> {
     limineResponse(&mpStorage, as: limine_mp_response.self)
 }
 
+var kernel_file_request: LimineResponse<limine_executable_file_response> {
+    limineResponse(&kernelFileStorage, as: limine_executable_file_response.self)
+}
+var rsdp_request: LimineResponse<limine_rsdp_response> {
+    limineResponse(&rsdpStorage, as: limine_rsdp_response.self)
+}
+
 /// Reference every request object and the markers once with a volatile load
 /// (kernelMain calls this), so they survive link-time dead-code removal.
 func limineKeepRequests() {
@@ -206,6 +232,7 @@ func limineKeepRequests() {
     _ = limineBaseRevisionSupported()
     _ = framebuffer_request; _ = memmap_request; _ = hhdm_request
     _ = module_request; _ = cmdline_request; _ = mp_request
+    _ = kernel_file_request; _ = rsdp_request
 }
 
 /// Start a Limine AP: set its extra_argument, then (last, atomically: the AP

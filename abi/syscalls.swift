@@ -92,6 +92,17 @@ enum SyscallNumber {
     /// fstat(fd, StatInfo out).
     static let fstat: UInt64 = 36
 
+    // Installing a system (SH12).
+    /// sync(): write out every mounted disk's metadata and flush the disks.
+    /// (File changes are already written through when a file is closed.)
+    static let sync: UInt64 = 37
+    /// fs_space(path, pathLen, FSSpace out): the volume `path` is on.
+    static let fsSpace: UInt64 = 38
+    /// boot_info(BootInfo out): the kernel and rootfs files the running
+    /// system was booted from. The first call hashes them (tens of MB).
+    /// -ENODEV if the bootloader didn't hand them over.
+    static let bootInfo: UInt64 = 39
+
     // Windows (6F). A window is a file descriptor: events are read from it
     // (WinEvent records, so it works with wait), and closing it, or exiting,
     // closes the window.
@@ -208,6 +219,25 @@ struct StatInfo {
 /// padded with zeros to a multiple of 8 bytes. `DirRecord.headerSize` is 16.
 enum DirRecord {
     static let headerSize = 16
+}
+
+/// fs_space's result (bytes).
+struct FSSpace {
+    /// The volume's size; for the RAM filesystem, the machine's memory.
+    var total: UInt64 = 0
+    var free: UInt64 = 0
+    /// Files take whole clusters of this many bytes.
+    var clusterSize: UInt64 = 0
+    /// 1: a disk, whose files survive a reboot. 0: RAM.
+    var onDisk: UInt64 = 0
+}
+
+/// boot_info's result. The hashes are SHA-256, their 32 bytes in memory order.
+struct BootInfo {
+    var kernelSize: UInt64 = 0
+    var rootfsSize: UInt64 = 0
+    var kernelHash: (UInt64, UInt64, UInt64, UInt64) = (0, 0, 0, 0)
+    var rootfsHash: (UInt64, UInt64, UInt64, UInt64) = (0, 0, 0, 0)
 }
 
 /// WaitFD.events and revents bits.
