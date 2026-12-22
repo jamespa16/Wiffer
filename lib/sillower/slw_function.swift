@@ -1,0 +1,364 @@
+// One SIL function into lib/codegen's IR: blocks, arguments, calls and terminators. The
+// other instructions are in slw_insts.swift.
+//
+// The SIL can come from a file: whatever doesn't fit together is an SlwError, and so is
+// every instruction that isn't handled, by its name.
+
+final class SlwFunctionLowering {
+    static let maxSlot = 1 << 26
+
+    unowned(unsafe) let m: SlwModule
+    unowned(unsafe) let f: CgFunction
+    unowned(unsafe) let layouts: SlwLayouts
+    let function: Function
+    let signature: SlwSignature
+
+    /// The scalars of all values.
+    var pool: [Int32] = []
+    private var values: [SwiftObject: SlwValue] = [:]
+    /// The scalar arguments of a block, and the slots of those that stay in memory.
+    private struct Block {
+        var id: CgBlockID
+        var layouts: [SlwLayout] = []
+        var values: [SlwValue] = []
+        var slots: [Int32] = []        // -1: scalars
+    }
+    private var blocks: [SwiftObject: Block] = [:]
+    private var resultAddress: Int32 = -1
+
+    init(_ m: SlwModule, _ function: Function) throws(SlwError) {
+        self.m = m; f = m.code; layouts = m.layouts
+        self.function = function
+        signature = try m.signature(function.loweredFunctionType.rawType.bridged)
+    }
+
+    // MARK: Values
+
+    func layout(_ t: Type) throws(SlwError) -> SlwLayout {
+        let l = try layouts.layout(t.bridged)
+        if l.isDynamic { throw SlwError("a value of the generic type " + slwName(t.bridged.ast)) }
+        return l
+    }
+    /// Of a value: one address, if that is what it is.
+    func valueLayout(_ t: Type) throws(SlwError) -> SlwLayout {
+        if t.isAddress { return layouts.word }
+        // The token of `once` only orders things.
+        return t.bridged.ast.node.kind == .builtinSILToken ? layouts.empty : try layout(t)
+    }
+
+    func operand(_ i: Instruction, _ k: Int) throws(SlwError) -> Value {
+        guard k < i.operands.count else { throw SlwError("too few operands") }
+        return i.operands[k].value
+    }
+    func value(of v: Value) throws(SlwError) -> SlwValue {
+        if let x = values[v.bridged.obj] { return x }
+        if v is Undef {
+            let l = try valueLayout(v.type)
+            guard let list = l.leaves else { return .memory(try storage(l)) }
+            return value(list.map { zero($0.type) })
+        }
+        throw SlwError("a value is used before its definition")
+    }
+    func value(_ i: Instruction, _ k: Int) throws(SlwError) -> SlwValue { try value(of: try operand(i, k)) }
+    /// Operand `k` as an address or another single word.
+    func scalar(_ i: Instruction, _ k: Int) throws(SlwError) -> Int32 { try scalar(try value(i, k)) }
+    func address(_ i: Instruction, _ k: Int) throws(SlwError) -> Int32 {
+        guard try operand(i, k).type.isAddress else { throw SlwError("an operand is not an address") }
+        return try scalar(i, k)
+    }
+    func bind(_ v: Value, _ x: SlwValue) throws(SlwError) {
+        // A mistake here would be silent later.
+        let l = try valueLayout(v.type)
+        if let list = l.leaves {
+            guard list.count == Int(x.count) else { throw SlwError("the result has another number of scalars than its type") }
+            for (k, e) in list.enumerated() where f.type(pool[Int(x.at) + k]) != e.type { throw SlwError("the result has other scalars than its type") }
+        } else if !x.isMemory { throw SlwError("the result has another number of scalars than its type") }
+        values[v.bridged.obj] = x
+    }
+    func define(_ i: Instruction, _ x: SlwValue) throws(SlwError) {
+        guard let v = i as? SingleValueInstruction else { throw SlwError("no result") }
+        try bind(v, x)
+    }
+    func define(_ i: Instruction, _ x: Int32) throws(SlwError) { try define(i, value([x])) }
+
+    func zero(_ t: CgType) -> Int32 {
+        switch t {
+        case .f32: return f.fconst(Float(0))
+        case .f64: return f.fconst(Double(0))
+        case .v128: return f.vzero()
+        default: return f.iconst(t, 0)
+        }
+    }
+
+    // MARK: The function
+
+    func run() throws(SlwError) {
+        f.begin(symbol: try m.symbol(function), sig: signature.sig)
+        f.retain = function.nsilFlags.contains(.markedAsUsed)
+        f.section = SlwModule.attribute("section", function.nsilOtherAttributes)
+        guard let entry = function.blocks.first else { throw SlwError("no body") }
+        let order = SlwFunctionLowering.order(entry)
+        for b in order.dropFirst() {
+            var x = Block(id: f.block())
+            for a in b.arguments {
+                let l = try valueLayout(a.type)
+                x.layouts.append(l)
+                if let list = l.leaves {
+                    x.values.append(value(list.map { f.param(x.id, $0.type) }))
+                    x.slots.append(-1)
+                } else {
+                    if l.size > SlwFunctionLowering.maxSlot { throw SlwError("a stack slot of \(l.size) bytes") }
+                    x.values.append(.memory(-1))
+                    x.slots.append(f.slot(size: l.size, align: l.align))
+                }
+            }
+            blocks[SwiftObject(b)] = x
+        }
+        try arguments(entry)
+        for (n, b) in order.enumerated() {
+            if n > 0, let x = blocks[SwiftObject(b)] {
+                f.start(x.id)
+                for (k, a) in b.arguments.enumerated() { try bind(a, x.slots[k] < 0 ? x.values[k] : .memory(f.slotaddr(x.slots[k]))) }
+            }
+            for i in b.instructions {
+                do throws(SlwError) { try instruction(i) } catch { throw SlwError("\(i.nsilKind.name): " + error.message) }
+            }
+            if f.isOpen { throw SlwError("a block without a terminator") }
+        }
+    }
+
+    /// The blocks that can be reached, each after those that dominate it.
+    private static func order(_ entry: BasicBlock) -> [BasicBlock] {
+        var out: [BasicBlock] = [], seen: Set<SwiftObject> = [SwiftObject(entry)]
+        var stack: [(block: BasicBlock, next: Int)] = [(entry, 0)]
+        while let top = stack.last {
+            let s = top.block.successors
+            if top.next < s.count {
+                // The last successor first: the first one then follows its block.
+                let b = s[s.count - 1 - top.next]
+                stack[stack.count - 1].next += 1
+                if seen.insert(SwiftObject(b)).inserted { stack.append((b, 0)) }
+            } else {
+                out.append(top.block)
+                stack.removeLast()
+            }
+        }
+        out.reverse()
+        return out
+    }
+
+    private func arguments(_ entry: BasicBlock) throws(SlwError) {
+        guard entry.arguments.count == signature.arguments.count else { throw SlwError("the entry block has other arguments than the type") }
+        var at = 0
+        func next() -> Int32 { at += 1; return f.arg(at - 1) }
+        if signature.resultInMemory { resultAddress = next() }
+        var all: [SlwValue] = []
+        for a in signature.arguments { all.append(try receive(a, next)) }
+        for (k, a) in entry.arguments.enumerated() {
+            guard a.type.isAddress == (signature.arguments[k].layout == nil) else { throw SlwError("the entry block has other arguments than the type") }
+            try bind(a, all[k])
+        }
+    }
+    private func receive(_ a: SlwArgument, _ next: () -> Int32) throws(SlwError) -> SlwValue {
+        guard let l = a.layout else { return value([next()]) }
+        switch a.pass {
+        case .address: return .memory(next())
+        case .leaves: return value(try leaves(l).map { _ in next() })
+        case .pieces(let p):
+            return try repack(SlwBitSource(leaves: p.map { $0.leaf }, values: p.map { _ in next() }), to: try leaves(l))
+        case .byval:
+            let p = next()
+            return l.leaves == nil ? .memory(p) : try load(l, p)
+        }
+    }
+
+    // MARK: Calls
+
+    /// Appends what the callee gets for an argument.
+    private func pass(_ v: SlwValue, _ a: SlwArgument, _ out: inout [Int32]) throws(SlwError) {
+        guard let l = a.layout else { out.append(try scalar(v)); return }
+        switch a.pass {
+        case .address, .byval: out.append(try inMemory(v, l))
+        case .leaves:
+            guard Int(v.count) == (try leaves(l)).count else { throw SlwError("an argument of another type") }
+            out += scalars(v)
+        case .pieces(let p): out += scalars(try repack(try source(v, l), to: p.map { $0.leaf }))
+        }
+    }
+
+    struct Call {
+        var result: SlwValue
+        /// Of a throwing function: whether it threw, and the error it returned.
+        var threw: Int32 = -1
+        var error: SlwValue? = nil
+    }
+
+    func call<A: ApplySite>(_ i: A) throws(SlwError) -> Call {
+        let callee = i.callee, type = i.substitutedCalleeType.rawType.bridged
+        let s = try m.signature(type), n = i.numArguments
+        guard n == s.arguments.count, i.operands.count > n else { throw SlwError("another number of arguments than the callee has") }
+        var args: [Int32] = [], result: Int32 = -1
+        if s.resultInMemory { result = try storage(s.result); args.append(result) }
+        for k in 0 ..< n {
+            let v = i.operands[k + 1].value
+            guard v.type.isAddress == (s.arguments[k].layout == nil) else { throw SlwError("an argument of another type") }
+            try pass(try value(of: v), s.arguments[k], &args)
+        }
+        let first: Int32
+        if let r = callee as? FunctionRefInst {
+            first = f.call(try m.symbol(r.referencedFunction), s.sig, args)
+        } else {
+            let c = try value(of: callee)
+            if s.hasContext {
+                guard c.count == 2 else { throw SlwError("the callee is not a closure") }
+                args.append(pool[Int(c.at) + 1])
+                first = f.call(indirect: pool[Int(c.at)], s.sig, args)
+            } else { first = f.call(indirect: try scalar(c), s.sig, args) }
+        }
+        var r = Call(result: value([]))
+        if s.canThrow { r.threw = first + Int32(s.returned.count) }
+        if s.resultInMemory {
+            r.result = s.result.leaves == nil ? .memory(result) : try load(s.result, result)
+        } else if let p = s.resultPieces {
+            r.result = try repack(SlwBitSource(leaves: p.map { $0.leaf }, values: p.indices.map { first + Int32($0) }), to: try leaves(s.result))
+        } else { r.result = try returned(try leaves(s.result), s, first) }
+        if let e = s.error { r.error = try returned(try leaves(e), s, first) }
+        return r
+    }
+    /// The scalars of a result or an error out of the registers for both.
+    private func returned(_ list: [SlwLeaf], _ s: SlwSignature, _ first: Int32) throws(SlwError) -> SlwValue {
+        let places = SlwSignature.places(list.map { $0.type }, in: s.returned)
+        return value(list.enumerated().map { (k, l) in l.type.isInt ? resize(first + Int32(places[k]), to: l.type) : first + Int32(places[k]) })
+    }
+
+    // MARK: Leaving
+
+    private func leave(_ v: SlwValue, _ l: SlwLayout, threw: Bool) throws(SlwError) {
+        let flag = signature.canThrow ? f.iconst(.i1, threw ? 1 : 0) : -1
+        if !threw && signature.resultInMemory {
+            try store(v, l, resultAddress)
+            // C wants the address back; in the other convention nobody looks.
+            f.ret(signature.isC ? [resultAddress] : signature.returned.map { zero($0) }, threw: flag)
+            return
+        }
+        if let p = signature.resultPieces {
+            f.ret(scalars(try repack(try source(v, l), to: p.map { $0.leaf })), threw: flag)
+            return
+        }
+        let list = try leaves(l)
+        guard list.count == Int(v.count) else { throw SlwError("a result of another type") }
+        var out = [Int32](repeating: -1, count: signature.returned.count)
+        for (k, p) in SlwSignature.places(list.map { $0.type }, in: signature.returned).enumerated() {
+            let x = pool[Int(v.at) + k]
+            out[p] = signature.returned[p].isInt ? resize(x, to: signature.returned[p]) : x
+        }
+        for k in out.indices where out[k] < 0 { out[k] = zero(signature.returned[k]) }
+        f.ret(out, threw: flag)
+    }
+
+    // MARK: Terminators
+
+    private func block(_ b: BasicBlock) throws(SlwError) -> Block {
+        guard let x = blocks[SwiftObject(b)] else { throw SlwError("a branch to the entry block") }
+        return x
+    }
+    /// The scalars that go along to a block; the arguments that stay in memory are copied.
+    private func prepare(_ x: Block, _ args: [SlwValue]) throws(SlwError) -> [Int32] {
+        guard args.count == x.layouts.count else { throw SlwError("another number of arguments than the block has") }
+        var out: [Int32] = [], copies: [(from: Int32, slot: Int32, size: Int)] = []
+        for (k, v) in args.enumerated() {
+            if x.slots[k] < 0 {
+                guard v.count == x.values[k].count else { throw SlwError("a block argument of another type") }
+                out += scalars(v)
+            } else {
+                guard v.isMemory else { throw SlwError("a block argument of another type") }
+                copies.append((v.at, x.slots[k], x.layouts[k].size))
+            }
+        }
+        // What is copied can be in a slot that is written here: everything is read first.
+        for c in copies.indices {
+            let n = copies[c].size, t = f.slotaddr(f.slot(size: n, align: 16)), from = copies[c].from
+            try cg { () throws(CgError) in try f.copyMemory(t, from, size: n) }
+            copies[c].from = t
+        }
+        for c in copies { try cg { () throws(CgError) in try f.copyMemory(f.slotaddr(c.slot), c.from, size: c.size) } }
+        return out
+    }
+
+    func terminator(_ i: TermInst) throws(SlwError) {
+        switch i.nsilKind {
+        case .unreachableInst: f.trap()
+        case .returnInst: try leave(try value(i, 0), signature.result, threw: false)
+        case .throwInst:
+            guard let e = signature.error else { throw SlwError("not in a throwing function") }
+            try leave(try value(i, 0), e, threw: true)
+        case .throwAddrInst:
+            guard signature.canThrow, signature.error == nil else { throw SlwError("not in a throwing function") }
+            f.ret(signature.returned.map { zero($0) }, threw: f.iconst(.i1, 1))
+        case .branchInst:
+            let x = try block(i.successors[0])
+            var args: [SlwValue] = []
+            for o in i.operands { args.append(try value(of: o.value)) }
+            f.jump(x.id, try prepare(x, args))
+        case .condBranchInst: try conditional(i)
+        case .switchEnumInst, .switchEnumAddrInst: try switchEnum(i)
+        case .tryApplyInst: try tryApply(i)
+        default: throw SlwError("not supported")
+        }
+    }
+
+    private func conditional(_ i: TermInst) throws(SlwError) {
+        let t = try block(i.successors[0]), e = try block(i.successors[1])
+        guard i.operands.count == 1 + t.layouts.count + e.layouts.count else { throw SlwError("another number of arguments than the blocks have") }
+        var args: [SlwValue] = []
+        for o in i.operands.dropFirst() { args.append(try value(of: o.value)) }
+        let c = try scalar(i, 0), a = Array(args.prefix(t.layouts.count)), b = Array(args.suffix(e.layouts.count))
+        if t.slots.allSatisfy({ $0 < 0 }) && e.slots.allSatisfy({ $0 < 0 }) {
+            f.br(c, t.id, try prepare(t, a), e.id, try prepare(e, b))
+            return
+        }
+        // Copies belong on the edges.
+        let p = f.block(), q = f.block()
+        f.br(c, p, [], q)
+        f.start(p); f.jump(t.id, try prepare(t, a))
+        f.start(q); f.jump(e.id, try prepare(e, b))
+    }
+
+    private func switchEnum(_ i: TermInst) throws(SlwError) {
+        let v = try operand(i, 0), l = try layout(v.type.objectType), x = try value(of: v)
+        var s = v.type.isAddress ? source(at: try scalar(x), l) : try source(x, l)
+        let cases = i.detail?.indices ?? [], all = i.successors
+        guard all.count == cases.count || all.count == cases.count + 1 else { throw SlwError("as many cases as blocks were expected") }
+        var targets: [(Int, CgBlockID)] = [], edges: [(CgBlockID, Int, Block)] = []
+        for (k, c) in cases.enumerated() {
+            _ = try enumeration(l, c)
+            let b = try block(all[k])
+            if b.layouts.isEmpty { targets.append((c, b.id)); continue }
+            let e = f.block()
+            targets.append((c, e)); edges.append((e, c, b))
+        }
+        var other: CgBlockID? = nil
+        if all.count > cases.count {
+            let b = try block(all[cases.count])
+            guard b.layouts.isEmpty else { throw SlwError("a default block with an argument") }
+            other = b.id
+        }
+        try dispatch(l, &s, targets, other: other)
+        for (e, c, b) in edges {
+            guard b.layouts.count == 1, !v.type.isAddress else { throw SlwError("a case's block with several arguments") }
+            f.start(e)
+            f.jump(b.id, try prepare(b, [try payload(x, l, c, b.layouts[0])]))
+        }
+    }
+
+    private func tryApply(_ i: TermInst) throws(SlwError) {
+        guard let a = i as? TryApplyInst else { throw SlwError("not a call") }
+        let normal = try block(i.successors[0]), failed = try block(i.successors[1])
+        let c = try call(a)
+        guard c.threw >= 0 else { throw SlwError("the callee doesn't throw") }
+        let p = f.block(cold: true), q = f.block()
+        f.br(c.threw, p, [], q)
+        f.start(q); f.jump(normal.id, try prepare(normal, normal.layouts.isEmpty ? [] : [c.result]))
+        f.start(p); f.jump(failed.id, try prepare(failed, failed.layouts.isEmpty ? [] : [c.error ?? value([])]))
+    }
+}

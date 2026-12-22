@@ -232,7 +232,11 @@ final class SlwEnum {
             }
             out = ranges(all, all: false)
         }
-        for i in out.indices { out[i].ref = .none }
+        for i in out.indices {
+            out[i].ref = .none
+            // A Bool's other bits say which empty case it is.
+            if out[i].type == .i1 { out[i].type = .i8 }
+        }
         if extraTagBytes > 0 { out.append(SlwLeaf(offset: payloadSize, type: int(extraTagBytes))) }
         return out.count <= limit ? out : nil
     }

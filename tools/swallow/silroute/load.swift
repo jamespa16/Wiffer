@@ -92,6 +92,16 @@ final class SlrProgram {
         }
     }
 
+    /// All of them, to stay.
+    func loadBodies() {
+        for (text, f) in functions where text.body != nil {
+            var ok = false
+            attempt { () throws(SldError) in try loader.loadBody(text, f); ok = true }
+            // Half a body is none.
+            if !ok { loader.module.eraseBody(f); loader.module.flushDeleted() }
+        }
+    }
+
     /// Calls `body` with each function that has a body, which is gone afterwards.
     func eachBody(_ body: (Function) -> Void) {
         for (text, f) in functions where text.body != nil {
