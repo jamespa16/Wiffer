@@ -30,6 +30,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
 | `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |
+| `sopt_arc_motion.swift` | `retain-sinking`, `release-hoisting`, `late-release-hoisting` |
 | `sopt_mangle.swift` | names and declarations of specialised functions |
 | `sopt_specialize.swift` | what is **missing**: the generic specialiser and key path projection |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
@@ -74,7 +75,7 @@ ownership into a function without lowers the clone.
 
 199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
 `serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
-`simplify-cfg` family, SROA, `dce`, `copy-propagation` and `arc-sequence-opts` are written (`soptPerformancePasses` in
+`simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts` and the motion of retains and releases are written (`soptPerformancePasses` in
 `sopt_registry.swift`); `manager.run` returns the others as missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
@@ -115,6 +116,7 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - `arc-sequence-opts` has no second round that freezes the releases at a function's end, has a
   limit on work instead of on the function's size (10,000 instructions), and skips functions
   with a cycle that is no loop.
+- Retains and releases don't move in a function with critical edges.
 - `copy-propagation` leaves borrow scopes as they are.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.

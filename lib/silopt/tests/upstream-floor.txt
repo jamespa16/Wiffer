@@ -119,6 +119,7 @@ enum_jump_thread.sil:1 ok
 epilogue_arc_analysis_bugs.sil:1 ok
 escape_analysis_dead_store.sil:1 ok
 escape_analysis_invalidate.sil:1 ok
+escape_analysis_release_hoisting.sil:1 ok
 escape_effects.sil:1 ok
 escape_effects_objc.sil:1 ok
 globalopt-iter.sil:1 ok
@@ -131,6 +132,7 @@ inline_lifetime.sil:1 -field
 inline_ossa_to_non_ossa.sil:1 ok
 inline_unreachable.sil:1 ok
 issue-47644.sil:1 ok
+late_release_hoisting.sil:1 ok
 let-property-lowering.sil:1 ok
 lexical_destroy_folding.sil:1 -scopes
 lexical_destroy_hoisting.sil:1 ok
@@ -189,6 +191,9 @@ ref_elt_addr.sil:1 ok
 remove_unused_func.sil:1 ok
 remove_unused_func.sil:2 ok
 resilience_and_stack_promotion.sil:6 -upstream
+retain_release_code_motion.sil:1 ok
+retain_release_code_motion.sil:2 ok
+retain_release_code_motion.sil:3 ok
 return_borrow_inlining.sil:1 ok
 shrink_borrow_scope.sil:1 -scopes
 side_effects.sil:1 ok
