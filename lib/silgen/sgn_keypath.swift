@@ -107,7 +107,7 @@ extension SgnFunction {
         if case .storage = how, !d.isStatic, sema.referenceType(of: d) == sema.valueType(of: d) {
             let own = sema.valueType(of: d), g = d.parent.map { e.signature(sema.signature(of: $0)) } ?? BridgedGenericSignature()
             func inside(_ x: BridgedASTType) -> BridgedASTType { g.isNull ? x : g.mapTypeIntoEnvironment(x) }
-            if inside(e.lowered(own, g)) == inside(ast.lower(e.type(own), opaquePattern: true)) {
+            if inside(e.lowered(own, g)).type == inside(ast.lower(e.type(own), opaquePattern: true)).type {
                 var c = NsilKeyPathComponent(.storedProperty, e.type(t))
                 c.property = e.member(d)
                 return c
@@ -196,10 +196,11 @@ extension SgnFunction {
     }
     func get(_ u: SgnPathUse, _ base: SgnValue, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         var path = u.path
-        let plain = types.nominal(sema.known("KeyPath")!, [u.root, u.value])
-        if u.kind > 2 { path = try upcast(path, lowered(plain)) }
+        guard let general = sema.known("KeyPath") else { throw error("the standard library has no KeyPath") }
+        let readable = types.nominal(general, [u.root, u.value])
+        if u.kind > 2 { path = try upcast(path, lowered(readable)) }
         let c = try plain(library("_getAtKeyPath"), [u.root, u.value])
-        return try call(c, nil, [.value(SgnRValue(u.root, try room(base))), .value(SgnRValue(plain, path))], u.value, want, functionFirst: true)
+        return try call(c, nil, [.value(SgnRValue(u.root, try room(base))), .value(SgnRValue(readable, path))], u.value, want, functionFirst: true)
     }
     func set(_ u: SgnPathUse, _ value: SgnArg, _ base: SgnValue) throws(SgnError) {
         let isReference = u.kind == 4

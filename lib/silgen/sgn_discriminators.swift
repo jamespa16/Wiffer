@@ -97,6 +97,7 @@ extension SgnNames {
                 out.closures[id] = name
                 scopes.append((.closure(name), c))
                 inner = scopes.count - 1
+                if node.value >= 0 { for p in body.closures[Int(node.value)].captureList { stack.append((p.value, scope)) } }
             case .deferStmt:
                 let place = SgnContext.deferred(counters[c].defers, scopes[scope].context)
                 counters[c].defers += 1

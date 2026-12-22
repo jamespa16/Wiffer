@@ -134,6 +134,9 @@ final class SgnFunction {
     var matchValue: SgnValue?
     var tupleValue: [SgnValue] = []
     var tupleNext = 0
+    /// While what a `borrow` or `mutate` accessor returns is looked up: 1 for a value, 2 for
+    /// an address. It outlives the function, so nothing is copied or accessed on the way.
+    var returnPlace: UInt8 = 0
     /// Opened values of existentials that are places: where those are.
     var openedPlaces: [Int32: Int32] = [:]
     /// `self` of an initialiser: where it is, and for a class also whether it was handed on.
@@ -155,8 +158,6 @@ final class SgnFunction {
     /// property that this one overrides.
     var ownStorage: Int32 = -1, superStorage: Int32 = -1
     var captureLists: Set<Int32> = []
-    /// `self` is the `let` that a `[self]` around made of it.
-    var isSelfLet = false
     /// The statements of the main file.
     var isTopLevel = false
     var scopeOfFunction: NsilDebugScope?

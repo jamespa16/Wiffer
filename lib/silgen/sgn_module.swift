@@ -306,6 +306,9 @@ extension SgnEmitter {
         if let made {
             let g = SwiftObject(made).getAs(NsilGlobalNode.self)
             g.nsilMarkedAsUsed = has(d, "used") || has(d, "_used")
+            let v = ast.makeVar(types.text(d.name), in: ast.makeModule(types.text(d.module?.name ?? mainModule.name)), type: type(sema.valueType(of: d)), isLet: d.modifiers.contains(.let))
+            describe(v, d)
+            made.bridged.nsilSetDecl(v)
             for a in d.attributes where ["section", "_section"].contains(types.text(a.name)) {
                 if let q = quoted(a) { g.nsilOtherAttributes.append(ast.string("[section \"" + q + "\"]")) }
             }
@@ -444,6 +447,20 @@ extension SgnEmitter {
 
     // MARK: Where
 
+    /// Where a declaration is, as the diagnostics give it back: the file's index and the
+    /// place in it, both from 1.
+    func sourceLoc(_ file: Int32, _ offset: Int32) -> swift.SourceLoc {
+        file < 0 || offset < 0 ? swift.SourceLoc() : swift.SourceLoc(position: UInt64(file + 1) << 32 | UInt64(offset + 1))
+    }
+    /// What passes report about a variable: where it is, and the `let` that can become a `var`.
+    func describe(_ v: Decl, _ d: SwlDecl) {
+        v.nsilLoc = sourceLoc(d.file, d.offset)
+        if sema.hasInitialValue(d) { v.nsilFlags.insert(.hasInitialValue) }
+        guard d.modifiers.contains(.let), !d.isParameter, let b = d.binding, b.pattern.is(IdentifierPatternSyntax.self),
+              let all = b.parent?.parent?.as(VariableDeclSyntax.self), all.bindings.count == 1 else { return }
+        v.nsilLetLoc = sourceLoc(d.file, Int32(clamping: all.bindingSpecifier.positionAfterSkippingLeadingTrivia.utf8Offset))
+    }
+
     func location(_ file: Int32, _ offset: Int, _ scope: inout NsilDebugScope?, _ f: Function) -> BridgedLocation {
         guard let s = self.file(file) else { return BridgedLocation() }
         let p = s.location(offset)
@@ -465,6 +482,10 @@ extension SgnEmitter {
 
     func member(_ c: SgnConstant) -> BridgedDeclRef {
         let d = decl(c), kind: BridgedDeclRef.Kind
+        func around() -> Decl {
+            if d.kind.isNominal { return nominal(d) }
+            return d.parent?.selfNominal.map { nominal($0) } ?? ast.makeModule(types.text(d.module?.name ?? mainModule.name))
+        }
         switch c.kind {
         case .allocator: kind = .allocator
         case .initializer: kind = .initializer
@@ -475,24 +496,28 @@ extension SgnEmitter {
         default: kind = .function
         }
         if let m = memberTable[c] { return BridgedDeclRef(m, kind) }
-        let owner = d.kind.isNominal ? d : d.parent?.selfNominal ?? d, made: Decl
+        let owner = d.kind.isNominal ? d : d.parent?.selfNominal ?? d, made: Decl, place = around()
         switch c.kind {
         case .destroyer, .deallocator, .ivarDestroyer: made = nominal(owner).nsilSetDestructor()
         case .allocator, .initializer: made = ast.makeConstructor(in: nominal(owner), isFailable: d.modifiers.contains(.failable))
         case .function where d.kind == .accessor:
-            let a = ast.makeAccessor(d.storage?.kind == .subscript ? "subscript" : types.text(d.name), in: nominal(owner))
+            let a = ast.makeAccessor(d.storage?.kind == .subscript ? "subscript" : types.text(d.name), in: place)
             a.nsilAccessorKind = ast.string(accessorName(d.accessorKind))
             made = a
-        default: made = ast.makeFunc(types.text(d.name), in: nominal(owner))
+        default: made = ast.makeFunc(types.text(d.name), in: place)
         }
         if c.kind == .function || c.kind == .allocator || c.kind == .initializer {
             made.nsilInterfaceType = interfaceType(c, d)
             made.nsilAccess = access(sema.access(of: d))
+            made.nsilLoc = sourceLoc(d.file, d.offset)
+            if d.kind != .accessor { made.nsilFullName = ast.identifier(fixity(d) + sema.fullName(d)) }
+            else if let s = d.storage, s.kind == .subscript { made.nsilFullName = ast.identifier(sema.fullName(s)) }
             made.nsilParameterNames = made.nsilInterfaceType.node.function?.invocationSignature.isNull ?? true ? [] : sema.contextParams(of: d.kind == .accessor ? d.storage ?? d : d).map { identifier($0.name) }
         }
         memberTable[c] = made
         return BridgedDeclRef(made, kind)
     }
+    private func fixity(_ d: SwlDecl) -> String { d.modifiers.contains(.prefix) ? "prefix " : d.modifiers.contains(.postfix) ? "postfix " : "" }
     private func accessorName(_ k: SwlAccessorKind) -> String {
         switch k {
         case .get: return "getter"

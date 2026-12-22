@@ -265,15 +265,17 @@ extension SgnFunction {
         // Of a tuple that got its value late only the part is loaded.
         if n.kind == .load, types.kind(t) == .tuple, isLateLet(s) { return try lvalue(body.child(s, 0), kind) }
         if isField, n.kind == .tupleElement, isLateLet(body.child(s, 0)) { return try lvalue(s, kind) }
-        if isMoveOnly(t) {
+        if isMoveOnly(t) || returnPlace != 0 {
             // Noncopyable values stay where they are.
+            let lent = returnPlace == 2 ? SgnAccessKind.borrowedAddress : .borrowedObject
             switch n.kind {
             case .load:
                 var l = try lvalue(body.child(s, 0), .borrowedAddress)
                 l.parts.append(.borrow)
                 l.kind = .borrowedObject
                 return l
-            case .memberRef, .subscriptRef: return try lvalue(s, .borrowedObject)
+            case .memberRef, .subscriptRef: return try lvalue(s, lent)
+            case .declRef where returnPlace == 2: return try lvalue(s, lent)
             case .declRef where sema.decls[Int(n.decl)].kind == .variable:
                 if isMutable(sema.decls[Int(n.decl)]) { return try lvalue(s, .borrowedAddress) }
                 // Lent until the end of the scope around (emitImmediateBaseValue).
@@ -286,7 +288,7 @@ extension SgnFunction {
                     b = try loadBorrow(a)
                 } else if a.bridged.getOwnership() == .Owned { b = try beginBorrow(a) } else { return l }
                 push(.endBorrow(b))
-                return SgnLValue(parts: [.value(SgnValue(b), enforcement: -1, isRValue: true)], kind: .borrowedObject, type: mapped(t))
+                return SgnLValue(parts: [.value(SgnValue(returnPlace == 1 ? checkedCopySource(b) : b), enforcement: -1, isRValue: true)], kind: .borrowedObject, type: mapped(t))
             default: break
             }
         }
@@ -317,7 +319,7 @@ extension SgnFunction {
                 if at.value.bridged.getType().ast.node.kind.isReference { out.parts.append(.ownership(t)) } else { out.parts.append(.borrow) }
                 return out
             }
-            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && !isDirect && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
+            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && !isDirect && returnPlace == 0 && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
         } else {
             guard d.parent?.kind == .module || d.isStatic else { throw error("internal error: \(types.text(d.name)) isn't known here") }
             out.parts = [.value(SgnValue(try globalAddress(d), isLValue: true), enforcement: isMutable(d) && isMoveOnly(t) ? 3 : -1, isRValue: false)]
@@ -664,10 +666,14 @@ extension SgnFunction {
         if v.isAddress { return v }
         return try materialize(v)
     }
+    /// emitRawProjectedLValue
+    func projected(_ l: SgnLValue) throws(SgnError) -> SgnValue {
+        let base = try drill(l)
+        return try project(l.parts[l.parts.count - 1], base, l)
+    }
     /// A borrowed value or its address.
     func borrowedValue(_ l: SgnLValue) throws(SgnError) -> SgnValue {
-        let base = try drill(l)
-        let v = try project(l.parts[l.parts.count - 1], base, l)
+        let v = try projected(l)
         if let x = v.value, !v.isAddress, x.bridged.getType().isMoveOnly(), x.bridged.getOwnership() == .Owned, !v.hasCleanup {
             let b = try beginBorrow(x)
             access(.endBorrow(b))
@@ -706,7 +712,7 @@ extension SgnFunction {
             if !isMeta { s.formalTypes = [inside] }
             let instance = isMeta ? inside.node.children[0] : inside
             s.conformances = instance.node.signature.node.requirements.compactMap { q in
-                if case .conformance(let x, let p) = q, x == instance.node.children[0] { return self.ast.lookupConformance(instance, p) }
+                if case .conformance(let x, let p) = q, x.type == instance.node.children[0].type { return self.ast.lookupConformance(instance, p) }
                 return nil
             }
             try assign(managed(try self.value(s)), to)

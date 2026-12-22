@@ -36,8 +36,11 @@ struct SgnWant {
 
 /// Where a value goes that initialises something (Initialization).
 class SgnInit {
-    /// Memory to put it in directly.
+    /// Memory to put it in directly. Asking for it may be what makes it.
     func address(_ s: SgnFunction) throws(SgnError) -> Value? { nil }
+    /// The type of that memory, without making it.
+    func room(_ s: SgnFunction) throws(SgnError) -> BridgedType? { try address(s)?.bridged.getType().getObjectType() }
+    final func address(_ s: SgnFunction, of t: BridgedType) throws(SgnError) -> Value? { try room(s) == t.getObjectType() ? try address(s) : nil }
     /// For a tuple's elements one by one.
     func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? { nil }
     /// `isInit`: the value is given up; otherwise it is copied.
@@ -161,7 +164,7 @@ extension SgnFunction {
     }
     /// bufferForExpr: the context's memory or a temporary.
     func buffer(_ t: BridgedType, _ want: SgnWant, _ make: (Value) throws(SgnError) -> Void) throws(SgnError) -> SgnValue {
-        if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == t.getObjectType() {
+        if let i = want.initialization, let a = try i.address(self, of: t) {
             try make(a)
             try i.finish(self)
             return .inContext
@@ -276,7 +279,10 @@ extension SgnFunction {
         try i.finish(self)
     }
     /// A trivial tuple goes into a global at once.
-    func isWhole(_ i: SgnInit, _ t: SwlType) throws(SgnError) -> Bool { try i.address(self) is GlobalAddrInst && isTrivial(lowered(t)) }
+    func isWhole(_ i: SgnInit, _ t: SwlType) throws(SgnError) -> Bool {
+        if !isTrivial(lowered(t)) || i is SgnExistentialInit { return false }
+        return try i.address(self) is GlobalAddrInst
+    }
     func plusOne(_ v: SgnRValue) throws(SgnError) -> SgnRValue {
         var out = v
         for i in v.values.indices { out.values[i] = try plusOne(v.values[i]) }

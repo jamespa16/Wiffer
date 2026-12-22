@@ -72,7 +72,7 @@ extension SgnFunction {
                 }
                 work += b.children(id).reversed()
                 // What `root` itself holds is evaluated outside, and `[self]` counts where it is used.
-                if n.kind == .closure, depth > 0 || id != root { for c in b.closures[Int(n.value)].captureList.reversed() { work.append(c.value) } }
+                if n.kind == .closure || n.kind == .autoclosure && n.value >= 0, depth > 0 || id != root { for c in b.closures[Int(n.value)].captureList.reversed() { work.append(c.value) } }
             }
         }
         func nested(_ d: SwlDecl) -> SwlBody? { inner(d, b) }
@@ -108,9 +108,8 @@ extension SgnFunction {
                 for d in ordered(throughAccessors(body.closures[Int(n.value)].captures), id) { add(d) }
                 for c in body.closures[Int(n.value)].captureList { work.append(c.value) }
                 continue
-            case .doStmt:
-                // `error` of a bare `catch`.
-                break
+            case .autoclosure where n.value >= 0 && id != root:
+                for c in body.closures[Int(n.value)].captureList { own.insert(c.decl.id); work.append(c.value) }
             default: break
             }
             work += body.children(id).reversed()
@@ -151,7 +150,7 @@ extension SgnFunction {
             if n.kind == .declRef, n.decl >= 0, let list = e.localCaptures[n.decl], list.contains(where: { $0.kind == .selfMetatype }) { isFound = true }
             if isFound { return [SgnCapture(decl: nominal, kind: .selfMetatype)] }
             work += b.children(id)
-            if n.kind == .closure { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
+            if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
         }
         return []
     }
@@ -159,12 +158,6 @@ extension SgnFunction {
     /// getDeclCaptureKind
     func capture(_ d: SwlDecl, isNoEscape: Bool) -> SgnCapture {
         // An initialiser's `self` is a place that it fills.
-        if isSelfLet, d.id == body.selfDecl?.id {
-            var c = SgnCapture(decl: d, kind: .constant)
-            if !isLoadable(lowered(e.captureType(c))) { c.kind = .immutable }
-            c.isLet = true
-            return c
-        }
         let isMade = d.id == selfDecl?.id && d.parent?.kind == .initializer && d.parent?.parent?.selfNominal?.kind != .class
         if isMade || isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
             return SgnCapture(decl: d, kind: .address)
@@ -212,34 +205,19 @@ extension SgnFunction {
             for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
             let own = throughAccessors(c.captures)
             used = ordered(own + localsOfMain(in: node, except: own), node)
-            // A closure inside with a `[self]` of its own names this one's.
-            if let me = body.selfDecl, let x = strongSelf(node), let i = used.firstIndex(where: { $0 === x }) {
-                if used.contains(where: { $0 === me }) { used.remove(at: i) } else { used[i] = me }
-            }
         } else {
-            if n.value >= 0 { s.params = body.closures[Int(n.value)].params }
+            if n.value >= 0 {
+                let c = body.closures[Int(n.value)]
+                s.params = c.params
+                for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
+            }
             used = self.used(in: node)
         }
         used = used.filter { !e.isGlobal($0) }
         let escaping = isNoEscape ? self.escaping(in: node) : []
         s.captures = used.map { capture($0, isNoEscape: isNoEscape && !escaping.contains($0.id)) } + dynamicSelf(body, node)
-        // `[self]`: the body says `self`, but it has the one from the list.
-        if n.kind == .closure, let me = body.selfDecl, let x = strongSelf(node) {
-            for i in s.captures.indices where s.captures[i].kind != .selfMetatype && s.captures[i].decl === me {
-                // It is a `let` there, also in a `mutating` method.
-                s.captures[i] = capture(x, isNoEscape: isNoEscape && !escaping.contains(me.id))
-                s.captures[i].decl = me
-                s.captures[i].isLet = true
-                s.captures[i].from = x
-            }
-        }
         s.lowered = isForC ? lowered(t).ast : expected.ast
         return entity(node, s)
-    }
-    /// The `self` that a closure's `[self]` makes.
-    private func strongSelf(_ node: Int32) -> SwlDecl? {
-        guard let me = body.selfDecl else { return nil }
-        return body.closures[Int(body[node].value)].captureList.first { $0.decl.name == me.name && $0.decl.modifiers.isDisjoint(with: [.weak, .unowned, .unmanaged]) }?.decl
     }
     /// What `guard let` makes in the main file is a variable of its function, which the
     /// checker doesn't say.
@@ -358,7 +336,7 @@ extension SgnFunction {
         var out: [SgnValue] = [], escaping: [Value] = []
         for c in list {
             if c.kind == .selfMetatype { out.append(SgnValue(try metatype(BridgedType(ast.metatype(of: formal(e.captureType(c)), .Thick))))); continue }
-            guard let at = variables[(c.from ?? c.decl).id] else { throw error("'\(types.text(c.decl.name))' is captured before it is declared") }
+            guard let at = variables[c.decl.id] else { throw error("'\(types.text(c.decl.name))' is captured before it is declared") }
             let v = at.value, t = v.bridged.getType()
             switch c.kind {
             case .constant:

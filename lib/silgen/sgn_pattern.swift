@@ -215,6 +215,7 @@ final class SgnNoFinish: SgnInit {
     init(_ i: SgnInit) { inner = i }
     override var isBlackHole: Bool { inner.isBlackHole }
     override func address(_ s: SgnFunction) throws(SgnError) -> Value? { try inner.address(s) }
+    override func room(_ s: SgnFunction) throws(SgnError) -> BridgedType? { try inner.room(s) }
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? { try inner.split(s, type)?.map { SgnNoFinish($0) } }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try inner.store(s, v, isInit: isInit) }
 }

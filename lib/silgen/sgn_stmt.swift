@@ -146,8 +146,7 @@ extension SgnFunction {
         for c in list {
             if c.kind == .selfMetatype { _ = try nextParameter(); continue }
             argumentCount += 1
-            let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = c.isLet || !isMutableCapture(d)
-            if c.isLet { isSelfLet = true }
+            let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = !isMutableCapture(d)
             (a as? FunctionArgument)?.bridged.nsilSetClosureCapture(true)
             var v = a, at = SgnVarLoc(value: a, box: nil)
             switch c.kind {
@@ -185,7 +184,6 @@ extension SgnFunction {
             }
             at.value = v
             variables[d.id] = at
-            if let x = c.from { variables[x.id] = at }
             push(.endFormalScope(v))
             try debugValue(v, name, isLet: isLet, argument: argumentCount)
         }
@@ -303,7 +301,7 @@ extension SgnFunction {
     func emitReturn(expression id: Int32) throws(SgnError) {
         guard let d = returnDest else { throw error("internal error: `return` from nowhere", id) }
         let t = type(id), i = info.type.node.function!
-        if info.shape.place != .none { throw unsupported("the body of a `borrow` or `mutate` accessor", id) }
+        if info.shape.place != .none { return try branchThroughCleanups(d, [try returnedPlace(id)]) }
         var direct: [Value] = []
         try scope { () throws(SgnError) in
             if returnAddresses.isEmpty {
@@ -352,6 +350,23 @@ extension SgnFunction {
             }
         }
         if block != nil { try branchThroughCleanups(d, direct) }
+    }
+    /// emitBorrowOrMutateAccessorResult
+    private func returnedPlace(_ id: Int32) throws(SgnError) -> Value {
+        guard let me = f.arguments.last else { throw error("internal error: an accessor without `self`", id) }
+        let isObject = !me.bridged.getType().isAddress(), isValue = info.type.node.function!.results.first?.convention == .Guaranteed
+        returnPlace = isObject ? 1 : 2
+        defer { returnPlace = 0 }
+        return try evaluation { () throws(SgnError) in
+            var v = try self.projected(try self.lvalue(id, isObject ? .borrowedObject : self.info.shape.place == .borrowed ? .borrowedAddress : .write)).value!
+            guard isValue else { return v }
+            if me.bridged.getType().isMoveOnly() { v = self.checkedCopySource(v) }
+            if v.bridged.getType().isAddress() {
+                let b = try self.loadBorrow(v)
+                v = try self.simple(.uncheckedOwnershipInst, [b], b.bridged.getType())
+            }
+            return v
+        }
     }
     private func resultFunctionType() -> BridgedType? {
         let t = directResultTypes()
@@ -762,5 +777,12 @@ extension SgnFunction {
         placed = (body.file, body[id].start)
         guard e.hasLocations else { return }
         location = e.location(body.file, Int(body[id].start), &scopeOfFunction, f)
+        switch body[id].kind {
+        case .closure, .autoclosure: location.location.node = .closure
+        case .deferStmt: location.location.node = .defer
+        case .assign: location.location.node = .assignment
+        case .returnStmt, .failStmt: location.location.kind = .return
+        default: break
+        }
     }
 }

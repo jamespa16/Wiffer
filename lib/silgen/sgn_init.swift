@@ -440,7 +440,10 @@ extension SgnFunction {
         guard let to = isInherited ? d.overridden : sema.members(named: types.name("init"), of: base).first(where: { sema.params(of: $0).allSatisfy { $0.hasDefault } && !$0.modifiers.contains(.convenience) }) else {
             throw error("internal error: no `super.init()` to call")
         }
-        let k = e.constant(.initializer, to)
+        let k = e.constant(.initializer, to), place = location
+        defer { location = place }
+        // Nobody wrote it: definite initialisation has a message of its own for that.
+        if e.hasLocations, let s = e.file(body.file) { location = module.fileLocation(s.path, line: 0, column: 0, scope: scopeOfFunction) }
         try scope { () throws(SgnError) in
             var args: [SgnArg] = []
             let v = try self.simple(.upcastInst, [try self.load(a, take: true)], self.lowered(up))

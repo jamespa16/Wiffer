@@ -549,6 +549,8 @@ extension SgnMangler {
     mutating func type(_ t: SwlType, _ sig: SwlSignature?, _ decl: SwlDecl? = nil) {
         switch types.kind(t) {
         case .error, .variable, .module: op("Xe")
+        // What is in an existential is `Self` of its protocol.
+        case .opened: op("x")
         case .builtin: builtin(t, sig)
         case .tuple:
             let elements = types.tupleElements(t)

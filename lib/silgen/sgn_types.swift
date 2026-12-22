@@ -359,6 +359,7 @@ final class SgnEmitter {
             for (i, x) in fields.enumerated() {
                 memberDecls[x.decl.id] = made[i]
                 made[i].nsilAccess = access(sema.access(of: x.decl))
+                describe(made[i], x.decl)
                 if decl.kind == .struct || x.decl.modifiers.contains(.final) || x.decl.modifiers.contains(.let) || decl.modifiers.contains(.final) {
                     made[i].nsilFlags.insert(.isFinal)
                 }
@@ -372,12 +373,23 @@ final class SgnEmitter {
 
     /// `@_rawLayout(like: T)`, `(likeArrayOf: T, count: n)`, `(size:alignment:)`.
     private func rawLayout(_ d: NominalTypeDecl, _ decl: SwlDecl, _ a: SwlAttribute) {
-        // Only what generic parameters name: enough for `Cell` and `Mutex`.
-        for p in sema.contextParams(of: decl) where sgnContains(a.syntax.trimmedDescription, types.text(p.name)) {
-            d.nsilSetRawLayout(like: type(sema.type(of: p)), count: nil)
-            return
+        var l = NsilRawLayout()
+        // The attribute has a syntax of its own for this: read as text.
+        let text = a.syntax.trimmedDescription.utf8.split { [UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: ","), UInt8(ascii: " "), UInt8(ascii: "\n")].contains($0) }.map { String(Substring($0)) }
+        func parameter(_ name: String) -> BridgedASTType? { sema.contextParams(of: decl).first { types.text($0.name) == name }.map { type(sema.type(of: $0)) } }
+        for (i, w) in text.enumerated() {
+            let next = i + 1 < text.count ? text[i + 1] : ""
+            switch w {
+            case "like:", "likeArrayOf:": if let t = parameter(next) { l.like = t } else { _ = unsupported(sema.selfType(of: decl)) }
+            case "count:": if let t = parameter(next) { l.count = t } else if let n = swlIntegerValue(next) { l.count = ast.integerType(n) }
+            case "size:": l.size = swlIntegerValue(next) ?? 0
+            case "alignment:": l.alignment = swlIntegerValue(next) ?? 0
+            case "movesAsLike": l.movesAsLike = true
+            default: break
+            }
         }
         d.nsilSetFields([])
+        d.nsilSetRawLayout(l)
     }
 
     /// A case's payload: `(offset: Int)` is a tuple of one element, `(Int)` isn't.

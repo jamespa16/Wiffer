@@ -40,10 +40,6 @@ enum SgnCaptureKind: UInt8 { case constant, box, immutableBox, address, immutabl
 struct SgnCapture {
     var decl: SwlDecl
     var kind: SgnCaptureKind
-    /// The variable that has it here, if a capture list made one.
-    var from: SwlDecl? = nil
-    /// A `mutating` method's `self` that a `[self]` made a `let`.
-    var isLet = false
 }
 
 /// A closure, autoclosure, `defer` or local function while the function around it is made.
@@ -675,6 +671,10 @@ extension SgnEmitter {
         if let same = module.function(named: i.name) { made = same } else {
             made = module.makeFunction(i.name, i.type, linkage: linkage(c, isDefinition: isDefinition), hasOwnership: isDefinition)!
             attributes(c, made)
+            switch c.kind {
+            case .closure, .entryPoint, .globalAccessor, .onceFunction, .defaultArgument, .initialValue: break
+            default: SwiftObject(made).getAs(NsilFunctionNode.self).nsilDeclRef = member(c)
+            }
             if isDefinition { made.nsilParameterNames = i.type.node.function!.invocationSignature.isNull ? [] : parameterNames(decl(c)) }
         }
         functions[c] = made

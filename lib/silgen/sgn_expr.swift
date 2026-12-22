@@ -31,7 +31,6 @@ extension SgnFunction {
         case .memberRef, .subscriptRef:
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }
         case .load:
-            if isSelfLet, body[child()].kind == .declRef, body[child()].decl == body.selfDecl?.id { return try reference(child(), want) }
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(child(), .ownedObject, at: self.position(child())), want.afterSideEffects) }
         case .tupleElement where isLateLet(child()):
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }
@@ -517,11 +516,11 @@ extension SgnFunction {
     }
     /// getBufferForExprResult, manageBufferForExprResult
     func place(for t: BridgedType, _ want: SgnWant) throws(SgnError) -> Value {
-        if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == t.getObjectType() { return a }
+        if let i = want.initialization, let a = try i.address(self, of: t) { return a }
         return try temporary(t)
     }
     func finished(_ a: Value, _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
-        if let i = want.initialization, let own = try i.address(self), own === a {
+        if let i = want.initialization, try i.room(self) == a.bridged.getType().getObjectType(), try i.address(self) === a {
             try i.finish(self)
             return .inContext
         }
@@ -572,7 +571,7 @@ extension SgnFunction {
     private func optionalTry(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let t = type(id), lt = lowered(t), isLoaded = isLoadable(lt) && want.initialization == nil
         var room: Value?, isOurs = false
-        if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == lt.getObjectType() { room = a } else if !isLoaded, !isLoadable(lt) { room = try temporary(lt); isOurs = true }
+        if let i = want.initialization, let a = try i.address(self, of: lt) { room = a } else if !isLoaded, !isLoadable(lt) { room = try temporary(lt); isOurs = true }
         let caught = makeBlock(postmatter: true)
         let saved = (throwDest, throwAddress)
         (throwDest, throwAddress) = (SgnJumpDest(block: caught, depth: cleanups.count, discards: true), nil)
@@ -650,8 +649,8 @@ extension SgnFunction {
             if type(source) == t { return try emit(source, want) }
         }
         // In memory if there is some for it already, or it has to be.
-        let given = try want.initialization?.address(self)
-        let isLoaded = isLoadable(lt) && given?.bridged.getType().getObjectType() != lt.getObjectType()
+        let given = try want.initialization?.room(self)
+        let isLoaded = isLoadable(lt) && given != lt.getObjectType()
         let room = isLoaded ? nil : try place(for: lt, want)
         let failure = makeBlock(postmatter: nil)
         optionalDests.append(SgnJumpDest(block: failure, depth: cleanups.count))
@@ -794,7 +793,6 @@ extension SgnFunction {
         let from = type(id), lt = lowered(t), concrete = formal(from)
         let conformances = concrete.canonical.collectExistentialConformances(formal(t).canonical).conformances
         if t == types.anyError {
-            var made: Value!
             let v = try buffer(lt, want) { (a) throws(SgnError) in
                 var s = NsilInstSpec(.allocExistentialBoxInst)
                 s.types = [lt]; s.formalTypes = [concrete]; s.conformances = conformances
@@ -806,13 +804,15 @@ extension SgnFunction {
                     try self.store(box!, a)
                     return p!
                 }
-                let i = SgnLazyInit(open)
-                let v = try self.emit(id, SgnWant(i))
-                if !v.isInContext { try self.into(try self.plusOne(v), i) }
-                made = a
+                let i = SgnExistentialInit(self, self.lowered(from), .custom { (s, _) throws(SgnError) in
+                    let b = try s.load(a, take: true)
+                    var x = NsilInstSpec(.deallocExistentialBoxInst)
+                    x.operands = [b]; x.formalTypes = [concrete]
+                    try s.add(x)
+                }, open)
+                try self.emit(.node(id), original: i)
             }
             if v.isInContext { return v }
-            _ = made
             return managed(try load(try forward(v), take: true))
         }
         if types.kind(t) == .existentialMetatype {
@@ -830,8 +830,11 @@ extension SgnFunction {
         return try buffer(lt, want) { (a) throws(SgnError) in
             var s = NsilInstSpec(.initExistentialAddrInst)
             s.operands = [a]; s.formalTypes = [concrete]; s.conformances = conformances
-            s.types = [BridgedType(self.environment(self.ast.lower(self.e.type(from), opaquePattern: true))).getAddressType()]
-            try self.emit(.node(id), original: try self.value(s))
+            let inside = BridgedType(self.environment(self.ast.lower(self.e.type(from), opaquePattern: true)))
+            s.types = [inside.getAddressType()]
+            let made = s
+            let i = SgnExistentialInit(self, inside, .custom { (s, _) throws(SgnError) in try s.ends(.deinitExistentialAddrInst, [a]) }) { () throws(SgnError) in try self.value(made) }
+            try self.emit(.node(id), original: i)
         }
     }
 
@@ -925,7 +928,7 @@ extension SgnFunction {
             s.successors = [good, bad]
             try add(s)
         } else {
-            if let into, let a = try into.address(self), a.bridged.getType().getObjectType() == lt.getObjectType() { buffer = a; isInPlace = true } else { buffer = try temporary(lt) }
+            if let into, let a = try into.address(self, of: lt) { buffer = a; isInPlace = true } else { buffer = try temporary(lt) }
             let source = v.how == .copyOnSuccess ? v.value.value! : try forward(v.value)
             _ = try builder().createCheckedCastAddrBranch(source.bridged, formal(from).canonical, OptionalBridgedValue(obj: buffer!.bridged.obj), formal(to).canonical, .init(),
                                                           v.how == .copyOnSuccess ? .CopyOnSuccess : .TakeAlways, good.bridged, bad.bridged)
@@ -967,7 +970,7 @@ extension SgnFunction {
         }
         let m = SgnMatched(value: v, how: .takeAlways)
         var isInMemory = !isLoadable(rt)
-        if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == rt.getObjectType() { isInMemory = true }
+        if let i = want.initialization, try i.room(self) == rt.getObjectType() { isInMemory = true }
         if isInMemory {
             return try buffer(rt, want) { (a) throws(SgnError) in
                 let part = try self.enumPayload(.initEnumDataAddrInst, a, self.someIndex)
@@ -1087,11 +1090,25 @@ extension SgnFunction {
 
 }
 
-/// Memory that is made when something is ready to go into it.
-final class SgnLazyInit: SgnInit {
-    private let open: () throws(SgnError) -> Value
-    init(_ o: @escaping () throws(SgnError) -> Value) { open = o }
-    override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try s.initialize(try open(), v, isInit: isInit) }
+/// What is inside of an existential: memory that is made when something is ready to go into
+/// it, and that has to be given back if nothing arrives (ExistentialInitialization).
+final class SgnExistentialInit: SgnInit {
+    private let open: () throws(SgnError) -> Value, type: BridgedType, cleanup: SgnCleanupHandle
+    private var made: Value?
+    init(_ s: SgnFunction, _ t: BridgedType, _ undo: SgnCleanup.Action, _ o: @escaping () throws(SgnError) -> Value) {
+        open = o; type = t.getObjectType()
+        cleanup = s.push(undo, .dormant)
+    }
+    override func room(_ s: SgnFunction) throws(SgnError) -> BridgedType? { type }
+    override func address(_ s: SgnFunction) throws(SgnError) -> Value? {
+        if let made { return made }
+        let a = try open()
+        made = a
+        try s.set(cleanup, .active)
+        return a
+    }
+    override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try s.initialize(try address(s)!, v, isInit: isInit) }
+    override func finish(_ s: SgnFunction) throws(SgnError) { try s.set(cleanup, .dead) }
 }
 
 extension NsilTypeKind {

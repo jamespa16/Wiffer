@@ -12,7 +12,7 @@ extension SgnEmitter {
         var root = t
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
         let me = ast.genericParam(depth: 0, index: 0, name: ast.identifier("Self")), plain = type(types.param(0, 0))
-        func named(_ t: BridgedASTType) -> BridgedASTType { ast.map(t) { $0 == plain ? me : nil } }
+        func named(_ t: BridgedASTType) -> BridgedASTType { ast.map(t) { $0.type == plain.type ? me : nil } }
         let constraint = types.typeOperand(root, 0), own: BridgedGenericSignature
         if let known = openedSignatures[constraint] { own = known } else {
             let made = signature(sig).node.requirements.map { r -> NsilRequirement in
