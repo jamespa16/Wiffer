@@ -22,7 +22,9 @@ extension SlwFunctionLowering {
         case .stringLiteralInst: try define(i, f.symaddr(try m.string(try slwStringBytes(i))))
         case .functionRefInst:
             guard let r = i as? FunctionRefInst else { throw SlwError("no function") }
-            // A callee is asked for where it is called.
+            // A callee is asked for where it is called (what is an instruction there is no
+            // function of its own then).
+            if !slwHasBody(r.referencedFunction), r.uses.allSatisfy({ $0.index == 0 && $0.instruction is ApplyInst }) { break }
             try define(i, f.symaddr(try m.symbol(r.referencedFunction)))
         case .globalAddrInst:
             guard let g = i as? GlobalAddrInst else { throw SlwError("no global") }

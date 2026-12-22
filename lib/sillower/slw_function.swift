@@ -265,6 +265,11 @@ final class SlwFunctionLowering {
         }
         let first: Int32
         if let r = callee as? FunctionRefInst {
+            // Of bridge.h: no call, but the instruction.
+            if !slwHasBody(r.referencedFunction), !s.canThrow, !s.resultInMemory,
+               let v = try m.machineOperation(SlwModule.symbolName(r.referencedFunction), m.module.signatures[Int(s.sig)], args) {
+                return (v.first ?? -1, -1)
+            }
             let target = try m.symbol(r.referencedFunction)
             first = s.isCoroutine ? f.beginCoroutine(target, s.sig, args) : f.call(target, s.sig, args)
         } else {

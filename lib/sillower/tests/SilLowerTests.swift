@@ -115,6 +115,59 @@ func errorTests(_ t: Tests, _ library: Library) {
     }
 }
 
+/// The functions of bridge.h: an instruction where they are called (memmove is two of
+/// them a byte), a function only if there are branches in them or it is a value.
+func machineTests(_ t: Tests, _ library: Library) {
+    t.section("bridge.h")
+    func program(read type: String, _ body: String) -> String {
+        """
+        sil_stage canonical
+        import Builtin
+        import Swift
+        import SwiftShims
+        sil shared [asmname "wm_mmio_read8"] [clang wm_mmio_read8] @r : $@convention(c) (Optional<UnsafeRawPointer>) -> \(type)
+        sil shared [asmname "wm_mmio_write8"] [clang wm_mmio_write8] @w : $@convention(c) (Optional<UnsafeMutableRawPointer>, \(type)) -> ()
+        sil shared [asmname "wm_rdseed"] [clang wm_rdseed] @s : $@convention(c) (Optional<UnsafeMutablePointer<UInt64>>) -> Int32
+        sil @f : $@convention(thin) (Optional<UnsafeRawPointer>, Optional<UnsafeMutableRawPointer>, Optional<UnsafeMutablePointer<UInt64>>) -> () {
+        bb0(%0 : $Optional<UnsafeRawPointer>, %1 : $Optional<UnsafeMutableRawPointer>, %2 : $Optional<UnsafeMutablePointer<UInt64>>):
+        \(body)
+          %9 = tuple ()
+          return %9
+        }
+
+        """
+    }
+    let copy = """
+          %3 = function_ref @r : $@convention(c) (Optional<UnsafeRawPointer>) -> TYPE
+          %4 = apply %3(%0) : $@convention(c) (Optional<UnsafeRawPointer>) -> TYPE
+          %5 = function_ref @w : $@convention(c) (Optional<UnsafeMutableRawPointer>, TYPE) -> ()
+          %6 = apply %5(%1, %4) : $@convention(c) (Optional<UnsafeMutableRawPointer>, TYPE) -> ()
+        """
+    let seed = """
+          %3 = function_ref @s : $@convention(c) (Optional<UnsafeMutablePointer<UInt64>>) -> Int32
+          %4 = apply %3(%2) : $@convention(c) (Optional<UnsafeMutablePointer<UInt64>>) -> Int32
+        """
+    func typed(_ s: String, _ type: String) -> String {
+        s.split(separator: "\n").map { l in
+            guard let r = l.utf8.firstIndex(of: UInt8(ascii: "T")), l[r...].utf8.starts(with: "TYPE".utf8) else { return String(l) }
+            return String(l[..<r]) + type + String(l[l.utf8.index(r, offsetBy: 4)...])
+        }.joined(separator: "\n")
+    }
+    func has(_ object: [UInt8]?, _ name: String) -> Bool {
+        guard let o = object else { return false }
+        let n = Array(name.utf8)
+        return o.count >= n.count && (0 ... o.count - n.count).contains { o[$0] == n[0] && o[$0 ..< $0 + n.count].elementsEqual(n) }
+    }
+    let r = lowerText(library, Array(program(read: "UInt8", typed(copy, "UInt8")).utf8), .source, all: true)
+    t.equal(r.errors.first?.message ?? r.failure, "", "a byte copied")
+    t.check(r.object != nil && r.functions == 1 && !has(r.object, "wm_"), "no function and no call for an instruction")
+    let s = lowerText(library, Array(program(read: "UInt8", seed).utf8), .source, all: true)
+    t.equal(s.errors.first?.message ?? s.failure, "", "a random number")
+    t.check(s.functions == 2 && has(s.object, "wm_rdseed"), "a function where there are branches")
+    let w = lowerText(library, Array(program(read: "UInt16", typed(copy, "UInt16")).utf8), .source, all: true)
+    t.equal(w.failure, "f: apply: another declaration than bridge.h has", "another declaration")
+}
+
 /// One word in place of another of its kind: most of these load.
 func swapped(_ s: [UInt8], _ count: Int, _ rng: inout TestRandom) -> [UInt8] {
     var words: [Range<Int>] = [], i = 0
@@ -189,6 +242,7 @@ func libTests(_ t: Tests) {
     guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = Library(text)
     errorTests(t, library)
+    machineTests(t, library)
     programTests(t, library)
     mutants(t, text)
 }

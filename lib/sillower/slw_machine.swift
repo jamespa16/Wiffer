@@ -15,20 +15,14 @@ extension SlwModule {
         "gs_word0": .readgs, "gs_word1": .readgs,
     ]
 
-    /// The body of a function that has been started. False: there is no such function.
-    func lowerMachine(_ name: String, _ s: SlwSignature) throws(SlwError) -> Bool {
-        guard name.hasPrefix("wm_") else { return false }
-        let f = code, sig = module.signatures[Int(s.sig)], what = String(name.dropFirst(3))
+    /// The operation in the place of a call (as the C compiler inlines them: a byte copy
+    /// in memmove would else be two calls a byte): what it returns. nil: `name` is no
+    /// such function, or one with branches.
+    func machineOperation(_ name: String, _ sig: CgSignature, _ x: [Int32]) throws(SlwError) -> [Int32]? {
+        guard name.hasPrefix("wm_") else { return nil }
+        let f = code, what = String(name.dropFirst(3))
         func expect(_ params: [CgType], _ results: [CgType]) throws(SlwError) {
-            guard sig.params.map({ $0.type }) == params, sig.results == results else { throw SlwError("another declaration than bridge.h has") }
-        }
-        /// `out` gets the number if there is one.
-        func random(_ m: CgMachine) throws(SlwError) {
-            try expect([.i64], [.i32])
-            let v = f.machine(m), has = f.block(), end = f.block()
-            f.br(v + 1, has, [], end)
-            f.start(has); f.store(v, f.arg(0)); f.jump(end)
-            f.start(end); f.ret([f.conv(.zext, v + 1, to: .i32)])
+            guard sig.params.map({ $0.type }) == params, sig.results == results, x.count == params.count else { throw SlwError("another declaration than bridge.h has") }
         }
         func access(_ prefix: String) -> CgType? {
             guard what.hasPrefix(prefix) else { return nil }
@@ -44,45 +38,56 @@ extension SlwModule {
         if let m = SlwModule.machine[what] {
             let shape = m.shape
             try expect(shape.params, shape.results)
-            func a(_ k: Int) -> Int32 { k < shape.params.count ? f.arg(k) : -1 }
+            func a(_ k: Int) -> Int32 { k < x.count ? x[k] : -1 }
             let r = f.machine(m, a(0), a(1), a(2), offset: what == "gs_word1" ? 8 : 0)
-            f.ret(shape.results.isEmpty ? [] : [r])
-        } else if let t = access("mmio_read") {
-            try expect([.i64], [t])
-            f.ret([f.load(t, f.arg(0), volatile: true)])
-        } else if let t = access("mmio_write") {
-            try expect([.i64, t], [])
-            f.store(f.arg(1), f.arg(0), volatile: true); f.ret()
-        } else if let t = access("dma_load") {
-            try expect([.i64], [t])
-            f.ret([f.atomicLoad(t, f.arg(0), .acquire)])
-        } else if let t = access("dma_store") {
-            try expect([.i64, t], [])
-            f.atomicStore(f.arg(1), f.arg(0), .release); f.ret()
-        } else {
-            switch what {
-            case "compiler_barrier": try expect([], []); f.barrier(); f.ret()
-            case "dma_fence": try expect([], []); f.fence(.seqcst); f.ret()
-            case "switch_stack":
-                try expect([.i64, .i64, .i64], [])
-                f.machine(.switchstack, f.arg(0), f.arg(2), f.arg(1)); f.trap()
-            case "cpuid":
-                try expect([.i32, .i32, .i64], [])
-                let r = f.machine(.cpuid, f.arg(0), f.arg(1))
-                for k in 0 ..< 4 { f.store(r + Int32(k), f.arg(2), Int64(4 * k)) }
-                f.ret()
-            case "rdrand": try random(.rdrand)
-            case "rdseed": try random(.rdseed)
-            case "atomic_load64": try expect([.i64], [.i64]); f.ret([f.atomicLoad(.i64, f.arg(0), .seqcst)])
-            case "atomic_store64": try expect([.i64, .i64], []); f.atomicStore(f.arg(1), f.arg(0), .seqcst); f.ret()
-            case "atomic_cas64":
-                try expect([.i64, .i64, .i64], [.i32])
-                f.ret([f.conv(.zext, f.cmpxchg(f.arg(0), expected: f.arg(1), new: f.arg(2)).ok, to: .i32)])
-            case "atomic_fetch_add64": try expect([.i64, .i64], [.i64]); f.ret([f.atomicRMW(.add, f.arg(0), f.arg(1))])
-            case "atomic_fetch_or64": try expect([.i64, .i64], [.i64]); f.ret([f.atomicRMW(.or, f.arg(0), f.arg(1))])
-            case "atomic_fetch_and64": try expect([.i64, .i64], [.i64]); f.ret([f.atomicRMW(.and, f.arg(0), f.arg(1))])
-            default: return false
-            }
+            return shape.results.isEmpty ? [] : [r]
+        }
+        if let t = access("mmio_read") { try expect([.i64], [t]); return [f.load(t, x[0], volatile: true)] }
+        if let t = access("mmio_write") { try expect([.i64, t], []); f.store(x[1], x[0], volatile: true); return [] }
+        if let t = access("dma_load") { try expect([.i64], [t]); return [f.atomicLoad(t, x[0], .acquire)] }
+        if let t = access("dma_store") { try expect([.i64, t], []); f.atomicStore(x[1], x[0], .release); return [] }
+        switch what {
+        case "compiler_barrier": try expect([], []); f.barrier(); return []
+        case "dma_fence": try expect([], []); f.fence(.seqcst); return []
+        case "atomic_load64": try expect([.i64], [.i64]); return [f.atomicLoad(.i64, x[0], .seqcst)]
+        case "atomic_store64": try expect([.i64, .i64], []); f.atomicStore(x[1], x[0], .seqcst); return []
+        case "atomic_cas64":
+            try expect([.i64, .i64, .i64], [.i32])
+            return [f.conv(.zext, f.cmpxchg(x[0], expected: x[1], new: x[2]).ok, to: .i32)]
+        case "atomic_fetch_add64": try expect([.i64, .i64], [.i64]); return [f.atomicRMW(.add, x[0], x[1])]
+        case "atomic_fetch_or64": try expect([.i64, .i64], [.i64]); return [f.atomicRMW(.or, x[0], x[1])]
+        case "atomic_fetch_and64": try expect([.i64, .i64], [.i64]); return [f.atomicRMW(.and, x[0], x[1])]
+        default: return nil
+        }
+    }
+
+    /// The body of a function that has been started. False: there is no such function.
+    func lowerMachine(_ name: String, _ s: SlwSignature) throws(SlwError) -> Bool {
+        let f = code, sig = module.signatures[Int(s.sig)]
+        func expect(_ params: [CgType], _ results: [CgType]) throws(SlwError) {
+            guard sig.params.map({ $0.type }) == params, sig.results == results else { throw SlwError("another declaration than bridge.h has") }
+        }
+        /// `out` gets the number if there is one.
+        func random(_ m: CgMachine) throws(SlwError) {
+            try expect([.i64], [.i32])
+            let v = f.machine(m), has = f.block(), end = f.block()
+            f.br(v + 1, has, [], end)
+            f.start(has); f.store(v, f.arg(0)); f.jump(end)
+            f.start(end); f.ret([f.conv(.zext, v + 1, to: .i32)])
+        }
+        if let r = try machineOperation(name, sig, sig.params.indices.map { f.arg($0) }) { f.ret(r); return true }
+        switch name {
+        case "wm_switch_stack":
+            try expect([.i64, .i64, .i64], [])
+            f.machine(.switchstack, f.arg(0), f.arg(2), f.arg(1)); f.trap()
+        case "wm_cpuid":
+            try expect([.i32, .i32, .i64], [])
+            let r = f.machine(.cpuid, f.arg(0), f.arg(1))
+            for k in 0 ..< 4 { f.store(r + Int32(k), f.arg(2), Int64(4 * k)) }
+            f.ret()
+        case "wm_rdrand": try random(.rdrand)
+        case "wm_rdseed": try random(.rdseed)
+        default: return false
         }
         return true
     }
