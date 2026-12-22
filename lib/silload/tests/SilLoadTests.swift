@@ -1,0 +1,260 @@
+func libTests(_ t: Tests) {
+    if let p = getenv("SILLOAD_FILES") { loadFiles(t, String(cString: p)); return }
+    guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
+    let ctx = StxContext(), library = stdlibTypes(ctx, text)
+    if let p = getenv("SILLOAD_LIB"), let full = hostReadFile(String(cString: p)) { trimmedHeader(t, ctx, library, full) }
+    fixtures(t, library)
+    loadCases(t, library)
+    errorCases(t, library)
+    upstreamTests(t, text)
+    fuzz(t, text)
+}
+
+func load(_ library: StxTypeTable, _ sil: String, _ body: (SldLoader, [SldError]) -> Void) {
+    let r = StxReader(library.ctx, Array(sil.utf8), mode: .source)
+    var items: [StxItem] = []
+    do { while let i = try r.next() { items.append(i) } } catch { print("  siltext: \(error.message) at \(error.line)"); return }
+    withLoader(library, items) { l in body(l, l.load(items)) }
+}
+
+/// The checked-in header says the same as the one that it was made from.
+func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ full: [UInt8]) {
+    t.section("Swift.decls")
+    let whole = stdlibTypes(ctx, full)
+    func text(_ d: StxTypeDecl) -> String {
+        func list(_ l: [StxType]) -> String { l.map { ctx.text($0) }.joined(separator: ",") }
+        func clause(_ c: StxType) -> String { list(ctx.elems(c).map { $0.type }) }
+        var s = "\(ctx.string(d.path)) \(d.kind.rawValue) \(ctx.text(d.signature)):\(list(d.inherited)) where \(clause(d.requirements)) \(d.hasDeinit) \(d.isNoncopyable) \(d.hasRawLayout)"
+        for a in d.associatedTypes { s += ";\(ctx.string(a.name)):\(list(a.inherited)) \(clause(a.requirements))" }
+        for f in d.fields where !f.isStatic { s += ";\(ctx.string(f.name)):\(ctx.text(f.type)) \(f.isLet) \(f.ownership.rawValue)" }
+        for c in d.cases { s += ";\(ctx.string(c.name))\(ctx.text(c.payload)) \(c.isIndirect)" }
+        return s
+    }
+    t.equal(trimmed.decls.count, whole.decls.count, "declarations")
+    t.equal(trimmed.conformances.count, whole.conformances.count, "conformances")
+    var differ = 0
+    for (a, b) in zip(trimmed.decls, whole.decls) where text(a) != text(b) {
+        if differ < 3 { print("    \(text(a))\n    \(text(b))") }
+        differ += 1
+    }
+    for (a, b) in zip(trimmed.conformances, whole.conformances) where a.type != b.type || a.protocol != b.protocol || a.requirements != b.requirements { differ += 1 }
+    t.equal(differ, 0, "the same as in the whole header")
+}
+
+/// siltext's fixtures are a selection of items: types that only other parts of the header
+/// declare are missing.
+func fixtures(_ t: Tests, _ library: StxTypeTable) {
+    t.section("fixtures")
+    for (name, floor) in [("onone", 28), ("osize", 20), ("raw", 15), ("upstream", 150), ("upstream-loc", 30)] {
+        guard let text = t.readFile("lib/siltext/fixtures/\(name).sil") else { continue }
+        var s = LoadStats()
+        loadFile(library, text, .printed, name, &s)
+        print("  \(name): \(s.loaded) of \(s.bodies) bodies, \(s.instructions) instructions, \(s.verified) verified")
+        if getenv("SILLOAD_VERBOSE") != nil { report(s) }
+        t.check(s.loaded >= floor, name, "\(s.loaded) bodies loaded, \(floor) before")
+    }
+}
+
+func loadCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("a module")
+    let sil = """
+    sil_stage canonical
+    import Builtin
+    import Swift
+
+    protocol Shape { associatedtype Unit : Equatable; func area() -> Int }
+    struct Box<T> { var value: T; let id: Int }
+    class Node { var next: Node?; weak var up: Node?; var size: Int { get } }
+    class Leaf : Node { var kind: Kind }
+    enum Kind { case none, some(Int), pair(Node, Int) }
+
+    sil_global hidden [let] @limit : $Int = {
+      %0 = integer_literal $Builtin.Int64, 7
+      %initval = struct $Int (%0 : $Builtin.Int64)
+    }
+
+    sil @callee : $(Int) -> Int
+    sil @generic : $@convention(thin) <T where T : Shape> (@in_guaranteed T) -> Bool
+
+    sil [ossa] [noinline] @phis : $@convention(thin) (@guaranteed Leaf, Builtin.Int1) -> () {
+    bb0(%0 : @guaranteed $Leaf, %1 : $Builtin.Int1):
+      %2 = upcast %0 : $Leaf to $Node
+      %3 = begin_borrow %2 : $Node
+      cond_br %1, bb1, bb2
+    bb1:
+      br bb3(%3 : $Node)
+    bb2:
+      br bb3(%3 : $Node)
+    bb3(%6 : @guaranteed $Node):
+      %7 = borrowed %6 : $Node from (%0 : $Leaf)
+      end_borrow %7 : $Node
+      %9 = tuple ()
+      return %9 : $()
+    }
+
+    sil @fields : $@convention(thin) (@guaranteed Leaf, @in_guaranteed Box<Kind>) -> Int {
+    bb0(%0 : $Leaf, %1 : $*Box<Kind>):
+      %2 = ref_element_addr %0 : $Leaf, #Leaf.kind
+      %3 = struct_element_addr %1 : $*Box<Kind>, #Box.value
+      copy_addr %3 to %2 : $*Kind
+      %5 = load %2 : $*Kind
+      switch_enum %5 : $Kind, case #Kind.some!enumelt: bb1, default bb2
+    bb1(%7 : $Int):
+      %8 = function_ref @callee : $@convention(thin) (Int) -> Int
+      %9 = apply %8(%7) : $@convention(thin) (Int) -> Int
+      return %9 : $Int
+    bb2:
+      cond_br undef, bb3, bb4
+    bb3:
+      unreachable
+    bb4:
+      %14 = global_addr @limit : $*Int
+      %15 = load %14 : $*Int
+      return %15 : $Int
+    }
+    """
+    load(library, sil) { l, errors in
+        for e in errors + l.problems { t.check(false, "loads", "\(l.ctx.string(e.item)) %\(e.instruction): \(e.message)") }
+        t.equal(l.unknownTypes.count, 0, "every type is known")
+        guard let f = l.module.function(named: "fields" as String), let g = l.module.function(named: "phis" as String) else { t.check(false, "functions"); return }
+        t.equal(Array(f.blocks).count, 5, "blocks")
+        let insts = Array(f.instructions)
+        t.equal(insts.count, 13, "instructions")
+        if let r = insts.first as? RefElementAddrInst {
+            t.equal(r.fieldIndex, 2, "a superclass's fields come first")
+            t.equal(nsilDescribe(r.type.bridged), "$*Kind", "its type")
+            t.equal(Array(r.uses).count, 2, "its uses")
+            t.check(!r.type.isTrivial(in: f), "an enum with a class in it is not trivial")
+        } else { t.check(false, "ref_element_addr") }
+        let phi = Array(g.blocks)[3].arguments[0]
+        t.check(Phi(phi)?.isReborrow == true, "@reborrow is added")
+        t.check(phi.ownership == .guaranteed, "ownership")
+        let context = NsilContext(l.module)
+        for h in [f, g] { context.function = h; nsilVerify(h, context) }
+        t.equal(l.module.verifierErrors.count, 0, "the vendored verifier")
+        l.module.eraseBody(f)
+        t.check(f.blocks.isEmpty, "a body can go again")
+    }
+}
+
+func errorCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("errors")
+    let start = "struct S { var x: Int }\nenum E { case a(Int), b }\nclass C {}\nprotocol P {}\nsil @f : $@convention(thin) (Int) -> Int\nsil @g : $@convention(thin) <T where T : P> (@in T) -> ()\n"
+    func body(_ s: String, _ type: String = "() -> ()", _ args: String = "") -> String {
+        start + "sil @test : $@convention(thin) \(type) {\nbb0\(args):\n  \(s)\n  unreachable\n}\n"
+    }
+    let cases: [(String, String)] = [
+        (body("%1 = struct_extract %0 : $S, #S.y", "(S) -> ()", "(%0 : $S)"), "%1 struct_extract: no field #S.y in $S"),
+        (body("%1 = struct_extract %0 : $C, #S.x", "(S) -> ()", "(%0 : $S)"), "%1 struct_extract: %0 is $S, not $C"),
+        (body("%1 = struct_extract %0 : $E, #S.x", "(E) -> ()", "(%0 : $E)"), "%1 struct_extract: no field #S.x in $E"),
+        (body("%1 = unchecked_enum_data %0 : $E, #E.b!enumelt", "(E) -> ()", "(%0 : $E)"), "%1 unchecked_enum_data: the case has no payload"),
+        (body("%1 = enum $E, #E.c!enumelt"), "%0 enum: no case #E.c!enumelt"),
+        (body("%1 = load %0 : $S", "(S) -> ()", "(%0 : $S)"), "%1 load: the operand is not an address"),
+        (body("%2 = tuple_extract %0 : $(Int, Int), 2", "((Int, Int)) -> ()", "(%0 : $Int, %1 : $Int)"), "the entry block has 2 arguments, the type 1"),
+        (body("%1 = function_ref @f : $@convention(thin) () -> ()"), "%0 function_ref: @f has type @convention(thin) (Int) -> Int, not @convention(thin) () -> ()"),
+        (body("%1 = function_ref @f : $@convention(thin) (Int) -> Int\n  %2 = apply %1() : $@convention(thin) (Int) -> Int"), "%1 apply: 0 arguments for 1 parameters"),
+        (body("%1 = function_ref @g : $@convention(thin) <T where T : P> (@in T) -> ()\n  %2 = apply %1(%0) : $@convention(thin) <T where T : P> (@in T) -> ()", "(@in Int) -> ()", "(%0 : $*Int)"),
+         "%2 apply: 0 substitutions for 1 parameters"),
+        (body("%1 = global_addr @none : $*Int"), ""),
+        (body("alloc_global @none"), "%0 alloc_global: unknown global @none"),
+        (body("%1 = tuple ()", "(Int) -> ()", "(%0 : $Bool)"), "argument 0 is $Bool, not $Int"),
+        (start + "sil @f : $@convention(thin) () -> ()\n", "@f has type @convention(thin) (Int) -> Int, not @convention(thin) () -> ()"),
+        (start + "sil @f : $@convention(thin) (Int) -> Int\n", "two functions with this name"),
+        (start + "sil @h : $Int\n", "not a function type: Int"),
+    ]
+    for (sil, want) in cases {
+        load(library, sil) { l, errors in
+            var got = ""
+            if let e = errors.first { got = (e.instruction >= 0 ? "%\(e.instruction) " : "") + e.message }
+            t.equal(got, want, "error")
+            t.check(errors.count <= 1, "one error")
+        }
+    }
+}
+
+/// What NativeSIL or the loader can't do yet, by cause: every other error fails, and so does
+/// a cause that is not needed any more.
+func upstreamTests(_ t: Tests, _ text: [UInt8]) {
+    t.section("vendor/swift-tests/SILOptimizer")
+    var s = LoadStats()
+    let files = hostLines("find vendor/swift-tests/SILOptimizer -name '*.sil' | sort")
+    var ctx = StxContext(), library = stdlibTypes(ctx, text)
+    for (i, p) in files.enumerated() {
+        if i % 100 == 99 { ctx = StxContext(); library = stdlibTypes(ctx, text) }
+        guard let sil = t.readFile(p) else { continue }
+        let name = String(p.split(separator: "/").last!)
+        host_guard_label("silload: \(name)")
+        loadFile(library, sil, .source, name, &s)
+    }
+    report(s)
+    t.check(s.files >= 714, "all 714 files are there", "\(s.files)")
+    t.check(s.clean >= 647, "files without errors", "\(s.clean)")
+    t.check(s.loaded >= 10_301, "bodies loaded", "\(s.loaded)")
+    t.check(s.verified >= 10_190, "bodies that the vendored verifier accepts", "\(s.verified)")
+}
+
+/// Mutants: nothing in the text may trap the loader.
+func fuzz(_ t: Tests, _ text: [UInt8]) {
+    t.section("mutants")
+    var seeds: [[UInt8]] = []
+    for name in ["handwritten.sil", "upstream.sil", "raw.sil", "onone.sil"] {
+        guard let sil = t.readFile("lib/siltext/fixtures/" + name) else { continue }
+        seeds += silSeeds(sil).prefix(400)
+    }
+    var ctx = StxContext(), library = stdlibTypes(ctx, text), runs = 0, loaded = 0, parsed = 0
+    func run(_ m: [UInt8]) {
+        runs += 1
+        if ctx.nameCount > 60_000 || runs % 2000 == 0 { ctx = StxContext(); library = stdlibTypes(ctx, text) }
+        var limits = StxLimits()
+        limits.itemBytes = 1 << 20; limits.instructions = 10_000
+        let r = StxReader(ctx, m, mode: .source, limits: limits)
+        var items: [StxItem] = []
+        do { while let i = try r.next() { items.append(i) } } catch {}
+        if items.isEmpty { return }
+        parsed += 1
+        withLoader(library, items) { l in if l.load(items).isEmpty && l.problems.isEmpty { loaded += 1 } }
+    }
+    t.fuzz("bytes", seeds: seeds, iterations: 6_000) { run($0) }
+    // Most of these parse: a word or number in place of another of the same seed.
+    var rng = TestRandom(seed: 0x51_10ad)
+    for _ in 0 ..< 12_000 {
+        let m = swapWords(seeds[rng.below(seeds.count)], &rng)
+        run(m)
+    }
+    print("  \(seeds.count) seeds, \(runs) inputs, \(parsed) with items, \(loaded) load without errors")
+}
+
+/// The items of a file as texts, the declarations in front of each function that needs them
+/// left out: unknown types are one more thing to survive.
+func silSeeds(_ sil: [UInt8]) -> [[UInt8]] {
+    var out: [[UInt8]] = [], from = 0, i = 0
+    while i + 2 < sil.count {
+        if sil[i] == 10 && sil[i + 1] == 10 {
+            if i - from > 40 && i - from < 6000 { out.append(Array(sil[from ..< i]) + [10]) }
+            from = i + 2
+        }
+        i += 1
+    }
+    return out
+}
+
+func swapWords(_ s: [UInt8], _ rng: inout TestRandom) -> [UInt8] {
+    var words: [Range<Int>] = [], i = 0
+    func isWord(_ c: UInt8) -> Bool { c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a || c >= 0x61 && c <= 0x7a || c == 0x5f || c >= 0x80 }
+    while i < s.count {
+        let from = i
+        if s[i] == 0x25 || s[i] == 0x24 || s[i] == 0x40 { i += 1 }
+        while i < s.count && isWord(s[i]) { i += 1 }
+        if i > from { words.append(from ..< i) } else { i += 1 }
+    }
+    if words.isEmpty { return s }
+    var out = s
+    for _ in 0 ... rng.below(2) {
+        let a = words[rng.below(words.count)]
+        var b = words[rng.below(words.count)]
+        // Usually one of the same kind.
+        for _ in 0 ..< 20 where s[a.lowerBound] != s[b.lowerBound] { b = words[rng.below(words.count)] }
+        if a.upperBound <= out.count { out.replaceSubrange(a, with: s[b]) }
+    }
+    return out
+}

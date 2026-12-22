@@ -9,7 +9,7 @@ public enum NsilTypeKind: UInt8 {
   case builtinFloat            // a: width
   case builtinRawPointer, builtinNativeObject, builtinBridgeObject, builtinUnsafeValueBuffer
   case builtinRawUnsafeContinuation, builtinJob, builtinExecutor, builtinDefaultActorStorage
-  case builtinNonDefaultDistributedActorStorage, builtinPackIndex, builtinSILToken
+  case builtinNonDefaultDistributedActorStorage, builtinPackIndex, builtinSILToken, builtinImplicitActor
   case builtinVector           // a: count; children: element
   case builtinFixedArray       // children: size, element
   case builtinBorrow           // children: referent
@@ -62,6 +62,8 @@ public final class NsilFunctionInfo {
   public var isPseudogeneric = false
   public var isUnimplementable = false
   public var hasErasedIsolation = false
+  /// `@caller_isolated`: nonisolated(nonsending).
+  public var isCallerIsolated = false
   public var hasSelf = false           // the last parameter is `self`
   public var differentiability: UInt8 = 0
   /// 0: no coroutine, 1: yield_once, 2: yield_many, 3: yield_once_2.
@@ -86,6 +88,7 @@ public final class NsilFunctionInfo {
     c.representation = representation; c.isNoEscape = isNoEscape; c.isAsync = isAsync
     c.isThrowing = isThrowing; c.isSendable = isSendable; c.isPseudogeneric = isPseudogeneric
     c.isUnimplementable = isUnimplementable; c.hasErasedIsolation = hasErasedIsolation
+    c.isCallerIsolated = isCallerIsolated
     c.hasSelf = hasSelf; c.differentiability = differentiability; c.coroutineKind = coroutineKind
     c.executionSemantics = executionSemantics
     c.calleeConvention = calleeConvention; c.parameters = parameters; c.yields = yields
@@ -99,7 +102,7 @@ public final class NsilFunctionInfo {
   private var flagBits: Int {
     var b = Int(representation.rawValue)
     for f in [isNoEscape, isAsync, isThrowing, isSendable, isPseudogeneric, isUnimplementable,
-              hasErasedIsolation, hasSelf] { b = b << 1 | (f ? 1 : 0) }
+              hasErasedIsolation, isCallerIsolated, hasSelf] { b = b << 1 | (f ? 1 : 0) }
     b = b << 8 | Int(differentiability)
     b = b << 2 | Int(coroutineKind)
     b = b << 3 | (executionSemantics.map { Int($0.rawValue) + 1 } ?? 0)
@@ -279,7 +282,11 @@ extension NsilASTContext {
       contents.formUnion(t.node.contents)
       depth = max(depth, Int(t.node.depth))
     }
-    for t in key.children { add(t) }
+    // The type parameters in a generic box's fields are its own.
+    let fields = key.kind == .box && key.b < key.children.count ? key.b : 0
+    for t in key.children[..<fields] { add(t) }
+    if fields > 0 { contents.remove(.typeParameter) }
+    for t in key.children[fields...] { add(t) }
     key.function?.forEachType { add($0.getRawType()) }
     if let f = key.function {
       // The type parameters of a generic function type are its own.
@@ -394,8 +401,12 @@ extension NsilASTContext {
     k.a = kind.rawValue; k.b = id; k.children = [interface]; k.signature = signature; k.name = name
     return type(k)
   }
-  public func boxType(fields: [(type: BridgedASTType, isMutable: Bool)], arguments: [BridgedASTType] = []) -> BridgedASTType {
+  /// With `arguments`, the fields are in terms of `signature` (without one: of plain
+  /// parameters at depth 0).
+  public func boxType(fields: [(type: BridgedASTType, isMutable: Bool)], arguments: [BridgedASTType] = [],
+                      signature: BridgedGenericSignature = BridgedGenericSignature()) -> BridgedASTType {
     var k = NsilTypeKey(.box)
+    k.signature = signature
     k.children = fields.map { $0.type } + arguments; k.b = fields.count
     for (i, f) in fields.enumerated() where f.isMutable && i < 62 { k.a |= 1 << i }
     return type(k)
@@ -425,7 +436,8 @@ extension NsilASTContext {
     if n.children.isEmpty && n.function == nil { return t }
     var k = NsilTypeKey(n.kind)
     k.a = n.a; k.b = n.b; k.c = n.c; k.labels = n.labels; k.name = n.name; k.decl = n.decl; k.signature = n.signature
-    k.children = n.children.map(f)
+    let own = n.kind == .box && n.b < n.children.count ? n.b : 0     // a generic box's fields
+    k.children = n.children[..<own] + n.children[own...].map(f)
     if let info = n.function {
       if n.kind == .silFunction && !info.invocationSignature.isNull { return t }  // its types are its own
       let mapped = info.patternSignature.isNull ? info.mapTypes(f) : info.copy()

@@ -187,6 +187,13 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
     let pa = g.b.createPartialApply(function: r, substitutionMap: SubstitutionMap(), capturedArguments: [captured], calleeConvention: .directGuaranteed,
                                     hasUnknownResultIsolation: false, isOnStack: false, isNested: true, executionSemantics: nil)
     t.equal(pa.type.description, "$@callee_guaranteed (Int) -> (Int, @owned C)", "partial_apply type")
+    let method = w.functionType([(w.int, .Direct_Unowned), (w.c, .Direct_Guaranteed)], [(w.c, .Autoreleased)]) {
+        $0.representation = .WitnessMethod; $0.hasSelf = true; $0.isPseudogeneric = true
+        $0.witnessConformance = w.ast.abstractConformance(w.ast.genericParam(depth: 0, index: 0), w.protoDecl)
+    }
+    t.check(nsilPartialApplyType(method, 1, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil).type
+            == w.functionType([(w.int, .Direct_Unowned)], [(w.c, .Owned)]) { $0.representation = .Thick; $0.calleeConvention = .Direct_Guaranteed }.type,
+            "what a partial_apply drops from a method's type")
     t.check(pa.numArguments == 1 && pa.calleeArgumentIndex(of: pa.operands[1]) == 1 && !pa.isOnStack, "partial_apply")
     let call = g.b.createApply(function: pa, SubstitutionMap(), arguments: [g.args(0)])
     g.b.createDestroyValue(operand: ap); g.b.createDestroyValue(operand: call); g.b.createDestroyValue(operand: pa)
@@ -197,6 +204,9 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
     let ba = g.b.createBeginApply(function: g.b.createFunctionRef(coro), SubstitutionMap(), arguments: [g.args(1)])
     t.check(ba.results.count == 3 && ntCount(ba.yieldedValues) == 2 && ba.yieldedValues[0].ownership == .guaranteed
             && ba.yieldedValues[1].type == w.int.addressType, "begin_apply results")
+    let coro2 = w.module.makeFunction("coro2", w.functionType([], []) { $0.coroutineKind = 3 })!
+    let ba2 = g.b.createBeginApply(function: g.b.createFunctionRef(coro2), SubstitutionMap(), arguments: [])
+    t.check(ba2.results.count == 2 && ba2.results[1].type.description == "$*Builtin.SILToken", "yield_once_2 has an allocation")
     let end = g.b.createEndApply(beginApply: ba)
     t.check(end.beginApply == ba && ba.token.uses.singleUse?.instruction == end, "end_apply")
     g.ret()

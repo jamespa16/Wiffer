@@ -20,6 +20,12 @@ public final class NsilASTContext {
   /// Asked once per nominal type whose layout is not known when a pass wants it. It
   /// may call `nsilSetFields`, `nsilSetCases` or `nsilSetTraits`, or do nothing.
   public var declProvider: ((NominalTypeDecl) -> ())? = nil
+  /// Asked once for what a protocol requires of its associated types, in terms of Self,
+  /// the parameter with depth and index 0: `Self.Index : Comparable`.
+  public var protocolRequirementsProvider: ((ProtocolDecl) -> [NsilRequirement])? = nil
+  /// Asked for the associated type `name` of a normal conformance that has no witness for
+  /// it yet. The answer, in terms of the conforming type's parameters, is kept.
+  public var typeWitnessProvider: ((BridgedConformance, swift.Identifier) -> BridgedASTType?)? = nil
   /// Receives what passes diagnose.
   public var diagnosticHandler: ((NsilDiagnostic) -> ())? = nil
   /// Language features passes ask about.
@@ -40,6 +46,8 @@ public final class NsilASTContext {
       t.forEach { nsilFree($0.assumingMemoryBound(to: BridgedSwiftObject.self)) }
     }
     stdlibDecls = []; modules = []; missing = nil
+    // Declarations refer to each other: all references go before the first is freed.
+    for d in decls { let n = d.getAs(NsilDeclNode.self); n.nsilNominal = nil; n.nsilParameters = [] }
     for d in decls { nsilFree(d) }
     arena.freeAll()
   }
@@ -246,6 +254,7 @@ final class NsilNominalInfo {
   var destructor: SwiftObject? = nil
   var inherited: [ProtocolDecl] = []
   var conformances: [BridgedConformance] = []
+  var requirements: [NsilRequirement]? = nil
   var members: [Decl] = []
   var requiresClass = false
   var isMarker = false
@@ -304,6 +313,14 @@ extension NominalTypeDecl {
   }
   public func nsilSetSuperclass(_ t: BridgedASTType) { nsilNominal!.superclass = t; changed() }
   var nsilInheritedProtocols: [ProtocolDecl] { nsilNominal!.inherited }
+  /// Of a protocol, its own (not those of the protocols it inherits from).
+  var nsilRequirements: [NsilRequirement] {
+    let i = nsilNominal!
+    if let r = i.requirements { return r }
+    i.requirements = []        // for a client that asks while it answers
+    if let p = self as? ProtocolDecl, let f = nsilAST.protocolRequirementsProvider { i.requirements = f(p) }
+    return i.requirements!
+  }
 
   /// The fields or cases, or traits, are known; asks the provider the first time.
   func nsilResolve() -> NsilNominalInfo {

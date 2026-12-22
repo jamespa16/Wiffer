@@ -46,11 +46,12 @@ extension StxParser {
     /// An AST type, without a `$`.
     func type() throws(StxError) -> StxType { try runTypes(signature: false) }
 
-    /// After `where`: requirements up to a `]`, as a .whereClause.
-    func whereClause() throws(StxError) -> StxType {
+    /// After `where`: requirements up to `close` (a `]`), as a .whereClause.
+    func whereClause(close: UInt8 = 0x5d) throws(StxError) -> StxType {
         elemStack.removeAll(keepingCapacity: true)
         requirements.removeAll(keepingCapacity: true)
-        try push(StxTypeFrame(kind: .signature, phase: 3, standalone: true, start: 0, close: 0x5d))
+        frames.removeAll(keepingCapacity: true)
+        try push(StxTypeFrame(kind: .signature, phase: 3, standalone: true, start: 0, close: close))
         return try run(floor: 0)
     }
 
