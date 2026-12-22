@@ -224,7 +224,11 @@ public struct BridgedContext {
   public func eraseInstruction(_ i: BridgedInstruction, _ salvageDebugInfo: Bool) {
     native.erase(i, salvageDebugInfo: salvageDebugInfo)
   }
-  public func eraseBlock(_ b: BridgedBasicBlock) { module.eraseBlock(b.obj) }
+  public func eraseBlock(_ b: BridgedBasicBlock) {
+    let f = b.getFunction()
+    if f.hasOwnership() { f.obj.getAs(NsilFunctionNode.self).needBreakInfiniteLoops = true }
+    module.eraseBlock(b.obj)
+  }
   public static func moveInstructionBefore(_ i: BridgedInstruction, _ before: BridgedInstruction) {
     before.node.module!.move(i.obj, before: before.obj)
   }

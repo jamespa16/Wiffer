@@ -172,16 +172,57 @@ private func cloneIntoBlocks(_ i: BridgedInstruction) {
   }
 }
 
+/// Leaves out what a variable has in common with its instruction (getVarInfo in
+/// nsil_inst_bridge.swift adds it again).
+func nsilShortened(_ v: BridgedSILDebugVariable, _ l: NsilLocation, _ type: BridgedType) -> BridgedSILDebugVariable {
+  var v = v
+  if let x = v.location, x.location.source == l.source, x.location.isFileName == l.isFileName { v.location = nil }
+  if v.debugScope.scope == l.scope { v.debugScope = OptionalBridgedDebugScope(scope: nil) }
+  if let t = v.type, t.getObjectType().opaqueValue == type.getObjectType().opaqueValue, v.fragments.isEmpty { v.type = nil }
+  return v
+}
+
+/// A pack's variable is described by the elements that were stored into the pack: a tuple
+/// in parts, or for a pack of one element the element.
+private func transferToElement(_ set: BridgedInstruction) {
+  let index = set.operand(1), pack = set.operand(2), m = set.node.module!
+  guard index.getKind() == .SingleValueInstruction, BridgedInstruction(index.obj).kind == .scalarPackIndexInst,
+        pack.getKind() == .SingleValueInstruction, BridgedInstruction(pack.obj).kind == .allocPackInst else { return }
+  let type = pack.getType().ast.node, elements = type.children
+  if elements.contains(where: { $0.isKind(.packExpansion) }) { return }
+  let tuple = m.ast.tupleType(elements)
+  var u = pack.obj.getAs(NsilValueNode.self).firstUse
+  while let p = u {
+    u = p.pointee.nextUse
+    let d = nsilInst(p.pointee.user)
+    guard d.nsilKind == .debugValueInst, d.debugExtra?.block == nil else { continue }
+    var v = d.debugExtra?.variable ?? BridgedSILDebugVariable()
+    v.type = BridgedType(elements.count == 1 ? elements[0] : tuple)
+    if elements.count > 1 {
+      let part = "op_tuple_fragment:$" + nsilDescribe(tuple) + ":" + String(BridgedInstruction(index.obj).node.small)
+      v.fragments.append(part._withBridgedStringRef { m.ast.intern($0).str() })
+    }
+    let e = NsilDebugExtra()
+    e.variable = nsilShortened(v, d.nsilLocation, set.operand(0).getType())
+    let n = m.makeInst(.debugValueInst, d.nsilLocation, operands: [set.operand(0).obj], extra: e)
+    nsilInst(n).nsilPayload = d.nsilPayload
+    nsilInst(n).flags[NsilBit.deref] = d.flags[NsilBit.deref]
+    m.insert(n, in: set.node.parent!, before: set.obj)
+  }
+}
+
 /// A variable that lived in memory is described by the last value stored there.
 private func transferToStore(_ carrier: BridgedInstruction, _ store: BridgedInstruction) {
   let n = carrier.node, m = n.module!
-  guard let variable = n.debugExtra?.variable else { return }
   let isDebugValue = n.nsilKind == .debugValueInst
+  var variable = n.debugExtra?.variable
+  if variable == nil && !isDebugValue { return }
+  if variable != nil { variable = isDebugValue ? carrier.DebugValue_getVarInfo() : carrier.AllocStack_getVarInfo() }
   if isDebugValue && n.numOperands > 1 { return }
   var l = store.node.nsilLocation
   l.scope = n.nsilLocation.scope
   let e = NsilDebugExtra()
-  e.variable = variable
+  e.variable = variable.map { nsilShortened($0, l, store.operand(0).getType()) }
   let d = m.makeInst(.debugValueInst, l, operands: [store.operand(0).obj], extra: e)
   nsilInst(d).nsilPayload = n.nsilPayload
   m.insert(d, in: store.node.parent!, before: store.obj)
@@ -217,6 +258,7 @@ func nsilSalvageDebugInfo(_ i: BridgedInstruction) {
     }
     for c in carriers { transferToStore(BridgedInstruction(c), i) }
     return
+  case .packElementSetInst: transferToElement(i); return
   case .destructureStructInst, .destructureTupleInst:
     let kind: NsilInstKind = i.kind == .destructureStructInst ? .structExtractInst : .tupleExtractInst
     for (index, r) in n.extra!.results.enumerated() {

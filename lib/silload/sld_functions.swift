@@ -195,7 +195,7 @@ extension SldLoader {
                 packScopes[openedID(ctx.intern("\(n.int)"))] = try self.scope(StxType(id: g.a))
             }
         }
-        let expected = nsilArgumentTypes(r.bridged.getLoweredFunctionTypeInContext().getRawType(), module.hasLoweredAddresses)
+        let expected = nsilArgumentTypes(r.bridged.nsilTypeInEnvironment().getRawType(), module.hasLoweredAddresses)
         for (k, block) in body.blocks.enumerated() {
             let n = r.bridged.appendBlock()
             b.blocks.append(n.block)

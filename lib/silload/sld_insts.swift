@@ -575,6 +575,7 @@ extension SldLoader {
             guard let p = m.decl.nsilParent?.getAs(Decl.self) as? ProtocolDecl else { throw SldError("not a requirement: " + ctx.text(x.decls[0])) }
             s.member = m
             s.formalTypes = [lookup]
+            s.operands = []         // the text repeats the operand that the type depends on
             let c = ast.lookupConformance(lookup, p)
             guard c.isValid() else { throw SldError(nsilDescribe(lookup) + " doesn't conform to " + String(p.nsilName)) }
             s.conformances = [c]

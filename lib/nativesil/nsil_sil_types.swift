@@ -20,9 +20,9 @@ extension NsilASTContext {
     var p = computeProperties(t)
     propertyDepth -= 1
     p.remove(.computing)
-    if !p.contains(.trivial) { p.remove(.trivialButNonEscapable) }
-    if p.contains(.nonEscapable) && p.contains(.trivial) {
-      // A non-escapable value is not trivial, or lifetimes could not be tracked.
+    if p.contains(.nonEscapable) && p.contains(.trivial) && ![.builtinBorrow, .tuple, .builtinFixedArray, .packExpansion].contains(n.kind) {
+      // A non-escapable value is not trivial, or lifetimes could not be tracked. But a
+      // Builtin.Borrow is, and so is what consists only of those.
       p.remove(.trivial); p.insert(.trivialButNonEscapable)
     }
     p.insert(.valid)
@@ -42,7 +42,10 @@ extension NsilASTContext {
       r.formUnion(p.intersection([.containsRawPointer, .addressOnly, .moveOnly, .nonEscapable, .customDeinit,
                                   .addressableForDeps, .unknownLayout]))
     }
-    if onlyNonEscapable { r.insert(.nonEscapable) }
+    if onlyNonEscapable {
+      r.insert(.nonEscapable)
+      if r.contains(.trivial) { r.remove(.trivial); r.insert(.trivialButNonEscapable) }
+    }
     return r
   }
 
@@ -59,7 +62,10 @@ extension NsilASTContext {
       return [.addressOnly, .customDeinit]
     case .weakStorage: return [.addressOnly, .customDeinit]
     case .blockStorage: return [.addressOnly, .customDeinit]
-    case .builtinBorrow: return [.trivial, .nonEscapable]
+    case .builtinBorrow:
+      // A copy of the value or its address, so of unknown layout if the value's is unknown.
+      let r = properties(of: n.children[0]), isOpaque = !n.contents.isDisjoint(with: [.archetype, .typeParameter]) || r.contains(.unknownLayout)
+      return isOpaque && r.contains(.addressOnly) && !r.contains(.addressableForDeps) ? [.trivial, .nonEscapable, .addressOnly] : [.trivial, .nonEscapable]
     case .builtinFixedArray:
       var p = aggregate([n.children[1]])
       p.insert(.addressableForDeps)
@@ -149,16 +155,16 @@ extension NsilASTContext {
     }
     if i.traits.contains(.moveOnly) {
       // Move-only values with a deinit are never trivial.
-      p.insert(.moveOnly); p.remove(.trivial)
+      p.insert(.moveOnly); p.remove([.trivial, .trivialButNonEscapable])
     }
-    if i.destructor != nil { p.insert(.customDeinit); p.remove(.trivial) }
+    if i.destructor != nil { p.insert(.customDeinit); p.remove([.trivial, .trivialButNonEscapable]) }
     if i.traits.contains(.nonEscapable) { p.insert(.nonEscapable) }
     if i.traits.contains(.addressableForDeps) { p.insert(.addressableForDeps) }
     if i.traits.contains(.unreferenceableStorage) {
       p.remove(.empty)
       if i.rawLayoutLike.type != nil || !i.layoutKnown { p.insert(.addressOnly) }
     }
-    if i.traits.contains(.resilient) { p.insert(.addressOnly); p.remove([.trivial, .empty]) }
+    if i.traits.contains(.resilient) { p.insert(.addressOnly); p.remove([.trivial, .trivialButNonEscapable, .empty]) }
     return p
   }
 }
@@ -371,7 +377,8 @@ public struct BridgedType: Equatable, Hashable {
       let sig = n.signature.isNull ? ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) }) : n.signature
       t = t.subst(ast.substitutionMap(sig, args))
     }
-    return f.getLoweredType(t, false)
+    // An address, as upstream (SILType::getSILBoxFieldType).
+    return f.getLoweredType(t, false).getAddressType()
   }
   public static func getBoxFieldIsMutable(_ box: BridgedCanType, _ i: Int) -> Bool {
     i >= 62 || box.node.a & (1 << i) != 0

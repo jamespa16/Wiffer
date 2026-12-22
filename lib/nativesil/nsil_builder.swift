@@ -73,6 +73,7 @@ public struct BridgedBuilder {
     if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
     configure(n)
     n.retainReferencedFunctions()
+    if kind == .structInst || kind == .enumInst { nsilForwardToInit(n, function) }
     insert(p)
     return BridgedInstruction(p)
   }
@@ -196,7 +197,7 @@ public struct BridgedBuilder {
   public func createAllocStack(_ type: BridgedType, _ v: BridgedSILDebugVariable, _ dynamicLifetime: Bool, _ lexical: Bool,
                                _ fromVarDecl: Bool, _ wasMoved: Bool) -> Inst {
     let e = NsilDebugExtra()
-    e.variable = v
+    e.variable = nsilShortened(v, regularLocation, type)
     return allocStack(type, e, dynamicLifetime, lexical, fromVarDecl, wasMoved)
   }
   public func createAllocStack(_ type: BridgedType, _ dynamicLifetime: Bool, _ lexical: Bool, _ fromVarDecl: Bool,
@@ -243,6 +244,7 @@ public struct BridgedBuilder {
   public func createUncheckedAddrCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedAddrCastInst, v, t) }
   public func createUncheckedValueCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedValueCastInst, v, t) }
   public func createUncheckedTrivialBitCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedTrivialBitCastInst, v, t) }
+  public func createUncheckedBitwiseCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedBitwiseCastInst, v, t) }
   public func createUpcast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.upcastInst, v, t) }
   public func createCheckedCastAddrBranch(_ source: BridgedValue, _ sourceType: BridgedCanType, _ dest: OptionalBridgedValue,
                                           _ targetType: BridgedCanType, _ options: Inst.CheckedCastInstOptions,
@@ -286,6 +288,7 @@ public struct BridgedBuilder {
   public func createEndInitLetRef(_ v: BridgedValue) -> Inst { make(.endInitLetRefInst, [v.obj], v.getType()) }
   // Reference counting is atomic by default.
   public func createRetainValue(_ v: BridgedValue) -> Inst { make(.retainValueInst, [v.obj]) }
+  public func createAutoreleaseValue(_ v: BridgedValue) -> Inst { make(.autoreleaseValueInst, [v.obj]) }
   public func createReleaseValue(_ v: BridgedValue) -> Inst { make(.releaseValueInst, [v.obj]) }
   public func createStrongRetain(_ v: BridgedValue) -> Inst { make(.strongRetainInst, [v.obj]) }
   public func createStrongRelease(_ v: BridgedValue) -> Inst { make(.strongReleaseInst, [v.obj]) }
@@ -374,7 +377,7 @@ public struct BridgedBuilder {
   public func createEndAccess(_ v: BridgedValue) -> Inst { make(.endAccessInst, [v.obj]) }
   public func createDebugValue(_ v: BridgedValue, _ variable: BridgedSILDebugVariable) -> Inst {
     let e = NsilDebugExtra()
-    e.variable = variable
+    e.variable = nsilShortened(variable, regularLocation, v.getType())
     return make(.debugValueInst, [v.obj], extra: e)
   }
   public func createDebugStep() -> Inst { make(.debugStepInst, []) }
@@ -424,7 +427,7 @@ public struct BridgedBuilder {
   }
   public func createVectorBaseAddr(_ v: BridgedValue) -> Inst {
     let n = v.getType().ast.node
-    let element = n.kind == .builtinFixedArray ? n.children[1] : v.getType().ast
+    let element = n.kind == .builtinFixedArray ? ast.lower(n.children[1], opaquePattern: true) : v.getType().ast
     return make(.vectorBaseAddrInst, [v.obj], BridgedType(element, isAddress: true))
   }
   public func createEnum(_ i: Int, _ payload: OptionalBridgedValue, _ t: BridgedType) -> Inst {
@@ -532,7 +535,10 @@ public struct BridgedBuilder {
 
   public func createReturn(_ v: BridgedValue) -> Inst { make(.returnInst, [v.obj], location: returnLocation) }
   public func createThrow(_ v: BridgedValue) -> Inst { make(.throwInst, [v.obj]) }
-  public func createUnreachable() -> Inst { make(.unreachableInst, [], location: loc.location) }
+  public func createUnreachable() -> Inst {
+    if let function, function.hasOwnership() { function.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true }
+    return make(.unreachableInst, [], location: loc.location)
+  }
   public func createBranch(_ b: BridgedBasicBlock, _ arguments: BridgedValueArray) -> Inst {
     let i = make(.branchInst, arguments.objects)
     module.setSuccessors(i.obj, [b.obj])
@@ -634,7 +640,8 @@ extension NsilModule {
       ownership.append(f.map { BridgedValueOwnership_init($0, t, y.convention) } ?? .None)
     }
     types.append(BridgedType(ast.builtinType(.builtinSILToken)))
-    ownership.append(.None)
+    // The token is the borrow scope of all call arguments: end_apply and abort_apply end it.
+    ownership.append(.Guaranteed)
     if info.coroutineKind == 3 {
       types.append(BridgedType(ast.builtinType(.builtinSILToken), isAddress: true))
       ownership.append(.None)
@@ -763,9 +770,9 @@ extension NsilModule {
     }
 
     let mentioned = s.formalTypes + s.loweredTypes.map { $0.ast } + s.substitutions.replacements
-      + (s.kind.category == .single ? [s.types[0].ast] : [])
+      + (s.kind.category == .single && nsilResultTypeIsDependence(s.kind) ? [s.types[0].ast] : [])
     let dependent = s.typeDependentOperands?.map { $0.bridged.obj }
-      ?? typeDependentOperands(mentioned).filter { !operands.contains($0) }
+      ?? typeDependentOperands(mentioned)
     let p = makeInst(s.kind, s.location.location, operands: operands, typeDependent: dependent,
                      type: category == .single ? s.types[0] : BridgedType(), extra: extra)
     let n = nsilInst(p)
@@ -786,6 +793,7 @@ extension NsilModule {
 
     let b = block.bridged
     let f: BridgedFunction? = b.node.isInGlobal ? nil : b.getFunction()
+    if s.forwardingOwnership == nil && !b.node.isDebugReconstruction { nsilForwardToInit(n, f) }
     if category == .multiple {
       if s.kind == .beginApplyInst { setBeginApplyResults(p, i.ApplySite_getSubstitutedCalleeType().getRawType(), f) } else {
         setResults(p, s.types)

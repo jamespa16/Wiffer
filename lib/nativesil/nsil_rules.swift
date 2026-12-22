@@ -23,6 +23,28 @@ func nsilForwardedOwnership(_ operands: [SwiftObject]) -> NsilOwnership {
   return o ?? .None     // upstream asserts; the verifier reports it
 }
 
+/// Whether the instruction depends on the archetypes in its result's type: the subclasses of
+/// ...WithTypeDependentOperandsBase in SILInstruction.h. For others an operand has them, too.
+func nsilResultTypeIsDependence(_ k: NsilInstKind) -> Bool {
+  switch k {
+  case .allocBoxInst, .allocExistentialBoxInst, .allocPackInst, .allocPackMetadataInst, .allocRefInst, .allocRefDynamicInst,
+       .allocStackInst, .checkedCastBranchInst, .comMethodInst, .convertEscapeToNoEscapeInst, .convertFunctionInst,
+       .initExistentialAddrInst, .initExistentialMetatypeInst, .initExistentialRefInst, .initExistentialValueInst,
+       .metatypeInst, .objCMethodInst, .openPackElementInst, .packElementGetInst, .packLengthInst, .thinToThickFunctionInst,
+       .thunkInst, .tuplePackElementAddrInst, .typeValueInst, .uncheckedAddrCastInst, .uncheckedBitwiseCastInst,
+       .uncheckedRefCastInst, .uncheckedTrivialBitCastInst, .uncheckedValueCastInst, .unconditionalCheckedCastInst,
+       .upcastInst, .witnessMethodInst: return true
+  default: return false
+  }
+}
+
+/// ValueOwnershipKind::forwardToInit: making a move-only value from trivial ones makes an
+/// owned value.
+func nsilForwardToInit(_ n: NsilInstNode, _ f: BridgedFunction?) {
+  if (n.nsilKind == .structInst || n.nsilKind == .enumInst) && n.storedOwnership == .None && f?.hasOwnership() == true
+      && n.nsilValueType.isMoveOnly() { n.storedOwnership = .Owned }
+}
+
 /// SILResultInfo::getOwnershipKind.
 private func ownership(of r: BridgedResultInfo, _ f: BridgedFunction) -> NsilOwnership {
   switch r.convention {

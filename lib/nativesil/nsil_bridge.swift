@@ -455,7 +455,11 @@ public struct BridgedFunction {
 
   // Types
   public func getLoweredFunctionType() -> BridgedCanType { node.nsilType.canonical }
-  public func getLoweredFunctionTypeInContext() -> BridgedCanType {
+  /// The "context" is that of type expansion, about opaque result types. The type is still
+  /// an interface type.
+  public func getLoweredFunctionTypeInContext() -> BridgedCanType { node.nsilType.canonical }
+  /// The type as the function's body sees it: with archetypes, without generic parameters.
+  public func nsilTypeInEnvironment() -> BridgedCanType {
     let f = node
     return f.nsilType.nsilSubstGenericArgs(f.module.ast.forwardingSubstitutions(f.signature)).canonical
   }
@@ -522,7 +526,12 @@ public struct BridgedFunction {
   }
   public func hasSemanticsAttr(_ name: BridgedStringRef) -> Bool { node.nsilSemanticsAttrs.contains { $0.isSame(name) } }
   public func hasUnsafeNonEscapableResult() -> Bool { flag(.hasUnsafeNonEscapableResult) }
-  public func hasDynamicSelfMetadata() -> Bool { flag(.hasDynamicSelfMetadata) }
+  /// The last parameter is the metadata of the dynamic Self.
+  public func hasDynamicSelfMetadata() -> Bool {
+    guard let p = node.nsilType.node.function?.parameters.last, !nsilIsIndirect(p.convention, true) else { return false }
+    let t = p.type.getRawType()
+    return t.isMetatypeType() && t.getInstanceTypeOfMetatype().isDynamicSelf()
+  }
   public func getEffectAttribute() -> EffectsKind { node.nsilEffectAttribute }
   public func getPerformanceConstraints() -> PerformanceConstraints { node.nsilPerformanceConstraints }
   public func setIsPerformanceConstraint(_ b: Bool) { node.flags.set(.isPerformanceConstraint, b) }

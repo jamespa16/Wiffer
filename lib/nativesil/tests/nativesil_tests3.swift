@@ -208,6 +208,7 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
     let ba2 = g.b.createBeginApply(function: g.b.createFunctionRef(coro2), SubstitutionMap(), arguments: [])
     t.check(ba2.results.count == 2 && ba2.results[1].type.description == "$*Builtin.SILToken", "yield_once_2 has an allocation")
     let end = g.b.createEndApply(beginApply: ba)
+    t.check(ba.token.ownership == .guaranteed && end.operand.endsLifetime, "the token is a borrow scope")
     t.check(end.beginApply == ba && ba.token.uses.singleUse?.instruction == end, "end_apply")
     g.ret()
     t.equal(g.verify(), "", "verifies")
@@ -223,6 +224,78 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
     t.check(ga.convention(of: ga.operands[1]) == .indirectOut && ga.isIndirectResult(operand: ga.operands[1]), "indirect result")
 }
 extension Instruction { var mayCallFunction0: Bool { mayCallFunction } }
+
+/// Small rules that upstream's test files brought up.
+func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
+    t.section("rules as upstream's")
+    // A variable takes what it doesn't say from its instruction, and what it has in common is left out.
+    let f = w.function("vars", [(w.i64, .Direct_Unowned)])
+    let scope = w.module.makeScope(loc: w.module.fileLocation("a.swift", line: 3, column: 7), parent: nil, function: f.f)
+    let l = w.module.fileLocation("a.swift", line: 4, column: 1, scope: scope)
+    let at = Builder(atEndOf: f.entry, location: Location(bridged: l), f.context)
+    var v = BridgedSILDebugVariable()
+    v.name = w.ast.string("x")
+    v.type = w.int.bridged
+    let s = at.createAllocStack(w.int, debugVariable: v)
+    t.check(s.bridged.node.debugExtra!.variable!.type == nil, "the type of the memory is left out")
+    let full = s.debugVariable!
+    t.check(full.type?.type == w.int && full.location != nil && full.debugScope.scope != nil, "the whole variable")
+    let d = at.createDebugValue(value: f.args(0), debugVariable: full)
+    t.check(d.bridged.node.debugExtra!.variable!.location == nil && d.bridged.node.debugExtra!.variable!.type?.type == w.int, "another type stays")
+    at.createDeallocStack(s)
+
+    // Move-only values and Builtin.Borrow.
+    let decl = w.ast.makeStruct("M", in: w.main)
+    _ = decl.nsilSetFields([("x", w.i64.bridged.ast, false)])
+    decl.nsilSetTraits(.moveOnly)
+    let m = BridgedType(w.ast.nominalType(decl)).type
+    let made = f.b.createStruct(type: m, elements: [f.args(0)])
+    t.check(!m.isTrivial(in: f.f) && made.ownership == .owned, "a move-only struct of trivial parts is owned")
+    f.b.createDestroyValue(operand: made)
+    let param = w.ast.genericParam(depth: 0, index: 0), sig = w.ast.genericSignature([param])
+    let g = w.module.makeFunction("generic", w.functionType([], []) { $0.invocationSignature = sig }, signature: sig)!
+    func borrow(_ x: BridgedASTType) -> Type { BridgedType(w.ast.builtinBorrow(x)).type }
+    let known = borrow(m.bridged.ast), unknown = borrow(g.bridged.mapTypeIntoEnvironment(param))
+    t.check(known.isTrivial(in: f.f) && !known.isEscapable(in: f.f) && known.isLoadable(in: f.f), "a borrow is trivial, though not escapable")
+    t.check(unknown.isTrivial(in: g) && !unknown.isLoadable(in: g), "a borrow of an unknown layout")
+    let two = BridgedType(w.ast.tupleType([known.bridged.ast, w.i64.bridged.ast])).type
+    t.check(two.isTrivial(in: f.f), "a tuple with a borrow")
+    let view = w.ast.makeStruct("View", in: w.main)
+    _ = view.nsilSetFields([("x", known.bridged.ast, false)])
+    view.nsilSetTraits(.nonEscapable)
+    let vt = BridgedType(w.ast.nominalType(view)).type
+    t.check(!vt.isTrivial(in: f.f) && !BridgedType(w.ast.tupleType([vt.bridged.ast, w.i64.bridged.ast])).type.isTrivial(in: f.f),
+            "a non-escapable struct is not trivial, nor what contains it")
+
+    // The metatype of `any P` as an instance type is P.
+    let any = w.ast.existentialType([w.ast.nominalType(w.protoDecl)])
+    t.check(w.ast.metatype(of: any, .Thick, existential: true).getInstanceTypeOfMetatype().type == w.ast.nominalType(w.protoDecl).type,
+            "instance type of an existential metatype")
+
+    // The generic function's type is the same in the "context"; its body sees archetypes.
+    let gt = w.module.makeFunction("generic2", w.functionType([(BridgedType(param).type, .Indirect_In_Guaranteed)], []) { $0.invocationSignature = sig }, signature: sig)!
+    t.check(gt.convention.parameters[0].type.hasTypeParameter && gt.argumentTypes[0].rawType.hasTypeParameter
+            && gt.bridged.nsilTypeInEnvironment().getRawType().hasArchetype(), "types of a generic function")
+
+    // The metadata of the dynamic Self.
+    let own = BridgedType(w.ast.metatype(of: w.ast.dynamicSelfType(w.c.bridged.ast), .Thick)).type
+    let plain = BridgedType(w.ast.metatype(of: w.c.bridged.ast, .Thick)).type
+    let x = w.function("dynamic", [(w.int, .Direct_Unowned), (own, .Direct_Unowned)]), y = w.function("static", [(plain, .Direct_Unowned)])
+    t.check(x.f.dynamicSelfMetadata.map { $0 == x.args(1) } ?? false && y.f.dynamicSelfMetadata == nil, "dynamic Self")
+    x.ret(); y.ret()
+
+    // What a pass has to repair after it.
+    let n = f.f.bridged.node
+    t.check(!n.needBreakInfiniteLoops && !n.needCompleteLifetimes, "nothing to repair")
+    let dead = f.block()
+    _ = f.at(dead).createUnreachable()
+    t.check(!n.needBreakInfiniteLoops && n.needCompleteLifetimes, "an unreachable cuts lifetimes off")
+    f.context.erase(block: dead)
+    t.check(n.needBreakInfiniteLoops, "an erased block may have been the exit of a loop")
+    n.needBreakInfiniteLoops = false; n.needCompleteLifetimes = false
+    f.ret()
+    t.equal(f.verify(), "", "verifies")
+}
 
 func ntTestEffects(_ t: Tests, _ w: NtWorld) {
     t.section("effects and builtins")

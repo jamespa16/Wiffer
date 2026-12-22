@@ -576,7 +576,11 @@ public struct BridgedASTType {
   public func getBuiltinVectorElementType() -> BridgedASTType { child(0) }
   public func getBuiltinFixedArraySizeType() -> BridgedCanType { child(0).canonical }
   public func getBuiltinFixedArrayElementType() -> BridgedCanType { child(1).canonical }
-  public func getInstanceTypeOfMetatype() -> BridgedASTType { child(0) }
+  /// Of `any P.Type`: P, not `any P` (ExistentialMetatypeType::getInstanceType).
+  public func getInstanceTypeOfMetatype() -> BridgedASTType {
+    let t = child(0)
+    return isKind(.existentialMetatype) && t.isKind(.existential) && t.node.children.count == 1 ? t.child(0) : t
+  }
   public func getStaticTypeOfDynamicSelf() -> BridgedASTType { child(0) }
   public func getInterfaceTypeOfArchetype() -> BridgedASTType { child(0) }
   public func getRepresentationOfMetatype() -> MetatypeRepresentation {

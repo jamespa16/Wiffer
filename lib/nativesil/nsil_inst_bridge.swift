@@ -715,9 +715,20 @@ public struct BridgedInstruction {
   public func DebugValue_hasVarInfo() -> Bool { variable != nil }
   public func AllocStack_hasVarInfo() -> Bool { variable != nil }
   public func AllocBox_hasVarInfo() -> Bool { variable != nil }
-  public func DebugValue_getVarInfo() -> BridgedSILDebugVariable { variable! }
-  public func AllocStack_getVarInfo() -> BridgedSILDebugVariable { variable! }
-  public func AllocBox_getVarInfo() -> BridgedSILDebugVariable { variable! }
+  /// With the scope and the location of the instruction, where the variable has none of its
+  /// own, and for an allocation the memory's type.
+  private func completeVariable(_ type: BridgedType?) -> BridgedSILDebugVariable {
+    var v = variable!
+    if v.location == nil { v.location = getLocation() }
+    if v.debugScope.scope == nil { v.debugScope = OptionalBridgedDebugScope(scope: node.nsilLocation.scope) }
+    if v.type == nil { v.type = type }
+    return v
+  }
+  public func DebugValue_getVarInfo() -> BridgedSILDebugVariable { completeVariable(nil) }
+  public func AllocStack_getVarInfo() -> BridgedSILDebugVariable { completeVariable(BridgedValue(obj: obj).getType().getObjectType()) }
+  public func AllocBox_getVarInfo() -> BridgedSILDebugVariable {
+    completeVariable(BridgedType.getBoxFieldType(BridgedValue(obj: obj).getType().getCanType(), 0, BridgedFunction(obj: node.function!)).getObjectType())
+  }
   public func DebugValue_getDebugReconstructionBlock() -> OptionalBridgedBasicBlock {
     OptionalBridgedBasicBlock(obj: node.debugExtra?.block)
   }

@@ -260,7 +260,6 @@ public struct NsilFunctionFlags: OptionSet {
   public static let hasOptimizeNone = NsilFunctionFlags(bit: 16)
   public static let isExportedSpecialization = NsilFunctionFlags(bit: 17)
   public static let isImplicit = NsilFunctionFlags(bit: 18)
-  public static let hasDynamicSelfMetadata = NsilFunctionFlags(bit: 19)
   public static let isAutodiffVJP = NsilFunctionFlags(bit: 20)
   public static let isAutodiffSubsetParametersThunk = NsilFunctionFlags(bit: 21)
   public static let isDebugReconstructionOnly = NsilFunctionFlags(bit: 22)
@@ -286,6 +285,10 @@ public class NsilFunctionNode: NsilObject {
   final var blockNumbers: Int32 = 0
   /// For the client: what a pass manager keeps for each function.
   final var clientData: AnyObject? = nil
+  /// SILFunction's flags of the same names: set in OSSA when a pass erases a block, and when
+  /// it makes an unreachable. The pass has to repair the function and reset them.
+  public final var needBreakInfiniteLoops = false
+  public final var needCompleteLifetimes = false
   final var nextInModule: SwiftObject? = nil
 
   public final var nsilFlags: NsilFunctionFlags { get { flags } set { flags = newValue } }

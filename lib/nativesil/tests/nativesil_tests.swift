@@ -15,6 +15,7 @@ func libTests(_ t: Tests) {
     ntRun(t, ntTestDebugInfo)
     ntRun(t, ntTestVerifier)
     ntRun(t, ntTestApplies)
+    ntRun(t, ntTestUpstreamRules)
     ntRun(t, ntTestEffects)
     ntRun(t, ntTestTables)
     ntRun(t, ntTestOrders)
