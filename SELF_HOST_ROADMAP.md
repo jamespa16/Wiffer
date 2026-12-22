@@ -920,20 +920,25 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
-**Upper half so far: `lib/sillower` (2026-12-21).**
+**As built, upper half: `lib/sillower` (2026-12-22).** Open: `test/embedded` and the
+vendored passes in the route.
 
-- **Type layout** equals upstream's for every type compared: `hello` (249 field offsets,
-  5,579 enum cases, 1,656 sizes) and the kernel (3,161, 40,331 and 11,907), against
-  `swiftc` by `layout_oracle.py`. Of the kernel's types, 564 with type parameters are left
-  out, 371 that can't be type arguments have no check of their extra inhabitants, and
-  10 can't be written in SIL source. `browse` and the other programs aren't compared yet.
-- **Code:** all of `hello` and trivial types in general. `hello` and four test programs give
-  `swiftc`'s answers at -Onone and -Osize, in the x86 interpreter; nothing has run under
-  QEMU or in Wiffer yet. Classes, closures with contexts and coroutines are next; 2,593 of
-  the kernel's 6,132 functions lower now.
+- **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
+  kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
+  `wld`. **Wiffer boots on them, and `./run.sh --test` passes:** 622 checks, selftest 975.
+- **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
+  kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
+  compared: types with type parameters, and at most 11 per program that SIL source can't
+  name. Types that can't be type arguments have no check of their extra inhabitants.
+- **Answers:** seven programs give `swiftc`'s output at -Onone and -Osize and end with
+  no object left (`tools/swallow/silroute/answers.sh`).
+- **Size,** without LTO or passes of our own: /bin 22.1 MB against 15.4, the kernel 3.0
+  against 2.04. The largest frames: 45 KB in browse (36 upstream), 12 KB in js (1.7).
+- **A slow kernel looked like a broken timer.** Three sleep selftests failed on every run:
+  bridge.h's `static inline` functions were real calls, so `memmove` made two per byte
+  and a console flush took 179M cycles. They are now instructions at the call site.
 - **Decided:** a non-throwing function can be converted to a throwing type, and a throw
-  is the carry flag. So every non-throwing function whose address is used other than
-  by calling it directly returns with carry clear (one byte, `clc`); no thunks.
+  is the carry flag. So every non-throwing function returns with carry clear (one byte, `clc`); no thunks.
 - At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
   `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
   ours needs only the first.
