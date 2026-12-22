@@ -389,6 +389,7 @@ public struct NsilFunctionFlags: OptionSet {
   mutating func set(_ f: NsilFunctionFlags, _ on: Bool) { if on { insert(f) } else { remove(f) } }
 }
 
+@_semantics("arc.immortal")
 public class NsilFunctionNode: NsilObject {
   final var nsilModule: Unmanaged<NsilModule>! = nil
   final var nameIdentifier = swift.Identifier()

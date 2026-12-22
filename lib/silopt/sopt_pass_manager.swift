@@ -143,6 +143,9 @@ public final class SoptPassManager {
       calleeCache = nil
       for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
     }
+    // What a function does to memory is news for its callers, not for its own passes. (Upstream
+    // runs them again.)
+    if changes == Kind.Effects.rawValue { return }
     guard let f, let i = existingInfo(f) else { return }
     i.completedPasses = []
     i.coldBlocks = nil
@@ -356,7 +359,7 @@ public final class SoptPassManager {
     // A pass that erased something and did not say so.
     if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
     module.flushDeleted()
-    if !currentPassChanged && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
+    if (!currentPassChanged || soptIdempotentPasses.contains(pass.name)) && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
     if options.verifyEach && currentPassChanged { verify(f) }
     finish(f)
   }

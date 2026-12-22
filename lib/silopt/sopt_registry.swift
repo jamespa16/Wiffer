@@ -206,3 +206,11 @@ func soptFunctionTests() -> [FunctionTest] {
     isOptimizableLazyPropertyGetterTest,
   ]
 }
+
+/// Passes that find nothing right after they changed something, so that they need not run
+/// again before another pass changes the function.
+let soptIdempotentPasses: Set<String> = [
+  "arc-sequence-opts", "cond-fail-optimization", "dce", "dead-access-scope-elimination",
+  "dead-debug-variable-elimination", "dead-object-elimination", "dead-store-elimination", "early-sroa",
+  "late-release-hoisting", "merge-borrow-scopes", "merge-cond_fails", "release-hoisting", "sroa", "stack-promotion",
+]

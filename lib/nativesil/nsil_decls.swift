@@ -276,6 +276,7 @@ final class NsilNominalInfo {
   var declaredType = BridgedASTType(type: nil)
 }
 
+@_semantics("arc.immortal")
 public class NsilDeclNode: NsilObject {
   fileprivate(set) final var nsilContext: Unmanaged<NsilASTContext>! = nil
   final var nsilNameIdentifier = swift.Identifier()

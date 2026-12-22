@@ -10,6 +10,7 @@ enum NsilNodeKind: UInt8 {
 }
 
 /// Everything that a NodeSet can contain: values and instructions.
+@_semantics("arc.immortal")
 public class NsilValueNode: NsilObject {
   final var nodeKind = NsilNodeKind.instruction
   /// BridgedValue.Ownership of arguments, undef, and forwarding instructions.
@@ -164,6 +165,7 @@ public class NsilInstNode: NsilValueNode {
   final var extra: NsilInstExtra? = nil
 }
 
+@_semantics("arc.immortal")
 public class NsilBlockNode: NsilObject {
   final var nsilNext: SwiftObject? = nil
   final var nsilPrevious: SwiftObject? = nil
