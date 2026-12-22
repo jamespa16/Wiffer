@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6 and SH8 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -872,9 +872,8 @@ upstream and our own verifier:
   SROA, DCE and ARC are enough: fetch and the kernel then have less SIL than with upstream's
   whole pipeline, cat 1% more. That is the order they are being written in; the table is
   in `lib/silopt/README.md`. Speed wasn't measured.
-- **Open:** these passes, and the generic specialiser and the other mandatory passes that are
-  C++ (SH9). With the whole stdlib loaded, `mandatory-performance-optimizations` doesn't end
-  without the specialiser.
+- **Open:** these passes. The generic specialiser and the other mandatory passes that are C++
+  are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -911,7 +910,7 @@ upstream and our own verifier:
 the layouts and the runtime before Swallow type-checks anything.
 
 **As built, lower half: `lib/codegen` (2026-12-21).** The lowering from SIL
-(`lib/sillower`), layouts and the SIL route are the upper half, in progress.
+(`lib/sillower`), layouts and the SIL route are the upper half.
 
 - Machine-level IR, selection, linear scan with splitting, frames, SysV and our own
   convention, coroutines, noSSE functions, static data, `Machine` operations and
@@ -1054,6 +1053,28 @@ oracle diff is empty.
 only running Swallow itself) builds every binary, and `./run.sh --test`,
 `--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
 green.
+
+**In progress (2026-12-22).** SILGen waits for SH8. The mandatory passes don't: they are
+written against `swiftc`'s SIL.
+
+- **Generic specialiser, done** (`lib/silopt/sopt_specialize*.swift`): functions, class
+  methods with their vtables, witness methods with their tables, `partial_apply` with
+  reabstraction thunks. Generics that grow for ever give upstream's two errors.
+  `mandatory-performance-optimizations` on raw hello, cat, nc, wc and ping: the 1,958 to
+  2,086 functions that pair up per program equal `sil-opt`'s, but for the name of one called
+  function in ping. Another 144 to 171 per program don't pair up, nearly all library
+  functions that only upstream loads. fetch, sysmon, vkinfo and the kernel have no
+  comparison.
+- **SIL text is ambiguous:** it prints requirements without argument labels, so
+  `BinaryInteger.init(_:)` and `init(truncatingIfNeeded:)` look the same. `sil-opt` takes the
+  first match, and a transparent function then inlines itself for ever (41 GB of memory in
+  one run, so give it limits). We leave such calls alone. SIL straight from our SILGen won't
+  have the problem.
+- **Not reused:** the stdlib's ready-made specialisations, which are found by mangled name.
+- **Memory-lifetime verifier, done** (`lib/silload/sld_verify_memory.swift`): on upstream's
+  failure tests it rejects the 62 functions of 75 that `sil-opt` does.
+- **Next:** mandatory inlining, capture promotion and closure lifetimes, definite
+  initialisation with its diagnostics, constant propagation and unreachable code.
 
 ---
 

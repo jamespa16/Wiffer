@@ -1785,15 +1785,21 @@ at a time: `declare`, `loadBody`, `module.eraseBody`.
 `sldVerify(f, context, lifetimes: .complete, limit:)` returns `[SldVerifierError]`:
 structure, dominance, types, flow and ownership, then upstream's Swift verifier. It
 never traps on bad SIL, which upstream's does, so don't call that one directly. Use
-`.incomplete` for SILGen's output. It doesn't check that memory is initialised where it
-is read.
+`.incomplete` for SILGen's output. Its `.memory` step checks that memory is initialised
+where it is read and destroyed once.
+
+SIL text prints a protocol requirement without its argument labels, so `init(_:)` and
+`init(truncatingIfNeeded:)` can be the same reference. A call that fits two
+implementations stays as it is.
 
 ### silopt
 
 `swiftc`'s Swift optimizer (its `Sources/Optimizer`) over `nativesil`, with what is C++
 below it upstream: dominators, loops, callees, pass manager, inliner, devirtualiser,
-ownership lowering (SELF_HOST_ROADMAP.md SH5). `lib/silopt/README.md` is its reference,
-with the differences from upstream. No generic specialiser yet.
+the generic specialiser, ownership lowering (SELF_HOST_ROADMAP.md SH5, SH9).
+`lib/silopt/README.md` is its reference, with the differences from upstream. Function
+bodies, witness tables and vtables can come in on demand (`functionLoader`,
+`module.witnessTableLoader`, `module.vTableLoader`).
 
 ```swift
 let manager = SoptPassManager(module, SoptOptions())
