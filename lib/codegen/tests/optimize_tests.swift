@@ -107,6 +107,31 @@ func optimizerTests(_ t: Tests) {
         f.trapif(f.icmp(.slt, f.arg(1), zero))
         f.ret([f.arg(0)])
     }, [(.trapif, 2), (.icmp, 2), (.or, 0)])
+    func subscripts(_ f: CgFunction, assume: Bool, between: () -> Void = {}) {
+        let i = f.arg(0)
+        f.trapif(f.icmp(.slt, i, f.iconst(.i64, 0)))
+        between()
+        let n = f.load(.i64, f.arg(1), 16)
+        if assume { f.assumeNonNegative(n) }
+        f.trapif(f.icmp(.sge, i, n))
+        f.trapif(f.icmp(.slt, i, f.iconst(.i64, 0)))
+        f.ret([f.load(.i64, f.bin(.add, i, f.arg(1)), 32)])
+    }
+    check("two bounds, one check", [.i64, .i64], [.i64], { _, f in subscripts(f, assume: true) }, [(.trapif, 1), (.icmp, 1), (.load, 2)])
+    check("a count that may be negative", [.i64, .i64], [.i64], { _, f in subscripts(f, assume: false) }, [(.trapif, 2), (.icmp, 2)])
+    check("a store between two bounds", [.i64, .i64], [.i64], { _, f in subscripts(f, assume: true) { f.store(f.arg(0), f.arg(1), 64) } }, [(.trapif, 2), (.icmp, 2)])
+    check("a load of what was checked", [.i64, .i64], [.i64], { _, f in
+        let i = f.arg(0)
+        f.trapif(f.icmp(.slt, i, f.iconst(.i64, 0)))
+        let n = f.load(.i64, f.bin(.add, i, f.arg(1)))
+        f.assumeNonNegative(n)
+        f.trapif(f.icmp(.sge, i, n)); f.ret([n])
+    }, [(.trapif, 2), (.icmp, 2)])
+    check("a bound that isn't negative as the other isn't", [.i64], [.i64], { _, f in
+        let i = f.arg(0)
+        f.trapif(f.icmp(.slt, i, f.iconst(.i64, 0)))
+        f.trapif(f.icmp(.sge, i, f.bin(.ashr, i, f.iconst(.i64, 1)))); f.ret([i])
+    }, [(.trapif, 2), (.icmp, 2)])
     check("two conditions", [.i64, .i64], [.i64], { _, f in
         let a = f.block(), b = f.block()
         f.br(f.bin(.and, f.icmp(.ult, f.arg(0), f.arg(1)), f.icmp(.ne, f.arg(1), f.iconst(.i64, 5))), a, [], b, [])

@@ -491,6 +491,17 @@ final class CgFunction {
     func load(_ type: CgType, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false) -> Int32 {
         appendInst(CgInst(op: .load, type: type, volatile: volatile, a: addr, imm: offset), 1, type)
     }
+    /// `v` isn't negative here. Remembered (in `aux`) of a load that nothing with an effect
+    /// comes after, so that wherever the load is executed, this is, too.
+    func assumeNonNegative(_ v: Int32) {
+        let d = values[v].def
+        guard current >= 0, d >= blocks[current].first, d < insts.count, insts.count - Int(d) <= 32, insts[d].op == .load, insts[d].type.isInt else { return }
+        for k in Int(d) + 1 ..< max(Int(d) + 1, insts.count) {
+            let x = insts[k]
+            if x.resultCount == 0 || CgSelector.hasEffect(x) { return }
+        }
+        insts[d].aux = 1
+    }
     /// `padding`: so many bytes after it belong to nothing: they may be written, too.
     func store(_ v: Int32, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false, padding: Int = 0) {
         appendInst(CgInst(op: .store, type: values[v].type, aux: UInt8(max(0, min(padding, 15))), volatile: volatile, a: addr, b: v, imm: offset), 0, .void)

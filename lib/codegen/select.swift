@@ -118,7 +118,7 @@ final class CgSelector {
     }
 
     /// Things loads must not move across (a volatile load included).
-    private static func hasEffect(_ x: CgInst) -> Bool {
+    static func hasEffect(_ x: CgInst) -> Bool {
         switch x.op {
         case .store, .atomicload, .atomicstore, .atomicrmw, .cmpxchg, .fence, .barrier, .call, .callind, .cobegin,
              .cobeginind, .coend, .machine, .alloca, .stackrestore, .stacksave: return true

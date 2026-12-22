@@ -152,6 +152,7 @@ final class Gen {
             if chance(50) { add(v) }
             f.trapif(c)
             add(v)
+            if chance(40) { subscript_(t) }
         case 13:
             let a = f.wide(pick(.i64), pick(.i64)), b = f.wide(pick(.i64), pick(.i64))
             switch rng.below(5) {
@@ -224,6 +225,19 @@ final class Gen {
             add(f.icmp(.sge, i, k(8)))
         } else { add(c) }
         if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// An index checked against a count in memory that isn't negative.
+    func subscript_(_ t: CgType) {
+        let n = f.bin(.lshr, pick(t), f.iconst(t, Int64(rng.below(t.bits - 1)) + 1)), s = f.slotaddr(f.slot(size: 8, align: 8))
+        f.store(n, s)
+        if chance(70) { f.fence(.seqcst) }
+        let i = chance(70) ? f.bin(.and, pick(t), f.iconst(t, Int64(rng.below(4)))) : pick(t)
+        if chance(90) { f.trapif(f.icmp(.slt, i, f.iconst(t, 0))) }
+        if chance(20) { add(f.bin(.xor, i, pick(t))) }
+        let c = f.load(t, s)
+        if chance(80) { f.assumeNonNegative(c) }
+        f.trapif(f.icmp(chance(90) ? .sge : .sgt, i, c))
+        add(i); add(c)
     }
     /// A value of several fields copied: loads, then stores, or both by turns.
     func copies() {

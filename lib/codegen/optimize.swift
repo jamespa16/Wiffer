@@ -269,6 +269,43 @@ final class CgOptimizer {
         return x
     }
 
+    /// The check `c`, i >= n, right after the check i < 0: i >= n without signs does for
+    /// both, if n isn't negative, and not only because i isn't. The first check goes.
+    private func bounds(_ c: Int32) -> Int32 {
+        guard let x = def(c), x.op == .icmp, x.aux == CgCC.sge.rawValue || x.aux == CgCC.uge.rawValue else { return c }
+        let i = find(x.a), n = find(x.b)
+        if constant(i) != nil || number[i] == number[n] { return c }
+        if let k = constant(n) { if CgOptimizer.signed(k, x.type) < 0 { return c } } else {
+            let k = signBlock[number[n] >> 1]
+            if !(k >= 0 && dom.dominates(k, block)) {
+                guard let y = def(n), y.op == .load, y.aux == 1 else { return c }
+            }
+        }
+        let start = Int(listStart[block])
+        var at = list.count - 1, steps = 0
+        while at >= start && steps < 24 {
+            let y = f.insts[list[at]]
+            if y.op == .trapif {
+                guard let z = def(find(y.a)), z.op == .icmp, z.type == x.type, z.aux == CgCC.slt.rawValue, find(z.a) == i, constant(find(z.b)) == 0 else { return c }
+                for k in at..<(list.count - 1) { list[k] = list[k + 1] }
+                list.removeLast()
+                changes += 1
+                if x.aux == CgCC.uge.rawValue { return c }
+                let v = newValue(CgInst(op: .icmp, type: x.type, aux: CgCC.uge.rawValue, a: i, b: n), .i1)
+                list.append(f.values[v].def)
+                return v
+            }
+            if y.op == .load {
+                // Not from an address that i may have been checked for
+                let p = place(y.a, y.imm)
+                if y.volatile || p.root == Int64(number[i] >> 1) { return c }
+                if p.root >= 0 && p.root < 1 << 40, let z = def(Int32(p.root)), z.op != .load && z.op != .call && z.op != .callind { return c }
+            } else if y.resultCount == 0 || CgSelector.hasEffect(y) { return c }
+            at -= 1; steps += 1
+        }
+        return c
+    }
+
     // MARK: Arithmetic
 
     private func fold(_ op: CgOp, _ t: CgType, _ x: UInt64, _ y: UInt64) -> UInt64? {
@@ -755,7 +792,10 @@ final class CgOptimizer {
         case .load:
             if x.volatile { f.insts[i] = x; list.append(i); return true }
             let p = place(x.a, x.imm)
-            if let v = contents(p, x.type) { replace(x.result, v); return true }
+            if let v = contents(p, x.type) {
+                if x.aux == 1 && constant(v) == nil && !isPositive(v) { signBlock[number[v] >> 1] = block }
+                replace(x.result, v); return true
+            }
             f.insts[i] = x; list.append(i)
             remember(p, x.type, x.result)
             return true
@@ -785,14 +825,19 @@ final class CgOptimizer {
                 for v in [y.a, y.b] {
                     let c = use(find(v))
                     if constant(c) == 0 { continue }
+                    let u = bounds(c)
                     list.append(Int32(f.insts.count))
-                    f.insts.append(CgInst(op: .trapif, type: .void, a: c, imm: x.imm))
+                    f.insts.append(CgInst(op: .trapif, type: .void, a: u, imm: x.imm))
+                    if u != c { learn(u, 0) }
                     learn(c, 0)
                 }
                 return true
             }
+            let c = x.a
+            x.a = bounds(c)
             f.insts[i] = x; list.append(i)
-            learn(x.a, 0)
+            if x.a != c { learn(x.a, 0) }
+            learn(c, 0)
             return true
         case .br:
             let t = x.poolStart, e = t + 2 + f.pool[t + 1]
