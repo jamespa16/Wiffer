@@ -269,7 +269,7 @@ extension SwlExprChecker {
             if let local = localTypes[d.id] {
                 t = local
                 if isInout(t) { t = lvalue(types.typeOperand(t, 0)) }
-                else if !d.modifiers.contains(.let) { t = lvalue(t) }
+                else if !d.modifiers.contains(.let) || isSettable(d, .none, loc.node) { t = lvalue(t) }
             } else {
                 t = sema.variableType(of: d)
                 if d.modifiers.contains(.weak), object(t) == nil { t = optional(t) }
