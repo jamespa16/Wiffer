@@ -117,7 +117,6 @@ EDITS = {
     ],
     'SIL/Instruction.swift': [
         ('qualifiers', 'case isFullApplySite, is EndApplyInst', 'case IsFullApplySite(), is EndApplyInst', 1),
-        ('optional-none', 'OptionalBridgedInstruction()', 'OptionalBridgedInstruction(nil)', 1),
         superclass('public class Instruction : CustomStringConvertible, Hashable', 'NsilInstNode'),
         superclass('public final class MultipleValueInstructionResult : Value, Hashable', 'NsilOwnedValueNode'),
     ],
@@ -235,9 +234,6 @@ public func nsilVerify(_ function: Function, _ context: NsilContext) {
          'getBorrowIntroducers(\n    _ context: any Context\n  ) -> LazyMapSequence<BorrowIntroducers,', 1),
         ('any-context', 'getEnclosingValues<Ctxt: Context>(_ context: Ctxt) -> EnclosingValues<Ctxt> {',
          'getEnclosingValues(_ context: any Context) -> EnclosingValues {', 1),
-    ],
-    'SIL/DataStructures/Worklist.swift': [
-        ('object-identifier', 'ObjectIdentifier(value)', 'value.nsilIdentity', 2),
     ],
     'SIL/Utilities/PhiUpdater.swift': [
         ('registration', Cut('func registerPhiUpdater() {', '  struct PhiUpdaterContext'), 'private enum NsilPhiUpdaterScope {\n', 1),

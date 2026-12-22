@@ -248,7 +248,7 @@ public struct CrossFunctionValueWorklist {
   }
 
   public mutating func pushIfNotVisited(_ value: Value) {
-    if pushedValues.insert(value.nsilIdentity).inserted {
+    if pushedValues.insert(ObjectIdentifier(value)).inserted {
       values.append(value)
     }
   }
@@ -260,7 +260,7 @@ public struct CrossFunctionValueWorklist {
   }
 
   public func hasBeenPushed(_ value: Value) -> Bool {
-    return pushedValues.contains(value.nsilIdentity)
+    return pushedValues.contains(ObjectIdentifier(value))
   }
 }
 

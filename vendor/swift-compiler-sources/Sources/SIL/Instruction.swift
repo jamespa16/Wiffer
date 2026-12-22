@@ -329,7 +329,7 @@ extension OptionalBridgedInstruction {
   public var instruction: Instruction? { obj.getAs(Instruction.self) }
 
   public static var none: OptionalBridgedInstruction {
-    OptionalBridgedInstruction(nil)
+    OptionalBridgedInstruction()
   }
 }
 
