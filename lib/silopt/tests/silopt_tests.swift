@@ -12,6 +12,10 @@ func libTests(_ t: Tests) {
     ntRun(t, stTestDevirtualization)
     ntRun(t, stTestManager)
     ntRun(t, stTestPipelines)
+    ntRun(t, stTestClosures)
+    ntRun(t, stTestSpecializedFunctions)
+    ntRun(t, stTestCasts)
+    ntRun(t, stTestArrayCalls)
     stTestLarge(t)
 }
 
