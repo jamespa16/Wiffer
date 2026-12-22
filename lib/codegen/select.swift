@@ -473,7 +473,7 @@ final class CgSelector {
                     if let k = f.constant(x.b) { c = k } else { return }
                     from = x.a
                 } else if x.b >= 0 { return }
-                guard abs(c) < 1 << 28, let n = Int32(exactly: Int64(a.disp) + c << Int64(a.scale)) else { return }
+                guard c.magnitude < 1 << 28, let n = Int32(exactly: Int64(a.disp) + c << Int64(a.scale)) else { return }
                 a.disp = n; a.index = from
             default: return
             }

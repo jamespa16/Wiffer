@@ -21,6 +21,7 @@ final class CgCompiler {
     private unowned(unsafe) let module: CgModule
     private let mir = CgMIR()
     private let alloc: CgAllocator
+    private let forwarder: CgForwarder
     private var selector: CgSelector? = nil
     private let emitter: CgCodeEmitter
 
@@ -30,6 +31,7 @@ final class CgCompiler {
     init(_ module: CgModule) {
         self.module = module
         alloc = CgAllocator(mir)
+        forwarder = CgForwarder(mir)
         emitter = CgCodeEmitter(module, mir)
     }
 
@@ -40,6 +42,7 @@ final class CgCompiler {
             try s.select(f)
             let rbp = module.options.framePointers || mir.dynamicStack
             try alloc.run(noSSE: f.noSSE, framePointer: rbp)
+            if module.options.optimize { forwarder.run(alloc.moves, slots: alloc.slotSizes, place: { alloc.parameterLocation($0) }, home: { alloc.slot(of: $0) }) }
             inspect?(f, mir, alloc.moves)
             if module.options.check {
                 let c = CgChecker(mir)

@@ -69,7 +69,7 @@ extension SlwFunctionLowering {
         case .isUniqueInst:
             let l = try layout(try operand(i, 0).type.objectType), a = try address(i, 0)
             guard let r = l.plainReferences(), r.count == 1 else { throw SlwError("not one reference") }
-            try define(i, try isUnique(f.load(.i64, a, Int64(r[0].offset)), r[0].ref))
+            try define(i, try isUnique(f.load(.i64, a, Int64(r[0].offset)), r[0].ref, l))
         case .beginCOWMutationInst:
             guard let b = i as? BeginCOWMutationInst else { throw SlwError("no results") }
             try beginCOW(b)
@@ -569,8 +569,12 @@ extension SlwFunctionLowering {
             }
             return
         }
-        let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
         let overlaps = name.hasSuffix("BackToFront") || name.hasSuffix("FrontToBack")
+        if let c = f.constant(n), c >= 0, c <= 128 {
+            try cg { () throws(CgError) in try f.copyMemory(to, from, size: Int(c) * l.stride, overlapping: overlaps) }
+            return
+        }
+        let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
         try cg { () throws(CgError) in try f.libcall(overlaps ? "memmove" : "memcpy", [to, from, size]) }
     }
 }

@@ -93,6 +93,20 @@ func optimizerTests(_ t: Tests) {
         f.br(f.icmp(.ult, n, k), l, [n, k], e, [])
         f.start(e); f.ret([n])
     }, [(.br, 1), (.add, 1), (.icmp, 1)])
+    check("bounds of what isn't negative", [.i64, .i64], [.i64], { _, f in
+        let zero = f.iconst(.i64, 0), i = f.bin(.lshr, f.arg(0), f.iconst(.i64, 8))
+        f.trapif(f.bin(.or, f.icmp(.slt, i, zero), f.icmp(.sge, i, f.arg(1))))
+        // Now arg 1 is above i.
+        f.trapif(f.bin(.or, f.icmp(.slt, f.arg(0), zero), f.icmp(.sge, f.arg(0), f.arg(1))))
+        f.trapif(f.icmp(.slt, f.arg(1), zero))
+        f.ret([f.arg(0)])
+    }, [(.trapif, 2), (.icmp, 2), (.or, 0)])
+    check("two conditions", [.i64, .i64], [.i64], { _, f in
+        let a = f.block(), b = f.block()
+        f.br(f.bin(.and, f.icmp(.ult, f.arg(0), f.arg(1)), f.icmp(.ne, f.arg(1), f.iconst(.i64, 5))), a, [], b, [])
+        f.start(a); f.ret([f.arg(0)])
+        f.start(b); f.ret([f.arg(1)])
+    }, [(.br, 2), (.and, 0), (.icmp, 2)])
     check("a chain of comparisons is a switch", [.i8], [.i8], { _, f in
         // (rawValue: 0, 1, 2, ... -> the case with that number; else 200)
         let end = f.block(), p = f.param(end, .i8)

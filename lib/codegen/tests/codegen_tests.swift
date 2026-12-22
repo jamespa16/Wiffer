@@ -161,7 +161,7 @@ func libTests(_ t: Tests) {
         builtinTests(t)
         expansionTests(t)
         scaleTests(t)
-        qemuTests(t)
+        if getenv("CG_NOQEMU") == nil { qemuTests(t) }
     }
     randomTests(t)
 }

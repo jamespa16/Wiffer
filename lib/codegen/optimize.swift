@@ -96,6 +96,8 @@ final class CgOptimizer {
     private let heads = CgVec<Int32>(), seen = CgVec<CgSeen>()
     /// By value number: a constant it is known to be, in `factBlock` and below.
     private let factValue = CgVec<Int64>(), factBlock = CgVec<Int32>()
+    /// By value number: it isn't negative, in this block and below.
+    private let signBlock = CgVec<Int32>()
     private let live = CgVec<Bool>(), visited = CgVec<Bool>()
     /// The instructions of each block after the pass, as indices.
     private let list = CgVec<Int32>(), listStart = CgVec<Int32>(), listCount = CgVec<Int32>()
@@ -161,7 +163,7 @@ final class CgOptimizer {
         f.values.append(CgValue(type: t, def: Int32(f.insts.count)))
         f.insts.append(x)
         repl.append(x.result); number.append(x.result * 2)
-        factValue.append(0); factBlock.append(-1)
+        factValue.append(0); factBlock.append(-1); signBlock.append(-1)
         return x.result
     }
     private func shared(_ i: CgInst) -> Int32 {
@@ -206,6 +208,7 @@ final class CgOptimizer {
             guard t == .i1, let x = def(v) else { continue }
             switch x.op {
             case .icmp:
+                learnSign(x, c == 1)
                 // x == constant
                 if x.aux == (c == 1 ? CgCC.eq : CgCC.ne).rawValue, let k = constant(find(x.b)) { todo.append((find(x.a), k)) }
             case .and: if c == 1 { todo.append((find(x.a), 1)); todo.append((find(x.b), 1)) }
@@ -213,6 +216,44 @@ final class CgOptimizer {
             case .xor: if let k = constant(find(x.b)) { todo.append((find(x.a), c ^ k)) }
             default: break
             }
+        }
+    }
+    /// The comparison `x` came out as `yes`: is one of its operands not negative now?
+    private func learnSign(_ x: CgInst, _ yes: Bool) {
+        var cc = CgCC(rawValue: x.aux)!
+        if !yes { cc = cc.inverted }
+        var a = find(x.a), b = find(x.b)
+        // The bigger one first
+        switch cc {
+        case .slt, .sle, .ult, .ule: swap(&a, &b); cc = cc.swapped
+        case .sgt, .sge, .ugt, .uge: break
+        default: return
+        }
+        if cc == .sgt || cc == .sge {
+            // More than -1
+            if let k = constant(b), cc == .sgt, k == CgOptimizer.mask(x.type) { signBlock[number[a] >> 1] = block; return }
+            if constant(a) == nil && !isPositive(a) && isPositive(b) { signBlock[number[a] >> 1] = block }
+        } else if constant(b) == nil && !isPositive(b) && isPositive(a) { signBlock[number[b] >> 1] = block }
+    }
+    /// `v` isn't negative, as far as we know here.
+    private func isPositive(_ v: Int32, _ depth: Int = 0) -> Bool {
+        let t = f.values[v].type
+        if let c = constant(v) { return CgOptimizer.signed(c, t) >= 0 }
+        let k = signBlock[number[v] >> 1]
+        if k >= 0 && dom.dominates(k, block) { return true }
+        guard depth < 4, let x = def(v) else { return false }
+        func operand(_ o: Int32) -> Bool { isPositive(find(o), depth + 1) }
+        switch x.op {
+        case .zext: return true
+        case .lshr: if let c = constant(find(x.b)) { return c > 0 && c < UInt64(t.bits) }; return false
+        case .and: return operand(x.b) || operand(x.a)
+        case .or, .xor, .urem: return operand(x.a) && operand(x.b)
+        case .ashr, .udiv: return operand(x.a)
+        case .select: return operand(x.b) && operand(x.c)
+        case .saddo, .smulo:
+            let o = find(v + 1)
+            return v == x.result && (constant(o) ?? fact(o)) == 0 && operand(x.a) && operand(x.b)
+        default: return false
         }
     }
     private func fact(_ v: Int32) -> UInt64? {
@@ -303,6 +344,7 @@ final class CgOptimizer {
                 if x.op == .sub || x.op == .xor { return const(t, 0) }
                 if x.op == .and || x.op == .or { return x.a }
             }
+            if t == .i1, x.op == .or || x.op == .and, let r = range(&x) { return r }
             guard let c = constant(x.b) else { return nil }
             if let k = constant(x.a) { return fold(x.op, t, k, c).map { const(t, $0) } }
             switch x.op {
@@ -369,14 +411,24 @@ final class CgOptimizer {
             if sum.overflow { return nil }
             switch y.op {
             case .iconst: return const(.i64, UInt64(bitPattern: sum.partialValue))
-            case .slotaddr: if abs(sum.partialValue) < 1 << 30 { return shared(CgInst(op: .slotaddr, type: .i64, a: y.a, imm: sum.partialValue)) }
-            case .symaddr: if abs(sum.partialValue) < 1 << 30 { return shared(CgInst(op: .symaddr, type: .i64, sym: y.sym, imm: sum.partialValue)) }
+            case .slotaddr: if sum.partialValue.magnitude < 1 << 30 { return shared(CgInst(op: .slotaddr, type: .i64, a: y.a, imm: sum.partialValue)) }
+            case .symaddr: if sum.partialValue.magnitude < 1 << 30 { return shared(CgInst(op: .symaddr, type: .i64, sym: y.sym, imm: sum.partialValue)) }
             case .lea where y.b < 0:
                 x.a = find(y.a); x.imm = sum.partialValue; changes += 1
                 if x.imm == 0 { return x.a }
             default: break
             }
         default: break
+        }
+        return nil
+    }
+    /// i < 0 || i >= n, i >= 0 && i < n: one comparison, if n isn't negative.
+    private func range(_ x: inout CgInst) -> Int32? {
+        guard let p = def(x.a), let q = def(x.b), p.op == .icmp, q.op == .icmp, p.type == q.type, find(p.a) == find(q.a) else { return nil }
+        let isOut = x.op == .or, zero = isOut ? CgCC.slt.rawValue : CgCC.sge.rawValue, end = isOut ? CgCC.sge.rawValue : CgCC.slt.rawValue
+        for (y, z) in [(p, q), (q, p)] where y.aux == zero && z.aux == end && constant(find(y.b)) == 0 && isPositive(find(z.b)) {
+            x = CgInst(op: .icmp, type: p.type, aux: isOut ? CgCC.uge.rawValue : CgCC.ult.rawValue, a: find(p.a), b: find(z.b)); changes += 1
+            return comparison(&x)
         }
         return nil
     }
@@ -393,6 +445,9 @@ final class CgOptimizer {
         let t = x.type
         if constant(x.a) != nil && constant(x.b) == nil { swap(&x.a, &x.b); cc = cc.swapped; x.aux = cc.rawValue }
         if x.a == x.b { return const(.i1, cc == .eq || cc == .ule || cc == .uge || cc == .sle || cc == .sge ? 1 : 0) }
+        // Signed comparisons of what isn't negative with what is
+        if cc == .slt || cc == .sge, let c = constant(x.b), CgOptimizer.signed(c, t) <= 0, isPositive(x.a) { return const(.i1, cc == .sge ? 1 : 0) }
+        if cc == .sgt || cc == .sle, let c = constant(x.b), CgOptimizer.signed(c, t) < 0, isPositive(x.a) { return const(.i1, cc == .sgt ? 1 : 0) }
         guard let c = constant(x.b) else {
             if cc == .eq || cc == .ne, let y = def(x.a), let z = def(x.b), y.op == z.op, y.op == .bswap || y.op == .zext || y.op == .sext {
                 let a = find(y.a), b = find(z.a)
@@ -549,7 +604,7 @@ final class CgOptimizer {
         findSlots()
         repl.removeAll(); number.removeAll()
         for v in 0..<f.values.count { repl.append(Int32(v)); number.append(Int32(v) * 2) }
-        factValue.fill(0, f.values.count); factBlock.fill(-1, f.values.count)
+        factValue.fill(0, f.values.count); factBlock.fill(-1, f.values.count); signBlock.fill(-1, f.values.count)
         var size = 64
         while size < f.insts.count { size *= 2 }
         heads.fill(-1, size); seen.removeAll()
@@ -662,6 +717,19 @@ final class CgOptimizer {
                 if c == 0 { return true }
                 f.insts[i] = CgInst(op: .trap, type: .void); list.append(i)
                 return false
+            }
+            if let y = def(x.a), y.op == .or {
+                // Two checks: the flags of each comparison are there anyway.
+                changes += 1
+                f.insts[i] = CgInst(op: .barrier, type: .void)
+                for v in [y.a, y.b] {
+                    let c = use(find(v))
+                    if constant(c) == 0 { continue }
+                    list.append(Int32(f.insts.count))
+                    f.insts.append(CgInst(op: .trapif, type: .void, a: c, imm: x.imm))
+                    learn(c, 0)
+                }
+                return true
             }
             f.insts[i] = x; list.append(i)
             learn(x.a, 0)
@@ -966,13 +1034,14 @@ final class CgOptimizer {
     /// word of bits or a table.
     private func chains() throws(CgError) {
         uses.fill(0, f.values.count)
-        let n = Int32(f.blocks.count)
-        incoming.fill(0, Int(n))
-        for b in 0..<n {
+        for b in 0..<f.blocks.count {
             let blk = f.blocks[b]
             for i in blk.first..<(blk.first + blk.count) { f.forEachUse(f.insts[i]) { uses[$0] += 1 } }
-            f.forEachSuccessor(f.terminator(b)) { incoming[$0] += 1 }
         }
+        conditions()
+        let n = Int32(f.blocks.count)
+        incoming.fill(0, Int(n))
+        for b in 0..<n { f.forEachSuccessor(f.terminator(b)) { incoming[$0] += 1 } }
         cfg.build(f, layout: false)
         usedElsewhere.fill(false, Int(n))       // (here: already part of a chain)
         for b in 0..<n where cfg.position[b] >= 0 && !usedElsewhere[b] {
@@ -1027,6 +1096,32 @@ final class CgOptimizer {
             }
             f.insts[f.blocks[b].first + f.blocks[b].count - 1] =
                 CgInst(op: .switch_, type: t, a: v, imm: Int64(first), poolStart: at, poolCount: Int32(links.count + 2))
+            changes += 1
+        }
+    }
+    /// A branch on `p || q` or `p && q`: two branches, if q is a comparison.
+    private func conditions() {
+        var b: Int32 = 0
+        while b < Int32(f.blocks.count) {
+            let i = f.blocks[b].first + f.blocks[b].count - 1, x = f.insts[i]
+            guard x.op == .br, let y = def(x.a), y.type == .i1, y.op == .or || y.op == .and, uses[x.a] == 1, constant(y.a) == nil, constant(y.b) == nil else { b += 1; continue }
+            var p = y.a, q = y.b
+            if def(q)?.op != .icmp || uses[q] != 1 { swap(&p, &q) }
+            guard var z = def(q), z.op == .icmp, uses[q] == 1 else { b += 1; continue }
+            let t = x.poolStart, e = t + 2 + f.pool[t + 1]
+            func edge(_ at: Int32) { for k in 0..<(2 + f.pool[at + 1]) { f.pool.append(f.pool[at + k]) } }
+            let second = newBlock(cold: f.blocks[b].cold)
+            z.result = -1
+            let c = put(z, .i1)
+            var at = Int32(f.pool.count)
+            edge(t); edge(e)
+            put(CgInst(op: .br, type: .void, a: c, poolStart: at, poolCount: Int32(f.pool.count) - at))
+            f.blocks[second].count = 2
+            at = Int32(f.pool.count)
+            if y.op == .or { edge(t); f.pool.append(second); f.pool.append(0) } else { f.pool.append(second); f.pool.append(0); edge(e) }
+            f.insts[i] = CgInst(op: .br, type: .void, a: p, poolStart: at, poolCount: Int32(f.pool.count) - at)
+            // Its values are used once, now by these.
+            while uses.count < f.values.count { uses.append(1) }
             changes += 1
         }
     }

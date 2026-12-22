@@ -70,7 +70,7 @@ final class CgChecker {
                     for a in stride(from: blk.argStart, to: blk.argStart + blk.argCount, by: 2) where m.edgeArgs[a] != m.edgeArgs[a + 1] {
                         for l in 0..<nl where given[l] == m.edgeArgs[a] { next[l] = -1 }
                     }
-                    for l in 0..<nl { for a in stride(from: blk.argStart, to: blk.argStart + blk.argCount, by: 2) where given[l] == m.edgeArgs[a + 1] { if paramAt(m.edgeArgs[a], l) { next[l] = m.edgeArgs[a] } } }
+                    for l in 0..<nl { for a in stride(from: blk.argStart, to: blk.argStart + blk.argCount, by: 2) where isSame(given[l], m.edgeArgs[a + 1]) { if paramAt(m.edgeArgs[a], l) { next[l] = m.edgeArgs[a] } } }
                 }
                 if let old = inState[s] {
                     var merged = old, changed = false
@@ -121,13 +121,21 @@ final class CgChecker {
         }
     }
 
+    /// The same value: also two constants that are equal.
+    private func isSame(_ a: Int32, _ b: Int32) -> Bool {
+        if a == b { return true }
+        if a < 0 || b < 0 || m.vregs[a].remat < 0 || m.vregs[b].remat < 0 { return false }
+        let x = m.remats[m.vregs[a].remat], y = m.remats[m.vregs[b].remat]
+        return x.kind == y.kind && x.sym == y.sym && x.value == y.value && (x.size == y.size || !m.vregs[a].isSSE)
+    }
+
     private func reads(_ i: Int) {
         let x = m.insts[i]
         for k in x.opStart..<(x.opStart + Int32(x.opCount)) {
             let o = m.operands[k]
             if o.cons.isDef { continue }
             if o.loc < 0 || Int(o.loc) >= state.count { problem = "operand \(k - x.opStart) (v\(o.vreg)) has no location"; return }
-            if state[Int(o.loc)] != o.vreg {
+            if !isSame(state[Int(o.loc)], o.vreg) {
                 problem = "operand \(k - x.opStart) expects v\(o.vreg) in \(name(o.loc)), which holds v\(state[Int(o.loc)])"
                 return
             }

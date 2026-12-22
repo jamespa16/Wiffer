@@ -114,7 +114,7 @@ final class Gen {
 
     func op() {
         budget -= 1
-        switch rng.below(38) {
+        switch rng.below(40) {
         case 0...5:
             let t = anyInt(), o: [CgOp] = [.add, .sub, .mul, .and, .or, .xor]
             add(f.bin(o[rng.below(6)], pick(t), pick(t)))
@@ -195,8 +195,33 @@ final class Gen {
             f.store(f.bin(o[rng.below(5)], f.load(t, a, off), pick(t)), a, off)
         case 30: atomic()
         case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
+        case 32, 33: bounds()
         default: if f.noSSE { op() } else { floatOp() }
         }
+    }
+    /// A small number, maybe below 0, against a length: what array accesses check.
+    func bounds() {
+        let t: CgType = chance(30) ? .i32 : .i64
+        func k(_ v: Int) -> Int32 { f.iconst(t, Int64(v)) }
+        var i = f.bin(.and, pick(t), k(7))
+        if chance(40) { i = f.bin(.sub, i, k(rng.below(4))) }
+        let n = chance(40) ? k(rng.below(9)) : f.bin(.sub, f.bin(.and, pick(t), k(15)), k(rng.below(3) * rng.below(3)))
+        let low = f.icmp(chance(80) ? .slt : .sle, i, k(0)), high = f.icmp(chance(80) ? .sge : .ugt, i, n)
+        let isIn = chance(40)
+        let c = isIn ? f.bin(.and, f.icmp(.sge, i, k(0)), f.icmp(.slt, i, n)) : f.bin(.or, low, high)
+        if chance(30) {
+            // Out of range: a trap, but not often.
+            f.trapif(f.bin(.or, f.icmp(.eq, f.bin(.and, pick(.i64), f.iconst(.i64, 0xfff)), f.iconst(.i64, 77)), f.icmp(.sgt, i, k(7))))
+            add(f.icmp(.sge, i, k(8)))
+        } else { add(c) }
+        if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// A condition for a branch: often two comparisons.
+    func condition() -> Int32 {
+        if chance(60) { return pick(.i1) }
+        func one() -> Int32 { let t = anyInt(); return f.icmp([.eq, .ne, .ult, .sge, .sgt, .slt][rng.below(6)], pick(t), chance(50) ? f.iconst(t, Int64(rng.below(5) - 1)) : pick(t)) }
+        let c = f.bin(chance(50) ? .or : .and, one(), chance(80) ? one() : pick(.i1))
+        return chance(30) ? f.bin(chance(50) ? .or : .and, c, one()) : c
     }
     func atomic() {
         let t = anyInt()
@@ -265,7 +290,7 @@ final class Gen {
         let ts = types(rng.below(4)), a = f.block(), b = f.block(cold: chance(20)), j = f.block()
         let direct = chance(30)
         let ps = ts.map { f.param(j, $0) }
-        if direct { f.br(pick(.i1), a, [], j, ts.map { pick($0) }) } else { f.br(pick(.i1), a, [], b, []) }
+        if direct { f.br(condition(), a, [], j, ts.map { pick($0) }) } else { f.br(condition(), a, [], b, []) }
         f.start(a)
         scoped { region(depth - 1); f.jump(j, ts.map { pick($0) }) }
         if !direct {
