@@ -46,15 +46,18 @@ func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ ful
 /// declare are missing.
 func fixtures(_ t: Tests, _ library: StxTypeTable) {
     t.section("fixtures")
-    for (name, floor, equal) in [("onone", 28, 71), ("osize", 20, 58), ("raw", 15, 50), ("upstream", 150, 379), ("upstream-loc", 64, 0)] {
+    var all = LoadStats()
+    for (name, loaded, equal) in [("onone", 28, 71), ("osize", 21, 59), ("raw", 15, 50), ("upstream", 153, 379), ("upstream-loc", 64, 0)] {
         guard let text = t.readFile("lib/siltext/fixtures/\(name).sil") else { continue }
         var s = LoadStats()
-        loadFile(library, text, .printed, name, &s, print: true)
+        loadFile(library, text, .printed, "siltext/" + name, &s, print: true)
         print("  \(name): \(s.loaded) of \(s.bodies) bodies, \(s.instructions) instructions, \(s.verified) verified, \(s.printed.equal) of \(s.printed.items) items print equal")
         if getenv("SILLOAD_VERBOSE") != nil { report(s) }
-        t.check(s.loaded >= floor, name, "\(s.loaded) bodies loaded, \(floor) before")
-        t.check(s.printed.equal >= equal, name, "\(s.printed.equal) items print equal, \(equal) before")
+        t.equal(s.loaded, loaded, name + ": bodies that load")
+        t.equal(s.printed.equal, equal, name + ": items that print equal")
+        all.notLoaded += s.notLoaded
     }
+    checkNotLoaded(t, all) { $0.hasPrefix("siltext/") }
     // module.swift, a whole program: swiftc -Onone -emit-silgen -wmo -parse-as-library
     // -module-name module -target x86_64-unknown-none-elf -enable-experimental-feature Embedded
     // printing.sil is what sil-opt makes of hand-written functions: an apply of a type with
@@ -235,8 +238,9 @@ func upstreamTests(_ t: Tests, _ text: [UInt8]) {
     }
     report(s)
     t.check(s.files >= 714, "all 714 files are there", "\(s.files)")
-    t.check(s.clean >= 687, "files without errors", "\(s.clean)")
-    t.check(s.loaded >= 10_412, "bodies loaded", "\(s.loaded)")
+    t.equal(s.clean, 691, "files without errors")
+    t.equal(s.loaded, 10_416, "bodies loaded")
+    checkNotLoaded(t, s) { $0.hasSuffix(".sil") }
     let expected = Set(upstreamRejects.flatMap { x in x.functions.map { "\(x.file) \($0)" } })
     for r in s.rejected where !expected.contains(r) { t.check(false, "the vendored verifier accepts \(r)") }
     t.equal(s.rejected.count, expected.count, "bodies that the vendored verifier rejects")

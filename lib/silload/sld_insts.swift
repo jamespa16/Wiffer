@@ -494,7 +494,7 @@ extension SldLoader {
             s.small = try fieldIndex(x.decls[0], t)
             one(t.getFieldType(s.small, f, false))
         case .tuple:
-            if x.types.isEmpty { one(BridgedType(ast.tupleType(x.values.map { $0.bridged.getType().ast }))) } else { one(try stated(0, &b)) }
+            if x.types.isEmpty { one(BridgedType(ast.tupleType(x.values.map { $0.bridged.getType().ast }, keepsOne: true))) } else { one(try stated(0, &b)) }
         case .tuple_extract, .tuple_element_addr:
             let t = try operand(0)
             guard let i = x.ints.first, i >= 0 && i < t.getNumTupleElements() else { throw SldError("no such element") }

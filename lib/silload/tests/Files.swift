@@ -66,6 +66,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     var items: [StxItem] = []
     do { while let i = try reader.next() { items.append(i) } } catch {
         stats.fail("siltext: \(error.message)", name)
+        stats.notLoaded.append("\(name): siltext: line \(error.line): \(error.message)")
         return
     }
     var s = stats, before = 0
@@ -74,10 +75,12 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     let opaque = isOpaque || mode == .source && contains(text, "-enable-sil-opaque-values")
     withLoader(library, items) { l in
         if opaque { l.module.hasLoweredAddresses = false }
-        func tryLoad(_ what: () throws(SldError) -> Void) -> Bool {
+        /// `of`: the function's name, if it is one.
+        func tryLoad(_ of: StxName? = nil, _ what: () throws(SldError) -> Void) -> Bool {
             do throws(SldError) { try what(); return true } catch {
                 let at = error.item.isEmpty ? "" : " @\(l.ctx.string(error.item))" + (error.instruction >= 0 ? " %\(error.instruction)" : "")
                 s.fail(generalized(error.message), name + at)
+                s.notLoaded.append(name + (of.map { " " + l.ctx.string($0) } ?? "") + ": " + error.message.replacing(10, by: 32))
                 return false
             }
         }
@@ -87,11 +90,8 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
                 if case .function(let f) = i {
                     s.functions += 1
                     if f.body != nil { s.bodies += 1 }
-                    if !tryLoad({ () throws(SldError) in functions.append((f, try l.declare(f))) }) { s.notLoaded.append("\(name) \(l.ctx.string(f.name))") }
-                } else {
-                    var cause = ""
-                    if !tryLoad({ () throws(SldError) in do throws(SldError) { try l.load(i) } catch { cause = error.message; throw error } }) { s.notLoaded.append("\(name): \(cause)") }
-                }
+                    _ = tryLoad(f.name) { () throws(SldError) in functions.append((f, try l.declare(f))) }
+                } else { _ = tryLoad { () throws(SldError) in try l.load(i) } }
             }
         }
         let context = NsilContext(l.module), types = l.table
@@ -100,7 +100,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
         var missing = Set<StxName>()      // bodies that don't load: counted there
         for (f, r) in functions where f.body != nil {
             missing.insert(f.name)
-            guard tryLoad({ () throws(SldError) in try l.loadBody(f, r) }) else { s.notLoaded.append("\(name) \(l.ctx.string(f.name))"); continue }
+            guard tryLoad(f.name, { () throws(SldError) in try l.loadBody(f, r) }) else { continue }
             missing.remove(f.name)
             s.loaded += 1
             s.instructions += f.body!.insts.count
@@ -140,6 +140,25 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     for e in s.errors.values { after += e.count }
     if after == before { s.clean += 1 }
     stats = s
+}
+
+extension String {
+    func replacing(_ a: UInt8, by b: UInt8) -> String { String(decoding: utf8.map { $0 == a ? b : $0 }, as: UTF8.self) }
+}
+
+/// fixtures/not-loaded.txt: what doesn't load of the files whose name `isAbout` accepts, with
+/// the error, and nothing else. Each group has its reason in a comment.
+func checkNotLoaded(_ t: Tests, _ s: LoadStats, _ isAbout: (Substring) -> Bool) {
+    guard let text = t.readFile("lib/silload/fixtures/not-loaded.txt") else { return }
+    var expected: [String] = []
+    for line in text.split(separator: 10) where line.first != 0x23 {
+        let l = String(decoding: line, as: UTF8.self)
+        if isAbout(l.prefix { $0 != " " && $0 != ":" }) { expected.append(l) }
+    }
+    let known = Set(expected), found = Set(s.notLoaded)
+    for x in s.notLoaded where !known.contains(x) { t.check(false, "loads", x) }
+    for x in expected.sorted() where !found.contains(x) { t.check(false, "still doesn't load (or for another reason): take it out of not-loaded.txt", x) }
+    t.equal(s.notLoaded.count, expected.count, "items that don't load, all of them known")
 }
 
 func report(_ s: LoadStats) {

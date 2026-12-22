@@ -37,6 +37,9 @@ opened types, names of pack parameters) and what upstream prints in comments (`n
   typealiases, labels, `@autoclosure`, `T...`. The tests take it out of the original too.
 - The Swift declarations at the top, imports, the list of visible declarations, the map of file
   names. `text(declarations:)` takes them from the caller.
+- Whether the only, unnamed parameter of a function was written `some P`: upstream then has
+  `$(τ_0_0).Iterator` and else `$τ_0_0.Iterator`, which is what we print. Next to a parameter with
+  a name it is known. Once in the standard library.
 - `any AnyObject` prints as `AnyObject` (once in upstream's tests).
 - In the witnesses of Error's conformance to itself (`...TS`) upstream's own output has `$*Error`,
   a protocol as a type. We print `any Error`, which is also what sil-opt makes of it.
@@ -68,6 +71,9 @@ stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had
 `SILLOAD_CORPUS=build/silcorpus` runs every binary that `tools/swallow/silcorpus/corpus.sh` wrote
 instead: each body loaded, verified, printed, compared and erased. `SILLOAD_FORMS=Osize,Raw`
 picks forms (or a directory). It needs `WIFFER_HOSTTEST_MAX_SECS=7200`.
+
+`fixtures/not-loaded.txt` names every item of the test files that doesn't load, with the error, under
+the reason. The test compares it exactly, both ways.
 
 The 32 functions that the vendored verifier rejects are in `upstreamRejects`; sil-opt rejects them
 for the same reasons.

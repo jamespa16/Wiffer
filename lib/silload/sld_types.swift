@@ -37,11 +37,15 @@ extension SldLoader {
             if es.count == 1, let e = es.first, e.label.isEmpty, e.flags & StxElemFlags.variadic == 0,
                ctx[e.type].kind != .prefixed || ctx[e.type].name != ctx.words.repeat { return try type(e.type, s, lowered: lowered) }
             var types: [BridgedASTType] = [], labels: [swift.Identifier] = []
+            // `_:` is no label; `(_: T)` is a tuple of one element, `(T)` isn't.
+            var isOne = false
             for e in es {
                 types.append(try element(e, s, lowered))
-                labels.append(identifier(e.label))
+                let isUnnamed = ctx.bytes(e.label).elementsEqual([0x5f])
+                labels.append(isUnnamed ? swift.Identifier() : identifier(e.label))
+                if isUnnamed && es.count == 1 { isOne = true }
             }
-            return ast.tupleType(types, labels: labels)
+            return ast.tupleType(types, labels: labels, keepsOne: isOne)
         case .metatype:
             let base = ctx.elem(t, 0).type, i = try type(base, s, lowered: false)
             // `(any P).Type` is the type of the value `(any P).self`; not so `any (P & Q).Type`.
