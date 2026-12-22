@@ -167,7 +167,9 @@ private func cloneIntoBlocks(_ i: BridgedInstruction) {
       let c = NsilInstCloner(m)
       c.definesArchetypes = false
       for (v, w) in zip(unique, values) { c.values[v] = w }
-      return c.clone(i.obj)
+      let new = c.clone(i.obj)
+      if new.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction { new.getAs(NsilOwnedValueNode.self).storedOwnership = .None }
+      return new
     }
   }
 }
@@ -244,11 +246,12 @@ func nsilSalvageDebugInfo(_ i: BridgedInstruction) {
     return
   case .storeInst, .storeBorrowInst:
     let dest = i.operand(1)
-    if dest.getKind() == .SingleValueInstruction, BridgedInstruction(dest.obj).kind == .allocStackInst {
+    let isAllocation = dest.getKind() == .SingleValueInstruction && BridgedInstruction(dest.obj).kind == .allocStackInst
+    if isAllocation {
       transferToStore(BridgedInstruction(dest.obj), i)
     }
     var carriers: [SwiftObject] = []
-    for v in i.kind == .storeInst ? [dest.obj] : [dest.obj, i.obj] {
+    for v in (isAllocation ? [dest.obj] : []) + (i.kind == .storeInst ? [] : [i.obj]) {
       let n = v.getAs(NsilValueNode.self)
       var u = n.hadDebugUse ? n.firstUse : nil
       while let p = u {

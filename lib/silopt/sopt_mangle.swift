@@ -80,6 +80,21 @@ private struct SoptMangler {
   }
 }
 
+/// `$s4test1XCfD`, the symbol of a class's deallocating deinit. Repeated words, which the
+/// mangling abbreviates, are not: such a name finds no function.
+func soptDeallocatorSymbol(_ c: ClassDecl) -> String? {
+  var r = "", d: Decl = c, steps = 0
+  while let n = d as? NominalTypeDecl, let parent = n.nsilParent, steps < 100 {
+    let name = String(n.nsilName)
+    r = String(name.utf8.count) + name + (n is ClassDecl ? "C" : n is StructDecl ? "V" : "O") + r
+    d = parent.getAs(Decl.self)
+    steps += 1
+  }
+  guard d is ModuleDecl else { return nil }
+  let module = String(d.nsilName)
+  return "$s" + (module == "Swift" ? "s" : String(module.utf8.count) + module) + r + "fD"
+}
+
 /// 128 bits of FNV-1a as hexadecimal digits.
 private func soptHash(_ s: String) -> String {
   var a: UInt64 = 0xcbf29ce484222325, b: UInt64 = 0x84222325cbf29ce4
@@ -169,6 +184,7 @@ extension BridgedPassContext {
     f.nsilLocation = n.nsilLocation
     f.nsilScope = n.nsilScope
     f.nsilStage = n.nsilStage
+    if preserveGenericSignature { f.nsilParameterNames = n.nsilParameterNames }
     f.nsilInlineStrategy = n.nsilInlineStrategy
     f.nsilEffectAttribute = n.nsilEffectAttribute
     f.nsilSerialized = n.nsilSerialized

@@ -25,6 +25,10 @@ extension NsilASTContext {
       // Builtin.Borrow is, and so is what consists only of those.
       p.remove(.trivial); p.insert(.trivialButNonEscapable)
     }
+    switch n.kind {
+    case .tuple, .builtinFixedArray, .packExpansion, .moveOnlyWrapped, .nominal: break      // as their parts
+    default: if !p.contains(.trivial) { p.insert(.lexical) }
+    }
     p.insert(.valid)
     n.properties = p
     return p
@@ -40,7 +44,7 @@ extension NsilASTContext {
       }
       if !p.contains(.empty) { r.remove(.empty) }
       r.formUnion(p.intersection([.containsRawPointer, .addressOnly, .moveOnly, .nonEscapable, .customDeinit,
-                                  .addressableForDeps, .unknownLayout]))
+                                  .addressableForDeps, .unknownLayout, .lexical]))
     }
     if onlyNonEscapable {
       r.insert(.nonEscapable)
@@ -129,9 +133,12 @@ extension NsilASTContext {
   private func nominalProperties(_ t: BridgedASTType, _ n: NsilTypeNode) -> NsilTypeProperties {
     guard let d = n.decl.decl as? NominalTypeDecl else { return [.unknownLayout] }
     let i = d.nsilResolve()
-    if d is ClassDecl { return i.traits.contains(.moveOnly) ? [.customDeinit, .moveOnly] : [.customDeinit] }
+    if d is ClassDecl {
+      let p: NsilTypeProperties = i.traits.contains(.eagerMove) ? [.customDeinit] : [.customDeinit, .lexical]
+      return i.traits.contains(.moveOnly) ? p.union(.moveOnly) : p
+    }
     if d is ProtocolDecl {
-      return t.isClassExistential() || isErrorExistential(t) ? [.customDeinit] : [.addressOnly, .customDeinit]
+      return t.isClassExistential() || isErrorExistential(t) ? [.customDeinit, .lexical] : [.addressOnly, .customDeinit, .lexical]
     }
     var p: NsilTypeProperties
     if i.layoutKnown {
@@ -145,17 +152,19 @@ extension NsilASTContext {
         p = aggregate(i.fields.map { $0.nsilInterfaceType.subst(subs) })
       }
     } else if i.traitsKnown {
-      p = i.traits.contains(.trivial) ? .trivial : [.customDeinit]
+      p = i.traits.contains(.trivial) ? .trivial : [.customDeinit, .lexical]
       if i.traits.contains(.addressOnly) { p.insert(.addressOnly) }
       if i.traits.contains(.containsRawPointer) { p.insert(.containsRawPointer) }
     } else {
       // Nothing is known: loadable, because SIL text that uses the type as a value
       // is otherwise wrong, and not trivial, so that no reference is lost.
-      p = [.unknownLayout, .customDeinit, .containsRawPointer]
+      p = [.unknownLayout, .customDeinit, .containsRawPointer, .lexical]
     }
+    if i.traits.contains(.eagerMove) { p.remove(.lexical) }
+    if !p.contains(.trivial) && i.traits.contains(.lexical) { p.insert(.lexical) }
     if i.traits.contains(.moveOnly) {
       // Move-only values with a deinit are never trivial.
-      p.insert(.moveOnly); p.remove([.trivial, .trivialButNonEscapable])
+      p.insert([.moveOnly, .lexical]); p.remove([.trivial, .trivialButNonEscapable])
     }
     if i.destructor != nil { p.insert(.customDeinit); p.remove([.trivial, .trivialButNonEscapable]) }
     if i.traits.contains(.nonEscapable) { p.insert(.nonEscapable) }
@@ -202,6 +211,11 @@ public struct BridgedType: Equatable, Hashable {
   }
   public func isTrivial(_ f: BridgedFunction) -> Bool {
     !f.hasOwnershipForTrivialValues() && props(in: f).contains(.trivial)
+  }
+  /// SILType::getLifetime; nil: a trivial type, which has none.
+  public func nsilIsLexical(_ f: BridgedFunction) -> Bool? {
+    let p = props(in: f)
+    return !f.hasOwnershipForTrivialValues() && p.contains(.trivial) ? nil : p.contains(.lexical)
   }
   public func isImplicitlyDestroyable(_ f: BridgedFunction) -> Bool { true }
   public func isNonTrivialOnlyBecauseNonEscapable(_ f: BridgedFunction) -> Bool {

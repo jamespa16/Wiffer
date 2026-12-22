@@ -136,7 +136,7 @@ extension SldLoader {
             let sig = try declScope(i).signature
             if d.kind == .struct { out = ast.makeStruct(name, in: parent, sig) }
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
-            else { out = ast.makeClass(name, in: parent, sig) }
+            else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
         }
         out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
@@ -248,6 +248,8 @@ extension SldLoader {
             if p == words.escapable { traits.insert(.nonEscapable) }
         }
         if t.hasRawLayout { traits.insert(.unreferenceableStorage) }
+        if t.isEagerMove { traits.insert(.eagerMove) }
+        if t.isLexical { traits.insert(.lexical) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
         if t.hasRawLayout || t.kind == .protocol { return }

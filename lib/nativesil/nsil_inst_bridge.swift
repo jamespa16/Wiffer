@@ -207,6 +207,8 @@ public struct BridgedSILDebugVariable {
   public var debugScope: OptionalBridgedDebugScope = OptionalBridgedDebugScope(scope: nil)
   /// `op_tuple_fragment` and `op_fragment`, as the text form writes them.
   public var fragments: [BridgedStringRef] = []
+  /// `op_deref` in front: the operand is the variable's address.
+  public var isDeref = false
   public init() {}
   public func getScope() -> OptionalBridgedDebugScope { debugScope }
   public func isLet() -> Bool { !name.isEmpty && constant }
@@ -724,8 +726,16 @@ public struct BridgedInstruction {
     if v.type == nil { v.type = type }
     return v
   }
-  public func DebugValue_getVarInfo() -> BridgedSILDebugVariable { completeVariable(nil) }
-  public func AllocStack_getVarInfo() -> BridgedSILDebugVariable { completeVariable(BridgedValue(obj: obj).getType().getObjectType()) }
+  public func DebugValue_getVarInfo() -> BridgedSILDebugVariable {
+    var v = completeVariable(nil)
+    v.isDeref = node.flags[NsilBit.deref]
+    return v
+  }
+  public func AllocStack_getVarInfo() -> BridgedSILDebugVariable {
+    var v = completeVariable(BridgedValue(obj: obj).getType().getObjectType())
+    v.isDeref = true
+    return v
+  }
   public func AllocBox_getVarInfo() -> BridgedSILDebugVariable {
     completeVariable(BridgedType.getBoxFieldType(BridgedValue(obj: obj).getType().getCanType(), 0, BridgedFunction(obj: node.function!)).getObjectType())
   }

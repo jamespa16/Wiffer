@@ -756,7 +756,11 @@ extension SldLoader {
         r.name = string(v.name)
         r.constant = v.isLet
         r.argumentNumber = Int(v.argno)
-        if !v.type.isNone { r.type = BridgedType(try inContext(v.type, lowered: true, &b)) }
+        if !v.type.isNone {
+            let t = BridgedType(try inContext(v.type, lowered: true, &b))
+            // Upstream's reader drops an alloc_stack's own type.
+            if s.kind != .allocStackInst || t != s.types[0].getObjectType() { r.type = t }
+        }
         if !v.loc.isEmpty {
             let l = try location(v.loc)
             r.location = l

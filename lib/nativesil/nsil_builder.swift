@@ -207,6 +207,7 @@ public struct BridgedBuilder {
                                _ fromVarDecl: Bool, _ wasMoved: Bool) -> Inst {
     let e = NsilDebugExtra()
     e.variable = nsilShortened(v, regularLocation, type)
+    e.variable!.type = v.type       // upstream stores, and prints, what it is given
     return allocStack(type, e, dynamicLifetime, lexical, fromVarDecl, wasMoved)
   }
   public func createAllocStack(_ type: BridgedType, _ dynamicLifetime: Bool, _ lexical: Bool, _ fromVarDecl: Bool,
@@ -387,7 +388,7 @@ public struct BridgedBuilder {
   public func createDebugValue(_ v: BridgedValue, _ variable: BridgedSILDebugVariable) -> Inst {
     let e = NsilDebugExtra()
     e.variable = nsilShortened(variable, regularLocation, v.getType())
-    return make(.debugValueInst, [v.obj], extra: e)
+    return make(.debugValueInst, [v.obj], extra: e) { $0.flags[NsilBit.deref] = variable.isDeref }
   }
   public func createDebugStep() -> Inst { make(.debugStepInst, []) }
 

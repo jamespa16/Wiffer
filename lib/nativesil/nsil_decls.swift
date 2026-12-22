@@ -237,6 +237,9 @@ public struct NsilDeclTraits: OptionSet {
   public static let nonExhaustive = NsilDeclTraits(rawValue: 256)
   /// `@_semantics("arc.immortal")`
   public static let immortal = NsilDeclTraits(rawValue: 512)
+  /// `@_eagerMove` and `@_lexical`.
+  public static let eagerMove = NsilDeclTraits(rawValue: 1024)
+  public static let lexical = NsilDeclTraits(rawValue: 2048)
 }
 
 /// What nominal types have beyond other declarations.

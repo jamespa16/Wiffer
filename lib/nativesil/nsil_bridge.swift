@@ -269,10 +269,9 @@ public struct BridgedArgument {
   public func setOwnership(_ o: BridgedValue.Ownership) { node.storedOwnership = o }
   public func FunctionArgument_isLexical() -> Bool {
     let n = node
-    if n.flags[BridgedArgument.lexicalKnownBit] { return n.flags[BridgedArgument.lexicalBit] }
-    // Lifetimes of non-trivial arguments are lexical unless marked otherwise.
-    guard let f = BridgedValue(obj: obj).function else { return false }
-    return !n.nsilValueType.isTrivial(BridgedFunction(obj: f))
+    // A trivial value has no lifetime, whatever the argument is marked with.
+    guard let f = BridgedValue(obj: obj).function, let ofType = n.nsilValueType.nsilIsLexical(BridgedFunction(obj: f)) else { return false }
+    return n.flags[BridgedArgument.lexicalKnownBit] ? n.flags[BridgedArgument.lexicalBit] : ofType
   }
   /// `@noImplicitCopy`, `[_eagerMove]`, `[_lexical]`: overrides the default.
   public func nsilSetLexical(_ b: Bool) {

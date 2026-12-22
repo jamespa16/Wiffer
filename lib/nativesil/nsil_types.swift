@@ -185,6 +185,9 @@ struct NsilTypeProperties: OptionSet {
   static let unknownLayout = NsilTypeProperties(rawValue: 1024)
   /// Would be trivial, were it not for a non-escapable part.
   static let trivialButNonEscapable = NsilTypeProperties(rawValue: 2048)
+  /// Variables of the type live to the end of their scope: not trivial, and not
+  /// `@_eagerMove` all through.
+  static let lexical = NsilTypeProperties(rawValue: 4096)
 }
 
 @_semantics("arc.immortal")

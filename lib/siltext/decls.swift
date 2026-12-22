@@ -44,6 +44,9 @@ struct StxTypeDecl {
     var isNoncopyable = false
     /// `@_rawLayout(...)`: storage that no field describes.
     var hasRawLayout = false
+    /// `@_eagerMove`, `@_lexical`: when values of the type end.
+    var isEagerMove = false, isLexical = false
+    var isFinal = false
     /// Another type with the same path was declared before. Upstream doesn't
     /// tell private types of different files apart.
     var isDuplicate = false
@@ -121,7 +124,7 @@ extension StxTypeTable {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false
+        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, eagerMove = false, lexical = false, final = false
         var ownership = StxField.Ownership.strong
         while true {
             q.blanks()
@@ -129,6 +132,8 @@ extension StxTypeTable {
                 q.pos += 1
                 if q.looking(atWord: "_hasStorage") { stored = true }
                 if q.looking(atWord: "_rawLayout") { rawLayout = true }
+                if q.looking(atWord: "_eagerMove") { eagerMove = true }
+                if q.looking(atWord: "_lexical") { lexical = true }
                 while StxParser.isIdent(q.c) { q.pos += 1 }
                 if q.c == 0x28 { skipParentheses(q) }
                 // Attributes on a line of their own.
@@ -146,6 +151,7 @@ extension StxTypeTable {
             }
             if isWord("static") { isStatic = true; continue }
             if isWord("indirect") { isIndirect = true; continue }
+            if isWord("final") { final = true; continue }
             if isWord("weak") { ownership = .weak; continue }
             if isWord("unowned") {
                 ownership = .unowned
@@ -229,6 +235,9 @@ extension StxTypeTable {
             }
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.hasRawLayout = rawLayout
+            d.isEagerMove = eagerMove
+            d.isLexical = lexical
+            d.isFinal = final
             q.blanks()
             if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
             d.inherited = try inheritance(q)

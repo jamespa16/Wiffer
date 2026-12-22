@@ -45,7 +45,7 @@ extension AnyHashable : CustomDebugStringConvertible {
 }
 extension AnyHashable : _HasCustomAnyHashableRepresentation {
 }
-struct Array<Element> : _DestructorSafeContainer {
+@_eagerMove struct Array<Element> : _DestructorSafeContainer {
 typealias _Buffer = _ContiguousArrayBuffer<Element>
 @_hasStorage var _buffer: _ContiguousArrayBuffer<Element>
 }
@@ -439,7 +439,7 @@ protocol _DestructorSafeContainer {
 @_rawLayout(like: Value, movesAsLike) struct ConstCell<Value> : ~Copyable where Value : ~Copyable {
 deinit
 }
-struct ContiguousArray<Element> : _DestructorSafeContainer {
+@_eagerMove struct ContiguousArray<Element> : _DestructorSafeContainer {
 typealias _Buffer = _ContiguousArrayBuffer<Element>
 @_hasStorage var _buffer: _ContiguousArrayBuffer<Element>
 }
@@ -554,7 +554,7 @@ extension CVaListPointer : CustomDebugStringConvertible {
 }
 extension CVaListPointer : Sendable {
 }
-struct Dictionary<Key, Value> where Key : Hashable {
+@_eagerMove struct Dictionary<Key, Value> where Key : Hashable {
 typealias Element = (key: Key, value: Value)
 @_hasStorage var _variant: Dictionary<Key, Value>._Variant
 }
@@ -2787,7 +2787,7 @@ typealias Iterator = IteratorSequence<Base>
 }
 extension IteratorSequence : Sendable where Base : Sendable {
 }
-struct Set<Element> where Element : Hashable {
+@_eagerMove struct Set<Element> where Element : Hashable {
 @_hasStorage var _variant: Set<Element>._Variant
 }
 extension Set : ExpressibleByArrayLiteral {
@@ -3595,7 +3595,7 @@ extension StrideThroughIterator : Sendable where Element : Sendable, Element.Str
 }
 extension StrideThrough : Sendable where Element : Sendable, Element.Stride : Sendable {
 }
-struct String {
+@_eagerMove struct String {
 @_hasStorage var _guts: _StringGuts
 }
 extension String : Sendable {
