@@ -202,7 +202,17 @@ extension SlwFunctionLowering {
         let l = try layouts.classInstance(t)
         return [f.iconst(.i64, Int64(l.size)), f.iconst(.i64, Int64(max(l.align, 8) - 1))]
     }
+    /// The object that is destroyed in place has no header to put a count into.
+    private func isBare(_ begin: Instruction) -> Bool {
+        begin.operands.count == 2 && (begin.operands[1].value as? AllocRefInst)?.isBare == true
+    }
+    /// The inlined end of the last release: the count says that deinit runs.
+    func beginDealloc(_ i: Instruction) throws(SlwError) {
+        if !isBare(i) { _ = try runtimeCall("swift_setDeallocating", [try scalar(i, 0)]) }
+        try define(i, try value(i, 0))
+    }
     func deallocRef(_ i: Instruction) throws(SlwError) {
+        if let b = i.operands[0].value as? BeginDeallocRefInst, isBare(b) { return }
         let t = try classType(try operand(i, 0).type)
         _ = try runtimeCall("swift_deallocClassInstance", [try scalar(i, 0)] + (try instanceSize(t)))
     }

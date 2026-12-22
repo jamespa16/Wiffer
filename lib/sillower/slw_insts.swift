@@ -41,11 +41,12 @@ extension SlwFunctionLowering {
         // The same scalars under another type.
         case .addressToPointerInst, .beginAccessInst, .uncheckedAddrCastInst, .markDependenceInst, .copyableToMoveOnlyWrapperAddrInst,
              .moveOnlyWrapperToCopyableAddrInst, .upcastInst, .rawPointerToRefInst, .refToRawPointerInst, .valueToBridgeObjectInst,
-             .refToBridgeObjectInst, .bridgeObjectToWordInst, .endCOWMutationInst, .endInitLetRefInst, .beginDeallocRefInst,
+             .refToBridgeObjectInst, .bridgeObjectToWordInst, .endCOWMutationInst, .endInitLetRefInst,
              .refToUnmanagedInst, .unmanagedToRefInst, .refToUnownedInst, .unownedToRefInst, .convertFunctionInst,
              .convertEscapeToNoEscapeInst, .moveValueInst, .beginBorrowInst, .copyableToMoveOnlyWrapperValueInst,
              .moveOnlyWrapperToCopyableValueInst, .uncheckedOwnershipConversionInst:
             try define(i, try value(i, 0))
+        case .beginDeallocRefInst: try beginDealloc(i)
         case .bridgeObjectToRefInst: try define(i, f.bin(.and, try scalar(i, 0), f.iconst(.i64, 0x0FFF_FFFF_FFFF_FFF8)))
         case .uncheckedRefCastInst: try bitCast(i)
         case .initExistentialRefInst:
