@@ -159,8 +159,6 @@ final class SwlExprChecker {
     var chainBases: [Int32: SwlType] = [:]
     /// The node that each node is in, where that has been needed.
     var parents: [Int32] = []
-    /// The value a pattern is compared with.
-    var matchType = SwlType.none
     /// Whatever failed has been reported.
     var isReported = false
     /// Variables may be left over: only whether there is a contradiction matters.

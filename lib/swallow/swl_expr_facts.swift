@@ -55,7 +55,7 @@ extension SwlSema {
         case .magicLiteral: return "magic_identifier_literal"
         case .interpolatedString: return "interpolated_string_literal"
         case .tap: return "tap"
-        case .declRef: return "declref"
+        case .declRef, .matchVariable: return "declref"
         case .memberRef: return "member_ref"
         case .subscriptRef: return "subscript"
         case .tupleElement: return "tuple_element"
@@ -155,6 +155,7 @@ extension SwlSema {
         let path = front.files[Int(body.file)].path
         let c = SwlExprChecker(self, body.owner, front.files[Int(body.file)], body)
         func rvalue(_ t: SwlType) -> SwlType {
+            if t.isNone { return .error }
             if types.kind(t) == .lvalue, types.payload(t) == 0 { return types.typeOperand(t, 0) }
             if types.kind(t) == .tuple { return c.rvalues(t) }
             return t
@@ -173,6 +174,7 @@ extension SwlSema {
             case .namedPattern: out = [types.text(decls[Int(n.decl)].name)]
             case .enumPattern: out = [n.decl >= 0 ? types.text(decls[Int(n.decl)].name) : "?"]
             case .tap, .interpolatedString: break
+            case .matchVariable: out = ["$match"]
             default: if n.decl >= 0 { out = [refText(decls[Int(n.decl)], n.subs)] }
             }
             if n.flags.contains(.direct) { out.append("direct") }
@@ -192,7 +194,7 @@ extension SwlSema {
                 if let d = loop.next { refs.append(refText(d, loop.nextSubs)) }
                 emit(path + ":\(n.start)-\(n.end)\tfor\t" + swlJoined(refs.sorted { swlLess($0, $1) }, " "))
             } else if let kind = factKind(n.kind) {
-                if n.kind.isPattern { emit(path + ":\(statement)\t" + kind + "\t" + text(n.type) + details(id)) }
+                if n.kind.isPattern { emit(path + ":\(statement)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
                 else if n.kind == .varargs, n.first < 0 || body[n.first].kind != .declRef || body[n.first].type != n.type {
                     // swiftc has an array inside.
                     emit(path + ":\(n.start)-\(n.end)\tvararg_expansion\t" + text(n.type))

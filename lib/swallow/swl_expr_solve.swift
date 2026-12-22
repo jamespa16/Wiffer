@@ -262,6 +262,20 @@ extension SwlExprChecker {
         if addingScore { score = score + s.score }
     }
 
+    /// What was found before the search began has variables in it, which have types now.
+    private func simplifyState() {
+        for i in overloads.indices {
+            overloads[i].type = simplify(overloads[i].type)
+            if !overloads[i].choice.base.isNone { overloads[i].choice.base = simplify(overloads[i].choice.base) }
+            if !overloads[i].base.isNone { overloads[i].base = simplify(overloads[i].base) }
+            overloads[i].args = overloads[i].args.map { simplify($0) }
+        }
+        for i in matches.indices { matches[i].function = simplify(matches[i].function) }
+        for i in openings.indices { openings[i].existential = simplify(openings[i].existential) }
+        for i in restrictions.indices { restrictions[i].from = simplify(restrictions[i].from); restrictions[i].to = simplify(restrictions[i].to) }
+        for i in typed.indices { typed[i].type = simplify(typed[i].type) }
+    }
+
     // MARK: Steps
 
     private func bind(_ v: Int, _ b: SwlBinding) {
@@ -370,6 +384,7 @@ extension SwlExprChecker {
         if solutions.count == 1 {
             commit(solutions[0])
             targets.append(target)
+            simplifyState()
             apply()
             runMatches()
             runPending()

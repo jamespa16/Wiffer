@@ -168,7 +168,7 @@ extension SwlExprChecker {
             let v = fresh(loc)
             add(SwlConstraint(kind: .statementBody, a: v, b: .none, loc: loc, extra: id))
             return v
-        case .matchVariable: return matchType
+        case .matchVariable: return node.type
         case .error: return .error
         case .packExpansion, .packElement: return bad(id, "parameter packs in expressions are not supported yet")
         default: return bad(id, "this expression is not supported here")

@@ -21,7 +21,7 @@ extension SwlExprChecker {
     func settle(_ d: SwlDecl, _ type: SwlType) {
         // A property's or global's type is known, unless it is this that finds it.
         if d.typeState == .done, !d.isLocal, !d.type.isNone { return }
-        d.type = isInout(type) ? types.typeOperand(type, 0) : rvalue(type)
+        d.type = hasVariables(type) ? .error : isInout(type) ? types.typeOperand(type, 0) : rvalue(type)
         d.typeState = .done
     }
     private func setType(closure id: Int32, _ type: SwlType) {
