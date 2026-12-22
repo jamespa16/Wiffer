@@ -432,7 +432,7 @@ extension SgnEmitter {
         return out
     }
 
-    func convention(_ p: NsilTypeProperties, _ flags: SwlParamFlags, _ style: SgnShape.Style, isSelf: Bool) -> BridgedArgumentConvention {
+    func convention(_ p: NsilTypeProperties, _ flags: SwlParamFlags, _ style: SgnShape.Style, isSelf: Bool, isNoEscape: Bool = false) -> BridgedArgumentConvention {
         if flags.contains(.inout) { return .Indirect_Inout }
         var isOwned = flags.contains(.owned)
         if !isOwned, !flags.contains(.shared) {
@@ -445,6 +445,8 @@ extension SgnEmitter {
         }
         if p.contains(.addressOnly) { return isOwned ? .Indirect_In : .Indirect_In_Guaranteed }
         if p.contains(.trivial) { return .Direct_Unowned }
+        // A function that doesn't escape is only lent, unless it says otherwise.
+        if isNoEscape, !flags.contains(.owned) { return .Direct_Guaranteed }
         return isOwned ? .Direct_Owned : .Direct_Guaranteed
     }
 
@@ -452,7 +454,7 @@ extension SgnEmitter {
         let l = lowered(full(p.type, p.flags), sig)
         if p.flags.contains(.inout) { return [BridgedParameterInfo(l.canonical, .Indirect_Inout)] }
         return (isSelf ? [l] : leaves(l)).map {
-            BridgedParameterInfo($0.canonical, convention(properties($0, sig), p.flags, style, isSelf: isSelf), p.flags.contains(.sending) ? 2 : 0)
+            BridgedParameterInfo($0.canonical, convention(properties($0, sig), p.flags, style, isSelf: isSelf, isNoEscape: $0.node.function.map { $0.isNoEscape && $0.representation == .Thick } ?? false), p.flags.contains(.sending) ? 2 : 0)
         }
     }
     func results(_ t: SwlType, _ sig: BridgedGenericSignature) -> [BridgedResultInfo] {

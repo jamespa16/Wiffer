@@ -38,6 +38,8 @@ private struct SgnResultSlot {
     var address: Value?
     var isInContext = false
     var isOwned = false
+    /// Where it goes.
+    var to: SgnInit?
 }
 
 extension SgnFunction {
@@ -205,9 +207,14 @@ extension SgnFunction {
 
     // MARK: Results
 
-    private func slots(_ pattern: SwlType, _ t: SwlType, _ f: NsilFunctionInfo, _ at: inout Int, _ addresses: inout Int, _ all: [BridgedType], _ want: SgnWant, _ out: inout [SgnResultSlot]) throws(SgnError) {
+    private func slots(_ pattern: SwlType, _ t: SwlType, _ f: NsilFunctionInfo, _ at: inout Int, _ addresses: inout Int, _ all: [BridgedType], _ want: SgnInit?, _ out: inout [SgnResultSlot], _ whole: inout [SgnInit]) throws(SgnError) {
         if isTuple(pattern) {
-            for (p, x) in zip(types.tupleElements(pattern), types.tupleElements(t)) { try slots(p.type, x.type, f, &at, &addresses, all, .none, &out) }
+            // Its elements go straight to where they belong (TupleInitializationResultPlan).
+            let parts = try want?.split(self, t)
+            for (i, (p, x)) in zip(types.tupleElements(pattern), types.tupleElements(t)).enumerated() {
+                try slots(p.type, x.type, f, &at, &addresses, all, parts?[i], &out, &whole)
+            }
+            if parts != nil { whole.append(want!) }
             return
         }
         guard at < f.results.count else { throw error("internal error: a result too many") }
@@ -215,10 +222,11 @@ extension SgnFunction {
         at += 1
         var s = SgnResultSlot(type: t)
         s.isOwned = r.convention == .Owned || r.convention == .Indirect
+        s.to = want
         if r.convention == .Indirect {
             let st = all[addresses]
             addresses += 1
-            if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == st.getObjectType() {
+            if let i = want, let a = try i.address(self), a.bridged.getType().getObjectType() == st.getObjectType() {
                 s.address = a; s.isInContext = true
             } else { s.address = try temporary(st) }
         }
@@ -298,9 +306,9 @@ extension SgnFunction {
             // What a local function captures comes last, but is looked up first, and is lent
             // for longer than the call.
             let held = try captured(c.captures, isImmediate: true)
-            var out: [SgnResultSlot] = [], at = 0, addresses = 0
+            var out: [SgnResultSlot] = [], wholes: [SgnInit] = [], at = 0, addresses = 0
             let all = nsilArgumentTypes(t, module.hasLoweredAddresses)
-            try slots(c.shape.result, result, info, &at, &addresses, all, want, &out)
+            try slots(c.shape.result, result, info, &at, &addresses, all, isNever(result) ? nil : want.initialization, &out, &wholes)
             let depth = cleanups.count, access = accesses.count
             let values = try arguments(c, t, me, args, captured: held)
             let f: Value
@@ -323,11 +331,11 @@ extension SgnFunction {
                 s.types = (0..<direct).map { tt.getTupleElementType($0) }
                 parts = Array(try add(s).results)
             }
-            var leaves: [SgnValue] = [], next = 0, isInContext = false, whole: SgnValue?
+            var leaves: [SgnValue] = [], next = 0
             for s in out {
                 var v: SgnValue
                 if let a = s.address {
-                    if s.isInContext { try want.initialization!.finish(self); isInContext = true; continue }
+                    if s.isInContext { try s.to!.finish(self); continue }
                     v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
                 } else {
                     let d = parts[next]
@@ -335,12 +343,12 @@ extension SgnFunction {
                     v = s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d))
                 }
                 v = try natural(v, s.type)
-                if out.count == 1, s.type == result, want.initialization != nil { whole = v } else { leaves += try rvalue(s.type, v).values }
+                // It goes where it is wanted before the accesses around the call end.
+                if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else { leaves += try rvalue(s.type, v).values }
             }
-            if isInContext { return .inContext }
-            // One value goes where it is wanted before the accesses around the call end.
-            if let i = want.initialization, whole != nil || leaves.count == leafCount(result), !isNever(result) {
-                if let whole { try i.store(self, whole, isInit: true); try i.finish(self) } else { try into(try plusOne(SgnRValue(result, leaves)), i) }
+            if let i = want.initialization, !isNever(result) {
+                for i in wholes { try i.finish(self) }
+                if wholes.isEmpty, isTuple(c.shape.result) { try into(try plusOne(SgnRValue(result, leaves)), i) }
                 return .inContext
             }
             return SgnRValue(result, leaves)
