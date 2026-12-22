@@ -28,6 +28,8 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
 | `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
 | `sopt_semantic_arc.swift` | `semantic-arc-opts`: copies of a guaranteed argument that only meet in phis and aggregates |
+| `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
+| `sopt_fast.swift` | quick answers to what passes ask about most instructions |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
 | `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |

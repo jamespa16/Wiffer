@@ -75,6 +75,7 @@ copy-to-borrow-optimization.sil:1 ok
 copy_propagation_borrow.sil:2 ok
 copy_propagation_canonicalize_with_reborrows.sil:1 ok
 copy_propagation_value.sil:1 ok
+cow_opts.sil:1 ok
 cropoverflow.sil:1 ok
 cse_apply.sil:1 ok
 cse_apply_ossa.sil:1 ok

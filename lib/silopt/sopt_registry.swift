@@ -104,6 +104,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptLateReleaseHoisting),
     SoptPass(soptCopyPropagation),
     SoptPass(soptSemanticARC),
+    SoptPass(soptCOW),
   ]
 }
 
