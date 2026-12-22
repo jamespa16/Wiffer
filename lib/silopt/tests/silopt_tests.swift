@@ -12,6 +12,7 @@ func libTests(_ t: Tests) {
     ntRun(t, stTestDevirtualization)
     ntRun(t, stTestManager)
     ntRun(t, stTestPipelines)
+    stTestLarge(t)
 }
 
 /// A random graph: node 0 is the root. Few edges, so that parts can be unreachable, and
