@@ -23,8 +23,8 @@ private func soptArgumentTypes(_ f: Value) -> [BridgedType] { nsilArgumentTypes(
 private func soptCalleeResult(_ f: Value) -> BridgedType { nsilResultType(f.type.bridged.ast, f.parentFunction.hasLoweredAddresses) }
 
 /// Whether a call can call `f` instead of what `f` was converted to
-/// (optimizeApplyOfConvertFunctionInst).
-func soptCanCall(_ f: Value, _ a: FullApplySite) -> Bool {
+/// (optimizeApplyOfConvertFunctionInst). `withoutError`: with an apply in place of a try_apply.
+func soptCanCall(_ f: Value, _ a: FullApplySite, withoutError: Bool = false) -> Bool {
   let callee = a.callee
   if callee.type == f.type { return true }
   guard callee.type.bridged.ast.node.function != nil, f.type.bridged.ast.node.function != nil else { return false }
@@ -34,6 +34,7 @@ func soptCanCall(_ f: Value, _ a: FullApplySite) -> Bool {
   for (x, y) in zip(old, new) where x.isAddress() != y.isAddress() { return false }
   switch a {
   case is ApplyInst: return true
+  case is TryApplyInst where withoutError: return true
   case is TryApplyInst:
     // Without an error, or with another result, the control flow would have to change.
     return f.type.bridged.ast.node.function!.errorResult != nil && soptCalleeResult(callee) == soptCalleeResult(f)

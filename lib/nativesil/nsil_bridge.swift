@@ -343,19 +343,16 @@ public struct BridgedBasicBlock {
     precondition(a.getAs(NsilValueNode.self).firstUse == nil, "erased argument is still used")
     module.deletedValues.append(a)
   }
+  /// Takes time for the moved instructions, not for those that are in `dest` already.
   public func moveAllInstructionsToBegin(_ dest: BridgedBasicBlock) {
     guard let first = node.first else { return }
-    let old = dest.node.first
-    module.moveTail(from: first, to: dest.obj)
-    // The old instructions are in front now; move them behind.
-    if let old {
-      let last = nsilInst(first).nsilPrevious!
-      var i: SwiftObject? = old
-      while let p = i {
-        i = p == last ? nil : nsilInst(p).nsilNext
-        module.removeFromBlock(p)
-        module.insert(p, in: dest.obj, before: nil)
-      }
+    guard let old = dest.node.first else { module.moveTail(from: first, to: dest.obj); return }
+    let m = module
+    var i: SwiftObject? = first
+    while let p = i {
+      i = nsilInst(p).nsilNext
+      m.removeFromBlock(p)
+      m.insert(p, in: dest.obj, before: old)
     }
   }
   public func moveAllInstructionsToEnd(_ dest: BridgedBasicBlock) {

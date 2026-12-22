@@ -413,7 +413,7 @@ func stTestPipelines(_ t: Tests, _ w: NtWorld) {
     let missing = m.run(pipelines: SoptPipelines.diagnostic(optimizing: true)) + m.run(pipelines: SoptPipelines.performance())
         + m.run(pipelines: SoptPipelines.lowering())
     t.check(m.errors.isEmpty, "no errors", m.errors.first?.message ?? "")
-    t.check(missing.contains("simplify-cfg") && !missing.contains("sil-combine") && !missing.contains("ownership-model-eliminator") && !missing.contains("simplification"), "missing passes")
+    t.check(missing.contains("sroa") && !missing.contains("simplify-cfg") && !missing.contains("sil-combine") && !missing.contains("ownership-model-eliminator") && !missing.contains("simplification"), "missing passes")
     t.check(used.count > 40, "passes ran", "\(used.count)")
     stExpect(t, f.f, "CHECK-NOT: copy_value\nCHECK: ref_element_addr\nCHECK: load\nCHECK-NOT: destroy_value\nCHECK: return", "a copy is not needed")
 }

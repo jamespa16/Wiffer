@@ -65,6 +65,12 @@ final class SoptDomTree {
     guard let x = blocks.node(a), tree.isInTree[x] else { return false }
     return tree.isAncestor(x, of: y)
   }
+  /// The position of the block in the tree, and the last one of those below it. Nil if the
+  /// block can't be reached.
+  func interval(_ b: BridgedBasicBlock) -> (first: Int32, last: Int32)? {
+    guard let n = blocks.node(b), tree.isInTree[n] else { return nil }
+    return tree.interval(n)
+  }
   /// Nil for the entry block, an unreachable block and, in a post-dominator tree, one
   /// that only the function's end post-dominates.
   func parent(of b: BridgedBasicBlock) -> SwiftObject? {

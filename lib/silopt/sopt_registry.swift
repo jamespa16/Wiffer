@@ -87,6 +87,11 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptEarlyInliner),
     SoptPass(soptInliner),
     SoptPass(soptCombine),
+    SoptPass(soptSimplifyCFGPass),
+    SoptPass(soptJumpThreadingPass),
+    SoptPass(soptSimplifyBlockArguments),
+    SoptPass(soptSplitBlockArguments),
+    SoptPass(soptMoveCondFails),
   ]
 }
 

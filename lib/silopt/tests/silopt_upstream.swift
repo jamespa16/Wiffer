@@ -332,7 +332,9 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
 /// incomplete, and `sil-opt -enable-sil-verify-all` without a pass stops at them with the
 /// same message as we do. Upstream's tests don't notice, because sil-opt verifies only after
 /// a pass, and these passes repair it. Only the check of the input is left out.
-let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil"]
+let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil",
+    // Blocks that can't be reached, which simplify-cfg is there to remove.
+    "simplify_cfg_args_ossa.sil", "simplify_cfg_stress_ossa.sil"]
 /// Single functions that aren't valid, before the passes or after them; the rest of their files
 /// is checked. lib/silload's tests have the same ones.
 let stInvalidFunctions = [

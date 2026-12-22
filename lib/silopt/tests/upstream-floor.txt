@@ -16,6 +16,9 @@
 #   -existentials needs what sil-combine does with opened existentials
 #   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses
 #   -copies       needs an owned value back that something consumed: we don't add copies for that
+#   -casts        needs jump threading through checked casts
+#   -simpler      our result is simpler than the one that the file expects
+#   -order        only the order of the blocks differs
 alias-crash.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
 allocbox_to_stack_ownership.sil:1 ok
@@ -24,6 +27,7 @@ allocbox_to_stack_ownership_attrs.sil:1 ok
 allocboxtostack_after_closure_lifetime_fixup.sil:1 ok
 boolean-literal-folding.sil:1 ok
 bridging_checked_cast.sil:1 ok
+canonicalize_switch_enum.sil:1 ok
 capture_promotion_attr.sil:1 ok
 capture_promotion_attrs.sil:1 -names
 capture_propagation.sil:1 -names
@@ -63,12 +67,14 @@ dead_store_elim.sil:1 ok
 dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
 destroy-hoisting.sil:1 ok
+devirt_jump_thread_crasher.sil:1 -casts
 devirt_release.sil:4 ok
 disable_pass_flags.sil:1 ok
 disable_pass_flags.sil:2 ok
 disable_pass_flags.sil:5 ok
 drop_deinit_opt.sil:1 ok
 early-rle.sil:1 ok
+enum_jump_thread.sil:1 ok
 escape_analysis_dead_store.sil:1 ok
 escape_analysis_invalidate.sil:1 ok
 escape_effects.sil:1 ok
@@ -103,12 +109,14 @@ mandatory_templvalueopt.sil:2 ok
 merge_borrow_scopes.sil:1 ok
 merge_cond_fail.sil:1 ok
 merge_cond_fail.sil:2 ok
+move_cond_fail_simplify_cfg.sil:1 ok
 moveonly_deinit_devirtualization.sil:1 ok
 named_return_value_opt.sil:1 ok
 objc_bridging_opt.sil:1 ok
 objectoutliner.sil:1 ok
 objectoutliner_ossa.sil:1 ok
 onone_simplifications_trivial_enum.sil:1 ok
+opened_archetype_operands_tracking.sil:2 ok
 optimize_cond_fails.sil:1 ok
 ownership_model_eliminator.sil:1 ok
 pack_inliner_crash.sil:1 ok
@@ -137,6 +145,7 @@ sil_cloner_no_substitution_map.sil:1 ok
 sil_combine_bitops.sil:1 ok
 sil_combine_bitops_ossa.sil:1 ok
 sil_combine_cse_shared_open_existential_ref.sil:1 -existentials
+sil_combine_enum_addr_ossa.sil:1 -unused
 sil_combine_enums.sil:1 -unused
 sil_combine_enums_ossa.sil:1 -unused
 sil_combine_init_borrow_addr.sil:1 ok
@@ -166,6 +175,7 @@ sil_combine_uncheck_ossa.sil:1 -unused
 sil_combine_without_actually_discarding.sil:1 ok
 sil_simplify_instrs.sil:1 ok
 sil_simplify_instrs_ossa.sil:1 -copies
+simplify-cfg-stress-test.sil:1 ok
 simplify_alloc_pack.sil:1 ok
 simplify_alloc_ref_dynamic.sil:1 ok
 simplify_alloc_stack.sil:1 ok
@@ -183,6 +193,20 @@ simplify_builtin.sil:1 -sizes
 simplify_builtin.sil:2 -sizes
 simplify_builtin.sil:3 -sizes
 simplify_builtin.sil:4 -sizes
+simplify_cfg_address_phi.sil:1 ok
+simplify_cfg_and_combine.sil:1 ok
+simplify_cfg_and_combine_ossa.sil:1 ok
+simplify_cfg_args.sil:1 ok
+simplify_cfg_args_crash.sil:1 ok
+simplify_cfg_args_ossa.sil:1 ok
+simplify_cfg_checkcast.sil:1 ok
+simplify_cfg_dom_jumpthread.sil:1 -simpler
+simplify_cfg_jump_thread_crash.sil:1 ok
+simplify_cfg_select_enum.sil:1 ok
+simplify_cfg_simple.sil:1 -order
+simplify_cfg_stress_ossa.sil:1 ok
+simplify_cfg_trivial_jumpthread.sil:1 -simpler
+simplify_cfg_tryapply.sil:1 -copies
 simplify_checked_cast_addr_br.sil:1 ok
 simplify_checked_cast_br.sil:1 ok
 simplify_checked_cast_br.sil:2 ok
@@ -236,6 +260,7 @@ simplify_store_borrow.sil:1 ok
 simplify_struct.sil:1 ok
 simplify_struct_extract.sil:1 ok
 simplify_switch_enum_addr.sil:1 ok
+simplify_switch_enum_objc.sil:1 -objc
 simplify_thin_to_thick_function.sil:1 ok
 simplify_try_apply.sil:1 ok
 simplify_try_apply.sil:2 ok
@@ -257,6 +282,7 @@ simplify_unconditional_check_cast.sil:1 -isolation
 simplify_value_to_bridge_object.sil:1 ok
 simplify_witness_method.sil:1 -printer
 specialize_cg_update_crash.sil:4 ok
+sroa_bbargs.sil:1 ok
 stack_promotion.sil:1 ok
 stack_protection.sil:1 ok
 stack_protection.sil:2 ok

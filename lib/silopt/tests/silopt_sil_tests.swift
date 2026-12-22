@@ -37,6 +37,7 @@ func stTestSil(_ t: Tests) {
     stTestLikeUpstream(t, library)
     stTestCombine(t, library)
     stTestProgram(t, library)
+    stTestCFG(t, library)
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin
@@ -397,5 +398,92 @@ private func stTestDebugVariables(_ t: Tests, _ library: StxTypeTable) {
     }
     """, ["dead-debug-variable-elimination"]) { f in
         t.check(stHas(f["f"], "debug_value %0"), "the variable stays", f["f"] ?? "")
+    }
+}
+
+private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
+    let sil = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C {}
+    sil [ossa] @use : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+    sil [ossa] @known : $@convention(thin) (Builtin.Int1, @guaranteed C, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : @guaranteed $C, %2 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %4 = copy_value %1 : $C
+      %5 = enum $Optional<C>, #Optional.some!enumelt, %4 : $C
+      br bb3(%5 : $Optional<C>)
+    bb2:
+      %7 = enum $Optional<C>, #Optional.none!enumelt
+      br bb3(%7 : $Optional<C>)
+    bb3(%9 : @owned $Optional<C>):
+      %10 = integer_literal $Builtin.Int64, 3
+      %11 = builtin "xor_Int64"(%2 : $Builtin.Int64, %10 : $Builtin.Int64) : $Builtin.Int64
+      switch_enum %9 : $Optional<C>, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb5
+    bb4(%13 : @owned $C):
+      %14 = function_ref @use : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      %15 = apply %14(%13, %11) : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      destroy_value %13 : $C
+      br bb6
+    bb5:
+      br bb6
+    bb6:
+      return %11 : $Builtin.Int64
+    }
+    sil [ossa] @loop : $@convention(thin) (Builtin.Int1) -> () {
+    bb0(%0 : $Builtin.Int1):
+      %1 = integer_literal $Builtin.Int1, -1
+      br bb1(%1 : $Builtin.Int1)
+    bb1(%3 : $Builtin.Int1):
+      cond_br %3, bb2, bb3
+    bb2:
+      br bb1(%0 : $Builtin.Int1)
+    bb3:
+      %6 = tuple ()
+      return %6 : $()
+    }
+    sil [ossa] @twice : $@convention(thin) (Builtin.Int1, Builtin.Int64, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64, %2 : $Builtin.Int64):
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      cond_br %0, bb1, bb2
+    bb1:
+      %5 = alloc_ref $C
+      %6 = apply %3(%5, %1) : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      destroy_value %5 : $C
+      br bb3
+    bb2:
+      br bb3
+    bb3:
+      cond_br %0, bb4, bb5
+    bb4:
+      br bb6(%1 : $Builtin.Int64)
+    bb5:
+      br bb6(%2 : $Builtin.Int64)
+    bb6(%13 : $Builtin.Int64):
+      return %13 : $Builtin.Int64
+    }
+    sil [ossa] @failure : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %3 = integer_literal $Builtin.Int1, -1
+      cond_fail %3 : $Builtin.Int1, "no"
+      unreachable
+    bb2:
+      return %1 : $Builtin.Int64
+    }
+    """
+    t.section("control flow")
+    stRun(t, library, sil, ["simplify-cfg"]) { f in
+        t.check(!stHas(f["known"], "switch_enum"), "a known enum is not switched on again", f["known"] ?? "")
+        t.check(stCount(f["known"], "return") == 1, "the return is not copied")
+        t.check(stHas(f["loop"], "cond_br") && stCount(f["loop"], "cond_br") == 1, "a loop stays as it is", f["loop"] ?? "")
+        t.check(stCount(f["twice"], "cond_br") == 2, "threading by dominance is for the other pass")
+        t.check(!stHas(f["failure"], "cond_br") && stHas(f["failure"], "cond_fail %0"), "a way that must fail", f["failure"] ?? "")
+    }
+    stRun(t, library, sil, ["jumpthread-simplify-cfg"]) { f in
+        t.check(stCount(f["twice"], "cond_br") == 1, "the same condition is asked once", f["twice"] ?? "")
     }
 }
