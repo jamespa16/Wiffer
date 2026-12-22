@@ -50,6 +50,11 @@ TOOLCHAIN=""
 COMPILER="${WIFFER_COMPILER:-upstream}"
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
+# SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
+# which lib/silopt's passes run in silroute. Only /bin's programs so far, not the kernel.
+SILOPT="${WIFFER_SILOPT:-0}"; [[ "$COMPILER" == sil-route ]] || SILOPT=0
+SIL_EARLY=() SIL_OPTIMIZE=() SIL_TOOL=()
+[[ "$SILOPT" == 1 ]] && SIL_EARLY=(-Xfrontend -disable-sil-perf-optzns) SIL_OPTIMIZE=(--optimize) SIL_TOOL=(--silopt)
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
 TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
@@ -127,9 +132,10 @@ if [[ "$COMPILER" == sil-route ]]; then
     tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles tools/swallow/silroute/build-silroute.sh \
     tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
     vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift)"
+  [[ "$SILOPT" == 1 ]] && silroute_key+=" silopt $(cache_key lib/silopt/*.swift lib/silopt/SRCS tools/swallow/silroute/silopt/*.swift)"
   if ! cache_hit build/cache/silroute "$silroute_key" build/tools/silroute "$STDLIB_DECLS"; then
     unstamp build/cache/silroute
-    run tools/swallow/silroute/build-silroute.sh build/tools/silroute
+    run tools/swallow/silroute/build-silroute.sh ${SIL_TOOL[@]+"${SIL_TOOL[@]}"} build/tools/silroute
     run tools/swallow/silcorpus/stdlib.sh
     stamp build/cache/silroute "$silroute_key"
   fi
@@ -294,9 +300,9 @@ build_user() {
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
     ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
-    "${emit[@]}" "${SRCS[@]}" -o "$mid"
+    ${SIL_EARLY[@]+"${SIL_EARLY[@]}"} "${emit[@]}" "${SRCS[@]}" -o "$mid"
   if [[ "$COMPILER" == sil-route ]]; then
-    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o"
+    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o" ${SIL_OPTIMIZE[@]+"${SIL_OPTIMIZE[@]}"}
     run rm "$mid" # browse's is 770 MB
   else
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")

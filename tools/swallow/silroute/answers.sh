@@ -3,7 +3,9 @@
 # silroute from swiftc's SIL, run in the interpreter (slwrun), and what they say compared.
 # Each is one file on top of libwiffer; default: answers/*.swift and user/hello.
 # Needs silroute, slwrun and wld in <workdir> (build-silroute.sh, run/build-run.sh,
-# tools/wld/build-wld.sh). OPTS: "Osize Onone" or one of them. HEAVY: a command in front of the optimizing compiles.
+# tools/wld/build-wld.sh). OPTS: "Osize Onone" or one of them; "Ours" is -Osize with
+# lib/silopt's passes in place of swiftc's performance pipeline (a silroute built with --silopt).
+# HEAVY: a command in front of the optimizing compiles.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 DECLS="$1" W="$2"; shift 2
@@ -26,12 +28,14 @@ for p in "${PROGRAMS[@]}"; do
   mkdir -p "$W/$n"; cp "$p" "$W/$n/main.swift"
   for o in ${OPTS:-Osize Onone}; do
     b="$W/$n/$o"; H=(${HEAVY:-}); c=-Os; [[ $o == Onone ]] && H=() c=-O0
-    if ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "-$o" -module-name "$n" -emit-sil "$W/$n/main.swift" "${LIB[@]}" -o "$b.sil" 2> "$b.log" ||
-       ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "-$o" -module-name "$n" -emit-ir "$W/$n/main.swift" "${LIB[@]}" -o "$b.up.ll" 2>> "$b.log" ||
+    level="-$o" early=() ours=()
+    [[ $o == Ours ]] && level=-Osize early=(-Xfrontend -disable-sil-perf-optzns) ours=(--optimize)
+    if ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "$level" ${early[@]+"${early[@]}"} -module-name "$n" -emit-sil "$W/$n/main.swift" "${LIB[@]}" -o "$b.sil" 2> "$b.log" ||
+       ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "$level" -module-name "$n" -emit-ir "$W/$n/main.swift" "${LIB[@]}" -o "$b.up.ll" 2>> "$b.log" ||
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    if ! "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" > "$b.our.log" 2>&1; then
+    if ! "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
