@@ -102,7 +102,8 @@ class Walk:
                 continue
             if not isinstance(x, dict): continue
             k = x.get('_kind', '')
-            if k in DECLS and x.get('implicit'): continue
+            # What a `defer` has in it is a function that is only written as a block.
+            if k in DECLS and x.get('implicit') and '$defer' not in json.dumps(x.get('name', '')): continue
             r = x.get('range')
             if isinstance(r, dict) and 'start' in r and k not in ('argument_list', 'parameter_list'): at = (r['start'], r['end'])
             place = '%s:%s' % (path, '%d-%d' % at if at != '?' else at)
@@ -181,6 +182,18 @@ def facts(argv):
         print('%d files, %d facts' % (len(o['files']), n[0]))
     finally: shutil.rmtree(d)
 
+def sugared(line):
+    """The dump has `Array<T>` for some `[T]`."""
+    while 'Swift.Array<' in line:
+        i = line.index('Swift.Array<'); depth = 0
+        for j in range(i + 11, len(line)):
+            if line[j] == '<': depth += 1
+            elif line[j] == '>' and line[j - 1] != '-':
+                depth -= 1
+                if depth == 0: break
+        line = line[:i] + '[' + line[i + 12:j] + ']' + line[j + 1:]
+    return line
+
 def diff(argv):
     show, allow, rest, by_file = 8, [], [], False
     it = iter(argv)
@@ -190,6 +203,7 @@ def diff(argv):
         elif a == '--allow': allow = [re.fullmatch(r'(\w+)\t(.*)\t([^\t]*)', l.rstrip('\n')).groups() for l in open(next(it)) if l.strip() and not l.startswith('#')]
         else: rest.append(a)
     theirs, mine = oracle.load(rest[0]), oracle.load(rest[1])
+    for v in theirs.values(): v[:] = [sugared(t) for t in v]
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:
         a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))

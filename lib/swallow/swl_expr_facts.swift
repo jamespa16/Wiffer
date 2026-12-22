@@ -201,6 +201,10 @@ extension SwlSema {
                     emit(path + ":\(n.start)-\(n.end)\tarray\t" + text(n.type))
                 } else { emit(path + ":\(n.start)-\(n.end)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
             }
+            if n.kind == .deferStmt {
+                emit(path + ":\(n.start)-\(n.start)\tcall\t()")
+                emit(path + ":\(n.start)-\(n.start)\tdeclref\t() -> () | $defer")
+            }
             if n.kind == .localDecl { continue }
             var children = body.children(id)
             if n.kind == .tap { children.removeFirst() }
