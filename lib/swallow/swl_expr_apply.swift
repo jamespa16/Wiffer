@@ -38,7 +38,7 @@ extension SwlExprChecker {
         if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
-            id = coerce(id, rvalues(type(id)))
+            id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
         } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
             id = coerce(id, simplify(t.wanted))
         } else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
@@ -111,7 +111,6 @@ extension SwlExprChecker {
             body.setChildren(id, [inner])
             switch body[id].kind {
             case .forceValue: body[id].type = object(type(inner)) ?? .error
-            case .optionalTry: body[id].type = optional(type(inner))
             default: body[id].type = type(inner)
             }
             return id
@@ -259,6 +258,7 @@ extension SwlExprChecker {
 
     /// Generic arguments of a chosen declaration.
     private func substitutions(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
+        if d.kind == .variable, d.isLocal, !d.isInTypeContext { return .none }
         var args: [SwlType] = []
         if d.isInTypeContext, let parent = d.parent {
             if d.nominalParent?.kind == .protocol { args = [o.base] }
@@ -673,8 +673,7 @@ extension SwlExprChecker {
             body[id].type = type(list[0])
         case .optionalTry:
             // Of a value that is an optional already there is only one.
-            let value = coerce(list[0], object(node.type) ?? node.type)
-            set([value])
+            set([coerce(list[0], node.type)])
         case .bindOptional, .forceValue, .paren, .unsafeExpr:
             set(list)
             let t = type(list[0])

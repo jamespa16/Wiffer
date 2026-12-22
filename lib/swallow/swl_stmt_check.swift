@@ -99,6 +99,12 @@ extension SwlSema {
     }
 }
 
+/// Where a declaration of variables starts: at `static`, not at other modifiers.
+func swlStart(_ d: VariableDeclSyntax) -> AbsolutePosition {
+    let modifier = d.modifiers.first { $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class) }
+    return (modifier?.name ?? d.bindingSpecifier).positionAfterSkippingLeadingTrivia
+}
+
 extension SwlExprChecker {
     // MARK: What is in scope at the start
 
@@ -236,7 +242,7 @@ extension SwlExprChecker {
         var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }
         if let type = binding.typeAnnotation?.type { pattern = typed(pattern, type) }
         existingDecls = nil
-        let start = binding.parent?.parent?.as(VariableDeclSyntax.self)?.bindingSpecifier.positionAfterSkippingLeadingTrivia
+        let start = binding.parent?.parent?.as(VariableDeclSyntax.self).map { swlStart($0) }
         let range = SwlRange(start.map { offset($0) } ?? span(binding).start, span(binding).end)
         body.root = body.add(.bindingDecl, range, [pattern, value])
         check(body.root)
@@ -492,11 +498,18 @@ extension SwlExprChecker {
     /// The type that a target's pattern is matched with, once it is solved.
     func patternType(_ t: SwlGoal, _ type: SwlType) -> SwlType {
         switch t.purpose {
-        case .sequence: return elementType(type)
+        case .sequence: return shape(t.pattern, elementType(type))
         default:
             if !t.wanted.isNone { return simplify(t.wanted) }
-            return rvalues(type)
+            return shape(t.pattern, rvalues(type))
         }
+    }
+    /// A tuple pattern's own labels, `(a, b)`, are what its type has.
+    func shape(_ pattern: Int32, _ type: SwlType) -> SwlType {
+        guard body[pattern].kind == .tuplePattern, types.kind(type) == .tuple else { return type }
+        let parts = body.children(pattern), elements = types.tupleElements(type)
+        guard parts.count == elements.count else { return type }
+        return types.tuple(zip(parts, elements).map { (shape($0, $1.type), body[$0].label) })
     }
     private func elementType(_ sequence: SwlType) -> SwlType {
         guard let proto = proto("Sequence"), let element = sema.associatedType(types.name("Element"), in: proto) else { return .error }

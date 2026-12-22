@@ -110,7 +110,10 @@ extension SwlExprChecker {
         let range = span(s)
         func value(_ kind: SwlNodeKind, _ e: ExprSyntax?) -> Int32 { body.add(kind, range, e.map { [make($0)] } ?? []) }
         switch s.as(StmtSyntaxEnum.self) {
-        case .labeledStmt(let s): return make(statement: s.statement, sema.name(s.label))
+        case .labeledStmt(let s):
+            let id = make(statement: s.statement, sema.name(s.label))
+            body[id].start = Int32(span(s).start)
+            return id
         case .expressionStmt(let s):
             if let e = s.expression.as(IfExprSyntax.self) { return make(ifStatement: e, label) }
             if let e = s.expression.as(SwitchExprSyntax.self) { return make(switchStatement: e, label) }
@@ -469,7 +472,7 @@ extension SwlExprChecker {
         patternLet = nil
         defer { patternLet = outer }
         let value = make(e)
-        let place = SwlRange(range.start, range.start)
+        let place = SwlRange(range.end, range.end)
         let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, place, nil)
         body[function].flags.formUnion([.implicit, .applied])
         let subject = body.add(.matchVariable, place, [], .implicit)

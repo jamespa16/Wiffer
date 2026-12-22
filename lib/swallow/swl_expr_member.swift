@@ -284,6 +284,8 @@ extension SwlExprChecker {
                 // With the labels a call has to have.
                 var list = types.functionParams(t)
                 for i in list.indices where i < d.labels.count { list[i].label = d.labels[i] }
+                // A memberwise initialiser owns what it is given, but doesn't say so.
+                if d.kind == .initializer, d.modifiers.contains(.implicit) { for i in list.indices { list[i].flags.remove(.owned) } }
                 t = types.function(list, result(t), throwing: throwsOperand(t), functionFlags(t))
             }
             t = sema.substitute(t, params, args)
