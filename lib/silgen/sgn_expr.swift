@@ -77,7 +77,7 @@ extension SgnFunction {
         case .discardAssignment: throw error("internal error: `_` as a value", id)
         case .forceTry: return try forceTry(id, want)
         case .optionalTry: return try optionalTry(id, want)
-        case .bindOptional: return SgnRValue(t, try bindOptional(try single(try emit(child(), .none))))
+        case .bindOptional: return try rvalue(t, try bindOptional(try single(try emit(child(), .none))))
         case .optionalEvaluation: return try optionalEvaluation(id, want)
         case .forceValue: return try rvalue(t, try natural(try forced(try single(try emit(child(), .none)), isLValue: false, at: id), t))
         case .injectIntoOptional: return try some(t, want) { (w) throws(SgnError) in try self.emit(child(), w) }
@@ -177,6 +177,7 @@ extension SgnFunction {
             if body[s].kind == .typeRef { return _ = try metatypeValue(type(s)) }
             // `self` of a static function.
             if body[s].kind == .declRef, body[s].decl >= 0, variables[body[s].decl] != nil { return }
+            return try scope { () throws(SgnError) in _ = try self.emit(id, .immediate) }
         }
         let node = body[id]
         if node.kind == .tuple {
@@ -397,7 +398,7 @@ extension SgnFunction {
         if whole.hasCleanup { try self.set(whole.cleanup, .dormant) }
         let value = whole.value!
         let abort = self.push(.custom { (s, _) throws(SgnError) in
-            _ = try s.callLibrary("_deallocateUninitializedArray", [element], [SgnValue(value)], [t], .void)
+            _ = try s.callLibrary("_deallocateUninitializedArray", [element], [s.managed(value)], [t], .void)
         })
         let b = try self.beginBorrow(value), end = self.push(.endBorrow(b))
         let buffer = try self.structExtract(try self.structExtract(b, 0), 0)

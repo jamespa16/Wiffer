@@ -423,7 +423,7 @@ extension SgnFunction {
             guard let m = allocatorMetatype else { throw error("internal error: `self.init` without a type", base) }
             let k = e.constant(.allocator, d)
             let me = SgnRValue(types.metatype(type(base)), SgnValue(m))
-            return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .value(me), args, t, want, isNoThrow: isNoThrow)
+            return try call(callee(d.parent?.kind == .class ? .classMethod(k) : .constant(k), k, subs), .value(me), args, t, want, isNoThrow: isNoThrow)
         }
         guard let me = selfDecl, let at = variables[me.id], at.value.bridged.getType().isAddress() else { throw error("internal error: `super.init` without `self`", base) }
         let k = e.constant(.initializer, d), a = at.value, up = type(base)

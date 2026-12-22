@@ -319,7 +319,8 @@ extension SgnFunction {
         // A closure needs the parameter's own type.
         let p = sema.params(of: d)[i]
         if p.flags.contains(.inout) { return .node(id) }
-        return .value(try emit(id, .none))
+        let own = lowered(type(id))
+        return .value(try emit(id, isLoadable(own) && isTrivial(own) ? .guaranteed : .none))
     }
 
     // MARK: Projecting

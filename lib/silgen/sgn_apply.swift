@@ -440,10 +440,14 @@ extension SgnFunction {
         let concrete = v.bridged.getType().ast
         s.types = [to]; s.formalTypes = [concrete]
         s.conformances = concrete.canonical.collectExistentialConformances(to.getCanType()).conformances
-        let box = try value(s)
-        let p = try simple(.projectExistentialBoxInst, [box], v.bridged.getType().getAddressType())
-        try store(v, p)
-        return box
+        return try scope { () throws(SgnError) in
+            let a = try self.temporary(to)
+            let box = try self.value(s)
+            let p = try self.simple(.projectExistentialBoxInst, [box], v.bridged.getType().getAddressType())
+            try self.store(box, a)
+            try self.store(v, p)
+            return try self.load(a, take: true)
+        }
     }
 
     // MARK: Expressions

@@ -478,10 +478,11 @@ extension SgnFunction {
         try join(condition.block)
         if block != nil {
             let c = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(children[1], .none))) }, 0)
-            let yes = makeBlock()
-            try condBranch(c, yes, end.block)
+            let yes = makeBlock(), no = makeBlock()
+            try condBranch(c, yes, no)
             block = yes
             try branch(loop)
+            block = no
         }
         try join(end.block)
     }
@@ -513,7 +514,6 @@ extension SgnFunction {
         // `for var x` has no name of its own.
         let isVar = [binding, binding.first >= 0 ? body[binding.first] : binding].contains { $0.kind == .namedPattern && $0.decl >= 0 && !sema.decls[Int($0.decl)].modifiers.contains(.let) }
         if isVar {} else if binding.kind == .namedPattern { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
-        else if binding.kind == .typedPattern, body[binding.first].kind == .namedPattern { name = "$" + types.text(sema.decls[Int(body[binding.first].decl)].name) + "$generator" }
         // var $generator = sequence.makeIterator()
         let g = sema.makeDecl(.variable, types.name(name), in: body.owner)
         g.modifiers.insert(.inStatement)
@@ -605,7 +605,8 @@ extension SgnFunction {
             try emitStatement(children[0])
             return try join(end.block)
         }
-        let t = mapped(body[id].type)
+        // In a closure the checker leaves it open: any error.
+        let t = body[id].type.isNone ? types.anyError : mapped(body[id].type)
         let saved = (throwDest, throwAddress)
         var caught: SgnJumpDest?
         var room: Value?

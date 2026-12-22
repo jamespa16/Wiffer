@@ -27,11 +27,14 @@ extension SgnFunction {
 
     /// What a local function captures, in the order of its first uses; what the local
     /// functions that it calls capture comes where they are named.
-    private func uses(of b: SwlBody) -> [SwlDecl] {
+    private func uses(of b: SwlBody) -> [SwlDecl] { ordered(b.captures, b.root, of: b) }
+    /// `captures` of what is at `root` in that order.
+    private func ordered(_ captures: [SwlDecl], _ root: Int32, of b: SwlBody? = nil) -> [SwlDecl] {
+        if captures.count < 2 { return captures }
         var out: [SwlDecl] = [], seen: Set<Int32> = [], entered: Set<Int32> = []
-        let given = Set(b.captures.map(\.id))
+        let b = b ?? body, given = Set(captures.map(\.id))
         func walk(_ b: SwlBody, _ depth: Int) {
-            var work = [b.root]
+            var work = [depth == 0 ? root : b.root]
             while let id = work.popLast() {
                 guard id >= 0 else { continue }
                 let n = b[id]
@@ -41,6 +44,10 @@ extension SgnFunction {
                     let d = sema.decls[Int(n.decl)]
                     if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
                     if d.kind == .function, d.isLocal, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
+                case .localDecl where n.decl >= 0:
+                    // What it captures counts where it is declared.
+                    let d = sema.decls[Int(n.decl)]
+                    if d.kind == .function, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
                 default: break
                 }
                 work += b.children(id).reversed()
@@ -50,7 +57,7 @@ extension SgnFunction {
         func nested(_ d: SwlDecl) -> SwlBody? { b.nested.first { $0.owner === d } ?? body.nested.first { $0.owner === d } ?? e.localBodies[d.id] }
         walk(b, 0)
         // What only the checker knows of.
-        for d in b.captures where seen.insert(d.id).inserted { out.append(d) }
+        for d in captures where seen.insert(d.id).inserted { out.append(d) }
         return out
     }
 
@@ -170,7 +177,7 @@ extension SgnFunction {
             s.params = c.params
             // What the capture list makes is a variable of this function.
             for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
-            used = c.captures
+            used = ordered(c.captures, node)
         } else {
             if n.value >= 0 { s.params = body.closures[Int(n.value)].params }
             used = self.used(in: node)

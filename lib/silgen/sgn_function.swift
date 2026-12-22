@@ -411,7 +411,11 @@ final class SgnFunction {
         case .endFormalScope(let v): try ends(.endFormalScopeInst, [v])
         case .endLet(let v):
             try ends(.endFormalScopeInst, [v])
-            if v.bridged.getType().isAddress() { _ = try builder().createDestroyAddr(v.bridged) } else if isTrivial(v) { try ends(.extendLifetimeInst, [v]) } else { try destroy(v) }
+            if v.bridged.getType().isAddress() { _ = try builder().createDestroyAddr(v.bridged) } else if !isTrivial(v) { try destroy(v) } else {
+                // Not for what no instruction for the variable made, like a metatype.
+                if let i = v.definingInstruction, !(i is MoveValueInst), !(i is BeginBorrowInst) { return }
+                try ends(.extendLifetimeInst, [v])
+            }
         case .endBox(let address, let borrow, let box):
             try ends(.endFormalScopeInst, [address])
             if let borrow { try ends(.endBorrowInst, [borrow]) }
