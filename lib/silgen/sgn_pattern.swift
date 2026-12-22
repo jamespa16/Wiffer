@@ -605,13 +605,12 @@ final class SgnMatch {
         func inner(_ parts: [SgnMatched], _ list: [(row: Int, patterns: [Int32])], _ failure: @escaping Failure) throws(SgnError) {
             var kept: [(SgnCleanupHandle, SgnCleanup.State)] = [], out: [SgnMatched] = []
             func add(_ i: Int) throws(SgnError) { out.append(try self.forward(args[i], isFinal: isFinal, &kept)) }
-            for i in 0..<column { try add(i) }
-            out += parts
-            for i in (column + 1)..<max(args.count, column + 1) where i < args.count { try add(i) }
+            for i in args.indices { if i == column { out.append(args[i]) } else { try add(i) } }
+            Self.replace(&out, column, parts)
             var made: [SgnRow] = []
             for (r, patterns) in list {
                 var x = rows[r]
-                x.columns.replaceSubrange(column...column, with: patterns)
+                Self.replace(&x.columns, column, patterns)
                 made.append(x)
             }
             try self.dispatch(made, out, failure)
@@ -649,6 +648,10 @@ final class SgnMatch {
         default: throw s.unsupported("this pattern in a switch (\(s.body[first].kind.rawValue))", first)
         }
         try restore(saved)
+    }
+    /// The first part takes the place of the whole, the others go to the end (specializeInPlace).
+    private static func replace<T>(_ list: inout [T], _ i: Int, _ parts: [T]) {
+        if let first = parts.first { list[i] = first; list += parts.dropFirst() } else { let last = list.removeLast(); if i < list.count { list[i] = last } }
     }
     private typealias Inner = ([SgnMatched], [(row: Int, patterns: [Int32])], @escaping Failure) throws(SgnError) -> Void
 

@@ -99,7 +99,11 @@ extension SgnFunction {
             }
             if wanted.ast.node.function?.representation == .CFunctionPointer, body[inner].kind == .functionConversion { return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted)))) }
             return SgnRValue(t, try converted(try single(try emit(child(), want.ofProjection)), lowered(t)))
-        case .metatypeConversion: return SgnRValue(t, try converted(try single(try emit(child(), .none)), lowered(t)))
+        case .metatypeConversion:
+            let v = try single(try emit(child(), .none)), to = lowered(t)
+            // `Self` as the class, or a class as one above it.
+            if v.type != to, types.kind(t) == .metatype, lowered(types.typeOperand(t, 0)).ast.sgnIsReference { return SgnRValue(t, try upcast(v, to)) }
+            return SgnRValue(t, try converted(v, to))
         case .erasure: return SgnRValue(t, try erasure(child(), t, want))
         case .derivedToBase:
             let v = try single(try emit(child(), want.ofProjection))

@@ -469,3 +469,12 @@ final class SgnEmitter {
         sig.isNull ? BridgedSubstitutionMap() : ast.substitutionMap(sig, arguments)
     }
 }
+
+extension SwlDecl {
+    /// The type whose member it is, or that a function around it is a member of.
+    var selfNominalAround: SwlDecl? {
+        var at: SwlDecl? = self
+        while let d = at { if let n = d.selfNominal { return n }; at = d.parent }
+        return nil
+    }
+}

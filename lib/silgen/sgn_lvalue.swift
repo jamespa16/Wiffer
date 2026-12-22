@@ -363,7 +363,7 @@ extension SgnFunction {
         case .tupleElement(let i):
             guard let base, let v = base.value else { throw error("internal error: an element of nothing") }
             if v.bridged.getType().isAddress() { return SgnValue(try tupleElementAddr(v, i), isLValue: !l.kind.isRead) }
-            return SgnValue(try single(builder().createTupleExtract(try borrowed(base).value!.bridged, i)))
+            return SgnValue(try single(builder().createTupleExtract(try scopeBorrowed(base).value!.bridged, i)))
         case .forceValue(_, let id):
             guard let base else { throw error("internal error: `!` of nothing") }
             return try forced(base, isLValue: !l.kind.isRead, at: id, position: l.position)
@@ -614,16 +614,20 @@ extension SgnFunction {
     }
     /// Into `weak`, `unowned` or `unmanaged` memory.
     func storeReference(_ v: SgnValue, _ to: Value, isInit: Bool) throws(SgnError) {
+        // It is given up here, but not taken.
+        let given = v.value!
+        if v.hasCleanup { try forward(v.cleanup) }
         let t = to.bridged.getType()
         switch t.ast.node.kind {
-        case .weakStorage: try ends(.storeWeakInst, [v.value!, to], isInit ? 1 << UInt32(NsilBit.initialize) : 0)
+        case .weakStorage: try ends(.storeWeakInst, [given, to], isInit ? 1 << UInt32(NsilBit.initialize) : 0)
         case .unownedStorage:
-            let u = try copy(try simple(.refToUnownedInst, [v.value!], t.getObjectType()))
+            let u = try copy(try simple(.refToUnownedInst, [given], t.getObjectType()))
             if isInit { try store(u, to) } else { _ = try builder().createAssign(u.bridged, to.bridged, 0) }
         default:
-            let u = try simple(.refToUnmanagedInst, [v.value!], t.getObjectType())
+            let u = try simple(.refToUnmanagedInst, [given], t.getObjectType())
             if isInit { try store(u, to) } else { _ = try builder().createAssign(u.bridged, to.bridged, 0) }
         }
+        if v.hasCleanup { try destroy(given) }
     }
 
     /// emitAssignToLValue.

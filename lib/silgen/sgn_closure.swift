@@ -108,6 +108,22 @@ extension SgnFunction {
         return out
     }
 
+    /// `Self` of a class, which comes as the last capture if something in there has it in its type.
+    private func dynamicSelf(_ b: SwlBody, _ root: Int32) -> [SgnCapture] {
+        guard let nominal = owner.selfNominalAround, nominal.kind == .class else { return [] }
+        var work = [root]
+        while let id = work.popLast() {
+            guard id >= 0 else { continue }
+            let n = b[id]
+            var isFound = !n.type.isNone && types.flags(n.type).contains(.hasDynamicSelf)
+            if n.kind == .declRef, n.decl >= 0, let list = e.localCaptures[n.decl], list.contains(where: { $0.kind == .selfMetatype }) { isFound = true }
+            if isFound { return [SgnCapture(decl: nominal, kind: .selfMetatype)] }
+            work += b.children(id)
+            if n.kind == .closure { for c in b.closures[Int(n.value)].captureList { work.append(c.value) } }
+        }
+        return []
+    }
+
     /// getDeclCaptureKind
     func capture(_ d: SwlDecl, isNoEscape: Bool) -> SgnCapture {
         if isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
@@ -161,7 +177,7 @@ extension SgnFunction {
         }
         used = used.filter { variables[$0.id] != nil || !e.isGlobal($0) }
         let escaping = isNoEscape ? self.escaping(in: node) : []
-        s.captures = used.map { capture($0, isNoEscape: isNoEscape && !escaping.contains($0.id)) }
+        s.captures = used.map { capture($0, isNoEscape: isNoEscape && !escaping.contains($0.id)) } + dynamicSelf(body, node)
         s.lowered = isForC ? lowered(t).ast : expected.ast
         return entity(node, s)
     }
@@ -188,7 +204,7 @@ extension SgnFunction {
         s.isNoEscape = true
         s.names = bodyNames
         let escaping = self.escaping(in: node)
-        s.captures = used(in: node).filter { variables[$0.id] != nil && !e.isGlobal($0) }.map { capture($0, isNoEscape: !escaping.contains($0.id)) }
+        s.captures = used(in: node).filter { variables[$0.id] != nil && !e.isGlobal($0) }.map { capture($0, isNoEscape: !escaping.contains($0.id)) } + dynamicSelf(body, node)
         return entity(node, s)
     }
 
@@ -214,7 +230,7 @@ extension SgnFunction {
     }
     func resolveCaptures(of d: SwlDecl) {
         guard e.localCaptures[d.id] == nil, let list = e.localUses[d.id] else { return }
-        e.localCaptures[d.id] = list.filter { !e.isGlobal($0) }.map { capture($0, isNoEscape: false) }
+        e.localCaptures[d.id] = list.filter { !e.isGlobal($0) }.map { capture($0, isNoEscape: false) } + (e.localBodies[d.id].map { dynamicSelf($0, $0.root) } ?? [])
     }
 
     // MARK: Capturing
@@ -223,7 +239,7 @@ extension SgnFunction {
     func captured(_ list: [SgnCapture], isImmediate: Bool) throws(SgnError) -> [SgnValue] {
         var out: [SgnValue] = [], escaping: [Value] = []
         for c in list {
-            guard c.kind != .selfMetatype else { throw unsupported("dynamic Self in a closure") }
+            if c.kind == .selfMetatype { out.append(SgnValue(try metatype(BridgedType(ast.metatype(of: formal(e.captureType(c)), .Thick))))); continue }
             guard let at = variables[c.decl.id] else { throw error("'\(types.text(c.decl.name))' is captured before it is declared") }
             let v = at.value, t = v.bridged.getType()
             switch c.kind {

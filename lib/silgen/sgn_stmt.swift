@@ -136,12 +136,13 @@ extension SgnFunction {
     /// What a closure or local function uses of the functions around it.
     func bindCaptures(_ list: [SgnCapture]) throws(SgnError) {
         for c in list {
+            if c.kind == .selfMetatype { _ = try nextParameter(); continue }
             argumentCount += 1
             let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = !isMutableCapture(d)
             (a as? FunctionArgument)?.bridged.nsilSetClosureCapture(true)
             var v = a, at = SgnVarLoc(value: a, box: nil)
             switch c.kind {
-            case .selfMetatype: continue
+            case .selfMetatype: break
             case .constant:
                 at.enforcement = -1
                 if a.bridged.getType().isMoveOnly() {
@@ -492,6 +493,16 @@ extension SgnFunction {
         }
     }
 
+    private func alwaysMatches(_ id: Int32) -> Bool {
+        let n = body[id]
+        switch n.kind {
+        case .anyPattern, .namedPattern: return true
+        case .typedPattern: return n.first < 0 || alwaysMatches(n.first)
+        case .tuplePattern: return body.children(id).allSatisfy { alwaysMatches($0) }
+        case .isPattern: return n.value == SwlCastKind.coercion.rawValue && (n.first < 0 || alwaysMatches(n.first))
+        default: return false
+        }
+    }
     private func emitFor(_ id: Int32) throws(SgnError) {
         let node = body[id], children = body.children(id)
         guard node.value >= 0, let make = body.loops[Int(node.value)].makeIterator, let nextDecl = body.loops[Int(node.value)].next else { throw unsupported("this loop", id) }
@@ -543,9 +554,12 @@ extension SgnFunction {
             try bound.store(self, p, isInit: true)
         }
         try bound.finish(self)
-        // let pattern = $element, or `for case`
+        // `for case` is an `if case` around the body, with the condition.
+        let hasPattern = !alwaysMatches(children[0]), hasCondition = body[children[2]].kind != .none
+        var rest = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
+        let accessOfPattern = accesses.count
         if node.flags.contains(.explicit) || true {
-            let x = try initialization(pattern: children[0], again)
+            let x = try initialization(pattern: children[0], rest)
             try scope { () throws(SgnError) in
                 let at = self.variables[d.id]!.value
                 if at.bridged.getType().isAddress(), !self.isTuple(element), !at.bridged.getType().isMoveOnly() {
@@ -562,15 +576,16 @@ extension SgnFunction {
                 try x.finish(self)
             }
         }
-        if body[children[2]].kind != .none {
+        if hasCondition || hasPattern {
             // `if condition { body }`
-            let rest = SgnJumpDest(block: makeBlock(), depth: cleanups.count), access = accesses.count
-            try emitConditions([children[2]], rest)
+            if !hasPattern { rest.depth = cleanups.count }
+            let access = hasPattern ? accessOfPattern : accesses.count
+            if hasCondition { try emitConditions([children[2]], rest) }
             try emitStatement(children[3])
             try endAccesses(to: access)
             try popCleanups(to: rest.depth)
             try join(rest.block)
-        } else { try emitStatement(children[3]) }
+        } else { erase(rest.block); try emitStatement(children[3]) }
         try endAccesses(to: access)
         try popCleanups(to: depth)
         if block != nil { try branch(loop) }

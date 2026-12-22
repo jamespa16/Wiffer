@@ -105,7 +105,7 @@ def desugar(t):
                         parts.append('')
                     else:
                         parts[-1] += x
-                out += 'Dictionary<%s, %s>' % (parts[0], parts[1].strip()) if len(parts) == 2 else 'Array<%s>' % inner
+                out += 'Dictionary<%s, %s>' % (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else 'Array<%s>' % inner
             else:
                 if c == '(':
                     atom = len(out)
@@ -130,6 +130,17 @@ def member(line):
     return m.group(1) + desugar(m.group(2)) + m.group(3) if m else line
 
 
+def associated(line):
+    """`associated_conformance (T: P): [X]: specialize <X> (<Element> Array<Element>: ...)`"""
+    if not line.startswith('associated_conformance'):
+        return line
+    m = re.search(r'\(<([A-Z]\w*(?:, [A-Z]\w*)*)(?= where |>)', line)
+    if m:
+        names = {n: 'τ_0_%d' % i for i, n in enumerate(m.group(1).split(', '))}
+        line = line[:m.start()] + re.sub(r'(?<![\w.])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], line[m.start():])
+    return desugar(line)
+
+
 def numbered(tables):
     out = {}
     for title, lines in tables.items():
@@ -138,6 +149,7 @@ def numbered(tables):
         if names and not title.count('τ_'):
             change = lambda s: re.sub(r'(?<![\w.#$@"])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], s)
             title, lines = change(title), [l if l.startswith(('method', 'base_protocol')) else change(l) for l in lines]
+        lines = [associated(l) for l in lines]
         # NativeSIL has no variadic parameters: `Int...` is an array there.
         out[title] = [re.sub(r'([\w.]+)\.\.\.', r'Array<\1>', member(l)) for l in lines]
     return out
