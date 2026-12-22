@@ -586,7 +586,7 @@ extension SwlExprChecker {
         for c in kids { saved[c] = body[c].next }
         if saved[id] == nil { saved[id] = node.next }
         switch node.kind {
-        case .closure, .tap:
+        case .closure, .tap, .ifExpr, .switchExpr:
             // Statements: their expressions are targets of their own.
             return id
         case .declRef, .unresolvedName:

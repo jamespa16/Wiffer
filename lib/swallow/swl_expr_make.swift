@@ -525,7 +525,7 @@ extension SwlExprChecker {
             let name = sema.name(token)
             let found = sema.lookup(name, inModule: module, from: context)
             if found.isEmpty { return error(e, "module '\(types.text(module.name))' has no member named '\(types.text(name))'") }
-            return named(name, found, range, nil)
+            return named(name, found, span(token), nil)
         }
         let inner = make(base)
         let name: SwlName

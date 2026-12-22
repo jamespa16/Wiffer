@@ -563,7 +563,9 @@ extension SwlExprChecker {
                 run(SwlGoal(node: value, purpose: .initialization))
                 if failed { return }
                 let type = currentType(value)
-                setLocal(decl, decl.modifiers.contains(.weak) && object(type) == nil ? optional(type) : type)
+                let isWrapped = decl.modifiers.contains(.weak) && object(type) == nil
+                setLocal(decl, isWrapped ? optional(type) : type)
+                if isWrapped, let i = targets.lastIndex(where: { $0.node == value }) { targets[i].wanted = optional(type) }
             }
             closure = c.extra
             caught = []

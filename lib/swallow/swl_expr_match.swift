@@ -240,12 +240,19 @@ extension SwlExprChecker {
         if kind.strength >= 3 {
             let inner = withoutOptionals(b)
             if let to = pointerKind(inner), body[loc.node].kind != .none {
-                let from = withoutOptionals(a)
+                let from = withoutOptionals(a), fits = object(a) == nil || object(b) != nil
                 switch behavior(from) {
-                case .array where to == 0 || to == 2: if object(a) == nil || object(b) != nil { list.append(.arrayToPointer) }
-                case .string where to == 0 || to == 2: if object(a) == nil || object(b) != nil { list.append(.stringToPointer) }
-                case .pointer:
-                    if object(a) == nil || object(b) != nil, let from = pointerKind(from), from != to, pointerConverts(from, to) { list.append(.pointerToPointer) }
+                case .array where to == 0 || to == 2: if fits { list.append(.arrayToPointer) }
+                case .string where to == 0 || to == 2: if fits { list.append(.stringToPointer) }
+                // Mutable to immutable, typed to raw; also `UnsafePointer<T>` while `T` isn't known.
+                case .pointer where fits && kind == .argument && simplify(from) != simplify(inner):
+                    switch (pointerKind(from)!, to) {
+                    case (1, _), (3, 2):
+                        if pointerKind(from)! != to { score.add(.valueToPointer) }
+                        list.append(.pointerToPointer)
+                    case (0, 0), (0, 2): list.append(.pointerToPointer)
+                    default: break
+                    }
                 default: break
                 }
             }
@@ -283,13 +290,6 @@ extension SwlExprChecker {
         var t = resolved(t), n = 0
         while let inner = object(t) { t = resolved(inner); n += 1 }
         return n
-    }
-    /// Mutable to immutable, typed to raw.
-    private func pointerConverts(_ from: Int, _ to: Int) -> Bool {
-        switch (from, to) {
-        case (1, 0), (0, 2), (1, 2), (1, 3), (3, 2): return true
-        default: return false
-        }
     }
 
     private func inoutToPointer(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {

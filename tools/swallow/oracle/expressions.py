@@ -106,6 +106,11 @@ class Walk:
             k = x.get('_kind', '')
             # What a `defer` has in it is a function that is only written as a block.
             if k in DECLS and x.get('implicit') and '$defer' not in json.dumps(x.get('name', '')): continue
+            # `Swift.max`: the module isn't a value.
+            if k == 'dot_syntax_base_ignored' and x['lhs'].get('decl', {}).get('type_usr') == '' and not x['lhs'].get('type'):
+                stack.append((x['rhs'], at)); continue
+            # Of derived members.
+            if k == 'pattern_binding_decl' and x.get('implicit'): continue
             r = x.get('range')
             if isinstance(r, dict) and 'start' in r and k not in ('argument_list', 'parameter_list'): at = (r['start'], r['end'])
             place = '%s:%s' % (path, '%d-%d' % at if at != '?' else at)
