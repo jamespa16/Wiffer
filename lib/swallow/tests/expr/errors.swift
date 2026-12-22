@@ -130,3 +130,28 @@ func e102() { U101().f() }  // ! 'U101' is unavailable
 @available(*, unavailable) func e103() -> Int { u101() }  // ! 'u101' is unavailable
 @available(*, unavailable) struct U104 { func a() -> Int { 1 }; func b() -> Int { a() } }
 @_unavailableInEmbedded func e105() { U101().f() }
+func esc106(_ f: @escaping () -> Void) { f() }
+func non106(_ f: () -> Void) { f() }
+func auto106(_ f: @autoclosure @escaping () -> Int) { _ = f() }
+struct S106 { var n = 1; func ok() {}; func t() { esc106 { ok(); _ = n } } }
+final class C106 {
+    var n = 1
+    func ok() {}
+    func a() { esc106 { ok() } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func b() { esc106 { _ = n } }  // ! reference to property 'n' in closure requires explicit use of 'self' to make capture semantics explicit
+    func c() { esc106 { self.ok(); _ = self.n } }
+    func d() { esc106 { [self] in ok(); _ = n } }
+    func e() { esc106 { [unowned(unsafe) self] in ok(); _ = n } }
+    func f() { non106 { ok(); _ = n } }
+    func g() { esc106 { non106 { ok() } } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func h() { non106 { esc106 { ok() } } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func i() { let f = { ok() }; f() }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func j() { { ok() }() }
+    func k() { auto106(n) }  // ! reference to property 'n' in closure requires explicit use of 'self' to make capture semantics explicit
+    func l() { esc106 { func z() { ok() }; z() } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func m() { esc106 { _ = ok } }  // ! implicit use of 'self' in closure; use 'self.' to make capture semantics explicit
+    lazy var q: Int = { n }()
+    func o() { esc106 { n = 2 } }  // ! reference to property 'n' in closure requires explicit use of 'self' to make capture semantics explicit
+    func u() { func w() { ok() }; esc106(w); esc106 { w() } }
+    func v() { let f: () -> Void = n > 0 ? { ok() } : { }; f() }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+}

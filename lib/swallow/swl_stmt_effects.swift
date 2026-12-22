@@ -164,4 +164,50 @@ extension SwlExprChecker {
         fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled"
              : "thrown expression type '\(sema.text(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.text(allowed))'")
     }
+
+    /// In a closure that can outlive the call, an object's members need a written `self.` or
+    /// a `[self]`: here and in the functions in this body.
+    func checkSelfUses() {
+        var stack = [(checker: self, isEscaping: false)]
+        while let (c, isEscaping) = stack.popLast() {
+            c.checkSelfUses(isEscaping)
+            for l in c.locals {
+                if l.decl.isInTypeContext { stack.append((l.checker, false)); continue }
+                var at = l.home, isIn = isEscaping
+                while at >= 0, !isIn {
+                    isIn = c.isEscaping(c.body.closures[Int(at)].node)
+                    at = c.body.closures[Int(at)].parent
+                }
+                stack.append((l.checker, isIn))
+            }
+        }
+    }
+    private func isEscaping(_ closure: Int32) -> Bool {
+        let t = body[closure].type
+        return types.kind(t) == .function && functionFlags(t).contains(.escaping)
+    }
+    private func checkSelfUses(_ isEscaping: Bool) {
+        guard body.root >= 0, isEscaping || !body.closures.isEmpty, let me = selfDecl, isClass(rvalue(me.type)) else { return }
+        // With the member that a node is the base of, through conversions of it.
+        var stack: [(node: Int32, member: Int32, isIn: Bool)] = [(body.root, -1, isEscaping)]
+        while let (id, member, isIn) = stack.popLast() {
+            let node = body[id]
+            switch node.kind {
+            case .declRef:
+                guard isIn, node.decl == me.id, node.flags.contains(.implicit), checked.insert(id).inserted else { continue }
+                let how = member < 0 ? .none : body[member].kind
+                let of = member < 0 ? -1 : how == .memberRef ? body[member].decl : body[body[member].first].decl
+                if of < 0 { fail(id, "implicit use of 'self' in closure; use 'self.' to make capture semantics explicit"); continue }
+                fail(member, "\(how == .memberRef ? "reference to property" : "call to method") '\(types.text(sema.decls[Int(of)].name))' in closure requires explicit use of 'self' to make capture semantics explicit")
+            case .closure, .autoclosure:
+                for c in body.children(id) { stack.append((c, -1, isIn || self.isEscaping(id))) }
+            case .memberRef, .dotSyntaxCall:
+                for c in body.children(id) { stack.append((c, id, isIn)) }
+            case .load, .derivedToBase, .archetypeToSuper, .inoutRef, .unsafeExpr:
+                for c in body.children(id) { stack.append((c, member, isIn)) }
+            default:
+                for c in body.children(id) { stack.append((c, -1, isIn)) }
+            }
+        }
+    }
 }

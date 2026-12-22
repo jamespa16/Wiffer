@@ -118,6 +118,7 @@ extension SwlExprChecker {
             let t = fresh(SwlLoc(node: tap), .noescape)
             vars[index(t)].closure = tap
             vars[index(t)].isTap = true
+            noteUses(tap)
             set(tap, t)
             require(.conversion, t, appended, loc)
             return v
@@ -263,6 +264,16 @@ extension SwlExprChecker {
         c.isUnavailable = sema.isUnavailable(d, from: context)
         c.isDisfavored = sema.usability(of: d).contains(.disfavored)
         return c
+    }
+    /// The local variables in a string's interpolations, whose types may be to be found.
+    private func noteUses(_ tap: Int32) {
+        if localTypes.isEmpty || tapUses[tap] != nil { return }
+        var found: [Int32] = [], stack = [tap]
+        while let id = stack.popLast() {
+            if body[id].kind == .declRef, localTypes[body[id].decl] != nil, !found.contains(body[id].decl) { found.append(body[id].decl) }
+            stack += body.children(id)
+        }
+        if !found.isEmpty { tapUses[tap] = found }
     }
     /// Whether `x as AnyObject` puts a value into an object.
     func isBridged(_ from: SwlType, _ to: SwlType) -> Bool {

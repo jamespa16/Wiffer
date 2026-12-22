@@ -261,7 +261,10 @@ extension SwlExprChecker {
                 let old = self.types.typeOperand(v, 0)
                 let base = self.simplify(old)
                 if self.isVariableOrMember(base) { return base == old ? v : self.types.make(.member, self.types.payload(v), [base.id]) }
-                return self.reduce(self.sema.memberType(self.sema.decls[Int(self.types.payload(v))], of: self.memberBase(base)))
+                let assoc = self.sema.decls[Int(self.types.payload(v))], of = self.memberBase(base)
+                // It takes array literals without conforming to their protocol.
+                if self.isInlineArray(of), assoc.parent === self.proto("ExpressibleByArrayLiteral") { return self.types.typeOperand(of, 1) }
+                return self.reduce(self.sema.memberType(assoc, of: of))
             default: return nil
             }
         }

@@ -293,6 +293,10 @@ extension SwlExprChecker {
             let i = c.kind == .closureBody ? c.extra : isVariable(simplify(c.a)) ? vars[index(simplify(c.a))].closure : -1
             if i >= 0 { for d in body.closures[Int(i)].captures { if let t = localTypes[d.id] { variables(in: t, f) } } }
         }
+        if tapUses.isEmpty { return }
+        // What a string interpolates decides its part, not the type of the string.
+        func uses(_ tap: Int32) { for d in tapUses[tap] ?? [] { if let t = localTypes[d] { variables(in: t, f) } } }
+        if c.kind == .tapBody { uses(c.extra) } else { varsOfConstraint(c) { if vars[$0].isTap { uses(vars[$0].closure) } } }
     }
 
     // MARK: Solutions

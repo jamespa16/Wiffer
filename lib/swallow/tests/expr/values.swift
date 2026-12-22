@@ -90,3 +90,17 @@ struct Named { func flush(_ a: Int) -> Int { a }; func all() -> Int { flush(1) }
 func flush(_ a: Int) -> Int { a + 1 }
 protocol HasOne: Collection {}
 extension HasOne where Self: BidirectionalCollection { func end() -> Element? { last } }
+
+// Array literals of inline arrays, and strings made in closures whose parameters aren't known yet.
+func inlineArrays(_ x: InlineArray<2, Double>) -> Int {
+    func take(_ x: InlineArray<2, Double>) {}
+    take([1, 2.5])
+    let u: [2 of [2 of Int]] = [[1, 2], [3, 4]]
+    var v: InlineArray = [1, 2, 3]
+    v[0] = u[1][0]
+    return v[0]
+}
+func bytes() -> InlineArray<3, UInt8> { [1, 2, 3] }
+func applied<T, U>(_ x: T, _ f: (T) throws -> U) rethrows -> U { try f(x) }
+func interpolated() -> [String] { [applied(3) { "\($0)" }, applied("a") { x in "a\(x)b" }, applied(2) { "\($0 + 1)\(applied($0) { "\($0)" })" }] }
+func interpolatedAlone() { let s = applied(3) { "\($0)" }; _ = s; _ = applied(1.5) { "\($0)" } }

@@ -152,6 +152,7 @@ extension SwlSema {
         exprWork += c.totalWork
         mostExprWork = max(mostExprWork, c.mostWork)
         c.settleCaptures()
+        c.checkSelfUses()
         c.body.hasErrors = c.hasErrors
         return c.body
     }
