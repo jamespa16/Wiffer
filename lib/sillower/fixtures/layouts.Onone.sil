@@ -1,0 +1,3548 @@
+sil_stage canonical
+
+import Builtin
+import Swift
+import SwiftShims
+@inline(never) func row<T>(_ label: StaticString, _ type: T.Type) where T : ~Copyable
+class Node {
+  @_hasStorage var next: Node? { get set }
+  @_hasStorage var n: Int { get set }
+  deinit
+  init()
+}
+struct Empty {
+  init()
+}
+struct Tail {
+  @_hasStorage var a: Int { get set }
+  @_hasStorage var b: UInt8 { get set }
+  init(a: Int, b: UInt8)
+}
+struct AfterTail {
+  @_hasStorage var t: Tail { get set }
+  @_hasStorage var c: UInt8 { get set }
+  init(t: Tail, c: UInt8)
+}
+struct Flags {
+  @_hasStorage var a: Bool { get set }
+  @_hasStorage var b: UInt16 { get set }
+  @_hasStorage var c: Bool { get set }
+  init(a: Bool, b: UInt16, c: Bool)
+}
+struct Holder<T> {
+  @_hasStorage var a: UInt8 { get set }
+  @_hasStorage var t: T { get set }
+  @_hasStorage var b: Bool { get set }
+  init(a: UInt8, t: T, b: Bool)
+}
+struct Resource : ~Copyable {
+  @_hasStorage var fd: Int32 { get set }
+  deinit
+  init(fd: Int32)
+}
+struct Bits3 {
+  @_hasStorage var a: Plain { get set }
+  @_hasStorage var b: Plain { get set }
+  @_hasStorage var c: Plain { get set }
+  init(a: Plain, b: Plain, c: Plain)
+}
+enum Plain {
+  case a, b, c
+  @_semantics("derived_enum_equals") @_implements(Equatable, ==(_:_:)) static func __derived_enum_equals(_ a: Plain, _ b: Plain) -> Bool
+  func hash(into hasher: inout Hasher)
+  var hashValue: Int { get }
+}
+enum Single {
+  case only
+  @_semantics("derived_enum_equals") @_implements(Equatable, ==(_:_:)) static func __derived_enum_equals(_ a: Single, _ b: Single) -> Bool
+  func hash(into hasher: inout Hasher)
+  var hashValue: Int { get }
+}
+enum Never2 {
+}
+enum Two {
+  case node(Node), other(Node)
+}
+enum Mixed {
+  case node(Node), number(Int), none
+}
+enum Payload {
+  case a(UInt8), b(Tail), c, d, e
+}
+enum Spare {
+  case a(Flags), b(Bool), c
+}
+enum Deep {
+  case a(Payload), b(Payload?), c
+}
+indirect enum Tree {
+  case leaf, node(Tree, Tree), number(Int)
+}
+enum Fault : Error {
+  case a, b(Int)
+}
+protocol Shape : AnyObject {
+}
+@_hasStorage @_hasInitialValue let page: UnsafeMutablePointer<UInt64> { get }
+var wifferArgc: Int { get }
+@inline(never) func put(_ c: UInt8)
+func puts(_ s: StaticString)
+func newline()
+@inline(never) func printHex(_ v: UInt64)
+@_cdecl("memcpy")
+public func preludeCopy(_ to: UnsafeMutableRawPointer, _ from: UnsafeRawPointer, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("memset")
+public func preludeFill(_ to: UnsafeMutableRawPointer, _ v: Int32, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("trunc")
+public func preludeTrunc(_ x: Double) -> Double
+@_cdecl("_swift_reportErrorAt")
+public func preludeReport(_ a: UnsafePointer<UInt8>?, _ b: Int, _ c: UnsafePointer<UInt8>?, _ d: Int, _ e: Int, _ f: UInt64)
+
+sil_global [serialized] [let] @$e7layouts4pageSpys6UInt64VGvp : $UnsafeMutablePointer<UInt64> = {
+  %0 = integer_literal $Builtin.Word, 4303355904
+  %1 = builtin "inttoptr_Word"(%0) : $Builtin.RawPointer
+  %initval = struct $UnsafeMutablePointer<UInt64> (%1)
+}
+
+sil @main : $@convention(c) (Int32, UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>>) -> Int32 {
+bb0(%0 : $Int32, %1 : $UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>>):
+  %2 = string_literal utf8 "Bool"
+  %3 = integer_literal $Builtin.Word, 4
+  %4 = builtin "ptrtoint_Word"(%2) : $Builtin.Word
+  %6 = integer_literal $Builtin.Int8, 2
+  %7 = struct $StaticString (%4, %3, %6)
+  %8 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSb_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %9 = apply %8(%7) : $@convention(thin) (StaticString) -> ()
+  %10 = string_literal utf8 "Int8"
+  %11 = integer_literal $Builtin.Word, 4
+  %12 = builtin "ptrtoint_Word"(%10) : $Builtin.Word
+  %14 = integer_literal $Builtin.Int8, 2
+  %15 = struct $StaticString (%12, %11, %14)
+  %16 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs4Int8V_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %17 = apply %16(%15) : $@convention(thin) (StaticString) -> ()
+  %18 = string_literal utf8 "Int"
+  %19 = integer_literal $Builtin.Word, 3
+  %20 = builtin "ptrtoint_Word"(%18) : $Builtin.Word
+  %22 = integer_literal $Builtin.Int8, 2
+  %23 = struct $StaticString (%20, %19, %22)
+  %24 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSi_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %25 = apply %24(%23) : $@convention(thin) (StaticString) -> ()
+  %26 = string_literal utf8 "Double"
+  %27 = integer_literal $Builtin.Word, 6
+  %28 = builtin "ptrtoint_Word"(%26) : $Builtin.Word
+  %30 = integer_literal $Builtin.Int8, 2
+  %31 = struct $StaticString (%28, %27, %30)
+  %32 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSd_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %33 = apply %32(%31) : $@convention(thin) (StaticString) -> ()
+  %34 = string_literal utf8 "Float"
+  %35 = integer_literal $Builtin.Word, 5
+  %36 = builtin "ptrtoint_Word"(%34) : $Builtin.Word
+  %38 = integer_literal $Builtin.Int8, 2
+  %39 = struct $StaticString (%36, %35, %38)
+  %40 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSf_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %41 = apply %40(%39) : $@convention(thin) (StaticString) -> ()
+  %42 = string_literal utf8 "UInt128"
+  %43 = integer_literal $Builtin.Word, 7
+  %44 = builtin "ptrtoint_Word"(%42) : $Builtin.Word
+  %46 = integer_literal $Builtin.Int8, 2
+  %47 = struct $StaticString (%44, %43, %46)
+  %48 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs7UInt128V_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %49 = apply %48(%47) : $@convention(thin) (StaticString) -> ()
+  %50 = string_literal utf8 "Empty"
+  %51 = integer_literal $Builtin.Word, 5
+  %52 = builtin "ptrtoint_Word"(%50) : $Builtin.Word
+  %54 = integer_literal $Builtin.Int8, 2
+  %55 = struct $StaticString (%52, %51, %54)
+  %56 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5EmptyV_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %57 = apply %56(%55) : $@convention(thin) (StaticString) -> ()
+  %58 = string_literal utf8 "Tail"
+  %59 = integer_literal $Builtin.Word, 4
+  %60 = builtin "ptrtoint_Word"(%58) : $Builtin.Word
+  %62 = integer_literal $Builtin.Int8, 2
+  %63 = struct $StaticString (%60, %59, %62)
+  %64 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4TailV_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %65 = apply %64(%63) : $@convention(thin) (StaticString) -> ()
+  %66 = string_literal utf8 "AfterTail"
+  %67 = integer_literal $Builtin.Word, 9
+  %68 = builtin "ptrtoint_Word"(%66) : $Builtin.Word
+  %70 = integer_literal $Builtin.Int8, 2
+  %71 = struct $StaticString (%68, %67, %70)
+  %72 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA9AfterTailV_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %73 = apply %72(%71) : $@convention(thin) (StaticString) -> ()
+  %74 = string_literal utf8 "Flags"
+  %75 = integer_literal $Builtin.Word, 5
+  %76 = builtin "ptrtoint_Word"(%74) : $Builtin.Word
+  %78 = integer_literal $Builtin.Int8, 2
+  %79 = struct $StaticString (%76, %75, %78)
+  %80 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5FlagsV_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %81 = apply %80(%79) : $@convention(thin) (StaticString) -> ()
+  %82 = string_literal utf8 "Holder<Bool>"
+  %83 = integer_literal $Builtin.Word, 12
+  %84 = builtin "ptrtoint_Word"(%82) : $Builtin.Word
+  %86 = integer_literal $Builtin.Int8, 2
+  %87 = struct $StaticString (%84, %83, %86)
+  %88 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVySbG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %89 = apply %88(%87) : $@convention(thin) (StaticString) -> ()
+  %90 = string_literal utf8 "Holder<Tail>"
+  %91 = integer_literal $Builtin.Word, 12
+  %92 = builtin "ptrtoint_Word"(%90) : $Builtin.Word
+  %94 = integer_literal $Builtin.Int8, 2
+  %95 = struct $StaticString (%92, %91, %94)
+  %96 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVyAA4TailVG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %97 = apply %96(%95) : $@convention(thin) (StaticString) -> ()
+  %98 = string_literal utf8 "Holder<Node>"
+  %99 = integer_literal $Builtin.Word, 12
+  %100 = builtin "ptrtoint_Word"(%98) : $Builtin.Word
+  %102 = integer_literal $Builtin.Int8, 2
+  %103 = struct $StaticString (%100, %99, %102)
+  %104 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVyAA4NodeCG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %105 = apply %104(%103) : $@convention(thin) (StaticString) -> ()
+  %106 = string_literal utf8 "Holder<UInt128>"
+  %107 = integer_literal $Builtin.Word, 15
+  %108 = builtin "ptrtoint_Word"(%106) : $Builtin.Word
+  %110 = integer_literal $Builtin.Int8, 2
+  %111 = struct $StaticString (%108, %107, %110)
+  %112 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVys7UInt128VG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %113 = apply %112(%111) : $@convention(thin) (StaticString) -> ()
+  %114 = string_literal utf8 "Resource"
+  %115 = integer_literal $Builtin.Word, 8
+  %116 = builtin "ptrtoint_Word"(%114) : $Builtin.Word
+  %118 = integer_literal $Builtin.Int8, 2
+  %119 = struct $StaticString (%116, %115, %118)
+  %120 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA8ResourceV_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %121 = apply %120(%119) : $@convention(thin) (StaticString) -> ()
+  %122 = string_literal utf8 "Bits3"
+  %123 = integer_literal $Builtin.Word, 5
+  %124 = builtin "ptrtoint_Word"(%122) : $Builtin.Word
+  %126 = integer_literal $Builtin.Int8, 2
+  %127 = struct $StaticString (%124, %123, %126)
+  %128 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5Bits3V_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %129 = apply %128(%127) : $@convention(thin) (StaticString) -> ()
+  %130 = string_literal utf8 "Plain"
+  %131 = integer_literal $Builtin.Word, 5
+  %132 = builtin "ptrtoint_Word"(%130) : $Builtin.Word
+  %134 = integer_literal $Builtin.Int8, 2
+  %135 = struct $StaticString (%132, %131, %134)
+  %136 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5PlainO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %137 = apply %136(%135) : $@convention(thin) (StaticString) -> ()
+  %138 = string_literal utf8 "Single"
+  %139 = integer_literal $Builtin.Word, 6
+  %140 = builtin "ptrtoint_Word"(%138) : $Builtin.Word
+  %142 = integer_literal $Builtin.Int8, 2
+  %143 = struct $StaticString (%140, %139, %142)
+  %144 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6SingleO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %145 = apply %144(%143) : $@convention(thin) (StaticString) -> ()
+  %146 = string_literal utf8 "Never2"
+  %147 = integer_literal $Builtin.Word, 6
+  %148 = builtin "ptrtoint_Word"(%146) : $Builtin.Word
+  %150 = integer_literal $Builtin.Int8, 2
+  %151 = struct $StaticString (%148, %147, %150)
+  %152 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6Never2O_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %153 = apply %152(%151) : $@convention(thin) (StaticString) -> ()
+  %154 = string_literal utf8 "Two"
+  %155 = integer_literal $Builtin.Word, 3
+  %156 = builtin "ptrtoint_Word"(%154) : $Builtin.Word
+  %158 = integer_literal $Builtin.Int8, 2
+  %159 = struct $StaticString (%156, %155, %158)
+  %160 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA3TwoO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %161 = apply %160(%159) : $@convention(thin) (StaticString) -> ()
+  %162 = string_literal utf8 "Mixed"
+  %163 = integer_literal $Builtin.Word, 5
+  %164 = builtin "ptrtoint_Word"(%162) : $Builtin.Word
+  %166 = integer_literal $Builtin.Int8, 2
+  %167 = struct $StaticString (%164, %163, %166)
+  %168 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5MixedO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %169 = apply %168(%167) : $@convention(thin) (StaticString) -> ()
+  %170 = string_literal utf8 "Payload"
+  %171 = integer_literal $Builtin.Word, 7
+  %172 = builtin "ptrtoint_Word"(%170) : $Builtin.Word
+  %174 = integer_literal $Builtin.Int8, 2
+  %175 = struct $StaticString (%172, %171, %174)
+  %176 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA7PayloadO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %177 = apply %176(%175) : $@convention(thin) (StaticString) -> ()
+  %178 = string_literal utf8 "Spare"
+  %179 = integer_literal $Builtin.Word, 5
+  %180 = builtin "ptrtoint_Word"(%178) : $Builtin.Word
+  %182 = integer_literal $Builtin.Int8, 2
+  %183 = struct $StaticString (%180, %179, %182)
+  %184 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5SpareO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %185 = apply %184(%183) : $@convention(thin) (StaticString) -> ()
+  %186 = string_literal utf8 "Deep"
+  %187 = integer_literal $Builtin.Word, 4
+  %188 = builtin "ptrtoint_Word"(%186) : $Builtin.Word
+  %190 = integer_literal $Builtin.Int8, 2
+  %191 = struct $StaticString (%188, %187, %190)
+  %192 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4DeepO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %193 = apply %192(%191) : $@convention(thin) (StaticString) -> ()
+  %194 = string_literal utf8 "Tree"
+  %195 = integer_literal $Builtin.Word, 4
+  %196 = builtin "ptrtoint_Word"(%194) : $Builtin.Word
+  %198 = integer_literal $Builtin.Int8, 2
+  %199 = struct $StaticString (%196, %195, %198)
+  %200 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4TreeO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %201 = apply %200(%199) : $@convention(thin) (StaticString) -> ()
+  %202 = string_literal utf8 "Fault"
+  %203 = integer_literal $Builtin.Word, 5
+  %204 = builtin "ptrtoint_Word"(%202) : $Builtin.Word
+  %206 = integer_literal $Builtin.Int8, 2
+  %207 = struct $StaticString (%204, %203, %206)
+  %208 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5FaultO_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %209 = apply %208(%207) : $@convention(thin) (StaticString) -> ()
+  %210 = string_literal utf8 "Node"
+  %211 = integer_literal $Builtin.Word, 4
+  %212 = builtin "ptrtoint_Word"(%210) : $Builtin.Word
+  %214 = integer_literal $Builtin.Int8, 2
+  %215 = struct $StaticString (%212, %211, %214)
+  %216 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4NodeC_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %217 = apply %216(%215) : $@convention(thin) (StaticString) -> ()
+  %218 = string_literal utf8 "Shape"
+  %219 = integer_literal $Builtin.Word, 5
+  %220 = builtin "ptrtoint_Word"(%218) : $Builtin.Word
+  %222 = integer_literal $Builtin.Int8, 2
+  %223 = struct $StaticString (%220, %219, %222)
+  %224 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5Shape_p_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %225 = apply %224(%223) : $@convention(thin) (StaticString) -> ()
+  %226 = string_literal utf8 "unmanaged"
+  %227 = integer_literal $Builtin.Word, 9
+  %228 = builtin "ptrtoint_Word"(%226) : $Builtin.Word
+  %230 = integer_literal $Builtin.Int8, 2
+  %231 = struct $StaticString (%228, %227, %230)
+  %232 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs9UnmanagedVyAA4NodeCG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %233 = apply %232(%231) : $@convention(thin) (StaticString) -> ()
+  %234 = string_literal utf8 "pointer"
+  %235 = integer_literal $Builtin.Word, 7
+  %236 = builtin "ptrtoint_Word"(%234) : $Builtin.Word
+  %238 = integer_literal $Builtin.Int8, 2
+  %239 = struct $StaticString (%236, %235, %238)
+  %240 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSPySiG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %241 = apply %240(%239) : $@convention(thin) (StaticString) -> ()
+  %242 = string_literal utf8 "buffer"
+  %243 = integer_literal $Builtin.Word, 6
+  %244 = builtin "ptrtoint_Word"(%242) : $Builtin.Word
+  %246 = integer_literal $Builtin.Int8, 2
+  %247 = struct $StaticString (%244, %243, %246)
+  %248 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSRySiG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %249 = apply %248(%247) : $@convention(thin) (StaticString) -> ()
+  %250 = string_literal utf8 "raw buffer"
+  %251 = integer_literal $Builtin.Word, 10
+  %252 = builtin "ptrtoint_Word"(%250) : $Builtin.Word
+  %254 = integer_literal $Builtin.Int8, 2
+  %255 = struct $StaticString (%252, %251, %254)
+  %256 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSW_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %257 = apply %256(%255) : $@convention(thin) (StaticString) -> ()
+  %258 = string_literal utf8 "String"
+  %259 = integer_literal $Builtin.Word, 6
+  %260 = builtin "ptrtoint_Word"(%258) : $Builtin.Word
+  %262 = integer_literal $Builtin.Int8, 2
+  %263 = struct $StaticString (%260, %259, %262)
+  %264 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSS_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %265 = apply %264(%263) : $@convention(thin) (StaticString) -> ()
+  %266 = string_literal utf8 "Character"
+  %267 = integer_literal $Builtin.Word, 9
+  %268 = builtin "ptrtoint_Word"(%266) : $Builtin.Word
+  %270 = integer_literal $Builtin.Int8, 2
+  %271 = struct $StaticString (%268, %267, %270)
+  %272 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSJ_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %273 = apply %272(%271) : $@convention(thin) (StaticString) -> ()
+  %274 = string_literal utf8 "Substring"
+  %275 = integer_literal $Builtin.Word, 9
+  %276 = builtin "ptrtoint_Word"(%274) : $Builtin.Word
+  %278 = integer_literal $Builtin.Int8, 2
+  %279 = struct $StaticString (%276, %275, %278)
+  %280 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSs_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %281 = apply %280(%279) : $@convention(thin) (StaticString) -> ()
+  %282 = string_literal utf8 "StaticString"
+  %283 = integer_literal $Builtin.Word, 12
+  %284 = builtin "ptrtoint_Word"(%282) : $Builtin.Word
+  %286 = integer_literal $Builtin.Int8, 2
+  %287 = struct $StaticString (%284, %283, %286)
+  %288 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAD_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %289 = apply %288(%287) : $@convention(thin) (StaticString) -> ()
+  %290 = string_literal utf8 "Array"
+  %291 = integer_literal $Builtin.Word, 5
+  %292 = builtin "ptrtoint_Word"(%290) : $Builtin.Word
+  %294 = integer_literal $Builtin.Int8, 2
+  %295 = struct $StaticString (%292, %291, %294)
+  %296 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSaySiG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %297 = apply %296(%295) : $@convention(thin) (StaticString) -> ()
+  %298 = string_literal utf8 "Dictionary"
+  %299 = integer_literal $Builtin.Word, 10
+  %300 = builtin "ptrtoint_Word"(%298) : $Builtin.Word
+  %302 = integer_literal $Builtin.Int8, 2
+  %303 = struct $StaticString (%300, %299, %302)
+  %304 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSDyS2iG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %305 = apply %304(%303) : $@convention(thin) (StaticString) -> ()
+  %306 = string_literal utf8 "function"
+  %307 = integer_literal $Builtin.Word, 8
+  %308 = builtin "ptrtoint_Word"(%306) : $Builtin.Word
+  %310 = integer_literal $Builtin.Int8, 2
+  %311 = struct $StaticString (%308, %307, %310)
+  %312 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFyyc_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %313 = apply %312(%311) : $@convention(thin) (StaticString) -> ()
+  %314 = string_literal utf8 "C function"
+  %315 = integer_literal $Builtin.Word, 10
+  %316 = builtin "ptrtoint_Word"(%314) : $Builtin.Word
+  %318 = integer_literal $Builtin.Int8, 2
+  %319 = struct $StaticString (%316, %315, %318)
+  %320 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFyyXC_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %321 = apply %320(%319) : $@convention(thin) (StaticString) -> ()
+  %322 = string_literal utf8 "metatype"
+  %323 = integer_literal $Builtin.Word, 8
+  %324 = builtin "ptrtoint_Word"(%322) : $Builtin.Word
+  %326 = integer_literal $Builtin.Int8, 2
+  %327 = struct $StaticString (%324, %323, %326)
+  %328 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSim_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %329 = apply %328(%327) : $@convention(thin) (StaticString) -> ()
+  %330 = string_literal utf8 "tuple"
+  %331 = integer_literal $Builtin.Word, 5
+  %332 = builtin "ptrtoint_Word"(%330) : $Builtin.Word
+  %334 = integer_literal $Builtin.Int8, 2
+  %335 = struct $StaticString (%332, %331, %334)
+  %336 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs5UInt8V_s5Int32VSbt_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %337 = apply %336(%335) : $@convention(thin) (StaticString) -> ()
+  %338 = string_literal utf8 "tuple of tuples"
+  %339 = integer_literal $Builtin.Word, 15
+  %340 = builtin "ptrtoint_Word"(%338) : $Builtin.Word
+  %342 = integer_literal $Builtin.Int8, 2
+  %343 = struct $StaticString (%340, %339, %342)
+  %344 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs5UInt8V_s5Int32Vt_S2b_Sbtt_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %345 = apply %344(%343) : $@convention(thin) (StaticString) -> ()
+  %346 = string_literal utf8 "InlineArray<3, Tail>"
+  %347 = integer_literal $Builtin.Word, 20
+  %348 = builtin "ptrtoint_Word"(%346) : $Builtin.Word
+  %350 = integer_literal $Builtin.Int8, 2
+  %351 = struct $StaticString (%348, %347, %350)
+  %352 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs11InlineArrayVy$2_AA4TailVG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %353 = apply %352(%351) : $@convention(thin) (StaticString) -> ()
+  %354 = string_literal utf8 "InlineArray<0, Int>"
+  %355 = integer_literal $Builtin.Word, 19
+  %356 = builtin "ptrtoint_Word"(%354) : $Builtin.Word
+  %358 = integer_literal $Builtin.Int8, 2
+  %359 = struct $StaticString (%356, %355, %358)
+  %360 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs11InlineArrayVy$_SiG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %361 = apply %360(%359) : $@convention(thin) (StaticString) -> ()
+  %362 = string_literal utf8 "InlineArray<5, Bool>"
+  %363 = integer_literal $Builtin.Word, 20
+  %364 = builtin "ptrtoint_Word"(%362) : $Builtin.Word
+  %366 = integer_literal $Builtin.Int8, 2
+  %367 = struct $StaticString (%364, %363, %366)
+  %368 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs11InlineArrayVy$4_SbG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %369 = apply %368(%367) : $@convention(thin) (StaticString) -> ()
+  %370 = string_literal utf8 "SIMD4<Float>"
+  %371 = integer_literal $Builtin.Word, 12
+  %372 = builtin "ptrtoint_Word"(%370) : $Builtin.Word
+  %374 = integer_literal $Builtin.Int8, 2
+  %375 = struct $StaticString (%372, %371, %374)
+  %376 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs5SIMD4VySfG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %377 = apply %376(%375) : $@convention(thin) (StaticString) -> ()
+  %378 = string_literal utf8 "Range"
+  %379 = integer_literal $Builtin.Word, 5
+  %380 = builtin "ptrtoint_Word"(%378) : $Builtin.Word
+  %382 = integer_literal $Builtin.Int8, 2
+  %383 = struct $StaticString (%380, %379, %382)
+  %384 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSnySiG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %385 = apply %384(%383) : $@convention(thin) (StaticString) -> ()
+  %386 = string_literal utf8 "ClosedRange"
+  %387 = integer_literal $Builtin.Word, 11
+  %388 = builtin "ptrtoint_Word"(%386) : $Builtin.Word
+  %390 = integer_literal $Builtin.Int8, 2
+  %391 = struct $StaticString (%388, %387, %390)
+  %392 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSNys5UInt8VG_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %393 = apply %392(%391) : $@convention(thin) (StaticString) -> ()
+  %394 = string_literal utf8 "Unicode.Scalar"
+  %395 = integer_literal $Builtin.Word, 14
+  %396 = builtin "ptrtoint_Word"(%394) : $Builtin.Word
+  %398 = integer_literal $Builtin.Int8, 2
+  %399 = struct $StaticString (%396, %395, %398)
+  %400 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs7UnicodeO6ScalarV_Tt0g5 : $@convention(thin) (StaticString) -> ()
+  %401 = apply %400(%399) : $@convention(thin) (StaticString) -> ()
+  %402 = integer_literal $Builtin.Int32, 0
+  %403 = struct $Int32 (%402)
+  return %403
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSb_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 1
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 1
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 1
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 1
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs4Int8V_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 1
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 2
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 2
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 4
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 4
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSi_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 9
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 11
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSd_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 9
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 11
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSf_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 4
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 4
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 4
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 5
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 4
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 7
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 4
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs7UInt128V_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 16
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 17
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 32
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 16
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 19
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 32
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 16
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5EmptyV_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 1
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 3
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 3
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4TailV_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 9
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 10
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 12
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA9AfterTailV_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 10
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 11
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 13
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5FlagsV_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 5
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 6
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 2
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 5
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 6
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 2
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 5
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 6
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 2
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVySbG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 3
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 3
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 3
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 3
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 3
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 3
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVyAA4TailVG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 18
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 24
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 18
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 24
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 18
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 24
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVyAA4NodeCG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 17
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 24
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 17
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 24
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 17
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 24
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6HolderVys7UInt128VG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 33
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 48
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 16
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 33
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 48
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 16
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 33
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 48
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 16
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA8ResourceV_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 4
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 4
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 4
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 5
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 4
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 7
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 4
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5Bits3V_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 3
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 3
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 3
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 3
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 3
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 3
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5PlainO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 1
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 1
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 1
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 1
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6SingleO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 1
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 3
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 3
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA6Never2O_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 1
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 3
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 3
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA3TwoO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5MixedO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 9
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 9
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 9
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA7PayloadO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 10
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 10
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 10
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5SpareO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 5
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 6
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 2
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 5
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 6
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 2
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 5
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 6
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 2
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4DeepO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 11
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 11
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 11
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4TreeO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5FaultO_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 9
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 10
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 12
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA4NodeC_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAA5Shape_p_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 16
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 16
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs9UnmanagedVyAA4NodeCG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSPySiG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 10
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSRySiG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 17
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 24
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 19
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 24
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSW_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 17
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 24
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 19
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 24
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSS_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 16
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 16
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSJ_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 16
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 16
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSs_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 32
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 32
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 32
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 32
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 32
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 32
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFAD_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 17
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 24
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 18
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 24
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 20
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 24
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSaySiG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSDyS2iG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFyyc_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 16
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 16
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 16
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 16
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFyyXC_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSim_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 8
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 8
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 8
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs5UInt8V_s5Int32VSbt_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 9
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 12
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 4
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 9
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 12
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 4
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 9
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 12
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 4
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs5UInt8V_s5Int32Vt_S2b_Sbtt_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 11
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 12
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 4
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 11
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 12
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 4
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 11
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 12
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 4
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs11InlineArrayVy$2_AA4TailVG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 48
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 48
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 49
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 56
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 51
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 56
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs11InlineArrayVy$_SiG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 1
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 1
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 3
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 3
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs11InlineArrayVy$4_SbG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 5
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 5
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 5
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 5
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 5
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 5
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs5SIMD4VySfG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 16
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 17
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 32
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 16
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 19
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 32
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 16
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSnySiG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 16
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 16
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 8
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 17
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 24
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 8
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 19
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 24
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 8
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFSNys5UInt8VG_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 2
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 2
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 1
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 3
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 3
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 5
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 5
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil shared [noinline] @$e7layouts3rowyys12StaticStringV_xmtRi_zlFs7UnicodeO6ScalarV_Tt0g5 : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %3 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %4 = apply %3(%0) : $@convention(thin) (StaticString) -> ()
+  %5 = integer_literal $Builtin.Int64, 4
+  %6 = struct $Int (%5)
+  %7 = integer_literal $Builtin.Int64, 4
+  %8 = struct $Int (%7)
+  %9 = integer_literal $Builtin.Int64, 4
+  %10 = struct $Int (%9)
+  %11 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %12 = apply %11(%6, %8, %10) : $@convention(thin) (Int, Int, Int) -> ()
+  %13 = integer_literal $Builtin.Int64, 5
+  %14 = struct $Int (%13)
+  %15 = integer_literal $Builtin.Int64, 8
+  %16 = struct $Int (%15)
+  %17 = integer_literal $Builtin.Int64, 4
+  %18 = struct $Int (%17)
+  %19 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %20 = apply %19(%14, %16, %18) : $@convention(thin) (Int, Int, Int) -> ()
+  %21 = integer_literal $Builtin.Int64, 7
+  %22 = struct $Int (%21)
+  %23 = integer_literal $Builtin.Int64, 8
+  %24 = struct $Int (%23)
+  %25 = integer_literal $Builtin.Int64, 4
+  %26 = struct $Int (%25)
+  %27 = function_ref @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> ()
+  %28 = apply %27(%22, %24, %26) : $@convention(thin) (Int, Int, Int) -> ()
+  %29 = function_ref @$e7layouts7newlineyyF : $@convention(thin) () -> ()
+  %30 = apply %29() : $@convention(thin) () -> ()
+  %31 = tuple ()
+  return %31
+}
+
+sil @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> () {
+bb0(%0 : $StaticString):
+  %2 = string_literal utf8 "StaticString should have pointer representation"
+  %3 = integer_literal $Builtin.Word, 47
+  %4 = builtin "ptrtoint_Word"(%2) : $Builtin.Word
+  %5 = integer_literal $Builtin.Int8, 2
+  %6 = struct $StaticString (%4, %3, %5)
+  %7 = string_literal utf8 "Swift/StaticString.swift"
+  %8 = integer_literal $Builtin.Word, 24
+  %9 = builtin "ptrtoint_Word"(%7) : $Builtin.Word
+  %10 = struct $StaticString (%9, %8, %5)
+  %11 = integer_literal $Builtin.Int64, 133
+  %12 = struct $UInt (%11)
+  %13 = struct_extract %0, #StaticString._flags
+  %14 = integer_literal $Builtin.Int8, 1
+  %15 = builtin "and_Int8"(%13, %14) : $Builtin.Int8
+  %16 = integer_literal $Builtin.Int8, 0
+  %17 = builtin "cmp_eq_Int8"(%15, %16) : $Builtin.Int1
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "int_expect_Int1"(%17, %18) : $Builtin.Int1
+  cond_br %19, bb2, bb1
+bb1:
+  %21 = integer_literal $Builtin.Int64, 0
+  %22 = struct $Int (%21)
+  %23 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %24 = apply %23(%22, %6, %10, %12) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %18, "StaticString should have pointer representation"
+  unreachable
+bb2:
+  %27 = struct_extract %0, #StaticString._startPtrOrData
+  %28 = builtin "zextOrBitCast_Word_Int64"(%27) : $Builtin.Int64
+  %29 = integer_literal $Builtin.Int64, 0
+  %30 = builtin "cmp_eq_Int64"(%28, %29) : $Builtin.Int1
+  cond_br %30, bb3, bb4
+bb3:
+  %32 = string_literal utf8 "Unexpectedly found nil while unwrapping an Optional value"
+  %33 = integer_literal $Builtin.Word, 57
+  %34 = builtin "ptrtoint_Word"(%32) : $Builtin.Word
+  %35 = struct $StaticString (%34, %33, %5)
+  %36 = integer_literal $Builtin.Int64, 136
+  %37 = struct $UInt (%36)
+  %38 = struct $Int (%29)
+  %39 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %40 = apply %39(%38, %35, %10, %37) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %41 = integer_literal $Builtin.Int1, -1
+  cond_fail %41, "Unexpectedly found nil while unwrapping an Optional value"
+  unreachable
+bb4:
+  %44 = builtin "inttoptr_Word"(%27) : $Builtin.RawPointer
+  %45 = struct $UnsafePointer<UInt8> (%44)
+  %47 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$i$generator", type $IndexingIterator<Range<Int>>
+  %48 = integer_literal $Builtin.Int64, 0
+  %49 = struct $Int (%48)
+  %50 = string_literal utf8 "StaticString should have pointer representation"
+  %51 = integer_literal $Builtin.Word, 47
+  %52 = builtin "ptrtoint_Word"(%50) : $Builtin.Word
+  %53 = integer_literal $Builtin.Int8, 2
+  %54 = struct $StaticString (%52, %51, %53)
+  %55 = string_literal utf8 "Swift/StaticString.swift"
+  %56 = integer_literal $Builtin.Word, 24
+  %57 = builtin "ptrtoint_Word"(%55) : $Builtin.Word
+  %58 = struct $StaticString (%57, %56, %53)
+  %59 = integer_literal $Builtin.Int64, 157
+  %60 = struct $UInt (%59)
+  %61 = struct_extract %0, #StaticString._flags
+  %62 = integer_literal $Builtin.Int8, 1
+  %63 = builtin "and_Int8"(%61, %62) : $Builtin.Int8
+  %64 = integer_literal $Builtin.Int8, 0
+  %65 = builtin "cmp_eq_Int8"(%63, %64) : $Builtin.Int1
+  %66 = integer_literal $Builtin.Int1, -1
+  %67 = builtin "int_expect_Int1"(%65, %66) : $Builtin.Int1
+  cond_br %67, bb6, bb5
+bb5:
+  %69 = integer_literal $Builtin.Int64, 0
+  %70 = struct $Int (%69)
+  %71 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %72 = apply %71(%70, %54, %58, %60) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %66, "StaticString should have pointer representation"
+  unreachable
+bb6:
+  %76 = struct_extract %0, #StaticString._utf8CodeUnitCount
+  %77 = builtin "sextOrBitCast_Word_Int64"(%76) : $Builtin.Int64
+  %78 = struct $Int (%77)
+  %79 = string_literal utf8 "Range requires lowerBound <= upperBound"
+  %80 = integer_literal $Builtin.Word, 39
+  %81 = builtin "ptrtoint_Word"(%79) : $Builtin.Word
+  %82 = integer_literal $Builtin.Int8, 2
+  %83 = struct $StaticString (%81, %80, %82)
+  %84 = string_literal utf8 "Swift/Range.swift"
+  %85 = integer_literal $Builtin.Word, 17
+  %86 = builtin "ptrtoint_Word"(%84) : $Builtin.Word
+  %87 = struct $StaticString (%86, %85, %82)
+  %88 = integer_literal $Builtin.Int64, 761
+  %89 = struct $UInt (%88)
+  %90 = builtin "cmp_sge_Int64"(%77, %48) : $Builtin.Int1
+  %91 = integer_literal $Builtin.Int1, -1
+  %92 = builtin "int_expect_Int1"(%90, %91) : $Builtin.Int1
+  cond_br %92, bb8, bb7
+bb7:
+  %94 = integer_literal $Builtin.Int64, 0
+  %95 = struct $Int (%94)
+  %96 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %97 = apply %96(%95, %83, %87, %89) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %91, "Range requires lowerBound <= upperBound"
+  unreachable
+bb8:
+  %101 = struct $Range<Int> (%49, %78)
+  %102 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %103 = apply %102(%101) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %103 to %47
+  br bb9
+bb9:
+  %106 = begin_access [modify] [static] %47
+  %107 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %108 = apply %107(%106) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %106
+  switch_enum %108, case #Optional.some!enumelt: bb10, case #Optional.none!enumelt: bb11
+bb10(%111 : $Int):
+  %114 = struct_extract %111, #Int._value
+  %115 = builtin "truncOrBitCast_Int64_Word"(%114) : $Builtin.Word
+  %116 = pointer_to_address %44 to [strict] $*UInt8
+  %117 = index_addr [stack_protection] %116, %115
+  %118 = begin_access [read] [unsafe] %117
+  %119 = load %118
+  end_access %118
+  %121 = function_ref @$e7layouts3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %122 = apply %121(%119) : $@convention(thin) (UInt8) -> ()
+  br bb9
+bb11:
+  dealloc_stack %47
+  %125 = tuple ()
+  return %125
+}
+
+sil [export_implementation] @$e7layouts3rowyys12StaticStringV_xmtRi_zlF3putL_yySi_S2itRi_zlF : $@convention(thin) (Int, Int, Int) -> () {
+bb0(%0 : $Int, %1 : $Int, %2 : $Int):
+  %6 = string_literal utf8 " "
+  %7 = integer_literal $Builtin.Word, 1
+  %8 = builtin "ptrtoint_Word"(%6) : $Builtin.Word
+  %10 = integer_literal $Builtin.Int8, 2
+  %11 = struct $StaticString (%8, %7, %10)
+  %12 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %13 = apply %12(%11) : $@convention(thin) (StaticString) -> ()
+  %14 = struct_extract %0, #Int._value
+  %15 = string_literal utf8 "Negative value is not representable"
+  %16 = integer_literal $Builtin.Word, 35
+  %17 = builtin "ptrtoint_Word"(%15) : $Builtin.Word
+  %18 = integer_literal $Builtin.Int8, 2
+  %19 = struct $StaticString (%17, %16, %18)
+  %20 = string_literal utf8 "Swift/Integers.swift"
+  %21 = integer_literal $Builtin.Word, 20
+  %22 = builtin "ptrtoint_Word"(%20) : $Builtin.Word
+  %23 = struct $StaticString (%22, %21, %18)
+  %24 = integer_literal $Builtin.Int64, 3422
+  %25 = struct $UInt (%24)
+  %26 = integer_literal $Builtin.Int64, 0
+  %27 = builtin "cmp_sge_Int64"(%14, %26) : $Builtin.Int1
+  %28 = integer_literal $Builtin.Int1, -1
+  %29 = builtin "int_expect_Int1"(%27, %28) : $Builtin.Int1
+  cond_br %29, bb2, bb1
+bb1:
+  %31 = integer_literal $Builtin.Int64, 0
+  %32 = struct $Int (%31)
+  %33 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %34 = apply %33(%32, %19, %23, %25) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %28, "Negative value is not representable"
+  unreachable
+bb2:
+  %37 = string_literal utf8 "Not enough bits to represent the passed value"
+  %38 = integer_literal $Builtin.Word, 45
+  %39 = builtin "ptrtoint_Word"(%37) : $Builtin.Word
+  %40 = integer_literal $Builtin.Int8, 2
+  %41 = struct $StaticString (%39, %38, %40)
+  %42 = string_literal utf8 "Swift/Integers.swift"
+  %43 = integer_literal $Builtin.Word, 20
+  %44 = builtin "ptrtoint_Word"(%42) : $Builtin.Word
+  %45 = struct $StaticString (%44, %43, %40)
+  %46 = integer_literal $Builtin.Int64, 3426
+  %47 = struct $UInt (%46)
+  %48 = integer_literal $Builtin.Int64, -1
+  %49 = integer_literal $Builtin.Int64, 0
+  %50 = builtin "cmp_slt_Int64"(%49, %14) : $Builtin.Int1
+  cond_br %50, bb6, bb7
+bb3:
+  br bb5
+bb4:
+  %53 = integer_literal $Builtin.Int64, 0
+  %54 = struct $Int (%53)
+  %55 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %56 = apply %55(%54, %41, %45, %47) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %57 = integer_literal $Builtin.Int1, -1
+  cond_fail %57, "Not enough bits to represent the passed value"
+  unreachable
+bb5:
+  %60 = struct_extract %0, #Int._value
+  %62 = integer_literal $Builtin.Int64, 32
+  %63 = builtin "shl_Int64"(%60, %62) : $Builtin.Int64
+  %64 = struct_extract %1, #Int._value
+  %65 = string_literal utf8 "Negative value is not representable"
+  %66 = integer_literal $Builtin.Word, 35
+  %67 = builtin "ptrtoint_Word"(%65) : $Builtin.Word
+  %68 = integer_literal $Builtin.Int8, 2
+  %69 = struct $StaticString (%67, %66, %68)
+  %70 = string_literal utf8 "Swift/Integers.swift"
+  %71 = integer_literal $Builtin.Word, 20
+  %72 = builtin "ptrtoint_Word"(%70) : $Builtin.Word
+  %73 = struct $StaticString (%72, %71, %68)
+  %74 = integer_literal $Builtin.Int64, 3422
+  %75 = struct $UInt (%74)
+  %76 = integer_literal $Builtin.Int64, 0
+  %77 = builtin "cmp_sge_Int64"(%64, %76) : $Builtin.Int1
+  %78 = integer_literal $Builtin.Int1, -1
+  %79 = builtin "int_expect_Int1"(%77, %78) : $Builtin.Int1
+  cond_br %79, bb9, bb8
+bb6:
+  %81 = struct_extract %0, #Int._value
+  %82 = builtin "cmp_ult_Int64"(%48, %81) : $Builtin.Int1
+  %83 = integer_literal $Builtin.Int1, 0
+  %84 = builtin "int_expect_Int1"(%82, %83) : $Builtin.Int1
+  cond_br %84, bb4, bb3
+bb7:
+  br bb5
+bb8:
+  %87 = integer_literal $Builtin.Int64, 0
+  %88 = struct $Int (%87)
+  %89 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %90 = apply %89(%88, %69, %73, %75) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %78, "Negative value is not representable"
+  unreachable
+bb9:
+  %93 = string_literal utf8 "Not enough bits to represent the passed value"
+  %94 = integer_literal $Builtin.Word, 45
+  %95 = builtin "ptrtoint_Word"(%93) : $Builtin.Word
+  %96 = integer_literal $Builtin.Int8, 2
+  %97 = struct $StaticString (%95, %94, %96)
+  %98 = string_literal utf8 "Swift/Integers.swift"
+  %99 = integer_literal $Builtin.Word, 20
+  %100 = builtin "ptrtoint_Word"(%98) : $Builtin.Word
+  %101 = struct $StaticString (%100, %99, %96)
+  %102 = integer_literal $Builtin.Int64, 3426
+  %103 = struct $UInt (%102)
+  %104 = integer_literal $Builtin.Int64, -1
+  %105 = integer_literal $Builtin.Int64, 0
+  %106 = builtin "cmp_slt_Int64"(%105, %64) : $Builtin.Int1
+  cond_br %106, bb13, bb14
+bb10:
+  br bb12
+bb11:
+  %109 = integer_literal $Builtin.Int64, 0
+  %110 = struct $Int (%109)
+  %111 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %112 = apply %111(%110, %97, %101, %103) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %113 = integer_literal $Builtin.Int1, -1
+  cond_fail %113, "Not enough bits to represent the passed value"
+  unreachable
+bb12:
+  %116 = struct_extract %1, #Int._value
+  %118 = integer_literal $Builtin.Int64, 8
+  %119 = builtin "shl_Int64"(%116, %118) : $Builtin.Int64
+  %120 = builtin "or_Int64"(%63, %119) : $Builtin.Int64
+  %121 = struct_extract %2, #Int._value
+  %122 = string_literal utf8 "Negative value is not representable"
+  %123 = integer_literal $Builtin.Word, 35
+  %124 = builtin "ptrtoint_Word"(%122) : $Builtin.Word
+  %125 = integer_literal $Builtin.Int8, 2
+  %126 = struct $StaticString (%124, %123, %125)
+  %127 = string_literal utf8 "Swift/Integers.swift"
+  %128 = integer_literal $Builtin.Word, 20
+  %129 = builtin "ptrtoint_Word"(%127) : $Builtin.Word
+  %130 = struct $StaticString (%129, %128, %125)
+  %131 = integer_literal $Builtin.Int64, 3422
+  %132 = struct $UInt (%131)
+  %133 = integer_literal $Builtin.Int64, 0
+  %134 = builtin "cmp_sge_Int64"(%121, %133) : $Builtin.Int1
+  %135 = integer_literal $Builtin.Int1, -1
+  %136 = builtin "int_expect_Int1"(%134, %135) : $Builtin.Int1
+  cond_br %136, bb16, bb15
+bb13:
+  %138 = struct_extract %1, #Int._value
+  %139 = builtin "cmp_ult_Int64"(%104, %138) : $Builtin.Int1
+  %140 = integer_literal $Builtin.Int1, 0
+  %141 = builtin "int_expect_Int1"(%139, %140) : $Builtin.Int1
+  cond_br %141, bb11, bb10
+bb14:
+  br bb12
+bb15:
+  %144 = integer_literal $Builtin.Int64, 0
+  %145 = struct $Int (%144)
+  %146 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %147 = apply %146(%145, %126, %130, %132) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %135, "Negative value is not representable"
+  unreachable
+bb16:
+  %150 = string_literal utf8 "Not enough bits to represent the passed value"
+  %151 = integer_literal $Builtin.Word, 45
+  %152 = builtin "ptrtoint_Word"(%150) : $Builtin.Word
+  %153 = integer_literal $Builtin.Int8, 2
+  %154 = struct $StaticString (%152, %151, %153)
+  %155 = string_literal utf8 "Swift/Integers.swift"
+  %156 = integer_literal $Builtin.Word, 20
+  %157 = builtin "ptrtoint_Word"(%155) : $Builtin.Word
+  %158 = struct $StaticString (%157, %156, %153)
+  %159 = integer_literal $Builtin.Int64, 3426
+  %160 = struct $UInt (%159)
+  %161 = integer_literal $Builtin.Int64, -1
+  %162 = integer_literal $Builtin.Int64, 0
+  %163 = builtin "cmp_slt_Int64"(%162, %121) : $Builtin.Int1
+  cond_br %163, bb20, bb21
+bb17:
+  br bb19
+bb18:
+  %166 = integer_literal $Builtin.Int64, 0
+  %167 = struct $Int (%166)
+  %168 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %169 = apply %168(%167, %154, %158, %160) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %170 = integer_literal $Builtin.Int1, -1
+  cond_fail %170, "Not enough bits to represent the passed value"
+  unreachable
+bb19:
+  %173 = struct_extract %2, #Int._value
+  %174 = builtin "or_Int64"(%120, %173) : $Builtin.Int64
+  %175 = struct $UInt64 (%174)
+  %176 = function_ref @$e7layouts8printHexyys6UInt64VF : $@convention(thin) (UInt64) -> ()
+  %177 = apply %176(%175) : $@convention(thin) (UInt64) -> ()
+  %178 = tuple ()
+  return %178
+bb20:
+  %180 = struct_extract %2, #Int._value
+  %181 = builtin "cmp_ult_Int64"(%161, %180) : $Builtin.Int1
+  %182 = integer_literal $Builtin.Int1, 0
+  %183 = builtin "int_expect_Int1"(%181, %182) : $Builtin.Int1
+  cond_br %183, bb18, bb17
+bb21:
+  br bb19
+}
+
+sil [noinline] @$e7layouts8printHexyys6UInt64VF : $@convention(thin) (UInt64) -> () {
+bb0(%0 : $UInt64):
+  %2 = string_literal utf8 "0x"
+  %3 = integer_literal $Builtin.Word, 2
+  %4 = builtin "ptrtoint_Word"(%2) : $Builtin.Word
+  %6 = integer_literal $Builtin.Int8, 2
+  %7 = struct $StaticString (%4, %3, %6)
+  %8 = function_ref @$e7layouts4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %9 = apply %8(%7) : $@convention(thin) (StaticString) -> ()
+  %10 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$i$generator", type $IndexingIterator<Range<Int>>
+  %11 = integer_literal $Builtin.Int64, 0
+  %12 = struct $Int (%11)
+  %13 = integer_literal $Builtin.Int64, 16
+  %14 = struct $Int (%13)
+  %16 = struct $Range<Int> (%12, %14)
+  %17 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %18 = apply %17(%16) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %18 to %10
+  br bb1
+bb1:
+  %21 = begin_access [modify] [static] %10
+  %22 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %23 = apply %22(%21) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %21
+  switch_enum %23, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb24
+bb2(%26 : $Int):
+  %29 = struct_extract %0, #UInt64._value
+  %30 = integer_literal $Builtin.Int64, 60
+  %31 = integer_literal $Builtin.Int64, 4
+  %32 = struct_extract %26, #Int._value
+  %33 = integer_literal $Builtin.Int1, -1
+  %34 = builtin "smul_with_overflow_Int64"(%31, %32, %33) : $(Builtin.Int64, Builtin.Int1)
+  %35 = tuple_extract %34, 0
+  %36 = tuple_extract %34, 1
+  cond_fail %36, "arithmetic overflow"
+  %38 = integer_literal $Builtin.Int1, -1
+  %39 = builtin "ssub_with_overflow_Int64"(%30, %35, %38) : $(Builtin.Int64, Builtin.Int1)
+  %40 = tuple_extract %39, 0
+  %41 = tuple_extract %39, 1
+  cond_fail %41, "arithmetic overflow"
+  %43 = string_literal utf8 "Negative value is not representable"
+  %44 = integer_literal $Builtin.Word, 35
+  %45 = builtin "ptrtoint_Word"(%43) : $Builtin.Word
+  %46 = integer_literal $Builtin.Int8, 2
+  %47 = struct $StaticString (%45, %44, %46)
+  %48 = string_literal utf8 "Swift/Integers.swift"
+  %49 = integer_literal $Builtin.Word, 20
+  %50 = builtin "ptrtoint_Word"(%48) : $Builtin.Word
+  %51 = struct $StaticString (%50, %49, %46)
+  %52 = integer_literal $Builtin.Int64, 3422
+  %53 = struct $UInt (%52)
+  %54 = integer_literal $Builtin.Int64, 0
+  %55 = builtin "cmp_sge_Int64"(%40, %54) : $Builtin.Int1
+  %56 = integer_literal $Builtin.Int1, -1
+  %57 = builtin "int_expect_Int1"(%55, %56) : $Builtin.Int1
+  cond_br %57, bb4, bb3
+bb3:
+  %59 = integer_literal $Builtin.Int64, 0
+  %60 = struct $Int (%59)
+  %61 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %62 = apply %61(%60, %47, %51, %53) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %56, "Negative value is not representable"
+  unreachable
+bb4:
+  %65 = string_literal utf8 "Not enough bits to represent the passed value"
+  %66 = integer_literal $Builtin.Word, 45
+  %67 = builtin "ptrtoint_Word"(%65) : $Builtin.Word
+  %68 = integer_literal $Builtin.Int8, 2
+  %69 = struct $StaticString (%67, %66, %68)
+  %70 = string_literal utf8 "Swift/Integers.swift"
+  %71 = integer_literal $Builtin.Word, 20
+  %72 = builtin "ptrtoint_Word"(%70) : $Builtin.Word
+  %73 = struct $StaticString (%72, %71, %68)
+  %74 = integer_literal $Builtin.Int64, 3426
+  %75 = struct $UInt (%74)
+  %76 = integer_literal $Builtin.Int64, -1
+  %77 = integer_literal $Builtin.Int64, 0
+  %78 = builtin "cmp_slt_Int64"(%77, %40) : $Builtin.Int1
+  cond_br %78, bb5, bb8
+bb5:
+  %80 = builtin "cmp_ult_Int64"(%76, %40) : $Builtin.Int1
+  %81 = integer_literal $Builtin.Int1, 0
+  %82 = builtin "int_expect_Int1"(%80, %81) : $Builtin.Int1
+  cond_br %82, bb7, bb6
+bb6:
+  br bb9
+bb7:
+  %85 = integer_literal $Builtin.Int64, 0
+  %86 = struct $Int (%85)
+  %87 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %88 = apply %87(%86, %69, %73, %75) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %89 = integer_literal $Builtin.Int1, -1
+  cond_fail %89, "Not enough bits to represent the passed value"
+  unreachable
+bb8:
+  br bb9
+bb9:
+  %93 = integer_literal $Builtin.Int64, -64
+  %94 = integer_literal $Builtin.Int64, 64
+  %95 = builtin "cmp_ult_Int64"(%94, %40) : $Builtin.Int1
+  cond_br %95, bb10, bb11
+bb10:
+  %97 = integer_literal $Builtin.Int64, 0
+  br bb20(%97)
+bb11:
+  %99 = string_literal utf8 "Not enough bits to represent the passed value"
+  %100 = integer_literal $Builtin.Word, 45
+  %101 = builtin "ptrtoint_Word"(%99) : $Builtin.Word
+  %102 = integer_literal $Builtin.Int8, 2
+  %103 = struct $StaticString (%101, %100, %102)
+  %104 = string_literal utf8 "Swift/Integers.swift"
+  %105 = integer_literal $Builtin.Word, 20
+  %106 = builtin "ptrtoint_Word"(%104) : $Builtin.Word
+  %107 = struct $StaticString (%106, %105, %102)
+  %108 = integer_literal $Builtin.Int64, 3641
+  %109 = struct $UInt (%108)
+  %110 = integer_literal $Builtin.Int64, 9223372036854775807
+  %111 = builtin "cmp_ult_Int64"(%110, %40) : $Builtin.Int1
+  %112 = integer_literal $Builtin.Int1, 0
+  %113 = builtin "int_expect_Int1"(%111, %112) : $Builtin.Int1
+  cond_br %113, bb19, bb12
+bb12:
+  %115 = integer_literal $Builtin.Int64, 0
+  %116 = builtin "cmp_sge_Int64"(%40, %115) : $Builtin.Int1
+  %117 = integer_literal $Builtin.Int1, -1
+  %118 = builtin "int_expect_Int1"(%116, %117) : $Builtin.Int1
+  cond_br %118, bb13, bb14
+bb13:
+  %120 = builtin "cmp_slt_Int64"(%40, %94) : $Builtin.Int1
+  %121 = builtin "int_expect_Int1"(%120, %117) : $Builtin.Int1
+  cond_br %121, bb15, bb16
+bb14:
+  %123 = builtin "cmp_sge_Int64"(%93, %40) : $Builtin.Int1
+  %124 = integer_literal $Builtin.Int1, 0
+  %125 = builtin "int_expect_Int1"(%123, %124) : $Builtin.Int1
+  cond_br %125, bb17, bb18
+bb15:
+  %127 = integer_literal $Builtin.Int64, 63
+  %128 = builtin "and_Int64"(%40, %127) : $Builtin.Int64
+  %129 = builtin "lshr_Int64"(%29, %128) : $Builtin.Int64
+  br bb20(%129)
+bb16:
+  br bb20(%115)
+bb17:
+  br bb20(%115)
+bb18:
+  %133 = builtin "ssub_with_overflow_Int64"(%115, %40, %117) : $(Builtin.Int64, Builtin.Int1)
+  %134 = tuple_extract %133, 0
+  %135 = tuple_extract %133, 1
+  cond_fail %135, "arithmetic overflow"
+  %137 = integer_literal $Builtin.Int64, 63
+  %138 = builtin "and_Int64"(%134, %137) : $Builtin.Int64
+  %139 = builtin "shl_Int64"(%29, %138) : $Builtin.Int64
+  br bb20(%139)
+bb19:
+  %141 = integer_literal $Builtin.Int64, 0
+  %142 = struct $Int (%141)
+  %143 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %144 = apply %143(%142, %103, %107, %109) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %145 = integer_literal $Builtin.Int1, -1
+  cond_fail %145, "Not enough bits to represent the passed value"
+  unreachable
+bb20(%148 : $Builtin.Int64):
+  %150 = builtin "truncOrBitCast_Int64_Int8"(%148) : $Builtin.Int8
+  %151 = integer_literal $Builtin.Int8, 15
+  %152 = builtin "and_Int8"(%150, %151) : $Builtin.Int8
+  %153 = struct $UInt8 (%152)
+  %155 = integer_literal $Builtin.Int8, 10
+  %156 = builtin "cmp_ult_Int8"(%152, %155) : $Builtin.Int1
+  cond_br %156, bb21, bb22
+bb21:
+  %158 = integer_literal $Builtin.Int8, 48
+  %159 = integer_literal $Builtin.Int1, -1
+  %160 = builtin "uadd_with_overflow_Int8"(%158, %152, %159) : $(Builtin.Int8, Builtin.Int1)
+  %161 = tuple_extract %160, 0
+  %162 = tuple_extract %160, 1
+  cond_fail %162, "arithmetic overflow"
+  %164 = struct $UInt8 (%161)
+  br bb23(%164)
+bb22:
+  %166 = integer_literal $Builtin.Int8, 87
+  %167 = integer_literal $Builtin.Int1, -1
+  %168 = builtin "uadd_with_overflow_Int8"(%166, %152, %167) : $(Builtin.Int8, Builtin.Int1)
+  %169 = tuple_extract %168, 0
+  %170 = tuple_extract %168, 1
+  cond_fail %170, "arithmetic overflow"
+  %172 = struct $UInt8 (%169)
+  br bb23(%172)
+bb23(%174 : $UInt8):
+  %175 = function_ref @$e7layouts3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %176 = apply %175(%174) : $@convention(thin) (UInt8) -> ()
+  br bb1
+bb24:
+  dealloc_stack %10
+  %179 = tuple ()
+  return %179
+}
+
+sil @$e7layouts7newlineyyF : $@convention(thin) () -> () {
+bb0:
+  %0 = integer_literal $Builtin.Int8, 10
+  %1 = struct $UInt8 (%0)
+  %2 = function_ref @$e7layouts3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %3 = apply %2(%1) : $@convention(thin) (UInt8) -> ()
+  %4 = tuple ()
+  return %4
+}
+
+sil [global_init] @$e7layouts4pageSpys6UInt64VGvau : $@convention(thin) () -> Builtin.RawPointer {
+bb0:
+  %0 = global_addr @$e7layouts4pageSpys6UInt64VGvp : $*UnsafeMutablePointer<UInt64>
+  %1 = address_to_pointer %0 to $Builtin.RawPointer
+  return %1
+}
+
+sil [noinline] @$e7layouts3putyys5UInt8VF : $@convention(thin) (UInt8) -> () {
+bb0(%0 : $UInt8):
+  %2 = integer_literal $Builtin.Word, 4303355904
+  %3 = builtin "inttoptr_Word"(%2) : $Builtin.RawPointer
+  %4 = integer_literal $Builtin.Word, 0
+  %5 = pointer_to_address %3 to [strict] $*UInt64
+  %6 = index_addr [stack_protection] %5, %4
+  %7 = begin_access [read] [unsafe] %6
+  %8 = load %7
+  end_access %7
+  %10 = struct_extract %8, #UInt64._value
+  %11 = string_literal utf8 "Not enough bits to represent the passed value"
+  %12 = integer_literal $Builtin.Word, 45
+  %13 = builtin "ptrtoint_Word"(%11) : $Builtin.Word
+  %14 = integer_literal $Builtin.Int8, 2
+  %15 = struct $StaticString (%13, %12, %14)
+  %16 = string_literal utf8 "Swift/Integers.swift"
+  %17 = integer_literal $Builtin.Word, 20
+  %18 = builtin "ptrtoint_Word"(%16) : $Builtin.Word
+  %19 = struct $StaticString (%18, %17, %14)
+  %20 = integer_literal $Builtin.Int64, 3641
+  %21 = struct $UInt (%20)
+  %22 = integer_literal $Builtin.Int64, 9223372036854775807
+  %23 = builtin "cmp_ult_Int64"(%22, %10) : $Builtin.Int1
+  %24 = integer_literal $Builtin.Int1, 0
+  %25 = builtin "int_expect_Int1"(%23, %24) : $Builtin.Int1
+  cond_br %25, bb1, bb2
+bb1:
+  %27 = integer_literal $Builtin.Int64, 0
+  %28 = struct $Int (%27)
+  %29 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %30 = apply %29(%28, %15, %19, %21) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %31 = integer_literal $Builtin.Int1, -1
+  cond_fail %31, "Not enough bits to represent the passed value"
+  unreachable
+bb2:
+  %35 = struct_extract %8, #UInt64._value
+  %36 = struct $Int (%35)
+  %39 = integer_literal $Builtin.Word, 4303355920
+  %40 = builtin "inttoptr_Word"(%39) : $Builtin.RawPointer
+  %42 = builtin "truncOrBitCast_Int64_Word"(%35) : $Builtin.Word
+  %43 = pointer_to_address %40 to [strict] $*UInt8
+  %44 = index_addr [stack_protection] %43, %42
+  %45 = begin_access [modify] [unsafe] %44
+  store %0 to %45
+  end_access %45
+  %48 = function_ref @$e7layouts4pageSpys6UInt64VGvau : $@convention(thin) () -> Builtin.RawPointer
+  %49 = apply %48() : $@convention(thin) () -> Builtin.RawPointer
+  %50 = integer_literal $Builtin.Int64, 1
+  %51 = integer_literal $Builtin.Int1, -1
+  %52 = builtin "sadd_with_overflow_Int64"(%35, %50, %51) : $(Builtin.Int64, Builtin.Int1)
+  %53 = tuple_extract %52, 0
+  %54 = tuple_extract %52, 1
+  cond_fail %54, "arithmetic overflow"
+  %56 = string_literal utf8 "Negative value is not representable"
+  %57 = integer_literal $Builtin.Word, 35
+  %58 = builtin "ptrtoint_Word"(%56) : $Builtin.Word
+  %59 = integer_literal $Builtin.Int8, 2
+  %60 = struct $StaticString (%58, %57, %59)
+  %61 = string_literal utf8 "Swift/Integers.swift"
+  %62 = integer_literal $Builtin.Word, 20
+  %63 = builtin "ptrtoint_Word"(%61) : $Builtin.Word
+  %64 = struct $StaticString (%63, %62, %59)
+  %65 = integer_literal $Builtin.Int64, 3422
+  %66 = struct $UInt (%65)
+  %67 = integer_literal $Builtin.Int64, 0
+  %68 = builtin "cmp_sge_Int64"(%53, %67) : $Builtin.Int1
+  %69 = integer_literal $Builtin.Int1, -1
+  %70 = builtin "int_expect_Int1"(%68, %69) : $Builtin.Int1
+  cond_br %70, bb4, bb3
+bb3:
+  %72 = integer_literal $Builtin.Int64, 0
+  %73 = struct $Int (%72)
+  %74 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %75 = apply %74(%73, %60, %64, %66) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %69, "Negative value is not representable"
+  unreachable
+bb4:
+  %78 = string_literal utf8 "Not enough bits to represent the passed value"
+  %79 = integer_literal $Builtin.Word, 45
+  %80 = builtin "ptrtoint_Word"(%78) : $Builtin.Word
+  %81 = integer_literal $Builtin.Int8, 2
+  %82 = struct $StaticString (%80, %79, %81)
+  %83 = string_literal utf8 "Swift/Integers.swift"
+  %84 = integer_literal $Builtin.Word, 20
+  %85 = builtin "ptrtoint_Word"(%83) : $Builtin.Word
+  %86 = struct $StaticString (%85, %84, %81)
+  %87 = integer_literal $Builtin.Int64, 3426
+  %88 = struct $UInt (%87)
+  %89 = integer_literal $Builtin.Int64, -1
+  %90 = integer_literal $Builtin.Int64, 0
+  %91 = builtin "cmp_slt_Int64"(%90, %53) : $Builtin.Int1
+  cond_br %91, bb5, bb9
+bb5:
+  %93 = builtin "cmp_ult_Int64"(%89, %53) : $Builtin.Int1
+  %94 = integer_literal $Builtin.Int1, 0
+  %95 = builtin "int_expect_Int1"(%93, %94) : $Builtin.Int1
+  cond_br %95, bb7, bb6
+bb6:
+  br bb8
+bb7:
+  %98 = integer_literal $Builtin.Int64, 0
+  %99 = struct $Int (%98)
+  %100 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %101 = apply %100(%99, %82, %86, %88) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %102 = integer_literal $Builtin.Int1, -1
+  cond_fail %102, "Not enough bits to represent the passed value"
+  unreachable
+bb8:
+  %105 = struct $UInt64 (%53)
+  %106 = integer_literal $Builtin.Word, 0
+  %107 = pointer_to_address %3 to [strict] $*UInt64
+  %108 = index_addr [stack_protection] %107, %106
+  %109 = begin_access [modify] [unsafe] %108
+  store %105 to %109
+  end_access %109
+  %112 = tuple ()
+  return %112
+bb9:
+  br bb8
+}
+
+sil shared [heuristic_always_inline] @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>> {
+bb0(%0 : $Range<Int>):
+  %3 = function_ref @$eSnsSxRzSZ6StrideRpzrlE10startIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int
+  %4 = apply %3(%0) : $@convention(method) (Range<Int>) -> Int
+  %5 = struct $IndexingIterator<Range<Int>> (%0, %4)
+  return %5
+}
+
+sil shared [heuristic_always_inline] @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int> {
+bb0(%0 : $*IndexingIterator<Range<Int>>):
+  %1 = alloc_stack $Optional<Int>
+  %3 = struct_element_addr %0, #IndexingIterator._position
+  %4 = struct_element_addr %0, #IndexingIterator._elements
+  %5 = function_ref @$eSnsSxRzSZ6StrideRpzrlE8endIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int
+  %6 = load %4
+  %7 = apply %5(%6) : $@convention(method) (Range<Int>) -> Int
+  %8 = struct_extract %7, #Int._value
+  %9 = struct_element_addr %3, #Int._value
+  %10 = load %9
+  %11 = builtin "cmp_eq_Int64"(%10, %8) : $Builtin.Int1
+  cond_br %11, bb1, bb2
+bb1:
+  inject_enum_addr %1, #Optional.none!enumelt
+  br bb10
+bb2:
+  %15 = string_literal utf8 "Index out of range"
+  %16 = integer_literal $Builtin.Word, 18
+  %17 = builtin "ptrtoint_Word"(%15) : $Builtin.Word
+  %18 = integer_literal $Builtin.Int8, 2
+  %19 = struct $StaticString (%17, %16, %18)
+  %20 = string_literal utf8 "Swift/Range.swift"
+  %21 = integer_literal $Builtin.Word, 17
+  %22 = builtin "ptrtoint_Word"(%20) : $Builtin.Word
+  %23 = struct $StaticString (%22, %21, %18)
+  %24 = integer_literal $Builtin.Int64, 310
+  %25 = struct $UInt (%24)
+  %26 = struct_element_addr %4, #Range.lowerBound
+  %27 = struct_element_addr %26, #Int._value
+  %28 = load %27
+  %29 = struct_element_addr %3, #Int._value
+  %30 = load %29
+  %31 = builtin "cmp_sge_Int64"(%30, %28) : $Builtin.Int1
+  cond_br %31, bb3, bb4
+bb3:
+  %33 = struct_element_addr %4, #Range.upperBound
+  %34 = struct_element_addr %3, #Int._value
+  %35 = load %34
+  %36 = struct_element_addr %33, #Int._value
+  %37 = load %36
+  %38 = builtin "cmp_slt_Int64"(%35, %37) : $Builtin.Int1
+  %39 = integer_literal $Builtin.Int1, -1
+  %40 = builtin "int_expect_Int1"(%38, %39) : $Builtin.Int1
+  cond_br %40, bb7, bb5
+bb4:
+  br bb6
+bb5:
+  br bb6
+bb6:
+  %44 = integer_literal $Builtin.Int64, 0
+  %45 = struct $Int (%44)
+  %46 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %47 = apply %46(%45, %19, %23, %25) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %48 = integer_literal $Builtin.Int1, -1
+  cond_fail %48, "Index out of range"
+  unreachable
+bb7:
+  %52 = init_enum_data_addr %1, #Optional.some!enumelt
+  copy_addr %3 to [init] %52
+  %57 = load %3
+  %58 = function_ref @$eSnsSxRzSZ6StrideRpzrlE10startIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int
+  %59 = load %4
+  %60 = apply %58(%59) : $@convention(method) (Range<Int>) -> Int
+  %61 = struct_extract %60, #Int._value
+  %62 = function_ref @$eSnsSxRzSZ6StrideRpzrlE8endIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int
+  %63 = load %4
+  %64 = apply %62(%63) : $@convention(method) (Range<Int>) -> Int
+  %65 = struct_extract %64, #Int._value
+  %66 = string_literal utf8 "Range requires lowerBound <= upperBound"
+  %67 = integer_literal $Builtin.Word, 39
+  %68 = builtin "ptrtoint_Word"(%66) : $Builtin.Word
+  %69 = integer_literal $Builtin.Int8, 2
+  %70 = struct $StaticString (%68, %67, %69)
+  %71 = string_literal utf8 "Swift/Range.swift"
+  %72 = integer_literal $Builtin.Word, 17
+  %73 = builtin "ptrtoint_Word"(%71) : $Builtin.Word
+  %74 = struct $StaticString (%73, %72, %69)
+  %75 = integer_literal $Builtin.Int64, 761
+  %76 = struct $UInt (%75)
+  %77 = builtin "cmp_sge_Int64"(%65, %61) : $Builtin.Int1
+  %78 = integer_literal $Builtin.Int1, -1
+  %79 = builtin "int_expect_Int1"(%77, %78) : $Builtin.Int1
+  cond_br %79, bb9, bb8
+bb8:
+  %81 = integer_literal $Builtin.Int64, 0
+  %82 = struct $Int (%81)
+  %83 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %84 = apply %83(%82, %70, %74, %76) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %78, "Range requires lowerBound <= upperBound"
+  unreachable
+bb9:
+  %87 = function_ref @$eSlsE20_failEarlyRangeCheck_6boundsy5IndexQz_SnyADGtFSnySiG_Tg5 : $@convention(method) (Int, Range<Int>, Range<Int>) -> ()
+  %88 = struct_extract %57, #Int._value
+  %89 = struct $Range<Int> (%60, %64)
+  %90 = load %4
+  %91 = apply %87(%57, %89, %90) : $@convention(method) (Int, Range<Int>, Range<Int>) -> ()
+  %92 = integer_literal $Builtin.Int64, 1
+  %93 = integer_literal $Builtin.Int1, -1
+  %94 = builtin "sadd_with_overflow_Int64"(%88, %92, %93) : $(Builtin.Int64, Builtin.Int1)
+  %95 = tuple_extract %94, 0
+  %96 = tuple_extract %94, 1
+  cond_fail %96, "arithmetic overflow"
+  %98 = struct $Int (%95)
+  store %98 to %3
+  inject_enum_addr %1, #Optional.some!enumelt
+  br bb10
+bb10:
+  %102 = load %1
+  dealloc_stack %1
+  return %102
+}
+
+sil [thunk] [asmname "memcpy"] @$e7layouts11preludeCopyyS2v_SVSitFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %3 = function_ref @$e7layouts11preludeCopyyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e7layouts11preludeCopyyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %6 = alloc_stack [var_decl] $Int, var, name "i", type $Int
+  %7 = integer_literal $Builtin.Int64, 0
+  %8 = struct $Int (%7)
+  store %8 to %6
+  br bb1(%7)
+bb1(%11 : $Builtin.Int64):
+  %12 = begin_access [read] [static] %6
+  end_access %12
+  %14 = struct_extract %2, #Int._value
+  %15 = builtin "cmp_slt_Int64"(%11, %14) : $Builtin.Int1
+  cond_br %15, bb2, bb5
+bb2:
+  %17 = begin_access [read] [static] %6
+  end_access %17
+  %19 = string_literal utf8 "load from misaligned raw pointer"
+  %20 = integer_literal $Builtin.Word, 32
+  %21 = builtin "ptrtoint_Word"(%19) : $Builtin.Word
+  %22 = integer_literal $Builtin.Int8, 2
+  %23 = struct $StaticString (%21, %20, %22)
+  %24 = string_literal utf8 "Swift/UnsafeRawPointer.swift"
+  %25 = integer_literal $Builtin.Word, 28
+  %26 = builtin "ptrtoint_Word"(%24) : $Builtin.Word
+  %27 = struct $StaticString (%26, %25, %22)
+  %28 = integer_literal $Builtin.Int64, 450
+  %29 = struct $UInt (%28)
+  %30 = integer_literal $Builtin.Int64, 0
+  %31 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %32 = builtin "truncOrBitCast_Int64_Word"(%11) : $Builtin.Word
+  %33 = index_raw_pointer %31, %32
+  %34 = builtin "ptrtoint_Word"(%33) : $Builtin.Word
+  %35 = builtin "zextOrBitCast_Word_Int64"(%34) : $Builtin.Int64
+  %36 = integer_literal $Builtin.Int1, -1
+  %37 = integer_literal $Builtin.Int64, 0
+  %38 = builtin "and_Int64"(%35, %37) : $Builtin.Int64
+  %39 = builtin "cmp_eq_Int64"(%38, %30) : $Builtin.Int1
+  %40 = builtin "int_expect_Int1"(%39, %36) : $Builtin.Int1
+  cond_br %40, bb4, bb3
+bb3:
+  %42 = struct $Int (%30)
+  %43 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %44 = apply %43(%42, %23, %27, %29) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %36, "load from misaligned raw pointer"
+  unreachable
+bb4:
+  %47 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %48 = builtin "truncOrBitCast_Int64_Word"(%11) : $Builtin.Word
+  %49 = index_raw_pointer %47, %48
+  %50 = pointer_to_address %49 to $*UInt8
+  %51 = load %50
+  %52 = begin_access [read] [static] %6
+  end_access %52
+  %54 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %55 = builtin "truncOrBitCast_Int64_Word"(%11) : $Builtin.Word
+  %56 = index_raw_pointer %54, %55
+  %57 = pointer_to_address %56 to [align=1] $*UInt8
+  store %51 to %57
+  %59 = integer_literal $Builtin.Int64, 1
+  %60 = begin_access [modify] [static] %6
+  %61 = integer_literal $Builtin.Int1, -1
+  %62 = builtin "sadd_with_overflow_Int64"(%11, %59, %61) : $(Builtin.Int64, Builtin.Int1)
+  %63 = tuple_extract %62, 0
+  %64 = tuple_extract %62, 1
+  cond_fail %64, "arithmetic overflow"
+  %66 = struct $Int (%63)
+  store %66 to %60
+  end_access %60
+  br bb1(%63)
+bb5:
+  dealloc_stack %6
+  return %0
+}
+
+sil [thunk] [asmname "memset"] @$e7layouts11preludeFillyS2v_s5Int32VSitFTo : $@convention(c) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer {
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int32, %2 : $Int):
+  %3 = function_ref @$e7layouts11preludeFillyS2v_s5Int32VSitF : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e7layouts11preludeFillyS2v_s5Int32VSitF : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer {
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int32, %2 : $Int):
+  %6 = alloc_stack [var_decl] $Int, var, name "i", type $Int
+  %7 = integer_literal $Builtin.Int64, 0
+  %8 = struct $Int (%7)
+  store %8 to %6
+  br bb1(%7)
+bb1(%11 : $Builtin.Int64):
+  %12 = begin_access [read] [static] %6
+  end_access %12
+  %14 = struct_extract %2, #Int._value
+  %15 = builtin "cmp_slt_Int64"(%11, %14) : $Builtin.Int1
+  cond_br %15, bb2, bb3
+bb2:
+  %17 = struct_extract %1, #Int32._value
+  %19 = builtin "sextOrBitCast_Int32_Int64"(%17) : $Builtin.Int64
+  %20 = builtin "truncOrBitCast_Int64_Int8"(%19) : $Builtin.Int8
+  %21 = struct $UInt8 (%20)
+  %22 = begin_access [read] [static] %6
+  end_access %22
+  %24 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %25 = builtin "truncOrBitCast_Int64_Word"(%11) : $Builtin.Word
+  %26 = index_raw_pointer %24, %25
+  %27 = pointer_to_address %26 to [align=1] $*UInt8
+  store %21 to %27
+  %29 = integer_literal $Builtin.Int64, 1
+  %30 = begin_access [modify] [static] %6
+  %31 = integer_literal $Builtin.Int1, -1
+  %32 = builtin "sadd_with_overflow_Int64"(%11, %29, %31) : $(Builtin.Int64, Builtin.Int1)
+  %33 = tuple_extract %32, 0
+  %34 = tuple_extract %32, 1
+  cond_fail %34, "arithmetic overflow"
+  %36 = struct $Int (%33)
+  store %36 to %30
+  end_access %30
+  br bb1(%33)
+bb3:
+  dealloc_stack %6
+  return %0
+}
+
+sil [thunk] [asmname "trunc"] @$e7layouts12preludeTruncyS2dFTo : $@convention(c) (Double) -> Double {
+bb0(%0 : $Double):
+  %1 = function_ref @$e7layouts12preludeTruncyS2dF : $@convention(thin) (Double) -> Double
+  %2 = apply %1(%0) : $@convention(thin) (Double) -> Double
+  return %2
+}
+
+sil @$e7layouts12preludeTruncyS2dF : $@convention(thin) (Double) -> Double {
+bb0(%0 : $Double):
+  %2 = function_ref @$eSd9magnitudeSdvg : $@convention(method) (Double) -> Double
+  %3 = apply %2(%0) : $@convention(method) (Double) -> Double
+  %4 = struct_extract %3, #Double._value
+  %5 = float_literal $Builtin.FPIEEE64, 0x4330000000000000
+  %6 = builtin "fcmp_olt_FPIEEE64"(%4, %5) : $Builtin.Int1
+  %7 = integer_literal $Builtin.Int1, -1
+  %8 = builtin "xor_Int1"(%6, %7) : $Builtin.Int1
+  cond_br %8, bb1, bb2
+bb1:
+  br bb17(%0)
+bb2:
+  %11 = string_literal utf8 "Double value cannot be converted to Int64 because it is either infinite or NaN"
+  %12 = integer_literal $Builtin.Word, 78
+  %13 = builtin "ptrtoint_Word"(%11) : $Builtin.Word
+  %14 = integer_literal $Builtin.Int8, 2
+  %15 = struct $StaticString (%13, %12, %14)
+  %16 = string_literal utf8 "Swift/IntegerTypes.swift"
+  %17 = integer_literal $Builtin.Word, 24
+  %18 = builtin "ptrtoint_Word"(%16) : $Builtin.Word
+  %19 = struct $StaticString (%18, %17, %14)
+  %20 = integer_literal $Builtin.Int64, 6890
+  %21 = struct $UInt (%20)
+  %22 = struct_extract %0, #Double._value
+  %23 = builtin "bitcast_FPIEEE64_Int64"(%22) : $Builtin.Int64
+  %24 = integer_literal $Builtin.Int64, 52
+  %25 = builtin "lshr_Int64"(%23, %24) : $Builtin.Int64
+  %26 = string_literal utf8 "Not enough bits to represent the passed value"
+  %27 = integer_literal $Builtin.Word, 45
+  %28 = builtin "ptrtoint_Word"(%26) : $Builtin.Word
+  %29 = struct $StaticString (%28, %27, %14)
+  %30 = string_literal utf8 "Swift/Integers.swift"
+  %31 = integer_literal $Builtin.Word, 20
+  %32 = builtin "ptrtoint_Word"(%30) : $Builtin.Word
+  %33 = struct $StaticString (%32, %31, %14)
+  %34 = integer_literal $Builtin.Int64, 3426
+  %35 = struct $UInt (%34)
+  %36 = integer_literal $Builtin.Int64, -1
+  %37 = builtin "cmp_uge_Int64"(%36, %25) : $Builtin.Int1
+  %38 = integer_literal $Builtin.Int1, -1
+  %39 = builtin "int_expect_Int1"(%37, %38) : $Builtin.Int1
+  cond_br %39, bb3, bb4
+bb3:
+  %41 = integer_literal $Builtin.Int64, 2047
+  %42 = builtin "and_Int64"(%25, %41) : $Builtin.Int64
+  %43 = builtin "cmp_ult_Int64"(%42, %41) : $Builtin.Int1
+  %44 = builtin "int_expect_Int1"(%43, %38) : $Builtin.Int1
+  cond_br %44, bb6, bb5
+bb4:
+  %46 = integer_literal $Builtin.Int64, 0
+  %47 = struct $Int (%46)
+  %48 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %49 = apply %48(%47, %29, %33, %35) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %38, "Not enough bits to represent the passed value"
+  unreachable
+bb5:
+  %52 = integer_literal $Builtin.Int64, 0
+  %53 = struct $Int (%52)
+  %54 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %55 = apply %54(%53, %15, %19, %21) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %38, "Double value cannot be converted to Int64 because it is either infinite or NaN"
+  unreachable
+bb6:
+  %58 = string_literal utf8 "Double value cannot be converted to Int64 because the result would be less than Int64.min"
+  %59 = integer_literal $Builtin.Word, 89
+  %60 = builtin "ptrtoint_Word"(%58) : $Builtin.Word
+  %61 = struct $StaticString (%60, %59, %14)
+  %62 = integer_literal $Builtin.Int64, 6893
+  %63 = struct $UInt (%62)
+  %64 = float_literal $Builtin.FPIEEE64, 0xC3E0000000000001
+  %65 = struct_extract %0, #Double._value
+  %66 = builtin "fcmp_olt_FPIEEE64"(%64, %65) : $Builtin.Int1
+  %67 = integer_literal $Builtin.Int1, -1
+  %68 = builtin "int_expect_Int1"(%66, %67) : $Builtin.Int1
+  cond_br %68, bb8, bb7
+bb7:
+  %70 = integer_literal $Builtin.Int64, 0
+  %71 = struct $Int (%70)
+  %72 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %73 = apply %72(%71, %61, %19, %63) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %67, "Double value cannot be converted to Int64 because the result would be less than Int64.min"
+  unreachable
+bb8:
+  %76 = string_literal utf8 "Double value cannot be converted to Int64 because the result would be greater than Int64.max"
+  %77 = integer_literal $Builtin.Word, 92
+  %78 = builtin "ptrtoint_Word"(%76) : $Builtin.Word
+  %79 = struct $StaticString (%78, %77, %14)
+  %80 = integer_literal $Builtin.Int64, 6896
+  %81 = struct $UInt (%80)
+  %82 = float_literal $Builtin.FPIEEE64, 0x43E0000000000000
+  %83 = struct_extract %0, #Double._value
+  %84 = builtin "fcmp_olt_FPIEEE64"(%83, %82) : $Builtin.Int1
+  %85 = integer_literal $Builtin.Int1, -1
+  %86 = builtin "int_expect_Int1"(%84, %85) : $Builtin.Int1
+  cond_br %86, bb10, bb9
+bb9:
+  %88 = integer_literal $Builtin.Int64, 0
+  %89 = struct $Int (%88)
+  %90 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %91 = apply %90(%89, %79, %19, %81) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %85, "Double value cannot be converted to Int64 because the result would be greater than Int64.max"
+  unreachable
+bb10:
+  %95 = struct_extract %0, #Double._value
+  %96 = builtin "fptosi_FPIEEE64_Int64"(%95) : $Builtin.Int64
+  %97 = struct $Int64 (%96)
+  %98 = function_ref @$eSdySdxcSzRzlufCs5Int64V_Tt0g5 : $@convention(thin) (Int64) -> Double
+  %99 = apply %98(%97) : $@convention(thin) (Int64) -> Double
+  %101 = struct_extract %99, #Double._value
+  %102 = float_literal $Builtin.FPIEEE64, 0x0
+  %103 = builtin "fcmp_oeq_FPIEEE64"(%101, %102) : $Builtin.Int1
+  cond_br %103, bb11, bb12
+bb11:
+  %105 = function_ref @$eSd4signs17FloatingPointSignOvg : $@convention(method) (Double) -> FloatingPointSign
+  %106 = apply %105(%0) : $@convention(method) (Double) -> FloatingPointSign
+  %107 = enum $FloatingPointSign, #FloatingPointSign.minus!enumelt
+  %108 = integer_literal $Builtin.Int64, 0
+  %109 = integer_literal $Builtin.Int64, 1
+  %110 = select_enum %106, case #FloatingPointSign.plus!enumelt: %108, case #FloatingPointSign.minus!enumelt: %109 : $Builtin.Int64
+  %111 = select_enum %107, case #FloatingPointSign.plus!enumelt: %108, case #FloatingPointSign.minus!enumelt: %109 : $Builtin.Int64
+  %112 = builtin "cmp_eq_Int64"(%110, %111) : $Builtin.Int1
+  br bb13(%112)
+bb12:
+  %114 = integer_literal $Builtin.Int1, 0
+  br bb13(%114)
+bb13(%116 : $Builtin.Int1):
+  cond_br %116, bb14, bb15
+bb14:
+  %118 = float_literal $Builtin.FPIEEE64, 0x8000000000000000
+  %119 = struct $Double (%118)
+  br bb16(%119)
+bb15:
+  br bb16(%99)
+bb16(%122 : $Double):
+  br bb17(%122)
+bb17(%124 : $Double):
+  return %124
+}
+
+sil public_external [heuristic_always_inline] @$eSd9magnitudeSdvg : $@convention(method) (Double) -> Double {
+[global: ]
+bb0(%0 : $Double):
+  %2 = struct_extract %0, #Double._value
+  %3 = builtin "int_fabs_FPIEEE64"(%2) : $Builtin.FPIEEE64
+  %4 = struct $Double (%3)
+  return %4
+}
+
+sil shared [heuristic_always_inline] @$eSdySdxcSzRzlufCs5Int64V_Tt0g5 : $@convention(thin) (Int64) -> Double {
+bb0(%0 : $Int64):
+  %1 = struct_extract %0, #Int64._value
+  %9 = builtin "sitofp_Int64_FPIEEE64"(%1) : $Builtin.FPIEEE64
+  %12 = struct $Double (%9)
+  return %12
+}
+
+sil public_external @$eSd4signs17FloatingPointSignOvg : $@convention(method) (Double) -> FloatingPointSign {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Double):
+  %4 = struct_extract %0, #Double._value
+  %5 = builtin "bitcast_FPIEEE64_Int64"(%4) : $Builtin.Int64
+  %6 = integer_literal $Builtin.Int64, 63
+  %7 = builtin "lshr_Int64"(%5, %6) : $Builtin.Int64
+  %9 = integer_literal $Builtin.Int64, 0
+  %10 = builtin "cmp_eq_Int64"(%7, %9) : $Builtin.Int1
+  cond_br %10, bb4, bb1
+bb1:
+  %12 = integer_literal $Builtin.Int64, 1
+  %13 = builtin "cmp_eq_Int64"(%7, %12) : $Builtin.Int1
+  cond_br %13, bb3, bb2
+bb2:
+  %15 = string_literal utf8 "Swift/Double.swift"
+  %16 = integer_literal $Builtin.Word, 18
+  %17 = string_literal utf8 "Unexpectedly found nil while unwrapping an Optional value"
+  %18 = integer_literal $Builtin.Word, 57
+  %19 = builtin "ptrtoint_Word"(%17) : $Builtin.Word
+  %20 = integer_literal $Builtin.Int8, 2
+  %21 = struct $StaticString (%19, %18, %20)
+  %22 = builtin "ptrtoint_Word"(%15) : $Builtin.Word
+  %23 = struct $StaticString (%22, %16, %20)
+  %24 = integer_literal $Builtin.Int64, 167
+  %25 = struct $UInt (%24)
+  %28 = struct $Int (%9)
+  %29 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %30 = apply %29(%28, %21, %23, %25) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %31 = integer_literal $Builtin.Int1, -1
+  cond_fail %31, "Unexpectedly found nil while unwrapping an Optional value"
+  unreachable
+bb3:
+  %34 = enum $FloatingPointSign, #FloatingPointSign.minus!enumelt
+  br bb5(%34)
+bb4:
+  %37 = enum $FloatingPointSign, #FloatingPointSign.plus!enumelt
+  br bb5(%37)
+bb5(%40 : $FloatingPointSign):
+  return %40
+}
+
+sil [thunk] [asmname "_swift_reportErrorAt"] @$e7layouts13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtFTo : $@convention(c) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> () {
+bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
+  %6 = function_ref @$e7layouts13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  %7 = apply %6(%0, %1, %2, %3, %4, %5) : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  return %7
+}
+
+sil @$e7layouts13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> () {
+bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
+  %12 = tuple ()
+  return %12
+}
+
+sil public_external [export_implementation] [noinline] @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Int, %1 : $StaticString, %2 : $StaticString, %3 : $UInt):
+  %8 = struct_extract %1, #StaticString._flags
+  %9 = integer_literal $Builtin.Int8, 1
+  %10 = builtin "and_Int8"(%8, %9) : $Builtin.Int8
+  %11 = integer_literal $Builtin.Int8, 0
+  %12 = builtin "cmp_eq_Int8"(%10, %11) : $Builtin.Int1
+  cond_br %12, bb2, bb1
+bb1:
+  %14 = string_literal utf8 "Swift/StaticString.swift"
+  %15 = integer_literal $Builtin.Word, 24
+  %16 = builtin "ptrtoint_Word"(%14) : $Builtin.Word
+  %17 = integer_literal $Builtin.Int8, 2
+  %18 = struct $StaticString (%16, %15, %17)
+  %19 = integer_literal $Builtin.Int64, 210
+  %20 = struct $UInt (%19)
+  %22 = integer_literal $Builtin.Int64, 0
+  %23 = struct $Int (%22)
+  %24 = string_literal utf8 "non-pointer representation not supported in embedded Swift"
+  %25 = integer_literal $Builtin.Word, 58
+  %26 = builtin "ptrtoint_Word"(%24) : $Builtin.Word
+  %27 = struct $StaticString (%26, %25, %17)
+  %28 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %29 = apply %28(%23, %27, %18, %20) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %30 = integer_literal $Builtin.Int1, -1
+  cond_fail %30, "non-pointer representation not supported in embedded Swift"
+  unreachable
+bb2:
+  %33 = integer_literal $Builtin.Int8, 2
+  %34 = string_literal utf8 "Swift/StaticString.swift"
+  %35 = integer_literal $Builtin.Word, 24
+  %36 = builtin "ptrtoint_Word"(%34) : $Builtin.Word
+  %37 = struct $StaticString (%36, %35, %33)
+  %38 = struct_extract %1, #StaticString._startPtrOrData
+  %39 = builtin "zextOrBitCast_Word_Int64"(%38) : $Builtin.Int64
+  %40 = integer_literal $Builtin.Int64, 0
+  %41 = builtin "cmp_eq_Int64"(%39, %40) : $Builtin.Int1
+  cond_br %41, bb16, bb3
+bb3:
+  %43 = builtin "inttoptr_Word"(%38) : $Builtin.RawPointer
+  %44 = struct $UnsafePointer<UInt8> (%43)
+  %45 = enum $Optional<UnsafePointer<UInt8>>, #Optional.some!enumelt, %44
+  %47 = struct_extract %1, #StaticString._utf8CodeUnitCount
+  %48 = builtin "sextOrBitCast_Word_Int64"(%47) : $Builtin.Int64
+  %51 = string_literal utf8 "UnsafeBufferPointer with negative count"
+  %52 = integer_literal $Builtin.Word, 39
+  %53 = builtin "ptrtoint_Word"(%51) : $Builtin.Word
+  %54 = struct $StaticString (%53, %52, %33)
+  %55 = string_literal utf8 "Swift/UnsafeBufferPointer.swift"
+  %56 = integer_literal $Builtin.Word, 31
+  %57 = builtin "ptrtoint_Word"(%55) : $Builtin.Word
+  %58 = struct $StaticString (%57, %56, %33)
+  %59 = integer_literal $Builtin.Int64, 1705
+  %60 = struct $UInt (%59)
+  %61 = builtin "cmp_sge_Int64"(%48, %40) : $Builtin.Int1
+  %62 = integer_literal $Builtin.Int1, -1
+  %63 = builtin "int_expect_Int1"(%61, %62) : $Builtin.Int1
+  cond_br %63, bb5, bb4
+bb4:
+  %66 = struct $Int (%40)
+  %67 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %68 = apply %67(%66, %54, %58, %60) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %62, "UnsafeBufferPointer with negative count"
+  unreachable
+bb5:
+  %72 = builtin "assumeNonNegative_Int64"(%48) : $Builtin.Int64
+  %73 = struct $Int (%72)
+  %76 = struct_extract %2, #StaticString._flags
+  %77 = builtin "and_Int8"(%76, %9) : $Builtin.Int8
+  %78 = builtin "cmp_eq_Int8"(%77, %11) : $Builtin.Int1
+  cond_br %78, bb7, bb6
+bb6:
+  %80 = integer_literal $Builtin.Int64, 210
+  %81 = struct $UInt (%80)
+  %83 = struct $Int (%40)
+  %84 = string_literal utf8 "non-pointer representation not supported in embedded Swift"
+  %85 = integer_literal $Builtin.Word, 58
+  %86 = builtin "ptrtoint_Word"(%84) : $Builtin.Word
+  %87 = struct $StaticString (%86, %85, %33)
+  %88 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %89 = apply %88(%83, %87, %37, %81) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %90 = integer_literal $Builtin.Int1, -1
+  cond_fail %90, "non-pointer representation not supported in embedded Swift"
+  unreachable
+bb7:
+  %93 = struct_extract %2, #StaticString._startPtrOrData
+  %94 = builtin "zextOrBitCast_Word_Int64"(%93) : $Builtin.Int64
+  %95 = builtin "cmp_eq_Int64"(%94, %40) : $Builtin.Int1
+  cond_br %95, bb15, bb8
+bb8:
+  %97 = builtin "inttoptr_Word"(%93) : $Builtin.RawPointer
+  %98 = struct $UnsafePointer<UInt8> (%97)
+  %99 = enum $Optional<UnsafePointer<UInt8>>, #Optional.some!enumelt, %98
+  %101 = struct_extract %2, #StaticString._utf8CodeUnitCount
+  %102 = builtin "sextOrBitCast_Word_Int64"(%101) : $Builtin.Int64
+  %105 = builtin "cmp_sge_Int64"(%102, %40) : $Builtin.Int1
+  %106 = integer_literal $Builtin.Int1, -1
+  %107 = builtin "int_expect_Int1"(%105, %106) : $Builtin.Int1
+  cond_br %107, bb10, bb9
+bb9:
+  %110 = struct $Int (%40)
+  %111 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %112 = apply %111(%110, %54, %58, %60) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %106, "UnsafeBufferPointer with negative count"
+  unreachable
+bb10:
+  %116 = builtin "assumeNonNegative_Int64"(%102) : $Builtin.Int64
+  %117 = struct $Int (%116)
+  %120 = string_literal utf8 "Not enough bits to represent the passed value"
+  %121 = integer_literal $Builtin.Word, 45
+  %122 = builtin "ptrtoint_Word"(%120) : $Builtin.Word
+  %123 = struct $StaticString (%122, %121, %33)
+  %124 = string_literal utf8 "Swift/Integers.swift"
+  %125 = integer_literal $Builtin.Word, 20
+  %126 = builtin "ptrtoint_Word"(%124) : $Builtin.Word
+  %127 = struct $StaticString (%126, %125, %33)
+  %128 = integer_literal $Builtin.Int64, 3641
+  %129 = struct $UInt (%128)
+  %130 = integer_literal $Builtin.Int64, 9223372036854775807
+  %131 = struct_extract %3, #UInt._value
+  %132 = builtin "cmp_uge_Int64"(%130, %131) : $Builtin.Int1
+  %133 = integer_literal $Builtin.Int1, -1
+  %134 = builtin "int_expect_Int1"(%132, %133) : $Builtin.Int1
+  cond_br %134, bb12, bb11
+bb11:
+  %137 = struct $Int (%40)
+  %138 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %139 = apply %138(%137, %123, %127, %129) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %133, "Not enough bits to represent the passed value"
+  unreachable
+bb12:
+  %142 = string_literal utf8 "Negative value is not representable"
+  %143 = integer_literal $Builtin.Word, 35
+  %144 = builtin "ptrtoint_Word"(%142) : $Builtin.Word
+  %145 = struct $StaticString (%144, %143, %33)
+  %146 = integer_literal $Builtin.Int64, 3422
+  %147 = struct $UInt (%146)
+  %148 = struct_extract %0, #Int._value
+  %149 = builtin "cmp_sge_Int64"(%148, %40) : $Builtin.Int1
+  %150 = builtin "int_expect_Int1"(%149, %133) : $Builtin.Int1
+  cond_br %150, bb14, bb13
+bb13:
+  %153 = struct $Int (%40)
+  %154 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %155 = apply %154(%153, %145, %127, %147) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %133, "Negative value is not representable"
+  unreachable
+bb14:
+  %159 = struct $Int (%131)
+  %160 = struct_extract %0, #Int._value
+  %161 = struct $UInt64 (%160)
+  %162 = function_ref @$es20_swift_reportErrorAtyySPys5UInt8VGSg_SiAES2is6UInt64VtFTo : $@convention(c) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  %163 = apply %162(%45, %73, %99, %117, %159, %161) : $@convention(c) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  %164 = tuple ()
+  return %164
+bb15:
+  %166 = string_literal utf8 "Unexpectedly found nil while unwrapping an Optional value"
+  %167 = integer_literal $Builtin.Word, 57
+  %168 = builtin "ptrtoint_Word"(%166) : $Builtin.Word
+  %169 = struct $StaticString (%168, %167, %33)
+  %170 = integer_literal $Builtin.Int64, 136
+  %171 = struct $UInt (%170)
+  %174 = struct $Int (%40)
+  %175 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %176 = apply %175(%174, %169, %37, %171) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %177 = integer_literal $Builtin.Int1, -1
+  cond_fail %177, "Unexpectedly found nil while unwrapping an Optional value"
+  unreachable
+bb16:
+  %180 = string_literal utf8 "Unexpectedly found nil while unwrapping an Optional value"
+  %181 = integer_literal $Builtin.Word, 57
+  %182 = builtin "ptrtoint_Word"(%180) : $Builtin.Word
+  %183 = struct $StaticString (%182, %181, %33)
+  %184 = integer_literal $Builtin.Int64, 136
+  %185 = struct $UInt (%184)
+  %188 = struct $Int (%40)
+  %189 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %190 = apply %189(%188, %183, %37, %185) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %191 = integer_literal $Builtin.Int1, -1
+  cond_fail %191, "Unexpectedly found nil while unwrapping an Optional value"
+  unreachable
+}
+
+sil [export_implementation] [asmname "_swift_reportErrorAt"] @$es20_swift_reportErrorAtyySPys5UInt8VGSg_SiAES2is6UInt64VtFTo : $@convention(c) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+
+sil shared @$eSnsSxRzSZ6StrideRpzrlE10startIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int {
+[%0: escape v** -> %r.v**, escape v**.c*.v** -> %r.v**.c*.v**]
+bb0(%0 : $Range<Int>):
+  %1 = struct_extract %0, #Range.lowerBound
+  return %1
+}
+
+sil shared @$eSnsSxRzSZ6StrideRpzrlE8endIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int {
+[%0: escape v** -> %r.v**, escape v**.c*.v** -> %r.v**.c*.v**]
+bb0(%0 : $Range<Int>):
+  %1 = struct_extract %0, #Range.upperBound
+  return %1
+}
+
+sil shared @$eSlsE20_failEarlyRangeCheck_6boundsy5IndexQz_SnyADGtFSnySiG_Tg5 : $@convention(method) (Int, Range<Int>, Range<Int>) -> () {
+[%2: noescape **]
+bb0(%0 : $Int, %1 : $Range<Int>, %2 : $Range<Int>):
+  %3 = struct_extract %0, #Int._value
+  %5 = struct_extract %1, #Range.upperBound
+  %6 = struct_extract %5, #Int._value
+  %7 = struct_extract %1, #Range.lowerBound
+  %8 = struct_extract %7, #Int._value
+  %11 = string_literal utf8 "Index out of bounds"
+  %12 = integer_literal $Builtin.Word, 19
+  %13 = builtin "ptrtoint_Word"(%11) : $Builtin.Word
+  %14 = integer_literal $Builtin.Int8, 2
+  %15 = struct $StaticString (%13, %12, %14)
+  %16 = string_literal utf8 "Swift/Collection.swift"
+  %17 = integer_literal $Builtin.Word, 22
+  %18 = builtin "ptrtoint_Word"(%16) : $Builtin.Word
+  %19 = struct $StaticString (%18, %17, %14)
+  %20 = integer_literal $Builtin.Int64, 714
+  %21 = struct $UInt (%20)
+  %23 = builtin "cmp_sge_Int64"(%3, %8) : $Builtin.Int1
+  cond_br %23, bb1, bb2
+bb1:
+  %26 = builtin "cmp_slt_Int64"(%3, %6) : $Builtin.Int1
+  %28 = integer_literal $Builtin.Int1, -1
+  %29 = builtin "int_expect_Int1"(%26, %28) : $Builtin.Int1
+  cond_br %29, bb4, bb3
+bb2:
+  br bb5
+bb3:
+  br bb5
+bb4:
+  %34 = tuple ()
+  return %34
+bb5:
+  %37 = integer_literal $Builtin.Int64, 0
+  %38 = struct $Int (%37)
+  %39 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %40 = apply %39(%38, %15, %19, %21) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %41 = integer_literal $Builtin.Int1, -1
+  cond_fail %41, "Index out of bounds"
+  unreachable
+}
+

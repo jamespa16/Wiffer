@@ -4,11 +4,8 @@ func slrObject(library: String, sil: String, out: String) -> Bool {
     guard let p = SlrProgram(library: library, sil: sil) else { return false }
     // The loader must outlive every reference into its module: to the end of the process.
     _ = Unmanaged.passRetained(p)
-    var options = SlwOptions()
-    // The IR's verifier finds SIL whose definitions don't dominate their uses.
-    options.codegen.check = true
     p.loadBodies()
-    let m = SlwModule(p.loader.module, p.layouts, options)
+    let m = SlwModule(p.loader.module, p.layouts)
     m.lower(roots: p.loader.module.functions.filter { SlwModule.isRoot($0) })
     p.problems.report("loader")
     var tally = SlrTally()

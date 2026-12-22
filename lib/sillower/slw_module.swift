@@ -9,6 +9,9 @@ extension SlwError { init(_ e: CgError) { self.init(e.message) } }
 
 struct SlwOptions {
     var codegen = CgOptions()
+    /// The IR's verifier stays on: it is what finds SIL whose definitions don't dominate
+    /// their uses.
+    init() { codegen.check = true }
 }
 
 /// Something that couldn't be lowered, and in which function or global.
@@ -19,7 +22,7 @@ struct SlwProblem {
 
 final class SlwModule {
     unowned(unsafe) let sil: NsilModule
-    unowned(unsafe) let layouts: SlwLayouts
+    let layouts: SlwLayouts
     let module: CgModule
     let code: CgFunction
     private(set) var problems: [SlwProblem] = []

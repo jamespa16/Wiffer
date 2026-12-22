@@ -1,0 +1,6 @@
+enums 0x4feb000744529524
+large 0x473802bc919f31cc
+pointers 0xd5642652055f1376
+generic 0xdd985e3fdb14f4ad
+arrays 0x1abc949bea299a43
+globals 0x00000000000111cd
