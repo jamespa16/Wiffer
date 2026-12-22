@@ -26,7 +26,7 @@ func verifierTests(_ t: Tests) {
         f.start(b)
         f.ret([v])
     }
-    refuse("no terminator", "no terminator") { f in f.bin(.add, f.arg(0), f.arg(0)) }
+    refuse("no terminator", "no terminator") { f in _ = f.bin(.add, f.arg(0), f.arg(0)) }
     refuse("a block that is never started", "never started") { f in f.jump(f.block()) }
     refuse("block arguments", "block argument count") { f in
         let b = f.block()
@@ -69,6 +69,22 @@ func ttContains(_ s: String, _ p: String) -> Bool {
     if b.count > a.count { return false }
     for i in 0...(a.count - b.count) { var k = 0; while k < b.count && a[i + k] == b[k] { k += 1 }; if k == b.count { return true } }
     return false
+}
+
+/// The same input gives the same bytes, whatever was compiled before.
+func repeatTests(_ t: Tests) {
+    t.section("repeatable output")
+    for seed in 0..<20 {
+        var objects: [[UInt8]] = []
+        for _ in 0..<2 {
+            do throws(CgError) {
+                let m = CgModule(), g = Gen(m, seed: UInt64(300 + seed), GenOptions())
+                _ = try g.program("p") { _ in }
+                objects.append(try m.finish())
+            } catch { t.check(false, "seed \(300 + seed)", error.message) }
+        }
+        t.check(objects.count == 2 && objects[0] == objects[1], "seed \(300 + seed)")
+    }
 }
 
 /// Random noSSE functions, looked at by wld's instruction walker.

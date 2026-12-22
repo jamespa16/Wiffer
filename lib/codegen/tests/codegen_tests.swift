@@ -11,7 +11,8 @@ final class TProgram {
     let ev = Evaluator(size: 1 << 20)
     var linked = WLDOutput()
     var machine: XMachine? = nil
-    var codeBytes = 0
+    /// The object file, once linked.
+    var object: [UInt8] = []
     var datas: [(Int32, [UInt8])] = []
     private var nextData: UInt64 = 0x11_0000
 
@@ -38,6 +39,7 @@ final class TProgram {
                 know(f)
             }
             let obj = try m.finish()
+            object = obj
             do throws(WLDError) {
                 linked = try wldLink([WLDInput(name: "t.o", bytes: obj)], WLDOptions())
             } catch { return "link: \(error.message)" }
@@ -45,7 +47,6 @@ final class TProgram {
         let x = XMachine(base: ttBase, size: ttSize, stack: 1 << 18)
         if !x.loadELF(linked.bytes) { return "image does not load" }
         machine = x
-        if getenv("CG_ELF") != nil { _ = hostWriteFile("/private/tmp/claude-501/s/624106961057/scratchpad/cg/cg.elf", linked.bytes) }
         return nil
     }
 }
@@ -154,10 +155,12 @@ func libTests(_ t: Tests) {
         objectTests(t)
         verifierTests(t)
         noSSETests(t)
+        repeatTests(t)
         mutationTests(t)
         builtinTests(t)
         expansionTests(t)
         scaleTests(t)
+        qemuTests(t)
     }
     randomTests(t)
 }

@@ -352,6 +352,23 @@ func expansionTests(_ t: Tests) {
             t.check(op.run([lo, hi, UInt64(n)], count: 12, &why) == want && why == nil, "128-bit shifts by \(n)", why ?? "")
         }
     }
+    // A big frame, with and without a frame pointer that moves.
+    for dynamic in [false, true] {
+        guard let op = TOp(t, "big frame", [.i64], { (f, x) in
+            let big = f.slot(size: 100_000, align: 64), small = f.slot(size: 8, align: 8)
+            f.store(x[0], f.slotaddr(big)); f.store(f.un(.not, x[0]), f.slotaddr(big, 99_992)); f.store(f.iconst(.i64, 9), f.slotaddr(small))
+            var r = [f.bin(.and, f.slotaddr(big), f.iconst(.i64, 63))]
+            if dynamic {
+                let a = f.alloca(f.bin(.and, x[0], f.iconst(.i64, 0xfff0)), align: 256)
+                f.store(x[0], a)
+                r += [f.bin(.and, a, f.iconst(.i64, 255)), f.load(.i64, a)]
+            }
+            return r + [f.load(.i64, f.slotaddr(big)), f.load(.i64, f.slotaddr(big, 99_992)), f.load(.i64, f.slotaddr(small))]
+        }) else { continue }
+        var why: String? = nil
+        let v: UInt64 = 0x1234_5678_9abc_4321, got = op.run([v], count: dynamic ? 6 : 4, &why)
+        t.check(why == nil && got == (dynamic ? [0, 0, v] : [0]) + [v, ~v, 9], "big frame, dynamic \(dynamic)", why ?? "")
+    }
     // Copies and zeroing of every small size, overlapping or not.
     for size in Array(0...70) + [95, 96, 127, 128, 129, 200] {
         for (overlap, noSSE) in [(false, false), (true, false), (false, true), (true, true)] {

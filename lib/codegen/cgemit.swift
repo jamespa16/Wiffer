@@ -408,7 +408,6 @@ final class CgCodeEmitter {
         case .cmpMI: e.aluImm(7, size, mem(x), imm)
         case .testRR: e.test(size, rm(x, 0), r(x, 1))
         case .testRI: e.testImm(size, rm(x, 0), imm)
-        case .testMI: e.testImm(size, mem(x), imm)
         case .btRI: e.btImm(size, rm(x, 0), UInt8(truncatingIfNeeded: x.imm))
         case .unary:
             switch sub {
@@ -430,7 +429,6 @@ final class CgCodeEmitter {
         case .shldRC: e.shiftDouble(left: sub == 1, size, .reg(r(x, 0)), r(x, 2), imm: nil)
         case .setcc: e.setcc(x.cc, .reg(r(x, 0)))
         case .cmov: e.cmov(x.cc, size, r(x, 0), rm(x, 2))
-        case .cmovM: e.cmov(x.cc, size, r(x, 0), mem(x))
         case .fcmov:
             let over = e.newLabel()
             e.jcc(x.cc ^ 1, over)

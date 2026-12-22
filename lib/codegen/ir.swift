@@ -1,11 +1,17 @@
 // lib/codegen: Swallow's back end, below SIL (SELF_HOST_ROADMAP.md SH6).
 //
-//   CgModule      symbols, signatures, static data, the object file
-//   CgFunction    one function in the machine-level IR, and its builder
-//   cgVerify      checks a function; cgDump prints it
-//   select.swift    IR -> x86-64 instructions on virtual registers
-//   regalloc.swift  linear scan; checker.swift checks its result
-//   cgemit.swift    moves, frames, bytes (through lib/asm's AsmEmitter)
+//   module.swift    CgModule: symbols, signatures, static data, the object
+//   ir.swift        CgFunction: one function in the machine-level IR, and
+//                   its builder
+//   expand.swift    builder operations made of several: 128-bit integers,
+//                   division by constants, memory copies, some conversions
+//   builtins.swift  Swift's Builtin operations, by name, as IR
+//   abi.swift       registers and calling conventions
+//   verify.swift    cgVerify checks a function; cgDump prints it
+//   select.swift    IR -> x86-64 instructions on virtual registers (mir.swift)
+//   regalloc.swift  linear scan (cfg.swift: block order and loops);
+//                   checker.swift checks its result
+//   cgemit.swift    moves (moves.swift), frames, bytes (lib/asm's AsmEmitter)
 //
 // # The IR
 //
@@ -471,6 +477,7 @@ final class CgFunction {
         appendInst(CgInst(op: .atomicstore, type: values[v].type, aux: order.rawValue, volatile: true, a: addr, b: v), 0, .void)
     }
     /// Returns the old value.
+    @discardableResult
     func atomicRMW(_ op: CgRMW, _ addr: Int32, _ v: Int32, _ order: CgOrder = .seqcst) -> Int32 {
         let t = values[v].type
         return appendInst(CgInst(op: .atomicrmw, type: t, aux: order.rawValue, a: addr, b: v, imm: Int64(op.rawValue)), 1, t)

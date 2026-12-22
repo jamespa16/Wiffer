@@ -59,7 +59,6 @@ enum CgMOp: UInt8 {
     case cmpMI
     case testRR       // useAny, use
     case testRI       // useAny; imm
-    case testMI
     case btRI         // useAny; imm
     case unary        // defReuse, useGap; sub: 2 not, 3 neg, 8 bswap, 9 rol16 by 8
     case imulRR       // defReuse, useGap, useAny
@@ -75,7 +74,6 @@ enum CgMOp: UInt8 {
     case shldRC       // defReuse, useGap, use, useFixed rcx
     case setcc        // def
     case cmov         // defReuse, useGap, useAny (reads flags)
-    case cmovM        // defReuse, useGap, mem
     case fcmov        // defReuse, useGap, useAny: a jump around a move
     case bitscan      // def, useAny; sub: opcode, cc: prefix
     case jcc          // cc; imm: target block
@@ -149,7 +147,7 @@ struct CgMInst {
     }
     var readsFlags: Bool {
         switch op {
-        case .setcc, .cmov, .cmovM, .fcmov, .jcc, .trapcc: return true
+        case .setcc, .cmov, .fcmov, .jcc, .trapcc: return true
         case .aluRR, .aluRI: return sub == 2 || sub == 3
         default: return false
         }

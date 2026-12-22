@@ -143,7 +143,7 @@ final class CgChecker {
     }
     private func setsFlags(_ x: CgMInst) -> Bool {
         switch x.op {
-        case .cmpRR, .cmpRI, .cmpRM, .cmpMR, .cmpMI, .testRR, .testRI, .testMI, .btRI, .ucomis, .ucomisM, .cmpxchg, .bitscan: return true
+        case .cmpRR, .cmpRI, .cmpRM, .cmpMR, .cmpMI, .testRR, .testRI, .btRI, .ucomis, .ucomisM, .cmpxchg, .bitscan: return true
         case .aluRR, .aluRI, .aluRM, .aluSelf, .imulRR, .imulRM, .imulRI, .imulSelf, .mulWide, .call, .callR, .callM, .adjustSP: return x.keepFlags
         default: return false
         }

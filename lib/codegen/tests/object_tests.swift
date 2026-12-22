@@ -42,7 +42,7 @@ func interpreterTests(_ t: Tests) {
 }
 
 /// The ir_* functions of fixtures/cabi.c.
-private func buildABI(_ m: CgModule) throws(CgError) {
+func buildABI(_ m: CgModule) throws(CgError) {
     let f = CgFunction(m)
     func add(_ v: Int32, _ k: Int) -> Int32 {
         let t = f.type(v)
@@ -257,6 +257,10 @@ func goldenTests(_ t: Tests) {
     machine(.writecr4, [.i64], [], "movq %rdi, %cr4\nret")
     machine(.rdtsc, [], [.i64], "rdtsc\nshlq $32, %rdx\norq %rdx, %rax\nret")
     machine(.rdmsr, [.i32], [.i64], "movl %edi, %ecx\nrdmsr\nshlq $32, %rdx\norq %rdx, %rax\nret")
+    golden("syscall, C arguments to the kernel's registers", .c, [i64, i64, i64, i64, i64], [.i64],
+           "movq %r8, %r10\nmovq %rdi, %rax\nmovq %rsi, %rdi\nmovq %rdx, %rsi\nmovq %rcx, %rdx\nsyscall\nret") { _, f in
+        f.ret([f.syscall((0..<5).map { f.arg($0) })])
+    }
     machine(.wrmsr, [.i32, .i64], [], "movq %rsi, %rax\nmovl %edi, %ecx\nmovq %rax, %rdx\nshrq $32, %rdx\nwrmsr\nret")
 }
 
@@ -325,13 +329,12 @@ func objectTests(_ t: Tests) {
         t.check(callC(mc, at, [100]) == 130, "relocated data", ttError(mc.stop))
         t.check(callC(mc, at, [14]) == nil && mc.stop == .trapped, "second trap")
     }
-    // The names: a second definition is an error, a weak one gives way.
     let n = CgModule(CgOptions(check: true)), g = CgFunction(n)
     var text = ""
     do throws(CgError) {
         let sig = try n.signature(CgSignature(.c, [CgParam(.i64)], [.i64]))
         for k in 0..<2 {
-            g.begin(symbol: n.symbol(k == 0 ? "weak" : "weak"), sig: sig)
+            g.begin(symbol: n.symbol("twice"), sig: sig)
             g.ret([g.iconst(.i64, Int64(1000 + k))])
             try n.compile(g)
         }
