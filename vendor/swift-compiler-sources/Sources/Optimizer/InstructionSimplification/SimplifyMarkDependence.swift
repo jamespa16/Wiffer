@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 // Note: this simplification cannot run before dependency diagnostics.
 // See `var isRedundant` below.

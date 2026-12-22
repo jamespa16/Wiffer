@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 // Recognizes the markers left behind by LifetimeResolution's `legalize` and emits the user-facing diagnostics:
 //   - `assign undef to [init]`      -> use-before-init
@@ -225,7 +225,8 @@ private struct AddressUseClassifier: AddressDefUseWalker {
       } else {
         record(.read)
       }
-    case let store as StoringInstruction where store.destination == address.value:
+    case let store_ where store_.nsilAsStoringInstruction != nil && (store_.nsilAsStoringInstruction!.destination == address.value):
+      let store = store_.nsilAsStoringInstruction!
       kill()
     case let tupleAddrConstructor as TupleAddrConstructorInst where tupleAddrConstructor.destinationOperand == address:
       kill()
@@ -233,7 +234,8 @@ private struct AddressUseClassifier: AddressDefUseWalker {
       kill()
     case is PartialApplyInst:
       record(.closureCapture)
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       switch apply.convention(of: address) {
       case .indirectOut:
         kill()
@@ -400,7 +402,7 @@ private func callReceivingTemporary(_ address: Value) -> Operand? {
   guard let allocStack = address as? AllocStackInst, !allocStack.isFromVarDecl else {
     return nil
   }
-  return allocStack.uses.lazy.filter { $0.instruction is FullApplySite }.singleElement
+  return allocStack.uses.lazy.filter { $0.instruction.nsilAsFullApplySite != nil }.singleElement
 }
 
 //===----------------------------------------------------------------------===//
@@ -905,7 +907,7 @@ private struct Diagnoser {
 
   /// The parameter of a call's callee that receives `operand`, if it is a parameter written in source.
   private func calleeParameter(of operand: Operand) -> (callee: AbstractFunctionDecl, param: ParamDecl?, isSelf: Bool)? {
-    guard let apply = operand.instruction as? FullApplySite,
+    guard let apply = operand.instruction.nsilAsFullApplySite,
           let callee = apply.referencedFunction?.location.decl as? AbstractFunctionDecl,
           let argIndex = apply.calleeArgumentIndex(of: operand) else {
       return nil

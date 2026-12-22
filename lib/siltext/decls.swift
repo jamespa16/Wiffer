@@ -46,6 +46,14 @@ struct StxTypeDecl {
     var hasRawLayout = false
     /// `@objc protocol P`, which only classes conform to.
     var isObjC = false
+    /// `@_eagerMove`, `@_lexical`: when values of the type end.
+    var isEagerMove = false, isLexical = false
+    var isFinal = false
+    enum Access: UInt8 { case `private`, `fileprivate`, `internal`, package, `public`, open }
+    /// As declared, whatever is around it; `@usableFromInline` is as good as public.
+    var access = Access.internal
+    /// `@_addressableForDependencies`
+    var isAddressableForDeps = false
     /// Another type with the same path was declared before. Upstream doesn't
     /// tell private types of different files apart.
     var isDuplicate = false
@@ -123,8 +131,8 @@ extension StxTypeTable {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false
-        var ownership = StxField.Ownership.strong
+        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false
+        var ownership = StxField.Ownership.strong, access = StxTypeDecl.Access.internal, usableFromInline = false
         while true {
             q.blanks()
             if q.c == 0x40 { // an attribute
@@ -132,6 +140,10 @@ extension StxTypeTable {
                 if q.looking(atWord: "_hasStorage") { stored = true }
                 if q.looking(atWord: "_rawLayout") { rawLayout = true }
                 if q.looking(atWord: "objc") { isObjC = true }
+                if q.looking(atWord: "_eagerMove") { eagerMove = true }
+                if q.looking(atWord: "_lexical") { lexical = true }
+                if q.looking(atWord: "usableFromInline") { usableFromInline = true }
+                if q.looking(atWord: "_addressableForDependencies") { addressable = true }
                 while StxParser.isIdent(q.c) { q.pos += 1 }
                 if q.c == 0x28 { skipParentheses(q) }
                 // Attributes on a line of their own.
@@ -149,6 +161,7 @@ extension StxTypeTable {
             }
             if isWord("static") { isStatic = true; continue }
             if isWord("indirect") { isIndirect = true; continue }
+            if isWord("final") { final = true; continue }
             if isWord("weak") { ownership = .weak; continue }
             if isWord("unowned") {
                 ownership = .unowned
@@ -237,12 +250,22 @@ extension StxTypeTable {
                         || isWord("operator") || isWord("precedencegroup") || isWord("macro") || isWord("get") || isWord("set") {
                 return
             } else { // a modifier, `private(set)`
-                if q.c == 0x28 { skipParentheses(q) }
+                if q.c == 0x28 { skipParentheses(q); continue }
+                if isWord("private") { access = .private }
+                else if isWord("fileprivate") { access = .fileprivate }
+                else if isWord("package") { access = .package }
+                else if isWord("public") { access = .public }
+                else if isWord("open") { access = .open }
                 continue
             }
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.hasRawLayout = rawLayout
             d.isObjC = isObjC
+            d.isEagerMove = eagerMove
+            d.isLexical = lexical
+            d.isFinal = final
+            d.access = usableFromInline ? .public : access
+            d.isAddressableForDeps = addressable
             q.blanks()
             if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
             d.inherited = try inheritance(q)

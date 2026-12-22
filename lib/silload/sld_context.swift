@@ -101,6 +101,9 @@ final class SldLoader {
     let instKinds: [NsilInstKind?]
     // sld_items.swift
     var debugScopes: [UInt32: NsilDebugScope] = [:]
+    /// As upstream's reader, a function's own scope for its body, if the module's text has no
+    /// scopes: to dead-debug-variable-elimination a variable without a scope is dead.
+    var bodyScope: NsilDebugScope? = nil
     /// Functions whose scope has not come yet.
     var unplaced: [UInt32: [(Function, StxLocation)]] = [:]
 

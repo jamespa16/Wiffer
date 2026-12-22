@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Eliminates copies from a temporary (an "l-value") to a destination.
 ///
@@ -168,7 +168,7 @@ private func tryEliminate(copy: CopyLikeInstruction, keepDebugInfo: Bool, _ cont
     }
 
     // Check if replacing the alloc_stack with destination would invalidate the alias rules of indirect arguments.
-    if let apply = inst as? FullApplySite,
+    if let apply = inst.nsilAsFullApplySite,
        apply.hasInvalidArgumentAliasing(between: allocStack, and: copy.destinationAddress, aliasAnalysis)
     {
       return

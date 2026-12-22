@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension FixLifetimeInst : Simplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -80,7 +80,7 @@ extension FixLifetimeInst : Simplifiable, SILCombineSimplifiable {
         context.erase(instruction: self)
         return true
       case is RawPointerToRefInst, is AddressToPointerInst, is CopyValueInst:
-        op = (op as! UnaryInstruction).operand.value
+        op = (op.nsilAsUnaryInstruction!).operand.value
       default:
         return false
       }

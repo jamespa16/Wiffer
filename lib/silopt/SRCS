@@ -1,0 +1,9 @@
+vendor/swift-compiler-sources/Sources/Optimizer/Analysis/*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/DataStructures/*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/FunctionPasses/A[!u]*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/FunctionPasses/[!A]*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/InstructionSimplification/*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/ModulePasses/*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/PassManager/[!P]*.swift
+vendor/swift-compiler-sources/Sources/Optimizer/PassManager/Passes.swift
+vendor/swift-compiler-sources/Sources/Optimizer/Utilities/*.swift

@@ -139,8 +139,12 @@ extension SldLoader {
             let sig = try declScope(i).signature
             if d.kind == .struct { out = ast.makeStruct(name, in: parent, sig) }
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
-            else { out = ast.makeClass(name, in: parent, sig) }
+            else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
         }
+        // Private to a type is private to its file for all that asks.
+        let access: [swift.AccessLevel] = [.FilePrivate, .FilePrivate, .Internal, .Package, .Public, .Open]
+        out.nsilAccess = access[Int(d.access.rawValue)]
+        if parent is NominalTypeDecl, parent.nsilAccess.rawValue < out.nsilAccess.rawValue { out.nsilAccess = parent.nsilAccess }
         out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
         declIndex[SwiftObject(out)] = i
@@ -269,6 +273,9 @@ extension SldLoader {
             if p == words.escapable { traits.insert(.nonEscapable) }
         }
         if t.hasRawLayout { traits.insert(.unreferenceableStorage) }
+        if t.isEagerMove { traits.insert(.eagerMove) }
+        if t.isLexical { traits.insert(.lexical) }
+        if t.isAddressableForDeps { traits.insert(.addressableForDeps) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
         if t.hasRawLayout || t.kind == .protocol { return }
@@ -276,7 +283,10 @@ extension SldLoader {
         if let e = d as? EnumDecl {
             var cases: [(name: String, payload: BridgedASTType?)] = []
             for c in t.cases { cases.append((ctx.string(c.name), c.payload.isNone ? nil : try payload(c, s))) }
-            e.nsilSetCases(cases)
+            // `enum E : String`: what is no protocol is the raw type.
+            var raw: BridgedASTType? = nil
+            if let x = t.inherited.first, ctx[x].kind == .name || ctx[x].kind == .member, try !isProtocol(x) { raw = try type(x, s, lowered: false) }
+            e.nsilSetCases(cases, rawType: raw)
         } else {
             var fields: [(name: String, type: BridgedASTType, isLet: Bool)] = []
             for f in t.fields where !f.isStatic {

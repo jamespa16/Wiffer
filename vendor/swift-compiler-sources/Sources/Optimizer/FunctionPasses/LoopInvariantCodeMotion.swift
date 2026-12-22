@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private func log(_ message: @autoclosure () -> String) {
   llvmDebug("loop-invariant-code-motion", message())
@@ -435,11 +435,13 @@ private func collectMovableInstructions(
         if beginAccessInst.canScopedInstructionBeHoisted(outOf: loop, analyzedInstructions: analyzedInstructions, context) {
           movableInstructions.scopedInsts.append(beginAccessInst)
         }
-      case let beginBorrowInst as BeginBorrowInstruction:
+      case let beginBorrowInst_ where beginBorrowInst_.nsilAsBeginBorrowInstruction != nil:
+        let beginBorrowInst = beginBorrowInst_.nsilAsBeginBorrowInstruction!
         if !beginBorrowInst.isLexical && beginBorrowInst.canScopedInstructionBeHoisted(outOf: loop, analyzedInstructions: analyzedInstructions, context) {
           movableInstructions.scopedInsts.append(beginBorrowInst)
         }
-      case let fullApplySite as FullApplySite:
+      case let fullApplySite_ where fullApplySite_.nsilAsFullApplySite != nil:
+        let fullApplySite = fullApplySite_.nsilAsFullApplySite!
         // Avoid quadratic complexity in corner cases. Usually, this limit will not be exceeded.
         if readOnlyApplyCounter * analyzedInstructions.loopSideEffects.count < 8000,
            fullApplySite.isSafeReadOnlyApply(for: analyzedInstructions.loopSideEffects, in: loop, context)
@@ -1018,7 +1020,7 @@ private extension Instruction {
   /// is not a terminator, allocation or deallocation and either a hoistable array semantics call or doesn't have memory effects.
   func canBeHoisted(outOf loop: Loop, _ context: FunctionPassContext) -> Bool {
     switch self {
-    case is TermInst, is Allocation, is Deallocation:
+    case is TermInst, NsilProtocolPattern.Allocation, NsilProtocolPattern.Deallocation:
       return false
     default:
       break
@@ -1202,7 +1204,8 @@ private extension FullApplySite {
            mayRead(fromAddress: copyAddrInst.destination, context.aliasAnalysis) {
           return false
         }
-      case let fullApplySite as FullApplySite:
+      case let fullApplySite_ where fullApplySite_.nsilAsFullApplySite != nil:
+        let fullApplySite = fullApplySite_.nsilAsFullApplySite!
         if context.calleeAnalysis.getSideEffects(ofApply: fullApplySite).memory.write {
           return false
         }

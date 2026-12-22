@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Changes the function representation of directly called witness methods in Embedded Swift.
 ///
@@ -55,7 +55,7 @@ let embeddedWitnessCallSpecialization = FunctionPass(name: "embedded-witness-cal
     return
   }
   for inst in function.instructions {
-    if let apply = inst as? FullApplySite {
+    if let apply = inst.nsilAsFullApplySite {
       specializeDirectWitnessMethodCall(apply: apply, context)
     }
   }

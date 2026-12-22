@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Optimizes protocol conformance checking by pre-populating vtables with conformance information
 /// for "fast-cast" protocols that have superclass constraints.

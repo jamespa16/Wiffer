@@ -11,7 +11,7 @@ extension SldVerifier {
     private func entryTypes() {
         let info = fn.nsilType.node.function!, arguments = nsilBlock(blocks[0]).nsilArguments
         if info.hasSelf && info.parameters.isEmpty { return report("a method without parameters") }
-        let want = nsilArgumentTypes(f.getLoweredFunctionTypeInContext().getRawType(), loweredAddresses)
+        let want = nsilArgumentTypes(f.nsilTypeInEnvironment().getRawType(), loweredAddresses)
         if want.count != arguments.count { return report("the entry block has \(arguments.count) arguments, the function's type \(want.count)") }
         for (i, a) in arguments.enumerated() {
             let v = a.getAs(NsilValueNode.self)
@@ -71,6 +71,8 @@ extension SldVerifier {
             if !kinds.contains(t.kind) { report("operand \(k) is \(nsilDescribe(operand(k)))"); return nil }
             return BridgedType(t.children[0])
         }
+
+        var returned: BridgedType { nsilResultType(f.nsilTypeInEnvironment().getRawType(), loweredAddresses) }
 
         switch n.nsilKind {
         // MARK: allocation
@@ -398,17 +400,17 @@ extension SldVerifier {
             need((count == 1) == (n.flags[NsilBit.consumption] == 4), "the destination doesn't fit the kind of consumption")
             arguments(n, 0, [], "the success block"); arguments(n, 1, [], "the failure block")
         case .dynamicMethodBranchInst: need(target(n, 0).count == 1, "the first target needs one argument"); arguments(n, 1, [], "the second target")
-        case .returnInst: same(operand(0), f.getSILResultType(), "what is returned")
-        case .returnBorrowInst: same(operand(0), f.getSILResultType(), "what is returned"); ossa()
+        case .returnInst: same(operand(0), returned, "what is returned")
+        case .returnBorrowInst: same(operand(0), returned, "what is returned"); ossa()
         case .throwInst:
-            let t = f.getLoweredFunctionTypeInContext().node.function!
+            let t = f.nsilTypeInEnvironment().node.function!
             guard let e = t.errorResult, let want = error(t) else { return report(t.errorResult == nil ? "the function doesn't throw" : "the function's error is indirect") }
             _ = e
             same(operand(0), want, "what is thrown")
         case .throwAddrInst: need(fn.nsilType.node.function!.errorResult?.convention == .Indirect, "the function has no indirect error")
         case .unwindInst: need(fn.nsilType.node.function!.coroutineKind != 0, "the function is not a coroutine")
         case .yieldInst:
-            let t = f.getLoweredFunctionTypeInContext().node.function!
+            let t = f.nsilTypeInEnvironment().node.function!
             need(t.coroutineKind != 0, "the function is not a coroutine")
             guard t.yields.count == count else { return report("\(count) values instead of the \(t.yields.count) of the function's type") }
             for (k, y) in t.yields.enumerated() {

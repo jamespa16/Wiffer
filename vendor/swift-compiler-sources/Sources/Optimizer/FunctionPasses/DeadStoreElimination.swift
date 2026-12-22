@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Eliminates dead store instructions.
 ///
@@ -225,7 +225,7 @@ private struct InstructionScanner {
           potentiallyDeadSubpath = successivePath
         }
       case is DeallocRefInst, is DeallocStackRefInst, is DeallocBoxInst:
-        if (inst as! Deallocation).isDeallocation(of: storePath.base) {
+        if (inst.nsilAsDeallocation!).isDeallocation(of: storePath.base) {
           return .dead
         }
       case let ds as DeallocStackInst:

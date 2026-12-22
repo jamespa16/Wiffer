@@ -11,6 +11,8 @@ func libTests(_ t: Tests) {
     fixtures(t, library)
     finishRules(t, "module.sil and lowering.sil", bodies: 176, instructions: 3_230)
     loadCases(t, library)
+    accessCases(t, library)
+    boxCases(t, library)
     errorCases(t, library)
     declarationCases(t, library)
     invalidFunctions(t, library)
@@ -57,7 +59,7 @@ func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ ful
 func fixtures(_ t: Tests, _ library: StxTypeTable) {
     t.section("fixtures")
     var all = LoadStats()
-    for (name, loaded, equal) in [("onone", 28, 71), ("osize", 21, 59), ("raw", 15, 50), ("upstream", 153, 379), ("upstream-loc", 64, 0)] {
+    for (name, loaded, equal) in [("onone", 28, 71), ("osize", 21, 59), ("raw", 15, 50), ("upstream", 153, 381), ("upstream-loc", 64, 0)] {
         guard let text = t.readFile("lib/siltext/fixtures/\(name).sil") else { continue }
         var s = LoadStats()
         loadFile(library, text, .printed, "siltext/" + name, &s, print: true)
@@ -185,6 +187,56 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
         for h in [f, g] { for e in sldVerify(h, context) { t.check(false, "valid", e.text) } }
         l.module.eraseBody(f)
         t.check(f.blocks.isEmpty, "a body can go again")
+    }
+}
+
+/// A type is no more visible than what it is in, and its members are as visible as it.
+func accessCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("access levels")
+    load(library, """
+    struct Outer { public struct Inner { var x: Int } }
+    public struct Seen { private struct Hidden { var x: Int }; public struct Shown { var x: Int } }
+    open class C { func m() }
+    protocol P : C {}
+    sil @f : $@convention(thin) (Outer.Inner, Seen.Hidden, Seen.Shown, @guaranteed C) -> () {
+    bb0(%0 : $Outer.Inner, %1 : $Seen.Hidden, %2 : $Seen.Shown, %3 : $C):
+      %4 = class_method %3 : $C, #C.m : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()
+      %5 = apply %4(%3) : $@convention(method) (@guaranteed C) -> ()
+      %6 = tuple ()
+      return %6 : $()
+    }
+    """) { l, errors in
+        for e in errors { t.check(false, "loads", e.message) }
+        guard let f = l.module.function(named: "f" as String) else { t.check(false, "f"); return }
+        var got = f.arguments.map { "\($0.type.nominal!.nsilAccess.rawValue)" }.joined(separator: " ")
+        for i in f.instructions { if let m = i as? ClassMethodInst { got += " \(m.member.decl.nsilAccess.rawValue)" } }
+        t.equal(got, "2 1 4 5 5", "Outer.Inner, Seen.Hidden, Seen.Shown, C, C.m")
+        let p = try? l.nominalDecl(l.ctx.internType(.name, name: l.ctx.intern("P"))) as? ProtocolDecl
+        t.check(p?.requiresClass == true, "only subclasses of C conform to P")
+        t.check(l.module.declares(f.arguments[0].type.nominal!), "declared here")
+    }
+}
+
+/// A box in a method with parameters of its own has a list for each depth.
+func boxCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("boxes")
+    load(library, """
+    struct S<T> { func m<U>(_ u: U) }
+    sil [ossa] @f : $@convention(method) <T><U> (@in_guaranteed U, S<T>) -> () {
+    bb0(%0 : $*U, %1 : $S<T>):
+      %2 = alloc_box $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, var, name "u"
+      %3 = project_box %2 : $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, 0
+      copy_addr %0 to [init] %3 : $*U
+      destroy_value %2 : $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>
+      %6 = tuple ()
+      return %6 : $()
+    }
+    """) { l, errors in
+        for e in errors { t.check(false, "loads", e.message) }
+        guard let f = l.module.function(named: "f" as String) else { t.check(false, "f"); return }
+        let p = Array(f.instructions).compactMap { $0 as? ProjectBoxInst }.first
+        t.check(p?.type == f.arguments[0].type, "the field has the caller's type")
+        t.check(contains(SldPrinter(l).text(), "alloc_box $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, var, name \"u\""), "printed")
     }
 }
 

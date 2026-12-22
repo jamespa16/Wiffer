@@ -16,17 +16,19 @@ func nsilMerge(_ a: NsilOwnership?, _ b: NsilOwnership) -> NsilOwnership? {
   return a == .None ? b : nil
 }
 
-/// The ownership that a forwarding instruction with these operands gets. A noncopyable
-/// struct or enum made of nothing or of trivial values is owned, though nothing was consumed:
-/// destroying it runs its deinit (ValueOwnershipKind::forwardToInit). In a function without
-/// ownership nothing has any.
-func nsilForwardedOwnership(_ operands: [SwiftObject], of inst: NsilInstNode? = nil, in f: NsilFunctionNode? = nil) -> NsilOwnership {
+/// The ownership that a forwarding instruction with these operands gets, before nsilForwardToInit.
+func nsilForwardedOwnership(_ operands: [SwiftObject]) -> NsilOwnership {
   var o: NsilOwnership? = .None
   for p in operands { o = nsilMerge(o, BridgedValue(obj: p).getOwnership()) }
-  let merged = o ?? .None     // upstream asserts; the verifier reports it
-  if merged == .None, f?.flags.contains(.hasOwnership) != false, let inst, inst.nsilKind == .structInst || inst.nsilKind == .enumInst,
-     inst.nsilValueType.isMoveOnly() { return .Owned }
-  return merged
+  return o ?? .None     // upstream asserts; the verifier reports it
+}
+
+/// ValueOwnershipKind::forwardToInit: a noncopyable struct or enum made of nothing or of trivial
+/// values is owned, though nothing was consumed: destroying it runs its deinit. In a function
+/// without ownership nothing has any.
+func nsilForwardToInit(_ n: NsilInstNode, _ f: BridgedFunction?) {
+  if (n.nsilKind == .structInst || n.nsilKind == .enumInst) && n.storedOwnership == .None && f?.hasOwnership() == true
+      && n.nsilValueType.isMoveOnly() { n.storedOwnership = .Owned }
 }
 
 /// SILResultInfo::getOwnershipKind (lib/SIL/IR/SILType.cpp). An unowned result counts as

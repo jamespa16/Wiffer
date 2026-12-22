@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Hoists `destroy_value` instructions  without shrinking an object's lifetime.
 /// This is done if it can be proved that another copy of a value (either in an SSA value or in memory) keeps
@@ -258,8 +258,8 @@ private extension InstructionRange {
         case let store as StoreInst:
           extendLiverangeInMemory(of: initialDef, with: store, context)
 
-        case let termInst as TermInst & ForwardingInstruction:
-          worklist.pushIfNotVisited(contentsOf: termInst.forwardedResults.lazy.filter({ $0.ownership != .none }))
+        case let termInst as TermInst where termInst.nsilAsForwardingInstruction != nil:
+          worklist.pushIfNotVisited(contentsOf: termInst.nsilAsForwardingInstruction!.forwardedResults.lazy.filter({ $0.ownership != .none }))
 
         case let branch as BranchInst:
           self.insert(user)
@@ -270,7 +270,7 @@ private extension InstructionRange {
 
         // `begin_cow_mutation` and `end_cow_mutation` are not ForwardingInstructions, but they do
         // forward the ownership of their operand to their (instance) result.
-        case is ForwardingInstruction, is MoveValueInst,
+        case NsilProtocolPattern.ForwardingInstruction, is MoveValueInst,
              is BeginCOWMutationInst, is EndCOWMutationInst:
           if let result = user.results.lazy.filter({ $0.ownership != .none }).singleElement {
             worklist.pushIfNotVisited(result)

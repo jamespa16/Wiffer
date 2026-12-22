@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import OptimizerBridging
+// import SIL
+// import OptimizerBridging
 
 /// Breaks infinite loops in the control flow by inserting an "artificial" loop exit to a new
 /// dead-end block with an `unreachable`.

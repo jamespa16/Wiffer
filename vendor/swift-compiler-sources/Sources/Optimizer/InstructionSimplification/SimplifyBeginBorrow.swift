@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension BeginBorrowInst : OnoneSimplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -229,7 +229,7 @@ extension Value {
   /// Returns self if this value has no uses which are ForwardingInstructions.
   func lookThroughOwnedConvertibaleForwardingChain() -> Value {
     if let singleUse = uses.ignore(usersOfType: EndBorrowInst.self).ignoreDebugUses.ignoreTypeDependence.singleUse,
-       let fwdInst = singleUse.instruction as? (SingleValueInstruction & ForwardingInstruction),
+       let fwdInst = singleUse.instruction.nsilAsSingleValueForwardingInstruction,
        fwdInst.canConvertToOwned,
        fwdInst.isSingleForwardedOperand(singleUse),
        fwdInst.parentBlock == parentBlock
@@ -307,8 +307,8 @@ func replaceGuaranteed(value: SingleValueInstruction, withOwnedValue ownedValue:
       let dsi = Builder(before: sei, context).createDestructureStruct(struct: ownedValue)
       result = replaceGuaranteed(value: sei, withOwnedValue: dsi.results[sei.fieldIndex], context)
       context.erase(instruction: sei)
-    case let fwdInst as (SingleValueInstruction & ForwardingInstruction) where
-         fwdInst.isSingleForwardedOperand(use):
+    case let fwdInst_ where fwdInst_.nsilAsSingleValueForwardingInstruction != nil && (fwdInst_.nsilAsSingleValueForwardingInstruction!.isSingleForwardedOperand(use)):
+      let fwdInst = fwdInst_.nsilAsSingleValueForwardingInstruction!
       // Other forwarding instructions beside tuple_extract and struct_extract
       numForwardingUses += 1
       use.set(to: ownedValue, context)

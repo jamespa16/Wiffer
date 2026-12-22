@@ -65,7 +65,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension ProjectedValue {
 
@@ -78,7 +78,7 @@ extension ProjectedValue {
     using visitor: some EscapeVisitor = DefaultVisitor(),
     initialWalkingDirection: EscapeUtilityTypes.WalkingDirection = .up,
     complexityBudget: Int = Int.max,
-    _ context: some Context
+    _ context: any Context
   ) -> Bool {
     var walker = EscapeWalker(visitor: visitor, complexityBudget: complexityBudget, context)
     let result: WalkResult
@@ -99,7 +99,7 @@ extension ProjectedValue {
     using visitor: V,
     initialWalkingDirection: EscapeUtilityTypes.WalkingDirection = .up,
     complexityBudget: Int = Int.max,
-    _ context: some Context
+    _ context: any Context
   ) -> V.Result? {
     var walker = EscapeWalker(visitor: visitor, complexityBudget: complexityBudget, context)
     let result: WalkResult
@@ -120,7 +120,7 @@ extension Value {
   func isEscaping(
     using visitor: some EscapeVisitor = DefaultVisitor(),
     initialWalkingDirection: EscapeUtilityTypes.WalkingDirection = .up,
-    _ context: some Context
+    _ context: any Context
   ) -> Bool {
     return self.at(SmallProjectionPath()).isEscaping(using: visitor,
                                                      initialWalkingDirection: initialWalkingDirection,
@@ -131,7 +131,7 @@ extension Value {
   func visit<V: EscapeVisitorWithResult>(
     using visitor: V,
     initialWalkingDirection: EscapeUtilityTypes.WalkingDirection = .up,
-    _ context: some Context
+    _ context: any Context
   ) -> V.Result? {
     return self.at(SmallProjectionPath()).visit(using: visitor,
                                                 initialWalkingDirection: initialWalkingDirection,
@@ -325,8 +325,8 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
                                                     AddressUseDefWalker {
   typealias Path = EscapeUtilityTypes.EscapePath
   
-  init(visitor: V, complexityBudget: Int = Int.max, _ context: some Context) {
-    self.calleeAnalysis = context.calleeAnalysis
+  init(visitor: V, complexityBudget: Int = Int.max, _ context: any Context) {
+    self.calleeAnalysis = CalleeAnalysis(bridged: BridgedPassContext(context._bridged).getCalleeAnalysis())
     self.visitor = visitor
     self.complexityBudget = complexityBudget
   }
@@ -386,7 +386,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
         return walkDownUses(ofAddress: pb, path: path.with(knownType: nil))
       }
     case is StoreInst, is StoreWeakInst, is StoreUnownedInst:
-      let store = instruction as! StoringInstruction
+      let store = instruction.nsilAsStoringInstruction!
       assert(operand == store.sourceOperand)
       if !followLoads(at: path) {
         return walkUp(address: store.destination, path: path.with(addressStored: true))
@@ -399,7 +399,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
     case isReturnInstruction:
       return isEscaping
     case isFullApplySite:
-      return walkDownCallee(argOp: operand, apply: instruction as! FullApplySite, path: path)
+      return walkDownCallee(argOp: operand, apply: instruction.nsilAsFullApplySite!, path: path)
     case let pai as PartialApplyInst:
       // Check whether the partially applied argument can escape in the body.
       if walkDownCallee(argOp: operand, apply: pai, path: path.with(knownType: nil)) == .abortWalk {
@@ -510,7 +510,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
     let instruction = operand.instruction
     switch instruction {
     case is StoreInst, is StoreWeakInst, is StoreUnownedInst:
-      let store = instruction as! StoringInstruction
+      let store = instruction.nsilAsStoringInstruction!
       assert(operand == store.destinationOperand)
       if let si = store as? StoreInst, si.storeOwnership == .assign {
         if handleDestroy(of: operand.value, path: path.with(knownType: nil)) == .abortWalk {
@@ -548,7 +548,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
     case isReturnInstruction:
       return isEscaping
     case isFullApplySite:
-      return walkDownCallee(argOp: operand, apply: instruction as! FullApplySite, path: path)
+      return walkDownCallee(argOp: operand, apply: instruction.nsilAsFullApplySite!, path: path)
     case let pai as PartialApplyInst:
       if walkDownCallee(argOp: operand, apply: pai, path: path.with(knownType: nil)) == .abortWalk {
         return .abortWalk
@@ -719,7 +719,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
   }
 
   private func hasAddressResult(_ apply: ApplySite) -> Bool {
-    guard let fas = apply as? FullApplySite else { return false }
+    guard let fas = apply.nsilAsFullApplySite else { return false }
     let convention = fas.functionConvention
     return convention.hasAddressResult
   }
@@ -759,7 +759,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
         }
       case .escapingToReturn(let toPath, let exclusive):
         if effect.matches(calleeArgIdx, argPath.projectionPath) {
-          guard let fas = apply as? FullApplySite, let result = fas.singleDirectResult, result.type.isObject else {
+          guard let fas = apply.nsilAsFullApplySite, let result = fas.singleDirectResult, result.type.isObject else {
             return isEscaping
           }
 
@@ -838,7 +838,7 @@ fileprivate struct EscapeWalker<V: EscapeVisitor> : ValueDefUseWalker,
         //   %a = pointer_to_address %l           // the up-walk starts at %a
         return isEscaping
       }
-      return walkUp(address: (def as! UnaryInstruction).operand.value,
+      return walkUp(address: (def.nsilAsUnaryInstruction!).operand.value,
                     path: path.with(followStores: true).with(knownType: nil))
     case let atp as AddressToPointerInst:
       return walkUp(address: atp.address, path: path.with(knownType: nil))
@@ -1064,7 +1064,7 @@ let escapeInfoTest = FunctionTest("escape_info") {
     var result: Set<String> =  Set()
     
     mutating func visitUse(operand: Operand, path: EscapePath) -> UseResult {
-      if operand.instruction is ReturnInstruction {
+      if operand.instruction.nsilAsReturnInstruction != nil {
         result.insert("return[\(path.projectionPath)]")
         return .ignore
       }
@@ -1116,7 +1116,7 @@ let addressEscapeInfoTest = FunctionTest("address_escape_info") {
     switch inst {
       case let fli as FixLifetimeInst:
         valuesToCheck.append(fli.operand.value)
-      case is FullApplySite:
+      case NsilProtocolPattern.FullApplySite:
         applies.append(inst)
       default:
         break
@@ -1130,7 +1130,7 @@ let addressEscapeInfoTest = FunctionTest("address_escape_info") {
       if user == apply {
         return .abort
       }
-      if user is ReturnInstruction {
+      if user.nsilAsReturnInstruction != nil {
         // Anything which is returned cannot escape to an instruction inside the function.
         return .ignore
       }
@@ -1160,8 +1160,8 @@ let addressEscapeInfoTest = FunctionTest("address_escape_info") {
         print("pair \(lhsIdx) - \(rhsIdx)")
         let lhs = valuesToCheck[lhsIdx]
         let rhs = valuesToCheck[rhsIdx]
-        print(lhs)
-        print(rhs)
+        print("\(lhs)")
+        print("\(rhs)")
 
         let projLhs = lhs.allContainedAddresses
         let projRhs = rhs.allContainedAddresses

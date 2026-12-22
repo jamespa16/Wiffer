@@ -10,14 +10,14 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Devirtualizes all value-type deinitializers of a `destroy_value`.
 ///
 /// This may be a no-op if the destroy doesn't call any deinitializers.
 /// Returns true if all deinitializers could be devirtualized.
-func devirtualizeDeinits(of destroy: DestroyValueInst, isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+func devirtualizeDeinits(of destroy: DestroyValueInst, isMandatory: Bool, _ context: any MutatingContext) -> Bool {
   if destroy.isDeadEnd {
     // It doesn't make sense to de-virtualize `destroy_value [dead_end]` because such operations
     // are no-ops anyway. This is especially important for Embedded Swift, because introducing
@@ -31,11 +31,11 @@ func devirtualizeDeinits(of destroy: DestroyValueInst, isMandatory: Bool, _ cont
 ///
 /// This may be a no-op if the destroy doesn't call any deinitializers.
 /// Returns true if all deinitializers could be devirtualized.
-func devirtualizeDeinits(of destroy: DestroyAddrInst, isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+func devirtualizeDeinits(of destroy: DestroyAddrInst, isMandatory: Bool, _ context: any MutatingContext) -> Bool {
   return devirtualize(destroy: destroy, isMandatory: isMandatory, context)
 }
 
-func devirtualizeDeinits(of builtin: BuiltinInst, isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+func devirtualizeDeinits(of builtin: BuiltinInst, isMandatory: Bool, _ context: any MutatingContext) -> Bool {
   switch builtin.id {
   case .DestroyArray:
     return devirtualize(builtinDestroyArray: builtin, isMandatory: isMandatory, context)
@@ -46,7 +46,7 @@ func devirtualizeDeinits(of builtin: BuiltinInst, isMandatory: Bool, _ context: 
 
 private func devirtualize(destroy: some DevirtualizableDestroy,
                           isMandatory: Bool,
-                          _ context: some MutatingContext
+                          _ context: any MutatingContext
 ) -> Bool {
   let type = destroy.type
   if !type.isMoveOnly {
@@ -89,7 +89,7 @@ private func devirtualize(destroy: some DevirtualizableDestroy,
 
       // In Embedded Swift, go looking for an already-specialized deinit for a generic type.
       // If there isn't one, we have to bail out.
-      if deinitFunc.isGeneric && context.options.enableEmbeddedSwift {
+      if deinitFunc.isGeneric && Options(_bridged: BridgedPassContext(context._bridged)).enableEmbeddedSwift {
         guard let specialized = context.lookupSpecializedDeinit(ofType: type) else {
           return false
         }
@@ -99,7 +99,7 @@ private func devirtualize(destroy: some DevirtualizableDestroy,
 
     if deinitFunc.linkage == .shared && !deinitFunc.isDefinition {
       // Make sure to not have an external shared function, which is illegal in SIL.
-      _ = context.loadFunction(function: deinitFunc, loadCalleesRecursively: false)
+      context._bridged.loadFunction(deinitFunc.bridged, false)
     }
     destroy.createDeinitCall(to: deinitFunc, context)
     context.erase(instruction: destroy)
@@ -120,7 +120,7 @@ private func devirtualize(destroy: some DevirtualizableDestroy,
 
 private func devirtualizeFixedSizeArray(destroy: some DevirtualizableDestroy,
                                         isMandatory: Bool,
-                                        _ context: some MutatingContext
+                                        _ context: any MutatingContext
 ) -> Bool {
   guard let arraySize = destroy.type.builtinFixedArraySizeType.valueOfInteger else {
     return false
@@ -147,21 +147,21 @@ private func devirtualizeFixedSizeArray(destroy: some DevirtualizableDestroy,
 // Used to dispatch devirtualization tasks to `destroy_value` and `destroy_addr`.
 private protocol DevirtualizableDestroy : UnaryInstruction {
   var shouldDropDeinit: Bool { get }
-  func createDeinitCall(to deinitializer: Function, _ context: some MutatingContext)
-  func devirtualizeStructFields(isMandatory: Bool, _ context: some MutatingContext) -> Bool
-  func devirtualizeTupleElements(isMandatory: Bool, _ context: some MutatingContext) -> Bool
+  func createDeinitCall(to deinitializer: Function, _ context: any MutatingContext)
+  func devirtualizeStructFields(isMandatory: Bool, _ context: any MutatingContext) -> Bool
+  func devirtualizeTupleElements(isMandatory: Bool, _ context: any MutatingContext) -> Bool
   func devirtualizeEnumPayload(enumCase: EnumCase,
                                in block: BasicBlock,
                                isMandatory: Bool,
-                               _ context: some MutatingContext) -> Bool
-  func createSwitchEnum(atEndOf block: BasicBlock, cases: [(Int, BasicBlock)], _ context: some MutatingContext)
-  func materializeAsDestroyAddr(_ context: some MutatingContext) -> DestroyAddrInst
+                               _ context: any MutatingContext) -> Bool
+  func createSwitchEnum(atEndOf block: BasicBlock, cases: [(Int, BasicBlock)], _ context: any MutatingContext)
+  func materializeAsDestroyAddr(_ context: any MutatingContext) -> DestroyAddrInst
 }
 
 private extension DevirtualizableDestroy {
   var type: Type { operand.value.type }
 
-  func devirtualizeEnumPayloads(isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+  func devirtualizeEnumPayloads(isMandatory: Bool, _ context: any MutatingContext) -> Bool {
     guard let cases = type.getEnumCases(in: parentFunction),
           // We cannot destroy payloads which are not ABI accessible in the function, e.g.
           // an internal type from another module.
@@ -179,7 +179,7 @@ private extension DevirtualizableDestroy {
       return true
     }
 
-    var caseBlocks: [(caseIndex: Int, targetBlock: BasicBlock)] = []
+    var caseBlocks: [(Int, BasicBlock)] = []
     let switchBlock = parentBlock
     let endBlock = context.splitBlock(before: self)
     var result = true
@@ -201,9 +201,9 @@ private extension DevirtualizableDestroy {
 extension DestroyValueInst : DevirtualizableDestroy {
   fileprivate var shouldDropDeinit: Bool { operand.value.lookThoughOwnershipInstructions is DropDeinitInst }
 
-  fileprivate func createDeinitCall(to deinitializer: Function, _ context: some MutatingContext) {
+  fileprivate func createDeinitCall(to deinitializer: Function, _ context: any MutatingContext) {
     let builder = Builder(before: self, context)
-    let subs = deinitializer.isGeneric ? context.getContextSubstitutionMap(for: type) : SubstitutionMap()
+    let subs = deinitializer.isGeneric ? SubstitutionMap(bridged: context._bridged.getContextSubstitutionMap(type.bridged)) : SubstitutionMap()
     let deinitRef = builder.createFunctionRef(deinitializer)
     if deinitializer.argumentConventions[deinitializer.selfArgumentIndex!].isIndirect {
       let allocStack = builder.createAllocStack(type)
@@ -215,7 +215,7 @@ extension DestroyValueInst : DevirtualizableDestroy {
     }
   }
 
-  fileprivate func devirtualizeStructFields(isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+  fileprivate func devirtualizeStructFields(isMandatory: Bool, _ context: any MutatingContext) -> Bool {
     guard let fields = type.getNominalFields(in: parentFunction),
           // We cannot destroy fields which are not ABI accessible in the function, e.g.
           // an internal type from another module.
@@ -249,7 +249,7 @@ extension DestroyValueInst : DevirtualizableDestroy {
     enumCase: EnumCase,
     in block: BasicBlock,
     isMandatory: Bool,
-    _ context: some MutatingContext
+    _ context: any MutatingContext
   ) -> Bool {
     let builder = Builder(atBeginOf: block, location: location, context)
     if let payloadTy = enumCase.payload {
@@ -262,7 +262,7 @@ extension DestroyValueInst : DevirtualizableDestroy {
     return true
   }
 
-  fileprivate func devirtualizeTupleElements(isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+  fileprivate func devirtualizeTupleElements(isMandatory: Bool, _ context: any MutatingContext) -> Bool {
     let elements = type.tupleElements
 
     defer {
@@ -289,13 +289,13 @@ extension DestroyValueInst : DevirtualizableDestroy {
   fileprivate func createSwitchEnum(
     atEndOf block: BasicBlock,
     cases: [(Int, BasicBlock)],
-    _ context: some MutatingContext
+    _ context: any MutatingContext
   ) {
     let builder = Builder(atEndOf: block, location: location, context)
     builder.createSwitchEnum(enum: destroyedValue, cases: cases)
   }
 
-  fileprivate func materializeAsDestroyAddr(_ context: some MutatingContext) -> DestroyAddrInst {
+  fileprivate func materializeAsDestroyAddr(_ context: any MutatingContext) -> DestroyAddrInst {
     let builder = Builder(before: self, context)
     let allocStack = builder.createAllocStack(destroyedValue.type)
     builder.createStore(source: destroyedValue, destination: allocStack, ownership: .initialize)
@@ -312,10 +312,10 @@ extension DestroyAddrInst : DevirtualizableDestroy {
     false
   }
 
-  fileprivate func createDeinitCall(to deinitializer: Function, _ context: some MutatingContext) {
+  fileprivate func createDeinitCall(to deinitializer: Function, _ context: any MutatingContext) {
     let builder = Builder(before: self, context)
     let subs = deinitializer.isGeneric
-        ? context.getContextSubstitutionMap(for: destroyedAddress.type)
+        ? SubstitutionMap(bridged: context._bridged.getContextSubstitutionMap(destroyedAddress.type.bridged))
         : SubstitutionMap()
     let deinitRef = builder.createFunctionRef(deinitializer)
     if !deinitializer.argumentConventions[deinitializer.selfArgumentIndex!].isIndirect {
@@ -326,7 +326,7 @@ extension DestroyAddrInst : DevirtualizableDestroy {
     }
   }
 
-  fileprivate func devirtualizeStructFields(isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+  fileprivate func devirtualizeStructFields(isMandatory: Bool, _ context: any MutatingContext) -> Bool {
     let builder = Builder(before: self, context)
 
     guard let fields = type.getNominalFields(in: parentFunction),
@@ -360,7 +360,7 @@ extension DestroyAddrInst : DevirtualizableDestroy {
     enumCase: EnumCase,
     in block: BasicBlock,
     isMandatory: Bool,
-    _ context: some MutatingContext
+    _ context: any MutatingContext
   ) -> Bool {
     let builder = Builder(atBeginOf: block, location: location, context)
     if let payloadTy = enumCase.payload,
@@ -373,7 +373,7 @@ extension DestroyAddrInst : DevirtualizableDestroy {
     return true
   }
 
-  fileprivate func devirtualizeTupleElements(isMandatory: Bool, _ context: some MutatingContext) -> Bool {
+  fileprivate func devirtualizeTupleElements(isMandatory: Bool, _ context: any MutatingContext) -> Bool {
     let builder = Builder(before: self, context)
     let elements = type.tupleElements
 
@@ -401,20 +401,20 @@ extension DestroyAddrInst : DevirtualizableDestroy {
   fileprivate func createSwitchEnum(
     atEndOf block: BasicBlock,
     cases: [(Int, BasicBlock)],
-    _ context: some MutatingContext
+    _ context: any MutatingContext
   ) {
     let builder = Builder(atEndOf: block, location: location, context)
     builder.createSwitchEnumAddr(enumAddress: destroyedAddress, cases: cases)
   }
 
-  fileprivate func materializeAsDestroyAddr(_ context: some MutatingContext) -> DestroyAddrInst {
+  fileprivate func materializeAsDestroyAddr(_ context: any MutatingContext) -> DestroyAddrInst {
     return self
   }
 }
 
 private func devirtualize(builtinDestroyArray: BuiltinInst,
                           isMandatory: Bool,
-                          _ context: some MutatingContext
+                          _ context: any MutatingContext
 ) -> Bool {
   let function = builtinDestroyArray.parentFunction
   let elementType = builtinDestroyArray.substitutionMap.replacementType.loweredType(in: function)
@@ -448,7 +448,7 @@ private func createArrayDestroyLoop(baseAddress: Value,
                                     elementType: Type,
                                     insertionPoint: Instruction,
                                     isMandatory: Bool,
-                                    _ context: some MutatingContext
+                                    _ context: any MutatingContext
 ) -> Bool {
   let indexType = arrayCount.type
   let boolType = context.getBuiltinIntegerType(bitWidth: 1)

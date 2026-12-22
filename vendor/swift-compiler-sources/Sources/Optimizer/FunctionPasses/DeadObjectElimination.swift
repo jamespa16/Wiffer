@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Eliminates dead `alloc_stack` and `alloc_ref` allocations.
 ///
@@ -325,7 +325,7 @@ private struct UseCollector : AddressDefUseWalker {
            is UncheckedRefCastInst,
            is KeyPathInst,
            is EndCOWMutationInst,
-           is Allocation:
+           NsilProtocolPattern.Allocation:
         worklist.pushIfNotVisited(contentsOf: (inst as! SingleValueInstruction).users)
 
       case let ecm as BeginCOWMutationInst:
@@ -503,12 +503,13 @@ private struct UseCollector : AddressDefUseWalker {
 
   mutating func unmatchedPath(address: Operand, path: UnusedWalkingPath) -> WalkResult {
     switch address.instruction {
-    case let md as MarkDependenceInstruction:
+    case let md_ where md_.nsilAsMarkDependenceInstruction != nil:
+      let md = md_.nsilAsMarkDependenceInstruction!
       assert(address == md.baseOperand, "uses of `value` should be handled by the walker")
       guard address.value is AllocStackInst else {
         return .abortWalk
       }
-      accessTree.append((SmallProjectionPath(), .load(md as! LoadLikeInstruction)))
+      accessTree.append((SmallProjectionPath(), .load(md is MarkDependenceInst ? md as! MarkDependenceInst : md as! MarkDependenceAddrInst)))
       return .continueWalk
     default:
       return .abortWalk
@@ -891,7 +892,7 @@ private struct UseCollector : AddressDefUseWalker {
   {
     for (subPath, load) in loads {
       let value = ssaUpdater.getValue(before: load)
-      if let loadInst = load as? LoadInstruction {
+      if let loadInst = load.nsilAsLoadInstruction {
         insertMarkDependencies(for: loadInst, context)
       }
       load.rewrite(with: value, projection: subPath, context)

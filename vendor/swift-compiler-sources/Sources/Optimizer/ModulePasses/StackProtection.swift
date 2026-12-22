@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private let verbose = false
 
@@ -259,7 +259,7 @@ private struct StackProtectionOptimization {
         }
       
         for functionRefUse in fri.uses {
-          guard let apply = functionRefUse.instruction as? ApplySite,
+          guard let apply = functionRefUse.instruction.nsilAsApplySite,
                 let callerArgOp = apply.operand(forCalleeArgumentIndex: arg.index) else {
             if enableMoveInout {
               return NeedInsertMoves.yes

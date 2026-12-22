@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Replaces redundant `load` or `copy_addr` instructions with already available values.
 ///
@@ -110,7 +110,7 @@ func eliminateRedundantLoads(in function: Function,
       // TODO: replace this with `if let inst as? LoadingInstruction` once the toolchain builders are
       // upgraded to a compiler version with fast type casting (https://github.com/swiftlang/swift/pull/88270).
       if inst is LoadInst || inst is CopyAddrInst {
-        let load = inst as! LoadingInstruction
+        let load: LoadingInstruction = inst is LoadInst ? inst as! LoadInst : inst as! CopyAddrInst
         if !context.continueWithNextSubpassRun(for: load) {
           return changed
         }

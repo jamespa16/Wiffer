@@ -23,7 +23,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 // -----------------------------------------------------------------------
 // Pass entry points
@@ -326,8 +326,8 @@ private func tryCSEReplace(
   with availInst: Instruction,
   _ context: FunctionPassContext
 ) {
-  if let availFwd = availInst as? ForwardingInstruction,
-    let instFwd = inst as? ForwardingInstruction,
+  if let availFwd = availInst.nsilAsForwardingInstruction,
+    let instFwd = inst.nsilAsForwardingInstruction,
     availFwd.forwardingOwnership != instFwd.forwardingOwnership
   {
     guard

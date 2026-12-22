@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
-import OptimizerBridging
+// import AST
+// import SIL
+// import OptimizerBridging
 
 /// The context which is passed to the run-function of a FunctionPass.
 struct FunctionPassContext : MutatingContext {

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 //===--------------------------------------------------------------------===//
 //                        Instruction protocols
@@ -38,10 +38,10 @@ let ononeSimplificationPass = FunctionPass(name: "onone-simplification") {
   (function: Function, context: FunctionPassContext) in
 
   runSimplification(on: function, context, preserveDebugInfo: true) {
-    if let forwardingInst = $0 as? ForwardingInstruction {
+    if let forwardingInst = $0.nsilAsForwardingInstruction {
       forwardingInst.simplifyForwardingInstruction($1)
     }
-    if let i = $0 as? OnoneSimplifiable {
+    if let i = $0.nsilAsOnoneSimplifiable {
       i.simplify($1)
     }
   }
@@ -51,10 +51,10 @@ let simplificationPass = FunctionPass(name: "simplification") {
   (function: Function, context: FunctionPassContext) in
 
   runSimplification(on: function, context, preserveDebugInfo: false) {
-    if let forwardingInst = $0 as? ForwardingInstruction {
+    if let forwardingInst = $0.nsilAsForwardingInstruction {
       forwardingInst.simplifyForwardingInstruction($1)
     }
-    if let i = $0 as? Simplifiable {
+    if let i = $0.nsilAsSimplifiable {
       i.simplify($1)
     }
   }
@@ -64,12 +64,12 @@ let lateOnoneSimplificationPass = FunctionPass(name: "late-onone-simplification"
   (function: Function, context: FunctionPassContext) in
 
   runSimplification(on: function, context, preserveDebugInfo: true) {
-    if let forwardingInst = $0 as? ForwardingInstruction {
+    if let forwardingInst = $0.nsilAsForwardingInstruction {
       forwardingInst.simplifyForwardingInstruction($1)
     }
-    if let i = $0 as? LateOnoneSimplifiable {
+    if let i = $0.nsilAsLateOnoneSimplifiable {
       i.simplifyLate($1)
-    } else if let i = $0 as? OnoneSimplifiable {
+    } else if let i = $0.nsilAsOnoneSimplifiable {
       i.simplify($1)
     }
   }

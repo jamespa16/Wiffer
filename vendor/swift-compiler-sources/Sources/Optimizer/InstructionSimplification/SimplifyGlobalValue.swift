@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 // Removes all reference counting instructions of a `global_value` instruction
 // if it does not escape.

@@ -29,7 +29,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private let verbose = false
 
@@ -114,7 +114,7 @@ struct LocalVariableAccess: CustomStringConvertible {
     case .incomingArgument, .outgoingArgument, .store, .storeBorrow, .inoutYield:
       return true
     case .apply:
-      let apply = instruction as! FullApplySite
+      let apply = instruction.nsilAsFullApplySite!
       if let convention = apply.convention(of: operand!) {
         // A direct argument may modify a captured variable.
         return !convention.isIndirectIn
@@ -193,7 +193,7 @@ class LocalVariableAccessInfo: CustomStringConvertible {
     case .load, .dependenceSource, .dependenceDest:
       self._isFullyAssigned = .no
     case .store, .storeBorrow:
-      if let store = localAccess.instruction as? StoringInstruction {
+      if let store = localAccess.instruction.nsilAsStoringInstruction {
         self._isFullyAssigned = LocalVariableAccessInfo.isBase(address: store.destination) ? .value : .no
 
       } else {
@@ -201,7 +201,7 @@ class LocalVariableAccessInfo: CustomStringConvertible {
       }
     case .apply:
       // This logic is consistent with AddressInitializationWalker.appliedAddressUse()
-      let apply = localAccess.instruction as! FullApplySite
+      let apply = localAccess.instruction.nsilAsFullApplySite!
       guard let convention = apply.convention(of: localAccess.operand!) else {
         self._isFullyAssigned = .no
         break
@@ -254,8 +254,8 @@ class LocalVariableAccessInfo: CustomStringConvertible {
   }
 
   var description: String {
-    return "assign: \(_isFullyAssigned == nil ? "unknown" : String(describing: _isFullyAssigned!)), "
-      + "hasEscaped: \(hasEscaped == nil ?  "unknown" : String(describing: hasEscaped!)), "
+    return "assign: \(_isFullyAssigned == nil ? "unknown" : _isFullyAssigned!.soptName), "
+      + "hasEscaped: \(hasEscaped == nil ?  "unknown" : (hasEscaped! ? "true" : "false")), "
       + "\(access)"
   }
 
@@ -434,7 +434,8 @@ extension LocalVariableAccessWalker : ForwardingDefUseWalker {
     switch operand.instruction {
     case let pbi as ProjectBoxInst:
       return walkDownAddressUses(address: pbi)
-    case let transition as OwnershipTransitionInstruction:
+    case let transition_ where transition_.nsilAsOwnershipTransitionInstruction != nil:
+      let transition = transition_.nsilAsOwnershipTransitionInstruction!
       return walkDownUses(of: transition.ownershipResult, using: operand)
     case is DestroyValueInst:
       visit(LocalVariableAccess(.store, operand))
@@ -515,7 +516,7 @@ extension LocalVariableAccessWalker: AddressUseVisitor {
 
   mutating func leafAddressUse(of operand: Operand) -> WalkResult {
     switch operand.instruction {
-    case is StoringInstruction, is SourceDestAddrInstruction, is DestroyAddrInst, is DeinitExistentialAddrInst,
+    case NsilProtocolPattern.StoringInstruction, NsilProtocolPattern.SourceDestAddrInstruction, is DestroyAddrInst, is DeinitExistentialAddrInst,
          is InjectEnumAddrInst, is TupleAddrConstructorInst, is InitBlockStorageHeaderInst, is PackElementSetInst:
       // Handle instructions that initialize both temporaries and local variables. If operand's address is the same as
       // the local variable's address, then this fully kills operand liveness. The original value in operand's address
@@ -655,7 +656,7 @@ struct LocalVariableAccessBlockMap {
     //
     // TODO: SIL verify that owned boxes are never forwarded.
     let deallocations = accessMap.allocation.uses.lazy.filter {
-      $0.instruction is Deallocation || $0.instruction is DestroyValueInst
+      $0.instruction.nsilAsDeallocation != nil || $0.instruction is DestroyValueInst
     }
     for dealloc in deallocations {
       let block = dealloc.instruction.parentBlock
@@ -665,7 +666,7 @@ struct LocalVariableAccessBlockMap {
 }
 
 extension LocalVariableAccessBlockMap.BlockEffect {
-  init(for accessInfo: LocalVariableAccessInfo, _ context: some Context) {
+  init(for accessInfo: LocalVariableAccessInfo, _ context: any Context) {
     // Assign from the lowest to the highest lattice values...
     self = .read
     if accessInfo.isModify {
@@ -689,7 +690,7 @@ extension LocalVariableAccessBlockMap.BlockEffect {
 class LocalVariableReachabilityCache {
   var cache = Dictionary<HashableValue, LocalVariableReachableAccess>()
 
-  func reachability(for allocation: Value, _ context: some Context) -> LocalVariableReachableAccess? {
+  func reachability(for allocation: Value, _ context: any Context) -> LocalVariableReachableAccess? {
     if let reachability = cache[allocation.hashable] {
       return reachability
     }
@@ -987,7 +988,7 @@ extension LocalVariableReachableAccess {
       }
       // Assume that only a ReturnInst can return a live-out value.
       // All other function exits are considered dead-ends.
-      if block.terminator is ReturnInstruction, accessMap.isLiveOut {
+      if block.terminator.nsilAsReturnInstruction != nil, accessMap.isLiveOut {
         accessStack.push(LocalVariableAccess(.outgoingArgument, block.terminator))
       } else if block.successors.isEmpty, mode == .livenessUses {
         accessStack.push(LocalVariableAccess(.deadEnd, block.terminator))

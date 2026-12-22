@@ -35,7 +35,7 @@
 ///
 //===---------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private let verbose = false
 
@@ -108,7 +108,7 @@ let lifetimeDependenceScopeFixupPass = FunctionPass(
 
   var mustFixStackNesting = false
   for instruction in function.instructions {
-    guard let markDep = instruction as? MarkDependenceInstruction else {
+    guard let markDep = instruction.nsilAsMarkDependenceInstruction else {
       continue
     }
     guard let innerLifetimeDep = LifetimeDependence(markDep, context) else {
@@ -447,7 +447,7 @@ private struct ExtendableScope {
       return nil
     }
     // Check for "scoped" store_borrow extension before checking allocStackInstruction.
-    if let scopedInst = beginInst as? ScopedInstruction {
+    if let scopedInst = beginInst.nsilAsScopedInstruction {
       self.introducer = .scoped(scopedInst)
       return
     }
@@ -482,13 +482,15 @@ private struct ExtendableScope {
       switch use.instruction {
       case initializingStore, is DestroyAddrInst, is DeallocStackInst, is DebugValueInst, is LoadBorrowInst:
         break
-      case let markDep as MarkDependenceInstruction where use == markDep.baseOperand:
+      case let markDep_ where markDep_.nsilAsMarkDependenceInstruction != nil && (use == markDep_.nsilAsMarkDependenceInstruction!.baseOperand):
+        let markDep = markDep_.nsilAsMarkDependenceInstruction!
         break
       case let load as LoadInst where load.loadOwnership != .take:
         break
       case let copy as CopyAddrInst where use == copy.sourceOperand && !copy.isTakeOfSource:
         break
-      case let apply as FullApplySite where apply.convention(of: use)?.isGuaranteed ?? false:
+      case let apply_ where apply_.nsilAsFullApplySite != nil && (apply_.nsilAsFullApplySite!.convention(of: use)?.isGuaranteed ?? false):
+        let apply = apply_.nsilAsFullApplySite!
         break
       default:
         return false
@@ -861,7 +863,7 @@ extension ScopeExtension {
   // Consumes 'useRange'
   private mutating func extend(scopesToExtend: SingleInlineArray<ExtendableScope>,
                                over useRange: inout InstructionRange,
-                               _ context: some MutatingContext) {
+                               _ context: any MutatingContext) {
     var deadInsts = [Instruction]()
     for extScope in scopesToExtend {
       // Extend 'useRange' to to cover this scope's end instructions. 'useRange' cannot be extended until the
@@ -900,7 +902,7 @@ extension ScopeExtension {
 // Extend a dependence scope to cover the dependent uses.
 extension ExtendableScope {
   /// Return true if new scope-ending instruction can be inserted at the range boundary.
-  func canExtend(over range: inout InstructionRange, _ context: some Context) -> Bool {
+  func canExtend(over range: inout InstructionRange, _ context: any Context) -> Bool {
     switch self.scope {
     case let .yield(yieldedValue):
       return canExtend(beginApply: yieldedValue.definingInstruction as! BeginApplyInst, over: &range, context)
@@ -918,7 +920,7 @@ extension ExtendableScope {
     }
   }
 
-  func canExtend(beginApply: BeginApplyInst, over range: inout InstructionRange, _ context: some Context) -> Bool {
+  func canExtend(beginApply: BeginApplyInst, over range: inout InstructionRange, _ context: any Context) -> Bool {
     let canEndAtBoundary = { (boundaryInst: Instruction) in
       switch beginApply.endReaches(block: boundaryInst.parentBlock, context) {
       case .abortReaches, .endReaches, .deadEndReaches:
@@ -941,7 +943,7 @@ extension ExtendableScope {
   }
 
   /// Extend this scope over the 'range' boundary. Return the old scope ending instructions to be deleted.
-  func extend(over range: inout InstructionRange, _ context: some MutatingContext) -> [Instruction] {
+  func extend(over range: inout InstructionRange, _ context: any MutatingContext) -> [Instruction] {
     // Collect the original end instructions and extend the range to to cover them. The resulting access scope
     // must cover the original scope because it may protect other memory operations.
     let originalScopeEnds = [Instruction](self.endInstructions)
@@ -978,7 +980,7 @@ extension ExtendableScope {
         assert(end.parentBlock.singleSuccessor!.terminator is ReturnInst,
                "a phi only ends a use range if it is a returned value")
         fallthrough
-      case is ReturnInstruction:
+      case NsilProtocolPattern.ReturnInstruction:
         // End this inner scope just before the return. The mark_dependence base operand will be redirected to a
         // function argument.
         let builder = Builder(before: end, location: location, context)
@@ -1026,7 +1028,7 @@ extension ExtendableScope {
   }
 
   /// Create a scope-ending instruction at 'builder's insertion point.
-  func createEndInstructions(_ builder: Builder, _ context: some Context) -> SingleInlineArray<Instruction> {
+  func createEndInstructions(_ builder: Builder, _ context: any Context) -> SingleInlineArray<Instruction> {
     switch self.scope {
     case let .access(beginAccess):
       return SingleInlineArray(element: builder.createEndAccess(beginAccess: beginAccess))
@@ -1084,7 +1086,7 @@ extension ExtendableScope {
 private extension BeginApplyInst {
   /// Create either an end_apply or abort_apply at the builder's insertion point.
   /// Return nil if it isn't possible.
-  func createEnd(_ builder: Builder, _ context: some Context) -> Instruction? {
+  func createEnd(_ builder: Builder, _ context: any Context) -> Instruction? {
     guard let insertionBlock = builder.insertionBlock else {
       return nil
     }
@@ -1107,7 +1109,7 @@ private extension BeginApplyInst {
   }
 
   /// Return the single kind of coroutine termination that reaches 'reachableBlock' or nil.
-  func endReaches(block reachableBlock: BasicBlock, _ context: some Context) -> EndReaches? {
+  func endReaches(block reachableBlock: BasicBlock, _ context: any Context) -> EndReaches? {
     // TODO: use InlineArray<3> once bootstrapping is fixed.
     var endingBlockMap: [(EndReaches, BasicBlockSet)] = [
       (.endReaches, BasicBlockSet(context)),

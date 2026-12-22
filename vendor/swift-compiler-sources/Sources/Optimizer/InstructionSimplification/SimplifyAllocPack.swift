@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Eliminate an alloc_pack with a fully concrete indirect pack type. To do this
 /// we (currently) require the following:

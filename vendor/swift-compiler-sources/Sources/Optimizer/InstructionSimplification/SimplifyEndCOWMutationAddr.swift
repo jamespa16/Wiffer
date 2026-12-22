@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 // Simplify end_cow_mutation_addr to end_cow_mutation when it's operand is loadable
 extension EndCOWMutationAddrInst: OnoneSimplifiable, SILCombineSimplifiable {

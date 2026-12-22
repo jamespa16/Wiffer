@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 let trivialOwnershipElimination = FunctionPass(name: "trivial-ownership-elimination") {
   (function: Function, context: FunctionPassContext) in
