@@ -90,6 +90,15 @@ extension SgnFunction {
         try emitThrough(c, given)
     }
 
+    /// Calls the override with what the overridden method's callers give.
+    func emitOverride(_ k: SgnConstant) throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        let given = try givenArguments()
+        try prepareEpilog(hasResult: false)
+        try emitThrough(callee(.constant(k), k, e.identity(owner)), given)
+    }
+
     /// The parameters as they come.
     func givenArguments() throws(SgnError) -> [SgnValue] {
         var given: [SgnValue] = []

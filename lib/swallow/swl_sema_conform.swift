@@ -486,7 +486,7 @@ extension SwlSema {
         var shape: Shape
         var me: SwlType
     }
-    private func environment(_ requirement: SwlDecl, _ c: SwlConformance) -> Environment {
+    func environment(_ requirement: SwlDecl, _ c: SwlConformance) -> Environment {
         let me = selfType(of: c.nominal)
         let own = genericParams(of: requirement)
         let levels = genericLevels(of: c.nominal)

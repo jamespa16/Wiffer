@@ -118,6 +118,8 @@ extension SgnFunction {
             }
         }
 
+        // What a local function captures comes last, but is looked up first.
+        let held = try captured(c.captures, isImmediate: true)
         var at = 0, positions: [Int] = []
         for p in c.shape.params { positions.append(at); at += count(p) }
         if let m = c.shape.me {
@@ -127,7 +129,7 @@ extension SgnFunction {
         }
         for (i, p) in c.shape.params.enumerated() { try several(args[i], positions[i], e.full(p.type, p.flags), p.flags) }
         for d in delayed { slots[d.slot] = try delayedArgument(d.arg, expected[d.slot], f.parameters[d.slot].convention) }
-        for v in try captured(c.captures, isImmediate: true) { slots[at] = v; at += 1 }
+        for v in held { slots[at] = v; at += 1 }
         var out: [SgnValue] = []
         for s in slots {
             guard let s else { throw error("internal error: an argument is missing") }
@@ -448,7 +450,7 @@ extension SgnFunction {
         let ft = type(fn)
         guard types.kind(ft) == .function else { throw error("internal error: a call of a value that isn't a function", id) }
         return try evaluation { () throws(SgnError) in
-            let f = try single(try emit(function, .immediate))
+            let f = try single(try emit(function, .none))
             return try call(callee(f, ft), nil, args, t, want)
         }
     }

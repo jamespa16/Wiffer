@@ -524,8 +524,7 @@ extension SgnEmitter {
         var list: [BridgedVTableEntry] = []
         for e in entries(d) {
             // The method's own class may not be allowed to see it.
-            let f = function(e.implementation)
-            if e.method != e.implementation, !fits(e.implementation, e.method) { throw SgnError("not supported yet: an override with another type: \(info(e.implementation).name)") }
+            let f = e.method != e.implementation && !fits(e.implementation, e.method) ? try overrideThunk(e.method, e.implementation) : function(e.implementation)
             list.append(BridgedVTableEntry.create(e.kind, false, member(e.method), f.bridged))
         }
         let end = destructor(.deallocator, d)
@@ -540,7 +539,8 @@ extension SgnEmitter {
     private func fits(_ a: SgnConstant, _ b: SgnConstant) -> Bool {
         let f = info(a).type.node.function!, g = info(b).type.node.function!
         guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, (f.errorResult == nil) == (g.errorResult == nil) else { return false }
-        func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || x.getRawType().sgnIsReference && y.getRawType().sgnIsReference }
+        func isReference(_ t: BridgedASTType) -> Bool { t.sgnIsReference || t.isOptional() && t.node.children[0].sgnIsReference }
+        func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || isReference(x.getRawType()) && isReference(y.getRawType()) }
         for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(x.type, y.type) { return false }
         for (x, y) in zip(f.results, g.results) {
             if x.convention != y.convention { return false }
@@ -548,6 +548,38 @@ extension SgnEmitter {
             if !same(x.type, y.type), a.kind != .allocator { return false }
         }
         return true
+    }
+
+    /// The function that callers of the overridden method call (emitVTableMethod).
+    private func overrideThunk(_ base: SgnConstant, _ derived: SgnConstant) throws(SgnError) -> Function {
+        let isInit = derived.kind == .allocator, b = decl(base), d = decl(derived)
+        let name = names.vtableThunk(b, d)
+        if let f = module.function(named: name) { return f }
+        guard let owner = d.parent?.selfNominal, let up = b.parent?.selfNominal, (b.kind == .accessor ? b.storage! : b).genericParams.isEmpty else { throw SgnError("not supported yet: an override with another type: \(info(derived).name)") }
+        // The method's type for this class: its parameters are as abstract as before.
+        var over = sema.selfType(of: owner)
+        while types.kind(over) == .nominal, types.payload(over) != up.id {
+            let cl = sema.decls[Int(types.payload(over))], (params, args) = sema.contextSubstitution(of: cl, for: over)
+            over = sema.substitute(sema.superclass(of: cl), params, args)
+        }
+        guard types.kind(over) == .nominal else { throw SgnError("internal error: an override of nothing: \(name)") }
+        let own = info(derived), abstract = info(base).type, theirs = abstract.node.function!.invocationSignature
+        let args = sema.contextSubstitution(of: up, for: over).args
+        let t = (theirs.isNull ? abstract : abstract.nsilSubstGenericArgs(ast.substitutionMap(theirs, args.map { type($0) }))).node.function!.copy()
+        t.invocationSignature = own.type.node.function!.invocationSignature
+        if let me = own.type.node.function!.parameters.last, !t.parameters.isEmpty { t.parameters[t.parameters.count - 1] = me }
+        if isInit, let r = own.type.node.function!.results.last, !t.results.isEmpty { t.results[t.results.count - 1] = r }
+        let lowered = ast.silFunctionType(t)
+        guard let f = module.makeFunction(name, lowered, linkage: .Private) else { throw SgnError("internal error: not a function type: \(name)") }
+        f.nsilThunkKind = .IsThunk
+        let i = SgnConstantInfo(base, name, own.shape, lowered, t.invocationSignature)
+        let s = SgnFunction(self, f, i, SwlBody(owner: d, file: -1), owner: d)
+        do throws(SgnError) { try s.emitOverride(derived) } catch {
+            module.eraseBody(f)
+            f.nsilLinkage = .PublicExternal
+            throw error
+        }
+        return f
     }
 
     // MARK: Conformances
@@ -609,10 +641,11 @@ extension SgnEmitter {
     private func witnessThunk(_ k: SgnConstant, _ r: SwlDecl, _ target: SgnConstant, _ w: SwlWitness, _ c: SwlConformance, _ made: BridgedConformance) throws(SgnError) -> Function {
         let name = names.witness(r, c)
         if let f = module.function(named: name) { return f }
-        guard (r.kind == .accessor ? r.storage! : r).genericParams.isEmpty else { throw SgnError("not supported yet: a witness for a generic requirement: \(name)") }
-        // The requirement's type for this conformance.
-        let abstract = info(k).type, sig = made.node.signature, me = type(sema.selfType(of: c.nominal))
-        let map = ast.substitutionMap(abstract.node.function!.invocationSignature, [me])
+        // The requirement's type for this conformance; its own parameters come after the type's.
+        let own = sema.genericParams(of: w.requirement), levels = sema.genericLevels(of: c.nominal)
+        let theirs = own.isEmpty ? sema.signature(of: c.context) ?? sema.signature(of: c.nominal) : sema.environment(w.requirement, c).signature
+        let abstract = info(k).type, sig = own.isEmpty ? made.node.signature : signature(theirs), me = type(sema.selfType(of: c.nominal))
+        let map = ast.substitutionMap(abstract.node.function!.invocationSignature, [me] + own.indices.map { type(types.param(levels, $0, own[$0].modifiers)) })
         let t = abstract.nsilSubstGenericArgs(map).node.function!.copy()
         t.representation = .WitnessMethod
         t.witnessConformance = made
@@ -625,7 +658,7 @@ extension SgnEmitter {
         f.nsilThunkKind = .IsThunk
         inlining([decl(target), decl(target).storage ?? decl(target)], f)
         var shape = self.shape(k)
-        shape.signature = sema.signature(of: c.context) ?? sema.signature(of: c.nominal)
+        shape.signature = theirs
         let i = SgnConstantInfo(k, name, shape, lowered, sig)
         let s = SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context)
         var arguments = w.substitutions
