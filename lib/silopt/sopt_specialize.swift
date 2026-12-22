@@ -182,7 +182,13 @@ func soptEraseWithOperands(_ i: Instruction, _ c: FunctionPassContext) {
 }
 
 /// Passes that upstream has in C++ and that are here in Swift.
-func soptNativePasses() -> [SoptPass] { [SoptPass(soptOwnershipModelEliminator), SoptPass(soptGenericSpecializer)] }
+func soptNativePasses() -> [SoptPass] {
+  [SoptPass(soptOwnershipModelEliminator), SoptPass(soptGenericSpecializer),
+   SoptPass(soptMandatoryInlining), SoptPass(soptInlineAlwaysInlining), SoptPass(soptMandatoryLinker),
+   SoptPass(soptSILGenCleanup), SoptPass(soptRawSILLowering), SoptPass(soptLowerTupleAddrConstructor),
+   SoptPass(soptDefiniteInitialization), SoptPass(soptNoReturnFolding), SoptPass(soptCapturePromotion),
+   SoptPass(soptClosureLifetimeFixup)]
+}
 
 let soptGenericSpecializer = FunctionPass(name: "generic-specializer") { (f: Function, c: FunctionPassContext) in
   if !c.specializeApplies(in: f, isMandatory: false) { return }

@@ -160,6 +160,20 @@ public struct BridgedBuilder {
     }
     return make(.integerLiteralInst, [], type, extra: d) { $0.nsilPayload = v }
   }
+  /// `words`: the bits, least significant word first; as many as the type has.
+  public func createIntegerLiteral(_ type: BridgedType, words: [UInt]) -> Inst {
+    let n = type.ast.node
+    if words.count == 1 || n.kind != .builtinInteger { return createIntegerLiteral(type, Int(bitPattern: words[0]), false) }
+    var w = words
+    let unused = UInt(w.count * 64 - n.a)
+    w[w.count - 1] = UInt(bitPattern: Int(bitPattern: w[w.count - 1] << unused) >> Int(unused))
+    let sign: UInt = Int(bitPattern: w[0]) < 0 ? .max : 0
+    if w.dropFirst().allSatisfy({ $0 == sign }) { return make(.integerLiteralInst, [], type) { $0.nsilPayload = Int(bitPattern: w[0]) } }
+    let d = NsilDetailExtra()
+    d.words = w
+    return make(.integerLiteralInst, [], type, extra: d) { $0.nsilPayload = Int(bitPattern: w[0]) }
+  }
+  public func createDeallocBox(_ v: BridgedValue) -> Inst { make(.deallocBoxInst, [v.obj]) }
   public func createFunctionRef(_ f: BridgedFunction) -> Inst {
     make(.functionRefInst, [], BridgedType(f.node.nsilType)) { $0.setPayload(f.obj) }
   }
@@ -323,6 +337,13 @@ public struct BridgedBuilder {
     make(.borrowedFromInst, [v.obj] + enclosing.objects, v.getType())
   }
   public func createEndBorrow(_ v: BridgedValue) -> Inst { make(.endBorrowInst, [v.obj]) }
+  /// The thick metatype of a class instance.
+  public func createValueMetatype(_ v: BridgedValue) -> Inst {
+    make(.valueMetatypeInst, [v.obj], BridgedType(ast.metatype(of: v.getType().ast, .Thick)))
+  }
+  public func createDeallocPartialRef(_ v: BridgedValue, _ metatype: BridgedValue) -> Inst {
+    make(.deallocPartialRefInst, [v.obj, metatype.obj])
+  }
   public func createDestroyValue(_ v: BridgedValue, _ isDeadEnd: Bool) -> Inst {
     make(.destroyValueInst, [v.obj], flag(NsilBit.deadEnd, isDeadEnd))
   }
@@ -399,6 +420,14 @@ public struct BridgedBuilder {
   public func createStructExtract(_ v: BridgedValue, _ i: Int) -> Inst { make(.structExtractInst, [v.obj], field(v, i), index(i)) }
   public func createStructElementAddr(_ v: BridgedValue, _ i: Int) -> Inst {
     make(.structElementAddrInst, [v.obj], field(v, i).getAddressType(), index(i))
+  }
+  /// Field `i`, counted with those of the superclasses, which come first.
+  public func createRefElementAddr(_ v: BridgedValue, _ i: Int) -> Inst {
+    make(.refElementAddrInst, [v.obj], field(v, i).getAddressType(), index(i))
+  }
+  /// `accessKind`, `enforcement`: the raw values of BeginAccessInst's enums.
+  public func createBeginAccess(_ v: BridgedValue, _ accessKind: Int, _ enforcement: Int) -> Inst {
+    make(.beginAccessInst, [v.obj], v.getType()) { $0.flags[NsilBit.accessKind] = accessKind; $0.flags[NsilBit.enforcement] = enforcement }
   }
   public func createTupleExtract(_ v: BridgedValue, _ i: Int) -> Inst {
     make(.tupleExtractInst, [v.obj], v.getType().getTupleElementType(i), index(i))
@@ -544,6 +573,9 @@ public struct BridgedBuilder {
   // MARK: Terminators
 
   public func createReturn(_ v: BridgedValue) -> Inst { make(.returnInst, [v.obj], location: returnLocation) }
+  public func createReturnBorrow(_ v: BridgedValue, _ scopes: [BridgedValue]) -> Inst {
+    make(.returnBorrowInst, [v.obj] + scopes.map { $0.obj }, location: returnLocation)
+  }
   public func createThrow(_ v: BridgedValue) -> Inst { make(.throwInst, [v.obj]) }
   public func createUnreachable() -> Inst {
     if let function, function.hasOwnership() { function.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true }

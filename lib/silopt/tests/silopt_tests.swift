@@ -22,6 +22,7 @@ func libTests(_ t: Tests) {
     stTestLarge(t)
     stTestSil(t)
     stTestSpecialize(t)
+    stTestMandatory(t)
     stTestUpstream(t)
 }
 

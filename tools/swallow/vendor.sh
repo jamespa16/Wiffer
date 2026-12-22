@@ -60,9 +60,9 @@ cp_tree "$SW/SwiftCompilerSources/Sources/SIL" $V/swift-compiler-sources/Sources
 cp_tree "$SW/SwiftCompilerSources/Sources/Optimizer" $V/swift-compiler-sources/Sources/Optimizer
 cp_tree "$SW/SwiftCompilerSources/Sources/AST" $V/swift-compiler-sources/Sources/AST
 cp_tree "$SW/SwiftCompilerSources/Sources/Basic" $V/swift-compiler-sources/Sources/Basic
-# Inputs of tools/swallow/gen_nsil_tables.py (instruction kinds, memory effects,
+# Inputs of tools/swallow/gen_nsil_{tables,diags}.py (instruction kinds, memory effects,
 # ownership rules, builtins); never compiled.
-for f in include/swift/SIL/SILNodes.def include/swift/AST/{Builtins,ReferenceStorage}.def \
+for f in include/swift/SIL/SILNodes.def include/swift/AST/{Builtins,ReferenceStorage,DiagnosticsSIL}.def \
          lib/SIL/IR/{OperandOwnership,ValueOwnership}.cpp; do
   mkdir -p "$V/swift-compiler-sources/$(dirname "$f")"
   cp "$SW/$f" "$V/swift-compiler-sources/$f"

@@ -64,7 +64,7 @@ public final class SoptPassManager {
   /// For analyses that have no pass.
   private var tableContext: NsilContext
   /// A pass has diagnosed an error.
-  public var hadError = false
+  public var hadError: Bool { module.ast.hadError }
 
   static var everything: UInt8 { 15 }
 
@@ -190,6 +190,7 @@ public final class SoptPassManager {
   /// a copy of (shared ones).
   func loadCallees(of f: Function, all: Bool) {
     guard functionLoader != nil else { return }
+    let all = all || options.isEmbedded
     var seen: Set<SwiftObject> = [SwiftObject(f)], work = [SwiftObject(f)]
     while let p = work.popLast() {
       for i in p.getAs(Function.self).instructions {

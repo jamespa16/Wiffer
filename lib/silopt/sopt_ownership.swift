@@ -152,7 +152,8 @@ private struct SoptOwnershipLowering {
 
   private func isTrivialClosure(_ v: Value) -> Bool { v.type.isNoEscapeFunction }
 
-  /// `plain`: the cloner's choice.
+  /// `plain`: what the cloner makes of the unmanaged instructions and of destroy_value. (For
+  /// copy_value it asks the type, as the lowering does.)
   private func retain(_ v: Value, _ b: Builder, plain: Bool = false) {
     if !plain { soptEmitRetain(v, b) } else if !v.type.isTrivial(in: function) { b.createRetainValue(operand: v) }
   }
@@ -163,7 +164,8 @@ private struct SoptOwnershipLowering {
   /// Returns a new block with the rest of the block, if it was split.
   private mutating func lower(_ i: Instruction) -> BasicBlock? {
     let b = Builder(before: i, context)
-    clearOwnership(i.bridged.obj)
+    // The cloner leaves this one what it forwards.
+    if !(inlining && i is CheckedCastBranchInst) { clearOwnership(i.bridged.obj) }
     for r in i.results { clearOwnership(r.bridged.obj) }
     switch i {
     case let l as LoadInst:
@@ -186,7 +188,7 @@ private struct SoptOwnershipLowering {
       if c.type.isAddress || !c.type.isLoadable(in: function) { return nil }
       if isTrivialClosure(c) {
         for u in Array(c.uses.map { $0.instruction }) where u is DestroyValueInst { erase(u) }
-      } else { retain(c.fromValue, b, plain: inlining) }
+      } else { retain(c.fromValue, b) }
       replace(c, with: c.fromValue)
     case let c as ExplicitCopyValueInst:
       if !c.type.isLoadable(in: function) { return nil }

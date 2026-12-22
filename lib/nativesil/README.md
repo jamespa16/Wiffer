@@ -30,6 +30,7 @@ and the analyses that are C++ upstream (`lib/silopt`).
 | `nsil_cloner.swift`, `nsil_debug.swift`, `nsil_sets.swift`, `nsil_print.swift` | cloner, debug info salvage, node sets, descriptions |
 | `nsil_tables_generated.swift` | the 240 instruction kinds and 290 builtins with their properties (`tools/swallow/gen_nsil_tables.py`) |
 | `nsil_casts_generated.swift` | casts to protocols (`gen_nsil_casts.py`) |
+| `nsil_diags_generated.swift` | upstream's SIL diagnostics: ids, kinds and texts (`gen_nsil_diags.py`) |
 
 Of upstream's files, `Basic/*`, `AST/*` and `SIL/**` are all compiled. Only the two
 `Registration.swift` are not. No file had to be written anew; what is patched and why
@@ -68,6 +69,10 @@ trivial, without a list of fields or cases (`getNominalFields` is nil, which ups
 passes know from resilient types). `nsilSetTraits` can say that such a type is trivial,
 address-only or move-only without giving fields. A later registration counts, too:
 nothing about types is remembered across a change of a declaration.
+`nsilSetAlignment` and `nsilSetRawLayout` keep what `@_alignment` and `@_rawLayout` say, for whoever
+computes layouts in memory.
+`ast.stdlibDeclProvider` is asked for a type of the standard library that nothing has named
+so far, when a pass makes, say, an `Optional`.
 
 ## Making instructions
 
