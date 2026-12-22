@@ -92,6 +92,10 @@ machine code):
 | these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
 | **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 40,263 | 180,496 | 764,876 |
 
+That build, kernel and all of /bin, passes Wiffer's harness. swiftc stops at
+`-Xfrontend -disable-sil-perf-optzns` for it: after the diagnostic pipeline with its
+specialisation, before the first performance pass.
+
 With lib/silopt, calls and reference counting come to 2760 and 622 in cat (swiftc: 2736 and
 631), 7093 and 4734 in fetch (6990 and 4866), 32,557 and 20,159 in the kernel (33,094 and
 22,953). The passes take 0.6 s, 5 s and 25 s (`browse`: 93 s for 2.1 million instructions).
