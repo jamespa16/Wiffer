@@ -21,6 +21,7 @@ final class SoptCombiner {
   let function: Function
   let context: FunctionPassContext
   let hasOwnership: Bool
+  let values: SoptValues
   /// Edits through this one put what changed into the worklist.
   private(set) var edit: SimplifyContext
   private var worklist: InstructionWorklist
@@ -33,6 +34,7 @@ final class SoptCombiner {
     function = f
     context = c
     hasOwnership = f.hasOwnership
+    values = SoptValues(function: f)
     worklist = InstructionWorklist(c)
     edit = c.createSimplifyContext(preserveDebugInfo: false, notifyInstructionChanged: { _ in })
     if hasOwnership { lifetimes = SoptOwnedLifetimes(f, c, pruneDebug: false) }
@@ -88,30 +90,7 @@ final class SoptCombiner {
   // MARK: Replacing values
 
   /// Replaces a value by an equal one that it was made of, if that needs no copy.
-  func replace(_ old: SingleValueInstruction, with new: Value) -> Bool {
-    if old == new { return false }
-    if !hasOwnership || new.ownership == .none || old.ownership == .unowned {
-      old.replace(with: new, edit)
-      return true
-    }
-    if old.ownership == .none { return false }
-    // Up from the old value through what only forwards.
-    var chain: [SingleValueInstruction] = [old]
-    while let i = chain.last {
-      guard let f = i.nsilAsForwardingInstruction, let o = f.singleForwardedOperand else { return false }
-      if o.value == new { break }
-      guard let next = o.value as? SingleValueInstruction, chain.count < 100 else { return false }
-      if next.ownership == .owned && !next.uses.ignoreDebugUses.isSingleUse { return false }
-      chain.append(next)
-    }
-    if new.ownership != old.ownership { return false }
-    old.uses.replaceAll(with: new, edit)
-    for i in chain {
-      if !i.uses.ignoreDebugUses.isEmpty { break }
-      edit.erase(instruction: i)
-    }
-    return true
-  }
+  func replace(_ old: SingleValueInstruction, with new: Value) -> Bool { soptReplace(old, with: new, edit) }
 
   /// The same for results without ownership.
   func replaceTrivial(_ old: SingleValueInstruction, _ new: Value) { old.replace(with: new, edit) }
@@ -119,7 +98,7 @@ final class SoptCombiner {
   // MARK: Canonical forms (CanonicalizeInstruction.cpp)
 
   private func canonicalize(_ i: Instruction) -> Bool {
-    if let v = i as? SingleValueInstruction, let new = simplified(v), new != v, replace(v, with: new) { return true }
+    if let v = i as? SingleValueInstruction, let new = values.simplified(v), new != v, replace(v, with: new) { return true }
     switch i {
     case let l as LoadInst: return split(l, l.loadOwnership)
     case let l as LoadBorrowInst: return split(l, nil)
