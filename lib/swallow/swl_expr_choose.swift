@@ -147,9 +147,9 @@ extension SwlExprChecker {
                 var type = param.type
                 if param.flags.contains(.autoclosure), types.kind(type) == .function { type = result(type) }
                 if param.flags.contains(.inout) { type = inout_(type) }
-                if !couldConvert(arguments[Int(found[k][0])], type, signature) { isBad = true; break }
+                if !canConvert(arguments[Int(found[k][0])], type, SwlPattern(signature: signature, isSource: false)) { isBad = true; break }
             }
-            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), rvalue(wanted), signature, isResult: true) { isBad = true }
+            if !isBad, d.kind != .initializer, !isVariable(wanted), !canConvert(sema.resultType(of: d), rvalue(wanted), SwlPattern(signature: signature, isSource: true)) { isBad = true }
             #if SWL_TRACE
             if isBad { trace("  can't be " + sema.key(d) + " " + sema.describe(d)) }
             #endif
@@ -275,34 +275,10 @@ extension SwlExprChecker {
         return info
     }
 
-    /// Whether a type can become a parameter's, whatever its type parameters stand for;
-    /// or an overload's result, with its type parameters, what is wanted.
-    private func couldConvert(_ a: SwlType, _ b: SwlType, _ s: SwlSignature?, isResult: Bool = false) -> Bool {
-        let open = types.flags(a).union(types.flags(b))
-        if open.contains(.hasError) { return true }
-        if types.kind(a) == .lvalue, isLValue(a), isInout(b) { return true }
-        if types.flags(isResult ? a : b).contains(.hasParam) || types.flags(isResult ? a : b).contains(.hasDynamicSelf) {
-            // Only its outermost part, and what a type parameter has to conform to.
-            var x = rvalue(a), y = b
-            if isResult {
-                if types.isTypeParameter(a), let s { return isVariableOrMember(b) || s.protocols(of: a).allSatisfy { couldSubtypeConform(b, $0) } }
-                y = withoutOptionals(b)
-            } else {
-                while let inner = object(y) { y = inner; if let next = object(x) { x = resolved(next) } }
-                if types.isTypeParameter(y), let s { return isVariableOrMember(x) || s.protocols(of: y).allSatisfy { couldSupertypeConform(x, $0) } }
-            }
-            guard types.kind(y) == .nominal, types.kind(x) == .nominal, object(x) == nil else { return true }
-            let kx = behavior(x), ky = behavior(y)
-            if kx == .none, ky == .none || ky == .array || ky == .dictionary || ky == .set { return types.payload(x) == types.payload(y) }
-            return true
-        }
-        return canConvert(a, b)
-    }
-
     /// `f(x)` where only the argument's type can tell: an exact match settles it.
     private func unaryInfo(_ id: Int32, _ call: Int32, _ list: [SwlChoice], _ active: [Int], _ isOp: Bool) -> Info? {
         let children = body.children(call)
-        guard body[call].kind != .subscriptRef, children.count == 2, body[children[1]].label.isEmpty else { return nil }
+        guard body[call].kind != .subscriptRef, body[call].kind != .keyPathSubscript, children.count == 2, body[children[1]].label.isEmpty else { return nil }
         if list.contains(where: { c in
             guard let d = overloadDecl(c) else { return false }
             return d.parent?.kind == .protocol || !c.isDisfavored && sema.genericParams(of: d).contains { $0.modifiers.contains(.pack) }
@@ -476,7 +452,7 @@ extension SwlExprChecker {
             func byProtocols() -> Int {
                 // `Array` without its argument conforms to whatever some array does.
                 let open = isUnbound(candidate) ? nominal(candidate) : nil
-                return s.protocols(of: param).allSatisfy { p in open.map { sema.isInvertible(p) || sema.conformances(of: $0).entries[p.id] != nil } ?? conforms(candidate, p) } ? 70 : 0
+                return s.protocols(of: param).allSatisfy { p in open.map { sema.isInvertible(p) || sema.conformances(of: $0).entries[p.id] != nil } ?? conforms(candidate, p) && !isUnavailable(candidate, p) } ? 70 : 0
             }
             if hasVariables(candidate) || isUnbound(candidate) || types.kind(param) != .param { return byProtocols() }
             var mine: [SwlRequirement] = [], isMixed = false
@@ -497,6 +473,7 @@ extension SwlExprChecker {
                 q.subject = reduce(q.subject)
                 if !q.type.isNone { q.type = reduce(q.type) }
                 if q.subject.isError || !sema.isSatisfied(q, signature) { return 0 }
+                if r.kind == .conformance, r.subject == param, isUnavailable(candidate, r.proto!) { return 0 }
             }
             return isOp ? 90 : 100
         }
@@ -573,7 +550,7 @@ extension SwlExprChecker {
     /// Takes one of a disjunction's choices.
     func attempt(_ choice: SwlChoice, _ i: Int, _ c: SwlConstraint) {
         switch choice.kind {
-        case .decl, .tupleElement, .typeValue, .function: resolve(choice, c.a, c.loc)
+        case .decl, .tupleElement, .typeValue, .function, .keyPath: resolve(choice, c.a, c.loc)
         case .type:
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)

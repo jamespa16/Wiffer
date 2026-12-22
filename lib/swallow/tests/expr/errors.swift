@@ -31,7 +31,7 @@ func e12(_ a: Int) { change(&a) }  // ! cannot pass immutable value as inout arg
 func e13() { var a = 1; change(a); a = 2 }  // ! no way to call this with arguments of type (Swift.Int)
 func e14() { throwing() }  // ! call can throw but is not marked with 'try'
 func e15() { _ = try throwing() }  // ! errors thrown from here are not handled
-func e16() { do { _ = try throwing() } catch F.bad {} }  // ! errors thrown from here are not handled
+func e16() { do { _ = try throwing() } catch F.bad {} }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
 func e17(_ e: E) { switch e { case .a: break; case .b: break } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
 func e18(_ e: E) -> Int { switch e { case .a: 1; case .b(let n): n } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
 func e19(_ n: Int) { switch n { case 0: break } }  // ! switch must be exhaustive: add missing case '_'
@@ -47,7 +47,7 @@ func e28(_ a: Int?) -> Int { a + 1 }  // ! operator '+' cannot be applied to ope
 func e29(_ a: Int?) { if a {} }  // ! cannot convert value of type 'Swift.Int?' to condition type 'Swift.Bool'
 func e30(_ a: Int) { if a {} }  // ! cannot convert value of type 'Swift.Int' to condition type 'Swift.Bool'
 func e31(_ a: Int) { if let b = a { _ = b } }  // a warning
-func e32() { _ = 1 + "a" }  // ! failed to produce a type for this expression
+func e32() { _ = 1 + "a" }  // ! operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
 func e33() { _ = same(1, "a") }  // ! no way to call this with arguments of type (Swift.Int, Swift.String)
 func e34(_ k: K) { hashed(k) }  // ! no way to call this with arguments of type (main.K)
 func e35() { let a = []; _ = a }  // ! empty collection literal requires an explicit type
@@ -178,3 +178,26 @@ typealias B120 = Array
 let b120: B120 = [1]
 func f120(_ x: B120<Int>) -> [B120<UInt8>] { [B120(repeating: 1, count: x.count)] }
 struct B121 { var b: [B120] }  // ! reference to generic type 'B120' requires arguments in <...>
+struct KA { var n: Int = 1; func m() -> Int { 1 }; static var s = 2; var mg: Int { mutating get { 1 } }; let c = 1 }
+func k1() -> KeyPath<KA, () -> Int> { \.m }  // ! key path cannot refer to instance method 'm()'
+func k2() -> KeyPath<KA, Int> { \.s }  // ! static member 's' cannot be used on instance of type 'main.KA'
+func k3() -> KeyPath<KA, Int> { \.mg }  // ! key path cannot refer to 'mg', which has a mutating getter
+func k4() -> WritableKeyPath<KA, Int> { \.c }  // ! cannot convert key path type 'Swift.KeyPath<main.KA, Swift.Int>' to contextual type 'Swift.WritableKeyPath<main.KA, Swift.Int>'
+func k5() { let k = \.n; _ = k }  // ! cannot infer key path type from context; consider explicitly specifying a root type
+func k6() -> KeyPath<KA, String> { \.n }  // ! cannot convert value of type 'Swift.WritableKeyPath<main.KA, Swift.Int>' to expected type 'Swift.KeyPath<main.KA, Swift.String>'
+func k7() -> KeyPath<KA, Int> { \.zz }  // ! value of type 'main.KA' has no member 'zz'
+func k8(_ x: [KA]) -> [String] { x.map(\.n) }  // ! cannot convert value of type '[Swift.Int]' to return type '[Swift.String]'
+func k9() -> (KA, KA) -> Int { \.n }  // ! cannot convert key path literal to '(main.KA, main.KA) -> Swift.Int', expected single-parameter function type '(_) -> _'
+func k10(_ x: inout KA) { let k: KeyPath<KA, Int> = \.n; x[keyPath: k] = 1 }  // ! cannot assign to property: the key path is read-only
+func k11() { _ = \KA.zz }  // ! value of type 'main.KA' has no member 'zz'
+func k12(_ x: KA) { x[keyPath: \.n] = 1 }  // ! cannot assign to property: 'x' is a 'let' constant
+func k13() -> Int { \KA.n }  // ! cannot convert key path type 'Swift.WritableKeyPath<main.KA, Swift.Int>' to contextual type 'Swift.Int'
+func k14() { _ = \KA.n?.q }  // ! cannot use optional chaining on non-optional value of type 'Swift.Int'
+func k15(_ x: KA, _ k: KeyPath<Int, Int>) { _ = x[keyPath: k] }  // ! key path of type 'Swift.KeyPath<Swift.Int, Swift.Int>' cannot be applied to a base of type 'main.KA'
+func shown<T: CustomStringConvertible>(_ x: T) -> String { x.description }
+func e130(_ x: [Int]) -> String { shown(x) }  // ! conformance of '[Swift.Int]' to 'CustomStringConvertible' is unavailable
+struct E131<T: CustomStringConvertible> { var v: T; func m() {} }
+func e131(_ x: Range<Int>) { E131(v: x).m() }  // ! conformance of 'Swift.Range<Swift.Int>' to 'CustomStringConvertible' is unavailable
+class E132 { init(_ s: String) {} }
+class E133: E132 { init(_ s: Int) { super.init("") } }
+func e132() { _ = E133("a") }  // ! cannot convert value of type 'Swift.String' to expected argument type 'Swift.Int'

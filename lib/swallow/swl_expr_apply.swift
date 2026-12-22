@@ -18,6 +18,7 @@ extension SwlExprChecker {
             let d = sema.decls[Int(o.choice.decl)]
             if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
             else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
+            if score[.unavailable] > 0 { checkConformances(o, d) }
         }
         for t in targets { apply(t) }
         // `{ x }` that returns nothing doesn't return `x`: that is a statement.
@@ -26,6 +27,20 @@ extension SwlExprChecker {
             guard let value = singleValue(node), body[body[node].first].flags.contains(.implicit), self.type(value) != .void,
                   body[value].kind != .ifExpr, body[value].kind != .switchExpr else { continue }
             body.setChildren(node, [value])
+        }
+    }
+
+    /// The best there is may still need a conformance that Embedded Swift doesn't have.
+    private func checkConformances(_ o: SwlOverload, _ d: SwlDecl) {
+        let subs = substitutions(o, d)
+        if subs.isNone { return }
+        let args = (0..<types.operandCount(subs)).map { simplify(types.typeOperand(subs, $0)) }
+        for r in sema.signature(of: d)?.requirements ?? [] where r.kind == .conformance && !sema.isSendable(r.proto!) {
+            var params = d.parent.map { sema.contextParams(of: $0) } ?? []
+            if d.kind != .variable { params += sema.genericParams(of: d) }
+            guard params.count == args.count else { return }
+            let subject = reduce(sema.substitute(r.subject, params, args))
+            if isUnavailable(subject, r.proto!) { fail(o.loc.node, "conformance of '\(sema.text(subject))' to '\(types.text(r.proto!.name))' is unavailable") }
         }
     }
 
@@ -145,7 +160,7 @@ extension SwlExprChecker {
         default: return isLValue(type(id)) ? load(id) : id
         }
     }
-    private func fail(internal id: Int32, _ what: String) -> Int32 {
+    func fail(internal id: Int32, _ what: String) -> Int32 {
         fail(id, "internal error: " + what)
         body[id].type = .error
         return id
@@ -321,7 +336,7 @@ extension SwlExprChecker {
     // MARK: References
 
     /// Generic arguments of a chosen declaration.
-    private func substitutions(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
+    func substitutions(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
         if d.kind == .variable, d.isLocal, !d.isInTypeContext { return .none }
         var args: [SwlType] = []
         if d.isInTypeContext, let parent = d.parent {
@@ -539,7 +554,7 @@ extension SwlExprChecker {
         return make(.openedValue, [], isLValue(t) ? lvalue(inner) : inner, at: base)
     }
     /// An autoclosure with parameters: what a method is as a value.
-    private func thunk(_ params: [SwlDecl], _ type: SwlType, at: Int32, _ make: ([Int32]) -> Int32) -> Int32 {
+    func thunk(_ params: [SwlDecl], _ type: SwlType, at: Int32, _ make: ([Int32]) -> Int32) -> Int32 {
         let index = Int32(body.closures.count)
         body.closures.append(SwlClosure(params: params))
         for p in params { home[p.id] = index }
@@ -632,13 +647,13 @@ extension SwlExprChecker {
     // MARK: Calls
 
     /// Arguments in the order of the parameters, each converted, with what isn't written.
-    private func arguments(_ call: Int32, _ args: [Int32], _ function: SwlType, _ chosen: SwlOverload?) -> [Int32] {
+    func arguments(_ call: Int32, _ args: [Int32], _ function: SwlType, _ chosen: SwlOverload?) -> [Int32] {
         let params = types.functionParams(function)
         guard let match = matches.last(where: { $0.loc.node == call }), match.arguments.count == params.count else {
             return args.count == params.count ? zip(args, params).map { coerce($0, $1.flags.contains(.inout) ? inout_($1.type) : $1.type) } : args
         }
         var out: [Int32] = []
-        let place = (body[call].kind == .call || body[call].kind == .subscriptRef) && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
+        let place = body[call].kind == .keyPathSubscript ? Int(body[call].start) : (body[call].kind == .call || body[call].kind == .subscriptRef) && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
         let end = SwlRange(place, place)
         for (i, p) in params.enumerated() {
             var new: Int32
@@ -743,6 +758,7 @@ extension SwlExprChecker {
 
     private func subscripted(_ id: Int32, _ children: [Int32]) -> Int32 {
         guard let o = overload(at: id) else { return fail(internal: id, "no subscript was chosen") }
+        if o.choice.kind == .keyPath { return applied(keyPathSubscript: id, o, children) }
         let d = sema.decls[Int(o.choice.decl)]
         var base = children[0]
         let isSuper = body[base].kind == .superRef
@@ -842,6 +858,7 @@ extension SwlExprChecker {
         case .call, .binary, .prefixUnary, .postfixUnary:
             return call(id, parts[0], Array(parts[1...]))
         case .subscriptRef: return subscripted(id, parts)
+        case .keyPath: return applied(keyPath: id)
         case .rebindSelf:
             var value = parts[0]
             var f = Optional(context)
@@ -938,6 +955,11 @@ extension SwlExprChecker {
         if behavior(a) == .set, behavior(b) == .set { return .set }
         return .value
     }
+    /// `Optional` of a type without copies, as such a type itself.
+    func castsWhole(_ from: SwlType, _ to: SwlType) -> Bool {
+        guard let inner = object(from), object(inner) == nil, object(to) == nil, let copyable = sema.known(sema.names.Copyable) else { return false }
+        return !conforms(inner, copyable)
+    }
     private func cast(_ id: Int32, _ value: Int32) -> Int32 {
         let kind = body[id].kind
         let from = type(value)
@@ -945,13 +967,29 @@ extension SwlExprChecker {
         checkCast(to, id, kind == .forcedCast)
         let how = castKind(from, to)
         body[id].value = how.rawValue
-        if how == .coercion || kind == .isCast { return id }
+        // Taking an optional apart would consume what can't be copied.
+        let isWhole = how == .value && castsWhole(from, to)
+        if kind == .isCast {
+            func count(_ t: SwlType) -> Int { var n = 0, at = t; while let next = object(at) { at = next; n += 1 }; return n }
+            if isWhole || count(from) == count(to) && [.coercion, .value].contains(how) { return id }
+            let asked = make(.conditionalCast, [value], optional(to), at: value)
+            let found = cast(asked, value)
+            body[id].kind = .enumIsCase
+            body[id].value = 0
+            body[id].start = body[value].start
+            body[id].end = body[value].end
+            body.setChildren(id, [found])
+            return id
+        }
+        if how == .coercion || isWhole && kind == .conditionalCast { return id }
         // Optionals around the value are taken off first.
         var levels: [SwlType] = [], inner = from
         while let next = object(inner) { levels.append(inner); inner = next }
         var wanted = 0, bare = to
         while let next = object(bare) { bare = next; wanted += 1 }
-        if types.kind(to) == .existential || types.kind(to) == .param { if levels.count > wanted { levels = Array(levels.prefix(wanted)) } }
+        // A type parameter can stand for an optional, unless it is a class: then the value
+        // stays as it is, and whoever knows the type takes it apart.
+        if types.isTypeParameter(bare), signature?.isClass(bare) != true, levels.count > wanted { levels = Array(levels.prefix(wanted)) }
         if levels.isEmpty || levels.count < wanted { return id }
         var at = value
         let needed = levels.count - wanted

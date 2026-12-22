@@ -222,6 +222,10 @@ extension SwlExprChecker {
 
     private func convert(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let ka = types.kind(a), kb = types.kind(b)
+        // What a closure without `return` gives where nothing is wanted.
+        if loc.part == .contextual, body[loc.node].flags.contains(.impliedResult), kind.strength >= 2 {
+            if b == .void || a == types.never { score.add(.functionConversion); return .solved }
+        }
         var list: [SwlRestriction] = []
         if ka == kb {
             switch ka {
@@ -272,10 +276,6 @@ extension SwlExprChecker {
                 if isVariableOrMember(withoutOptionals(b)) || depth(b) > depth(a) { list.append(.valueToOptional) }
             }
             _ = inner
-        }
-        // What a closure without `return` gives where nothing is wanted.
-        if loc.part == .contextual, body[loc.node].flags.contains(.impliedResult), kind.strength >= 2 {
-            if b == .void || a == types.never { score.add(.functionConversion); return .solved }
         }
         if list.isEmpty { return a == types.never && loc.part == .ternary ? .failed : .failed }
         if list.count == 1 { return simplify(restriction: list[0], a, b, kind, loc) }
@@ -393,14 +393,36 @@ extension SwlExprChecker {
     // MARK: Other relations
 
     func simplifyConformance(_ c: SwlConstraint) -> SwlMatchResult {
+        let out = simplify(conformance: c)
+        if case .solved = out, c.kind == .conforms || c.kind == .literal {
+            let type = rvalue(resolved(c.a)), proto = sema.decls[Int(c.proto)]
+            if isUnavailable(type, proto) { score.add(sema.isSendable(proto) ? .missingConformance : .unavailable) }
+        }
+        return out
+    }
+    /// Whether what says that a type conforms can't be used here.
+    func isUnavailable(_ type: SwlType, _ proto: SwlDecl) -> Bool {
+        guard let nominal = nominal(type), nominal.kind != .protocol, let entry = sema.conformances(of: nominal).entries[proto.id], entry.context.kind == .extension else { return false }
+        return sema.isUnavailable(entry.context, from: context)
+    }
+    private func simplify(conformance c: SwlConstraint) -> SwlMatchResult {
         let type = resolved(c.a)
         let proto = sema.decls[Int(c.proto)]
         if isVariableOrMember(type) { return .unsolved }
         let value = rvalue(type)
         if value.isError { return .failed }
         if c.kind == .transitivelyConforms {
-            if types.kind(value) == .lvalue || types.kind(value) == .function || types.kind(value) == .tuple { return isTransitive(proto) && types.kind(value) != .lvalue ? .failed : .solved }
-            return behavior(value) == .none && isTransitive(proto) && !conforms(value, proto) ? .failed : .solved
+            // A composition could stand for its class or one of its protocols, and of the
+            // pointers there are too many.
+            if types.contains(value, { self.types.kind($0) == .existential && self.types.existentialProtocols($0).count + (self.types.operand($0, 0) >= 0 ? 1 : 0) > 1 }) { return .solved }
+            if pointerKind(value) != nil { return .solved }
+            if conforms(value, proto) || sema.conformance(of: value, to: proto) != nil { return .solved }
+            // What it converts to would only make a worse solution.
+            if let bestScore, score == bestScore { return .failed }
+            var others = [object(value) == nil ? optionalDecl : nil, anyHashableDecl]
+            if value == stringType || behavior(value) == .array { others += [sema.known("UnsafePointer"), sema.known("UnsafeRawPointer")] }
+            if isInout(type) { others += ["UnsafePointer", "UnsafeRawPointer", "UnsafeMutablePointer", "UnsafeMutableRawPointer"].map { sema.known($0) } }
+            return others.contains { $0 != nil && sema.conformances(of: $0!).entries[proto.id] != nil } ? .solved : .failed
         }
         if c.kind == .literal, isInlineArray(value) {
             // Of an array literal: with as many elements as are written.

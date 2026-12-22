@@ -7,7 +7,7 @@ private let swlExprCases = "lib/swallow/tests/expr/"
 func swlExprTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     t.section("checker: bodies")
-    for name in ["calls", "statements", "existentials", "values", "classes"] { swlTestBodies(t, stdlib, name) }
+    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
     // The statements of a main file see what is private to it.
@@ -74,6 +74,8 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
+        ("a long key path", "final class K { var n: K { self } }\nlet a = \\K" + String(repeating: ".n", count: 300) + "\nfunc f(_ k: [K]) -> [K] { k.map(\\" + String(repeating: ".n", count: 300) + ") }", false),
+        ("a wrong escape between interpolations", "let a = 1\nlet b = \"\\(a) \\q \\(a)\"", true),
         ("closures that need each other", "func f() { let a = { b() }; let b = { a() }; _ = (a, b) }", true),
     ]
     var slowest = (0, "")
@@ -116,7 +118,7 @@ private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
     let chains: [(name: String, open: String, middle: String, close: String)] = [
         ("x + x", "", "x", " + x"), ("1 + 1", "", "1", " + 1"), ("strings", "", "s", " + \"a\""), ("b && b", "", "b", " && b"), ("y ?? y", "y ?? ", "1", ""), ("? :", "b ? 1 : ", "2", ""),
         ("members", "", "c", ".c"), ("calls of members", "", "c", ".m()"), ("closures of members", "", "c", ".w { $0 }"), ("subscripts of members", "", "c", "[1]"), ("optional members", "", "c", ".o!"), ("optional chains", "", "c.o", "?.o"),
-        ("try", "try ", "th()", ""), ("as", "", "1", " as Int"), ("else if", "if b { } else ", "{ }", ""), ("comparisons", "", "x == 1", " || x == 1"), ("unary", "-(x) + ", "1", ""), ("assignments", "z = ", "1", ""),
+        ("key paths", "", "\\C.c", ".c"), ("try", "try ", "th()", ""), ("as", "", "1", " as Int"), ("else if", "if b { } else ", "{ }", ""), ("comparisons", "", "x == 1", " || x == 1"), ("unary", "-(x) + ", "1", ""), ("assignments", "z = ", "1", ""),
     ]
     var worst = (0, "")
     for (n, list) in [(12, nests), (30, nests), (45, nests), (94, nests), (20, chains), (250, chains), (700, chains)] {
@@ -160,8 +162,8 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    let seeds = ["calls", "statements", "existentials", "values", "classes", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 6, "seeds")
+    let seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    t.equal(seeds.count, 9, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     var slowest = 0, errors = 0, facts = 0
     swlOnStack(1 << 20) {

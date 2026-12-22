@@ -135,6 +135,8 @@ public final class SwlSema {
     var mostMinimizing = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
+    /// The class of `protocol P: C`, or none.
+    var protocolSuperclasses: [Int32: SwlType] = [:]
 
     public init(_ front: SwlFrontEnd) {
         self.front = front

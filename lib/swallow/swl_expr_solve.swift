@@ -236,7 +236,7 @@ extension SwlExprChecker {
         goal.solutions.append(solution(goal.base))
         if bestScore == nil || score < bestScore! { bestScore = score }
     }
-    private func isDelayedKeyPath(_ s: SwlBindingSet) -> Bool { false }
+    private func isDelayedKeyPath(_ s: SwlBindingSet) -> Bool { isKeyPath(s) && isDelayed(s) }
 
     #if SWL_TRACE
     // For tools/swallow/oracle: SWL_TRACE is never defined for Wiffer.

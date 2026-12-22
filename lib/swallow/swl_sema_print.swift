@@ -54,7 +54,23 @@ extension SwlSema {
 
     private func wrapped(_ type: SwlType) -> String {
         let text = text(type)
-        return types.kind(type) == .function || (types.kind(type) == .existential && types.operand(type, 1) > 1) ? "(" + text + ")" : text
+        return types.kind(type) == .function || (types.kind(type) == .existential && isComposition(type)) ? "(" + text + ")" : text
+    }
+
+    /// The name of a function in that of a type inside it.
+    private func outerName(_ decl: SwlDecl) -> String {
+        guard decl.kind == .accessor, let storage = decl.storage else { return fullName(decl) }
+        let kind = decl.accessorKind.text
+        let part = kind == "get" ? "getter" : kind == "set" ? "setter" : kind == "didSet" ? "didset" : kind == "willSet" ? "willset" : kind
+        if storage.kind != .subscript { return fullName(storage) + "." + part }
+        return "subscript." + part + " : (" + swlJoined(storage.labels.map { ($0.isEmpty ? "_" : types.text($0)) + ":" }, "") + ")"
+    }
+
+    /// Whether it is written with `&`.
+    private func isComposition(_ type: SwlType) -> Bool {
+        let flags = SwlExistentialFlags(rawValue: types.payload(type))
+        let hasClass = !SwlType(id: types.operand(type, 0)).isNone
+        return types.existentialProtocols(type).count + (hasClass || flags.contains(.anyObject) ? 1 : 0) > 1
     }
 
     /// The names around a declaration: `Swift.Dictionary`.
@@ -66,7 +82,7 @@ extension SwlSema {
                 if let nominal = next.extended { return qualifiedName(nominal) + "." + out }
             } else if next.kind == .module { if shortParamNames == nil { out = types.text(next.name) + "." + out } }
             else if next.kind.isNominal { out = types.text(next.name) + "." + out }
-            else { out = fullName(next) + "." + out }
+            else { out = outerName(next) + "." + out }
             at = next.parent
         }
         return out
@@ -88,7 +104,7 @@ extension SwlSema {
             if next.kind == .extension { at = next.extended; continue }
             if next.kind == .module { if shortParamNames == nil { parts.append(types.text(next.name)) }; break }
             let own = next.kind == .protocol ? 0 : genericParams(of: next).count
-            var part = next.kind.isNominal ? types.text(next.name) : fullName(next)
+            var part = next.kind.isNominal ? types.text(next.name) : outerName(next)
             if own > 0, own <= end { part += "<" + text(Array(args[(end - own)..<end])) + ">"; end -= own }
             parts.append(part)
             at = next.parent

@@ -86,6 +86,9 @@ public enum SwlNodeKind: UInt8 {
     case coerce
     /// `x is T`, `x as! T`, `x as? T`. `value`: SwlCastKind.
     case isCast, forcedCast, conditionalCast
+    /// Whether an optional has a value: `x is T` where `x` has more or fewer `?` than `T`,
+    /// or is a collection, asks that of an implicit `x as? T`.
+    case enumIsCase
     /// `T.self`, `x.self`
     case dotSelf
     /// `type(of: x)`
@@ -95,7 +98,13 @@ public enum SwlNodeKind: UInt8 {
     /// Values for a `T...` parameter; the type is the array.
     case varargs
     case ifExpr, switchExpr
+    /// `\A.b[0]?.c`: a node for each component, whose type is what the path gives up to
+    /// there. A member's or subscript's is `decl`, a subscript's children are the arguments;
+    /// a tuple's element is `value`. A path with `?` ends with a keyPathWrap.
     case keyPath
+    case keyPathMember, keyPathSubscript, keyPathTuple, keyPathChain, keyPathForce, keyPathWrap, keyPathSelf
+    /// `a[keyPath: k]`: both.
+    case keyPathApplication
     /// `consume x`, `copy x`, `borrow x`
     case consume, copy, borrow
     /// `unsafe x`

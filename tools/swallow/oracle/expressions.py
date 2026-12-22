@@ -26,7 +26,7 @@ import oracle
 
 # Not expressions that mean anything after type checking, or the same as another key.
 SILENT = {'paren_expr', 'opaque_value_expr'}
-SKIP = {'desugared_loop', 'original_init', 'attrs', 'case_body_variables', 'captures', 'interface_type', 'inherits'}
+SKIP = {'desugared_loop', 'parsed_path', 'parsed_root', 'original_init', 'attrs', 'case_body_variables', 'captures', 'interface_type', 'inherits'}
 # Expressions that the dump doesn't call `_expr`.
 PLAIN = {'inject_into_optional', 'inout_to_pointer', 'array_to_pointer', 'string_to_pointer', 'pointer_to_pointer', 'unreachable', 'dot_syntax_base_ignored'}
 DECLS = {'func_decl', 'accessor_decl', 'constructor_decl', 'destructor_decl', 'var_decl', 'subscript_decl', 'struct_decl', 'class_decl', 'enum_decl'}
@@ -79,6 +79,8 @@ class Walk:
         s = self.t.usr(usr)
         # `main.P.init(x: Swift.Int) -> main.P` as `P.init(x:)`; compiler-made ones have no place.
         s = re.sub(r'^static ', '', s)
+        # `S.(in _8C33...).init(x: Swift.Int)` of a type with private properties.
+        s = re.sub(r'\(in _[0-9A-F]+\)\.', '', s)
         # `x : Swift.Int in main.f(_:).Raw` for a member of a type in a function.
         s, _, owner = s.partition(' in ') if any(s.endswith(' in ' + x) for x in oracle.LOCALS.values()) else (s, '', '')
         i = s.find('(')
@@ -88,7 +90,7 @@ class Walk:
             rest = '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
         else: name, rest = re.split(r' : ', s)[0], ''
         name = re.sub(r'<[^<>]*>', '', name)
-        return 'implicit ' + (owner[owner.rfind(')') + 2:] + '.' + name if owner else name.split('.', 1)[-1]) + rest
+        return 'implicit ' + (re.split(r'\)\.|\.(?:getter|setter|didset|willset|modify|read|init)\.', owner)[-1] + '.' + name if owner else name.split('.', 1)[-1]) + rest
 
     def ref(self, d): return self.decl(d) + self.subs(d.get('substitutions'))
 
@@ -105,8 +107,15 @@ class Walk:
             out.append('throws ' + (self.t.type(t.get('thrown_type')) if isinstance(t, dict) else '?'))
         if k == 'closure_expr': out.append('captures(' + ', '.join(sorted(self.decl(c['decl']) if 'decl' in c else '?' for c in n.get('captures', []))) + ')')
         if k == 'pattern_enum_element': out.append(self.ref(n['element']) if n['element'].get('_kind') == 'decl_ref' else n['element'].get('base_name', {}).get('name', ''))
+        if k == 'keypath_expr': out.append('; '.join(self.component(c) for c in n['components']))
         if k in ('pattern_named',): out.append(oracle.full_name(n['name'])[0])
         return ' | '.join(o for o in out if o)
+
+    def component(self, c):
+        """What a part of a key path is, and what the path gives up to there."""
+        k = c['_kind']
+        name = self.ref(c['decl']) if 'decl' in c else '.' + c['index'] if 'index' in c else k
+        return name + ': ' + self.t.type(c.get('type'))
 
     def loop(self, n):
         """Which makeIterator and next a `for` uses."""
@@ -135,7 +144,7 @@ class Walk:
             if k == 'dot_syntax_base_ignored' and x['lhs'].get('decl', {}).get('type_usr') == '' and not x['lhs'].get('type'):
                 stack.append((x['rhs'], at)); continue
             # Of derived members.
-            if k == 'pattern_binding_decl' and x.get('implicit'): continue
+            if k == 'pattern_binding_decl' and x.get('implicit') and '$kp$' not in json.dumps([e.get('pattern') for e in x['pattern_entries']]): continue
             # Its elements are there by themselves too.
             if k == 'enum_case_decl': continue
             r = x.get('range')

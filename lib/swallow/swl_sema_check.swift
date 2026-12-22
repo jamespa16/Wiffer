@@ -125,6 +125,10 @@ extension SwlSema {
                 if nominal.kind == .protocol, scope.kind == .extension {
                     for p in selfBounds(of: scope) { for d in lookupMembers(name, of: p, from: context) where !found.contains(where: { $0 === d }) { found.append(d) } }
                 }
+                // `protocol P where Self: C` has those of the class.
+                if nominal.kind == .protocol, let up = signature(of: scope)?.superclass(of: types.param(0, 0)), types.kind(up) == .nominal {
+                    for d in lookupMembers(name, of: decls[Int(types.payload(up))], from: context) where !found.contains(where: { $0 === d }) { found.append(d) }
+                }
                 if !found.isEmpty { return (found, scope) }
             }
             at = scope.parent
@@ -145,7 +149,19 @@ extension SwlSema {
             }
         }
         var at: SwlDecl? = nominal
-        while let next = at { add(members(named: name, of: next)); at = superclassDecl(of: next) }
+        if name == names.`init` {
+            // A superclass's can only be called if there is one here for each that is designated
+            // there; and then those are found first, which leaves the convenience ones.
+            var isInherited = false
+            while let next = at {
+                add(members(named: name, of: next).filter { !isInherited || $0.modifiers.contains(.convenience) })
+                if next.members.contains(where: { $0.isStub }) { break }
+                isInherited = true
+                at = superclassDecl(of: next)
+            }
+        } else {
+            while let next = at { add(members(named: name, of: next)); at = superclassDecl(of: next) }
+        }
         if nominal.kind == .protocol { for p in allInheritedProtocols(of: nominal) { add(p.memberTable[name] ?? []) } }
         else { for c in conformances(of: nominal).list { add(c.proto.memberTable[name] ?? []) } }
         return out

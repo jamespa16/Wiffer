@@ -19,6 +19,7 @@ extension SwlSema {
     /// accessor's parameters, result and `self`. `type` is the result.
     func resolveInterface(_ decl: SwlDecl) {
         guard decl.typeState == .none else { return }
+        if decl.kind == .variable { _ = variableType(of: decl); return }
         decl.typeState = .running
         enter(decl, ()) { self.makeInterface(decl) }
         // `Self` is a concrete type in `extension SIMDMask where Storage == SIMD2<Int8>`.
@@ -207,7 +208,7 @@ extension SwlSema {
             return inferred(decl, "its type has a placeholder")
         }
         if let syntax = decl.typeSyntax {
-            var scope = SwlTypeScope(decl: decl, allowsUnbound: true)
+            var scope = SwlTypeScope(decl: decl, allowsUnbound: decl.binding?.initializer != nil)
             scope.opaqueOwner = decl
             var type = resolveParameter(syntax, scope).type
             if syntax.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) { decl.isUnwrapped = true }
@@ -219,7 +220,7 @@ extension SwlSema {
                 }
                 type = types.typeOperand(type, i * 2)
             }
-            if types.kind(type) == .nominal, types.operandCount(type) != contextParams(of: decls[Int(types.payload(type))]).count {
+            if types.contains(type, { self.types.kind($0) == .nominal && self.types.operandCount($0) != self.contextParams(of: self.decls[Int(self.types.payload($0))]).count }) {
                 // `let a: Array = [1]`
                 return inferred(decl, "its type leaves out generic arguments")
             }
@@ -234,7 +235,7 @@ extension SwlSema {
             return .error
         }
         let scope = SwlTypeScope(decl: decl, isSilent: true)
-        if let syntax = decl.typeSyntax, syntax.is(IdentifierTypeSyntax.self) { return countedArray(syntax, value, SwlTypeScope(decl: decl)) ?? solvedType(decl) }
+        if let syntax = decl.typeSyntax { return countedArray(syntax, value, SwlTypeScope(decl: decl)) ?? solvedType(decl) }
         var type = inferInitializerType(value, scope)
         for i in decl.patternPath {
             guard let whole = type, types.kind(whole) == .tuple, i < types.operandCount(whole) / 2 else { type = nil; break }
@@ -876,7 +877,8 @@ extension SwlSema {
         let inherits = ready && !nominal.members.contains { $0.kind == .initializer && !$0.modifiers.contains(.convenience) }
         let (params, args) = contextSubstitution(of: base, for: superclass(of: nominal))
         for other in members(named: names.`init`, of: base) where !other.modifiers.contains(.convenience) && other.parent?.kind == .class && !isUnavailable(other) {
-            if nominal.members.contains(where: { $0.kind == .initializer && $0.labels == other.labels }) { continue }
+            // `init(_: Int8)` doesn't take the place of `init(_: String)`.
+            if nominal.members.contains(where: { $0.kind == .initializer && $0.labels == other.labels && overrides($0, other, params, args) }) { continue }
             let list = self.params(of: other).map { p in var p = p; p.type = substitute(p.type, params, args); return p }
             let decl = makeImplicit(.initializer, names.`init`, in: nominal, list, other.modifiers.contains(.failable) ? optional(me) : me,
                                     other.modifiers.intersection([.failable, .throwing, .required]).union(.override))

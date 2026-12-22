@@ -70,6 +70,11 @@ enum SwlConstraintKind: UInt8 {
     case forEach
     /// Generic arguments `b`, a Pack, for the overload chosen at the location.
     case arguments
+    /// `a` is the key path written at the location; `b` is a tuple of its root, its value
+    /// and what its components give.
+    case keyPath
+    /// The key path `a` applied; `b` is a tuple of what to and what that gives.
+    case keyPathApplication
 }
 
 struct SwlConstraint {
@@ -99,7 +104,7 @@ enum SwlRestriction: UInt8 {
 }
 
 struct SwlChoice {
-    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function }
+    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function, keyPath }
     var kind = Kind.decl
     /// A declaration; which tuple element; `n` of `S<let n: Int>`, which of its parameters.
     var decl: Int32 = -1
@@ -481,6 +486,8 @@ extension SwlExprChecker {
             return sema.isClassArgument(a) ? .solved : .failed
         case .forEach: return simplifyForEach(c)
         case .arguments: return simplifyArguments(c)
+        case .keyPath: return simplifyKeyPath(c)
+        case .keyPathApplication: return simplifyKeyPathApplication(c)
         }
     }
     /// The number of an opened existential: of an argument, or of the base of a member.

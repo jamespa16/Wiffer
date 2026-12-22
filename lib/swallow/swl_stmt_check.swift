@@ -385,6 +385,8 @@ extension SwlExprChecker {
     }
 
     func checkBinding(_ binding: PatternBindingSyntax, _ variables: [SwlDecl]) {
+        // What is wrong with its type is known.
+        if binding.initializer == nil, let d = variables.first, sema.variableType(of: d).isError { return }
         enter()
         guard let value = binding.initializer.map({ make($0.value) }) ?? binding.parent?.parent?.as(VariableDeclSyntax.self).flatMap({ implicitNil(binding, $0) }) else { return }
         existingDecls = variables

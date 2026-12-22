@@ -422,6 +422,7 @@ public final class SwlTypes {
 
     /// Type operands, in order.
     func forEachOperand(_ t: SwlType, _ f: (SwlType) -> Void) {
+        if t.id < 0 { return }
         let node = nodes[Int(t.id)]
         let protocols = node.kind == .existential ? Int(operands[Int(node.first) + 1]) : 0
         for i in 0..<Int(node.count) where isTypeOperand(node.kind, i, protocols, node.a) {

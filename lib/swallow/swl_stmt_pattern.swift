@@ -70,6 +70,22 @@ extension SwlExprChecker {
         case .enumPattern: bind(element: id, type)
         case .isPattern:
             let to = node.thrown
+            if !isOpen, !to.isError, !type.isError {
+                // `?` around it, as many as the value has more than the type.
+                var levels: [SwlType] = [], at = type, wanted = 0, bare = to
+                while let next = object(at) { levels.append(at); at = next }
+                while let next = object(bare) { bare = next; wanted += 1 }
+                let isWhole = castsWhole(type, to) && (node.first < 0 || castKind(at, to) == .value) && castKind(type, to) == .value
+                if levels.count > wanted, !isWhole {
+                    var place = id
+                    let inner = object(levels[levels.count - wanted - 1])!
+                    for level in levels.prefix(levels.count - wanted) { place = body.wrap(place, .somePattern, level) }
+                    body[place].type = inner
+                    body[place].value = castKind(inner, to).rawValue
+                    if body[place].first >= 0 { bind(pattern: body[place].first, to) }
+                    return
+                }
+            }
             if !isOpen {
                 body[id].value = castKind(type, to).rawValue
                 if to.isError { return }
@@ -107,7 +123,7 @@ extension SwlExprChecker {
         }
     }
     private func isNestedTarget(_ node: Int32) -> Bool { targets.contains { $0.node == node } }
-    func hasUnbound(_ t: SwlType) -> Bool { types.kind(t) == .nominal && isUnbound(t) }
+    func hasUnbound(_ t: SwlType) -> Bool { types.contains(t) { self.isUnbound($0) } }
 
     private func bind(element id: Int32, _ type: SwlType) {
         let node = body[id]

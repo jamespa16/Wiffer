@@ -105,7 +105,11 @@ extension SwlExprChecker {
                 if rvalue(resolved(c.b)) == me { out.isDelayed = true; out.mayBeLValue = true }
             case .dynamicType, .openedOf, .escaping:
                 if resolved(c.a) == me { out.isDelayed = true }
-            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .classLayout, .forEach, .arguments: break
+            case .keyPathApplication:
+                // The path's type first.
+                let value = simplify(types.tupleElements(c.b)[1].type)
+                if types.contains(value, { $0 == me }) { out.isDelayed = true }
+            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .classLayout, .forEach, .arguments, .keyPath: break
             }
         }
         if !options.contains(.lvalue) { out.mayBeLValue = false }
@@ -138,7 +142,9 @@ extension SwlExprChecker {
             let ra = isVariableOrMember(a), rb = isVariableOrMember(b)
             if ra || rb, isIntroduced(out.variable, to: id) {
                 // Under a function, tuple or optional the direction still tells something.
-                if isInvariant(me, in: ra ? b : a) { out.hasAdjacent = true } else { out.hasDelays = true }
+                let found = occurrences(of: me, in: ra ? b : a)
+                if found.isInvariant { out.hasAdjacent = true }
+                if found.isVariant { out.hasDelays = true }
             }
             return
         }
@@ -201,20 +207,32 @@ extension SwlExprChecker {
         }
         return has(origin.a, 0) || !origin.b.isNone && has(origin.b, 0)
     }
-    /// Whether a variable is where nothing but the same type will do.
-    private func isInvariant(_ me: SwlType, in t: SwlType) -> Bool {
-        switch types.kind(t) {
-        case .variable: return false
-        case .tuple, .function: 
-            var out = false
-            types.forEachOperand(t) { if self.isInvariant(me, in: $0) { out = true } }
-            return out
-        case .nominal where [.optional, .array, .set, .dictionary].contains(behavior(t)):
-            var out = false
-            types.forEachOperand(t) { if self.isInvariant(me, in: $0) { out = true } }
-            return out
-        default: return types.contains(t) { $0 == me }
+    /// Whether a variable is where nothing but the same type will do, and whether it is where
+    /// a conversion can change it. In `$T.A` it is neither: knowing the other side says
+    /// nothing of `$T`.
+    private func occurrences(of me: SwlType, in t: SwlType) -> (isInvariant: Bool, isVariant: Bool) {
+        var out = (isInvariant: false, isVariant: false)
+        func fixed(_ t: SwlType) {
+            if t.id < 0 || !hasVariables(t) || types.kind(t) == .member { return }
+            if t == me { out.isInvariant = true; return }
+            types.forEachOperand(t) { fixed($0) }
         }
+        func look(_ t: SwlType) {
+            if t.id < 0 || !hasVariables(t) { return }
+            if t == me { out.isVariant = true; return }
+            switch types.kind(t) {
+            case .function:
+                for p in types.functionParams(t) { if p.flags.contains(.inout) { fixed(p.type) } else { look(p.type) } }
+                look(result(t))
+                fixed(throwsType(t))
+            case .tuple: for e in types.tupleElements(t) { look(e.type) }
+            case .metatype: look(argument(t, 0))
+            case .nominal where [.optional, .array, .set, .dictionary].contains(behavior(t)): types.forEachOperand(t) { look($0) }
+            default: fixed(t)
+            }
+        }
+        look(t)
+        return out
     }
     /// Whether a variable, or one merged into it, is what a closure gives.
     private func isClosureResult(_ v: Int) -> Bool { vars.indices.contains { vars[$0].loc.part == .closureResult && find($0) == v } }
@@ -256,7 +274,7 @@ extension SwlExprChecker {
         }
     }
 
-    private func add(_ binding: SwlBinding, to out: inout SwlBindingSet) {
+    func add(_ binding: SwlBinding, to out: inout SwlBindingSet) {
         var b = binding
         if !vars[out.variable].options.contains(.lvalue) {
             var bad = false
@@ -289,7 +307,7 @@ extension SwlExprChecker {
             if !isVariableOrMember(type), !out.protocols.allSatisfy({ conforms(type, decl($0)) }) { out.isConflicting = true }
         case .subtypes:
             if vars[out.variable].closure >= 0, !vars[out.variable].isTap, !couldHoldFunction(b.type) { out.isConflicting = true; b.kind = .exact; return }
-            if checks, let inner = object(b.type), !isVariableOrMember(inner),
+            if checks, let inner = object(b.type),
                out.protocols.contains(where: { conforms(inner, decl($0)) && !conforms(b.type, decl($0)) }) { b.type = inner }
             if !hasProperSubtypes(b.type) {
                 if out.isLValue { if types.kind(b.type) != .lvalue { b.type = lvalue(b.type) }; b.kind = .exact }
@@ -385,11 +403,12 @@ extension SwlExprChecker {
         if s.hasAdjacent || s.hasDelays || !s.subtypeOf.isEmpty || !s.supertypeOf.isEmpty { return true }
         return s.bindings.contains { hasVariables($0.type) }
     }
-    private func isDelayed(_ s: SwlBindingSet) -> Bool {
+    func isDelayed(_ s: SwlBindingSet) -> Bool {
         let loc = vars[s.variable].loc
         if loc.part == .memberBase, s.bindings.isEmpty { return true }
         if loc.part == .memberBase, types.kind(s.bindings[0].type) == .existential, s.bindings[0].kind == .fallback { return true }
         if loc.part == .node, body[loc.node].kind == .forceValue, vars[s.variable].options.contains(.lvalue) { return !s.bindings.contains { isLValue($0.type) } }
+        if loc.part == .keyPathType, !s.defaults.isEmpty { return true }
         return s.isDelayed
     }
     private func rank(_ s: SwlBindingSet) -> Rank {
@@ -433,6 +452,11 @@ extension SwlExprChecker {
         var bestRank = Rank(values: (0, 0, 0, 0, 0, 0))
         // What a literal's variable converts to can be the literal's type.
         for i in sets.indices {
+            switch vars[sets[i].variable].loc.part {
+            case .keyPathRoot: inferRoot(&sets[i], sets, place)
+            case .keyPathType: if !finalize(keyPath: &sets[i]) { continue }
+            default: break
+            }
             if vars[sets[i].variable].loc.part == .memberBase, !sets[i].isViable { inferBase(&sets[i], sets, place) }
             let isViable = sets[i].isViable
             for (other, source) in sets[i].supertypeOf {
@@ -502,6 +526,7 @@ extension SwlExprChecker {
         if v.closure >= 0, !v.isTap { return isVariable(withoutOptionals(simplify(constraints[Int(id)].a))) }
         if s.literals.contains(where: { let d = sema.decls[Int($0.proto)]; return $0.isDirect && (d === proto("ExpressibleByArrayLiteral") || d === proto("ExpressibleByDictionaryLiteral")) }) { return !involvesVariables(s) }
         if s.bindings.isEmpty { return false }
+        if v.loc.part == .keyPathType { return true }
         return !involvesVariables(s)
     }
 

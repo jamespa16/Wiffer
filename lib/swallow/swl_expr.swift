@@ -50,6 +50,7 @@ public struct SwlLoc: Hashable {
         case closureParam, closureResult, closureBody, thrownError
         case contextual, element, dictionaryKey, dictionaryValue, optionalPayload, instance, lvalueObject
         case ternary, pattern, sequence, condition, literal, autoclosure, genericArgument, coercion
+        case keyPathRoot, keyPathValue, keyPathType, keyPathIndex
     }
     var node: Int32
     var part: Part = .node
@@ -219,7 +220,7 @@ final class SwlExprChecker {
 
     // MARK: Answers kept between expressions
     var literalDefaults: [Int32: SwlType] = [:]
-    var transitiveProtocols: [Int32: Bool] = [:]
+    var transitiveProtocols: [Int64: Bool] = [:]
     var memberCache: [SwlMemberKey: [SwlDecl]] = [:]
     var conformCache: [Int64: Bool] = [:]
     var requirementCache: [Int32: [SwlRequirement]] = [:]
@@ -257,6 +258,7 @@ final class SwlExprChecker {
     lazy var characterType = known("Character")
     lazy var optionalDecl: SwlDecl? = sema.known("Optional")
     lazy var arrayDecl: SwlDecl? = sema.known("Array")
+    lazy var keyPathDecls: [SwlDecl?] = ["AnyKeyPath", "PartialKeyPath", "KeyPath", "WritableKeyPath", "ReferenceWritableKeyPath"].map { sema.known($0) }
     lazy var dictionaryDecl: SwlDecl? = sema.known("Dictionary")
     lazy var setDecl: SwlDecl? = sema.known("Set")
     lazy var anyHashableDecl: SwlDecl? = sema.known("AnyHashable")
@@ -315,8 +317,12 @@ final class SwlExprChecker {
     func conforms(_ type: SwlType, _ proto: SwlDecl) -> Bool {
         let key = Int64(type.id) << 32 | Int64(proto.id)
         if let known = conformCache[key] { return known }
+        if hasVariables(type) {
+            // What it is made of may still make a conditional one hold.
+            return isVariableOrMember(type) || types.kind(type) != .nominal || sema.conformance(of: type, to: proto) != nil
+        }
         let answer = sema.satisfies(type, proto, signature)
-        if !hasVariables(type) { conformCache[key] = answer }
+        conformCache[key] = answer
         return answer
     }
     /// The canonical spelling of a type here.

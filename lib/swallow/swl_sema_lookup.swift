@@ -172,6 +172,7 @@ extension SwlSema {
     }
     private func accessAsWritten(_ decl: SwlDecl) -> SwlAccess {
         if let access = decl.writtenAccess { return access }
+        if decl.derivedFor != nil, let access = decl.access { return access }
         if let parent = decl.parent {
             if parent.kind == .extension, let access = parent.writtenAccess { return access == .private ? .fileprivate : access }
             if parent.kind == .protocol || decl.kind == .enumElement { return accessAsWritten(parent) }

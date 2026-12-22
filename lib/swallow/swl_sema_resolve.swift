@@ -232,7 +232,7 @@ extension SwlSema {
                 }
                 base = superclassType(of: base)
             case .dynamicSelf, .opened: base = types.typeOperand(base, 0)
-            case .existential: base = SwlType(id: types.operand(base, 0))
+            case .existential: base = superclass(ofExistential: base)
             default: return ([], [])
             }
         }
@@ -247,6 +247,21 @@ extension SwlSema {
         return false
     }
 
+    /// The class that a value in an existential has: written, or from `protocol P: C`.
+    func superclass(ofExistential t: SwlType) -> SwlType {
+        let written = SwlType(id: types.operand(t, 0))
+        if !written.isNone { return written }
+        for id in types.existentialProtocols(t) {
+            let up: SwlType
+            if let known = protocolSuperclasses[id] { up = known } else {
+                let found = signature(of: decls[Int(id)])?.superclass(of: types.param(0, 0)) ?? .none
+                up = types.kind(found) == .nominal ? found : .none
+                protocolSuperclasses[id] = up
+            }
+            if !up.isNone { return up }
+        }
+        return .none
+    }
     /// The superclass of a class type, with its arguments put in.
     func superclassType(of type: SwlType) -> SwlType {
         guard types.kind(type) == .nominal else { return .none }
@@ -749,7 +764,8 @@ extension SwlSema {
     func settingEscaping(_ type: SwlType, _ escaping: Bool) -> SwlType {
         guard types.kind(type) == .function else { return type }
         var flags = SwlFunctionFlags(rawValue: types.payload(type))
-        if escaping { flags.insert(.escaping) } else { flags.remove(.escaping) }
+        // A C function has no context that could go away.
+        if escaping || !flags.isDisjoint(with: [.conventionC, .thin]) { flags.insert(.escaping) } else { flags.remove(.escaping) }
         return types.make(.function, flags.rawValue, types.allOperands(type))
     }
 

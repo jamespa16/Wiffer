@@ -89,6 +89,7 @@ extension SwlSema {
         case .forceValue: return "force_value"
         case .coerce: return "coerce"
         case .isCast: return "is_subtype"
+        case .enumIsCase: return "enum_is_case"
         case .forcedCast: return "forced_checked_cast"
         case .conditionalCast: return "conditional_checked_cast"
         case .dotSelf: return "dot_self"
@@ -100,6 +101,8 @@ extension SwlSema {
         case .copy: return "copy"
         case .borrow: return "borrow"
         case .unsafeExpr: return "unsafe"
+        case .keyPath: return "keypath"
+        case .keyPathApplication: return "keypath_application"
         case .makeTemporarilyEscapable: return "make_temporarily_escapable"
         case .load: return "load"
         case .inoutRef: return "inout"
@@ -178,6 +181,20 @@ extension SwlSema {
                 if let d = list.initializer { out.append(refText(d, packed(d, n.type))) }
             case .defaultArgument: out = [refText(decls[Int(n.decl)], n.subs), "#\(n.value)"]
             case .tupleElement: out = [".\(n.value)"]
+            case .keyPath:
+                out = [swlJoined(body.children(id).map { c in
+                    let one = body[c]
+                    var name: String
+                    switch one.kind {
+                    case .keyPathMember, .keyPathSubscript: name = one.decl < 0 ? "?" : refText(decls[Int(one.decl)], one.subs)
+                    case .keyPathTuple: name = ".\(one.value)"
+                    case .keyPathChain: name = "optional_chain"
+                    case .keyPathForce: name = "optional_force"
+                    case .keyPathWrap: name = "optional_wrap"
+                    default: name = "identity"
+                    }
+                    return name + ": " + text(one.type)
+                }, "; ")]
             case .closure: out = ["captures(" + swlJoined(body.closures[Int(n.value)].uses.map { $0.isLocal || $0.isInTypeContext ? types.text($0.name) : key($0) }.sorted { swlLess($0, $1) }, ", ") + ")"]
             case .namedPattern: out = [types.text(decls[Int(n.decl)].name)]
             case .enumPattern: out = [n.decl >= 0 ? types.text(decls[Int(n.decl)].name) : "?"]
@@ -190,6 +207,35 @@ extension SwlSema {
             if !n.thrown.isNone, n.kind == .call || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary { out.append("throws " + text(n.thrown)) }
             return out.isEmpty ? "" : " | " + swlJoined(out, " | ")
         }
+        /// Where an expression ends: `a || x is T` with `x`, if that asks an optional. swiftc's
+        /// call of the closure in `withoutActuallyEscaping(f) { }` ends where the whole begins.
+        var ends: [Int32: Int32] = [:]
+        func end(_ id: Int32) -> Int32 {
+            if let known = ends[id] { return known }
+            var at = id
+            while true {
+                switch body[at].kind {
+                case .binary, .prefixUnary, .ternary, .assign, .tryExpr, .forceTry, .optionalTry, .unsafeExpr:
+                    guard let last = body.children(at).last else { return body[id].end }
+                    at = last
+                case .autoclosure, .injectIntoOptional: at = body[at].first
+                case .enumIsCase: return body[at].end
+                default: return body[id].end
+                }
+                if at < 0 { return body[id].end }
+            }
+        }
+        func inside(_ id: Int32) -> Int32 {
+            var at = id
+            while body[at].kind == .paren { at = body[at].first }
+            return at
+        }
+        /// Whether a `?` pattern is there because of the cast in it.
+        func isForCast(_ id: Int32) -> Bool {
+            var at = id
+            while body[at].kind == .somePattern, body[at].flags.contains(.implicit) { at = body[at].first }
+            return at != id && body[at].kind == .isPattern
+        }
         var stack: [(id: Int32, statement: Int32)] = [(body.root, body[body.root].start)]
         while let (id, statement) = stack.popLast() {
             let n = body[id]
@@ -201,6 +247,12 @@ extension SwlSema {
                 if let d = loop.makeIterator { refs.append(refText(d, loop.makeSubs)) }
                 if let d = loop.next { refs.append(refText(d, loop.nextSubs)) }
                 emit(path + ":\(n.start)-\(n.end)\tfor\t" + swlJoined(refs.sorted { swlLess($0, $1) }, " "))
+            } else if n.kind == .somePattern, isForCast(id) {
+                emit(path + ":\(statement)\tpattern_enum_element\t" + text(n.type) + " | some")
+            } else if n.kind == .paren, case let named = inside(id), body[named].kind == .typeRef {
+                // `(T)` is a type of its own.
+                emit(path + ":\(n.start)-\(n.end)\ttype\t" + text(body[named].type) + details(named))
+                continue
             } else if let kind = factKind(n.kind) {
                 if n.kind == .tuplePattern, body.children(id).count == 1 {
                     emit(path + ":\(statement)\tpattern_tuple\t(" + types.text(body[n.first].label) + ": " + text(rvalue(n.type)) + ")")
@@ -209,7 +261,7 @@ extension SwlSema {
                     // swiftc has an array inside.
                     emit(path + ":\(n.start)-\(n.end)\tvararg_expansion\t" + text(n.type))
                     emit(path + ":\(n.start)-\(n.end)\tarray\t" + text(n.type))
-                } else { emit(path + ":\(n.start)-\(n.end)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
+                } else { emit(path + ":\(n.start)-\(end(id))\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
             }
             if n.kind == .deferStmt {
                 emit(path + ":\(n.start)-\(n.start)\tcall\t()")
@@ -218,7 +270,8 @@ extension SwlSema {
             if n.kind == .localDecl { continue }
             var children = body.children(id)
             if n.kind == .tap { children.removeFirst() }
-            if n.kind == .closure {
+            if n.kind == .makeTemporarilyEscapable, children.count > 1 { ends[children[1]] = n.start }
+            if n.kind == .closure || n.kind == .autoclosure && n.value >= 0 && body.closures[Int(n.value)].captureList.first.map({ types.text($0.0.name) }) == "$kp$" {
                 for (d, value) in body.closures[Int(n.value)].captureList {
                     emit(path + ":\(d.offset)\tpattern_named\t" + text(c.localTypes[d.id] ?? d.type) + " | " + types.text(d.name))
                     stack.append((value, here))

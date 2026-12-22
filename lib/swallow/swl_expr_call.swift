@@ -142,7 +142,7 @@ extension SwlExprChecker {
 
     /// The node whose overload a call calls.
     func callee(_ call: Int32) -> Int32 {
-        if body[call].kind == .subscriptRef { return call }
+        if body[call].kind == .subscriptRef || body[call].kind == .keyPathSubscript { return call }
         var at = body[call].first
         while body[at].kind == .paren || body[at].kind == .unresolvedSpecialize { at = body[at].first }
         return body[at].kind == .typeRef ? call : at
@@ -215,18 +215,22 @@ extension SwlExprChecker {
                     if types.kind(f) == .function { to = result(f) }
                 }
                 if param.flags.contains(.inout) { to = inout_(to) }
-                if !isInout(to) { transferConformances(from, to, loc) }
                 if types.kind(resolved(from)) == .lvalue, isInout(resolved(from)), !param.flags.contains(.inout), body[written].kind == .inoutRef {
                     let bare = withoutOptionals(resolved(to))
                     if pointerKind(bare) == nil, !isVariableOrMember(bare) { return .failed }
                 }
                 if let chosen, !isOp, !param.flags.contains(.variadic), let found = opening(chosen, i, to, from, written) {
                     // The value in it is what is passed.
-                    let type = types.opened(found.existential, opening(node, Int(a)))
+                    var type = types.opened(found.existential, opening(node, Int(a)))
                     openings.append(SwlOpening(loc: loc, existential: type))
+                    if isInout(resolved(from)) { type = inout_(type) }
                     opened.append((found.variable, found.binding))
+                    if !isInout(to) { transferConformances(type, to, loc) }
                     require(kind, type, to, loc)
-                } else { require(kind, from, to, loc) }
+                } else {
+                    if !isInout(to) { transferConformances(from, to, loc) }
+                    require(kind, from, to, loc)
+                }
                 if failed { return .failed }
             }
         }
@@ -259,6 +263,7 @@ extension SwlExprChecker {
         // known yet when upstream looks here.
         if [.coerce, .forcedCast, .conditionalCast].contains(body[written].kind) || strippedKind(written) == .dynamicType { return nil }
         var formal = params[i].type, given = resolved(to), binding = from
+        if isInout(given) { given = resolved(types.typeOperand(given, 0)) }
         if let inner = object(formal) { formal = inner; given = object(given).map { resolved($0) } ?? given }
         if types.kind(formal) == .metatype {
             guard types.kind(given) == .metatype, types.kind(from) == .existentialMetatype else { return nil }

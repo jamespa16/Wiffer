@@ -23,6 +23,9 @@ extension SwlExprChecker {
             var up = last.parent
             while let next = up, !next.is(StringLiteralExprSyntax.self), !next.is(SimpleStringLiteralExprSyntax.self) { up = next.parent }
             if let up { return SwlRange(start, offset(up.positionAfterSkippingLeadingTrivia)) }
+        case .identifier:
+            // `#function` is one token too.
+            if let macro = last.parent?.as(MacroExpansionExprSyntax.self), macro.macroName.id == last.id { return SwlRange(start, offset(macro.positionAfterSkippingLeadingTrivia)) }
         default: break
         }
         return SwlRange(start, offset(last.positionAfterSkippingLeadingTrivia))
@@ -327,6 +330,7 @@ extension SwlExprChecker {
             guard let base = e.base, e.declName.argumentNames == nil, e.declName.baseName.tokenKind != .keyword(.self), e.declName.baseName.tokenKind != .keyword(.`init`) else { return nil }
             return moduleNamed(base) == nil ? base : nil
         case .optionalChainingExpr(let e): return e.expression
+        case .infixOperatorExpr(let e): return e.operator.is(ArrowExprSyntax.self) ? e.rightOperand : nil
         default: return nil
         }
     }
@@ -379,6 +383,25 @@ extension SwlExprChecker {
             }
             return types.tuple(out)
         case .typeExpr(let e): return sema.resolve(e.type, typeScope)
+        case .infixOperatorExpr(let e):
+            // `(Int, inout T) throws(E) -> Void`
+            guard let arrow = e.operator.as(ArrowExprSyntax.self), let list = e.leftOperand.as(TupleExprSyntax.self) else { return nil }
+            var params: [SwlParam] = [], thrown = SwlType.none
+            for element in list.elements {
+                var flags: SwlParamFlags = [], type: SwlType
+                if let written = element.expression.as(TypeExprSyntax.self) { (type, flags) = sema.resolveParameter(written.type, typeScope) }
+                else if let named = self.type(of: element.expression) { type = sema.settingEscaping(named, false) } else { return nil }
+                if type.isError { return .error }
+                params.append(SwlParam(type: type, flags: flags))
+            }
+            guard let result = type(of: e.rightOperand) else { return nil }
+            var flags = SwlFunctionFlags.escaping
+            if let clause = arrow.effectSpecifiers?.throwsClause {
+                flags.insert(.throwing)
+                if let type = clause.type { thrown = sema.resolve(type, typeScope) }
+            }
+            if arrow.effectSpecifiers?.asyncSpecifier != nil { flags.insert(.async) }
+            return result.isError || thrown.isError ? .error : types.function(params, result, throwing: thrown, flags)
         default: return nil
         }
     }
@@ -467,7 +490,7 @@ extension SwlExprChecker {
         if body.nodes.count > SwlBody.maxNodes { return body.add(.error, span(expr)) }
         // Only what can name a type: the search is over the names in it.
         switch expr.as(ExprSyntaxEnum.self) {
-        case .genericSpecializationExpr, .memberAccessExpr, .typeExpr, .arrayExpr, .dictionaryExpr, .optionalChainingExpr, .tupleExpr:
+        case .genericSpecializationExpr, .memberAccessExpr, .typeExpr, .arrayExpr, .dictionaryExpr, .optionalChainingExpr, .tupleExpr, .infixOperatorExpr:
             if let e = expr.as(TupleExprSyntax.self), e.elements.count < 2 { break }
             if let type = type(of: expr) { return type.isError ? body.add(.error, span(expr)) : typeNode(type, span(expr)) }
         default: break
@@ -564,7 +587,7 @@ extension SwlExprChecker {
             return type.isError ? body.add(.error, span(e)) : typeNode(type, span(e))
         case .awaitExpr(let e): return error(e, "'await' is not supported: Wiffer has no concurrency")
         case .regexLiteralExpr(let e): return error(e, "regular expression literals are not supported")
-        case .keyPathExpr(let e): return error(e, "key paths are not supported yet")
+        case .keyPathExpr(let e): return make(keyPath: e)
         case .patternExpr(let e): return error(e, "'\(e.pattern.trimmedDescription)' is a pattern, which can only appear in 'case' and bindings")
         case .editorPlaceholderExpr(let e): return error(e, "editor placeholder in source file")
         case .missingExpr(let e): return error(e, "expected an expression")
@@ -755,6 +778,8 @@ extension SwlExprChecker {
             body[id].value = body.text(text)
             return id
         }
+        // What the parser found wrong in a segment has no value.
+        for case .stringSegment(let s) in e.segments where s.hasError { return error(e, "invalid escape sequence in literal") }
         // A `tap`: the call that makes the interpolation, then its appending calls.
         let variable = makeLocal(types.name("$interpolation"), range.start, isLet: false)
         declare(variable)

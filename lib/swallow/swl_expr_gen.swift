@@ -191,6 +191,9 @@ extension SwlExprChecker {
         case .tuple:
             return types.tuple(body.children(id).map { (part($0), body[$0].label) })
         case .subscriptRef: return subscripted(id)
+        case .keyPath: return generated(keyPath: id)
+        // The path does them in turn.
+        case .keyPathMember, .keyPathSubscript, .keyPathChain, .keyPathForce, .keyPathSelf: return .void
         case .array: return array(id, wanted)
         case .dictionary: return dictionary(id, wanted)
         case .closure: return closure(id, wanted)
@@ -395,10 +398,11 @@ extension SwlExprChecker {
         ids.map { SwlParam(type: part($0), label: body[$0].label) }
     }
 
-    private func subscripted(_ id: Int32) -> SwlType {
+    private func subscripted(_ id: Int32) -> SwlType { subscripted(id, of: part(body[id].first)) }
+    func subscripted(_ id: Int32, of object: SwlType) -> SwlType {
         let loc = SwlLoc(node: id)
         let children = body.children(id)
-        var base = part(children[0])
+        var base = object
         if base.isError || failed { return .error }
         let params = parameters(children[1...])
         if failed { return .error }

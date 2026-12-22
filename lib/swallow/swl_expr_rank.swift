@@ -245,7 +245,8 @@ extension SwlExprChecker {
             if at < na { return false }
             if trailing, !add(pa.last!, pb.last!) { isWrong = true }
         }
-        if !isWrong, !failed {
+        // Also those that adding the constraints has made already.
+        if !isWrong, !failed, score[.valueToOptional] == 0 {
             var solutions: [SwlSolution] = []
             let m = mark()
             solve(&solutions, m)
