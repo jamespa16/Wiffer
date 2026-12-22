@@ -421,6 +421,10 @@ extension SgnFunction {
             }
             return try branchThroughCleanups(d, [], isUnwind: true)
         }
+        if d.discards {
+            try destroy(v)
+            return try branchThroughCleanups(d, [], isUnwind: true)
+        }
         // A temporary's room is freed on the way.
         var value = t.isAddress() ? try load(v, take: true) : v
         let want = d.block.arguments.first?.bridged.getType()
@@ -581,10 +585,9 @@ extension SgnFunction {
     private func payload(_ args: [SgnArg], _ d: SwlDecl, into a: Value) throws(SgnError) {
         let t = a.bridged.getType()
         let isTupled = t.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
-        for (k, x) in args.enumerated() {
-            let to = isTupled ? try tupleElementAddr(a, k) : a
-            try emit(x, original: to)
-        }
+        var places = [a]
+        if isTupled { places = []; for k in args.indices { places.append(try tupleElementAddr(a, k)) } }
+        for (x, to) in zip(args, places) { try emit(x, original: to) }
     }
     /// Into memory whose type may be more abstract than the value's own.
     func emit(_ a: SgnArg, original to: Value) throws(SgnError) {

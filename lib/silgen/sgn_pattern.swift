@@ -232,7 +232,7 @@ extension SgnFunction {
         if !sema.isStored(d) { return SgnIgnored() }
         if e.isGlobal(d) { return try SgnGlobalInit(self, d, isUninitialized: isUninitialized) }
         let isReference = sema.referenceType(of: d) != sema.valueType(of: d)
-        if isLet, !isReference { return try SgnLetInit(self, d, isUninitialized: isUninitialized, hasDebugValue: hasDebugValue) }
+        if isLet, !isReference, !lowered(sema.valueType(of: d)).isMoveOnly() { return try SgnLetInit(self, d, isUninitialized: isUninitialized, hasDebugValue: hasDebugValue) }
         return try SgnBoxInit(self, d, isUninitialized ? .variable : nil)
     }
 
@@ -541,7 +541,7 @@ final class SgnMatch {
         guard let shared = r.cases.shared else {
             for d in own {
                 guard let at = s.variables[d.id] else { continue }
-                if at.box == nil, !s.isDerivedEquality { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
+                if !s.isDerivedEquality { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
             }
             return try finish(r.cases)
         }

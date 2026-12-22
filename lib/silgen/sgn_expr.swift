@@ -60,10 +60,10 @@ extension SgnFunction {
                 guard let d = e.literalInitializers(node, t, sema.signature(of: owner)).initializer, let proto = sema.known("ExpressibleByArrayLiteral"), let a = sema.associatedType(types.name("ArrayLiteralElement"), in: proto),
                       let array = sema.known("Array") else { throw unsupported("an array literal of another type", id) }
                 let member = sema.memberType(a, of: t), x = sema.signature(of: owner)?.reduce(member) ?? member, at = types.nominal(array, [x])
-                let v = SgnRValue(at, try self.array(body.children(id).map { [$0] }, x, at))
+                let v = SgnRValue(at, try preserving { () throws(SgnError) in try self.array(self.body.children(id).map { [$0] }, x, at) })
                 return try initialize(with: d, t, [v], t, want)
             }
-            return SgnRValue(t, try array(body.children(id).map { [$0] }, element, t))
+            return SgnRValue(t, try preserving { () throws(SgnError) in try self.array(self.body.children(id).map { [$0] }, element, t) })
         case .varargs: return SgnRValue(t, try array(body.children(id).map { [$0] }, types.typeOperand(t, 0), t))
         case .dictionary: return try dictionary(id, want)
         case .closure, .autoclosure:
@@ -92,6 +92,7 @@ extension SgnFunction {
             if body[inner].kind == .closure || body[inner].kind == .autoclosure || isFunctionReference(inner) {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
             }
+            if wanted.ast.node.function?.representation == .CFunctionPointer, body[inner].kind == .functionConversion { return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted)))) }
             return SgnRValue(t, try converted(try single(try emit(child(), want.ofProjection)), lowered(t)))
         case .metatypeConversion: return SgnRValue(t, try converted(try single(try emit(child(), .none)), lowered(t)))
         case .erasure: return SgnRValue(t, try erasure(child(), t, want))
@@ -333,11 +334,14 @@ extension SgnFunction {
 
     private func dynamicType(_ id: Int32) throws(SgnError) -> SgnRValue {
         let c = body.child(id, 0), t = type(id), mt = lowered(t)
-        let v = try single(try emit(c, .immediate))
-        let vt = lowered(type(c))
-        if vt.ast.isExistential() { return SgnRValue(t, SgnValue(try simple(.existentialMetatypeInst, [v.value!], mt))) }
-        if vt.ast.sgnIsReference || vt.ast.isArchetype() { return SgnRValue(t, SgnValue(try simple(.valueMetatypeInst, [v.value!], mt))) }
-        return try metatypeValue(t)
+        let vt = lowered(type(c)), isExistential = vt.ast.isExistential()
+        return try scope { () throws(SgnError) in
+            let v = try self.single(try self.emit(c, .immediate))
+            if isExistential || vt.ast.sgnIsReference || vt.ast.isArchetype() {
+                return SgnRValue(t, SgnValue(try self.simple(isExistential ? .existentialMetatypeInst : .valueMetatypeInst, [v.value!], mt)))
+            }
+            return try self.metatypeValue(t)
+        }
     }
 
     // MARK: Tuples and arrays
@@ -362,7 +366,6 @@ extension SgnFunction {
 
     /// `[a, b]`; an element of a dictionary is a pair of nodes.
     private func array(_ list: [[Int32]], _ element: SwlType, _ t: SwlType) throws(SgnError) -> SgnValue {
-        // What an element borrows is lent until the end of the expression around.
         let n = try self.integerLiteral(self.formal(self.types.builtin(.word)), list.count)
         let pair = self.types.tuple([(t, ""), (self.types.builtin(.rawPointer), "")].map { ($0.0, self.types.name($0.1)) })
         let made = try self.callLibrary("_allocateUninitializedArray", [element], [SgnValue(n)], [self.types.builtin(.word)], pair)
@@ -405,7 +408,7 @@ extension SgnFunction {
         var list: [[Int32]] = []
         for i in stride(from: 0, to: children.count - 1, by: 2) { list.append([children[i], children[i + 1]]) }
         let at = types.nominal(array, [pair])
-        let v = SgnRValue(at, try self.array(list, pair, at))
+        let v = SgnRValue(at, try preserving { () throws(SgnError) in try self.array(list, pair, at) })
         return try initialize(with: d, t, [v], t, want)
     }
 
@@ -493,13 +496,11 @@ extension SgnFunction {
         var room: Value?, isOurs = false
         if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == lt.getObjectType() { room = a } else if !isLoaded, !isLoadable(lt) { room = try temporary(lt); isOurs = true }
         let caught = makeBlock(postmatter: true)
-        _ = argument(caught, lowered(types.anyError))
         let saved = (throwDest, throwAddress)
-        (throwDest, throwAddress) = (SgnJumpDest(block: caught, depth: cleanups.count), nil)
-        discardsErrors += 1
+        (throwDest, throwAddress) = (SgnJumpDest(block: caught, depth: cleanups.count, discards: true), nil)
         var value: Value?
         do {
-            defer { (throwDest, throwAddress) = saved; discardsErrors -= 1 }
+            defer { (throwDest, throwAddress) = saved }
             value = try scope { () throws(SgnError) -> Value? in
                 if let room { try self.emit(self.body.child(id, 0), into: SgnAddressInit(room)); return nil }
                 return try self.forward(try self.plusOne(try self.single(try self.emit(self.body.child(id, 0), .none))))
@@ -510,7 +511,6 @@ extension SgnFunction {
             let arg = room == nil ? argument(next, lt) : nil
             if block != nil { try branch(next, value.map { [$0] } ?? []) }
             try at(caught, postmatter: true) { () throws(SgnError) in
-                if let v = caught.arguments.first { try self.destroy(v) }
                 if let room { try self.injectEnum(room, self.noneIndex); try self.branch(next) } else { try self.branch(next, [try self.none(lt)]) }
             }
             block = next
@@ -906,8 +906,8 @@ extension SgnFunction {
            types.operandCount(t) == 0 || types.typeOperand(t, 0) != objectType(type(c)) { kind = .arrayToPointer }
         switch kind {
         case .pointerToPointer:
-            let v = try emit(c, .none)
-            return try single(try callLibrary("_convertPointerToPointerArgument", [type(c), t], v.values, [type(c)], t))
+            let v = try materialize(try single(try emit(c, .none)))
+            return try single(try callLibrary("_convertPointerToPointerArgument", [type(c), t], [v], [type(c)], t))
         case .inoutToPointer:
             let isRead = types.kind(t) == .nominal && (types.text(sema.decls[Int(types.payload(t))].name) == "UnsafePointer" || types.text(sema.decls[Int(types.payload(t))].name) == "UnsafeRawPointer")
             let a = try addressOf(try lvalue(c, isRead ? .borrowedAddress : .readWrite))

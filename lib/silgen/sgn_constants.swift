@@ -189,7 +189,8 @@ extension SgnEmitter {
         case .enumElement: return effectiveAccess(d) >= .public
         default: break
         }
-        if c.isForeign, d.parent?.kind == .module { return false }
+        // What C calls is called from what others inline.
+        if c.isForeign, d.parent?.kind == .module { return effectiveAccess(d) >= .public }
         if d.isLocal { return isInlinable(d) }
         if effectiveAccess(d) < .public { return false }
         if c.kind == .allocator, let n = d.parent?.selfNominal, n.kind == .class, !d.modifiers.contains(.convenience) { return true }
@@ -244,6 +245,7 @@ extension SgnEmitter {
         }
         switch a {
         case .private, .fileprivate: return hidden
+        case _ where c.isForeign && cName(decl(c)) == nil: return .Shared
         case .internal: return .Hidden
         case .package: return isEmitted && isShared ? .PackageNonABI : .Package
         case .public, .open: return isEmitted ? .PublicNonABI : .Public
@@ -253,7 +255,7 @@ extension SgnEmitter {
     // MARK: Names
 
     func name(_ c: SgnConstant) -> String {
-        if c.kind == .closure { return closures[Int(c.decl)].name }
+        if c.kind == .closure { return closures[Int(c.decl)].name + (c.isForeign ? "To" : "") }
         if c.kind == .entryPoint { return "main" }
         let d = decl(c)
         let suffix: StaticString = c.isForeign ? "To" : ""
@@ -298,11 +300,24 @@ extension SgnEmitter {
         return SwlParam(type: me, flags: (d.kind == .accessor && d.storage?.isStatic == true) ? [] : d.selfFlags)
     }
 
+    /// Whether something local needs the generic parameters around it (CaptureInfo::hasGenericParamCaptures).
+    private func usesGenerics(_ body: SwlBody, _ root: Int32) -> Bool {
+        var work = [(body, root)], seen: Set<Int32> = []
+        while let (b, id) = work.popLast() {
+            guard id >= 0 else { continue }
+            let n = b[id]
+            for t in [n.type, n.subs] where !t.isNone { if types.contains(t, types.isTypeParameter) { return true } }
+            if n.kind == .declRef, n.decl >= 0, let local = localBodies[n.decl], seen.insert(n.decl).inserted { work.append((local, local.root)) }
+            for c in b.children(id) { work.append((b, c)) }
+        }
+        return false
+    }
+
     func shape(_ c: SgnConstant) -> SgnShape {
         var s = SgnShape()
         if c.kind == .closure {
             let e = closures[Int(c.decl)]
-            s.signature = sema.signature(of: e.owner)
+            s.signature = usesGenerics(e.body, e.node) ? sema.signature(of: e.owner) : nil
             s.captures = e.captures
             if types.kind(e.type) == .function {
                 s.params = types.functionParams(e.type)
@@ -329,7 +344,11 @@ extension SgnEmitter {
             s.result = sema.resultType(of: d)
             s.me = selfParam(d)
             if s.me != nil { s.representation = isRequirement(d) ? .WitnessMethod : .Method }
-            if d.isLocal { s.captures = localCaptures[d.id] ?? [] }
+            if d.isLocal {
+                s.captures = localCaptures[d.id] ?? []
+                if let up = d.parent, !d.isInTypeContext, let b = localBodies[d.id], sema.contextParams(of: d).count == sema.contextParams(of: up).count,
+                   !(s.params.map(\.type) + [s.result, s.thrown]).contains(where: { !$0.isNone && types.contains($0, types.isTypeParameter) }), !usesGenerics(b, b.root) { s.signature = nil }
+            }
             guard d.kind == .accessor, let storage = d.storage else { break }
             switch d.accessorKind {
             case .set: s.style = .setter
@@ -577,7 +596,7 @@ extension SgnEmitter {
     private func closureType(_ expected: BridgedASTType, _ s: SgnShape) -> BridgedASTType {
         let sig = signature(s.signature), own = expected.hasArchetype() ? expected.mapOutOfEnvironment() : expected
         let i = sig.isNull || sig.areAllParamsConcrete() ? own.node.function!.copy() : own.node.function!.sgnUnsubstituted()
-        i.representation = .Thin
+        i.representation = s.representation == .CFunctionPointer ? .CFunctionPointer : .Thin
         i.isNoEscape = false
         i.calleeConvention = .Direct_Unowned
         for c in s.captures { i.parameters.append(parameter(c, sig)) }
@@ -628,7 +647,7 @@ extension SgnEmitter {
         let d = decl(c)
         if c.kind == .enumElement { return true }
         guard let m = d.module, m.id == mainModule.id else { return false }
-        if c.isForeign { return cName(d)?.isDefined ?? false }
+        if c.isForeign, let n = cName(d) { return n.isDefined }
         if let e = cName(d), !e.isDefined { return false }
         if d.kind == .function, let b = d.syntax, !sgnHasBody(b) { return false }
         return true
@@ -642,6 +661,7 @@ extension SgnEmitter {
         case .closure:
             let e = closures[Int(c.decl)]
             if e.isAuto { f.nsilFlags.insert(.isTransparent) }
+            if c.isForeign { f.nsilThunkKind = .IsThunk }
             inlining([d], f)
             return
         case .onceFunction: f.nsilFlags.insert(.isGlobalInitOnce); return
@@ -657,7 +677,7 @@ extension SgnEmitter {
             f.nsilInlineStrategy = .NoInline
         }
         if d.derivedFor != nil, d.parent?.selfNominal?.kind == .enum, types.text(d.name) == "==" { f.nsilSemanticsAttrs.append(ast.string("derived_enum_equals")) }
-        if c.kind != .defaultArgument, c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
+        if c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
         let sources = d.kind == .accessor ? [d, d.storage ?? d] : [d]
         inlining(sources, f)
         switch codeModel(d, sources, info(c).signature) {
@@ -686,6 +706,7 @@ extension SgnEmitter {
                 }
             }
         }
+        if c.isForeign, cName(d) == nil { f.nsilThunkKind = .IsThunk }
         if c.isForeign, let e = cName(d) {
             if e.isDefined { f.nsilThunkKind = .IsThunk }
             f.nsilOtherAttributes.append(ast.string("[asmname \"" + e.name + "\"]"))

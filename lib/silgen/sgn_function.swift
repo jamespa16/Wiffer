@@ -64,6 +64,8 @@ struct SgnAccess {
 struct SgnJumpDest {
     var block: BasicBlock
     var depth: Int
+    /// `try?`: an error is destroyed on the way.
+    var discards = false
 }
 
 /// Where a variable is (SILGenFunction::VarLoc).
@@ -148,7 +150,6 @@ final class SgnFunction {
     /// In an accessor that nobody wrote: what it is for, which it asks directly; and the
     /// property that this one overrides.
     var ownStorage: Int32 = -1, superStorage: Int32 = -1
-    var discardsErrors = 0
     var captureLists: Set<Int32> = []
     /// The statements of the main file.
     var isTopLevel = false

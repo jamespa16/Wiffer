@@ -49,7 +49,7 @@ extension SgnNames {
             var inner = scope
             switch node.kind {
             case .closure:
-                let name = SgnClosureName(type: node.type, index: counters[c].closures, isAuto: false, context: scopes[scope].context)
+                let name = SgnClosureName(type: sema.types.sgnForSwift(node.type), index: counters[c].closures, isAuto: false, context: scopes[scope].context)
                 counters[c].closures += 1
                 out.closures[id] = name
                 counters.append(SgnCounters())

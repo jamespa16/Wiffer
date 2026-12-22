@@ -5,6 +5,17 @@
 // SILGenPoly.cpp and lib/SIL/IR/TypeLowering.cpp's getDeclCaptureKind (Apache License 2.0
 // with Runtime Library Exception; swift.org).
 
+extension SwlTypes {
+    /// The Swift type of a closure that becomes a C function: such a one always escapes.
+    func sgnForSwift(_ t: SwlType) -> SwlType {
+        guard kind(t) == .function else { return t }
+        var flags = SwlFunctionFlags(rawValue: payload(t))
+        guard flags.contains(.conventionC) else { return t }
+        flags.insert(.escaping); flags.remove(.conventionC)
+        return function(functionParams(t), typeOperand(t, 0), throwing: typeOperand(t, 1), flags)
+    }
+}
+
 extension SgnFunction {
     // MARK: What a closure uses
 
@@ -69,8 +80,12 @@ extension SgnFunction {
     func closure(_ node: Int32, _ expected: BridgedType) throws(SgnError) -> SgnConstant {
         if let k = closureIndices[ObjectIdentifier(body)]?[node] { return k }
         guard let name = bodyNames.closures[node] else { throw error("internal error: a closure without a number", node) }
-        let n = body[node], t = type(node)
+        let n = body[node], isForC = expected.ast.node.function?.representation == .CFunctionPointer
+        var t = type(node)
         guard types.kind(t) == .function else { throw error("internal error: a closure that isn't a function", node) }
+        if isForC {
+            t = types.sgnForSwift(t)
+        }
         let isNoEscape = !SwlFunctionFlags(rawValue: types.payload(t)).contains(.escaping)
         var s = SgnClosureEntity(name: names.mangle(owner) { $0.closure(name) }, body: body, node: node, context: .closure(name), type: t, owner: owner)
         // One with parameters stands for a function.
@@ -90,7 +105,7 @@ extension SgnFunction {
         }
         used = used.filter { variables[$0.id] != nil || !e.isGlobal($0) }
         s.captures = used.map { capture($0, isNoEscape: isNoEscape) }
-        s.lowered = expected.ast
+        s.lowered = isForC ? lowered(t).ast : expected.ast
         return entity(node, s)
     }
     private var names: SgnNames { e.names }
@@ -199,6 +214,12 @@ extension SgnFunction {
     /// emitClosureValue
     func closureValue(_ c: SgnConstant, _ subs: [SwlType], _ t: SwlType, _ want: BridgedType?) throws(SgnError) -> SgnValue {
         let expected = want ?? lowered(t)
+        if expected.ast.node.function?.representation == .CFunctionPointer {
+            var k = c
+            k.isForeign = true
+            guard e.info(c).shape.captures.isEmpty else { throw error("internal error: a C function that captures") }
+            return SgnValue(try functionRef(e.function(k)))
+        }
         // Its captures decide its type.
         let g = e.function(c), i = e.info(c), f = i.type.node.function!
         let fn = try functionRef(g)
@@ -290,7 +311,7 @@ extension SgnFunction {
         let f = v.type.ast.node.function!, g = to.ast.node.function!
         if f.representation == .CFunctionPointer || g.representation == .CFunctionPointer {
             if g.representation == .CFunctionPointer { throw unsupported("a Swift function as a C function") }
-            throw unsupported("a C function as a Swift function")
+            return try reabstracted(v, to)
         }
         let fits = isCompatible(v.type.ast, to.ast)
         if f.representation != .Thick {

@@ -418,6 +418,18 @@ extension SgnFunction {
         // What the reading and the writing share is evaluated once.
         var base = base
         if let b = base, b.hasCleanup { base = try borrowed(b) }
+        // The setter gets copies of the indices.
+        var again = p
+        if !l.kind.isRead, case .accessor(var u) = p {
+            for (i, x) in u.indices.enumerated() {
+                if case .value(var r) = x {
+                    for k in r.values.indices where r.values[k].hasCleanup { r.values[k] = try plusOne(SgnValue(r.values[k].value!)) }
+                    u.indices[i] = .value(r)
+                }
+            }
+            again = .accessor(u)
+        }
+        let write = again
         let t = lowered(l.type)
         let to = try temporary(t)
         let v = try get(p, base, l.type, SgnWant(SgnAddressInit(to)))
@@ -440,7 +452,7 @@ extension SgnFunction {
                 try s.copyAddr(to, copy, take: false, initialize: true)
                 value = SgnValue(copy, s.push(.destroy(copy)))
             }
-            try s.set(p, .value(try s.rvalue(l.type, value)), kept)
+            try s.set(write, .value(try s.rvalue(l.type, value)), kept)
             try s.endAccesses(to: access)
             try s.popCleanups(to: depth)
         }

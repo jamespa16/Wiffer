@@ -73,13 +73,13 @@ extension SgnEmitter {
             return s
         }
         func named(_ body: SwlBody, _ context: SgnContext) throws(SgnError) -> SgnFunction { try make(body, names.number(body, context)) }
+        if c.isForeign { return try make(none, SgnBodyNames()).emitForeignThunk() }
         switch c.kind {
         case .closure:
             let e = closures[Int(c.decl)]
             try make(e.body, e.names).emitBody()
         case .entryPoint: try named(given ?? none, .decl(d)).emitMain()
         case .function:
-            if c.isForeign { return try make(none, SgnBodyNames()).emitForeignThunk() }
             if let b = localBodies[d.id] { return try (b.owner.isInTypeContext ? named(b, .decl(d)) : make(b, localNames[d.id] ?? SgnBodyNames())).emitBody() }
             if let b = sema.checkBody(of: d) { return try named(b, .decl(d)).emitBody() }
             if d.derivedFor != nil || d.storage?.derivedFor != nil { return try named(derivedBody(d), .decl(d)).emitBody() }
@@ -150,7 +150,7 @@ extension SgnEmitter {
                         if sema.siblings(of: d)[0] === d { force(constant(.onceFunction, d)) }
                         force(constant(.globalAccessor, d))
                     } else { _ = global(d) }
-                } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : d.binding?.initializer != nil { force(constant(.initialValue, d)) }
+                } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : d.binding?.initializer != nil || sema.hasInitialValue(d) { force(constant(.initialValue, d)) }
             }
             for a in d.accessors where a.syntax != nil { force(constant(.function, a)) }
             if d.kind == .variable, d.modifiers.contains(.lazy), !d.isStatic { force(constant(.function, accessor(d, .get))) }
