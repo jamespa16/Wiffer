@@ -23,7 +23,7 @@ struct SwlSolution {
     var typed: [(node: Int32, type: SwlType)] = []
     var matches: [SwlMatch] = []
     var openings: [SwlOpening] = []
-    var targets: [SwlTarget] = []
+    var targets: [SwlGoal] = []
     var forced: [Int32] = []
     var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
     var locals: [(decl: Int32, type: SwlType)] = []
@@ -33,7 +33,7 @@ struct SwlSolution {
 }
 
 /// An expression and what it is for.
-struct SwlTarget {
+struct SwlGoal {
     enum Purpose: UInt8 { case unused, initialization, returned, closureResult, branch, condition, thrown, argument, sequence, compared, subject }
     var node: Int32
     var wanted = SwlType.none
@@ -276,7 +276,8 @@ extension SwlExprChecker {
 
     /// Checks one expression in the middle of a closure's body: what it finds becomes
     /// part of the state around it.
-    func solveNested(_ target: SwlTarget) {
+    func solveNested(_ given: SwlGoal) {
+        var target = given
         let savedVars = scopeVars, savedConstraints = scopeConstraints, savedFloor = floor, savedBest = bestScore, savedScore = score
         scopeVars = []
         scopeConstraints = []
@@ -285,7 +286,7 @@ extension SwlExprChecker {
         score = SwlScore()
         let firstVar = Int32(vars.count)
         let hadParts = typed.count
-        generate(target)
+        generate(&target)
         targets.append(target)
         var solutions: [SwlSolution] = []
         if !failed {
@@ -312,18 +313,20 @@ extension SwlExprChecker {
         for id in used where states[Int(id)] != .retired { retire(id) }
         commit(solutions[0])
         simplifyAll()
+        if target.pattern >= 0, !failed, let type = typed.last(where: { $0.node == target.node })?.type { bind(pattern: target.pattern, simplify(patternType(target, simplify(type)))) }
     }
 
     /// Checks an expression, or an expression with the pattern it is bound to, and rewrites
     /// it. False if it is wrong.
     @discardableResult
-    func run(_ target: SwlTarget) -> Bool {
+    func run(_ given: SwlGoal) -> Bool {
+        var target = given
         if isNested {
             if !failed { solveNested(target) }
             return !failed
         }
         reset()
-        generate(target)
+        generate(&target)
         var solutions: [SwlSolution] = []
         if !failed {
             let m = mark()
@@ -338,8 +341,12 @@ extension SwlExprChecker {
             commit(solutions[0])
             targets.append(target)
             apply()
+            runMatches()
+            runPending()
             return true
         }
+        if target.pattern >= 0 { poison(target.pattern) }
+        body[target.node].type = .error
         hasErrors = true
         if isReported { return false }
         if isTooComplex { fail(target.node, "the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions") }

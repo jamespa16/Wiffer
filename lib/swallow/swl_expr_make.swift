@@ -56,6 +56,7 @@ extension SwlExprChecker {
     /// A use of a local variable inside closures that it is outside of.
     func capture(_ decl: SwlDecl) {
         guard decl.kind == .variable || decl === selfDecl else { return }
+        if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl) }
         let from = home[decl.id] ?? -1
         var at = closure
         while at >= 0, at != from {
@@ -90,8 +91,8 @@ extension SwlExprChecker {
     }
 
     /// What a name means here.
-    func make(name syntax: DeclReferenceExprSyntax) -> Int32 {
-        let range = span(syntax)
+    func make(name syntax: DeclReferenceExprSyntax, at place: SwlRange? = nil) -> Int32 {
+        let range = place ?? span(syntax)
         let token = syntax.baseName
         switch token.tokenKind {
         case .wildcard: return body.add(.discardAssignment, range)
@@ -613,7 +614,7 @@ extension SwlExprChecker {
                 let name = sema.name(item.name)
                 let value: Int32
                 if let initializer = item.initializer { value = make(initializer.value) }
-                else { value = make(name: DeclReferenceExprSyntax(item.name, in: item)) }
+                else { value = make(name: DeclReferenceExprSyntax(baseName: item.name), at: span(item.name)) }
                 let decl = makeLocal(name, offset(item.name.positionAfterSkippingLeadingTrivia), isLet: item.specifier?.specifier.tokenKind != .keyword(.weak))
                 if let specifier = item.specifier {
                     if specifier.specifier.tokenKind == .keyword(.weak) { decl.modifiers.insert(.weak) }
@@ -662,10 +663,17 @@ extension SwlExprChecker {
             // One expression is what the closure returns.
             if statements.count == 1, !body[statements[0]].kind.isStatement {
                 let value = body.wrap(statements[0], .returnStmt, .none)
-                _ = value
+                body[value].flags.insert(.impliedResult)
                 body[statements[0]].flags = [.implicit, .single]
                 body[id].flags.insert(.single)
             } else if statements.count == 1, body[statements[0]].kind == .returnStmt { body[id].flags.insert(.single) }
+            else if statements.count == 1, body[statements[0]].kind == .ifStmt || body[statements[0]].kind == .switchStmt, canBeValue(statements[0]) {
+                let statement = body.wrap(statements[0], .returnStmt, .none)
+                let value = whole(statement, SwlRange(Int(body[statement].start), Int(body[statement].end)))
+                body[value].flags.insert(.impliedResult)
+                body.setChildren(statements[0], [value])
+                body[statements[0]].flags = [.implicit, .single]
+            }
         }
         body.closures[Int(index)].captureList = captured
         if body.closures[Int(index)].paramTypes.count < body.closures[Int(index)].params.count {
@@ -673,9 +681,4 @@ extension SwlExprChecker {
         }
         return id
     }
-}
-
-private extension DeclReferenceExprSyntax {
-    /// A captured variable's name, as a use of it.
-    init(_ token: TokenSyntax, in item: ClosureCaptureSyntax) { self.init(baseName: token) }
 }

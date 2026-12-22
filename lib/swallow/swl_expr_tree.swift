@@ -288,6 +288,11 @@ public final class SwlBody {
     /// What an unresolved name can be.
     var alternatives: [[SwlDecl]] = []
     public internal(set) var root: Int32 = -1
+    /// Bodies of local functions, and of the members of local types.
+    public internal(set) var nested: [SwlBody] = []
+    /// A local function's: what it uses of the functions around it.
+    public internal(set) var captures: [SwlDecl] = []
+    public internal(set) var hasErrors = false
     /// A body with more nodes than this is an error.
     static let maxNodes = 4_000_000
 

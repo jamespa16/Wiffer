@@ -203,6 +203,8 @@ public final class SwlDecl {
     var params: [SwlParamDecl] = []
     /// The type was written `T!`.
     var isUnwrapped = false
+    /// A parameter, as the body sees it.
+    var isParameter = false
     var hasSendingResult = false
     /// A function's or accessor's `self`, if it is a member.
     var selfFlags: SwlParamFlags = []
@@ -518,7 +520,7 @@ extension SwlSema {
         }
     }
 
-    private func addModifiers(_ list: DeclModifierListSyntax, to decl: SwlDecl) {
+    func addModifiers(_ list: DeclModifierListSyntax, to decl: SwlDecl) {
         for modifier in list { addModifier(modifier, to: decl) }
     }
 

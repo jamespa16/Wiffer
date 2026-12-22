@@ -193,7 +193,7 @@ public final class SwlSema {
         guard decl.file >= 0 else { return }
         report(message, file: decl.file, SwlRange(Int(decl.offset), Int(decl.offset)), id)
     }
-    private func report(_ message: String, file: Int32, _ range: SwlRange, _ id: String) {
+    func report(_ message: String, file: Int32, _ range: SwlRange, _ id: String) {
         // The same type can be resolved for more than one reason.
         if diagnostics.count > 10_000 { return }
         if let last = diagnostics.last, last.range == range, last.file == Int(file), last.message == message { return }
@@ -202,6 +202,16 @@ public final class SwlSema {
         }
     }
     private var reported: Set<String> = []
+
+    // MARK: Of the expression checker (swl_stmt_check.swift)
+    var specializedCache: [Int64: Bool] = [:]
+    var operatorTable: [SwlName: [SwlDecl]]?
+    var assignmentOperators: [SwlName: Bool] = [:]
+    /// Initial values that were checked for the types of their variables.
+    var initializers: [Int32: SwlBody] = [:]
+    var initializing: Set<Int32> = []
+    public internal(set) var exprWork = 0
+    public internal(set) var mostExprWork = 0
     var genericUses: [SwlGenericUse] = []
     var knownUses: Set<SwlGenericUse.Key> = []
 

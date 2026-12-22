@@ -78,10 +78,42 @@ final class SwlExprChecker {
     var home: [Int32: Int32] = [:]
     /// Labels of the statements around: `outer: for`.
     var hasErrors = false
+    /// Local functions and types, with what is in scope where they are.
+    var snapshots: [Int32: [(name: SwlName, decl: SwlDecl, closure: Int32)]] = [:]
+    var jumps: [SwlJump] = []
+    /// Of the pattern being made: `let` or `var`, once there is one; the variables so far;
+    /// those of the case's first pattern; and those of a global or a property.
+    var patternLet: Bool?
+    var patternDecls: [SwlDecl] = []
+    var sharedDecls: [SwlDecl]?
+    var existingDecls: [SwlDecl]?
+    var patternSources: [Int32: SwlPatternSource] = [:]
+    /// Patterns that turned out to be values.
+    var remade: [Int32: Int32] = [:]
+    /// Variables that a pattern has given a type.
+    var bound: Set<Int32> = []
+    var isFinishing = false
+    /// Comparisons in patterns that are left to check.
+    var pendingMatches: [SwlGoal] = []
+    /// The first thing found wrong inside a closure.
+    var failure: (node: Int32, message: String)?
 
     // MARK: What a statement needs (swl_stmt_check.swift)
     var resultType = SwlType.none
-    var isUnwrappedResult = false
+    /// The function's result has `some P` in it.
+    var opaqueResult = SwlType.none
+    /// For each `do` with `catch` around: the type it says it catches, or none.
+    var caught: [SwlType] = []
+    /// What the branches of an `if` expression have to give, or have given.
+    var branchType = SwlType.none
+    var branchTypes: [(type: SwlType, loc: SwlLoc)] = []
+    /// Inside closures: local declarations and switches to look at when all is solved.
+    var pendingLocals: [Int32] = []
+    var pendingSwitches: [Int32] = []
+    /// Declarations of the functions around a local one.
+    var outer: Set<Int32> = []
+    /// Nodes that something has been reported about.
+    var checked: Set<Int32> = []
 
     // MARK: The solver (swl_expr_system.swift)
     var vars: [SwlVar] = []
@@ -112,7 +144,7 @@ final class SwlExprChecker {
     /// Nodes whose reference or result, a `T!`, is unwrapped.
     var forcedNodes: [Int32] = []
     /// Expressions in closures' bodies, to be rewritten once all is solved.
-    var targets: [SwlTarget] = []
+    var targets: [SwlGoal] = []
     /// Types of closures' parameters and of what is declared in them, while they are open.
     var localTypes: [Int32: SwlType] = [:]
     /// The function types of closures.

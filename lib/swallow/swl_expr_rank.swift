@@ -87,8 +87,8 @@ extension SwlExprChecker {
         }
         // Types of literals, joins and short initialisers.
         for (loc, ta) in a.preferred {
-            guard let tb = b.preferred.first(where: { $0.loc == loc })?.type, ta != tb else { continue }
-            var ta = ta, tb = tb
+            guard let other = b.preferred.first(where: { $0.loc == loc })?.type, ta != other else { continue }
+            var ta = ta, tb = other
             if loc.part == .constructor {
                 ta = withoutOptionals(ta); tb = withoutOptionals(tb)
                 guard types.kind(ta) == .function, types.kind(tb) == .function else { continue }

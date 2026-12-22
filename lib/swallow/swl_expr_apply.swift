@@ -32,7 +32,8 @@ extension SwlExprChecker {
         }
     }
 
-    private func apply(_ t: SwlTarget) {
+    private func apply(_ t: SwlGoal) {
+        if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
             id = coerce(id, rvalues(type(id)))
@@ -40,9 +41,9 @@ extension SwlExprChecker {
             id = coerce(id, simplify(t.wanted))
         } else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
         put(id, for: t.node)
+        if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
         if t.pattern >= 0 {
-            let whole = type(t.node)
-            finish(pattern: t.pattern, t.isOptional ? object(whole) ?? whole : whole)
+            finish(pattern: t.pattern, patternType(t, type(t.node)))
         }
     }
 
@@ -516,10 +517,6 @@ extension SwlExprChecker {
         switch node.kind {
         case .closure, .tap:
             // Statements: their expressions are targets of their own.
-            if node.kind == .tap {
-                let first = apply(kids[0])
-                put(coerce(first, node.type), for: kids[0])
-            }
             return id
         case .declRef, .unresolvedName:
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a name") }

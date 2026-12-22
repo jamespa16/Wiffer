@@ -1,0 +1,550 @@
+// Statements and patterns from syntax: the first step of the expression checker for
+// what isn't an expression (swl_expr_make.swift). After lib/Sema's PreCheckTarget.cpp and
+// ResolvePattern in TypeCheckPattern.cpp (swl_expr.swift).
+
+/// Something that `break` and `continue` can leave.
+struct SwlJump {
+    var node: Int32
+    var label: SwlName
+    var isLoop: Bool
+    /// `break` without a label leaves it.
+    var isDefault: Bool
+}
+
+/// What a pattern whose meaning depends on the type it is matched with was written as.
+struct SwlPatternSource {
+    var expr: ExprSyntax
+    var scopes: [(name: SwlName, decl: SwlDecl, closure: Int32)]
+    var closure: Int32
+}
+
+extension SwlExprChecker {
+    // MARK: Blocks
+
+    /// The statements of a block, whose declarations go into the current scope.
+    func make(statements list: CodeBlockItemListSyntax) -> [Int32] {
+        // Functions and types can be used before their place.
+        var locals: [Int: [SwlDecl]] = [:]
+        for item in list {
+            guard case .decl(let d) = item.item, !d.is(VariableDeclSyntax.self) else { continue }
+            let made = sema.makeDecls(d, in: context, file)
+            for decl in made {
+                if decl.kind == .extension || decl.kind == .protocol || decl.kind.isOperator || decl.kind == .precedenceGroup { fail(span(d), "this declaration is only valid at file scope"); continue }
+                if decl.kind.isNominal { sema.fillMemberTables(of: decl) }
+                if decl.kind.isType { context.memberTable[decl.name, default: []].append(decl) }
+                declare(decl)
+            }
+            locals[offset(d.position)] = made
+        }
+        var out: [Int32] = []
+        for item in list {
+            if case .decl(let d) = item.item {
+                if let v = d.as(VariableDeclSyntax.self) { out += make(variables: v) }
+                else { for decl in locals[offset(d.position)] ?? [] { out.append(localDecl(decl, span(d))) } }
+            } else { out += make(item: item) }
+        }
+        return out
+    }
+    func make(item: CodeBlockItemSyntax) -> [Int32] {
+        switch item.item {
+        case .decl: return []
+        case .stmt(let s): return [make(statement: s, .empty)]
+        case .expr(let e):
+            if let e = e.as(IfExprSyntax.self) { return [make(ifStatement: e, .empty)] }
+            if let e = e.as(SwitchExprSyntax.self) { return [make(switchStatement: e, .empty)] }
+            return [make(e)]
+        }
+    }
+    private func localDecl(_ decl: SwlDecl, _ range: SwlRange) -> Int32 {
+        let id = body.add(.localDecl, range)
+        body[id].decl = decl.id
+        snapshots[id] = scopes
+        return id
+    }
+    func make(block: CodeBlockSyntax) -> Int32 {
+        inScope { body.add(.brace, span(block), make(statements: block.statements)) }
+    }
+
+    private func make(variables d: VariableDeclSyntax) -> [Int32] {
+        let bindings = Array(d.bindings)
+        if bindings.contains(where: { $0.accessorBlock != nil }) || d.modifiers.contains(where: { $0.name.tokenKind == .keyword(.lazy) }) {
+            // Computed, observed or lazy: like one that isn't local.
+            let made = sema.makeDecls(DeclSyntax(d), in: context, file)
+            return made.map { decl in
+                let id = localDecl(decl, span(d))
+                declare(decl)
+                return id
+            }
+        }
+        let isLet = d.bindingSpecifier.tokenKind == .keyword(.let)
+        var out: [Int32] = []
+        var made: [(SwlDecl)] = []
+        for (i, binding) in bindings.enumerated() {
+            var type = binding.typeAnnotation?.type
+            var next = i + 1
+            while type == nil, binding.initializer == nil, bindings[next - 1].initializer == nil, next < bindings.count {
+                type = bindings[next].typeAnnotation?.type
+                next += 1
+            }
+            let value = binding.initializer.map { make($0.value) }
+            patternDecls = []
+            var pattern = inPattern(isLet) { make(pattern: binding.pattern) }
+            if let type { pattern = typed(pattern, type) }
+            for decl in patternDecls {
+                sema.addModifiers(d.modifiers, to: decl)
+                decl.binding = binding
+                if value == nil { uninitialized.insert(decl.id) }
+            }
+            let range = SwlRange(span(d).start, span(binding).end)
+            out.append(body.add(.bindingDecl, range, [pattern, value ?? body.add(.none, range)]))
+            made += patternDecls
+            // Seen from the next one on.
+            for decl in patternDecls { declare(decl) }
+        }
+        return out
+    }
+
+    // MARK: Statements
+
+    private func make(statement s: StmtSyntax, _ label: SwlName) -> Int32 {
+        let range = span(s)
+        func value(_ kind: SwlNodeKind, _ e: ExprSyntax?) -> Int32 { body.add(kind, range, e.map { [make($0)] } ?? []) }
+        switch s.as(StmtSyntaxEnum.self) {
+        case .labeledStmt(let s): return make(statement: s.statement, sema.name(s.label))
+        case .expressionStmt(let s):
+            if let e = s.expression.as(IfExprSyntax.self) { return make(ifStatement: e, label) }
+            if let e = s.expression.as(SwitchExprSyntax.self) { return make(switchStatement: e, label) }
+            return make(s.expression)
+        case .returnStmt(let s): return value(.returnStmt, s.expression)
+        case .throwStmt(let s): return value(.throwStmt, s.expression)
+        case .discardStmt(let s): return value(.discardStmt, s.expression)
+        case .yieldStmt(let s):
+            switch s.yieldedExpressions {
+            case .single(let e): return value(.yieldStmt, e)
+            case .multiple(let list): return body.add(.yieldStmt, range, list.elements.map { make($0.expression) })
+            }
+        case .breakStmt(let s): return jump(.breakStmt, s.label, range)
+        case .continueStmt(let s): return jump(.continueStmt, s.label, range)
+        case .fallThroughStmt: return body.add(.fallthroughStmt, range)
+        case .deferStmt(let s):
+            let outer = jumps
+            jumps = []
+            defer { jumps = outer }
+            return body.add(.deferStmt, range, [make(block: s.body)])
+        case .guardStmt(let s):
+            let id = body.add(.guardStmt, range)
+            // What the conditions declare is there after the statement, not in its body.
+            let before = scopes
+            let conditions = make(conditions: s.conditions)
+            let after = scopes
+            scopes = before
+            let block = make(block: s.body)
+            scopes = after
+            body.setChildren(id, conditions + [block])
+            body[id].value = Int32(conditions.count)
+            return id
+        case .whileStmt(let s):
+            let id = body.add(.whileStmt, range)
+            inJump(id, label, isLoop: true) {
+                inScope {
+                    let conditions = make(conditions: s.conditions)
+                    body.setChildren(id, conditions + [make(block: s.body)])
+                    body[id].value = Int32(conditions.count)
+                }
+            }
+            return id
+        case .repeatStmt(let s):
+            let id = body.add(.repeatStmt, range)
+            inJump(id, label, isLoop: true) { body.setChildren(id, [make(block: s.body), make(s.condition)]) }
+            return id
+        case .forStmt(let s):
+            let id = body.add(.forStmt, range)
+            body[id].value = Int32(body.loops.count)
+            body.loops.append(SwlLoop())
+            let sequence = make(s.sequence)
+            inJump(id, label, isLoop: true) {
+                inScope {
+                    patternDecls = []
+                    var pattern = inPattern(true) { make(pattern: s.pattern) }
+                    if s.caseKeyword != nil { body[id].flags.insert(.explicit) }
+                    if let type = s.typeAnnotation?.type { pattern = typed(pattern, type) }
+                    for decl in patternDecls { declare(decl) }
+                    let clause = s.whereClause.map { make($0.condition) } ?? body.add(.none, range)
+                    body.setChildren(id, [pattern, sequence, clause, make(block: s.body)])
+                }
+            }
+            return id
+        case .doStmt(let s):
+            let id = body.add(.doStmt, range)
+            inJump(id, label, isLoop: false, isDefault: false) {
+                if let clause = s.throwsClause { body[id].thrown = clause.type.map { sema.resolve($0, typeScope) } ?? types.anyError; body[id].flags.insert(.explicit) }
+                let block = make(block: s.body)
+                body.setChildren(id, [block] + s.catchClauses.map { make(catch: $0) })
+            }
+            return id
+        case .thenStmt(let s): return value(.thenStmt, s.expression)
+        case .missingStmt: return error(s, "expected a statement")
+        default: return error(s, "this statement is not supported")
+        }
+    }
+
+    private func inJump(_ id: Int32, _ label: SwlName, isLoop: Bool, isDefault: Bool = true, _ make: () -> Void) {
+        if !label.isEmpty, jumps.contains(where: { $0.label == label }) { fail(id, "label '\(types.text(label))' cannot be reused on an inner statement") }
+        jumps.append(SwlJump(node: id, label: label, isLoop: isLoop, isDefault: isDefault))
+        make()
+        jumps.removeLast()
+    }
+    private func jump(_ kind: SwlNodeKind, _ label: TokenSyntax?, _ range: SwlRange) -> Int32 {
+        let id = body.add(kind, range)
+        let name = label.map { sema.name($0) } ?? .empty
+        let what = kind == .breakStmt ? "break" : "continue"
+        let found = jumps.last { name.isEmpty ? $0.isDefault && (kind == .breakStmt || $0.isLoop) : $0.label == name }
+        guard let found else {
+            fail(range, name.isEmpty ? (kind == .breakStmt ? "unlabeled 'break' is only allowed inside a loop or switch, a labeled break is required to exit an if or do" : "'continue' is only allowed inside a loop")
+                                     : "cannot find label '\(types.text(name))' in scope")
+            return id
+        }
+        if kind == .continueStmt, !found.isLoop { fail(range, "'\(what)' cannot be used with a label that is not a loop's") }
+        body[id].value = found.node
+        return id
+    }
+
+    private func make(conditions list: ConditionElementListSyntax) -> [Int32] {
+        list.map { element in
+            let range = span(element.condition)
+            switch element.condition {
+            case .expression(let e): return make(e)
+            case .availability: return body.add(.availableCondition, range)
+            case .matchingPattern(let c):
+                let value = make(c.initializer.value)
+                patternDecls = []
+                var pattern = inPattern(nil) { make(pattern: c.pattern) }
+                if let type = c.typeAnnotation?.type { pattern = typed(pattern, type) }
+                for decl in patternDecls { declare(decl) }
+                return body.add(.bindingCondition, range, [pattern, value])
+            case .optionalBinding(let c):
+                let value: Int32
+                if let given = c.initializer?.value { value = make(given) }
+                else if let name = c.pattern.as(IdentifierPatternSyntax.self) { value = make(name: DeclReferenceExprSyntax(baseName: name.identifier), at: span(name)) }
+                else { value = error(c, "unwrap condition requires a valid identifier") }
+                patternDecls = []
+                var pattern = inPattern(c.bindingSpecifier.tokenKind == .keyword(.let)) { make(pattern: c.pattern) }
+                if let type = c.typeAnnotation?.type { pattern = typed(pattern, type) }
+                for decl in patternDecls { declare(decl) }
+                pattern = body.add(.somePattern, at: pattern, [pattern])
+                let id = body.add(.bindingCondition, range, [pattern, value])
+                body[id].flags.insert(.explicit)
+                return id
+            }
+        }
+    }
+
+    // MARK: If and switch
+
+    func make(if e: IfExprSyntax, isExpression: Bool) -> Int32 { whole(make(ifStatement: e, .empty), span(e)) }
+    func make(switch e: SwitchExprSyntax, isExpression: Bool) -> Int32 { whole(make(switchStatement: e, .empty), span(e)) }
+
+    private func make(ifStatement e: IfExprSyntax, _ label: SwlName) -> Int32 {
+        let id = body.add(.ifStmt, span(e))
+        inJump(id, label, isLoop: false, isDefault: false) {
+            let (conditions, block) = inScope { () -> ([Int32], Int32) in
+                let conditions = make(conditions: e.conditions)
+                return (conditions, make(block: e.body))
+            }
+            let other: Int32
+            switch e.elseBody {
+            case .ifExpr(let next)?: other = make(ifStatement: next, .empty)
+            case .codeBlock(let block)?: other = make(block: block)
+            case nil: other = body.add(.none, span(e))
+            }
+            body.setChildren(id, conditions + [block, other])
+            body[id].value = Int32(conditions.count)
+        }
+        return id
+    }
+
+    private func make(switchStatement e: SwitchExprSyntax, _ label: SwlName) -> Int32 {
+        let id = body.add(.switchStmt, span(e))
+        let subject = make(e.subject)
+        inJump(id, label, isLoop: false) {
+            var cases: [Int32] = []
+            for element in e.cases {
+                guard case .switchCase(let c) = element else { continue }
+                cases.append(inScope {
+                    var items: [Int32] = []
+                    var shared: [SwlDecl] = []
+                    switch c.label {
+                    case .default(let d):
+                        items = [body.add(.caseItem, span(d), [body.add(.anyPattern, span(d), [], .implicit), body.add(.none, span(d))])]
+                    case .case(let label):
+                        for item in label.caseItems {
+                            items.append(make(item: item.pattern, item.whereClause, SwlRange(span(item).start, span(item).end), &shared, isFirst: items.isEmpty))
+                        }
+                    }
+                    let block = body.add(.brace, span(c.statements), make(statements: c.statements))
+                    if c.statements.isEmpty { fail(span(c), "'case' label in a 'switch' must have at least one executable statement") }
+                    let made = body.add(.caseClause, span(c), items + [block])
+                    body[made].value = Int32(items.count)
+                    return made
+                })
+            }
+            body.setChildren(id, [subject] + cases)
+        }
+        return id
+    }
+
+    /// One pattern of a case, with its `where`. The items of a case share their variables.
+    private func make(item pattern: PatternSyntax, _ clause: WhereClauseSyntax?, _ range: SwlRange, _ shared: inout [SwlDecl], isFirst: Bool) -> Int32 {
+        patternDecls = []
+        sharedDecls = isFirst ? nil : shared
+        let made = inPattern(nil) { make(pattern: pattern) }
+        sharedDecls = nil
+        if isFirst {
+            shared = patternDecls
+            for decl in patternDecls { declare(decl) }
+        } else if patternDecls.count != shared.count {
+            for decl in shared where !patternDecls.contains(where: { $0 === decl }) { fail(range, "'\(types.text(decl.name))' must be bound in every pattern") }
+        }
+        let condition = clause.map { make($0.condition) } ?? body.add(.none, range)
+        return body.add(.caseItem, range, [made, condition])
+    }
+
+    private func make(catch c: CatchClauseSyntax) -> Int32 {
+        inScope {
+            var items: [Int32] = []
+            var shared: [SwlDecl] = []
+            let range = span(c)
+            for item in c.catchItems {
+                guard let pattern = item.pattern else { continue }
+                items.append(make(item: pattern, item.whereClause, SwlRange(span(item).start, span(item).end), &shared, isFirst: items.isEmpty))
+            }
+            if items.isEmpty {
+                // `catch { }` declares `error`.
+                let decl = makeLocal(types.name("error"), range.start, isLet: true)
+                decl.modifiers.insert(.implicit)
+                declare(decl)
+                let pattern = body.add(.namedPattern, SwlRange(range.start, range.start), [], .implicit)
+                body[pattern].decl = decl.id
+                items = [body.add(.caseItem, range, [pattern, body.add(.none, range)], .implicit)]
+            }
+            let id = body.add(.caseClause, range, items + [make(block: c.body)])
+            body[id].value = Int32(items.count)
+            return id
+        }
+    }
+
+    // MARK: If and switch as values
+
+    /// Whether every branch gives a value or doesn't end, so that the statement can
+    /// stand for a `return`.
+    func canBeValue(_ id: Int32) -> Bool {
+        var hasValue = false
+        func branch(_ block: Int32) -> Bool {
+            let list = body.children(block)
+            guard list.count == 1, let last = list.last else { return list.last.map { body[$0].kind == .throwStmt } ?? false }
+            switch body[last].kind {
+            case .throwStmt, .fallthroughStmt: return true
+            case .thenStmt: hasValue = true; return true
+            case .ifStmt, .switchStmt:
+                if !canBeValue(last) { return false }
+                hasValue = true
+                return true
+            default:
+                if body[last].kind.isStatement { return false }
+                hasValue = true
+                return true
+            }
+        }
+        for block in branches(id) { if block < 0 || !branch(block) { return false } }
+        return hasValue
+    }
+    /// The blocks of an `if` or `switch`; -1 for a missing `else`.
+    func branches(_ id: Int32) -> [Int32] {
+        if body[id].kind == .switchStmt { return body.children(id).dropFirst().map { body.child($0, Int(body[$0].value)) } }
+        var out: [Int32] = []
+        var at = id
+        while body[at].kind == .ifStmt {
+            let n = Int(body[at].value)
+            out.append(body.child(at, n))
+            at = body.child(at, n + 1)
+        }
+        out.append(body[at].kind == .none ? -1 : at)
+        return out
+    }
+    /// An `if` or `switch` statement as an expression.
+    func whole(_ statement: Int32, _ range: SwlRange) -> Int32 {
+        let kind: SwlNodeKind = body[statement].kind == .ifStmt ? .ifExpr : .switchExpr
+        let what = kind == .ifExpr ? "if" : "switch"
+        for block in branches(statement) {
+            if block < 0 { fail(range, "'if' must have an unconditional 'else' to be used as expression"); break }
+            guard let last = body.children(block).last else { fail(block, "expected expression in branch of '\(what)' expression"); continue }
+            switch body[last].kind {
+            case .throwStmt, .fallthroughStmt, .thenStmt: continue
+            case .ifStmt, .switchStmt:
+                let place = body.wrap(last, .thenStmt, .none)
+                let value = whole(place, SwlRange(Int(body[place].start), Int(body[place].end)))
+                body[value].flags.insert(.impliedResult)
+                body.setChildren(last, [value])
+            default:
+                if body[last].kind.isStatement || body.children(block).count > 1 {
+                    fail(last, "non-expression branch of '\(what)' expression may only end with a 'throw'")
+                    continue
+                }
+                let value = body.wrap(last, .thenStmt, .none)
+                body[value].flags.insert(.impliedResult)
+            }
+        }
+        return body.add(kind, range, [statement])
+    }
+
+    // MARK: Patterns
+
+    func inPattern<T>(_ isLet: Bool?, _ make: () -> T) -> T {
+        let outer = patternLet
+        patternLet = isLet
+        defer { patternLet = outer }
+        return make()
+    }
+    func typed(_ pattern: Int32, _ type: TypeSyntax) -> Int32 {
+        let id = body.add(.typedPattern, at: pattern, [pattern], [])
+        let resolved = sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
+        if resolved.isError { hasErrors = true }
+        body[id].type = resolved
+        body[id].thrown = resolved
+        if type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) { for decl in patternDecls { decl.isUnwrapped = true } }
+        return id
+    }
+
+    private func variable(_ token: TokenSyntax, _ range: SwlRange) -> Int32 {
+        let name = token.tokenKind == .keyword(.self) ? types.name("self") : sema.name(token)
+        let position = offset(token.positionAfterSkippingLeadingTrivia)
+        let decl: SwlDecl
+        if let known = existingDecls?.first(where: { Int($0.offset) == position }) { decl = known }
+        else if let shared = sharedDecls {
+            guard let known = shared.first(where: { $0.name == name }) else { fail(range, "'\(types.text(name))' must be bound in every pattern"); return body.add(.anyPattern, range) }
+            decl = known
+        } else { decl = makeLocal(name, position, isLet: patternLet ?? true) }
+        if patternDecls.contains(where: { $0.name == name }) { fail(range, "invalid redeclaration of '\(types.text(name))'") }
+        patternDecls.append(decl)
+        let id = body.add(.namedPattern, range, [], patternLet ?? true ? .isLet : [])
+        body[id].decl = decl.id
+        return id
+    }
+
+    func make(pattern p: PatternSyntax) -> Int32 {
+        let range = span(p)
+        switch p.as(PatternSyntaxEnum.self) {
+        case .identifierPattern(let p): return variable(p.identifier, range)
+        case .wildcardPattern: return body.add(.anyPattern, range)
+        case .tuplePattern(let p):
+            if p.elements.count == 1, let only = p.elements.first, only.label == nil { return make(pattern: only.pattern) }
+            return body.add(.tuplePattern, range, p.elements.map { element in
+                let id = make(pattern: element.pattern)
+                body[id].label = sema.label(element.label)
+                return id
+            })
+        case .valueBindingPattern(let p):
+            if patternLet != nil { fail(range, "'\(p.bindingSpecifier.text)' cannot appear nested inside another 'var' or 'let' pattern") }
+            return inPattern(p.bindingSpecifier.tokenKind != .keyword(.var)) { make(pattern: p.pattern) }
+        case .isTypePattern(let p): return castPattern(p.type, nil, range)
+        case .expressionPattern(let p): return make(patternOrValue: p.expression)
+        case .missingPattern: return error(p, "expected a pattern")
+        }
+    }
+    private func castPattern(_ type: TypeSyntax, _ sub: Int32?, _ range: SwlRange) -> Int32 {
+        let id = body.add(.isPattern, range, sub.map { [$0] } ?? [])
+        let resolved = sema.settingEscaping(sema.resolve(type, typeScope), true)
+        if resolved.isError { hasErrors = true }
+        body[id].thrown = resolved
+        return id
+    }
+
+    private func make(patternOrValue e: ExprSyntax) -> Int32 {
+        make(patternFrom: e) ?? make(matching: e)
+    }
+    /// `value ~= $match`
+    func make(matching e: ExprSyntax) -> Int32 {
+        let range = span(e)
+        let outer = patternLet
+        patternLet = nil
+        defer { patternLet = outer }
+        let value = make(e)
+        let place = SwlRange(range.start, range.start)
+        let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, place, nil)
+        body[function].flags.insert(.implicit)
+        let subject = body.add(.matchVariable, place, [], .implicit)
+        let match = body.add(.binary, range, [function, value, subject], .implicit)
+        return body.add(.exprPattern, range, [match])
+    }
+
+    /// An expression that has the form of a pattern, or nil.
+    private func make(patternFrom e: ExprSyntax) -> Int32? {
+        let range = span(e)
+        func remembered(_ id: Int32) -> Int32 {
+            patternSources[id] = SwlPatternSource(expr: e, scopes: scopes, closure: closure)
+            return id
+        }
+        func made(_ name: SwlName, _ decl: SwlDecl?, _ type: SwlType) -> Int32 {
+            let id = body.add(.enumPattern, range)
+            body[id].value = name.id
+            body[id].decl = decl?.id ?? -1
+            body[id].thrown = type
+            return id
+        }
+        switch e.as(ExprSyntaxEnum.self) {
+        case .patternExpr(let e): return make(pattern: e.pattern)
+        case .discardAssignmentExpr: return body.add(.anyPattern, range)
+        case .asExpr(let e):
+            guard e.questionOrExclamationMark == nil else { return nil }
+            return castPattern(e.type, make(patternOrValue: e.expression), range)
+        case .tupleExpr(let e):
+            if e.elements.count == 1, let only = e.elements.first, only.label == nil { return make(patternOrValue: only.expression) }
+            return body.add(.tuplePattern, range, make(elements: e.elements))
+        case .optionalChainingExpr(let e): return body.add(.somePattern, range, [make(patternOrValue: e.expression)])
+        case .memberAccessExpr(let e):
+            guard let (name, decl, type) = element(of: e) else { return nil }
+            return remembered(made(name, decl, type))
+        case .declReferenceExpr(let e):
+            if e.baseName.tokenKind == .wildcard { return body.add(.anyPattern, range) }
+            guard let (name, decl, type) = element(named: e) else { return nil }
+            return remembered(made(name, decl, type))
+        case .functionCallExpr(let e):
+            guard e.trailingClosure == nil else { return nil }
+            var found: (SwlName, SwlDecl?, SwlType)?
+            if let member = e.calledExpression.as(MemberAccessExprSyntax.self) { found = element(of: member) }
+            else if let name = e.calledExpression.as(DeclReferenceExprSyntax.self) { found = element(named: name) }
+            guard let found else { return nil }
+            let id = remembered(made(found.0, found.1, found.2))
+            let sub: Int32
+            if e.arguments.count == 1, let only = e.arguments.first, only.label == nil { sub = make(patternOrValue: only.expression) }
+            else { sub = body.add(.tuplePattern, range, make(elements: e.arguments)) }
+            body.setChildren(id, [sub])
+            return id
+        default: return nil
+        }
+    }
+    private func make(elements: LabeledExprListSyntax) -> [Int32] {
+        elements.map { element in
+            let id = make(patternOrValue: element.expression)
+            body[id].label = sema.label(element.label)
+            return id
+        }
+    }
+    /// The enum element that `.a` or `E.a` could be.
+    private func element(of e: MemberAccessExprSyntax) -> (SwlName, SwlDecl?, SwlType)? {
+        guard case .identifier = e.declName.baseName.tokenKind else { return nil }
+        let name = sema.name(e.declName.baseName)
+        guard let base = e.base else { return (name, nil, .none) }
+        guard let type = type(of: base), !type.isError, let nominal = nominal(type), nominal.kind == .enum,
+              let decl = (nominal.memberTable[name] ?? []).first(where: { $0.kind == .enumElement }) else { return nil }
+        return (name, decl, type)
+    }
+    /// The same for `a`, inside of the enum.
+    private func element(named e: DeclReferenceExprSyntax) -> (SwlName, SwlDecl?, SwlType)? {
+        guard case .identifier = e.baseName.tokenKind else { return nil }
+        let name = sema.name(e.baseName)
+        if scopes.contains(where: { $0.name == name }) { return nil }
+        guard let decl = lookup(name).found.first(where: { $0.kind == .enumElement }), let nominal = decl.nominalParent else { return nil }
+        return (name, decl, sema.selfType(of: nominal))
+    }
+}
