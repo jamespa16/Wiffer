@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH11 and the first part of SH12 (`wbuild`) are done too; SH5, SH6 and SH7 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and the first part of SH12 (`wbuild`) are done too; SH5, SH6, SH8 and the rest of SH12 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -914,6 +914,28 @@ the layouts and the runtime before Swallow type-checks anything.
 **Done when:** every declaration reached from the kernel and every
 program (and from Swallow itself) type-checks, and the conformances found
 equal `reached.txt`.
+
+**As built (2026-12-21):** `lib/swallow/swl_sema*.swift`, 7,100 lines.
+
+- Every declaration of the stdlib, the 27 programs then in the corpus, the kernel
+  and Swallow itself checks with no errors, and all 4,152 witness tables in
+  `reached.txt` are found. 21 variables have an initial value that needs SH8.
+- **Oracle:** `tools/swallow/oracle/compare.sh` compares types, signatures,
+  conformances, witnesses, accessors and access with `swiftc`: 97,672 facts for the
+  stdlib, about 155,800 for Swallow, 9,643 for 170 files of `test/embedded`. What
+  still differs is in `allow.txt` with its reason: `Sendable` isn't derived, some
+  typealiases print differently, and whether a `didSet` uses `oldValue` needs its body.
+- The other 197 `test/embedded` files aren't compared: several files in one (73),
+  errors in `swiftc` too (54), other modules (31), no stdlib (25), and smaller groups.
+- **Cost:** the stdlib's declarations take about 0.5 s and 65 MB (its trees are 102 MB).
+  Only `SwlFile.resolved` has to stay in memory.
+- `lib/swallow/shims/SwiftShims.swift` replaces the stdlib's C headers. The kernel's
+  `bridge.h` isn't read yet; only function bodies use it.
+- Not reported in wrong programs: availability, concurrency, a type less accessible
+  than its user, circular initial values, some ambiguous associated types.
+- What cost time: a signature made while protocol rules are still being built must not
+  be cached; the conformance table has to follow upstream's order of stages; a
+  `Sequence` that is its own iterator needs its `IteratorProtocol` conformance first.
 
 ---
 
