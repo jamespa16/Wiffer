@@ -274,12 +274,20 @@ enum UserLayout {
     /// map() picks addresses from here up (slot 128).
     static let mapBase: UInt64 = 0x0000_4000_0000_0000
     /// The initial stack's top: the end of slot 254. Below the stack's
-    /// reserved region is an unmapped guard page.
+    /// reserved region is an unmapped guard (map() never uses it).
     static let stackTop: UInt64 = 0x0000_7F80_0000_0000
+    /// The stack a program gets, reserved whole and allocated as it is
+    /// touched. A PT_GNU_STACK header with a larger p_memsz asks for that
+    /// much instead, up to maxStackSize (lld: `-z stack-size=N`; SH11).
     static let stackSize: UInt64 = 1 << 20
-    /// Limits on spawn arguments.
-    static let maxArgs = 256
-    static let maxArgBytes = 64 * 1024
+    static let maxStackSize: UInt64 = 256 << 20
+    static let stackGuard: UInt64 = 64 * 1024
+    /// Limits on spawn arguments: how many, and their bytes with a NUL each.
+    /// They sit on the stack; past argBytesInStack the stack grows by the
+    /// excess, so a program's own share stays the same.
+    static let maxArgs = 32768
+    static let maxArgBytes = 2 << 20
+    static let argBytesInStack: UInt64 = 64 * 1024
 }
 
 // MARK: Windows (6F)

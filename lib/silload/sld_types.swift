@@ -145,6 +145,13 @@ extension SldLoader {
         }
     }
 
+    /// `(@opened("id", any P) Self).A`
+    private func isLocalArchetype(_ t: StxType) -> Bool {
+        var t = t
+        while case let n = ctx[t], n.kind == .member || n.kind == .tuple && n.count == 1 { t = ctx.elem(t, 0).type }
+        return ctx[t].kind == .attributed && (ctx[t].name == ctx.words.opened || ctx[t].name == words.packElement)
+    }
+
     private func named(_ t: StxType, _ n: StxTypeNode, _ s: SldScope, _ lowered: Bool) throws(SldError) -> BridgedASTType {
         if let p = parameter(n, s) { return p }
         if n.kind == .name {
@@ -152,6 +159,7 @@ extension SldLoader {
         } else {
             let base = ctx.elem(t, 0).type
             if ctx[base].kind == .name && ctx[base].name == ctx.words.Builtin { return try builtin(t, n, s) }
+            if isLocalArchetype(base) { return try memberType(ofArchetype: try type(base, s, lowered: false), n.name) }
             if isMemberOfParameter(base, s) { return memberType(try type(base, s, lowered: false), n.name, s) }
         }
         let c = table.canonical(t)

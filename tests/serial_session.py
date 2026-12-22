@@ -21,7 +21,10 @@ Assumes ./build.sh has already been run.
 import argparse, os, re, select, socket, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "selfhost"))
+import mkimage  # SH11: the self-host disk image
 import fat32  # Phase Z: the host-side FAT32 tool (formats and checks images)
+import wbuild_checks  # SH12: the `wbuild` section
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO = os.path.join(ROOT, "build", "wiffer.iso")  # boots into the desktop
@@ -121,6 +124,7 @@ NODISK_CHECKS = [
 # can't run it.
 GPU = bool(os.environ.get("WIFFER_GPU"))
 VENUS = bool(os.environ.get("WIFFER_VENUS"))
+SELFHOST = bool(os.environ.get("WIFFER_SELFHOST"))  # SH11: run.sh --test --selfhost
 GPU_ARGS = ["-vga", "none", "-device", "virtio-vga"]
 # The QEMU binary (WIFFER_QEMU, else PATH's), and the one the venus
 # sections use: WIFFER_VENUS_QEMU, else the same. run.sh sets
@@ -325,7 +329,7 @@ if int(SMP) >= 2:
 
 class Session:
     def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
-                 display="none", qemu=None):
+                 display="none", qemu=None, mem="1G"):
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
         self.cursor = None  # mouse sprite (x, y) on screen, if known
@@ -334,8 +338,8 @@ class Session:
             self.mondir = tempfile.mkdtemp(prefix="wiffer")
             self.monitor_path = os.path.join(self.mondir, "mon.sock")
             mon = f"unix:{self.monitor_path},server,nowait"
-        args = [qemu or QEMU, "-M", "q35", "-m", "1G", "-cpu", "max", "-smp", SMP, "-cdrom", iso,
-                "-boot", "d", "-no-reboot", "-display", display,
+        args = [qemu or QEMU, "-M", "q35", "-m", mem, "-cpu", "max", "-smp", SMP,
+                *(["-cdrom", iso, "-boot", "d"] if iso else []), "-no-reboot", "-display", display,
                 "-serial", "stdio", "-monitor", mon, *ACCEL, *FIRMWARE, *extra_args]
         if net and not NONET:
             args += NET_ARGS
@@ -750,7 +754,17 @@ def main():
                     help="no scratch virtio disk on the main session")
     ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
+    ap.add_argument("--wbuild-only", action="store_true", help="run only the SH12 `wbuild` section (one QEMU)")
+    ap.add_argument("--selfhost-only", action="store_true", help="run only the SH11 `selfhost` section (its own disk image)")
     opts = ap.parse_args()
+    if opts.wbuild_only:  # development: just /bin/wbuild
+        n = wbuild_section(opts.timeout)
+        print(f"{n} wbuild check failure(s)")
+        return 1 if n else 0
+    if opts.selfhost_only:
+        n = selfhost_section(opts.timeout)
+        print(f"{n} selfhost check failure(s)")
+        return 1 if n else 0
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
         try:
@@ -1011,11 +1025,15 @@ def main():
             failures += mkfs_checks(blank, blank_img[0], opts.timeout)
         if persist:
             failures += persistence_checks(persist, persist_img[0], opts.timeout)
+        if not opts.nodisk:
+            failures += wbuild_section(opts.timeout)
         # VK0: the GPU sections (each boots its own QEMU; only when asked).
         if GPU:
             failures += gpu_section(opts.timeout)
         if VENUS:
             failures += venus_section(opts.timeout)
+        if SELFHOST:
+            failures += selfhost_section(opts.timeout)
 
         # The boot mounted the scratch image (or, with --nodisk, there was none).
         mounted = b"vda: FAT32 'WIFFER' mounted at /disk" in s.log
@@ -1025,9 +1043,13 @@ def main():
               "mounted vda at /disk"))
 
         # In-kernel self-tests: QEMU exits with (code << 1) | 1.
+        # All of it (over 900 checks, some of which wait on programs) has to
+        # end in this time: 10 s was too short on a loaded machine.
         s.send("selftest")
-        status, rest = wait_exit(s, opts.timeout)
+        started, limit = time.monotonic(), max(opts.timeout, 60.0)
+        status, rest = wait_exit(s, limit)
         sys.stdout.write(rest.decode(errors="replace"))
+        print(f"selftest: {time.monotonic() - started:.1f} s (limit {limit:.0f} s)")
         if status != 1:
             print(f"FAIL: selftest exit status {status} (want 1)")
             return 1
@@ -4274,6 +4296,147 @@ def venus_section(timeout: float) -> int:
     args = dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO, qemu=VENUS_QEMU)
     return run_section("venus", args, VENUS_STEPS, timeout) \
         + run_section("venus-desktop", args, VENUS_DESKTOP_STEPS, timeout, boot=False)
+
+
+def wbuild_section(timeout: float) -> int:
+    """SH12: /bin/wbuild on its own disk (tests/wbuild_checks.py)."""
+    fixture = wbuild_checks.Fixture(ROOT)
+    try:
+        fixture.make()
+        return run_section("wbuild", dict(iso=NODESKTOP_ISO, extra_args=disk_args(fixture.image)),
+                           [lambda s, t, check: wbuild_checks.wbuild_checks(s, fixture, t, check)], timeout)
+    finally:
+        fixture.remove()
+
+
+# ---- SH11: the self-host machine ----------------------------------------------
+# run.sh --test --selfhost, or --selfhost-only. Not part of the default --test:
+# it wants 6 GiB of guest RAM. Two boots from one GPT image made here.
+
+BIG_SIZE = 1 << 30
+BIG_MARKS = {0: 1, 8: 2, 4096: 3, 65528: 4, 65536: 5, 123456784: 6, 1 << 29: 7, BIG_SIZE - 8: 8}
+SELFHOST_STACK = 40 << 20
+
+def with_stack_size(elf: bytes, size: int) -> bytes:
+    """`elf` with this p_memsz in its PT_GNU_STACK header."""
+    out = bytearray(elf)
+    phoff, = struct.unpack_from("<Q", elf, 32)
+    count, = struct.unpack_from("<H", elf, 56)
+    for h in range(phoff, phoff + 56 * count, 56):
+        if struct.unpack_from("<I", elf, h)[0] == 0x6474E551:
+            struct.pack_into("<Q", out, h + 40, size)
+            return bytes(out)
+    raise ValueError("no PT_GNU_STACK header")
+
+def big_file_line() -> str:
+    """What `bigtest read` prints for the big file, up to the time."""
+    h = 0
+    for at, word in sorted(BIG_MARKS.items()):
+        h = (h ^ word ^ at) * 0x100000001B3 & (1 << 64) - 1
+    return f"read: {BIG_SIZE} bytes, {len(BIG_MARKS)} marks, hash {h}, "
+
+def selfhost_image(path: str):
+    mkimage.make(path, "8G", cmdline="nodesktop highmem")
+    with open(os.path.join(ROOT, "build", "user", "bigtest"), "rb") as f:
+        elf = f.read()
+    with fat32.Volume(path, part="data") as v:
+        v.write("/bigtest", with_stack_size(elf, SELFHOST_STACK))
+        v.reserve("/big.bin", BIG_SIZE)
+        for at, word in BIG_MARKS.items():
+            v.patch("/big.bin", at, struct.pack("<Q", word))
+
+def selfhost_used(s, timeout):
+    m = re.search(r"(\d+) used", s.command("mem", timeout))
+    return int(m.group(1)) if m else 0
+
+def selfhost_mounts(s, timeout, check):
+    log = s.log.decode(errors="replace")
+    check("vda1: FAT32 'BOOT' mounted at /boot" in log and "vda2: FAT32 'WIFFER' mounted at /disk" in log,
+          "boots from the GPT disk; /boot and /disk found by partition type", log[-3000:])
+    got = s.command("ls /boot", timeout)
+    check("kernel.elf" in got and "limine" in got, "/boot holds the kernel and Limine", repr(got))
+    with open(os.path.join(ROOT, "lib", "README.md"), "rb") as f:
+        data = f.read()
+    got = s.command("wc /disk/src/wiffer/lib/README.md", timeout)
+    check(re.search(rf"\b{data.count(bytes([10]))} +\d+ +{len(data)}\b", got) is not None,
+          "the checkout is in /disk/src/wiffer", repr(got))
+    got = s.command("mkfs vda", timeout)
+    check("mkfs: vda" in got, "mkfs refuses the partitioned disk", repr(got))
+
+def selfhost_highmem(s, timeout, check):
+    check(b"pmm: highmem: allocating from 4 GiB up" in s.log, "memory above 4 GiB is used first (rings, tables, heap)",
+          s.log[:3000].decode(errors="replace"))
+    m = re.search(r"\((\d+) MiB\), \d+ used", s.command("mem", timeout))
+    check(m is not None and int(m.group(1)) > 5 * 1024, "all 6 GiB are managed", m and m.group(0))
+
+def selfhost_big_processes(s, timeout, check):
+    before = selfhost_used(s, timeout)
+    for cmd, want, label in (
+            ("bigtest bss", "bss: 128 MiB, sum 125829136 ok", "a program with a 128 MiB .bss"),
+            ("/disk/bigtest stack 32", " MiB deep, 32768 levels ok", "32 MiB of recursion with a 40 MiB PT_GNU_STACK, run from /disk"),
+            ("bigtest stack 32", "page fault at 0x7f7f_ff", "the same without the header hits the guard below 1 MiB"),
+            ("bigtest args 5000", "args: 5000 arguments, ", "spawn with 5,000 arguments"),
+            ("bigtest args 30000", "args: 30000 arguments, ", "spawn with 30,000 arguments"),
+            ("bigtest args 40000", "bigtest: args: ", "too many arguments are refused")):
+        t0 = time.time()
+        got = s.command(cmd, max(timeout, 120.0))
+        check(want in got, f"{label} ({time.time() - t0:.1f} s)", repr(got[-500:]))
+    after = selfhost_used(s, timeout)
+    check(after <= before + 1024, f"their memory came back (frames used {before} -> {after})")
+
+def selfhost_big_file(s, timeout, check):
+    before = selfhost_used(s, timeout)
+    t0 = time.time()
+    got = s.command("bigtest read /disk/big.bin", max(timeout, 300.0))
+    after = selfhost_used(s, timeout)
+    check(big_file_line() in got, f"a 1 GiB file on the 8 GiB volume is read whole ({time.time() - t0:.1f} s)", repr(got[-500:]))
+    check(0 < before and after - before <= (256 << 20) / 4096 + 1024,
+          f"with at most the 256 MiB block cache in memory (frames used {before} -> {after})")
+
+def selfhost_write(s, timeout, check):
+    s.command("write /disk/result.txt from the self-host machine", timeout)
+    s.command("write /boot/note.txt on the boot partition", timeout)
+    for at in ("/boot", "/disk"):
+        got = s.command(f"fsck {at}", max(timeout, 120.0))
+        check(f"fsck: {at}: clean" in got, f"fsck {at}", repr(got))
+    s.command("sync", timeout)
+
+def selfhost_persisted(s, timeout, check):
+    got = s.command("cat /disk/result.txt /boot/note.txt", timeout)
+    check("from the self-host machine" in got and "on the boot partition" in got, "a reboot finds what was written", repr(got))
+
+def selfhost_section(timeout: float) -> int:
+    """SH11: `selfhost`: boot from the GPT disk with 6 GiB, everything
+    allocated above 4 GiB, and run what a compiler needs; `selfhost-1g`: the
+    same disk with 1 GiB of RAM, then the image read on the host."""
+    started = time.time()
+    failures = 0
+    def check(ok, label, detail=""):
+        nonlocal failures
+        failures += not ok
+        print(f"{'PASS' if ok else 'FAIL'}: selfhost: {label}" + ("" if ok else f"\n  {detail}"))
+        return ok
+    d = tempfile.mkdtemp(prefix="wifferselfhost")
+    img = os.path.join(d, "selfhost.img")
+    try:
+        selfhost_image(img)
+        args = dict(monitor=True, iso=None, extra_args=disk_args(img))
+        failures += run_section("selfhost", dict(args, mem="6G"), [
+            selfhost_mounts, selfhost_highmem, selfhost_big_processes, selfhost_big_file, selfhost_write], timeout)
+        failures += run_section("selfhost-1g", dict(args, mem="1G"), [selfhost_persisted, selfhost_big_file], timeout)
+        for part in ("esp", "data"):
+            problems = fat32.fsck(img, part)
+            check(not problems, f"host fsck of the {part} partition", problems[:10])
+        with fat32.Volume(img, readonly=True, part="data") as v:
+            got = v.read("/result.txt")
+        check(got == b"from the self-host machine\n", "the host reads a result from the data partition", got)
+        check(mkimage.sync_src(img) == (0, 0), "nothing to copy when the checkout hasn't changed")
+        print(f"selfhost: {time.time() - started:.0f} s, image {os.stat(img).st_blocks * 512 >> 20} MiB on the host")
+    finally:
+        if os.path.exists(img):
+            os.unlink(img)
+        os.rmdir(d)
+    return failures
 
 
 def wait_exit(s: Session, timeout: float):

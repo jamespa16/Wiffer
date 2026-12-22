@@ -84,30 +84,41 @@ class BlockDevice {
     var byteCount: UInt64 { sectorCount * UInt64(sectorSize) }
 
     /// `count` sectors from `lba`, as count * 512 bytes.
-    func read(_ lba: UInt64, count: Int) throws(BlockError) -> [UInt8] {
+    final func read(_ lba: UInt64, count: Int) throws(BlockError) -> [UInt8] {
         try check(lba, count)
         var out = [UInt8](repeating: 0, count: count * sectorSize)
         var failure: BlockError? = nil
         out.withUnsafeMutableBytes { buf in
-            do throws(BlockError) { try readSectors(lba, count: count, into: buf) } catch { failure = error }
+            do throws(BlockError) { try read(lba, count: count, into: buf) } catch { failure = error }
         }
         if let failure { throw failure }
-        sectorsRead += UInt64(count)
         return out
+    }
+
+    /// The same into `buf`, which must hold exactly count * 512 bytes.
+    final func read(_ lba: UInt64, count: Int, into buf: UnsafeMutableRawBufferPointer) throws(BlockError) {
+        try check(lba, count)
+        guard buf.count == count * sectorSize else { throw .outOfRange }
+        try readSectors(lba, count: count, into: buf)
+        sectorsRead += UInt64(count)
     }
 
     /// Write whole sectors from `lba`: bytes.count must be a non-zero
     /// multiple of 512.
-    func write(_ lba: UInt64, _ bytes: [UInt8]) throws(BlockError) {
+    final func write(_ lba: UInt64, _ bytes: [UInt8]) throws(BlockError) {
+        var failure: BlockError? = nil
+        bytes.withUnsafeBytes { buf in
+            do throws(BlockError) { try write(lba, from: buf) } catch { failure = error }
+        }
+        if let failure { throw failure }
+    }
+
+    final func write(_ lba: UInt64, from bytes: UnsafeRawBufferPointer) throws(BlockError) {
         guard bytes.count % sectorSize == 0 else { throw .outOfRange }
         let count = bytes.count / sectorSize
         try check(lba, count)
         guard !readOnly else { throw .readOnly }
-        var failure: BlockError? = nil
-        bytes.withUnsafeBytes { buf in
-            do throws(BlockError) { try writeSectors(lba, count: count, from: buf) } catch { failure = error }
-        }
-        if let failure { throw failure }
+        try writeSectors(lba, count: count, from: bytes)
         sectorsWritten += UInt64(count)
     }
 
@@ -146,10 +157,11 @@ final class RamDisk: BlockDevice {
     override func readSectors(_ lba: UInt64, count: Int, into buf: UnsafeMutableRawBufferPointer) throws(BlockError) {
         for s in 0..<count {
             let base = s * sectorSize
+            let to = buf.baseAddress! + base
             if let data = sectors[lba + UInt64(s)] {
-                for i in 0..<sectorSize { buf[base + i] = data[i] }
+                data.withUnsafeBytes { to.copyMemory(from: $0.baseAddress!, byteCount: sectorSize) }
             } else {
-                for i in 0..<sectorSize { buf[base + i] = 0 }
+                to.initializeMemory(as: UInt8.self, repeating: 0, count: sectorSize)
             }
         }
     }

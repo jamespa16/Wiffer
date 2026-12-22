@@ -1,0 +1,663 @@
+// lib/build's host tests: the parts on their own against a tree in memory,
+// then real files and processes in a fixture tree (fixture.sh), then the whole
+// repository's commands against build.sh's.
+
+/// A tree in memory, and commands that take as long as their "-t" says.
+final class BuildMemoryHost: BuildHost {
+    var files: [String: [UInt8]] = [:]
+    var now = 0
+    var children: [(token: Int, end: Int, status: Int)] = []
+    var started: [String] = []
+    var text = ""
+    var errors = ""
+    var reads = 0
+    /// Commands containing this word fail with status 7.
+    var failing = ""
+    /// Commands containing this word don't start.
+    var missing = ""
+
+    init(_ files: [(String, String)] = []) { for (p, c) in files { self.files[p] = Array(c.utf8) } }
+
+    private func below(_ path: String) -> String { path == "." || path.isEmpty ? "" : path + "/" }
+
+    func stat(_ path: String) -> BuildStat? {
+        if let f = files[path] { return BuildStat(kind: .file, size: f.count) }
+        let p = below(path)
+        if p.isEmpty { return BuildStat(kind: .directory, size: 0) }
+        for f in files.keys where f.hasPrefix(p) { return BuildStat(kind: .directory, size: 0) }
+        return nil
+    }
+    func linkStat(_ path: String) -> BuildLinkStat? { nil }
+    func list(_ path: String) -> [String]? {
+        let p = below(path)
+        var out = Set<String>()
+        for f in files.keys where f.hasPrefix(p) {
+            if let n = f.dropFirst(p.count).split(separator: "/").first { out.insert(String(n)) }
+        }
+        return Array(out)
+    }
+    func read(_ path: String) -> [UInt8]? { reads += 1; return files[path] }
+    func write(_ path: String, _ bytes: [UInt8]) -> Bool { files[path] = bytes; return true }
+    func makeDirectory(_ path: String) -> Bool { true }
+    func removeFile(_ path: String) -> Bool { files[path] = nil; return true }
+    func spawn(_ argv: [String], stdout: String, stderr: String) -> Int? {
+        if !missing.isEmpty && argv.contains(missing) { return nil }
+        started.append(argv.last ?? "")
+        var time = 1
+        for (i, a) in argv.enumerated() where i > 0 {
+            if argv[i - 1] == "-t" { time = Int(a) ?? 1 }
+            if argv[i - 1] == "-o" { files[a] = Array(argv[0].utf8) }
+        }
+        files[stderr] = Array("said \(argv.last ?? "")\n".utf8)
+        children.append((started.count, now + time, !failing.isEmpty && argv.contains(failing) ? 7 : 0))
+        return started.count
+    }
+    func waitAny() -> BuildExit? {
+        guard let i = children.indices.min(by: { children[$0].end < children[$1].end }) else { return nil }
+        let c = children.remove(at: i)
+        now = max(now, c.end)
+        return BuildExit(token: c.token, status: c.status)
+    }
+    func milliseconds() -> Int { now }
+    func output(_ bytes: [UInt8]) { text += String(decoding: bytes, as: UTF8.self) }
+    func errorOutput(_ bytes: [UInt8]) { errors += String(decoding: bytes, as: UTF8.self) }
+    func upstream(versions: Bool) -> BuildUpstream? { nil }
+}
+
+/// The real host, keeping what is printed.
+final class BuildFixtureHost: WBuildHost {
+    var text = ""
+    override func output(_ bytes: [UInt8]) { text += String(decoding: bytes, as: UTF8.self) }
+    override func errorOutput(_ bytes: [UInt8]) { text += String(decoding: bytes, as: UTF8.self) }
+    func command(_ args: [String]) -> Int {
+        text = ""
+        var o = BuildOptions(toolset: .upstream)
+        do throws(BuildError) { try o.parse(args) } catch { text = error.message; return 2 }
+        return buildMain(self, o)
+    }
+}
+
+func buildJoin(_ words: [String]) -> String {
+    var out = ""
+    for w in words { out += (out.isEmpty ? "" : " ") + w }
+    return out
+}
+
+/// `body`'s error message, or "" if it didn't throw.
+func buildMessage(_ body: () throws(BuildError) -> Void) -> String {
+    do throws(BuildError) { try body(); return "" } catch { return error.message }
+}
+
+func buildLines(_ s: String) -> [String] {
+    s.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
+}
+
+/// Report the first line that differs, not two whole texts.
+func buildSameLines(_ t: Tests, _ got: String, _ want: String, _ label: String) {
+    let g = buildLines(got), w = buildLines(want)
+    var detail = ""
+    if g != w {
+        let n = min(g.count, w.count)
+        let i = (0..<n).first { g[$0] != w[$0] } ?? n
+        var a = i < g.count ? g[i] : "(end)", b = i < w.count ? w[i] : "(end)"
+        let common = zip(a, b).prefix { $0 == $1 }.count
+        a = String(a.dropFirst(max(0, common - 60)).prefix(200))
+        b = String(b.dropFirst(max(0, common - 60)).prefix(200))
+        detail = "line \(i + 1): got ...\(a), want ...\(b)"
+    }
+    t.check(g == w, label, detail)
+}
+
+func libTests(_ t: Tests) {
+    buildNameTests(t)
+    buildManifestTests(t)
+    buildScheduleTests(t)
+    buildRunTests(t)
+    buildKeyTests(t)
+    buildTarTests(t)
+    buildVerifyTests(t)
+    buildCommandTests(t)
+    buildFuzzTests(t)
+    buildFixtureTests(t)
+    buildTreeTests(t)
+}
+
+func buildNameTests(_ t: Tests) {
+    t.section("names")
+    t.equal(buildQuote("a-b_c.d/e=f:g,h@i%j+k"), "a-b_c.d/e=f:g,h@i%j+k", "plain")
+    t.equal(buildQuote(""), "''", "empty")
+    t.equal(buildQuote("a b"), "'a b'", "space")
+    t.equal(buildQuote("it's"), "'it'\\''s'", "quote")
+    t.equal(buildQuote("$X"), "'$X'", "dollar")
+    t.equal(buildNormalPath("user/js//LIBS"), "user/js/LIBS", "double slash")
+    t.equal(buildNormalPath("./a/./b/"), "a/b", "dots")
+    t.equal(buildNormalPath("/a//b"), "/a/b", "absolute")
+    t.equal(buildNormalPath("."), ".", "here")
+    t.check(buildMatches("a.swift", "*.swift") && buildMatches("ab", "?b") && buildMatches("aXbXc", "a*b*c"), "globs match")
+    t.check(!buildMatches("a.swiftx", "*.swift") && !buildMatches("b", "?b") && !buildMatches("", "?"), "globs don't match")
+    t.check(buildMatches("", "*") && buildMatches("aaab", "*ab"), "star backs up")
+    t.check(buildNumber("64", max: 64) == 64 && buildNumber("65", max: 64) == nil && buildNumber("-1", max: 64) == nil
+            && buildNumber("", max: 64) == nil && buildNumber("99999999999999999999999", max: Int.max) == nil, "numbers")
+}
+
+func buildSmallTree() -> BuildMemoryHost {
+    BuildMemoryHost([("heap.swift", ""), ("kernel.swift", ""), ("abi/s.swift", ""), ("user/libwiffer/r.swift", ""),
+                     ("user/hi/main.swift", ""), ("user/hi/LIBS", "b"), ("lib/a/a.swift", ""), ("lib/b/b.swift", ""),
+                     ("lib/b/DEPS", "a"), ("rootfs/motd", "hi\n"), ("lib/js/fixtures/bench/x.js", "x")])
+}
+
+func buildManifestTests(_ t: Tests) {
+    t.section("manifests")
+    func words(_ s: String) -> [String] { (try? buildWords(Array(s.utf8), "m")) ?? ["(error)"] }
+    t.check(words(" a\tb\n\n  c") == ["a", "b", "c"], "split at blanks")
+    t.check(words("") == [] && words("\n \n") == [], "empty")
+    for bad in ["a\0b", "a\rb", "a\\b", "\"a\"", "'a'", "a\u{7F}"] { t.check(words(bad) == ["(error)"], "refuses a control character or quote") }
+    t.check(buildMessage { () throws(BuildError) in _ = try buildWords([0x61, 0xFF], "m") } == "m: not UTF-8", "refuses bad UTF-8")
+    t.check(buildMessage { () throws(BuildError) in
+        _ = try buildWords([UInt8](repeating: 0x20, count: BuildLimit.manifestBytes + 1), "m")
+    } == "m: too long", "refuses a huge file")
+    var many = ""
+    for _ in 0...BuildLimit.words { many += "a " }
+    t.check(words(many) == ["(error)"], "refuses too many words")
+
+    /// hi's sources or the error, with some files changed.
+    func sources(_ change: [(String, String)]) -> String {
+        let h = buildSmallTree()
+        for (p, c) in change { h.files[p] = Array(c.utf8) }
+        do throws(BuildError) { return buildJoin(try BuildTree(h).program("hi").sources) } catch { return error.message }
+    }
+    let usual = "user/hi/main.swift user/libwiffer/r.swift abi/s.swift heap.swift lib/a/a.swift lib/b/b.swift"
+    t.equal(sources([]), usual, "order")
+    t.equal(sources([("user/hi/LIBS", "b a b")]), usual, "each lib once")
+    t.equal(sources([("user/hi/LIBS", "nope")]), "user/hi/LIBS: no such lib: nope", "unknown lib")
+    t.equal(sources([("lib/a/DEPS", "zip")]), "lib/a/DEPS: no such lib: zip", "unknown dependency")
+    t.equal(sources([("user/hi/LIBS", "../user")]), "user/hi/LIBS: no such lib: ../user", "a lib isn't a path")
+    t.equal(sources([("lib/a/DEPS", "b")]), "lib/a/DEPS: b depends on itself", "a cycle")
+    t.equal(sources([("lib/a/DEPS", "a")]), "lib/a/DEPS: a depends on itself", "a lib in its own DEPS")
+    t.equal(sources([("lib/a/SRCS", "heap.swift lib/b/b.swift")]), usual, "nothing twice")
+    t.equal(sources([("lib/a/SRCS", "x/*.swift"), ("x/2.swift", ""), ("x/1.swift", ""), ("x/.3.swift", "")]),
+            usual + " x/1.swift x/2.swift", "a glob in SRCS")
+    t.equal(sources([("lib/a/SRCS", "no.swift")]), "lib/a/SRCS: no such file: no.swift", "missing file")
+    t.equal(sources([("lib/a/SRCS", "x/*")]), "lib/a/SRCS: no such file: x/*", "a glob without files")
+    t.equal(sources([("lib/a/SRCS", "../x")]), "lib/a/SRCS: ../x is outside the tree", "above the tree")
+    t.equal(sources([("lib/a/USERSRCS", "/etc/passwd")]), "lib/a/USERSRCS: /etc/passwd is outside the tree", "absolute")
+    t.equal(sources([("lib/a/SRCS", "x[ab].swift")]), "lib/a/SRCS: x[ab].swift: no [...] in globs", "a glob we don't do")
+
+    // A long chain needs no recursion.
+    let h = buildSmallTree()
+    for i in 0..<900 { h.files["lib/c\(i)/DEPS"] = Array(i == 899 ? "a".utf8 : "c\(i + 1)".utf8) }
+    h.files["user/hi/LIBS"] = Array("c0".utf8)
+    let p = try? BuildTree(h).program("hi")
+    t.check(p?.libs.count == 901 && p?.libs.first == "a" && p?.libs.last == "c0", "a chain of 900 libs")
+}
+
+func buildScheduleTests(_ t: Tests) {
+    t.section("scheduler")
+    func drain(_ s: inout BuildScheduler) -> [Int] {
+        var out: [Int] = []
+        while let i = s.next() { out.append(i) }
+        return out
+    }
+    var s = BuildScheduler(needs: [[], [0], [], [0, 2], []], memory: [1, 1, 1, 1, 1], maxJobs: 2, memoryLimit: 100)
+    t.check(drain(&s) == [0, 2], "in order, up to the limit")
+    s.finish(2, ok: true)
+    t.check(drain(&s) == [4], "passes over what isn't ready")
+    s.finish(0, ok: true)
+    t.check(drain(&s) == [1], "a finished need frees its users")
+    s.finish(1, ok: true); s.finish(4, ok: true)
+    t.check(drain(&s) == [3] && !s.finished, "the last one")
+    s.finish(3, ok: true)
+    t.check(s.finished && s.failed.isEmpty && s.peak == 2, "all done")
+
+    s = BuildScheduler(needs: [[], [], [], []], memory: [60, 60, 40, 500], maxJobs: 8, memoryLimit: 100)
+    t.check(drain(&s) == [0, 2], "memory: the next that fits")
+    s.finish(0, ok: true)
+    t.check(drain(&s) == [1], "memory: freed")
+    s.finish(1, ok: true)
+    t.check(drain(&s) == [], "memory: too big to share")
+    s.finish(2, ok: true)
+    t.check(drain(&s) == [3], "memory: bigger than the limit runs alone")
+    s.finish(3, ok: true)
+    t.check(s.finished && s.memoryInUse == 0, "memory: all returned")
+
+    s = BuildScheduler(needs: [[], [], [0], []], memory: [1, 1, 1, 1], maxJobs: 2, memoryLimit: 9)
+    t.check(drain(&s) == [0, 1], "failure: two running")
+    s.finish(0, ok: false)
+    t.check(drain(&s) == [] && s.running == 1, "failure: nothing new starts")
+    s.finish(1, ok: true)
+    t.check(drain(&s) == [] && s.running == 0 && s.failed == [0] && !s.finished, "failure: the rest never runs")
+
+    s = BuildScheduler(needs: [[1], [5], [-1]], memory: [1, 1, 1], maxJobs: 0, memoryLimit: 0)
+    t.check(drain(&s) == [], "bad needs never run")
+    s.finish(0, ok: true); s.finish(9, ok: true)
+    t.check(s.running == 0, "finishing what isn't running does nothing")
+
+    // Random graphs: every job runs once, after its needs, within the limits.
+    var rng = TestRandom(seed: 12)
+    var good = true
+    for _ in 0..<200 {
+        let n = 1 + rng.below(30)
+        var needs: [[Int]] = [], memory: [Int] = []
+        for i in 0..<n {
+            var w: [Int] = []
+            for _ in 0..<rng.below(3) where i > 0 { w.append(rng.below(i)) }
+            needs.append(w)
+            memory.append(1 + rng.below(12))
+        }
+        var s = BuildScheduler(needs: needs, memory: memory, maxJobs: 1 + rng.below(5), memoryLimit: 10)
+        var running: [Int] = [], done = Set<Int>()
+        while !s.finished {
+            while let i = s.next() {
+                if !needs[i].allSatisfy({ done.contains($0) }) { good = false }
+                running.append(i)
+            }
+            var used = 0
+            for r in running { used += memory[r] }
+            if running.isEmpty || running.count > s.maxJobs || (used > 10 && running.count > 1) { good = false; break }
+            let r = running.remove(at: rng.below(running.count))
+            if !done.insert(r).inserted { good = false }
+            s.finish(r, ok: true)
+        }
+        if done.count != n { good = false }
+    }
+    t.check(good, "200 random graphs")
+}
+
+func buildRunTests(_ t: Tests) {
+    t.section("runner")
+    func run(_ list: String, _ jobs: Int, _ change: (BuildMemoryHost) -> Void = { _ in }) -> BuildMemoryHost {
+        let h = BuildMemoryHost()
+        h.files["list"] = Array(list.utf8)
+        change(h)
+        var o = BuildOptions(toolset: .swallow)
+        o.run.jobs = jobs
+        o.words = ["jobs", "list"]
+        h.now = 0
+        let status = buildMain(h, o)
+        h.text += "status \(status)\n"
+        return h
+    }
+    let list = "a : x -t 30 A\nb : x -t 10 B\n\nc after b : x -t 5 C\nd after a,c : x -t 1 D\n"
+    var h = run(list, 4)
+    t.check(h.started == ["A", "B", "C", "D"], "starts")
+    t.equal(h.text, "said A\nOK: a\nsaid B\nOK: b\nsaid C\nOK: c\nsaid D\nOK: d\n"
+            + "wbuild: ok: 4 jobs, 0 cached, at most 2 at once, 31 ms\nstatus 0\n", "output in order, whoever finishes first")
+    h = run(list, 1)
+    t.check(h.text.hasSuffix("at most 1 at once, 46 ms\nstatus 0\n"), "one at a time")
+    h = run(list, 4) { $0.failing = "B" }
+    t.equal(h.text, "said A\nOK: a\nsaid B\nin: x -t 10 B\nFAILED: b: exit status 7\n"
+            + "wbuild: failed: b, at most 2 at once, 30 ms\nstatus 1\n", "a failure: running jobs finish, no others start")
+    t.check(h.started == ["A", "B"], "a failure: what started")
+    h = run(list, 4) { $0.missing = "A" }
+    t.check(h.text.hasPrefix("FAILED: a: can't run x\n") && h.text.hasSuffix("status 1\n"), "a command that isn't there")
+    t.check(!h.files.keys.contains { $0.hasPrefix("build/cache/log") }, "logs are removed")
+
+    for (bad, why) in [("a x", "line 1: not `name [after a,b] : command args`"), ("a :", "line 1: not `name [after a,b] : command args`"),
+                       ("a : x\na : y", "line 2: a is defined twice"), ("a after b : x\nb : y", "line 1: no earlier job b"),
+                       ("a after a : x", "line 1: no earlier job a")] {
+        let h = run(bad, 1)
+        t.equal(h.errors, "wbuild: " + why + "\n", "a bad job list")
+    }
+
+    t.section("runner: steps")
+    func one(_ steps: [BuildStep], outputs: [String] = [], _ given: BuildMemoryHost? = nil) -> String {
+        let h = given ?? BuildMemoryHost()
+        let plan = BuildPlan(toolset: .swallow, jobs: [BuildJob(label: "j", target: "j", stamp: "j", outputs: outputs, steps: steps)])
+        _ = BuildRunner(h, plan, BuildRunOptions()).run()
+        return h.text
+    }
+    t.equal(one([.run(["x", "A"])], outputs: ["out"]), "said A\nFAILED: j: the commands succeeded, but there is no out\n", "missing output")
+    var m = BuildMemoryHost([("conf", "rest\n")])
+    t.equal(one([.prepend(line: "first", input: "conf", output: "new")], outputs: ["new"], m), "OK: j\n", "prepend")
+    t.equal(m.files["new"] ?? [], Array("first\nrest\n".utf8), "prepend's text")
+    t.equal(one([.prepend(line: "first", input: "none", output: "new")]), "FAILED: j: can't read none\n", "prepend without input")
+    t.equal(one([.refuseMatch(["grep", "z"], "found")]), "said z\nin: ! grep z\nFAILED: j: found\n", "refuseMatch: a match")
+    m = BuildMemoryHost()
+    m.failing = "z" // status 7: neither a match nor none
+    t.equal(one([.refuseMatch(["grep", "z"], "found")], m), "said z\nin: ! grep z\nFAILED: j: exit status 7\n", "refuseMatch: an error")
+    t.check(buildMentionsSIMD(Array(" movaps %xmm0, x".utf8)) && buildMentionsSIMD(Array("%ymm".utf8))
+            && !buildMentionsSIMD(Array("%xm m %zmm xmm".utf8)) && !buildMentionsSIMD([]), "SIMD registers")
+    t.equal(buildEntrySymbolList(Array("00 T kernel_main\n01 t a_kernelEntry\n\n  U x\n02 t b_apEnterStack_c\n03 t z\n".utf8)),
+            "kernel_main,ap_entry,a_kernelEntry,b_apEnterStack_c", "entry symbols")
+    t.equal(buildStatusText(3), "exit status 3", "status: exit")
+    t.equal(buildStatusText(0x100 | 14 << 16), "crashed (exception 14)", "status: fault")
+    t.equal(buildStatusText(0x200), "killed", "status: killed")
+
+    t.section("runner: cache")
+    let host = buildSmallTree()
+    var o = BuildOptions(toolset: .swallow)
+    func build() -> String { host.text = ""; host.started = []; _ = buildMain(host, o); return host.text }
+    func said(_ s: String) -> Bool { buildFind(s, in: host.text.utf8) != nil }
+    t.check(build().hasSuffix("wbuild: ok: 4 jobs, 0 cached, at most 2 at once, 4 ms\n") && host.started.count == 8, "a first build runs everything",
+            host.text)
+    let first = host.files["build/rootfs.tar"]
+    t.check(first != nil, "and packs rootfs.tar")
+    _ = build()
+    t.equal(host.text, "CACHED: build/kernel.elf\nCACHED: user/libwiffer\n"
+            + "CACHED: user/hi\nCACHED: build/rootfs.tar\nwbuild: ok: 4 jobs, 4 cached, at most 1 at once, 0 ms\n", "a second one nothing")
+    host.files["lib/b/b.swift"] = [0x20]
+    _ = build()
+    t.check(said("CACHED: build/kernel.elf") && said("\nOK: user/hi"),
+            "an edit rebuilds its users")
+    host.files["build/user/hi"] = nil
+    _ = build()
+    t.check(said("\nOK: user/hi"), "a missing output is rebuilt")
+    host.files["user/hi/main.swift"] = [0x21]
+    host.failing = "hi"
+    _ = build()
+    t.check(said("FAILED: user/hi: exit status 7\n") && said("wbuild: failed: user/hi, "), "a failure", host.text)
+    t.check(host.files["build/cache/user-hi"] == nil, "a failed job leaves no stamp")
+    host.failing = ""
+    _ = build()
+    t.check(said("\nOK: user/hi"), "so it runs again")
+    o.run.force = true
+    _ = build()
+    t.check(!said("CACHED"), "--force")
+    o.run.force = false
+    o.words = ["hi"]
+    t.check(buildFind("kernel", in: build().utf8) == nil && said("CACHED: user/hi"), "one target")
+    o.words = ["nope"]
+    host.errors = ""
+    _ = build()
+    t.equal(host.errors, "wbuild: no such target: nope\n", "an unknown target")
+}
+
+func buildKeyTests(_ t: Tests) {
+    t.section("keys")
+    /// Every job's key, for the small tree with some files changed or removed.
+    func keys(_ toolset: BuildToolset, _ modes: BuildModes? = nil, versions: String = "v1",
+              changing change: [(String, String?)] = []) -> [String: String] {
+        let h = buildSmallTree()
+        for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift",
+                  "build.sh", "user/libwiffer/start.S"] { h.files[f] = [] }
+        for (p, c) in change { h.files[p] = c.map { Array($0.utf8) } }
+        var up = BuildUpstream()
+        up.versions = versions
+        up.limineShare = "/share"
+        var out: [String: String] = [:]
+        guard let plan = try? buildPlan(BuildTree(h), toolset, modes ?? BuildModes(), up) else { return out }
+        let k = BuildKeys(h, plan)
+        for j in plan.jobs { out[j.target] = k.key(j) }
+        return out
+    }
+    for toolset in [BuildToolset.upstream, .swallow] {
+        let name = toolset == .upstream ? "upstream" : "swallow"
+        let base = keys(toolset)
+        t.check(base["hi"]?.utf8.count == 64 && keys(toolset) == base, "\(name): repeatable")
+        /// Which keys a change moves.
+        func moved(_ change: [(String, String?)]) -> String {
+            let k = keys(toolset, changing: change)
+            var out: [String] = []
+            for (n, v) in base where k[n] != v && n != "libwiffer" { out.append(n) }
+            return buildJoin(out.sorted(by: buildPrecedes))
+        }
+        t.equal(moved([("lib/a/a.swift", "x")]), "hi", "\(name): a lib's source")
+        t.equal(moved([("lib/a/new.swift", "")]), "hi", "\(name): a new, empty source")
+        t.equal(moved([("lib/a/SRCS", "heap.swift")]), "hi", "\(name): a manifest that changes no list")
+        t.equal(moved([("user/hi/main.swift", "x")]), "hi", "\(name): the program")
+        t.equal(moved([("heap.swift", "x")]), "hi kernel", "\(name): a shared source")
+        t.equal(moved([("kernel.swift", "x")]), "kernel", "\(name): the kernel's source")
+        t.equal(moved([("linker.ld", nil)]), "kernel", "\(name): a missing input")
+        t.equal(moved([("fonts/g", "")]), "hi kernel", "\(name): a file in a directory")
+        t.equal(moved([("rootfs/motd", "x")]), "rootfs", "\(name): rootfs")
+        t.equal(moved([("README", "x")]), "", "\(name): anything else")
+        t.equal(moved([("user/new/main.swift", "")]), "rootfs", "\(name): a new program")
+    }
+    let base = keys(.upstream)
+    t.check(keys(.upstream, versions: "v2")["hi"] != base["hi"], "upstream: the compiler's version")
+    t.check(keys(.upstream, changing: [("build.sh", "x")])["kernel"] != base["kernel"], "upstream: build.sh itself")
+    t.check(keys(.swallow, changing: [("/bin/swallow", "new")])["hi"] != keys(.swallow)["hi"], "swallow: the compiler's contents")
+    var wld = BuildModes(); wld.wld = true
+    var plain = BuildModes(); plain.noLTO = true
+    var asm = BuildModes(); asm.swallowAsm = true
+    let modes = [base, keys(.upstream, wld), keys(.upstream, plain), keys(.upstream, asm)].map { $0["kernel"] ?? "" }
+    t.check(Set(modes).count == 4, "every mode has its own keys")
+    t.check(keys(.upstream, wld, changing: [("lib/wld/w.swift", "x")])["hi"] != keys(.upstream, wld)["hi"], "the linker's sources")
+    t.check(keys(.upstream, asm, changing: [("lib/asm/a.swift", "x")])["hi"] != keys(.upstream, asm)["hi"], "the assembler's sources")
+
+    // Against tools/build-key.py itself: links, modes, order, missing files.
+    let host = BuildFixtureHost()
+    let paths = ["build.sh", "lib/crypto", "user/", "user/js//LIBS", "no/such", "rootfs", "tools", "/usr/bin/python3", "./fonts"]
+    var argv = ""
+    for p in paths { argv += " " + buildQuote(p) }
+    t.equal(buildInputHash(host, paths), WBuildHost.shell("python3 tools/build-key.py" + argv), "the same as tools/build-key.py")
+}
+
+func buildTarTests(_ t: Tests) {
+    t.section("ustar")
+    let long = "deep/" + String(repeating: "d", count: 90) + "/" + String(repeating: "f", count: 80)
+    var big = [UInt8](repeating: 0, count: 1025)
+    for i in big.indices { big[i] = UInt8(truncatingIfNeeded: i &* 7) }
+    let h = BuildMemoryHost([("r/motd", "hello\n"), ("r/a-b", ""), ("r/a/z", "z"), ("r/a/.DS_Store", "x"), ("r/._motd", "x"), ("r/" + long, "long"),
+                             ("prog", "ELF"), ("bench/x.js", "x")])
+    h.files["r/big"] = big
+    let parts = [BuildTarPart(name: ".", path: "r"), BuildTarPart(name: "bin/prog", path: "prog"), BuildTarPart(name: "js/bench", path: "bench")]
+    guard let tar = try? buildTar(h, parts), let entries = try? buildTarEntries(h, parts) else { t.check(false, "writes an archive"); return }
+    t.equal(buildJoin(entries.map { $0.name }), "a-b a/ a/z big bin/ bin/prog deep/ deep/\(String(repeating: "d", count: 90))/ \(long) "
+            + "js/ js/bench/ js/bench/x.js motd", "entries in byte order, directories first")
+    t.check(tar.count % 512 == 0 && tar.suffix(1024).allSatisfy { $0 == 0 }, "whole blocks, two zero ones last")
+    let same = try? buildTar(h, [parts[2], parts[1], parts[0]])
+    t.check(same == tar, "the parts' order doesn't matter")
+
+    // The kernel's reader.
+    let fs = FileSystem()
+    let stats = tar.withUnsafeBytes { try? unpackUstar($0, into: fs) }
+    t.check(stats?.files == 7 && stats?.directories == 6 && stats?.skipped == 0, "kernel: counts")
+    t.check(fs.files["motd"] == Array("hello\n".utf8) && fs.files["big"] == big && fs.files["a-b"] == []
+            && fs.files[long] == Array("long".utf8) && fs.files["bin/prog"] == Array("ELF".utf8), "kernel: contents")
+
+    // tar(1): names, sizes, owners, times and modes, and the files back out.
+    let dir = "build/hosttest/build-tar"
+    let host = BuildFixtureHost()
+    _ = host_system("rm -rf \(dir) && mkdir -p \(dir)/out")
+    _ = host.write(dir + "/x.tar", tar)
+    t.equal(WBuildHost.shell("tar -tf \(dir)/x.tar | tr '\\n' ' '"), buildJoin(entries.map { $0.name }) + " ", "tar: names")
+    t.check(host_system("tar -xf \(dir)/x.tar -C \(dir)/out") == 0, "tar: unpacks")
+    t.check(host.read(dir + "/out/big") == big && host.read(dir + "/out/" + long) == Array("long".utf8), "tar: contents")
+    let check = WBuildHost.shell("""
+        python3 -c 'import tarfile
+        for m in tarfile.open("\(dir)/x.tar", format=tarfile.USTAR_FORMAT, errorlevel=2):
+            print(oct(m.mode), m.uid, m.gid, m.uname, m.gname, m.mtime, m.type.decode())' | sort -u | tr '\\n' ';'
+        """)
+    t.equal(check, "0o644 0 0 root root 0 0;0o755 0 0 root root 0 0;0o755 0 0 root root 0 5;", "tar: nothing from this machine")
+    // The same tree on disk, whatever its times and modes.
+    let copy = try? buildTar(host, [BuildTarPart(name: ".", path: dir + "/out")])
+    t.check(copy == tar, "unpacked and packed again: the same bytes")
+    _ = host_system("rm -rf \(dir)")
+
+    func refused(_ files: [(String, String)], _ parts: [BuildTarPart]) -> String {
+        buildMessage { () throws(BuildError) in _ = try buildTar(BuildMemoryHost(files), parts) }
+    }
+    let n101 = String(repeating: "n", count: 101)
+    t.equal(refused([("r/" + n101, "")], [BuildTarPart(name: ".", path: "r")]), n101 + ": too long for a ustar archive", "a name over 100 bytes")
+    t.equal(refused([], [BuildTarPart(name: ".", path: "r")]), "no such file: r", "nothing there")
+    t.check(refused([("f", "")], [BuildTarPart(name: "../f", path: "f")]).hasSuffix("outside the archive"), "above the archive")
+    t.check(refused([("f", "")], [BuildTarPart(name: "/f", path: "f")]).hasSuffix("outside the archive"), "absolute")
+    t.check(refused([("f", "")], [BuildTarPart(name: ".", path: "f")]).hasSuffix("can't be archived"), "a file as the root")
+    t.check(buildMessage { () throws(BuildError) in _ = try buildTarHeader("f", size: 1 << 33, mode: 0) }.hasSuffix("too big for a ustar archive"),
+            "8 GiB")
+    let edge = String(repeating: "p", count: 155) + "/" + String(repeating: "n", count: 100)
+    t.check((try? buildTarHeader(edge, size: (1 << 33) - 1, mode: 0o644))?.count == 512, "the longest name and size")
+    t.check((try? buildTarHeader("p" + edge, size: 0, mode: 0o644)) == nil, "one byte longer")
+}
+
+func buildVerifyTests(_ t: Tests) {
+    t.section("verify")
+    let h = buildSmallTree()
+    for f in ["build/kernel.elf", "build/user/hi", "build/rootfs.tar"] { h.files[f] = Array(f.utf8) }
+    func command(_ words: [String]) -> Int {
+        h.text = ""; h.errors = ""
+        var o = BuildOptions(toolset: .swallow)
+        o.words = words
+        return buildMain(h, o)
+    }
+    t.equal(command(["verify"]), 1, "no manifest")
+    t.equal(h.errors, "wbuild: no manifest: build/manifest.sha256\n", "no manifest: message")
+    t.equal(command(["manifest"]), 0, "manifest")
+    let text = String(decoding: h.files["build/manifest.sha256"] ?? [], as: UTF8.self)
+    t.check(buildLines(text).count == 4 && text.hasPrefix(buildHex(SHA256.hash(Array("build/kernel.elf".utf8))) + "  build/kernel.elf\n"),
+            "sha256sum's format")
+    t.equal(command(["verify"]), 0, "identical")
+    t.equal(h.text, "verify: 3 files are identical\n", "identical: message")
+    h.files["build/user/hi"]?.append(0)
+    h.files["build/rootfs.tar"] = nil
+    h.files["user/more/main.swift"] = []
+    t.equal(command(["verify"]), 1, "differences")
+    t.equal(h.text, "DIFFERS: build/user/hi\nMISSING: build/rootfs.tar\nNOT IN THE MANIFEST: build/user/more\n"
+            + "verify: 3 of 3 files are not the same\n", "differences: message")
+    t.equal(command(["manifest", "m2"]), 1, "no manifest of half a build")
+    let hash = String(repeating: "0", count: 64)
+    for bad in ["x", hash, hash + " x", hash + "  ", hash + "  /etc/x", hash + "  a/../../b", String(repeating: "G", count: 64) + "  a",
+                hash + "  a\n" + hash + "  a"] {
+        t.check((try? buildParseManifest(Array(bad.utf8), "m")) == nil, "a bad manifest", bad)
+    }
+    t.check((try? buildParseManifest(Array((hash + " *a\n\n").utf8), "m")) == [BuildHashLine(hash: hash, path: "a")], "binary mode, blank lines")
+}
+
+func buildCommandTests(_ t: Tests) {
+    t.section("command line")
+    func parse(_ args: [String]) -> (BuildOptions, String) {
+        var o = BuildOptions(toolset: .upstream)
+        let e = buildMessage { () throws(BuildError) in try o.parse(args) }
+        return (o, e)
+    }
+    let (o, e) = parse(["-n", "-j", "3", "-m", "700", "--toolchain", "swallow", "--linker", "wld", "--asm", "swallow", "js", "kernel"])
+    t.check(e.isEmpty && o.dryRun && o.run.jobs == 3 && o.run.memoryMB == 700 && o.toolset == .swallow && o.modes.wld && o.modes.swallowAsm
+            && o.modes.plainObjects && !o.modes.noLTO && o.words == ["js", "kernel"], "options")
+    t.check(parse(["-j12"]).0.run.jobs == 12, "-j12")
+    for bad in [["-j"], ["-j", "0"], ["-j", "x"], ["-j", "65"], ["-jx"], ["-m", "-4"], ["--what"], ["--asm", "nasm"], ["--toolchain"]] {
+        t.check(!parse(bad).1.isEmpty, "a bad option", buildJoin(bad))
+    }
+    let h = buildSmallTree()
+    var s = BuildOptions(toolset: .swallow)
+    s.words = ["install"]
+    t.equal(buildMain(h, s), 1, "install isn't there yet")
+    t.check(buildFind("/boot", in: h.errors.utf8) != nil && buildFind("build/kernel.elf: not built", in: h.errors.utf8) != nil, "and says why")
+    var u = BuildOptions(toolset: .upstream)
+    u.dryRun = true
+    h.errors = ""
+    t.equal(buildMain(h, u), 1, "no upstream toolchain here")
+    u.resources = "/res"
+    u.limineShare = "/share"
+    t.equal(buildMain(h, u), 0, "but a dry run can be told where it would be")
+    let empty = BuildMemoryHost()
+    t.equal(buildMain(empty, s), 1, "an empty tree: install")
+    s.words = []
+    empty.errors = ""
+    t.equal(buildMain(empty, s), 1, "an empty tree")
+    t.equal(empty.errors, "wbuild: no such file: *.swift\n", "an empty tree: message")
+}
+
+func buildFuzzTests(_ t: Tests) {
+    t.section("fuzz")
+    let hash = String(repeating: "a", count: 64)
+    t.fuzz("manifests", seeds: [Array("a b vendor/x/*.swift\n../q ?/*/x\n".utf8), Array("b a".utf8), []], iterations: 3000) { bytes in
+        let h = buildSmallTree()
+        for f in ["lib/a/DEPS", "lib/a/SRCS", "lib/b/USERSRCS", "user/hi/LIBS", "lib/b/FLAGS"] { h.files[f] = bytes }
+        _ = try? BuildTree(h).program("hi")
+    }
+    t.fuzz("job lists", seeds: [Array("a : x\nb after a : y z\n".utf8)], iterations: 3000) { _ = try? buildParseJobs($0) }
+    t.fuzz("hash manifests", seeds: [Array("\(hash)  a/b\n\(hash)  c\n".utf8)], iterations: 3000) { _ = try? buildParseManifest($0, "m") }
+    t.fuzz("nm lists", seeds: [Array("00 T kernelEntry\n01 t x\n".utf8)], iterations: 1000) {
+        _ = buildEntrySymbolList($0)
+        _ = buildMentionsSIMD($0)
+    }
+}
+
+/// build.sh and wbuild in the fixture tree, with stand-in tools.
+func buildFixtureTests(_ t: Tests) {
+    t.section("fixture")
+    let host = BuildFixtureHost()
+    let dir = "build/hosttest/build-fixture"
+    guard host_system("bash lib/build/tests/fixture.sh \(dir)") == 0, let cwd = getcwd(nil, 0) else {
+        t.check(false, "makes the fixture tree"); return
+    }
+    let home = String(cString: cwd)
+    let root = home + "/" + dir
+    let path = WBuildHost.environment("PATH") ?? ""
+    let share = WBuildHost.environment("LIMINE_SHARE")
+    guard chdir(dir) == 0 else { t.check(false, "enters it"); return }
+    setenv("FIXTURE", root, 1)
+    setenv("PATH", root + "/bin:" + path, 1)
+    setenv("LIMINE_SHARE", root + "/share dir", 1)
+    defer {
+        _ = chdir(home)
+        setenv("PATH", path, 1)
+        if let share { setenv("LIMINE_SHARE", share, 1) } else { unsetenv("LIMINE_SHARE") }
+        _ = host_system("rm -rf " + dir)
+    }
+    for (variables, options) in buildModeList {
+        let want = WBuildHost.shell("\(variables) WIFFER_PRINT_COMMANDS=1 bash build.sh")
+        t.equal(host.command(["--dry-run"] + options), 0, "dry run \(variables)")
+        t.check(buildLines(want).count > 50, "build.sh prints its commands \(variables)")
+        buildSameLines(t, host.text, want + "\n", "the same commands as build.sh \(variables)")
+        t.check(host.stat("build") == nil, "and nothing was written \(variables)")
+    }
+
+    /// A real run; `script` is build.sh in byte order, which must agree on every key.
+    func script(_ variables: String = "") -> String { WBuildHost.shell("LC_ALL=C \(variables) bash build.sh 2>&1; echo status $?") }
+    func has(_ s: String) -> Bool { buildFind(s, in: host.text.utf8) != nil }
+    t.equal(host.command(["-j", "4"]), 0, "wbuild builds")
+    t.check(has("OK: build/kernel.elf\n") && has("OK: user/uses-all\n") && has("OK: bootable ISOs\n") && !has("CACHED"), "everything", host.text)
+    t.equal(String(decoding: host.read("objdump.txt") ?? [], as: UTF8.self),
+            "-d --disassemble-symbols=kernel_main,ap_entry,$s6kernel11kernelEntryyyF,x_apEnterStack_y build/kernel.elf\n", "the entry points' names")
+    let cachedAll = "CACHED: build/kernel.elf\nCACHED: user/p-x\nCACHED: user/p\nCACHED: user/p_y\nCACHED: user/plain\nCACHED: user/uses-all\n"
+        + "OK: user programs: p-x p p_y plain uses-all\nCACHED: bootable ISOs\nstatus 0"
+    t.equal(script(), cachedAll, "build.sh finds wbuild's build cached: the same keys")
+    let built = WBuildHost.shell("cat build/kernel.elf build/user/p build/user/uses-all build/rootfs/motd build/rootfs/bin/p")
+    _ = script("WIFFER_REBUILD=1")
+    t.equal(WBuildHost.shell("cat build/kernel.elf build/user/p build/user/uses-all build/rootfs/motd build/rootfs/bin/p"), built,
+            "and builds the same itself")
+    t.equal(host.command([]), 0, "wbuild after build.sh")
+    t.check(has("wbuild: ok: 8 jobs, 7 cached"), "wbuild finds build.sh's build cached", host.text)
+    for (variables, options) in buildModeList.dropFirst() {
+        _ = script(variables)
+        t.equal(host.command(options), 0, "wbuild after build.sh \(variables)")
+        t.check(has("CACHED: bootable ISOs") && !has("OK: build") && has("CACHED: user/p\n"), "the same keys \(variables)", host.text)
+    }
+    _ = host.command([])
+    _ = host.write("lib/a_c/a_c.swift", [0x20])
+    t.equal(host.command([]), 0, "after an edit")
+    t.check(has("CACHED: user/plain") && has("CACHED: build/kernel.elf") && has("OK: user/p_y") && has("OK: user/uses-all"),
+            "only its users are rebuilt", host.text)
+    setenv("FAIL_ON", "p_y", 1)
+    _ = host.write("lib/a_c/a_c.swift", [0x21])
+    t.equal(host.command(["-j", "1"]), 1, "a failing compiler")
+    t.check(has("swiftc: stand-in failure\nin: swiftc ") && has("FAILED: user/p_y: exit status 3\n") && !has("user/uses-all")
+            && has("wbuild: failed: user/p_y"), "is reported, and stops the build", host.text)
+    unsetenv("FAIL_ON")
+    t.check(host.command([]) == 0 && has("OK: user/p_y"), "and run again", host.text)
+    t.equal(host.command(["manifest"]), 0, "manifest")
+    t.equal(host.command(["verify"]), 0, "verify")
+    t.equal(WBuildHost.shell("(sha256sum -c build/manifest.sha256 2>/dev/null || shasum -a 256 -c build/manifest.sha256) | grep -c OK"), "7",
+            "sha256sum -c reads the manifest")
+}
+
+let buildModeList: [(String, [String])] = [
+    ("", []), ("WIFFER_ASM=swallow", ["--asm", "swallow"]), ("WIFFER_NOLTO=1", ["--nolto"]), ("WIFFER_LINKER=wld", ["--linker", "wld"]),
+    ("WIFFER_ASM=swallow WIFFER_LINKER=wld", ["--asm", "swallow", "--linker", "wld"]),
+]
+
+/// This repository: build.sh's commands are wbuild's, in every mode.
+func buildTreeTests(_ t: Tests) {
+    t.section("this tree")
+    let host = BuildFixtureHost()
+    // Limine's files needn't be installed for a dry run.
+    let share = WBuildHost.environment("LIMINE_SHARE")
+    if share == nil && WBuildHost.shell("command -v limine").isEmpty { setenv("LIMINE_SHARE", "/no/limine", 1) }
+    defer { if share == nil { unsetenv("LIMINE_SHARE") } }
+    for (variables, options) in buildModeList {
+        let want = WBuildHost.shell("\(variables) WIFFER_PRINT_COMMANDS=1 ./build.sh")
+        t.equal(host.command(["--dry-run"] + options), 0, "dry run \(variables)")
+        t.check(buildLines(want).count > 100, "build.sh prints its commands \(variables)")
+        buildSameLines(t, host.text, want + "\n", "the same commands as build.sh \(variables)")
+    }
+    // Swallow's table covers the same sources.
+    t.equal(host.command(["--dry-run", "--toolchain", "swallow"]), 0, "dry run with Swallow")
+    let swallow = buildLines(host.text)
+    _ = host.command(["--dry-run"])
+    func sources(_ lines: [String], _ compiler: String) -> [[Substring]] {
+        lines.filter { $0.hasPrefix(compiler) }.map { $0.split(separator: " ").filter { $0.hasSuffix(".swift") } }
+    }
+    t.check(sources(swallow, "swallow ") == sources(buildLines(host.text), "swiftc "), "Swallow compiles the same sources")
+}

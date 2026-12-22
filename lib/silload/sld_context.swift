@@ -8,7 +8,12 @@
 //   sld_members.swift     `#C.m!getter`
 //   sld_functions.swift   functions: header, attributes, arguments, blocks
 //   sld_insts.swift       instructions
-//   sld_items.swift       globals, vtables, witness tables, debug scopes
+//   sld_keypath.swift     patterns of key paths, both ways
+//   sld_items.swift       globals, vtables, witness tables, debug scopes, whole modules
+//   sld_print.swift       and back: SldPrinter, functions, globals and tables as siltext's
+//                         model, and so as text
+//   sld_print_body.swift  blocks, instructions, their numbers and comments
+//   sld_print_types.swift types, signatures, `#C.m!getter`, conformances
 //
 // The text can come from anywhere: whatever it says ends in a value or an SldError.
 
@@ -94,6 +99,8 @@ final class SldLoader {
     let instKinds: [NsilInstKind?]
     // sld_items.swift
     var debugScopes: [UInt32: NsilDebugScope] = [:]
+    /// Functions whose scope has not come yet.
+    var unplaced: [UInt32: [(Function, StxLocation)]] = [:]
 
     /// Names of types that no header declares, in the order in which they were met. Such a
     /// type is a struct (or a protocol, where only one makes sense) of unknown layout.

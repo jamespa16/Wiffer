@@ -218,6 +218,48 @@ func heapWithin(_ before: HeapUsage) -> Bool {
     return now.blocks == before.blocks && now.largeFrames == before.largeFrames
 }
 
+/// SH11: .bss and stack sizes from the ELF headers of `file` (its program
+/// headers at `ph`), and the arguments' place on the stack.
+func elfLimitTests(_ t: inout SelfTest, _ file: [UInt8], _ ph: Int) {
+    func load(_ f: [UInt8]) -> (image: LoadedImage, frames: Int)? {
+        guard let space = AddressSpace(), let image = try? loadELF(f, into: space) else { return nil }
+        return (image, space.ownedFrames)
+    }
+    func put64(_ f: inout [UInt8], _ o: Int, _ v: UInt64) { f.put(o, imm64(v)) }
+    var data = -1, stack = -1
+    for k in 0..<Int(le(file, 56, 2)) {
+        let h = ph + 56 * k
+        if le(file, h, 4) == 1 && le(file, h + 4, 4) == 6 { data = h }
+        if le(file, h, 4) == elfGNUStack { stack = h }
+    }
+    guard data >= 0, stack >= 0, let plain = load(file) else {
+        t.check("SH11: hello has a data segment and a PT_GNU_STACK", false)
+        return
+    }
+    var bss = file
+    put64(&bss, data + 40, 300 << 20)
+    t.check("SH11: a 300 MiB .bss reserves its region and no frames",
+            load(bss).map { $0.frames == plain.frames && $0.image.regions.contains { $0.end - $0.start >= 300 << 20 } } == true)
+    put64(&bss, data + 40, 1 << 40)
+    t.check("SH11: a .bss bigger than memory is refused", load(bss) == nil)
+    var high = file
+    put64(&high, data + 16, UserLayout.stackTop - 8192 + UInt64(le(file, data + 16, 8)) % 4096)
+    t.check("SH11: a segment where the stack goes is refused", load(high) == nil)
+    func stackSize(_ v: UInt64) -> UInt64? {
+        var f = file
+        put64(&f, stack + 40, v)
+        return load(f)?.image.stackSize
+    }
+    t.check("SH11: PT_GNU_STACK sizes the stack, within limits", plain.image.stackSize == UserLayout.stackSize
+            && stackSize(32 << 20) == 32 << 20 && stackSize((8 << 20) + 1) == (8 << 20) + 4096
+            && stackSize(4096) == UserLayout.stackSize && stackSize(.max) == UserLayout.maxStackSize)
+    // Arguments past 64 KiB don't cut into the program's stack.
+    let few = stackRegionFor(plain.image, sp: UserLayout.stackTop - 4096)
+    let many = stackRegionFor(plain.image, sp: UserLayout.stackTop - (1 << 20))
+    t.check("SH11: big arguments grow the stack's region", few.end - few.start == UInt(UserLayout.stackSize)
+            && many.end - many.start == UInt(2 << 20) - UInt(UserLayout.argBytesInStack) && many.end == few.end)
+}
+
 func processTests(_ t: inout SelfTest) {
     guard (try? vfs.lookup("/bin/hello")) != nil else {
         t.check("6C: /bin/hello in the rootfs", false)
@@ -299,6 +341,7 @@ func processTests(_ t: inout SelfTest) {
         t.check("6C: ELF loader refuses bad files", refused(noMagic) && refused(dyn) && refused(rwx) && refused(high)
                 && refused(outside) && refused(short) && refused([]))
         t.check("6C: refused ELF files leak nothing", pmm.freeFrames == frames)
+        elfLimitTests(&t, file, ph)
     }
 
     // kill: a spinning process on another CPU is stopped (IPI).

@@ -109,7 +109,12 @@ extension SldLoader {
         r.nsilEntryCount = f.entryCount
         // `[%0: noescape **, read v**]`
         if !f.effects.isEmpty { try effects(f, r) }
-        if !f.location.isEmpty { r.bridged.nsilSetLocation(try location(f.location)) }
+        if !f.location.isEmpty {
+            // A scope names its function, so in a whole module the scopes are not there yet.
+            // Scope 0 is none: what upstream prints for a function without a body.
+            if f.location.scope <= 1 || debugScopes[f.location.scope - 1] != nil { r.bridged.nsilSetLocation(try location(f.location)) }
+            else { unplaced[f.location.scope - 1, default: []].append((r, f.location)) }
+        }
         return r
     }
 
@@ -226,6 +231,7 @@ extension SldLoader {
         case ctx.words.owned: ownership = .Owned
         case ctx.words.guaranteed: ownership = .Guaranteed
         case ctx.words.unowned: ownership = .Unowned
+        case words.none: break
         default: throw SldError("unknown ownership @" + ctx.string(a.ownership))
         }
         let i = n.getNumArguments()

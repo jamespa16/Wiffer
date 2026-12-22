@@ -15,7 +15,9 @@
 //
 // Phase Y: mounts. `mount(volume, at:)` loads FAT32 directory metadata into
 // FSNodes under an empty directory (the mount point, which holds the
-// FATVolume). File contents are loaded on the first read. Every change below a mount point
+// FATVolume). SH11: file contents are never kept in the tree: a node knows
+// where its bytes are (its cluster chain and size), and every read goes to
+// the volume, whose block cache is bounded. Every change below a mount point
 // goes to the volume first, and the RAM tree changes only if that succeeded
 // (a FATVolume call that throws leaves the disk as it was), so the two stay
 // the same. Rules under a mount:
@@ -26,6 +28,8 @@
 //   renaming an entry to another case of its own name is allowed.
 // - touch on an existing file changes only the RAM tick (no disk write).
 // - append writes only new bytes on volumes with append recovery enabled.
+// - An open file keeps its clusters (FSNode.openRead, FATVolume.pin) when
+//   it is removed or replaced; after an unmount its reads fail with .io.
 // - `rm -r` removes bottom-up, one FAT call per entry; an error stops it
 //   with what was removed so far gone from both sides.
 // - rename only within one mount (else .crossDevice, as is RAM <-> mount);
@@ -106,25 +110,50 @@ final class FSNode {
     let kind: FSKind
     /// File bytes (always empty for a directory).
     var contents: [UInt8] = [] {
-        didSet { pendingContents = nil; contentRevision &+= 1 }
+        didSet { contentRevision &+= 1 }
     }
+    /// Grows whenever the file's bytes change, wherever they are.
     private(set) var contentRevision: UInt64 = 0
-    /// Mounted files keep only metadata until first opened/read. Open files
-    /// materialize their snapshot before any rename/remove can free clusters.
-    fileprivate var pendingContents: (volume: FATVolume, entry: FATDirEntry)?
+    /// SH11: a file under a mount: its bytes are on this volume, here, and
+    /// `contents` stays empty.
+    private(set) var disk: (volume: FATVolume, extent: FATExtent)?
+    /// Handles reading this node (openRead). They read whatever its bytes
+    /// are now, also when it is no longer in a tree, so its chain is pinned.
+    private var readers = 0
 
+    /// All of the file's bytes, in memory (for a mounted file, a new array).
     func readContents() throws(FSError) -> [UInt8] {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
-        if let pending = pendingContents {
-            // Loading it is one block of its size (plus a cluster); a file
-            // made elsewhere can be bigger than memory.
-            guard heapCanTake(pending.entry.size + 64 * 1024) else { throw .noMemory }
-            do throws(FATError) {
-                contents = try pending.volume.contents(of: pending.entry)
-            } catch { throw FSError(error) }
+        guard let disk else { return contents }
+        // One block of its size; the file can be bigger than memory.
+        guard heapCanTake(disk.extent.size + 64 * 1024) else { throw .noMemory }
+        do throws(FATError) { return try disk.volume.contents(of: disk.extent) } catch { throw FSError(error) }
+    }
+
+    /// The bytes are now at `extent` on `volume`.
+    fileprivate func setDisk(_ volume: FATVolume, _ extent: FATExtent) {
+        if readers > 0 {
+            volume.pin(extent.cluster)
+            if let disk { disk.volume.unpin(disk.extent.cluster) }
         }
-        return contents
+        disk = (volume, extent)
+        contentRevision &+= 1
+    }
+
+    /// A handle starts, or stops, reading this node. CPU 0.
+    func openRead() {
+        diskOperationLock.acquire()
+        defer { diskOperationLock.release() }
+        readers += 1
+        if readers == 1, let disk { disk.volume.pin(disk.extent.cluster) }
+    }
+
+    func closeRead() {
+        diskOperationLock.acquire()
+        defer { diskOperationLock.release() }
+        readers -= 1
+        if readers == 0, let disk { disk.volume.unpin(disk.extent.cluster) }
     }
     /// Directory entries by name (always empty for a file).
     var children: [String: FSNode] = [:]
@@ -143,7 +172,7 @@ final class FSNode {
 
     var isDirectory: Bool { kind == .directory }
     /// Bytes in a file; 0 for a directory.
-    var size: Int { pendingContents?.entry.size ?? contents.count }
+    var size: Int { disk?.extent.size ?? contents.count }
 
     /// Children sorted by name.
     var sortedChildren: [FSNode] {
@@ -355,6 +384,7 @@ final class FileSystem {
             }
         }
         let n = FSNode(name: name, kind: kind)
+        if kind == .file, let v = mount?.volume { n.setDisk(v, FATExtent(cluster: 0, size: 0)) }
         dir.adopt(n, as: name)
         return n
     }
@@ -395,12 +425,19 @@ final class FileSystem {
         if found == nil { try roomForEntry(in: dir) }
         if let mount { // the whole file, under the existing spelling
             let at = volumePath(dir, mount) + [found?.name ?? name]
-            // Materialize the old snapshot before any on-disk replacement can
-            // free its chain; only the new tail is passed to FAT's append path.
-            if append { _ = try found?.readContents() }
-            try onDisk(mount) { (v: FATVolume) throws(FATError) in
-                if append { try v.append(at, bytes) } else { try v.write(at, bytes) }
+            guard let v = mount.volume else { throw .notMounted }
+            if append, let found, found.size > 0, !v.appendsInPlace { // old + new, joined, in memory
+                guard heapCanTake(2 * (found.size + bytes.count) + 64 * 1024) else { throw .noMemory }
             }
+            let extent: FATExtent
+            do throws(FATError) {
+                extent = append ? try v.append(at, bytes) : try v.write(at, bytes)
+            } catch { throw FSError(error) }
+            let n = found ?? FSNode(name: name, kind: .file)
+            if found == nil { dir.adopt(n, as: name) }
+            n.setDisk(v, extent)
+            n.modified = ticks
+            return n
         }
         let n: FSNode
         if let existing = found {
@@ -523,11 +560,11 @@ final class FileSystem {
         guard n.parent != nil else { throw .invalidPath }
         guard mountPoint(of: n) == nil, mountPoint(for: volume) == nil else { throw .busy }
         guard n.children.isEmpty else { throw .notEmpty }
-        do throws(FATError) {
+        do throws(FSError) {
             try load(volume, volume.rootCluster, into: n, depth: 0)
         } catch {
             for c in Array(n.children.values) { c.detach() }
-            throw FSError(error)
+            throw error
         }
         n.volume = volume
         n.modified = ticks
@@ -536,13 +573,14 @@ final class FileSystem {
 
     /// Sync the volume mounted at `path` and drop its nodes, leaving the
     /// empty directory. Every change was already flushed (write-through),
-    /// so a failing sync (FSInfo, flush) is ignored: nothing is lost.
+    /// so a failing sync (FSInfo, flush) is ignored: nothing is lost. Reads
+    /// of files still open below it fail with .io from now on.
     func unmount(at path: String, cwd: String = "/") throws(FSError) {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
         let n = try lookup(path, cwd: cwd)
         guard let v = n.volume else { throw .notMounted }
-        _ = try? v.sync()
+        v.close()
         for c in Array(n.children.values) { c.detach() }
         n.volume = nil
         n.modified = ticks
@@ -600,17 +638,20 @@ final class FileSystem {
 
     /// Copy the directory at `cluster` (and below) into `dir`. A child is
     /// linked in before its own subtree loads, so a failure part-way leaves
-    /// one tree that detach() frees. Depth-limited, against directory loops.
-    private func load(_ volume: FATVolume, _ cluster: UInt32, into dir: FSNode, depth: Int) throws(FATError) {
+    /// one tree that detach() frees. Depth-limited, against directory loops,
+    /// and .noMemory when the names alone would eat into the reserve.
+    private func load(_ volume: FATVolume, _ cluster: UInt32, into dir: FSNode, depth: Int) throws(FSError) {
         guard depth < 64 else { throw .corrupt }
-        let listing = try volume.loadDir(cluster)
+        let listing: FATDir
+        do throws(FATError) { listing = try volume.loadDir(cluster) } catch { throw FSError(error) }
+        guard heapCanTake(listing.entries.count * 512, largest: 0) else { throw .noMemory }
         for e in listing.entries {
             let c = FSNode(name: e.name, kind: e.isDirectory ? .directory : .file)
             dir.adopt(c, as: e.name)
             if e.isDirectory {
                 try load(volume, e.cluster, into: c, depth: depth + 1)
             } else {
-                c.pendingContents = (volume, e)
+                c.setDisk(volume, FATExtent(cluster: e.cluster, size: e.size))
             }
         }
     }

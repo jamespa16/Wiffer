@@ -23,7 +23,7 @@ func socketTests(_ t: inout SelfTest) {
     }
     let udp0 = stack.udpSockets.count
     let tcp0 = stack.tcp.connections.count
-    let frames = pmm.freeFrames, splits = splitPages, heap0 = HeapUsage()
+    let frames = pmm.freeFrames, splits = splitPages, heap0 = HeapUsage(), chunks = heap.chunkFrames
 
     let run = runProgramForTest(["nettest"])
     if run.status != .exited(0) || !has(run.output, " 0 failed") || has(run.output, "FAIL") { print(run.output) }
@@ -43,7 +43,8 @@ func socketTests(_ t: inout SelfTest) {
     for c in stack.tcp.connections where c.state == .timeWait { c.finish() }
     t.check("7E: the TCP table is back to its size before", stack.tcp.connections.count == tcp0)
     resolveTable.removeAll()
-    let leaked = frames - pmm.freeFrames - (splitPages - splits)
+    // (The heap never gives a chunk back: its blocks are counted below.)
+    let leaked = frames - pmm.freeFrames - (splitPages - splits) - (heap.chunkFrames - chunks)
     if leaked != 0 { print("  pmm: \(leaked) frames leaked by the socket tests") }
     t.check("7E: no frames leaked by sockets", leaked == 0)
     // (Dictionaries and lists keep their capacity: allow a few blocks.)

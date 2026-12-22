@@ -34,6 +34,7 @@ public final class NsilModule {
   }
   public private(set) var witnessTables: [NsilWitnessTable] = []
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
+  public var properties: [NsilProperty] = []
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
   var deinits: [(decl: NominalTypeDecl, function: SwiftObject)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
@@ -348,6 +349,7 @@ public final class NsilVTable {
   public let specializedType: BridgedType?
   public fileprivate(set) var entries: [BridgedVTableEntry]
   public var conformances: [(proto: ProtocolDecl, conformance: BridgedConformance?)] = []
+  public var attributes: [BridgedStringRef] = []
   init(_ c: ClassDecl, _ s: BridgedType?, _ e: [BridgedVTableEntry], _ m: NsilModule) {
     classDecl = c; specializedType = s; entries = e
     for x in e { x.getImplementation().node.refCount += 1 }
@@ -356,6 +358,19 @@ public final class NsilVTable {
     for x in e { x.getImplementation().node.refCount += 1 }
     for x in entries { x.getImplementation().node.refCount -= 1 }
     entries = e
+  }
+}
+
+/// sil_property: that other modules can make key paths to a property.
+public final class NsilProperty {
+  public let property: Decl
+  public let signature: BridgedGenericSignature
+  public var attributes: [BridgedStringRef] = []
+  /// How clients in other modules get at it, if they can't do as they do in this one.
+  public let component: NsilKeyPathComponent?
+  public init(_ d: Decl, _ s: BridgedGenericSignature, _ c: NsilKeyPathComponent? = nil) {
+    property = d; signature = s; component = c
+    for f in c?.functions ?? [] { f.refCount += 1 }
   }
 }
 
@@ -369,6 +384,10 @@ public final class NsilWitnessTable {
   public let linkage: BridgedLinkage
   /// The next one in the module's list.
   unowned(unsafe) public fileprivate(set) var next: NsilWitnessTable? = nil
+  /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming
+  /// type's parameters, and what satisfies it.
+  public var conditionalConformances: [(type: BridgedASTType, conformance: BridgedConformance)] = []
+  public var attributes: [BridgedStringRef] = []
   init(_ c: BridgedConformance, _ p: ProtocolDecl?, _ e: [BridgedWitnessTableEntry], _ d: Bool, _ s: Bool, _ l: BridgedLinkage) {
     conformance = c; defaultProtocol = p; entries = e; isDeclaration = d; isSpecialized = s; linkage = l
     for x in e { x.getMethodWitness().obj?.getAs(NsilFunctionNode.self).refCount += 1 }

@@ -333,6 +333,7 @@ enum AsmOp {
     case cvtToXmm(UInt8)            // cvtsi2ss/sd: prefix
     case cvtToGPR(UInt8, UInt8)     // cvt(t)ss2si/sd2si: prefix, opcode
     case movd, movqSSE
+    case sseRound(UInt8)            // roundss/roundsd: opcode after 0F 3A
 }
 
 private let asmCCNames: [(String, UInt8)] = [
@@ -498,6 +499,8 @@ func asmBaseOp(_ m: String) -> AsmOp? {
     case "sldt": return .rmGroup([0x0f, 0x00], 0)
     case "lmsw": return .rmGroup([0x0f, 0x01], 6)
     case "smsw": return .rmGroup([0x0f, 0x01], 4)
+    case "rdrand": return .rmGroup([0x0f, 0xc7], 6)
+    case "rdseed": return .rmGroup([0x0f, 0xc7], 7)
     // String instructions (size from the suffix).
     case "movs": return .string(0xa4)
     case "stos": return .string(0xaa)
@@ -580,6 +583,10 @@ func asmBaseOp(_ m: String) -> AsmOp? {
     case "cvtss2si": return .cvtToGPR(0xf3, 0x2d)
     case "cvtsd2si": return .cvtToGPR(0xf2, 0x2d)
     case "movd": return .movd
+    case "unpckhpd": return .sse(0x66, 0x15, 0)
+    case "punpcklqdq": return .sse(0x66, 0x6c, 0)
+    case "roundss": return .sseRound(0x0a)
+    case "roundsd": return .sseRound(0x0b)
     default: break
     }
     if m.hasPrefix("j"), let cc = asmCC(m.dropFirst()) { return .jcc(cc) }
@@ -619,7 +626,7 @@ func asmLookupMnemonic(_ m: String, operandCount: Int) -> (AsmOp, Int?)? {
     if base.isEmpty { return nil }
     if let op = asmBaseOp(base) {
         switch op {
-        case .fixed, .jcc, .setcc, .prefix, .sse, .movd: return nil
+        case .fixed, .jcc, .setcc, .prefix, .sse, .movd, .sseRound: return nil
         default: return (op, size)
         }
     }
@@ -1030,8 +1037,8 @@ func asmEncode(_ inst: AsmInst) throws(AsmError) -> AsmEncoded {
         if let r = ops[0].reg {
             guard r.isGPR && r.size >= 2 else { throw AsmError("bad register for \(inst.mnemonic)") }
             if r.size == 8 { e.w = true }
-            if r.size == 2 && d != 3 && d != 2 && d != 6 { e.opsize = true }
-        }
+            if r.size == 2 && (opc[1] == 0xc7 || (d != 3 && d != 2 && d != 6)) { e.opsize = true }
+        } else if opc[1] == 0xc7 { throw AsmError("\(inst.mnemonic) needs a register") }
         e.opcode = opc
         try e.rm(d, ops[0])
 
@@ -1096,6 +1103,16 @@ func asmEncode(_ inst: AsmInst) throws(AsmError) -> AsmEncoded {
             let s = try asmNeedXmm(ops[0])
             e.opcode = [0x0f, store]; try e.rm(s.num, ops[1])
         } else { throw AsmError("bad operands for \(inst.mnemonic)") }
+
+    case .sseRound(let opc):
+        try asmCount(inst, 3)
+        guard case .imm(let v) = ops[0] else { throw AsmError("\(inst.mnemonic) takes $imm8 first") }
+        let d = try asmNeedXmm(ops[2])
+        if let r = ops[1].reg, r.kind != .xmm { throw AsmError("expected an %xmm register or memory") }
+        e.mandatory = 0x66
+        e.opcode = [0x0f, 0x3a, opc]
+        try e.rm(d.num, ops[1])
+        try e.imm(v, size: 1)
 
     case .cvtToXmm(let pfx):
         try asmCount(inst, 2)

@@ -76,6 +76,18 @@ final class SldPrinter {
         for t in module.vTables { body(.vtable(vtable(t))) }
         for t in module.witnessTables { body(.witnessTable(witnessTable(t))) }
         for t in module.defaultWitnessTables { body(.witnessTable(witnessTable(t))) }
+        for x in module.properties {
+            let p = StxProperty()
+            p.property = reference(x.property)
+            p.signature = signature(x.signature, .positions)
+            p.attributes = x.attributes.map { inBrackets($0) }
+            if let c = x.component {
+                var out: [StxArg] = []
+                keyPathComponent(c, &out)
+                p.body.args = out
+            }
+            body(.property(p))
+        }
         for d in module.deinits {
             var x = StxMoveOnlyDeinit()
             x.typeName = name(d.decl.nsilName)
@@ -101,6 +113,8 @@ final class SldPrinter {
 
     /// `[text]`. The text is all in the name, which is printed as it is.
     private func bracketed(_ s: [UInt8]) -> StxType { ctx.internType(.words, name: ctx.intern(s)) }
+    /// From text that has its brackets.
+    private func inBrackets(_ t: BridgedStringRef) -> StxType { bracketed(Array(ctx.bytes(name(t)).dropFirst().dropLast())) }
 
     // MARK: functions
 
@@ -195,8 +209,7 @@ final class SldPrinter {
         if f.isDefinition { flag(.hasOwnership, "ossa") }
         flag(.needsStackProtection, "stack_protection")
         for t in f.nsilOtherAttributes {
-            // The text has its brackets.
-            all.append((rank(t), bracketed(Array(ctx.bytes(name(t)).dropFirst().dropLast()))))
+            all.append((rank(t), inBrackets(t)))
         }
         // Stable: several `_semantics` stay in order.
         var out: [StxType] = []
@@ -223,7 +236,10 @@ final class SldPrinter {
             b.function(f)
             out.body = b.body
         }
-        if debugInfo { out.location = location(f.nsilLocation) }
+        if debugInfo {
+            out.location = location(f.nsilLocation)
+            if !out.location.isEmpty && out.location.scope == 0 { out.location.scope = 1 }     // "scope 0"
+        }
         return out
     }
 
@@ -252,8 +268,8 @@ final class SldPrinter {
         if g.nsilIsLet { all.append((2, ctx.internType(.words, name: words.let))) }
         if g.nsilMarkedAsUsed { all.append((3, ctx.internType(.words, name: ctx.intern("used")))) }
         for t in g.nsilOtherAttributes {
-            let b = Array(ctx.bytes(name(t)).dropFirst().dropLast())
-            all.append((b.starts(with: Array("serialized".utf8)) ? 1 : 4, bracketed(b)))
+            let a = inBrackets(t)
+            all.append((ctx.bytes(ctx[a].name).starts(with: Array("serialized".utf8)) ? 1 : 4, a))
         }
         for r in 1...4 { for a in all where a.rank == r { out.attributes.append(a.type) } }
         if let b = g.initializer {
@@ -266,6 +282,7 @@ final class SldPrinter {
 
     func vtable(_ t: NsilVTable) -> StxVTable {
         let out = StxVTable()
+        out.attributes = t.attributes.map { inBrackets($0) }
         if let s = t.specializedType { out.classType = type(s) } else { out.className = qualifiedName(t.classDecl) }
         for c in t.conformances { out.conformances.append(StxVTable.Conformance(conformance: c.conformance.map { conformance($0) }, protocol: name(c.proto.nsilName))) }
         for e in t.entries {
@@ -292,7 +309,9 @@ final class SldPrinter {
         let out = StxWitnessTable()
         out.linkage = linkage(t.linkage, isDefinition: !t.isDeclaration)
         out.isDeclaration = t.isDeclaration
+        out.attributes = t.attributes.map { inBrackets($0) }
         if let p = t.defaultProtocol { out.isDefault = true; out.protocol = name(p.nsilName) } else { out.conformance = conformance(t.conformance) }
+        enter(t)
         for e in t.entries {
             switch e.storage {
             case .invalid: out.entries.append(.noDefault)
@@ -300,22 +319,32 @@ final class SldPrinter {
                 let d = reference(m), type = interfaceType(m)
                 out.entries.append(.method(d, type, f.obj.map { name(BridgedFunction(obj: $0).getName()) } ?? .none))
             case .associatedType(let d, let u): out.entries.append(.associatedType(name(d.decl.nsilName), witness(u.getRawType(), t)))
-            case .baseProtocol(let p, let c): out.entries.append(.baseProtocol(name(p.decl.nsilName), conformance(c)))
+            case .baseProtocol(let p, let c): enter(t); out.entries.append(.baseProtocol(name(p.decl.nsilName), conformance(c)))
             case .associatedConformance(let u, let c):
                 var path: [StxName] = [], n = u.getRawType().node
                 while n.kind == .dependentMember { path.insert(name(n.name.str()), at: 0); n = n.children[0].node }
                 let isDependent = c.isValid() && !c.isConcrete()
+                enter(t)
                 out.entries.append(.associatedConformance(path, c.isValid() ? name(c.node.proto.nsilName) : .none,
                                                           isDependent ? nil : conformance(c), isDependent ? witness(c.node.type, t) : .none))
             }
+        }
+        for (u, c) in t.conditionalConformances {
+            let isDependent = c.isValid() && !c.isConcrete()
+            enter(t)
+            out.entries.append(.conditionalConformance(witness(u, t), c.isValid() ? name(c.node.proto.nsilName) : .none,
+                                                       isDependent ? nil : conformance(c), isDependent ? witness(c.node.type, t) : .none))
         }
         return out
     }
 
     /// A type in terms of the conforming type's parameters.
     private func witness(_ u: BridgedASTType, _ t: NsilWitnessTable) -> StxType {
-        if t.conformance.isValid(), let d = t.conformance.node.type.node.decl.decl as? NominalTypeDecl { setNames(d.nsilParameterNames, of: d.nsilSignature, .declaration) }
+        enter(t)
         return type(u, .declaration)
+    }
+    private func enter(_ t: NsilWitnessTable) {
+        if t.conformance.isValid(), let d = t.conformance.node.type.node.decl.decl as? NominalTypeDecl { setNames(d.nsilParameterNames, of: d.nsilSignature, .declaration) }
     }
 
     // MARK: locations
@@ -350,21 +379,11 @@ final class SldPrinter {
             x.loc = location(loc)
             if let f = s.function?.getAs(Function.self) {
                 x.parentFunction = name(f.nameIdentifier.str())
-                enterTemporarily(f) { x.parentType = type(f.nsilType, .function) }
+                x.parentType = type(f.nsilType, .positions)
             } else if let q = s.parent { x.parentScope = scopeIDs[nsilHeader(q)]! }
             if let q = s.inlinedCallSite { x.inlinedAt = scopeIDs[nsilHeader(q)]! + 1 }
             newScopes.append(x)
         }
         return scopeIDs[p]!
-    }
-
-    private func enterTemporarily(_ f: Function, _ body: () -> Void) {
-        let i = SldNaming.function.rawValue, old = parameterNames, kept = memo
-        parameterNames[i] = [:]
-        memo = [[:], [:], [:]]
-        enter(f)
-        body()
-        parameterNames = old
-        memo = kept
     }
 }

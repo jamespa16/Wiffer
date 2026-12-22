@@ -336,8 +336,8 @@ func mountHostFixture() -> Bool {
     return got == want && bigOK
 }
 
-/// Mount metadata and stat must not read file data. The first read loads
-/// exactly that file and subsequent reads use the cached snapshot.
+/// Mount metadata and stat must not read file data, no read leaves the
+/// file's bytes in the tree, and a second read comes from the block cache.
 func mountLoadsContentsLazily() -> Bool {
     guard let (d, v) = fatFresh() else { return false }
     let payload = fatPattern(128 * 1024, 3)
@@ -348,15 +348,148 @@ func mountLoadsContentsLazily() -> Bool {
     guard (try? fs.mount(v, at: "/m")) != nil,
           let node = try? fs.lookup("/m/large"), node.size == payload.count,
           node.contents.isEmpty, d.sectorsRead - before < UInt64(payload.count / sectorSize) else { return false }
-    guard (try? fs.read("/m/large")) == payload else { return false }
+    guard (try? fs.read("/m/large")) == payload, node.contents.isEmpty else { return false }
     let loaded = d.sectorsRead
-    return (try? fs.read("/m/large")) == payload && d.sectorsRead == loaded
+    return (try? fs.read("/m/large")) == payload && d.sectorsRead == loaded && node.contents.isEmpty
+}
+
+/// SH11: `n` bytes from an open file, or nil on an error.
+func readFrom(_ f: VFSFile, _ at: Int, _ n: Int) -> [UInt8]? {
+    guard f.seek(at, SeekWhence.set) == at else { return nil }
+    if case .data(let d) = f.tryRead(n) { return d }
+    return nil
+}
+
+func openForTest(_ fs: FileSystem, _ path: String, write: Bool = false, append: Bool = false) -> VFSFile? {
+    guard let n = try? fs.lookup(path) else { return nil }
+    let f = VFSFile(node: n, path: path, read: !append, write: write || append, append: append, truncate: false)
+    f.addRef()
+    return f
+}
+
+/// SH11: reads by position, in and out of order, of a file in many pieces.
+@inline(never)
+func mountReadsByPosition() -> Bool {
+    guard let (d, v, fs) = mountedFresh() else { return false }
+    // Two files growing in turns: neither has two chunks next to each other.
+    let chunk = fatPattern(3 * v.clusterSize + 100, 5)
+    var want: [UInt8] = []
+    for _ in 0..<40 {
+        guard (try? fs.write("/m/a", chunk, append: true)) != nil, (try? fs.write("/m/b", [1], append: true)) != nil,
+              (try? fs.write("/m/c\(want.count)", [2])) != nil else { return false }
+        want += chunk
+    }
+    guard let v2 = try? FATVolume.mount(d), fatClean(v2, "by position") else { return false }
+    let fs2 = FileSystem()
+    guard (try? fs2.mkdir("/m")) != nil, (try? fs2.mount(v2, at: "/m")) != nil, let f = openForTest(fs2, "/m/a"),
+          f.size == want.count else { return false }
+    defer { f.dropRef() }
+    var ok = true
+    var at = 0
+    while at < want.count { // in order, in odd sizes
+        let n = min(1777, want.count - at)
+        ok = ok && readFrom(f, at, n) == Array(want[at..<(at + n)])
+        at += n
+    }
+    for i in 0..<60 { // and jumping about
+        let at = (i * 7919 * 31) % (want.count - 2000), n = 1 + (i * 97) % 2000
+        ok = ok && readFrom(f, at, n) == Array(want[at..<(at + n)])
+    }
+    return ok && readFrom(f, want.count - 3, 100) == Array(want[(want.count - 3)...]) && readFrom(f, want.count, 9) == []
+        && readFrom(f, want.count + 5, 9) == [] && f.node.contents.isEmpty
+}
+
+/// SH11: an open file keeps its clusters when it is removed or replaced, and
+/// gives them back when it closes; readers follow a replacement, writers keep
+/// their snapshot; an unmount ends the reads.
+@inline(never)
+func mountOpenFiles() -> Bool {
+    guard let (d, v, fs) = mountedFresh() else { return false }
+    let old = fatPattern(5000, 1), new = fatPattern(7000, 2)
+    let free = v.freeClusters
+    guard (try? fs.write("/m/f", old)) != nil, let reader = openForTest(fs, "/m/f"),
+          let writer = openForTest(fs, "/m/f", write: true), readFrom(reader, 0, 100) == Array(old[0..<100]),
+          (try? fs.write("/m/f", new)) != nil else { return false }
+    let follows = readFrom(reader, 100, 7000) == Array(new[100...]) && reader.size == 7000
+    let snapshot = readFrom(writer, 0, 9000) == old && writer.size == 5000
+    // Old (for the writer) and new are both allocated, and that's no damage.
+    let both = v.freeClusters == free - 10 - 14 && fatClean(v, "replaced while open")
+    guard (try? fs.remove("/m/f")) != nil, (try? fs.write("/m/g", fatPattern(9000, 3))) != nil else { return false }
+    let removed = readFrom(reader, 0, 9000) == new && readFrom(writer, 4000, 9000) == Array(old[4000...])
+        && v.freeClusters == free - 10 - 14 - 18 && fatClean(v, "removed while open")
+    writer.dropRef()
+    let one = v.freeClusters == free - 14 - 18
+    reader.dropRef()
+    let none = v.freeClusters == free - 18 && fatClean(v, "closed") && remountedTree(d) == fsTree(fs, "/m")
+    // Unmounted while open: the disk may change, so reads fail; a removed
+    // open file's clusters come back at once.
+    guard let stale = openForTest(fs, "/m/g"), (try? fs.remove("/m/g")) != nil, readFrom(stale, 0, 1) != nil,
+          (try? fs.unmount(at: "/m")) != nil else { return false }
+    var refused = false
+    if case .error(let e) = stale.tryRead(1), e == Errno.EIO { refused = true }
+    stale.dropRef()
+    let again = (try? FATVolume.mount(d)).map { $0.freeClusters == free && fatClean($0, "after unmount") } == true
+    return follows && snapshot && both && removed && one && none && refused && again
+}
+
+/// SH11: a 1 GiB file on an 8 GiB volume (sparse): allocated, mounted and
+/// read in pieces with a bounded cache; freeing it gives everything back.
+@inline(never)
+func mountBigFile() -> Bool {
+    guard let (d, v) = fatFresh(16_777_216, label: "BIG") else { return false }
+    let size = 1 << 30, free = v.freeClusters
+    guard v.clusterSize == 4096, (try? v.reserve(["big"], size: size)) != nil,
+          v.freeClusters == free - size / 4096, let chain = try? v.loadDir(v.rootCluster).entries[0].cluster else { return false }
+    // Contiguous, so any position's sector is known: mark a few.
+    let marks = [0, 1, 4095, 4096, 65_535, 1 << 20, 123_456_789, 1 << 29, size - 1]
+    for (i, at) in marks.enumerated() {
+        let lba = UInt64(v.clusterLBA(chain) + at / sectorSize)
+        guard var s = try? d.read(lba, count: 1) else { return false }
+        s[at % sectorSize] = UInt8(i + 1)
+        _ = try? d.write(lba, s)
+    }
+    let fs = FileSystem()
+    guard let w = try? FATVolume.mount(d), w.freeClusters == v.freeClusters, (try? fs.mkdir("/m")) != nil,
+          (try? fs.mount(w, at: "/m")) != nil, let f = openForTest(fs, "/m/big") else { return false }
+    yield() // (for the watchdog: formatting and three FAT scans)
+    var ok = f.size == size
+    for i in stride(from: marks.count - 1, through: 0, by: -1) { ok = ok && readFrom(f, marks[i], 1) == [UInt8(i + 1)] }
+    for at in stride(from: 0, to: size, by: 5 << 20) { ok = ok && readFrom(f, at + 7, 3) == [0, 0, 0] }
+    f.dropRef()
+    ok = ok && BlockCache.totalLines <= BlockCache.maxTotalLines + 2 * BlockCache.minLines
+    return ok && (try? fs.remove("/m/big")) != nil && w.freeClusters == free
+}
+
+/// SH11: a program loaded from a mounted volume is the same in memory as
+/// from RAM, whatever its size and place in the file.
+@inline(never)
+func execFromMount() -> Bool {
+    guard let (_, _, fs) = mountedFresh(), let file = try? vfs.read("/bin/js"),
+          (try? fs.write("/m/js", file)) != nil, let source = ExecFile.open("/m/js", cwd: "/", in: fs),
+          let a = AddressSpace(), let b = AddressSpace(), let x = try? loadELF(source, into: a),
+          let y = try? loadELF(file, into: b) else { return false }
+    source.close()
+    guard x.regions == y.regions, x.entry == y.entry, a.ownedFrames == b.ownedFrames else { return false }
+    for r in x.regions {
+        for page in stride(from: r.start, to: r.end, by: Int(pageSize)) {
+            let p = a.translate(page), q = b.translate(page)
+            if p == nil && q == nil { continue }
+            guard let p, let q, p.flags == q.flags else { return false }
+            let u = UnsafeRawBufferPointer(start: pmm.identity(p.phys), count: frameSize)
+            guard u.elementsEqual(UnsafeRawBufferPointer(start: pmm.identity(q.phys), count: frameSize)) else { return false }
+        }
+    }
+    return ExecFile.open("/m", cwd: "/", in: fs) == nil && ExecFile.open("/m/none", cwd: "/", in: fs) == nil
 }
 
 func fsMountTests(_ t: inout SelfTest) {
     blockDevices.reserveCapacity(blockDevices.count + 1) // mountCommandsWork adds one
     let base = HeapUsage()
-    t.check("mount: contents load only on first read", mountLoadsContentsLazily())
+    t.check("mount: contents are read on demand, through the cache", mountLoadsContentsLazily())
+    t.check("mount: reads by position in a fragmented file", mountReadsByPosition())
+    t.check("mount: open files keep their bytes; clusters freed at close", mountOpenFiles())
+    t.check("mount: a 1 GiB file on an 8 GiB volume, in a bounded cache", mountBigFile())
+    t.check("mount: ELF loaded from a volume piece by piece", execFromMount())
     t.check("mount: loads the volume; every change reaches it (remount matches)", mountMirrors())
     t.check("mount: disk errors leave RAM and disk unchanged; power-cut sweep", mountErrorsChangeNothing())
     t.check("mount: case-folded names; collisions give .exists", mountCaseRule())

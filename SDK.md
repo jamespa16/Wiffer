@@ -26,7 +26,7 @@ Update this file when you change a public surface.
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
 | `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into any Wiffer program yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
 | `tools/swallow/` | Swallow tooling: `driver/` (the host `swallow`), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
-| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3). |
+| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12), `tools/selfhost/mkimage.py` builds the self-host disk (SH11). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
 
@@ -84,8 +84,10 @@ from:
    (`lib/<l>/*.swift`, plus files named in `lib/<l>/SRCS` and `USERSRCS`)
 4. files in `user/<prog>/SRCS`
 
-(no bridging header: libwiffer's assembly entry points are `@_extern(c)`
-declarations in `user/libwiffer/asm.swift`), then links it with
+with the extra swiftc flags in its libs' `lib/<l>/FLAGS`, if any
+
+(No bridging header: libwiffer's assembly entry points are `@_extern(c)`
+declarations in `user/libwiffer/asm.swift`.) It then links it with
 `start.S` and `font.S` (LTO, `--gc-sections`). **Any undefined symbol fails
 the build** (there is no libc). The binary goes to `build/user/<prog>` and
 into the rootfs as `/bin/<prog>`.
@@ -107,6 +109,23 @@ In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
 **no quoting** (arguments are split on spaces). Default networking is QEMU
 SLIRP: guest `10.0.2.15`, host/gateway `10.0.2.2`, DNS `10.0.2.3`. `/disk` is
 a persistent FAT32 volume (`build/disk.img`); everything else is RAM.
+
+`./run.sh --selfhost` boots a bigger machine from its own GPT disk
+(`build/selfhost.img`, made and kept up to date by
+`tools/selfhost/mkimage.py`): the EFI System Partition is at `/boot`, the
+first basic data partition at `/disk` (both found by type), and the
+checkout's tracked files are in `/disk/src/wiffer`. Partitions are block
+devices named after their disk (`vda1`, `vda2`; see `disks`). On the host,
+`tests/fat32.py --part data ls|cat|put|fsck build/selfhost.img ...` works on
+the data partition.
+
+A file on a disk is read as it is asked for, through a block cache of at
+most 1/16 of memory (256 MiB at most), so it may be bigger than memory. A
+handle opened for reading only sees later changes to the file; one opened
+for writing works on the file as it was at open, and its first write that
+isn't an append loads all of it (ENOMEM if it doesn't fit). An open file's
+bytes stay readable after it is removed or replaced; after its volume is
+unmounted, reads fail with EIO.
 
 ### Testing it
 
@@ -161,8 +180,9 @@ These apply to programs and to `lib/`:
 
 Memory: the heap is the kernel's `heap.swift`, fed by `map()`/`unmap()`.
 Out of memory makes allocation return nil, so the program faults (address 0
-is unmapped). The user stack is 1 MiB with a guard page below it, so deep
-recursion faults: write parsers iteratively.
+is unmapped). The user stack is 1 MiB with a guard below it, so deep
+recursion faults: write parsers iteratively. A program that needs more says
+so in its ELF file (`PT_GNU_STACK`'s p_memsz: section 6, Address space).
 
 ---
 
@@ -667,8 +687,14 @@ ETIMEDOUT 110, ECONNREFUSED 111, EHOSTUNREACH 113, EALREADY 114,
 EINPROGRESS 115.
 
 **Address space** (`UserLayout`): image at `0x100_0000_0000`; `map()` from
-`0x4000_0000_0000`; stack top `0x7F80_0000_0000`, 1 MiB, guard page below;
-spawn args ≤ 256 and ≤ 64 KiB. The initial stack is SysV (argc, argv,
+`0x4000_0000_0000`; stack top `0x7F80_0000_0000`, 1 MiB (`stackSize`), 64 KiB
+guard below that `map()` never uses. A `PT_GNU_STACK` program header with a
+bigger p_memsz gets that much stack, up to 256 MiB (`maxStackSize`); pages
+are allocated as they are touched, for .bss too. (`user/user.ld` has the
+header with p_memsz 0. ld.lld ignores `-z stack-size` when the linker
+script lists the program headers.) Spawn args ≤ 32,768 and ≤ 2 MiB with
+their NULs; they are at the top of the stack, which grows by what they take
+beyond 64 KiB. The initial stack is SysV (argc, argv,
 NULL, envp, NULL, auxv); `_start` calls `wiffer_init`, then `main`, then
 `wiffer_exit`.
 
@@ -722,6 +748,7 @@ randomness (a `random: (Int) -> [UInt8]` closure; pass `{ Random.bytes($0) }`).
 | vk | venus gui | A Swift-native Vulkan subset over Venus: instance, device and queue, memory, buffers, images, descriptors, compute and graphics pipelines (dynamic rendering), command buffers, fences and semaphores; `VKWindowPresenter` (frames into a window by readback) |
 | asm | — | x86-64 assembler (SH2): AT&T reader for what `cpu.S`, `start.S` and `font.S` use, encoder, branch relaxation, ELF64 relocatable writer and reader |
 | wld | — | Static ELF64 x86-64 linker (SELF_HOST_ROADMAP SH3): objects and ar archives, linker-script subset, `--gc-sections`, R_X86_64_* relocations, the entry-point SIMD check. Host driver `tools/wld` |
+| build | crypto | build.sh's logic (SH12): manifests, command lines, job graph, scheduler, cache keys, `rootfs.tar`. Drivers: `/bin/wbuild`, `tools/wbuild` |
 
 ### bytes
 
@@ -1559,6 +1586,61 @@ out.bytes; out.entry; out.sections; out.segments; out.symbols["name"]; out.warni
   concatenated, so `.rodata` is a little larger than lld's), `.debug_*`
   (non-alloc sections are dropped), ICF.
 
+### build
+
+What `build.sh` does, without I/O (SELF_HOST_ROADMAP.md SH12). The caller
+implements `BuildHost` (files, directories, `spawn`, `waitAny`, output);
+`buildMain(host, options)` is the whole `wbuild` command. Drivers:
+`user/wbuild` (Wiffer; the default toolchain is Swallow, which isn't there
+yet) and `tools/wbuild/build-wbuild.sh`, which builds `build/tools/wbuild` for
+the build host (default: upstream, with build.sh's environment variables).
+
+```
+wbuild [target...]            all, or: kernel, rootfs, a program's name
+wbuild -n | --dry-run         every command of a full build, in order; runs nothing
+wbuild keys                   the cache keys
+wbuild manifest [file]        the products' SHA-256, in sha256sum's format (build/manifest.sha256)
+wbuild verify [file]          compare the products with a manifest; exit 1 if any differs
+wbuild tar <out> <name>=<path>...   a rootfs archive on its own
+wbuild jobs <file>            run a job list: `name [after a,b] : command args`
+wbuild install                a stub: says what is missing (SH11's /boot)
+-j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
+```
+
+```swift
+let tree = BuildTree(host)                       // manifests and globs; throws(BuildError) {message}
+try tree.program("js")                           // libs, sources, flags, in build.sh's order
+let plan = try buildPlan(tree, .upstream, BuildModes(), upstream)   // jobs: steps, needs, inputs, outputs
+plan.commands                                    // the dry run
+BuildKeys(host, plan).key(job)
+BuildRunner(host, plan, BuildRunOptions()).run() // Bool
+var s = BuildScheduler(needs:memory:maxJobs:memoryLimit:); s.next(); s.finish(i, ok:)
+try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], ustar
+```
+
+- **Same commands as build.sh.** `WIFFER_PRINT_COMMANDS=1 ./build.sh` prints
+  every command of a full build, shell-quoted, one per line, and runs
+  nothing. `--hosttest build` requires `wbuild --dry-run` to print the same,
+  in every mode. **Change a command in both** `build.sh` and
+  `lib/build/build_toolset.swift`. Both take files in byte order
+  (build.sh sets `LC_ALL=C`), whatever your locale.
+- **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
+  Swallow: the commands, the tools' contents
+  and the inputs' contents, without permission bits, so a tree has the same
+  keys in Wiffer and on the host.
+- **Jobs** start in order as soon as their needs are done, within `-j`
+  (default 4) and `-m` (a guess at each compile's peak memory, from its
+  source size). After a failure nothing new starts and running jobs finish.
+  Each job's output is printed in one piece, in job order.
+- **`rootfs.tar`** (`buildTar`): entries in byte order, all times 0, owner
+  root, mode 0755 for directories and `bin/`, else 0644. Same files, same
+  bytes, on any machine. Names over 255 bytes (or that ustar can't split)
+  are an error. build.sh still uses bsdtar.
+- **Swallow's command lines** (`BuildSwallowTools`) are provisional: one
+  small table until its driver exists.
+- A manifest may not name files outside the tree, and circular `DEPS` are an
+  error.
+
 ### swallow
 
 Swallow's front end (SELF_HOST_ROADMAP.md SH4): Swift source to syntax trees
@@ -1630,6 +1712,64 @@ ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
   `triviality(t)`. No layout.
 - Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
   also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
+
+### silload
+
+SIL text into NativeSIL and back (SELF_HOST_ROADMAP.md SH5), between `siltext`
+and `nativesil`. I/O-free. `lib/silload/README.md` is its reference, with what
+doesn't load and what printing loses.
+
+```swift
+let l = SldLoader(table)                    // a StxTypeTable with the module's declarations
+let errors = l.load(items)                  // [SldError]; everything else is loaded
+SldPrinter(l).text(); SldPrinter(l).text(function)   // the module; one function
+```
+
+The loader owns the module and must outlive every reference into it. For one body
+at a time: `declare`, `loadBody`, `module.eraseBody`.
+
+### codegen
+
+Swallow's machine-code back end (SELF_HOST_ROADMAP.md SH6): a machine-level SSA
+IR in, an ELF64 relocatable object out, through `lib/asm`. I/O-free. It knows
+nothing about SIL or Swift types.
+
+```swift
+let m = CgModule(CgOptions())         // features (popcnt lzcnt bmi sse41), framePointers, separateTraps, check
+let sig = try m.signature(CgSignature(.swallow, [CgParam], [CgType], canThrow: true))   // or .c (SysV); isCoroutine:
+let s = m.symbol("name", .hidden)     // .external .internal .weak .weakHidden; m.setLinkage(s, ...)
+try m.define(CgData(symbol:, bytes:, size:, align:, relocs:, writable:, section:, retain:))
+let f = CgFunction(m)                 // reusable for every function
+f.begin(symbol: s, sig: sig)          // then f.noSSE, f.section, f.align, f.retain
+f.block(cold:); f.param(block, type); f.start(block); f.arg(k); f.slot(size:align:)
+// ... builder calls, one terminator per block ...
+try m.compile(f); let elf = try m.finish()      // m.trapSites, m.stats; throws(CgError)
+```
+
+- **Types:** `i1 i8 i16 i32 i64 f32 f64 v128`; pointers are `i64`. No
+  aggregates: use scalars or slots. An `i1` is exactly 0 or 1; the bits of a
+  register above any other width are unspecified, in calls too.
+- **Builder:** `iconst fconst vzero symaddr symabs slotaddr`, `bin un checked conv
+  icmp fcmp select funnel`, `load store ptradd`, `atomicLoad atomicStore
+  atomicRMW cmpxchg fence barrier`, `alloca stacksave stackrestore`, `call`
+  (`indirect:` for a pointer), `beginCoroutine endCoroutine`, `machine syscall
+  trapif`. Terminators: `jump br switch_ ret yield tailcall trap`; `switch_`
+  and `yield` targets take no arguments.
+- **Expansions:** `divide`, `addWide subWide mulWide divWide shiftWide icmpWide
+  checkedWide umulWideChecked` (128 bits), `copyMemory`, `zeroMemory`,
+  `libcall`, `math`. `cgParseBuiltin(name)` and `f.builtin(b, operands)` do Swift's
+  `Builtin` operations; `cgLoweringBuiltins` lists those that need type layout.
+- **The `.swallow` convention:** self or a closure context in `%r13`, given back
+  unchanged; at most 7 integer and 8 float results (`CgSignature.fits`); a throw
+  is the carry flag, so `call; jc`. A coroutine's frame stays on the caller's
+  stack: begin and end must nest.
+- `cgVerify` checks IR, `cgDump` prints it, `cgClassifyC` is SysV's struct
+  classification. An independent checker (`check`, on in the tests) proves each
+  register allocation. No debug or unwind info, no IR optimisation.
+- `lib/asm`'s `AsmEmitter` and object writer (`emit.swift`, `objwriter.swift`) are
+  the binary encoder under it.
+- Tests: `CG_SEED CG_COUNT CG_SIZE CG_DUMP CG_TRACE CG_QEMU CG_DAMAGE`;
+  `fixtures/src/gen.sh` rebuilds the clang fixtures.
 
 ---
 

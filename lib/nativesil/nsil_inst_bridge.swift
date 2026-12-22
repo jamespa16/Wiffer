@@ -101,6 +101,8 @@ final class NsilDetailExtra: NsilInstExtra {
   /// there is no pattern.
   var components: [[SwiftObject]] = []
   var hasPattern = false
+  /// The whole pattern, if the client gave it.
+  var keyPath: NsilKeyPathPattern? = nil
 }
 
 extension NsilInstNode {
@@ -161,7 +163,7 @@ extension NsilInstNode {
       let c = NsilDetailExtra()
       c.types = d.types; c.loweredTypes = d.loweredTypes; c.indices = d.indices
       c.conformances = d.conformances; c.member = d.member; c.substitutions = d.substitutions
-      c.environment = d.environment; c.words = d.words; c.components = d.components; c.hasPattern = d.hasPattern
+      c.environment = d.environment; c.words = d.words; c.components = d.components; c.hasPattern = d.hasPattern; c.keyPath = d.keyPath
       if let map {
         c.types = c.types.map { map.map($0) }
         c.loweredTypes = c.loweredTypes.map { map.map($0) }
@@ -671,6 +673,7 @@ public struct BridgedInstruction {
   }
 
   // MARK: Key paths, packs, differentiation
+  public var nsilKeyPath: NsilKeyPathPattern? { node.detail?.keyPath }
   public func KeyPathInst_getSubstitutionMap() -> BridgedSubstitutionMap { node.detail?.substitutions ?? BridgedSubstitutionMap() }
   public func KeyPathInst_hasPattern() -> Bool { node.detail?.hasPattern ?? false }
   public func KeyPathInst_getNumComponents() -> Int { node.detail?.components.count ?? 0 }

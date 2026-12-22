@@ -150,3 +150,7 @@ void host_guard_start(void);
 void host_guard_label(const char *section);
 void host_guard_finish(void);
 long host_peak_rss_mb(void);
+
+// lib/build's tests run real files and processes through the host wbuild's
+// BuildHost (tools/wbuild/wbuild_host.swift, in lib/build/TESTSRCS).
+#include "../tools/wbuild/wbuild_host.h"

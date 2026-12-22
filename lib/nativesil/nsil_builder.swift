@@ -605,10 +605,8 @@ public struct BridgedBuilder {
 /// parameters, thick, and without pattern substitutions.
 func nsilPartialApplyType(_ t: BridgedASTType, _ count: Int, _ convention: BridgedArgumentConvention, isOnStack: Bool,
                           erasedIsolation: Bool, _ semantics: swift.ExecutionSemantics?) -> BridgedASTType {
-  let f = t.node.function!, subs = f.patternSubstitutions
-  let c = subs.isEmpty() ? f.copy() : f.mapTypes { $0.subst(subs) }
-  c.patternSignature = BridgedGenericSignature()
-  c.patternSubstitutions = BridgedSubstitutionMap()
+  // `@substituted <A> (A, A) -> () for <Int>` stays that.
+  let c = t.node.function!.copy()
   c.parameters = Array(c.parameters.dropLast(count))
   // The thunk retains or lifetime-extends what the callee returns unowned.
   for i in c.results.indices {
@@ -723,6 +721,8 @@ public struct NsilInstSpec {
   public var environment: BridgedGenericEnvironment? = nil
   public var variable: BridgedSILDebugVariable? = nil
   public var keyPathFunctions: [[Function]]? = nil
+  /// The whole pattern; `keyPathFunctions` follow from it.
+  public var keyPath: NsilKeyPathPattern? = nil
   /// The values that define the opened types that the instruction mentions, if the client
   /// knows them. Otherwise they are looked up among the registered archetypes.
   public var typeDependentOperands: [Value]? = nil
@@ -784,12 +784,13 @@ extension NsilModule {
     } else if let v = s.variable {
       let e = NsilDebugExtra(); e.variable = v; extra = e
     } else if !s.formalTypes.isEmpty || !s.loweredTypes.isEmpty || !s.indices.isEmpty || !s.words.isEmpty || !s.conformances.isEmpty
-                || s.member != nil || !s.substitutions.isEmpty() || s.environment != nil || s.keyPathFunctions != nil
+                || s.member != nil || !s.substitutions.isEmpty() || s.environment != nil || s.keyPathFunctions != nil || s.keyPath != nil
                 || s.kind == .switchEnumInst || s.kind == .switchEnumAddrInst {
       let e = NsilDetailExtra()
       e.types = s.formalTypes; e.loweredTypes = s.loweredTypes; e.indices = s.indices; e.words = s.words
       e.conformances = s.conformances; e.member = s.member; e.substitutions = s.substitutions; e.environment = s.environment
-      if let k = s.keyPathFunctions { e.hasPattern = true; e.components = k.map { $0.map { SwiftObject($0) } } }
+      e.keyPath = s.keyPath
+      if let k = s.keyPath?.components.map({ $0.functions }) ?? s.keyPathFunctions { e.hasPattern = true; e.components = k.map { $0.map { SwiftObject($0) } } }
       extra = e
     }
     if !s.attributes.isEmpty {

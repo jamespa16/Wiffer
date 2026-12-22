@@ -86,6 +86,30 @@ func withoutSugar(_ item: StxItem, _ table: StxTypeTable) -> StxItem {
     return item
 }
 
+/// Item by item. If something could not be loaded, by the first line of each, so that what
+/// is missing is one difference.
+func compareItems(_ want: [[UInt8]], _ have: [[UInt8]], _ name: String, _ s: inout PrintStats) {
+    if want.count == have.count {
+        for (a, b) in zip(want, have) { compare(a, b, name, &s) }
+        return
+    }
+    func head(_ t: [UInt8]) -> [UInt8] { Array(t.split(separator: 10, maxSplits: 1).first ?? []) }
+    var places: [[UInt8]: ArraySlice<Int>] = [:]
+    for (i, b) in have.enumerated() { places[head(b), default: []].append(i) }
+    for a in want {
+        guard let j = places[head(a)]?.popFirst() else {
+            s.items += 1; s.differing += 1
+            s.causes["item missing", default: (0, "\(name): " + String(decoding: head(a).prefix(300), as: UTF8.self))].count += 1
+            continue
+        }
+        compare(a, have[j], name, &s)
+    }
+    for (h, l) in places where !l.isEmpty {
+        s.differing += l.count
+        s.causes["item not in the original", default: (0, "\(name): " + String(decoding: h.prefix(300), as: UTF8.self))].count += l.count
+    }
+}
+
 func itemText(_ ctx: StxContext, _ i: StxItem) -> [UInt8] {
     let p = StxPrinter(ctx)
     p.print(i)
