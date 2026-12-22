@@ -632,10 +632,25 @@ extension SwlExprChecker {
             return hasOpenBind(place) ? body.add(.optionalEvaluation, at: id, [id]) : id
         }
         guard let op = e.operator.as(BinaryOperatorExprSyntax.self) else { return error(e, "unexpected operator") }
+        if let word = effect(e.rightOperand), !isAssignment(types.name(op.operator.text)) {
+            fail(span(e.rightOperand), "'\(word)' cannot appear to the right of a non-assignment operator")
+        }
+        // With an operator that binds less than `=` or `? :`.
+        let last = e.leftOperand.as(TernaryExprSyntax.self)?.elseExpression ?? e.leftOperand.as(InfixOperatorExprSyntax.self).flatMap { left in
+            left.operator.is(AssignmentExprSyntax.self) || left.operator.as(BinaryOperatorExprSyntax.self).map { isAssignment(types.name($0.operator.text)) } == true ? left.rightOperand : nil
+        }
+        if let last, let word = effect(last) {
+            fail(span(last), "'\(word)' following \(e.leftOperand.is(TernaryExprSyntax.self) ? "conditional" : "assignment") operator does not cover everything to its right")
+        }
         let left = make(e.leftOperand)
         let function = operatorRef(op.operator, [])
         let id = body.add(.binary, span(e), [function, left, make(e.rightOperand)])
         return isAssignment(types.name(op.operator.text)) && hasOpenBind(left) ? body.add(.optionalEvaluation, at: id, [id]) : id
+    }
+    /// `try` and the like, which cover everything to the right of them.
+    private func effect(_ e: ExprSyntax) -> String? {
+        if let e = e.as(TryExprSyntax.self) { return e.questionOrExclamationMark.map { "try" + $0.text } ?? "try" }
+        return e.is(AwaitExprSyntax.self) ? "await" : e.is(UnsafeExprSyntax.self) ? "unsafe" : nil
     }
     private func hasOpenBind(_ id: Int32) -> Bool {
         var at = id

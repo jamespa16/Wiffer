@@ -114,3 +114,12 @@ func e92(_ x: Any) -> P91.Type? { x as? P91.Type }  // ! cannot perform a dynami
 func e93(_ x: Any) -> Bool { x is Sendable }  // ! marker protocol 'Sendable' cannot be used in a conditional cast
 func e94(_ x: Any) -> Bool { x is [P91] }
 func e95(_ o: O91) -> Int { object91(o) }  // ! no way to call this with arguments of type (main.O91)
+func t96() throws -> Int { 1 }
+func e96() throws -> Int { 1 + try t96() }  // ! 'try' cannot appear to the right of a non-assignment operator
+func e97() throws -> Int { var x = 0; x += try t96(); return x }
+func e98() -> Int { 1 + unsafe 2 }  // ! 'unsafe' cannot appear to the right of a non-assignment operator
+func e99(_ b: Bool) throws -> Int { b ? 1 : try t96() }
+infix operator +++++: Lowest
+precedencegroup Lowest { lowerThan: AssignmentPrecedence }
+func +++++ (_ a: Int, _ b: Int) -> Int { a }
+func e100(_ b: Bool) throws -> Int { return b ? 1 : try t96() +++++ 1 }  // ! 'try' following conditional operator does not cover everything to its right
