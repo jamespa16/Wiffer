@@ -31,6 +31,9 @@ final class XMachine {
     private var redZone: UInt64 { foreign ? 128 : 0 }
     var stop = XStop.running
     var steps = 0
+    /// How often the instruction at base + k was executed, for k below profileSize.
+    var profile: UnsafeMutablePointer<UInt32>? = nil
+    var profileSize: UInt64 = 0
     /// Writes in this range are recorded as (offset, size, value, address of the instruction).
     var traceFrom: UInt64 = 0, traceTo: UInt64 = 0
     var trace: [(UInt64, Int, UInt64, UInt64)] = []
@@ -298,6 +301,7 @@ final class XMachine {
         undef = 31
         while stop == .running {
             if rip == XMachine.returnTo { stop = .returned; break }
+            if let profile, rip &- base < profileSize { profile[Int(rip - base)] &+= 1 }
             step()
             steps += 1
             if steps > limit { stop = .stepLimit }
@@ -507,7 +511,7 @@ final class XMachine {
             guard let f = onSyscall else { fail("syscall"); return }
             r[1] = rip; r[11] = 0x202
             f(self)
-        case 0x1f: _ = modrm()
+        case 0x18, 0x1f: _ = modrm()         // prefetch, nop
         case 0x31: clock &+= 1000; r[0] = clock & 0xffff_ffff; r[2] = clock >> 32
         case 0x40...0x4f:
             let m = modrm(), v = get(m, size)

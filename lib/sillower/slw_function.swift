@@ -117,7 +117,9 @@ final class SlwFunctionLowering {
         f.clearsCarry = !signature.canThrow
         f.noSSE = m.runsWithoutSIMD(SlwModule.symbolName(function))
         f.retain = function.nsilFlags.contains(.markedAsUsed)
+        f.noInline = function.nsilInlineStrategy == .NoInline
         f.section = SlwModule.attribute("section", function.nsilOtherAttributes)
+        f.align = 1
         guard let entry = function.blocks.first else { throw SlwError("no body") }
         let order = SlwFunctionLowering.order(entry)
         for b in order.dropFirst() {

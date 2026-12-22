@@ -107,6 +107,7 @@ final class SlwModule {
         module = CgModule(options.codegen)
         code = CgFunction(module)
         for f in defined ?? sil.functions.filter({ slwHasBody($0) }) { bodies[SlwModule.symbolName(f)] = f }
+        module.emitted = { [unowned(unsafe) self] in self.note($0) }
     }
 
     func body(ofSymbol name: String) -> Function? { bodies[name] }
@@ -207,15 +208,19 @@ final class SlwModule {
         }
     }
 
-    private func compile() throws(SlwError) {
-        let before = module.stats.frameBytes
-        try cg { () throws(CgError) in try module.compile(code) }
-        let bytes = module.stats.frameBytes - before
+    private func note(_ f: CgFunction) {
+        let bytes = module.stats.frameBytes - frameBytes
+        frameBytes += bytes
         if largestFrames.count < 12 || bytes > largestFrames.last!.bytes {
             let k = largestFrames.firstIndex { $0.bytes < bytes } ?? largestFrames.count
-            largestFrames.insert((bytes, module.symbols[Int(code.symbol)].name), at: k)
+            largestFrames.insert((bytes, module.symbols[Int(f.symbol)].name), at: k)
             if largestFrames.count > 12 { largestFrames.removeLast() }
         }
+    }
+    private var frameBytes = 0
+
+    private func compile() throws(SlwError) {
+        try cg { () throws(CgError) in try module.compile(code) }
     }
 
     /// What a program is linked from: `main`, whatever has a C name, and what is `@used`.
@@ -272,6 +277,8 @@ final class SlwModule {
         if let p = problems.first { throw SlwError(p.item + ": " + p.message) }
         return try cg { () throws(CgError) in try module.finish() }
     }
+    /// After finish(): functions that are in the object only as parts of their callers.
+    var inlinedAway: [String] { module.inliner.dropped.map { module.symbols[Int($0)].name } }
 }
 
 func slwHasBody(_ f: Function) -> Bool { f.firstBlock != nil }

@@ -17,6 +17,13 @@ struct CgOptions {
     /// One ud2 per trapif instead of one per function, so that the address
     /// says which check failed. CgModule.trapSites lists them.
     var separateTraps = false
+    /// Equal ends of blocks are kept once (lib/asm/tails.swift).
+    var mergeTails = true
+    /// Run optimize.swift's passes.
+    var optimize = true
+    /// Put functions into their callers (inline.swift): nothing is compiled before finish().
+    var inline = false
+    var inlineLimits = CgInlineLimits()
     /// Run cgVerify on every function, and the allocation checker.
     var check = false
     init(check: Bool = false) { self.check = check }
@@ -28,6 +35,7 @@ struct CgSymbol {
     var name: String
     var object: Int32
     var defined = false
+    var linkage = CgLinkage.external
 }
 
 /// A pointer-sized or 32-bit PC-relative fixup in static data.
@@ -61,6 +69,7 @@ struct CgStats {
     var virtualRegisters = 0, segments = 0
     var spilledValues = 0, reloads = 0, moves = 0, rematerialised = 0
     var frameBytes = 0
+    var inlinedCalls = 0
 }
 
 final class CgModule {
@@ -74,6 +83,8 @@ final class CgModule {
     private var constantPool: [CgPoolKey: Int32] = [:]
     private var constants: [(key: CgPoolKey, symbol: Int32)] = []
     private(set) lazy var compiler = CgCompiler(self)
+    private(set) lazy var optimizer = CgOptimizer(self)
+    private(set) lazy var inliner = CgInliner(self)
 
     init(_ options: CgOptions = CgOptions()) { self.options = options }
 
@@ -122,7 +133,7 @@ final class CgModule {
     private func newSymbol(_ name: String, _ linkage: CgLinkage) -> Int32 {
         let (b, v) = CgModule.binding(linkage)
         let o = object.symbol(name, bind: b, visibility: v)
-        symbols.append(CgSymbol(name: name, object: o))
+        symbols.append(CgSymbol(name: name, object: o, linkage: linkage))
         let s = Int32(symbols.count - 1)
         symbolIndex[name] = s
         return s
@@ -140,6 +151,7 @@ final class CgModule {
     func setLinkage(_ s: Int32, _ linkage: CgLinkage) {
         let (b, v) = CgModule.binding(linkage)
         object.setBinding(symbols[Int(s)].object, b, visibility: v)
+        symbols[Int(s)].linkage = linkage
     }
     func markDefined(_ s: Int32) throws(CgError) {
         if symbols[Int(s)].defined { throw CgError("symbol defined twice: \(symbols[Int(s)].name)") }
@@ -174,6 +186,7 @@ final class CgModule {
             guard r.offset >= 0, r.offset + n <= size, r.symbol >= 0, Int(r.symbol) < symbols.count else {
                 throw CgError("bad relocation in \(name)")
             }
+            if options.inline { inliner.take(address: r.symbol) }
             object.reloc(s, offset: r.offset, type: r.kind == .abs64 ? asmR_X86_64_64 : asmR_X86_64_PC32,
                          symbol: symbols[Int(r.symbol)].object, addend: r.addend)
         }
@@ -190,23 +203,44 @@ final class CgModule {
         return s
     }
 
+    /// The symbol of read-only data with these contents, shared.
+    func table(_ bytes: [UInt8], align: Int) throws(CgError) -> Int32 {
+        if let s = tables[bytes] { return s }
+        let s = newSymbol(".Lcg.table.\(tables.count)", .internal)
+        tables[bytes] = s
+        try define(CgData(symbol: s, bytes: bytes, align: 16, writable: false))
+        return s
+    }
+    private var tables: [[UInt8]: Int32] = [:]
+
     // MARK: Code
 
     /// Compile a finished function into the object. The function can be
     /// reset and reused afterwards.
     func compile(_ f: CgFunction) throws(CgError) {
         if options.check { try cgVerify(f) }
-        try compiler.compile(f)
+        if !options.optimize { try emit(f); return }
+        let g = try optimizer.run(f)
+        if options.check { do throws(CgError) { try cgVerify(g) } catch { throw CgError("after the optimizer: " + error.message) } }
+        if options.inline { inliner.add(g) } else { try emit(g) }
     }
+    /// Compile it as it is.
+    func emit(_ f: CgFunction) throws(CgError) {
+        try compiler.compile(f)
+        emitted?(f)
+    }
+    /// Called with every function once its code is there.
+    var emitted: ((CgFunction) -> Void)? = nil
 
     /// The object file (ELF64 relocatable, for wld or lld).
     func finish() throws(CgError) -> [UInt8] {
+        if !inliner.isEmpty { try inliner.finish() }
         if divider.symbol >= 0 && !symbols[Int(divider.symbol)].defined {
             let f = CgFunction(self)
             f.begin(symbol: divider.symbol, sig: divider.sig)
             f.noSSE = true
             cgBuildWideDivision(f)
-            try compile(f)
+            try emit(f)
         }
         for (k, s) in constants {
             var b: [UInt8] = []

@@ -160,6 +160,11 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     guard let t = scan(sil) else { print("can't read \(sil)"); return false }
     guard let bytes = hostReadFile(elf), let table = symbols(bytes) else { print("no symbols in \(elf)"); return false }
     let inside = table.functions
+    // Functions that were inlined everywhere: whoever uses one has what it uses instead.
+    var inlined: Set<String> = []
+    if sil.hasSuffix(".sil"), let list = hostReadFile(sil.dropLast(4) + ".o.inlined") {
+        for l in list.split(separator: 10) { inlined.insert(String(decoding: l, as: UTF8.self)) }
+    }
     var problems = SlrTally(), present = 0, references = 0, instructions = 0
     func symbol(_ k: Int32) -> String { t.symbols[k] ?? t.names[Int(k)] }
     if inside[entry] == nil { problems.add("the entry isn't there", "@" + entry) }
@@ -171,11 +176,13 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
         guard let works = inside[s], let uses = t.uses[k] else { continue }
         present += 1
         if t.does[k] && !works { problems.add("no more than a trap", "@" + s) }
-        for u in uses {
+        var todo = uses, seen: Set<Int32> = []
+        while let u = todo.popLast() {
             references += 1
             let target = symbol(u)
             if inside[target] != nil || table.others.contains(target) { continue }
             if t.shims.contains(u) && target.hasPrefix("wm_") { instructions += 1; continue }
+            if inlined.contains(target), let more = t.uses[Int(u)] { if seen.insert(u).inserted { todo += more }; continue }
             problems.add(t.uses[Int(u)] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
         }
     }
@@ -187,6 +194,6 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     }
     let other = inside.keys.filter { !known.contains($0) }
     problems.report("silroute check: \(elf)", limit: 20)
-    print("\(elf): \(present) functions of the SIL, \(references) uses of functions, \(instructions) of them instructions; \(other.count) functions of others, \(partial.total) tables that are there in part")
+    print("\(elf): \(present) functions of the SIL, \(references) uses of functions, \(instructions) of them instructions; \(inlined.count) functions inlined away; \(other.count) functions of others, \(partial.total) tables that are there in part")
     return problems.total == 0
 }

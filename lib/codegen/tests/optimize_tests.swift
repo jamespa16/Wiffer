@@ -1,0 +1,178 @@
+// What the optimizer (optimize.swift) must do and must not do, on functions small enough
+// to say so. That it keeps the meaning is for the random programs, whose evaluator runs
+// the function as it was built.
+
+/// How often each operation is in the reachable blocks.
+private func ttOps(_ f: CgFunction) -> (CgOp) -> Int {
+    let cfg = CgCFG()
+    cfg.build(f, layout: false)
+    var n = [Int](repeating: 0, count: 256)
+    for k in 0..<cfg.order.count {
+        let b = f.blocks[cfg.order[k]]
+        for i in b.first..<(b.first + b.count) { n[Int(f.insts[i].op.rawValue)] += 1 }
+    }
+    return { n[Int($0.rawValue)] }
+}
+
+func optimizerTests(_ t: Tests) {
+    t.section("optimizer")
+    func check(_ name: String, _ params: [CgType], _ results: [CgType], _ build: (CgModule, CgFunction) throws(CgError) -> Void,
+               _ want: [(CgOp, Int)]) {
+        let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
+        do throws(CgError) {
+            let sig = try m.signature(CgSignature(.c, params.map { CgParam($0) }, results))
+            f.begin(symbol: m.symbol("f"), sig: sig)
+            try build(m, f)
+            try cgVerify(f)
+            let before = f.insts.count, g = try CgOptimizer(m).run(f)
+            try cgVerify(g)
+            let n = ttOps(g)
+            for (op, k) in want { t.check(n(op) == k, "\(name): \(cgOpName(op))", "\(n(op)) times, want \(k)\n" + cgDump(g)) }
+            t.check(f.insts.count == before, "\(name): the function itself stays as it is")
+        } catch { t.check(false, name, error.message) }
+    }
+    check("a constant decides", [.i64], [.i64], { _, f in
+        let a = f.block(), b = f.block()
+        f.br(f.icmp(.ne, f.bin(.and, f.iconst(.i64, 0x2000), f.iconst(.i64, 0xe700)), f.iconst(.i64, 0)), a, [], b, [])
+        f.start(a); f.ret([f.arg(0)])
+        f.start(b); f.ret([f.bin(.mul, f.arg(0), f.arg(0))])
+    }, [(.br, 0), (.icmp, 0), (.and, 0), (.mul, 0), (.ret, 1)])
+    check("the same check again", [.i64, .i64], [.i64], { _, f in
+        f.trapif(f.icmp(.uge, f.arg(0), f.arg(1)))
+        let a = f.block(), b = f.block()
+        // Its opposite, with the operands the other way around
+        f.br(f.icmp(.ugt, f.arg(1), f.arg(0)), a, [], b, [])
+        f.start(a); f.trapif(f.icmp(.uge, f.arg(0), f.arg(1))); f.ret([f.arg(0)])
+        f.start(b); f.ret([f.arg(1)])
+    }, [(.trapif, 1), (.icmp, 1), (.br, 0)])
+    check("known in one branch only", [.i64], [.i64], { _, f in
+        let a = f.block(), b = f.block(), c = f.iconst(.i64, 7)
+        f.br(f.icmp(.eq, f.arg(0), c), a, [], b, [])
+        f.start(a); f.ret([f.bin(.add, f.arg(0), c)])       // 14
+        f.start(b); f.ret([f.bin(.add, f.arg(0), c)])
+    }, [(.add, 1), (.br, 1)])
+    check("a slot nobody else sees", [.i64], [.i64], { (m, f) throws(CgError) in
+        let s = f.slot(size: 16, align: 8), g = m.symbol("g")
+        f.store(f.arg(0), f.slotaddr(s))
+        f.store(f.iconst(.i64, 3), f.slotaddr(s), 8)
+        f.call(g, try m.signature(CgSignature(.c, [], [])), [])
+        f.ret([f.bin(.add, f.load(.i64, f.slotaddr(s)), f.load(.i64, f.slotaddr(s), 8))])
+    }, [(.load, 0), (.store, 0), (.call, 1), (.add, 1)])
+    check("a slot whose address is given away", [.i64], [.i64], { (m, f) throws(CgError) in
+        let s = f.slot(size: 8, align: 8), g = m.symbol("g")
+        f.store(f.arg(0), f.slotaddr(s))
+        f.call(g, try m.signature(CgSignature(.c, [CgParam(.i64)], [])), [f.slotaddr(s)])
+        f.ret([f.load(.i64, f.slotaddr(s))])
+    }, [(.load, 1), (.store, 1), (.call, 1)])
+    check("two pointers may be the same", [.i64, .i64], [.i64], { _, f in
+        let x = f.load(.i64, f.arg(0))
+        f.store(f.iconst(.i64, 1), f.arg(1))
+        f.store(f.iconst(.i64, 2), f.arg(0), 8)
+        f.ret([f.bin(.add, x, f.load(.i64, f.arg(0)))])
+    }, [(.load, 2), (.store, 2)])
+    check("volatile", [.i64], [.i64], { _, f in
+        f.store(f.iconst(.i64, 1), f.arg(0), volatile: true)
+        f.store(f.iconst(.i64, 1), f.arg(0), volatile: true)
+        _ = f.load(.i64, f.arg(0), volatile: true)
+        f.ret([f.load(.i64, f.arg(0), volatile: true)])
+    }, [(.load, 2), (.store, 2)])
+    check("a branch on what a predecessor passes", [.i64], [.i64], { _, f in
+        let a = f.block(), b = f.block(), c = f.block(), p = f.param(c, .i1), x = f.block(), y = f.block()
+        f.br(f.icmp(.slt, f.arg(0), f.iconst(.i64, 9)), a, [], b, [])
+        f.start(a); f.store(f.arg(0), f.arg(0)); f.jump(c, [f.iconst(.i1, 1)])
+        f.start(b); f.store(f.arg(0), f.arg(0), 8); f.jump(c, [f.iconst(.i1, 0)])
+        f.start(c); f.br(p, x, [], y, [])
+        f.start(x); f.ret([f.iconst(.i64, 1)])
+        f.start(y); f.ret([f.arg(0)])
+    }, [(.br, 1), (.jump, 0), (.ret, 2)])
+    check("a loop keeps what changes", [.i64], [.i64], { _, f in
+        let l = f.block(), i = f.param(l, .i64), k = f.param(l, .i64), e = f.block()
+        f.jump(l, [f.iconst(.i64, 0), f.arg(0)])
+        f.start(l)
+        let n = f.bin(.add, i, f.iconst(.i64, 1))
+        f.br(f.icmp(.ult, n, k), l, [n, k], e, [])
+        f.start(e); f.ret([n])
+    }, [(.br, 1), (.add, 1), (.icmp, 1)])
+    check("a chain of comparisons is a switch", [.i8], [.i8], { _, f in
+        // (rawValue: 0, 1, 2, ... -> the case with that number; else 200)
+        let end = f.block(), p = f.param(end, .i8)
+        for k in 0..<150 {
+            let yes = f.block(), no = f.block()
+            f.br(f.icmp(.eq, f.arg(0), f.iconst(.i8, Int64(k))), yes, [], no, [])
+            f.start(yes); f.jump(end, [f.iconst(.i8, Int64(k))])
+            f.start(no)
+        }
+        f.jump(end, [f.iconst(.i8, 200)])
+        f.start(end); f.ret([p])
+    }, [(.icmp, 1), (.switch_, 0), (.load, 0)])
+    chainTests(t)
+}
+
+/// Random chains of comparisons and switches with one value, whose cases pass constants on
+/// (all the same, going up with the value, two of them, any) or do different things.
+private func chainTests(_ t: Tests) {
+    t.section("chains")
+    var rng = UInt64(0x51ce_77a1)
+    func random(_ n: Int) -> Int { rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17; return Int(rng >> 8) % n }
+    var switches = 0, tables = 0
+    for round in 0..<300 {
+        let m = CgModule(CgOptions(check: true)), p = TProgram(m), f = CgFunction(m)
+        do throws(CgError) {
+            let sig = try m.signature(CgSignature(.c, [CgParam(.i64), CgParam(.i64), CgParam(.i64), CgParam(.f64)], [.i64]))
+            let entry = m.symbol("chain")
+            f.begin(symbol: entry, sig: sig)
+            let types: [CgType] = [.i8, .i16, .i32, .i64], type = types[random(4)], want = types[random(4)]
+            let v = type == .i64 ? f.arg(1) : f.conv(.trunc, f.arg(1), to: type)
+            let n = 1 + random(random(3) == 0 ? 90 : 12), low = random(3) == 0 ? 0 : random(5) == 0 ? -3 : random(120)
+            let step = random(4) == 0 ? 1 + random(9) : 1, gaps = random(3) == 0, isSwitch = random(4) == 0, kind = random(5), base = Int64(random(1 << 20))
+            var keys: [Int] = []
+            for k in 0..<n where !(gaps && random(4) == 0) { keys.append(low + k * step) }
+            if random(3) == 0 { for k in 0..<keys.count { keys.swapAt(k, random(keys.count)) } }
+            if random(6) == 0 && !isSwitch { keys.append(keys.first ?? 1) }
+            let end = f.block(), q = f.param(end, want), r = f.param(end, .i1)
+            func pass(_ k: Int) {
+                let i = Int64(k)
+                let x: Int64 = kind == 0 ? base : kind == 1 ? base &+ i : kind == 2 ? (k % 3 == 0 ? base : 7) : i &* 0x9e37_79b9 ^ i << 40
+                if kind == 4 && k % 7 == 3 { f.ret([f.iconst(.i64, x)]) } else { f.jump(end, [f.iconst(want, x), f.iconst(.i1, k % 5 == 0 ? 1 : 0)]) }
+            }
+            if isSwitch {
+                var blocks: [(Int64, CgBlockID)] = []
+                for k in keys {
+                    let mask: Int64 = type == .i64 ? -1 : 1 << Int64(type.bits) - 1
+                    var isNew = true
+                    for (other, _) in blocks where (other ^ Int64(k)) & mask == 0 { isNew = false }
+                    if isNew { blocks.append((Int64(k), f.block())) }
+                }
+                let d = f.block()
+                f.switch_(v, blocks, default: d)
+                for (k, b) in blocks { f.start(b); pass(Int(k)) }
+                f.start(d); pass(1000 + random(5))
+            } else {
+                for k in keys {
+                    let yes = f.block(), no = f.block(), c = f.iconst(type, Int64(k))
+                    if random(4) == 0 { f.br(f.icmp(.ne, v, c), no, [], yes, []) } else { f.br(f.icmp(.eq, v, c), yes, [], no, []) }
+                    f.start(yes); pass(k)
+                    f.start(no)
+                }
+                if random(3) == 0 { f.store(v, f.arg(0)) }
+                pass(1000 + random(5))
+            }
+            f.start(end)
+            let wide = want == .i64 ? q : f.conv(.zext, q, to: .i64)
+            f.ret([f.bin(.add, f.bin(.mul, wide, f.iconst(.i64, 3)), f.conv(.zext, r, to: .i64))])
+            p.know(f)
+            let g = try CgOptimizer(m).run(f), ops = ttOps(g)
+            switches += ops(.switch_); tables += ops(.load)
+            try m.compile(f)
+            if let e = p.link() { t.check(false, "round \(round)", e); continue }
+            var inputs = [UInt64(1) << 40, ~0, 0, 0x80, 0xff, 0x8000]
+            for k in (keys.min() ?? 0) - 2 ... (keys.max() ?? 0) + 2 { inputs.append(UInt64(bitPattern: Int64(k))) }
+            var error: String? = nil
+            for a in inputs where error == nil {
+                if let e = ttCompare(p, entry, TInput(a: a, b: 0, c: 0), arena: [UInt8](repeating: 1, count: 16)) { error = "\(hex64(a)): " + e }
+            }
+            t.check(error == nil, "round \(round)", (error ?? "") + "\n" + cgDump(f) + cgDump(g))
+        } catch { t.check(false, "round \(round)", error.message) }
+    }
+    t.check(switches > 20 && tables > 20, "both switches and tables", "\(switches), \(tables)")
+}

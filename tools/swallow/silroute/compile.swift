@@ -23,14 +23,21 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
     var tally = SlrTally()
     for x in m.problems { tally.add(x.message, "@" + x.item) }
     tally.report("not lowered")
-    print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code")
-    print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    func report() {
+        let away = m.inlinedAway.count
+        print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code" + (away == 0 ? "" : "; \(m.module.stats.inlinedCalls) calls and all of \(away) functions inlined"))
+        print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    }
     if verify { print("\(verified) functions verified") }
-    guard let out else { return true }
+    guard let out else { report(); return true }
     if invalid.total > 0 { print("no object: invalid SIL"); return false }
     do throws(SlwError) {
         let bytes = try m.finish()
         guard hostWriteFile(out, bytes) else { print("can't write \(out)"); return false }
+        // For `silroute check`, which would miss them.
+        let away = m.inlinedAway.reduce(into: "") { $0 += $1 + "\n" }
+        if options.codegen.inline, !hostWriteFile(out + ".inlined", Array(away.utf8)) { print("can't write \(out).inlined"); return false }
+        report()
         return true
     } catch { print("no object: \(error.message)"); return false }
 }

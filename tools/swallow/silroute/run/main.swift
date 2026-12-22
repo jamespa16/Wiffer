@@ -3,6 +3,8 @@
 // compared with swiftc's (answers.sh). The interpreter is stricter than a CPU: undefined
 // flags, memory below rsp and misaligned calls are errors. --foreign allows what another
 // compiler's code does that ours must not (XMachine.foreign).
+// It can open and read the host's files, too, and its clock goes by instructions.
+// --profile <file>: how often every instruction ran, for profile.py; there is no limit then.
 //
 // What the program writes to fd 1 and 2 goes to stdout, then one line says how it ended.
 //
@@ -18,10 +20,13 @@ private func say(_ s: String, _ to: UnsafeMutablePointer<FILE>? = slwStdout()) {
 func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
     var args: [String] = []
     for k in 1 ..< max(1, Int(argc)) { if let p = argv[k] { args.append(String(cString: p)) } }
-    var foreign = false, linux = false
-    while let a = args.first, a == "--foreign" || a == "--linux" { if a == "--linux" { linux = true } else { foreign = true }; args.removeFirst() }
+    var foreign = false, linux = false, profile: String? = nil
+    while let a = args.first, a.hasPrefix("--") {
+        args.removeFirst()
+        if a == "--linux" { linux = true } else if a == "--foreign" { foreign = true } else if a == "--profile", !args.isEmpty { profile = args.removeFirst() } else { print("slwrun: \(a)?"); return 2 }
+    }
     let imageBase: UInt64 = linux ? 0x400000 : 0x100_0000_0000
-    guard let path = args.first, let elf = hostReadFile(path), elf.count > 64 else { print("usage: slwrun [--linux] [--foreign] <program> [argument...]"); return 2 }
+    guard let path = args.first, let elf = hostReadFile(path), elf.count > 64 else { print("usage: slwrun [--linux] [--foreign] [--profile <file>] <program> [argument...]"); return 2 }
     let m = XMachine(base: imageBase, size: memorySize, stack: stackSize)
     m.foreign = foreign
     guard m.loadELF(elf) else { print("slwrun: not a program"); return 2 }
@@ -50,6 +55,13 @@ func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
         if length > UInt64(memorySize) || next + (length + 4095) & ~4095 > m.stackLow { m.r[0] = UInt64(bitPattern: -12); return }
         m.r[0] = next; next += (length + 4095) & ~4095
     }
+    var files: [(bytes: [UInt8], at: Int)] = []
+    let profileSize = 16 << 20
+    if profile != nil {
+        let p = UnsafeMutablePointer<UInt32>.allocate(capacity: profileSize)
+        p.initialize(repeating: 0, count: profileSize)
+        m.profile = p; m.profileSize = UInt64(profileSize)
+    }
     var random: UInt64 = 0x9e37_79b9_7f4a_7c15
     if linux { m.onSyscall = { m in
         let a = m.r[7], b = m.r[6], c = m.r[2]
@@ -76,6 +88,19 @@ func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
         case 2: output(m, 1, a, b)
         case 23: output(m, a, b, c)
         case 3: m.r[0] = 1
+        case 5: m.r[0] = UInt64(m.steps / 1_000_000)
+        case 20:
+            var path: [UInt8] = []
+            for k in 0 ..< min(b, 4096) { path.append(UInt8(truncatingIfNeeded: m.read(a &+ k, 1))) }
+            if c != 1 { m.r[0] = UInt64(bitPattern: -30) } else if let bytes = hostReadFile(String(decoding: path, as: UTF8.self)) {
+                files.append((bytes, 0)); m.r[0] = UInt64(files.count + 2)
+            } else { m.r[0] = UInt64(bitPattern: -2) }
+        case 21: m.r[0] = 0
+        case 22:
+            if a < 3 || a - 3 >= UInt64(files.count) { m.r[0] = 0; return }
+            let f = Int(a - 3), n = min(Int(clamping: c), files[f].bytes.count - files[f].at)
+            for k in 0 ..< n { m.write(b &+ UInt64(k), 1, UInt64(files[f].bytes[files[f].at + k])) }
+            files[f].at += n; m.r[0] = UInt64(n)
         case 10: map(m, b)
         case 11, 12: m.r[0] = 0
         default:
@@ -84,7 +109,12 @@ func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
         }
     } }
     m.stop = .running
-    let s = m.go(entry, limit: 2_000_000_000)
+    let s = m.go(entry, limit: profile == nil ? 2_000_000_000 : 1 << 50)
+    if let profile, let p = m.profile {
+        guard let out = fopen(profile, "wb") else { print("slwrun: can't write \(profile)"); return 2 }
+        fwrite(p, 4, profileSize, out); fclose(out)
+        say("[\(m.steps) instructions]")
+    }
     for n in unknown { say("[system call \(n) is not known here]", linux ? slwStderr() : slwStdout()) }
     if linux, let ended { return Int32(ended) }
     if let ended { say("[exit \(Int64(bitPattern: ended))]"); return 0 }

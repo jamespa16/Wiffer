@@ -154,6 +154,7 @@ func libTests(_ t: Tests) {
         goldenTests(t)
         objectTests(t)
         verifierTests(t)
+        optimizerTests(t)
         noSSETests(t)
         repeatTests(t)
         mutationTests(t)
@@ -186,6 +187,10 @@ private func randomTests(_ t: Tests) {
         }
         o.framePointers = s % 5 == 0
         o.separateTraps = s % 3 == 0
+        o.optimize = s % 5 != 1
+        o.inline = s % 2 == 0
+        o.mergeTails = s % 6 != 2
+        o.inlineLimits.small = s % 4 == 0 ? 10 : 60
         if s % 7 == 0 { o.features = CgFeatures(popcnt: true, lzcnt: true, bmi: true, sse41: true) } else { o.features = CgFeatures() }
         if let e = ttOneSeed(UInt64(s), opt, o, runs: 3, stats: &stats) {
             bad += 1

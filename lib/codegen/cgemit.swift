@@ -105,14 +105,22 @@ final class CgCodeEmitter {
             while mv < moves.count && moves[mv].gap < 2 * i { mv += 1 }
             while i < end {
                 let x = m.insts[i]
-                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags) }
+                e.mark()
+                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags); e.mark() }
                 if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == Int32(follower) {
                     // The taken side comes next: test the opposite.
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
                     break
                 }
-                inst(x)
+                switch x.op {
+                case .jmp where i + 1 == end:
+                    let to = thread[Int32(x.imm)]
+                    e.endWithJump(to, isNext: to == Int32(follower))
+                case .ret, .tail, .tailR, .trap: inst(x); e.end()
+                default: inst(x)
+                }
                 if mv < moves.count && moves[mv].gap == 2 * i + 1 {
+                    e.mark()
                     mv = gap(mv, flags: x.keepFlags || (i + 1 < end && m.insts[i + 1].readsFlags))
                 }
                 i += 1
@@ -122,6 +130,7 @@ final class CgCodeEmitter {
         for b in 0..<nb where thread[b] != Int32(b) { e.bind(Int32(b)) }
         if trapLabel >= 0 { e.bind(trapLabel); e.ud2() }
         for t in traps { e.bind(t.label); e.ud2() }
+        if module.options.mergeTails { e.mergeTails() }
         if !e.finish() { throw CgError("a label was never placed, or the function is over 1 GiB") }
         for t in traps { module.trapSites.append(CgTrapSite(symbol: f.symbol, offset: Int32(e.offset(of: t.label)), inst: t.inst)) }
         try write(f)
@@ -234,9 +243,10 @@ final class CgCodeEmitter {
         } else {
             if frameSize == 8 && !r11 { e.pop(11) }
             else if frameSize != 0 { e.aluImm(0, 8, .reg(4), frameSize) }
-            for r in saved.reversed() { e.pop(r) }
+            for r in saved.reversed() { e.mark(); e.pop(r) }
         }
-        if usesRBP { e.pop(5) }
+        if usesRBP { e.mark(); e.pop(5) }
+        e.mark()
     }
 
     /// A frame offset (from rsp after the prologue) as an address.
@@ -258,6 +268,7 @@ final class CgCodeEmitter {
         resolver.resolve(moves, from, to)
         for k in 0..<resolver.steps.count {
             let s = resolver.steps[k]
+            e.mark()
             let t = m.vregs[s.vreg].type
             switch s.kind {
             case .move: move(s.dst, s.src, t, wide: m.vregs[s.vreg].wide)
