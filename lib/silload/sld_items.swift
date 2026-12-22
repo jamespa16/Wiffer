@@ -28,6 +28,7 @@ extension SldLoader {
                     r.nsilOtherAttributes.append(interned(Array(ctx.text(a).utf8)))
                 }
             }
+            r.nsilClangName = string(g.clangName)
             if let b = g.initializer { try initializer(b, r) }
         } catch {
             var e = error
@@ -65,11 +66,20 @@ extension SldLoader {
         var entries: [BridgedVTableEntry] = []
         for e in t.entries {
             let kind: BridgedVTableEntry.Kind = e.kind == .normal ? .Normal : e.kind == .inherited ? .Inherited : .Override
-            let m = try member(e.method, e.type.isNone ? BridgedASTType(type: nil) : try type(e.type, root, lowered: false))
+            let m = try member(e.method, e.type)
             entries.append(BridgedVTableEntry.create(kind, e.isNonOverridden, m, try function(named: e.function).bridged))
         }
         let special = t.className.isEmpty ? BridgedType(try type(t.classType.type, root, lowered: true)) : nil
-        _ = module.makeVTable(c, specialized: special, entries: entries)
+        let r = module.makeVTable(c, specialized: special, entries: entries)
+        for k in t.conformances {
+            guard let n = k.conformance else {
+                guard let p = try nominalDecl(ctx.internType(.name, name: k.protocol), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
+                r.conformances.append((p, nil))
+                continue
+            }
+            let x = try conformance(n)
+            r.conformances.append((x.node.proto, x))
+        }
     }
 
     /// A type's own conformance: with its parameters, not with arguments.
@@ -77,7 +87,10 @@ extension SldLoader {
         guard c.steps.isEmpty && c.builtinType.isNone else { throw unsupported("reader for this conformance yet") }
         let p = try nominalDecl(ctx.internType(.name, name: c.protocol), expectProtocol: true)
         guard let p = p as? ProtocolDecl, let d = try nominalDecl(table.canonical(c.type)), !(d is ProtocolDecl) else { throw SldError("not a conformance") }
-        return ast.declareConformance(d, p)
+        let r = ast.declareConformance(d, p)
+        if !c.signature.isNone { r.node.signature = try scope(c.signature).signature }
+        r.node.moduleName = identifier(c.module)
+        return r
     }
 
     func witnessTable(_ t: StxWitnessTable) throws(SldError) {
@@ -87,7 +100,7 @@ extension SldLoader {
         for e in t.entries {
             switch e {
             case .method(let d, let u, let f):
-                let m = try member(d, u.isNone ? BridgedASTType(type: nil) : try type(u, root, lowered: false))
+                let m = try member(d, u)
                 entries.append(BridgedWitnessTableEntry.createMethod(m, OptionalBridgedFunction(obj: f.isEmpty ? nil : try function(named: f).bridged.obj)))
             case .baseProtocol(let p, _):
                 guard let p = try nominalDecl(ctx.internType(.name, name: p), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }

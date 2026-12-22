@@ -39,6 +39,108 @@ enum SldAttribute: UInt8 {
     }
 }
 
+extension SldAttribute {
+    /// The bits of an instruction's flags that say it has this attribute; nil if other parts
+    /// of it do, or none. The loader and the printer both go by this.
+    func encoding(_ op: StxOpcode) -> (mask: UInt32, value: UInt32)? {
+        func bit(_ i: Int) -> (mask: UInt32, value: UInt32)? { (1 << UInt32(i), 1 << UInt32(i)) }
+        func field(_ f: (at: Int, width: Int), _ v: Int) -> (mask: UInt32, value: UInt32)? {
+            ((1 << UInt32(f.width) - 1) << UInt32(f.at), UInt32(v) << UInt32(f.at))
+        }
+        func clear(_ i: Int) -> (mask: UInt32, value: UInt32)? { (1 << UInt32(i), 0) }
+        switch op {
+        case .alloc_stack, .alloc_box, .debug_value:
+            switch self {
+            case .dynamicLifetime: return bit(NsilBit.dynamicLifetime)
+            case .lexical: return bit(NsilBit.lexical)
+            case .varDecl: return bit(NsilBit.fromVarDecl)
+            case .moveable: return bit(NsilBit.moveable)
+            case .trace: return bit(NsilBit.trace)
+            case .reflection: return bit(NsilBit.reflection)
+            case .inferredImmutable: return bit(NsilBit.inferredImmutable)
+            default: return nil
+            }
+        case .alloc_ref, .alloc_ref_dynamic, .alloc_pack_metadata, .global_value:
+            switch self {
+            case .bare: return bit(NsilBit.bare)
+            case .objc: return bit(NsilBit.objc)
+            case .stack: return bit(NsilBit.onStack)
+            case .nonNested: return bit(NsilBit.notNested)
+            default: return nil
+            }
+        case .load, .store, .assign:
+            switch self {
+            case .take: return field(NsilBit.ownership, 1)
+            case .copy: return field(NsilBit.ownership, 2)
+            case .trivial: return field(NsilBit.ownership, 3)
+            case .initialize: return field(NsilBit.ownership, op == .assign ? 3 : 1)
+            case .assign, .reinit: return field(NsilBit.ownership, 2)
+            case .reassign: return field(NsilBit.ownership, 1)
+            default: return nil
+            }
+        case .load_borrow: return self == .unchecked ? bit(NsilBit.unchecked) : nil
+        case .begin_borrow, .move_value:
+            switch self {
+            case .lexical: return bit(NsilBit.isLexical)
+            case .pointerEscape: return bit(NsilBit.pointerEscape)
+            case .varDecl: return bit(NsilBit.fromVarDecl)
+            case .allowsDiagnostics: return bit(NsilBit.allowDiagnostics)
+            default: return nil
+            }
+        case .mark_uninitialized:
+            guard rawValue >= Self.v0.rawValue && rawValue <= Self.v7.rawValue else { return nil }
+            return field(NsilBit.kind, Int(rawValue - Self.v0.rawValue))
+        case .mark_unresolved_non_copyable_value:
+            switch self {
+            case .strict: return bit(NsilBit.checkStrict)
+            case .consumable: return field(NsilBit.kind, 1)
+            case .noConsume: return field(NsilBit.kind, 2)
+            case .notConsumable: return field(NsilBit.kind, 3)
+            case .initable: return field(NsilBit.kind, 4)
+            default: return nil
+            }
+        case .tuple_addr_constructor: return self == .initialize ? bit(NsilBit.initialize) : self == .assign ? clear(NsilBit.initialize) : nil
+        case .copy_addr, .explicit_copy_addr, .load_weak, .load_unowned, .store_weak, .store_unowned:
+            return self == .take ? bit(NsilBit.take) : self == .initialize ? bit(NsilBit.initialize) : nil
+        case .index_addr, .address_to_pointer:
+            return self == .stackProtection ? bit(NsilBit.stackProtection) : self == .projection ? bit(NsilBit.projection) : nil
+        case .begin_access, .begin_unpaired_access, .end_access, .end_unpaired_access:
+            switch self {
+            case .initialize: return field(NsilBit.accessKind, 0)
+            case .read: return field(NsilBit.accessKind, 1)
+            case .modify: return field(NsilBit.accessKind, 2)
+            case .deinitialize: return field(NsilBit.accessKind, 3)
+            case .unknown: return field(NsilBit.enforcement, 0)
+            case .isStatic: return field(NsilBit.enforcement, 1)
+            case .dynamic: return field(NsilBit.enforcement, 2)
+            case .unsafe: return field(NsilBit.enforcement, 3)
+            case .signed: return field(NsilBit.enforcement, 4)
+            case .noNestedConflict: return bit(NsilBit.noNestedConflict)
+            case .builtin: return bit(NsilBit.fromBuiltin)
+            case .abort: return bit(NsilBit.aborting)
+            default: return nil
+            }
+        case .begin_cow_mutation, .end_cow_mutation: return self == .native || self == .keepUnique ? bit(NsilBit.keepUnique) : nil
+        case .mark_dependence, .mark_dependence_addr:
+            // Without an attribute it is escaping, 1.
+            return self == .unresolved ? field(NsilBit.dependence, 0) : self == .nonescaping ? field(NsilBit.dependence, 2) : nil
+        case .destroy_value, .dealloc_box: return self == .deadEnd ? bit(NsilBit.deadEnd) : nil
+        case .apply, .begin_apply, .try_apply:
+            return self == .nothrow ? bit(NsilBit.nonThrowing) : self == .noasync ? bit(NsilBit.nonAsync) : nil
+        case .partial_apply: return self == .onStack ? bit(NsilBit.onStack) : self == .nonNested ? bit(NsilBit.notNested) : nil
+        case .ref_element_addr, .ref_tail_addr: return self == .immutable ? bit(NsilBit.immutable) : nil
+        case .pointer_to_address: return self == .strict ? bit(NsilBit.strict) : self == .invariant ? bit(NsilBit.invariant) : nil
+        case .raw_pointer_to_ref: return self == .immortal ? bit(NsilBit.immortal) : nil
+        case .convert_function: return field(NsilBit.kind, self == .withoutActuallyEscaping ? 1 : 2)
+        case .convert_escape_to_noescape: return clear(NsilBit.lifetimeGuaranteed)
+        case .unconditional_checked_cast, .unconditional_checked_cast_addr, .checked_cast_br, .checked_cast_addr_br:
+            return self == .prohibitIsolated ? field(NsilBit.castOptions, 1) : self == .copy ? bit(NsilBit.castIsCopy) : nil
+        case .diagnose: return field(NsilBit.kind, self == .unpermittedCopy ? 1 : 2)
+        default: return self == .nonatomic ? bit(1) : nil
+        }
+    }
+}
+
 /// NativeSIL's kind of each opcode, by name; nil for copy_unowned_value.
 func sldInstKinds() -> [NsilInstKind?] {
     var out: [NsilInstKind?] = []
@@ -119,112 +221,21 @@ extension SldLoader {
         return interned(Array(out.utf8))
     }
 
-    /// Sets the bit or field for an attribute. False: there is none.
     private func set(_ a: SldAttribute, _ op: StxOpcode, _ s: inout NsilInstSpec) -> Bool {
-        func bit(_ i: Int) -> Bool { s.flags |= 1 << UInt32(i); return true }
-        func field(_ f: (at: Int, width: Int), _ v: Int) -> Bool { s.flags |= UInt32(v) << UInt32(f.at); return true }
         switch op {
-        case .alloc_stack, .alloc_box, .debug_value:
-            switch a {
-            case .dynamicLifetime: return bit(NsilBit.dynamicLifetime)
-            case .lexical: return bit(NsilBit.lexical)
-            case .varDecl: return bit(NsilBit.fromVarDecl)
-            case .moveable: return bit(NsilBit.moveable)
-            case .trace: return bit(NsilBit.trace)
-            case .reflection: return bit(NsilBit.reflection)
-            case .inferredImmutable: return bit(NsilBit.inferredImmutable)
-            default: return false
-            }
-        case .alloc_ref, .alloc_ref_dynamic, .alloc_pack_metadata, .global_value:
-            switch a {
-            case .bare: return bit(NsilBit.bare)
-            case .objc: return bit(NsilBit.objc)
-            case .stack: return bit(NsilBit.onStack)
-            case .nonNested: return bit(NsilBit.notNested)
-            default: return false
-            }
-        case .load, .store, .assign:
-            switch a {
-            case .take: return field(NsilBit.ownership, 1)
-            case .copy: return field(NsilBit.ownership, 2)
-            case .trivial: return field(NsilBit.ownership, 3)
-            case .initialize: return field(NsilBit.ownership, op == .assign ? 3 : 1)
-            case .assign, .reinit: return field(NsilBit.ownership, 2)
-            case .reassign: return field(NsilBit.ownership, 1)
-            default: return false
-            }
-        case .load_borrow: return a == .unchecked && bit(NsilBit.unchecked)
-        case .begin_borrow, .move_value:
-            switch a {
-            case .lexical: return bit(NsilBit.isLexical)
-            case .pointerEscape: return bit(NsilBit.pointerEscape)
-            case .varDecl: return bit(NsilBit.fromVarDecl)
-            case .allowsDiagnostics: return bit(NsilBit.allowDiagnostics)
-            default: return false
-            }
-        case .mark_uninitialized:
-            guard a.rawValue >= SldAttribute.v0.rawValue && a.rawValue <= SldAttribute.v7.rawValue else { return false }
-            return field(NsilBit.kind, Int(a.rawValue - SldAttribute.v0.rawValue))
-        case .mark_unresolved_non_copyable_value:
-            switch a {
-            case .strict: return bit(NsilBit.checkStrict)
-            case .consumable: return field(NsilBit.kind, 1)
-            case .noConsume: return field(NsilBit.kind, 2)
-            case .notConsumable: return field(NsilBit.kind, 3)
-            case .initable: return field(NsilBit.kind, 4)
-            default: return false
-            }
         case .copyable_to_moveonlywrapper, .moveonlywrapper_to_copyable:
             s.forwardingOwnership = a == .owned ? .owned : .guaranteed
             return true
-        case .copy_addr, .explicit_copy_addr, .load_weak, .load_unowned, .store_weak, .store_unowned, .tuple_addr_constructor:
-            // assign is what an initialisation isn't.
-            return a == .take ? bit(NsilBit.take) : a == .initialize ? bit(NsilBit.initialize) : a == .assign
-        case .index_addr, .address_to_pointer:
-            return a == .stackProtection ? bit(NsilBit.stackProtection) : a == .projection && bit(NsilBit.projection)
-        case .begin_access, .begin_unpaired_access, .end_access, .end_unpaired_access:
-            switch a {
-            case .initialize: return field(NsilBit.accessKind, 0)
-            case .read: return field(NsilBit.accessKind, 1)
-            case .modify: return field(NsilBit.accessKind, 2)
-            case .deinitialize: return field(NsilBit.accessKind, 3)
-            case .unknown: return field(NsilBit.enforcement, 0)
-            case .isStatic: return field(NsilBit.enforcement, 1)
-            case .dynamic: return field(NsilBit.enforcement, 2)
-            case .unsafe: return field(NsilBit.enforcement, 3)
-            case .signed: return field(NsilBit.enforcement, 4)
-            case .noNestedConflict: return bit(NsilBit.noNestedConflict)
-            case .builtin: return bit(NsilBit.fromBuiltin)
-            case .abort: return bit(NsilBit.aborting)
-            default: return false
-            }
-        case .begin_cow_mutation, .end_cow_mutation: return (a == .native || a == .keepUnique) && bit(NsilBit.keepUnique)
-        case .mark_dependence, .mark_dependence_addr:
-            // Unresolved is 0; without an attribute it is escaping, 1.
-            s.flags &= ~3 << 8
-            return a == .unresolved || a == .nonescaping && field(NsilBit.dependence, 2)
-        case .destroy_value, .dealloc_box: return a == .deadEnd && bit(NsilBit.deadEnd)
-        case .apply, .begin_apply, .try_apply:
-            return a == .nothrow ? bit(NsilBit.nonThrowing) : a == .noasync && bit(NsilBit.nonAsync)
         case .partial_apply:
             switch a {
-            case .onStack: return bit(NsilBit.onStack)
-            case .nonNested: return bit(NsilBit.notNested)
             case .calleeGuaranteed, .isolatedAny, .atMostOnce, .once: return true      // in the type
-            default: return false
+            default: break
             }
-        case .ref_element_addr, .ref_tail_addr: return a == .immutable && bit(NsilBit.immutable)
-        case .pointer_to_address: return a == .strict ? bit(NsilBit.strict) : a == .invariant && bit(NsilBit.invariant)
-        case .raw_pointer_to_ref: return a == .immortal && bit(NsilBit.immortal)
-        case .convert_function: return field(NsilBit.kind, a == .withoutActuallyEscaping ? 1 : 2)
-        case .convert_escape_to_noescape: s.flags &= ~(1 << UInt32(NsilBit.lifetimeGuaranteed)); return true
-        case .unconditional_checked_cast, .unconditional_checked_cast_addr, .checked_cast_br, .checked_cast_addr_br:
-            return a == .prohibitIsolated ? field(NsilBit.castOptions, 1) : a == .copy && bit(NsilBit.castIsCopy)
-        case .diagnose: return field(NsilBit.kind, a == .unpermittedCopy ? 1 : 2)
-        default:
-            if a == .nonatomic { return bit(1) }
-            return false
+        default: break
         }
+        guard let e = a.encoding(op) else { return false }
+        s.flags = s.flags & ~e.mask | e.value
+        return true
     }
 
     private func collect(_ inst: StxInst, _ s: inout NsilInstSpec, _ attributes: inout [SldAttribute], _ b: inout SldBody) throws(SldError) -> SldArguments {
@@ -280,7 +291,7 @@ extension SldLoader {
             case .debugVariable:
                 x.debug = Int(a.a)
                 i += b.body.debugVariables[x.debug].expr.count
-            case .transform: x.transform = Int(a.a) - 1
+            case .transform: x.transform = Int(a.a)
             case .defaultCase: x.hasDefault = true
             case .indices: throw unsupported("key paths yet")
             }
@@ -313,6 +324,16 @@ extension SldLoader {
             var carry = true
             for k in out.indices { out[k] = ~out[k]; if carry { let (v, o) = out[k].addingReportingOverflow(1); out[k] = v; carry = o } }
         }
+        return out
+    }
+
+    private func hexBytes(_ n: StxName) throws(SldError) -> [UInt8] {
+        var out: [UInt8] = [], high: UInt8? = nil
+        for c in ctx.bytes(n) {
+            guard let d = StxParser.hexDigit(c) else { throw SldError("expected hexadecimal digits") }
+            if let h = high { out.append(h << 4 | UInt8(d)); high = nil } else { high = UInt8(d) }
+        }
+        if high != nil { throw SldError("half a byte") }
         return out
     }
 
@@ -372,7 +393,10 @@ extension SldLoader {
 
         switch op {
         // The type is in the text.
-        case .alloc_stack, .base_addr_for_offset: one(try stated(0, &b).getAddressType())
+        case .alloc_stack, .base_addr_for_offset:
+            one(try stated(0, &b).getAddressType())
+            // The text leaves this out where it follows from the type.
+            if op == .alloc_stack && s.types[0].isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
         case .alloc_pack, .alloc_pack_metadata: one(try stated(0, &b).getAddressType())
         case .alloc_ref, .alloc_ref_dynamic:
             one(try stated(0, &b))
@@ -398,7 +422,7 @@ extension SldLoader {
             one(builtin(.builtinRawPointer))
             s.text = string(x.text)
             switch ctx.string(x.words[0]) {
-            case "bytes": break
+            case "bytes": s.text = interned(try hexBytes(x.text))
             case "utf8": s.flags |= 1 << 8
             case "objc_selector": s.flags |= 2 << 8
             default: s.flags |= 3 << 8
@@ -460,7 +484,7 @@ extension SldLoader {
         case .get_async_continuation, .get_async_continuation_addr:
             one(builtin(.builtinRawUnsafeContinuation)); s.formalTypes = [try formal(x.formal[0], &b)]
         case .function_extract_isolation, .implicitactor_to_opaqueisolation_cast:
-            let actor = StxTypeElem(ctx.internType(.name, name: ctx.intern("Actor")))
+            let actor = StxTypeElem(ctx.internType(.prefixed, name: ctx.words.any, [StxTypeElem(ctx.internType(.name, name: ctx.intern("Actor")))]))
             one(BridgedType(try type(ctx.internType(.name, name: words.optional, [actor]), root, lowered: true)))
 
         // Aggregates.
@@ -545,7 +569,8 @@ extension SldLoader {
             guard let n = x.ints.last, let own = packScopes[openedID(ctx.intern("\(n)"))] else { throw SldError("no signature") }
             one(builtin(.builtinSILToken))
             s.environment = BridgedGenericEnvironment(signature: own.signature, id: openedID(ctx.intern("\(n)")))
-            s.formalTypes = [try formal(x.types[0].type, &b)]
+            // The shape is a parameter of that signature.
+            s.formalTypes = [try type(x.types[0].type, own, lowered: false)]
             s.substitutions = try substitutions(own, x.substitutions, &b, lowered: false)
 
         // Casts.
@@ -567,14 +592,16 @@ extension SldLoader {
 
         // Methods and calls.
         case .class_method, .super_method, .objc_method, .objc_super_method, .com_method, .dynamic_method_br:
-            s.member = try member(x.decls[0], x.formal.isEmpty ? BridgedASTType(type: nil) : try methodType(x.formal[0], x.decls[0]))
+            s.member = try member(x.decls[0], x.formal.first ?? .none)
             if op != .dynamic_method_br { one(try stated(0, &b)) }
         case .witness_method:
             let lookup = try formal(x.types[0].type, &b)
-            let m = try member(x.decls[0], x.formal.isEmpty ? BridgedASTType(type: nil) : try methodType(x.formal[0], x.decls[0]))
+            let m = try member(x.decls[0], x.formal.first ?? .none)
             guard let p = m.decl.nsilParent?.getAs(Decl.self) as? ProtocolDecl else { throw SldError("not a requirement: " + ctx.text(x.decls[0])) }
             s.member = m
             s.formalTypes = [lookup]
+            // The value that opened the lookup type isn't an operand.
+            if !x.values.isEmpty { s.operands = []; s.typeDependentOperands = x.values }
             let c = ast.lookupConformance(lookup, p)
             guard c.isValid() else { throw SldError(nsilDescribe(lookup) + " doesn't conform to " + String(p.nsilName)) }
             s.conformances = [c]
@@ -600,7 +627,7 @@ extension SldLoader {
         case .assign_or_init:
             s.member = try member(x.decls[0])
             s.attributes.append(string(x.words.removeFirst()))
-        case .debug_value: break
+        case .debug_value: if x.values.count == 1, try operand(0).isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
         default: break       // no result, nothing but operands
         }
         // Profile counts: ` !true_count(5)`.
@@ -697,12 +724,6 @@ extension SldLoader {
         }
         if !erased { s.flags |= 1 << UInt32(NsilBit.unknownIsolation) }
         s.types = [BridgedType(r)]
-    }
-
-    /// The interface type of a method, `<T> (C<T>) -> () -> ()`. A signature of its own is
-    /// complete; without one there are no parameters.
-    private func methodType(_ t: StxType, _ d: StxDeclRef) throws(SldError) -> BridgedASTType {
-        try type(t, root, lowered: false)
     }
 
     // MARK: debug information

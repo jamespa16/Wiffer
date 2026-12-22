@@ -3,6 +3,7 @@
 struct LoadStats {
     var files = 0, clean = 0, functions = 0, bodies = 0, loaded = 0, instructions = 0, verified = 0
     var unknownTypes: [String: Int] = [:]
+    var printed = PrintStats()
     /// `file function` of the bodies that the vendored verifier rejects.
     var rejected: [String] = []
     /// Causes, most frequent first, with one example each.
@@ -57,7 +58,7 @@ func contains(_ text: [UInt8], _ s: StaticString) -> Bool {
 }
 
 /// Loads everything in the file; `verify`: and runs the vendored verifier on each function.
-func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true) {
+func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true, print shouldPrint: Bool = false) {
     stats.files += 1
     let reader = StxReader(library.ctx, text, mode: mode)
     var items: [StxItem] = []
@@ -91,11 +92,18 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
         for i in items {
             switch i { case .vtable, .witnessTable, .moveOnlyDeinit: _ = tryLoad { () throws(SldError) in try l.load(i) }; default: break }
         }
-        let context = NsilContext(l.module)
+        let context = NsilContext(l.module), types = l.table
+        var printer: SldPrinter? = nil, hasScopes = false
+        for i in items { if case .scope = i { hasScopes = true } }
         for (f, r) in functions where f.body != nil {
             guard tryLoad({ () throws(SldError) in try l.loadBody(f, r) }) else { continue }
             s.loaded += 1
             s.instructions += f.body!.insts.count
+            if shouldPrint {
+                if printer == nil { printer = SldPrinter(l) }
+                let item = StxItem.function(printer!.function(r, debugInfo: hasScopes))
+                compare(itemText(l.ctx, withoutSugar(.function(f), types)), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
+            }
             if !verify { continue }
             let n = l.module.verifierErrors.count
             if getenv("SILLOAD_TRACE") != nil { print("  @" + l.ctx.string(f.name)) }
@@ -117,6 +125,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
 func report(_ s: LoadStats) {
     print("  \(s.files) files, \(s.clean) without errors; \(s.functions) functions, \(s.bodies) with bodies, \(s.loaded) loaded (\(s.instructions) instructions), \(s.verified) pass the verifier")
     printCauses("errors", s.errors)
+    report(s.printed)
     printCauses("verifier", s.verifier)
     if !s.unknownTypes.isEmpty {
         let names = s.unknownTypes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(30)
@@ -139,7 +148,7 @@ func loadFiles(_ t: Tests, _ list: String) {
         host_guard_label("silload: \(name)")
         if getenv("SILLOAD_TRACE") != nil { print(name) }
         let printed = sil.starts(with: Array("sil_stage".utf8)) && getenv("SILLOAD_PRINTED") != nil
-        loadFile(library, sil, printed ? .printed : .source, name, &s)
+        loadFile(library, sil, printed ? .printed : .source, name, &s, verify: getenv("SILLOAD_NOVERIFY") == nil, print: getenv("SILLOAD_PRINT") != nil)
     }
     report(s)
     print("  \(hostMillis() - start) ms")

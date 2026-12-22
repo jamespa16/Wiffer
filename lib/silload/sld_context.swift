@@ -24,7 +24,7 @@ struct SldError: Error {
 struct SldWords {
     let anyObject, any, selfWord, optional, swift, copyable, escapable, fixedArray, borrow: StxName
     let thin, thick, objcMetatype, weak, unowned, unmanaged, moveOnly, blockStorage, dynamicSelf, packElement: StxName
-    let direct, indirect, escaping, lifetime, _lifetime, tailElems, none, opDeref, never: StxName
+    let direct, indirect, escaping, lifetime, _lifetime, tailElems, none, opDeref, never, nonisolated: StxName
     init(_ c: StxContext) {
         anyObject = c.intern("AnyObject"); any = c.intern("Any"); selfWord = c.intern("Self"); optional = c.intern("Optional")
         swift = c.intern("Swift"); copyable = c.intern("Copyable"); escapable = c.intern("Escapable")
@@ -34,8 +34,16 @@ struct SldWords {
         moveOnly = c.intern("moveOnly"); blockStorage = c.intern("block_storage"); dynamicSelf = c.intern("dynamic_self")
         packElement = c.intern("pack_element"); direct = c.intern("direct"); indirect = c.intern("indirect")
         escaping = c.intern("escaping"); lifetime = c.intern("lifetime"); _lifetime = c.intern("_lifetime")
-        tailElems = c.intern("tail_elems"); none = c.intern("none"); opDeref = c.intern("op_deref"); never = c.intern("Never")
+        tailElems = c.intern("tail_elems"); none = c.intern("none"); opDeref = c.intern("op_deref"); never = c.intern("Never"); nonisolated = c.intern("nonisolated")
     }
+}
+
+/// What NativeSIL has no use for and the text shows.
+final class SldNames {
+    /// The numbers in `@opened(3, any P) Self` and `@pack_element(3) T`, by environment.
+    var opened: [Int: StxName] = [:]
+    /// The names in the signature of an open_pack_element, by environment.
+    var packParameters: [Int: [StxName]] = [:]
 }
 
 /// Loads one module. The loader must outlive every reference to something in the module
@@ -56,7 +64,8 @@ final class SldLoader {
     var typeDepth = 0
     /// The number that stands for the text of an `@opened("...")`, and back.
     var openedIDs: [StxName: Int] = [:]
-    var openedNames: [StxName] = []
+    /// What only printing needs.
+    let names = SldNames()
     var localTypes: [(SldScope, UInt64)] = []
     /// The signature of open_pack_element's archetypes, by number, in this function.
     var packScopes: [Int: SldScope] = [:]
@@ -70,6 +79,7 @@ final class SldLoader {
     var inProgress: Set<Int> = []
     var conformancesByDecl: [Int: [StxDeclConformance]]? = nil
     var unknownDecls: [StxName: NominalTypeDecl] = [:]
+    var protocolNames: Set<StxName> = [], scannedTypes = 0
     /// Modules that a type may be qualified with.
     var moduleNames: Set<StxName> = []
     // sld_members.swift
@@ -78,6 +88,7 @@ final class SldLoader {
     // sld_functions.swift
     let attributeKinds: [StxName: SldFunctionAttribute]
     var defined: Set<SwiftObject> = []
+    var parameterDecls: [StxName: ParamDecl] = [:]
     // sld_insts.swift
     let instAttributes: [StxName: SldAttribute]
     let instKinds: [NsilInstKind?]

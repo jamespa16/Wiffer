@@ -53,13 +53,26 @@ extension SldLoader {
         return unknown(p, expectProtocol)
     }
 
-    private func unknown(_ p: StxName, _ isProtocol: Bool) -> NominalTypeDecl {
+    /// Whether the text says `any P` or `any P & Q` anywhere.
+    private func isUsedAsProtocol(_ p: StxName) -> Bool {
+        let types = ctx.types
+        while scannedTypes < types.count {
+            let t = types[scannedTypes]
+            scannedTypes += 1
+            guard t.kind == .prefixed && t.name == ctx.words.any else { continue }
+            let c = ctx.elem(StxType(id: UInt32(scannedTypes - 1)), 0).type
+            for e in ctx[c].kind == .composition ? ctx.elems(c).map({ $0.type }) : [c] where ctx[e].kind == .name { protocolNames.insert(ctx[e].name) }
+        }
+        return protocolNames.contains(p)
+    }
+
+    private func unknown(_ p: StxName, _ isProtocol: Bool, isClass: Bool = false) -> NominalTypeDecl {
         if let d = unknownDecls[p] { return d }
         let name = String(string(p)), d: NominalTypeDecl
         if p == words.copyable || p == words.escapable { d = ast.makeProtocol(name, in: library, isMarker: true) }
         else {
             noteUnknown(p)
-            if isProtocol { d = ast.makeProtocol(name, in: main) } else { d = ast.makeStruct(name, in: main) }
+            if isClass { d = ast.makeClass(name, in: main) } else if isProtocol || isUsedAsProtocol(p) { d = ast.makeProtocol(name, in: main) } else { d = ast.makeStruct(name, in: main) }
         }
         unknownDecls[p] = d
         return d
@@ -84,6 +97,10 @@ extension SldLoader {
         let s = try scope(d.signature, d.requirements, in: outer)
         declScopes[i] = s
         return s
+    }
+
+    private func declScopeNames(_ i: Int) throws(SldError) -> [swift.Identifier] {
+        table.decls[i].kind == .protocol ? [] : try declScope(i).paramNames.map { identifier($0) }
     }
 
     /// The declaration around it, or nil for one of a module.
@@ -121,6 +138,7 @@ extension SldLoader {
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
             else { out = ast.makeClass(name, in: parent, sig) }
         }
+        out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
         declIndex[SwiftObject(out)] = i
         if d.kind != .protocol {
@@ -140,6 +158,9 @@ extension SldLoader {
 
     private func isProtocol(_ t: StxType) throws(SldError) -> Bool {
         switch ctx[t].kind {
+        case .name where table.index(table.path(table.canonical(t))) < 0 && ctx[t].name != words.anyObject && !isUsedAsProtocol(ctx[t].name):
+            // `class C : NSObject`: the first is the superclass, if nothing else is known.
+            return unknown(ctx[t].name, false, isClass: true) is ProtocolDecl
         case .name, .member: return try nominalDecl(table.canonical(t), expectProtocol: true) is ProtocolDecl || ctx[t].name == words.anyObject
         default: return true      // ~Copyable
         }
