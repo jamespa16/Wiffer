@@ -861,8 +861,20 @@ upstream and our own verifier:
   passes we have give the expected output. The other 29 are in
   `tests/upstream-floor.txt` with a reason: 13 differ only in the symbol of a specialised
   function, 6 need type sizes, 3 differ only in print, 3 don't load.
-- **Open:** the generic specialiser and the other mandatory passes that are C++ (SH9), and the
-  C++ passes of the performance pipeline.
+- **Whole programs:** 66 passes and two pipelines over 23 of the 28 binaries at -Osize, 22 at
+  -Onone and all 9 in raw form, the kernel in each, verified after every pass. js, browse and
+  the larger vk programs (vktest, vkspin, vkcompute) haven't been run. The passes we have,
+  as one pipeline, give `sil-opt`'s result for all but 3 to 8 functions of a program.
+- **Cost:** the performance pipeline takes 21 to 31 s and 1.35 GB for the -Osize kernel
+  (1.29M instructions) in an -Onone build.
+- **What is C++ upstream:** 52 of the 92 passes in the performance pipeline. Measured by turning
+  passes off in `swiftc`, dead function elimination, simplify-cfg, sil-combine, the inliner,
+  SROA, DCE and ARC are enough: fetch and the kernel then have less SIL than with upstream's
+  whole pipeline, cat 1% more. That is the order they are being written in; the table is
+  in `lib/silopt/README.md`. Speed wasn't measured.
+- **Open:** these passes, and the generic specialiser and the other mandatory passes that are
+  C++ (SH9). With the whole stdlib loaded, `mandatory-performance-optimizations` doesn't end
+  without the specialiser.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -926,6 +938,10 @@ vendored passes in the route.
 - **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
   kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
   `wld`. **Wiffer boots on them, and `./run.sh --test` passes:** 622 checks, selftest 975.
+  So do `--test --uefi` (622) and `--test262-qemu` (3,099 of 3,107; the other 8 are
+  host-only, as with upstream's build).
+- **Speed:** that test262 sample took 576 s against 239 s with upstream's build (QEMU
+  TCG, one run each on a busy machine).
 - **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
   kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
   compared: types with type parameters, and at most 11 per program that SIL source can't
