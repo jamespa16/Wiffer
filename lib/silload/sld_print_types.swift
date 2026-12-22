@@ -261,7 +261,7 @@ extension SldPrinter {
 
     /// The names in the signature of an open_pack_element.
     func enterPack(_ id: Int, _ g: BridgedGenericSignature) {
-        setNames((names.packParameters[id] ?? []).map { module.ast.identifier(ctx.string($0)) }, of: g, .declaration)
+        setNames((names.packParameters[module.ast.environmentOrigins[id] ?? id] ?? []).map { module.ast.identifier(ctx.string($0)) }, of: g, .declaration)
     }
 
     /// `any P & Q` from `<Self where Self : P, Self : Q>`.

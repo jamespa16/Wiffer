@@ -54,6 +54,8 @@ struct StxTypeDecl {
     var access = Access.internal
     /// `@_addressableForDependencies`
     var isAddressableForDeps = false
+    /// `@_alignment(16)`; 0: none.
+    var alignment = 0
     /// Another type with the same path was declared before. Upstream doesn't
     /// tell private types of different files apart.
     var isDuplicate = false
@@ -131,7 +133,7 @@ extension StxTypeTable {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false
+        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false, alignment = 0
         var ownership = StxField.Ownership.strong, access = StxTypeDecl.Access.internal, usableFromInline = false
         while true {
             q.blanks()
@@ -144,7 +146,12 @@ extension StxTypeTable {
                 if q.looking(atWord: "_lexical") { lexical = true }
                 if q.looking(atWord: "usableFromInline") { usableFromInline = true }
                 if q.looking(atWord: "_addressableForDependencies") { addressable = true }
+                let isAlignment = q.looking(atWord: "_alignment")
                 while StxParser.isIdent(q.c) { q.pos += 1 }
+                if isAlignment && q.c == 0x28 {
+                    var i = q.pos + 1
+                    while i < q.end, StxParser.isDigit(q.p[i]), alignment < 1 << 20 { alignment = alignment * 10 + Int(q.p[i] - 0x30); i += 1 }
+                }
                 if q.c == 0x28 { skipParentheses(q) }
                 // Attributes on a line of their own.
                 let save = q.pos
@@ -204,7 +211,11 @@ extension StxTypeTable {
                     q.blanks()
                     var c = StxCase(name: try q.word(), isIndirect: isIndirect || indirectEnums.contains(decl))
                     q.blanks()
-                    if q.c == 0x28 { c.payload = try q.type() }
+                    if q.c == 0x28 {
+                        q.skipsDefaultValues = true
+                        defer { q.skipsDefaultValues = false }
+                        c.payload = try q.type()
+                    }
                     decls[decl].cases.append(c)
                 } while q.accept(0x2c)
                 return
@@ -266,6 +277,7 @@ extension StxTypeTable {
             d.isFinal = final
             d.access = usableFromInline ? .public : access
             d.isAddressableForDeps = addressable
+            d.alignment = alignment
             q.blanks()
             if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
             d.inherited = try inheritance(q)

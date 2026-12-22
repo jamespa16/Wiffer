@@ -306,6 +306,18 @@ func sourceDeclarationCases(_ t: Tests) {
     let access = StxTypeTable(ctx)
     access.add(bytes("public protocol A {}\n@usableFromInline\ninternal struct B {}\nopen class C { public private(set) var x: Int; fileprivate enum D {} }\nstruct E {}\n"))
     t.equal(access.decls.map { ctx.string($0.path) + " \($0.access.rawValue)" }.joined(separator: " "), "A 4 B 4 C 5 C.D 1 E 2", "access levels")
+    let more = StxTypeTable(ctx)
+    more.add(bytes("""
+    enum E { case run([String], stdout: String? = nil), pair(Int = f(1, [2: 3]), String = "),"), box(Box<Int, C> = Box<Int, C>(a < b, { $0 })); case none }
+    enum F { case open(Int = (1; case after }
+    @frozen @_alignment(16) public struct V { @_hasStorage var x: Int { get } }
+    struct W {}
+
+    """))
+    t.equal(more.decls.first.map { $0.cases.map { ctx.string($0.name) + ctx.text($0.payload) }.joined(separator: "; ") } ?? "",
+            "run([String], stdout: String?); pair(Int, String); box(Box<Int, C>); none", "default values of payloads")
+    t.check(more.unread > 0, "one without an end is reported")
+    t.equal(more.decls.filter { $0.kind == .struct }.map { "\(ctx.string($0.path)) \($0.alignment)" }.joined(separator: " "), "V 16 W 0", "@_alignment")
     t.equal(show("I"), "c: C; i: Outer.Inner; d: Double; t: Bool; s: String", "types of initial values")
     t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }

@@ -70,6 +70,38 @@ func soptEmitDestroy(address v: Value, _ b: Builder, _ c: FunctionPassContext) {
   b.createDestroyAddr(address: v)
 }
 
+/// PartialApplyInst::visitOnStackLifetimeEnds: the last of the instructions that end the
+/// closure, a copy of it or another closure that captures it.
+func soptLifetimeEnds(_ p: PartialApplyInst, _ context: FunctionPassContext) -> [Instruction] {
+  var range = InstructionRange(begin: p, context), work = ValueWorklist(context)
+  defer { range.deinitialize(); work.deinitialize() }
+  func isCalledOnce(_ v: Value) -> Bool { v.type.canonicalType.bridged.node.function?.executionSemantics != nil }
+  work.pushIfNotVisited(p)
+  while let v = work.pop() {
+    for u in v.uses {
+      let i = u.instruction
+      if !u.endsLifetime {
+        if let c = i as? CopyValueInst { work.pushIfNotVisited(c) }
+        continue
+      }
+      switch i {
+      case is DestroyValueInst: range.insert(i)
+      case is ApplyInst, is TryApplyInst: if isCalledOnce(p) || isCalledOnce(v) { range.insert(i) }
+      case let s as StoreInst:
+        // An inlined parameter of the caller: the closure lives in memory for a while.
+        guard let slot = s.destination as? AllocStackInst else { break }
+        for w in slot.uses {
+          if let d = w.instruction as? DestroyAddrInst { range.insert(d) }
+          if let l = w.instruction as? LoadInst, l.loadOwnership == .take { work.pushIfNotVisited(l) }
+        }
+      case is TermInst: break
+      default: for r in i.results { work.pushIfNotVisited(r) }
+      }
+    }
+  }
+  return Array(range.ends)
+}
+
 /// Rewrites the instructions of `blocks` for a function without ownership. All blocks that
 /// use the values in them must be there. `inlining`: as the cloner does it, which leaves
 /// more to the passes after it.
@@ -88,7 +120,7 @@ private struct SoptOwnershipLowering {
     if inlining { function.bridged.node.flags.insert(.hasOwnership) }
     for b in blocks {
       for i in b.instructions {
-        if let p = i as? PartialApplyInst, p.isOnStack { for e in lifetimeEnds(p) { ends.append((p, e)) } }
+        if let p = i as? PartialApplyInst, p.isOnStack { for e in soptLifetimeEnds(p, context) { ends.append((p, e)) } }
       }
     }
     if inlining { function.bridged.node.flags.remove(.hasOwnership) }
@@ -107,38 +139,6 @@ private struct SoptOwnershipLowering {
       }
     }
     for d in dropDeinits { replace(d, with: d.operand.value) }
-  }
-
-  /// PartialApplyInst::visitOnStackLifetimeEnds: the last of the instructions that end the
-  /// closure, a copy of it or another closure that captures it.
-  private func lifetimeEnds(_ p: PartialApplyInst) -> [Instruction] {
-    var range = InstructionRange(begin: p, context), work = ValueWorklist(context)
-    defer { range.deinitialize(); work.deinitialize() }
-    func isCalledOnce(_ v: Value) -> Bool { v.type.canonicalType.bridged.node.function?.executionSemantics != nil }
-    work.pushIfNotVisited(p)
-    while let v = work.pop() {
-      for u in v.uses {
-        let i = u.instruction
-        if !u.endsLifetime {
-          if let c = i as? CopyValueInst { work.pushIfNotVisited(c) }
-          continue
-        }
-        switch i {
-        case is DestroyValueInst: range.insert(i)
-        case is ApplyInst, is TryApplyInst: if isCalledOnce(p) || isCalledOnce(v) { range.insert(i) }
-        case let s as StoreInst:
-          // An inlined parameter of the caller: the closure lives in memory for a while.
-          guard let slot = s.destination as? AllocStackInst else { break }
-          for w in slot.uses {
-            if let d = w.instruction as? DestroyAddrInst { range.insert(d) }
-            if let l = w.instruction as? LoadInst, l.loadOwnership == .take { work.pushIfNotVisited(l) }
-          }
-        case is TermInst: break
-        default: for r in i.results { work.pushIfNotVisited(r) }
-        }
-      }
-    }
-    return Array(range.ends)
   }
 
   private func clearOwnership(_ v: SwiftObject) { v.getAs(NsilValueNode.self).storedOwnership = .None }

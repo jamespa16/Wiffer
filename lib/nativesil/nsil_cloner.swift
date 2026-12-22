@@ -54,8 +54,16 @@ final class NsilInstCloner {
   var inlinedAt: NsilDebugScope? = nil
   /// Instructions without results that `cloneBlocks` skips.
   var leavesOut: [NsilInstKind] = []
+  /// The memory of variables loses their names (mandatory inlining).
+  var dropsVariables = false
   /// The clone will be in debug reconstruction blocks or globals: no archetype definitions.
   var definesArchetypes = true
+  /// Specialising: the function that is cloned. A call of itself with the same substitutions
+  /// becomes a call of the clone.
+  var recursive: NsilFunctionNode? = nil
+  /// Calls that turned out not to return, now that the types are known. The caller has to end
+  /// their blocks.
+  var noReturnApplies: [SwiftObject] = []
 
   init(_ m: NsilModule) { module = m; types = NsilCloneTypes(m.ast) }
 
@@ -115,7 +123,7 @@ final class NsilInstCloner {
     // Opened archetypes are defined by the clone, so they get a new identity.
     var environment: BridgedGenericEnvironment? = nil
     if definesArchetypes, let e = n.detail?.environment {
-      environment = BridgedGenericEnvironment(signature: e.signature, id: module.ast.makeEnvironmentID())
+      environment = BridgedGenericEnvironment(signature: e.signature, id: module.ast.makeEnvironmentID(from: e.id))
       types.rename(e, environment!)
     }
     let mapper: NsilTypeMapper? = types.isIdentity ? nil : types
@@ -133,7 +141,11 @@ final class NsilInstCloner {
       }
     }
     let extra = n.copyExtra(mapper)
-    if let environment { (extra as? NsilDetailExtra)?.environment = environment }
+    if let environment, let d = extra as? NsilDetailExtra {
+      d.environment = environment
+      // The shape is a parameter of the archetypes' own signature.
+      if kind == .openPackElementInst { d.types = n.detail!.types }
+    }
     if let d = extra as? NsilDebugExtra, let l = d.variable?.location { d.variable!.location = BridgedLocation(location: location(l.location)) }
     let c = module.makeInst(kind, location(n.nsilLocation), operands: operands, typeDependent: dependent, type: type, extra: extra)
     let m = nsilInst(c)
@@ -144,6 +156,12 @@ final class NsilInstCloner {
     switch kind {
     case .applyInst, .tryApplyInst, .beginApplyInst, .partialApplyInst:
       if let mapper { m.nsilPayload = Int(bitPattern: mapper.map(n.payloadSubstitutions).map) }
+      if let function, let from = n.function?.getAs(NsilFunctionNode.self), from !== function {
+        // GenericSpecializationInformation::create
+        if n.specialization == nil, let s = from.specialization { m.specialization = s }
+        if !function.nsilType.node.function!.isAsync, kind != .partialApplyInst,
+           BridgedInstruction(c).ApplySite_getSubstitutedCalleeType().node.function!.isAsync { m.flags[NsilBit.nonAsync] = true }
+      }
     default: break
     }
     m.retainReferencedFunctions()
@@ -154,15 +172,22 @@ final class NsilInstCloner {
         return mapper?.map(t) ?? t
       })
       for (a, b) in zip(old, m.extra!.results) {
-        b.getAs(NsilValueNode.self).storedOwnership = a.getAs(NsilValueNode.self).storedOwnership
+        b.getAs(NsilValueNode.self).storedOwnership = ownership(a.getAs(NsilValueNode.self).storedOwnership, b.getAs(NsilValueNode.self).nsilValueType)
         values[a] = b
       }
     }
     if kind.category == .term { module.setSuccessors(c, BridgedInstruction(p).successorTargets.map { blocks[$0] ?? $0 }) }
     if let environment { module.registerArchetype(environment, c) }
+    if dropsVariables, n.nsilKind == .allocStackInst || n.nsilKind == .allocBoxInst { m.debugExtra?.variable = nil }
     if let block = n.debugExtra?.block { m.debugExtra!.block = cloneReconstruction(block) }
     if kind.category == .single { values[p] = c }
     return c
+  }
+
+  /// What a value of the type that a generic one became has.
+  private func ownership(_ o: BridgedValue.Ownership, _ t: BridgedType) -> BridgedValue.Ownership {
+    guard !types.isIdentity, o != .None, let function else { return o }
+    return !t.isAddress() && t.isTrivial(BridgedFunction(obj: SwiftObject(function))) ? .None : o
   }
 
   private func archetypeIsUsed(_ v: SwiftObject) -> Bool {
@@ -185,8 +210,120 @@ final class NsilInstCloner {
       c.values[a] = module.addArgument(b, at: .max, types.isIdentity ? t : types.map(t), .None, isFunctionArgument: false)
     }
     var i = nsilBlock(block).first
-    while let q = i { module.insert(c.clone(q), in: b, before: nil); i = nsilInst(q).nsilNext }
+    while let q = i {
+      if let new = c.cloneChanged(q, into: b) { module.insert(new, in: b, before: nil) }
+      i = nsilInst(q).nsilNext
+    }
     return b
+  }
+
+  // MARK: Instructions that change with the types
+
+  /// The clone; nil if none is needed: then the instruction's value is mapped, if it has one
+  /// (TypeSubstCloner.h and the visitors in SILCloner.h). `block`: where the clone goes.
+  private func cloneChanged(_ p: SwiftObject, into block: SwiftObject) -> SwiftObject? {
+    guard !types.isIdentity, let function else { return clone(p) }
+    let n = nsilInst(p), kind = n.nsilKind, f = BridgedFunction(obj: SwiftObject(function))
+    var operand: SwiftObject { mapped(n.nsilOperands![0].value!) }
+    func type(_ v: SwiftObject) -> BridgedType { v.getAs(NsilValueNode.self).nsilValueType }
+    func isTrivial(_ v: SwiftObject) -> Bool { type(v).isTrivial(f) }
+    func fold(_ v: SwiftObject) -> SwiftObject? { values[p] = v; return nil }
+    /// Another instruction with the same operands, or the first of them.
+    func replace(_ k: NsilInstKind, _ operands: [SwiftObject], _ t: BridgedType, _ configure: (NsilInstNode) -> () = { _ in }) -> SwiftObject {
+      let c = module.makeInst(k, location(n.nsilLocation), operands: operands, type: t)
+      configure(nsilInst(c))
+      if k.category == .single { values[p] = c }
+      return c
+    }
+    let trivialAccess: (NsilInstNode) -> () = { $0.flags[NsilBit.ownership] = 3 }
+    switch kind {
+    case .upcastInst:
+      if types.map(n.nsilValueType) == type(operand) { return fold(operand) }
+    case .copyValueInst, .explicitCopyValueInst, .beginBorrowInst, .borrowedFromInst:
+      if isTrivial(operand) { return fold(operand) }
+    case .destroyValueInst, .endLifetimeInst, .extendLifetimeInst:
+      if isTrivial(operand) { return nil }
+    case .uncheckedOwnershipConversionInst:
+      let c = clone(p)
+      if BridgedValue(obj: operand).getOwnership() == .None { nsilInst(c).storedOwnership = .None }
+      return c
+    case .endBorrowInst:
+      // A store_borrow that has become a store is mapped to its address.
+      if isTrivial(operand), type(operand).ast.node.kind != .builtinSILToken { return nil }
+    case .loadInst:
+      if n.flags[NsilBit.ownership] != 0, BridgedType(type(operand).ast).isTrivial(f) {
+        let c = clone(p)
+        nsilInst(c).flags[NsilBit.ownership] = 3
+        return c
+      }
+    case .loadBorrowInst:
+      let t = BridgedType(type(operand).ast)
+      if t.isTrivial(f) { return replace(.loadInst, [operand], t, trivialAccess) }
+    case .storeInst:
+      if n.flags[NsilBit.ownership] != 0, isTrivial(operand) {
+        let c = clone(p)
+        nsilInst(c).flags[NsilBit.ownership] = 3
+        return c
+      }
+    case .storeBorrowInst:
+      if isTrivial(operand) {
+        let to = mapped(n.nsilOperands![1].value!)
+        module.insert(replace(.storeInst, [operand, to], BridgedType(), trivialAccess), in: block, before: nil)
+        return fold(to)
+      }
+    case .allocStackInst:
+      // The loop over a pack runs once for a single type, but it is still there: what it
+      // initialises is no longer known statically.
+      if n.nsilValueType.ast.contains(.packExpansion), !types.map(n.nsilValueType).ast.contains(.packExpansion) {
+        let c = clone(p)
+        nsilInst(c).flags[NsilBit.dynamicLifetime] = true
+        return c
+      }
+    case .tuplePackElementAddrInst, .tuplePackExtractInst:
+      // `(repeat each T)` has become its only element.
+      let tuple = mapped(n.nsilOperands![1].value!)
+      if !type(tuple).ast.isTuple() {
+        return replace(kind == .tuplePackExtractInst ? .uncheckedValueCastInst : .uncheckedAddrCastInst, [tuple], types.map(n.nsilValueType)) {
+          if kind == .tuplePackExtractInst { $0.storedOwnership = BridgedValue(obj: tuple).getOwnership() }
+        }
+      }
+    case .tupleAddrConstructorInst:
+      // An empty tuple has no elements to initialise.
+      func isEmpty(_ t: BridgedASTType) -> Bool { t.isTuple() && t.node.children.allSatisfy { isEmpty($0) } }
+      let all = (0 ..< Int(n.numOperands - n.numTypeDependent)).map { mapped(n.nsilOperands![$0].value!) }
+      let kept = all.enumerated().filter { $0.offset == 0 || !isEmpty(type($0.element).ast) }.map { $0.element }
+      if kept.count == all.count { break }
+      if kept.count == 1 { return nil }
+      return replace(kind, kept, BridgedType()) { $0.flags[NsilBit.initialize] = n.flags[NsilBit.initialize] }
+    case .witnessMethodInst:
+      // The conformance of a class is its superclass's.
+      let c = clone(p), d = nsilInst(c).detail!
+      if let x = d.conformances.first, x.isValid(), x.isConcrete(), let t = d.types.first, t.getClassOrBoundClass() != nil {
+        d.types[0] = x.getType()
+      }
+      return c
+    case .applyInst, .tryApplyInst, .beginApplyInst, .partialApplyInst:
+      let c = clone(p), m = nsilInst(c)
+      let callee = n.nsilOperands![0].value!
+      if let recursive, callee.getAs(NsilValueNode.self).nodeKind == .singleValueInstruction, nsilInst(callee).nsilKind == .functionRefInst,
+         nsilInst(callee).payloadObject == SwiftObject(recursive), m.payloadSubstitutions.map == types.substitutions.map,
+         BridgedInstruction(c).ApplySite_getSubstitutedCalleeType().type == function.nsilType.type {
+        let r = module.makeInst(.functionRefInst, location(n.nsilLocation), operands: [], type: BridgedType(function.nsilType))
+        nsilInst(r).setPayload(SwiftObject(function))
+        nsilInst(r).retainReferencedFunctions()
+        module.insert(r, in: block, before: nil)
+        (m.nsilOperands! + 0).unlink()
+        (m.nsilOperands! + 0).link(to: r)
+        m.nsilPayload = 0
+        m.applyExtra?.substitutedType = BridgedASTType(type: nil)
+      }
+      if kind == .applyInst, BridgedInstruction(c).ApplySite_isCalleeNoReturn(), let next = n.nsilNext, nsilInst(next).nsilKind != .unreachableInst {
+        noReturnApplies.append(c)
+      }
+      return c
+    default: break
+    }
+    return clone(p)
   }
 
   // MARK: Whole functions
@@ -213,26 +350,13 @@ final class NsilInstCloner {
       }
       work[start...].reverse()
     }
-    // Definitions dominate uses, but the order above doesn't guarantee that they come
-    // first: operands which are not cloned yet are filled in at the end.
-    var clones: [(old: SwiftObject, new: SwiftObject)] = []
+    // A block comes after those that dominate it, so what an instruction uses is mapped.
     for b in order {
       var i = nsilBlock(b).first
       while let p = i {
-        if leavesOut.contains(BridgedInstruction(p).kind) { i = nsilInst(p).nsilNext; continue }
-        let c = clone(p)
-        module.insert(c, in: blocks[b]!, before: nil)
-        clones.append((p, c))
         i = nsilInst(p).nsilNext
-      }
-    }
-    for (old, new) in clones {
-      let n = nsilInst(old), m = nsilInst(new)
-      if n.numOperands != m.numOperands { continue }
-      for k in 0 ..< Int(n.numOperands) {
-        guard let v = n.nsilOperands![k].value, let want = values[v], m.nsilOperands![k].value != want else { continue }
-        (m.nsilOperands! + k).unlink()
-        (m.nsilOperands! + k).link(to: want)
+        if leavesOut.contains(BridgedInstruction(p).kind) { continue }
+        if let c = cloneChanged(p, into: blocks[b]!) { module.insert(c, in: blocks[b]!, before: nil) }
       }
     }
     return order
@@ -241,7 +365,8 @@ final class NsilInstCloner {
   private func clonePhis(_ b: SwiftObject) {
     for a in nsilBlock(b).nsilArguments {
       let o = a.getAs(NsilOwnedValueNode.self)
-      let new = module.addArgument(blocks[b]!, at: .max, types.map(o.nsilValueType), o.storedOwnership, isFunctionArgument: false, decl: o.nsilDecl)
+      let new = module.addArgument(blocks[b]!, at: .max, types.map(o.nsilValueType), ownership(o.storedOwnership, types.map(o.nsilValueType)),
+                                   isFunctionArgument: false, decl: o.nsilDecl)
       new.getAs(NsilValueNode.self).flags = o.flags
       values[a] = new
     }
@@ -250,6 +375,7 @@ final class NsilInstCloner {
   /// SILCloner::cloneFunction: makes the entry block and its arguments if there are none.
   func cloneFunction(_ from: NsilFunctionNode, into to: NsilFunctionNode) {
     function = to
+    if from !== to { recursive = from }
     guard let entry = from.firstBlock else { return }
     let f = SwiftObject(to)
     if to.firstBlock == nil {
@@ -257,7 +383,8 @@ final class NsilInstCloner {
       module.insertBlock(b, in: f, after: nil)
       for a in nsilBlock(entry).nsilArguments {
         let o = a.getAs(NsilOwnedValueNode.self)
-        let new = module.addArgument(b, at: .max, types.map(o.nsilValueType), o.storedOwnership, isFunctionArgument: true, decl: o.nsilDecl)
+        let new = module.addArgument(b, at: .max, types.map(o.nsilValueType), ownership(o.storedOwnership, types.map(o.nsilValueType)),
+                                    isFunctionArgument: true, decl: o.nsilDecl)
         BridgedArgument(obj: new).copyFlags(BridgedArgument(obj: a))
         values[a] = new
       }

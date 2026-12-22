@@ -1,0 +1,299 @@
+// The generic specialiser on modules in SIL text. How many functions there are, and what they
+// call, is what sil-opt makes of the same text.
+
+private func stSpecialize(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], embedded: Bool = false, errors expected: [NsilDiagID] = [],
+                          _ body: ([String: String], SldLoader) -> ()) {
+    var items: [StxItem] = []
+    let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
+    do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes[0], "line \(error.line): \(error.message)"); return }
+    var run = StUpstreamRun("", line: 0, [], nil)
+    run.reason = nil
+    run.wholeModule = true
+    if embedded { run.features = [.Embedded] }
+    stLoadAll(library, items, run) { l, errors in
+        for e in errors { t.check(false, passes[0], e.message) }
+        var input: Set<String> = []
+        for f in l.module.functions { input.insert(f.name.string) }
+        var diagnosed: [NsilDiagID] = []
+        l.module.ast.diagnosticHandler = { diagnosed.append($0.id) }
+        let m = SoptPassManager(l.module, run.options)
+        t.equal(m.run(named: passes), [], "passes")
+        m.verifyModule()
+        for e in m.errors { t.check(false, e.pass, e.message) }
+        t.check(diagnosed == expected, "diagnostics")
+        body(stBodies(l, input), l)
+    }
+}
+
+private func stNames(_ l: SldLoader) -> [String] { l.module.functions.filter { $0.isDefinition }.map { $0.name.string }.sorted { $0 < $1 } }
+private func stContains(_ f: String?, _ s: String) -> Bool { f.map { ntHas($0, s) } ?? false }
+
+func stTestSpecialize(_ t: Tests) {
+    guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
+    let library = StxTypeTable(StxContext())
+    library.add(header); library.addShims(); library.endLibrary()
+
+    t.section("specialising ends")
+    // Each call asks for the next type: Int, Box<Int>, Box<Box<Int>>, ...
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    struct Box<T> { var x: T }
+    sil @grow : $@convention(thin) <T> (@in_guaranteed T) -> () {
+    bb0(%0 : $*T):
+      %1 = alloc_stack $Box<T>
+      %2 = struct_element_addr %1 : $*Box<T>, #Box.x
+      copy_addr %0 to [init] %2 : $*T
+      %4 = function_ref @grow : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %5 = apply %4<Box<T>>(%1) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      destroy_addr %1 : $*Box<T>
+      dealloc_stack %1 : $*Box<T>
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil @start : $@convention(thin) (@in_guaranteed Int) -> () {
+    bb0(%0 : $*Int):
+      %1 = function_ref @grow : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %2 = apply %1<Int>(%0) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+      %3 = tuple ()
+      return %3 : $()
+    }
+    """, ["generic-specializer"]) { f, l in
+        t.equal(stNames(l).joined(separator: " "), "$s4grow13TBox_3cInt_3eTg5 $s4grow4TIntTg5 grow start", "until the type grows again")
+        t.check(stContains(f["start"], "(Int) -> ()"), "the first call is of the specialised function", f["start"] ?? "")
+        t.check(f.values.contains { stContains($0, "apply %") && stContains($0, "<Box<Box<Int>>>(") }, "the last call stays generic")
+    }
+
+    t.section("classes, embedded")
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    class C<T> { @_hasStorage var x: T; init(_ x: T); func get() -> T; func twice(_ n: Int) -> Int; deinit }
+    class D<T> : C<T> { override func twice(_ n: Int) -> Int; deinit }
+    sil @C_get : $@convention(method) <T> (@guaranteed C<T>) -> @out T {
+    bb0(%0 : $*T, %1 : $C<T>):
+      %2 = ref_element_addr %1 : $C<T>, #C.x
+      copy_addr %2 to [init] %0 : $*T
+      %4 = tuple ()
+      return %4 : $()
+    }
+    sil @C_twice : $@convention(method) <T> (Int, @guaranteed C<T>) -> Int {
+    bb0(%0 : $Int, %1 : $C<T>):
+      return %0 : $Int
+    }
+    sil @D_twice : $@convention(method) <T> (Int, @guaranteed D<T>) -> Int {
+    bb0(%0 : $Int, %1 : $D<T>):
+      return %0 : $Int
+    }
+    sil @C_deinit : $@convention(method) <T> (@owned C<T>) -> () {
+    bb0(%0 : $C<T>):
+      %1 = ref_element_addr %0 : $C<T>, #C.x
+      destroy_addr %1 : $*T
+      dealloc_ref %0 : $C<T>
+      %4 = tuple ()
+      return %4 : $()
+    }
+    sil @D_deinit : $@convention(method) <T> (@owned D<T>) -> () {
+    bb0(%0 : $D<T>):
+      %1 = upcast %0 : $D<T> to $C<T>
+      %2 = ref_element_addr %1 : $C<T>, #C.x
+      destroy_addr %2 : $*T
+      dealloc_ref %0 : $D<T>
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil_vtable C {
+      #C.get: <T> (C<T>) -> () -> T : @C_get
+      #C.twice: <T> (C<T>) -> (Int) -> Int : @C_twice
+      #C.deinit!deallocator: @C_deinit
+    }
+    sil_vtable D {
+      #C.get: <T> (C<T>) -> () -> T : @C_get [inherited]
+      #C.twice: <T> (C<T>) -> (Int) -> Int : @D_twice [override]
+      #D.deinit!deallocator: @D_deinit
+    }
+    sil @use : $@convention(thin) (Int) -> Int {
+    bb0(%0 : $Int):
+      %1 = alloc_ref $D<Int>
+      %2 = upcast %1 : $D<Int> to $C<Int>
+      %3 = class_method %2 : $C<Int>, #C.twice : <T> (C<T>) -> (Int) -> Int, $@convention(method) <τ_0_0> (Int, @guaranteed C<τ_0_0>) -> Int
+      %4 = apply %3<Int>(%0, %2) : $@convention(method) <τ_0_0> (Int, @guaranteed C<τ_0_0>) -> Int
+      strong_release %2 : $C<Int>
+      return %4 : $Int
+    }
+    """, ["mandatory-performance-optimizations"], embedded: true) { f, l in
+        // One table for each class that is made, and for its superclass.
+        let tables = l.module.vTables.filter { $0.specializedType != nil }
+        t.equal(tables.map { String($0.classDecl.nsilName) }.sorted { $0 < $1 }.joined(separator: " "), "C D", "tables")
+        t.equal(stNames(l).filter { $0.hasPrefix("$e") }.joined(separator: " "), "$e5C_get4TIntTg5 $e7C_twice4TIntTg5 $e7D_twice4TIntTg5 $e8C_deinit4TIntTg5 $e8D_deinit4TIntTg5", "methods")
+        t.check(tables.allSatisfy { $0.entries.allSatisfy { !$0.implementation.node.nsilType.hasTypeParameter() } }, "no generic function in them")
+        t.check(stContains(f["use"], "$@convention(method) (Int, @guaranteed C<Int>) -> Int"), "the call's type", f["use"] ?? "")
+    }
+    t.section("methods whose types grow for ever")
+    // sil-opt stops at the same number of functions, with the same errors.
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    class Box<T> { @_hasStorage var x: T; init(_ x: T); func wrap() -> AnyObject; deinit }
+    sil @Box_wrap : $@convention(method) <T> (@guaranteed Box<T>) -> @owned AnyObject {
+    bb0(%0 : $Box<T>):
+      %1 = alloc_ref $Box<Optional<T>>
+      %2 = init_existential_ref %1 : $Box<Optional<T>> : $Box<Optional<T>>, $AnyObject
+      return %2 : $AnyObject
+    }
+    sil @Box_deinit : $@convention(method) <T> (@owned Box<T>) -> () {
+    bb0(%0 : $Box<T>):
+      dealloc_ref %0 : $Box<T>
+      %2 = tuple ()
+      return %2 : $()
+    }
+    sil_vtable Box {
+      #Box.wrap: <T> (Box<T>) -> () -> AnyObject : @Box_wrap
+      #Box.deinit!deallocator: @Box_deinit
+    }
+    sil @make : $@convention(thin) () -> @owned Box<Int> {
+    bb0:
+      %0 = alloc_ref $Box<Int>
+      return %0 : $Box<Int>
+    }
+    """, ["mandatory-performance-optimizations"], embedded: true, errors: [.embedded_infinite_class_specialization]) { _, l in
+        t.equal(stNames(l).count, 25, "a class")
+    }
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    protocol P { func next(_ n: Int) }
+    struct S<T> : P { @_hasStorage var x: T; func next(_ n: Int) }
+    sil @consume : $@convention(thin) (@in_guaranteed any P) -> ()
+    sil shared @S_next : $@convention(witness_method: P) <T> (Int, @in_guaranteed S<T>) -> () {
+    bb0(%0 : $Int, %1 : $*S<T>):
+      %2 = alloc_stack $any P
+      %3 = init_existential_addr %2 : $*any P, $S<Optional<T>>
+      %4 = struct_element_addr %3 : $*S<Optional<T>>, #S.x
+      inject_enum_addr %4 : $*Optional<T>, #Optional.none!enumelt
+      %6 = function_ref @consume : $@convention(thin) (@in_guaranteed any P) -> ()
+      %7 = apply %6(%2) : $@convention(thin) (@in_guaranteed any P) -> ()
+      destroy_addr %2 : $*any P
+      dealloc_stack %2 : $*any P
+      %10 = tuple ()
+      return %10 : $()
+    }
+    sil_witness_table shared <T> S<T>: P module main {
+      method #P.next: <Self where Self : P> (Self) -> (Int) -> () : @S_next
+    }
+    sil @start : $@convention(thin) (@in_guaranteed S<Int>) -> () {
+    bb0(%0 : $*S<Int>):
+      %1 = alloc_stack $any P
+      %2 = init_existential_addr %1 : $*any P, $S<Int>
+      copy_addr %0 to [init] %2 : $*S<Int>
+      %4 = function_ref @consume : $@convention(thin) (@in_guaranteed any P) -> ()
+      %5 = apply %4(%1) : $@convention(thin) (@in_guaranteed any P) -> ()
+      destroy_addr %1 : $*any P
+      dealloc_stack %1 : $*any P
+      %8 = tuple ()
+      return %8 : $()
+    }
+    """, ["mandatory-performance-optimizations"], embedded: true, errors: [.embedded_infinite_conformance_specialization]) { _, l in
+        t.equal(stNames(l).count, 13, "a conformance")
+    }
+
+    t.section("witnesses and closures")
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+
+    protocol Shape { func area(_ n: Int) -> Int; associatedtype Unit; func unit() -> Unit }
+    struct Square<T> : Shape { var side: T; typealias Unit = T; func area(_ n: Int) -> Int; func unit() -> T }
+
+    sil @Square_area : $@convention(witness_method: Shape) <T> (Int, @in_guaranteed Square<T>) -> Int {
+    bb0(%0 : $Int, %1 : $*Square<T>):
+      return %0 : $Int
+    }
+    sil @Square_unit : $@convention(witness_method: Shape) <T> (@in_guaranteed Square<T>) -> @out T {
+    bb0(%0 : $*T, %1 : $*Square<T>):
+      %2 = struct_element_addr %1 : $*Square<T>, #Square.side
+      copy_addr %2 to [init] %0 : $*T
+      %4 = tuple ()
+      return %4 : $()
+    }
+    sil_witness_table <T> Square<T>: Shape module wit {
+      method #Shape.area: <Self where Self : Shape> (Self) -> (Int) -> Int : @Square_area
+      associated_type Unit: T
+      method #Shape.unit: <Self where Self : Shape> (Self) -> () -> Self.Unit : @Square_unit
+    }
+    sil @total : $@convention(thin) <S where S : Shape> (Int, @in_guaranteed S) -> Int {
+    bb0(%0 : $Int, %1 : $*S):
+      %2 = witness_method $S, #Shape.area : <Self where Self : Shape> (Self) -> (Int) -> Int : $@convention(witness_method: Shape) <τ_0_0 where τ_0_0 : Shape> (Int, @in_guaranteed τ_0_0) -> Int
+      %3 = apply %2<S>(%0, %1) : $@convention(witness_method: Shape) <τ_0_0 where τ_0_0 : Shape> (Int, @in_guaranteed τ_0_0) -> Int
+      return %3 : $Int
+    }
+    sil @both : $@convention(thin) <T, U> (@in_guaranteed T, @in_guaranteed U) -> @out T {
+    bb0(%0 : $*T, %1 : $*T, %2 : $*U):
+      copy_addr %1 to [init] %0 : $*T
+      %4 = tuple ()
+      return %4 : $()
+    }
+    sil @user : $@convention(thin) (Int, @in_guaranteed Square<Int>) -> @owned @callee_owned (@in_guaranteed Int) -> @out Int {
+    bb0(%0 : $Int, %1 : $*Square<Int>):
+      %2 = function_ref @total : $@convention(thin) <τ_0_0 where τ_0_0 : Shape> (Int, @in_guaranteed τ_0_0) -> Int
+      %3 = apply %2<Square<Int>>(%0, %1) : $@convention(thin) <τ_0_0 where τ_0_0 : Shape> (Int, @in_guaranteed τ_0_0) -> Int
+      %4 = alloc_stack $Int
+      store %3 to %4 : $*Int
+      %6 = function_ref @both : $@convention(thin) <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> @out τ_0_0
+      %7 = partial_apply %6<Int, Int>(%4) : $@convention(thin) <τ_0_0, τ_0_1> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_1) -> @out τ_0_0
+      dealloc_stack %4 : $*Int
+      return %7 : $@callee_owned (@in_guaranteed Int) -> @out Int
+    }
+    """, ["generic-specializer"]) { f, l in
+        // `both` is a closure: a thunk takes its arguments in memory.
+        t.equal(l.module.functions.filter { $0.isDefinition && !f.keys.contains($0.name.string) }.map { $0.thunkKind == .thunk ? "thunk" : "function" }.sorted { $0 < $1 },
+                ["function", "function", "thunk"], "new functions")
+        t.check(stContains(f["user"], "(Int, Square<Int>) -> Int"), "the call", f["user"] ?? "")
+        t.check(stContains(f["user"], "partial_apply") && stContains(f["user"], "(@in_guaranteed Int, @in_guaranteed Int) -> @out Int"), "the closure keeps its type", f["user"] ?? "")
+    }
+    t.section("two requirements that look the same in text")
+    // `init(_:)` and `init(cut:)`. With the first one for both, as sil-opt has it, `S_init` and
+    // `P_init` are inlined into each other for ever.
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    protocol P { init(_ x: Int); init(cut x: Int) }
+    struct S : P { @_hasStorage var x: Int; init(_ x: Int); init(cut x: Int) }
+    sil [transparent] [ossa] @P_init : $@convention(method) <Self where Self : P> (Int, @thick Self.Type) -> @out Self {
+    bb0(%0 : $*Self, %1 : $Int, %2 : $@thick Self.Type):
+      %3 = witness_method $Self, #P.init!allocator : <Self where Self : P> (Self.Type) -> (Int) -> Self : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %4 = apply %3<Self>(%0, %1, %2) : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil shared [transparent] [ossa] @S_init : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S {
+    bb0(%0 : $*S, %1 : $Int, %2 : $@thick S.Type):
+      %3 = function_ref @P_init : $@convention(method) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %4 = apply %3<S>(%0, %1, %2) : $@convention(method) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil shared [transparent] [ossa] @S_cut : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S {
+    bb0(%0 : $*S, %1 : $Int, %2 : $@thick S.Type):
+      %3 = struct $S (%1 : $Int)
+      store %3 to [trivial] %0 : $*S
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil_witness_table shared S: P module main {
+      method #P.init!allocator: <Self where Self : P> (Self.Type) -> (Int) -> Self : @S_init
+      method #P.init!allocator: <Self where Self : P> (Self.Type) -> (Int) -> Self : @S_cut
+    }
+    sil [ossa] @start : $@convention(thin) (Int, @thick S.Type) -> S {
+    bb0(%0 : $Int, %1 : $@thick S.Type):
+      %2 = alloc_stack $S
+      %3 = function_ref @S_init : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S
+      %4 = apply %3(%2, %0, %1) : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S
+      %5 = load [trivial] %2 : $*S
+      dealloc_stack %2 : $*S
+      return %5 : $S
+    }
+    """, ["mandatory-performance-optimizations"], embedded: true) { f, _ in
+        t.check(stContains(f["start"], "witness_method $S, #P.init!allocator"), "the call stays", f["start"] ?? "")
+    }
+}

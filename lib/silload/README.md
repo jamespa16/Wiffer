@@ -57,21 +57,20 @@ kind. The steps are in `sld_verify.swift`; the first one that finds errors is th
    return, throw and unwind at most; 2. **dominance**; 3. **types** of operands, results, arguments,
    fields, payloads, calls and casts, and what is allowed only in raw SIL or only (or never) with
    ownership; 4. **flow**: stack discipline, accesses, coroutines, continuations; 5. **ownership**:
-   what each operand accepts, and every value consumed once on every way; 6. the **vendored**
-   verifier: borrowed-from, writes while a `load_borrow` lasts, infinite loops. It traps on
-   functions that the others reject, so it isn't for direct use.
+   what each operand accepts, and every value consumed once on every way; 6. **memory**: what is in an
+   `alloc_stack`, an indirect argument or a yielded address is initialised before it is read,
+   destroyed or returned, and gone at the end, on every way (upstream's MemoryLifetimeVerifier); 7.
+   the **vendored** verifier: borrowed-from, writes while a `load_borrow` lasts, infinite loops. It
+   traps on functions that the others reject, so it isn't for direct use.
 
 `lifetimes: .incomplete` is for what SILGen makes: a value may be forgotten on the way to an
 `unreachable`. Passes complete the lifetimes later. An error has the place (`bb2 #3 load`: the
 fourth instruction of the third block) and the step.
 
-Not checked, though upstream does: whether memory is initialized where it is read, destroyed or
-returned (MemoryLifetimeVerifier.cpp; what nearly all of the errors were that only sil-opt found in
-4,000 mutants of its test files), the type
-of `class_method` against the method's, which classes `unchecked_ref_cast` can cast between, the
-class that `alloc_existential_box` puts its value in, that formal accesses are to known kinds of
-storage, debug variables, and the initial values of globals. Upstream doesn't check the value of a
-`return_borrow`; we do.
+Not checked, though upstream does: the type of `class_method` against the method's, which classes
+`unchecked_ref_cast` can cast between, the class that `alloc_existential_box` puts its value in, that
+formal accesses are to known kinds of storage, debug variables, and the initial values of globals.
+Upstream doesn't check the value of a `return_borrow`; we do.
 
 ## What doesn't load
 
@@ -94,7 +93,8 @@ None of it is in Wiffer's programs.
 `vendor/swift-tests/SILOptimizer` through the verifier, mutants, and round trips.
 `fixtures/module.sil` is a whole program (`module.swift`), `fixtures/printing.sil` what sil-opt
 makes of hand-written functions, `fixtures/lowering.sil` how upstream lowers functions that are
-stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had,
+stored (`lowering.swift`), `fixtures/throwing.sil` the same for typed errors (`throwing.swift`),
+`fixtures/shapes.sil` small cases that the corpus had,
 `fixtures/typed.sil` and `fixtures/owned.sil` what sil-opt prints with `-sil-print-types` and
 `-sil-print-ownership` of functions about `@moveOnly` types and kinds of ownership,
 `fixtures/Swift.decls` the standard library's header, trimmed.
@@ -118,9 +118,13 @@ one that prints differently.
 `fixtures/not-loaded.txt` names every item of the test files that doesn't load, with the error, under
 the reason. The test compares it exactly, both ways.
 
-The verifier rejects 131 of upstream's 10,416 functions. sil-opt rejects 121 of these as well
+The verifier rejects 138 of upstream's 10,416 functions. sil-opt rejects 128 of these as well
 (`upstreamRejects`); `onlyOursRejects` has the others with their reasons. The other way round there
 is one, `devirtualize_coroutine_accessors.sil @utilize_begin_apply`, for its `class_method`.
+
+`vendor/swift-tests/SIL/memory_lifetime.sil` and `memory_lifetime_failures.sil` are upstream's tests of its
+MemoryLifetimeVerifier: ours (`sld_verify_memory.swift`) rejects the same 62 functions with the same
+kinds of errors, and each kind as often in each function.
 
 `fixtures/invalid.sil` has a function per kind of error, with the first error that we find in the line
 before it. sil-opt accepts none of them. `brokenGraphs` does the same with changes to the graph that

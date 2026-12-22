@@ -639,7 +639,10 @@ extension SldLoader {
         case .begin_cow_mutation: s.types = [bool, try operand(0)]
         case .cond_br: s.small = x.valuesBefore.1 - x.valuesBefore.0
         case .cond_fail: s.text = string(x.text)
-        case .specify_test: s.text = string(x.text)
+        case .specify_test:
+            // Upstream keeps it without the blanks around it.
+            let t = ctx.string(x.text).utf8, isBlank: (UInt8) -> Bool = { $0 == 32 || $0 == 10 || $0 == 9 || $0 == 13 }
+            s.text = interned(Array(t.drop(while: isBlank).reversed().drop(while: isBlank).reversed()))
         case .increment_profiler_counter: s.text = string(x.text); s.indices = x.ints
         case .assign_or_init:
             s.member = try member(x.decls[0])
