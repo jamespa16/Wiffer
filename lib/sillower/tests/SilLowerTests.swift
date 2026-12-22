@@ -77,11 +77,11 @@ func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
     for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
-        for (level, words) in [("Onone", false), ("Osize", false), ("Osize", true)] {
-            let what = name + " -" + level + (words ? ", copying words" : "")
+        for (level, words, inlines) in [("Onone", false, false), ("Onone", false, true), ("Osize", false, false), ("Osize", true, false), ("Osize", false, true)] {
+            let what = name + " -" + level + (words ? ", copying words" : "") + (inlines ? ", inlining" : "")
             guard let sil = t.readFile("lib/sillower/fixtures/\(name).\(level).sil") else { continue }
             var options = SlwOptions()
-            options.copiesWords = words
+            options.copiesWords = words; options.codegen.inline = inlines
             let r = lowerText(library, sil, .printed, options)
             t.check(r.errors.isEmpty, what + ": loads", r.errors.first?.message ?? "")
             t.check(r.invalid.isEmpty, what + ": is valid SIL", r.invalid.first ?? "")
