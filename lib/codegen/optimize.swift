@@ -483,7 +483,10 @@ final class CgOptimizer {
         if x.a == x.b { return const(.i1, cc == .eq || cc == .ule || cc == .uge || cc == .sle || cc == .sge ? 1 : 0) }
         // Signed comparisons of what isn't negative with what is
         if cc == .slt || cc == .sge, let c = constant(x.b), CgOptimizer.signed(c, t) <= 0, isPositive(x.a) { return const(.i1, cc == .sge ? 1 : 0) }
-        if cc == .sgt || cc == .sle, let c = constant(x.b), CgOptimizer.signed(c, t) < 0, isPositive(x.a) { return const(.i1, cc == .sgt ? 1 : 0) }
+        if cc == .sgt || cc == .sle, let c = constant(x.b), CgOptimizer.signed(c, t) <= 0, isPositive(x.a) {
+            if c != 0 { return const(.i1, cc == .sgt ? 1 : 0) }
+            cc = cc == .sgt ? .ne : .eq; x.aux = cc.rawValue; changes += 1
+        }
         guard let c = constant(x.b) else {
             if cc == .eq || cc == .ne, let y = def(x.a), let z = def(x.b), y.op == z.op, y.op == .bswap || y.op == .zext || y.op == .sext {
                 let a = find(y.a), b = find(z.a)

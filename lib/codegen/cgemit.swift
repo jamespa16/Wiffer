@@ -122,7 +122,8 @@ final class CgCodeEmitter {
             while i < end {
                 let x = m.insts[i]
                 e.mark()
-                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags || (x.op == .head && x.keepFlags)); e.mark() }
+                addSource = -1
+                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags || (x.op == .head && x.keepFlags), addAt: isPlainAdd(i) ? i : -1); e.mark() }
                 if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == follower {
                     // The taken side comes next: test the opposite.
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
@@ -324,12 +325,41 @@ final class CgCodeEmitter {
 
     // MARK: Moves
 
-    private func gap(_ from: Int, flags: Bool) -> Int {
+    /// Where the operand of an addition still is, instead of in its result: lea. Or -1.
+    private var addSource = -1
+    private func isPlainAdd(_ i: Int32) -> Bool {
+        let x = m.insts[i]
+        guard module.options.optimize, x.size >= 4, !x.keepFlags, i + 1 >= Int32(m.insts.count) || !m.insts[i + 1].readsFlags else { return false }
+        switch x.op {
+        case .aluRI: return (x.sub == 0 && x.imm == Int64(Int32(truncatingIfNeeded: x.imm))) || (x.sub == 5 && x.imm > -0x7fff_ffff && x.imm < 0x7fff_ffff)
+        case .aluRR: return x.sub == 0 && loc(x, 2) < 16 && loc(x, 2) != loc(x, 0)
+        default: return false
+        }
+    }
+
+    /// `addAt`: the instruction there is an addition that can be a lea instead of a copy
+    /// and an addition: then the copy is left out and `addSource` says where it is from.
+    private func gap(_ from: Int, flags: Bool, addAt: Int32 = -1) -> Int {
         var to = from + 1
         let g = moves[from].gap
         while to < moves.count && moves[to].gap == g { to += 1 }
         resolver.resolve(moves, from, to)
-        for k in 0..<resolver.steps.count {
+        var skip = -1
+        if addAt >= 0 {
+            // The last copy to the register that is added to, if nothing touches both after it
+            let d = loc(m.insts[addAt], 0)
+            var k = resolver.steps.count - 1
+            while k >= 0 {
+                let s = resolver.steps[k]
+                if s.dst == d && s.kind == .move { if s.src < 16 { skip = k; addSource = Int(s.src) }; break }
+                if s.kind != .move && s.kind != .remat || s.dst == d || s.src == d { break }
+                k -= 1
+            }
+            if skip >= 0 {
+                for j in (skip + 1)..<max(skip + 1, resolver.steps.count) where resolver.steps[j].dst == resolver.steps[skip].src { skip = -1; addSource = -1; break }
+            }
+        }
+        for k in 0..<resolver.steps.count where k != skip {
             let s = resolver.steps[k]
             e.mark()
             let t = m.vregs[s.vreg].type
@@ -465,10 +495,14 @@ final class CgCodeEmitter {
         case .movsx: e.movsx(from: size, to: Int(sub), r(x, 0), x.memKind == .none ? rm(x, 1) : mem(x))
         case .store: e.mov(size, mem(x), r(x, 0))
         case .storeImm: e.movImm(size, mem(x), imm)
-        case .lea: e.lea(size, r(x, 0), mem(x))
+        case .lea:
+            let a = mem(x)
+            if a.base >= 0 && a.index < 0 && a.disp == 0 { e.mov(size, .reg(r(x, 0)), Int(a.base)) } else { e.lea(size, r(x, 0), a) }
+        case .aluRR where addSource >= 0: e.lea(size, r(x, 0), .mem(addSource, index: r(x, 2), scale: 0))
         case .aluRR:
             let s = rm(x, 2)
             if s.isReg { e.alu(sub, size, .reg(r(x, 0)), Int(s.base)) } else { e.aluLoad(sub, size, r(x, 0), s) }
+        case .aluRI where addSource >= 0: e.lea(size, r(x, 0), .mem(addSource, sub == 0 ? imm : -imm))
         case .aluRI:
             if imm == 1 || imm == -1, sub == 0 || sub == 5, !carry { e.incdec(dec: (sub == 5) == (imm == 1), size, .reg(r(x, 0))) }
             else { e.aluImm(sub, size, .reg(r(x, 0)), imm) }
