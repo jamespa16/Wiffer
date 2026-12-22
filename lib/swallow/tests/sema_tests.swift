@@ -2,7 +2,7 @@
 // tests/sema/*.facts and stdlib.digest are written by tools/swallow/oracle/oracle.py
 // `fixture`, which refuses while there is a difference from the pinned toolchain.
 
-private let swlSemaCases = "lib/swallow/tests/sema/"
+let swlSemaCases = "lib/swallow/tests/sema/"
 
 func swlSemaTests(_ t: Tests) {
     t.section("checker: the stdlib")
@@ -19,18 +19,20 @@ func swlSemaTests(_ t: Tests) {
 }
 
 /// A program with the real standard library, as it is compiled for Wiffer.
-private func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema {
+func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema { swlSema(stdlib, main.map { [$0] } ?? []) }
+/// The first is module `main`; others are named after their files.
+func swlSema(_ stdlib: [SwlSource], _ programs: [SwlSource]) -> SwlSema {
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
     let front = SwlFrontEnd(configuration: configuration)
     let shims = "lib/swallow/shims/SwiftShims.swift"
     _ = front.addModule("SwiftShims", [SwlSource(path: shims, bytes: hostReadFile(shims) ?? [])])
     _ = front.addModule("Swift", stdlib)
-    if let main { _ = front.addModule("main", [main]) }
+    for (i, p) in programs.enumerated() { _ = front.addModule(i == 0 ? "main" : String(p.path.prefix { $0 != "." }), [p]) }
     return SwlSema(front)
 }
 
-private func swlErrors(_ sema: SwlSema) -> String {
+func swlErrors(_ sema: SwlSema) -> String {
     sema.diagnostics.prefix(20).map { sema.front.format($0) }.joined(separator: "\n")
 }
 
@@ -42,7 +44,7 @@ private func swlTestStdlibFacts(_ t: Tests, _ stdlib: [SwlSource]) {
     sema.checkAll(sema.modules[1])
     let checked = hostMillis()
     t.equal(swlErrors(sema), "", "no errors")
-    t.equal(sema.needsExpressionChecker.count, 1, "variables whose type the expression checker has to find")
+    t.equal(sema.needsExpressionChecker.count, 0, "variables whose type could not be found")
     var files: [String: (count: Int, sum: UInt64)] = [:]
     var facts = 0
     sema.facts(of: sema.modules[1]) { line in
@@ -81,11 +83,11 @@ private func swlTestFacts(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
 }
 
 /// errors.swift has the messages for each line in a comment at its end.
-private func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource]) {
-    let path = swlSemaCases + "errors.swift"
+func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource], _ path: String = swlSemaCases + "errors.swift", check: (SwlSema) -> Void = { _ in }) {
     let bytes = t.readFile(path) ?? []
     let sema = swlSema(stdlib, SwlSource(path: path, bytes: bytes))
     sema.checkAll(sema.modules[2])
+    check(sema)
     let file = sema.front.modules[2].files[0]
     var got: [Int: [String]] = [:]
     for d in sema.diagnostics { got[file.location(d.range.start).line, default: []].append(d.message) }
@@ -122,7 +124,9 @@ private func swlTestHostile(_ t: Tests) {
         ("a chain of nested values", "struct S0 {}\n" + lines(2000) { "struct S\($0 + 1) { var a: S\($0) }" }, false),
         ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", true),
         ("deep generic arguments", "var a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100), false),
-        ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),
+        // Over `SwlTypes.maxSize` an error, although swiftc's own types have no such limit.
+        ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", true),
+        ("a type that doubles 14 times", lines(14) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),
         ("a generic type that grows", "struct G<T> { var next: [G<G<T>>] }\nprotocol P { associatedtype A: P }\nstruct H<T>: P { typealias A = H<H<T>> }", false),
         ("a conformance that needs itself", "protocol P {}\nstruct B<T> {}\nextension B: P where T: P, B<B<T>>: P {}\nstruct U<T: P> {}\nvar a: U<B<Int>>", true),
         ("protocols that need each other", lines(60) { "protocol Q\($0) { associatedtype A: Q\(($0 + 1) % 60); associatedtype B: Q\(($0 + 7) % 60) where B.A == A }" }, true),

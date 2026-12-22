@@ -1,0 +1,422 @@
+// Applying functions: which argument is for which parameter, initialisers called by a
+// type's name, closures given their type. After matchCallArguments,
+// simplifyApplicableFnConstraint and resolveClosure in lib/Sema's CSSimplify.cpp
+// (swl_expr.swift).
+
+extension SwlExprChecker {
+    // MARK: Arguments to parameters
+
+    struct Parameters {
+        var params: [SwlParam]
+        var hasDefault: [Bool]
+        /// It takes an unlabelled trailing closure.
+        var takesClosure: [Bool]
+    }
+    /// What is known of the parameters of the function that a node refers to.
+    func parameters(_ list: [SwlParam], _ chosen: SwlOverload?, isCurried: Bool = false) -> Parameters {
+        var out = Parameters(params: list, hasDefault: Array(repeating: false, count: list.count), takesClosure: Array(repeating: true, count: list.count))
+        guard let chosen, chosen.choice.kind == .decl, !isCurried else { return out }
+        let d = sema.decls[Int(chosen.choice.decl)]
+        guard !d.kind.isStorage || d.kind == .subscript else { return out }
+        let params = sema.params(of: d)
+        guard params.count == list.count else { return out }
+        for (i, p) in params.enumerated() {
+            out.hasDefault[i] = p.hasDefault
+            var t = withoutOptionals(p.type)
+            if p.flags.contains(.autoclosure), types.kind(t) == .function { t = withoutOptionals(result(t)) }
+            out.takesClosure[i] = !p.flags.contains(.inout) && types.kind(t) == .function
+        }
+        return out
+    }
+    private func takesClosureBackward(_ p: SwlParam) -> Bool {
+        let t = withoutOptionals(resolved(p.type))
+        return types.kind(t) == .function || isVariableOrMember(t) || t == types.existential([])
+    }
+
+    /// Which arguments each parameter gets, or nil if they don't fit. `trailing` is the
+    /// index of the unlabelled trailing closure.
+    func matchArguments(_ labels: [SwlName], _ p: Parameters, trailing: Int?, forward: Bool) -> [[Int32]]? {
+        let n = labels.count
+        var claimed = [Bool](repeating: false, count: n)
+        var count = 0
+        var out = [[Int32]](repeating: [], count: p.params.count)
+        var isOutOfOrder = false
+        func skip(_ from: Int) -> Int { var i = from; while i < n, claimed[i] { i += 1 }; return i }
+        func claim(_ i: Int) -> Int { claimed[i] = true; count += 1; return i }
+        func next(_ at: inout Int, _ label: SwlName, more: Bool = false) -> Int? {
+            at = skip(at)
+            if at == n { return nil }
+            for i in at..<n {
+                let own = i == trailing ? SwlName.empty : labels[i]
+                if own != label { if more { return nil }; continue }
+                if claimed[i] { continue }
+                if i != at {
+                    if own.isEmpty { return nil }
+                    isOutOfOrder = true
+                }
+                let found = claim(i)
+                at = skip(at)
+                return found
+            }
+            return nil
+        }
+        func isNeeded(_ i: Int) -> Bool { !p.hasDefault[i] && !p.params[i].flags.contains(.variadic) }
+        func anyNeeded(_ from: Int, _ label: SwlName?) -> Bool {
+            var i = from
+            while i < p.params.count {
+                if let label, p.params[i].label == label { return false }
+                if isNeeded(i) { return true }
+                i += 1
+            }
+            return false
+        }
+        if let trailing, !forward {
+            guard var at = p.params.indices.last else { return nil }
+            var takes = takesClosureBackward(p.params[at])
+            if !takes, at > 0, p.hasDefault[at], types.kind(resolved(p.params[at - 1].type)) == .function { takes = true; at -= 1 }
+            guard takes else { return nil }
+            out[at] = [Int32(claim(trailing))]
+        }
+        var at = 0
+        for i in p.params.indices where out[i].isEmpty {
+            var label = p.params[i].label
+            if let trailing, forward, skip(at) == trailing {
+                if !p.takesClosure[i], !isNeeded(i) {
+                    var later = false
+                    for k in (i + 1)..<max(i + 1, p.params.count) where out[k].isEmpty && (p.takesClosure[k] || takesClosureBackward(p.params[k])) { later = true; break }
+                    if later { continue }
+                    continue
+                }
+                if !isNeeded(i), anyNeeded(i + 1, trailing + 1 < n ? labels[trailing + 1] : nil) { continue }
+                label = .empty
+            }
+            if p.params[i].flags.contains(.variadic) || types.kind(p.params[i].type) == .packExpansion {
+                guard let first = next(&at, label) else { continue }
+                out[i].append(Int32(first))
+                var from = first
+                while true {
+                    if forward, let trailing, skip(from) == trailing, !p.takesClosure[i] { break }
+                    guard let more = next(&from, .empty, more: true) else { break }
+                    out[i].append(Int32(more))
+                }
+                at = skip(at)
+                continue
+            }
+            if let found = next(&at, label) { out[i].append(Int32(found)) }
+        }
+        if count != n || isOutOfOrder { return nil }
+        for i in p.params.indices where out[i].isEmpty && isNeeded(i) && types.kind(p.params[i].type) != .packExpansion { return nil }
+        // In order.
+        var last: Int32 = -1
+        for list in out { for a in list { if a < last { return nil }; last = a } }
+        return out
+    }
+    private func needsBothDirections(_ p: Parameters, _ n: Int, _ trailing: Int?) -> Bool {
+        guard let trailing, trailing == n - 1 else { return false }
+        var saw = false
+        for (i, param) in p.params.enumerated() {
+            if takesClosureBackward(param) { if saw { return true }; saw = true; continue }
+            if saw, p.hasDefault[i] { return true }
+        }
+        return false
+    }
+
+    /// The labels of a call's arguments, and which is an unlabelled trailing closure.
+    func written(_ node: Int32) -> (labels: [SwlName], trailing: Int?) {
+        var labels: [SwlName] = [], trailing: Int?
+        var at = body[body[node].first].next
+        while at >= 0 {
+            // On a call the flag says that it has a trailing closure, not that it is one.
+            if trailing == nil, body[at].flags.contains(.trailing), body[at].kind != .call, body[at].kind != .subscriptRef { trailing = labels.count }
+            labels.append(body[at].label)
+            at = body[at].next
+        }
+        return (labels, trailing)
+    }
+    private func isOperator(_ node: Int32) -> Bool {
+        switch body[node].kind { case .binary, .prefixUnary, .postfixUnary: return true; default: return false }
+    }
+    func argumentNode(_ call: Int32, _ i: Int) -> Int32 { body.child(call, i + 1) }
+
+    // MARK: Applying
+
+    /// The node whose overload a call calls.
+    func callee(_ call: Int32) -> Int32 {
+        if body[call].kind == .subscriptRef { return call }
+        var at = body[call].first
+        while body[at].kind == .paren || body[at].kind == .unresolvedSpecialize { at = body[at].first }
+        return body[at].kind == .typeRef ? call : at
+    }
+
+    func simplifyApplicable(_ c: SwlConstraint) -> SwlMatchResult {
+        let function = resolvedValue(c.b)
+        if isVariableOrMember(function) { return .unsolved }
+        let node = c.loc.node
+        switch types.kind(function) {
+        case .function: break
+        case .metatype: return construct(c, resolved(types.typeOperand(function, 0)))
+        case .existentialMetatype: return .failed
+        case .nominal, .param, .member, .existential, .dynamicSelf:
+            // `callAsFunction`
+            let name = types.name("callAsFunction")
+            let list = viableMembers(name, of: resolved(c.b), node: node, isImplicit: false)
+            if list.isEmpty { return .failed }
+            let v = fresh(c.loc.with(.member), .noescape)
+            if chooseAmong(list, v, SwlLoc(node: node, part: .constructor)) == .failed { return .failed }
+            add(SwlConstraint(kind: .applicable, a: c.a, b: v, loc: c.loc.with(.applyArgs)), active: true)
+            return .solved
+        default: return .failed
+        }
+        let isConstructor = body[body[node].first].kind == .typeRef || c.loc.part == .applyArgs
+        let (labels, trailing) = written(node)
+        let chosen = overload(at: isConstructor ? node : callee(node))
+        var isCurried = false
+        if let chosen, chosen.choice.kind == .decl { isCurried = types.kind(chosen.type) != .function || types.functionParams(chosen.type).count != types.functionParams(function).count || chosen.type != function && isMethodOfType(chosen) }
+        var p = parameters(types.functionParams(function), chosen, isCurried: isCurried)
+        if chosen == nil { for i in p.params.indices { p.params[i].label = .empty } }
+        let isOp = isOperator(node)
+        var forward = true
+        if !isOp {
+            if c.trailing != .any { forward = c.trailing == .forward }
+            else if needsBothDirections(p, labels.count, trailing) {
+                let f = matchArguments(labels, p, trailing: trailing, forward: true), b = matchArguments(labels, p, trailing: trailing, forward: false)
+                if let f, let b, f != b {
+                    choices.append([SwlChoice(kind: .direction, decl: 1), SwlChoice(kind: .direction, decl: 0)])
+                    add(SwlConstraint(kind: .disjunction, a: c.a, b: c.b, loc: c.loc, extra: Int32(choices.count - 1)))
+                    return .solved
+                }
+                forward = f != nil || b == nil
+            }
+        }
+        let own = isOp ? [SwlName](repeating: .empty, count: labels.count) : labels
+        if isOp { for i in p.params.indices { p.params[i].label = .empty } }
+        guard let found = matchArguments(own, p, trailing: isOp ? nil : trailing, forward: forward) else { return .failed }
+        if c.trailing == .forward { score.add(.forwardTrailing) }
+        matches.append(SwlMatch(loc: c.loc, arguments: found, function: function, isForward: forward))
+        let arguments = types.functionParams(c.a)
+        let kind: SwlConstraintKind = isOp ? .operatorArgument : .argument
+        for (i, param) in p.params.enumerated() {
+            if types.kind(param.type) == .packExpansion { if !packArguments(found[i], arguments, param.type, c.loc) { return .failed }; continue }
+            if found[i].isEmpty {
+                // `= .a` with a generic type: the default's type is the parameter's.
+                if let chosen, param.flags.contains(.variadic) == false, hasVariables(param.type) { defaultArgument(chosen, i, param.type, c.loc) }
+                if failed { return .failed }
+                continue
+            }
+            for a in found[i] {
+                var to = param.type
+                let loc = c.loc.with(.argument, Int(a))
+                let from = arguments[Int(a)].type
+                let written = argumentNode(node, Int(a))
+                if param.flags.contains(.autoclosure) {
+                    if strippedKind(written) == .closure { score.add(.functionToAutoclosure) }
+                    let f = resolved(to)
+                    if types.kind(f) == .function { to = result(f) }
+                }
+                if param.flags.contains(.inout) { to = inout_(to) }
+                if !isInout(to) { transferConformances(from, to, loc) }
+                if types.kind(resolved(from)) == .lvalue, isInout(resolved(from)), !param.flags.contains(.inout), body[written].kind == .inoutRef {
+                    let bare = withoutOptionals(resolved(to))
+                    if pointerKind(bare) == nil, !isVariableOrMember(bare) { return .failed }
+                }
+                require(kind, from, to, loc)
+                if failed { return .failed }
+            }
+        }
+        return later(.bind, result(function), result(c.a), c.loc.with(.result))
+    }
+    func strippedKind(_ node: Int32) -> SwlNodeKind {
+        var at = node
+        while body[at].kind == .paren { at = body[at].first }
+        return body[at].kind
+    }
+    private func isMethodOfType(_ o: SwlOverload) -> Bool {
+        let d = sema.decls[Int(o.choice.decl)]
+        return d.kind == .function && !d.isStatic && !o.choice.base.isNone && types.kind(resolved(rvalue(o.choice.base))) == .metatype
+    }
+    /// What a generic parameter has to conform to says something about the argument.
+    private func transferConformances(_ from: SwlType, _ to: SwlType, _ loc: SwlLoc) {
+        let p = resolved(to)
+        guard isVariable(p), vars[index(p)].param >= 0 else { return }
+        for id in varLists[index(p)] where states[Int(id)] != .retired && constraints[Int(id)].kind == .conforms && resolved(constraints[Int(id)].a) == p {
+            let proto = sema.decls[Int(constraints[Int(id)].proto)]
+            if sema.isInvertible(proto) || sema.isSendable(proto) { continue }
+            requireConformance(from, proto, loc, .transitivelyConforms)
+        }
+    }
+    private func defaultArgument(_ chosen: SwlOverload, _ i: Int, _ type: SwlType, _ loc: SwlLoc) {
+        let d = sema.decls[Int(chosen.choice.decl)]
+        let params = sema.params(of: d)
+        guard i < params.count, let syntax = params[i].syntax?.as(FunctionParameterSyntax.self), let value = syntax.defaultValue?.value else { return }
+        // Only a value whose type says what the parameter is, `= Int.max`, settles it.
+        if value.is(NilLiteralExprSyntax.self) || isTypeOpen(params[i].type, d) == false { return }
+        let found = sema.inferInitializerType(value, SwlTypeScope(decl: d, isSilent: true))
+        if let found, !found.isError, !types.flags(found).contains(.hasParam) { require(.argument, found, type, loc) }
+    }
+    private func isTypeOpen(_ t: SwlType, _ d: SwlDecl) -> Bool {
+        let own = sema.genericParams(of: d)
+        return own.contains { p in types.contains(t) { $0 == sema.type(of: p) } }
+    }
+    private func packArguments(_ list: [Int32], _ arguments: [SwlParam], _ expansion: SwlType, _ loc: SwlLoc) -> Bool {
+        let count = types.typeOperand(expansion, 1)
+        var elements: [Int32] = []
+        for a in list {
+            let v = fresh(loc.with(.argument, Int(a)), .noescape)
+            elements.append(v.id)
+            let pattern = types.transform(types.typeOperand(expansion, 0)) { $0 == count ? v : nil }
+            require(.argument, arguments[Int(a)].type, pattern, loc.with(.argument, Int(a)))
+            if failed { return false }
+        }
+        require(.bind, count, types.make(.pack, 0, elements), loc)
+        return !failed
+    }
+
+    /// `T(...)`
+    private func construct(_ c: SwlConstraint, _ type: SwlType) -> SwlMatchResult {
+        if isVariableOrMember(type) { return .unsolved }
+        let node = c.loc.node
+        if types.kind(type) == .tuple || types.kind(type) == .function {
+            let arguments = types.functionParams(c.a)
+            require(.conversion, types.tuple(arguments.map { ($0.type, $0.label) }), type, c.loc)
+            return failed ? .failed : later(.bind, type, result(c.a), c.loc)
+        }
+        let loc = SwlLoc(node: node, part: .constructor)
+        let v = fresh(loc, .noescape)
+        let list = viableMembers(sema.names.`init`, of: types.metatype(type), node: node, isImplicit: false)
+        if list.isEmpty { return .failed }
+        if chooseAmong(list, v, loc) == .failed { return .failed }
+        var again = c
+        again.b = v
+        again.loc = c.loc.with(.applyArgs)
+        add(again, active: true)
+        return .solved
+    }
+
+    // MARK: Overloads and labels
+
+    /// Rules out overloads that don't take these arguments. If one is left it is chosen.
+    func simplifyDisjunction(_ id: Int32) -> SwlMatchResult {
+        let c = constraints[Int(id)]
+        guard c.relation == .bind, c.b.isNone else { return .unsolved }
+        let v = resolved(c.a)
+        guard isVariable(v) else { return only(id, c) }
+        for a in varLists[index(v)] where states[Int(a)] != .retired && constraints[Int(a)].kind == .applicable && resolved(constraints[Int(a)].b) == v {
+            filter(id, constraints[Int(a)])
+            break
+        }
+        return only(id, c)
+    }
+    private func only(_ id: Int32, _ c: SwlConstraint) -> SwlMatchResult {
+        var left = -1, count = 0
+        let list = choices[Int(c.extra)]
+        for i in list.indices where !isDisabled(c.extra, i) { left = i; count += 1; if count > 1 { return .unsolved } }
+        guard count == 1 else { return .failed }
+        if list[left].kind == .decl { resolve(list[left], c.a, c.loc) } else { attempt(list[left], left, c) }
+        return failed ? .failed : .solved
+    }
+    private func filter(_ id: Int32, _ call: SwlConstraint) {
+        let c = constraints[Int(id)]
+        let node = call.loc.node
+        let isOp = isOperator(node)
+        let (labels, trailing) = written(node)
+        var common = SwlType.none, isCommon = true
+        for (i, choice) in choices[Int(c.extra)].enumerated() where !isDisabled(c.extra, i) {
+            guard choice.kind == .decl else { isCommon = false; continue }
+            let d = sema.decls[Int(choice.decl)]
+            guard !d.kind.isStorage || d.kind == .subscript else {
+                isCommon = false
+                // A variable that can't be called.
+                let t = d.kind == .variable && localTypes[d.id] == nil && d.typeState == .done ? d.type : .none
+                if !t.isNone, types.kind(t) == .nominal, members(types.name("callAsFunction"), of: t).isEmpty { disable(c.extra, i) }
+                continue
+            }
+            if !choice.base.isNone, !d.isStatic, d.kind == .function, types.kind(resolved(rvalue(choice.base))) == .metatype { isCommon = false; continue }
+            if d.kind == .enumElement, !sema.hasPayload(d) { isCommon = false; continue }
+            let params = sema.params(of: d)
+            var p = Parameters(params: params.enumerated().map { k, q in SwlParam(type: q.type, flags: q.flags, label: isOp || body[c.loc.node].flags.contains(.compound) ? .empty : k < d.labels.count ? d.labels[k] : q.label) },
+                               hasDefault: params.map(\.hasDefault), takesClosure: [])
+            p.takesClosure = parameters(p.params, SwlOverload(loc: c.loc, choice: choice, type: .none)).takesClosure
+            let names = isOp ? [SwlName](repeating: .empty, count: labels.count) : labels
+            let t = isOp ? nil : trailing
+            // Parameters are open here: a trailing closure can be for any type parameter.
+            if matchArguments(names, p, trailing: t, forward: true) == nil, t == nil || matchArguments(names, p, trailing: t, forward: false) == nil { disable(c.extra, i); continue }
+            var r = sema.resultType(of: d)
+            if d.kind == .subscript, isSettable(d, types.kind(resolved(rvalue(choice.base))) == .metatype ? .none : choice.base, c.loc.node) { r = lvalue(r) }
+            if types.flags(r).isDisjoint(with: [.hasParam, .hasDynamicSelf]), !d.isUnwrapped { if common.isNone { common = r } else if common != r { isCommon = false } } else { isCommon = false }
+        }
+        if isCommon, !common.isNone { require(.equal, result(call.a), common, call.loc.with(.result)) }
+    }
+
+    // MARK: Closures
+
+    /// A closure's variable gets a type: what is around it says, or else what the
+    /// closure itself does. Its body is solved after everything that could tell more.
+    func resolve(closure v: Int, _ contextual: SwlType, _ loc: SwlLoc) -> Bool {
+        if vars[v].isTap {
+            assign(v, contextual)
+            let tap = vars[v].closure
+            setLocal(sema.decls[Int(body[tap].decl)], contextual)
+            add(SwlConstraint(kind: .tapBody, a: contextual, b: .none, loc: SwlLoc(node: tap), extra: tap))
+            return true
+        }
+        let index = vars[v].closure
+        let closure = body.closures[Int(index)]
+        guard let inferred = closureInfo[index] else { return false }
+        let wanted = withoutOptionals(contextual)
+        guard couldHoldFunction(wanted) else { return false }
+        var params = types.functionParams(inferred)
+        var given: [SwlParam]?
+        var flags = functionFlags(inferred)
+        if types.kind(wanted) == .function {
+            let list = types.functionParams(wanted)
+            if list.count == 1, params.count != 1, types.kind(resolved(list[0].type)) == .tuple, list[0].flags.rawValue == 0 {
+                let elements = types.tupleElements(resolved(list[0].type))
+                if elements.count == params.count { given = elements.map { SwlParam(type: $0.type) } }
+            } else if list.count == params.count { given = list }
+            if functionFlags(wanted).contains(.sendable) { flags.insert(.sendable) }
+        }
+        let node = closure.node
+        // `$0` for a function of more than one parameter is not one of them.
+        if !closure.hasSignature, let count = given?.count ?? (types.kind(wanted) == .function ? types.functionParams(wanted).count : nil), count != params.count {
+            if closure.anonymous > 0 || count != params.count { if types.kind(wanted) == .function { return false } }
+        }
+        for i in params.indices {
+            let part = SwlLoc(node: node, part: .closureParam, index: Int32(i))
+            if let given, i < given.count, closure.paramTypes[i].isNone {
+                if given[i].flags.contains(.inout) { params[i].flags.insert(.inout) }
+                if given[i].flags.contains(.owned) { params[i].flags.insert(.owned) }
+                let type = resolved(given[i].type)
+                if !isVariableOrMember(type) { require(.bind, params[i].type, type, part) }
+                if failed { return false }
+            }
+            var type = params[i].type
+            if params[i].flags.contains(.inout) { type = inout_(type) }
+            setLocal(closure.params[i], type)
+            // Parameters whose types aren't known yet stay open: the body waits for them.
+        }
+        let type = types.function(params, result(inferred), throwing: throwsOperand(inferred), flags)
+        assign(v, type)
+        setClosureType(index, type)
+        // The only expression of a body is one with what is around the closure.
+        if body[node].flags.contains(.single), closure.captureList.isEmpty, let value = singleValue(node) {
+            let outer = (isNested, self.closure, resultType, caught)
+            defer { (isNested, self.closure, resultType, caught) = outer }
+            isNested = true
+            self.closure = index
+            caught = []
+            resultType = result(type)
+            var target = SwlGoal(node: value, wanted: resultType, purpose: .closureResult)
+            generate(&target)
+            targets.append(target)
+            return !failed
+        }
+        add(SwlConstraint(kind: .closureBody, a: type, b: .none, loc: SwlLoc(node: node, part: .closureBody), extra: index))
+        return true
+    }
+    /// `x` of `{ x }` and `{ return x }`.
+    private func singleValue(_ closure: Int32) -> Int32? {
+        let statement = body[closure].first
+        guard statement >= 0, body[statement].kind == .returnStmt, body[statement].next < 0, body[statement].first >= 0 else { return nil }
+        return body[statement].first
+    }
+}

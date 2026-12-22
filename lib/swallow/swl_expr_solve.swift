@@ -1,0 +1,419 @@
+// The search for the types of an expression. After lib/Sema's CSStep.cpp and
+// CSSolver.cpp (swl_expr.swift).
+//
+// `solve` works on the variables and constraints in scope. It simplifies, and if what is
+// left falls apart into components that have no variable in common it does them one by
+// one, so that their choices don't multiply. Otherwise it takes one step: a variable is
+// given a type, one of a set of overloads is chosen, or a closure's body is solved. Where
+// a step has more than one possibility each is tried on top of the same state, which is
+// then undone; every way that works becomes a SwlSolution. Steps without alternatives go
+// on in the same frame, so the recursion is as deep as there are open choices.
+//
+// A closure's body doesn't join the expression's system. When nothing else is left, its
+// statements are checked in order, each as a system of its own that shares the
+// variables it mentions, and what is found is put into the state for good
+// (swl_stmt_check.swift).
+
+#if SWL_TRACE
+/// A place in the source: what is in it is traced.
+nonisolated(unsafe) var swlTracedPlace = -1
+nonisolated(unsafe) var swlTraces = false
+#endif
+
+/// One way to give every variable in scope a type.
+struct SwlSolution {
+    /// What it adds to the score.
+    var score = SwlScore()
+    var fixed: [(variable: Int32, type: SwlType)] = []
+    var overloads: [SwlOverload] = []
+    var typed: [(node: Int32, type: SwlType)] = []
+    var matches: [SwlMatch] = []
+    var openings: [SwlOpening] = []
+    var targets: [SwlGoal] = []
+    var forced: [Int32] = []
+    var defaulted: [Int32] = []
+    var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
+    var locals: [(decl: Int32, type: SwlType)] = []
+    var closures: [(closure: Int32, type: SwlType)] = []
+    /// Types that ranking compares, by where they are.
+    var preferred: [(serial: Int32, isConstructor: Bool, type: SwlType)] = []
+}
+
+/// An expression and what it is for.
+struct SwlGoal {
+    enum Purpose: UInt8 { case unused, initialization, returned, closureResult, branch, condition, thrown, argument, sequence, compared, subject }
+    var node: Int32
+    var wanted = SwlType.none
+    var purpose = Purpose.unused
+    /// What its value is bound to, or -1.
+    var pattern: Int32 = -1
+    /// The `for` statement whose sequence it is, or -1.
+    var loop: Int32 = -1
+    /// `if let`: the pattern is for what is in the optional.
+    var isOptional = false
+}
+
+extension SwlExprChecker {
+    static let maxDepth = 600
+    static let maxSolutions = 4096
+
+    private var isWorse: Bool { if let bestScore { return bestScore < score }; return false }
+
+    /// Finds the solutions for what is in scope.
+    func solve(_ out: inout [SwlSolution], _ base: SwlMark) {
+        depth += 1
+        defer { depth -= 1 }
+        if depth > SwlExprChecker.maxDepth { isTooComplex = true; failed = true }
+        while true {
+            simplifyAll()
+            if failed || isWorse { return }
+            let parts = components()
+            if parts.count > 1 { solve(parts: parts, &out, base); return }
+            let best = bestBindings()
+            #if SWL_TRACE
+            trace("state")
+            for id in scopeConstraints where states[Int(id)] != .retired { trace("  " + text(constraints[Int(id)])) }
+            if let best { trace("  best $\(best.variable): " + best.bindings.map { sema.text(simplify($0.type)) }.joined(separator: ", ") + " exact \(best.exactCount)") }
+            #endif
+            if let best, best.exactCount == 1 {
+                if best.bindings.count == 1, best.defaults.isEmpty, !best.literals.contains(where: \.isViable) {
+                    bind(best.variable, best.bindings[0])
+                    if failed { return }
+                    continue
+                }
+                tryBindings(best, &out, base)
+                return
+            }
+            if let (id, favored) = selectDisjunction(), best == nil || !isFavored(best!, overDisjunction: id) {
+                tryDisjunction(id, favored, &out, base)
+                return
+            }
+            if failed { return }
+            if let id = selectBody(), best == nil || isDelayedKeyPath(best!) {
+                retire(id)
+                solveBody(constraints[Int(id)])
+                if failed { return }
+                continue
+            }
+            if let best { tryBindings(best, &out, base); return }
+            if !allowsFree {
+                if scopeVars.contains(where: { Int(vars[Int($0)].parent) == Int($0) && vars[Int($0)].fixed.isNone }) { return }
+                if scopeConstraints.contains(where: { states[Int($0)] != .retired }) { return }
+            }
+            if out.count >= SwlExprChecker.maxSolutions { isTooComplex = true; failed = true; return }
+            out.append(solution(base))
+            #if SWL_TRACE
+            trace("SOLUTION \(score.w0) \(score.w1) \(score.w2) \(score.w3) \(score.w4)")
+            #endif
+            if bestScore == nil || score < bestScore! { bestScore = score }
+            return
+        }
+    }
+    private func isDelayedKeyPath(_ s: SwlBindingSet) -> Bool { false }
+
+    #if SWL_TRACE
+    // For tools/swallow/oracle: SWL_TRACE is never defined for Wiffer.
+    func trace(_ line: String) { if swlTraces { print(String(repeating: " ", count: min(depth, 40)) + line) } }
+    func text(_ c: SwlConstraint) -> String {
+        var out = "\(c.kind) " + sema.text(simplify(c.a))
+        if !c.b.isNone { out += " -> " + sema.text(simplify(c.b)) }
+        if c.proto >= 0 { out += " : " + types.text(sema.decls[Int(c.proto)].name) }
+        if !c.name.isEmpty { out += " ." + types.text(c.name) }
+        if c.kind == .disjunction { out += " of \(choices[Int(c.extra)].count)" }
+        return out + " @\(body[c.loc.node].start)"
+    }
+    #endif
+
+    // MARK: Components
+
+    private struct Part { var vars: [Int32] = []; var constraints: [Int32] = [] }
+
+    private func components() -> [Part] {
+        var place: [Int: Int] = [:]
+        var open: [Int32] = []
+        for v in scopeVars {
+            if Int(vars[Int(v)].parent) != Int(v) || !vars[Int(v)].fixed.isNone || place[Int(v)] != nil { continue }
+            place[Int(v)] = open.count
+            open.append(v)
+        }
+        work += open.count / 4 + 1
+        var up = Array(open.indices)
+        func root(_ i: Int) -> Int { var i = i; while up[i] != i { up[i] = up[up[i]]; i = up[i] }; return i }
+        var live: [(id: Int32, at: Int)] = []
+        for id in scopeConstraints where states[Int(id)] != .retired {
+            var first = -1
+            forEachVariable(of: constraints[Int(id)]) { v in
+                guard let i = place[v] else { return }
+                if first < 0 { first = i } else { let a = root(first), b = root(i); if a != b { up[max(a, b)] = min(a, b) } }
+            }
+            live.append((id, first))
+        }
+        if open.count < 2, live.allSatisfy({ $0.at >= 0 }) { return [] }
+        var out: [Part] = [], index: [Int: Int] = [:]
+        for (i, v) in open.enumerated() {
+            let r = root(i)
+            if index[r] == nil { index[r] = out.count; out.append(Part()) }
+            out[index[r]!].vars.append(v)
+        }
+        for (id, at) in live {
+            if at < 0 { out.append(Part(constraints: [id])) } else { out[index[root(at)]!].constraints.append(id) }
+        }
+        return out
+    }
+    /// The variables that a constraint connects; a closure's also with those of what it uses.
+    private func forEachVariable(of c: SwlConstraint, _ f: (Int) -> Void) {
+        varsOfConstraint(c, f)
+        if c.kind == .closureBody || c.kind == .fallback {
+            let i = c.kind == .closureBody ? c.extra : isVariable(simplify(c.a)) ? vars[index(simplify(c.a))].closure : -1
+            if i >= 0 { for d in body.closures[Int(i)].captures { if let t = localTypes[d.id] { variables(in: t, f) } } }
+        }
+    }
+
+    private func solve(parts: [Part], _ out: inout [SwlSolution], _ base: SwlMark) {
+        let savedVars = scopeVars, savedConstraints = scopeConstraints
+        var found: [[SwlSolution]] = []
+        for part in parts {
+            let outerScore = score, outerBest = bestScore
+            var solutions: [SwlSolution] = []
+            scopeVars = part.vars
+            scopeConstraints = part.constraints
+            score = SwlScore()
+            bestScore = nil
+            let m = mark()
+            solve(&solutions, m)
+            undo(to: m)
+            scopeVars = savedVars
+            scopeConstraints = savedConstraints
+            score = outerScore
+            bestScore = outerBest
+            if solutions.isEmpty || isTooComplex { failed = true; return }
+            filter(&solutions, minimize: true)
+            found.append(solutions)
+        }
+        for part in parts { for id in part.constraints { retire(id) } }
+        // Every combination, unless there are too many.
+        var at = [Int](repeating: 0, count: found.count)
+        while true {
+            let m = mark()
+            for (i, s) in found.enumerated() { commit(s[at[i]]) }
+            if !failed, !isWorse {
+                if out.count >= SwlExprChecker.maxSolutions { isTooComplex = true; failed = true; return }
+                out.append(solution(base))
+                if bestScore == nil || score < bestScore! { bestScore = score }
+            }
+            undo(to: m)
+            var i = found.count - 1
+            while i >= 0 { at[i] += 1; if at[i] < found[i].count { break }; at[i] = 0; i -= 1 }
+            if i < 0 { return }
+        }
+    }
+
+    // MARK: Solutions
+
+    /// The state as an answer: everything since `base`, without variables.
+    func solution(_ base: SwlMark) -> SwlSolution {
+        var out = SwlSolution(score: score - base.score)
+        work += (typed.count - base.typed + overloads.count - base.overloads) / 4
+        // Only while looking for what is wrong is there anything unknown left.
+        func settled(_ t: SwlType) -> SwlType {
+            let t = simplify(t)
+            guard allowsFree, hasVariables(t) else { return t }
+            return types.transform(t, only: .hasVariable) { self.types.kind($0) == .variable && self.index($0) >= base.vars ? .error : nil }
+        }
+        for v in scopeVars {
+            let type = settled(types.make(.variable, v))
+            let isConstructor = vars[Int(v)].loc.part == .constructor
+            if vars[Int(v)].options.contains(.subtype) || isConstructor { out.preferred.append((vars[Int(v)].serial, isConstructor, type)) }
+            if Int(v) < base.vars { out.fixed.append((v, type)) }
+        }
+        out.preferred.sort { $0.serial < $1.serial }
+        for var o in overloads[base.overloads...] {
+            o.type = settled(o.type)
+            o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)
+            if !o.base.isNone { o.base = settled(o.base) }
+            o.args = o.args.map { settled($0) }
+            out.overloads.append(o)
+        }
+        for t in typed[base.typed...] { out.typed.append((t.node, settled(t.type))) }
+        for var m in matches[base.matches...] { m.function = settled(m.function); out.matches.append(m) }
+        for var o in openings[base.openings...] { o.existential = settled(o.existential); out.openings.append(o) }
+        for var t in targets[base.targets...] { if !t.wanted.isNone { t.wanted = settled(t.wanted) }; out.targets.append(t) }
+        out.forced = Array(forcedNodes[base.forcedNodes...])
+        out.defaulted = Array(defaulted[base.defaulted...])
+        for r in restrictions[base.restrictions...] {
+            let from = settled(r.from), to = settled(r.to)
+            if !out.restrictions.contains(where: { $0.from == from && $0.to == to && $0.how == r.how }) { out.restrictions.append((from, to, r.how)) }
+        }
+        var seenLocals: [Int32] = [], seenClosures: [Int32] = []
+        for e in trail[base.trail...] {
+            if e.op == .local, !seenLocals.contains(e.index) { seenLocals.append(e.index); out.locals.append((e.index, settled(localTypes[e.index]!))) }
+            if e.op == .closureType, !seenClosures.contains(e.index) { seenClosures.append(e.index); out.closures.append((e.index, settled(closureInfo[e.index]!))) }
+        }
+        return out
+    }
+
+    /// Makes an answer part of the state.
+    func commit(_ s: SwlSolution, addingScore: Bool = true) {
+        for (v, type) in s.fixed where vars[Int(v)].fixed.isNone {
+            let root = find(Int(v))
+            if !vars[root].fixed.isNone { continue }
+            let type = simplify(type)
+            if isVariable(type) { merge(root, find(index(type))); continue }
+            assign(root, type)
+        }
+        for o in s.overloads { add(o) }
+        typed += s.typed
+        matches += s.matches
+        openings += s.openings
+        targets += s.targets
+        forcedNodes += s.forced
+        defaulted += s.defaulted
+        restrictions += s.restrictions
+        for (d, t) in s.locals { setLocal(sema.decls[Int(d)], t) }
+        for (c, t) in s.closures { setClosureType(c, t) }
+        if addingScore { score = score + s.score }
+    }
+
+    /// What was found before the search began has variables in it, which have types now.
+    private func simplifyState() {
+        for i in overloads.indices {
+            overloads[i].type = simplify(overloads[i].type)
+            if !overloads[i].choice.base.isNone { overloads[i].choice.base = simplify(overloads[i].choice.base) }
+            if !overloads[i].base.isNone { overloads[i].base = simplify(overloads[i].base) }
+            overloads[i].args = overloads[i].args.map { simplify($0) }
+        }
+        for i in matches.indices { matches[i].function = simplify(matches[i].function) }
+        for i in openings.indices { openings[i].existential = simplify(openings[i].existential) }
+        for i in restrictions.indices { restrictions[i].from = simplify(restrictions[i].from); restrictions[i].to = simplify(restrictions[i].to) }
+        for i in typed.indices { typed[i].type = simplify(typed[i].type) }
+    }
+
+    // MARK: Steps
+
+    private func bind(_ v: Int, _ b: SwlBinding) {
+        work += 1
+        let type = b.literal >= 0 || isUnbound(b.type) ? openUnbound(b.type, vars[v].loc) : b.type
+        if failed { return }
+        if b.source >= 0, constraints[Int(b.source)].kind == .defaultable { defaulted.append(constraints[Int(b.source)].loc.node) }
+        require(.bind, types.make(.variable, Int32(v)), type, vars[v].loc)
+    }
+
+    private func tryBindings(_ s: SwlBindingSet, _ out: inout [SwlSolution], _ base: SwlMark) {
+        var p = producer(s)
+        let start = out.count
+        var sawLiteral = false
+        repeat {
+            for b in p.round {
+                if isTooComplex { return }
+                let any = out.count > start
+                if any, b.literal >= 0, !sawLiteral { return }
+                if any, b.kind == .fallback, b.source >= 0, [.defaultable, .fallback].contains(constraints[Int(b.source)].kind) { continue }
+                if b.literal >= 0 { sawLiteral = true }
+                let m = mark()
+                bind(s.variable, b)
+                if !failed { solve(&out, base) }
+                undo(to: m)
+            }
+        } while out.count == start && nextRound(&p)
+    }
+
+    /// The closure or string to look into next: the first in the source.
+    private func selectBody() -> Int32? {
+        var best: Int32?
+        for id in scopeConstraints where states[Int(id)] != .retired && [.closureBody, .tapBody, .statementBody].contains(constraints[Int(id)].kind) {
+            if best == nil || body[constraints[Int(id)].loc.node].start < body[constraints[Int(best!)].loc.node].start { best = id }
+        }
+        return best
+    }
+
+    // MARK: Whole expressions
+
+    /// Checks one expression in the middle of a closure's body: what it finds becomes
+    /// part of the state around it.
+    func solveNested(_ given: SwlGoal) {
+        var target = given
+        let savedVars = scopeVars, savedConstraints = scopeConstraints, savedFloor = floor, savedBest = bestScore, savedScore = score
+        scopeVars = []
+        scopeConstraints = []
+        floor = Int32(constraints.count)
+        bestScore = nil
+        score = SwlScore()
+        let firstVar = Int32(vars.count)
+        let hadParts = typed.count
+        generate(&target)
+        targets.append(target)
+        var solutions: [SwlSolution] = []
+        if !failed {
+            // The variables of what is around that this mentions.
+            var outer: Set<Int> = []
+            for id in scopeConstraints { forEachVariable(of: constraints[Int(id)]) { if $0 < Int(firstVar) { outer.insert($0) } } }
+            _ = hadParts
+            scopeVars = outer.sorted().map { Int32($0) } + scopeVars
+            let m = mark()
+            // Everything since the expression began is part of the state already.
+            solve(&solutions, m)
+            undo(to: m)
+            if isTooComplex { solutions = [] }
+            filter(&solutions, minimize: true)
+        }
+        let used = scopeConstraints
+        scopeVars = savedVars
+        scopeConstraints = savedConstraints
+        floor = savedFloor
+        bestScore = savedBest
+        let added = score
+        score = savedScore + added
+        guard solutions.count == 1 else { failed = true; return }
+        for id in used where states[Int(id)] != .retired { retire(id) }
+        commit(solutions[0])
+        simplifyAll()
+        if target.pattern >= 0, !failed, let type = typed.last(where: { $0.node == target.node })?.type { bind(pattern: target.pattern, simplify(patternType(target, simplify(type)))) }
+    }
+
+    /// Checks an expression, or an expression with the pattern it is bound to, and rewrites
+    /// it. False if it is wrong.
+    @discardableResult
+    func run(_ given: SwlGoal) -> Bool {
+        var target = given
+        if isNested {
+            if !failed { solveNested(target) }
+            return !failed
+        }
+        reset()
+        #if SWL_TRACE
+        swlTraces = Int(body[target.node].start) <= swlTracedPlace && swlTracedPlace <= Int(body[target.node].end)
+        #endif
+        generate(&target)
+        var solutions: [SwlSolution] = []
+        if !failed {
+            let m = mark()
+            solve(&solutions, m)
+            undo(to: m)
+            if isTooComplex { solutions = [] }
+            filter(&solutions, minimize: false)
+        }
+        totalWork += work
+        mostWork = max(mostWork, work)
+        if solutions.count == 1 {
+            commit(solutions[0])
+            targets.append(target)
+            simplifyState()
+            apply()
+            if types.overflowed { types.overflowed = false; fail(target.node, "this expression's type is too large") }
+            runMatches()
+            runPending()
+            return true
+        }
+        if target.pattern >= 0 { poison(target.pattern) }
+        body[target.node].type = .error
+        hasErrors = true
+        let isTooLarge = types.overflowed
+        types.overflowed = false
+        if isReported { return false }
+        if isTooLarge { fail(target.node, "this expression's type is too large") }
+        else if isTooComplex { fail(target.node, "the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions") }
+        else if solutions.count > 1 { diagnoseAmbiguity(target, solutions) }
+        else { diagnose(target) }
+        return false
+    }
+}

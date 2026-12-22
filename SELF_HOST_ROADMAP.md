@@ -1030,6 +1030,28 @@ The biggest phase, and the one most likely to slip.
 **Done when:** the whole tree, Swallow included, type-checks and the
 oracle diff is empty.
 
+**As built, part 1 (2026-12-22):** `lib/swallow/swl_expr*.swift` and `swl_stmt_*.swift`,
+9,000 lines.
+
+- **Equal to `swiftc -dump-ast`** at every node compared (declaration, generic arguments,
+  type, implicit conversions, captures): 18 libraries with what they depend on (bytes to
+  layout, crypto, tls, wld, siltext; 198,447 facts for layout) and hello, wc, ping, nettest,
+  clock, wintest, fetch and vkcompute. js and browse check without errors (33 s and 75 s in
+  an -Onone build, 333 and 555 MB) but haven't been compared.
+- **Upstream's search order is part of the language.** Its solver stops at the first
+  group of overloads that works, so its favouring (CSOptimizer) and the order in which it tries
+  bindings decide what a program means; ranking alone isn't enough. The solver is
+  therefore a port of lib/Sema's behaviour in Swift; the files name their sources.
+- **Limits:** 1,000,000 steps per expression (the most in our tree: 84,844, in browse),
+  65,536 parts per type, 4M nodes per body.
+- **Wrong programs:** errors on the same 87 lines as `swiftc` in our test file; the wording is
+  often more general.
+- **The stdlib's conditions** are `SWIFT_USE_EMBEDDED_SWIFT_PLATFORM` and
+  `SWIFT_STDLIB_HAS_STDIN`, by what the toolchain's own module contains.
+- **Open:** the stdlib's bodies (opened existentials, `withoutActuallyEscaping`), the
+  kernel (`bridge.h`), Swallow itself (key paths, parameter packs, `any`), upstream's
+  error tests, optimised timings.
+
 ---
 
 ## Phase SH9: SILGen and the pass pipeline
@@ -1054,8 +1076,8 @@ only running Swallow itself) builds every binary, and `./run.sh --test`,
 `--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
 green.
 
-**In progress (2026-12-22).** SILGen waits for SH8. The mandatory passes don't: they are
-written against `swiftc`'s SIL.
+**In progress (2026-12-22).** SILGen (`lib/silgen`) has started on SH8's typed tree. The
+mandatory passes are written against `swiftc`'s SIL meanwhile.
 
 - **Generic specialiser, done** (`lib/silopt/sopt_specialize*.swift`): functions, class
   methods with their vtables, witness methods with their tables, `partial_apply` with
