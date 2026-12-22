@@ -168,33 +168,34 @@ final class StxPrinter {
     }
 
     private func effects(_ list: [StxEffects]) {
-        for g in list {
-            out.put("[")
-            if g.argument < 0 { out.put("global: ") } else { out.put("%"); out.put(UInt32(g.argument)); out.put(": ") }
-            var first = true
-            for e in g.effects {
-                if !first { out.put(g.argument < 0 ? "," : ", ") }
-                first = false
-                switch e.kind {
-                case .noescape: out.put(e.isStated ? "noescape!" : "noescape")
-                case .escape: out.put(e.isStated ? "escape!" : "escape")
-                case .read: out.put("read")
-                case .write: out.put("write")
-                case .copy: out.put("copy")
-                case .destroy: out.put("destroy")
-                case .allocate: out.put("allocate")
-                case .deinitBarrier: out.put("deinit_barrier")
-                }
-                // Upstream prints `read ` with its path even if that is empty.
-                let always = g.argument >= 0 && e.kind != .noescape && e.kind != .escape
-                if always || !e.path.isEmpty { out.put(" "); path(e.path) }
-                if e.kind == .escape {
-                    out.put(e.isExclusive ? " => " : " -> ")
-                    if e.toArgument < 0 { out.put("%r") } else { out.put("%"); out.put(UInt32(e.toArgument)) }
-                    if !e.toPath.isEmpty { out.put("."); path(e.toPath) }
-                }
+        for g in list { out.put("["); effectList(g); out.put("]"); out.newline() }
+    }
+
+    /// `%0: noescape **, read v**`
+    func effectList(_ g: StxEffects) {
+        if g.argument < 0 { out.put("global: ") } else { out.put("%"); out.put(UInt32(g.argument)); out.put(": ") }
+        var first = true
+        for e in g.effects {
+            if !first { out.put(g.argument < 0 ? "," : ", ") }
+            first = false
+            switch e.kind {
+            case .noescape: out.put(e.isStated ? "noescape!" : "noescape")
+            case .escape: out.put(e.isStated ? "escape!" : "escape")
+            case .read: out.put("read")
+            case .write: out.put("write")
+            case .copy: out.put("copy")
+            case .destroy: out.put("destroy")
+            case .allocate: out.put("allocate")
+            case .deinitBarrier: out.put("deinit_barrier")
             }
-            out.put("]"); out.newline()
+            // Upstream prints `read ` with its path even if that is empty.
+            let always = g.argument >= 0 && e.kind != .noescape && e.kind != .escape
+            if always || !e.path.isEmpty { out.put(" "); path(e.path) }
+            if e.kind == .escape {
+                out.put(e.isExclusive ? " => " : " -> ")
+                if e.toArgument < 0 { out.put("%r") } else { out.put("%"); out.put(UInt32(e.toArgument)) }
+                if !e.toPath.isEmpty { out.put("."); path(e.toPath) }
+            }
         }
     }
 

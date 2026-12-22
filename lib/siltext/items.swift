@@ -278,7 +278,7 @@ extension StxParser {
         guard c == 0x7b else { pos = save; return }
         pos &+= 1
         skip()
-        while c == 0x5b { f.effects.append(try effects()); skip() }
+        while c == 0x5b { f.effects.append(try effectGroup()); skip() }
         if c == 0x7d {
             if f.effects.isEmpty { throw error("a function body needs a block") }
             pos &+= 1
@@ -291,7 +291,7 @@ extension StxParser {
     }
 
     /// `[%0: noescape **, escape v** => %r.v**]`, `[global: read,write]`
-    private func effects() throws(StxError) -> StxEffects {
+    func effectGroup() throws(StxError) -> StxEffects {
         pos &+= 1
         var out = StxEffects(argument: -1, effects: [])
         gap()

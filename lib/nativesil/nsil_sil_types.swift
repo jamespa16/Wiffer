@@ -54,7 +54,7 @@ extension NsilASTContext {
          .existentialMetatype, .integer, .unmanagedStorage:
       return .trivial
     case .builtinRawPointer: return [.trivial, .containsRawPointer]
-    case .builtinNativeObject, .builtinBridgeObject, .unownedStorage, .box: return [.customDeinit]
+    case .builtinNativeObject, .builtinBridgeObject, .builtinImplicitActor, .unownedStorage, .box: return [.customDeinit]
     case .builtinUnsafeValueBuffer, .builtinDefaultActorStorage, .builtinNonDefaultDistributedActorStorage:
       return [.addressOnly, .customDeinit]
     case .weakStorage: return [.addressOnly, .customDeinit]
@@ -104,16 +104,20 @@ extension NsilASTContext {
 
   private func typeParameterProperties(_ t: BridgedASTType, _ sig: BridgedGenericSignature) -> NsilTypeProperties {
     if sig.requiresClass(t) { return [.customDeinit] }
+    var inverses = NsilTypeProperties()
     for r in sig.requirements {
       switch r {
       case .layout(let s, let name, _):
-        if s.type == t.type && !name.isEmpty { return [.trivial] }   // _Trivial(N) and the like
+        if s.type != t.type { break }
+        if name.str().isSame(BridgedStringRef("~Copyable")) { inverses.insert(.moveOnly) }
+        else if name.str().isSame(BridgedStringRef("~Escapable")) { inverses.insert(.nonEscapable) }
+        else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) { return [.trivial] }   // _Trivial(N) and the like
       case .conformance(let s, let p):
         if s.type == t.type && isStdlibDecl(p, "BitwiseCopyable") { return [.trivial, .addressOnly] }
       default: break
       }
     }
-    return [.addressOnly, .customDeinit]
+    return inverses.union([.addressOnly, .customDeinit])
   }
 
   private func nominalProperties(_ t: BridgedASTType, _ n: NsilTypeNode) -> NsilTypeProperties {
@@ -177,7 +181,16 @@ public struct BridgedType: Equatable, Hashable {
   }
   private var node: NsilTypeNode { ast.node }
   private var props: NsilTypeProperties { node.context.properties(of: ast) }
-  private var nominal: NominalTypeDecl? { node.kind == .nominal ? node.decl.decl as? NominalTypeDecl : nil }
+  private var nominal: NominalTypeDecl? {
+    let n = isWrapped ? node.children[0].node : node
+    return n.kind == .nominal ? n.decl.decl as? NominalTypeDecl : nil
+  }
+  /// `@moveOnly T`. Its parts are those of T, wrapped too.
+  private var isWrapped: Bool { node.kind == .moveOnlyWrapped }
+  private func wrapped(_ t: BridgedType) -> BridgedType {
+    if t.opaqueValue == nil || !isWrapped || t.node.kind == .moveOnlyWrapped { return t }
+    return BridgedType(node.context.moveOnlyWrapped(t.ast), isAddress: t.isAddress())
+  }
   private func same(_ t: BridgedASTType) -> BridgedType { BridgedType(t, isAddress: isAddress()) }
 
   public func getCanType() -> BridgedCanType { ast.canonical }
@@ -298,6 +311,10 @@ public struct BridgedType: Equatable, Hashable {
   }
   public func getFieldType(_ i: Int, _ f: BridgedFunction, _ withMinimalTypeExpansion: Bool) -> BridgedType {
     guard let v = field(i) else { return same(node.context.errorType) }
+    if isWrapped {      // but not what a class refers to
+      let t = BridgedType(node.children[0], isAddress: isAddress()).getFieldType(i, f, withMinimalTypeExpansion)
+      return nominal is ClassDecl ? t : wrapped(t)
+    }
     var t = v.nsilInterfaceType
     if t.hasTypeParameter() {
       // A field of a superclass is declared in terms of the superclass's parameters.
@@ -335,6 +352,7 @@ public struct BridgedType: Equatable, Hashable {
   }
   private func payload(_ e: EnumElementDecl, _ f: BridgedFunction) -> BridgedType {
     if e.nsilInterfaceType.type == nil { return BridgedType() }
+    if isWrapped { return wrapped(BridgedType(node.children[0], isAddress: isAddress()).payload(e, f)) }
     let l = f.getLoweredType(e.nsilInterfaceType.subst(ast.getContextSubstitutionMap()), false)
     return isAddress() ? l.getAddressType() : l
   }
@@ -349,8 +367,12 @@ public struct BridgedType: Equatable, Hashable {
 
   // MARK: Structural types
 
-  public func getNumTupleElements() -> Int { node.kind == .tuple ? node.children.count : 0 }
-  public func getTupleElementType(_ i: Int) -> BridgedType { same(node.children[i]) }
+  public func getNumTupleElements() -> Int { tuple?.children.count ?? 0 }
+  public func getTupleElementType(_ i: Int) -> BridgedType { wrapped(same(tuple!.children[i])) }
+  private var tuple: NsilTypeNode? {
+    let n = isWrapped ? node.children[0].node : node
+    return n.kind == .tuple ? n : nil
+  }
   public func getTupleElementLabel(_ i: Int) -> swift.Identifier {
     let l = node.labels
     return i < l.count ? l[i] : swift.Identifier()
@@ -362,9 +384,9 @@ public struct BridgedType: Equatable, Hashable {
     let n = box.node
     let args = Array(n.children.dropFirst(n.b))
     var t = n.children[i]
-    if !args.isEmpty && t.hasTypeParameter() {
+    if !args.isEmpty {
       let ast = n.context
-      let sig = ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) })
+      let sig = n.signature.isNull ? ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) }) : n.signature
       t = t.subst(ast.substitutionMap(sig, args))
     }
     return f.getLoweredType(t, false)
@@ -578,8 +600,13 @@ extension NsilASTContext {
   private func lowerFunction(_ n: NsilTypeNode, _ opaque: Bool) -> BridgedASTType {
     let f = n.function!.copy()
     func isIndirect(_ t: BridgedASTType) -> Bool { opaque || properties(of: t).contains(.addressOnly) }
-    f.parameters = n.children.dropLast().map { p in
+    // `(inout T, consuming U) -> ()` has its conventions there, if it has any.
+    let written = f.parameters.count == n.children.count - 1 ? f.parameters : []
+    f.parameters = n.children.dropLast().enumerated().map { i, p in
       let l = lower(p, opaquePattern: opaque), trivial = properties(of: l).contains(.trivial)
+      let own = i < written.count ? written[i].convention : .Direct_Unowned
+      if own == .Indirect_Inout { return BridgedParameterInfo(l.canonical, own) }
+      if own == .Direct_Owned { return BridgedParameterInfo(l.canonical, isIndirect(l) ? .Indirect_In : trivial ? .Direct_Unowned : own) }
       return BridgedParameterInfo(l.canonical, isIndirect(l) ? .Indirect_In_Guaranteed
                                     : (trivial ? .Direct_Unowned : .Direct_Guaranteed))
     }

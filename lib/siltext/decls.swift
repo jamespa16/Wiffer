@@ -2,7 +2,8 @@
 // for what lowering needs: the types, their generic parameters, stored
 // properties and cases, typealiases, and whether a type is noncopyable or has a
 // deinit. Everything else (functions, computed properties, requirements) is
-// skipped. Upstream prints one member per line, with nested types indented.
+// skipped. Hand-written SIL declares its types as in Swift source, where a stored
+// property is one without a getter; printed SIL says @_hasStorage.
 //
 // A program's file declares only its own types. The standard library's come
 // from the header of the stdlib's own SIL (tools/swallow/silcorpus/stdlib.sh).
@@ -30,6 +31,11 @@ struct StxTypeDecl {
     var path: StxName
     /// Its own parameters; those of the types around it are theirs.
     var parameters: [StxName] = []
+    /// The same as the header writes them, `<let N : Int, T>`, and the `where` clause.
+    var signature = StxType.none
+    var requirements = StxType.none
+    /// Of a protocol: `associatedtype A : P = X where Self.A.B : Q`.
+    var associatedTypes: [(name: StxName, inherited: [StxType], defaultType: StxType, requirements: StxType)] = []
     /// Superclass and protocols, `~Copyable` included.
     var inherited: [StxType] = []
     var fields: [StxField] = []
@@ -43,9 +49,19 @@ struct StxTypeDecl {
     var isDuplicate = false
 }
 
+/// `T : P` as a declaration of T or an extension states it.
+struct StxDeclConformance {
+    /// The type as written, without generic arguments.
+    var type: StxType
+    /// Index in StxTypeTable.decls, or -1 if no declaration was seen yet.
+    var decl: Int
+    /// A protocol, a class or `~Copyable`; not a composition, without attributes.
+    var `protocol`: StxType
+    var requirements = StxType.none
+}
+
 extension StxTypeTable {
-    /// Reads one declaration. Lines it doesn't understand are skipped, and
-    /// counted if they declare storage, a case or a type.
+    /// Reads declarations. Members it doesn't understand are skipped and counted.
     func add(_ text: [UInt8]) {
         text.withUnsafeBufferPointer { b in
             let q = StxParser(ctx, b, mode: .printed)
@@ -53,21 +69,54 @@ extension StxTypeTable {
             /// extension adds to, or neither.
             var scopes: [(decl: Int, path: StxName)] = []
             while q.pos < q.end {
-                q.newlines(); q.blanks()
+                between(q)
                 if q.pos >= q.end { break }
-                if q.c == 0x7d { if !scopes.isEmpty { scopes.removeLast() }; q.line(); continue }
+                if q.c == 0x7d { if !scopes.isEmpty { scopes.removeLast() }; q.pos += 1; continue }
                 let depth = scopes.count
-                do { try member(q, &scopes) } catch { unread += 1 }
-                // The rest of the line, and whether it opens a brace.
-                q.line()
-                var e = q.pos
-                while e > 0 && q.p[e - 1] == 0x20 { e -= 1 }
-                if e > 0 && q.p[e - 1] == 0x7b && scopes.count == depth { scopes.append((-1, .none)) }
+                do { try member(q, &scopes) } catch {
+                    unread += 1
+                    if scopes.count > depth { scopes.removeLast() }
+                }
+                if scopes.count == depth { rest(q) }
             }
         }
     }
 
-    /// One line. Pushes a scope if it opens a type or an extension.
+    /// Blanks, line ends, semicolons and comments.
+    private func between(_ q: StxParser) {
+        while q.pos < q.end {
+            if q.c == 0x20 || q.c == 9 || q.c == 10 || q.c == 13 || q.c == 0x3b { q.pos += 1 }
+            else if q.looking(at: "//") { q.line() }
+            else if q.looking(at: "/*") { q.blockComment() }
+            else { return }
+        }
+    }
+
+    /// The rest of a member: up to the end of the line, a `;` or the `}` around it. Braces
+    /// that it opens are its own.
+    private func rest(_ q: StxParser) {
+        var depth = 0
+        while q.pos < q.end {
+            switch q.c {
+            case 0x7b: depth += 1
+            case 0x7d: if depth == 0 { return }; depth -= 1
+            case 10, 0x3b: if depth == 0 { return }
+            case 0x22:
+                q.pos += 1
+                while q.pos < q.end && q.c != 0x22 && q.c != 10 { q.pos += q.c == 0x5c ? 2 : 1 }
+                if q.pos >= q.end { q.pos = q.end; return }
+                if q.c == 10 { continue }
+            case 0x2f:
+                if q.looking(at: "//") { q.line(); continue }
+                if q.looking(at: "/*") { q.blockComment(); continue }
+            default: break
+            }
+            q.pos += 1
+        }
+    }
+
+    /// One member. Pushes a scope if it opens a type or an extension, and leaves the
+    /// position after the brace.
     private func member(_ q: StxParser, _ scopes: inout [(decl: Int, path: StxName)]) throws(StxError) {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
@@ -105,13 +154,32 @@ extension StxTypeTable {
                 continue
             }
             if isWord("let") || isWord("var") {
-                guard stored else { return }
+                guard decl >= 0 && decls[decl].kind != .protocol else { return }
                 let isLet = isWord("let")
-                let name = try q.word()
-                try q.expect(0x3a, "expected ':'")
-                q.blanks()
-                let field = StxField(name: name, type: try q.type(), isLet: isLet, isStatic: isStatic || decl < 0, ownership: ownership)
-                if decl >= 0 { decls[decl].fields.append(field) }
+                repeat {
+                    q.blanks()
+                    var list = [try q.word()]
+                    while q.accept(0x2c) { q.blanks(); list.append(try q.word()) }      // `var a, b: Int`
+                    // `var c = C()`, `var n = 0`: hand-written tests have no more than that.
+                    if !stored && q.accept(0x3d) {
+                        q.blanks()
+                        guard let type = try initialType(q) else { return }
+                        for name in list {
+                            decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership))
+                        }
+                        return
+                    }
+                    // Only a stored property matters; another's type may be anything.
+                    if !stored && !q.accept(0x3a) { return }
+                    if stored { try q.expect(0x3a, "expected ':'") }
+                    q.blanks()
+                    let type = try q.type()
+                    q.blanks()
+                    if !stored && q.c == 0x7b && !hasObservers(q) { return }
+                    for name in list {
+                        decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership))
+                    }
+                } while q.accept(0x2c)
                 return
             }
             if isWord("case") {
@@ -134,6 +202,14 @@ extension StxTypeTable {
                 addAlias(qualified(outer, name), parameters, try q.type())
                 return
             }
+            if isWord("associatedtype") {
+                guard decl >= 0 else { return }
+                let name = try q.word()
+                let inherited = try inheritance(q)
+                let defaultType = q.accept(0x3d) ? try q.type() : StxType.none
+                decls[decl].associatedTypes.append((name, inherited, defaultType, try whereClause(q, close: 10)))
+                return
+            }
             let kind: StxTypeDecl.Kind
             if isWord("struct") { kind = .struct }
             else if isWord("enum") { kind = .enum }
@@ -146,9 +222,14 @@ extension StxTypeTable {
                 q.blanks()
                 let t = try q.type()
                 scopes.append((-1, path(t)))
-                scopes[scopes.count - 1].decl = index(scopes[scopes.count - 1].path)
+                let decl = index(scopes[scopes.count - 1].path)
+                scopes[scopes.count - 1].decl = decl
+                let inherited = try inheritance(q)
+                let requirements = try whereClause(q)
+                for p in inherited { conformances.append(StxDeclConformance(type: t, decl: decl, protocol: p, requirements: requirements)) }
+                try open(q)
                 return
-            } else if isWord("func") || isWord("init") || isWord("subscript") || isWord("associatedtype") || isWord("import")
+            } else if isWord("func") || isWord("init") || isWord("subscript") || isWord("import")
                         || isWord("operator") || isWord("precedencegroup") || isWord("macro") || isWord("get") || isWord("set") {
                 return
             } else { // a modifier, `private(set)`
@@ -158,26 +239,68 @@ extension StxTypeTable {
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.hasRawLayout = rawLayout
             q.blanks()
-            if q.c == 0x3c { d.parameters = names(try q.genericSignature()) }
-            if q.accept(0x3a) {
-                repeat {
-                    q.blanks()
-                    if q.looking(at: "~") { // ~Copyable
-                        if q.looking(at: "~Copyable") { d.isNoncopyable = true }
-                    }
-                    d.inherited.append(try q.type())
-                } while q.accept(0x2c)
+            if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
+            d.inherited = try inheritance(q)
+            for t in d.inherited where ctx[t].kind == .inverse {
+                if ctx.bytes(ctx[ctx.elem(t, 0).type].name).elementsEqual([0x43, 0x6f, 0x70, 0x79, 0x61, 0x62, 0x6c, 0x65]) { d.isNoncopyable = true }
             }
+            d.requirements = try whereClause(q)
             let i = declare(d)
             if kind == .enum && isIndirect { indirectEnums.insert(i) }
             // `where` clauses only constrain parameters.
             scopes.append((i, d.path))
-            q.line()
-            var e = q.pos
-            while e > 0 && q.p[e - 1] == 0x20 { e -= 1 }
-            if e == 0 || q.p[e - 1] != 0x7b { scopes.removeLast() }
+            try open(q)
             return
         }
+    }
+
+    private func open(_ q: StxParser) throws(StxError) {
+        while q.c == 0x20 || q.c == 10 { q.pos += 1 }
+        try q.expect(0x7b, "expected '{'")
+    }
+
+    /// The type of `C()`, `7`, `"a"` or `true`; nil for anything else.
+    private func initialType(_ q: StxParser) throws(StxError) -> StxType? {
+        func swift(_ s: StaticString) -> StxType { ctx.internType(.name, name: ctx.intern(s)) }
+        if q.c == 0x22 { return swift("String") }
+        if q.c == 0x2d || StxParser.isDigit(q.c) {
+            while q.c == 0x2d || StxParser.isIdent(q.c) { q.pos += 1 }
+            return swift(q.c == 0x2e ? "Double" : "Int")
+        }
+        if q.looking(atWord: "true") || q.looking(atWord: "false") { return swift("Bool") }
+        guard StxParser.isIdent(q.c) || q.c == 0x5b else { return nil }
+        let t = try q.type()
+        return q.c == 0x28 ? t : nil
+    }
+
+    /// At the `{` after a property's type: `{ didSet {...} }`.
+    private func hasObservers(_ q: StxParser) -> Bool {
+        let save = q.pos
+        defer { q.pos = save }
+        q.pos += 1
+        between(q)
+        return q.looking(atWord: "willSet") || q.looking(atWord: "didSet")
+    }
+
+    /// `: A, @unchecked B & C`, or nothing.
+    private func inheritance(_ q: StxParser) throws(StxError) -> [StxType] {
+        var out: [StxType] = []
+        guard q.accept(0x3a) else { return out }
+        repeat {
+            q.blanks()
+            var t = try q.type()
+            while ctx[t].kind == .attributed { t = ctx.elem(t, 0).type }
+            if ctx[t].kind == .composition { out += ctx.elems(t).map { $0.type } } else { out.append(t) }
+        } while q.accept(0x2c)
+        return out
+    }
+
+    /// `where A : B` in front of a `{` or the end of the line, or nothing.
+    private func whereClause(_ q: StxParser, close: UInt8 = 0x7b) throws(StxError) -> StxType {
+        q.blanks()
+        guard q.looking(atWord: "where") else { return .none }
+        q.pos += 5
+        return try q.whereClause(close: close)
     }
 
     private func skipParentheses(_ q: StxParser) {

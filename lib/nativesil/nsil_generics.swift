@@ -8,7 +8,8 @@ public enum NsilRequirement {
   case conformance(BridgedASTType, ProtocolDecl)
   case superclass(BridgedASTType, BridgedASTType)
   case sameType(BridgedASTType, BridgedASTType)
-  /// AnyObject and other layout constraints. `name` is empty for AnyObject.
+  /// AnyObject and other layout constraints. `name` is empty for AnyObject. Also
+  /// `~Copyable` and `~Escapable`, under these names.
   case layout(BridgedASTType, name: swift.Identifier, isClass: Bool)
 
   func hash(into h: inout NsilHash) {
@@ -79,50 +80,150 @@ public struct BridgedGenericSignature {
     impl == nil || !type.hasTypeParameter() ? type : node.context.mapIntoEnvironment(type, self)
   }
 
-  /// The type a parameter is made equal to: concrete, or an earlier parameter.
+  /// The type a parameter is made equal to: concrete, or a parameter or member that comes
+  /// before it.
   func reduce(_ type: BridgedASTType) -> BridgedASTType {
     if impl == nil || !type.hasTypeParameter() { return type }
     var t = type
-    // Requirements can form chains but not cycles; the bound is for bad input.
-    for _ in 0 ..< 8 {
+    // Each step gives a smaller type; the bound is for bad input.
+    for _ in 0 ..< 16 {
       let next = node.context.map(t) { x in
-        for r in node.requirements {
-          if case .sameType(let a, let b) = r, a.type == x.type { return b }
-        }
-        return nil
+        let k = x.node.kind
+        return k == .genericParam || k == .dependentMember ? smaller(x) : nil
       }
       if next.type == t.type { break }
       t = next
     }
     return t
   }
+
+  /// What a requirement of the signature, or of a protocol that some base of `x` conforms
+  /// to, makes equal to `x`, if that is smaller.
+  private func smaller(_ x: BridgedASTType) -> BridgedASTType? {
+    var best = x
+    func same(_ a: BridgedASTType, _ b: BridgedASTType) {
+      if a.type == x.type && Self.precedes(b, best) { best = b }
+      if b.type == x.type && Self.precedes(a, best) { best = a }
+    }
+    for r in node.requirements { if case .sameType(let a, let b) = r { same(a, b) } }
+    var base = x, length = 0
+    while base.node.kind == .dependentMember && length < 8 {
+      base = base.node.children[0]
+      length += 1
+      for p in allProtocols(of: base) {
+        for r in p.nsilRequirements {
+          guard case .sameType(let a, let b) = r else { continue }
+          // Only rules about a member at this distance can be about `x`.
+          if Self.length(a) == length || Self.length(b) == length { same(Self.replaceSelf(a, base), Self.replaceSelf(b, base)) }
+        }
+      }
+    }
+    return best.type == x.type ? nil : best
+  }
+
+  private static func length(_ t: BridgedASTType) -> Int {
+    var n = 0, t = t
+    while t.node.kind == .dependentMember { t = t.node.children[0]; n += 1 }
+    return n
+  }
+  /// Concrete types, then shorter chains of members, then by parameter and name.
+  private static func precedes(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
+    func rank(_ t: BridgedASTType) -> Int {
+      let k = t.node.kind
+      return k == .genericParam || k == .dependentMember ? length(t) : -1
+    }
+    let m = rank(a), n = rank(b)
+    if m != n { return m < n }
+    if m < 0 || a.type == b.type { return false }
+    var x = a.node, y = b.node, result = false
+    while x.kind == .dependentMember {      // the innermost difference decides
+      if x.name != y.name { result = String(x.name.str()) < String(y.name.str()) }
+      x = x.children[0].node
+      y = y.children[0].node
+    }
+    return x === y ? result : (x.a, x.b) < (y.a, y.b)
+  }
+  /// `Self.A` -> `base.A`
+  private static func replaceSelf(_ t: BridgedASTType, _ base: BridgedASTType) -> BridgedASTType {
+    t.node.context.map(t) { $0.node.kind == .genericParam ? base : nil }
+  }
+
   func concreteType(of param: BridgedASTType) -> BridgedASTType? {
     let r = reduce(param)
     return r.hasTypeParameter() ? nil : r
   }
+
+  /// The requirements whose subject is this type: the signature's, and for `T.A` those that
+  /// the protocols of T have for A.
+  private func forEachRequirement(of subject: BridgedASTType, _ body: (NsilRequirement) -> ()) {
+    func subjectOf(_ r: NsilRequirement) -> BridgedASTType? {
+      switch r {
+      case .conformance(let t, _), .superclass(let t, _), .layout(let t, _, _): return t
+      case .sameType: return nil
+      }
+    }
+    for r in requirements where subjectOf(r)?.type == subject.type { body(r) }
+    var base = subject, length = 0
+    while base.node.kind == .dependentMember && length < 4 {
+      base = base.node.children[0]
+      length += 1
+      for p in allProtocols(of: base) {
+        for r in p.nsilRequirements {
+          guard let s = subjectOf(r), Self.length(s) == length, Self.replaceSelf(s, base).type == subject.type else { continue }
+          if case .superclass(let t, let c) = r { body(.superclass(t, Self.replaceSelf(c, base))) } else { body(r) }
+        }
+      }
+    }
+  }
+  /// The protocols a parameter or member conforms to, with those they inherit from.
+  func allProtocols(of subject: BridgedASTType) -> [ProtocolDecl] {
+    var r: [ProtocolDecl] = []
+    func add(_ p: ProtocolDecl) { if !r.contains(where: { $0 === p }) { r.append(p) } }
+    for p in protocols(of: subject) {
+      add(p)
+      for q in p.nsilInheritedProtocols { add(q) }
+    }
+    return r
+  }
+
   func protocols(of subject: BridgedASTType) -> [ProtocolDecl] {
     var r: [ProtocolDecl] = []
+    if impl == nil { return r }
+    forEachRequirement(of: subject) { q in
+      if case .conformance(_, let p) = q { r.append(p) }
+    }
+    // `T.A == U.B`: what U says about B holds for T.A.
     for q in requirements {
-      if case .conformance(let t, let p) = q, t.type == subject.type { r.append(p) }
+      guard case .sameType(let a, let b) = q else { continue }
+      let other = a.type == subject.type ? b : b.type == subject.type ? a : nil
+      if let other, other.node.kind == .dependentMember, other.node.children[0].type != subject.type {
+        forEachRequirement(of: other) { q in
+          if case .conformance(_, let p) = q { r.append(p) }
+        }
+      }
     }
     return r
   }
   func superclass(of subject: BridgedASTType) -> BridgedASTType {
-    for q in requirements {
-      if case .superclass(let t, let s) = q, t.type == subject.type { return s }
+    var found = BridgedASTType(type: nil)
+    if impl == nil { return found }
+    forEachRequirement(of: subject) { q in
+      if case .superclass(_, let s) = q, found.type == nil { found = s }
     }
-    return BridgedASTType(type: nil)
+    return found
   }
   func requiresClass(_ subject: BridgedASTType) -> Bool {
-    for q in requirements {
+    var result = false
+    if impl == nil { return false }
+    forEachRequirement(of: subject) { q in
       switch q {
-      case .layout(let t, _, let isClass): if isClass && t.type == subject.type { return true }
-      case .superclass(let t, _): if t.type == subject.type { return true }
-      case .conformance(let t, let p): if t.type == subject.type && p.requiresClass { return true }
+      case .layout(_, _, let isClass): if isClass { result = true }
+      case .superclass: result = true
+      case .conformance(_, let p): if p.requiresClass { result = true }
       case .sameType: break
       }
     }
-    return false
+    return result
   }
   func conforms(_ subject: BridgedASTType, to proto: ProtocolDecl) -> Bool {
     for p in protocols(of: subject) {
@@ -223,9 +324,41 @@ extension NsilASTContext {
         let base = substitute(n.children[0], subs)
         if base.type == n.children[0].type { return x }
         return memberType(base, n.name, n.decl.decl as? ProtocolDecl, subs)
+      case .tuple, .pack, .silPack:
+        return n.children.contains { $0.node.kind == .packExpansion } ? expanded(n, subs) : nil
       default: return nil
       }
     }
+  }
+
+  /// `(Int, repeat each T)` for a pack `T`: with an element for each of the pack's.
+  private func expanded(_ n: NsilTypeNode, _ subs: BridgedSubstitutionMap) -> BridgedASTType {
+    var k = NsilTypeKey(n.kind)
+    k.a = n.a
+    func add(_ t: BridgedASTType, _ label: swift.Identifier) {
+      k.children.append(t)
+      k.labels.append(label)
+    }
+    for (i, c) in n.children.enumerated() {
+      let label = i < n.labels.count ? n.labels[i] : swift.Identifier()
+      guard c.node.kind == .packExpansion, case let count = substitute(c.node.children[1], subs), count.node.kind == .pack || count.node.kind == .silPack else {
+        add(substitute(c, subs), label)
+        continue
+      }
+      for j in 0 ..< count.node.children.count {
+        // The pattern with the packs' elements at this place.
+        let replacements = subs.replacements.map { r -> BridgedASTType in
+          guard r.type != nil, r.node.kind == .pack || r.node.kind == .silPack, j < r.node.children.count else { return r }
+          let e = r.node.children[j]
+          return e.node.kind == .packExpansion ? e.node.children[0] : e
+        }
+        let p = substitute(c.node.children[0], substitutionMap(subs.signature, replacements)), e = count.node.children[j]
+        add(e.node.kind == .packExpansion ? packExpansion(pattern: p, count: e.node.children[1]) : p, j == 0 ? label : swift.Identifier())
+      }
+    }
+    if !k.labels.contains(where: { !$0.isEmpty }) { k.labels = [] }
+    if n.kind == .tuple && k.children.count == 1 && k.labels.isEmpty && k.children[0].node.kind != .packExpansion { return k.children[0] }
+    return type(k)
   }
 
   /// The associated type `name` of `base`. If its witness is not known, a dependent
@@ -241,7 +374,7 @@ extension NsilASTContext {
         : archetype(NsilArchetypeKind(rawValue: n.a)!, member, n.signature, id: n.b)
     }
     if let proto {
-      for c in subs.conformances where c.getType().type == base.type && c.isConcrete()
+      for c in subs.conformances where c.isValid() && c.getType().type == base.type && c.isConcrete()
         && c.getRequirement().getAs(ProtocolDecl.self) === proto {
         if let w = c.typeWitness(name) { return w }
       }
@@ -270,6 +403,10 @@ public final class NsilConformanceNode: NsilObject {
   public var associatedConformances: [(type: BridgedASTType, proto: ProtocolDecl, conformance: BridgedConformance)] = []
   /// Conformance requirements of a conditional conformance, about the generic parameters.
   public var conditionalRequirements: [NsilRequirement] = []
+  /// Only for printing: the signature of the extension that declares the conformance, if it
+  /// is not the type's own, and the module that this is in.
+  public var signature = BridgedGenericSignature()
+  public var moduleName = swift.Identifier()
   unowned(unsafe) let context: NsilASTContext
 
   init(_ k: NsilConformanceKind, _ t: BridgedASTType, _ p: ProtocolDecl, _ b: BridgedConformance,
@@ -428,7 +565,9 @@ public struct BridgedConformance {
     case .specialized: return n.base.typeWitness(name)?.subst(n.substitutions)
     default:
       for w in n.typeWitnesses where w.name == name { return w.type }
-      return nil
+      guard n.kind == .normal, let t = n.context.typeWitnessProvider?(self, name) else { return nil }
+      n.typeWitnesses.append((name, t))
+      return t
     }
   }
 

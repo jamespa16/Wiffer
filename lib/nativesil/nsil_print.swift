@@ -116,6 +116,7 @@ func nsilDescribe(_ t: BridgedASTType) -> String {
   case .builtinNonDefaultDistributedActorStorage: return "Builtin.NonDefaultDistributedActorStorage"
   case .builtinPackIndex: return "Builtin.PackIndex"
   case .builtinSILToken: return "Builtin.SILToken"
+  case .builtinImplicitActor: return "Builtin.ImplicitActor"
   case .builtinVector: return "Builtin.Vec" + String(n.a) + "x" + String(child(0).dropFirst(8))
   case .builtinFixedArray: return "Builtin.FixedArray<" + child(0) + ", " + child(1) + ">"
   case .builtinBorrow: return "Builtin.Borrow<" + child(0) + ">"
