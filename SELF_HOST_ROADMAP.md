@@ -941,6 +941,8 @@ route, size and speed.
   host-only, as with upstream's build).
 - **Speed:** that test262 sample took 576 s against 239 s with upstream's build (QEMU
   TCG, one run each on a busy machine).
+  A later pair, after the copies by words, took 930 s and 342 s: the same tests pass, and
+  both builds were slower, so the machine's load decides more than the change did.
 - **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
   kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
   compared: types with type parameters, and at most 11 per program that SIL source can't
