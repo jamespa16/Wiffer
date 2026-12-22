@@ -34,8 +34,9 @@ class Fixture:
 
     def host(self, command, **variables):
         env = {k: v for k, v in os.environ.items() if not k.startswith("WIFFER_")}
-        # The stand-in tools only print FIXTURE, so it needn't be a real path.
-        env.update(PATH=f"{self.tree}/bin:{env['PATH']}", FIXTURE="/f", LIMINE_SHARE="/share", **variables)
+        # The stand-in tools only print FIXTURE here, so it needn't be a real
+        # path; short ones, for the shell's line length.
+        env.update(PATH=f"{self.tree}/bin:{env['PATH']}", FIXTURE="", LIMINE_SHARE="/s", **variables)
         return subprocess.run(command, shell=True, cwd=self.tree, env=env, check=True, capture_output=True, text=True).stdout
 
     def make(self):
@@ -82,8 +83,9 @@ def wbuild_checks(s, fixture, timeout, check):
 
     s.command("cd /disk/tree")
     for (mode, option), want in zip(MODES, fixture.commands):
-        got = run("wbuild -n --toolchain upstream --swift-resources /f/resources --limine-share /share "
-                  "--host-embedded /f/resources/embedded/x86_64-unknown-linux-gnu" + option)
+        if "--asm" in option:
+            option += " --host-embedded /resources/embedded/x86_64-unknown-linux-gnu"
+        got = run("wbuild -n --toolchain upstream --swift-resources /resources --limine-share /s" + option)
         check(want.count("\n") > 50, f"build.sh prints commands {mode}")
         same(got, want, f"--dry-run prints build.sh's commands {mode}")
     same(run("wbuild --dry-run"), fixture.swallow, "--dry-run with Swallow: as on the host")
@@ -101,8 +103,10 @@ def wbuild_checks(s, fixture, timeout, check):
     check("DIFFERS: build/user/plain\nverify: 1 of 7 files are not the same\n" in got, "verify: finds a change", repr(got))
     s.command("write lib/a_c/a_c.swift changed")
     got = run("wbuild")
-    check("CACHED: user/plain\n" in got and "FAILED: user/p_y: can't run swallow\n" in got and "CACHED: build/kernel.elf\n" in got
-          and "wbuild: failed: user/p_y" in got, "an edit rebuilds its user, which needs a compiler", repr(got))
+    # user/plain is after user/p_y, and nothing starts after a failure.
+    check("CACHED: build/kernel.elf\n" in got and "CACHED: user/p\n" in got and "FAILED: user/p_y: can't run swallow\n" in got
+          and "wbuild: failed: user/p_y" in got and "user/plain" not in got,
+          "an edit rebuilds its user, which needs a compiler", repr(got))
     got = run("wbuild install")
     check("install isn't implemented yet" in got and "/boot: no EFI system partition" in got, "install says what's missing", repr(got))
 
