@@ -164,6 +164,16 @@ final class NsilInstCloner {
       }
     default: break
     }
+    if mapper != nil && kind.hasTypeDependentOperands {
+      // A type parameter may be an opened archetype of the caller now.
+      var mentioned = [type.ast] + (m.detail.map { $0.types + $0.loweredTypes.map { $0.ast } + $0.substitutions.replacements } ?? [])
+      switch kind {
+      case .applyInst, .tryApplyInst, .beginApplyInst, .partialApplyInst: mentioned += m.payloadSubstitutions.replacements
+      default: break
+      }
+      let more = module.typeDependentOperands(mentioned).filter { !dependent.contains($0) }
+      if !more.isEmpty { module.setOperands(c, operands, typeDependent: dependent + more) }
+    }
     m.retainReferencedFunctions()
     if kind.category == .multiple {
       let old = n.extra!.results

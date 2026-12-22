@@ -24,6 +24,17 @@ struct StxCase {
     var isIndirect = false
 }
 
+/// `@_rawLayout(...)`: storage that no field describes. `size: 4, alignment: 4`, `like: T`, or
+/// `likeArrayOf: T, count: N`; the latter two can say `movesAsLike`.
+struct StxRawLayout {
+    /// Both 0 if it is like a type.
+    var size = 0, alignment = 0
+    var like = StxType.none
+    /// An integer or a parameter.
+    var count = StxType.none
+    var movesAsLike = false
+}
+
 struct StxTypeDecl {
     enum Kind: UInt8 { case `struct`, `class`, `enum`, `protocol` }
     var kind: Kind
@@ -42,8 +53,8 @@ struct StxTypeDecl {
     var cases: [StxCase] = []
     var hasDeinit = false
     var isNoncopyable = false
-    /// `@_rawLayout(...)`: storage that no field describes.
-    var hasRawLayout = false
+    var rawLayout: StxRawLayout? = nil
+    var hasRawLayout: Bool { rawLayout != nil }
     /// `@objc protocol P`, which only classes conform to.
     var isObjC = false
     /// `@_eagerMove`, `@_lexical`: when values of the type end.
@@ -127,27 +138,62 @@ extension StxTypeTable {
         }
     }
 
+    /// `(like: T, movesAsLike)`
+    private func rawLayout(_ q: StxParser) throws(StxError) -> StxRawLayout {
+        func number() throws(StxError) -> Int {
+            q.blanks()
+            var n = 0
+            let start = q.pos
+            while StxParser.isDigit(q.c), n < 1 << 40 { n = n * 10 + Int(q.c - 0x30); q.pos += 1 }
+            if q.pos == start || StxParser.isDigit(q.c) { throw q.error("expected a size") }
+            return n
+        }
+        var r = StxRawLayout()
+        try q.expect(0x28, "expected '('")
+        repeat {
+            if q.accept(word: "movesAsLike") { r.movesAsLike = true; continue }
+            let isSize = q.accept(word: "size"), isAlignment = !isSize && q.accept(word: "alignment")
+            let isLike = !isSize && !isAlignment && (q.accept(word: "likeArrayOf") || q.accept(word: "like"))
+            if !isSize && !isAlignment && !isLike { try q.expect(word: "count", "expected what @_rawLayout can say") }
+            try q.expect(0x3a, "expected ':'")
+            q.blanks()
+            if isSize { r.size = try number() }
+            else if isAlignment { r.alignment = try number() }
+            else if isLike { r.like = try q.type() }
+            else { r.count = try q.type() }
+        } while q.accept(0x2c)
+        try q.expect(0x29, "expected ')'")
+        // Attributes on a line of their own.
+        let save = q.pos
+        q.blanks()
+        if q.c == 10 { q.newlines() } else { q.pos = save }
+        return r
+    }
+
     /// One member. Pushes a scope if it opens a type or an extension, and leaves the
     /// position after the brace.
     private func member(_ q: StxParser, _ scopes: inout [(decl: Int, path: StxName)]) throws(StxError) {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false, alignment = 0
+        var stored = false, isStatic = false, isIndirect = false, rawLayout: StxRawLayout? = nil, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false, alignment = 0
         var ownership = StxField.Ownership.strong, access = StxTypeDecl.Access.internal, usableFromInline = false
         while true {
             q.blanks()
             if q.c == 0x40 { // an attribute
                 q.pos += 1
                 if q.looking(atWord: "_hasStorage") { stored = true }
-                if q.looking(atWord: "_rawLayout") { rawLayout = true }
                 if q.looking(atWord: "objc") { isObjC = true }
                 if q.looking(atWord: "_eagerMove") { eagerMove = true }
                 if q.looking(atWord: "_lexical") { lexical = true }
                 if q.looking(atWord: "usableFromInline") { usableFromInline = true }
                 if q.looking(atWord: "_addressableForDependencies") { addressable = true }
-                let isAlignment = q.looking(atWord: "_alignment")
+                let isAlignment = q.looking(atWord: "_alignment"), isRawLayout = q.looking(atWord: "_rawLayout")
                 while StxParser.isIdent(q.c) { q.pos += 1 }
+                if isRawLayout {
+                    rawLayout = StxRawLayout()
+                    if q.c == 0x28 { rawLayout = try self.rawLayout(q); continue }
+                }
                 if isAlignment && q.c == 0x28 {
                     var i = q.pos + 1
                     while i < q.end, StxParser.isDigit(q.p[i]), alignment < 1 << 20 { alignment = alignment * 10 + Int(q.p[i] - 0x30); i += 1 }
@@ -270,7 +316,7 @@ extension StxTypeTable {
                 continue
             }
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
-            d.hasRawLayout = rawLayout
+            d.rawLayout = rawLayout
             d.isObjC = isObjC
             d.isEagerMove = eagerMove
             d.isLexical = lexical

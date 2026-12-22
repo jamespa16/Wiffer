@@ -313,11 +313,11 @@ public struct BridgedType: Equatable, Hashable {
   public func isAutodiffBranchTracingEnumInVJP(_ f: BridgedFunction) -> Bool { false }
   public func mayHaveCustomDeinit(_ f: BridgedFunction) -> Bool { props(in: f).contains(.customDeinit) }
   public func getRawLayoutSubstitutedLikeType() -> BridgedASTType {
-    guard let l = nominal?.nsilNominal!.rawLayoutLike, l.type != nil else { return BridgedASTType(type: nil) }
+    guard let l = nominal?.nsilResolve().rawLayoutLike, l.type != nil else { return BridgedASTType(type: nil) }
     return l.subst(ast.getContextSubstitutionMap())
   }
   public func getRawLayoutSubstitutedCountType() -> BridgedASTType {
-    guard let c = nominal?.nsilNominal!.rawLayoutCount, c.type != nil else { return BridgedASTType(type: nil) }
+    guard let c = nominal?.nsilResolve().rawLayoutCount, c.type != nil else { return BridgedASTType(type: nil) }
     return c.subst(ast.getContextSubstitutionMap())
   }
 

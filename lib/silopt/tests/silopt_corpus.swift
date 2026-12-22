@@ -6,6 +6,10 @@
 //   SILOPT_STDLIB=Swift.sil    its functions, for passes that load what they need
 //   SILOPT_PASSES=a,b+c         passes to run, `+` for several on the same copy; else all
 //                               @diagnostic, @performance, @lowering: all of a pipeline that is here
+//   SILOPT_LINK=names           as the frontend links Embedded Swift (sil-opt doesn't): with these functions of the
+//                               runtime; prints the functions that there are at the end
+//   SILOPT_OVERLOAD=a,b         where the text leaves open which requirement is meant: the one whose witness has
+//                               `a` in its name, or else `b` (sil-opt reads the text, too, and has its own choice)
 //   SILOPT_ORACLE=path          also runs upstream's sil-opt and compares the functions
 
 private struct StCorpusSum {
@@ -43,6 +47,18 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         for f in l.module.functions { input.insert(f.name.string) }
         var options = run.options
         if let f = l.module.functions.first(where: { _ in true }) { options.typeLayout = { stLayout($0.type, f) } }
+        let linked = getenv("SILOPT_LINK").flatMap { hostReadFile(String(cString: $0)) }
+        if let linked {
+            options.isEmbedded = true
+            options.linkedFunctions = linked.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+        }
+        if let o = getenv("SILOPT_OVERLOAD") {
+            let words = String(cString: o).split(separator: ",").map { Array($0.utf8) }
+            l.module.overloadChooser = { found in
+                for w in words { if let f = found.first(where: { stFind(w, in: Array($0.function.name.string.utf8)) != nil }) { return f } }
+                return nil
+            }
+        }
         let m = SoptPassManager(l.module, options)
         // Functions that are wrong before the pass say nothing about it.
         var wrong: Set<String> = []
@@ -71,6 +87,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if r.example.isEmpty { r.example = "\(path.split(separator: "/").last!) @\(e.function): \(e.message)" }
             if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.function): \(e.message)") }
         }
+        if linked != nil { for f in l.module.functions { print("    \(f.isDefinition ? "has" : "declares") \(f.name.string)") } }
         guard let tool = getenv("SILOPT_ORACLE") else { return }
         let theirs = stOracle(String(cString: tool), path, run, library, input), (ours, names) = stBodiesAndNames(l, input)
         if theirs.functions.isEmpty { print("    \(r.name): \(theirs.problem)"); return }

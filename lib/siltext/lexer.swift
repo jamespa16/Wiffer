@@ -45,6 +45,8 @@ final class StxParser {
     var wordEscaped = false
     /// In the payload of an enum case: `(String? = nil)`.
     var skipsDefaultValues = false
+    /// Fills StxBody.lines.
+    var recordsLines = false
 
     // Reused storage (types.swift, parse.swift).
     var frames: [StxTypeFrame] = []
