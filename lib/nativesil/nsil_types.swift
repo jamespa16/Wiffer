@@ -533,6 +533,16 @@ public struct BridgedASTType {
     for p in n.protocols where p.requiresClass { return true }
     return false
   }
+  /// `any P<Int>`, here or in a part of the type.
+  var hasParameterizedExistential: Bool {
+    var work = [self]
+    while let t = work.popLast() {
+      let n = t.node
+      if n.kind == .existential && n.children.contains(where: { $0.node.decl.decl is ProtocolDecl && !$0.node.children.isEmpty }) { return true }
+      work += n.children
+    }
+    return false
+  }
   public func isDynamicSelf() -> Bool { isKind(.dynamicSelf) }
   public func isGenericTypeParam() -> Bool { isKind(.genericParam) }
   public func isInteger() -> Bool { isKind(.integer) }

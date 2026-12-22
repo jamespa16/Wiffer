@@ -9,6 +9,8 @@ public final class NsilModule {
   /// False in modules with opaque values: `alloc_stack`-free SIL before AddressLowering.
   public var hasLoweredAddresses = true
   public var isSerialized = false
+  /// True where the runtime has Objective-C: any class may then be an NSError.
+  public var usesObjCInterop = false
   /// Embedded and the like are features: `ast.features`.
   public var isWholeModule = true
 

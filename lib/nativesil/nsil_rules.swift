@@ -17,34 +17,54 @@ func nsilMerge(_ a: NsilOwnership?, _ b: NsilOwnership) -> NsilOwnership? {
 }
 
 /// The ownership that a forwarding instruction with these operands gets. A noncopyable
-/// value made of nothing is owned, though nothing was consumed: destroying it runs its deinit.
+/// struct or enum made of nothing or of trivial values is owned, though nothing was consumed:
+/// destroying it runs its deinit (ValueOwnershipKind::forwardToInit).
 func nsilForwardedOwnership(_ operands: [SwiftObject], of inst: NsilInstNode? = nil) -> NsilOwnership {
-  if operands.isEmpty, let inst, inst.nsilValueType.isMoveOnly() { return .Owned }
   var o: NsilOwnership? = .None
   for p in operands { o = nsilMerge(o, BridgedValue(obj: p).getOwnership()) }
-  return o ?? .None     // upstream asserts; the verifier reports it
+  let merged = o ?? .None     // upstream asserts; the verifier reports it
+  if merged == .None, let inst, inst.nsilKind == .structInst || inst.nsilKind == .enumInst,
+     inst.nsilValueType.isMoveOnly() { return .Owned }
+  return merged
 }
 
-/// SILResultInfo::getOwnershipKind.
-private func ownership(of r: BridgedResultInfo, _ f: BridgedFunction) -> NsilOwnership {
+/// SILResultInfo::getOwnershipKind (lib/SIL/IR/SILType.cpp). An unowned result counts as
+/// owned: a retain follows the call.
+private func ownership(of r: BridgedResultInfo, _ type: BridgedASTType, _ f: BridgedFunction) -> NsilOwnership {
   switch r.convention {
   case .Owned, .Autoreleased: return .Owned
-  case .Unowned, .UnownedInnerPointer: return BridgedType(r.type.getRawType()).isTrivial(f) ? .None : .Unowned
+  case .Unowned: return BridgedType(type).isTrivial(f) ? .None : .Owned
+  case .UnownedInnerPointer: return BridgedType(type).isTrivial(f) ? .None : .Unowned
   case .Guaranteed: return .Guaranteed
-  case .Indirect, .Pack, .GuaranteedAddress, .Inout: return .None
+  case .Indirect, .Pack: return f.hasLoweredAddresses() ? .None : .Owned
+  case .GuaranteedAddress: return f.hasLoweredAddresses() ? .None : .Guaranteed
+  case .Inout: return .None
   }
+}
+
+/// The ownership of the direct results of a function together. `map`: of its types to those
+/// of `f`.
+private func directResultOwnership(_ info: NsilFunctionInfo, _ f: BridgedFunction, _ map: (BridgedASTType) -> BridgedASTType) -> NsilOwnership {
+  let lowered = f.hasLoweredAddresses()
+  var o: NsilOwnership? = .None
+  for r in info.results {
+    if r.convention == .Pack || (r.convention == .Indirect && lowered) { continue }
+    o = nsilMerge(o, ownership(of: r, map(r.type.getRawType().substLowered(info.patternSubstitutions)), f))
+  }
+  return o ?? .None
 }
 
 /// visitFullApplySite
 private func resultOwnership(ofApply a: BridgedInstruction, _ type: BridgedType, _ f: BridgedFunction) -> NsilOwnership {
   if type.isAddress() || type.isTrivial(f) { return .None }
-  let lowered = f.hasLoweredAddresses()
-  var o: NsilOwnership? = .None
-  for r in a.ApplySite_getSubstitutedCalleeType().node.function!.results {
-    if r.convention == .Pack || (r.convention == .Indirect && lowered) { continue }
-    o = nsilMerge(o, r.convention == .Indirect ? .Owned : ownership(of: r, f))
-  }
-  return o ?? .None
+  return directResultOwnership(a.ApplySite_getSubstitutedCalleeType().node.function!, f) { $0 }
+}
+
+/// What a return asks for follows from the function's type, not from the value
+/// (ReturnInst's constructor).
+private func returnOwnership(_ value: BridgedValue, _ f: BridgedFunction) -> NsilOwnership {
+  if value.getType().isTrivial(f) { return .None }
+  return directResultOwnership(f.info, f) { f.mapTypeIntoEnvironment($0) }
 }
 
 func nsilOwnership(of v: BridgedValue) -> NsilOwnership {
@@ -177,8 +197,11 @@ private func argumentUse(_ c: BridgedArgumentConvention, scoped: Bool, forwardsG
 }
 
 func nsilOperandOwnership(_ op: BridgedOperand) -> NsilOperandUse {
-  if op.isTypeDependent() { return .NonUse }
   let i = BridgedInstruction(op.op.pointee.user), n = i.node
+  if op.isTypeDependent() {
+    // Upstream doesn't tell these two's dependent operands from the others.
+    if i.kind != .packElementGetInst && i.kind != .tuplePackElementAddrInst { return .NonUse }
+  }
   guard let block = n.parent, let p = nsilBlock(block).parent, !nsilBlock(block).isInGlobal else { return .InstantaneousUse }
   let f = BridgedFunction(obj: p)
   if !f.hasOwnership() { return .InstantaneousUse }
@@ -229,7 +252,7 @@ func nsilOperandOwnership(_ op: BridgedOperand) -> NsilOperandUse {
     return .Borrow
   case .yieldInst: return isAddress ? .TrivialUse : argumentUse(i.YieldInst_getConvention(op), scoped: false, forwardsGuaranteed: false)
   case .returnInst:
-    switch value.getOwnership() {
+    switch returnOwnership(value, f) {
     case .None: return .TrivialUse
     case .Guaranteed: return .GuaranteedForwarding
     case .Unowned: return .UnownedInstantaneousUse
@@ -252,7 +275,7 @@ func nsilOperandOwnership(_ op: BridgedOperand) -> NsilOperandUse {
   case .selectEnumInst: return index == 0 ? .InstantaneousUse : .TrivialUse
   case .dropDeinitInst: return isAddress ? .TrivialUse : .ForwardingConsume
   case .storeInst, .assignInst: return index == 0 ? .DestroyingConsume : .TrivialUse
-  case .assignOrInitInst: return index == 0 ? .DestroyingConsume : .InstantaneousUse
+  case .assignOrInitInst: return index == 1 ? .DestroyingConsume : .InstantaneousUse   // self, value, functions
   case .copyBlockWithoutEscapingInst: return index == 1 ? .ForwardingConsume : .UnownedInstantaneousUse
   case .markDependenceInst:
     if index == 0 { return forwardingUse(n.storedOwnership, allowUnowned: true) }
@@ -291,24 +314,60 @@ func nsilArgumentConvention(_ f: NsilFunctionInfo, _ i: Int, _ loweredAddresses:
 
 // MARK: - Memory
 
-/// doesCastPreserveOwnershipForTypes (lib/SIL/Utils/DynamicCasts.cpp): between class
-/// references, except from AnyObject, which may wrap a value. Everything else is
-/// treated as possibly making a new object.
+/// doesCastPreserveOwnershipForTypes (lib/SIL/Utils/DynamicCasts.cpp): the result is the same
+/// object as the operand. Not between a class and a value, which may be put in a box, and not
+/// from AnyObject, which may be such a box. Upstream's exceptions for NSError and COM are
+/// missing.
 func nsilCastPreservesOwnership(_ i: BridgedInstruction) -> Bool {
   guard let d = i.node.detail, d.types.count >= 2 else { return false }
+  let source = d.types[0], target = d.types[1]
   func object(_ t: BridgedASTType) -> BridgedASTType {
     var t = t
     while t.isOptional() { t = t.node.children[0] }
     return t
   }
-  func isAnyObject(_ t: BridgedASTType) -> Bool {
-    t.isExistential() && t.isClassExistential() && t.node.protocols.isEmpty && t.getClassOrBoundClass() == nil
+  func isMetatype(_ t: BridgedASTType) -> Bool { t.isMetatypeType() || t.isExistentialMetatypeType() }
+  // isAnyClassReferenceType
+  func isReference(_ t: BridgedASTType) -> Bool {
+    switch t.node.kind {
+    case .builtinNativeObject, .builtinBridgeObject, .box: return true
+    default: return hasClass(t) || t.isClassExistential()
+    }
   }
-  func isClass(_ t: BridgedASTType) -> Bool {
-    t.getClassOrBoundClass() != nil || t.isClassExistential() || t.archetypeRequiresClass()
+  // mayHaveSuperclass
+  func hasClass(_ t: BridgedASTType) -> Bool { t.getClassOrBoundClass() != nil || t.archetypeRequiresClass() }
+  func isPotentiallyAnyObject(_ t: BridgedASTType) -> Bool {
+    let t = object(t)
+    if t.isArchetype() {
+      for p in t.node.signature.protocols(of: t.node.children[0]) {
+        let name = p.nsilName
+        if !name.isSame(BridgedStringRef("Copyable")) && !name.isSame(BridgedStringRef("Escapable")) { return false }
+      }
+      return t.getSuperClassType().type == nil
+    }
+    return t.isExistential() && t.isClassExistential() && t.node.protocols.isEmpty && t.getClassOrBoundClass() == nil
+      && !t.node.children.contains { $0.getClassOrBoundClass() != nil }
   }
-  let source = object(d.types[0]), target = object(d.types[1])
-  return isClass(source) && isClass(target) && !isAnyObject(source)
+  // canIRGenUseScalarCheckedCastInstructions
+  if source.hasParameterizedExistential || target.hasParameterizedExistential { return false }
+  let from = source.isOptional() ? source.node.children[0] : source
+  if target.isArchetype() {
+    // It could be NSError.
+    let module = i.node.module!
+    if !isReference(from) || (module.usesObjCInterop ? target.getSuperClassType().type == nil : !target.archetypeRequiresClass()) { return false }
+  } else if !((isReference(from) || isMetatype(from)) && isReference(target)) && !(isMetatype(from) && isMetatype(target)) {
+    return false
+  }
+  if isPotentiallyAnyObject(source) { return false }
+  return !isPotentiallyAnyObject(target) || hasClass(source) || source.isClassExistential()
+}
+
+/// SILDynamicCastInst::isRCIdentityPreserving
+private func nsilCastKeepsIdentity(_ i: BridgedInstruction) -> Bool {
+  guard let p = i.node.parent.flatMap({ nsilBlock($0).parent }), let d = i.node.detail, d.types.count >= 2 else { return false }
+  let f = BridgedFunction(obj: p)
+  if f.getLoweredType(d.types[0], false).isTrivial(f) && f.getLoweredType(d.types[1], false).isTrivial(f) { return true }
+  return nsilCastPreservesOwnership(i)
 }
 
 func nsilMemoryBehavior(_ i: BridgedInstruction) -> BridgedMemoryBehavior {
@@ -322,7 +381,7 @@ func nsilMemoryBehavior(_ i: BridgedInstruction) -> BridgedMemoryBehavior {
     }
   case .unconditionalCheckedCastInst: return nsilCastPreservesOwnership(i) ? i.kind.memBehavior : .MayHaveSideEffects
   case .applyInst, .tryApplyInst, .beginApplyInst:
-    if let f = nsilReferencedFunction(i.operand(0)), f.getEffectAttribute() == .ReadNone { return .None }
+    if let f = nsilCalleeFunction(i.operand(0)), f.getEffectAttribute() == .ReadNone { return .None }
     return .MayHaveSideEffects
   case .globalAddrInst:
     // A global of a type of unknown size may live in a buffer which alloc_global makes.
@@ -357,6 +416,22 @@ private func nsilIntrinsicBehavior(_ name: BridgedStringRef) -> BridgedMemoryBeh
   return .MayHaveSideEffects
 }
 
+/// ApplyInstBase::getCalleeFunction: through conversions and partial applications.
+func nsilCalleeFunction(_ callee: BridgedValue) -> BridgedFunction? {
+  var v = callee
+  // Instructions in unreachable blocks can use each other in a circle.
+  for _ in 0 ..< 1000 where v.getKind() == .SingleValueInstruction {
+    let i = BridgedInstruction(v.obj)
+    switch i.kind {
+    case .functionRefInst: return i.FunctionRefBaseInst_getReferencedFunction()
+    case .thinToThickFunctionInst, .convertFunctionInst, .convertEscapeToNoEscapeInst, .beginBorrowInst, .copyValueInst,
+         .partialApplyInst: v = i.operand(0)
+    default: return nil
+    }
+  }
+  return nil
+}
+
 func nsilReferencedFunction(_ v: BridgedValue) -> BridgedFunction? {
   guard v.getKind() == .SingleValueInstruction else { return nil }
   let i = BridgedInstruction(v.obj)
@@ -383,13 +458,13 @@ func nsilMayHaveSideEffects(_ i: BridgedInstruction) -> Bool {
 func nsilMayRelease(_ i: BridgedInstruction) -> Bool {
   switch i.kind {
   case .unconditionalCheckedCastInst, .unconditionalCheckedCastAddrInst, .checkedCastBranchInst, .checkedCastAddrBranchInst:
-    if !nsilCastPreservesOwnership(i) { return true }
+    if !nsilCastKeepsIdentity(i) { return true }
   default: break
   }
   if i.kind == .uncheckedOwnershipConversionInst { return i.kind.mayRelease }
   if !i.kind.mayRelease { return false }
   switch i.kind {
-  case .endLifetimeInst, .getAsyncContinuationInst, .getAsyncContinuationAddrInst, .awaitAsyncContinuationInst: return false
+  case .endLifetimeInst, .markUnresolvedMoveAddrInst, .getAsyncContinuationInst, .getAsyncContinuationAddrInst, .awaitAsyncContinuationInst: return false
   case .checkedCastAddrBranchInst: return i.CheckedCastAddrBranch_getConsumptionKind() == .TakeAlways
   case .copyAddrInst, .explicitCopyAddrInst: return !i.CopyAddrInst_isInitializationOfDest()
   case .tupleAddrConstructorInst: return !i.TupleAddrConstructorInst_isInitializationOfDest()
