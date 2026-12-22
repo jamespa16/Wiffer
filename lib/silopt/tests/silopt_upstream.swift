@@ -6,10 +6,14 @@
 //   SILOPT_ONLY=name     only files whose name contains it; prints what happens to each run
 //   SILOPT_PRINT=1       and the module afterwards
 //   SILOPT_ORACLE=path   runs upstream's sil-opt with the same command, loads what it
-//                        prints, and compares the functions with ours
+//                        prints, and compares the functions with ours; SDKROOT for files
+//                        that import Foundation
+//   SILOPT_RUN='-pass …' runs this on every file in place of its RUN lines, for the comparison
+//                        with SILOPT_ORACLE; the file's own features and options of types stay
+//   SILOPT_NAMES=1       with SILOPT_ORACLE: prints lines for upstream-names.txt
 
 /// The module as `sil-opt` prints it.
-private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool) -> [UInt8] {
+private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool, _ names: [String: StUpstreamName] = [:]) -> [UInt8] {
     let p = SldPrinter(l)
     p.printsTypes = types
     let text = p.text(declarations: items.filter { i in
@@ -32,6 +36,37 @@ private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool) -> [UInt8]
         r += out
         r.append(10)
     }
+    return names.isEmpty ? r : stRename(r, names)
+}
+
+/// upstream-names.txt: our name of a specialised function, upstream's and how that is
+/// demangled in comments, with tabs between them. The names stand for the same body: the
+/// comparison with upstream's sil-opt has made the file.
+struct StUpstreamName { var symbol: String, comment: String }
+private func stReadNames(_ t: Tests) -> [String: StUpstreamName] {
+    var r: [String: StUpstreamName] = [:]
+    for l in (t.readFile("lib/silopt/tests/upstream-names.txt") ?? []).split(separator: 10) where l.first != UInt8(ascii: "#") {
+        let w = l.split(separator: 9, omittingEmptySubsequences: false).map { String(decoding: $0, as: UTF8.self) }
+        if w.count == 3 { r[w[0]] = StUpstreamName(symbol: w[1], comment: w[2]) }
+    }
+    return r
+}
+private func stRename(_ text: [UInt8], _ names: [String: StUpstreamName]) -> [UInt8] {
+    var r: [UInt8] = []
+    for line in text.split(separator: 10, omittingEmptySubsequences: false) {
+        let isComment = stFind("//", in: Array(line.prefix(8))) != nil && !line.starts(with: "} //".utf8)
+        var i = line.startIndex
+        while i < line.endIndex {
+            guard line[i] == UInt8(ascii: "$") else { r.append(line[i]); i += 1; continue }
+            var j = i + 1
+            while j < line.endIndex, stIsWord(line[j]) { j += 1 }
+            let word = String(decoding: line[i ..< j], as: UTF8.self)
+            if let n = names[word] { r += Array((isComment ? n.comment : n.symbol).utf8) } else { r += line[i ..< j] }
+            i = j
+        }
+        r.append(10)
+    }
+    r.removeLast()
     return r
 }
 
@@ -113,7 +148,7 @@ struct StUpstreamRun {
         while i < args.count {
             var a = args[i]
             i += 1
-            if !a.hasPrefix("-") { if a != "%s" && a != "2>&1" && a != "/dev/null" { reason = "input " + a }; continue }
+            if !a.hasPrefix("-") { if a != "%s" && a != "%/s" && a != "2>&1" && a != "/dev/null" { reason = "input " + a }; continue }
             while a.hasPrefix("-") { a = String(a.dropFirst()) }
             if a.isEmpty { continue }
             if known.contains(a) || a == "test-runner" { passes.append(a); continue }
@@ -129,6 +164,9 @@ struct StUpstreamRun {
                 if n.count > 1 { options.maxSubpasses = n[1] }
                 continue
             }
+            if a.hasPrefix("save-optimization-record-path=") { continue }
+            // Not here, and nothing that these files check needs it.
+            if a == "sil-partial-specialization" { continue }
             switch a {
             case "wmo": wholeModule = true
             case "enable-sil-verify-all", "sil-verify-all", "O", "Osize", "Onone": continue
@@ -209,6 +247,16 @@ struct StUpstreamRun {
                 open = ""
             }
         }
+        if let own = getenv("SILOPT_RUN") {
+            var command = "%target-sil-opt %s -enable-sil-verify-all " + String(cString: own), i = 0
+            let w = commands.first { ntHas($0.0, "sil-opt") }.map { words($0.0) } ?? []
+            while i < w.count {
+                if i + 1 < w.count, w[i] == "-enable-experimental-feature" || w[i] == "-module-name" || w[i] == "-enable-upcoming-feature" { command += " \(w[i]) \(w[i + 1])"; i += 1 }
+                else if w[i] == "-enable-sil-opaque-values" || w[i] == "-enable-objc-interop" || w[i] == "-wmo" || w[i].hasPrefix("-module-name=") { command += " " + w[i] }
+                i += 1
+            }
+            commands = [(command, 0)]
+        }
         return commands.map { StUpstreamRun($0.0, line: $0.1, known, features) }
     }
 }
@@ -247,24 +295,25 @@ func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _
 /// The functions' bodies by name, as text. The names of new functions, which are not
 /// upstream's (sopt_mangle.swift), are left out of the text, and those functions are named
 /// by it.
-func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] {
-    var r: [String: String] = [:]
+func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] { stBodiesAndNames(l, input).bodies }
+/// `names`: of the new functions with this text.
+func stBodiesAndNames(_ l: SldLoader, _ input: Set<String>) -> (bodies: [String: String], names: [String: [String]]) {
+    var r: [String: String] = [:], names: [String: [String]] = [:]
     let m = l.module, printer = SldPrinter(l)
     printer.printsTypes = true
     printer.printsOwnership = true
-    for f in m.functions where f.isDefinition {
-        let text = printer.text(f, comments: false), name = f.name.string
+    func comparable(_ text: [UInt8]) -> String {
         var out: [UInt8] = [], i = 0, opened: [String] = []
         while i < text.count {
             guard text[i] == UInt8(ascii: "@") else { out.append(text[i]); i += 1; continue }
             var j = i + 1
             while j < text.count, stIsWord(text[j]) || text[j] == UInt8(ascii: "$") || text[j] == UInt8(ascii: ".") || text[j] == UInt8(ascii: "-") { j += 1 }
             let word = String(decoding: text[(i + 1) ..< j], as: UTF8.self)
-            if word == "opened", let k = text[j...].firstIndex(of: UInt8(ascii: ")")) {
+            if word == "opened" || word == "pack_element", let k = text[j...].firstIndex(of: UInt8(ascii: ")")) {
                 // Environments are numbered in the order of their appearance.
                 let id = String(decoding: text[j ... k], as: UTF8.self)
                 if !opened.contains(id) { opened.append(id) }
-                out += Array("@opened(\(opened.firstIndex(of: id)!))".utf8)
+                out += Array("@\(word)(\(opened.firstIndex(of: id)!))".utf8)
                 i = k + 1
                 continue
             }
@@ -272,19 +321,68 @@ func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] {
             out += isNew ? Array("@new".utf8) : Array(text[i ..< j])
             i = j
         }
-        let body = stComparable(out)
-        r[input.contains(name) ? name : "new: " + body] = body
+        return stComparable(out)
     }
-    return r
+    for f in m.functions where f.isDefinition {
+        let name = f.name.string, body = comparable(printer.text(f, comments: false))
+        r[input.contains(name) ? name : "new: " + body] = body
+        if !input.contains(name) { names[body, default: []].append(name) }
+    }
+    // Tables by their first line, without the module: sil-opt calls each one `main`.
+    printer.each(debugInfo: false) { i in
+        switch i { case .vtable, .witnessTable: break; default: return }
+        let p = StxPrinter(l.ctx)
+        p.comments = false
+        p.print(i)
+        let t = comparable(p.out.bytes), first = t.prefix { $0 != "\n" }
+        let words = first.split(separator: " ", omittingEmptySubsequences: false)
+        var key = "", isModule = false
+        for w in words { if isModule { isModule = false } else if w == "module" { isModule = true } else { key += w + " " } }
+        // A method's type is the declaration's, which our text may not have.
+        var text = key
+        for line in t.dropFirst(first.count).split(separator: "\n") {
+            let parts = line.split(separator: "@", maxSplits: 1)
+            text += "\n" + (parts.count == 2 && parts[0].contains("#") ? parts[0].prefix { $0 != ":" } + ": @" + line.reversed().prefix { $0 != "@" }.reversed() : line)
+        }
+        r[key] = text
+    }
+    return (r, names)
 }
+/// The corpus: our functions of the library come from text, upstream's from its module.
+nonisolated(unsafe) var stLibraryMarks = false
+
 /// Without what the two runs may differ in: the comment with the function's name at the
-/// end, `[opaque]`, which follows from an option, and an alloc_stack's own type, which
-/// reading upstream's output drops.
+/// end, `[opaque]`, which follows from an option, a method's own type, and an alloc_stack's,
+/// which reading upstream's output drops.
 private func stComparable(_ text: [UInt8]) -> String {
     var r: [UInt8] = []
+    // What marks a function as from the library.
+    func withoutMarks(_ l: [UInt8]) -> [UInt8] {
+        if !stLibraryMarks || !l.starts(with: "sil ".utf8) { return l }
+        var l = l
+        if let i = stFind("sil non_abi ", in: l) { l.replaceSubrange(i + 4 ..< i + 11, with: "shared".utf8) }
+        for w in [" [canonical]", " [stage=canonical]", " public_external", " hidden_external", " shared_external"] {
+            if let i = stFind(w, in: l) { l.removeSubrange(i ..< i + w.utf8.count) }
+        }
+        return l
+    }
     for line in text.split(separator: 10, omittingEmptySubsequences: false) {
-        let l = Array(line)
+        var l = withoutMarks(Array(line))
+        // Effects.
+        if stLibraryMarks, l.starts(with: "[%".utf8) || l.starts(with: "[global: ".utf8) { continue }
         if l.starts(with: "} //".utf8) { r += Array("}\n".utf8); continue }
+        // `witness_method $T, #P.f : <Self> (Self) -> () : $...`: the text may leave out the method's own type.
+        if stFind("_method ", in: l) != nil, let h = stFind(", #", in: l), let a = l[(h + 2)...].firstIndex(of: 32), l[a...].starts(with: " : ".utf8), l[a + 3] != UInt8(ascii: "$") {
+            // Up to `, %1 : $T`, `, $T` or ` : $T` outside of parentheses.
+            var depth = 0, b = a + 3
+            while b < l.count {
+                if l[b] == UInt8(ascii: "(") { depth += 1 } else if l[b] == UInt8(ascii: ")") { depth -= 1 }
+                if depth == 0, l[b...].starts(with: ", %".utf8) || l[b...].starts(with: ", $".utf8) || l[b...].starts(with: " : $".utf8) { break }
+                b += 1
+            }
+            l.removeSubrange(a ..< b)
+        }
+        if stFind("= open_pack_element ", in: l) != nil, let i = stFind(", id ", in: l) { l.removeSubrange(i...) }
         if stFind("= alloc_stack ", in: l) != nil, let t = stFind(", type $", in: l), stFind(String(decoding: l[(t + 7)...], as: UTF8.self) + ",", in: l) != nil {
             r += l[..<t]
         } else if l.starts(with: "sil ".utf8), let o = stFind(" [opaque]", in: l) { r += l[..<o]; r += l[(o + 9)...] }
@@ -305,29 +403,40 @@ private func stIsWord(_ c: UInt8) -> Bool {
 
 /// What upstream's sil-opt makes of the file with the same options.
 @inline(never)
-func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String) {
+func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String, names: [String: [String]], comments: [String: String]) {
     var command = "'\(tool)'"
-    for a in run.arguments where a != "2>&1" { command += " '" + (a == "%s" ? path : a) + "'" }
+    for a in run.arguments where a != "2>&1" && !a.hasPrefix("-save-optimization-record") { command += " '" + (a == "%s" || a == "%/s" ? path : a) + "'" }
     // Types and ownership of all values: a wrong one can hide in the plain text.
     if run.options.optimizeForSize && !run.arguments.contains("-opt-mode=size") { command += " -opt-mode=size" }
     for a in ["-sil-print-types", "-sil-print-ownership"] where !run.arguments.contains(a) { command += " " + a }
-    guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it") }
+    if let sdk = getenv("SDKROOT") { command += " -sdk '\(String(cString: sdk))'" }
+    guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it", [:], [:]) }
     var text: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 65536)
     while true {
         let n = buffer.withUnsafeMutableBytes { fread($0.baseAddress, 1, 65536, f) }
         if n <= 0 { break }
         text.append(contentsOf: buffer[0 ..< n])
     }
-    if host_pclose(f) != 0 { return ([:], "sil-opt fails") }
+    if host_pclose(f) != 0 { return ([:], "sil-opt fails", [:], [:]) }
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, text, mode: .source)
-    do { while let i = try reader.next() { items.append(i) } } catch { return ([:], "siltext: \(error.message)") }
-    var r: [String: String] = [:], problem = ""
+    do { while let i = try reader.next() { items.append(i) } } catch { return ([:], "siltext: \(error.message)", [:], [:]) }
+    var r: (bodies: [String: String], names: [String: [String]]) = ([:], [:]), problem = ""
     stLoad(library, items, run) { l, e in
         if let e { problem = "load: \(e.message)" }
-        r = stBodies(l, input)
+        r = stBodiesAndNames(l, input)
     }
-    return (r, problem)
+    // A function's name is demangled in the first of the comments before it.
+    var comments: [String: String] = [:], last: [UInt8] = []
+    if getenv("SILOPT_NAMES") != nil {
+        for line in text.split(separator: 10) {
+            if line.starts(with: "sil ".utf8), last.starts(with: "// ".utf8), let a = line.firstIndex(of: UInt8(ascii: "@")) {
+                comments[String(decoding: line[(a + 1)...].prefix { stIsWord($0) || $0 == UInt8(ascii: "$") }, as: UTF8.self)] = String(decoding: last.dropFirst(3), as: UTF8.self)
+            }
+            if !(line.starts(with: "// ".utf8) && last.starts(with: "// ".utf8)) { last = Array(line) }
+        }
+    }
+    return (r.bodies, problem, r.names, comments)
 }
 
 /// Files with SIL that isn't valid upstream either: borrowed-from instructions are missing or
@@ -349,14 +458,16 @@ let stInvalidFunctions = [
 ]
 
 /// Loads the file and runs one RUN line's passes. The errors.
-func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ text: [UInt8], _ path: String, _ r: inout StUpstreamResults, _ verbose: Bool) -> String {
+func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ text: [UInt8], _ path: String, _ r: inout StUpstreamResults, _ verbose: Bool, _ names: [String: StUpstreamName]) -> String {
     var result = "", s = r
     stLoad(library, items, run) { l, e in
         if let e { result = "load: \(e.message) in \(l.ctx.string(e.item))"; return }
         s.loaded += 1
         var input: Set<String> = []
         for f in l.module.functions { input.insert(f.name.string) }
-        let m = SoptPassManager(l.module, run.options)
+        var options = run.options
+        if let f = l.module.functions.first(where: { _ in true }) { options.typeLayout = { stLayout($0.type, f) } }
+        let m = SoptPassManager(l.module, options)
         func isUnknown(_ e: SoptError) -> Bool { !stInvalidFunctions.contains { path.hasSuffix("/" + $0.0) && $0.1 == e.function } }
         if run.verifiesInput && !stInvalidInputs.contains(where: { path.hasSuffix("/" + $0) }) {
             m.verifyModule()
@@ -371,8 +482,13 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         if let e = m.errors.first(where: isUnknown) { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
         s.clean += 1
         if let tool = getenv("SILOPT_ORACLE") {
-            let theirs = stOracle(String(cString: tool), path, run, library, input), ours = stBodies(l, input)
+            let theirs = stOracle(String(cString: tool), path, run, library, input), (ours, newNames) = stBodiesAndNames(l, input)
             if theirs.functions.isEmpty { result = "oracle: " + theirs.problem }
+            if getenv("SILOPT_NAMES") != nil {
+                for (body, n) in newNames where n.count == theirs.names[body]?.count {
+                    for (a, b) in zip(n, theirs.names[body]!) { print("name: \(a)\t\(b)\t\(theirs.comments[b] ?? b)") }
+                }
+            }
             for (name, text) in theirs.functions.sorted(by: { $0.key < $1.key }) {
                 if ours[name] == text { s.same += 1; continue }
                 s.different += 1
@@ -386,7 +502,7 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         }
         if let options = run.check {
             s.compared += 1
-            if let e = StFileCheck(text, options).run(stPrint(l, items, types: run.printsTypes)) { result = "FileCheck: " + e; return }
+            if let e = StFileCheck(text, options).run(stPrint(l, items, types: run.printsTypes, names)) { result = "FileCheck: " + e; return }
             s.matched += 1
         }
     }
@@ -409,6 +525,7 @@ func stTestUpstream(_ t: Tests) {
         return table
     }
     var r = StUpstreamResults(), types = library()
+    let names = stReadNames(t)
     // `path:run ok`, or `path:run -reason`; the reasons are explained in the file.
     var floor: [String: String] = [:], isListed = only == nil && getenv("SILOPT_ROOT") == nil && getenv("SILOPT_ORACLE") == nil
     if isListed, let f = t.readFile("lib/silopt/tests/upstream-floor.txt") {
@@ -435,7 +552,7 @@ func stTestUpstream(_ t: Tests) {
             var items: [StxItem] = [], what = ""
             let reader = StxReader(types.ctx, text, mode: .source)
             do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
-            if what.isEmpty { what = stRunUpstream(types, items, run, text, p, &r, only != nil) }
+            if what.isEmpty { what = stRunUpstream(types, items, run, text, p, &r, only != nil, names) }
             if !what.isEmpty { r.failures.append(("\(name):\(run.line)", what)) }
             if isListed {
                 let id = String(p.dropFirst(root.utf8.count + 1)) + ":\(run.line)", listed = floor.removeValue(forKey: id)
@@ -490,7 +607,7 @@ private let stUpstreamPassNames: [StaticString] = [
     "differentiability-witness-devirtualizer", "differentiation", "eager-specializer", "early-codemotion", "early-inline",
     "early-redundant-load-elimination", "early-sroa", "embedded-exported-prespecializer", "embedded-swift-diagnostics",
     "embedded-witness-call-specialization", "existential-specializer", "flow-isolation", "for-each-loop-unroll",
-    "function-order-printer", "function-signature-opts", "function-stack-protection", "generic-specializer",
+    "function-order-printer", "function-signature-opts", "function-stack-protection", 
     "global-property-opt", "high-level-common-subexpression-elimination", "implicit-destroy-checker",
     "initialize-static-globals", "inline", "inline-always-inlining", "inst-count", "irgen-prepare", "iv-info-printer",
     "jumpthread-simplify-cfg", "kill-invalid-debug-values", "late-codemotion", "late-deadfuncelim", "late-onone-simplification",

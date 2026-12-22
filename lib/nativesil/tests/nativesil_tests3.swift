@@ -289,6 +289,16 @@ func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     t.check(!vt.isTrivial(in: f.f) && !BridgedType(w.ast.tupleType([vt.bridged.ast, w.i64.bridged.ast])).type.isTrivial(in: f.f),
             "a non-escapable struct is not trivial, nor what contains it")
 
+    // A parameter that depends on another one, once its type is escapable.
+    let dependent = w.functionType([(BridgedType(param).type, .Indirect_Inout), (w.int, .Direct_Unowned)], []) {
+        $0.invocationSignature = sig
+        var d = BridgedLifetimeDependenceInfo()
+        d.scope = [1]
+        $0.lifetimes = [d]
+    }
+    func dependences(_ x: BridgedASTType) -> Int { dependent.nsilSubstGenericArgs(w.ast.substitutionMap(sig, [x])).node.function!.lifetimes.count }
+    t.check(dependences(vt.bridged.ast) == 1 && dependences(w.i64.bridged.ast) == 0, "an escapable type depends on nothing")
+
     // The metatype of `any P` as an instance type is P.
     let any = w.ast.existentialType([w.ast.nominalType(w.protoDecl)])
     t.check(w.ast.metatype(of: any, .Thick, existential: true).getInstanceTypeOfMetatype().type == w.ast.nominalType(w.protoDecl).type,

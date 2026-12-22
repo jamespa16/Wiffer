@@ -41,7 +41,9 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
     stLoad(library, items, run) { l, _ in
         var input: Set<String> = []
         for f in l.module.functions { input.insert(f.name.string) }
-        let m = SoptPassManager(l.module, run.options)
+        var options = run.options
+        if let f = l.module.functions.first(where: { _ in true }) { options.typeLayout = { stLayout($0.type, f) } }
+        let m = SoptPassManager(l.module, options)
         // Functions that are wrong before the pass say nothing about it.
         var wrong: Set<String> = []
         for f in l.module.functions where f.isDefinition { if !m.verify(f) { wrong.insert(f.name.string) } }
@@ -70,15 +72,18 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.function): \(e.message)") }
         }
         guard let tool = getenv("SILOPT_ORACLE") else { return }
-        let theirs = stOracle(String(cString: tool), path, run, library, input), ours = stBodies(l, input)
+        let theirs = stOracle(String(cString: tool), path, run, library, input), (ours, names) = stBodiesAndNames(l, input)
         if theirs.functions.isEmpty { print("    \(r.name): \(theirs.problem)"); return }
         for (name, text) in theirs.functions.sorted(by: { $0.key < $1.key }) {
             if ours[name] == text { r.same += 1; continue }
             r.different += 1
             if getenv("SILOPT_VERBOSE") != nil {
-                print("    different: \(name.hasPrefix("new: ") ? "a new function" : name)")
+                print("    different: \(name.hasPrefix("new: ") ? "a new function \(theirs.names[text]?.joined(separator: " ") ?? "")" : name)")
                 if getenv("SILOPT_PRINT") != nil { print("--- upstream\n\(text)\n--- ours\n\(ours[name] ?? "nothing")") }
             }
+        }
+        if getenv("SILOPT_PRINT") != nil {
+            for (name, text) in ours.sorted(by: { $0.key < $1.key }) where theirs.functions[name] == nil && !input.contains(name) { print("    only here: a new function \(names[text]?.joined(separator: " ") ?? "")\n\(text)") }
         }
     }
     s = r
@@ -86,6 +91,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
 
 func stTestCorpus(_ t: Tests, _ files: String) {
     t.section("corpus")
+    stLibraryMarks = true
+    defer { stLibraryMarks = false }
     guard let header = t.readFile(getenv("SILOPT_DECLS").map { String(cString: $0) } ?? "lib/silload/fixtures/Swift.decls") else { return }
     var groups: [[String]] = []
     if let p = getenv("SILOPT_PASSES") {
@@ -128,7 +135,9 @@ func stTestCorpus(_ t: Tests, _ files: String) {
             host_guard_label("silopt: \(g[0]) on \(path)")
             run.passes = g
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
-                             "-wmo", "-module-name", run.moduleName, "%s"] + stExpand(g).map { "-" + $0 }
+                             "-wmo", "-module-name", run.moduleName, "%s",
+                             // Raw SIL leaks in blocks that end in unreachable; our verifiers know that.
+                             "-sil-disable-input-verify", "-disable-sil-ownership-verifier", "-sil-verify-none"] + stExpand(g).map { "-" + $0 }
             stCorpusPass(library, items, run, path, bodies, &sums[i])
         }
     }

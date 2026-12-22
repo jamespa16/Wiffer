@@ -6,7 +6,8 @@
 #                 in a comment (no type mangler, no demangler)
 #   -sizes        needs the size of a type, which IRGen knows
 #   -lowering     needs `@substituted` function types from type lowering
-#   -specialiser  needs the generic specialiser, a C++ pass
+#   -partial      needs partial specialisation (-sil-partial-specialization), which is off by
+#                 default and which we don't have
 #   -printer      only the printed form differs: declarations, a witness_method's formal type
 #   -rawlayout    needs what `@_rawLayout(like:)` says
 #   -isolation    needs the actor isolation of a conformance
@@ -47,26 +48,26 @@ boolean-literal-folding.sil:1 ok
 bridging_checked_cast.sil:1 ok
 canonicalize_switch_enum.sil:1 ok
 capture_promotion_attr.sil:1 ok
-capture_promotion_attrs.sil:1 -names
+capture_promotion_attrs.sil:1 ok
 capture_propagation.sil:1 -names
 class_destroy_devirtualizer.sil:1 ok
 closure_specialization.sil:1 -names
-closure_specialization_attrs.sil:1 -names
+closure_specialization_attrs.sil:1 ok
 closure_specialization_borrowed_noescape_conversion.sil:1 ok
 closure_specialization_borrowed_noescape_conversion.sil:2 ok
-closure_specialization_consolidated.sil:1 -names
+closure_specialization_consolidated.sil:1 ok
 closure_specialization_in_guaranteed.sil:1 -names
 closure_specialization_multiple_captures.sil:1 ok
 closure_specialization_nested.sil:1 -names
-closure_specialization_opaque.sil:1 -names
+closure_specialization_opaque.sil:1 ok
 closure_specialization_recurse1.sil:1 -names
 closure_specialization_recurse2.sil:1 -names
 closure_specialization_recurse3.sil:1 -names
 closure_specialization_shared_dependence_base.sil:1 ok
-closure_specialization_simple.sil:1 -names
+closure_specialization_simple.sil:1 ok
 common-subexpression-elimination.sil:1 ok
 conformance_check_optimization.sil:1 -printer
-constant_capture_propagation_odr.sil:1 -names
+constant_capture_propagation_odr.sil:1 ok
 copy-sinking.sil:1 ok
 copy-to-borrow-optimization.sil:1 ok
 copy_propagation_borrow.sil:2 ok
@@ -108,8 +109,11 @@ devirt_release.sil:4 ok
 devirt_static_witness_method.sil:1 -partial
 devirt_try_apply.sil:1 -override
 devirt_try_apply_ownership.sil:1 -override
+devirtualize.sil:1 ok
 devirtualize2.sil:1 -casts
 devirtualize2_ownership.sil:1 -casts
+devirtualize_ownership.sil:1 ok
+diagnostic_dead_function_elim.sil:1 ok
 disable_pass_flags.sil:1 ok
 disable_pass_flags.sil:2 ok
 disable_pass_flags.sil:5 ok
@@ -128,6 +132,7 @@ high_level_licm.sil:1 ok
 ignore-always-inline.sil:1 ok
 immortal-arc-elimination.sil:1 -loader
 init_static_globals.sil:1 -rawlayout
+inline_devirtualize_specialize.sil:1 ok
 inline_lifetime.sil:1 -field
 inline_ossa_to_non_ossa.sil:1 ok
 inline_unreachable.sil:1 ok
@@ -144,6 +149,7 @@ licm_unreferenceablestorage.sil:1 -loader
 lifetime_dependence/dependence_insertion.sil:1 ok
 lifetime_dependence/lifetime_dependence_coroutine.sil:1 ok
 lifetime_dependence/scope_fixup.sil:1 ok
+lifetime_dependence/specialize.sil:1 ok
 lifetime_resolution_block_order.sil:1 ok
 loweraggregateinstrs.sil:1 ok
 loweraggregateinstrs_expandall.sil:1 ok
@@ -155,7 +161,7 @@ mandatory-redundant-load-elim.sil:1 ok
 mandatory_combine_canon.sil:1 ok
 mandatory_combiner.sil:1 ok
 mandatory_combiner_opt.sil:1 ok
-mandatory_performance_optimizations.sil:1 -specialiser
+mandatory_performance_optimizations.sil:1 ok
 mandatory_templvalueopt.sil:1 ok
 mandatory_templvalueopt.sil:2 ok
 merge_borrow_scopes.sil:1 ok
@@ -299,8 +305,8 @@ simplify_index_raw_pointer.sil:1 ok
 simplify_init_enum_data_addr.sil:1 ok
 simplify_keypath.sil:1 ok
 simplify_keypath.sil:2 ok
-simplify_load.sil:1 -sizes
-simplify_load.sil:2 -sizes
+simplify_load.sil:1 ok
+simplify_load.sil:2 ok
 simplify_load_borrow.sil:1 ok
 simplify_load_borrow.sil:2 ok
 simplify_mark_dependence.sil:1 ok
@@ -341,7 +347,26 @@ simplify_unchecked_switch_enum.sil:2 ok
 simplify_unconditional_check_cast.sil:1 -isolation
 simplify_value_to_bridge_object.sil:1 ok
 simplify_witness_method.sil:1 -printer
+specialize.sil:1 -partial
+specialize_casts.sil:1 ok
 specialize_cg_update_crash.sil:4 ok
+specialize_conditionally_copyable.sil:1 ok
+specialize_default_witness.sil:1 ok
+specialize_default_witness_ossa.sil:1 ok
+specialize_inherited.sil:1 ok
+specialize_inherited_ossa.sil:1 ok
+specialize_metatypes_with_nondefault_representation.sil:1 ok
+specialize_metatypes_with_nondefault_representation_ossa.sil:1 ok
+specialize_opaque.sil:1 ok
+specialize_opaque_ossa.sil:1 ok
+specialize_opaque_result_types.sil:3 -loader
+specialize_opaque_result_types_ossa.sil:3 -loader
+specialize_ossa.sil:1 -partial
+specialize_reabstraction.sil:1 ok
+specialize_reabstraction_ossa.sil:1 ok
+specialize_recursive_generics.sil:1 ok
+specialize_recursive_generics_ossa.sil:1 ok
+specialize_store_borrow_pack.sil:1 ok
 sroa.sil:1 ok
 sroa_bbargs.sil:1 ok
 sroa_lifetime.sil:1 ok
@@ -359,6 +384,7 @@ templvalueopt_ossa.sil:1 ok
 trivial_ownership_elimination.sil:1 ok
 unconditional_checked_cast_addr_bridging.sil:1 ok
 unconditional_checked_cast_addr_copy.sil:1 -unused
+unconditional_checked_cast_addr_copy.sil:2 ok
 unconditional_checked_cast_addr_copy.sil:4 ok
 unexpected_error.sil:1 ok
 variadic_generics.sil:1 -packs

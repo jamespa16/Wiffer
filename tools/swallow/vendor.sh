@@ -76,6 +76,8 @@ python3 tools/swallow/patch_compiler_sources.py
 # --- swift-tests -------------------------------------------------------------
 cp_tree "$SW/test/embedded" $V/swift-tests/embedded
 cp_tree "$SW/test/SILOptimizer" $V/swift-tests/SILOptimizer
+mkdir -p $V/swift-tests/SIL
+cp "$SW"/test/SIL/memory_lifetime{,_failures}.sil $V/swift-tests/SIL/
 
 # --- ucd ---------------------------------------------------------------------
 cp_tree "$SW/utils/gen-unicode-data/Data/17" $V/ucd/17

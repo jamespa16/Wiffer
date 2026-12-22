@@ -83,7 +83,10 @@ extension BridgedPassContext {
     var x: SwiftObject? = SwiftObject(c), steps = 0
     var table = specialized ?? module.vTable(of: SwiftObject(c))
     while implementation == nil, let d = x, steps < 1000 {
-      implementation = table?.entries.first { $0.method.isEqualTo(member) }?.implementation
+      let found = table?.entries.filter { $0.method.isEqualTo(member) } ?? []
+      // Overloads that text doesn't tell apart: see `soptWitness`.
+      if found.contains(where: { $0.implementation.obj != found[0].implementation.obj }) { return nil }
+      implementation = found.first?.implementation
       x = BridgedDeclObj(d).Class_getSuperclassDecl().obj
       table = x.flatMap { module.vTable(of: $0) }
       steps += 1
@@ -169,7 +172,7 @@ extension BridgedPassContext {
     let result = nsilResultType(callee, lowered), oldResult = nsilResultType(site.bridged.ApplySite_getSubstitutedCalleeType().getRawType(), lowered)
     if !canCast(result, oldResult) { return nil }
     if let b = site as? BeginApplyInst {
-      for (y, v) in zip(info.yields, b.yieldedValues) where y.type.getRawType().type != v.type.bridged.ast.type { return nil }
+      for (y, v) in zip(info.nsilUnsubstituted().yields, b.yieldedValues) where y.type.getRawType().type != v.type.bridged.ast.type { return nil }
     }
 
     let builder = Builder(before: site, c)

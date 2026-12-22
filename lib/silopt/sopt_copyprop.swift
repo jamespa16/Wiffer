@@ -609,10 +609,15 @@ func soptCanonicalizeArgument(_ a: FunctionArgument, _ c: FunctionPassContext) -
   return changed
 }
 
-/// OwnershipUtils.cpp, isRedundantMoveValue: both lifetimes have the same constraints.
+/// OwnershipUtils.cpp, isRedundantMoveValue: both lifetimes have the same constraints, or they
+/// differ, but the first could not end earlier anyway.
 private func soptIsRedundantMove(_ m: MoveValueInst) -> Bool {
   let v = m.operand.value
-  return v.ownership == .owned && m.isLexical == v.isLexical && findPointerEscapingUse(of: v) == findPointerEscapingUse(of: m)
+  if v.ownership != .owned || m.isLexical != v.isLexical { return false }
+  if v.uses.singleElement != nil && Phi(v) == nil { return true }
+  let escapes = findPointerEscapingUse(of: v)
+  if !escapes && v.uses.endingLifetime.singleElement != nil { return true }
+  return escapes == findPointerEscapingUse(of: m)
 }
 
 /// "copy-propagation" (lib/SILOptimizer/Transforms/CopyPropagation.cpp): canonical lifetimes

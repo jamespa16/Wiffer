@@ -319,7 +319,7 @@ struct SldBodyPrinter {
                 p.enterPack(e.id, e.signature)
                 x.signature = p.signature(e.signature, .declaration)
                 types(StxSILType(p.type(detailType(0), .declaration), isAddress: false))
-                if let v = UInt32(ctx.string(p.environmentName(e.id))) { x.ints = [Int(v)] }
+                if let v = Int(ctx.string(p.environmentName(e.id))) { x.ints = [Int(v)] }
             }
             x.substitutions = (detail?.substitutions.replacements ?? []).map { p.type($0) }
 

@@ -20,6 +20,26 @@ let soptSerializeSIL = ModulePass(name: "serialize-sil") { (c: ModulePassContext
   }
 }
 
+/// "sil-diagnostic-dead-function-elim" (lib/SILOptimizer/Mandatory/DiagnosticDeadFunctionElimination.cpp):
+/// a function that an earlier pass marked, and that nothing refers to, loses its body, so that
+/// later passes don't complain about it as well as about what took its place.
+let soptDiagnosticDeadFunctionElimination = FunctionPass(name: "sil-diagnostic-dead-function-elim") { (f: Function, c: FunctionPassContext) in
+  if !f.hasSemanticsAttribute("sil.optimizer.delete_if_unused") || f.isReferencedInModule || f.isPossiblyUsedExternally { return }
+  for b in f.blocks { b.dropAllReferences(c) }
+  for b in Array(f.blocks) where b != f.entryBlock { c.erase(block: b) }
+  for i in Array(f.entryBlock.instructions) { c.erase(instruction: i, salvageDebugInfo: false) }
+  _ = Builder(atEndOf: f.entryBlock, location: f.location, c).createUnreachable()
+  // This form must not win against another module's.
+  if f.nsilLinkage == .Shared {
+    f.nsilLinkage = .Private
+    f.nsilSerialized = .IsNotSerialized
+  }
+  c.notifyBranchesChanged()
+  c.notifyCallsChanged()
+  c.setNeedBreakInfiniteLoops(to: false)
+  c.setNeedCompleteLifetimes(to: false)
+}
+
 private func soptEliminateDeadFunctions(_ c: ModulePassContext, late: Bool) {
   let p = BridgedPassContext(c._bridged)
   var e = SoptLiveness(p.module, late: late)

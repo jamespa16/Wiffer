@@ -323,7 +323,12 @@ func nsilArgumentConvention(_ f: NsilFunctionInfo, _ i: Int, _ loweredAddresses:
 /// missing.
 func nsilCastPreservesOwnership(_ i: BridgedInstruction) -> Bool {
   guard let d = i.node.detail, d.types.count >= 2 else { return false }
-  let source = d.types[0], target = d.types[1]
+  return nsilClassifyCast(d.types[0], d.types[1], objCInterop: i.node.module!.usesObjCInterop).preservesOwnership
+}
+
+/// `isScalar`: checked_cast_br and unconditional_checked_cast can do it
+/// (canIRGenUseScalarCheckedCastInstructions).
+func nsilClassifyCast(_ source: BridgedASTType, _ target: BridgedASTType, objCInterop: Bool) -> (isScalar: Bool, preservesOwnership: Bool) {
   func object(_ t: BridgedASTType) -> BridgedASTType {
     var t = t
     while t.isOptional() { t = t.node.children[0] }
@@ -352,17 +357,16 @@ func nsilCastPreservesOwnership(_ i: BridgedInstruction) -> Bool {
       && !t.node.children.contains { $0.getClassOrBoundClass() != nil }
   }
   // canIRGenUseScalarCheckedCastInstructions
-  if source.hasParameterizedExistential || target.hasParameterizedExistential { return false }
+  if source.hasParameterizedExistential || target.hasParameterizedExistential { return (false, false) }
   let from = source.isOptional() ? source.node.children[0] : source
   if target.isArchetype() {
     // It could be NSError.
-    let module = i.node.module!
-    if !isReference(from) || (module.usesObjCInterop ? target.getSuperClassType().type == nil : !target.archetypeRequiresClass()) { return false }
+    if !isReference(from) || (objCInterop ? target.getSuperClassType().type == nil : !target.archetypeRequiresClass()) { return (false, false) }
   } else if !((isReference(from) || isMetatype(from)) && isReference(target)) && !(isMetatype(from) && isMetatype(target)) {
-    return false
+    return (false, false)
   }
-  if isPotentiallyAnyObject(source) { return false }
-  return !isPotentiallyAnyObject(target) || hasClass(source) || source.isClassExistential()
+  if isPotentiallyAnyObject(source) { return (true, false) }
+  return (true, !isPotentiallyAnyObject(target) || hasClass(source) || source.isClassExistential())
 }
 
 /// SILDynamicCastInst::isRCIdentityPreserving

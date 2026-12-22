@@ -32,7 +32,11 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |
 | `sopt_arc_motion.swift` | `retain-sinking`, `release-hoisting`, `late-release-hoisting` |
 | `sopt_mangle.swift` | names and declarations of specialised functions |
-| `sopt_specialize.swift` | what is **missing**: the generic specialiser and key path projection |
+| `sopt_specialize.swift` | the generic specialiser: a function for the types of a call, and the call to it; the pass `generic-specializer` |
+| `sopt_specialize_info.swift` | what the specialised function's type is, and whether there may be one (upstream's `ReabstractionInfo`) |
+| `sopt_specialize_clone.swift`, `sopt_specialize_casts.swift` | the body: arguments and results that become direct, casts of what is loadable now |
+| `sopt_specialize_calls.swift` | applies, partial applies and reabstraction thunks of a specialised function |
+| `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
 ## Using it
@@ -51,8 +55,8 @@ for e in manager.errors { ... }                     // with options.verifyEach
   they depend on. `staleAnalyses` compares the kept ones with new ones, and `verify`
   does that, too: it finds passes that change branches without saying so.
 - `functionLoader` supplies bodies of functions that are only declared, and the module's
-  `witnessTableLoader` witness tables (`tests/silopt_library.swift` is an example of both,
-  from the text of the whole standard library); `typeLayout` and
+  `witnessTableLoader` and `vTableLoader` the tables (`tests/silopt_library.swift` is an example
+  of all three, from the text of the whole standard library); `typeLayout` and
   the other closures in `SoptOptions` are questions for a code generator, with a safe
   answer if nobody sets them.
 - `maxPasses` and `maxSubpasses` stop early, to find the change that breaks something, and
@@ -95,14 +99,25 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 
 ## Differences from upstream
 
-- The generic specialiser, `specializeClassMethodInst` and its relatives, and key path
-  projection answer "can't". So `mandatory-performance-optimizations` leaves generic code.
-  With a `functionLoader` that has the whole standard library it need not even end: upstream
-  makes one function of `Int.init<UInt>` before it inlines, and without that the transparent
-  generic initialisers of the integers are inlined into each other again and again.
+- The generic specialiser does whole specialisation only: no partial specialisation (off by
+  default upstream), no prespecialised or exported specialisations of a library.
+  It ends as upstream's does: a function's history says which calls it was made for, and a
+  call whose types only grow in it, or are too deep or too many, stays generic. In Embedded,
+  `embedded-swift-diagnostics` reports what is left (`embedded_call_generic_function`), and
+  tables end with `embedded_infinite_class_specialization` and
+  `embedded_infinite_conformance_specialization`.
+- `@_semantics("optimize.sil.specialize.generic.size.never")` is not asked about, since the
+  module doesn't say which functions are compiled for size. Embedded ignores it anyway.
+- Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
   of references or addresses, and does no speculation on classes.
 - `classifyDynamicCast` says "may succeed" for bridged, imported and generic class types.
+- SIL text prints a requirement without its argument labels, so `init(_:)`,
+  `init(clamping:)` and `init(truncatingIfNeeded:)` of `BinaryInteger` look the same. A call of a
+  witness or class method that fits two different implementations stays as it is; picking
+  one made inlining endless. A module that doesn't come from text has no such calls.
+- Specialisations that the standard library already contains are not reused: they are found by
+  their mangled names. Ours are made again from the generic body.
 - Names of specialised functions spell identifiers out and use a type's printed form where
   upstream has a mangled type. They are unique and stable, but not upstream's.
 - `sil-combine` leaves out existentials, key paths, Objective-C, `select_enum_addr` and casts of
@@ -148,7 +163,8 @@ there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in
     SILOPT_DECLS=Swift.decls      build/silcorpus/Stdlib/Swift.decls
     SILOPT_PASSES=a,b+c           only these; b and c on the same copy; @diagnostic, @performance
                                   and @lowering are what is here of a pipeline
-    SILOPT_STDLIB=Swift.sil       bodies and witness tables of the library, on demand
+    SILOPT_STDLIB=Swift.sil       bodies and tables of the library, on demand (`sil-opt
+                                  -module-name Swift Swift.swiftmodule/x86_64-….swiftmodule`)
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 
 **In a program:** `silroute object ... --optimize` (`build-silroute.sh --silopt`) runs the
@@ -160,8 +176,11 @@ variables that help there are at the top of `tools/swallow/silroute/silopt/optim
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and
-ownership of all values, new functions by their bodies. (`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc
-prints for a whole module: static stored properties, `@lifetime`, globals named by `$e...vp`,
+ownership of all values, new functions by their bodies, and tables. `SILOPT_RUN='-pass …'` runs that on every
+file instead of the RUN lines, `SILOPT_NAMES=1` prints the pairs of names for
+`tests/upstream-names.txt`, with which FileCheck lines can name specialised functions.
+(`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc prints for
+a whole module: static stored properties, `@lifetime`, `[clang]`, globals named by `$e...vp`,
 some internal classes, and `argno` in functions with inlined code have to be edited out first,
 and a few bodies dropped. Text is no oracle where the program calls a requirement or method
 that differs from another only in argument labels: SIL prints neither, and sil-opt takes the first.

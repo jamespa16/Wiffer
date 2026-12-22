@@ -47,6 +47,7 @@ extension BridgedPassContext {
       l.kind = .regular
       cloner.fixedLocation = l
       cloner.leavesOut = [.debugValueInst]      // like a "nodebug" function in C
+      cloner.dropsVariables = true
     } else if let s = callLocation.scope?.getAs(NsilDebugScope.self) ?? caller.bridged.node.nsilScope {
       let parent = s
       cloner.scopes = [:]
@@ -64,7 +65,7 @@ extension BridgedPassContext {
       var v = v
       if caller.hasOwnership {
         if v.type.isAddress {
-          if a.isLexical, !a.convention.isInout, i >= callee.numIndirectResultArguments, callee.isDeinitBarrier,
+          if i >= callee.argumentConventions.firstParameterIndex, !a.convention.isInout, callee.isDeinitBarrier,
              let s = v.accessBase.nsilAllocStack { s.bridged.node.flags[NsilBit.lexical] = true }
         } else if a.convention.isGuaranteed {
           let s = soptScope(v, a, callee, owned: false)
@@ -273,5 +274,11 @@ private func soptEndEnclosing(_ enclosing: [Value], of result: Argument, _ c: Fu
 }
 
 extension AccessBase {
-  var nsilAllocStack: AllocStackInst? { if case .stack(let s) = self { return s }; return nil }
+  var nsilAllocStack: AllocStackInst? {
+    switch self {
+    case .stack(let s): return s
+    case .storeBorrow(let s): return s.destination.accessBase.nsilAllocStack
+    default: return nil
+    }
+  }
 }

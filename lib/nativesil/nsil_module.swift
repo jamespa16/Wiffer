@@ -32,7 +32,11 @@ public final class NsilModule {
   public private(set) var vTables: [NsilVTable] = []
   private var vTableByClass: [SwiftObject: Int] = [:]
   private var witnessTableByConformance: [UnsafeMutableRawPointer: Int] = [:]
-  func vTable(of cl: SwiftObject) -> NsilVTable? { vTableByClass[cl].map { vTables[$0] } }
+  func vTable(of cl: SwiftObject) -> NsilVTable? {
+    if let i = vTableByClass[cl] { return vTables[i] }
+    vTableLoader?(cl.getAs(ClassDecl.self))
+    return vTableByClass[cl].map { vTables[$0] }
+  }
   /// The table for exactly this conformance.
   func witnessTable(of c: BridgedConformance) -> NsilWitnessTable? {
     guard let key = c.opaqueValue else { return nil }
@@ -42,6 +46,8 @@ public final class NsilModule {
   }
   /// Asked for a table that the module doesn't have or only declares, each time: may make it.
   public var witnessTableLoader: ((BridgedConformance) -> ())? = nil
+  /// The same for the vtable of a class.
+  public var vTableLoader: ((ClassDecl) -> ())? = nil
   public private(set) var witnessTables: [NsilWitnessTable] = []
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
   public var properties: [NsilProperty] = []
@@ -49,6 +55,7 @@ public final class NsilModule {
   var deinits: [(decl: NominalTypeDecl, function: SwiftObject, isSerialized: Bool)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
   private var scopes: [NsilDebugScope] = []
+  private var specializations: [NsilSpecialization] = []
   var globalTypeFunction: SwiftObject? = nil    // nsil_builder.swift
   /// The instructions that define local archetypes, by environment.
   var archetypes: [Int: SwiftObject] = [:]
@@ -72,6 +79,7 @@ public final class NsilModule {
     for f in erasedFunctions { nsilFree(f) }
     if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
+    for s in specializations { s.caller = nil }     // a long chain would be released recursively
     flushDeleted()
     operandPool.freeAll()
     successorPool.freeAll()
@@ -288,6 +296,11 @@ public final class NsilModule {
     scopes.append(s)
     return s
   }
+  func makeSpecialization(of parent: NsilFunctionNode, _ subs: BridgedSubstitutionMap, caller: NsilSpecialization?) -> NsilSpecialization {
+    let s = NsilSpecialization(parent.nameIdentifier, subs, caller)
+    specializations.append(s)
+    return s
+  }
   /// A location given as a file, line and column (`loc "f.swift":3:7`).
   public func fileLocation(_ path: String, line: Int, column: Int, scope: NsilDebugScope? = nil) -> BridgedLocation {
     var entry: NsilFileLocation? = nil
@@ -326,6 +339,16 @@ public final class NsilDebugScope {
     location = l; parent = p; function = f; inlinedCallSite = i
   }
   public var bridged: BridgedDebugScope { BridgedDebugScope(scope: nsilHeader(self)) }
+}
+
+/// How a function came to be specialised, or a call in it that was inlined
+/// (GenericSpecializationInformation). Functions by name: they can be erased.
+final class NsilSpecialization {
+  let parent: swift.Identifier
+  let substitutions: BridgedSubstitutionMap
+  /// How the function with the call was specialised; nil if it wasn't.
+  fileprivate(set) var caller: NsilSpecialization?
+  init(_ p: swift.Identifier, _ s: BridgedSubstitutionMap, _ c: NsilSpecialization?) { parent = p; substitutions = s; caller = c }
 }
 
 /// What the text form writes in square brackets before a function's name, and what
@@ -397,6 +420,9 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilDeclRef: BridgedDeclRef? = nil
   public final var nsilAccessorName = BridgedStringRef()
   public final var nsilSpecializationLevel = 0
+  final var specialization: NsilSpecialization? = nil
+  /// Specialising it again and again was stopped once (hasInfiniteSpecializationLoop).
+  final var hasInfiniteSpecializations = false
   public final var nsilScope: NsilDebugScope? = nil
   /// Attributes that no pass asks about, as the text writes them: `[asmname "f"]`.
   public final var nsilOtherAttributes: [BridgedStringRef] = []

@@ -120,6 +120,22 @@ extension NsilInstNode {
     BridgedSubstitutionMap(map: UnsafeMutableRawPointer(bitPattern: nsilPayload))
   }
 
+  /// The history of a call; the module keeps it.
+  final var specialization: NsilSpecialization? {
+    get { applyExtra?.specialization.map { Unmanaged<NsilSpecialization>.fromOpaque($0).takeUnretainedValue() } }
+    set {
+      if applyExtra == nil {
+        if newValue == nil { return }
+        let e = NsilApplyExtra()
+        if let old = extra {        // of a terminator or an instruction with several results
+          e.successors = old.successors; e.numSuccessors = old.numSuccessors; e.results = old.results; e.attributes = old.attributes
+        }
+        extra = e
+      }
+      applyExtra!.specialization = newValue.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) }
+    }
+  }
+
   final var isFunctionRef: Bool {
     nsilKind == .functionRefInst || nsilKind == .dynamicFunctionRefInst || nsilKind == .previousDynamicFunctionRefInst
   }

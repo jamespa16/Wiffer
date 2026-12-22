@@ -83,6 +83,7 @@ func soptPerformancePasses() -> [SoptPass] {
   [
     SoptPass(soptDeadFunctionElimination),
     SoptPass(soptLateDeadFunctionElimination),
+    SoptPass(soptDiagnosticDeadFunctionElimination),
     SoptPass(soptSerializeSIL),
     SoptPass(soptEarlyInliner),
     SoptPass(soptInliner),
