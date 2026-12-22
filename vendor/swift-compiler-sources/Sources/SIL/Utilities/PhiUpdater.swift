@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 /// Updates the reborrow flags and the borrowed-from instructions for all guaranteed phis in `function`.
 public func updateGuaranteedPhis(in function: Function, _ context: some MutatingContext) {
@@ -280,40 +280,7 @@ public func replacePhisWithIncomingValues(phis: [Phi], _ context: some MutatingC
   }
 }
 
-func registerPhiUpdater() {
-  BridgedUtilities.registerPhiUpdater(
-    // updateAllGuaranteedPhis
-    { (bridgedCtxt: BridgedContext, bridgedFunction: BridgedFunction) in
-      let context = PhiUpdaterContext(_bridged: bridgedCtxt)
-      let function = bridgedFunction.function;
-      updateGuaranteedPhis(in: function, context)
-    },
-    // updateGuaranteedPhis
-    { (bridgedCtxt: BridgedContext, bridgedPhiArray: BridgedArrayRef) in
-      let context = PhiUpdaterContext(_bridged: bridgedCtxt)
-      var guaranteedPhis = Stack<Phi>(context)
-      defer { guaranteedPhis.deinitialize() }
-      bridgedPhiArray.withElements(ofType: BridgedValue.self) {
-        for bridgedVal in $0 {
-          let phi = Phi(bridgedVal.value)!
-          if phi.value.ownership == .guaranteed {
-            guaranteedPhis.append(phi)
-          }
-        }
-      }
-      updateGuaranteedPhis(phis: guaranteedPhis, context)
-    },
-    // replacePhisWithIncomingValues
-    { (bridgedCtxt: BridgedContext, bridgedPhiArray: BridgedArrayRef) in
-      let context = PhiUpdaterContext(_bridged: bridgedCtxt)
-      var phis = [Phi]()
-      bridgedPhiArray.withElements(ofType: BridgedValue.self) {
-        phis = $0.map { Phi($0.value)! }
-      }
-      replacePhisWithIncomingValues(phis: phis, context)
-    }
-  )
-
+private enum NsilPhiUpdaterScope {
   struct PhiUpdaterContext: MutatingContext {
     let _bridged: BridgedContext
     public let notifyInstructionChanged: (Instruction) -> () = { inst in }

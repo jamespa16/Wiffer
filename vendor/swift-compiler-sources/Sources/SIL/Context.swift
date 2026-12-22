@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
-import AST
+// import SILBridging
+// import AST
 
 public protocol Context {
   var _bridged: BridgedContext { get }
@@ -64,21 +64,21 @@ extension Context {
 
   public func getBuiltinWordType() -> Type { _bridged.getBuiltinWordType().type }
 
-  public func getTupleType(elements: [Type]) -> AST.`Type` {
+  public func getTupleType(elements: [Type]) -> ASTType {
     return getTupleType(elements: elements.map{ $0.rawType })
   }
 
-  public func getTupleType(elements: [AST.`Type`]) -> AST.`Type` {
+  public func getTupleType(elements: [ASTType]) -> ASTType {
     let bridgedElements = elements.map { $0.bridged }
     return bridgedElements.withBridgedArrayRef {
-      AST.`Type`(bridged: _bridged.getTupleType($0))
+      ASTType(bridged: _bridged.getTupleType($0))
     }
   }
 
-  public func getTupleType(elements: [(label: Identifier, type: AST.`Type`)]) -> AST.`Type` {
+  public func getTupleType(elements: [(label: ASTIdentifier, type: ASTType)]) -> ASTType {
     return elements.map{$0.type}.withBridgedArrayRef{
       types in elements.map{$0.label}.withBridgedArrayRef{labels in
-      AST.`Type`(bridged: _bridged.getTupleTypeWithLabels(types, labels))}}
+      ASTType(bridged: _bridged.getTupleTypeWithLabels(types, labels))}}
   }
 
   public var swiftArrayDecl: NominalTypeDecl { _bridged.getSwiftArrayDecl().getAs(NominalTypeDecl.self) }
@@ -209,7 +209,7 @@ extension MutatingContext {
     if !instruction.isInStaticInitializer {
       verifyIsTransforming(function: instruction.parentFunction)
     }
-    if instruction is FullApplySite {
+    if instruction.nsilAsFullApplySite != nil {
       notifyCallsChanged()
     }
     if instruction is TermInst {

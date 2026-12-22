@@ -53,9 +53,20 @@ cp "$SS/Package.swift" $V/swift-syntax/Package.swift.upstream
 # --- swift-compiler-sources --------------------------------------------------
 cp_tree "$SW/SwiftCompilerSources/Sources/SIL" $V/swift-compiler-sources/Sources/SIL
 cp_tree "$SW/SwiftCompilerSources/Sources/Optimizer" $V/swift-compiler-sources/Sources/Optimizer
+cp_tree "$SW/SwiftCompilerSources/Sources/AST" $V/swift-compiler-sources/Sources/AST
+cp_tree "$SW/SwiftCompilerSources/Sources/Basic" $V/swift-compiler-sources/Sources/Basic
+# Inputs of tools/swallow/gen_nsil_tables.py (instruction kinds, memory effects,
+# ownership rules, builtins); never compiled.
+for f in include/swift/SIL/SILNodes.def include/swift/AST/{Builtins,ReferenceStorage}.def \
+         lib/SIL/IR/{OperandOwnership,ValueOwnership}.cpp; do
+  mkdir -p "$V/swift-compiler-sources/$(dirname "$f")"
+  cp "$SW/$f" "$V/swift-compiler-sources/$f"
+done
 mkdir -p $V/swift-compiler-sources/docs
 cp_tree "$SW/docs/SIL" $V/swift-compiler-sources/docs/SIL
 cp "$SW/docs/ABI/TypeLayout.rst" $V/swift-compiler-sources/docs/
+# lib/nativesil compiles these files; see vendor/swift-compiler-sources/PATCHES.md.
+python3 tools/swallow/patch_compiler_sources.py
 
 # --- swift-tests -------------------------------------------------------------
 cp_tree "$SW/test/embedded" $V/swift-tests/embedded

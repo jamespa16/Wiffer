@@ -1,0 +1,7 @@
+vendor/swift-compiler-sources/Sources/Basic/*.swift
+vendor/swift-compiler-sources/Sources/AST/[A-Q]*.swift
+vendor/swift-compiler-sources/Sources/AST/S*.swift
+vendor/swift-compiler-sources/Sources/SIL/[A-Q]*.swift
+vendor/swift-compiler-sources/Sources/SIL/[S-Z]*.swift
+vendor/swift-compiler-sources/Sources/SIL/DataStructures/*.swift
+vendor/swift-compiler-sources/Sources/SIL/Utilities/*.swift

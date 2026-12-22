@@ -1,0 +1,561 @@
+// Generic signatures, conformances and substitution maps: interned like types.
+// The Swift side of BridgedGenericSignature, BridgedConformance and
+// BridgedSubstitutionMap (include/swift/AST/ASTBridging.h).
+
+// MARK: - Generic signatures
+
+public enum NsilRequirement {
+  case conformance(BridgedASTType, ProtocolDecl)
+  case superclass(BridgedASTType, BridgedASTType)
+  case sameType(BridgedASTType, BridgedASTType)
+  /// AnyObject and other layout constraints. `name` is empty for AnyObject.
+  case layout(BridgedASTType, name: swift.Identifier, isClass: Bool)
+
+  func hash(into h: inout NsilHash) {
+    switch self {
+    case .conformance(let t, let p): h.add(1); h.add(t.type); h.add(Int(bitPattern: nsilHeader(p)))
+    case .superclass(let t, let u): h.add(2); h.add(t.type); h.add(u.type)
+    case .sameType(let t, let u): h.add(3); h.add(t.type); h.add(u.type)
+    case .layout(let t, let n, let c): h.add(4); h.add(t.type); h.add(Int(bitPattern: n.raw)); h.add(c ? 1 : 0)
+    }
+  }
+  func isSame(_ o: NsilRequirement) -> Bool {
+    switch (self, o) {
+    case (.conformance(let t, let p), .conformance(let u, let q)): return t.type == u.type && p === q
+    case (.superclass(let t, let a), .superclass(let u, let b)): return t.type == u.type && a.type == b.type
+    case (.sameType(let t, let a), .sameType(let u, let b)): return t.type == u.type && a.type == b.type
+    case (.layout(let t, let a, let c), .layout(let u, let b, let d)): return t.type == u.type && a == b && c == d
+    default: return false
+    }
+  }
+}
+
+@_semantics("arc.immortal")
+public final class NsilSignatureNode: NsilObject {
+  public let params: [BridgedASTType]
+  public let requirements: [NsilRequirement]
+  unowned(unsafe) let context: NsilASTContext
+  init(_ p: [BridgedASTType], _ r: [NsilRequirement], _ c: NsilASTContext) {
+    params = p; requirements = r; context = c
+    super.init()
+  }
+}
+
+extension NsilASTContext {
+  /// Null if there are no parameters. `params` are generic parameter types.
+  public func genericSignature(_ params: [BridgedASTType], _ requirements: [NsilRequirement] = []) -> BridgedGenericSignature {
+    if params.isEmpty { return BridgedGenericSignature() }
+    var h = NsilHash()
+    for p in params { h.add(p.type) }
+    for r in requirements { r.hash(into: &h) }
+    let found = signatureTable.find(h.value) { q in
+      let n = unsafeBitCast(q, to: NsilSignatureNode.self)
+      if n.params.count != params.count || n.requirements.count != requirements.count { return false }
+      for i in 0 ..< params.count where n.params[i].type != params[i].type { return false }
+      for i in 0 ..< requirements.count where !n.requirements[i].isSame(requirements[i]) { return false }
+      return true
+    }
+    if let found { return BridgedGenericSignature(impl: found) }
+    let p = UnsafeMutableRawPointer(nsilHeader(NsilSignatureNode(params, requirements, self)))
+    signatureTable.insert(h.value, p)
+    return BridgedGenericSignature(impl: p)
+  }
+}
+
+public struct BridgedGenericSignature {
+  public let impl: UnsafeMutableRawPointer?
+  public init() { impl = nil }
+  init(impl: UnsafeMutableRawPointer?) { self.impl = impl }
+
+  public var isNull: Bool { impl == nil }
+  public var node: NsilSignatureNode { unsafeBitCast(impl!, to: NsilSignatureNode.self) }
+  public var requirements: [NsilRequirement] { impl == nil ? [] : node.requirements }
+
+  public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
+  public func getGenericParams() -> BridgedASTTypeArray { BridgedASTTypeArray(impl == nil ? [] : node.params) }
+  public func getCanonicalSignature() -> BridgedCanGenericSignature { BridgedCanGenericSignature(impl: impl) }
+
+  public func mapTypeIntoEnvironment(_ type: BridgedASTType) -> BridgedASTType {
+    impl == nil || !type.hasTypeParameter() ? type : node.context.mapIntoEnvironment(type, self)
+  }
+
+  /// The type a parameter is made equal to: concrete, or an earlier parameter.
+  func reduce(_ type: BridgedASTType) -> BridgedASTType {
+    if impl == nil || !type.hasTypeParameter() { return type }
+    var t = type
+    // Requirements can form chains but not cycles; the bound is for bad input.
+    for _ in 0 ..< 8 {
+      let next = node.context.map(t) { x in
+        for r in node.requirements {
+          if case .sameType(let a, let b) = r, a.type == x.type { return b }
+        }
+        return nil
+      }
+      if next.type == t.type { break }
+      t = next
+    }
+    return t
+  }
+  func concreteType(of param: BridgedASTType) -> BridgedASTType? {
+    let r = reduce(param)
+    return r.hasTypeParameter() ? nil : r
+  }
+  func protocols(of subject: BridgedASTType) -> [ProtocolDecl] {
+    var r: [ProtocolDecl] = []
+    for q in requirements {
+      if case .conformance(let t, let p) = q, t.type == subject.type { r.append(p) }
+    }
+    return r
+  }
+  func superclass(of subject: BridgedASTType) -> BridgedASTType {
+    for q in requirements {
+      if case .superclass(let t, let s) = q, t.type == subject.type { return s }
+    }
+    return BridgedASTType(type: nil)
+  }
+  func requiresClass(_ subject: BridgedASTType) -> Bool {
+    for q in requirements {
+      switch q {
+      case .layout(let t, _, let isClass): if isClass && t.type == subject.type { return true }
+      case .superclass(let t, _): if t.type == subject.type { return true }
+      case .conformance(let t, let p): if t.type == subject.type && p.requiresClass { return true }
+      case .sameType: break
+      }
+    }
+    return false
+  }
+  func conforms(_ subject: BridgedASTType, to proto: ProtocolDecl) -> Bool {
+    for p in protocols(of: subject) {
+      if p === proto { return true }
+      for q in p.nsilInheritedProtocols where q === proto { return true }
+    }
+    return false
+  }
+
+  public func areAllParamsConcrete() -> Bool {
+    if impl == nil { return true }
+    for p in node.params where concreteType(of: p) == nil { return false }
+    return true
+  }
+  /// Every parameter is concrete or bound to a class (or a value, or a tuple pack).
+  public func canBeEmittedInEmbeddedSwift() -> Bool {
+    if impl == nil { return true }
+    for p in node.params where concreteType(of: p) == nil && !requiresClass(p) { return false }
+    return true
+  }
+}
+
+public struct BridgedCanGenericSignature {
+  public let impl: UnsafeMutableRawPointer?
+  init(impl: UnsafeMutableRawPointer?) { self.impl = impl }
+  public func getGenericSignature() -> BridgedGenericSignature { BridgedGenericSignature(impl: impl) }
+  public func mapTypeIntoEnvironment(_ type: BridgedASTType) -> BridgedASTType {
+    getGenericSignature().mapTypeIntoEnvironment(type)
+  }
+}
+
+/// The environment of opened archetypes: their signature and the number that tells
+/// this opening from others.
+public struct BridgedGenericEnvironment {
+  let signature: BridgedGenericSignature
+  let id: Int
+  public init(signature: BridgedGenericSignature, id: Int) { self.signature = signature; self.id = id }
+  public func getGenericSignature() -> BridgedGenericSignature { signature }
+}
+
+// MARK: - Walking and mapping types
+
+extension NsilASTContext {
+  /// Replaces every subtype for which `f` has an answer, outermost first.
+  func map(_ t: BridgedASTType, _ f: (BridgedASTType) -> BridgedASTType?) -> BridgedASTType {
+    if let r = f(t) { return r }
+    // An archetype's interface type is not a part of it.
+    if t.node.kind == .archetype { return t }
+    return rebuild(t) { map($0, f) }
+  }
+
+  func forEachLeaf(_ t: BridgedASTType, _ f: (BridgedASTType) -> ()) {
+    let n = t.node
+    if n.kind == .archetype || (n.children.isEmpty && n.function == nil) { f(t); return }
+    for c in n.children { forEachLeaf(c, f) }
+    if let info = n.function {
+      if info.invocationSignature.isNull && info.patternSignature.isNull {
+        info.forEachType { forEachLeaf($0.getRawType(), f) }
+      }
+      for r in info.patternSubstitutions.replacements { forEachLeaf(r, f) }
+      for r in info.invocationSubstitutions.replacements { forEachLeaf(r, f) }
+    }
+  }
+
+  func mapIntoEnvironment(_ t: BridgedASTType, _ sig: BridgedGenericSignature) -> BridgedASTType {
+    map(t) { x in
+      let n = x.node
+      guard n.kind == .genericParam || n.kind == .dependentMember else { return nil }
+      let r = sig.reduce(x)
+      if !r.hasTypeParameter() { return r }
+      let isPack = r.node.kind == .genericParam && r.node.c == Int(swift.GenericTypeParamKind.pack.rawValue)
+      return archetype(isPack ? .pack : .primary, r, sig, name: r.node.name)
+    }
+  }
+
+  func mapOutOfEnvironment(_ t: BridgedASTType) -> BridgedASTType {
+    map(t) { x in
+      let n = x.node
+      guard n.kind == .archetype,
+            n.a == NsilArchetypeKind.primary.rawValue || n.a == NsilArchetypeKind.pack.rawValue else { return nil }
+      return n.children[0]
+    }
+  }
+
+  /// Archetypes are first mapped out of their environment, as SubstitutionMap::subst does.
+  func substitute(_ t: BridgedASTType, _ subs: BridgedSubstitutionMap) -> BridgedASTType {
+    map(t) { x in
+      let n = x.node
+      switch n.kind {
+      case .genericParam: return subs.lookUp(x)
+      case .archetype:
+        if n.a == NsilArchetypeKind.primary.rawValue || n.a == NsilArchetypeKind.pack.rawValue {
+          let r = substitute(n.children[0], subs)
+          return r.hasTypeParameter() ? x : r
+        }
+        return nil
+      case .dependentMember:
+        let base = substitute(n.children[0], subs)
+        if base.type == n.children[0].type { return x }
+        return memberType(base, n.name, n.decl.decl as? ProtocolDecl, subs)
+      default: return nil
+      }
+    }
+  }
+
+  /// The associated type `name` of `base`. If its witness is not known, a dependent
+  /// member of the concrete type is returned; it compares equal to itself and has no
+  /// known layout.
+  func memberType(_ base: BridgedASTType, _ name: swift.Identifier, _ proto: ProtocolDecl?,
+                  _ subs: BridgedSubstitutionMap) -> BridgedASTType {
+    if base.node.kind == .archetype {
+      let n = base.node
+      let member = dependentMember(n.children[0], name, in: proto)
+      return n.a == NsilArchetypeKind.primary.rawValue
+        ? n.signature.mapTypeIntoEnvironment(member)
+        : archetype(NsilArchetypeKind(rawValue: n.a)!, member, n.signature, id: n.b)
+    }
+    if let proto {
+      for c in subs.conformances where c.getType().type == base.type && c.isConcrete()
+        && c.getRequirement().getAs(ProtocolDecl.self) === proto {
+        if let w = c.typeWitness(name) { return w }
+      }
+      if let w = lookupConformance(base, proto).typeWitness(name) { return w }
+    }
+    return dependentMember(base, name, in: proto)
+  }
+}
+
+// MARK: - Conformances
+
+public enum NsilConformanceKind: UInt8 { case abstract, normal, specialized, inherited, builtin, pack }
+
+@_semantics("arc.immortal")
+public final class NsilConformanceNode: NsilObject {
+  public let kind: NsilConformanceKind
+  public let type: BridgedASTType
+  public let proto: ProtocolDecl
+  /// The generic conformance of a specialized one, or the inherited conformance.
+  public let base: BridgedConformance
+  public let substitutions: BridgedSubstitutionMap
+  let packElements: [BridgedConformance]
+  /// Of normal conformances, given by the client: `T.Element == X` and so on, in
+  /// terms of the conforming type's generic parameters.
+  public var typeWitnesses: [(name: swift.Identifier, type: BridgedASTType)] = []
+  public var associatedConformances: [(type: BridgedASTType, proto: ProtocolDecl, conformance: BridgedConformance)] = []
+  /// Conformance requirements of a conditional conformance, about the generic parameters.
+  public var conditionalRequirements: [NsilRequirement] = []
+  unowned(unsafe) let context: NsilASTContext
+
+  init(_ k: NsilConformanceKind, _ t: BridgedASTType, _ p: ProtocolDecl, _ b: BridgedConformance,
+       _ s: BridgedSubstitutionMap, _ e: [BridgedConformance], _ c: NsilASTContext) {
+    kind = k; type = t; proto = p; base = b; substitutions = s; packElements = e; context = c
+    super.init()
+  }
+}
+
+extension NsilASTContext {
+  func conformance(_ kind: NsilConformanceKind, _ type: BridgedASTType, _ proto: ProtocolDecl,
+                   base: BridgedConformance = BridgedConformance(),
+                   substitutions: BridgedSubstitutionMap = BridgedSubstitutionMap(),
+                   packElements: [BridgedConformance] = []) -> BridgedConformance {
+    var h = NsilHash()
+    h.add(Int(kind.rawValue)); h.add(type.type); h.add(Int(bitPattern: nsilHeader(proto)))
+    h.add(base.opaqueValue); h.add(substitutions.map)
+    for e in packElements { h.add(e.opaqueValue) }
+    let found = conformanceTable.find(h.value) { q in
+      let n = unsafeBitCast(q, to: NsilConformanceNode.self)
+      if n.kind != kind || n.type.type != type.type || n.proto !== proto || n.base.opaqueValue != base.opaqueValue
+        || n.substitutions.map != substitutions.map || n.packElements.count != packElements.count { return false }
+      for i in 0 ..< packElements.count where n.packElements[i].opaqueValue != packElements[i].opaqueValue { return false }
+      return true
+    }
+    if let found { return BridgedConformance(opaqueValue: found) }
+    let p = UnsafeMutableRawPointer(nsilHeader(
+      NsilConformanceNode(kind, type, proto, base, substitutions, packElements, self)))
+    conformanceTable.insert(h.value, p)
+    return BridgedConformance(opaqueValue: p)
+  }
+
+  /// The conformance of a type parameter or archetype, known only by its requirement.
+  public func abstractConformance(_ type: BridgedASTType, _ proto: ProtocolDecl) -> BridgedConformance {
+    conformance(.abstract, type, proto)
+  }
+  /// Declares that a nominal type conforms to `proto`. `lookupConformance` finds it from then on.
+  @discardableResult
+  public func declareConformance(_ decl: NominalTypeDecl, _ proto: ProtocolDecl) -> BridgedConformance {
+    let c = conformance(.normal, decl.nsilDeclaredType, proto)
+    if !decl.nsilConformances.contains(where: { $0.opaqueValue == c.opaqueValue }) { decl.nsilConformances.append(c) }
+    return c
+  }
+  /// A generic conformance with substitutions applied.
+  public func specializedConformance(_ generic: BridgedConformance, _ subs: BridgedSubstitutionMap) -> BridgedConformance {
+    if subs.map == nil { return generic }
+    return conformance(.specialized, generic.getType().subst(subs), generic.node.proto, base: generic, substitutions: subs)
+  }
+  public func inheritedConformance(_ type: BridgedASTType, _ base: BridgedConformance) -> BridgedConformance {
+    conformance(.inherited, type, base.node.proto, base: base)
+  }
+  public func packConformance(_ type: BridgedASTType, _ proto: ProtocolDecl, _ e: [BridgedConformance]) -> BridgedConformance {
+    conformance(.pack, type, proto, packElements: e)
+  }
+
+  /// Null (invalid) if no conformance has been declared.
+  func lookupConformance(_ type: BridgedASTType, _ proto: ProtocolDecl) -> BridgedConformance {
+    let n = type.node
+    switch n.kind {
+    case .archetype:
+      let interface = n.children[0]
+      if n.signature.conforms(interface, to: proto) { return abstractConformance(type, proto) }
+      let s = n.signature.superclass(of: interface)
+      if s.type != nil { return lookupConformance(s, proto) }
+      if n.kind == .archetype, isInvertible(proto) { return abstractConformance(type, proto) }
+    case .genericParam, .dependentMember:
+      return abstractConformance(type, proto)
+    case .dynamicSelf:
+      return lookupConformance(n.children[0], proto)
+    case .nominal:
+      guard var decl = n.decl.decl as? NominalTypeDecl else { break }
+      if let p = decl as? ProtocolDecl {
+        // `any P` conforms to its marker protocols, and to itself for Error and @objc.
+        if p === proto || p.nsilInheritedProtocols.contains(where: { $0 === proto }) {
+          return abstractConformance(type, proto)
+        }
+        break
+      }
+      var t = type
+      // The bound is for superclass cycles in bad input.
+      for _ in 0 ..< 1000 {
+        for c in decl.nsilConformances where c.node.proto === proto {
+          let subs = t.getContextSubstitutionMap()
+          for r in c.node.conditionalRequirements {
+            if case .conformance(let subject, let q) = r,
+               !lookupConformance(subject.subst(subs), q).isValid() { return BridgedConformance() }
+          }
+          let own = specializedConformance(c, subs)
+          return t.type == type.type ? own : inheritedConformance(type, own)
+        }
+        guard decl is ClassDecl else { break }
+        let s = t.getSuperClassType()
+        guard s.type != nil, let sd = s.node.decl.decl as? NominalTypeDecl else { break }
+        t = s; decl = sd
+      }
+      if isInvertible(proto) && conformsToInvertible(type, proto) { return conformance(.builtin, type, proto) }
+    default:
+      if isInvertible(proto) && conformsToInvertible(type, proto) { return conformance(.builtin, type, proto) }
+    }
+    return BridgedConformance()
+  }
+
+  private func isInvertible(_ p: ProtocolDecl) -> Bool {
+    isStdlibDecl(p, "Copyable") || isStdlibDecl(p, "Escapable") || isStdlibDecl(p, "BitwiseCopyable")
+  }
+  private func conformsToInvertible(_ t: BridgedASTType, _ p: ProtocolDecl) -> Bool {
+    let q = properties(of: t)
+    if isStdlibDecl(p, "Copyable") { return !q.contains(.moveOnly) }
+    if isStdlibDecl(p, "Escapable") { return !q.contains(.nonEscapable) }
+    return q.contains(.trivial)
+  }
+}
+
+public struct BridgedConformance {
+  public let opaqueValue: UnsafeMutableRawPointer?
+  public init() { opaqueValue = nil }
+  init(opaqueValue: UnsafeMutableRawPointer?) { self.opaqueValue = opaqueValue }
+  public var node: NsilConformanceNode { unsafeBitCast(opaqueValue!, to: NsilConformanceNode.self) }
+
+  public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
+  public func isValid() -> Bool { opaqueValue != nil }
+  public func isConcrete() -> Bool {
+    guard opaqueValue != nil else { return false }
+    return node.kind != .abstract && node.kind != .pack
+  }
+  public func isSpecializedConformance() -> Bool { isValid() && node.kind == .specialized }
+  public func isInheritedConformance() -> Bool { isValid() && node.kind == .inherited }
+  public func getType() -> BridgedASTType { node.type }
+  public func getRequirement() -> BridgedDeclObj { node.proto.bridged }
+  public func getGenericConformance() -> BridgedConformance { node.base }
+  public func getInheritedConformance() -> BridgedConformance { node.base }
+  public func getCanonicalConformance() -> BridgedConformance { self }  // all types are canonical
+  public func getSpecializedSubstitutions() -> BridgedSubstitutionMap { node.substitutions }
+
+  public func getAssociatedConformance(_ assocType: BridgedASTType, _ proto: BridgedDeclObj) -> BridgedConformance {
+    let p = proto.getAs(ProtocolDecl.self), n = node
+    switch n.kind {
+    case .inherited: return n.base.getAssociatedConformance(assocType, proto)
+    case .specialized:
+      let g = n.base.getAssociatedConformance(assocType, proto)
+      return g.isValid() ? g.subst(n.substitutions) : g
+    default:
+      for a in n.associatedConformances where a.type.type == assocType.type && a.proto === p { return a.conformance }
+      if assocType.node.kind == .dependentMember, let w = typeWitness(assocType.node.name) {
+        return n.context.lookupConformance(w, p)
+      }
+      return BridgedConformance()
+    }
+  }
+
+  func typeWitness(_ name: swift.Identifier) -> BridgedASTType? {
+    guard opaqueValue != nil else { return nil }
+    let n = node
+    switch n.kind {
+    case .inherited: return n.base.typeWitness(name)
+    case .specialized: return n.base.typeWitness(name)?.subst(n.substitutions)
+    default:
+      for w in n.typeWitnesses where w.name == name { return w.type }
+      return nil
+    }
+  }
+
+  func subst(_ subs: BridgedSubstitutionMap) -> BridgedConformance {
+    guard opaqueValue != nil, subs.map != nil else { return self }
+    let n = node, ast = n.context
+    switch n.kind {
+    case .abstract:
+      let t = n.type.subst(subs)
+      if t.type == n.type.type { return self }
+      for c in subs.conformances where c.isValid() && c.getType().type == t.type && c.node.proto === n.proto { return c }
+      return ast.lookupConformance(t, n.proto)
+    case .specialized: return ast.specializedConformance(n.base, n.substitutions.subst(subs))
+    case .inherited: return ast.inheritedConformance(n.type.subst(subs), n.base.subst(subs))
+    case .normal, .builtin: return self
+    case .pack: return ast.packConformance(n.type.subst(subs), n.proto, n.packElements.map { $0.subst(subs) })
+    }
+  }
+}
+
+public struct BridgedConformanceArray {
+  let conformances: [BridgedConformance]
+  public init(_ c: [BridgedConformance]) { conformances = c }
+  public func getCount() -> Int { conformances.count }
+  public func getAt(_ i: Int) -> BridgedConformance { conformances[i] }
+}
+
+// MARK: - Substitution maps
+
+@_semantics("arc.immortal")
+final class NsilSubstitutionNode: NsilObject {
+  let signature: BridgedGenericSignature
+  let replacements: [BridgedASTType]
+  let conformances: [BridgedConformance]
+  unowned(unsafe) let context: NsilASTContext
+  init(_ s: BridgedGenericSignature, _ r: [BridgedASTType], _ c: [BridgedConformance], _ ctx: NsilASTContext) {
+    signature = s; replacements = r; conformances = c; context = ctx
+    super.init()
+  }
+}
+
+extension NsilASTContext {
+  /// One replacement type per generic parameter, one conformance per conformance
+  /// requirement in order; missing ones are looked up.
+  public func substitutionMap(_ sig: BridgedGenericSignature, _ replacements: [BridgedASTType],
+                              _ conformances: [BridgedConformance] = []) -> BridgedSubstitutionMap {
+    if sig.isNull || replacements.count != sig.node.params.count { return BridgedSubstitutionMap() }
+    var all = conformances
+    var needed: [(BridgedASTType, ProtocolDecl)] = []
+    for r in sig.node.requirements { if case .conformance(let t, let p) = r { needed.append((t, p)) } }
+    if all.count < needed.count {
+      let bare = makeSubstitutionMap(sig, replacements, [])
+      for i in all.count ..< needed.count { all.append(lookupConformance(needed[i].0.subst(bare), needed[i].1)) }
+    }
+    return makeSubstitutionMap(sig, replacements, all)
+  }
+
+  private func makeSubstitutionMap(_ sig: BridgedGenericSignature, _ replacements: [BridgedASTType],
+                                   _ conformances: [BridgedConformance]) -> BridgedSubstitutionMap {
+    var h = NsilHash()
+    h.add(sig.impl)
+    for r in replacements { h.add(r.type) }
+    for c in conformances { h.add(c.opaqueValue) }
+    let found = substitutionTable.find(h.value) { q in
+      let n = unsafeBitCast(q, to: NsilSubstitutionNode.self)
+      if n.signature.impl != sig.impl || n.conformances.count != conformances.count { return false }
+      for i in 0 ..< replacements.count where n.replacements[i].type != replacements[i].type { return false }
+      for i in 0 ..< conformances.count where n.conformances[i].opaqueValue != conformances[i].opaqueValue { return false }
+      return true
+    }
+    if let found { return BridgedSubstitutionMap(map: found) }
+    let p = UnsafeMutableRawPointer(nsilHeader(NsilSubstitutionNode(sig, replacements, conformances, self)))
+    substitutionTable.insert(h.value, p)
+    return BridgedSubstitutionMap(map: p)
+  }
+}
+
+public struct BridgedSubstitutionMap {
+  let map: UnsafeMutableRawPointer?
+  public init() { map = nil }
+  init(map: UnsafeMutableRawPointer?) { self.map = map }
+  private var node: NsilSubstitutionNode { unsafeBitCast(map!, to: NsilSubstitutionNode.self) }
+
+  public static func get(_ sig: BridgedGenericSignature, _ replacementTypes: BridgedArrayRef) -> BridgedSubstitutionMap {
+    if sig.isNull { return BridgedSubstitutionMap() }
+    return replacementTypes.withElements(ofType: BridgedASTType.self) {
+      sig.node.context.substitutionMap(sig, Array($0))
+    }
+  }
+
+  var replacements: [BridgedASTType] { map == nil ? [] : node.replacements }
+  var conformances: [BridgedConformance] { map == nil ? [] : node.conformances }
+  public var signature: BridgedGenericSignature { map == nil ? BridgedGenericSignature() : node.signature }
+
+  public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
+  public func isEmpty() -> Bool { map == nil }
+  public func isEqualTo(_ rhs: BridgedSubstitutionMap) -> Bool { map == rhs.map }
+  /// Some parameter is not fixed to a concrete type by the signature itself.
+  public func hasAnySubstitutableParams() -> Bool { map != nil && !node.signature.areAllParamsConcrete() }
+  public func getNumConformances() -> Int { conformances.count }
+  public func getConformance(_ i: Int) -> BridgedConformance { conformances[i] }
+  public func getReplacementTypes() -> BridgedASTTypeArray { BridgedASTTypeArray(replacements) }
+
+  func lookUp(_ param: BridgedASTType) -> BridgedASTType? {
+    if map == nil { return nil }
+    let n = node, ps = n.signature.node.params
+    for i in 0 ..< ps.count {
+      if ps[i].type == param.type { return n.replacements[i] }
+    }
+    // The same parameter under another name (`T` and `τ_0_0`).
+    let p = param.node
+    for i in 0 ..< ps.count where ps[i].node.a == p.a && ps[i].node.b == p.b { return n.replacements[i] }
+    return nil
+  }
+
+  func mapReplacements(_ f: (BridgedASTType) -> BridgedASTType) -> BridgedSubstitutionMap {
+    if map == nil { return self }
+    let n = node
+    let new = n.replacements.map(f)
+    var same = true
+    for i in 0 ..< new.count where new[i].type != n.replacements[i].type { same = false }
+    return same ? self : n.context.substitutionMap(n.signature, new)
+  }
+
+  public func subst(_ subs: BridgedSubstitutionMap) -> BridgedSubstitutionMap {
+    if map == nil || subs.map == nil { return self }
+    let n = node
+    return n.context.substitutionMap(n.signature, n.replacements.map { $0.subst(subs) }, n.conformances.map { $0.subst(subs) })
+  }
+}

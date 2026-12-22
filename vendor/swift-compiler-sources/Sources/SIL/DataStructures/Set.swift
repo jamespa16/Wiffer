@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 public protocol IntrusiveSet : CustomStringConvertible, NoReflectionChildren {
   associatedtype Element

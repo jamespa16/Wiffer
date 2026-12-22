@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 /// A utility to create new instructions at a given insertion point.
 public struct Builder {
@@ -151,7 +151,7 @@ public struct Builder {
 
   private func notifyNew<I: Instruction>(_ instruction: I) -> I {
     notificationHandler.notifyChanges(.Instructions)
-    if instruction is FullApplySite {
+    if instruction.nsilAsFullApplySite != nil {
       notificationHandler.notifyChanges(.Calls)
     }
     if instruction is TermInst {
@@ -829,7 +829,7 @@ public struct Builder {
 
   public func createMetatype(
     ofInstanceType instanceType: CanonicalType,
-    representation: AST.`Type`.MetatypeRepresentation
+    representation: ASTType.MetatypeRepresentation
   ) -> MetatypeInst {
     let bridgedRep: BridgedASTType.MetatypeRepresentation
     switch representation {

@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 @_semantics("arc.immortal")
-final public class BasicBlock : CustomStringConvertible, HasShortDescription, Hashable {
+final public class BasicBlock : NsilBlockNode, CustomStringConvertible, HasShortDescription, Hashable {
   public var next: BasicBlock? { bridged.getNext().block }
   public var previous: BasicBlock? { bridged.getPrevious().block }
 

@@ -10,16 +10,16 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 //===----------------------------------------------------------------------===//
 //                       Instruction base classes
 //===----------------------------------------------------------------------===//
 
 @_semantics("arc.immortal")
-public class Instruction : CustomStringConvertible, Hashable {
+public class Instruction : NsilInstNode, CustomStringConvertible, Hashable {
   final public var next: Instruction? {
     bridged.getNext().instruction
   }
@@ -64,7 +64,7 @@ public class Instruction : CustomStringConvertible, Hashable {
   }
 
   public final func setOperand(at index : Int, to value: Value, _ context: some MutatingContext) {
-    if let apply = self as? FullApplySite, apply.isCallee(operand: operands[index]) {
+    if let apply = self.nsilAsFullApplySite, apply.isCallee(operand: operands[index]) {
       context.notifyCallsChanged()
     }
     context.notifyInstructionsChanged()
@@ -156,7 +156,7 @@ public class Instruction : CustomStringConvertible, Hashable {
 
   public final var isDeinitBarrier: Bool {
     switch self {
-    case SIL.isFullApplySite, is EndApplyInst, is AbortApplyInst, is YieldInst:
+    case IsFullApplySite(), is EndApplyInst, is AbortApplyInst, is YieldInst:
       return true
 
     case is LoadWeakInst, is LoadUnownedInst, is StrongCopyUnownedValueInst, is StrongCopyUnmanagedValueInst:
@@ -329,7 +329,7 @@ extension OptionalBridgedInstruction {
   public var instruction: Instruction? { obj.getAs(Instruction.self) }
 
   public static var none: OptionalBridgedInstruction {
-    OptionalBridgedInstruction()
+    OptionalBridgedInstruction(nil)
   }
 }
 
@@ -369,7 +369,7 @@ public class SingleValueInstruction : Instruction, Value {
   }
 }
 
-public final class MultipleValueInstructionResult : Value, Hashable {
+public final class MultipleValueInstructionResult : NsilOwnedValueNode, Value, Hashable {
   public var parentInstruction: MultipleValueInstruction {
     bridged.getParent().getAs(MultipleValueInstruction.self)
   }
@@ -691,7 +691,7 @@ public enum VariableScopeInstruction {
 extension Instruction {
   /// Find a variable declaration assoicated with this instruction.
   public func findVarDecl() -> VarDecl? {
-    if let varDeclInst = self as? VarDeclInstruction {
+    if let varDeclInst = self.nsilAsVarDeclInstruction {
       return varDeclInst.varDecl
     }
     if let varScopeInst = VariableScopeInstruction(self) {
@@ -2030,7 +2030,7 @@ public protocol ScopedInstruction: Instruction {
 extension Instruction {
   /// Return the sequence of use points of any instruction.
   public var endInstructions: EndInstructions {
-    if let scopedInst = self as? ScopedInstruction {
+    if let scopedInst = self.nsilAsScopedInstruction {
       return .scoped(scopedInst.scopeEndingOperands.users)
     }
     return .single(self)
@@ -2344,7 +2344,7 @@ final public class PackPackIndexInst : SingleValueInstruction, UnaryInstruction,
     Int(bridged.PackPackIndexInst_getComponentEndIndex())
   }
   public var sliceIndexOperand: AnyPackIndexInst {
-    operand.value as! AnyPackIndexInst
+    operand.value.nsilAsAnyPackIndexInst!
   }
   public var structuralIndex: Int? {
     if let staticSliceIndex = sliceIndexOperand.structuralIndex {

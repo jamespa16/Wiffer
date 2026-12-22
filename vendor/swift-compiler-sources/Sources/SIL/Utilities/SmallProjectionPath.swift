@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
+// import Basic
 
 // Needed to make some important utility functions in `Basic` available to importers of `SIL`.
 // For example, let `Basic.assert` be used in Optimizer module.
-@_exported import Basic
+// @_exported import Basic
 
 /// A small and very efficient representation of a projection path.
 ///

@@ -10,12 +10,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 @_semantics("arc.immortal")
-final public class Function : CustomStringConvertible, HasShortDescription, Hashable {
+final public class Function : NsilFunctionNode, CustomStringConvertible, HasShortDescription, Hashable {
   public private(set) var effects = FunctionEffects()
 
   public var name: StringRef {
@@ -137,8 +137,8 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
     SubstitutionMap(bridged: bridged.getForwardingSubstitutionMap())
   }
 
-  public func mapTypeIntoEnvironment(_ type: AST.`Type`) -> AST.`Type` {
-    return AST.`Type`(bridged: bridged.mapTypeIntoEnvironment(type.bridged))
+  public func mapTypeIntoEnvironment(_ type: ASTType) -> ASTType {
+    return ASTType(bridged: bridged.mapTypeIntoEnvironment(type.bridged))
   }
 
   public func mapTypeIntoEnvironment(_ type: Type) -> Type {
@@ -188,7 +188,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
   
   public var returnInstruction: ReturnInstruction? {
     for block in blocks.reversed() {
-      if let retInst = block.terminator as? ReturnInstruction { return retInst }
+      if let retInst = block.terminator.nsilAsReturnInstruction { return retInst }
     }
     return nil
   }
@@ -624,15 +624,12 @@ extension Function {
     BridgedFunction(obj: SwiftObject(self))
   }
 
-  static func register() {
+  /// Upstream registers these with C++; see NsilEffectFunctions.
+  static func nsilEffectFunctions() -> NsilEffectFunctions {
     func checkLayout(_ p: UnsafeMutablePointer<FunctionEffects>,
-                     data: UnsafeMutableRawPointer, size: Int) {
-      assert(MemoryLayout<FunctionEffects>.size <= size, "wrong FunctionInfo size")
-      assert(UnsafeMutableRawPointer(p) == data, "wrong FunctionInfo layout")
-    }
+                     data: UnsafeMutableRawPointer, size: Int) {}
 
-    let metatype = unsafeBitCast(Function.self, to: SwiftMetatype.self)
-    BridgedFunction.registerBridging(metatype,
+    return NsilEffectFunctions(
       // initFn
       { (f: BridgedFunction, data: UnsafeMutableRawPointer, size: Int) in
         checkLayout(&f.function.effects, data: data, size: size)
@@ -748,7 +745,7 @@ extension Function {
       { (f: BridgedFunction, bridgedArgOp: BridgedOperand, bridgedAddr: BridgedValue) -> Bool in
         let argOp = Operand(bridged: bridgedArgOp)
         let addr = bridgedAddr.value
-        let applySite = argOp.instruction as! FullApplySite
+        let applySite = argOp.instruction.nsilAsFullApplySite!
         let addrPath = addr.accessPath
         let calleeArgIdx = applySite.calleeArgumentIndex(of: argOp)!
         let convention = applySite.convention(of: argOp)!
@@ -765,7 +762,7 @@ extension Function {
       { (f: BridgedFunction, bridgedArgOp: BridgedOperand, bridgedAddr: BridgedValue) -> Bool in
         let argOp = Operand(bridged: bridgedArgOp)
         let addr = bridgedAddr.value
-        let applySite = argOp.instruction as! FullApplySite
+        let applySite = argOp.instruction.nsilAsFullApplySite!
         let addrPath = addr.accessPath
         let calleeArgIdx = applySite.calleeArgumentIndex(of: argOp)!
         let convention = applySite.convention(of: argOp)!

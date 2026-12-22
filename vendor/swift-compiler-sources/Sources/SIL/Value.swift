@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import SILBridging
+// import Basic
+// import SILBridging
 
 @_semantics("arc.immortal")
 public protocol Value : AnyObject, CustomStringConvertible {
@@ -283,7 +283,7 @@ extension BridgedValue {
   }
 }
 
-public final class Undef : Value {
+public final class Undef : NsilOwnedValueNode, Value {
   public var definingInstruction: Instruction? { nil }
 
   public var parentFunction: Function { bridged.SILUndef_getParentFunction().function }
@@ -308,7 +308,7 @@ public final class Undef : Value {
   }
 }
 
-final class PlaceholderValue : Value {
+final class PlaceholderValue : NsilOwnedValueNode, Value {
   public var definingInstruction: Instruction? { nil }
 
   public var parentBlock: BasicBlock {
@@ -321,7 +321,7 @@ final class PlaceholderValue : Value {
 }
 
 extension OptionalBridgedValue {
-  public var value: Value? { obj.getAs(AnyObject.self) as? Value }
+  public var value: Value? { obj.map { BridgedValue(obj: $0).value } }
 }
 
 extension Optional where Wrapped == Value {

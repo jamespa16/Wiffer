@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 public enum Linkage: CustomStringConvertible {
   /// This object definition is visible to multiple Swift modules (and

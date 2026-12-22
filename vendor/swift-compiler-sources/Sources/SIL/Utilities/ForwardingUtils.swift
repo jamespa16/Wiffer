@@ -175,7 +175,7 @@ private struct VisitLifetimeIntroducers : ForwardingUseDefWalker {
   
   init(_ context: Context, visitor: @escaping (Value) -> WalkResult) {
     self.visitor = visitor
-    self.visitedValues = ValueSet(context)
+    self.visitedValues = ValueSet(NsilAnyContext(context))
   }
   
   mutating func deinitialize() { visitedValues.deinitialize() }
@@ -280,7 +280,7 @@ extension ForwardingDefUseWalker {
   }
 
   public mutating func walkDownDefault(forwarding operand: Operand) -> WalkResult {
-    if let inst = operand.instruction as? ForwardingInstruction {
+    if let inst = operand.instruction.nsilAsForwardingInstruction {
       let singleOper = inst.singleForwardedOperand
       if singleOper == nil || singleOper! == operand {
         return inst.forwardedResults.walk {
@@ -316,7 +316,7 @@ private struct VisitForwardedUses : ForwardingDefUseWalker {
   
   init(visitor: @escaping (ForwardingUseResult) -> WalkResult,
     _ context: Context) {
-    self.visitedValues = ValueSet(context)
+    self.visitedValues = ValueSet(NsilAnyContext(context))
     self.visitor = visitor
   }
 
@@ -351,8 +351,8 @@ public struct NonEscapingClosureDefUseWalker {
   /// `visitor` takes an operand whose instruction is always a FullApplySite.
   public init(_ context: Context) {
     self.context = context
-    self.visitedValues = ValueSet(context)
-    self.applyOperandStack = Stack(context)
+    self.visitedValues = ValueSet(NsilAnyContext(context))
+    self.applyOperandStack = Stack(NsilAnyContext(context))
   }
 
   public mutating func deinitialize() {
@@ -367,7 +367,7 @@ public struct NonEscapingClosureDefUseWalker {
 
   public mutating func closureContextLeafUse(of operand: Operand) -> WalkResult {
     switch operand.instruction {
-    case is FullApplySite:
+    case NsilProtocolPattern.FullApplySite:
       applyOperandStack.push(operand)
       return .continueWalk
     case is MarkDependenceInst, is FixLifetimeInst, is DestroyValueInst:
@@ -393,7 +393,8 @@ extension NonEscapingClosureDefUseWalker: ForwardingDefUseWalker {
   public mutating func nonForwardingUse(of operand: Operand) -> WalkResult {
     // Nonescaping closures may be moved, copied, or borrowed.
     switch operand.instruction {
-    case let transition as OwnershipTransitionInstruction:
+    case let transition_ where transition_.nsilAsOwnershipTransitionInstruction != nil:
+      let transition = transition_.nsilAsOwnershipTransitionInstruction!
       return walkDownUses(of: transition.ownershipResult, using: operand)
     case let convert as ConvertEscapeToNoEscapeInst:
       return walkDownUses(of: convert, using: operand)

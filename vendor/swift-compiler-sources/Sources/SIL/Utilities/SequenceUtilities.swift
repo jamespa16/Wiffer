@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
+// import Basic
 
 /// Types conforming to `HasShortDescription` will be displayed by their name (instead
 /// of the full object) in collection descriptions.
@@ -20,44 +20,16 @@ public protocol HasShortDescription {
   var shortDescription: String { get }
 }
 
-private struct CustomMirrorChild : CustomStringConvertible, NoReflectionChildren {
-  public var description: String
-  
-  public init(description: String) { self.description = description }
-}
-
 /// Makes a Sequence's `description` and `customMirror` formatted like Array, e.g. [a, b, c].
-public protocol FormattedLikeArray : Sequence, CustomStringConvertible, CustomReflectable {
+public protocol FormattedLikeArray : Sequence, CustomStringConvertible {
 }
 
 extension FormattedLikeArray {
   /// Display a Sequence in an array like format, e.g. [a, b, c]
   public var description: String {
     "[" + map {
-      if let named = $0 as? HasShortDescription {
-        return named.shortDescription
-      }
-      return String(describing: $0)
+      nsilShortDescription($0)
     }.joined(separator: ", ") + "]"
-  }
-  
-  /// The mirror which adds the children of a Sequence, similar to `Array`.
-  public var customMirror: Mirror {
-    // If the one-line description is not too large, print that instead of the
-    // children in separate lines.
-    if description.count <= 80 {
-      return Mirror(self, children: [])
-    }
-    let c: [Mirror.Child] = map {
-      let val: Any
-      if let named = $0 as? HasShortDescription {
-        val = CustomMirrorChild(description: named.shortDescription)
-      } else {
-        val = $0
-      }
-      return (label: nil, value: val)
-    }
-    return Mirror(self, children: c, displayStyle: .collection)
   }
 }
 
@@ -99,28 +71,24 @@ public extension Sequence {
 
 // Also make the lazy sequences a CollectionLikeSequence if the underlying sequence is one.
 
-extension LazySequence : /*@retroactive*/ SIL.CollectionLikeSequence,
-                         /*@retroactive*/ SIL.FormattedLikeArray,
-                         /*@retroactive*/ Swift.CustomStringConvertible,
-                         /*@retroactive*/ Swift.CustomReflectable
+extension LazySequence : /*@retroactive*/ CollectionLikeSequence,
+                         /*@retroactive*/ FormattedLikeArray,
+                         /*@retroactive*/ Swift.CustomStringConvertible
                          where Base: CollectionLikeSequence {}
 
-extension FlattenSequence : /*@retroactive*/ SIL.CollectionLikeSequence,
-                            /*@retroactive*/ SIL.FormattedLikeArray,
-                            /*@retroactive*/ Swift.CustomStringConvertible,
-                            /*@retroactive*/ Swift.CustomReflectable
+extension FlattenSequence : /*@retroactive*/ CollectionLikeSequence,
+                            /*@retroactive*/ FormattedLikeArray,
+                            /*@retroactive*/ Swift.CustomStringConvertible
                             where Base: CollectionLikeSequence {}
 
-extension LazyMapSequence : /*@retroactive*/ SIL.CollectionLikeSequence,
-                            /*@retroactive*/ SIL.FormattedLikeArray,
-                            /*@retroactive*/ Swift.CustomStringConvertible,
-                            /*@retroactive*/ Swift.CustomReflectable
+extension LazyMapSequence : /*@retroactive*/ CollectionLikeSequence,
+                            /*@retroactive*/ FormattedLikeArray,
+                            /*@retroactive*/ Swift.CustomStringConvertible
                             where Base: CollectionLikeSequence {}
 
-extension LazyFilterSequence : /*@retroactive*/ SIL.CollectionLikeSequence,
-                               /*@retroactive*/ SIL.FormattedLikeArray,
-                               /*@retroactive*/ Swift.CustomStringConvertible,
-                               /*@retroactive*/ Swift.CustomReflectable
+extension LazyFilterSequence : /*@retroactive*/ CollectionLikeSequence,
+                               /*@retroactive*/ FormattedLikeArray,
+                               /*@retroactive*/ Swift.CustomStringConvertible
                                where Base: CollectionLikeSequence {}
 
 //===----------------------------------------------------------------------===//

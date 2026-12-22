@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
-import AST
+// import SILBridging
+// import AST
 
 /// A key for referencing an AST declaration in SIL.
 ///

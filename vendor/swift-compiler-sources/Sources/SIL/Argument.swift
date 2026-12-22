@@ -10,14 +10,14 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 /// A basic block argument.
 ///
 /// Maps to both, SILPhiArgument and SILFunctionArgument.
-public class Argument : Value, Hashable {
+public class Argument : NsilOwnedValueNode, Value, Hashable {
   public var definingInstruction: Instruction? { nil }
 
   public var parentBlock: BasicBlock {
@@ -206,7 +206,7 @@ public struct Phi {
 extension Phi {
   /// Return true of this phi is directly returned with no side effects between the phi and the return.
   public var isReturnValue: Bool {
-    if let singleUse = value.uses.singleUse, let ret = singleUse.instruction as? ReturnInstruction,
+    if let singleUse = value.uses.singleUse, let ret = singleUse.instruction.nsilAsReturnInstruction,
        ret.parentBlock == successor {
       for inst in successor.instructions {
         if inst.mayHaveSideEffects {

@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 /// A Swift type that has been lowered to a SIL representation type.
 /// A `SIL.Type` is basically an `AST.CanonicalType` with the distinction between "object" and "address" type
@@ -31,7 +31,7 @@ public struct Type : TypeProperties, CustomStringConvertible, NoReflectionChildr
   public var addressType: Type { bridged.getAddressType().type }
   public var objectType: Type { bridged.getObjectType().type }
 
-  public var rawType: AST.`Type` { canonicalType.rawType }
+  public var rawType: ASTType { canonicalType.rawType }
   public var canonicalType: CanonicalType { CanonicalType(bridged: bridged.getCanType()) }
 
   public func getLoweredType(in function: Function) -> Type {
@@ -124,12 +124,12 @@ public struct Type : TypeProperties, CustomStringConvertible, NoReflectionChildr
   }
 
   /// If this is a raw layout type, returns the substituted like-type.
-  public var rawLayoutSubstitutedLikeType: AST.`Type`? {
+  public var rawLayoutSubstitutedLikeType: ASTType? {
     .init(bridgedOrNil: bridged.getRawLayoutSubstitutedLikeType())
   }
 
   /// If this is a raw layout type, returns the substituted count-type.
-  public var rawLayoutSubstitutedCountType: AST.`Type`? {
+  public var rawLayoutSubstitutedCountType: ASTType? {
     .init(bridgedOrNil: bridged.getRawLayoutSubstitutedCountType())
   }
 
@@ -296,7 +296,7 @@ extension Type: Equatable, Hashable {
   }
 }
 
-public struct TypeArray : RandomAccessCollection, CustomReflectable {
+public struct TypeArray : RandomAccessCollection {
   public let bridged: BridgedSILTypeArray
 
   public var startIndex: Int { return 0 }
@@ -308,11 +308,6 @@ public struct TypeArray : RandomAccessCollection, CustomReflectable {
 
   public subscript(_ index: Int) -> Type {
     bridged.getAt(index).type
-  }
-
-  public var customMirror: Mirror {
-    let c: [Mirror.Child] = map { (label: nil, value: $0) }
-    return Mirror(self, children: c)
   }
 }
 
@@ -409,7 +404,7 @@ public struct TupleElementArray : RandomAccessCollection, FormattedLikeArray {
     type.bridged.getTupleElementType(index).type
   }
 
-  public func label(at index: Int) -> Identifier {
+  public func label(at index: Int) -> ASTIdentifier {
     type.bridged.getTupleElementLabel(index)
   }
 

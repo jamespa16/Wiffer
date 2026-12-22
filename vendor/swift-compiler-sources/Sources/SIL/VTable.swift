@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 public struct VTable : CustomStringConvertible, NoReflectionChildren {
   public let bridged: BridgedVTable

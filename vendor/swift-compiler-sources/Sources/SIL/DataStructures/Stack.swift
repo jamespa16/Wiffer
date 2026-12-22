@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 /// A very efficient implementation of a stack, which can also be iterated over.
 ///

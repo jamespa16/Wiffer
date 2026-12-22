@@ -678,14 +678,14 @@ public func gatherEnclosingValuesFromPredecessors(
     let incomingOperand = phi.incomingOperand(inPredecessor: predecessor)
 
     if phi.isReborrow {
-      for predEV in incomingOperand.value.getEnclosingValues(context) {
+      for predEV in EnclosingValues(initialValue: incomingOperand.value, context: context) {
         let ev = predecessor.getEnclosingValueInSuccessor(ofIncoming: predEV)
         if alreadyAdded.insert(ev) {
           enclosingValues.push(ev)
         }
       }
     } else {
-      for predEV in incomingOperand.value.getBorrowIntroducers(context) {
+      for predEV in nsilBorrowIntroducers(incomingOperand.value, context) {
         let ev = predecessor.getEnclosingValueInSuccessor(ofIncoming: predEV.value)
         if alreadyAdded.insert(ev) {
           enclosingValues.push(ev)
@@ -730,8 +730,8 @@ let borrowIntroducersTest = Test("borrow_introducers") {
   let value = arguments.takeValue()
   print(function)
   print("Borrow introducers for: \(value)")
-  for bi in value.lookThroughBorrowedFromUser.getBorrowIntroducers(context) {
-    print(bi)
+  for bi in nsilBorrowIntroducers(value.lookThroughBorrowedFromUser, context) {
+    print("\(bi)")
   }
 }
 
@@ -744,8 +744,8 @@ let enclosingValuesTest = Test("enclosing_values") {
   defer {
     enclosing.deinitialize()
   }
-  for ev in value.lookThroughBorrowedFromUser.getEnclosingValues(context) {
-    print(ev)
+  for ev in EnclosingValues(initialValue: value.lookThroughBorrowedFromUser, context: context) {
+    print("\(ev)")
   }
 }
 

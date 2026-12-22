@@ -786,24 +786,24 @@ extension StringParser {
         effects.escapeEffects.arguments.append(effect)
 
       } else if consume("read") {
-        try parseSideEffectPath(\.read, for: argumentIndex)
+        try parseSideEffectPath({ $0.read = $1 }, for: argumentIndex)
       } else if consume("write") {
-        try parseSideEffectPath(\.write, for: argumentIndex)
+        try parseSideEffectPath({ $0.write = $1 }, for: argumentIndex)
       } else if consume("copy") {
-        try parseSideEffectPath(\.copy, for: argumentIndex)
+        try parseSideEffectPath({ $0.copy = $1 }, for: argumentIndex)
       } else if consume("destroy") {
-        try parseSideEffectPath(\.destroy, for: argumentIndex)
+        try parseSideEffectPath({ $0.destroy = $1 }, for: argumentIndex)
       } else {
         try throwError("unknown effect")
       }
     } while consume(",")
 
-    func parseSideEffectPath(_ e: WritableKeyPath<SideEffects.ArgumentEffects, SmallProjectionPath?>, for argumentIndex: Int) throws {
+    func parseSideEffectPath(_ set: (inout SideEffects.ArgumentEffects, SmallProjectionPath?) -> (), for argumentIndex: Int) throws {
       var arguments = effects.sideEffects?.arguments ?? []
       while arguments.count <= argumentIndex {
         arguments.append(SideEffects.ArgumentEffects())
       }
-      arguments[argumentIndex][keyPath: e] = try parseProjectionPathFromSIL()
+      set(&arguments[argumentIndex], try parseProjectionPathFromSIL())
       let global = effects.sideEffects?.global ?? SideEffects.GlobalEffects()
       effects.sideEffects = SideEffects(arguments: arguments, global: global)
     }

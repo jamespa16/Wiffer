@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
-import AST
+// import SILBridging
+// import AST
 
 /// Represents a location in source code.
 /// `Location` is used in SIL and by the Optimizer.

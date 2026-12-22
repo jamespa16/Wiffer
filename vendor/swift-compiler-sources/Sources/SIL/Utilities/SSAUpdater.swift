@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 /// Utility for constructing SSA form for a value which is redefined in multiple basic blocks,
 /// inserting phi arguments (block arguments fed by `br` instructions) wherever control flow
