@@ -214,32 +214,38 @@ extension SwlExprChecker {
     func solution(_ base: SwlMark) -> SwlSolution {
         var out = SwlSolution(score: score - base.score)
         work += (typed.count - base.typed + overloads.count - base.overloads) / 4
+        // Only while looking for what is wrong is there anything unknown left.
+        func settled(_ t: SwlType) -> SwlType {
+            let t = simplify(t)
+            guard allowsFree, hasVariables(t) else { return t }
+            return types.transform(t, only: .hasVariable) { self.types.kind($0) == .variable && self.index($0) >= base.vars ? .error : nil }
+        }
         for v in scopeVars {
-            let type = simplify(types.make(.variable, v))
+            let type = settled(types.make(.variable, v))
             if vars[Int(v)].options.contains(.subtype) || vars[Int(v)].loc.part == .constructor { out.preferred.append((vars[Int(v)].loc, type)) }
             if Int(v) < base.vars { out.fixed.append((v, type)) }
         }
         for var o in overloads[base.overloads...] {
-            o.type = simplify(o.type)
-            o.choice.base = o.choice.base.isNone ? .none : simplify(o.choice.base)
-            if !o.base.isNone { o.base = simplify(o.base) }
-            o.args = o.args.map { simplify($0) }
+            o.type = settled(o.type)
+            o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)
+            if !o.base.isNone { o.base = settled(o.base) }
+            o.args = o.args.map { settled($0) }
             out.overloads.append(o)
         }
-        for t in typed[base.typed...] { out.typed.append((t.node, simplify(t.type))) }
-        for var m in matches[base.matches...] { m.function = simplify(m.function); out.matches.append(m) }
-        for var o in openings[base.openings...] { o.existential = simplify(o.existential); out.openings.append(o) }
-        for var t in targets[base.targets...] { if !t.wanted.isNone { t.wanted = simplify(t.wanted) }; out.targets.append(t) }
+        for t in typed[base.typed...] { out.typed.append((t.node, settled(t.type))) }
+        for var m in matches[base.matches...] { m.function = settled(m.function); out.matches.append(m) }
+        for var o in openings[base.openings...] { o.existential = settled(o.existential); out.openings.append(o) }
+        for var t in targets[base.targets...] { if !t.wanted.isNone { t.wanted = settled(t.wanted) }; out.targets.append(t) }
         out.forced = Array(forcedNodes[base.forcedNodes...])
         out.defaulted = Array(defaulted[base.defaulted...])
         for r in restrictions[base.restrictions...] {
-            let from = simplify(r.from), to = simplify(r.to)
+            let from = settled(r.from), to = settled(r.to)
             if !out.restrictions.contains(where: { $0.from == from && $0.to == to && $0.how == r.how }) { out.restrictions.append((from, to, r.how)) }
         }
         var seenLocals: [Int32] = [], seenClosures: [Int32] = []
         for e in trail[base.trail...] {
-            if e.op == .local, !seenLocals.contains(e.index) { seenLocals.append(e.index); out.locals.append((e.index, simplify(localTypes[e.index]!))) }
-            if e.op == .closureType, !seenClosures.contains(e.index) { seenClosures.append(e.index); out.closures.append((e.index, simplify(closureInfo[e.index]!))) }
+            if e.op == .local, !seenLocals.contains(e.index) { seenLocals.append(e.index); out.locals.append((e.index, settled(localTypes[e.index]!))) }
+            if e.op == .closureType, !seenClosures.contains(e.index) { seenClosures.append(e.index); out.closures.append((e.index, settled(closureInfo[e.index]!))) }
         }
         return out
     }
