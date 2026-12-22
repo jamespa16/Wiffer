@@ -85,7 +85,7 @@ func runSelfTests() -> Never {
 
     // Phase D: SSE, Float, Dictionary, Set, String ==.
     sseTests(&t)
-    memoryTests(&t)
+    memmoveTests(&t)
 
     // Phase G: terminal, line editor, command table.
     shellTests(&t)
@@ -525,7 +525,7 @@ func sseTests(_ t: inout SelfTest) {
 
 /// boot.swift's memmove, memcpy, memset and memcmp against byte loops: every size to 80
 /// (past two rounds of the widest loop), at each offset into a word.
-func memoryTests(_ t: inout SelfTest) {
+func memmoveTests(_ t: inout SelfTest) {
     let room = 288, at = 96
     let a = UnsafeMutablePointer<UInt8>.allocate(capacity: room), b = UnsafeMutablePointer<UInt8>.allocate(capacity: room)
     defer { a.deallocate(); b.deallocate() }

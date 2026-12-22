@@ -6,7 +6,7 @@
 // "don't idiom-ise memcpy/memset themselves" check does not apply). The
 // accesses are therefore volatile (Machine.mmio*): never a library call,
 // never vectorised, which also keeps xmm out of code that runs before SSE is
-// enabled. Checked against byte loops in the selftest (memoryTests).
+// enabled. Checked against byte loops in the selftest (memmoveTests).
 
 /// From the lowest address up: right as long as `dst` isn't inside the source.
 @inline(__always)
