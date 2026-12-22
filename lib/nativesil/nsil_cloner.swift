@@ -121,7 +121,7 @@ final class NsilInstCloner {
     // Opened archetypes are defined by the clone, so they get a new identity.
     var environment: BridgedGenericEnvironment? = nil
     if definesArchetypes, let e = n.detail?.environment {
-      environment = BridgedGenericEnvironment(signature: e.signature, id: module.ast.makeEnvironmentID())
+      environment = BridgedGenericEnvironment(signature: e.signature, id: module.ast.makeEnvironmentID(from: e.id))
       types.rename(e, environment!)
     }
     let mapper: NsilTypeMapper? = types.isIdentity ? nil : types
@@ -139,7 +139,11 @@ final class NsilInstCloner {
       }
     }
     let extra = n.copyExtra(mapper)
-    if let environment { (extra as? NsilDetailExtra)?.environment = environment }
+    if let environment, let d = extra as? NsilDetailExtra {
+      d.environment = environment
+      // The shape is a parameter of the archetypes' own signature.
+      if kind == .openPackElementInst { d.types = n.detail!.types }
+    }
     if let d = extra as? NsilDebugExtra, let l = d.variable?.location { d.variable!.location = BridgedLocation(location: location(l.location)) }
     let c = module.makeInst(kind, location(n.nsilLocation), operands: operands, typeDependent: dependent, type: type, extra: extra)
     let m = nsilInst(c)
@@ -280,6 +284,14 @@ final class NsilInstCloner {
           if kind == .tuplePackExtractInst { $0.storedOwnership = BridgedValue(obj: tuple).getOwnership() }
         }
       }
+    case .tupleAddrConstructorInst:
+      // An empty tuple has no elements to initialise.
+      func isEmpty(_ t: BridgedASTType) -> Bool { t.isTuple() && t.node.children.allSatisfy { isEmpty($0) } }
+      let all = (0 ..< Int(n.numOperands - n.numTypeDependent)).map { mapped(n.nsilOperands![$0].value!) }
+      let kept = all.enumerated().filter { $0.offset == 0 || !isEmpty(type($0.element).ast) }.map { $0.element }
+      if kept.count == all.count { break }
+      if kept.count == 1 { return nil }
+      return replace(kind, kept, BridgedType()) { $0.flags[NsilBit.initialize] = n.flags[NsilBit.initialize] }
     case .witnessMethodInst:
       // The conformance of a class is its superclass's.
       let c = clone(p), d = nsilInst(c).detail!

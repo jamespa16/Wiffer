@@ -118,11 +118,22 @@ extension SldLoader {
         return r
     }
 
+    /// `[_specialize where T == Int]` as upstream prints it, with what is left out.
+    private func specializeAttribute(_ text: String) -> [UInt8] {
+        var parts = text.dropFirst("[_specialize ".utf8.count).split(separator: ",", omittingEmptySubsequences: false).map { String($0) }
+        func has(_ i: Int, _ s: StaticString) -> Bool { i < parts.count && parts[i].utf8.drop { $0 == 32 }.starts(with: UnsafeBufferPointer(start: s.utf8Start, count: s.utf8CodeUnitCount)) }
+        if !has(0, "exported:") { parts.insert("exported: false", at: 0); parts[1] = " " + parts[1] }
+        var i = 1
+        while i < parts.count, !has(i, "where"), !has(i, "kind:") { i += 1 }
+        if !has(i, "kind:") { parts.insert(" kind: full", at: i) }
+        return Array(("[_specialize " + parts.joined(separator: ",")).utf8)
+    }
+
     private func attribute(_ a: StxType, _ r: Function) throws(SldError) {
         let n = ctx[a]
         guard let k = attributeKinds[n.name] else {
             otherAttributes[n.name, default: 0] += 1
-            r.nsilOtherAttributes.append(interned(Array(ctx.text(a).utf8)))
+            r.nsilOtherAttributes.append(interned(ctx.string(n.name) == "_specialize" ? specializeAttribute(ctx.text(a)) : Array(ctx.text(a).utf8)))
             return
         }
         func set(_ f: NsilFunctionFlags) { r.nsilFlags.insert(f) }

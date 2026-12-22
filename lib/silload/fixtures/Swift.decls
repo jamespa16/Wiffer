@@ -1,4 +1,4 @@
-struct _InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
+@_addressableForDependencies struct _InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
 @_hasStorage var _storage: Builtin.FixedArray<τ_0_0, τ_0_1>
 }
 extension _InlineArray : Copyable where Element : Copyable {
@@ -344,7 +344,7 @@ extension CollectionDifference.Change : Sendable where ChangeElement : Sendable 
 }
 extension CollectionDifference.Index : Sendable where ChangeElement : Sendable {
 }
-struct CollectionOfOne<Element> {
+@_addressableForDependencies struct CollectionOfOne<Element> {
 @_hasStorage var _element: Element
 }
 extension CollectionOfOne {
@@ -1452,7 +1452,7 @@ extension DefaultIndices : RandomAccessCollection where Elements : RandomAccessC
 }
 extension DefaultIndices : Sendable where Elements : Sendable, Elements.Index : Sendable {
 }
-struct InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
+@_addressableForDependencies struct InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
 @_hasStorage var _storage: Builtin.FixedArray<τ_0_0, τ_0_1>
 }
 extension InlineArray : Copyable where Element : Copyable {
@@ -3672,7 +3672,7 @@ extension Unicode._CharacterRecognizer : Equatable {
 }
 extension Unicode._CharacterRecognizer : CustomStringConvertible {
 }
-struct _StringGuts : @unchecked Sendable {
+@_addressableForDependencies struct _StringGuts : @unchecked Sendable {
 @_hasStorage var _object: _StringObject
 }
 extension _StringGuts {
