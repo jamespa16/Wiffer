@@ -61,7 +61,7 @@ public final class NsilASTContext {
     }
     stdlibDecls = []; modules = []; missing = nil
     // Declarations refer to each other: all references go before the first is freed.
-    for d in decls { let n = d.getAs(NsilDeclNode.self); n.nsilNominal = nil; n.nsilParameters = [] }
+    for d in decls { let n = d.getAs(NsilDeclNode.self); n.nsilNominal = nil; n.nsilParameters = []; n.nsilInitAccessor = nil }
     for d in decls { nsilFree(d) }
     arena.freeAll()
   }
