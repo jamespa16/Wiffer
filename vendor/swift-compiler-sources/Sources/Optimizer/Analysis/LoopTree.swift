@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import OptimizerBridging
+// import SIL
+// import OptimizerBridging
 
 /// Describes top level loops.
 struct LoopTree {

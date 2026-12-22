@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 let mergeCondFailsPass = FunctionPass(name: "merge-cond_fails", runMergeCondFails)
 

@@ -19,16 +19,16 @@
 ///
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 private func log(_ message: @autoclosure () -> String) {
   llvmDebug("lifetime-dependence-diagnostics", message())
 }
 
 // @noescape functions cannot yet compose other types, but they can be wrapped in an arbitrary number of Optionals.
-extension AST.`Type` {
-  var fullyUnwrappedType: AST.`Type` {
+extension ASTType {
+  var fullyUnwrappedType: ASTType {
     if !self.isOptional {
       return self
     }
@@ -57,7 +57,7 @@ let lifetimeDependenceDiagnosticsPass = FunctionPass(
     }
   }
   for instruction in function.instructions {
-    if let markDep = instruction as? MarkDependenceInstruction, markDep.isUnresolved {
+    if let markDep = instruction.nsilAsMarkDependenceInstruction, markDep.isUnresolved {
       if let lifetimeDep = LifetimeDependence(markDep, context) {
         if analyze(dependence: lifetimeDep, context) {
           // A mark_dependence that forwards an escapable value currently must be marked "escaping". Marking it
@@ -374,7 +374,7 @@ private struct LifetimeVariable {
     return varDecl?.userFacingName
   }
 
-  init(definedBy value: Value, user: Instruction, _ context: some Context) {
+  init(definedBy value: Value, user: Instruction, _ context: any Context) {
     self = .init(dependent: value, context)
     // variable names like $return_value and $implicit_value don't have source locations.
     // For @out arguments, the user's location is the best answer.
@@ -382,13 +382,13 @@ private struct LifetimeVariable {
     self.sourceLoc = self.sourceLoc ?? user.location.sourceLoc ?? user.parentFunction.location.sourceLoc
   }
 
-  init(definedBy value: Value, _ context: some Context) {
+  init(definedBy value: Value, _ context: any Context) {
     self = .init(dependent: value, context)
     // Fall back to the function's location.
     self.sourceLoc = self.sourceLoc ?? value.parentFunction.location.sourceLoc
   }
 
-  private init(dependent value: Value, _ context: some Context) {
+  private init(dependent value: Value, _ context: any Context) {
     guard let introducer = getFirstVariableIntroducer(of: value, context) else {
       return
     }
@@ -407,7 +407,7 @@ private struct LifetimeVariable {
     self = Self(introducer: introducer, context)
   }
 
-  private func getFirstVariableIntroducer(of value: Value, _ context: some Context) -> Value? {
+  private func getFirstVariableIntroducer(of value: Value, _ context: any Context) -> Value? {
     var introducer: Value?
     var useDefVisitor = VariableIntroducerUseDefWalker(context, scopedValue: value, ignoreTrivialCopies: false) {
       introducer = $0
@@ -418,7 +418,7 @@ private struct LifetimeVariable {
     return introducer
   }
 
-  private init(introducer: Value, _ context: some Context) {
+  private init(introducer: Value, _ context: any Context) {
     if let arg = introducer as? FunctionArgument {
       self.varDecl = arg.findVarDecl()
       self.sourceLoc = arg.sourceLoc
@@ -440,7 +440,7 @@ private struct LifetimeVariable {
   // Record the source location of the variable decl if possible. The
   // caller will already have a source location for the formal access,
   // which is more relevant for diagnostics.
-  private init(accessBase: AccessBase, _ context: some Context) {
+  private init(accessBase: AccessBase, _ context: any Context) {
     switch accessBase {
     case .box(let projectBox):
       // Note: referenceRoot looks through `begin_borrow [var_decl]` and `move_value [var_decl]`. But the box should

@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import OptimizerBridging
-import SIL
+// import OptimizerBridging
+// import SIL
 
 struct CalleeAnalysis {
   let bridged: BridgedCalleeAnalysis
@@ -24,7 +24,7 @@ struct CalleeAnalysis {
       },
       // getMemBehaviorFn
       { (bridgedApply: BridgedInstruction, observeRetains: Bool, bca: BridgedCalleeAnalysis) -> BridgedMemoryBehavior in
-        let apply = bridgedApply.instruction as! FullApplySite
+        let apply = bridgedApply.instruction.nsilAsFullApplySite!
         let e = bca.analysis.getSideEffects(ofApply: apply)
         return e.getMemBehavior(observeRetains: observeRetains)
       }
@@ -117,13 +117,13 @@ extension FullApplySite {
 
 extension EndApplyInst {
   fileprivate func isBarrier(_ analysis: CalleeAnalysis) -> Bool {
-    return (operand.value.definingInstruction as! FullApplySite).isBarrier(analysis)
+    return (operand.value.definingInstruction.nsilAsFullApplySite!).isBarrier(analysis)
   }
 }
 
 extension AbortApplyInst {
   fileprivate func isBarrier(_ analysis: CalleeAnalysis) -> Bool {
-    return (operand.value.definingInstruction as! FullApplySite).isBarrier(analysis)
+    return (operand.value.definingInstruction.nsilAsFullApplySite!).isBarrier(analysis)
   }
 }
 
@@ -135,7 +135,7 @@ extension Instruction {
   /// end_borrow, destroy_value, and destroy_addr cannot be hoisted above them.
   final func isDeinitBarrier(_ analysis: CalleeAnalysis) -> Bool {
     if self.isFullApplySite {
-      return (self as! FullApplySite).isBarrier(analysis)
+      return (self.nsilAsFullApplySite!).isBarrier(analysis)
     }
     if let eai = self as? EndApplyInst {
       return eai.isBarrier(analysis)

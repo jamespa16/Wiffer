@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// 1. replaces a `load [copy]` with a `load_borrow` if possible:
 ///
@@ -226,7 +226,8 @@ private struct Uses {
         case let destroy as DestroyValueInst:
           destroys.append(destroy)
 
-        case let forwardingInst as ForwardingInstruction where forwardingInst.canChangeToGuaranteedOwnership:
+        case let forwardingInst_ where forwardingInst_.nsilAsForwardingInstruction != nil && (forwardingInst_.nsilAsForwardingInstruction!.canChangeToGuaranteedOwnership):
+          let forwardingInst = forwardingInst_.nsilAsForwardingInstruction!
           forwardingUses.append(use)
           findNonDestroyingLiverangeExits(of: forwardingInst)
           worklist.pushIfNotVisited(contentsOf: forwardingInst.forwardedResults.lazy.filter { $0.ownership == .owned})
@@ -380,7 +381,8 @@ private struct AllocStackUsesWalker : AddressDefUseWalker {
         return .abortWalk
       }
       return .continueWalk
-    case let copy as SourceDestAddrInstruction:
+    case let copy_ where copy_.nsilAsSourceDestAddrInstruction != nil:
+      let copy = copy_.nsilAsSourceDestAddrInstruction!
       if address == copy.destinationOperand {
         return .abortWalk
       }
@@ -388,7 +390,8 @@ private struct AllocStackUsesWalker : AddressDefUseWalker {
         return .abortWalk
       }
       return .continueWalk
-    case let apply as ApplySite:
+    case let apply_ where apply_.nsilAsApplySite != nil:
+      let apply = apply_.nsilAsApplySite!
       switch apply.convention(of: address) {
       case .indirectInGuaranteed:
         if let pa = apply as? PartialApplyInst, !pa.isOnStack {

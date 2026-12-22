@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension EndLifetimeInst : Simplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -49,7 +49,7 @@ extension EndLifetimeInst : Simplifiable, SILCombineSimplifiable {
   /// ```
   ///
   private func tryRemoveForwardingInstruction(_ context: SimplifyContext) {
-    guard let fwdInst = operand.value as? (SingleValueInstruction & ForwardingInstruction),
+    guard let fwdInst = operand.value.nsilAsSingleValueForwardingInstruction,
           fwdInst.forwardingOwnership == .owned
     else {
       return

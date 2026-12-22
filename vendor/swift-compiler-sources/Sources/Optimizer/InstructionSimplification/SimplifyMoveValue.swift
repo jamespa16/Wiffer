@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// The `move_value` instruction is only used to specify flags.
 /// Remove a `move_value` which either doesn't specify any flags or which flags are not relevant

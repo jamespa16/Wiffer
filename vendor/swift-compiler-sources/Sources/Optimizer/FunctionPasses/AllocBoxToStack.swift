@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Replaces `alloc_box` with `alloc_stack` if the box is not escaping.
 ///
@@ -170,7 +170,8 @@ private func canPromote(allocBox: AllocBoxInst) -> (promotableArguments: [Functi
         fallthrough
       case is MarkUninitializedInst, is CopyValueInst, is MoveValueInst:
         worklist.pushIfNotVisited(use.instruction as! SingleValueInstruction)
-      case let apply as ApplySite:
+      case let apply_ where apply_.nsilAsApplySite != nil:
+        let apply = apply_.nsilAsApplySite!
         if apply.isCallee(operand: use) {
           // Calling the closure does not escape the closure value.
           break
@@ -260,7 +261,8 @@ private struct FunctionSpecializations {
           use.set(to: stack, context)
           debugValue.prependDeref(index: use.index)
         }
-      case let apply as ApplySite:
+      case let apply_ where apply_.nsilAsApplySite != nil:
+        let apply = apply_.nsilAsApplySite!
         specialize(apply: apply, context)
       default:
         fatalError("unhandled box user")
@@ -413,7 +415,8 @@ private func getFinalDestroys(of allocBox: AllocBoxInst, _ context: FunctionPass
         worklist.pushIfNotVisited(user as! SingleValueInstruction)
       case is DestroyValueInst, is DeallocBoxInst:
         destroys.push(user)
-      case let apply as FullApplySite:
+      case let apply_ where apply_.nsilAsFullApplySite != nil:
+        let apply = apply_.nsilAsFullApplySite!
         if apply.convention(of: use) == .directOwned {
           destroys.push(user)
         }
@@ -481,7 +484,7 @@ private extension ApplySite {
        callee.isDefinition,
        callee.canBeInlinedIntoCaller(withSerializedKind: parentFunction.serializedKind)
     {
-      if self is FullApplySite,
+      if self.nsilAsFullApplySite != nil,
          // If the function is inlined later, there is no point in specializing it.
          !callee.shouldOptimize || callee.inlineStrategy == .heuristicAlways ||
          callee.inlineStrategy == .always

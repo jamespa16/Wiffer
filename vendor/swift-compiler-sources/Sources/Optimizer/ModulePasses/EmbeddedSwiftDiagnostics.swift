@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Diagnoses violations of Embedded Swift language restrictions.
 let embeddedSwiftDiagnostics = ModulePass(name: "embedded-swift-diagnostics") {
@@ -34,13 +34,11 @@ let embeddedSwiftDiagnostics = ModulePass(name: "embedded-swift-diagnostics") {
   defer { checker.deinitialize() }
 
   for (function, _) in allFunctions {
-    do {
+    do throws(Violation) {
       assert(checker.callStack.isEmpty)
       try checker.checkFunction(function)
-    } catch let violation as Violation {
-      checker.diagnose(violation, popCallStack: true)
     } catch {
-      fatalError("unknown error thrown")
+      checker.diagnose(error, popCallStack: true)
     }
   }
 
@@ -63,7 +61,7 @@ private struct FunctionChecker {
     callStack.deinitialize()
   }
 
-  mutating func checkFunction(_ function: Function) throws {
+  mutating func checkFunction(_ function: Function) throws(Violation) {
     guard function.isDefinition,
           // Avoid infinite recursion
           visitedFunctions.insert(function).inserted
@@ -76,7 +74,7 @@ private struct FunctionChecker {
     }
   }
 
-  mutating func checkInstruction(_ instruction: Instruction) throws {
+  mutating func checkInstruction(_ instruction: Instruction) throws(Violation) {
     switch instruction {
     case is OpenExistentialBoxInst,
          is OpenExistentialBoxValueInst,
@@ -118,7 +116,7 @@ private struct FunctionChecker {
 
     case is InitExistentialValueInst,
          is InitExistentialRefInst:
-      let ie = instruction as! any InitExistentialInstruction
+      let ie = instruction.nsilAsInitExistentialInstruction!
 
       for conf in ie.conformances {
         try checkConformance(conf, at: instruction)
@@ -213,7 +211,8 @@ private struct FunctionChecker {
       try checkApply(apply: pai)
 
     // Remaining apply instructions
-    case let apply as ApplySite:
+    case let apply_ where apply_.nsilAsApplySite != nil:
+      let apply = apply_.nsilAsApplySite!
       try checkApply(apply: apply)
 
     case let destroy as DestroyValueInst where !destroy.isDeadEnd:
@@ -290,7 +289,7 @@ private struct FunctionChecker {
              popCallStack: false)
   }
 
-  mutating func checkApply(apply: ApplySite) throws {
+  mutating func checkApply(apply: ApplySite) throws(Violation) {
     if apply.isAsync {
       try diagnoseHeapAllocation(
         Violation(.embedded_swift_allocating_async, in: apply)
@@ -334,7 +333,7 @@ private struct FunctionChecker {
   }
 
   // Check for any violations in witness tables for existentials.
-  mutating func checkConformance(_ conformance: Conformance, at instruction: Instruction) throws {
+  mutating func checkConformance(_ conformance: Conformance, at instruction: Instruction) throws(Violation) {
     guard conformance.isConcrete,
           // Avoid infinite recursion
           visitedConformances.insert(conformance).inserted,
@@ -426,7 +425,7 @@ private struct FunctionChecker {
   /// This can happen because a single call in the current module can reach multiple problems in
   /// other modules - e.g. an array literal allocates its buffer in several standard library
   /// functions - which would all be reported at that call.
-  private mutating func report(_ error: Diagnostic<Location>, at sourceLoc: SourceLoc) -> Bool {
+  private mutating func report(_ error: SILDiagnostic<Location>, at sourceLoc: SourceLoc) -> Bool {
     if let problem = ReportedProblem(error, at: sourceLoc),
        !reportedProblems.insert(problem).inserted {
       return false
@@ -436,7 +435,7 @@ private struct FunctionChecker {
   }
 
   /// Emit a diagnostic describing a heap allocation.
-  mutating func diagnoseHeapAllocation(_ violation: Violation) throws {
+  mutating func diagnoseHeapAllocation(_ violation: Violation) throws(Violation) {
     // Under -no-allocations mode, heap allocations are fatal
     if context.options.noAllocations {
       throw violation
@@ -510,18 +509,18 @@ private struct CallSite {
 /// module which is currently compiled, the problem is reported at the innermost call site in the
 /// current module (see `FunctionChecker.diagnose`).
 private struct Violation: Error {
-  let diagnostic: Diagnostic<Location>
+  let diagnostic: SILDiagnostic<Location>
 
   /// The function which contains the offending code.
   let function: Function
 
   init(_ id: DiagID, _ arguments: DiagnosticArgument..., in instruction: Instruction) {
-    self.diagnostic = Diagnostic(id, arguments, at: instruction.location)
+    self.diagnostic = SILDiagnostic(id, arguments, at: instruction.location)
     self.function = instruction.parentFunction
   }
 
   init(_ id: DiagID, _ arguments: DiagnosticArgument..., at location: Location, in function: Function) {
-    self.diagnostic = Diagnostic(id, arguments, at: location)
+    self.diagnostic = SILDiagnostic(id, arguments, at: location)
     self.function = function
   }
 }
@@ -565,7 +564,7 @@ private extension Function {
   /// `location`: a location of another module can have a valid `SourceLoc` if that module was built
   /// with a swiftsourceinfo file. And even in the current module a location doesn't necessarily
   /// refer to source code, e.g. in compiler-generated functions.
-  func reportLocation(of location: Location, _ context: some Context) -> SourceLoc? {
+  func reportLocation(of location: Location, _ context: any Context) -> SourceLoc? {
     isInCurrentModule(context) ? location.sourceLoc : nil
   }
 }
@@ -579,13 +578,10 @@ private struct ReportedProblem: Hashable {
 
   /// Returns nil if the diagnostic's arguments cannot be compared. Such a diagnostic is always
   /// reported, because it's not known if it's a duplicate.
-  init?(_ error: Diagnostic<Location>, at sourceLoc: SourceLoc) {
+  init?(_ error: SILDiagnostic<Location>, at sourceLoc: SourceLoc) {
     var arguments = ""
     for argument in error.arguments {
-      guard let printableArgument = argument as? CustomStringConvertible else {
-        return nil
-      }
-      arguments += printableArgument.description + ";"
+      argument._withBridgedDiagnosticArgument { arguments += $0.text + ";" }
     }
     self.id = error.id
     self.sourceLoc = sourceLoc.bridged.raw

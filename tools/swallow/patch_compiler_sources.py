@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Patches vendor/swift-compiler-sources so that lib/nativesil can compile
-Sources/{Basic,AST,SIL} as one Embedded Swift module (SELF_HOST_ROADMAP.md SH5).
+Sources/{Basic,AST,SIL} and lib/silopt Sources/Optimizer as one Embedded Swift module (SELF_HOST_ROADMAP.md SH5).
 
   patch_compiler_sources.py               patch the vendored files in place
   patch_compiler_sources.py --check       only verify that everything is applied
-  patch_compiler_sources.py --mechanical <src-dir> <out-dir> [more sources...]
-      write a copy of another source dir (Sources/Optimizer) with only the
-      mechanical rewrites applied (tools/swallow/check_optimizer.sh)
 
 Idempotent. An edit whose old text and whose new text are both missing is an
 error, so an upstream change can't silently drop a patch. The reason for each
@@ -17,8 +14,12 @@ import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from compiler_sources_edits import EDITS, RENAMES, Cut  # noqa: E402
+from compiler_sources_optimizer_edits import OPTIMIZER_EDITS, OPTIMIZER_RENAMES, OPTIMIZER_SKIPPED  # noqa: E402
 
 ROOT = os.path.join(HERE, '..', '..', 'vendor', 'swift-compiler-sources', 'Sources')
+
+EDITS = {**EDITS, **OPTIMIZER_EDITS}
+RENAMES = RENAMES + OPTIMIZER_RENAMES
 
 # Protocols that upstream casts to at run time. Embedded Swift has no dynamic
 # casts to protocols, so `x as? P` becomes the generated accessor `x.nsilAsP`
@@ -139,17 +140,6 @@ def apply_edits(path, text, check, errors, stats):
 
 def main():
     args = sys.argv[1:]
-    if args[:1] == ['--mechanical']:
-        src, out = args[1], args[2]
-        for d, _, files in os.walk(src):
-            for f in sorted(files):
-                if f.endswith('.swift'):
-                    p = os.path.join(d, f)
-                    q = os.path.join(out, os.path.relpath(p, src))
-                    os.makedirs(os.path.dirname(q), exist_ok=True)
-                    with open(p) as h: t = h.read()
-                    with open(q, 'w') as h: h.write(mechanical(t, 'Optimizer'))
-        return
     check = args == ['--check']
     errors, stats = [], {'applied': 0, 'present': 0}
     for old, new in RENAMES:
@@ -160,13 +150,14 @@ def main():
         elif not os.path.exists(b):
             errors.append(f'{old}: missing')
     seen = set()
-    for module in ('Basic', 'AST', 'SIL'):
+    for module in ('Basic', 'AST', 'SIL', 'Optimizer'):
         for d, _, files in os.walk(os.path.join(ROOT, module)):
             for f in sorted(files):
                 if not f.endswith('.swift') or f == 'Registration.swift':
                     continue
                 p = os.path.join(d, f)
                 rel = os.path.relpath(p, ROOT)
+                if rel in OPTIMIZER_SKIPPED: continue
                 seen.add(rel)
                 with open(p) as h: before = h.read()
                 # Edits are written against the upstream text plus the

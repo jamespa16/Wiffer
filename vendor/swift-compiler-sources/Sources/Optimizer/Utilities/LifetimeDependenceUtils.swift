@@ -24,8 +24,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 private let verbose = false
 
@@ -109,7 +109,7 @@ struct LifetimeDependence : CustomStringConvertible {
                        || initialAddress is StoreBorrowInst,
                      "expected storage for a a local 'let'")
         if case let .store(store, _) = initializer {
-          precondition(store is StoringInstruction || store is SourceDestAddrInstruction || store is FullApplySite
+          precondition(store.nsilAsStoringInstruction != nil || store.nsilAsSourceDestAddrInstruction != nil || store.nsilAsFullApplySite != nil
                       || store is StoreBorrowInst,
                        "expected a store")
         }
@@ -150,7 +150,7 @@ extension LifetimeDependence {
   /// Construct LifetimeDependence from a function argument.
   ///
   /// Returns 'nil' for indirect results.
-  init?(_ arg: FunctionArgument, _ context: some Context) {
+  init?(_ arg: FunctionArgument, _ context: any Context) {
     if arg.isIndirectResult {
       return nil
     }
@@ -165,7 +165,7 @@ extension LifetimeDependence {
   //
   // This is necessary because inserting a mark_dependence placeholder for such an unsafe dependence would illegally
   // have the same base and value operand.
-  init?(unsafeApplyResult value: Value, apply: FullApplySite, _ context: some Context) {
+  init?(unsafeApplyResult value: Value, apply: FullApplySite, _ context: any Context) {
     if value.isEscapable {
       return nil
     }
@@ -182,7 +182,7 @@ extension LifetimeDependence {
   /// mark_dependence. For a mark_dependence_addr, `dependentValue` is the address operand.
   ///
   /// Returns 'nil' for unknown dependence.
-  init?(_ markDep: MarkDependenceInstruction, _ context: some Context) {
+  init?(_ markDep: MarkDependenceInstruction, _ context: any Context) {
     self.init(scope: Scope(base: markDep.base, context), markDep: markDep)
   }
 
@@ -222,7 +222,7 @@ extension LifetimeDependence {
     return scope.computeRange(context)
   }
 
-  func resolve(_ context: some MutatingContext) {
+  func resolve(_ context: any MutatingContext) {
     if let mdi = markDepInst {
       mdi.resolveToNonEscaping(context)
     }
@@ -243,7 +243,8 @@ private func loadedAddress(of reference: Value) -> Value? {
   var value = reference.referenceRoot
   while true {
     switch value.definingInstruction {
-    case let load as LoadInstruction:
+    case let load_ where load_.nsilAsLoadInstruction != nil:
+      let load = load_.nsilAsLoadInstruction!
       return load.address
     // `referenceRoot` stops at the instructions that strengthen a weak or
     // unowned reference, so look through those as well: the strengthened
@@ -307,7 +308,7 @@ extension LifetimeDependence.Scope {
   /// directly defines the parent lifetime. If `base` is guaranteed, then it must have a single borrow introducer, which
   /// defines the parent lifetime. `base` must not be derived from a guaranteed phi or forwarded (via struct/tuple) from
   /// multiple guaranteed values.
-  init(base: Value, _ context: some Context) {
+  init(base: Value, _ context: any Context) {
     if base.type.isAddress {
       if let accessorBase = guaranteedAddressResultBase(of: base) {
         // When `base` is @guaranteed_address result of a borrow accessor, root the dependence on the accessor's base.
@@ -329,7 +330,7 @@ extension LifetimeDependence.Scope {
     }
   }
 
-  init(enclosingAccess: EnclosingAccessScope, address: Value, _ context: some Context) {
+  init(enclosingAccess: EnclosingAccessScope, address: Value, _ context: any Context) {
     switch enclosingAccess {
     case let .access(access):
       self = .access(access)
@@ -340,7 +341,7 @@ extension LifetimeDependence.Scope {
     }
   }
 
-  init(accessBase: AccessBase, address: Value, _ context: some Context) {
+  init(accessBase: AccessBase, address: Value, _ context: any Context) {
     switch accessBase {
     case let .box(projectBox):
       // Note: the box may be in a borrow scope.
@@ -429,7 +430,7 @@ extension LifetimeDependence.Scope {
   // TODO: If we need to handle guaranteed tuple/struct with multiple scopes, replace
   // LifetimeDependenceself.init(markDep) with a gatherDependenceScopes() utility used by both
   // LifetimeDependenceInsertion and LifetimeDependenceScopeFixup.
-  private init(guaranteed base: Value, _ context: some Context) {
+  private init(guaranteed base: Value, _ context: any Context) {
     // Introduce a dependency on the base of a borrow accessor call.
     if let accessorBase = guaranteedResultBase(of: base) {
       self.init(base: accessorBase, context)
@@ -461,7 +462,7 @@ extension LifetimeDependence.Scope {
     }
   }
 
-  private init(trivial value: Value, _ context: some Context) {
+  private init(trivial value: Value, _ context: any Context) {
     if let arg = value as? FunctionArgument {
       self = .caller(arg)
     } else if let varScope = VariableScopeInstruction(value.definingInstruction) {
@@ -478,7 +479,7 @@ extension LifetimeDependence.Scope {
 
   private init(yield result: MultipleValueInstructionResult) {
     // Consider an @in yield an .initialized scope because we must find the destroys.
-    let apply = result.parentInstruction as! FullApplySite
+    let apply = result.parentInstruction.nsilAsFullApplySite!
     if apply.convention(of: result).isIndirectIn {
       self = .initialized(.yield(result))
       return
@@ -513,7 +514,7 @@ extension LifetimeDependence.Scope {
   }
 
   /// Ignore "irrelevant" borrow scopes: load_borrow or begin_borrow without [var_decl]
-  func ignoreBorrowScope(_ context: some Context) -> LifetimeDependence.Scope? {
+  func ignoreBorrowScope(_ context: any Context) -> LifetimeDependence.Scope? {
     guard case let .borrowed(beginBorrowVal) = self else {
       return nil
     }
@@ -624,8 +625,9 @@ extension LifetimeDependence.Scope {
       switch inst {
       case is DestroyAddrInst:
         range.insert(inst)
-      case let sdai as SourceDestAddrInstruction
-             where sdai.sourceOperand == use && sdai.isTakeOfSource:
+      case let sdai_ where sdai_.nsilAsSourceDestAddrInstruction != nil
+             && (sdai_.nsilAsSourceDestAddrInstruction!.sourceOperand == use && sdai_.nsilAsSourceDestAddrInstruction!.isTakeOfSource):
+        let sdai = sdai_.nsilAsSourceDestAddrInstruction!
         range.insert(inst)
       case let li as LoadInst where li.loadOwnership == .take:
         range.insert(inst)
@@ -663,7 +665,8 @@ extension LifetimeDependence.Scope {
       for use in initialAddr.uses {
         let inst = use.instruction
         switch inst {
-        case let apply as ApplySite:
+        case let apply_ where apply_.nsilAsApplySite != nil:
+          let apply = apply_.nsilAsApplySite!
           isAddressable = isAddressable || apply.isAddressable(operand: use)
         case let dealloc as DeallocStackInst:
           deallocInsts.append(dealloc)
@@ -870,7 +873,7 @@ extension LifetimeDependenceDefUseWalker {
   // (b) OwnershipUseVisitor classified this as a ownershipLeafUse(), but
   // it was not a recognized copy, destroy, or instantaneous use.
   mutating func nonForwardingUse(of operand: Operand) -> WalkResult {
-    if let apply = operand.instruction as? FullApplySite {
+    if let apply = operand.instruction.nsilAsFullApplySite {
       return visitAppliedUse(of: operand, by: apply)
     }
     // withoutActuallyEscaping captures a noescape closure while returning an escaping closure.
@@ -879,7 +882,7 @@ extension LifetimeDependenceDefUseWalker {
        closureFunction.isWithoutActuallyEscapingThunk {
       return .continueWalk
     }
-    if operand.instruction is ReturnInstruction, !operand.value.isEscapable {
+    if operand.instruction.nsilAsReturnInstruction != nil, !operand.value.isEscapable {
       return returnedDependence(result: operand)
     }
     if operand.instruction is YieldInst, !operand.value.isEscapable {
@@ -901,7 +904,8 @@ extension LifetimeDependenceDefUseWalker {
       return leafUse(of: operand)
     }
     switch operand.instruction {
-    case let transition as OwnershipTransitionInstruction:
+    case let transition_ where transition_.nsilAsOwnershipTransitionInstruction != nil:
+      let transition = transition_.nsilAsOwnershipTransitionInstruction!
       return walkDownUses(of: transition.ownershipResult, using: operand)
 
     case let mdi as MarkDependenceInst where mdi.isUnresolved:
@@ -937,7 +941,8 @@ extension LifetimeDependenceDefUseWalker {
     case is EndLifetimeInst:
       return .continueWalk
 
-    case let si as StoringInstruction where si.sourceOperand == operand:
+    case let si_ where si_.nsilAsStoringInstruction != nil && (si_.nsilAsStoringInstruction!.sourceOperand == operand):
+      let si = si_.nsilAsStoringInstruction!
       return visitStoredUses(of: operand, into: si.destinationOperand.value)
 
     case let tai as TupleAddrConstructorInst:
@@ -1235,7 +1240,8 @@ extension LifetimeDependenceDefUseWalker {
         return loadedAddressUse(of: localAccess.operand!, intoValue: load)
       case let load as LoadBorrowInst:
         return loadedAddressUse(of: localAccess.operand!, intoValue: load)
-      case let copyAddr as SourceDestAddrInstruction:
+      case let copyAddr_ where copyAddr_.nsilAsSourceDestAddrInstruction != nil:
+        let copyAddr = copyAddr_.nsilAsSourceDestAddrInstruction!
         return loadedAddressUse(of: localAccess.operand!, intoAddress: copyAddr.destinationOperand)
       case let castAddr as CheckedCastAddrBranchInst:
         guard let destinationOperand = castAddr.destinationOperand else {
@@ -1271,7 +1277,7 @@ extension LifetimeDependenceDefUseWalker {
       // A store does not use the previous in-memory value.
       return .continueWalk
     case .apply:
-      return visitAppliedUse(of: localAccess.operand!, by: localAccess.instruction as! FullApplySite)
+      return visitAppliedUse(of: localAccess.operand!, by: localAccess.instruction.nsilAsFullApplySite!)
     case .escape:
       log("Local variable: \(allocation)\n    escapes at: \(localAccess.instruction!)")
       return escapingDependence(on: localAccess.operand!)
@@ -1341,7 +1347,7 @@ extension LifetimeDependenceDefUseWalker {
 
 let lifetimeDependenceScopeTest = FunctionTest("lifetime_dependence_scope") {
     function, arguments, context in
-  let markDep = arguments.takeInstruction() as! MarkDependenceInstruction
+  let markDep = arguments.takeInstruction().nsilAsMarkDependenceInstruction!
   guard let dependence = LifetimeDependence(markDep, context) else {
     print("Invalid Dependence")
     return
@@ -1510,11 +1516,14 @@ extension LifetimeDependenceUseDefValueWalker {
 extension LifetimeDependenceUseDefValueWalker {
   mutating func walkUpDefault(value: Value, _ owner: Value?) -> WalkResult {
     switch value.definingInstruction {
-    case let transition as OwnershipTransitionInstruction:
+    case let transition_ where transition_.nsilAsOwnershipTransitionInstruction != nil:
+      let transition = transition_.nsilAsOwnershipTransitionInstruction!
       return walkUp(newLifetime: transition.operand.value)
-    case let load as LoadInstruction:
+    case let load_ where load_.nsilAsLoadInstruction != nil:
+      let load = load_.nsilAsLoadInstruction!
       return walkUp(newLifetime: load.address)
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       // TODO: add an annotation for standard library functions to declare that a pointer result is derived
       // from an argument.
       if let f = apply.referencedFunction, f.isConvertPointerToPointerArgument {
@@ -1597,7 +1606,7 @@ extension LifetimeDependenceUseDefAddressWalker {
       }
     case let .yield(yieldedAddress):
       // Ignore access scopes for @in or @in_guaranteed yields when all scopes are reads.
-      let apply = yieldedAddress.definingInstruction as! FullApplySite
+      let apply = yieldedAddress.definingInstruction.nsilAsFullApplySite!
       if apply.convention(of: yieldedAddress).isIndirectIn && access.isOnlyReadAccess {
         return addressIntroducer(yieldedAddress, access: access)
       }
@@ -1623,11 +1632,14 @@ extension LifetimeDependenceUseDefAddressWalker {
         // The store consumes the stored value, ending its lifetime before any use of the temporary. Unless that value
         // is a copy, its lifetime is not a valid scope, so the temporary itself introduces the scope.
         return addressIntroducer(address, access: access)
-      case let store as StoringInstruction:
+      case let store_ where store_.nsilAsStoringInstruction != nil:
+        let store = store_.nsilAsStoringInstruction!
         return walkUp(newLifetime: store.source)
-      case let srcDestInst as SourceDestAddrInstruction:
+      case let srcDestInst_ where srcDestInst_.nsilAsSourceDestAddrInstruction != nil:
+        let srcDestInst = srcDestInst_.nsilAsSourceDestAddrInstruction!
         return walkUp(newLifetime: srcDestInst.source)
-      case let apply as FullApplySite:
+      case let apply_ where apply_.nsilAsFullApplySite != nil:
+        let apply = apply_.nsilAsFullApplySite!
         if let f = apply.referencedFunction, f.isConvertPointerToPointerArgument {
           return walkUp(newLifetime: apply.parameterOperands[0].value)
         }
@@ -1739,7 +1751,8 @@ let lifetimeDependenceUseTest = FunctionTest("lifetime_dependence_use") {
   switch value {
   case let arg as FunctionArgument:
     dependence = LifetimeDependence(arg, context)
-  case let md as MarkDependenceInstruction:
+  case let md_ where md_.nsilAsMarkDependenceInstruction != nil:
+    let md = md_.nsilAsMarkDependenceInstruction!
     dependence = LifetimeDependence(md, context)
   default:
     break
@@ -1773,7 +1786,7 @@ let argumentConventionsTest = FunctionTest("argument_conventions") {
   function, arguments, context in
   if arguments.hasUntaken {
     let value = arguments.takeValue()
-    let applySite = value.definingInstruction as! ApplySite
+    let applySite = value.definingInstruction.nsilAsApplySite!
     print("Conventions for call: \(applySite)")
     print(applySite.calleeArgumentConventions)
   } else {

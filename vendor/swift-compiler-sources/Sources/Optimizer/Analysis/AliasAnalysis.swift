@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import OptimizerBridging
-import SIL
+// import OptimizerBridging
+// import SIL
 
 extension FunctionPassContext {
   var aliasAnalysis: AliasAnalysis {
@@ -131,7 +131,7 @@ struct AliasAnalysis {
         let obj = bridgedObj.value
         let path = SmallProjectionPath(.anyValueFields)
         let budget = aa.getComplexityBudget(for: inst.parentFunction)
-        if let apply = inst as? FullApplySite {
+        if let apply = inst.nsilAsFullApplySite {
           // Workaround for quadratic complexity in ARCSequenceOpts.
           // We need to use an ever lower budget to not get into noticeable compile time troubles.
           let effect = aa.getOwnershipEffect(of: apply, for: obj, path: path, complexityBudget: budget / 10)
@@ -207,7 +207,7 @@ struct AliasAnalysis {
          is UncheckedInPlaceEnumDataAddrInst,
          is UncheckedTakeEnumDataAddrInst,
          is DeallocStackInst:
-      if memLoc.mayAlias(with: (inst as! UnaryInstruction).operand.value, self) {
+      if memLoc.mayAlias(with: (inst.nsilAsUnaryInstruction!).operand.value, self) {
         return inst.memoryEffects
       }
       return .noEffects
@@ -284,7 +284,8 @@ struct AliasAnalysis {
       }
       return .noEffects
 
-    case let copy as SourceDestAddrInstruction:
+    case let copy_ where copy_.nsilAsSourceDestAddrInstruction != nil:
+      let copy = copy_.nsilAsSourceDestAddrInstruction!
       let mayRead = memLoc.mayAlias(with: copy.source, self)
       let mayWrite = memLoc.mayAlias(with: copy.destination, self)
       var effects = SideEffects.Memory(read: mayRead, write: mayWrite || (mayRead && copy.isTakeOfSource))
@@ -294,7 +295,7 @@ struct AliasAnalysis {
       return effects
 
     case isFullApplySite:
-      return getApplyEffect(of: inst as! FullApplySite, on: memLoc)
+      return getApplyEffect(of: inst.nsilAsFullApplySite!, on: memLoc)
 
     case let partialApply as PartialApplyInst:
       return getPartialApplyEffect(of: partialApply, on: memLoc)
@@ -404,7 +405,7 @@ struct AliasAnalysis {
       return defaultEffects(of: endBorrow, on: memLoc)
     case .box, .class, .tail:
       // Check if the memLoc is "derived" from the begin_borrow, i.e. is an interior pointer.
-      var walker = FindBeginBorrowWalker(beginBorrow: endBorrow.borrow as! BeginBorrowInstruction)
+      var walker = FindBeginBorrowWalker(beginBorrow: endBorrow.borrow.nsilAsBeginBorrowInstruction!)
       return walker.visitAccessStorageRoots(of: accessPath) ? .noEffects : .worstEffects
     }
   }
@@ -842,7 +843,7 @@ private struct FullApplyEffectsVisitor : EscapeVisitorWithResult {
 
   mutating func visitUse(operand: Operand, path: EscapePath) -> UseResult {
     let user = operand.instruction
-    if user is ReturnInstruction {
+    if user.nsilAsReturnInstruction != nil {
       // Anything which is returned cannot escape to an instruction inside the function.
       return .ignore
     }
@@ -879,7 +880,7 @@ private struct PartialApplyEffectsVisitor : EscapeVisitorWithResult {
 
   mutating func visitUse(operand: Operand, path: EscapePath) -> UseResult {
     let user = operand.instruction
-    if user is ReturnInstruction {
+    if user.nsilAsReturnInstruction != nil {
       // Anything which is returned cannot escape to an instruction inside the function.
       return .ignore
     }
@@ -1114,13 +1115,13 @@ let memoryEffectsTest = FunctionTest("memory_effects") {
       }
     }
   }
-  print()
+  print("")
 }
 
 private extension Instruction {
   var shouldTest: Bool {
     switch self {
-    case is ApplySite,
+    case NsilProtocolPattern.ApplySite,
          is EndApplyInst,
          is AbortApplyInst,
          is BeginAccessInst,

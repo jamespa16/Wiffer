@@ -3,10 +3,14 @@
 All of them are made by `tools/swallow/patch_compiler_sources.py`, which
 `vendor.sh` runs after a fetch. It is idempotent, and fails if an edit no longer
 matches. `--check` says whether the tree is patched. The exact texts are in
-`tools/swallow/compiler_sources_edits.py`, by file and tag.
+`tools/swallow/compiler_sources_edits.py` and, for `Sources/Optimizer`,
+`compiler_sources_optimizer_edits.py`, by file and tag.
 
-Patched: `Sources/Basic`, `Sources/AST` and `Sources/SIL`. `Sources/Optimizer` is
-as upstream. The two `Registration.swift` are unpatched and not compiled.
+Unpatched and not compiled: the two `Registration.swift` and
+`Optimizer/PassManager/PassRegistration.swift`, which register things with C++
+(`lib/silopt/sopt_registry.swift` has the lists), and
+`Optimizer/FunctionPasses/AutoDiffBranchTracingEnumUtilities.swift`, which makes
+parsed declarations for AutoDiff.
 
 ## Rewrites in every file
 
@@ -32,8 +36,9 @@ as upstream. The two `Registration.swift` are unpatched and not compiled.
 ## Renamed files
 
 `AST/Type.swift`, `AST/Declarations.swift` and `Basic/Utils.swift` are
-`ASTType.swift`, `ASTDeclarations.swift` and `BasicUtils.swift`: file names must
-differ within a module.
+`ASTType.swift`, `ASTDeclarations.swift` and `BasicUtils.swift`, and
+`Optimizer/Utilities/Test.swift` is `OptimizerTest.swift`: file names must differ
+within a module.
 
 ## Edits, by tag
 
@@ -65,3 +70,28 @@ differ within a module.
 - **test-registry** (Test), **registration** (Verifier, PhiUpdater): the same for
   the in-IR tests, the verifier and the phi updater. The verifier's private
   protocol is internal, for the generated casts.
+
+## Edits in Sources/Optimizer, by tag
+
+- **generic-on-existential** (Devirtualization, OptUtils, EscapeUtils,
+  ContextCommon, ComputeSideEffects): a method of an extension of `Context` or
+  `MutatingContext`, called on an `any`. The call goes to the bridging struct
+  behind it instead. The methods can't be requirements (context-requirements),
+  because lib/nativesil's context would have to have them, too.
+- **array-conversion** (Devirtualization, OptUtils, FunctionSignatureTransforms,
+  ClosureSpecialization): an array converted to one with another element type (a
+  class to `any Value`, tuples with other labels) is a dynamic cast per element
+  in the standard library, which Embedded Swift does not have.
+- **private-casts** (DeadObjectElimination, RedundantLoadElimination,
+  SimplifyDestructure), **protocol-cast** (DestroyHoisting): casts to protocols
+  that the generated accessors don't cover, as casts to the classes.
+- **typed-throws** (EmbeddedSwiftDiagnostics): `throws(Violation)`, so that the
+  error is not a box that has to be cast.
+- **hidden-function** (GenericSpecialization, MandatoryPerformanceOptimizations):
+  two modules' functions `specializeVTable` are now in one.
+- **self-alias** (OptUtils, ClosureSpecialization): `typealias Type = Type`.
+- **autodiff** (ClosureSpecialization): the end of the file, for AutoDiff's branch
+  tracing enums.
+- **diagnostic-arguments** (EmbeddedSwiftDiagnostics): a diagnostic's arguments as
+  text, without a cast to `CustomStringConvertible`.
+- **reflection**, **short-description**, **print**, **test-registry**: as above.

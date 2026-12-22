@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension StrongRetainInst : Simplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {

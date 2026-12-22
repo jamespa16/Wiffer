@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension SwitchEnumAddrInst : Simplifiable, SILCombineSimplifiable {
   /// Simplifies a `switch_enum_addr` instruction through two main optimizations:
@@ -169,7 +169,8 @@ private func getSingleWrite(to allocStack: AllocStackInst) -> Instruction? {
          is InitEnumDataAddrInst,
          is DebugValueInst:
       break
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       guard apply.convention(of: use) == .indirectInGuaranteed else {
         return nil
       }

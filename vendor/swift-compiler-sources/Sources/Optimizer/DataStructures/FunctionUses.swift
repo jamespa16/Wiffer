@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Provides a list of instructions, which reference a function.
 ///
@@ -99,8 +99,6 @@ struct FunctionUses {
       result += "]"
       return result
     }
-    
-    var customMirror: Mirror { Mirror(self, children: []) }
   }
 
   // The "storage" for all function uses.

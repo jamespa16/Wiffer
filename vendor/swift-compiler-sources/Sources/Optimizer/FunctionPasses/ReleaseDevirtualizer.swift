@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 // TODO: remove the ReleaseDevirtualizer once the ClassDestroyDevirtualizer runs on OSSA
 

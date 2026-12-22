@@ -9,8 +9,8 @@
 // See https://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
 //
 //===----------------------------------------------------------------------===//
-import SIL
-import OptimizerBridging
+// import SIL
+// import OptimizerBridging
 
 struct FunctionPass {
 
