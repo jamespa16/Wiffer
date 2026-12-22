@@ -442,7 +442,7 @@ def diff(argv):
         print('%-16s %6d same %5d different%s' % (f, same[f], len(bad[f]), ' %5d unreadable' % unread[f] if unread[f] else ''))
     for r, n in allowed.items(): print('allowed: %5d %s' % (n, r))
     for f in sorted(bad):
-        if show: print('\n== ' + f)
+        if show and bad[f]: print('\n== ' + f)
         for line in bad[f][:show]: print(line)
     total = sum(len(v) for v in bad.values())
     print('\n%d same, %d different' % (sum(same.values()), total))
