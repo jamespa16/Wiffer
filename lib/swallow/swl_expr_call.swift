@@ -414,7 +414,7 @@ extension SwlExprChecker {
         return true
     }
     /// `x` of `{ x }` and `{ return x }`.
-    private func singleValue(_ closure: Int32) -> Int32? {
+    func singleValue(_ closure: Int32) -> Int32? {
         let statement = body[closure].first
         guard statement >= 0, body[statement].kind == .returnStmt, body[statement].next < 0, body[statement].first >= 0 else { return nil }
         return body[statement].first

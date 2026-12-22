@@ -89,7 +89,7 @@ extension SwlSema {
             switch decl.accessorKind {
             case .set, .willSet, .didSet, .`init`:
                 decl.type = .void
-                if decl.accessorKind != .didSet || decl.syntax?.as(AccessorDeclSyntax.self)?.parameters != nil {
+                if decl.accessorKind != .didSet || decl.syntax?.as(AccessorDeclSyntax.self)?.parameters != nil || usesOldValue(decl) {
                     var name = types.name(decl.accessorKind == .didSet ? "oldValue" : "newValue")
                     if let given = decl.syntax?.as(AccessorDeclSyntax.self)?.parameters?.name { name = self.name(given) }
                     decl.params.insert(SwlParamDecl(name: name, label: .empty, type: value, flags: []), at: 0)

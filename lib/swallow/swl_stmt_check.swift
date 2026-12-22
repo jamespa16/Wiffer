@@ -24,6 +24,19 @@ extension SwlSema {
         return finished(c)
     }
 
+    /// Whether a `didSet` without a parameter uses `oldValue`. If it doesn't, setting the
+    /// property doesn't read it first.
+    func usesOldValue(_ d: SwlDecl) -> Bool {
+        guard let statements = statements(of: d) else { return false }
+        var isNamed = false
+        for token in statements.tokens(viewMode: .sourceAccurate) where token.text == "oldValue" || token.text == "`oldValue`" { isNamed = true; break }
+        if !isNamed { return false }
+        // It could be another variable's name.
+        let c = SwlExprChecker(self, d, file(of: d))
+        c.checkFunction(statements)
+        return c.body.nodes.contains { $0.kind == .declRef && $0.decl == c.oldValue?.id } || c.body.uses.contains { $0 === c.oldValue } || c.body.closures.contains { $0.uses.contains { $0 === c.oldValue } }
+    }
+
     /// The typed initial value of the variables of one binding, `let (a, b) = f()`: ask with
     /// the first of them. The root is a bindingDecl.
     public func checkInitializer(of d: SwlDecl) -> SwlBody? {
@@ -241,11 +254,12 @@ extension SwlExprChecker {
         switch function.accessorKind {
         case .set, .willSet, .`init`: add("newValue")
         case .didSet:
-            if written != nil || mentions("oldValue") { add("oldValue") }
+            // The accessor has it only if it is used (`usesOldValue`).
+            add("oldValue")
+            if written == nil { oldValue = scopes.last?.decl }
         default: break
         }
     }
-    private func mentions(_ name: String) -> Bool { true }
 
     func declareParameter(_ p: SwlParamDecl) {
         let decl = makeLocal(p.name, p.syntax.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? Int(context.offset), isLet: !p.flags.contains(.inout))

@@ -134,6 +134,8 @@ final class SwlExprChecker {
     var namedTypes: [SyntaxIdentifier: SwlType] = [:]
     /// What comes out of closures' bodies (swl_stmt_effects.swift).
     var throwing: [Int32: SwlType] = [:]
+    /// The parameter of a `didSet` that has none written.
+    var oldValue: SwlDecl?
     /// Nodes that something has been reported about.
     var checked: Set<Int32> = []
 

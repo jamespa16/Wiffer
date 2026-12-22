@@ -575,6 +575,7 @@ extension SwlExprChecker {
         case .type:
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)
+        case .result: require(.bind, c.a, choice.base, c.loc)
         case .direction:
             var call = c
             call.kind = .applicable

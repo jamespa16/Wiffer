@@ -239,6 +239,12 @@ extension SwlExprChecker {
             return v
         case .ifExpr, .switchExpr:
             let v = fresh(loc)
+            if node.flags.contains(.impliedResult), closure >= 0, singleValue(body.closures[Int(closure)].node) == id {
+                // All that a closure has in it, without `return`: a statement after all if
+                // its branches don't go together.
+                choices.append([SwlChoice(kind: .result, base: resultType, isFavored: true), SwlChoice(kind: .result, base: .void)])
+                add(SwlConstraint(kind: .disjunction, a: v, b: .none, loc: loc, extra: Int32(choices.count - 1)))
+            }
             add(SwlConstraint(kind: .statementBody, a: v, b: .none, loc: loc, extra: id))
             return v
         case .matchVariable: return node.type
