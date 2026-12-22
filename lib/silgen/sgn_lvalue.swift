@@ -107,7 +107,8 @@ extension SgnFunction {
         let s = sema.storage(of: d)
         let isStored = s.read == .stored
         if isDirect, isStored || d.modifiers.contains(.lazy) { return .storage }
-        if isPolymorphic(d), !isDirect { return opaque(d, s, kind) }
+        if d.id == superStorage { return .accessor(kind.isRead ? .get : kind == .write ? .set : .modify, isDirect: true) }
+        if isPolymorphic(d), !isDirect, d.id != ownStorage { return opaque(d, s, kind) }
         func read() -> SgnStrategy {
             switch s.read {
             case .stored: return .storage
@@ -135,13 +136,8 @@ extension SgnFunction {
             return .accessor(k, isDirect: true)
         }
         if isStored, s.write == .stored || s.write == .immutable { return .storage }
-        if s.write == .storedWithObservers, hasSimpleDidSet(d) { return .accessor(.modify, isDirect: true) }
+        if s.write == .storedWithObservers, e.hasSimpleDidSet(d) { return .accessor(.modify, isDirect: true) }
         return .materialize(read: read(), write: write())
-    }
-    /// `didSet` that doesn't ask for the old value, and no `willSet`.
-    func hasSimpleDidSet(_ d: SwlDecl) -> Bool {
-        guard d.accessors.count == 1, let a = d.accessors.first, a.accessorKind == .didSet else { return false }
-        return sema.params(of: a).isEmpty && !e.usesOldValue(a)
     }
     private func opaque(_ d: SwlDecl, _ s: SwlStorage, _ kind: SgnAccessKind) -> SgnStrategy {
         let read = SgnStrategy.accessor(e.opaqueRead(d), isDirect: false)

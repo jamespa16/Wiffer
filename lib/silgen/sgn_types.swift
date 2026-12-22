@@ -24,6 +24,8 @@ final class SgnEmitter {
 
     // MARK: Tables
     private var typeTable: [SwlType: BridgedASTType] = [:]
+    /// The other way round.
+    var typeOrigin: [UnsafeMutableRawPointer?: SwlType] = [:]
     private var nominals: [Int32: NominalTypeDecl] = [:]
     /// The checker's declaration for nativesil's, by address.
     private var nominalOrigin: [SwiftObject: SwlDecl] = [:]
@@ -102,6 +104,7 @@ final class SgnEmitter {
         defer { typeDepth -= 1 }
         let made = make(t)
         typeTable[t] = made
+        typeOrigin[made.type] = t
         return made
     }
 

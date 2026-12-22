@@ -305,17 +305,20 @@ extension SgnFunction {
         return n.bridged.getOwnership() == .Owned ? managed(n) : SgnValue(n)
     }
 
-    /// A function that calls another one whose arguments come in another form.
-    private func reabstracted(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
-        let from = v.type
-        let g = try e.reabstractionThunk(from.ast, to.ast, sig)
-        let fn = try functionRef(g)
+    /// A function that calls another one whose arguments come in another form (createThunk).
+    private func reabstracted(_ given: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        var v = given
+        let from = BridgedType(ast.silFunctionType(v.type.ast.node.function!.sgnUnsubstituted()))
+        let plain = BridgedType(ast.silFunctionType(to.ast.node.function!.sgnUnsubstituted()))
+        if v.type != from { v = try convertFunction(v, from) }
+        let g = try e.reabstractionThunk(from.ast, plain.ast, info.shape.signature)
+        let fn = try functionRef(g), f = g.bridged.getLoweredFunctionType().getRawType()
         var s = NsilInstSpec(.partialApplyInst)
         s.operands = [fn, try forward(try plusOne(v))]
-        let f = g.bridged.getLoweredFunctionType().getRawType()
         s.substitutions = f.node.function!.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.node.function!.invocationSignature, e.identity(owner).map { formal($0) })
         s.types = [BridgedType(nsilPartialApplyType(f.nsilSubstGenericArgs(s.substitutions), 1, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil))]
         s.flags = 1 << UInt32(NsilBit.unknownIsolation)
-        return managed(try value(s))
+        let made = managed(try value(s))
+        return plain == to ? made : try convertFunction(made, to)
     }
 }

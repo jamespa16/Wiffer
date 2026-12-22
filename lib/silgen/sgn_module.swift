@@ -84,8 +84,11 @@ extension SgnEmitter {
             if let b = sema.checkBody(of: d) { return try named(b, .decl(d)).emitBody() }
             if d.derivedFor != nil || d.storage?.derivedFor != nil { return try named(derivedBody(d), .decl(d)).emitBody() }
             guard d.kind == .accessor else { throw SgnError("internal error: a function without a body") }
-            if d.storage!.modifiers.contains(.lazy), d.accessorKind == .get { throw SgnError("not supported yet: a lazy property") }
-            try make(accessorBody(d), SgnBodyNames()).emitBody()
+            let isLazy = d.storage!.modifiers.contains(.lazy) && d.accessorKind == .get, b = try accessorBody(d)
+            let s = isLazy ? try named(b, .decl(d)) : try make(b, SgnBodyNames())
+            s.ownStorage = d.storage!.id
+            if sema.storage(of: d.storage!).read == .inherited, let up = sema.overridden(by: d.storage!) { s.superStorage = up.id }
+            try s.emitBody()
         case .allocator, .initializer:
             let isClass = d.parent?.selfNominal?.kind == .class
             if c.kind == .allocator, isClass, !d.modifiers.contains(.convenience) { return try make(none, SgnBodyNames()).emitAllocator(d) }
@@ -250,77 +253,6 @@ extension SgnEmitter {
         }
         oldValueTable[a.id] = uses
         return uses
-    }
-
-    /// The body of an accessor that nobody wrote.
-    private func accessorBody(_ a: SwlDecl) throws(SgnError) -> SwlBody {
-        guard let d = a.storage else { throw SgnError("internal error: an accessor of nothing") }
-        let b = SwlBody(owner: a, file: a.file), t = sema.valueType(of: d), at = SwlRange(Int(a.offset), Int(a.offset))
-        func lvalue(_ t: SwlType) -> SwlType { types.make(.lvalue, 0, [t.id]) }
-        func variable(_ name: String, _ t: SwlType, _ modifiers: SwlModifiers) -> SwlDecl {
-            let v = sema.makeDecl(.variable, types.name(name), in: a)
-            v.type = t; v.typeState = .done; v.modifiers = modifiers
-            return v
-        }
-        func ref(_ v: SwlDecl, _ t: SwlType) -> Int32 {
-            let n = b.add(.declRef, at, [], .implicit)
-            b.nodes[Int(n)].decl = v.id; b.nodes[Int(n)].type = t
-            return n
-        }
-        var isPlace = false
-        let isStored = sema.isStored(d), kind = a.accessorKind
-        /// The property itself, or what its own accessors say.
-        func place(_ value: SwlType) throws(SgnError) -> Int32 {
-            guard d.isInTypeContext, let nominal = d.parent?.selfNominal else { return ref(d, value) }
-            let n: Int32
-            if d.isStatic { n = ref(d, value) } else {
-                var own = sema.selfType(of: nominal)
-                if let s = sema.signature(of: d) { own = s.reduce(own) }
-                if b.selfDecl == nil {
-                    let v = variable("self", own, nominal.kind == .class || !a.selfFlags.contains(.inout) ? .let : [])
-                    v.selfFlags = a.selfFlags
-                    b.selfDecl = v
-                }
-                isPlace = nominal.kind != .class && a.selfFlags.contains(.inout)
-                let me = ref(b.selfDecl!, isPlace ? lvalue(own) : own)
-                n = b.add(d.kind == .subscript ? .subscriptRef : .memberRef, at, [me] + b.params.filter { !$0.modifiers.contains(.implicit) }.map { ref($0, $0.type) }, [.implicit, .direct])
-                b.nodes[Int(n)].decl = d.id; b.nodes[Int(n)].type = value
-            }
-            let args = identity(d)
-            if !args.isEmpty { b.nodes[Int(n)].subs = types.make(.pack, 0, args.map { $0.id }) }
-            return n
-        }
-        func statement(_ kind: SwlNodeKind, _ children: [Int32]) -> Int32 { b.add(kind, at, children, .implicit) }
-        if d.kind == .subscript {
-            for p in sema.params(of: d) {
-                let v = variable(types.text(p.name), full(p.type, p.flags), .let)
-                v.isParameter = true
-                b.params.append(v)
-            }
-        }
-        switch kind {
-        case .get, .read, .yieldingBorrow:
-            // What can be assigned to is read by a load.
-            let isMutable = !d.modifiers.contains(.let) && (d.parent?.selfNominal?.kind == .class || d.isStatic || !d.isInTypeContext || a.selfFlags.contains(.inout))
-            var v = try place(isMutable ? lvalue(t) : t)
-            if isMutable { v = b.add(.load, at: v, [v], type: t) }
-            b.root = statement(.brace, [statement(kind == .get ? .returnStmt : .yieldStmt, [v])])
-        case .set:
-            if d.accessors.contains(where: { $0.accessorKind == .willSet || $0.accessorKind == .didSet }) || !isStored && !d.modifiers.contains(.lazy) && !d.accessors.contains(where: { $0.accessorKind == .modify || $0.accessorKind == .yieldingMutate || $0.accessorKind == .unsafeMutableAddress || $0.accessorKind == .mutate }) {
-                if !isStored { throw SgnError("not supported yet: the setter of an overridden property") }
-            }
-            let v = variable("value", t, [.let, .implicit])
-            v.isParameter = true
-            let to = try place(lvalue(t))
-            b.params.append(v)
-            let assign = b.add(.assign, at: to, [to, ref(v, t)], type: .void)
-            b.root = statement(.brace, [assign])
-        case .modify, .yieldingMutate:
-            let p = try place(lvalue(t))
-            b.root = statement(.brace, [statement(.yieldStmt, [b.add(.inoutRef, at: p, [p], type: types.make(.lvalue, 1, [t.id]))])])
-        default: throw SgnError("not supported yet: this accessor for this property")
-        }
-        return b
     }
 
     // MARK: Globals
@@ -705,10 +637,6 @@ extension SgnEmitter {
         }
         return f
     }
-
-    func reabstractionThunk(_ from: BridgedASTType, _ to: BridgedASTType, _ sig: BridgedGenericSignature) throws(SgnError) -> Function {
-        throw SgnError("not supported yet: \(nsilDescribe(from)) as \(nsilDescribe(to))")
-    }
 }
 
 extension SgnFunction {
@@ -729,75 +657,13 @@ extension SgnFunction {
     func emitWitness(_ k: SgnConstant, _ arguments: [SwlType]) throws(SgnError) {
         try makeEntry()
         try emitResultParameters()
-        let mine = info.type.node.function!, d = e.decl(k)
-        var given: [SgnValue] = []
-        for p in mine.parameters {
-            let a = try nextParameter(), isOwned = p.convention == .Direct_Owned || p.convention == .Indirect_In
-            given.append(SgnValue(a, isOwned && !isTrivial(a) ? push(.destroy(a)) : .none, isLValue: p.convention == .Indirect_Inout))
-        }
+        let d = e.decl(k)
+        var given = try givenArguments()
         try prepareEpilog(hasResult: false)
         let isDynamic = d.parent?.kind == .class && !isFinal(d) && !(k.kind == .allocator && !d.modifiers.contains(.required))
         let c = callee(isDynamic ? .classMethod(k) : .constant(k), k, arguments)
-        let target = c.type.nsilSubstGenericArgs(c.substitutions), theirs = target.node.function!
-        if theirs.parameters.count + 1 == given.count { given.removeLast() }
-        guard theirs.parameters.count == given.count else { throw unsupported("a witness whose arguments come in another number") }
-        let wanted = nsilArgumentTypes(target, module.hasLoweredAddresses).suffix(given.count)
-        var args: [SgnValue] = []
-        for (v, (t, p)) in zip(given, zip(wanted, theirs.parameters)) {
-            if v.isLValue { args.append(v); continue }
-            args.append(try adjusted(v, t, p.convention))
-        }
-        // The results: at least as many in memory as the function has there.
-        var rooms: [Value] = [], direct: [(Int, BridgedType)] = [], next = 0
-        let isWhole = mine.results.count == 1 && theirs.results.count > 1 && !returnAddresses.isEmpty
-        for (i, r) in theirs.results.enumerated() {
-            let t = environment(BridgedType(r.type.getRawType().substLowered(theirs.patternSubstitutions)))
-            if r.convention == .Indirect {
-                if isWhole { rooms.append(try tupleElementAddr(returnAddresses[0], i)) } else {
-                    guard next < returnAddresses.count else { throw unsupported("a witness that returns in memory what is wanted as a value") }
-                    rooms.append(returnAddresses[next])
-                    next += 1
-                }
-            } else {
-                if !isWhole, i < mine.results.count, mine.results[i].convention == .Indirect { direct.append((next, t)); next += 1 } else { direct.append((isWhole ? i : -1, t)) }
-            }
-        }
-        if theirs.coroutineKind != 0 { return try yielding(c, args) }
-        let made = try apply(c, args, rooms)
-        var parts = made
-        if direct.count > 1, made.count == 1 { parts = Array(try add(destructuring(made[0])).results) }
-        var out: [Value] = []
-        for (v, (at, _)) in zip(parts, direct) {
-            if at < 0 { out.append(v); continue }
-            let to = isWhole ? try tupleElementAddr(returnAddresses[0], at) : returnAddresses[at]
-            try store(v, to)
-        }
-        try emitCleanups(to: 0)
-        cleanups = []
-        try emitReturn(out)
-        returnDest.map { erase($0.block) }
-        returnDest = nil
-        try emitOtherWaysOut()
-    }
-    private func environment(_ t: BridgedType) -> BridgedType { sig.isNull ? t : BridgedType(sig.mapTypeIntoEnvironment(t.ast)) }
-    private func destructuring(_ v: Value) -> NsilInstSpec {
-        var s = NsilInstSpec(.destructureTupleInst)
-        s.operands = [v]
-        s.types = (0..<v.bridged.getType().getNumTupleElements()).map { v.bridged.getType().getTupleElementType($0) }
-        return s
-    }
-    private func yielding(_ c: SgnCallee, _ args: [SgnValue]) throws(SgnError) {
-        let (values, token) = try beginApply(c, args)
-        guard let u = unwindDest else { throw error("internal error: not a coroutine") }
-        let y = info.type.node.function!.yields
-        guard y.count == values.count else { throw unsupported("a witness that yields in another number") }
-        for (v, p) in zip(values, y) where nsilIsIndirect(p.convention, true) != v.isAddress { throw unsupported("a witness that yields in another form") }
-        try yield(values.map { $0.value! }, u)
-        _ = token
-        try emitCleanups(to: 0)
-        try emitReturn([])
-        returnDest.map { erase($0.block) }
-        returnDest = nil
-        try emitOtherWaysOut()
+        // A function that isn't a member doesn't get the type.
+        if !d.isInTypeContext { given.removeLast() }
+        try emitThrough(c, given)
     }
 }

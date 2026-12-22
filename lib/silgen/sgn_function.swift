@@ -142,6 +142,9 @@ final class SgnFunction {
     var parameterNext = 0
     var returnAddresses: [Value] = []
     var opaqueRValues: [Int32: SgnRValue] = [:]
+    /// In an accessor that nobody wrote: what it is for, which it asks directly; and the
+    /// property that this one overrides.
+    var ownStorage: Int32 = -1, superStorage: Int32 = -1
     var discardsErrors = 0
     var captureLists: Set<Int32> = []
     /// The statements of the main file.

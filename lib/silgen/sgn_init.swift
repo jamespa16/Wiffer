@@ -55,7 +55,7 @@ extension SgnFunction {
         try prepareEpilog()
         if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
             try result(of: root)
-        } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else { try emitStatement(root) }
+        } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
         try emitEpilog()
     }
     private func isStatement(_ id: Int32) -> Bool { id >= 0 && body[id].kind.isStatement }

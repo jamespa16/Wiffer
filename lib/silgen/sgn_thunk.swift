@@ -1,0 +1,248 @@
+// Functions that call another one whose arguments and results have another form: witnesses
+// of protocols, and functions as values of a more or less abstract type.
+//
+// After Swift's lib/SILGen/SILGenPoly.cpp (Apache License 2.0 with Runtime Library
+// Exception; swift.org). There, the formal types say how tuples are taken apart; here, the
+// lowered ones do.
+
+extension NsilFunctionInfo {
+    /// Without `@substituted` (getUnsubstitutedType).
+    func sgnUnsubstituted() -> NsilFunctionInfo {
+        let f = copy(), map = patternSubstitutions
+        if map.isEmpty() { return f }
+        f.parameters = parameters.map { BridgedParameterInfo($0.type.getRawType().substLowered(map).canonical, $0.convention, $0.options) }
+        f.results = results.map { BridgedResultInfo($0.type.getRawType().substLowered(map).canonical, $0.convention, $0.options) }
+        f.yields = yields.map { BridgedParameterInfo($0.type.getRawType().substLowered(map).canonical, $0.convention, $0.options) }
+        f.errorResult = errorResult.map { BridgedResultInfo($0.type.getRawType().substLowered(map).canonical, $0.convention, $0.options) }
+        f.patternSignature = BridgedGenericSignature()
+        f.patternSubstitutions = BridgedSubstitutionMap()
+        return f
+    }
+    func sgnMapped(_ map: (BridgedASTType) -> BridgedASTType) -> NsilFunctionInfo {
+        let f = copy()
+        f.parameters = parameters.map { BridgedParameterInfo(map($0.type.getRawType()).canonical, $0.convention, $0.options) }
+        f.results = results.map { BridgedResultInfo(map($0.type.getRawType()).canonical, $0.convention, $0.options) }
+        f.yields = yields.map { BridgedParameterInfo(map($0.type.getRawType()).canonical, $0.convention, $0.options) }
+        f.errorResult = errorResult.map { BridgedResultInfo(map($0.type.getRawType()).canonical, $0.convention, $0.options) }
+        return f
+    }
+}
+
+extension BridgedType { var sgnIsTuple: Bool { ast.node.kind == .tuple } }
+
+extension SgnEmitter {
+    /// `from` and `to` without patterns; `to` escapes.
+    func reabstractionThunk(_ from: BridgedASTType, _ to: BridgedASTType, _ sig: SwlSignature?) throws(SgnError) -> Function {
+        let isGeneric = from.contains(.archetype) || to.contains(.archetype), own = isGeneric ? sig : nil
+        guard let name = mangled(thunk: from, to, own) else { throw SgnError("not supported yet: \(nsilDescribe(from)) as \(nsilDescribe(to))") }
+        if let f = module.function(named: name) { return f }
+        let t = to.node.function!.sgnMapped { $0.mapOutOfEnvironment() }
+        t.representation = .Thin
+        t.calleeConvention = .Direct_Unowned
+        t.isNoEscape = false
+        let source = from.mapOutOfEnvironment()
+        t.parameters.append(BridgedParameterInfo(source.canonical, from.node.function!.representation == .Thick ? .Direct_Guaranteed : .Direct_Unowned))
+        let g = signature(own)
+        t.invocationSignature = g
+        let lowered = ast.silFunctionType(t)
+        guard let f = module.makeFunction(name, lowered, linkage: .Shared) else { throw SgnError("internal error: not a function type: \(name)") }
+        f.nsilFlags.insert(.isTransparent)
+        f.nsilThunkKind = .IsReabstractionThunk
+        f.nsilSerialized = .IsSerialized
+        var shape = SgnShape()
+        shape.signature = own
+        let none = SgnConstant(kind: .function, decl: -1)
+        let s = SgnFunction(self, f, SgnConstantInfo(none, name, shape, lowered, g), SwlBody(owner: mainModule, file: -1), owner: mainModule)
+        do throws(SgnError) { try s.emitReabstraction() } catch {
+            module.eraseBody(f)
+            f.nsilLinkage = .PublicExternal
+            throw error
+        }
+        return f
+    }
+}
+
+/// A result, or a part of one, that the caller wants.
+private struct SgnResultLeaf {
+    var type: BridgedType
+    /// In memory.
+    var address: Value?
+    /// Which of the values returned directly.
+    var index = 0
+}
+/// What becomes of a result of the function called.
+private struct SgnResultStep {
+    /// Memory for it alone, or nil: it is returned directly, or already in its place.
+    var room: Value?
+    var isDirect = false
+    var leaves: [SgnResultLeaf] = []
+}
+
+extension SgnFunction {
+    /// The function that is called is the last argument.
+    func emitReabstraction() throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        var given = try givenArguments()
+        try prepareEpilog(hasResult: false)
+        let fn = given.removeLast()
+        let c = SgnCallee(target: .value(SgnValue(fn.value!)), shape: SgnShape(), type: fn.type.ast, substitutions: BridgedSubstitutionMap())
+        try emitThrough(c, given)
+    }
+
+    /// The parameters as they come.
+    func givenArguments() throws(SgnError) -> [SgnValue] {
+        var given: [SgnValue] = []
+        for p in info.type.node.function!.parameters {
+            let a = try nextParameter(), isOwned = p.convention == .Direct_Owned || p.convention == .Indirect_In
+            given.append(SgnValue(a, isOwned && !isTrivial(a) ? push(.destroy(a)) : .none, isLValue: p.convention == .Indirect_Inout))
+        }
+        return given
+    }
+
+    /// Calls the function with the arguments, returns its results, and ends this one.
+    func emitThrough(_ c: SgnCallee, _ given: [SgnValue]) throws(SgnError) {
+        let target = c.type.nsilSubstGenericArgs(c.substitutions), theirs = target.node.function!
+        let wanted = nsilArgumentTypes(target, module.hasLoweredAddresses).suffix(theirs.parameters.count)
+        var queue = given, args: [SgnValue] = []
+        for (t, p) in zip(wanted, theirs.parameters) { args.append(try translated(&queue, t, p.convention, 0)) }
+        guard queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
+        if theirs.coroutineKind != 0 { return try yielding(c, args) }
+
+        // The results: what is in memory there goes where it is wanted, if it can.
+        var leaves: [SgnResultLeaf] = [], direct = 0, steps: [SgnResultStep] = [], rooms: [Value] = [], own = returnAddresses.makeIterator()
+        for (r, t) in zip(info.type.node.function!.results, nsilResultTypes(info.type)) {
+            if r.convention == .Indirect, let a = own.next() { leaves.append(SgnResultLeaf(type: a.bridged.getType().getObjectType(), address: a)) } else {
+                leaves.append(SgnResultLeaf(type: t, index: direct))
+                direct += 1
+            }
+        }
+        leaves.reverse()
+        for (r, t) in zip(theirs.results, nsilResultTypes(target)) {
+            var s = SgnResultStep(isDirect: r.convention != .Indirect)
+            try take(&leaves, t, &s.leaves, 0)
+            if !s.isDirect {
+                if s.leaves.count == 1, s.leaves[0].type == t, let a = s.leaves[0].address { rooms.append(a); continue }
+                let room = try temporary(t)
+                rooms.append(room)
+                s.room = room
+            }
+            steps.append(s)
+        }
+        guard leaves.isEmpty else { throw unsupported("a function whose results come in another number") }
+
+        var made = try apply(c, args, rooms)
+        let count = steps.reduce(0) { $0 + ($1.isDirect ? 1 : 0) }
+        if count > 1, made.count == 1 { made = Array(try add(destructuring(made[0])).results) }
+        var out = [Value?](repeating: nil, count: direct), next = 0
+        for s in steps {
+            var v: SgnValue
+            if let room = s.room { v = SgnValue(room, isTrivial(room) ? .none : push(.destroy(room))) } else {
+                guard next < made.count else { throw error("internal error: a result too few") }
+                v = managed(made[next])
+                next += 1
+            }
+            var parts = [v]
+            if s.leaves.count != 1 || v.type.getObjectType().sgnIsTuple && !s.leaves[0].type.sgnIsTuple { parts = try flat(v, 0) }
+            guard parts.count == s.leaves.count else { throw unsupported("a function whose results come in other tuples") }
+            for (p, l) in zip(parts, s.leaves) {
+                v = try plusOne(try converted(try loaded(p), l.type))
+                if let a = l.address { try initialize(a, v, isInit: true) } else { out[l.index] = try forward(v.isAddress ? managed(try load(try forward(v), take: true)) : v) }
+            }
+        }
+        try emitCleanups(to: 0)
+        cleanups = []
+        if direct == 0, made.count == 1, count == 0 { try ends(.returnInst, [made[0]]); block = nil } else { try emitReturn(out.compactMap { $0 }) }
+        returnDest.map { erase($0.block) }
+        returnDest = nil
+        try emitOtherWaysOut()
+    }
+
+    private func nsilResultTypes(_ t: BridgedASTType) -> [BridgedType] {
+        let f = t.node.function!
+        return f.results.map { r in
+            let u = r.type.getRawType().substLowered(f.patternSubstitutions)
+            return BridgedType(sig.isNull ? u : sig.mapTypeIntoEnvironment(u))
+        }
+    }
+    /// What can be a value is one.
+    private func loaded(_ v: SgnValue) throws(SgnError) -> SgnValue {
+        guard v.isAddress, let a = v.value, isLoadable(a) else { return v }
+        return managed(try load(try forward(v), take: true))
+    }
+    private func flat(_ v: SgnValue, _ depth: Int) throws(SgnError) -> [SgnValue] {
+        guard v.type.getObjectType().sgnIsTuple, depth < 50 else { return [v] }
+        var out: [SgnValue] = []
+        for x in try elements(v) { out += try flat(x, depth + 1) }
+        return out
+    }
+
+    /// The places for a result of type `t`.
+    private func take(_ leaves: inout [SgnResultLeaf], _ t: BridgedType, _ out: inout [SgnResultLeaf], _ depth: Int) throws(SgnError) {
+        guard depth < 50 else { throw unsupported("tuples in tuples") }
+        if let l = leaves.last, l.type == t || l.type.sgnIsTuple == t.sgnIsTuple && !t.sgnIsTuple { out.append(l); leaves.removeLast(); return }
+        if t.sgnIsTuple {
+            for i in 0..<t.getNumTupleElements() { try take(&leaves, t.getTupleElementType(i).getObjectType(), &out, depth + 1) }
+            return
+        }
+        guard let l = leaves.last else { throw unsupported("a function whose results come in another number") }
+        guard let a = l.address else { throw unsupported("a result that is a tuple") }
+        leaves.removeLast()
+        for i in (0..<l.type.getNumTupleElements()).reversed() {
+            leaves.append(SgnResultLeaf(type: l.type.getTupleElementType(i).getObjectType(), address: try tupleElementAddr(a, i)))
+        }
+        try take(&leaves, t, &out, depth + 1)
+    }
+
+    /// The next argument, or a tuple of the next ones.
+    private func translated(_ queue: inout [SgnValue], _ t: BridgedType, _ c: BridgedArgumentConvention, _ depth: Int) throws(SgnError) -> SgnValue {
+        guard depth < 50 else { throw unsupported("tuples in tuples") }
+        let want = t.getObjectType()
+        if want.sgnIsTuple, queue.first?.type.getObjectType() != want {
+            if let v = queue.first, v.type.getObjectType().sgnIsTuple, !v.isLValue {
+                queue.removeFirst()
+                queue.insert(contentsOf: try elements(v), at: 0)
+            }
+            let to = try temporary(want), depthOfCleanups = cleanups.count
+            for i in 0..<want.getNumTupleElements() {
+                let at = try tupleElementAddr(to, i)
+                try initialize(at, try plusOne(try translated(&queue, isLoadable(at) ? at.bridged.getType().getObjectType() : at.bridged.getType(), .Direct_Owned, depth + 1)), isInit: true)
+            }
+            _ = depthOfCleanups
+            let whole = SgnValue(to, isTrivial(to) ? .none : push(.destroy(to)))
+            return try adjusted(whole, t, c)
+        }
+        guard let v = queue.first else { throw unsupported("a function whose arguments come in another number") }
+        queue.removeFirst()
+        if v.isLValue { return v }
+        if v.type.getObjectType().sgnIsTuple, !want.sgnIsTuple {
+            queue.insert(contentsOf: try elements(v), at: 0)
+            return try translated(&queue, t, c, depth + 1)
+        }
+        // Another function has to be a value.
+        if v.isAddress, v.type.getObjectType() != want, isLoadable(v.type) {
+            return try adjusted(v.hasCleanup ? managed(try load(try forward(v), take: true)) : try load(v.value!, .guaranteed, isGuaranteed: true), t, c)
+        }
+        return try adjusted(v, t, c)
+    }
+
+    private func destructuring(_ v: Value) -> NsilInstSpec {
+        var s = NsilInstSpec(.destructureTupleInst)
+        s.operands = [v]
+        s.types = (0..<v.bridged.getType().getNumTupleElements()).map { v.bridged.getType().getTupleElementType($0) }
+        return s
+    }
+    private func yielding(_ c: SgnCallee, _ args: [SgnValue]) throws(SgnError) {
+        let (values, _) = try beginApply(c, args)
+        guard let u = unwindDest else { throw error("internal error: not a coroutine") }
+        let y = info.type.node.function!.yields
+        guard y.count == values.count else { throw unsupported("a witness that yields in another number") }
+        for (v, p) in zip(values, y) where nsilIsIndirect(p.convention, true) != v.isAddress { throw unsupported("a witness that yields in another form") }
+        try yield(values.map { $0.value! }, u)
+        try emitCleanups(to: 0)
+        try emitReturn([])
+        returnDest.map { erase($0.block) }
+        returnDest = nil
+        try emitOtherWaysOut()
+    }
+}
