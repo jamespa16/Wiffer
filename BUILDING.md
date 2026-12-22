@@ -30,6 +30,11 @@ lib/wld instead (SELF_HOST_ROADMAP.md SH3); it builds the host driver
 `build/tools/wld` first. Both are part of every cache key, so switching modes
 rebuilds.
 
+`WIFFER_COMPILER=sil-route ./build.sh` (implies `WIFFER_LINKER=wld`) takes only
+optimized SIL from `swiftc` and makes the machine code with `lib/sillower` and
+`lib/codegen`, through the host tool `build/tools/silroute`, which it builds first
+(about 3 GB of memory; needs `zstd`). SELF_HOST_ROADMAP.md SH6.
+
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two
 whole-module compiles, about 10 minutes and 8 GB in all.
