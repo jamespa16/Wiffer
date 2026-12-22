@@ -41,9 +41,13 @@ is in `vendor/swift-compiler-sources/PATCHES.md`.
   them around costs no ARC, there are no cycles, and nothing is freed by a release.
   `NsilModule` frees its nodes when it is released, without recursion. No reference to
   a node may be left then, not even one that is only waiting for its release: keep the
-  module in a scope outside the code that uses it.
+  module in a scope outside the code that uses it. The same holds for declarations and
+  `NsilASTContext`: a class that stores both declares the module and the context last.
 - An erased instruction stays readable (`isDeleted` is true) until the client
-  calls `module.flushDeleted()`, which it should do between passes.
+  calls `module.flushDeleted()`, which it should do between passes. After that not even
+  a release may touch it: an unoptimised build releases a local variable at the end of its
+  function, long after its last use. Flush where no variable holds an erased node, that
+  is, outside the function that did the erasing. libgmalloc finds mistakes.
 - One `NsilASTContext` per compilation: types are interned in it, and equal types are the
   same pointer.
 - Nothing here checks SIL that comes from a file. `NsilModule.append` returns nil where an

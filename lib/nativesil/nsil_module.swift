@@ -2,9 +2,8 @@
 // SILGlobalVariable, SILVTable, SILWitnessTable.
 
 /// A SIL module. It owns its functions, globals and tables; the AST context, which
-/// can be shared, must outlive it.
+/// can be shared, lives at least as long.
 public final class NsilModule {
-  public let ast: NsilASTContext
   public let swiftModule: ModuleDecl
   public var stage = BridgedContext.SILStage.Raw
   /// False in modules with opaque values: `alloc_stack`-free SIL before AddressLowering.
@@ -43,6 +42,9 @@ public final class NsilModule {
   /// What the verifier found.
   public var verifierErrors: [NsilVerifierError] = []
   private var fileLocations: [NsilFileLocation] = []
+  /// The last one, because stored properties are released in order and everything above
+  /// may refer to the context's declarations.
+  public let ast: NsilASTContext
 
   public init(_ ast: NsilASTContext, swiftModule: ModuleDecl) {
     self.ast = ast
