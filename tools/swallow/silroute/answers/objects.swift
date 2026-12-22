@@ -3,7 +3,9 @@
 @inline(never) func say(_ label: StaticString, _ v: Int) { puts(label); puts(" "); printHex(UInt64(bitPattern: Int64(v))); newline() }
 
 var log = 0, made = 0, gone = 0
-@inline(never) func note(_ n: Int) { log = (log &* 31 &+ n) % 1_000_003 }
+/// In any order: when something is destroyed is up to the optimizer (classes.swift
+/// compares that too, between compilers and not between levels).
+@inline(never) func note(_ n: Int) { log += n * n + 1 }
 
 class Shape {
     var id: Int
@@ -90,12 +92,12 @@ class Holder { var grid = Grid(cells: [1, 2, 3]); var value: Int { get { grid[0]
     }
     let copy = shapes
     shapes.remove(at: 4); shapes.swapAt(0, 3); shapes.removeAll()
-    say("shapes", total + copy.count); say("log", log)
+    say("shapes", total + copy.count)
 
     var things: [Thing] = []
     for k in 0 ..< 20 { let t = thing(k); total += weigh(t); things.append(t); if k % 4 == 0 { things[k / 2] = .number(k) } }
     for t in things { total += weigh(t) }
-    say("things", total); say("log", log)
+    say("things", total)
 
     say("wrapping", Int(truncatingIfNeeded: apply(wrapping(~0), 5) &+ apply(plain, 3) &+ apply(wrapping(3), -2)))
     say("quiet", applyVoid(quiet(9)) + applyVoid(quiet(1)))
