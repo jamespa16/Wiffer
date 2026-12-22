@@ -1,7 +1,7 @@
 // Passes on small modules that are written as SIL text.
 
 /// Loads it, runs the passes, verifies, and hands over the printed functions by name.
-private func stRun(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], wholeModule: Bool = true,
+private func stRun(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [String], wholeModule: Bool = true, bodies: StLibrary? = nil,
                    _ body: ([String: String]) -> ()) {
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
@@ -15,6 +15,8 @@ private func stRun(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes:
         var changed: [String] = [], input: Set<String> = []
         for f in l.module.functions { input.insert(f.name.string); t.check(!f.isDefinition || m.verify(f), "valid before") }
         m.didRun = { _, f, isChanged in if isChanged, let f { changed.append(f.name.string) } }
+        bodies?.attach(m, l)
+        defer { bodies?.detach() }
         t.equal(m.run(named: passes), [], "passes")
         for n in changed { if let f = l.module.function(named: n) { m.verify(f) } }
         for e in m.errors { t.check(false, e.pass, e.message) }
@@ -31,6 +33,56 @@ func stTestSil(_ t: Tests) {
     stTestCallees(t, library)
     stTestFieldCount(t, library)
     stTestDebugVariables(t, library)
+    stTestLibrary(t, library)
+}
+
+/// A witness table and function bodies that the module gets when a pass asks for them. The
+/// inliner leaves out the callee's debug variables, and hops in a caller that isn't async.
+private func stTestLibrary(_ t: Tests, _ library: StxTypeTable) {
+    t.section("on demand")
+    let bodies = StLibrary(Array("""
+    // the witness
+    sil shared [transparent] [serialized] [thunk] [canonical] [ossa] @witness : $@convention(witness_method: P) (@in_guaranteed S) -> Int {
+    bb0(%0 : $*S):
+      debug_value %0 : $*S, let, name "self", argno 1, expr op_deref
+      %2 = function_ref @seven : $@convention(thin) () -> Int
+      %3 = apply %2() : $@convention(thin) () -> Int
+      return %3 : $Int
+    } // end sil function 'witness'
+
+    sil public_external [transparent] [serialized] [canonical] [ossa] @seven : $@convention(thin) () -> Int {
+    bb0:
+      %0 = integer_literal $Builtin.Int64, 7
+      debug_value %0 : $Builtin.Int64, let, name "n"
+      %2 = struct $Int (%0 : $Builtin.Int64)
+      return %2 : $Int
+    } // end sil function 'seven'
+
+    sil @bodiless : $@convention(thin) () -> ()
+
+    sil_witness_table shared [serialized] S: P module main {
+      method #P.m: <Self where Self : P> (Self) -> () -> Int : @witness
+    }
+
+    """.utf8))
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    protocol P { func m() -> Int }
+    struct S : P { func m() -> Int }
+    sil [ossa] [no_locks] @f : $@convention(thin) (@in_guaranteed S) -> Int {
+    bb0(%0 : $*S):
+      %1 = witness_method $S, #P.m : <Self where Self : P> (Self) -> () -> Int : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@in_guaranteed τ_0_0) -> Int
+      %2 = apply %1<S>(%0) : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@in_guaranteed τ_0_0) -> Int
+      return %2 : $Int
+    }
+    """, ["mandatory-performance-optimizations"], bodies: bodies) { f in
+        let s = f["f"] ?? ""
+        t.check(stHas(s, "integer_literal $Builtin.Int64, 7") && !stHas(s, "apply") && !stHas(s, "witness_method"), "devirtualized and inlined", s)
+        t.check(!stHas(s, "debug_value"), "without the callees' debug variables", s)
+        t.equal(bodies.loaded, 2, "bodies loaded")
+        t.equal(bodies.errors, [], "errors")
+    }
 }
 
 /// What can a call through a table reach? The table is what sil-opt says for this file.

@@ -3,6 +3,7 @@
 //
 //   SILOPT_CORPUS=a.sil,b.sil   the files, uncompressed
 //   SILOPT_DECLS=Swift.decls    the standard library's declarations; the trimmed ones otherwise
+//   SILOPT_STDLIB=Swift.sil    its functions, for passes that load what they need
 //   SILOPT_PASSES=a,b+c         passes to run, `+` for several on the same copy; else all
 //   SILOPT_ORACLE=path          also runs upstream's sil-opt and compares the functions
 
@@ -19,7 +20,7 @@ private func stInstructions(_ m: NsilModule) -> Int {
 
 /// One pass (or several) on a fresh copy of the file's module.
 @inline(never)
-private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ path: String, _ s: inout StCorpusSum) {
+private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ path: String, _ bodies: StLibrary?, _ s: inout StCorpusSum) {
     var r = s
     stLoad(library, items, run) { l, _ in
         var input: Set<String> = []
@@ -29,6 +30,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         var wrong: Set<String> = []
         for f in l.module.functions where f.isDefinition { if !m.verify(f) { wrong.insert(f.name.string) } }
         m.clearErrors()
+        bodies?.attach(m, l)
+        defer { bodies?.detach() }
         var start = 0, changed: Set<String> = []
         r.before += stInstructions(l.module)
         m.willRun = { _, _ in start = Int(clock()) }
@@ -39,6 +42,9 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         }
         for u in m.run(named: run.passes) { r.example = "no pass " + u; r.bad += 1 }
         r.files += 1
+        if let b = bodies, b.loaded + b.errors.count > 0 {
+            print("    \(r.name): \(b.loaded) functions of the library loaded, \(b.errors.count) errors \(b.errors.first ?? "")")
+        }
         r.changed += changed.count
         r.after += stInstructions(l.module)
         var bad: Set<String> = []
@@ -71,6 +77,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
     } else {
         for p in soptAllPasses() { groups.append([p.name]) }
     }
+    let bodies = getenv("SILOPT_STDLIB").flatMap { hostReadFile(String(cString: $0)) }.map { StLibrary($0) }
     var sums = groups.map { g in StCorpusSum(name: g.joined(separator: "+")) }
     for path in files.split(separator: ",").map({ String($0) }) {
         guard let text = hostReadFile(path) else { t.check(false, path); continue }
@@ -104,7 +111,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
             run.passes = g
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
                              "-wmo", "-module-name", run.moduleName, "%s"] + g.map { "-" + $0 }
-            stCorpusPass(library, items, run, path, &sums[i])
+            stCorpusPass(library, items, run, path, bodies, &sums[i])
         }
     }
     print("  pass: changed functions, instructions before and after, ms\(getenv("SILOPT_ORACLE") == nil ? "" : ", functions as upstream's and not")")

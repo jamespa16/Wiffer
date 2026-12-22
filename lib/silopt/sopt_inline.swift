@@ -46,12 +46,15 @@ extension BridgedPassContext {
       var l = callLocation
       l.kind = .regular
       cloner.fixedLocation = l
+      cloner.leavesOut = [.debugValueInst]      // like a "nodebug" function in C
     } else if let s = callLocation.scope?.getAs(NsilDebugScope.self) ?? caller.bridged.node.nsilScope {
       let parent = s
       cloner.scopes = [:]
       cloner.inlinedAt = m.makeScope(loc: BridgedLocation(location: callLocation), parent: parent, function: nil,
                                      inlinedAt: parent.inlinedCallSite)
     }
+
+    if !caller.isAsync { cloner.leavesOut.append(.hopToExecutorInst) }
 
     // The arguments.
     var borrows: [Value] = []
