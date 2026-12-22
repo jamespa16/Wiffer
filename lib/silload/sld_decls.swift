@@ -138,6 +138,10 @@ extension SldLoader {
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
             else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
         }
+        // Private to a type is private to its file for all that asks.
+        let access: [swift.AccessLevel] = [.FilePrivate, .FilePrivate, .Internal, .Package, .Public, .Open]
+        out.nsilAccess = access[Int(d.access.rawValue)]
+        if parent is NominalTypeDecl, parent.nsilAccess.rawValue < out.nsilAccess.rawValue { out.nsilAccess = parent.nsilAccess }
         out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
         declIndex[SwiftObject(out)] = i

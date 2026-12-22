@@ -5,6 +5,7 @@ func libTests(_ t: Tests) {
     if let p = getenv("SILLOAD_LIB"), let full = hostReadFile(String(cString: p)) { trimmedHeader(t, ctx, library, full) }
     fixtures(t, library)
     loadCases(t, library)
+    accessCases(t, library)
     errorCases(t, library)
     upstreamTests(t, text)
     fuzz(t, text)
@@ -162,6 +163,30 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
         t.equal(l.module.verifierErrors.count, 0, "the vendored verifier")
         l.module.eraseBody(f)
         t.check(f.blocks.isEmpty, "a body can go again")
+    }
+}
+
+/// A type is no more visible than what it is in, and its members are as visible as it.
+func accessCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("access levels")
+    load(library, """
+    struct Outer { public struct Inner { var x: Int } }
+    public struct Seen { private struct Hidden { var x: Int }; public struct Shown { var x: Int } }
+    open class C { func m() }
+    sil @f : $@convention(thin) (Outer.Inner, Seen.Hidden, Seen.Shown, @guaranteed C) -> () {
+    bb0(%0 : $Outer.Inner, %1 : $Seen.Hidden, %2 : $Seen.Shown, %3 : $C):
+      %4 = class_method %3 : $C, #C.m : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()
+      %5 = apply %4(%3) : $@convention(method) (@guaranteed C) -> ()
+      %6 = tuple ()
+      return %6 : $()
+    }
+    """) { l, errors in
+        for e in errors { t.check(false, "loads", e.message) }
+        guard let f = l.module.function(named: "f" as String) else { t.check(false, "f"); return }
+        var got = f.arguments.map { "\($0.type.nominal!.nsilAccess.rawValue)" }.joined(separator: " ")
+        for i in f.instructions { if let m = i as? ClassMethodInst { got += " \(m.member.decl.nsilAccess.rawValue)" } }
+        t.equal(got, "2 1 4 5 5", "Outer.Inner, Seen.Hidden, Seen.Shown, C, C.m")
+        t.check(l.module.declares(f.arguments[0].type.nominal!), "declared here")
     }
 }
 

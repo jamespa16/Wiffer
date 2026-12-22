@@ -282,6 +282,9 @@ func sourceDeclarationCases(_ t: Tests) {
     t.equal(show("D"), "up: D?; n: Int; watched: Int; last: Int", "D")
     t.equal(show("P"), "A", "P")
     t.equal(show("E"), "a(E); b; c", "E")
+    let access = StxTypeTable(ctx)
+    access.add(bytes("public protocol A {}\n@usableFromInline\ninternal struct B {}\nopen class C { public private(set) var x: Int; fileprivate enum D {} }\nstruct E {}\n"))
+    t.equal(access.decls.map { ctx.string($0.path) + " \($0.access.rawValue)" }.joined(separator: " "), "A 4 B 4 C 5 C.D 1 E 2", "access levels")
     t.equal(show("I"), "c: C; i: Outer.Inner; d: Double; t: Bool; s: String", "types of initial values")
     t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }

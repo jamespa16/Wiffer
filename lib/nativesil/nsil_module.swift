@@ -195,6 +195,12 @@ public final class NsilModule {
   // MARK: Debug information
 
   /// `sil_scope`: inside a function or another scope, possibly inlined at `inlinedAt`.
+  /// False for what another module declares.
+  public func declares(_ d: Decl) -> Bool {
+    var top = d, steps = 0
+    while let p = top.nsilParent?.getAs(Decl.self), steps < 1000 { top = p; steps += 1 }
+    return !(top is ModuleDecl) || top === swiftModule
+  }
   public func makeScope(loc: BridgedLocation, parent: NsilDebugScope?, function: Function?,
                         inlinedAt: NsilDebugScope? = nil) -> NsilDebugScope {
     let s = NsilDebugScope(loc.location, parent, function.map { SwiftObject($0) }, inlinedAt)

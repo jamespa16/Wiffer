@@ -220,6 +220,8 @@ extension SldLoader {
                 b.values[Int(block.firstNumber) + i] = try argument(a, type, n, isEntry: k == 0, r).obj
             }
         }
+        bodyScope = debugScopes.isEmpty ? module.makeScope(loc: BridgedLocation(), parent: nil, function: r) : nil
+        defer { bodyScope = nil }
         for k in order(body) { try loadBlock(k, &b) }
         try finish(&b)
     }

@@ -374,7 +374,7 @@ extension SldLoader {
         if op == .mark_dependence || op == .mark_dependence_addr { s.flags = 1 << 8 }
         if op == .convert_escape_to_noescape { s.flags = 1 << UInt32(NsilBit.lifetimeGuaranteed) }
         var x = try collect(inst, &s, &attributes, &b)
-        if let loc, !loc.isEmpty { s.location = try location(loc) }
+        if let loc, !loc.isEmpty { s.location = try location(loc) } else if bodyScope != nil { s.location = try location(StxLocation()) }
         if !x.untyped.isEmpty { try typeUndefs(op, &x, &b) }
         s.operands = x.values
         s.successors = x.blocks
@@ -748,7 +748,7 @@ extension SldLoader {
     // MARK: debug information
 
     func location(_ l: StxLocation) throws(SldError) -> BridgedLocation {
-        var scope: NsilDebugScope? = nil
+        var scope = bodyScope
         if l.scope > 1 {
             guard let s = debugScopes[l.scope - 1] else { throw SldError("unknown scope \(l.scope - 1)") }
             scope = s

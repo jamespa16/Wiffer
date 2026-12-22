@@ -47,10 +47,16 @@ public class NsilContext {
   /// Every implementation of the method is known: it can't be overridden or
   /// implemented outside the module.
   public func calleesAreStaticallyKnowable(_ method: BridgedDeclRef) -> Bool {
-    if !module.isWholeModule { return method.decl.nsilAccess == .Private || method.decl.nsilAccess == .FilePrivate }
+    // Only what this module declares (CalleeCache.cpp).
+    if !module.declares(method.decl) { return false }
     switch method.decl.nsilAccess {
-    case .Private, .FilePrivate, .Internal: return true
-    case .Package, .Public, .Open: return false
+    case .Open: return false
+    case .Private, .FilePrivate: return true
+    case .Package, .Public:
+      // A class elsewhere can override the initializer of an open class, open or not.
+      if method.decl is ConstructorDecl, method.decl.nsilParent?.getAs(Decl.self).nsilAccess == .Open { return false }
+      return module.isWholeModule
+    case .Internal: return module.isWholeModule
     }
   }
 

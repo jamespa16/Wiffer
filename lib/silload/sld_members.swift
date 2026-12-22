@@ -138,7 +138,11 @@ extension SldLoader {
         else if !accessor.isEmpty { m = ast.makeAccessor(ctx.string(name), in: owner); m.nsilAccessorKind = string(accessor) }
         else if kind == .allocator || kind == .initializer { m = ast.makeConstructor(in: owner) }
         else { m = ast.makeFunc(ctx.string(name), in: owner) }
-        if !isStatic { m.nsilInterfaceType = type }
+        if !isStatic {
+            m.nsilInterfaceType = type
+            // The declarations don't tell of functions. No member is more visible than its type.
+            m.nsilAccess = owner.nsilAccess
+        }
         members[key] = m
         membersByPath[d, default: []].append(m)
         return m
