@@ -1173,6 +1173,9 @@ final class CgSelector {
         cur.clobbers = clobbers
     }
 
+    /// `ret`'s cc for a function that can't throw.
+    private var quietCarry: Int { f.clearsCarry && f.signature.conv == .swallow && !f.signature.isCoroutine ? 1 : 0 }
+
     private func lowerTailCall(_ x: CgInst) throws(CgError) {
         let sig = module.signatures[Int(x.b)], own = f.signature
         var ok = sig.stackBytes == 0 && !m.dynamicStack
@@ -1212,7 +1215,7 @@ final class CgSelector {
         var flag: Int32 = -1
         if sig.canThrow { flag = newVReg(.i1); begin(CgMInst(.setcc, cc: 2)); o(.def, flag); end() }
         if sig.stackBytes > 0 && m.dynamicStack { begin(CgMInst(.adjustSP, imm: Int64(sig.stackBytes))); end() }
-        begin(CgMInst(.ret, cc: flag >= 0 ? 3 : 0))
+        begin(CgMInst(.ret, cc: flag >= 0 ? 3 : quietCarry))
         for (k, l) in sig.resultLocs.enumerated() { o(.useFixed, regs[k], Int(l.reg)) }
         if flag >= 0 { o(.useFixed, flag, 11) }
         end()
@@ -1556,7 +1559,7 @@ final class CgSelector {
 
     private func retFrom(_ x: CgInst) {
         let sig = f.signature
-        var cc = 0, flag: Int32 = -1
+        var cc = quietCarry, flag: Int32 = -1
         if x.a >= 0 {
             if let c = f.constant(x.a) { cc = c == 0 ? 1 : 2 } else { cc = 3; flag = reg(x.a) }
         }

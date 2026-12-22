@@ -2,7 +2,8 @@
 """trim.py < printed.sil > small.sil: what `main` needs of a printed SIL file.
 
 Keeps the declarations and the functions and globals that main leads to, without comments
-and debug info. Witness tables and vtables go: the programs here need none."""
+and debug info, and the vtables of the classes that this code names. Witness tables go: the
+programs here need none."""
 import re, sys
 
 text = sys.stdin.read()
@@ -48,23 +49,42 @@ for it in items:
     if it[0].startswith(('sil ', 'sil_global ')):
         by_name[name.search(re.sub(r'@convention\([^)]*\)', '', it[0])).group(1)] = it
 # prelude.swift's C functions are called by code that isn't in the SIL.
-c_names = re.compile(r'\[asmname "(memcpy|memset|trunc|swift_once|_swift_reportErrorAt)"\]')
-queue = ['main'] + [n for n, it in by_name.items() if c_names.search(it[0]) and it[0].endswith('{')]
+c_names = re.compile(r'\[asmname "(memcpy|memmove|memset|trunc|swift_once|_swift_reportErrorAt|_swift_allocate|_swift_deallocate)"\]')
+# And the runtime, which no SIL names.
+runtime = re.compile(r'\[asmname "swift_(?:retain|release|allocObject|initStackObject|setDeallocating|dealloc\w*|isUniquely\w*|dynamicCastClass\w*|bridgeObject\w*|slow\w*)"\]')
+tables = {re.sub(r'^sil_vtable (?:\[\w+\] )*', '', it[0]).rstrip(' {').lstrip('$'): it for it in items if it[0].startswith('sil_vtable')}
+kept = {}
+entry = re.compile(r': @("[^"]*"|[\w$.]+)')
+queue = [n for n, it in by_name.items() if runtime.search(it[0]) and it[0].endswith('{')] + ['main'] + [n for n, it in by_name.items() if c_names.search(it[0]) and it[0].endswith('{')]
 wanted = set(queue)
-while queue:
-    it = by_name[queue.pop()]
+def follow(it, refs):
     for l in it:
         for r in refs.findall(l):
             if r not in wanted:
                 wanted.add(r)
                 queue.append(r)
-keep = {id(by_name[w]) for w in wanted}
+while queue:
+    it = by_name[queue.pop()]
+    follow(it, refs)
+    if queue: continue
+    text = '\n'.join(l for w in wanted for l in by_name[w])
+    for c, t in tables.items():
+        if c not in kept and re.search(r'(?<![\w.])' + re.escape(c) + r'(?![\w<])', text):
+            kept[c] = t
+            follow(t[1:], entry)
+    # What superclasses the library's array storage has, no text here says.
+    if any('_ContiguousArrayStorage<' in c for c in kept):
+        for c in tables:
+            if c not in kept and re.fullmatch(r'__(SwiftNativeNSArray\w*|ContiguousArrayStorageBase)', c):
+                kept[c] = tables[c]
+                follow(tables[c][1:], entry)
+keep = {id(by_name[w]) for w in wanted} | {id(t) for t in kept.values()}
 out = []
 for it in items:
     if it[0].startswith(('sil ', 'sil_global ')):
         if id(it) not in keep:
             continue
-    elif it[0].startswith('sil_') and not it[0].startswith('sil_stage'):
+    elif it[0].startswith('sil_') and not it[0].startswith('sil_stage') and id(it) not in keep:
         continue
     nested = False
     for l in it:

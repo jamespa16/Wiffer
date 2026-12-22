@@ -14,6 +14,8 @@ for f in kernel.swift Zed.swift alpha.swift alpha_two.swift heap.swift .hidden.s
     abi/syscalls.swift bridge.h cpu.S font.S fonts/font fonts/sub/deep fonts/sub-x fonts/.dot linker.ld \
     lib/bytes/reader.swift lib/crypto/{common,tables,sha2,chacha,drbg}.swift \
     lib/asm/a.swift tools/asm/driver.swift lib/wld/w.swift tools/wld/main.swift tools/wld/wld_host.h \
+    lib/{codegen,nativesil,siltext,silload,sillower}/a.swift vendor/swift-compiler-sources/s.swift \
+    vendor/swift-stdlib/core/s.swift tools/swallow/silroute/main.swift tools/swallow/silcorpus/local/js.decls \
     hosttest/host.h hosttest/runtime.swift \
     user/libwiffer/{runtime,asm}.swift user/libwiffer/start.S user/libwiffer/font.S user/user.ld \
     rootfs/motd rootfs/etc/hosts rootfs/js/example lib/js/fixtures/bench/one.js limine.conf \
@@ -78,3 +80,6 @@ TOOL
 chmod +x bin/tool
 for t in swallow wiffer-as wld swiftc clang ld.lld llvm-nm llvm-objdump bsdtar xorriso limine; do ln -s tool "bin/$t"; done
 printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/wld/build-wld.sh; chmod +x tools/wld/build-wld.sh
+printf '#!/bin/sh\ncp "$FIXTURE/bin/tool" "$1"\n' > tools/swallow/silroute/build-silroute.sh
+printf '#!/bin/sh\nmkdir -p build/silcorpus/Stdlib\necho decls > build/silcorpus/Stdlib/Swift.decls\n' > tools/swallow/silcorpus/stdlib.sh
+chmod +x tools/swallow/silroute/build-silroute.sh tools/swallow/silcorpus/stdlib.sh

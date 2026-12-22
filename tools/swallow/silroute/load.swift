@@ -38,50 +38,81 @@ func slrAlignments(_ text: [UInt8], into out: inout [String: Int]) {
     }
 }
 
+/// The declarations without the default values of enum payloads (`case run(String? = nil)`),
+/// at which siltext gives the whole case up.
+func slrWithoutDefaults(_ text: [UInt8]) -> [UInt8] {
+    var out: [UInt8] = []
+    out.reserveCapacity(text.count)
+    for line in text.split(separator: 10, omittingEmptySubsequences: false) {
+        let words = line.split(separator: 32, maxSplits: 3)
+        if !words.prefix(2).contains(where: { $0.elementsEqual("case".utf8) }) || !line.contains(0x3d) { out += line; out.append(10); continue }
+        var depth = 0, skipping: Int? = nil, quoted = false, last: UInt8 = 0
+        for c in line {
+            if c == 0x22 && last != 0x5c { quoted.toggle() }
+            if !quoted {
+                if c == 0x29 || c == 0x5d { depth -= 1 }
+                if let d = skipping, depth < d || (c == 0x2c && depth == d) { skipping = nil }
+                if c == 0x3d && last == 0x20 && skipping == nil { skipping = depth }
+                if c == 0x28 || c == 0x5b { depth += 1 }
+            }
+            if skipping == nil { out.append(c) }
+            last = c
+        }
+        out.append(10)
+    }
+    return out
+}
+
 final class SlrProgram {
     let loader: SldLoader
     let layouts: SlwLayouts
     var functions: [(text: StxFunction, function: Function)] = []
+    private var texts: [SwiftObject: StxFunction] = [:]
     var problems = SlrTally()
     let context: NsilContext
 
     init?(library: String, sil: String) {
         guard let lib = hostReadFile(library) else { print("can't read \(library)"); return nil }
-        guard let text = hostReadFile(sil) else { print("can't read \(sil)"); return nil }
+        let isPacked = sil.hasSuffix(".zst")
+        guard let file = isPacked ? host_popen("zstd -dc '\(sil)'") : fopen(sil, "rb") else { print("can't read \(sil)"); return nil }
+        defer { if isPacked { _ = host_pclose(file) } else { fclose(file) } }
         let ctx = StxContext()
         let types = StxTypeTable(ctx)
         types.add(lib)
         types.addShims()
         types.endLibrary()
-        let reader = StxReader(ctx, text, mode: .printed)
+        var alignments: [String: Int] = [:]
+        slrAlignments(lib, into: &alignments)
+        let reader = StxReader(ctx, mode: .printed) { Int(fread($0.baseAddress, 1, $0.count, file)) }
         var items: [StxItem] = []
-        do throws(StxError) { while let i = try reader.next() { items.append(i) } } catch {
+        do throws(StxError) {
+            while let i = try reader.next() {
+                if case .declaration(let d) = i { types.add(slrWithoutDefaults(d)); slrAlignments(d, into: &alignments) } else { items.append(i) }
+            }
+        } catch {
             print("\(sil): \(error.message)")
             return nil
         }
-        for i in items { if case .declaration(let d) = i { types.add(d) } }
+        // Types that are declared in functions: the printer leaves them out.
+        let name = sil.split(separator: "/").last.map { String($0.prefix { $0 != "." }) } ?? ""
+        if let local = hostReadFile("tools/swallow/silcorpus/local/\(name).decls") { types.add(local) }
         let l = SldLoader(types)
         loader = l
         layouts = SlwLayouts(l.ast)
         context = NsilContext(l.module)
-        var alignments: [String: Int] = [:]
-        slrAlignments(lib, into: &alignments)
-        for i in items { if case .declaration(let d) = i { slrAlignments(d, into: &alignments) } }
         layouts.declInfo = { d in
             let path = slrPath(d)
             return SlwDeclInfo(alignment: alignments[path] ?? 0, isC: path == "_SwiftArrayBodyStorage" || path == "_SwiftHashingParameters")
         }
-        for i in items {
-            switch i {
-            case .function(let f): attempt { () throws(SldError) in functions.append((f, try l.declare(f))) }
-            case .vtable, .witnessTable, .moveOnlyDeinit: break
-            default: attempt { () throws(SldError) in try l.load(i) }
-            }
-        }
-        for i in items {
-            switch i {
-            case .vtable, .witnessTable, .moveOnlyDeinit: attempt { () throws(SldError) in try l.load(i) }
-            default: break
+        for phase in 0 ..< SldLoader.phases {
+            for i in items where SldLoader.phase(i) == phase {
+                if case .function(let f) = i {
+                    attempt { () throws(SldError) in
+                        let r = try l.declare(f)
+                        functions.append((f, r))
+                        if f.body != nil { texts[SwiftObject(r)] = f }
+                    }
+                } else { attempt { () throws(SldError) in try l.load(i) } }
             }
         }
     }
@@ -92,25 +123,24 @@ final class SlrProgram {
         }
     }
 
-    /// All of them, to stay.
-    func loadBodies() {
-        for (text, f) in functions where text.body != nil {
-            var ok = false
-            attempt { () throws(SldError) in try loader.loadBody(text, f); ok = true }
-            // Half a body is none.
-            if !ok { loader.module.eraseBody(f); loader.module.flushDeleted() }
-        }
+    /// The functions with a body in the file.
+    var defined: [Function] { functions.compactMap { $0.text.body == nil ? nil : $0.function } }
+
+    /// One body at a time: all of a large program's don't fit.
+    func load(_ f: Function) -> Bool {
+        guard let text = texts[SwiftObject(f)] else { return false }
+        var ok = false
+        attempt { () throws(SldError) in try loader.loadBody(text, f); ok = true }
+        return ok
+    }
+    func drop(_ f: Function) {
+        loader.module.eraseBody(f)
+        loader.module.flushDeleted()
     }
 
     /// Calls `body` with each function that has a body, which is gone afterwards.
     func eachBody(_ body: (Function) -> Void) {
-        for (text, f) in functions where text.body != nil {
-            var ok = false
-            attempt { () throws(SldError) in try loader.loadBody(text, f); ok = true }
-            if ok { body(f) }
-            loader.module.eraseBody(f)
-            loader.module.flushDeleted()
-        }
+        for f in defined where load(f) { body(f); drop(f) }
     }
 }
 

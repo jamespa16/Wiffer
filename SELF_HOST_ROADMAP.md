@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6 and SH8 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -824,9 +824,6 @@ tests take about ten minutes.
 - Only the Swift part of upstream's verifier exists here; the larger C++ one
   doesn't. The ownership and memory rules follow upstream's C++ but haven't been
   compared with `swiftc` yet.
-- Of 141 vendored pass files, 131 typecheck against it
-  (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
-  other 10 have 23 errors.
 
 *Loader and printer, working* (`lib/silload/README.md`); with rules checked against
 upstream and our own verifier:
@@ -855,6 +852,28 @@ upstream and our own verifier:
   functions are rejected, and 574,500 random changes didn't trap it. Every body of the
   corpus passes but the 66 named stdlib ones. **Missing:** a check of memory lifetimes
   (upstream's `MemoryLifetimeVerifier`).
+
+*Optimizer, working* (`lib/silopt/README.md`):
+- Upstream's Swift passes, analyses and utilities compile with scripted edits (tagged in
+  `PATCHES.md`), except two files that Wiffer has no use for. What is C++ below them is
+  ours.
+- **Upstream's own tests:** 173 of the 202 runs in `test/SILOptimizer` that need only
+  passes we have give the expected output. The other 29 are in
+  `tests/upstream-floor.txt` with a reason: 13 differ only in the symbol of a specialised
+  function, 6 need type sizes, 3 differ only in print, 3 don't load.
+- **Whole programs:** 66 passes and two pipelines over 23 of the 28 binaries at -Osize, 22 at
+  -Onone and all 9 in raw form, the kernel in each, verified after every pass. js, browse and
+  the larger vk programs (vktest, vkspin, vkcompute) haven't been run. The passes we have,
+  as one pipeline, give `sil-opt`'s result for all but 3 to 8 functions of a program.
+- **Cost:** the performance pipeline takes 21 to 31 s and 1.35 GB for the -Osize kernel
+  (1.29M instructions) in an -Onone build.
+- **What is C++ upstream:** 52 of the 92 passes in the performance pipeline. Measured by turning
+  passes off in `swiftc`, dead function elimination, simplify-cfg, sil-combine, the inliner,
+  SROA, DCE and ARC are enough: fetch and the kernel then have less SIL than with upstream's
+  whole pipeline, cat 1% more. That is the order they are being written in; the table is
+  in `lib/silopt/README.md`. Speed wasn't measured.
+- **Open:** these passes. The generic specialiser and the other mandatory passes that are C++
+  are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -891,7 +910,7 @@ upstream and our own verifier:
 the layouts and the runtime before Swallow type-checks anything.
 
 **As built, lower half: `lib/codegen` (2026-12-21).** The lowering from SIL
-(`lib/sillower`), layouts and the SIL route are the upper half, in progress.
+(`lib/sillower`), layouts and the SIL route are the upper half.
 
 - Machine-level IR, selection, linear scan with splitting, frames, SysV and our own
   convention, coroutines, noSSE functions, static data, `Machine` operations and
@@ -912,20 +931,29 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
-**Upper half so far: `lib/sillower` (2026-12-21).**
+**As built, upper half: `lib/sillower` (2026-12-22).** Open: `test/embedded` and the
+vendored passes in the route.
 
-- **Type layout** equals upstream's for every type compared: `hello` (249 field offsets,
-  5,579 enum cases, 1,656 sizes) and the kernel (3,161, 40,331 and 11,907), against
-  `swiftc` by `layout_oracle.py`. Of the kernel's types, 564 with type parameters are left
-  out, 371 that can't be type arguments have no check of their extra inhabitants, and
-  10 can't be written in SIL source. `browse` and the other programs aren't compared yet.
-- **Code:** all of `hello` and trivial types in general. `hello` and four test programs give
-  `swiftc`'s answers at -Onone and -Osize, in the x86 interpreter; nothing has run under
-  QEMU or in Wiffer yet. Classes, closures with contexts and coroutines are next; 2,593 of
-  the kernel's 6,132 functions lower now.
+- **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
+  kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
+  `wld`. **Wiffer boots on them, and `./run.sh --test` passes:** 622 checks, selftest 975.
+  So do `--test --uefi` (622) and `--test262-qemu` (3,099 of 3,107; the other 8 are
+  host-only, as with upstream's build).
+- **Speed:** that test262 sample took 576 s against 239 s with upstream's build (QEMU
+  TCG, one run each on a busy machine).
+- **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
+  kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
+  compared: types with type parameters, and at most 11 per program that SIL source can't
+  name. Types that can't be type arguments have no check of their extra inhabitants.
+- **Answers:** seven programs give `swiftc`'s output at -Onone and -Osize and end with
+  no object left (`tools/swallow/silroute/answers.sh`).
+- **Size,** without LTO or passes of our own: /bin 22.1 MB against 15.4, the kernel 3.0
+  against 2.04. The largest frames: 45 KB in browse (36 upstream), 12 KB in js (1.7).
+- **A slow kernel looked like a broken timer.** Three sleep selftests failed on every run:
+  bridge.h's `static inline` functions were real calls, so `memmove` made two per byte
+  and a console flush took 179M cycles. They are now instructions at the call site.
 - **Decided:** a non-throwing function can be converted to a throwing type, and a throw
-  is the carry flag. So every non-throwing function whose address is used other than
-  by calling it directly returns with carry clear (one byte, `clc`); no thunks.
+  is the carry flag. So every non-throwing function returns with carry clear (one byte, `clc`); no thunks.
 - At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
   `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
   ours needs only the first.
@@ -1025,6 +1053,28 @@ oracle diff is empty.
 only running Swallow itself) builds every binary, and `./run.sh --test`,
 `--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
 green.
+
+**In progress (2026-12-22).** SILGen waits for SH8. The mandatory passes don't: they are
+written against `swiftc`'s SIL.
+
+- **Generic specialiser, done** (`lib/silopt/sopt_specialize*.swift`): functions, class
+  methods with their vtables, witness methods with their tables, `partial_apply` with
+  reabstraction thunks. Generics that grow for ever give upstream's two errors.
+  `mandatory-performance-optimizations` on raw hello, cat, nc, wc and ping: the 1,958 to
+  2,086 functions that pair up per program equal `sil-opt`'s, but for the name of one called
+  function in ping. Another 144 to 171 per program don't pair up, nearly all library
+  functions that only upstream loads. fetch, sysmon, vkinfo and the kernel have no
+  comparison.
+- **SIL text is ambiguous:** it prints requirements without argument labels, so
+  `BinaryInteger.init(_:)` and `init(truncatingIfNeeded:)` look the same. `sil-opt` takes the
+  first match, and a transparent function then inlines itself for ever (41 GB of memory in
+  one run, so give it limits). We leave such calls alone. SIL straight from our SILGen won't
+  have the problem.
+- **Not reused:** the stdlib's ready-made specialisations, which are found by mangled name.
+- **Memory-lifetime verifier, done** (`lib/silload/sld_verify_memory.swift`): on upstream's
+  failure tests it rejects the 62 functions of 75 that `sil-opt` does.
+- **Next:** mandatory inlining, capture promotion and closure lifetimes, definite
+  initialisation with its diagnostics, constant propagation and unreachable code.
 
 ---
 

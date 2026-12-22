@@ -10,8 +10,18 @@ final class SlwFunctionLowering {
     unowned(unsafe) let m: SlwModule
     unowned(unsafe) let f: CgFunction
     unowned(unsafe) let layouts: SlwLayouts
-    let function: Function
-    let signature: SlwSignature
+    /// nil: a helper.
+    let function: Function?
+    private let ownSignature: SlwSignature?
+    var signature: SlwSignature { ownSignature! }
+    /// Coroutines that were begun: their two tokens and their signature.
+    var coroutines: [SwiftObject: (Int32, Int32, Int32)] = [:]
+    var stackAllocs: [(address: Int32, old: Int32)] = []
+    /// Where alloc_stacks are in `stackSlot` (shareStack).
+    var stackOffsets: [SwiftObject: Int] = [:], stackSlot: Int32 = -1
+    /// Those that haven't ended, the last one last; and how it is at the start of a block.
+    var open: [SwiftObject] = []
+    private var openAt: [SwiftObject: [SwiftObject]] = [:]
 
     /// The scalars of all values.
     var pool: [Int32] = []
@@ -29,7 +39,12 @@ final class SlwFunctionLowering {
     init(_ m: SlwModule, _ function: Function) throws(SlwError) {
         self.m = m; f = m.code; layouts = m.layouts
         self.function = function
-        signature = try m.signature(function.loweredFunctionType.rawType.bridged)
+        ownSignature = try m.signature(function.loweredFunctionType.rawType.bridged)
+    }
+    /// For a helper, which has no SIL.
+    init(_ m: SlwModule) {
+        self.m = m; f = m.code; layouts = m.layouts
+        function = nil; ownSignature = nil
     }
 
     // MARK: Values
@@ -93,7 +108,12 @@ final class SlwFunctionLowering {
     // MARK: The function
 
     func run() throws(SlwError) {
+        guard let function else { throw SlwError("no body") }
         f.begin(symbol: try m.symbol(function), sig: signature.sig)
+        // Its address may be used as that of a function that throws: `convert_function`
+        // changes nothing then.
+        f.clearsCarry = !signature.canThrow
+        f.noSSE = m.runsWithoutSIMD(SlwModule.symbolName(function))
         f.retain = function.nsilFlags.contains(.markedAsUsed)
         f.section = SlwModule.attribute("section", function.nsilOtherAttributes)
         guard let entry = function.blocks.first else { throw SlwError("no body") }
@@ -114,17 +134,55 @@ final class SlwFunctionLowering {
             }
             blocks[SwiftObject(b)] = x
         }
+        shareStack(order)
         try arguments(entry)
         for (n, b) in order.enumerated() {
             if n > 0, let x = blocks[SwiftObject(b)] {
                 f.start(x.id)
                 for (k, a) in b.arguments.enumerated() { try bind(a, x.slots[k] < 0 ? x.values[k] : .memory(f.slotaddr(x.slots[k]))) }
             }
+            if !openAt.isEmpty { open = openAt[SwiftObject(b)] ?? [] }
             for i in b.instructions {
                 do throws(SlwError) { try instruction(i) } catch { throw SlwError("\(i.nsilKind.name): " + error.message) }
             }
             if f.isOpen { throw SlwError("a block without a terminator") }
+            if !coroutines.isEmpty || !stackAllocs.isEmpty {
+                // Frames of coroutines nest whichever way a block is reached.
+                if b.successors.count == 0 && !open.isEmpty && !(b.terminator is UnreachableInst) { throw SlwError("a coroutine that isn't ended") }
+                for t in b.successors {
+                    if let o = openAt[SwiftObject(t)], o != open { throw SlwError("a block that is reached with other coroutines open") }
+                    openAt[SwiftObject(t)] = open
+                }
+            }
         }
+    }
+
+    /// One slot for all alloc_stacks, where those that never live at once share memory: what is
+    /// open is the same on every way to a block. If that isn't so, each has its own.
+    private func shareStack(_ order: [BasicBlock]) {
+        struct Item: Equatable { var object: SwiftObject, end: Int }
+        var openAt: [SwiftObject: [Item]] = [:], offsets: [SwiftObject: Int] = [:], size = 0, align = 1
+        for b in order {
+            var open = openAt[SwiftObject(b)] ?? []
+            for i in b.instructions {
+                if let a = i as? AllocStackInst {
+                    guard let l = try? layout(a.type.objectType), !l.isDynamic, l.size <= SlwFunctionLowering.maxSlot else { return }
+                    let start = (open.reduce(0) { max($0, $1.end) } + l.align - 1) & -l.align
+                    offsets[SwiftObject(a)] = start
+                    open.append(Item(object: SwiftObject(a), end: start + l.size))
+                    size = max(size, start + l.size); align = max(align, l.align)
+                } else if i.nsilKind == .deallocStackInst, let a = i.operands[0].value as? AllocStackInst {
+                    guard let k = open.lastIndex(where: { $0.object == SwiftObject(a) }) else { return }
+                    open.remove(at: k)
+                }
+            }
+            for t in b.successors {
+                if let o = openAt[SwiftObject(t)] { if o != open { return } } else { openAt[SwiftObject(t)] = open }
+            }
+        }
+        if offsets.count < 2 || size > SlwFunctionLowering.maxSlot { return }
+        stackOffsets = offsets
+        stackSlot = f.slot(size: size, align: align)
     }
 
     /// The blocks that can be reached, each after those that dominate it.
@@ -193,9 +251,10 @@ final class SlwFunctionLowering {
         var error: SlwValue? = nil
     }
 
-    func call<A: ApplySite>(_ i: A) throws(SlwError) -> Call {
-        let callee = i.callee, type = i.substitutedCalleeType.rawType.bridged
-        let s = try m.signature(type), n = i.numArguments
+    /// The call itself: the first of the values it returns, and where the result is if not
+    /// among them.
+    func callCode<A: ApplySite>(_ i: A, _ s: SlwSignature) throws(SlwError) -> (first: Int32, result: Int32) {
+        let callee = i.callee, n = i.numArguments
         guard n == s.arguments.count, i.operands.count > n else { throw SlwError("another number of arguments than the callee has") }
         var args: [Int32] = [], result: Int32 = -1
         if s.resultInMemory { result = try storage(s.result); args.append(result) }
@@ -206,15 +265,31 @@ final class SlwFunctionLowering {
         }
         let first: Int32
         if let r = callee as? FunctionRefInst {
-            first = f.call(try m.symbol(r.referencedFunction), s.sig, args)
+            // Of bridge.h: no call, but the instruction.
+            if !slwHasBody(r.referencedFunction), !s.canThrow, !s.resultInMemory,
+               let v = try m.machineOperation(SlwModule.symbolName(r.referencedFunction), m.module.signatures[Int(s.sig)], args) {
+                return (v.first ?? -1, -1)
+            }
+            let target = try m.symbol(r.referencedFunction)
+            first = s.isCoroutine ? f.beginCoroutine(target, s.sig, args) : f.call(target, s.sig, args)
         } else {
             let c = try value(of: callee)
             if s.hasContext {
                 guard c.count == 2 else { throw SlwError("the callee is not a closure") }
                 args.append(pool[Int(c.at) + 1])
                 first = f.call(indirect: pool[Int(c.at)], s.sig, args)
-            } else { first = f.call(indirect: try scalar(c), s.sig, args) }
+            } else {
+                let target = try scalar(c)
+                first = s.isCoroutine ? f.beginCoroutine(indirect: target, s.sig, args) : f.call(indirect: target, s.sig, args)
+            }
         }
+        return (first, result)
+    }
+
+    func call<A: ApplySite>(_ i: A) throws(SlwError) -> Call {
+        let s = try m.signature(i.substitutedCalleeType.rawType.bridged)
+        if s.isCoroutine { throw SlwError("a coroutine isn't called like a function") }
+        let (first, result) = try callCode(i, s)
         var r = Call(result: value([]))
         if s.canThrow { r.threw = first + Int32(s.returned.count) }
         if s.resultInMemory {
@@ -288,6 +363,7 @@ final class SlwFunctionLowering {
     func terminator(_ i: TermInst) throws(SlwError) {
         switch i.nsilKind {
         case .unreachableInst: f.trap()
+        case .returnInst where signature.isCoroutine: f.ret()
         case .returnInst: try leave(try value(i, 0), signature.result, threw: false)
         case .throwInst:
             guard let e = signature.error else { throw SlwError("not in a throwing function") }
@@ -302,6 +378,27 @@ final class SlwFunctionLowering {
             f.jump(x.id, try prepare(x, args))
         case .condBranchInst: try conditional(i)
         case .switchEnumInst, .switchEnumAddrInst: try switchEnum(i)
+        case .yieldInst:
+            guard signature.isCoroutine, i.operands.count == signature.yields.count else { throw SlwError("another number of values than the coroutine yields") }
+            var out: [Int32] = []
+            for (k, l) in signature.yields.enumerated() {
+                let v = try operand(i, k), n = try leaves(l ?? layouts.word).count
+                guard v.type.isAddress == (l == nil) else { throw SlwError("a value of another type than the coroutine yields") }
+                let x = scalars(try value(of: v))
+                guard x.count == n else { throw SlwError("a value of another type than the coroutine yields") }
+                out += x
+            }
+            let resume = try block(i.successors[0]), unwind = try block(i.successors[1])
+            guard resume.layouts.isEmpty, unwind.layouts.isEmpty else { throw SlwError("a block with arguments") }
+            f.yield(out, resume: resume.id, unwind: unwind.id)
+        case .unwindInst:
+            guard signature.isCoroutine else { throw SlwError("not in a coroutine") }
+            f.ret()
+        case .checkedCastBranchInst:
+            guard let c = i as? CheckedCastBranchInst else { throw SlwError("no type") }
+            let yes = try block(i.successors[0]), no = try block(i.successors[1]), v = try value(i, 0)
+            guard yes.layouts.count <= 1, no.layouts.count <= 1 else { throw SlwError("a block with other arguments") }
+            f.br(try checkedCast(c), yes.id, try prepare(yes, yes.layouts.isEmpty ? [] : [v]), no.id, try prepare(no, no.layouts.isEmpty ? [] : [v]))
         case .tryApplyInst: try tryApply(i)
         default: throw SlwError("not supported")
         }

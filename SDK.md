@@ -1785,25 +1785,45 @@ at a time: `declare`, `loadBody`, `module.eraseBody`.
 `sldVerify(f, context, lifetimes: .complete, limit:)` returns `[SldVerifierError]`:
 structure, dominance, types, flow and ownership, then upstream's Swift verifier. It
 never traps on bad SIL, which upstream's does, so don't call that one directly. Use
-`.incomplete` for SILGen's output. It doesn't check that memory is initialised where it
-is read.
+`.incomplete` for SILGen's output. Its `.memory` step checks that memory is initialised
+where it is read and destroyed once.
+
+SIL text prints a protocol requirement without its argument labels, so `init(_:)` and
+`init(truncatingIfNeeded:)` can be the same reference. A call that fits two
+implementations stays as it is.
+
+### silopt
+
+`swiftc`'s Swift optimizer (its `Sources/Optimizer`) over `nativesil`, with what is C++
+below it upstream: dominators, loops, callees, pass manager, inliner, devirtualiser,
+the generic specialiser, ownership lowering (SELF_HOST_ROADMAP.md SH5, SH9).
+`lib/silopt/README.md` is its reference, with the differences from upstream. Function
+bodies, witness tables and vtables can come in on demand (`functionLoader`,
+`module.witnessTableLoader`, `module.vTableLoader`).
+
+```swift
+let manager = SoptPassManager(module, SoptOptions())
+manager.run(named: ["simplification"]); manager.run(pipelines: SoptPipelines.performance())   // returns the names it doesn't have
+manager.errors                                                              // with options.verifyEach
+```
 
 ### sillower
 
-NativeSIL to machine code through `codegen` (SELF_HOST_ROADMAP.md SH6, in progress).
+NativeSIL to machine code through `codegen` (SELF_HOST_ROADMAP.md SH6).
 DEPS `nativesil codegen`, I/O-free. What it can't lower is an error that names the
 instruction; then there is no object.
 
 ```swift
 let layouts = SlwLayouts(ast)                  // set declInfo: alignment, C types
 try layouts.layout(type)                       // SlwLayout: size stride align spare xiCount leaves; classInstance(type)
-let m = SlwModule(silModule, layouts, SlwOptions())
-m.lower(roots: silModule.functions.filter(SlwModule.isRoot)); m.problems
+let m = SlwModule(silModule, layouts, SlwOptions())   // .kernel .dataAlias .noSIMD .copiesWords; defined:
+m.lower(roots: silModule.functions.filter { m.isRoot($0) }); m.problems; m.largestFrames
 let elf = try m.finish()                       // throws(SlwError)
 ```
 
 The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit.
-Host tools in `tools/swallow/silroute/`: `silroute layouts|object|missing`
+`loadBody` and `dropBody` let the caller keep one body in memory at a time.
+Host tools in `tools/swallow/silroute/`: `silroute layouts|object|missing|ops`
 (`build-silroute.sh`), `layout_oracle.py` (layouts against `swiftc`), `answers.sh`
 (programs built both ways, run in the x86 interpreter).
 

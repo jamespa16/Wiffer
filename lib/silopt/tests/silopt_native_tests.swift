@@ -76,8 +76,10 @@ func stTestClosures(_ t: Tests, _ w: NtWorld) {
         for x in [a, b] {
             h.at(x).createDestroyValue(operand: copy)
             h.at(x).createDestroyValue(operand: p)
-            h.ret(x)
         }
+        let end = h.block()
+        for x in [a, b] { _ = h.at(x).createBranch(to: end) }
+        h.ret(end)
     }
     t.equal(fold(h), "", "dead: verifies")
     stExpect(t, h.f, "CHECK: cond_br\nCHECK-NOT: partial_apply\nCHECK-COUNT-2: destroy_value %0\nCHECK-NOT: destroy_value", "dead: the object is destroyed on both ways")

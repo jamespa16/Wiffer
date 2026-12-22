@@ -3,8 +3,9 @@
 
 private func usage() -> Int32 {
     print("usage: silroute layouts <stdlib.decls> <file.sil> <out>    writes out.query.sil and out.expect (layout_oracle.py)")
-    print("       silroute object <stdlib.decls> <file.sil> <out.o>")
+    print("       silroute object <stdlib.decls> <file.sil> <out.o> [kernel]    kernel: SlwOptions.kernel")
     print("       silroute missing <stdlib.decls> <file.sil>         what can't be lowered yet, over all functions")
+    print("       silroute ops <stdlib.decls> <file.sil>             how often each instruction and builtin occurs")
     return 2
 }
 
@@ -16,7 +17,9 @@ func slrMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
     switch args[1] {
     case "layouts" where args.count == 5: return slrLayouts(library: args[2], sil: args[3], out: args[4]) ? 0 : 1
     case "object" where args.count == 5: return slrObject(library: args[2], sil: args[3], out: args[4]) ? 0 : 1
+    case "object" where args.count == 6 && args[5] == "kernel": return slrObject(library: args[2], sil: args[3], out: args[4], .kernel) ? 0 : 1
     case "missing" where args.count == 4: return slrObject(library: args[2], sil: args[3], out: nil) ? 0 : 1
+    case "ops" where args.count == 4: return slrOps(library: args[2], sil: args[3]) ? 0 : 1
     default: return usage()
     }
 }

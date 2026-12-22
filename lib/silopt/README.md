@@ -20,7 +20,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_callees.swift` | which functions a call or a release can get to |
 | `sopt_context.swift` | `SoptContext`: what a pass sees; `SoptOptions` |
 | `sopt_pass_manager.swift`, `sopt_pipelines.swift`, `sopt_registry.swift` | running passes; swiftc's pipelines; the lists of passes |
-| `sopt_verify.swift` | checks after a pass: blocks, dominance, stack nesting, lifetimes |
+| `sopt_verify.swift` | checks after a pass: blocks, dominance, stack nesting, lifetimes; `verify` also asks `sldVerify` (lib/silload) |
 | `sopt_inline.swift`, `sopt_devirtualize.swift`, `sopt_closures.swift` | inlining, method calls to direct calls, folding and deleting closures |
 | `sopt_constfold.swift`, `sopt_casts.swift`, `sopt_arrays.swift`, `sopt_stack_nesting.swift`, `sopt_values.swift` | builtins of literals, whether casts succeed, array semantics calls, stack order, lifetimes and names of values |
 | `sopt_mangle.swift` | names and declarations of specialised functions |
@@ -66,6 +66,26 @@ all the others work on both forms. The lowering itself, the module pass
 `ownership-model-eliminator`, is C++ upstream and Swift here (`sopt_ownership.swift`). After
 it the pass manager also lowers functions that are loaded later, and inlining a body with
 ownership into a function without lowers the clone.
+
+## Which C++ passes matter
+
+199 of the 321 runs in swiftc's performance pipeline are passes in C++, which `manager.run`
+returns as missing. What they are worth to Wiffer, measured with swiftc itself
+(`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
+machine code):
+
+| passes in C++ | cat | fetch | kernel |
+|---|---|---|---|
+| all | 44,195; 35,996 B | 226,468; 329,422 B | 973,395 |
+| none | 59,014; 37,726 B | 189,883; 298,822 B | doesn't compile |
+| dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B | swiftc aborts |
+| these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
+
+For the kernel the last row also has `devirtualizer` and `serialize-sil`; without the latter
+swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, which is an error
+in Embedded Swift. Without any, `fetch` has 2.2 times the calls and 1.6 times the reference
+counting. The other passes add nothing that shows in size. How fast the code is was not measured.
+The option matches parts of names, so `devirtualizer` also turned off two passes that are here.
 
 ## Differences from upstream
 
@@ -113,6 +133,9 @@ new line. `SILOPT_ONLY=name` runs matching files and says what happens to each r
 
 **Whole programs** (`tests/silopt_corpus.swift`), only if asked for: every pass alone on a
 fresh copy, the verifiers after it, and how much it changed.
+`remove-silgen-lifetimes` alone leaves a value consumed twice in some raw functions (243 of the
+kernel's). That is upstream's behaviour: sil-opt makes the same SIL and its verifier stops
+there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in upstream.
 
     SILOPT_CORPUS=a.sil,b.sil     SIL that swiftc printed (build/silcorpus, uncompressed)
     SILOPT_DECLS=Swift.decls      build/silcorpus/Stdlib/Swift.decls

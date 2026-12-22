@@ -47,6 +47,7 @@ func slrText(_ t: BridgedASTType, formal: Bool) -> String? {
     case .metatype, .existentialMetatype:
         guard !formal, let c = slrText(n.children[0], formal: true) else { return nil }
         let isAny = n.kind == .existentialMetatype
+        if isAny && c.contains("&") { return nil }
         return (n.a == 1 ? "@thin " : n.a == 2 ? "@thick " : "") + (isAny ? "any " : "") + c + ".Type"
     case .builtinInteger, .builtinIntegerLiteral, .builtinWord, .builtinFloat, .builtinRawPointer, .builtinNativeObject,
          .builtinBridgeObject, .builtinVector, .integer, .existential:
