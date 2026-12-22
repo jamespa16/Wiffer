@@ -558,6 +558,13 @@ extension SwlSema {
         if !ownArgs.isEmpty { note(decl, outer + ownArgs, syntax, scope) }
         if decl.kind == .typealias {
             let underlying = underlyingType(of: decl, silently: scope.isSilent)
+            if own.isEmpty, !scope.allowsUnbound, types.kind(underlying) == .nominal {
+                let target = decls[Int(types.payload(underlying))]
+                if types.operandCount(underlying) < contextParams(of: target).count {
+                    fail("reference to generic type '\(types.text(decl.name))' requires arguments in <...>", syntax, scope)
+                    return .error
+                }
+            }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
         // Local types keep the parameters of the functions around them.
@@ -803,7 +810,14 @@ extension SwlSema {
         }
         guard let syntax = decl.typeSyntax else { return decl.type.isNone ? .error : decl.type }
         decl.typeState = .running
-        decl.type = enter(decl, .error) { self.resolve(syntax, SwlTypeScope(decl: decl)) }
+        decl.type = enter(decl, .error) { 
+            // `typealias A = Array` stands for the type without its arguments.
+            var scope = SwlTypeScope(decl: decl)
+            if decl.kind == .typealias, genericParams(of: decl).isEmpty {
+                scope.allowsUnbound = syntax.as(IdentifierTypeSyntax.self).map { $0.genericArgumentClause == nil } ?? syntax.as(MemberTypeSyntax.self).map { $0.genericArgumentClause == nil } ?? false
+            }
+            return self.resolve(syntax, scope)
+        }
         decl.typeState = .done
         return decl.type
     }

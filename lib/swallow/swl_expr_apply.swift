@@ -16,7 +16,7 @@ extension SwlExprChecker {
         for (d, type) in localTypes { settle(sema.decls[Int(d)], simplify(type)) }
         for o in overloads where o.choice.kind == .decl {
             let d = sema.decls[Int(o.choice.decl)]
-            if o.choice.isUnavailable { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
+            if o.choice.isUnavailable, special(d) == .none { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
             else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
         }
         for t in targets { apply(t) }
@@ -438,7 +438,8 @@ extension SwlExprChecker {
         let subs = substitutions(o, d)
         let isLater = !isInstance && !d.isStatic && d.kind == .function
         let whole = o.type
-        let isValue = !isApplied && d.kind != .enumElement && d.kind != .variable
+        let isValue = isLater || !isApplied && d.kind != .variable && (d.kind != .enumElement || sema.hasPayload(d))
+        if isValue, d.modifiers.contains(.mutating) { fail(id, "cannot reference 'mutating' method as function value") }
         // Of an existential's value. Of a function that isn't called it is opened inside.
         if !o.opened.isNone, !isValue || d.nominalParent?.kind != .protocol { base = open(base, o.opened, d, id) }
         let me = isValue ? types.closed(container(o, d)) : container(o, d)
@@ -471,7 +472,7 @@ extension SwlExprChecker {
         if isSuper { body[ref].flags.insert(.viaSuper) }
         body[id].decl = -1
         body[id].value = -1
-        if isValue, isSuper || !isInstance && !isLater, types.kind(whole) == .function {
+        if isValue, isSuper || !isInstance && !isLater && d.kind != .enumElement, types.kind(whole) == .function {
             // A function with the base in it.
             body[ref].type = curried(with(result: declared(o, d, result(whole)), whole), d, me)
             if isSuper { return curry(ref, d, whole, base, at: id) }
@@ -495,25 +496,15 @@ extension SwlExprChecker {
             let outer = isLater ? whole : curried(own, d, me)
             body[ref].type = outer
             let param = types.functionParams(outer)[0]
-            let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: !param.flags.contains(.inout))
+            let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: true)
             selfParam.type = param.type
             let made = thunk([selfParam], outer, at: ref) { args in
-                let inner = args[0]
-                body[inner].type = param.flags.contains(.inout) ? lvalue(param.type) : param.type
-                return curry(ref, d, result(outer), param.flags.contains(.inout) ? make(.inoutRef, [inner], inout_(param.type), at: ref) : inner, at: ref)
+                curry(ref, d, result(outer), args[0], at: ref)
             }
             body[id].kind = isLater ? .dotSyntaxBaseIgnored : .dotSyntaxCall
             body[id].type = own
             body.setChildren(id, isLater ? [base, made] : [made, base])
             return covariant(id, whole)
-        }
-        if isLater {
-            // The method as a function of an instance.
-            body[ref].type = whole
-            body[id].kind = .dotSyntaxBaseIgnored
-            body[id].type = whole
-            body.setChildren(id, [base, ref])
-            return id
         }
         let own = types.kind(whole) == .function && o.opened.isNone ? with(result: declared(o, d, result(whole)), whole) : whole
         body[ref].type = curried(own, d, me)
@@ -559,9 +550,12 @@ extension SwlExprChecker {
     private func curry(_ ref: Int32, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
         let list = types.functionParams(function)
         let declared = sema.params(of: d)
+        var unnamed = 0
         let params = list.enumerated().map { i, p -> SwlDecl in
             // As swiftc calls them.
-            let decl = makeLocal(i < declared.count && !declared[i].name.isEmpty ? declared[i].name : types.name("__argument\(i + 1)"), Int(body[at].start), isLet: !p.flags.contains(.inout))
+            var name = i < declared.count ? d.kind == .enumElement ? declared[i].label : declared[i].name : .empty
+            if name.isEmpty { unnamed += 1; name = types.name("__argument\(d.kind == .enumElement ? unnamed : i + 1)") }
+            let decl = makeLocal(name, Int(body[at].start), isLet: !p.flags.contains(.inout))
             decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
             return decl
         }

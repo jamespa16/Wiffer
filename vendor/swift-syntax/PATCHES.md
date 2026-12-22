@@ -132,6 +132,9 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     puts a copy with missing tokens where it belongs; `@abi(var @abi(var` nests
     that, doubling at each level. `withAllTokensMarkedMissing` makes no copy of more
     than 500 nodes, and the place stays empty. Found by the fuzzer.
+20. **`lowerThan` in precedence groups.** It was taken for `higherThan` ("a lower
+    than b" gave `a + b` the wrong tree), and chains of both kinds were "unordered".
+    `PrecedenceGraph.precedence` now follows both, as swiftc does.
 
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the

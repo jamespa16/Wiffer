@@ -56,7 +56,9 @@ func megabytes() -> Int {
             case "--time": time = true
             case "--conformances": tables = true
             case "--expressions": expressions = true
+            #if SWL_TRACE
             case "--trace": swlTracedPlace = Int(args.removeFirst()) ?? -1
+            #endif
             case "--quiet": quiet = true
             case "--module": modules.append((args.removeFirst(), []))
             default:

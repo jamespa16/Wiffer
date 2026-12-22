@@ -139,7 +139,12 @@ extension SwlExprChecker {
     }
 
     /// `self`, not written.
-    func implicitSelf(_ range: SwlRange) -> Int32? { selfDecl.map { declRef($0, SwlRange(range.start, range.start), .implicit) } }
+    func implicitSelf(_ range: SwlRange) -> Int32? {
+        guard let selfDecl else { return nil }
+        // Or what `[self]` calls so; not what `let self` does.
+        let captured = scopes.last { $0.name == selfDecl.name && captureNames.contains($0.decl.id) }?.decl
+        return declRef(captured ?? selfDecl, SwlRange(range.start, range.start), .implicit)
+    }
 
     func unresolved(_ kind: SwlNodeKind, _ name: SwlName, _ range: SwlRange, _ children: [Int32] = [], _ flags: SwlNodeFlags = []) -> Int32 {
         let id = body.add(kind, range, children, flags)
@@ -209,7 +214,7 @@ extension SwlExprChecker {
                 guard let nominal = base.selfNominal else { return error(syntax, "cannot find '\(types.text(name))' in scope") }
                 target = typeNode(sema.selfType(of: nominal), SwlRange(range.start, range.start), .implicit)
             }
-            if found.allSatisfy({ $0.kind == .enumElement || $0.isStatic || $0.kind == .initializer }), let me = selfDecl, types.kind(me.type) != .metatype, body[target].kind == .declRef, body[target].decl == me.id {
+            if found.allSatisfy({ $0.kind == .enumElement || $0.isStatic || $0.kind == .initializer }), let me = selfDecl, types.kind(me.type) != .metatype, body[target].kind == .declRef {
                 return error(syntax, "static member '\(types.text(name))' cannot be used on instance of type '\(types.text(base.selfNominal!.name))'")
             }
             target = unresolved(.unresolvedDot, name, range, [target], labels == nil ? [] : .compound)
@@ -811,7 +816,7 @@ extension SwlExprChecker {
         case "line": body[id].value = body.text("\(location.line)"); body[id].decl = 1
         case "column": body[id].value = body.text("\(location.column)"); body[id].decl = 1
         case "file", "fileID", "filePath": body[id].value = body.text(file.path)
-        case "function": body[id].value = body.text(sema.fullName(context))
+        case "function": body[id].value = body.text(sema.fullName(context.storage ?? context))
         default: return error(e, "no macro named '\(e.macroName.text)'")
         }
         return id
@@ -837,6 +842,7 @@ extension SwlExprChecker {
                     else { decl.modifiers.insert(specifier.detail?.tokenKind == .keyword(.unsafe) ? .unmanaged : .unowned) }
                 }
                 captured.append((decl, value))
+                captureNames.insert(decl.id)
             }
         }
         let outer = closure, wasInDefer = isInDefer

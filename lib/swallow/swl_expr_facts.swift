@@ -161,7 +161,7 @@ extension SwlSema {
         guard body.root >= 0 else { return }
         let path = front.files[Int(body.file)].path
         let c = SwlExprChecker(self, body.owner, front.files[Int(body.file)], body)
-        let own = body.owner.kind == .module ? [] : contextParams(of: body.owner).map { text(type(of: $0)) }
+        let own = body.owner.kind == .module ? [] : contextParams(of: body.owner).map { p in text(signature(of: body.owner)?.reduce(type(of: p)) ?? type(of: p)) }
         func rvalue(_ t: SwlType) -> SwlType {
             if t.isNone { return .error }
             if types.kind(t) == .lvalue, types.payload(t) == 0 { return types.typeOperand(t, 0) }

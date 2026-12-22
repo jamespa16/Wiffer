@@ -120,8 +120,7 @@ extension SwlExprChecker {
     private func wasVariable(_ id: Int32, _ me: SwlType) -> Bool {
         guard id >= 0 else { return false }
         let o = origins[Int(id)]
-        guard !o.b.isNone, types.kind(o.a) == .variable, types.kind(o.b) == .variable else { return false }
-        return resolved(o.a) != me || resolved(o.b) != me
+        return o.areOpen && (resolved(o.a) != me || resolved(o.b) != me)
     }
 
     private func relational(_ id: Int32, _ c: SwlConstraint, _ me: SwlType, _ options: SwlVarOptions, _ out: inout SwlBindingSet, _ potential: inout [SwlBinding]) {

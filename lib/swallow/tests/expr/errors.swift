@@ -155,3 +155,26 @@ final class C106 {
     func u() { func w() { ok() }; esc106(w); esc106 { w() } }
     func v() { let f: () -> Void = n > 0 ? { ok() } : { }; f() }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
 }
+struct R107 { var r: R107?; var n = 1 }  // ! value type 'R107' cannot have a stored property that recursively contains it
+struct R108 { var r: R109 }  // ! value type 'R108' cannot have a stored property that recursively contains it
+struct R109 { var r: R108 }  // ! value type 'R109' cannot have a stored property that recursively contains it
+enum R110 { case a(R110), b }  // ! recursive enum 'R110' is not marked 'indirect'
+enum R111 { indirect case a(R111), b }  // ! enum case 'b' without associated value cannot be 'indirect'
+struct R112 { var x: [R112] }
+func g113<T>(_ t: T) { struct L { var a = 1 } }  // ! type 'L' cannot be nested in generic function 'g113'
+struct G114<T> { func f() { enum N { case a } } }  // ! type 'N' cannot be nested in generic function 'f()'
+struct P115 { var a: Int; mutating func n(_ x: Int) { a = x }; mutating func z() {}; func m() {} }
+func f115(_ p: inout P115) { P115.n(&p)(1) }  // ! cannot reference 'mutating' method as function value
+func f116(_ p: inout P115) { let f = P115.n; f(&p)(1) }  // ! cannot reference 'mutating' method as function value
+func f117(_ p: inout P115) { let f = p.n; f(1); p.n(1); let g = p.m; g(); P115.m(p)() }  // ! cannot reference 'mutating' method as function value
+enum E118: Error { case q, z }
+func t118() throws(E118) {}
+func f118() { do throws(E118) { try t118() } catch E118.q { } }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
+func f119() { do throws(E118) { try t118() } catch .q { } catch .z { } }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
+struct S122: Error {}
+func t122() throws(S122) {}
+func f122() { do { try t122() } catch let e as S122 { _ = e }; do throws(S122) { try t122() } catch is S122 { } }
+typealias B120 = Array
+let b120: B120 = [1]
+func f120(_ x: B120<Int>) -> [B120<UInt8>] { [B120(repeating: 1, count: x.count)] }
+struct B121 { var b: [B120] }  // ! reference to generic type 'B120' requires arguments in <...>

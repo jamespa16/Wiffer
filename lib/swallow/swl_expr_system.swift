@@ -361,7 +361,7 @@ extension SwlExprChecker {
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
-        origins.append((c.a, c.b))
+        origins.append((c.a, c.b, isVariable(resolved(c.a)) && !c.b.isNone && isVariable(resolved(c.b))))
         states.append(active ? .active : .waiting)
         varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
         scopeConstraints.append(id)

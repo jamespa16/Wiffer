@@ -19,6 +19,7 @@ extension SwlSema {
         _ = signature(of: decl)
         switch decl.kind {
         case .struct, .class, .enum:
+            checkNesting(decl)
             _ = superclass(of: decl)
             synthesizeInitializers(of: decl)
             checkLayout(decl)
@@ -40,6 +41,7 @@ extension SwlSema {
         case .function, .initializer, .deinitializer, .enumElement:
             resolveInterface(decl)
             _ = overridden(by: decl)
+            if decl.kind == .enumElement, decl.modifiers.contains(.indirect), !hasPayload(decl) { report("enum case '\(types.text(decl.name))' without associated value cannot be 'indirect'", decl) }
         default: break
         }
     }
@@ -51,26 +53,36 @@ extension SwlSema {
         }
     }
 
+    /// What a type is can't depend on the arguments of a function around it.
+    private func checkNesting(_ decl: SwlDecl) {
+        var at = decl.parent
+        while let next = at, !next.kind.isFunction { if next.kind == .module { return }; at = next.parent }
+        guard let function = at, !contextParams(of: function).isEmpty else { return }
+        let name = !function.labels.isEmpty && function.labels.allSatisfy(\.isEmpty) ? types.text(function.name) : fullName(function)
+        report("type '\(types.text(decl.name))' cannot be nested in generic function '\(name)'", decl)
+    }
+
     /// `struct A { let a: A }` has no size. Follows stored values, not references.
     private func checkLayout(_ nominal: SwlDecl) {
         guard nominal.kind == .struct || nominal.kind == .enum, nominal.layoutState == .none else { return }
         // Its own stack: (type, what it holds, which is next).
-        var stack: [(decl: SwlDecl, parts: [SwlDecl], next: Int)] = []
-        func parts(_ decl: SwlDecl) -> [SwlDecl] {
-            var out: [SwlDecl] = []
-            func add(_ type: SwlType) {
+        typealias Part = (decl: SwlDecl, property: SwlDecl)
+        var stack: [(decl: SwlDecl, parts: [Part], next: Int)] = []
+        func parts(_ decl: SwlDecl) -> [Part] {
+            var out: [Part] = []
+            func add(_ type: SwlType, _ property: SwlDecl) {
                 switch types.kind(type) {
                 case .nominal:
                     let d = decls[Int(types.payload(type))]
-                    if d.kind == .struct || d.kind == .enum { out.append(d) }
-                    if d === known("Optional") { add(types.typeOperand(type, 0)) }
-                case .tuple: types.forEachOperand(type) { add($0) }
+                    if d.kind == .struct || d.kind == .enum { out.append((d, property)) }
+                    if d === known("Optional") { add(types.typeOperand(type, 0), property) }
+                case .tuple: types.forEachOperand(type) { add($0, property) }
                 default: break
                 }
             }
-            if decl.kind == .struct { for p in storedProperties(of: decl) { add(p.type) } }
+            if decl.kind == .struct { for p in storedProperties(of: decl) { add(p.type, p.decl) } }
             else if !decl.modifiers.contains(.indirect) {
-                for e in enumElements(of: decl) where !e.decl.modifiers.contains(.indirect) { for p in e.payload { add(p.type) } }
+                for e in enumElements(of: decl) where !e.decl.modifiers.contains(.indirect) { for p in e.payload { add(p.type, e.decl) } }
             }
             return out
         }
@@ -80,13 +92,19 @@ extension SwlSema {
             if stack[top].next == stack[top].parts.count { stack[top].decl.layoutState = .done; stack.removeLast(); continue }
             let part = stack[top].parts[stack[top].next]
             stack[top].next += 1
-            switch part.layoutState {
+            switch part.decl.layoutState {
             case .done: continue
             case .running:
-                report("value type '\(types.text(part.name))' cannot have a stored property that recursively contains it", part, id: "circular")
+                // Each type on the way round, at the property that goes on.
+                let first = stack.firstIndex { $0.decl === part.decl } ?? top
+                for level in stack[first...] {
+                    let name = types.text(level.decl.name)
+                    if level.decl.kind == .enum { report("recursive enum '\(name)' is not marked 'indirect'", level.decl, id: "circular") }
+                    else { report("value type '\(name)' cannot have a stored property that recursively contains it", level.parts[level.next - 1].property, id: "circular") }
+                }
             case .none:
-                part.layoutState = .running
-                stack.append((part, parts(part), 0))
+                part.decl.layoutState = .running
+                stack.append((part.decl, parts(part.decl), 0))
             }
         }
     }

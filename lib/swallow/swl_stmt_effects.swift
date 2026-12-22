@@ -80,7 +80,7 @@ extension SwlExprChecker {
                     let p = body[item].first
                     return body[body.child(item, 1)].kind == .none && isIrrefutable(p)
                 }
-            } || (!inside.isNone && catchesAll(id, inside))
+            }
             return isExhaustive ? e.rest : both(e.rest, inside)
         case .call, .binary, .prefixUnary, .postfixUnary:
             let type = body[children[0]].type
@@ -159,9 +159,12 @@ extension SwlExprChecker {
         func isFine(_ type: SwlType) -> Bool { type.isNone || type == types.never || type == allowed }
         if isFine(out) { return }
         // Where it comes from.
-        var at = body.root
-        while let next = body.children(at).first(where: { !isFine(thrown($0, isTried: true)) }) { at = next }
-        fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled"
+        var at = body.root, isCaught = false
+        while let next = body.children(at).first(where: { !isFine(thrown($0, isTried: true)) }) {
+            if body[at].kind == .doStmt, body.children(at).count > 1 { isCaught = next == body[at].first }
+            at = next
+        }
+        fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled" + (isCaught ? " because the enclosing catch is not exhaustive" : "")
              : "thrown expression type '\(sema.text(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.text(allowed))'")
     }
 

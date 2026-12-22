@@ -147,7 +147,8 @@ final class SwlExprChecker {
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
     /// The types that each constraint was made with.
-    var origins: [(a: SwlType, b: SwlType)] = []
+    /// And whether both were unknown.
+    var origins: [(a: SwlType, b: SwlType, areOpen: Bool)] = []
     var trail: [SwlTrail] = []
     var worklist: [Int32] = []
     var score = SwlScore()
@@ -180,6 +181,8 @@ final class SwlExprChecker {
     var localTypes: [Int32: SwlType] = [:]
     /// The local variables that a string with interpolations uses, by its `tap`.
     var tapUses: [Int32: [Int32]] = [:]
+    /// The variables of capture lists.
+    var captureNames: Set<Int32> = []
     /// The function types of closures.
     var closureInfo: [Int32: SwlType] = [:]
     /// Overloads ruled out by the arguments' labels.
