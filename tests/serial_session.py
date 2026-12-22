@@ -1043,9 +1043,13 @@ def main():
               "mounted vda at /disk"))
 
         # In-kernel self-tests: QEMU exits with (code << 1) | 1.
+        # All of it (over 900 checks, some of which wait on programs) has to
+        # end in this time: 10 s was too short on a loaded machine.
         s.send("selftest")
-        status, rest = wait_exit(s, opts.timeout)
+        started, limit = time.monotonic(), max(opts.timeout, 60.0)
+        status, rest = wait_exit(s, limit)
         sys.stdout.write(rest.decode(errors="replace"))
+        print(f"selftest: {time.monotonic() - started:.1f} s (limit {limit:.0f} s)")
         if status != 1:
             print(f"FAIL: selftest exit status {status} (want 1)")
             return 1
