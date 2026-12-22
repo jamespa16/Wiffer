@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Performs mandatory optimizations for performance-annotated functions, and global
 /// variable initializers that are required to be statically initialized.
@@ -58,7 +58,7 @@ let mandatoryPerformanceOptimizations = ModulePass(name: "mandatory-performance-
     // using the class triggers that (see `optimize`), but an exported class
     // specialization may have no such use, so specialize its vtable here.
     for type in moduleContext.typesWithEmittedMetadata where type.isClass {
-      Optimizer.specializeVTable(forClassType: type, errorLocation: .artificialUnreachableLocation,
+      optSpecializeVTable(forClassType: type, errorLocation: .artificialUnreachableLocation,
                                  history: &specializationHistory, moduleContext) {
         worklist.pushIfNotVisited($0)
       }
@@ -122,7 +122,7 @@ private func specializeDeinitsOfEmittedMetadata(_ moduleContext: ModulePassConte
     return
   }
   for type in moduleContext.typesWithEmittedMetadata {
-    Optimizer.specializeDeinits(forType: type, in: anyFunction, handled: &handled,
+    specializeDeinits(forType: type, in: anyFunction, handled: &handled,
                                 moduleContext) {
       worklist.pushIfNotVisited($0)
     }
@@ -140,7 +140,7 @@ private func specializeDeinits(ofType type: Type,
   guard objectType.isMoveOnly, !handled.contains(objectType) else {
     return
   }
-  Optimizer.specializeDeinits(forType: objectType, in: function, handled: &handled,
+  specializeDeinits(forType: objectType, in: function, handled: &handled,
                               moduleContext) {
     worklist.pushIfNotVisited($0)
   }
@@ -186,7 +186,7 @@ private func optimize(function: Function, _ context: FunctionPassContext, _ modu
        type.isClass,
        !type.hasArchetype
     {
-      Optimizer.specializeVTable(forClassType: type, errorLocation: instruction.location,
+      optSpecializeVTable(forClassType: type, errorLocation: instruction.location,
                                  history: &specializationHistory, moduleContext) {
         worklist.pushIfNotVisited($0)
       }
@@ -211,14 +211,15 @@ private func optimize(function: Function, _ context: FunctionPassContext, _ modu
   var changed = true
   while changed {
     changed = runSimplification(on: function, context, preserveDebugInfo: true) { instruction, simplifyCtxt in
-      if let i = instruction as? OnoneSimplifiable {
+      if let i = instruction.nsilAsOnoneSimplifiable {
         i.simplify(simplifyCtxt)
         if instruction.isDeleted {
           return
         }
       }
       switch instruction {
-      case let apply as FullApplySite:
+      case let apply_ where apply_.nsilAsFullApplySite != nil:
+        let apply = apply_.nsilAsFullApplySite!
         inlineAndDevirtualize(apply: apply, alreadyInlinedFunctions: &alreadyInlinedFunctions, context, simplifyCtxt)
 
       // Embedded Swift specific transformations
@@ -410,7 +411,7 @@ private func inlineAndDevirtualize(apply: FullApplySite, alreadyInlinedFunctions
 
 private func removeMetatypeArgumentsInCallees(of function: Function, _ context: ModulePassContext) {
   for inst in function.instructions {
-    if let apply = inst as? FullApplySite {
+    if let apply = inst.nsilAsFullApplySite {
       specializeByRemovingMetatypeArguments(apply: apply, context)
     }
   }
@@ -685,7 +686,8 @@ extension FunctionWorklist {
         if context.options.enableEmbeddedSwift {
           pushIfNotVisited(fri.referencedFunction)
         }
-      case let apply as ApplySite:
+      case let apply_ where apply_.nsilAsApplySite != nil:
+        let apply = apply_.nsilAsApplySite!
         if let callee = apply.referencedFunction {
           pushIfNotVisited(callee)
         }

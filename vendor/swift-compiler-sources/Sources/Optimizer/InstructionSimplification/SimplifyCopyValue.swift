@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 extension CopyValueInst : OnoneSimplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -115,7 +115,7 @@ private func checkForwardingChain(from value: Value, to destroy: DestroyValueIns
     if user.parentBlock != destroy.parentBlock || destroy.strictlyDominatesInBlock(user) {
       continue
     }
-    guard let fwdInst = user as? (SingleValueInstruction & ForwardingInstruction),
+    guard let fwdInst = user.nsilAsSingleValueForwardingInstruction,
           fwdInst.singleForwardedOperand == use,
           fwdInst.operands.count == 1,
           checkForwardingChain(from: fwdInst, to: destroy)
@@ -139,7 +139,8 @@ private func moveForwardingChain(from value: Value,
     switch user {
     case let debugValue as DebugValueInst:
       debugValue.move(before: destroy, context)
-    case let fwdInst as (SingleValueInstruction & ForwardingInstruction):
+    case let fwdInst_ where fwdInst_.nsilAsSingleValueForwardingInstruction != nil:
+      let fwdInst = fwdInst_.nsilAsSingleValueForwardingInstruction!
       fwdInst.move(before: destroy, context)
       moveForwardingChain(from: fwdInst, before: destroy, context)
     default:

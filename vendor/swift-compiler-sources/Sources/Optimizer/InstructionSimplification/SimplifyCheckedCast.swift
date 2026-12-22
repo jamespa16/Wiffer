@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import AST
+// import SIL
+// import AST
 
 extension CheckedCastAddrBranchInst : OnoneSimplifiable {
   func simplify(_ context: SimplifyContext) {

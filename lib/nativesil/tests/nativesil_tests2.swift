@@ -184,7 +184,7 @@ func ntTestBoxes(_ t: Tests, _ w: NtWorld) {
     let box = w.ast.boxType(fields: [(me, true)], arguments: [int], signature: sig)
     t.check(!box.hasTypeParameter() && sig.mapTypeIntoEnvironment(box).type == box.type, "its parameter is not the function's")
     t.check(box.subst(w.ast.substitutionMap(sig, [w.c.rawType.bridged])).type == box.type, "or anybody's")
-    t.check(BridgedType.getBoxFieldType(box.canonical, 0, f.bridged).type == w.int, "the field's type")
+    t.check(BridgedType.getBoxFieldType(box.canonical, 0, f.bridged).type == w.int.addressType, "the field's type")
     let generic = w.ast.boxType(fields: [(me, true)], arguments: [me], signature: sig)
     t.check(generic.hasTypeParameter() && generic.subst(w.ast.substitutionMap(sig, [int])).type == box.type, "its argument can be")
 }

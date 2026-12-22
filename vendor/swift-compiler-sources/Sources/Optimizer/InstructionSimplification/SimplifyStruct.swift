@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension StructInst : Simplifiable, SILCombineSimplifiable {
 

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// This optimization handles unconditional `cond_fail` instructions, i.e. `cond_fail`s with a non-zero
 /// `integer_literal` operand.

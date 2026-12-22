@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 // Replace a tuple_pack_element_addr_inst with a scalar_pack_index index operand
 // with tuple_element_addr, if its tuple type contains no pack expansions.

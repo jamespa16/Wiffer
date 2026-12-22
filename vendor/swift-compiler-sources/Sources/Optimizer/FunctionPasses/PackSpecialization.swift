@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Splits pack arguments (parameters & indirect results) into separate
 /// arguments for each member of the pack. The argument conventions of the new

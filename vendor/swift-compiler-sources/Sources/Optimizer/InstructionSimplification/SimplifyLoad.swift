@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension LoadInst : OnoneSimplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -304,7 +304,7 @@ extension LoadInst : OnoneSimplifiable, SILCombineSimplifiable {
            is BeginBorrowInst,
            is CopyValueInst,
            is EndCOWMutationInst:
-        addr = (addr as! UnaryInstruction).operand.value
+        addr = (addr.nsilAsUnaryInstruction!).operand.value
       case let mviResult as MultipleValueInstructionResult:
         guard let bci = mviResult.parentInstruction as? BeginCOWMutationInst else {
           return false
@@ -531,7 +531,7 @@ private extension Instruction {
 /// is accepted if `handleUnknownInstruction` returns true.
 private func getGlobalInitialization(
   of function: Function,
-  _ context: some Context,
+  _ context: any Context,
   handleUnknownInstruction: (Instruction) -> Bool
 ) -> (allocInst: AllocGlobalInst, storeToGlobal: StoreInst)? {
   guard let block = function.blocks.singleElement else {

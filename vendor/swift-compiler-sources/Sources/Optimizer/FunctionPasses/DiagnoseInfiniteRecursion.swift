@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// A diagnostic pass that detects infinite recursive function calls.
 ///
@@ -76,7 +76,7 @@ private func collectInvariantsToTry(in function: Function, _ context: FunctionPa
 
   // Scan the function for recursive calls.
   for inst in function.instructions {
-    if let applySite = inst as? FullApplySite, applySite.isRecursiveCall(context) {
+    if let applySite = inst.nsilAsFullApplySite, applySite.isRecursiveCall(context) {
       recursiveCallsFound = true
 
       // See what parameters the recursive call is forwarding and use that as invariants.
@@ -374,7 +374,7 @@ private enum BlockKind {
 private extension BasicBlock {
   func getKind(for invariants: Invariants, _ context: FunctionPassContext) -> BlockKind {
     for inst in instructions {
-      if let apply = inst as? FullApplySite {
+      if let apply = inst.nsilAsFullApplySite {
         // Ignore blocks which call a @_semantics("programtermination_point").
         // This is an assert-like program termination and we explicitly don't
         // want this call to disqualify the warning for infinite recursion,

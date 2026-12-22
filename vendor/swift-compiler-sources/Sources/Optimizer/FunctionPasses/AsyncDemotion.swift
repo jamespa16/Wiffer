@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 private struct Stats: CustomStringConvertible {
   enum Kind {
@@ -605,7 +605,7 @@ private func analyzeForDemotion(_ function: Function) -> Node? {
       hops.append(hop)
       stats.tick(.hopCount)
 
-    } else if let apply = inst as? ApplySite {
+    } else if let apply = inst.nsilAsApplySite {
       // Only record async call-sites.
       guard apply.isAsync else { continue }
       stats.tick(.asyncCallsCount)

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension InitBorrowAddrInst: OnoneSimplifiable, SILCombineSimplifiable {
   // Rewrite uses of non-generic 'init_borrow_addr' into concrete

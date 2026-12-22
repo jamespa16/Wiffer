@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension AllocRefDynamicInst : OnoneSimplifiable {
   func simplify(_ context: SimplifyContext) {

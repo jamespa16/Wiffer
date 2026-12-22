@@ -209,7 +209,7 @@ extension SldLoader {
                 names.packParameters[id] = own.paramNames
             }
         }
-        let expected = nsilArgumentTypes(r.bridged.getLoweredFunctionTypeInContext().getRawType(), module.hasLoweredAddresses)
+        let expected = nsilArgumentTypes(r.bridged.nsilTypeInEnvironment().getRawType(), module.hasLoweredAddresses)
         for (k, block) in body.blocks.enumerated() {
             let n = r.bridged.appendBlock()
             b.blocks.append(n.block)
@@ -220,6 +220,8 @@ extension SldLoader {
                 b.values[Int(block.firstNumber) + i] = try argument(a, type, n, isEntry: k == 0, r).obj
             }
         }
+        bodyScope = debugScopes.isEmpty ? module.makeScope(loc: BridgedLocation(), parent: nil, function: r) : nil
+        defer { bodyScope = nil }
         for k in order(body) { try loadBlock(k, &b) }
         try finish(&b)
     }
@@ -287,12 +289,10 @@ extension SldLoader {
                 let n = nsilInst(p)
                 i = n.nsilNext
                 if let ops = n.nsilOperands {
-                    var k = Int(n.numOperands) - 1
-                    while k >= 0 { let v = (ops + k).pointee.value!; (ops + k).unlink(); (ops + k).link(to: v); k -= 1 }
+                    for k in 0 ..< Int(n.numOperands) { let v = (ops + k).pointee.value!; (ops + k).unlink(); (ops + k).link(to: v) }
                 }
                 if let e = n.extra, let s = e.successors {
-                    var k = e.numSuccessors - 1
-                    while k >= 0 { let t = (s + k).pointee.target!; (s + k).unlink(); (s + k).link(to: t); k -= 1 }
+                    for k in 0 ..< e.numSuccessors { let t = (s + k).pointee.target!; (s + k).unlink(); (s + k).link(to: t) }
                 }
             }
         }

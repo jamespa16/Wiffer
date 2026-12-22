@@ -269,10 +269,9 @@ public struct BridgedArgument {
   public func setOwnership(_ o: BridgedValue.Ownership) { node.storedOwnership = o }
   public func FunctionArgument_isLexical() -> Bool {
     let n = node
-    if n.flags[BridgedArgument.lexicalKnownBit] { return n.flags[BridgedArgument.lexicalBit] }
-    // Lifetimes of non-trivial arguments are lexical unless marked otherwise.
-    guard let f = BridgedValue(obj: obj).function else { return false }
-    return !n.nsilValueType.isTrivial(BridgedFunction(obj: f))
+    // A trivial value has no lifetime, whatever the argument is marked with.
+    guard let f = BridgedValue(obj: obj).function, let ofType = n.nsilValueType.nsilIsLexical(BridgedFunction(obj: f)) else { return false }
+    return n.flags[BridgedArgument.lexicalKnownBit] ? n.flags[BridgedArgument.lexicalBit] : ofType
   }
   /// `@noImplicitCopy`, `[_eagerMove]`, `[_lexical]`: overrides the default.
   public func nsilSetLexical(_ b: Bool) {
@@ -455,7 +454,11 @@ public struct BridgedFunction {
 
   // Types
   public func getLoweredFunctionType() -> BridgedCanType { node.nsilType.canonical }
-  public func getLoweredFunctionTypeInContext() -> BridgedCanType {
+  /// The "context" is that of type expansion, about opaque result types. The type is still
+  /// an interface type.
+  public func getLoweredFunctionTypeInContext() -> BridgedCanType { node.nsilType.canonical }
+  /// The type as the function's body sees it: with archetypes, without generic parameters.
+  public func nsilTypeInEnvironment() -> BridgedCanType {
     let f = node
     return f.nsilType.nsilSubstGenericArgs(f.module.ast.forwardingSubstitutions(f.signature)).canonical
   }
@@ -512,7 +515,8 @@ public struct BridgedFunction {
   }
 
   // Attributes
-  public func isSwift51RuntimeAvailable() -> Bool { true }
+  /// Not in code that other modules may inline, which may run anywhere.
+  public func isSwift51RuntimeAvailable() -> Bool { !function.isAnySerialized }
   public func isTransparent() -> Bool { flag(.isTransparent) }
   public func isAsync() -> Bool { info.isAsync }
   public func isGlobalInitFunction() -> Bool { flag(.isGlobalInit) }
@@ -522,12 +526,22 @@ public struct BridgedFunction {
   }
   public func hasSemanticsAttr(_ name: BridgedStringRef) -> Bool { node.nsilSemanticsAttrs.contains { $0.isSame(name) } }
   public func hasUnsafeNonEscapableResult() -> Bool { flag(.hasUnsafeNonEscapableResult) }
-  public func hasDynamicSelfMetadata() -> Bool { flag(.hasDynamicSelfMetadata) }
+  /// The last parameter is the metadata of the dynamic Self.
+  public func hasDynamicSelfMetadata() -> Bool {
+    guard let p = node.nsilType.node.function?.parameters.last, !nsilIsIndirect(p.convention, true) else { return false }
+    let t = p.type.getRawType()
+    return t.isMetatypeType() && t.getInstanceTypeOfMetatype().isDynamicSelf()
+  }
   public func getEffectAttribute() -> EffectsKind { node.nsilEffectAttribute }
   public func getPerformanceConstraints() -> PerformanceConstraints { node.nsilPerformanceConstraints }
   public func setIsPerformanceConstraint(_ b: Bool) { node.flags.set(.isPerformanceConstraint, b) }
   public func getInlineStrategy() -> InlineStrategy { node.nsilInlineStrategy }
-  public func getSILFunctionLanguage() -> ABILanguage { node.nsilLanguage }
+  public func getSILFunctionLanguage() -> ABILanguage {
+    switch info.representation {
+    case .ObjCMethod, .CFunctionPointer, .Block, .COMMethod, .CXXMethod: return .C
+    default: return .Swift
+    }
+  }
   public func getSerializedKind() -> SerializedKind { node.nsilSerialized }
   public func setIsSerialized(_ b: Bool) { node.nsilSerialized = b ? .IsSerialized : .IsNotSerialized }
   /// lib/SIL/IR/SILFunction.cpp, canBeInlinedIntoCaller.

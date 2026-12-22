@@ -204,11 +204,12 @@ public struct NsilDeclFlags: OptionSet {
   public static let isOverridden = NsilDeclFlags(rawValue: 1024)
   public static let isDistributedAdHocWitness = NsilDeclFlags(rawValue: 2048)
   /// A type that is declared in a function: `#<abstract function>S.x`.
-  public static let isLocal = NsilDeclFlags(rawValue: 65536)
+  public static let isLocal = NsilDeclFlags(rawValue: 131072)
   public static let isInheritable = NsilDeclFlags(rawValue: 4096)
   public static let isFailable = NsilDeclFlags(rawValue: 8192)
   public static let isIsolated = NsilDeclFlags(rawValue: 16384)
   public static let isActor = NsilDeclFlags(rawValue: 32768)
+  public static let isFinal = NsilDeclFlags(rawValue: 65536)
 
   mutating func set(_ f: NsilDeclFlags, _ on: Bool) { if on { insert(f) } else { remove(f) } }
 }
@@ -239,8 +240,11 @@ public struct NsilDeclTraits: OptionSet {
   /// `@_semantics("arc.immortal")`
   public static let immortal = NsilDeclTraits(rawValue: 512)
   /// `extension S: Copyable where T: Copyable`
-  public static let copyableIfArguments = NsilDeclTraits(rawValue: 1024)
-  public static let escapableIfArguments = NsilDeclTraits(rawValue: 2048)
+  public static let copyableIfArguments = NsilDeclTraits(rawValue: 4096)
+  public static let escapableIfArguments = NsilDeclTraits(rawValue: 8192)
+  /// `@_eagerMove` and `@_lexical`.
+  public static let eagerMove = NsilDeclTraits(rawValue: 1024)
+  public static let lexical = NsilDeclTraits(rawValue: 2048)
 }
 
 /// What nominal types have beyond other declarations.

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private extension ArgumentConventions {
   func isLifetimeSourceOrTarget(index argIndex: Int) -> Bool {
@@ -197,7 +197,7 @@ private func createForwardingApply(
   debugLocation: Location,
   _ context: FunctionPassContext
 ) {
-  let applyArgs = Array(thunk.arguments.filter { !$0.type.isRemovableMetatype(in: thunk) })
+  let applyArgs = Array(thunk.arguments.filter { !$0.type.isRemovableMetatype(in: thunk) }.map { $0 as Value })
 
   let builder = Builder(atEndOf: thunk.entryBlock, location: debugLocation, context)
   let callee = builder.createFunctionRef(specializedFunction)

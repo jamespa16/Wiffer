@@ -25,7 +25,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 let assumeSingleThreadedPass = FunctionPass(name: "sil-assume-single-threaded") {
   (function: Function, context: FunctionPassContext) in

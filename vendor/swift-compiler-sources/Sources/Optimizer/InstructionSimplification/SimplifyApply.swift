@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import AST
+// import SIL
+// import AST
 
 extension ApplyInst : OnoneSimplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -382,7 +382,7 @@ private extension Value {
     case let keypath as KeyPathInst:
       return keypath
     case is UpcastInst, is BeginBorrowInst, is MoveValueInst, is CopyValueInst:
-      return (self as! UnaryInstruction).operand.value.getRootKeypath()
+      return (self.nsilAsUnaryInstruction!).operand.value.getRootKeypath()
     default:
       return nil
     }

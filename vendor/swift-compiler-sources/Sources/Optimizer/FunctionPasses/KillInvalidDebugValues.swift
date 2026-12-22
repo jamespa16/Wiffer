@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Kills `debug_value` instructions that reference a value after the underlying memory has been freed.
 ///
@@ -78,7 +78,7 @@ private func killInvalidDebugOperands(_ debugOperands: [Operand], root: Value,
       if use.ownership == .destroyingConsume {
         range.insert(use.instruction)
       } else if use.ownership == .forwardingConsume {
-        if let fwd = use.instruction as? ForwardingInstruction {
+        if let fwd = use.instruction.nsilAsForwardingInstruction {
           for result in fwd.forwardedResults {
             worklist.pushIfNotVisited(result)
           }

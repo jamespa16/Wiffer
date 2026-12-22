@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension InstructionRange {
   /// Returns true if this instruction range is fully contained in the liverange of `value`.
@@ -192,12 +192,12 @@ extension Value {
       // Return the single forwarded enclosingValue
       return bfi.enclosingValues[0]
     }
-    if let fi = definingInstruction as? ForwardingInstruction,
+    if let fi = definingInstruction.nsilAsForwardingInstruction,
        let forwardedOp = fi.singleForwardedOperand
     {
        return forwardedOp.value.lookThroughForwardingInstructions
     } else if let termResult = TerminatorResult(self),
-              let fi = termResult.terminator as? ForwardingInstruction,
+              let fi = termResult.terminator.nsilAsForwardingInstruction,
               let forwardedOp = fi.singleForwardedOperand
     {
       return forwardedOp.value.lookThroughForwardingInstructions

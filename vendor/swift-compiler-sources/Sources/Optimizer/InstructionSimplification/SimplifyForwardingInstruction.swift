@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension ForwardingInstruction {
   /// Simplifications which apply to all forwarding instructions, regardless of their kind.

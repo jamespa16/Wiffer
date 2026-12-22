@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
-import OptimizerBridging
+// import AST
+// import SIL
+// import OptimizerBridging
 
 extension Context {
   var bridgedPassContext: BridgedPassContext {
@@ -67,7 +67,7 @@ extension MutatingContext {
       notifyCallsChanged()
 
       for use in closure.callee.uses {
-        if use.instruction is FullApplySite {
+        if use.instruction.nsilAsFullApplySite != nil {
           notifyInstructionChanged(use.instruction)
         }
       }
@@ -94,7 +94,7 @@ extension MutatingContext {
         notifyBranchesChanged()
       }
       notifyInstructionChanged(newApply)
-      return newApply as! FullApplySite
+      return newApply.nsilAsFullApplySite!
     }
     return nil
   }
@@ -178,8 +178,8 @@ extension Instruction {
     return context.bridgedPassContext.canHoistArraySemanticsCall(self.bridged, toInst.bridged)
   }
 
-  func hoistArraySemanticsCall(before toInst: Instruction, _ context: some MutatingContext) {
-    context.bridgedPassContext.hoistArraySemanticsCall(self.bridged, toInst.bridged) // Internally updates dom tree.
+  func hoistArraySemanticsCall(before toInst: Instruction, _ context: any MutatingContext) {
+    BridgedPassContext(context._bridged).hoistArraySemanticsCall(self.bridged, toInst.bridged) // Internally updates dom tree.
     context.notifyInstructionsChanged()
   }
 }

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Removes overflow checks (`cond_fail`s of `*_with_overflow` builtins) that are guarded by
 /// control flow or by other overflow checks.
