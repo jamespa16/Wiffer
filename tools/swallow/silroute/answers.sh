@@ -38,7 +38,7 @@ for p in "${PROGRAMS[@]}"; do
     for k in up our; do
       "$W/wld" "${LINK[@]}" "$b.$k.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.$k.elf" > "$b.$k.link" 2>&1 || { echo "BAD  $n -$o: link ($k)"; head -3 "$b.$k.link"; ok=0; continue; }
       z=(); [[ $k == up ]] && z=(--foreign)
-      "$W/slwrun" ${z[@]+"${z[@]}"} "$b.$k.elf" > "$b.$k.out"
+      "$W/slwrun" ${z[@]+"${z[@]}"} "$b.$k.elf" > "$b.$k.out" 2> "$b.$k.err"
     done
     if [[ $ok == 1 ]] && cmp -s "$b.up.out" "$b.our.out" && ! grep -q '^\[error\|^\[too long\|^\[system call' "$b.our.out"; then
       echo "same $n -$o: $(wc -l < "$b.our.out" | tr -d ' ') lines, $(tail -1 "$b.our.out")"; same=$((same + 1))
