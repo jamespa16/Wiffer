@@ -14,7 +14,9 @@ extension SlwFunctionLowering {
         switch i.nsilKind {
         // Nothing to do.
         case .debugValueInst, .debugStepInst, .allocGlobalInst, .endAccessInst, .fixLifetimeInst, .endLifetimeInst,
-             .extendLifetimeInst, .ignoredUseInst, .deallocStackRefInst:
+             .extendLifetimeInst, .ignoredUseInst, .deallocStackRefInst,
+             // Exclusivity isn't checked at run time, as upstream without EmbeddedDynamicExclusivity.
+             .beginUnpairedAccessInst, .endUnpairedAccessInst:
             break
 
         // Literals and addresses.
@@ -111,6 +113,14 @@ extension SlwFunctionLowering {
         case .pointerToAddressInst: try define(i, try scalar(i, 0))
         case .bindMemoryInst, .rebindMemoryInst: try define(i, f.iconst(.i64, 0))
         case .uncheckedTrivialBitCastInst, .uncheckedBitwiseCastInst, .uncheckedValueCastInst: try bitCast(i)
+        case .destroyNotEscapedClosureInst:
+            // (closure) -> whether somebody else still has it
+            let v = scalars(try value(i, 0))
+            guard let x = v.last else { throw SlwError("not a closure") }
+            let none = f.iconst(.i32, 0)
+            let r = try runtimeCall("swift_isEscapingClosureAtFileLocation", [x, f.symaddr(try m.string([])), none, none, none, none], returns: [.i8])
+            try count(.destroy, .strong, x)
+            try define(i, f.conv(.trunc, r, to: .i1))
         case .thinToThickFunctionInst: try define(i, value([try scalar(i, 0), f.iconst(.i64, 0)]))
 
         // Records.
@@ -146,8 +156,17 @@ extension SlwFunctionLowering {
             guard let e = i as? UncheckedEnumDataAddrInstBase else { throw SlwError("no case") }
             let a = try address(i, 0), l = try layout(try operand(i, 0).type.objectType), k = try enumeration(l, e.caseIndex)
             if k.strategy == .multi && !k.pattern(e.caseIndex).isZero {
-                if i.nsilKind == .uncheckedInPlaceEnumDataAddrInst { throw SlwError("a payload that shares its bits with the tag") }
-                try clearTag(k, try layout(e.type.objectType), a)
+                let p = try layout(e.type.objectType)
+                if i.nsilKind == .uncheckedInPlaceEnumDataAddrInst {
+                    // The enum stays as it is: the payload is read from a copy of its bits.
+                    guard isOnlyRead(e) else { throw SlwError("changing a payload in place that shares its bits with the tag") }
+                    let s = try storage(p)
+                    try copy(p, from: a, to: s)
+                    try clearTag(k, p, s)
+                    try define(i, s)
+                    break
+                }
+                try clearTag(k, p, a)
             }
             try define(i, a)
 
@@ -186,6 +205,7 @@ extension SlwFunctionLowering {
         case .indexAddrInst:
             let l = try layout(try operand(i, 0).type.objectType)
             try define(i, f.ptradd(try address(i, 0), try scalar(i, 1), scale: Int64(l.stride)))
+        case .baseAddrForOffsetInst: try define(i, f.iconst(.i64, 0))
         case .indexRawPointerInst: try define(i, f.ptradd(try scalar(i, 0), try scalar(i, 1)))
 
         case .condFailInst: f.trapif(try scalar(i, 0))
@@ -353,6 +373,34 @@ extension SlwFunctionLowering {
         try define(i, value(out))
     }
 
+    /// Nobody writes to the address or takes the value away.
+    private func isOnlyRead(_ v: Value) -> Bool {
+        var all: [Value] = [v], n = 0
+        while let a = all.popLast() {
+            for u in a.uses {
+                n += 1
+                if n > 1000 { return false }
+                let i = u.instruction
+                switch i.nsilKind {
+                case .structElementAddrInst, .tupleElementAddrInst, .uncheckedInPlaceEnumDataAddrInst, .openExistentialAddrInst:
+                    if i.nsilKind == .openExistentialAddrInst && !i.bridged.OpenExistentialAddr_isImmutable() { return false }
+                    guard let x = i as? SingleValueInstruction else { return false }
+                    all.append(x)
+                case .debugValueInst, .fixLifetimeInst, .loadBorrowInst, .retainValueAddrInst, .switchEnumAddrInst, .selectEnumAddrInst, .existentialMetatypeInst, .valueMetatypeInst: break
+                case .loadInst: if (i as? LoadInst)?.loadOwnership == .take { return false }
+                case .copyAddrInst: if u.index != 0 || (i as? CopyAddrInst)?.isTakeOfSource != false { return false }
+                case .applyInst, .tryApplyInst, .beginApplyInst:
+                    let f = i.operands[0].value.type.bridged.ast.node.function
+                    guard let f, u.index > 0 else { return false }
+                    let before = i.bridged.ApplySite_getNumArguments() - f.parameters.count
+                    guard u.index - 1 >= before, u.index - 1 - before < f.parameters.count, f.parameters[u.index - 1 - before].convention == .Indirect_In_Guaranteed else { return false }
+                default: return false
+                }
+            }
+        }
+        return true
+    }
+
     // MARK: Builtins
 
     private func builtin(_ i: BuiltinInst, _ name: String) throws(SlwError) -> SlwValue {
@@ -424,7 +472,7 @@ extension SlwFunctionLowering {
         case "allocErrorBoxTyped":
             try need(3)
             return value([try runtimeCall("swift_allocObject", x, returns: [.i64])])
-        case "stackAlloc":
+        case "stackAlloc", "unprotectedStackAlloc":
             // (size, stride, alignment)
             guard x.count == 3, let a = f.constant(x[2]), a > 0, a <= 4096, a & (a - 1) == 0 else { throw SlwError("an alignment that isn't known") }
             let old = f.stacksave(), align = max(Int(a), 16)
@@ -435,7 +483,7 @@ extension SlwFunctionLowering {
         case "stackDealloc":
             try need(1)
             guard let k = stackAllocs.lastIndex(where: { $0.address == x[0] }), let last = open.last,
-                  (last.getAs(NsilInstNode.self) as? BuiltinInst)?.name.string == "stackAlloc" else { throw SlwError("not the last memory from stackAlloc") }
+                  (last.getAs(NsilInstNode.self) as? BuiltinInst)?.name.string.hasSuffix("tackAlloc") == true else { throw SlwError("not the last memory from stackAlloc") }
             f.stackrestore(stackAllocs[k].old)
             open.removeLast()
             return value([])

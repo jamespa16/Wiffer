@@ -87,6 +87,7 @@ class Test:
 
     def go(self):
         text = open(self.path, encoding='utf-8', errors='replace').read()
+        self.text = text
         lines = run_lines(text)
         shutil.rmtree(self.t, ignore_errors=True)
         os.makedirs(self.t)
@@ -131,7 +132,7 @@ class Test:
             os.makedirs(w[1], exist_ok=True)
         elif w[0] in ('split', 'split-file'):
             self.split(w[1], w[2])
-        elif w[0] == 'rm':
+        elif w[0] in ('rm', '@FileCheck'):     # (of a text: no program's output)
             return
         elif w[0] in ('@swift-frontend', '@swift-emit-ir', '@swift-emit-sil', '@swiftc_driver', '@build-swift', '@swift-frontend-verify'):
             if w[0] in ('@swift-emit-ir', '@swift-emit-sil') or 'FileCheck' in rest or not any(x in w for x in ('-c', '-emit-module', '-o')):
@@ -241,7 +242,8 @@ class Test:
         code, _, err = run(args + silence + whole + ['-emit-sil', '-o', name + '.sil'], cwd=self.t)
         if code:
             raise Other('swiftc -emit-sil: ' + first_error(err))
-        code, log, err = run([self.tools['silroute'], 'object', DECLS, name + '.sil', name + '.our.o'] + [x for m in self.modules for x in ('--decls', m)] +
+        libs = [self.tools['sync']] if 'import Synchronization' in self.text else []
+        code, log, err = run([self.tools['silroute'], 'object', DECLS, name + '.sil', name + '.our.o', '--verify'] + [x for m in libs + self.modules for x in ('--decls', m)] +
                            (['--separate'] if self.modules or emits_module else []))
         if emits_module:
             self.modules.append(name + '.sil')
@@ -341,6 +343,13 @@ def main():
     tools['onone'] = onone
     info = run(['swiftc', '-print-target-info', *TARGET])[1]
     tools['table'] = re.search(r'"runtimeResourcePath": "(.*?)"', info)[1] + '/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a'
+    # The declarations of module Synchronization, as `--decls` wants them.
+    tools['sync'] = os.path.join(work, 'Synchronization.sil')
+    if not os.path.exists(tools['sync']):
+        module = re.search(r'"runtimeResourcePath": "(.*?)"', info)[1] + '/embedded/Synchronization.swiftmodule/x86_64-unknown-none-elf.swiftmodule'
+        code, _, err = run(['swiftc', '-frontend', *TARGET, '-enable-experimental-feature', 'Embedded', '-parse-stdlib', '-module-name', 'Synchronization', '-emit-sil', module, '-o', tools['sync']])
+        if code:
+            sys.exit(err)
     tools['rt'] = [os.path.join(work, 'start.o'), os.path.join(work, 'rt.o')]
     for s, o in (('start.S', 'start.o'), ('rt.c', 'rt.o')):
         code, _, err = run(['clang'] + CFLAGS + ['-fPIC', '-c', os.path.join(HERE, 'rt', s), '-o', os.path.join(work, o)])

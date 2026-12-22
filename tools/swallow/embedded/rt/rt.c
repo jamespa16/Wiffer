@@ -80,6 +80,7 @@ W int vfprintf(FILE *f, const char *s, va_list a) {
   return 0;
 }
 W int printf(const char *s, ...) { va_list a; va_start(a, s); int r = vfprintf(&out, s, a); va_end(a); return r; }
+W int vprintf(const char *s, va_list a) { return vfprintf(&out, s, a); }
 W int fprintf(FILE *f, const char *s, ...) { va_list a; va_start(a, s); int r = vfprintf(f, s, a); va_end(a); return r; }
 
 W void exit(int code) { fflush(0); for (;;) CALL(231, code, 0, 0); }

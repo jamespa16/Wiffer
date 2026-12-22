@@ -84,6 +84,9 @@ extension SlwModule {
         case "_swift_stdlib_memcmp":
             try parameters(3); try results([.i32])
             f.tailcall(try runtime("memcmp"), s.sig, [f.arg(0), f.arg(1), f.arg(2)])
+        case "_swift_stdlib_strlen":
+            try parameters(1); try results([.i64])
+            f.tailcall(try runtime("strlen"), s.sig, [f.arg(0)])
         default: if !(try lowerMachine(name, s)) { throw SlwError("no such function in EmbeddedShims.h or bridge.h") }
         }
     }
