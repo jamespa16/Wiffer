@@ -182,6 +182,10 @@ func goldenTests(_ t: Tests) {
     golden("lea for three-operand sums", .swallow, [i64, i64], [.i64], "leaq 7(%rdi,%rsi,8), %rax\nret") { _, f in
         f.ret([f.ptradd(f.arg(0), f.arg(1), scale: 8, 7)])
     }
+    golden("an index less Int64.min doesn't fit an address", .swallow, [i64, i64], [.i64],
+           "movabsq $0x8000000000000000, %rax\naddq %rax, %rsi\nmovq (%rdi,%rsi), %rax\nret") { _, f in
+        f.ret([f.load(.i64, f.ptradd(f.arg(0), f.bin(.add, f.arg(1), f.iconst(.i64, .min))))])
+    }
     golden("zero, and small constants", .swallow, [], [.i64, .i64, .i64], "xorl %eax, %eax\nmovl $5, %edx\nmovq $-1, %rcx\nret") { _, f in
         f.ret([f.iconst(.i64, 0), f.iconst(.i64, 5), f.iconst(.i64, -1)])
     }
