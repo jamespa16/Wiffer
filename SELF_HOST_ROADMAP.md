@@ -778,6 +778,35 @@ binary loads, passes the vendored verifier, prints back equal, and the
 vendored passes run on it without breaking verification. The applicable
 `test/SILOptimizer` cases pass at a recorded floor.
 
+**In progress (2026-12-21).** Split into `lib/siltext` (text), `lib/nativesil`
+(storage and the SIL API), then a second wave: text into NativeSIL, the
+analyses, the verifier and the passes. Neither lib is in `lib/swallow`, whose
+tests take about ten minutes.
+
+*SIL text, done* (SDK.md "siltext"):
+- Reads and prints the pinned `swiftc`'s SIL one top-level item at a time. The
+  kernel and all 27 programs round-trip byte for byte at -Onone (831 MB, 6.98M
+  instructions) and -Osize (1,695 MB, 10.57M), as do nine of them and the
+  stdlib in raw ownership form: `SILTEXT_CORPUS=build/silcorpus ./run.sh
+  --hosttest siltext`, 2,127 passed, 35 s, 117 MiB. No instruction is kept as
+  text. Users, predecessors, loop headers and comment columns are recomputed;
+  where upstream's order of users or predecessors differs from ours, the set is
+  checked and the order copied (486k use lists at -Osize). Demangled names in
+  comments are copied, not checked.
+- 712 of the 714 vendored `test/SILOptimizer` files parse and print stably. The
+  other two are named in the test: one that `swiftc` rejects too, one that is a
+  bundle containing C.
+- **Declarations:** SIL text declares only the program's own types. The stdlib's
+  come from compiling the vendored stdlib once as module `Swift`
+  (`tools/swallow/silcorpus/stdlib.sh`, 9 s, 577 types) and reading its header.
+  All types reached by the 28 binaries resolve except two local to functions
+  (`Frame` in lib/css/syntax.swift, `Baseline` in gpu_user_selftest.swift),
+  which text never declares.
+- The corpus is made by `tools/swallow/silcorpus/corpus.sh` (206 MB compressed,
+  in build/, not checked in). With a bridging header, `swiftc -emit-sil -o -`
+  writes to stderr. `swiftc -frontend -parse-sil -emit-silgen x.sil` prints
+  hand-written SIL in upstream's form, a useful oracle.
+
 ---
 
 ## Phase SH6: the back end (upstream SIL → Wiffer boots)

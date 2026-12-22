@@ -1595,6 +1595,30 @@ front.hasErrors; front.files; main.operators; front.parseOnly(source)
   `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
   [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.
 
+### siltext
+
+Reader and printer for the SIL text the pinned `swiftc` prints
+(SELF_HOST_ROADMAP.md SH5). I/O-free, streaming, no deps; malformed text is an
+error with a position.
+
+```swift
+let ctx = StxContext()                                     // interns names and types: equal ids, same type as written
+let reader = StxReader(ctx, mode: .printed, ...)           // .source for hand-written SIL; limits:, read: (a chunk source)
+while let item = try reader.next() { out(StxPrinter(ctx).print(item)) }   // throws(StxError)
+ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
+```
+
+- `StxFunction`: linkage, attributes, type, effects, optional `StxBody` (flat
+  arrays `blocks`, `blockArgs`, `insts`, `args`, side tables for debug
+  variables and locations). `StxUses` gives uses, predecessors, successors.
+- The instruction grammar is one table, `StxGrammar` in `insts.swift`. Unknown
+  opcodes and attributes are errors.
+- `StxTypeTable`: the types SIL headers declare; `add(declarationText)`,
+  `addShims()`, `endLibrary()`, `members(t)` (generic arguments substituted),
+  `triviality(t)`. No layout.
+- Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
+  also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
+
 ---
 
 ## 8. Writing and testing a library
