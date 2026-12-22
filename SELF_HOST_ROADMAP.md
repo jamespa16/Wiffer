@@ -807,6 +807,27 @@ tests take about ten minutes.
   writes to stderr. `swiftc -frontend -parse-sil -emit-silgen x.sil` prints
   hand-written SIL in upstream's form, a useful oracle.
 
+*NativeSIL core, done* (`lib/nativesil/README.md`):
+- Upstream's `Sources/{Basic,AST,SIL}` compile as they are, with 64 small
+  scripted edits, except the two `Registration.swift`. What we wrote is the
+  C++ bridging layer under them, in Swift over our own storage, so the API is
+  upstream's by construction. `Basic` and `AST` are now vendored too. Three
+  `.def` and two `.cpp` files are vendored as input for our table generator
+  and as the reference for ownership rules; they are never compiled.
+- All 240 instruction kinds and 290 builtins, use lists, types, declarations,
+  conformances, substitution, Builder, Cloner, SSAUpdater, walkers, access
+  paths and upstream's Swift verifier work on hand-built functions:
+  `--hosttest nativesil` 892 passed, about 1 minute and 1 GB.
+- An instruction costs 128 bytes plus 32 per operand (174 in all in a
+  100,000-instruction function). `browse` at -Osize would be about 0.9 GB held
+  at once, so lowering works function by function.
+- Only the Swift part of upstream's verifier exists here; the larger C++ one
+  doesn't. The ownership and memory rules follow upstream's C++ but haven't been
+  compared with `swiftc` yet.
+- Of 141 vendored pass files, 131 typecheck against it
+  (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
+  other 10 have 23 errors.
+
 ---
 
 ## Phase SH6: the back end (upstream SIL → Wiffer boots)

@@ -57,7 +57,8 @@ Say which of these you ran and which you didn't.
   no recursion on input depth.
 - Don't remove `-Xfrontend -disable-swift-specific-llvm-optzns` from the
   build flags (Swift's LLVM ARC passes broke Array copy-on-write).
-- Don't edit generated files: `lib/js-dom/jsdom_generated.swift` (from
+- Don't edit generated files: `lib/nativesil/nsil_*_generated.swift` (from
+  `tools/swallow/gen_nsil_*.py`), `lib/js-dom/jsdom_generated.swift` (from
   `lib/js-dom/idl/` via `tools/gen_bindings.py`), `lib/html/HTMLEntities.swift`
   and `HTMLNames.swift` (from `lib/html/tools/`).
 

@@ -1595,6 +1595,18 @@ front.hasErrors; front.files; main.operators; front.parseOnly(source)
   `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
   [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.
 
+### nativesil
+
+SIL as Swift objects: the API of `swiftc`'s Swift `SIL` module (`Function`,
+`BasicBlock`, `Instruction`, `Builder`, `Type`, `Cloner`, ...), compiled from
+`vendor/swift-compiler-sources` over our own storage (SELF_HOST_ROADMAP.md SH5).
+`lib/nativesil/README.md` is its reference: the rules for clients (the module
+owns every node and must outlive all references), registering declarations,
+making instructions (`Builder` or `NsilInstSpec`), verifying, known
+differences. Don't edit `nsil_tables_generated.swift` or
+`nsil_casts_generated.swift` (`tools/swallow/gen_nsil_tables.py`,
+`gen_nsil_casts.py`).
+
 ### siltext
 
 Reader and printer for the SIL text the pinned `swiftc` prints
