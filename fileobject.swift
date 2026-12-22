@@ -200,6 +200,12 @@ var maxFileBytes: Int { min(1 << 30, pmm.totalFrames * frameSize / 4) }
 /// (or below a removed directory or an unmount) has its writes dropped, so
 /// nothing brings back a deleted name.
 ///
+/// SH11: a file under a mount is read from its volume as it is asked for: a
+/// read-only handle reads the node's bytes as they are now (FSNode.openRead
+/// keeps them on the disk), a writable one its own snapshot, the file as it
+/// was opened (`base`, pinned). `copy` is made from the snapshot by the first
+/// write that isn't a plain append.
+///
 /// Memory: write checks heapCanTake before the copy grows, so a big write,
 /// or a seek far past the end and a write, fails with ENOMEM (ENOSPC past
 /// maxFileBytes) instead of running the kernel out of memory.
@@ -221,6 +227,13 @@ final class VFSFile: FileObject {
     private var originalSize = 0
     private var originalRevision: UInt64 = 0
     private var appendDelta: [UInt8]?
+    /// SH11: the snapshot on disk, while `copy` hasn't been made from it.
+    private var base: FATFile?
+    /// SH11: a read-only handle's view of the node's bytes at `viewRevision`.
+    private var view: FATFile?
+    private var viewRevision: UInt64 = 0
+    /// openRead / pin done and not yet undone.
+    private var holdsNode = false
     /// A directory's entries, taken at the first readdir.
     var entries: [FSNode]?
     var entryIndex = 0
@@ -233,17 +246,59 @@ final class VFSFile: FileObject {
         self.append = append
         super.init()
         if write && !node.isDirectory {
-            copy = truncate ? [] : node.contents
+            if !truncate {
+                if let disk = node.disk {
+                    base = FATFile(disk.volume, disk.extent)
+                    disk.volume.pin(disk.extent.cluster)
+                } else {
+                    copy = node.contents
+                }
+            }
             dirty = truncate
             appendOnly = !truncate
-            originalSize = copy.count
+            originalSize = base?.size ?? copy.count
             originalRevision = node.contentRevision
             if append && !read && !truncate { appendDelta = [] }
+        } else if !node.isDirectory {
+            node.openRead()
+            holdsNode = true
         }
     }
 
+    /// Let go of the file's clusters (at the last close, or if the open
+    /// fails after all). CPU 0.
+    func release() {
+        view = nil
+        if holdsNode { holdsNode = false; node.closeRead() }
+        if let b = base { base = nil; b.volume.unpin(b.extent.cluster) }
+    }
+
+    /// Make `copy` from the snapshot on disk. 0, or an errno.
+    private func loadCopy() -> Int {
+        guard let b = base else { return 0 }
+        guard heapCanTake(b.size + 64 * 1024) else { return Errno.ENOMEM }
+        do throws(FATError) { copy = try b.volume.contents(of: b.extent) } catch { return errnoFor(FSError(error)) }
+        copyIsPrivate = true
+        release()
+        return 0
+    }
+
+    /// `n` bytes of `file` from `position`.
+    private func readDisk(_ file: FATFile, _ n: Int) -> IOResult {
+        var failure: FATError? = nil
+        let out = [UInt8](unsafeUninitializedCapacity: n) { buf, count in
+            do throws(FATError) {
+                try file.volume.read(file, at: position, into: UnsafeMutableRawBufferPointer(rebasing: UnsafeMutableRawBufferPointer(buf)[0..<n]))
+                count = n
+            } catch { failure = error }
+        }
+        if let failure { return .error(errnoFor(FSError(failure))) }
+        position += n
+        return .data(out)
+    }
+
     override var needsCPU0: Bool { true }
-    var size: Int { canWrite ? (appendDelta.map { originalSize + $0.count } ?? copy.count) : node.size }
+    var size: Int { canWrite ? (appendDelta.map { originalSize + $0.count } ?? base?.size ?? copy.count) : node.size }
 
     override func ready() -> Int16 { WaitEvent.readable | WaitEvent.writable }
 
@@ -252,6 +307,15 @@ final class VFSFile: FileObject {
         guard !node.isDirectory else { return .error(Errno.EISDIR) }
         let n = min(max, size - position)
         guard n > 0 else { return .data([]) }
+        if canWrite {
+            if let base { return readDisk(base, n) }
+        } else if let disk = node.disk {
+            if view == nil || viewRevision != node.contentRevision {
+                view = FATFile(disk.volume, disk.extent)
+                viewRevision = node.contentRevision
+            }
+            return readDisk(view!, n)
+        }
         let out = canWrite ? Array(copy[position..<position + n]) : Array(node.contents[position..<position + n])
         position += n
         return .data(out)
@@ -279,6 +343,10 @@ final class VFSFile: FileObject {
             position = size
             dirty = true
             return .count(bytes.count)
+        }
+        if base != nil {
+            let e = loadCopy()
+            if e != 0 { return .error(e) }
         }
         if append { position = copy.count }
         guard position <= limit, bytes.count <= limit - position else { return .error(Errno.ENOSPC) }
@@ -345,6 +413,7 @@ final class VFSFile: FileObject {
     override func finalClose() -> Int {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
+        defer { release() }
         guard dirty else { return 0 }
         dirty = false
         // Wherever the node is now (renamed, or below a renamed directory);
@@ -356,16 +425,12 @@ final class VFSFile: FileObject {
             // snapshot is current.
             if appendOnly && node.contentRevision == originalRevision {
                 let deltaSize = appendDelta?.count ?? copy.count - originalSize
-                // The delta (when cut from the copy), then the node's bytes
-                // growing (Array growth: up to twice their capacity); under a
-                // mount, FAT without append recovery also reads the file back
-                // and joins the delta to it.
-                let newSize = node.size + deltaSize
-                let grown = max(newSize, 2 * node.contents.capacity) + 64
-                let onDisk = vfs.mountPoint(of: node) != nil
+                // The delta (when cut from the copy), then a RAM file's bytes
+                // growing (Array growth: up to twice their capacity). (Under a
+                // mount vfs.write checks what the volume needs.)
+                let grown = node.disk == nil ? max(node.size + deltaSize, 2 * node.contents.capacity) + 64 : 0
                 let cut = appendDelta == nil && originalSize > 0 ? deltaSize : 0
-                let total = cut + grown + (onDisk ? 2 * newSize : 0)
-                guard heapCanTake(total, largest: grown) else { throw .noMemory }
+                guard heapCanTake(cut + grown, largest: max(cut, grown)) else { throw .noMemory }
                 let delta = appendDelta ?? (originalSize == 0 ? copy : Array(copy[originalSize...]))
                 // Release the original snapshot before extending the VFS buffer,
                 // keeping its append amortized rather than triggering a full COW.
@@ -373,6 +438,8 @@ final class VFSFile: FileObject {
                 try vfs.write(now, delta, append: true)
             } else {
                 if let delta = appendDelta {
+                    let e = loadCopy()
+                    if e != 0 { return e }
                     guard heapCanTake(copy.count + delta.count + 64) else { throw .noMemory }
                     copy += delta
                 }

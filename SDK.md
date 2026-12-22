@@ -108,6 +108,23 @@ In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
 SLIRP: guest `10.0.2.15`, host/gateway `10.0.2.2`, DNS `10.0.2.3`. `/disk` is
 a persistent FAT32 volume (`build/disk.img`); everything else is RAM.
 
+`./run.sh --selfhost` boots a bigger machine from its own GPT disk
+(`build/selfhost.img`, made and kept up to date by
+`tools/selfhost/mkimage.py`): the EFI System Partition is at `/boot`, the
+first basic data partition at `/disk` (both found by type), and the
+checkout's tracked files are in `/disk/src/wiffer`. Partitions are block
+devices named after their disk (`vda1`, `vda2`; see `disks`). On the host,
+`tests/fat32.py --part data ls|cat|put|fsck build/selfhost.img ...` works on
+the data partition.
+
+A file on a disk is read as it is asked for, through a block cache of at
+most 1/16 of memory (256 MiB at most), so it may be bigger than memory. A
+handle opened for reading only sees later changes to the file; one opened
+for writing works on the file as it was at open, and its first write that
+isn't an append loads all of it (ENOMEM if it doesn't fit). An open file's
+bytes stay readable after it is removed or replaced; after its volume is
+unmounted, reads fail with EIO.
+
 ### Testing it
 
 * **Library code**: put it in `lib/`, test it on the host
@@ -161,8 +178,9 @@ These apply to programs and to `lib/`:
 
 Memory: the heap is the kernel's `heap.swift`, fed by `map()`/`unmap()`.
 Out of memory makes allocation return nil, so the program faults (address 0
-is unmapped). The user stack is 1 MiB with a guard page below it, so deep
-recursion faults: write parsers iteratively.
+is unmapped). The user stack is 1 MiB with a guard below it, so deep
+recursion faults: write parsers iteratively. A program that needs more says
+so in its ELF file (`PT_GNU_STACK`'s p_memsz: section 6, Address space).
 
 ---
 
@@ -667,8 +685,14 @@ ETIMEDOUT 110, ECONNREFUSED 111, EHOSTUNREACH 113, EALREADY 114,
 EINPROGRESS 115.
 
 **Address space** (`UserLayout`): image at `0x100_0000_0000`; `map()` from
-`0x4000_0000_0000`; stack top `0x7F80_0000_0000`, 1 MiB, guard page below;
-spawn args ≤ 256 and ≤ 64 KiB. The initial stack is SysV (argc, argv,
+`0x4000_0000_0000`; stack top `0x7F80_0000_0000`, 1 MiB (`stackSize`), 64 KiB
+guard below that `map()` never uses. A `PT_GNU_STACK` program header with a
+bigger p_memsz gets that much stack, up to 256 MiB (`maxStackSize`); pages
+are allocated as they are touched, for .bss too. (`user/user.ld` has the
+header with p_memsz 0. ld.lld ignores `-z stack-size` when the linker
+script lists the program headers.) Spawn args ≤ 32,768 and ≤ 2 MiB with
+their NULs; they are at the top of the stack, which grows by what they take
+beyond 64 KiB. The initial stack is SysV (argc, argv,
 NULL, envp, NULL, auxv); `_start` calls `wiffer_init`, then `main`, then
 `wiffer_exit`.
 

@@ -75,17 +75,15 @@ func sysOpen(_ p: Process, _ pathPtr: UInt64, _ pathLen: UInt64, _ flagBits: UIn
         }
         guard let n = node else { errno = Errno.ENOENT; return }
         if n.isDirectory && wantsWrite { errno = Errno.EISDIR; return }
-        // Readable handles and writable snapshots must retain their bytes even
-        // if the file is later unlinked. Truncation does not need old contents.
-        if !n.isDirectory && !(wantsWrite && flagBits & OpenFlags.truncate != 0) {
-            do throws(FSError) { _ = try n.readContents() }
-            catch { errno = errnoFor(error); return }
-        }
+        // (The handle keeps the file's bytes readable even if it is unlinked.)
         file = VFSFile(node: n, path: path, read: flagBits & OpenFlags.read != 0, write: wantsWrite,
                        append: flagBits & OpenFlags.append != 0, truncate: flagBits & OpenFlags.truncate != 0)
     }
     guard let file else { return fail(errno) }
-    guard let fd = p.fds.install(file) else { return fail(Errno.EMFILE) }
+    guard let fd = p.fds.install(file) else {
+        onCPU0 { file.release() }
+        return fail(Errno.EMFILE)
+    }
     return fd
 }
 
@@ -372,6 +370,7 @@ func errnoFor(_ e: ExecError) -> Int {
     case .notExecutable: return Errno.ENOEXEC
     case .noMemory: return Errno.ENOMEM
     case .tooManyArguments: return Errno.E2BIG
+    case .ioError: return Errno.EIO
     }
 }
 
@@ -383,6 +382,9 @@ func sysSpawn(_ p: Process, _ pathPtr: UInt64, _ pathLen: UInt64, _ argvPtr: UIn
     guard argvLen <= UInt64(UserLayout.maxArgBytes) else { return fail(Errno.E2BIG) }
     var argv: [String] = []
     if argvLen > 0 {
+        // The blob, a String per argument, the stack's image: in all well
+        // under 8 times its size.
+        guard heapCanTake(8 * Int(argvLen) + 64 * 1024, largest: 2 * Int(argvLen)) else { return fail(Errno.ENOMEM) }
         guard let blob = copyIn(argvPtr, Int(argvLen)) else { return fail(Errno.EFAULT) }
         guard blob.last == 0 else { return fail(Errno.EINVAL) }
         for part in blob.dropLast().split(separator: 0, omittingEmptySubsequences: false) {

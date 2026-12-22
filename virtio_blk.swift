@@ -217,14 +217,16 @@ func diskInit() {
         print("\(name): virtio-blk at \(dev.location), \(blk.sectorCount) sectors (\(blk.byteCount >> 20) MiB)\(blk.readOnly ? ", read-only" : "")\(blk.canFlush ? "" : ", no flush")")
         letter += 1
     }
-    // Phase Y: FAT timestamps from the CMOS clock, and vda at /disk.
+    gptScan() // SH11: partitions as vda1, vda2...
+    // Phase Y: FAT timestamps from the CMOS clock, and vda at /disk (SH11: or
+    // a GPT disk's partitions at /boot and /disk, by type).
     fatClock = {
         let t = rtcNow()
         return FATTimestamp(year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, second: t.second)
     }
-    if let vda = blockDevice(named: "vda") {
-        _ = try? vfs.mkdir("/disk")
-        print(mountLine(vda, at: "/disk", in: vfs))
+    for m in diskMounts(blockDevices) {
+        _ = try? vfs.mkdir(m.dir)
+        print(mountLine(m.dev, at: m.dir, in: vfs))
     }
 }
 
@@ -276,6 +278,11 @@ func volumeUsage(_ v: FATVolume) -> String {
 func mountPath(of dev: BlockDevice, in fs: FileSystem) -> String? {
     for m in fs.mounts {
         if let v = m.volume, v.device === dev { return fs.path(of: m) }
+    }
+    // SH11: a disk is in use while a partition of it is.
+    for d in blockDevices {
+        guard let p = d as? PartitionDevice, p.disk === dev else { continue }
+        if let at = mountPath(of: p, in: fs) { return at }
     }
     return nil
 }
@@ -371,6 +378,7 @@ extension Shell {
                 guard args.count == 1 || args.count == 2 else { sh.say("usage: mkfs <dev> [label]"); return }
                 guard let dev = blockDevice(named: args[0]) else { sh.say("mkfs: \(args[0]): no such disk"); return }
                 if let at = mountPath(of: dev, in: sh.fs) { sh.say("mkfs: \(dev.name): mounted at \(at) (umount first)"); return }
+                if isPartitioned(dev) { sh.say("mkfs: \(dev.name): has partitions (format one of those: see `disks`)"); return }
                 do throws(FATError) {
                     try FATVolume.format(dev, label: args.count == 2 ? String(args[1]) : "WIFFER")
                     let v = try FATVolume.mount(dev)
