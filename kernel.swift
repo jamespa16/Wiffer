@@ -95,6 +95,7 @@ func kernelMain() -> Never {
     // Either way the event loop is task 0 and each shell is a task (Phase H).
     let cmdline = kernelCmdline()
     print("cmdline: '\(String(decoding: cmdline, as: UTF8.self))'")
+    print(bootFilesLine()) // SH12
     if kernelCmdlineHas("nodesktop") { runShellTask() }
     runDesktop()
 }

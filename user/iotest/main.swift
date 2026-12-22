@@ -393,6 +393,22 @@ if oldMode >= 0 {
     check("console_mode restores", Console.setMode(UInt64.max, fd: 1) == oldMode)
 }
 
+// SH12: sync, fs_space, boot_info.
+do throws(SysError) {
+    try FS.sync()
+    let here = try FS.space("."), root = try FS.space("/")
+    check("fs_space", here.free > 0 && here.free <= here.total && here.clusterSize > 0 && root.onDisk == 0
+          && here.onDisk == (base.hasPrefix("/disk") ? 1 : 0))
+    let boot = try bootInfo(), again = try bootInfo()
+    check("boot_info", boot.kernelSize > 100_000 && boot.rootfsSize > boot.kernelSize && boot.kernelHash.0 != boot.rootfsHash.0
+          && boot.kernelHash == again.kernelHash && boot.rootfsHash == again.rootfsHash)
+} catch {
+    check("sync, fs_space, boot_info (\(error.message))", false)
+}
+check("fs_space of nothing is ENOENT", errnoOf(withPath("/no/such") { syscall(SyscallNumber.fsSpace, $0, $1, 0) }) == Errno.ENOENT)
+check("bad pointers are EFAULT", errnoOf(syscall(SyscallNumber.bootInfo, 8)) == Errno.EFAULT
+      && errnoOf(withPath("/") { syscall(SyscallNumber.fsSpace, $0, $1, 8) }) == Errno.EFAULT)
+
 // Leave the scratch directory.
 _ = try? FS.chdir("/")
 _ = try? FS.unlink(work)
