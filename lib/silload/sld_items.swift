@@ -215,7 +215,12 @@ extension SldLoader {
         let t = d.typeName.isEmpty ? table.canonical(d.type.type) : ctx.internType(.name, name: d.typeName)
         guard let n = try nominalDecl(t) else { throw SldError("unknown type " + ctx.text(t)) }
         for a in d.attributes where ctx.text(a) != "[serialized]" { throw unsupported("deinit attribute " + ctx.text(a)) }
-        module.setDeinit(n, try function(named: d.function), isSerialized: !d.attributes.isEmpty)
+        let f = try function(named: d.function)
+        if d.typeName.isEmpty, ctx[d.type.type].count > 0 {
+            // `$S<Int>`: only for this instance of the type.
+            module.addSpecializedDeinit(BridgedType(try type(d.type.type, root, lowered: true)), f)
+            n.nsilSetDestructor()
+        } else { module.setDeinit(n, f, isSerialized: !d.attributes.isEmpty) }
     }
 
     // MARK: scopes

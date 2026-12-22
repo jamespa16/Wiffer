@@ -95,6 +95,12 @@ final class SldPrinter {
             x.function = name(BridgedFunction(obj: d.function).getName())
             body(.moveOnlyDeinit(x))
         }
+        for d in module.specializedDeinits {
+            var x = StxMoveOnlyDeinit()
+            x.type = type(d.type)
+            x.function = name(BridgedFunction(obj: d.function).getName())
+            body(.moveOnlyDeinit(x))
+        }
     }
 
     func linkage(_ l: BridgedLinkage, isDefinition: Bool) -> StxName {

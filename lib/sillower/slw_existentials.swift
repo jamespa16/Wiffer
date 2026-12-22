@@ -70,6 +70,18 @@ extension SlwLayout {
     /// Fits the three words of an existential.
     var isInline: Bool { size <= 24 && align <= 8 }
 
+    /// It can't be copied: there is a value with a `deinit` in it.
+    var hasDeinit: Bool {
+        if isTrivial { return false }
+        if deinitOf != nil { return true }
+        switch shape {
+        case .scalars, .dynamic, .opaque: return false
+        case .record(let fields): return fields.contains { $0.layout.hasDeinit }
+        case .array(let e, _): return e.hasDeinit
+        case .enumeration(let e): return e.payloads.contains { $0?.hasDeinit ?? false }
+        }
+    }
+
     /// A copy isn't the same bytes: there are weak references or existentials in it.
     var isCopiedInPlace: Bool {
         if isTrivial { return false }
@@ -102,12 +114,36 @@ extension SlwModule {
     func witnessTable(_ c: BridgedConformance) throws(SlwError) -> Int32 {
         guard c.isConcrete(), let key = c.opaqueValue else { throw SlwError("a conformance that isn't known") }
         if let s = witnessSymbols[key] { return s }
-        guard let t = sil.witnessTable(of: c), !t.isDeclaration else { throw SlwError("no witness table for " + slwName(c.getType()) + ": " + slwDeclName(c.node.proto)) }
+        // With `separate` every object names it the same; Wld finds one that isn't here.
+        let shared = "slw.witnesses." + slwName(c.getType()) + ": " + slwDeclName(c.node.proto)
+        guard let t = concreteTable(c) else {
+            if separate {
+                let s = module.symbol(shared, .external)
+                witnessSymbols[key] = s
+                return s
+            }
+            throw SlwError("no witness table for " + slwName(c.getType()) + ": " + slwDeclName(c.node.proto))
+        }
         guard t.entries.count == (try requirements(c.node.proto)).count else { throw SlwError("witness tables of one protocol with different entries") }
-        let s = module.symbol(".Lslw.witnesses.\(witnessSymbols.count)", .internal)
+        let s = separate ? module.symbol(shared, .weakHidden) : module.symbol(".Lslw.witnesses.\(witnessSymbols.count)", .internal)
         witnessSymbols[key] = s
+        // Several conformances can lead to one table.
+        if witnessTables.contains(where: { $0.symbol == s }) { return s }
         witnessTables.append(SlwWitnessTable(symbol: s, table: t))
         return s
+    }
+
+    /// A class has its superclass's table if it has none of its own.
+    private func concreteTable(_ c: BridgedConformance) -> NsilWitnessTable? {
+        if let t = sil.witnessTable(of: c), !t.isDeclaration { return t }
+        var u = c.getType()
+        for _ in 0 ..< 1000 {
+            guard u.type != nil else { return nil }
+            for t in sil.witnessTables where !t.isDeclaration && t.conformance.isValid() && t.conformance.node.proto === c.node.proto && t.conformance.getType().type == u.type { return t }
+            guard u.node.decl.decl is ClassDecl else { return nil }
+            u = u.getSuperClassType()
+        }
+        return nil
     }
 
     /// Some code reads this entry.
@@ -193,14 +229,15 @@ extension SlwModule {
             helpers.append((h, .valueWitness(w, l)))
             return h
         }
-        let copy = helper(.copy, "copy")
+        let copy = l.hasDeinit ? -1 : helper(.copy, "copy")
         var bytes = [UInt8](repeating: 0, count: 88)
         func put(_ v: Int, _ at: Int, _ size: Int) { for k in 0 ..< size { bytes[at + k] = UInt8(truncatingIfNeeded: v >> (8 * k)) } }
         put(l.size, SlwValueWitness.sizeAt, 8)
         put(l.stride, SlwValueWitness.strideAt, 8)
         put(l.align - 1 | (l.isTrivial ? 0 : SlwValueWitness.nonTrivial) | (l.isInline ? 0 : SlwValueWitness.nonInline), SlwValueWitness.flagsAt, 4)
-        let relocs = [CgDataReloc(offset: SlwValueWitness.destroyAt, symbol: helper(.destroy, "destroy")), CgDataReloc(offset: SlwValueWitness.copyAt, symbol: copy),
+        var relocs = [CgDataReloc(offset: SlwValueWitness.destroyAt, symbol: helper(.destroy, "destroy")),
                       CgDataReloc(offset: SlwValueWitness.takeAt, symbol: l.isTrivial ? copy : helper(.take, "take"))]
+        if copy >= 0 { relocs.append(CgDataReloc(offset: SlwValueWitness.copyAt, symbol: copy)) }
         try cg { () throws(CgError) in try self.module.define(CgData(symbol: s, bytes: bytes, size: 88, relocs: relocs, writable: false)) }
         return s
     }
@@ -212,7 +249,7 @@ extension SlwModule {
         case .function, .silFunction: return (0x302, nil)
         case .metatype: return (0x304, nil)
         case .existentialMetatype: return (0x306, nil)
-        case .existential, .nominal where t.node.kind == .existential || t.node.decl.decl is ProtocolDecl:
+        case _ where t.node.kind == .existential || t.node.decl.decl is ProtocolDecl:
             let p = t.node.protocols
             return (0x303, p.count == 1 && layouts.ast.isStdlibDecl(p[0], "Error") ? 2 : t.isClassExistential() ? 1 : 0)
         default: return (t.isOptional() ? 0x202 : t.node.decl.decl is EnumDecl ? 0x201 : 0x200, nil)

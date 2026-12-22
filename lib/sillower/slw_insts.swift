@@ -46,7 +46,7 @@ extension SlwFunctionLowering {
              .refToBridgeObjectInst, .bridgeObjectToWordInst, .endCOWMutationInst, .endInitLetRefInst,
              .refToUnmanagedInst, .unmanagedToRefInst, .refToUnownedInst, .unownedToRefInst, .convertFunctionInst,
              .convertEscapeToNoEscapeInst, .moveValueInst, .beginBorrowInst, .copyableToMoveOnlyWrapperValueInst,
-             .moveOnlyWrapperToCopyableValueInst, .uncheckedOwnershipConversionInst:
+             .moveOnlyWrapperToCopyableValueInst, .uncheckedOwnershipConversionInst, .dropDeinitInst:
             try define(i, try value(i, 0))
         case .beginDeallocRefInst: try beginDealloc(i)
         case .bridgeObjectToRefInst: try define(i, f.bin(.and, try scalar(i, 0), f.iconst(.i64, 0x0FFF_FFFF_FFFF_FFF8)))
@@ -55,7 +55,8 @@ extension SlwFunctionLowering {
         // Reference counts.
         case .strongRetainInst, .retainValueInst, .unmanagedRetainValueInst, .strongReleaseInst, .releaseValueInst, .unmanagedReleaseValueInst, .destroyValueInst:
             let isCopy = i.nsilKind == .strongRetainInst || i.nsilKind == .retainValueInst || i.nsilKind == .unmanagedRetainValueInst
-            try count(isCopy ? .copy : .destroy, try layout(try operand(i, 0).type), try value(i, 0))
+            let v = try operand(i, 0)
+            try count(isCopy ? .copy : .destroy, try layout(v.type), try value(i, 0), onlyFields: v is DropDeinitInst)
         case .retainValueAddrInst, .releaseValueAddrInst:
             try count(i.nsilKind == .retainValueAddrInst ? .copy : .destroy, try layout(try operand(i, 0).type.objectType), at: try address(i, 0))
         case .copyValueInst, .strongCopyUnmanagedValueInst:
@@ -181,7 +182,7 @@ extension SlwFunctionLowering {
         case .destroyAddrInst:
             let t = try operand(i, 0).type.objectType
             if try layouts.layout(t.bridged).isDynamic { try destroyDynamic(t.bridged.ast, try address(i, 0)); break }
-            try count(.destroy, try layout(try operand(i, 0).type.objectType), at: try address(i, 0))
+            try count(.destroy, try layout(t), at: try address(i, 0), onlyFields: try operand(i, 0) is DropDeinitInst)
         case .indexAddrInst:
             let l = try layout(try operand(i, 0).type.objectType)
             try define(i, f.ptradd(try address(i, 0), try scalar(i, 1), scale: Int64(l.stride)))
@@ -451,6 +452,18 @@ extension SlwFunctionLowering {
             let l = try type(), p = x[0]
             if l.isTrivial { return value([]) }
             try loop(x[1]) { (k) throws(SlwError) in try count(.destroy, l, at: f.ptradd(p, k, scale: Int64(l.stride))) }
+            return value([])
+        case "willThrow": return value([])       // for debuggers
+        case "errorInMain":
+            try need(1)
+            f.call(try m.runtime("swift_errorInMain"), try m.swallow(1, []), x)
+            return value([])
+        case "unexpectedError":
+            // (error, file, its length, whether it is ASCII, line)
+            guard x.count == 5, f.type(x[3]) == .i1 else { throw SlwError("other operands") }
+            f.call(try m.runtime("swift_unexpectedError"), try cg { () throws(CgError) in
+                try m.module.signature(CgSignature(.swallow, [CgParam(.i64), CgParam(.i64), CgParam(.i64), CgParam(.i1), CgParam(.i64)], []))
+            }, x)
             return value([])
         case "is_same_metatype":
             try need(2)

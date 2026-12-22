@@ -235,7 +235,7 @@ final class SlwFunctionLowering {
     // MARK: Calls
 
     /// Appends what the callee gets for an argument.
-    private func pass(_ v: SlwValue, _ a: SlwArgument, _ out: inout [Int32]) throws(SlwError) {
+    func pass(_ v: SlwValue, _ a: SlwArgument, _ out: inout [Int32]) throws(SlwError) {
         guard let l = a.layout else { out.append(try scalar(v)); return }
         switch a.pass {
         case .address, .byval: out.append(try inMemory(v, l))
@@ -400,7 +400,9 @@ final class SlwFunctionLowering {
             guard let c = i as? CheckedCastBranchInst else { throw SlwError("no type") }
             let yes = try block(i.successors[0]), no = try block(i.successors[1]), v = try value(i, 0)
             guard yes.layouts.count <= 1, no.layouts.count <= 1 else { throw SlwError("a block with other arguments") }
-            f.br(try checkedCast(c), yes.id, try prepare(yes, yes.layouts.isEmpty ? [] : [v]), no.id, try prepare(no, no.layouts.isEmpty ? [] : [v]))
+            // Without the witness tables, if there are any.
+            let r = value(Array(scalars(v).prefix(1)))
+            f.br(try checkedCast(c), yes.id, try prepare(yes, yes.layouts.isEmpty ? [] : [r]), no.id, try prepare(no, no.layouts.isEmpty ? [] : [v]))
         case .checkedCastAddrBranchInst:
             guard let c = i as? CheckedCastAddrBranchInst else { throw SlwError("no types") }
             let yes = try block(i.successors[0]), no = try block(i.successors[1])

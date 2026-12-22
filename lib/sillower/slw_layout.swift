@@ -81,7 +81,7 @@ final class SlwLayout {
     /// SIL has values of it, not only addresses.
     var isLoadable = true
     /// The noncopyable type whose `deinit` destroys values.
-    var deinitOf: NominalTypeDecl? = nil
+    var deinitOf: BridgedASTType? = nil
     enum Special { case none, weak, existential }
     /// What an opaque layout is.
     var special = Special.none
@@ -520,7 +520,7 @@ final class SlwLayouts {
             }
             l = finish(b, t)
         }
-        if d.nsilResolve().destructor != nil { l.isTrivial = false; l.deinitOf = d }
+        if d.nsilResolve().destructor != nil { l.isTrivial = false; l.deinitOf = t }
         return l
     }
 

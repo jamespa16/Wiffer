@@ -295,7 +295,9 @@ extension SlwFunctionLowering {
     }
 
     func checkedCast(_ i: CheckedCastBranchInst) throws(SlwError) -> Int32 {
-        let from = try layout(i.source.type), v = try scalar(try value(i, 0))
+        let from = try layout(i.source.type)
+        // Of a class existential the reference comes first.
+        guard let v = scalars(try value(i, 0)).first else { throw SlwError("not a reference") }
         let t = i.targetFormalType.bridged.getRawType()
         guard from.plainReferences()?.count == 1, t.node.decl.decl is ClassDecl else { throw SlwError("a cast to " + slwName(t)) }
         let to = try metadataAddress(t)

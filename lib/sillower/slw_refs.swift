@@ -63,6 +63,16 @@ extension SlwModule {
     }
 }
 
+extension SlwModule {
+    /// The `deinit` of a noncopyable type.
+    func deinitializer(_ t: BridgedASTType) -> Function? {
+        for d in sil.specializedDeinits where d.type.ast.type == t.type { return d.function.getAs(Function.self) }
+        guard t.node.children.isEmpty, let own = t.node.decl.decl else { return nil }
+        for d in sil.deinits where d.decl === own { return d.function.getAs(Function.self) }
+        return nil
+    }
+}
+
 extension SlwLayout {
     /// The references that a copy counts whatever the value is, if that is all there is to
     /// it: an enum is among them if all its other cases are null.
@@ -105,9 +115,9 @@ extension SlwFunctionLowering {
     }
 
     /// Copies (that is, counts) or destroys a value.
-    func count(_ op: SlwCount, _ l: SlwLayout, _ v: SlwValue) throws(SlwError) {
+    func count(_ op: SlwCount, _ l: SlwLayout, _ v: SlwValue, onlyFields: Bool = false) throws(SlwError) {
         if l.isTrivial { return }
-        if v.isMemory { try count(op, l, at: v.at); return }
+        if v.isMemory { try count(op, l, at: v.at, onlyFields: onlyFields); return }
         guard let list = l.leaves, list.count == Int(v.count) else { throw SlwError("a value of another type") }
         if let r = l.plainReferences() {
             for x in r {
@@ -116,7 +126,7 @@ extension SlwFunctionLowering {
             }
             return
         }
-        if let d = l.deinitOf { try destroyWithDeinit(op, d); return }
+        if let t = l.deinitOf, !onlyFields { try destroyWithDeinit(op, t, l, v); return }
         switch l.shape {
         case .record(let fields):
             var at = v.at
@@ -134,13 +144,13 @@ extension SlwFunctionLowering {
     }
 
     /// The same in memory; a copy leaves the bytes alone.
-    func count(_ op: SlwCount, _ l: SlwLayout, at address: Int32, _ offset: Int = 0) throws(SlwError) {
+    func count(_ op: SlwCount, _ l: SlwLayout, at address: Int32, _ offset: Int = 0, onlyFields: Bool = false) throws(SlwError) {
         if l.isTrivial { return }
         if let r = l.plainReferences() {
             for x in r { try count(op, x.ref, f.load(.i64, address, Int64(offset + x.offset))) }
             return
         }
-        if let d = l.deinitOf { try destroyWithDeinit(op, d); return }
+        if let t = l.deinitOf, !onlyFields { try destroyWithDeinit(op, t, l, .memory(f.ptradd(address, Int64(offset)))); return }
         switch l.shape {
         case .record(let fields): for x in fields { try count(op, x.layout, at: address, offset + x.offset) }
         case .array(let e, let n):
@@ -153,8 +163,15 @@ extension SlwFunctionLowering {
         }
     }
 
-    private func destroyWithDeinit(_ op: SlwCount, _ d: NominalTypeDecl) throws(SlwError) {
-        throw SlwError("a deinit of the type " + String(decoding: UnsafeBufferPointer(start: d.nsilName.data, count: d.nsilName.count), as: UTF8.self))
+    /// Calls the type's `deinit`, which also destroys the fields.
+    private func destroyWithDeinit(_ op: SlwCount, _ t: BridgedASTType, _ l: SlwLayout, _ v: SlwValue) throws(SlwError) {
+        guard op == .destroy else { throw SlwError("a copy of a value that has a deinit") }
+        guard let function = m.deinitializer(t) else { throw SlwError("no sil_moveonlydeinit for " + slwName(t)) }
+        let s = try m.signature(function.loweredFunctionType.rawType.bridged)
+        guard s.arguments.count == 1, !s.resultInMemory, !s.canThrow, !s.isC else { throw SlwError("a deinit of another type") }
+        var args: [Int32] = []
+        if s.arguments[0].layout == nil { args.append(try inMemory(v, l)) } else { try pass(v.isMemory && l.leaves != nil ? try load(l, v.at) : v, s.arguments[0], &args) }
+        f.call(try m.symbol(function), s.sig, args)
     }
 
     /// `body` for 0 ..< n, or from the last to the first.
