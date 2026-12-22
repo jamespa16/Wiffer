@@ -43,6 +43,7 @@ extension SwlExprChecker {
         return body()
     }
     func declare(_ decl: SwlDecl) {
+        if context.kind == .module { decl.modifiers.insert(.inStatement) }
         home[decl.id] = closure
         scopes.append((decl.name, decl, closure))
     }
@@ -184,6 +185,7 @@ extension SwlExprChecker {
             var at: SwlDecl? = context
             while let next = at, !next.kind.isNominal, next.kind != .extension { at = next.parent }
             if let at { return error(syntax, "\(at.kind == .extension ? "extension" : at.kind == .class ? "class" : at.kind == .enum ? "enum" : "struct") declaration cannot close over value '\(types.text(name))' defined in outer scope") }
+            use(d, in: closure)
             return declRef(d, range)
         }
         if let labels { found = found.filter { $0.labels == labels } }
