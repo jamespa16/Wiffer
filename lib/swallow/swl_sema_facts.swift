@@ -61,11 +61,17 @@ extension SwlSema {
 
     /// Where its name is, as `<file>:<line>:<column>`.
     private func place(_ decl: SwlDecl, from module: SwlDecl? = nil) -> String {
+        // An implicit initialiser is where its type's name is.
+        if decl.kind == .initializer, decl.modifiers.contains(.implicit), decl.derivedFor == nil, let nominal = decl.nominalParent, let name = nominal.syntax?.as(StructDeclSyntax.self)?.name {
+            let file = front.files[Int(nominal.file)]
+            let at = file.location(file.offset(of: name.positionAfterSkippingLeadingTrivia))
+            return file.path + ":\(at.line):\(at.column)"
+        }
         if decl.modifiers.contains(.implicit) || decl.file < 0 { return "derived" }
         if let module, decl.module !== module {
             // The oracle has no places in a module that it only imports.
             // It prints labels only where there is one.
-            var path = decl.kind == .initializer || decl.labels.isEmpty || decl.labels.contains { !$0.isEmpty } ? fullName(decl) : types.text(decl.name)
+            var path = decl.kind == .initializer || decl.kind == .subscript || decl.labels.isEmpty || decl.labels.contains { !$0.isEmpty } ? fullName(decl) : types.text(decl.name)
             var at = decl.parent?.selfNominal
             while let next = at {
                 path = types.text(next.name) + "." + path
@@ -126,7 +132,7 @@ extension SwlSema {
             conformanceFacts(decl)
             synthesizeInitializers(of: decl)
             for made in decl.synthesized where made.kind == .initializer && made.derivedFor == nil {
-                emit(start + "init" + "\t(" + swlJoined(made.params.map { types.text($0.label) + ": " + text($0.type) + ($0.hasDefault ? " = " : "") }, ", ") + ") " + access(of: made).text)
+                emit(start + "init" + "\t(" + swlJoined(made.params.map { ($0.label.isEmpty ? "_" : types.text($0.label)) + ": " + text($0.type) + ($0.hasDefault ? " = " : "") }, ", ") + ") " + access(of: made).text)
             }
         case .protocol:
             fact("name", fullName(decl))
@@ -141,24 +147,24 @@ extension SwlSema {
         case .associatedType:
             fact("name", fullName(decl))
             if decl.typeSyntax != nil { fact("default", text(underlyingType(of: decl))) }
-            for over in overriddenRequirements(by: decl) { fact("overrides", key(over)) }
+            for over in overriddenRequirements(by: decl) where over.module === decl.module { fact("overrides", key(over)) }
         case .function, .initializer, .deinitializer, .accessor:
             fact("name", decl.kind == .accessor ? decl.storage.map { fullName($0) } ?? "" : fullName(decl))
             signatureFact()
-            if decl.accessorKind != .read && decl.accessorKind != .modify { paramsFact(params(of: decl)) }
+            if ![.read, .modify, .yieldingBorrow, .yieldingMutate].contains(decl.accessorKind) { paramsFact(params(of: decl)) }
             if decl.kind == .function { fact("result", text(resultType(of: decl))) }
             fact("throws", decl.modifiers.contains(.`rethrows`) ? "rethrows" : decl.modifiers.contains(.throwing) ? decl.thrownType.isNone ? "Swift.Error" : text(decl.thrownType) : "")
             fact("flags", flagsText(decl))
-            if let over = overridden(by: decl) { fact("overrides", key(over)) }
-            for over in overriddenRequirements(by: decl) { fact("overrides", key(over)) }
+            if let over = overridden(by: decl), over.module === decl.module, !over.modifiers.contains(.implicit) { fact("overrides", key(over)) }
+            for over in overriddenRequirements(by: decl) where over.module === decl.module { fact("overrides", key(over)) }
         case .variable, .subscript:
             fact("name", fullName(decl))
             if decl.kind == .subscript { signatureFact(); fact("type", text(interfaceType(of: decl))) }
             else { fact("type", needsExpressionChecker.contains { $0 === decl } ? "?" : text(referenceType(of: decl))) }
             fact("storage", storageText(storage(of: decl)))
             fact("flags", flagsText(decl))
-            if let over = overridden(by: decl) { fact("overrides", key(over)) }
-            for over in overriddenRequirements(by: decl) { fact("overrides", key(over)) }
+            if let over = overridden(by: decl), over.module === decl.module, !over.modifiers.contains(.implicit) { fact("overrides", key(over)) }
+            for over in overriddenRequirements(by: decl) where over.module === decl.module { fact("overrides", key(over)) }
             for accessor in decl.accessors { facts(accessor, emit) }
         case .enumElement:
             fact("name", fullName(decl))
@@ -200,6 +206,7 @@ extension SwlSema {
         case .stored: read = "stored"
         case .getter: read = "getter"
         case .read: read = "read_coroutine"
+        case .yieldingBorrow: read = "yielding_borrow"
         case .address: read = "addressor"
         case .borrow: read = "borrow"
         case .inherited: read = "inherited"
@@ -209,6 +216,7 @@ extension SwlSema {
         case .stored: write = "stored"
         case .setter: write = "setter"
         case .modify: write = "modify_coroutine"
+        case .yieldingMutate: write = "yielding_mutate"
         case .address: write = "mutable_addressor"
         case .mutate: write = "mutate"
         case .storedWithObservers: write = "stored_with_observers"

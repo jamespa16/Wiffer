@@ -460,8 +460,25 @@ extension SwlSema {
             if self.types.isTypeParameter(base) {
                 return self.memberType(named: name, ofParameter: base, self.signature(of: c.context), from: nil) ?? .error
             }
+            if base == self.selfType(of: c.nominal), let own = self.ownMember(name, c) { return own }
             return self.memberType(named: name, of: base, from: nil) ?? .error
         }
+    }
+
+    /// `Iterator.Element` for a Sequence that is its own iterator: the Element that it
+    /// has as an IteratorProtocol, which has to be found without the Sequence's.
+    private func ownMember(_ name: SwlName, _ c: SwlConformance) -> SwlType? {
+        for entry in conformances(of: c.nominal).list where entry !== c && !entry.isSolving && !inherits(c.proto, from: entry.proto) {
+            guard entry.proto.memberTable[name]?.contains(where: { $0.kind == .associatedType }) ?? false else { continue }
+            if entry.typeWitnesses[name] == nil {
+                let saved = c.nominal.tentativeWitnesses
+                c.nominal.tentativeWitnesses = [:]
+                solve(entry)
+                c.nominal.tentativeWitnesses = saved
+            }
+            if let known = entry.typeWitnesses[name], !known.isError { return known }
+        }
+        return nil
     }
 
     /// A full choice of witnesses: fills in what they leave open and checks it.

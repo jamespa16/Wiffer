@@ -95,6 +95,7 @@ def normal(s, modules=('Swift',)):
         if i < 0: break
         s = s[:i] + s[balanced(s, i):]
     s = s.replace('_: ', '')
+    s = re.sub(r'<<opaque return type of ([\w.]+).*? -> some>>', r'<<opaque return type of \1>>', s)
     s = re.sub(r'\(([^\s()]+) in _[0-9A-F]+\)', r'\1', s)
     def member(m):
         parts, out = m.group(2).split('.')[1:], m.group(1)
@@ -139,7 +140,7 @@ class Texts:
 KINDS = {'struct_decl': 'struct', 'class_decl': 'class', 'enum_decl': 'enum', 'protocol': 'protocol', 'extension_decl': 'extension',
          'typealias': 'typealias', 'associated_type_decl': 'associatedtype', 'func_decl': 'func', 'constructor_decl': 'init',
          'destructor_decl': 'deinit', 'var_decl': 'var', 'subscript_decl': 'subscript', 'enum_element_decl': 'case'}
-ACCESSORS = ['get', 'set', '_read', '_modify', 'willSet', 'didSet', 'unsafeAddress', 'unsafeMutableAddress', 'borrow', 'mutate', 'init']
+ACCESSORS = ['get', 'set', '_read', '_modify', 'willSet', 'didSet', 'unsafeAddress', 'unsafeMutableAddress', 'borrow', 'mutate', 'init', 'yielding_borrow', 'yielding_mutate']
 
 def strings(x, texts):
     """Collects every mangled name in a tree. Bodies are not in it."""
@@ -176,7 +177,8 @@ class AST:
     def nominal(self, s):
         """A nominal type's name from its type."""
         s = self.aliases.get(s.split('<')[0], s)
-        s = {'[A]': 'Swift.Array', 'A?': 'Swift.Optional', '[A : B]': 'Swift.Dictionary'}.get(s, s)
+        if s.startswith('['): s = 'Swift.Dictionary' if ' : ' in s else 'Swift.Array'
+        elif s.endswith('?'): s = 'Swift.Optional'
         s = re.sub(r'^any ', '', s)
         while '<' in s: i = s.index('<'); s = s[:i] + s[balanced(s, i):]
         return s
@@ -278,7 +280,7 @@ class AST:
             reqs = [self.requirement(r) for r in g['generic_reqs']]
             fact('signature', '<' + ', '.join(self.t.type(p) for p in g['generic_params']) + (' where ' + ', '.join(reqs) if reqs else '') + '>')
         # A coroutine's type has what it yields instead.
-        if not d.get('_read') and not d.get('_modify'): fact('params', self.params(d))
+        if not any(d.get(k) for k in ('_read', '_modify', 'yielding_borrow', 'yielding_mutate')): fact('params', self.params(d))
         # `throws` without a type is only in the function type.
         thrown = self.t.type(d.get('thrown_type'))
         if not thrown and THROWS.search(arrow(self.t.type(d.get('interface_type')), 1 if 'implicit_self_decl' in d else 0)): thrown = 'Swift.Error'

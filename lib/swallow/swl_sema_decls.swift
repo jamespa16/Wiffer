@@ -76,6 +76,8 @@ public enum SwlDeclKind: UInt8 {
 
 public enum SwlAccessorKind: UInt8 {
     case get, set, read, modify, willSet, didSet, unsafeAddress, unsafeMutableAddress, borrow, mutate, `init`
+    /// `yielding borrow` and `yielding mutate`: `_read` and `_modify` with another ABI.
+    case yieldingBorrow, yieldingMutate
     var text: String {
         switch self {
         case .get: return "get"
@@ -89,6 +91,8 @@ public enum SwlAccessorKind: UInt8 {
         case .borrow: return "borrow"
         case .mutate: return "mutate"
         case .`init`: return "init"
+        case .yieldingBorrow: return "yielding_borrow"
+        case .yieldingMutate: return "yielding_mutate"
         }
     }
 }
@@ -485,14 +489,16 @@ extension SwlSema {
                 switch accessor.accessorSpecifier.text {
                 case "get": kind = .get
                 case "set": kind = .set
-                case "_read", "read": kind = .read
-                case "_modify", "modify": kind = .modify
+                case "_read": kind = .read
+                case "read": kind = .yieldingBorrow
+                case "_modify": kind = .modify
+                case "modify": kind = .yieldingMutate
                 case "willSet": kind = .willSet
                 case "didSet": kind = .didSet
                 case "unsafeAddress": kind = .unsafeAddress
                 case "unsafeMutableAddress": kind = .unsafeMutableAddress
-                case "borrow": kind = accessor.modifiers.contains { $0.name.text == "yielding" } ? .read : .borrow
-                case "mutate": kind = accessor.modifiers.contains { $0.name.text == "yielding" } ? .modify : .mutate
+                case "borrow": kind = accessor.modifiers.contains { $0.name.text == "yielding" } ? .yieldingBorrow : .borrow
+                case "mutate": kind = accessor.modifiers.contains { $0.name.text == "yielding" } ? .yieldingMutate : .mutate
                 case "init": kind = .`init`
                 default: continue
                 }

@@ -6,3 +6,5 @@ type	EncodedScalar\n    swiftc:  (Swift.)?CollectionOfOne<(Swift.)?Unicode.ASCII
 params	didSet	params\n    swiftc:  \(_: .*\)\n    swallow: \(\)$	whether a didSet uses oldValue is in its body, which swiftc skipped
 init	swallow: .*<<error type>>	a property's type comes from an initialiser that needs the expression checker (SH8)
 type	swallow: <<error type>>	a variable's type comes from an initialiser that needs the expression checker (SH8)
+type	swiftc:  some .*\n    swallow: <<opaque return type of	upstream's debugging output names an opaque type by its constraint
+type	swiftc:  .*[A-Za-z]\.(Element|Index)>	upstream prints the typealias (X.Index), we the type

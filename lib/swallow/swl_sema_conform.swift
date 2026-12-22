@@ -582,7 +582,7 @@ extension SwlSema {
         case .variable, .subscript:
             if storage(of: requirement).write != .immutable, storage(of: witness).write == .immutable { return false }
             func mutatingGet(_ d: SwlDecl) -> Bool {
-                d.modifiers.contains(.lazy) || d.accessors.contains { [.get, .read, .unsafeAddress, .borrow].contains($0.accessorKind) && $0.modifiers.contains(.mutating) }
+                d.modifiers.contains(.lazy) || d.accessors.contains { [.get, .read, .yieldingBorrow, .unsafeAddress, .borrow].contains($0.accessorKind) && $0.modifiers.contains(.mutating) }
             }
             if mutatingGet(witness), !mutatingGet(requirement), witness.nominalParent?.kind != .class { return false }
         default: break

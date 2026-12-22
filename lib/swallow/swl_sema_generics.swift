@@ -677,7 +677,7 @@ extension SwlSema {
             if system.reduce(word + [symbol(protocol: r.proto!)]) == word { return true }
             let type = known.concrete.isNone ? known.superclass : known.concrete
             if !type.isNone { return conformance(of: type, to: r.proto!, allowMissing: true) != nil }
-            return known.anyObject && isInvertible(r.proto!) && r.proto!.name != names.Escapable
+            return false
         case .layout: return known.anyObject || !known.superclass.isNone
         case .superclass: return !known.superclass.isNone && asSuperclass(known.superclass, of: r.type) != nil
         case .sameType:

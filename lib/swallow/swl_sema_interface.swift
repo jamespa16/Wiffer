@@ -4,8 +4,8 @@
 
 /// How a variable or subscript is read and written.
 public struct SwlStorage: Equatable {
-    public enum Read: UInt8 { case stored, getter, read, address, borrow, inherited }
-    public enum Write: UInt8 { case immutable, stored, setter, modify, address, mutate, storedWithObservers, inheritedWithObservers }
+    public enum Read: UInt8 { case stored, getter, read, yieldingBorrow, address, borrow, inherited }
+    public enum Write: UInt8 { case immutable, stored, setter, modify, yieldingMutate, address, mutate, storedWithObservers, inheritedWithObservers }
     public var read: Read
     public var write: Write
     /// An accessor for changing it in place, where there is one besides `write`.
@@ -135,11 +135,11 @@ extension SwlSema {
         if decl.modifiers.contains(.mutating) { return .inout }
         if decl.modifiers.contains(.nonmutating) { return [] }
         switch decl.accessorKind {
-        case .set, .modify, .mutate, .unsafeMutableAddress, .willSet: return isValueSelf(decl) ? .inout : []
+        case .set, .modify, .yieldingMutate, .mutate, .unsafeMutableAddress, .willSet: return isValueSelf(decl) ? .inout : []
         // Only where it changes something else; SH8 sees whether the body does.
         case .didSet: return isValueSelf(decl) ? .inout : []
         case .`init`: return .inout
-        case .get, .read, .borrow, .unsafeAddress:
+        case .get, .read, .yieldingBorrow, .borrow, .unsafeAddress:
             let explicit = functionSelf(decl)
             // `consuming get`
             return explicit
@@ -519,8 +519,9 @@ extension SwlSema {
         func has(_ kind: SwlAccessorKind) -> Bool { decl.accessors.contains { $0.accessorKind == kind } }
         let isRequirement = decl.parent?.kind == .protocol
         if isRequirement {
-            return SwlStorage(read: has(.read) || self.has(decl, names.borrowed) ? .read : has(.borrow) ? .borrow : .getter,
-                              write: has(.set) ? .setter : has(.modify) ? .modify : has(.mutate) ? .mutate : .immutable, hasModify: has(.set) || has(.modify))
+            return SwlStorage(read: has(.read) || self.has(decl, names.borrowed) ? .read : has(.yieldingBorrow) ? .yieldingBorrow : has(.borrow) ? .borrow : .getter,
+                              write: has(.set) ? .setter : has(.modify) ? .modify : has(.yieldingMutate) ? .yieldingMutate : has(.mutate) ? .mutate : .immutable,
+                              hasModify: has(.set) || has(.modify) || has(.yieldingMutate))
         }
         let isStored = decl.kind == .variable && !decl.accessors.contains { $0.accessorKind != .willSet && $0.accessorKind != .didSet && $0.accessorKind != .`init` }
         if isStored {
@@ -531,8 +532,8 @@ extension SwlSema {
             }
             return SwlStorage(read: .stored, write: decl.modifiers.contains(.let) ? .immutable : .stored)
         }
-        let read: SwlStorage.Read = has(.get) ? .getter : has(.read) ? .read : has(.unsafeAddress) ? .address : has(.borrow) ? .borrow : .getter
-        let write: SwlStorage.Write = has(.set) ? .setter : has(.modify) ? .modify : has(.unsafeMutableAddress) ? .address : has(.mutate) ? .mutate : .immutable
+        let read: SwlStorage.Read = has(.get) ? .getter : has(.read) ? .read : has(.yieldingBorrow) ? .yieldingBorrow : has(.unsafeAddress) ? .address : has(.borrow) ? .borrow : .getter
+        let write: SwlStorage.Write = has(.set) ? .setter : has(.modify) ? .modify : has(.yieldingMutate) ? .yieldingMutate : has(.unsafeMutableAddress) ? .address : has(.mutate) ? .mutate : .immutable
         return SwlStorage(read: read, write: write, hasModify: write != .immutable)
     }
 
@@ -593,7 +594,7 @@ extension SwlSema {
         case .accessor:
             guard let storage = decl.storage else { return .internal }
             switch decl.accessorKind {
-            case .get, .read, .borrow, .unsafeAddress: return access(of: storage)
+            case .get, .read, .yieldingBorrow, .borrow, .unsafeAddress: return access(of: storage)
             // Only the setter calls them.
             case .willSet, .didSet: return .private
             default: return setterAccess(of: storage)
@@ -613,9 +614,25 @@ extension SwlSema {
     }
     /// What an extension's members have unless they say otherwise.
     func defaultAccess(in ext: SwlDecl) -> SwlAccess {
-        if let written = ext.writtenAccess { return written == .private ? .fileprivate : written }
-        guard let nominal = ext.extended else { return .internal }
-        return max(min(access(of: nominal), .internal), .fileprivate)
+        let written = max(ext.writtenAccess ?? .internal, .fileprivate)
+        // What the extension names only limits it if it has conditions.
+        guard let nominal = ext.extended, let clause = ext.whereClause else { return min(written, .public) }
+        var most = scopeAccess(of: nominal)
+        for token in clause.tokens(viewMode: .sourceAccurate) {
+            guard case .identifier = token.tokenKind, let decl = lookupType(name(token), from: ext.parent!)?.decl, decl.kind != .associatedType, decl.kind != .genericParam else { continue }
+            most = min(most, scopeAccess(of: decl))
+        }
+        return min(written, max(most, .fileprivate))
+    }
+    /// As seen from outside: also limited by the types around it.
+    private func scopeAccess(of decl: SwlDecl) -> SwlAccess {
+        var out = access(of: decl)
+        var at = decl.parent
+        while let next = at, next.kind != .module {
+            if next.kind != .extension { out = min(out, access(of: next)) }
+            at = next.kind == .extension ? next.extended : next.parent
+        }
+        return out
     }
     public func setterAccess(of decl: SwlDecl) -> SwlAccess {
         if let written = decl.writtenSetterAccess { return written }
@@ -735,8 +752,18 @@ extension SwlSema {
         if decl.binding?.initializer != nil || decl.modifiers.contains(.lazy) { return true }
         if decl.modifiers.contains(.let) { return false }
         // `var a: Int?`, written so, is nil.
-        guard let syntax = decl.typeSyntax else { return false }
+        return decl.typeSyntax.map { startsAsNil($0) } ?? false
+    }
+    private func startsAsNil(_ syntax: TypeSyntax) -> Bool {
+        if let tuple = syntax.as(TupleTypeSyntax.self) { return tuple.elements.allSatisfy { startsAsNil($0.type) } }
         return syntax.is(OptionalTypeSyntax.self) || syntax.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
+    }
+    /// Whether the memberwise initialiser's parameter can be left out. Without a value
+    /// of its own only if nothing in the same `var` needs one: not `var a: Int, b: Int?`.
+    private func hasDefault(_ decl: SwlDecl, among all: [SwlDecl]) -> Bool {
+        if decl.binding?.initializer != nil || decl.modifiers.contains(.lazy) { return true }
+        guard isInitialized(decl), let list = decl.binding?.parent?.id else { return false }
+        return all.allSatisfy { $0.binding?.parent?.id != list || isInitialized($0) }
     }
 
     /// `@available(*, unavailable)`
@@ -771,7 +798,7 @@ extension SwlSema {
                     var type = variableType(of: decl)
                     if decl.modifiers.contains(.lazy) { type = optional(type) }
                     access = min(access, self.access(of: decl))
-                    params.append(SwlParamDecl(name: decl.name, label: decl.name, type: type, flags: .owned, hasDefault: isInitialized(decl)))
+                    params.append(SwlParamDecl(name: decl.name, label: decl.name, type: type, flags: .owned, hasDefault: hasDefault(decl, among: stored)))
                 }
                 let decl = makeImplicit(.initializer, names.`init`, in: nominal, params, me)
                 decl.selfFlags = .inout

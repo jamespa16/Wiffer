@@ -48,10 +48,19 @@ extension SwlSema {
         }
         // `some P` in a parameter is one more generic parameter.
         for type in opaqueParameterTypes(of: decl) {
-            opaqueParams[type.id] = add(types.name("some"), Syntax(type), .implicit)
+            for t in someTypes(in: type) { opaqueParams[t.id] = add(types.name("some"), Syntax(t), .implicit) }
             decl.hasOpaqueParams = true
         }
         return decl.genericParams
+    }
+
+    /// `some Sequence<some P>` is two, the outer one first.
+    private func someTypes(in outer: SomeOrAnyTypeSyntax) -> [SomeOrAnyTypeSyntax] {
+        var out = [outer]
+        for token in outer.constraint.tokens(viewMode: .sourceAccurate) where token.tokenKind == .keyword(.some) {
+            if let inner = token.parent?.as(SomeOrAnyTypeSyntax.self) { out.append(inner) }
+        }
+        return out
     }
 
     private func opaqueParameterTypes(of decl: SwlDecl) -> [SomeOrAnyTypeSyntax] {
@@ -361,7 +370,7 @@ extension SwlSema {
         case .metatypeType(let t):
             let base = resolve(t.baseType, scope)
             if base.isError { return .error }
-            if t.metatypeSpecifier.tokenKind == .keyword(.Type), types.kind(base) == .existential {
+            if t.metatypeSpecifier.tokenKind == .keyword(.Type), types.kind(base) == .existential, !isExplicitExistential(t.baseType) {
                 return types.make(.existentialMetatype, 0, [base.id])
             }
             return types.metatype(base)
@@ -628,6 +637,13 @@ extension SwlSema {
         return type
     }
 
+    /// `(any P).Type` is the type of `(any P).self`; `any P.Type` and `P.Type` are those
+    /// of the types that conform.
+    private func isExplicitExistential(_ syntax: TypeSyntax) -> Bool {
+        guard let tuple = syntax.as(TupleTypeSyntax.self), tuple.elements.count == 1, let only = tuple.elements.first else { return false }
+        return only.type.as(SomeOrAnyTypeSyntax.self)?.someOrAnySpecifier.tokenKind == .keyword(.any) || isExplicitExistential(only.type)
+    }
+
     func composition(_ parts: [SwlType]) -> SwlType? {
         var protocols: [SwlDecl] = []
         var flags: SwlExistentialFlags = []
@@ -753,7 +769,10 @@ extension SwlSema {
             case "convention":
                 let text = attribute.arguments?.trimmedDescription ?? ""
                 if text == "c" { function.insert(.conventionC) }
-                if text == "thin" { function.insert(.thin) }
+                else if text == "thin" { function.insert(.thin) }
+                else if text != "swift" { fail("'@convention(\(text))' isn't supported", attribute, scope) }
+            case "once", "callable", "differentiable":
+                fail("'@\(attribute.attributeName.trimmedDescription)' isn't supported", attribute, scope)
             case "_nonEphemeral": flags.insert(.nonEphemeral)
             case "_addressable": flags.insert(.addressable)
             default: break
