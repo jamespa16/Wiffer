@@ -1,7 +1,10 @@
 // Classes, closures, strings, arrays and dictionaries: who is destroyed when, and that
 // nothing is left at the end.
 
-@inline(never) func say(_ label: StaticString, _ v: Int) { puts(label); puts(" "); print(String(v)) }
+/// All of it with print: puts takes another way through the kernel, and may overtake it.
+@inline(never) func say(_ label: StaticString, _ v: Int) {
+    print(label.withUTF8Buffer { String(decoding: $0, as: UTF8.self) } + " " + String(v))
+}
 @inline(never) func text(_ s: String) { print(s) }
 
 var log = 0, made = 0, gone = 0

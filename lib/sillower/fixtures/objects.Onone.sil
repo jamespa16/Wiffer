@@ -262,957 +262,940 @@ bb0(%0 : $Int32, %1 : $UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>
 sil [noinline] @$e7objects3allyyF : $@convention(thin) () -> () {
 bb0:
   %0 = global_addr @$e7objects6storeds6UInt64VSiAA4OopsOYKcSgvp : $*Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>
-  %1 = global_addr @$e7objects3logSivp : $*Int
-  %2 = alloc_stack [var_decl] $Array<Shape>, var, name "shapes", type $Array<Shape>
-  %3 = integer_literal $Builtin.Word, 0
-  %4 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF7objects5ShapeC_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Shape>, Builtin.RawPointer)
-  %5 = apply %4(%3) : $@convention(thin) (Builtin.Word) -> (@owned Array<Shape>, Builtin.RawPointer)
-  %6 = tuple_extract %5, 0
-  store %6 to %2
-  %8 = alloc_stack [var_decl] $Int, var, name "total", type $Int
-  %9 = integer_literal $Builtin.Int64, 0
-  %10 = struct $Int (%9)
-  store %10 to %8
-  %12 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
-  %13 = integer_literal $Builtin.Int64, 0
-  %14 = struct $Int (%13)
-  %15 = integer_literal $Builtin.Int64, 9
-  %16 = struct $Int (%15)
-  %18 = struct $Range<Int> (%14, %16)
-  %19 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  %20 = apply %19(%18) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  store %20 to %12
+  %1 = alloc_stack [var_decl] $Array<Shape>, var, name "shapes", type $Array<Shape>
+  %2 = integer_literal $Builtin.Word, 0
+  %3 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF7objects5ShapeC_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Shape>, Builtin.RawPointer)
+  %4 = apply %3(%2) : $@convention(thin) (Builtin.Word) -> (@owned Array<Shape>, Builtin.RawPointer)
+  %5 = tuple_extract %4, 0
+  store %5 to %1
+  %7 = alloc_stack [var_decl] $Int, var, name "total", type $Int
+  %8 = integer_literal $Builtin.Int64, 0
+  %9 = struct $Int (%8)
+  store %9 to %7
+  %11 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
+  %12 = integer_literal $Builtin.Int64, 0
+  %13 = struct $Int (%12)
+  %14 = integer_literal $Builtin.Int64, 9
+  %15 = struct $Int (%14)
+  %17 = struct $Range<Int> (%13, %15)
+  %18 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %19 = apply %18(%17) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %19 to %11
   br bb1
 bb1:
-  %23 = begin_access [modify] [static] %12
-  %24 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  %25 = apply %24(%23) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  end_access %23
-  switch_enum %25, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb6
-bb2(%28 : $Int):
-  %31 = integer_literal $Builtin.Int64, 3
-  %32 = struct_extract %28, #Int._value
-  %33 = integer_literal $Builtin.Int64, -9223372036854775808
-  %34 = builtin "cmp_eq_Int64"(%32, %33) : $Builtin.Int1
-  cond_br %34, bb3, bb4
+  %22 = begin_access [modify] [static] %11
+  %23 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %24 = apply %23(%22) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %22
+  switch_enum %24, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb6
+bb2(%27 : $Int):
+  %30 = integer_literal $Builtin.Int64, 3
+  %31 = struct_extract %27, #Int._value
+  %32 = integer_literal $Builtin.Int64, -9223372036854775808
+  %33 = builtin "cmp_eq_Int64"(%31, %32) : $Builtin.Int1
+  cond_br %33, bb3, bb4
 bb3:
   br bb5
 bb4:
   br bb5
 bb5:
-  %38 = builtin "srem_Int64"(%32, %31) : $Builtin.Int64
-  %39 = struct $Int (%38)
-  %40 = function_ref @$e7objects5shapeyAA5ShapeCSi_SitF : $@convention(thin) (Int, Int) -> @owned Shape
-  %41 = apply %40(%39, %28) : $@convention(thin) (Int, Int) -> @owned Shape
-  %42 = begin_access [modify] [static] %2
-  %43 = function_ref @$eSa6appendyyxnF7objects5ShapeC_Tg5 : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
-  %44 = apply %43(%41, %42) : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
-  end_access %42
+  %37 = builtin "srem_Int64"(%31, %30) : $Builtin.Int64
+  %38 = struct $Int (%37)
+  %39 = function_ref @$e7objects5shapeyAA5ShapeCSi_SitF : $@convention(thin) (Int, Int) -> @owned Shape
+  %40 = apply %39(%38, %27) : $@convention(thin) (Int, Int) -> @owned Shape
+  %41 = begin_access [modify] [static] %1
+  %42 = function_ref @$eSa6appendyyxnF7objects5ShapeC_Tg5 : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
+  %43 = apply %42(%40, %41) : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
+  end_access %41
   br bb1
 bb6:
-  dealloc_stack %12
-  %48 = alloc_stack [var_decl] $IndexingIterator<Array<Shape>>, var, name "$s$generator", type $IndexingIterator<Array<Shape>>
-  %49 = begin_access [read] [static] %2
-  %50 = load %49
-  retain_value %50
-  retain_value %50
-  end_access %49
-  %54 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSay7objects5ShapeCG_Tg5 : $@convention(method) (@owned Array<Shape>) -> @owned IndexingIterator<Array<Shape>>
-  %55 = apply %54(%50) : $@convention(method) (@owned Array<Shape>) -> @owned IndexingIterator<Array<Shape>>
-  store %55 to %48
-  br bb7(%10, %9)
-bb7(%58 : $Int, %59 : $Builtin.Int64):
-  %60 = begin_access [modify] [static] %48
-  %61 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSay7objects5ShapeCG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Shape>>) -> @owned Optional<Shape>
-  %62 = apply %61(%60) : $@convention(method) (@inout IndexingIterator<Array<Shape>>) -> @owned Optional<Shape>
-  end_access %60
-  switch_enum %62, case #Optional.some!enumelt: bb8, case #Optional.none!enumelt: bb15
-bb8(%65 : $Shape):
-  strong_retain %65
-  %69 = class_method %65, #Shape.area : (Shape) -> () -> Int, $@convention(method) (@guaranteed Shape) -> Int
-  %70 = apply %69(%65) : $@convention(method) (@guaranteed Shape) -> Int
-  %71 = class_method %65, #Shape.twice : (Shape) -> () -> Int, $@convention(method) (@guaranteed Shape) -> Int
-  %72 = apply %71(%65) : $@convention(method) (@guaranteed Shape) -> Int
-  %73 = struct_extract %70, #Int._value
-  %74 = struct_extract %72, #Int._value
-  %75 = integer_literal $Builtin.Int1, -1
-  %76 = builtin "sadd_with_overflow_Int64"(%73, %74, %75) : $(Builtin.Int64, Builtin.Int1)
-  %77 = tuple_extract %76, 0
-  %78 = tuple_extract %76, 1
-  cond_fail %78, "arithmetic overflow"
-  %80 = function_ref @$e7objects4kindySiAA5ShapeCF : $@convention(thin) (@guaranteed Shape) -> Int
-  %81 = apply %80(%65) : $@convention(thin) (@guaranteed Shape) -> Int
-  %82 = integer_literal $Builtin.Int64, 100
-  %83 = struct_extract %81, #Int._value
-  %84 = integer_literal $Builtin.Int1, -1
-  %85 = builtin "smul_with_overflow_Int64"(%83, %82, %84) : $(Builtin.Int64, Builtin.Int1)
-  %86 = tuple_extract %85, 0
-  %87 = tuple_extract %85, 1
-  cond_fail %87, "arithmetic overflow"
-  %89 = integer_literal $Builtin.Int1, -1
-  %90 = builtin "sadd_with_overflow_Int64"(%77, %86, %89) : $(Builtin.Int64, Builtin.Int1)
-  %91 = tuple_extract %90, 0
-  %92 = tuple_extract %90, 1
-  cond_fail %92, "arithmetic overflow"
-  %94 = begin_access [modify] [static] %8
-  %95 = integer_literal $Builtin.Int1, -1
-  %96 = builtin "sadd_with_overflow_Int64"(%59, %91, %95) : $(Builtin.Int64, Builtin.Int1)
-  %97 = tuple_extract %96, 0
-  %98 = tuple_extract %96, 1
-  cond_fail %98, "arithmetic overflow"
-  %100 = struct $Int (%97)
-  store %100 to %94
-  end_access %94
-  %103 = function_ref @$e7objects8asSquareyAA0C0CSgAA5ShapeCF : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Square>
-  %104 = apply %103(%65) : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Square>
-  switch_enum %104, case #Optional.some!enumelt: bb10, case #Optional.none!enumelt: bb9
+  dealloc_stack %11
+  %47 = alloc_stack [var_decl] $IndexingIterator<Array<Shape>>, var, name "$s$generator", type $IndexingIterator<Array<Shape>>
+  %48 = begin_access [read] [static] %1
+  %49 = load %48
+  retain_value %49
+  retain_value %49
+  end_access %48
+  %53 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSay7objects5ShapeCG_Tg5 : $@convention(method) (@owned Array<Shape>) -> @owned IndexingIterator<Array<Shape>>
+  %54 = apply %53(%49) : $@convention(method) (@owned Array<Shape>) -> @owned IndexingIterator<Array<Shape>>
+  store %54 to %47
+  br bb7(%9, %8)
+bb7(%57 : $Int, %58 : $Builtin.Int64):
+  %59 = begin_access [modify] [static] %47
+  %60 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSay7objects5ShapeCG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Shape>>) -> @owned Optional<Shape>
+  %61 = apply %60(%59) : $@convention(method) (@inout IndexingIterator<Array<Shape>>) -> @owned Optional<Shape>
+  end_access %59
+  switch_enum %61, case #Optional.some!enumelt: bb8, case #Optional.none!enumelt: bb15
+bb8(%64 : $Shape):
+  strong_retain %64
+  %68 = class_method %64, #Shape.area : (Shape) -> () -> Int, $@convention(method) (@guaranteed Shape) -> Int
+  %69 = apply %68(%64) : $@convention(method) (@guaranteed Shape) -> Int
+  %70 = class_method %64, #Shape.twice : (Shape) -> () -> Int, $@convention(method) (@guaranteed Shape) -> Int
+  %71 = apply %70(%64) : $@convention(method) (@guaranteed Shape) -> Int
+  %72 = struct_extract %69, #Int._value
+  %73 = struct_extract %71, #Int._value
+  %74 = integer_literal $Builtin.Int1, -1
+  %75 = builtin "sadd_with_overflow_Int64"(%72, %73, %74) : $(Builtin.Int64, Builtin.Int1)
+  %76 = tuple_extract %75, 0
+  %77 = tuple_extract %75, 1
+  cond_fail %77, "arithmetic overflow"
+  %79 = function_ref @$e7objects4kindySiAA5ShapeCF : $@convention(thin) (@guaranteed Shape) -> Int
+  %80 = apply %79(%64) : $@convention(thin) (@guaranteed Shape) -> Int
+  %81 = integer_literal $Builtin.Int64, 100
+  %82 = struct_extract %80, #Int._value
+  %83 = integer_literal $Builtin.Int1, -1
+  %84 = builtin "smul_with_overflow_Int64"(%82, %81, %83) : $(Builtin.Int64, Builtin.Int1)
+  %85 = tuple_extract %84, 0
+  %86 = tuple_extract %84, 1
+  cond_fail %86, "arithmetic overflow"
+  %88 = integer_literal $Builtin.Int1, -1
+  %89 = builtin "sadd_with_overflow_Int64"(%76, %85, %88) : $(Builtin.Int64, Builtin.Int1)
+  %90 = tuple_extract %89, 0
+  %91 = tuple_extract %89, 1
+  cond_fail %91, "arithmetic overflow"
+  %93 = begin_access [modify] [static] %7
+  %94 = integer_literal $Builtin.Int1, -1
+  %95 = builtin "sadd_with_overflow_Int64"(%58, %90, %94) : $(Builtin.Int64, Builtin.Int1)
+  %96 = tuple_extract %95, 0
+  %97 = tuple_extract %95, 1
+  cond_fail %97, "arithmetic overflow"
+  %99 = struct $Int (%96)
+  store %99 to %93
+  end_access %93
+  %102 = function_ref @$e7objects8asSquareyAA0C0CSgAA5ShapeCF : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Square>
+  %103 = apply %102(%64) : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Square>
+  switch_enum %103, case #Optional.some!enumelt: bb10, case #Optional.none!enumelt: bb9
 bb9:
-  br bb11(%100, %97, %97)
-bb10(%107 : $Square):
-  %109 = ref_element_addr %107, #Square.side
-  %110 = load %109
-  %112 = struct_extract %110, #Int8._value
-  %113 = builtin "sextOrBitCast_Int8_Int64"(%112) : $Builtin.Int64
-  %114 = begin_access [modify] [static] %8
-  %115 = integer_literal $Builtin.Int1, -1
-  %116 = builtin "sadd_with_overflow_Int64"(%97, %113, %115) : $(Builtin.Int64, Builtin.Int1)
-  %117 = tuple_extract %116, 0
-  %118 = tuple_extract %116, 1
-  cond_fail %118, "arithmetic overflow"
-  %120 = struct $Int (%117)
-  store %120 to %114
-  end_access %114
-  strong_release %107
-  br bb11(%120, %117, %117)
-bb11(%125 : $Int, %126 : $Builtin.Int64, %127 : $Builtin.Int64):
-  %128 = function_ref @$e7objects7asChainyAA0C0CSgAA5ShapeCF : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Chain>
-  %129 = apply %128(%65) : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Chain>
-  switch_enum %129, case #Optional.some!enumelt: bb13, case #Optional.none!enumelt: bb12
+  br bb11(%99, %96, %96)
+bb10(%106 : $Square):
+  %108 = ref_element_addr %106, #Square.side
+  %109 = load %108
+  %111 = struct_extract %109, #Int8._value
+  %112 = builtin "sextOrBitCast_Int8_Int64"(%111) : $Builtin.Int64
+  %113 = begin_access [modify] [static] %7
+  %114 = integer_literal $Builtin.Int1, -1
+  %115 = builtin "sadd_with_overflow_Int64"(%96, %112, %114) : $(Builtin.Int64, Builtin.Int1)
+  %116 = tuple_extract %115, 0
+  %117 = tuple_extract %115, 1
+  cond_fail %117, "arithmetic overflow"
+  %119 = struct $Int (%116)
+  store %119 to %113
+  end_access %113
+  strong_release %106
+  br bb11(%119, %116, %116)
+bb11(%124 : $Int, %125 : $Builtin.Int64, %126 : $Builtin.Int64):
+  %127 = function_ref @$e7objects7asChainyAA0C0CSgAA5ShapeCF : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Chain>
+  %128 = apply %127(%64) : $@convention(thin) (@guaranteed Shape) -> @owned Optional<Chain>
+  switch_enum %128, case #Optional.some!enumelt: bb13, case #Optional.none!enumelt: bb12
 bb12:
-  br bb14(%125, %127)
-bb13(%132 : $Chain):
-  %134 = ref_element_addr %132, #Chain.extra
-  %135 = load %134
-  retain_value %135
-  %137 = function_ref @$eSa5countSivgSi_Tg5 : $@convention(method) (@guaranteed Array<Int>) -> Int
-  %138 = apply %137(%135) : $@convention(method) (@guaranteed Array<Int>) -> Int
-  release_value %135
-  %140 = begin_access [modify] [static] %8
-  %141 = struct_extract %138, #Int._value
-  %142 = integer_literal $Builtin.Int1, -1
-  %143 = builtin "sadd_with_overflow_Int64"(%126, %141, %142) : $(Builtin.Int64, Builtin.Int1)
-  %144 = tuple_extract %143, 0
-  %145 = tuple_extract %143, 1
-  cond_fail %145, "arithmetic overflow"
-  %147 = struct $Int (%144)
-  store %147 to %140
-  end_access %140
-  strong_release %132
-  br bb14(%147, %144)
-bb14(%152 : $Int, %153 : $Builtin.Int64):
-  strong_release %65
-  strong_release %65
-  br bb7(%152, %153)
+  br bb14(%124, %126)
+bb13(%131 : $Chain):
+  %133 = ref_element_addr %131, #Chain.extra
+  %134 = load %133
+  retain_value %134
+  %136 = function_ref @$eSa5countSivgSi_Tg5 : $@convention(method) (@guaranteed Array<Int>) -> Int
+  %137 = apply %136(%134) : $@convention(method) (@guaranteed Array<Int>) -> Int
+  release_value %134
+  %139 = begin_access [modify] [static] %7
+  %140 = struct_extract %137, #Int._value
+  %141 = integer_literal $Builtin.Int1, -1
+  %142 = builtin "sadd_with_overflow_Int64"(%125, %140, %141) : $(Builtin.Int64, Builtin.Int1)
+  %143 = tuple_extract %142, 0
+  %144 = tuple_extract %142, 1
+  cond_fail %144, "arithmetic overflow"
+  %146 = struct $Int (%143)
+  store %146 to %139
+  end_access %139
+  strong_release %131
+  br bb14(%146, %143)
+bb14(%151 : $Int, %152 : $Builtin.Int64):
+  strong_release %64
+  strong_release %64
+  br bb7(%151, %152)
 bb15:
-  destroy_addr %48
-  dealloc_stack %48
-  %159 = begin_access [read] [static] %2
-  end_access %159
-  %162 = integer_literal $Builtin.Int64, 4
-  %163 = struct $Int (%162)
-  %164 = begin_access [modify] [static] %2
-  %165 = function_ref @$eSa6remove2atxSi_tF7objects5ShapeC_Tg5 : $@convention(method) (Int, @inout Array<Shape>) -> @owned Shape
-  %166 = apply %165(%163, %164) : $@convention(method) (Int, @inout Array<Shape>) -> @owned Shape
-  end_access %164
-  strong_release %166
-  %169 = integer_literal $Builtin.Int64, 0
-  %170 = struct $Int (%169)
-  %171 = integer_literal $Builtin.Int64, 3
-  %172 = struct $Int (%171)
-  %173 = begin_access [modify] [static] %2
-  %174 = function_ref @$eSa6swapAtyySi_SitF7objects5ShapeC_Tg5 : $@convention(method) (Int, Int, @inout Array<Shape>) -> ()
-  %175 = apply %174(%170, %172, %173) : $@convention(method) (Int, Int, @inout Array<Shape>) -> ()
-  end_access %173
-  %177 = begin_access [modify] [static] %2
-  %178 = function_ref @$eSa9removeAll15keepingCapacityySb_tFfA_7objects5ShapeC_Tg5 : $@convention(thin) () -> Bool
-  %179 = apply %178() : $@convention(thin) () -> Bool
-  %180 = function_ref @$eSa9removeAll15keepingCapacityySb_tF7objects5ShapeC_Tg5 : $@convention(method) (Bool, @inout Array<Shape>) -> ()
-  %181 = apply %180(%179, %177) : $@convention(method) (Bool, @inout Array<Shape>) -> ()
-  end_access %177
-  %183 = string_literal utf8 "shapes"
-  %184 = integer_literal $Builtin.Word, 6
-  %185 = builtin "ptrtoint_Word"(%183) : $Builtin.Word
-  %187 = integer_literal $Builtin.Int8, 2
-  %188 = struct $StaticString (%185, %184, %187)
-  %189 = begin_access [read] [static] %8
-  %190 = struct_extract %58, #Int._value
-  %191 = struct_extract %58, #Int._value
-  end_access %189
-  %193 = function_ref @$eSa5countSivg7objects5ShapeC_Tg5 : $@convention(method) (@guaranteed Array<Shape>) -> Int
-  %194 = apply %193(%50) : $@convention(method) (@guaranteed Array<Shape>) -> Int
-  %195 = struct_extract %58, #Int._value
-  %196 = struct_extract %194, #Int._value
-  %197 = integer_literal $Builtin.Int1, -1
-  %198 = builtin "sadd_with_overflow_Int64"(%195, %196, %197) : $(Builtin.Int64, Builtin.Int1)
-  %199 = tuple_extract %198, 0
-  %200 = tuple_extract %198, 1
-  cond_fail %200, "arithmetic overflow"
-  %202 = struct $Int (%199)
-  %203 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %204 = apply %203(%188, %202) : $@convention(thin) (StaticString, Int) -> ()
-  %205 = string_literal utf8 "log"
-  %206 = integer_literal $Builtin.Word, 3
-  %207 = builtin "ptrtoint_Word"(%205) : $Builtin.Word
-  %209 = integer_literal $Builtin.Int8, 2
-  %210 = struct $StaticString (%207, %206, %209)
-  %211 = load %1
-  %212 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %213 = apply %212(%210, %211) : $@convention(thin) (StaticString, Int) -> ()
-  %214 = alloc_stack [var_decl] $Array<Thing>, var, name "things", type $Array<Thing>
-  %215 = integer_literal $Builtin.Word, 0
-  %216 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF7objects5ThingO_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Thing>, Builtin.RawPointer)
-  %217 = apply %216(%215) : $@convention(thin) (Builtin.Word) -> (@owned Array<Thing>, Builtin.RawPointer)
-  %218 = tuple_extract %217, 0
-  store %218 to %214
-  %220 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
-  %221 = integer_literal $Builtin.Int64, 0
-  %222 = struct $Int (%221)
-  %223 = integer_literal $Builtin.Int64, 20
-  %224 = struct $Int (%223)
-  %226 = struct $Range<Int> (%222, %224)
-  %227 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  %228 = apply %227(%226) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  store %228 to %220
-  br bb16(%58, %191, %190)
-bb16(%231 : $Int, %232 : $Builtin.Int64, %233 : $Builtin.Int64):
-  %234 = begin_access [modify] [static] %220
-  %235 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  %236 = apply %235(%234) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  end_access %234
-  switch_enum %236, case #Optional.some!enumelt: bb17, case #Optional.none!enumelt: bb27
-bb17(%239 : $Int):
-  %242 = function_ref @$e7objects5thingyAA5ThingOSiF : $@convention(thin) (Int) -> @owned Thing
-  %243 = apply %242(%239) : $@convention(thin) (Int) -> @owned Thing
-  %245 = function_ref @$e7objects5weighySiAA5ThingOF : $@convention(thin) (@guaranteed Thing) -> Int
-  %246 = apply %245(%243) : $@convention(thin) (@guaranteed Thing) -> Int
-  %247 = begin_access [modify] [static] %8
-  %248 = struct_extract %246, #Int._value
-  %249 = integer_literal $Builtin.Int1, -1
-  %250 = builtin "sadd_with_overflow_Int64"(%233, %248, %249) : $(Builtin.Int64, Builtin.Int1)
-  %251 = tuple_extract %250, 0
-  %252 = tuple_extract %250, 1
-  cond_fail %252, "arithmetic overflow"
-  %254 = struct $Int (%251)
-  store %254 to %247
-  end_access %247
-  retain_value %243
-  %258 = begin_access [modify] [static] %214
-  %259 = function_ref @$eSa6appendyyxnF7objects5ThingO_Tg5 : $@convention(method) (@owned Thing, @inout Array<Thing>) -> ()
-  %260 = apply %259(%243, %258) : $@convention(method) (@owned Thing, @inout Array<Thing>) -> ()
-  end_access %258
-  %262 = integer_literal $Builtin.Int64, 4
-  %263 = struct_extract %239, #Int._value
-  %264 = integer_literal $Builtin.Int64, -9223372036854775808
-  %265 = builtin "cmp_eq_Int64"(%263, %264) : $Builtin.Int1
-  cond_br %265, bb18, bb19
+  destroy_addr %47
+  dealloc_stack %47
+  %158 = begin_access [read] [static] %1
+  end_access %158
+  %161 = integer_literal $Builtin.Int64, 4
+  %162 = struct $Int (%161)
+  %163 = begin_access [modify] [static] %1
+  %164 = function_ref @$eSa6remove2atxSi_tF7objects5ShapeC_Tg5 : $@convention(method) (Int, @inout Array<Shape>) -> @owned Shape
+  %165 = apply %164(%162, %163) : $@convention(method) (Int, @inout Array<Shape>) -> @owned Shape
+  end_access %163
+  strong_release %165
+  %168 = integer_literal $Builtin.Int64, 0
+  %169 = struct $Int (%168)
+  %170 = integer_literal $Builtin.Int64, 3
+  %171 = struct $Int (%170)
+  %172 = begin_access [modify] [static] %1
+  %173 = function_ref @$eSa6swapAtyySi_SitF7objects5ShapeC_Tg5 : $@convention(method) (Int, Int, @inout Array<Shape>) -> ()
+  %174 = apply %173(%169, %171, %172) : $@convention(method) (Int, Int, @inout Array<Shape>) -> ()
+  end_access %172
+  %176 = begin_access [modify] [static] %1
+  %177 = function_ref @$eSa9removeAll15keepingCapacityySb_tFfA_7objects5ShapeC_Tg5 : $@convention(thin) () -> Bool
+  %178 = apply %177() : $@convention(thin) () -> Bool
+  %179 = function_ref @$eSa9removeAll15keepingCapacityySb_tF7objects5ShapeC_Tg5 : $@convention(method) (Bool, @inout Array<Shape>) -> ()
+  %180 = apply %179(%178, %176) : $@convention(method) (Bool, @inout Array<Shape>) -> ()
+  end_access %176
+  %182 = string_literal utf8 "shapes"
+  %183 = integer_literal $Builtin.Word, 6
+  %184 = builtin "ptrtoint_Word"(%182) : $Builtin.Word
+  %186 = integer_literal $Builtin.Int8, 2
+  %187 = struct $StaticString (%184, %183, %186)
+  %188 = begin_access [read] [static] %7
+  %189 = struct_extract %57, #Int._value
+  %190 = struct_extract %57, #Int._value
+  end_access %188
+  %192 = function_ref @$eSa5countSivg7objects5ShapeC_Tg5 : $@convention(method) (@guaranteed Array<Shape>) -> Int
+  %193 = apply %192(%49) : $@convention(method) (@guaranteed Array<Shape>) -> Int
+  %194 = struct_extract %57, #Int._value
+  %195 = struct_extract %193, #Int._value
+  %196 = integer_literal $Builtin.Int1, -1
+  %197 = builtin "sadd_with_overflow_Int64"(%194, %195, %196) : $(Builtin.Int64, Builtin.Int1)
+  %198 = tuple_extract %197, 0
+  %199 = tuple_extract %197, 1
+  cond_fail %199, "arithmetic overflow"
+  %201 = struct $Int (%198)
+  %202 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %203 = apply %202(%187, %201) : $@convention(thin) (StaticString, Int) -> ()
+  %204 = alloc_stack [var_decl] $Array<Thing>, var, name "things", type $Array<Thing>
+  %205 = integer_literal $Builtin.Word, 0
+  %206 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF7objects5ThingO_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Thing>, Builtin.RawPointer)
+  %207 = apply %206(%205) : $@convention(thin) (Builtin.Word) -> (@owned Array<Thing>, Builtin.RawPointer)
+  %208 = tuple_extract %207, 0
+  store %208 to %204
+  %210 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
+  %211 = integer_literal $Builtin.Int64, 0
+  %212 = struct $Int (%211)
+  %213 = integer_literal $Builtin.Int64, 20
+  %214 = struct $Int (%213)
+  %216 = struct $Range<Int> (%212, %214)
+  %217 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %218 = apply %217(%216) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %218 to %210
+  br bb16(%57, %190, %189)
+bb16(%221 : $Int, %222 : $Builtin.Int64, %223 : $Builtin.Int64):
+  %224 = begin_access [modify] [static] %210
+  %225 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %226 = apply %225(%224) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %224
+  switch_enum %226, case #Optional.some!enumelt: bb17, case #Optional.none!enumelt: bb27
+bb17(%229 : $Int):
+  %232 = function_ref @$e7objects5thingyAA5ThingOSiF : $@convention(thin) (Int) -> @owned Thing
+  %233 = apply %232(%229) : $@convention(thin) (Int) -> @owned Thing
+  %235 = function_ref @$e7objects5weighySiAA5ThingOF : $@convention(thin) (@guaranteed Thing) -> Int
+  %236 = apply %235(%233) : $@convention(thin) (@guaranteed Thing) -> Int
+  %237 = begin_access [modify] [static] %7
+  %238 = struct_extract %236, #Int._value
+  %239 = integer_literal $Builtin.Int1, -1
+  %240 = builtin "sadd_with_overflow_Int64"(%223, %238, %239) : $(Builtin.Int64, Builtin.Int1)
+  %241 = tuple_extract %240, 0
+  %242 = tuple_extract %240, 1
+  cond_fail %242, "arithmetic overflow"
+  %244 = struct $Int (%241)
+  store %244 to %237
+  end_access %237
+  retain_value %233
+  %248 = begin_access [modify] [static] %204
+  %249 = function_ref @$eSa6appendyyxnF7objects5ThingO_Tg5 : $@convention(method) (@owned Thing, @inout Array<Thing>) -> ()
+  %250 = apply %249(%233, %248) : $@convention(method) (@owned Thing, @inout Array<Thing>) -> ()
+  end_access %248
+  %252 = integer_literal $Builtin.Int64, 4
+  %253 = struct_extract %229, #Int._value
+  %254 = integer_literal $Builtin.Int64, -9223372036854775808
+  %255 = builtin "cmp_eq_Int64"(%253, %254) : $Builtin.Int1
+  cond_br %255, bb18, bb19
 bb18:
   br bb20
 bb19:
   br bb20
 bb20:
-  %269 = builtin "srem_Int64"(%263, %262) : $Builtin.Int64
-  %270 = integer_literal $Builtin.Int64, 0
-  %271 = builtin "cmp_eq_Int64"(%269, %270) : $Builtin.Int1
-  cond_br %271, bb21, bb25
+  %259 = builtin "srem_Int64"(%253, %252) : $Builtin.Int64
+  %260 = integer_literal $Builtin.Int64, 0
+  %261 = builtin "cmp_eq_Int64"(%259, %260) : $Builtin.Int1
+  cond_br %261, bb21, bb25
 bb21:
-  %273 = integer_literal $Builtin.Int64, 2
-  %274 = struct_extract %239, #Int._value
-  %275 = integer_literal $Builtin.Int64, -9223372036854775808
-  %276 = builtin "cmp_eq_Int64"(%274, %275) : $Builtin.Int1
-  cond_br %276, bb22, bb23
+  %263 = integer_literal $Builtin.Int64, 2
+  %264 = struct_extract %229, #Int._value
+  %265 = integer_literal $Builtin.Int64, -9223372036854775808
+  %266 = builtin "cmp_eq_Int64"(%264, %265) : $Builtin.Int1
+  cond_br %266, bb22, bb23
 bb22:
   br bb24
 bb23:
   br bb24
 bb24:
-  %280 = builtin "sdiv_Int64"(%274, %273) : $Builtin.Int64
-  %281 = struct $Int (%280)
-  %282 = enum $Thing, #Thing.number!enumelt, %239
-  %283 = begin_access [modify] [static] %214
-  %284 = function_ref @$eSa21_makeMutableAndUniqueyyF7objects5ThingO_Tg5 : $@convention(method) (@inout Array<Thing>) -> ()
-  %285 = apply %284(%283) : $@convention(method) (@inout Array<Thing>) -> ()
-  %286 = load %283
-  %287 = function_ref @$eSa24_checkSubscript_mutatingyySiF7objects5ThingO_Tg5 : $@convention(method) (Int, @guaranteed Array<Thing>) -> ()
-  %288 = apply %287(%281, %286) : $@convention(method) (Int, @guaranteed Array<Thing>) -> ()
-  %289 = struct_element_addr %283, #Array._buffer
-  %290 = struct_element_addr %289, #_ContiguousArrayBuffer._storage
-  %291 = load %290
-  %292 = ref_tail_addr %291, $Thing
-  %293 = builtin "truncOrBitCast_Int64_Word"(%280) : $Builtin.Word
-  %294 = index_addr [stack_protection] %292, %293
-  %295 = load %294
-  store %282 to %294
-  release_value %295
-  %299 = function_ref @$eSa12_endMutationyyF7objects5ThingO_Tg5 : $@convention(method) (@inout Array<Thing>) -> ()
-  %300 = apply %299(%283) : $@convention(method) (@inout Array<Thing>) -> ()
-  end_access %283
+  %270 = builtin "sdiv_Int64"(%264, %263) : $Builtin.Int64
+  %271 = struct $Int (%270)
+  %272 = enum $Thing, #Thing.number!enumelt, %229
+  %273 = begin_access [modify] [static] %204
+  %274 = function_ref @$eSa21_makeMutableAndUniqueyyF7objects5ThingO_Tg5 : $@convention(method) (@inout Array<Thing>) -> ()
+  %275 = apply %274(%273) : $@convention(method) (@inout Array<Thing>) -> ()
+  %276 = load %273
+  %277 = function_ref @$eSa24_checkSubscript_mutatingyySiF7objects5ThingO_Tg5 : $@convention(method) (Int, @guaranteed Array<Thing>) -> ()
+  %278 = apply %277(%271, %276) : $@convention(method) (Int, @guaranteed Array<Thing>) -> ()
+  %279 = struct_element_addr %273, #Array._buffer
+  %280 = struct_element_addr %279, #_ContiguousArrayBuffer._storage
+  %281 = load %280
+  %282 = ref_tail_addr %281, $Thing
+  %283 = builtin "truncOrBitCast_Int64_Word"(%270) : $Builtin.Word
+  %284 = index_addr [stack_protection] %282, %283
+  %285 = load %284
+  store %272 to %284
+  release_value %285
+  %289 = function_ref @$eSa12_endMutationyyF7objects5ThingO_Tg5 : $@convention(method) (@inout Array<Thing>) -> ()
+  %290 = apply %289(%273) : $@convention(method) (@inout Array<Thing>) -> ()
+  end_access %273
   br bb26
 bb25:
   br bb26
 bb26:
-  release_value %243
-  br bb16(%254, %251, %251)
+  release_value %233
+  br bb16(%244, %241, %241)
 bb27:
-  dealloc_stack %220
-  %307 = alloc_stack [var_decl] $IndexingIterator<Array<Thing>>, var, name "$t$generator", type $IndexingIterator<Array<Thing>>
-  %308 = begin_access [read] [static] %214
-  %309 = load %308
-  retain_value %309
+  dealloc_stack %210
+  %297 = alloc_stack [var_decl] $IndexingIterator<Array<Thing>>, var, name "$t$generator", type $IndexingIterator<Array<Thing>>
+  %298 = begin_access [read] [static] %204
+  %299 = load %298
+  retain_value %299
+  end_access %298
+  %302 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSay7objects5ThingOG_Tg5 : $@convention(method) (@owned Array<Thing>) -> @owned IndexingIterator<Array<Thing>>
+  %303 = apply %302(%299) : $@convention(method) (@owned Array<Thing>) -> @owned IndexingIterator<Array<Thing>>
+  store %303 to %297
+  br bb28(%221, %222)
+bb28(%306 : $Int, %307 : $Builtin.Int64):
+  %308 = begin_access [modify] [static] %297
+  %309 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSay7objects5ThingOG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Thing>>) -> @owned Optional<Thing>
+  %310 = apply %309(%308) : $@convention(method) (@inout IndexingIterator<Array<Thing>>) -> @owned Optional<Thing>
   end_access %308
-  %312 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSay7objects5ThingOG_Tg5 : $@convention(method) (@owned Array<Thing>) -> @owned IndexingIterator<Array<Thing>>
-  %313 = apply %312(%309) : $@convention(method) (@owned Array<Thing>) -> @owned IndexingIterator<Array<Thing>>
-  store %313 to %307
-  br bb28(%231, %232)
-bb28(%316 : $Int, %317 : $Builtin.Int64):
-  %318 = begin_access [modify] [static] %307
-  %319 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSay7objects5ThingOG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Thing>>) -> @owned Optional<Thing>
-  %320 = apply %319(%318) : $@convention(method) (@inout IndexingIterator<Array<Thing>>) -> @owned Optional<Thing>
-  end_access %318
-  switch_enum %320, case #Optional.some!enumelt: bb29, case #Optional.none!enumelt: bb30
-bb29(%323 : $Thing):
-  retain_value %323
-  %327 = function_ref @$e7objects5weighySiAA5ThingOF : $@convention(thin) (@guaranteed Thing) -> Int
-  %328 = apply %327(%323) : $@convention(thin) (@guaranteed Thing) -> Int
-  %329 = begin_access [modify] [static] %8
-  %330 = struct_extract %328, #Int._value
-  %331 = integer_literal $Builtin.Int1, -1
-  %332 = builtin "sadd_with_overflow_Int64"(%317, %330, %331) : $(Builtin.Int64, Builtin.Int1)
-  %333 = tuple_extract %332, 0
-  %334 = tuple_extract %332, 1
-  cond_fail %334, "arithmetic overflow"
-  %336 = struct $Int (%333)
-  store %336 to %329
-  end_access %329
-  release_value %323
-  release_value %323
-  br bb28(%336, %333)
+  switch_enum %310, case #Optional.some!enumelt: bb29, case #Optional.none!enumelt: bb30
+bb29(%313 : $Thing):
+  retain_value %313
+  %317 = function_ref @$e7objects5weighySiAA5ThingOF : $@convention(thin) (@guaranteed Thing) -> Int
+  %318 = apply %317(%313) : $@convention(thin) (@guaranteed Thing) -> Int
+  %319 = begin_access [modify] [static] %7
+  %320 = struct_extract %318, #Int._value
+  %321 = integer_literal $Builtin.Int1, -1
+  %322 = builtin "sadd_with_overflow_Int64"(%307, %320, %321) : $(Builtin.Int64, Builtin.Int1)
+  %323 = tuple_extract %322, 0
+  %324 = tuple_extract %322, 1
+  cond_fail %324, "arithmetic overflow"
+  %326 = struct $Int (%323)
+  store %326 to %319
+  end_access %319
+  release_value %313
+  release_value %313
+  br bb28(%326, %323)
 bb30:
-  destroy_addr %307
-  dealloc_stack %307
-  %344 = string_literal utf8 "things"
-  %345 = integer_literal $Builtin.Word, 6
+  destroy_addr %297
+  dealloc_stack %297
+  %334 = string_literal utf8 "things"
+  %335 = integer_literal $Builtin.Word, 6
+  %336 = builtin "ptrtoint_Word"(%334) : $Builtin.Word
+  %338 = integer_literal $Builtin.Int8, 2
+  %339 = struct $StaticString (%336, %335, %338)
+  %340 = begin_access [read] [static] %7
+  end_access %340
+  %342 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %343 = apply %342(%339, %306) : $@convention(thin) (StaticString, Int) -> ()
+  %344 = string_literal utf8 "wrapping"
+  %345 = integer_literal $Builtin.Word, 8
   %346 = builtin "ptrtoint_Word"(%344) : $Builtin.Word
   %348 = integer_literal $Builtin.Int8, 2
   %349 = struct $StaticString (%346, %345, %348)
-  %350 = begin_access [read] [static] %8
-  end_access %350
-  %352 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %353 = apply %352(%349, %316) : $@convention(thin) (StaticString, Int) -> ()
-  %354 = string_literal utf8 "log"
-  %355 = integer_literal $Builtin.Word, 3
-  %356 = builtin "ptrtoint_Word"(%354) : $Builtin.Word
-  %358 = integer_literal $Builtin.Int8, 2
-  %359 = struct $StaticString (%356, %355, %358)
-  %360 = load %1
-  %361 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %362 = apply %361(%359, %360) : $@convention(thin) (StaticString, Int) -> ()
-  %363 = string_literal utf8 "wrapping"
-  %364 = integer_literal $Builtin.Word, 8
-  %365 = builtin "ptrtoint_Word"(%363) : $Builtin.Word
-  %367 = integer_literal $Builtin.Int8, 2
-  %368 = struct $StaticString (%365, %364, %367)
-  %369 = integer_literal $Builtin.Int64, -1
-  %370 = struct $UInt64 (%369)
-  %371 = function_ref @$e7objects8wrappingys6UInt64VSicADF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
-  %372 = apply %371(%370) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
-  %373 = convert_function %372 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
-  strong_retain %373
-  strong_release %373
-  %376 = convert_escape_to_noescape %373 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %377 = integer_literal $Builtin.Int64, 5
-  %378 = struct $Int (%377)
-  %379 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %380 = apply %379(%376, %378) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  strong_release %373
-  %382 = struct_extract %380, #UInt64._value
-  %383 = function_ref @$e7objects5plainys6UInt64VSiF : $@convention(thin) (Int) -> UInt64
-  %384 = thin_to_thick_function %383 to $@callee_guaranteed (Int) -> UInt64
-  %385 = convert_function %384 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %386 = convert_escape_to_noescape %385 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %387 = integer_literal $Builtin.Int64, 3
-  %388 = struct $Int (%387)
-  %389 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %390 = apply %389(%386, %388) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %391 = struct_extract %390, #UInt64._value
-  %392 = integer_literal $Builtin.Int1, 0
-  %393 = builtin "uadd_with_overflow_Int64"(%382, %391, %392) : $(Builtin.Int64, Builtin.Int1)
-  %394 = tuple_extract %393, 0
-  %395 = integer_literal $Builtin.Int64, 3
-  %396 = struct $UInt64 (%395)
-  %397 = function_ref @$e7objects8wrappingys6UInt64VSicADF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
-  %398 = apply %397(%396) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
-  %399 = convert_function %398 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
-  strong_retain %399
-  strong_release %399
-  %402 = convert_escape_to_noescape %399 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %403 = integer_literal $Builtin.Int64, -2
-  %404 = struct $Int (%403)
-  %405 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %406 = apply %405(%402, %404) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  strong_release %399
-  %408 = struct_extract %406, #UInt64._value
-  %409 = integer_literal $Builtin.Int1, 0
-  %410 = builtin "uadd_with_overflow_Int64"(%394, %408, %409) : $(Builtin.Int64, Builtin.Int1)
-  %411 = tuple_extract %410, 0
-  %413 = struct $Int (%411)
-  %414 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %415 = apply %414(%368, %413) : $@convention(thin) (StaticString, Int) -> ()
-  %416 = string_literal utf8 "quiet"
-  %417 = integer_literal $Builtin.Word, 5
-  %418 = builtin "ptrtoint_Word"(%416) : $Builtin.Word
-  %420 = integer_literal $Builtin.Int8, 2
-  %421 = struct $StaticString (%418, %417, %420)
-  %422 = integer_literal $Builtin.Int64, 9
-  %423 = struct $UInt64 (%422)
-  %424 = function_ref @$e7objects5quietyyycs6UInt64VF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
-  %425 = apply %424(%423) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
-  %426 = convert_function %425 to $@callee_guaranteed () -> @error Oops
-  strong_retain %426
-  strong_release %426
-  %429 = convert_escape_to_noescape %426 to $@noescape @callee_guaranteed () -> @error Oops
-  %430 = function_ref @$e7objects9applyVoidySiyyAA4OopsOYKXEF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
-  %431 = apply %430(%429) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
-  strong_release %426
-  %433 = integer_literal $Builtin.Int64, 1
-  %434 = struct $UInt64 (%433)
-  %435 = function_ref @$e7objects5quietyyycs6UInt64VF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
-  %436 = apply %435(%434) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
-  %437 = convert_function %436 to $@callee_guaranteed () -> @error Oops
-  strong_retain %437
-  strong_release %437
-  %440 = convert_escape_to_noescape %437 to $@noescape @callee_guaranteed () -> @error Oops
-  %441 = function_ref @$e7objects9applyVoidySiyyAA4OopsOYKXEF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
-  %442 = apply %441(%440) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
-  strong_release %437
-  %444 = struct_extract %431, #Int._value
-  %445 = struct_extract %442, #Int._value
-  %446 = integer_literal $Builtin.Int1, -1
-  %447 = builtin "sadd_with_overflow_Int64"(%444, %445, %446) : $(Builtin.Int64, Builtin.Int1)
-  %448 = tuple_extract %447, 0
-  %449 = tuple_extract %447, 1
-  cond_fail %449, "arithmetic overflow"
-  %451 = struct $Int (%448)
-  %452 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %453 = apply %452(%421, %451) : $@convention(thin) (StaticString, Int) -> ()
-  %454 = integer_literal $Builtin.Int64, -3
-  %455 = struct $UInt64 (%454)
-  %456 = function_ref @$e7objects8wrappingys6UInt64VSicADF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
-  %457 = apply %456(%455) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
-  %458 = convert_function %457 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %459 = enum $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>, #Optional.some!enumelt, %458
-  %460 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  %461 = apply %460(%459) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  release_value %459
-  %463 = load %0
-  retain_value %463
-  %465 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  %466 = apply %465(%463) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  release_value %463
-  %468 = load %0
-  retain_value %468
-  switch_enum %468, case #Optional.some!enumelt: bb32, case #Optional.none!enumelt: bb31
+  %350 = integer_literal $Builtin.Int64, -1
+  %351 = struct $UInt64 (%350)
+  %352 = function_ref @$e7objects8wrappingys6UInt64VSicADF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
+  %353 = apply %352(%351) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
+  %354 = convert_function %353 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
+  strong_retain %354
+  strong_release %354
+  %357 = convert_escape_to_noescape %354 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %358 = integer_literal $Builtin.Int64, 5
+  %359 = struct $Int (%358)
+  %360 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %361 = apply %360(%357, %359) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  strong_release %354
+  %363 = struct_extract %361, #UInt64._value
+  %364 = function_ref @$e7objects5plainys6UInt64VSiF : $@convention(thin) (Int) -> UInt64
+  %365 = thin_to_thick_function %364 to $@callee_guaranteed (Int) -> UInt64
+  %366 = convert_function %365 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %367 = convert_escape_to_noescape %366 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %368 = integer_literal $Builtin.Int64, 3
+  %369 = struct $Int (%368)
+  %370 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %371 = apply %370(%367, %369) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %372 = struct_extract %371, #UInt64._value
+  %373 = integer_literal $Builtin.Int1, 0
+  %374 = builtin "uadd_with_overflow_Int64"(%363, %372, %373) : $(Builtin.Int64, Builtin.Int1)
+  %375 = tuple_extract %374, 0
+  %376 = integer_literal $Builtin.Int64, 3
+  %377 = struct $UInt64 (%376)
+  %378 = function_ref @$e7objects8wrappingys6UInt64VSicADF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
+  %379 = apply %378(%377) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
+  %380 = convert_function %379 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
+  strong_retain %380
+  strong_release %380
+  %383 = convert_escape_to_noescape %380 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %384 = integer_literal $Builtin.Int64, -2
+  %385 = struct $Int (%384)
+  %386 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %387 = apply %386(%383, %385) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  strong_release %380
+  %389 = struct_extract %387, #UInt64._value
+  %390 = integer_literal $Builtin.Int1, 0
+  %391 = builtin "uadd_with_overflow_Int64"(%375, %389, %390) : $(Builtin.Int64, Builtin.Int1)
+  %392 = tuple_extract %391, 0
+  %394 = struct $Int (%392)
+  %395 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %396 = apply %395(%349, %394) : $@convention(thin) (StaticString, Int) -> ()
+  %397 = string_literal utf8 "quiet"
+  %398 = integer_literal $Builtin.Word, 5
+  %399 = builtin "ptrtoint_Word"(%397) : $Builtin.Word
+  %401 = integer_literal $Builtin.Int8, 2
+  %402 = struct $StaticString (%399, %398, %401)
+  %403 = integer_literal $Builtin.Int64, 9
+  %404 = struct $UInt64 (%403)
+  %405 = function_ref @$e7objects5quietyyycs6UInt64VF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
+  %406 = apply %405(%404) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
+  %407 = convert_function %406 to $@callee_guaranteed () -> @error Oops
+  strong_retain %407
+  strong_release %407
+  %410 = convert_escape_to_noescape %407 to $@noescape @callee_guaranteed () -> @error Oops
+  %411 = function_ref @$e7objects9applyVoidySiyyAA4OopsOYKXEF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
+  %412 = apply %411(%410) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
+  strong_release %407
+  %414 = integer_literal $Builtin.Int64, 1
+  %415 = struct $UInt64 (%414)
+  %416 = function_ref @$e7objects5quietyyycs6UInt64VF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
+  %417 = apply %416(%415) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed () -> ()
+  %418 = convert_function %417 to $@callee_guaranteed () -> @error Oops
+  strong_retain %418
+  strong_release %418
+  %421 = convert_escape_to_noescape %418 to $@noescape @callee_guaranteed () -> @error Oops
+  %422 = function_ref @$e7objects9applyVoidySiyyAA4OopsOYKXEF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
+  %423 = apply %422(%421) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> @error Oops) -> Int
+  strong_release %418
+  %425 = struct_extract %412, #Int._value
+  %426 = struct_extract %423, #Int._value
+  %427 = integer_literal $Builtin.Int1, -1
+  %428 = builtin "sadd_with_overflow_Int64"(%425, %426, %427) : $(Builtin.Int64, Builtin.Int1)
+  %429 = tuple_extract %428, 0
+  %430 = tuple_extract %428, 1
+  cond_fail %430, "arithmetic overflow"
+  %432 = struct $Int (%429)
+  %433 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %434 = apply %433(%402, %432) : $@convention(thin) (StaticString, Int) -> ()
+  %435 = integer_literal $Builtin.Int64, -3
+  %436 = struct $UInt64 (%435)
+  %437 = function_ref @$e7objects8wrappingys6UInt64VSicADF : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
+  %438 = apply %437(%436) : $@convention(thin) (UInt64) -> @owned @callee_guaranteed (Int) -> UInt64
+  %439 = convert_function %438 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %440 = enum $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>, #Optional.some!enumelt, %439
+  %441 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  %442 = apply %441(%440) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  release_value %440
+  %444 = load %0
+  retain_value %444
+  %446 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  %447 = apply %446(%444) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  release_value %444
+  %449 = load %0
+  retain_value %449
+  switch_enum %449, case #Optional.some!enumelt: bb32, case #Optional.none!enumelt: bb31
 bb31:
   br bb33
-bb32(%472 : $@callee_guaranteed (Int) -> (UInt64, @error Oops)):
-  %474 = string_literal utf8 "stored"
-  %475 = integer_literal $Builtin.Word, 6
-  %476 = builtin "ptrtoint_Word"(%474) : $Builtin.Word
-  %478 = integer_literal $Builtin.Int8, 2
-  %479 = struct $StaticString (%476, %475, %478)
-  strong_retain %472
-  strong_retain %472
-  strong_release %472
-  %483 = convert_escape_to_noescape %472 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %484 = integer_literal $Builtin.Int64, 77
-  %485 = struct $Int (%484)
-  %486 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %487 = apply %486(%483, %485) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  strong_release %472
-  %489 = struct_extract %487, #UInt64._value
-  %491 = struct $Int (%489)
-  %492 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %493 = apply %492(%479, %491) : $@convention(thin) (StaticString, Int) -> ()
-  strong_release %472
+bb32(%453 : $@callee_guaranteed (Int) -> (UInt64, @error Oops)):
+  %455 = string_literal utf8 "stored"
+  %456 = integer_literal $Builtin.Word, 6
+  %457 = builtin "ptrtoint_Word"(%455) : $Builtin.Word
+  %459 = integer_literal $Builtin.Int8, 2
+  %460 = struct $StaticString (%457, %456, %459)
+  strong_retain %453
+  strong_retain %453
+  strong_release %453
+  %464 = convert_escape_to_noescape %453 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %465 = integer_literal $Builtin.Int64, 77
+  %466 = struct $Int (%465)
+  %467 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %468 = apply %467(%464, %466) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  strong_release %453
+  %470 = struct_extract %468, #UInt64._value
+  %472 = struct $Int (%470)
+  %473 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %474 = apply %473(%460, %472) : $@convention(thin) (StaticString, Int) -> ()
+  strong_release %453
   br bb33
 bb33:
-  %496 = function_ref @$e7objects5plainys6UInt64VSiF : $@convention(thin) (Int) -> UInt64
-  %497 = thin_to_thick_function %496 to $@callee_guaranteed (Int) -> UInt64
-  %498 = convert_function %497 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %499 = enum $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>, #Optional.some!enumelt, %498
-  %500 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  %501 = apply %500(%499) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  %502 = load %0
-  retain_value %502
-  switch_enum %502, case #Optional.some!enumelt: bb35, case #Optional.none!enumelt: bb34
+  %477 = function_ref @$e7objects5plainys6UInt64VSiF : $@convention(thin) (Int) -> UInt64
+  %478 = thin_to_thick_function %477 to $@callee_guaranteed (Int) -> UInt64
+  %479 = convert_function %478 to $@callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %480 = enum $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>, #Optional.some!enumelt, %479
+  %481 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  %482 = apply %481(%480) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  %483 = load %0
+  retain_value %483
+  switch_enum %483, case #Optional.some!enumelt: bb35, case #Optional.none!enumelt: bb34
 bb34:
   br bb36
-bb35(%506 : $@callee_guaranteed (Int) -> (UInt64, @error Oops)):
-  %508 = string_literal utf8 "stored"
-  %509 = integer_literal $Builtin.Word, 6
-  %510 = builtin "ptrtoint_Word"(%508) : $Builtin.Word
-  %512 = integer_literal $Builtin.Int8, 2
-  %513 = struct $StaticString (%510, %509, %512)
-  strong_retain %506
-  strong_retain %506
-  strong_release %506
-  %517 = convert_escape_to_noescape %506 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
-  %518 = integer_literal $Builtin.Int64, 7
-  %519 = struct $Int (%518)
-  %520 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %521 = apply %520(%517, %519) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  strong_release %506
-  %523 = struct_extract %521, #UInt64._value
-  %525 = struct $Int (%523)
-  %526 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %527 = apply %526(%513, %525) : $@convention(thin) (StaticString, Int) -> ()
-  strong_release %506
+bb35(%487 : $@callee_guaranteed (Int) -> (UInt64, @error Oops)):
+  %489 = string_literal utf8 "stored"
+  %490 = integer_literal $Builtin.Word, 6
+  %491 = builtin "ptrtoint_Word"(%489) : $Builtin.Word
+  %493 = integer_literal $Builtin.Int8, 2
+  %494 = struct $StaticString (%491, %490, %493)
+  strong_retain %487
+  strong_retain %487
+  strong_release %487
+  %498 = convert_escape_to_noescape %487 to $@noescape @callee_guaranteed (Int) -> (UInt64, @error Oops)
+  %499 = integer_literal $Builtin.Int64, 7
+  %500 = struct $Int (%499)
+  %501 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %502 = apply %501(%498, %500) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  strong_release %487
+  %504 = struct_extract %502, #UInt64._value
+  %506 = struct $Int (%504)
+  %507 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %508 = apply %507(%494, %506) : $@convention(thin) (StaticString, Int) -> ()
+  strong_release %487
   br bb36
 bb36:
-  %530 = enum $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>, #Optional.none!enumelt
-  %531 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  %532 = apply %531(%530) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
-  %533 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
-  %534 = integer_literal $Builtin.Int64, 0
-  %535 = struct $Int (%534)
-  %536 = integer_literal $Builtin.Int64, 2
-  %537 = struct $Int (%536)
-  %539 = struct $Range<Int> (%535, %537)
-  %540 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  %541 = apply %540(%539) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  store %541 to %533
+  %511 = enum $Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>, #Optional.none!enumelt
+  %512 = function_ref @$e7objects4keepyys6UInt64VSiAA4OopsOYKcSgF : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  %513 = apply %512(%511) : $@convention(thin) (@guaranteed Optional<@callee_guaranteed (Int) -> (UInt64, @error Oops)>) -> ()
+  %514 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
+  %515 = integer_literal $Builtin.Int64, 0
+  %516 = struct $Int (%515)
+  %517 = integer_literal $Builtin.Int64, 2
+  %518 = struct $Int (%517)
+  %520 = struct $Range<Int> (%516, %518)
+  %521 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %522 = apply %521(%520) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %522 to %514
   br bb37
 bb37:
-  %544 = begin_access [modify] [static] %533
-  %545 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  %546 = apply %545(%544) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  end_access %544
-  switch_enum %546, case #Optional.some!enumelt: bb38, case #Optional.none!enumelt: bb39
-bb38(%549 : $Int):
-  %552 = function_ref @$e7objects6sourceyAA6SourceCSiF : $@convention(thin) (Int) -> @owned Source
-  %553 = apply %552(%549) : $@convention(thin) (Int) -> @owned Source
-  %555 = string_literal utf8 "source"
-  %556 = integer_literal $Builtin.Word, 6
-  %557 = builtin "ptrtoint_Word"(%555) : $Builtin.Word
-  %559 = integer_literal $Builtin.Int8, 2
-  %560 = struct $StaticString (%557, %556, %559)
-  %561 = function_ref @$e7objects3allyyFs6UInt64VSiAA4OopsOYKXEfU_ : $@convention(thin) (Int, @guaranteed Source) -> (UInt64, @error Oops)
-  strong_retain %553
-  %563 = partial_apply [callee_guaranteed] [on_stack] %561(%553) : $@convention(thin) (Int, @guaranteed Source) -> (UInt64, @error Oops)
-  %564 = mark_dependence %563 on %553
-  %565 = integer_literal $Builtin.Int64, 4
-  %566 = struct $Int (%565)
-  %567 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %568 = apply %567(%564, %566) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  dealloc_stack %563
-  strong_release %553
-  %571 = struct_extract %568, #UInt64._value
-  %573 = struct $Int (%571)
-  %574 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %575 = apply %574(%560, %573) : $@convention(thin) (StaticString, Int) -> ()
-  strong_release %553
+  %525 = begin_access [modify] [static] %514
+  %526 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %527 = apply %526(%525) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %525
+  switch_enum %527, case #Optional.some!enumelt: bb38, case #Optional.none!enumelt: bb39
+bb38(%530 : $Int):
+  %533 = function_ref @$e7objects6sourceyAA6SourceCSiF : $@convention(thin) (Int) -> @owned Source
+  %534 = apply %533(%530) : $@convention(thin) (Int) -> @owned Source
+  %536 = string_literal utf8 "source"
+  %537 = integer_literal $Builtin.Word, 6
+  %538 = builtin "ptrtoint_Word"(%536) : $Builtin.Word
+  %540 = integer_literal $Builtin.Int8, 2
+  %541 = struct $StaticString (%538, %537, %540)
+  %542 = function_ref @$e7objects3allyyFs6UInt64VSiAA4OopsOYKXEfU_ : $@convention(thin) (Int, @guaranteed Source) -> (UInt64, @error Oops)
+  strong_retain %534
+  %544 = partial_apply [callee_guaranteed] [on_stack] %542(%534) : $@convention(thin) (Int, @guaranteed Source) -> (UInt64, @error Oops)
+  %545 = mark_dependence %544 on %534
+  %546 = integer_literal $Builtin.Int64, 4
+  %547 = struct $Int (%546)
+  %548 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %549 = apply %548(%545, %547) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  dealloc_stack %544
+  strong_release %534
+  %552 = struct_extract %549, #UInt64._value
+  %554 = struct $Int (%552)
+  %555 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %556 = apply %555(%541, %554) : $@convention(thin) (StaticString, Int) -> ()
+  strong_release %534
   br bb37
 bb39:
-  dealloc_stack %533
-  %579 = integer_literal $Builtin.Int64, 0
-  %580 = struct $Int (%579)
-  %581 = begin_access [modify] [static] %8
-  store %580 to %581
-  end_access %581
-  %584 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
-  %585 = integer_literal $Builtin.Int64, 0
-  %586 = struct $Int (%585)
-  %587 = integer_literal $Builtin.Int64, 9
-  %588 = struct $Int (%587)
-  %590 = struct $Range<Int> (%586, %588)
-  %591 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  %592 = apply %591(%590) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  store %592 to %584
-  br bb40(%579, %580, %579)
-bb40(%595 : $Builtin.Int64, %596 : $Int, %597 : $Builtin.Int64):
-  %598 = begin_access [modify] [static] %584
-  %599 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  %600 = apply %599(%598) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  end_access %598
-  switch_enum %600, case #Optional.some!enumelt: bb41, case #Optional.none!enumelt: bb44
-bb41(%603 : $Int):
-  %606 = function_ref @$e7objects7mayFailyAA5ShapeCSiAA4OopsOYKF : $@convention(thin) (Int) -> (@owned Shape, @error Oops)
-  try_apply %606(%603) : $@convention(thin) (Int) -> (@owned Shape, @error Oops), normal bb42, error bb45
-bb42(%608 : $Shape):
-  %609 = class_method %608, #Shape.area : (Shape) -> () -> Int, $@convention(method) (@guaranteed Shape) -> Int
-  %610 = apply %609(%608) : $@convention(method) (@guaranteed Shape) -> Int
-  strong_release %608
-  %612 = begin_access [modify] [static] %8
-  %613 = struct_extract %610, #Int._value
-  %614 = integer_literal $Builtin.Int1, -1
-  %615 = builtin "sadd_with_overflow_Int64"(%597, %613, %614) : $(Builtin.Int64, Builtin.Int1)
-  %616 = tuple_extract %615, 0
-  %617 = tuple_extract %615, 1
-  cond_fail %617, "arithmetic overflow"
-  %619 = struct $Int (%616)
-  store %619 to %612
-  end_access %612
-  br bb43(%616, %619, %616)
-bb43(%623 : $Builtin.Int64, %624 : $Int, %625 : $Builtin.Int64):
-  br bb40(%623, %624, %625)
+  dealloc_stack %514
+  %560 = integer_literal $Builtin.Int64, 0
+  %561 = struct $Int (%560)
+  %562 = begin_access [modify] [static] %7
+  store %561 to %562
+  end_access %562
+  %565 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$k$generator", type $IndexingIterator<Range<Int>>
+  %566 = integer_literal $Builtin.Int64, 0
+  %567 = struct $Int (%566)
+  %568 = integer_literal $Builtin.Int64, 9
+  %569 = struct $Int (%568)
+  %571 = struct $Range<Int> (%567, %569)
+  %572 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %573 = apply %572(%571) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %573 to %565
+  br bb40(%560, %561, %560)
+bb40(%576 : $Builtin.Int64, %577 : $Int, %578 : $Builtin.Int64):
+  %579 = begin_access [modify] [static] %565
+  %580 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %581 = apply %580(%579) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %579
+  switch_enum %581, case #Optional.some!enumelt: bb41, case #Optional.none!enumelt: bb44
+bb41(%584 : $Int):
+  %587 = function_ref @$e7objects7mayFailyAA5ShapeCSiAA4OopsOYKF : $@convention(thin) (Int) -> (@owned Shape, @error Oops)
+  try_apply %587(%584) : $@convention(thin) (Int) -> (@owned Shape, @error Oops), normal bb42, error bb45
+bb42(%589 : $Shape):
+  %590 = class_method %589, #Shape.area : (Shape) -> () -> Int, $@convention(method) (@guaranteed Shape) -> Int
+  %591 = apply %590(%589) : $@convention(method) (@guaranteed Shape) -> Int
+  strong_release %589
+  %593 = begin_access [modify] [static] %7
+  %594 = struct_extract %591, #Int._value
+  %595 = integer_literal $Builtin.Int1, -1
+  %596 = builtin "sadd_with_overflow_Int64"(%578, %594, %595) : $(Builtin.Int64, Builtin.Int1)
+  %597 = tuple_extract %596, 0
+  %598 = tuple_extract %596, 1
+  cond_fail %598, "arithmetic overflow"
+  %600 = struct $Int (%597)
+  store %600 to %593
+  end_access %593
+  br bb43(%597, %600, %597)
+bb43(%604 : $Builtin.Int64, %605 : $Int, %606 : $Builtin.Int64):
+  br bb40(%604, %605, %606)
 bb44:
-  dealloc_stack %584
-  %628 = string_literal utf8 "errors"
-  %629 = integer_literal $Builtin.Word, 6
-  %630 = builtin "ptrtoint_Word"(%628) : $Builtin.Word
-  %632 = integer_literal $Builtin.Int8, 2
-  %633 = struct $StaticString (%630, %629, %632)
-  %634 = begin_access [read] [static] %8
-  end_access %634
-  %636 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %637 = apply %636(%633, %596) : $@convention(thin) (StaticString, Int) -> ()
-  %638 = function_ref @$e7objects3allyyFAA5ShapeCycfU1_ : $@convention(thin) @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>
-  %639 = thin_to_thick_function %638 to $@callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>
-  %640 = function_ref @$e7objects5StackCyACyxGxyccfCAA5ShapeC_Tt0g5 : $@convention(thin) (@owned @callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>) -> @owned Stack<Shape>
-  %641 = apply %640(%639) : $@convention(thin) (@owned @callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>) -> @owned Stack<Shape>
-  %643 = function_ref @$e7objects5StackC4takexyFAA5ShapeC_Tg5 : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
-  %644 = apply %643(%641) : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
-  strong_retain %644
-  %647 = ref_element_addr %641, #Stack.items
-  %648 = function_ref @$eSa6appendyyxnF7objects5ShapeC_Tg5 : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
-  %649 = apply %648(%644, %647) : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
-  %650 = ref_element_addr [immutable] %641, #Stack.make
+  dealloc_stack %565
+  %609 = string_literal utf8 "errors"
+  %610 = integer_literal $Builtin.Word, 6
+  %611 = builtin "ptrtoint_Word"(%609) : $Builtin.Word
+  %613 = integer_literal $Builtin.Int8, 2
+  %614 = struct $StaticString (%611, %610, %613)
+  %615 = begin_access [read] [static] %7
+  end_access %615
+  %617 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %618 = apply %617(%614, %577) : $@convention(thin) (StaticString, Int) -> ()
+  %619 = function_ref @$e7objects3allyyFAA5ShapeCycfU1_ : $@convention(thin) @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>
+  %620 = thin_to_thick_function %619 to $@callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>
+  %621 = function_ref @$e7objects5StackCyACyxGxyccfCAA5ShapeC_Tt0g5 : $@convention(thin) (@owned @callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>) -> @owned Stack<Shape>
+  %622 = apply %621(%620) : $@convention(thin) (@owned @callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>) -> @owned Stack<Shape>
+  %624 = function_ref @$e7objects5StackC4takexyFAA5ShapeC_Tg5 : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
+  %625 = apply %624(%622) : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
+  strong_retain %625
+  %628 = ref_element_addr %622, #Stack.items
+  %629 = function_ref @$eSa6appendyyxnF7objects5ShapeC_Tg5 : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
+  %630 = apply %629(%625, %628) : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
+  %631 = ref_element_addr [immutable] %622, #Stack.make
+  %632 = load %631
+  strong_retain %632
+  %634 = alloc_stack $Shape
+  %635 = apply %632(%634) : $@callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>
+  strong_release %632
+  %637 = load %634
+  %638 = ref_element_addr %622, #Stack.items
+  %639 = function_ref @$eSa6appendyyxnF7objects5ShapeC_Tg5 : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
+  %640 = apply %639(%637, %638) : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
+  dealloc_stack %634
+  %642 = string_literal utf8 "stack"
+  %643 = integer_literal $Builtin.Word, 5
+  %644 = builtin "ptrtoint_Word"(%642) : $Builtin.Word
+  %646 = integer_literal $Builtin.Int8, 2
+  %647 = struct $StaticString (%644, %643, %646)
+  %648 = function_ref @$e7objects5StackC4takexyFAA5ShapeC_Tg5 : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
+  %649 = apply %648(%622) : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
+  %650 = ref_element_addr %649, #Shape.id
   %651 = load %650
-  strong_retain %651
-  %653 = alloc_stack $Shape
-  %654 = apply %651(%653) : $@callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <Shape>
-  strong_release %651
-  %656 = load %653
-  %657 = ref_element_addr %641, #Stack.items
-  %658 = function_ref @$eSa6appendyyxnF7objects5ShapeC_Tg5 : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
-  %659 = apply %658(%656, %657) : $@convention(method) (@owned Shape, @inout Array<Shape>) -> ()
-  dealloc_stack %653
-  %661 = string_literal utf8 "stack"
-  %662 = integer_literal $Builtin.Word, 5
-  %663 = builtin "ptrtoint_Word"(%661) : $Builtin.Word
-  %665 = integer_literal $Builtin.Int8, 2
-  %666 = struct $StaticString (%663, %662, %665)
-  %667 = function_ref @$e7objects5StackC4takexyFAA5ShapeC_Tg5 : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
-  %668 = apply %667(%641) : $@convention(method) (@guaranteed Stack<Shape>) -> @owned Shape
-  %669 = ref_element_addr %668, #Shape.id
-  %670 = load %669
-  strong_release %668
-  %672 = ref_element_addr %641, #Stack.items
-  %673 = load %672
-  retain_value %673
-  %675 = function_ref @$eSa5countSivg7objects5ShapeC_Tg5 : $@convention(method) (@guaranteed Array<Shape>) -> Int
-  %676 = apply %675(%673) : $@convention(method) (@guaranteed Array<Shape>) -> Int
-  release_value %673
-  %678 = struct_extract %670, #Int._value
-  %679 = struct_extract %676, #Int._value
-  %680 = integer_literal $Builtin.Int1, -1
-  %681 = builtin "sadd_with_overflow_Int64"(%678, %679, %680) : $(Builtin.Int64, Builtin.Int1)
-  %682 = tuple_extract %681, 0
-  %683 = tuple_extract %681, 1
-  cond_fail %683, "arithmetic overflow"
-  %685 = struct $Int (%682)
-  %686 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %687 = apply %686(%666, %685) : $@convention(thin) (StaticString, Int) -> ()
-  %688 = alloc_stack [var_decl] $Grid, var, name "g", type $Grid
-  %689 = metatype $@thin Grid.Type
-  %690 = integer_literal $Builtin.Word, 3
-  %691 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSi_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
-  %692 = apply %691(%690) : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
-  %693 = tuple_extract %692, 0
-  %694 = struct_extract %693, #Array._buffer
-  %695 = struct_extract %694, #_ContiguousArrayBuffer._storage
-  %696 = ref_tail_addr %695, $Int
-  %697 = integer_literal $Builtin.Word, 0
-  %698 = index_addr [projection] %696, %697
-  %699 = integer_literal $Builtin.Int64, 10
-  %700 = struct $Int (%699)
-  store %700 to %698
-  %702 = integer_literal $Builtin.Word, 1
-  %703 = index_addr [projection] %696, %702
-  %704 = integer_literal $Builtin.Int64, 20
-  %705 = struct $Int (%704)
-  store %705 to %703
-  %707 = integer_literal $Builtin.Word, 2
-  %708 = index_addr [projection] %696, %707
-  %709 = integer_literal $Builtin.Int64, 30
-  %710 = struct $Int (%709)
-  store %710 to %708
-  %712 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlFSi_Tg5 : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
-  %713 = apply %712(%693) : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
-  %714 = function_ref @$e7objects4GridV5cellsACSaySiG_tcfC : $@convention(method) (@owned Array<Int>, @thin Grid.Type) -> @owned Grid
-  %715 = apply %714(%713, %689) : $@convention(method) (@owned Array<Int>, @thin Grid.Type) -> @owned Grid
-  retain_value %715
-  store %715 to %688
-  %718 = begin_access [read] [static] %688
-  end_access %718
-  %721 = integer_literal $Builtin.Int64, 1
-  %722 = struct $Int (%721)
-  %723 = begin_access [modify] [static] %688
-  %724 = begin_access [modify] [static] %723
-  %725 = struct_element_addr %724, #Grid.cells
-  %726 = function_ref @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
-  %727 = apply %726(%725) : $@convention(method) (@inout Array<Int>) -> ()
-  %728 = load %725
-  %729 = function_ref @$eSa24_checkSubscript_mutatingyySiFSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
-  %730 = apply %729(%722, %728) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
-  %731 = struct_element_addr %725, #Array._buffer
-  %732 = struct_element_addr %731, #_ContiguousArrayBuffer._storage
-  %733 = load %732
-  %734 = ref_tail_addr %733, $Int
-  %735 = integer_literal $Builtin.Word, 1
-  %736 = index_addr [stack_protection] %734, %735
-  %737 = function_ref @$e7objects4bumpyySizF : $@convention(thin) (@inout Int) -> ()
-  %738 = apply %737(%736) : $@convention(thin) (@inout Int) -> ()
-  %740 = function_ref @$eSa12_endMutationyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
-  %741 = apply %740(%725) : $@convention(method) (@inout Array<Int>) -> ()
-  end_access %724
-  %743 = function_ref @$e7objects4noteyySiF : $@convention(thin) (Int) -> ()
-  %744 = apply %743(%722) : $@convention(thin) (Int) -> ()
-  end_access %723
-  %746 = integer_literal $Builtin.Int64, 2
-  %747 = struct $Int (%746)
-  %748 = integer_literal $Builtin.Int64, 3
-  %749 = begin_access [modify] [static] %688
-  %750 = begin_access [modify] [static] %749
-  %751 = struct_element_addr %750, #Grid.cells
-  %752 = function_ref @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
-  %753 = apply %752(%751) : $@convention(method) (@inout Array<Int>) -> ()
-  %754 = load %751
-  %755 = function_ref @$eSa24_checkSubscript_mutatingyySiFSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
-  %756 = apply %755(%747, %754) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
-  %757 = struct_element_addr %751, #Array._buffer
-  %758 = struct_element_addr %757, #_ContiguousArrayBuffer._storage
-  %759 = load %758
-  %760 = ref_tail_addr %759, $Int
-  %761 = integer_literal $Builtin.Word, 2
-  %762 = index_addr [stack_protection] %760, %761
-  %763 = struct_element_addr %762, #Int._value
-  %764 = load %763
-  %765 = integer_literal $Builtin.Int1, -1
-  %766 = builtin "smul_with_overflow_Int64"(%764, %748, %765) : $(Builtin.Int64, Builtin.Int1)
-  %767 = tuple_extract %766, 0
-  %768 = tuple_extract %766, 1
-  cond_fail %768, "arithmetic overflow"
-  %770 = struct $Int (%767)
-  store %770 to %762
-  %773 = function_ref @$eSa12_endMutationyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
-  %774 = apply %773(%751) : $@convention(method) (@inout Array<Int>) -> ()
-  end_access %750
-  %776 = function_ref @$e7objects4noteyySiF : $@convention(thin) (Int) -> ()
-  %777 = apply %776(%747) : $@convention(thin) (Int) -> ()
-  end_access %749
-  %779 = string_literal utf8 "grid"
-  %780 = integer_literal $Builtin.Word, 4
-  %781 = builtin "ptrtoint_Word"(%779) : $Builtin.Word
-  %783 = integer_literal $Builtin.Int8, 2
-  %784 = struct $StaticString (%781, %780, %783)
-  %785 = integer_literal $Builtin.Int64, 0
-  %786 = struct $Int (%785)
-  %787 = begin_access [read] [static] %688
-  %788 = load %787
-  %789 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
-  %790 = apply %789(%786, %788) : $@convention(method) (Int, @guaranteed Grid) -> Int
-  end_access %787
-  %792 = integer_literal $Builtin.Int64, 1
-  %793 = struct $Int (%792)
-  %794 = begin_access [read] [static] %688
-  %795 = load %794
-  %796 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
-  %797 = apply %796(%793, %795) : $@convention(method) (Int, @guaranteed Grid) -> Int
-  end_access %794
-  %799 = struct_extract %790, #Int._value
-  %800 = struct_extract %797, #Int._value
-  %801 = integer_literal $Builtin.Int1, -1
-  %802 = builtin "sadd_with_overflow_Int64"(%799, %800, %801) : $(Builtin.Int64, Builtin.Int1)
-  %803 = tuple_extract %802, 0
-  %804 = tuple_extract %802, 1
-  cond_fail %804, "arithmetic overflow"
-  %806 = integer_literal $Builtin.Int64, 2
-  %807 = struct $Int (%806)
-  %808 = begin_access [read] [static] %688
-  %809 = load %808
-  %810 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
-  %811 = apply %810(%807, %809) : $@convention(method) (Int, @guaranteed Grid) -> Int
-  end_access %808
-  %813 = struct_extract %811, #Int._value
-  %814 = integer_literal $Builtin.Int1, -1
-  %815 = builtin "sadd_with_overflow_Int64"(%803, %813, %814) : $(Builtin.Int64, Builtin.Int1)
-  %816 = tuple_extract %815, 0
-  %817 = tuple_extract %815, 1
-  cond_fail %817, "arithmetic overflow"
-  retain_value %715
-  %820 = struct_extract %715, #Grid.cells
-  %821 = integer_literal $Builtin.Int64, 1
-  %822 = struct $Int (%821)
-  %823 = function_ref @$eSayxSicigSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> Int
-  %824 = apply %823(%822, %820) : $@convention(method) (Int, @guaranteed Array<Int>) -> Int
-  release_value %820
-  %826 = struct_extract %824, #Int._value
-  %827 = integer_literal $Builtin.Int1, -1
-  %828 = builtin "sadd_with_overflow_Int64"(%816, %826, %827) : $(Builtin.Int64, Builtin.Int1)
-  %829 = tuple_extract %828, 0
-  %830 = tuple_extract %828, 1
-  cond_fail %830, "arithmetic overflow"
-  %832 = struct $Int (%829)
-  %833 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %834 = apply %833(%784, %832) : $@convention(thin) (StaticString, Int) -> ()
-  %835 = metatype $@thick Holder.Type
-  %836 = function_ref @$e7objects6HolderCACycfC : $@convention(method) (@thick Holder.Type) -> @owned Holder
-  %837 = apply %836(%835) : $@convention(method) (@thick Holder.Type) -> @owned Holder
-  %839 = integer_literal $Builtin.Int64, 9
-  %840 = function_ref @$e7objects6HolderC5valueSivg : $@convention(method) (@guaranteed Holder) -> Int
-  %841 = apply %840(%837) : $@convention(method) (@guaranteed Holder) -> Int
-  %842 = struct_extract %841, #Int._value
-  %843 = integer_literal $Builtin.Int1, -1
-  %844 = builtin "sadd_with_overflow_Int64"(%842, %839, %843) : $(Builtin.Int64, Builtin.Int1)
-  %845 = tuple_extract %844, 0
-  %846 = tuple_extract %844, 1
-  cond_fail %846, "arithmetic overflow"
-  %848 = struct $Int (%845)
-  %849 = function_ref @$e7objects6HolderC5valueSivs : $@convention(method) (Int, @guaranteed Holder) -> ()
-  %850 = apply %849(%848, %837) : $@convention(method) (Int, @guaranteed Holder) -> ()
-  %851 = integer_literal $Builtin.Int64, 2
-  %852 = struct $Int (%851)
-  %853 = ref_element_addr %837, #Holder.grid
-  %854 = begin_access [modify] [static] %853
-  %855 = struct_element_addr %854, #Grid.cells
-  %856 = function_ref @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
-  %857 = apply %856(%855) : $@convention(method) (@inout Array<Int>) -> ()
-  %858 = load %855
-  %859 = function_ref @$eSa24_checkSubscript_mutatingyySiFSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
-  %860 = apply %859(%852, %858) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
-  %861 = struct_element_addr %855, #Array._buffer
-  %862 = struct_element_addr %861, #_ContiguousArrayBuffer._storage
-  %863 = load %862
-  %864 = ref_tail_addr %863, $Int
-  %865 = integer_literal $Builtin.Word, 2
-  %866 = index_addr [stack_protection] %864, %865
-  %867 = function_ref @$e7objects4bumpyySizF : $@convention(thin) (@inout Int) -> ()
-  %868 = apply %867(%866) : $@convention(thin) (@inout Int) -> ()
-  %870 = function_ref @$eSa12_endMutationyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
-  %871 = apply %870(%855) : $@convention(method) (@inout Array<Int>) -> ()
-  end_access %854
-  %873 = function_ref @$e7objects4noteyySiF : $@convention(thin) (Int) -> ()
-  %874 = apply %873(%852) : $@convention(thin) (Int) -> ()
-  %875 = alloc_stack $Int
-  %876 = function_ref @$e7objects6HolderC5valueSivg : $@convention(method) (@guaranteed Holder) -> Int
-  %877 = apply %876(%837) : $@convention(method) (@guaranteed Holder) -> Int
-  store %877 to %875
-  %879 = function_ref @$e7objects4bumpyySizF : $@convention(thin) (@inout Int) -> ()
-  %880 = apply %879(%875) : $@convention(thin) (@inout Int) -> ()
-  %881 = load %875
-  %882 = function_ref @$e7objects6HolderC5valueSivs : $@convention(method) (Int, @guaranteed Holder) -> ()
-  %883 = apply %882(%881, %837) : $@convention(method) (Int, @guaranteed Holder) -> ()
-  dealloc_stack %875
-  %885 = string_literal utf8 "holder"
-  %886 = integer_literal $Builtin.Word, 6
-  %887 = builtin "ptrtoint_Word"(%885) : $Builtin.Word
-  %889 = integer_literal $Builtin.Int8, 2
-  %890 = struct $StaticString (%887, %886, %889)
-  %891 = integer_literal $Builtin.Int64, 0
-  %892 = struct $Int (%891)
-  %893 = ref_element_addr %837, #Holder.grid
-  %894 = load %893
-  retain_value %894
-  %896 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
-  %897 = apply %896(%892, %894) : $@convention(method) (Int, @guaranteed Grid) -> Int
-  release_value %894
-  %899 = integer_literal $Builtin.Int64, 100
-  %900 = struct_extract %897, #Int._value
-  %901 = integer_literal $Builtin.Int1, -1
-  %902 = builtin "smul_with_overflow_Int64"(%900, %899, %901) : $(Builtin.Int64, Builtin.Int1)
-  %903 = tuple_extract %902, 0
-  %904 = tuple_extract %902, 1
-  cond_fail %904, "arithmetic overflow"
-  %906 = integer_literal $Builtin.Int64, 2
-  %907 = struct $Int (%906)
-  %908 = ref_element_addr %837, #Holder.grid
-  %909 = load %908
-  retain_value %909
-  %911 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
-  %912 = apply %911(%907, %909) : $@convention(method) (Int, @guaranteed Grid) -> Int
-  release_value %909
-  %914 = struct_extract %912, #Int._value
-  %915 = integer_literal $Builtin.Int1, -1
-  %916 = builtin "sadd_with_overflow_Int64"(%903, %914, %915) : $(Builtin.Int64, Builtin.Int1)
-  %917 = tuple_extract %916, 0
-  %918 = tuple_extract %916, 1
-  cond_fail %918, "arithmetic overflow"
-  %920 = struct $Int (%917)
-  %921 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
-  %922 = apply %921(%890, %920) : $@convention(thin) (StaticString, Int) -> ()
-  strong_release %837
-  release_value %715
-  destroy_addr %688
-  dealloc_stack %688
-  strong_release %644
-  strong_release %641
-  destroy_addr %214
-  dealloc_stack %214
-  release_value %50
-  dealloc_stack %8
-  destroy_addr %2
-  dealloc_stack %2
-  %935 = tuple ()
-  return %935
-bb45(%937 : $Oops):
-  %939 = function_ref @$e7objects3allyyFs6UInt64VSiAA4OopsOYKXEfU0_ : $@convention(thin) (Int, @guaranteed Oops) -> (UInt64, @error Oops)
-  retain_value %937
-  %941 = partial_apply [callee_guaranteed] [on_stack] %939(%937) : $@convention(thin) (Int, @guaranteed Oops) -> (UInt64, @error Oops)
-  %942 = mark_dependence %941 on %937
-  %943 = integer_literal $Builtin.Int64, 0
-  %944 = struct $Int (%943)
-  %945 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  %946 = apply %945(%942, %944) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
-  dealloc_stack %941
-  release_value %937
-  %949 = struct_extract %946, #UInt64._value
-  %950 = string_literal utf8 "Not enough bits to represent the passed value"
-  %951 = integer_literal $Builtin.Word, 45
-  %952 = builtin "ptrtoint_Word"(%950) : $Builtin.Word
-  %953 = integer_literal $Builtin.Int8, 2
-  %954 = struct $StaticString (%952, %951, %953)
-  %955 = string_literal utf8 "Swift/Integers.swift"
-  %956 = integer_literal $Builtin.Word, 20
-  %957 = builtin "ptrtoint_Word"(%955) : $Builtin.Word
-  %958 = struct $StaticString (%957, %956, %953)
-  %959 = integer_literal $Builtin.Int64, 3641
-  %960 = struct $UInt (%959)
-  %961 = integer_literal $Builtin.Int64, 9223372036854775807
-  %962 = builtin "cmp_ult_Int64"(%961, %949) : $Builtin.Int1
-  %963 = integer_literal $Builtin.Int1, 0
-  %964 = builtin "int_expect_Int1"(%962, %963) : $Builtin.Int1
-  cond_br %964, bb46, bb47
+  strong_release %649
+  %653 = ref_element_addr %622, #Stack.items
+  %654 = load %653
+  retain_value %654
+  %656 = function_ref @$eSa5countSivg7objects5ShapeC_Tg5 : $@convention(method) (@guaranteed Array<Shape>) -> Int
+  %657 = apply %656(%654) : $@convention(method) (@guaranteed Array<Shape>) -> Int
+  release_value %654
+  %659 = struct_extract %651, #Int._value
+  %660 = struct_extract %657, #Int._value
+  %661 = integer_literal $Builtin.Int1, -1
+  %662 = builtin "sadd_with_overflow_Int64"(%659, %660, %661) : $(Builtin.Int64, Builtin.Int1)
+  %663 = tuple_extract %662, 0
+  %664 = tuple_extract %662, 1
+  cond_fail %664, "arithmetic overflow"
+  %666 = struct $Int (%663)
+  %667 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %668 = apply %667(%647, %666) : $@convention(thin) (StaticString, Int) -> ()
+  %669 = alloc_stack [var_decl] $Grid, var, name "g", type $Grid
+  %670 = metatype $@thin Grid.Type
+  %671 = integer_literal $Builtin.Word, 3
+  %672 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSi_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
+  %673 = apply %672(%671) : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
+  %674 = tuple_extract %673, 0
+  %675 = struct_extract %674, #Array._buffer
+  %676 = struct_extract %675, #_ContiguousArrayBuffer._storage
+  %677 = ref_tail_addr %676, $Int
+  %678 = integer_literal $Builtin.Word, 0
+  %679 = index_addr [projection] %677, %678
+  %680 = integer_literal $Builtin.Int64, 10
+  %681 = struct $Int (%680)
+  store %681 to %679
+  %683 = integer_literal $Builtin.Word, 1
+  %684 = index_addr [projection] %677, %683
+  %685 = integer_literal $Builtin.Int64, 20
+  %686 = struct $Int (%685)
+  store %686 to %684
+  %688 = integer_literal $Builtin.Word, 2
+  %689 = index_addr [projection] %677, %688
+  %690 = integer_literal $Builtin.Int64, 30
+  %691 = struct $Int (%690)
+  store %691 to %689
+  %693 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlFSi_Tg5 : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
+  %694 = apply %693(%674) : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
+  %695 = function_ref @$e7objects4GridV5cellsACSaySiG_tcfC : $@convention(method) (@owned Array<Int>, @thin Grid.Type) -> @owned Grid
+  %696 = apply %695(%694, %670) : $@convention(method) (@owned Array<Int>, @thin Grid.Type) -> @owned Grid
+  retain_value %696
+  store %696 to %669
+  %699 = begin_access [read] [static] %669
+  end_access %699
+  %702 = integer_literal $Builtin.Int64, 1
+  %703 = struct $Int (%702)
+  %704 = begin_access [modify] [static] %669
+  %705 = begin_access [modify] [static] %704
+  %706 = struct_element_addr %705, #Grid.cells
+  %707 = function_ref @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
+  %708 = apply %707(%706) : $@convention(method) (@inout Array<Int>) -> ()
+  %709 = load %706
+  %710 = function_ref @$eSa24_checkSubscript_mutatingyySiFSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+  %711 = apply %710(%703, %709) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+  %712 = struct_element_addr %706, #Array._buffer
+  %713 = struct_element_addr %712, #_ContiguousArrayBuffer._storage
+  %714 = load %713
+  %715 = ref_tail_addr %714, $Int
+  %716 = integer_literal $Builtin.Word, 1
+  %717 = index_addr [stack_protection] %715, %716
+  %718 = function_ref @$e7objects4bumpyySizF : $@convention(thin) (@inout Int) -> ()
+  %719 = apply %718(%717) : $@convention(thin) (@inout Int) -> ()
+  %721 = function_ref @$eSa12_endMutationyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
+  %722 = apply %721(%706) : $@convention(method) (@inout Array<Int>) -> ()
+  end_access %705
+  %724 = function_ref @$e7objects4noteyySiF : $@convention(thin) (Int) -> ()
+  %725 = apply %724(%703) : $@convention(thin) (Int) -> ()
+  end_access %704
+  %727 = integer_literal $Builtin.Int64, 2
+  %728 = struct $Int (%727)
+  %729 = integer_literal $Builtin.Int64, 3
+  %730 = begin_access [modify] [static] %669
+  %731 = begin_access [modify] [static] %730
+  %732 = struct_element_addr %731, #Grid.cells
+  %733 = function_ref @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
+  %734 = apply %733(%732) : $@convention(method) (@inout Array<Int>) -> ()
+  %735 = load %732
+  %736 = function_ref @$eSa24_checkSubscript_mutatingyySiFSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+  %737 = apply %736(%728, %735) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+  %738 = struct_element_addr %732, #Array._buffer
+  %739 = struct_element_addr %738, #_ContiguousArrayBuffer._storage
+  %740 = load %739
+  %741 = ref_tail_addr %740, $Int
+  %742 = integer_literal $Builtin.Word, 2
+  %743 = index_addr [stack_protection] %741, %742
+  %744 = struct_element_addr %743, #Int._value
+  %745 = load %744
+  %746 = integer_literal $Builtin.Int1, -1
+  %747 = builtin "smul_with_overflow_Int64"(%745, %729, %746) : $(Builtin.Int64, Builtin.Int1)
+  %748 = tuple_extract %747, 0
+  %749 = tuple_extract %747, 1
+  cond_fail %749, "arithmetic overflow"
+  %751 = struct $Int (%748)
+  store %751 to %743
+  %754 = function_ref @$eSa12_endMutationyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
+  %755 = apply %754(%732) : $@convention(method) (@inout Array<Int>) -> ()
+  end_access %731
+  %757 = function_ref @$e7objects4noteyySiF : $@convention(thin) (Int) -> ()
+  %758 = apply %757(%728) : $@convention(thin) (Int) -> ()
+  end_access %730
+  %760 = string_literal utf8 "grid"
+  %761 = integer_literal $Builtin.Word, 4
+  %762 = builtin "ptrtoint_Word"(%760) : $Builtin.Word
+  %764 = integer_literal $Builtin.Int8, 2
+  %765 = struct $StaticString (%762, %761, %764)
+  %766 = integer_literal $Builtin.Int64, 0
+  %767 = struct $Int (%766)
+  %768 = begin_access [read] [static] %669
+  %769 = load %768
+  %770 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
+  %771 = apply %770(%767, %769) : $@convention(method) (Int, @guaranteed Grid) -> Int
+  end_access %768
+  %773 = integer_literal $Builtin.Int64, 1
+  %774 = struct $Int (%773)
+  %775 = begin_access [read] [static] %669
+  %776 = load %775
+  %777 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
+  %778 = apply %777(%774, %776) : $@convention(method) (Int, @guaranteed Grid) -> Int
+  end_access %775
+  %780 = struct_extract %771, #Int._value
+  %781 = struct_extract %778, #Int._value
+  %782 = integer_literal $Builtin.Int1, -1
+  %783 = builtin "sadd_with_overflow_Int64"(%780, %781, %782) : $(Builtin.Int64, Builtin.Int1)
+  %784 = tuple_extract %783, 0
+  %785 = tuple_extract %783, 1
+  cond_fail %785, "arithmetic overflow"
+  %787 = integer_literal $Builtin.Int64, 2
+  %788 = struct $Int (%787)
+  %789 = begin_access [read] [static] %669
+  %790 = load %789
+  %791 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
+  %792 = apply %791(%788, %790) : $@convention(method) (Int, @guaranteed Grid) -> Int
+  end_access %789
+  %794 = struct_extract %792, #Int._value
+  %795 = integer_literal $Builtin.Int1, -1
+  %796 = builtin "sadd_with_overflow_Int64"(%784, %794, %795) : $(Builtin.Int64, Builtin.Int1)
+  %797 = tuple_extract %796, 0
+  %798 = tuple_extract %796, 1
+  cond_fail %798, "arithmetic overflow"
+  retain_value %696
+  %801 = struct_extract %696, #Grid.cells
+  %802 = integer_literal $Builtin.Int64, 1
+  %803 = struct $Int (%802)
+  %804 = function_ref @$eSayxSicigSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> Int
+  %805 = apply %804(%803, %801) : $@convention(method) (Int, @guaranteed Array<Int>) -> Int
+  release_value %801
+  %807 = struct_extract %805, #Int._value
+  %808 = integer_literal $Builtin.Int1, -1
+  %809 = builtin "sadd_with_overflow_Int64"(%797, %807, %808) : $(Builtin.Int64, Builtin.Int1)
+  %810 = tuple_extract %809, 0
+  %811 = tuple_extract %809, 1
+  cond_fail %811, "arithmetic overflow"
+  %813 = struct $Int (%810)
+  %814 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %815 = apply %814(%765, %813) : $@convention(thin) (StaticString, Int) -> ()
+  %816 = metatype $@thick Holder.Type
+  %817 = function_ref @$e7objects6HolderCACycfC : $@convention(method) (@thick Holder.Type) -> @owned Holder
+  %818 = apply %817(%816) : $@convention(method) (@thick Holder.Type) -> @owned Holder
+  %820 = integer_literal $Builtin.Int64, 9
+  %821 = function_ref @$e7objects6HolderC5valueSivg : $@convention(method) (@guaranteed Holder) -> Int
+  %822 = apply %821(%818) : $@convention(method) (@guaranteed Holder) -> Int
+  %823 = struct_extract %822, #Int._value
+  %824 = integer_literal $Builtin.Int1, -1
+  %825 = builtin "sadd_with_overflow_Int64"(%823, %820, %824) : $(Builtin.Int64, Builtin.Int1)
+  %826 = tuple_extract %825, 0
+  %827 = tuple_extract %825, 1
+  cond_fail %827, "arithmetic overflow"
+  %829 = struct $Int (%826)
+  %830 = function_ref @$e7objects6HolderC5valueSivs : $@convention(method) (Int, @guaranteed Holder) -> ()
+  %831 = apply %830(%829, %818) : $@convention(method) (Int, @guaranteed Holder) -> ()
+  %832 = integer_literal $Builtin.Int64, 2
+  %833 = struct $Int (%832)
+  %834 = ref_element_addr %818, #Holder.grid
+  %835 = begin_access [modify] [static] %834
+  %836 = struct_element_addr %835, #Grid.cells
+  %837 = function_ref @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
+  %838 = apply %837(%836) : $@convention(method) (@inout Array<Int>) -> ()
+  %839 = load %836
+  %840 = function_ref @$eSa24_checkSubscript_mutatingyySiFSi_Tg5 : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+  %841 = apply %840(%833, %839) : $@convention(method) (Int, @guaranteed Array<Int>) -> ()
+  %842 = struct_element_addr %836, #Array._buffer
+  %843 = struct_element_addr %842, #_ContiguousArrayBuffer._storage
+  %844 = load %843
+  %845 = ref_tail_addr %844, $Int
+  %846 = integer_literal $Builtin.Word, 2
+  %847 = index_addr [stack_protection] %845, %846
+  %848 = function_ref @$e7objects4bumpyySizF : $@convention(thin) (@inout Int) -> ()
+  %849 = apply %848(%847) : $@convention(thin) (@inout Int) -> ()
+  %851 = function_ref @$eSa12_endMutationyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> ()
+  %852 = apply %851(%836) : $@convention(method) (@inout Array<Int>) -> ()
+  end_access %835
+  %854 = function_ref @$e7objects4noteyySiF : $@convention(thin) (Int) -> ()
+  %855 = apply %854(%833) : $@convention(thin) (Int) -> ()
+  %856 = alloc_stack $Int
+  %857 = function_ref @$e7objects6HolderC5valueSivg : $@convention(method) (@guaranteed Holder) -> Int
+  %858 = apply %857(%818) : $@convention(method) (@guaranteed Holder) -> Int
+  store %858 to %856
+  %860 = function_ref @$e7objects4bumpyySizF : $@convention(thin) (@inout Int) -> ()
+  %861 = apply %860(%856) : $@convention(thin) (@inout Int) -> ()
+  %862 = load %856
+  %863 = function_ref @$e7objects6HolderC5valueSivs : $@convention(method) (Int, @guaranteed Holder) -> ()
+  %864 = apply %863(%862, %818) : $@convention(method) (Int, @guaranteed Holder) -> ()
+  dealloc_stack %856
+  %866 = string_literal utf8 "holder"
+  %867 = integer_literal $Builtin.Word, 6
+  %868 = builtin "ptrtoint_Word"(%866) : $Builtin.Word
+  %870 = integer_literal $Builtin.Int8, 2
+  %871 = struct $StaticString (%868, %867, %870)
+  %872 = integer_literal $Builtin.Int64, 0
+  %873 = struct $Int (%872)
+  %874 = ref_element_addr %818, #Holder.grid
+  %875 = load %874
+  retain_value %875
+  %877 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
+  %878 = apply %877(%873, %875) : $@convention(method) (Int, @guaranteed Grid) -> Int
+  release_value %875
+  %880 = integer_literal $Builtin.Int64, 100
+  %881 = struct_extract %878, #Int._value
+  %882 = integer_literal $Builtin.Int1, -1
+  %883 = builtin "smul_with_overflow_Int64"(%881, %880, %882) : $(Builtin.Int64, Builtin.Int1)
+  %884 = tuple_extract %883, 0
+  %885 = tuple_extract %883, 1
+  cond_fail %885, "arithmetic overflow"
+  %887 = integer_literal $Builtin.Int64, 2
+  %888 = struct $Int (%887)
+  %889 = ref_element_addr %818, #Holder.grid
+  %890 = load %889
+  retain_value %890
+  %892 = function_ref @$e7objects4GridVyS2icig : $@convention(method) (Int, @guaranteed Grid) -> Int
+  %893 = apply %892(%888, %890) : $@convention(method) (Int, @guaranteed Grid) -> Int
+  release_value %890
+  %895 = struct_extract %893, #Int._value
+  %896 = integer_literal $Builtin.Int1, -1
+  %897 = builtin "sadd_with_overflow_Int64"(%884, %895, %896) : $(Builtin.Int64, Builtin.Int1)
+  %898 = tuple_extract %897, 0
+  %899 = tuple_extract %897, 1
+  cond_fail %899, "arithmetic overflow"
+  %901 = struct $Int (%898)
+  %902 = function_ref @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> ()
+  %903 = apply %902(%871, %901) : $@convention(thin) (StaticString, Int) -> ()
+  strong_release %818
+  release_value %696
+  destroy_addr %669
+  dealloc_stack %669
+  strong_release %625
+  strong_release %622
+  destroy_addr %204
+  dealloc_stack %204
+  release_value %49
+  dealloc_stack %7
+  destroy_addr %1
+  dealloc_stack %1
+  %916 = tuple ()
+  return %916
+bb45(%918 : $Oops):
+  %920 = function_ref @$e7objects3allyyFs6UInt64VSiAA4OopsOYKXEfU0_ : $@convention(thin) (Int, @guaranteed Oops) -> (UInt64, @error Oops)
+  retain_value %918
+  %922 = partial_apply [callee_guaranteed] [on_stack] %920(%918) : $@convention(thin) (Int, @guaranteed Oops) -> (UInt64, @error Oops)
+  %923 = mark_dependence %922 on %918
+  %924 = integer_literal $Builtin.Int64, 0
+  %925 = struct $Int (%924)
+  %926 = function_ref @$e7objects5applyys6UInt64VADSiAA4OopsOYKXE_SitF : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  %927 = apply %926(%923, %925) : $@convention(thin) (@guaranteed @noescape @callee_guaranteed (Int) -> (UInt64, @error Oops), Int) -> UInt64
+  dealloc_stack %922
+  release_value %918
+  %930 = struct_extract %927, #UInt64._value
+  %931 = string_literal utf8 "Not enough bits to represent the passed value"
+  %932 = integer_literal $Builtin.Word, 45
+  %933 = builtin "ptrtoint_Word"(%931) : $Builtin.Word
+  %934 = integer_literal $Builtin.Int8, 2
+  %935 = struct $StaticString (%933, %932, %934)
+  %936 = string_literal utf8 "Swift/Integers.swift"
+  %937 = integer_literal $Builtin.Word, 20
+  %938 = builtin "ptrtoint_Word"(%936) : $Builtin.Word
+  %939 = struct $StaticString (%938, %937, %934)
+  %940 = integer_literal $Builtin.Int64, 3641
+  %941 = struct $UInt (%940)
+  %942 = integer_literal $Builtin.Int64, 9223372036854775807
+  %943 = builtin "cmp_ult_Int64"(%942, %930) : $Builtin.Int1
+  %944 = integer_literal $Builtin.Int1, 0
+  %945 = builtin "int_expect_Int1"(%943, %944) : $Builtin.Int1
+  cond_br %945, bb46, bb47
 bb46:
-  %966 = integer_literal $Builtin.Int64, 0
-  %967 = struct $Int (%966)
-  %968 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
-  %969 = apply %968(%967, %954, %958, %960) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
-  %970 = integer_literal $Builtin.Int1, -1
-  cond_fail %970, "Not enough bits to represent the passed value"
+  %947 = integer_literal $Builtin.Int64, 0
+  %948 = struct $Int (%947)
+  %949 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %950 = apply %949(%948, %935, %939, %941) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %951 = integer_literal $Builtin.Int1, -1
+  cond_fail %951, "Not enough bits to represent the passed value"
   unreachable
 bb47:
-  %974 = struct_extract %946, #UInt64._value
-  %975 = begin_access [modify] [static] %8
-  %976 = integer_literal $Builtin.Int1, -1
-  %977 = builtin "sadd_with_overflow_Int64"(%595, %974, %976) : $(Builtin.Int64, Builtin.Int1)
-  %978 = tuple_extract %977, 0
-  %979 = tuple_extract %977, 1
-  cond_fail %979, "arithmetic overflow"
-  %981 = struct $Int (%978)
-  store %981 to %975
-  end_access %975
-  release_value %937
-  br bb43(%978, %981, %978)
+  %955 = struct_extract %927, #UInt64._value
+  %956 = begin_access [modify] [static] %7
+  %957 = integer_literal $Builtin.Int1, -1
+  %958 = builtin "sadd_with_overflow_Int64"(%576, %955, %957) : $(Builtin.Int64, Builtin.Int1)
+  %959 = tuple_extract %958, 0
+  %960 = tuple_extract %958, 1
+  cond_fail %960, "arithmetic overflow"
+  %962 = struct $Int (%959)
+  store %962 to %956
+  end_access %956
+  release_value %918
+  br bb43(%959, %962, %959)
 }
 
 sil [noinline] @$e7objects3sayyys12StaticStringV_SitF : $@convention(thin) (StaticString, Int) -> () {
@@ -1588,30 +1571,30 @@ bb0:
 sil [noinline] @$e7objects4noteyySiF : $@convention(thin) (Int) -> () {
 bb0(%0 : $Int):
   %1 = global_addr @$e7objects3logSivp : $*Int
-  %3 = load %1
-  %4 = struct_extract %3, #Int._value
-  %5 = integer_literal $Builtin.Int64, 31
-  %6 = integer_literal $Builtin.Int1, 0
-  %7 = builtin "smul_with_overflow_Int64"(%5, %4, %6) : $(Builtin.Int64, Builtin.Int1)
-  %8 = tuple_extract %7, 0
-  %9 = struct_extract %0, #Int._value
-  %10 = integer_literal $Builtin.Int1, 0
-  %11 = builtin "sadd_with_overflow_Int64"(%8, %9, %10) : $(Builtin.Int64, Builtin.Int1)
-  %12 = tuple_extract %11, 0
-  %13 = integer_literal $Builtin.Int64, 1000003
-  %14 = integer_literal $Builtin.Int64, -9223372036854775808
-  %15 = builtin "cmp_eq_Int64"(%12, %14) : $Builtin.Int1
-  cond_br %15, bb1, bb2
-bb1:
-  br bb3
-bb2:
-  br bb3
-bb3:
-  %19 = builtin "srem_Int64"(%12, %13) : $Builtin.Int64
-  %20 = struct $Int (%19)
-  store %20 to %1
-  %22 = tuple ()
-  return %22
+  %3 = struct_extract %0, #Int._value
+  %4 = struct_extract %0, #Int._value
+  %5 = integer_literal $Builtin.Int1, -1
+  %6 = builtin "smul_with_overflow_Int64"(%3, %4, %5) : $(Builtin.Int64, Builtin.Int1)
+  %7 = tuple_extract %6, 0
+  %8 = tuple_extract %6, 1
+  cond_fail %8, "arithmetic overflow"
+  %10 = integer_literal $Builtin.Int64, 1
+  %11 = integer_literal $Builtin.Int1, -1
+  %12 = builtin "sadd_with_overflow_Int64"(%7, %10, %11) : $(Builtin.Int64, Builtin.Int1)
+  %13 = tuple_extract %12, 0
+  %14 = tuple_extract %12, 1
+  cond_fail %14, "arithmetic overflow"
+  %16 = struct_element_addr %1, #Int._value
+  %17 = load %16
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "sadd_with_overflow_Int64"(%17, %13, %18) : $(Builtin.Int64, Builtin.Int1)
+  %20 = tuple_extract %19, 0
+  %21 = tuple_extract %19, 1
+  cond_fail %21, "arithmetic overflow"
+  %23 = struct $Int (%20)
+  store %23 to %1
+  %25 = tuple ()
+  return %25
 }
 
 sil [exact_self_class] @$e7objects5ShapeCyACSicfC : $@convention(method) (Int, @thick Shape.Type) -> @owned Shape {
