@@ -587,7 +587,14 @@ func nsilPartialApplyType(_ t: BridgedASTType, _ count: Int, _ convention: Bridg
   c.patternSignature = BridgedGenericSignature()
   c.patternSubstitutions = BridgedSubstitutionMap()
   c.parameters = Array(c.parameters.dropLast(count))
+  // The thunk retains or lifetime-extends what the callee returns unowned.
+  for i in c.results.indices {
+    if c.results[i].convention == .Autoreleased { c.results[i].convention = .Owned }
+    if c.results[i].convention == .UnownedInnerPointer { c.results[i].convention = .Unowned }
+  }
   c.representation = .Thick
+  c.witnessConformance = BridgedConformance()
+  c.isPseudogeneric = false
   c.hasSelf = false
   c.calleeConvention = convention
   c.isNoEscape = isOnStack
@@ -622,7 +629,7 @@ extension NsilModule {
     types.append(BridgedType(ast.builtinType(.builtinSILToken)))
     ownership.append(.None)
     if info.coroutineKind == 3 {
-      types.append(BridgedType(ast.builtinType(.builtinRawPointer), isAddress: true))
+      types.append(BridgedType(ast.builtinType(.builtinSILToken), isAddress: true))
       ownership.append(.None)
     }
     setResults(p, types)

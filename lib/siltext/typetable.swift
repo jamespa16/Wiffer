@@ -12,7 +12,9 @@ final class StxTypeTable {
     /// the name finds. SIL doesn't qualify the other, so if inlined library code
     /// uses that one as well, the text alone can't tell them apart.
     private(set) var shadowed: [StxName] = []
-    private var libraryCount = 0
+    private(set) var libraryCount = 0
+    /// What extensions add; a declaration's own are in its `inherited`.
+    var conformances: [StxDeclConformance] = []
     var indirectEnums: Set<Int> = []
     private var byPath: [StxName: Int] = [:]
     private var aliases: [StxName: (parameters: [StxName], type: StxType, isLibrary: Bool)] = [:]
@@ -23,6 +25,15 @@ final class StxTypeTable {
         self.ctx = ctx
         optional = ctx.intern("Optional"); array = ctx.intern("Array"); dictionary = ctx.intern("Dictionary")
         inlineArray = ctx.intern("InlineArray"); anyObject = ctx.intern("AnyObject"); anyType = ctx.intern("Any")
+    }
+
+    /// A copy, so that one reading of the library serves several programs.
+    init(copying t: StxTypeTable) {
+        ctx = t.ctx
+        optional = t.optional; array = t.array; dictionary = t.dictionary
+        inlineArray = t.inlineArray; anyObject = t.anyObject; anyType = t.anyType
+        decls = t.decls; unread = t.unread; duplicates = t.duplicates; shadowed = t.shadowed; libraryCount = t.libraryCount
+        conformances = t.conformances; indirectEnums = t.indirectEnums; byPath = t.byPath; aliases = t.aliases; trivial = t.trivial
     }
 
     // MARK: declarations

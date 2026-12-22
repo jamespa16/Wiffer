@@ -123,6 +123,72 @@ func ntTestTypes(_ t: Tests, _ w: NtWorld) {
     t.check(BridgedType(deep).type.isTrivial(in: f) || deep.type == w.ast.errorType.type, "deep types end")
 }
 
+/// What protocols say about their associated types counts for every type that conforms.
+func ntTestRequirements(_ t: Tests, _ w: NtWorld) {
+    t.section("requirements")
+    let ast = w.ast, me = ast.genericParam(depth: 0, index: 0)
+    let equatable = ast.makeProtocol("Equatable", in: w.main), comparable = ast.makeProtocol("Comparable", in: w.main, inherits: [equatable])
+    let iterator = ast.makeProtocol("Iterator", in: w.main), sequence = ast.makeProtocol("Sequence", in: w.main)
+    let collection = ast.makeProtocol("Collection", in: w.main, inherits: [sequence])
+    func member(_ b: BridgedASTType, _ n: String, _ p: ProtocolDecl) -> BridgedASTType { ast.dependentMember(b, ast.identifier(n), in: p) }
+    var asked = 0
+    ast.protocolRequirementsProvider = { p in
+        asked += 1
+        let e = member(me, "Element", sequence), i = member(me, "Iter", sequence), sub = member(me, "Sub", collection)
+        if p === sequence { return [.conformance(i, iterator), .sameType(e, member(i, "Item", iterator))] }
+        if p === collection {
+            return [.conformance(member(me, "Index", collection), comparable), .conformance(sub, collection),
+                    .sameType(sub, member(sub, "Sub", collection)), .sameType(member(sub, "Element", sequence), e)]
+        }
+        return []
+    }
+    let sig = ast.genericSignature([me], [.conformance(me, collection)])
+    let index = member(me, "Index", collection), sub = member(me, "Sub", collection), element = member(me, "Element", sequence)
+    t.check(sig.conforms(index, to: comparable) && sig.conforms(index, to: equatable), "T.Index: Comparable")
+    t.check(sig.conforms(member(me, "Iter", sequence), to: iterator), "from an inherited protocol")
+    t.check(!sig.conforms(element, to: equatable), "nothing about T.Element")
+    t.check(sig.reduce(member(member(me, "Iter", sequence), "Item", iterator)).type == element.type, "T.Iter.Item is T.Element")
+    t.check(sig.reduce(member(member(sub, "Sub", collection), "Element", sequence)).type == element.type, "T.Sub.Sub.Element is T.Element")
+    t.check(sig.conforms(member(sub, "Index", collection), to: comparable), "T.Sub.Index: Comparable")
+    t.check(ast.lookupConformance(sig.mapTypeIntoEnvironment(index), equatable).isValid(), "the archetype conforms")
+    let before = asked
+    _ = sig.conforms(index, to: comparable)
+    t.equal(asked, before, "each protocol is asked once")
+    // Whichever way round a requirement is written, the smaller type stands for both.
+    let c = w.c.rawType.bridged
+    let two = ast.genericSignature([me], [.conformance(me, collection), .sameType(index, element)])
+    let flipped = ast.genericSignature([me], [.conformance(me, collection), .sameType(element, index)])
+    t.check(two.reduce(index).type == element.type && flipped.reduce(index).type == element.type, "by name")
+    t.check(two.conforms(element, to: comparable), "T.Element == T.Index: Comparable")
+    let concrete = ast.genericSignature([me], [.conformance(me, collection), .sameType(c, element)])
+    t.check(concrete.reduce(element).type == c.type && concrete.mapTypeIntoEnvironment(element).type == c.type, "a concrete type")
+    ast.protocolRequirementsProvider = nil
+
+    // A witness that no table has: the client is asked, once.
+    var witnesses = 0
+    ast.typeWitnessProvider = { _, n in witnesses += 1; return String(n.str()) == "Element" ? w.i64.rawType.bridged : nil }
+    let list = ast.makeStruct("List", in: w.main)
+    let lt = ast.nominalType(list)
+    _ = ast.declareConformance(list, sequence)
+    let env = ast.substitutionMap(ast.genericSignature([me], [.conformance(me, sequence)]), [lt])
+    t.check(element.subst(env).type == w.i64.rawType.bridged.type && element.subst(env).type == w.i64.rawType.bridged.type, "a type witness")
+    t.equal(witnesses, 1, "asked once")
+    ast.typeWitnessProvider = nil
+}
+
+/// `<A> { var A } <Int>`: A belongs to the box.
+func ntTestBoxes(_ t: Tests, _ w: NtWorld) {
+    t.section("boxes")
+    let me = w.ast.genericParam(depth: 0, index: 0), sig = w.ast.genericSignature([me])
+    let int = w.int.rawType.bridged, f = w.function("boxes", []).f
+    let box = w.ast.boxType(fields: [(me, true)], arguments: [int], signature: sig)
+    t.check(!box.hasTypeParameter() && sig.mapTypeIntoEnvironment(box).type == box.type, "its parameter is not the function's")
+    t.check(box.subst(w.ast.substitutionMap(sig, [w.c.rawType.bridged])).type == box.type, "or anybody's")
+    t.check(BridgedType.getBoxFieldType(box.canonical, 0, f.bridged).type == w.int, "the field's type")
+    let generic = w.ast.boxType(fields: [(me, true)], arguments: [me], signature: sig)
+    t.check(generic.hasTypeParameter() && generic.subst(w.ast.substitutionMap(sig, [int])).type == box.type, "its argument can be")
+}
+
 func ntTestStructures(_ t: Tests, _ w: NtWorld) {
     t.section("data structures")
     let f = w.function("structures", [(w.i1, .Direct_Unowned)])
