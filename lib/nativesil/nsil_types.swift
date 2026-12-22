@@ -186,6 +186,9 @@ struct NsilTypeProperties: OptionSet {
   static let unknownLayout = NsilTypeProperties(rawValue: 1024)
   /// Would be trivial, were it not for a non-escapable part.
   static let trivialButNonEscapable = NsilTypeProperties(rawValue: 2048)
+  /// Variables of the type live to the end of their scope: not trivial, and not
+  /// `@_eagerMove` all through.
+  static let lexical = NsilTypeProperties(rawValue: 4096)
 }
 
 @_semantics("arc.immortal")
@@ -292,8 +295,8 @@ extension NsilASTContext {
     if let f = key.function {
       // The type parameters of a generic function type are its own.
       if !f.invocationSignature.isNull || !f.patternSignature.isNull { contents.remove(.typeParameter) }
-      for t in f.patternSubstitutions.replacements { add(t) }
-      for t in f.invocationSubstitutions.replacements { add(t) }
+      // The pattern's substitutions are in terms of the invocation signature, if there is one.
+      for t in (f.invocationSignature.isNull ? f.patternSubstitutions : f.invocationSubstitutions).replacements { add(t) }
     }
     switch key.kind {
     case .error: contents.insert(.error)
@@ -471,7 +474,7 @@ public struct BridgedASTType {
   public var canonical: BridgedCanType { BridgedCanType(type: type) }
 
   func isKind(_ k: NsilTypeKind) -> Bool { node.kind == k }
-  private func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
+  func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
   private func child(_ i: Int) -> BridgedASTType { node.children[i] }
 
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
@@ -533,6 +536,16 @@ public struct BridgedASTType {
     for p in n.protocols where p.requiresClass { return true }
     return false
   }
+  /// `any P<Int>`, here or in a part of the type.
+  var hasParameterizedExistential: Bool {
+    var work = [self]
+    while let t = work.popLast() {
+      let n = t.node
+      if n.kind == .existential && n.children.contains(where: { $0.node.decl.decl is ProtocolDecl && !$0.node.children.isEmpty }) { return true }
+      work += n.children
+    }
+    return false
+  }
   public func isDynamicSelf() -> Bool { isKind(.dynamicSelf) }
   public func isGenericTypeParam() -> Bool { isKind(.genericParam) }
   public func isInteger() -> Bool { isKind(.integer) }
@@ -579,7 +592,11 @@ public struct BridgedASTType {
   public func getBuiltinVectorElementType() -> BridgedASTType { child(0) }
   public func getBuiltinFixedArraySizeType() -> BridgedCanType { child(0).canonical }
   public func getBuiltinFixedArrayElementType() -> BridgedCanType { child(1).canonical }
-  public func getInstanceTypeOfMetatype() -> BridgedASTType { child(0) }
+  /// Of `any P.Type`: P, not `any P` (ExistentialMetatypeType::getInstanceType).
+  public func getInstanceTypeOfMetatype() -> BridgedASTType {
+    let t = child(0)
+    return isKind(.existentialMetatype) && t.isKind(.existential) && t.node.children.count == 1 ? t.child(0) : t
+  }
   public func getStaticTypeOfDynamicSelf() -> BridgedASTType { child(0) }
   public func getInterfaceTypeOfArchetype() -> BridgedASTType { child(0) }
   public func getRepresentationOfMetatype() -> MetatypeRepresentation {

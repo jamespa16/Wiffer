@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Removes redundant `debug_step` instructions.
 /// If a `debug_step` has the same debug location as a previous or succeeding instruction
@@ -74,7 +74,7 @@ private extension Instruction {
     // We could include more instructions here.
     // In worst case a debug_step instruction remains in the code although it's not needed.
     // This is harmless.
-    case is DebugStepInst, is ApplySite, is LoadInst, is StoreInst, is TermInst:
+    case is DebugStepInst, NsilProtocolPattern.ApplySite, is LoadInst, is StoreInst, is TermInst:
       return location.isDebugSteppable
     default:
       return false

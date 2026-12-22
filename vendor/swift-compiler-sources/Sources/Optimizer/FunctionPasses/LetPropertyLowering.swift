@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Lowers let property accesses of classes.
 ///
@@ -214,7 +214,7 @@ private extension Value {
         parent = operand.value
         continue
       }
-      if let transition = parent.definingInstruction as? OwnershipTransitionInstruction {
+      if let transition = parent.definingInstruction.nsilAsOwnershipTransitionInstruction {
         parent = transition.operand.value
         continue
       }

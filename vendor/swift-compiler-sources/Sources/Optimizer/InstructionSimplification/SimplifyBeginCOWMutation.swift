@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension BeginCOWMutationInst : Simplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -170,7 +170,7 @@ private func isEmptyCOWSingleton(_ value: Value) -> Bool {
            is RawPointerToRefInst,
            is AddressToPointerInst,
            is CopyValueInst:
-        v = (v as! UnaryInstruction).operand.value
+        v = (v.nsilAsUnaryInstruction!).operand.value
       case let globalAddr as GlobalAddrInst:
         let name = globalAddr.global.name
         return name == "_swiftEmptyArrayStorage" ||

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Eliminates `debug_value` instructions whose scope is dead.
 ///
@@ -25,7 +25,7 @@ let deadDebugVariableEliminationPass = FunctionPass(name: "dead-debug-variable-e
   var liveScopes = Set<DebugScope>()
 
   for inst in function.instructions {
-    if inst is MetaInstruction {
+    if inst.nsilAsMetaInstruction != nil {
       // Breakpoints cannot be set on meta instructions.
       continue
     }

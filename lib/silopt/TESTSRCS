@@ -1,0 +1,3 @@
+lib/nativesil/tests/nativesil_world.swift
+lib/siltext/*.swift
+lib/silload/*.swift

@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 private func log(_ message: @autoclosure () -> String) {
   llvmDebug("lifetime-resolution", message())
@@ -514,7 +514,8 @@ private struct Resolver {
   // If we're turning a take into a copy, or copying a noncopyable type, we add a `diagnose` instruction.
   func transformOperand(_ op: Operand, to request: TransformRequest, wasTake: Bool, _ isLexical: Bool) -> Operand {
     switch op.instruction {
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       // We can only handle transform that provides a copy to the apply.
       guard case .load(.copy) = request, wasTake else {
         fatalError("cannot satisfy transform to \(request) for apply operand \(op.index) of \(apply)")
@@ -809,7 +810,7 @@ private struct Resolver {
       copyAddr.set(isInitializationOfDestination: initialization, context)
     case let tupleAddrConstructor as TupleAddrConstructorInst:
       tupleAddrConstructor.set(isInitializationOfDestination: initialization, context)
-    case is FullApplySite:
+    case NsilProtocolPattern.FullApplySite:
       return initialization
     default:
       // TODO: handle assign_or_init, store_weak, store_unowned, etc.
@@ -945,10 +946,12 @@ private struct Resolver {
           // Treat it as a generic use.
           addUse(.unknown(load), range)
         }
-      case let store as StoringInstruction where store.destination == address.value:
+      case let store_ where store_.nsilAsStoringInstruction != nil && (store_.nsilAsStoringInstruction!.destination == address.value):
+        let store = store_.nsilAsStoringInstruction!
         addUse(.def(address), range)
 
-      case let apply as FullApplySite:
+      case let apply_ where apply_.nsilAsFullApplySite != nil:
+        let apply = apply_.nsilAsFullApplySite!
         switch apply.convention(of: address) {
         case .indirectOut:
           addUse(.def(address), range)
@@ -961,7 +964,8 @@ private struct Resolver {
       case let tac as TupleAddrConstructorInst where tac.destinationOperand == address:
         addUse(.def(address), range)
 
-      case let srcDestInst as SourceDestAddrInstruction:
+      case let srcDestInst_ where srcDestInst_.nsilAsSourceDestAddrInstruction != nil:
+        let srcDestInst = srcDestInst_.nsilAsSourceDestAddrInstruction!
         if srcDestInst.destinationOperand == address {
           addUse(.def(address), range)
         } else if srcDestInst.isTakeOfSource {
@@ -1097,7 +1101,7 @@ private struct Resolver {
     }
 
     var description: String {
-      return list.map { "\($0.range.description) \($0.kind.description)" }
+      return list.map { "[\($0.range.lowerBound), \($0.range.upperBound)) \($0.kind.description)" }
               .joined(separator: "\n")
     }
 
@@ -1374,7 +1378,7 @@ private struct PartitionedUses: CustomStringConvertible {
 
     uses.append(use)
 
-    if let markDep = use.instruction as? MarkDependenceInstruction,
+    if let markDep = use.instruction.nsilAsMarkDependenceInstruction,
        use == markDep.baseOperand {
       collectDependentUses(of: markDep)
     } else if borrowInst != nil {

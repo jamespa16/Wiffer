@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 // The `explicit_copy_value` and `explicit_copy_addr` instructions are only used for non-copyable
 // diagnostics in the mandatory pipeline. After that we can replace them by their non-explicit counterparts

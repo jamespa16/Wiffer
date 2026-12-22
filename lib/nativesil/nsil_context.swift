@@ -47,12 +47,20 @@ public class NsilContext {
   /// Every implementation of the method is known: it can't be overridden or
   /// implemented outside the module.
   public func calleesAreStaticallyKnowable(_ method: BridgedDeclRef) -> Bool {
-    if !module.isWholeModule { return method.decl.nsilAccess == .Private || method.decl.nsilAccess == .FilePrivate }
+    // Only what this module declares (CalleeCache.cpp).
+    if !module.declares(method.decl) { return false }
     switch method.decl.nsilAccess {
-    case .Private, .FilePrivate, .Internal: return true
-    case .Package, .Public, .Open: return false
+    case .Open: return false
+    case .Private, .FilePrivate: return true
+    case .Package, .Public:
+      // A class elsewhere can override the initializer of an open class, open or not.
+      if method.decl is ConstructorDecl, method.decl.nsilParent?.getAs(Decl.self).nsilAccess == .Open { return false }
+      return module.isWholeModule
+    case .Internal: return module.isWholeModule
     }
   }
+
+  func moveFunctionBody(_ from: NsilFunctionNode, _ to: NsilFunctionNode) { module.moveBody(from, to) }
 
   /// A function like `from` with other parameters (SILPassManager.cpp: used for
   /// specialised closures and capture promotion).
@@ -201,7 +209,7 @@ public struct BridgedContext {
     return BridgedFunction(obj: SwiftObject(f))
   }
   public func moveFunctionBody(_ from: BridgedFunction, _ to: BridgedFunction) {
-    module.moveBody(from.node, to.node)
+    native.moveFunctionBody(from.node, to.node)
   }
   public func splitBlockBefore(_ i: BridgedInstruction) -> BridgedBasicBlock {
     let new = createBlockAfter(i.getParent())
@@ -222,7 +230,11 @@ public struct BridgedContext {
   public func eraseInstruction(_ i: BridgedInstruction, _ salvageDebugInfo: Bool) {
     native.erase(i, salvageDebugInfo: salvageDebugInfo)
   }
-  public func eraseBlock(_ b: BridgedBasicBlock) { module.eraseBlock(b.obj) }
+  public func eraseBlock(_ b: BridgedBasicBlock) {
+    let f = b.getFunction()
+    if f.hasOwnership() { f.obj.getAs(NsilFunctionNode.self).needBreakInfiniteLoops = true }
+    module.eraseBlock(b.obj)
+  }
   public static func moveInstructionBefore(_ i: BridgedInstruction, _ before: BridgedInstruction) {
     before.node.module!.move(i.obj, before: before.obj)
   }
@@ -264,7 +276,12 @@ extension NsilModule {
     from.lastBlock = nil
     let owner = SwiftObject(to)
     var b = to.firstBlock
-    while let p = b { nsilBlock(p).parent = owner; b = nsilBlock(p).nsilNext }
+    while let p = b {
+      nsilBlock(p).parent = owner
+      nsilBlock(p).nsilNumber = to.blockNumbers
+      to.blockNumbers += 1
+      b = nsilBlock(p).nsilNext
+    }
     // Undefs belong to the function that has the uses.
     let undefs = from.undefs
     from.undefs = [:]

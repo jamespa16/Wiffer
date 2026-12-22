@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Devirtualizes `destroy_value` instructions which are known to destruct a class object.
 ///

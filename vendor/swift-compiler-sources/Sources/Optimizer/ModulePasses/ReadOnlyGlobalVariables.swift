@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Marks global `var` variables as `let` if they are never written.
 ///
@@ -58,7 +58,8 @@ private struct FindWrites : AddressDefUseWalker {
     case let ca as CopyAddrInst:
       return address == ca.sourceOperand ? .continueWalk : .abortWalk
 
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       if let calleeArgIdx = apply.calleeArgumentIndex(of: address) {
         let convention = apply.calleeArgumentConventions[calleeArgIdx]
         if convention.isIndirectIn {

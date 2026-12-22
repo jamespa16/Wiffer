@@ -18,7 +18,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private let verbose = false
 
@@ -48,7 +48,7 @@ private struct LifetimeDependentApply {
   let applySite: FullApplySite
 
   init?(_ instruction: Instruction) {
-    guard let apply = instruction as? FullApplySite else {
+    guard let apply = instruction.nsilAsFullApplySite else {
       return nil
     }
     if !apply.hasLifetimeDependence {
@@ -312,7 +312,7 @@ private func insertMarkDependencies(value: Value, initializer: Instruction?,
         return false
       }
       let inst = $0.instruction
-      return inst != markDep && inst != initializer && !(inst is Deallocation)
+      return inst != markDep && inst != initializer && !(inst.nsilAsDeallocation != nil)
     }
     uses.replaceAll(with: markDep, context)
     currentValue = markDep

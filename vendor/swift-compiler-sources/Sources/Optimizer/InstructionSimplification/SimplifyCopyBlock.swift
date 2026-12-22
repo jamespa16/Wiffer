@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension CopyBlockInst : Simplifiable, SILCombineSimplifiable {
 
@@ -42,7 +42,8 @@ private func hasValidUses(block: Value) -> Bool {
       if !hasValidUses(block: beginBorrow) {
         return false
       }
-    case let apply as FullApplySite where apply.isCallee(operand: use):
+    case let apply_ where apply_.nsilAsFullApplySite != nil && (apply_.nsilAsFullApplySite!.isCallee(operand: use)):
+      let apply = apply_.nsilAsFullApplySite!
       break
     case let partialApply as PartialApplyInst:
       // If the block is passed to another function - either as closure argument or as closure capture -
@@ -66,7 +67,7 @@ private func replaceBlock(_ block: Value, with original: Value, _ context: Simpl
     case let beginBorrow as BeginBorrowInst:
       replaceBlock(beginBorrow, with: original, context)
       context.erase(instruction: beginBorrow)
-    case is FullApplySite:
+    case NsilProtocolPattern.FullApplySite:
       use.set(to: original, context)
     case let partialApply as PartialApplyInst:
       if original.ownership == .unowned {
@@ -100,7 +101,7 @@ private extension PartialApplyInst {
 }
 
 private func isCalleeOperandOfApply(_ operand: Operand) -> Bool {
-  if let apply = operand.instruction as? FullApplySite, apply.isCallee(operand: operand) {
+  if let apply = operand.instruction.nsilAsFullApplySite, apply.isCallee(operand: operand) {
     return true
   }
   return false

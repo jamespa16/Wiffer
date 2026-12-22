@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import AST
+// import SIL
+// import AST
 
 /// Performs mandatory diagnostic pass for emitting errors for '@const' values which the compiler was not able to
 /// simplify/interpret/reduce to a symbolic value.
@@ -84,7 +84,7 @@ private func verifyCallArguments(constExprEvaluator: inout ConstExpressionEvalua
   for f in context.functions {
     for i in f.instructions {
       // TODO: Consider closures (partial_apply)
-      if let apply = i as? FullApplySite {
+      if let apply = i.nsilAsFullApplySite {
         verifyCallArguments(apply: apply, constExprState: &constExprEvaluator, in: context)
       }
     }

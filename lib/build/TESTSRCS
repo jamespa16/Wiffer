@@ -1,1 +1,1 @@
-tools/wbuild/wbuild_host.swift ustar.swift
+tools/wbuild/wbuild_host.swift ustar.swift block.swift blockcache.swift fat32.swift

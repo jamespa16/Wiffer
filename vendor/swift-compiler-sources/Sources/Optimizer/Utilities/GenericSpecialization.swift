@@ -10,10 +10,10 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
-func specializeVTable(forClassType classType: Type,
+func optSpecializeVTable(forClassType classType: Type,
                       errorLocation: Location,
                       history: inout SpecializationHistory,
                       _ context: ModulePassContext,
@@ -583,7 +583,7 @@ private extension Function {
   // True, if this is a non-generic method which might have a generic self argument.
   // Default implementations (in protocol extensions) of non-generic protocol methods have a generic
   // self argument.
-  func isNonGenericWitnessMethod(_ context: some Context) -> Bool {
+  func isNonGenericWitnessMethod(_ context: any Context) -> Bool {
     switch loweredFunctionType.invocationGenericSignatureOfFunction.genericParameters.count {
     case 0:
       return true
@@ -595,7 +595,7 @@ private extension Function {
   }
 
   // True, if the self argument is a generic parameter.
-  func hasGenericSelf(_ context: some Context) -> Bool {
+  func hasGenericSelf(_ context: any Context) -> Bool {
     let convention = FunctionConvention(for: loweredFunctionType, in: self)
     if convention.hasSelfParameter,
        let selfParam = convention.parameters.last,

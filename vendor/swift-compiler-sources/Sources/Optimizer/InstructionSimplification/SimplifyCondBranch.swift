@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension CondBranchInst : OnoneSimplifiable {
   func simplify(_ context: SimplifyContext) {

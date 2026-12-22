@@ -117,7 +117,17 @@ first basic data partition at `/disk` (both found by type), and the
 checkout's tracked files are in `/disk/src/wiffer`. Partitions are block
 devices named after their disk (`vda1`, `vda2`; see `disks`). On the host,
 `tests/fat32.py --part data ls|cat|put|fsck build/selfhost.img ...` works on
-the data partition.
+the data partition. It boots with UEFI if OVMF is found, else with BIOS
+(`--bios`, `--uefi`), through Limine's menu (3 seconds; on the terminal
+too): `wiffer`, the default, and `wiffer-previous`. `/bin/wbuild
+install` puts a new kernel and rootfs into `/boot` ("build" in section 7), and
+mkimage.py leaves them there until the host builds another kernel or rootfs.
+
+`reboot` (a shell command) syncs the disks and resets the machine through the
+ACPI reset register, else the keyboard controller, else a triple fault
+(`reboot kbd`, `reboot fault` start further down that list). What a program
+wrote to a file it hasn't closed is lost. A reset ends QEMU, except with
+`--selfhost`. The boot log's `boot:` line names the files that were booted.
 
 A file on a disk is read as it is asked for, through a block cache of at
 most 1/16 of memory (256 MiB at most), so it may be bigger than memory. A
@@ -158,7 +168,7 @@ These apply to programs and to `lib/`:
   (`htmlParse`, `CSSParser`, `tlsHKDF`, `pngDecode`, `JSRealm`). libwiffer
   already owns `Process`, `File`, `FS`, `Socket`, `DNS`, `IPv4`, `Random`,
   `Time`, `Memory`, `Console`, `App`, `AppWindow`, `wait`, `syscall`,
-  `debugPrint`, `systemInfo`, `pmm`, `heapLock`, `frameSize`, `puts`.
+  `debugPrint`, `systemInfo`, `bootInfo`, `pmm`, `heapLock`, `frameSize`, `puts`.
 * **No C libraries** (project rule): no third-party C for anything. Swift
   first; C/asm only where Swift can't express it (see `start.S`).
 * **No libm.** libwiffer provides `ceil floor round trunc fmod` (and the
@@ -261,6 +271,8 @@ debugPrint(_ text: String)                               // kernel serial port, 
 FS.stat(_ path: String) throws(SysError) -> StatInfo     // kind: StatKind.file / .directory / .device
 FS.list(_ path: String) throws(SysError) -> [DirEntry]   // name, kind, size, isDirectory
 FS.mkdir(_:), FS.unlink(_:) /* file or empty dir */, FS.rename(_:to:)
+FS.sync() throws(SysError)                               // metadata out, disks flushed (every mounted volume)
+FS.space(_ path: String) throws(SysError) -> FSSpace     // the volume `path` is on: total, free, clusterSize, onDisk
 FS.getcwd() throws(SysError) -> String
 FS.chdir(_:)
 ```
@@ -303,6 +315,7 @@ Time.unixSeconds: Int                                   // UTC from the RTC
 Random.bytes(_ n: Int) -> [UInt8]                       // kernel ChaCha20 DRBG
 Random.uint64() -> UInt64
 Random.fill(_ buffer: UnsafeMutableRawBufferPointer)
+bootInfo() throws(SysError) -> BootInfo                 // size and SHA-256 of the kernel and rootfs that booted
 systemInfo() -> SysInfo                                 // (gui programs) counters + RTC date/time
 ```
 
@@ -628,6 +641,9 @@ numbers return `-ENOSYS`. This is Wiffer's own table, not Linux's.
 | 34 | wait | WaitFD*, count, timeoutMs → # ready |
 | 35 | consoleMode | fd, mode (UInt64.max = query) → old mode |
 | 36 | fstat | fd, StatInfo* |
+| 37 | sync | → 0 / -EIO (every mounted disk) |
+| 38 | fsSpace | path, pathLen, FSSpace* |
+| 39 | bootInfo | BootInfo* → 0 / -ENODEV (the first call hashes both files: seconds without KVM) |
 | 40 | winCreate | width, height, title, titleLen, WinInfo* → fd |
 | 41 | winPresent | fd, x, y, w, h (w or h ≤ 0 = all) |
 | 42 | winResize | fd, w, h (0,0 = adopt current), WinInfo* |
@@ -666,6 +682,8 @@ any blocking call with `-EINTR`.
 **Structs** (all little-endian):
 
 * `StatInfo { size, kind, modified: UInt64 }` — `StatKind` file 1, directory 2, device 3; `modified` in 100 Hz ticks.
+* `FSSpace { total, free, clusterSize, onDisk: UInt64 }`: bytes; `onDisk` 1 for a mounted disk, 0 for RAM (then the machine's memory).
+* `BootInfo { kernelSize, rootfsSize: UInt64; kernelHash, rootfsHash: 32 bytes each }` (80 bytes; SHA-256).
 * `DirRecord`: kind (u8), name length (u8), 6 zero bytes, size (u64), name, padded to 8 bytes. Header 16.
 * `WaitFD { fd: Int32, events: Int16, revents: Int16 }` (8 bytes).
 * `WinInfo { address: UInt64, width, height, stride, scale: Int32 }` — pixels XRGB8888, `stride` pixels per row; `scale` = buffer pixels per logical pixel (1 unless win_set_scale asked for the display's). Every size and position in the window ABI (WinInfo, present, resize, events) is in buffer pixels.
@@ -1603,7 +1621,8 @@ wbuild manifest [file]        the products' SHA-256, in sha256sum's format (buil
 wbuild verify [file]          compare the products with a manifest; exit 1 if any differs
 wbuild tar <out> <name>=<path>...   a rootfs archive on its own
 wbuild jobs <file>            run a job list: `name [after a,b] : command args`
-wbuild install                a stub: says what is missing (SH11's /boot)
+wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
+wbuild install --previous     exchange the installed pair and the kept one
 -j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
 ```
 
@@ -1636,6 +1655,20 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   root, mode 0755 for directories and `bin/`, else 0644. Same files, same
   bytes, on any machine. Names over 255 bytes (or that ustar can't split)
   are an error. build.sh still uses bsdtar.
+- **`install`** (in Wiffer only; `BuildHost.bootDirectory`, `rename`, `sync`,
+  `freeSpace`, `running` are for it) first checks the files (an ELF64 x86-64
+  kernel linked high, a whole ustar archive, their hashes if there is a
+  `build/manifest.sha256`, the room on `/boot`, both entries in
+  `limine.conf`). It copies the installed pair to `kernel.elf.prev` and
+  `rootfs.tar.prev`, for `wiffer-previous`, and then replaces it. The two
+  entries never change at once and an entry under change has no kernel until its
+  rootfs is there, so after a power cut at any point one of them boots, and
+  none boots a kernel with another build's rootfs; the states are listed in
+  `build_install.swift`. Run it again after a cut.
+- **What `wiffer-previous` boots.** Only a pair known to boot replaces it:
+  if the installed pair isn't the running one (`bootInfo`), as after two
+  installs without a reboot, that pair is replaced for good, `.prev` stays, and
+  wbuild says so. `--previous` exchanges the pairs whether they booted or not.
 - **Swallow's command lines** (`BuildSwallowTools`) are provisional: one
   small table until its driver exists.
 - A manifest may not name files outside the tree, and circular `DEPS` are an
@@ -1748,6 +1781,25 @@ SldPrinter(l).text(); SldPrinter(l).text(function)   // the module; one function
 
 The loader owns the module and must outlive every reference into it. For one body
 at a time: `declare`, `loadBody`, `module.eraseBody`.
+
+`sldVerify(f, context, lifetimes: .complete, limit:)` returns `[SldVerifierError]`:
+structure, dominance, types, flow and ownership, then upstream's Swift verifier. It
+never traps on bad SIL, which upstream's does, so don't call that one directly. Use
+`.incomplete` for SILGen's output. It doesn't check that memory is initialised where it
+is read.
+
+### silopt
+
+`swiftc`'s Swift optimizer (its `Sources/Optimizer`) over `nativesil`, with what is C++
+below it upstream: dominators, loops, callees, pass manager, inliner, devirtualiser,
+ownership lowering (SELF_HOST_ROADMAP.md SH5). `lib/silopt/README.md` is its reference,
+with the differences from upstream. No generic specialiser yet.
+
+```swift
+let manager = SoptPassManager(module, SoptOptions())
+manager.run(named: ["simplification"]); manager.run(pipelines: SoptPipelines.performance())   // returns the names it doesn't have
+manager.errors                                                              // with options.verifyEach
+```
 
 ### sillower
 

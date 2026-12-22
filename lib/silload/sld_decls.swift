@@ -124,10 +124,13 @@ extension SldLoader {
         let name = String(lastName(d.path)), out: NominalTypeDecl
         switch d.kind {
         case .protocol:
-            var inherits: [ProtocolDecl] = [], isClass = false
+            var inherits: [ProtocolDecl] = [], isClass = d.isObjC
             for t in d.inherited {
-                if ctx[t].kind == .name && ctx[t].name == words.anyObject { isClass = true; continue }
+                // `protocol P: class` is how it was once written.
+                if ctx[t].kind == .name && (ctx[t].name == words.anyObject || ctx.string(ctx[t].name) == "class") { isClass = true; continue }
                 guard ctx[t].kind == .name || ctx[t].kind == .member else { continue }
+                // `protocol P: C`: a superclass. Its declaration may need this one.
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class { isClass = true; continue }
                 if let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl { inherits.append(p) }
             }
             out = ast.makeProtocol(name, in: parent, inherits: inherits, requiresClass: isClass, isMarker: isMarker(d.path))
@@ -136,12 +139,23 @@ extension SldLoader {
             let sig = try declScope(i).signature
             if d.kind == .struct { out = ast.makeStruct(name, in: parent, sig) }
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
-            else { out = ast.makeClass(name, in: parent, sig) }
+            else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
         }
+        // Private to a type is private to its file for all that asks.
+        let access: [swift.AccessLevel] = [.FilePrivate, .FilePrivate, .Internal, .Package, .Public, .Open]
+        out.nsilAccess = access[Int(d.access.rawValue)]
+        if parent is NominalTypeDecl, parent.nsilAccess.rawValue < out.nsilAccess.rawValue { out.nsilAccess = parent.nsilAccess }
         out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
         declIndex[SwiftObject(out)] = i
-        if d.kind != .protocol {
+        if d.kind == .protocol {
+            for t in d.inherited where ctx[t].kind == .name || ctx[t].kind == .member || ctx[t].kind == .generic {
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class {
+                    out.nsilSetSuperclass(try type(t, declScope(i), lowered: false))
+                    break
+                }
+            }
+        } else {
             if let first = d.inherited.first, d.kind == .class, try !isProtocol(first) {
                 out.nsilSetSuperclass(try type(first, declScope(i), lowered: false))
             }
@@ -252,13 +266,16 @@ extension SldLoader {
             (conformancesByDecl?[i] ?? []).contains { ctx[$0.protocol].kind == .name && ctx[$0.protocol].name == p }
         }
         for x in t.inherited where ctx[x].kind == .inverse {
-            // `extension Optional : Copyable where Wrapped : Copyable`: then its fields say it.
+            // `extension Optional : Copyable where Wrapped : Copyable`
             let p = ctx[ctx.elem(x, 0).type].name
-            if conditionally(p) { continue }
+            if conditionally(p) { traits.insert(p == words.copyable ? .copyableIfArguments : .escapableIfArguments); continue }
             if p == words.copyable { traits.insert(.moveOnly) }
             if p == words.escapable { traits.insert(.nonEscapable) }
         }
         if t.hasRawLayout { traits.insert(.unreferenceableStorage) }
+        if t.isEagerMove { traits.insert(.eagerMove) }
+        if t.isLexical { traits.insert(.lexical) }
+        if t.isAddressableForDeps { traits.insert(.addressableForDeps) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
         if t.hasRawLayout || t.kind == .protocol { return }
@@ -266,7 +283,10 @@ extension SldLoader {
         if let e = d as? EnumDecl {
             var cases: [(name: String, payload: BridgedASTType?)] = []
             for c in t.cases { cases.append((ctx.string(c.name), c.payload.isNone ? nil : try payload(c, s))) }
-            e.nsilSetCases(cases)
+            // `enum E : String`: what is no protocol is the raw type.
+            var raw: BridgedASTType? = nil
+            if let x = t.inherited.first, ctx[x].kind == .name || ctx[x].kind == .member, try !isProtocol(x) { raw = try type(x, s, lowered: false) }
+            e.nsilSetCases(cases, rawType: raw)
         } else {
             var fields: [(name: String, type: BridgedASTType, isLet: Bool)] = []
             for f in t.fields where !f.isStatic {

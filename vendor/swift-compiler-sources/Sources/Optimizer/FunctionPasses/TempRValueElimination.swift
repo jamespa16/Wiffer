@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Eliminates copies to `alloc_stack` "temporaries" (r-values).
 ///
@@ -253,7 +253,8 @@ private struct UseCollector : AddressDefUseWalker {
       }
       return visitApply(address: address, apply: partialApply)
 
-    case let apply as ApplySite:
+    case let apply_ where apply_.nsilAsApplySite != nil:
+      let apply = apply_.nsilAsApplySite!
       // Remaining applies: `apply` and `try_apply`
       users.append(apply)
       return visitApply(address: address, apply: apply)
@@ -381,7 +382,8 @@ private struct Liverange {
     // instruction, e.g. `copy_addr %stack to %source`.
     for user in users {
       switch user {
-      case let apply as FullApplySite:
+      case let apply_ where apply_.nsilAsFullApplySite != nil:
+        let apply = apply_.nsilAsFullApplySite!
         // Function calls are an exception: in a called function a potential modification of source could
         // occur _before_ the read of the `alloc_stack` (which is passed as an indirect argument).
         liverange.pushIfNotVisited(apply)

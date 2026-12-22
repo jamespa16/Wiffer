@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Removes redundant ObjectiveC <-> Swift bridging calls.
 ///

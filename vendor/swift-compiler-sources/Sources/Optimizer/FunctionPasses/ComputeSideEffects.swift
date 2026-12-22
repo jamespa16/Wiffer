@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Computes function side effects.
 ///
@@ -198,7 +198,7 @@ private struct CollectedEffects {
       addEffects(.read, to: addr)
 
     case isFullApplySite:
-      let apply = inst as! FullApplySite
+      let apply = inst.nsilAsFullApplySite!
       if apply.callee.type.isCalleeConsumedFunction {
         addEffects(.destroy, to: apply.callee)
         globalEffects = .worstEffects
@@ -288,8 +288,8 @@ private struct CollectedEffects {
 
       // Ignore "local" allocations, which don't escape. They cannot be observed
       // from outside the function.
-      if let alloc = inst as? Allocation, !(inst is AllocStackInst),
-         alloc.isEscaping(context) {
+      if let alloc = inst.nsilAsAllocation, !(inst is AllocStackInst),
+         alloc.at(SmallProjectionPath()).isEscaping(context) {
         globalEffects.allocates = true
       }
     }
@@ -454,7 +454,7 @@ private struct CollectedEffects {
       mutating func rootDef(value: Value, path: SmallProjectionPath) -> WalkResult {
         if let arg = value as? FunctionArgument {
           roots.push((arg, path))
-        } else if value is Allocation {
+        } else if value.nsilAsAllocation != nil {
           // Ignore effects on local allocations - even if those allocations escape.
           // Effects on local (potentially escaping) allocations cannot be relevant in the caller.
           return .continueWalk
@@ -544,10 +544,11 @@ private struct ArgumentEscapingWalker : ValueDefUseWalker, AddressDefUseWalker {
     case is CopyValueInst, is RetainValueInst, is StrongRetainInst,
          is DestroyValueInst, is ReleaseValueInst, is StrongReleaseInst,
          is DebugValueInst, is UnconditionalCheckedCastInst,
-         is ReturnInstruction:
+         NsilProtocolPattern.ReturnInstruction:
       return .continueWalk
 
-    case let apply as ApplySite:
+    case let apply_ where apply_.nsilAsApplySite != nil:
+      let apply = apply_.nsilAsApplySite!
       if let pa = apply as? PartialApplyInst, !pa.isOnStack {
         foundConsumingPartialApply = true
       }
@@ -597,7 +598,7 @@ private struct ArgumentEscapingWalker : ValueDefUseWalker, AddressDefUseWalker {
       return .continueWalk
 
     // Warning: all instruction listed here, must also be handled in `CollectedEffects.addInstructionEffects`
-    case is StoreInst, is StoreWeakInst, is StoreUnownedInst, is ApplySite, is DestroyAddrInst,
+    case is StoreInst, is StoreWeakInst, is StoreUnownedInst, NsilProtocolPattern.ApplySite, is DestroyAddrInst,
          is DebugValueInst:
       return .continueWalk
 
@@ -631,11 +632,11 @@ private extension PartialApplyInst {
     struct EscapesToApply : EscapeVisitor {
       func visitUse(operand: Operand, path: EscapePath) -> UseResult {
         switch operand.instruction {
-        case is FullApplySite:
+        case NsilProtocolPattern.FullApplySite:
           // Any escape to apply - regardless if it's an argument or the callee operand - might cause
           // the closure to be called.
           return .abort
-        case is ReturnInstruction:
+        case NsilProtocolPattern.ReturnInstruction:
           return .ignore
         default:
           return .continueWalk

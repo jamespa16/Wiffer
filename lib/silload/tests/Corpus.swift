@@ -32,6 +32,17 @@ func corpusFile(_ path: String, _ declarations: [UInt8], isLibrary: Bool = false
     // What the printed header leaves out: types that are declared in functions.
     if let local = hostReadFile("tools/swallow/silcorpus/local/\(name.split(separator: ".")[0]).decls") { types.add(local) }
     let l = SldLoader(types)
+    corpusModule(l, path, name, items, hasBody, hasScopes, verify, before, &s)
+    stats = s
+    // Whoever holds a function must be gone by now.
+    withExtendedLifetime(l) {}
+}
+
+@inline(never) private func corpusModule(_ l: SldLoader, _ path: String, _ name: String, _ all: [StxItem], _ hasBody: Set<StxName>, _ hasScopes: Bool, _ verify: Bool, _ before: Int, _ stats: inout LoadStats) {
+    let ctx = l.ctx, types = l.table
+    var s = stats
+    defer { stats = s }
+    var items = all
     func attempt(_ what: () throws(SldError) -> Void) -> Bool {
         do throws(SldError) { try what(); return true } catch {
             let at = error.item.isEmpty ? "" : " @\(ctx.string(error.item))" + (error.instruction >= 0 ? " %\(error.instruction)" : "")
@@ -77,11 +88,10 @@ func corpusFile(_ path: String, _ declarations: [UInt8], isLibrary: Bool = false
             compare(withoutBareError(ctx, f, itemText(ctx, withoutSugar(i, types))), itemText(ctx, .function(printer.function(r))), name + " @" + ctx.string(f.name), &s.printed)
         }
         if verify {
-            let n = l.module.verifierErrors.count
             context.function = r
-            nsilVerify(r, context)
-            if l.module.verifierErrors.count == n { s.verified += 1 } else { s.rejected.append("\(name) @\(ctx.string(f.name)): \(l.module.verifierErrors[n].message.replacing(10, by: 32))") }
-            for e in l.module.verifierErrors[n...] { s.reject(generalized(e.message), "\(name) @\(ctx.string(f.name)): \(e.location)") }
+            let found = sldVerify(r, context, lifetimes: l.module.stage == .Raw ? .incomplete : .complete)
+            if let e = found.first { s.rejected.append("\(name) @\(ctx.string(f.name)): \(e.message.replacing(10, by: 32))") } else { s.verified += 1 }
+            for e in found { s.reject(e.step.name + ": " + generalized(e.message), "\(name) @\(ctx.string(f.name)): \(e.place)") }
         }
         l.module.eraseBody(r)
     }
@@ -90,11 +100,9 @@ func corpusFile(_ path: String, _ declarations: [UInt8], isLibrary: Bool = false
     var after = 0
     for e in s.errors.values { after += e.count }
     if after == before { s.clean += 1 }
-    stats = s
-    withExtendedLifetime(l) {}
 }
 
-/// fixtures/corpus-known.txt: the functions that the vendored verifier rejects or that print
+/// fixtures/corpus-known.txt: the functions that the verifier rejects or that print
 /// differently, exactly these, each group with its reason in a comment.
 func checkKnown(_ t: Tests, _ s: LoadStats, _ form: String, _ files: [String]) {
     guard let text = t.readFile("lib/silload/fixtures/corpus-known.txt") else { return }

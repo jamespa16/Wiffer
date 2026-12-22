@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension DebugStepInst : Simplifiable {
   func simplify(_ context: SimplifyContext) {

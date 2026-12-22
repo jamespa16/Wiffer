@@ -50,6 +50,10 @@ final class NsilInstCloner {
   var function: NsilFunctionNode? = nil
   var scopes: [UnsafeMutablePointer<BridgedSwiftObject>: NsilDebugScope]? = nil
   var fixedLocation: NsilLocation? = nil
+  /// Inlining: the scope of the call; the callee's scopes are copied as inlined there.
+  var inlinedAt: NsilDebugScope? = nil
+  /// Instructions without results that `cloneBlocks` skips.
+  var leavesOut: [NsilInstKind] = []
   /// The clone will be in debug reconstruction blocks or globals: no archetype definitions.
   var definesArchetypes = true
 
@@ -64,8 +68,13 @@ final class NsilInstCloner {
 
   private func location(_ l: NsilLocation) -> NsilLocation {
     if let fixedLocation { return fixedLocation }
-    guard scopes != nil, let s = l.scope else { return l }
+    guard scopes != nil else { return l }
     var r = l
+    guard let s = l.scope else {
+      if let inlinedAt { r.scope = nsilHeader(inlinedAt) }
+      return r
+    }
+    if let inlinedAt { r.scope = nsilHeader(inlined(BridgedDebugScope(scope: s).native, inlinedAt)); return r }
     r.scope = nsilHeader(scope(BridgedDebugScope(scope: s).native))
     return r
   }
@@ -82,6 +91,21 @@ final class NsilInstCloner {
       scopes![nsilHeader(y)] = module.makeScope(
         loc: BridgedLocation(location: y.location), parent: parent, function: f?.getAs(Function.self),
         inlinedAt: y.inlinedCallSite)
+    }
+    return scopes![nsilHeader(s)]!
+  }
+
+  /// SILInlineCloner::getOrCreateInlineScope. A scope waits until those it refers to are done.
+  private func inlined(_ s: NsilDebugScope, _ call: NsilDebugScope) -> NsilDebugScope {
+    var work = [s]
+    while let y = work.last {
+      if scopes![nsilHeader(y)] != nil { work.removeLast(); continue }
+      if let p = y.parent, scopes![nsilHeader(p)] == nil { work.append(p); continue }
+      if let i = y.inlinedCallSite, scopes![nsilHeader(i)] == nil { work.append(i); continue }
+      work.removeLast()
+      scopes![nsilHeader(y)] = module.makeScope(
+        loc: BridgedLocation(location: y.location), parent: y.parent.map { scopes![nsilHeader($0)]! },
+        function: y.function?.getAs(Function.self), inlinedAt: y.inlinedCallSite.map { scopes![nsilHeader($0)]! } ?? call)
     }
     return scopes![nsilHeader(s)]!
   }
@@ -169,7 +193,9 @@ final class NsilInstCloner {
 
   /// Clones the blocks reachable from `entry`, whose clone is given and whose arguments are
   /// mapped, in the order that upstream lays them out.
-  func cloneBlocks(from entry: SwiftObject, to clonedEntry: SwiftObject) {
+  /// Returns the cloned blocks, dominating ones first.
+  @discardableResult
+  func cloneBlocks(from entry: SwiftObject, to clonedEntry: SwiftObject) -> [SwiftObject] {
     let f = nsilBlock(clonedEntry).parent!
     blocks[entry] = clonedEntry
     var last = clonedEntry, work = [entry], order: [SwiftObject] = []
@@ -193,6 +219,7 @@ final class NsilInstCloner {
     for b in order {
       var i = nsilBlock(b).first
       while let p = i {
+        if leavesOut.contains(BridgedInstruction(p).kind) { i = nsilInst(p).nsilNext; continue }
         let c = clone(p)
         module.insert(c, in: blocks[b]!, before: nil)
         clones.append((p, c))
@@ -208,6 +235,7 @@ final class NsilInstCloner {
         (m.nsilOperands! + k).link(to: want)
       }
     }
+    return order
   }
 
   private func clonePhis(_ b: SwiftObject) {

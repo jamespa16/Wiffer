@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension ValueToBridgeObjectInst : OnoneSimplifiable {
   func simplify(_ context: SimplifyContext) {

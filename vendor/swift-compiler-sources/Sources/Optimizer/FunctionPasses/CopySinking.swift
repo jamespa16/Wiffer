@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Sinks copy instructions (`copy_value`, `load [copy]`) across control flow:
 ///

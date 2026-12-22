@@ -234,7 +234,12 @@ public struct BridgedGenericSignature {
     var found = BridgedASTType(type: nil)
     if impl == nil { return found }
     forEachRequirement(of: subject) { q in
-      if case .superclass(_, let s) = q, found.type == nil { found = s }
+      if found.type != nil { return }
+      switch q {
+      case .superclass(_, let s): found = s
+      case .conformance(_, let p): if let s = p.nsilSuperclass { found = s }
+      default: break
+      }
     }
     return found
   }

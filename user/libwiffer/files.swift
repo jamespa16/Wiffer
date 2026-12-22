@@ -203,6 +203,19 @@ enum FS {
         _ = try checked(r)
     }
 
+    /// Write out every mounted disk's metadata and flush the disks.
+    static func sync() throws(SysError) { _ = try checked(syscall(SyscallNumber.sync)) }
+
+    /// How much room there is on the volume that holds `path` (which exists).
+    static func space(_ path: String) throws(SysError) -> FSSpace {
+        var space = FSSpace()
+        let r = withPath(path) { p, n in
+            withUnsafeMutablePointer(to: &space) { syscall(SyscallNumber.fsSpace, p, n, UInt64(UInt(bitPattern: $0))) }
+        }
+        _ = try checked(r)
+        return space
+    }
+
     static func getcwd() throws(SysError) -> String {
         var buffer = [UInt8](repeating: 0, count: 4096)
         let n = buffer.withUnsafeMutableBytes {
@@ -214,6 +227,14 @@ enum FS {
     static func chdir(_ path: String) throws(SysError) {
         _ = try checked(withPath(path) { syscall(SyscallNumber.chdir, $0, $1) })
     }
+}
+
+/// The files the running system was booted from: sizes and SHA-256. The first
+/// call after a boot takes a while (the kernel hashes them).
+func bootInfo() throws(SysError) -> BootInfo {
+    var info = BootInfo()
+    _ = try checked(withUnsafeMutablePointer(to: &info) { syscall(SyscallNumber.bootInfo, UInt64(UInt(bitPattern: $0))) })
+    return info
 }
 
 /// wait(fds, timeout): how many entries have `revents` set (0: timed out).

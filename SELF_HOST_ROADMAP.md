@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and the first part of SH12 (`wbuild`) are done too; SH5, SH6, SH8 and the rest of SH12 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6 and SH8 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -824,12 +824,9 @@ tests take about ten minutes.
 - Only the Swift part of upstream's verifier exists here; the larger C++ one
   doesn't. The ownership and memory rules follow upstream's C++ but haven't been
   compared with `swiftc` yet.
-- Of 141 vendored pass files, 131 typecheck against it
-  (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
-  other 10 have 23 errors.
 
-*Loader and printer, working* (`lib/silload/README.md`); rule checks against
-upstream and our own verifier are still open:
+*Loader and printer, working* (`lib/silload/README.md`); with rules checked against
+upstream and our own verifier:
 - `hello` in raw, -Onone and -Osize form: all 2,806 bodies load, pass upstream's
   Swift verifier and print back equal, 182,873 lines.
 - **The corpus:** all 85,767 bodies of the kernel and 27 programs at -Osize load,
@@ -848,6 +845,24 @@ upstream and our own verifier are still open:
   printed forms, one line in 220,325 differs (`any AnyObject`).
 - Printing back found loader bugs that the verifier had accepted, such as a
   dropped `transform` block.
+- **Rules:** memory behaviour, releases and ownership equal upstream's for 87,594
+  instructions, with two named exceptions (`tools/swallow/gen_silrules.py`).
+- **Our verifier** (`sldVerify`): of 9,872 functions in upstream's tests it and `sil-opt`
+  both reject 121; it alone rejects 5 and `sil-opt` alone 1, each explained. 67 wrong
+  functions are rejected, and 574,500 random changes didn't trap it. Every body of the
+  corpus passes but the 66 named stdlib ones. **Missing:** a check of memory lifetimes
+  (upstream's `MemoryLifetimeVerifier`).
+
+*Optimizer, working* (`lib/silopt/README.md`):
+- Upstream's Swift passes, analyses and utilities compile with scripted edits (tagged in
+  `PATCHES.md`), except two files that Wiffer has no use for. What is C++ below them is
+  ours.
+- **Upstream's own tests:** 173 of the 202 runs in `test/SILOptimizer` that need only
+  passes we have give the expected output. The other 29 are in
+  `tests/upstream-floor.txt` with a reason: 13 differ only in the symbol of a specialised
+  function, 6 need type sizes, 3 differ only in print, 3 don't load.
+- **Open:** the generic specialiser and the other mandatory passes that are C++ (SH9), and the
+  C++ passes of the performance pipeline.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -1134,8 +1149,7 @@ file on an 8 GiB volume reads without 8 GiB of RAM. The default
 inside Wiffer boots after `reboot`, with `wiffer-previous` restoring the
 old one.
 
-**As built, part 1: `wbuild` (2026-12-21).** Booting from disk and
-`wbuild install` are part 2.
+**As built, part 1: `wbuild` (2026-12-21).**
 
 - `lib/build` (SDK.md "build") is build.sh's logic without I/O: manifests, job
   graph, a scheduler bounded by jobs and memory, cache keys, hash manifests, a
@@ -1157,6 +1171,35 @@ old one.
   ignore pattern also hid `lib/build`.
 - Swallow's command table is provisional. Killing `wbuild` leaves its running
   jobs behind (no process groups).
+
+**As built, part 2: booting from disk (2026-12-22).**
+
+- `mkimage.py` writes `wiffer` (default) and `wiffer-previous` into the disk's
+  `limine.conf`, with a 3 s menu that is on COM1 too. It keeps a pair installed
+  inside Wiffer until the host builds another.
+- **`wbuild install`** checks the new kernel and rootfs, then changes one file at a
+  time with a sync after each; the state after every step is a table at the top of
+  `lib/build/build_install.swift`. The kernel is removed first and appears last, so no
+  entry ever boots a kernel with another build's rootfs. `--previous` exchanges the pairs.
+- **The last pair known to boot is kept:** the kernel hashes the files Limine loaded
+  (`boot_info`), so a second install without a reboot leaves `wiffer-previous` alone.
+- **Power cuts:** a host test cuts after every sector write (35 to 81 per scenario),
+  also with writes reordered between flushes, and a known-good entry always boots.
+  QEMU is killed for real at three points. Swapping the order of the renames makes
+  the test fail. Only an install over a disk with no whole pair has nothing to fall
+  back on, and says so.
+- `reboot [acpi|kbd|fault]` syncs the disks, then tries the three resets in that order.
+- `run.sh --selfhost` uses UEFI if OVMF is found; `--bios` is new.
+- `.prev` files are written, never renamed: a rename to a long FAT name adds the new
+  entry before it deletes the old one, and a cut between them leaves two names for
+  one file.
+- `--test --selfhost` has `selfhost-install` sections for BIOS and UEFI
+  (`serial_session.py --install-only`).
+- **Not tested:** KVM, real hardware, and a kernel that Wiffer built itself (SH13).
+- Two selftest timing checks (`6D`: a sleeper per CPU, the APs' timer rate) failed
+  now and then at a host load of 25 to 115 while this was tested. The sleeper check
+  passed 8 of 8 on both kernels at a lower load; the timer check failed once in 8 on
+  the new one. Load is the likely cause, not a proven one.
 
 ---
 

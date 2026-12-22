@@ -112,6 +112,8 @@ func runSelfTests() -> Never {
     gpuTests(&t) // VK1: virtio-gpu (only with run.sh --gpu / --venus)
     gpu3DTests(&t) // VK3: PAT, region allocator; capsets/contexts/fences/blobs under --venus
 
+    rebootTests(&t) // SH12: the ACPI tables' parser, what was booted
+
     // Phases W and X: FAT32.
     fatTests(&t)
 

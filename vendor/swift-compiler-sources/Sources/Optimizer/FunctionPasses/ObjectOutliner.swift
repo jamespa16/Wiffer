@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Outlines class objects from functions into statically initialized global variables.
 /// This is currently done for Arrays and for global let variables.

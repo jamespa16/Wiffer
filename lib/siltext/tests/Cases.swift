@@ -238,11 +238,20 @@ func declarationCases(_ t: Tests) {
     extension Later : P {
     }
 
+    enum Spaced {
+      case one (Int), two, three(Int)
+    }
+
+    @objc protocol Remote {
+    }
+
     """))
     func text(_ l: [StxType]) -> String { l.map { ctx.text($0) }.joined(separator: "; ") }
     func clause(_ c: StxType) -> String { text(ctx.elems(c).map { $0.type }) }
     func decl(_ n: String) -> StxTypeDecl { table.decls[table.index(ctx.intern(n))] }
     t.equal(table.unread, 0, "every line read")
+    t.equal(decl("Spaced").cases.map { ctx.string($0.name) + ctx.text($0.payload) }.joined(separator: " "), "one(Int) two three(Int)", "a payload after a blank")
+    t.check(decl("Remote").isObjC && !decl("Seq").isObjC, "@objc protocol")
     let seq = decl("Seq").associatedTypes, coll = decl("Coll"), list = decl("List")
     t.equal(seq.map { ctx.string($0.name) + ": " + text($0.inherited) + " = " + ctx.text($0.defaultType) + " where " + clause($0.requirements) }.joined(separator: " | "),
             "Element:  =  where Self.Element == Self.Iter.Element | Iter: IterP; ~Copyable = Default<Self> where ", "associated types")
@@ -294,6 +303,9 @@ func sourceDeclarationCases(_ t: Tests) {
     t.equal(show("D"), "up: D?; n: Int; watched: Int; last: Int", "D")
     t.equal(show("P"), "A", "P")
     t.equal(show("E"), "a(E); b; c", "E")
+    let access = StxTypeTable(ctx)
+    access.add(bytes("public protocol A {}\n@usableFromInline\ninternal struct B {}\nopen class C { public private(set) var x: Int; fileprivate enum D {} }\nstruct E {}\n"))
+    t.equal(access.decls.map { ctx.string($0.path) + " \($0.access.rawValue)" }.joined(separator: " "), "A 4 B 4 C 5 C.D 1 E 2", "access levels")
     t.equal(show("I"), "c: C; i: Outer.Inner; d: Double; t: Bool; s: String", "types of initial values")
     t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }
