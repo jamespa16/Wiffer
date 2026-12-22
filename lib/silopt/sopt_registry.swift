@@ -96,6 +96,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptEarlySROA),
     SoptPass(soptLowerAggregates),
     SoptPass(soptDCE),
+    SoptPass(soptDevirtualizer),
   ]
 }
 

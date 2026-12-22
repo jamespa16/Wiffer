@@ -2,6 +2,19 @@
 // if it is known which one is called and the types fit without more than a cast of
 // references.
 
+/// "devirtualizer" (lib/SILOptimizer/Transforms/Devirtualizer.cpp). Upstream then runs the
+/// function passes on the new callees again; here they run on all functions anyway, callees first.
+let soptDevirtualizer = FunctionPass(name: "devirtualizer") { (f: Function, c: FunctionPassContext) in
+  var calls: [FullApplySite] = []
+  for i in f.instructions { if let a = i.nsilAsFullApplySite, !(a.callee is FunctionRefInst) { calls.append(a) } }
+  for a in calls {
+    let method = a.callee as? SingleValueInstruction
+    guard let new = c.tryDevirtualize(apply: a, isMandatory: false) else { continue }
+    if let m = method, m.uses.ignoreDebugUses.isEmpty { c.erase(instruction: m) }
+    if let callee = new.referencedFunction, !callee.isDefinition { _ = c.loadFunction(function: callee, loadCalleesRecursively: true) }
+  }
+}
+
 /// What Devirtualize.cpp calls getExactDynamicType: an object made here.
 private func soptExactClass(_ v: Value) -> Type? {
   var v = v

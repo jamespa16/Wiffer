@@ -14,12 +14,15 @@
 #   -packs        inlining does not adjust the index of a pack whose element becomes several
 #   -objc         needs the Objective-C runtime's types or bridging
 #   -existentials needs what sil-combine does with opened existentials
-#   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses
+#   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses, alloc_ref_dynamic
 #   -copies       needs an owned value back that something consumed: we don't add copies for that
-#   -casts        needs jump threading through checked casts
+#   -casts        needs jump threading through checked casts, or the exact type that a cast proves
 #   -simpler      our result is simpler than the one that the file expects
 #   -order        only the order of the blocks differs
 #   -field        needs @_eagerMove and @_noEagerMove on a field
+#   -access       needs the access level of a method, which lib/silload takes from its type
+#   -override     calls a method that overrides one by its own name: Swift's SIL names the overridden one
+#   -partial      devirtualizes a partial_apply; only calls are
 alias-crash.sil:1 ok
 allocbox_to_stack_lifetime.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
@@ -72,8 +75,25 @@ dead_store_elim.sil:1 ok
 dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
 destroy-hoisting.sil:1 ok
+devirt_access.sil:1 -access
+devirt_access_ownership.sil:1 -access
+devirt_access_serialized.sil:1 -access
+devirt_access_serialized_ownership.sil:1 -access
+devirt_alloc_ref_dynamic.sil:1 -unused
+devirt_alloc_ref_dynamic_ownership.sil:1 -unused
+devirt_ctors.sil:1 ok
+devirt_ctors_ownership.sil:1 ok
+devirt_generic_witness_method.sil:1 -partial
+devirt_generic_witness_method_ownership.sil:1 -partial
 devirt_jump_thread_crasher.sil:1 -casts
+devirt_override.sil:1 ok
+devirt_override_ownership.sil:1 ok
 devirt_release.sil:4 ok
+devirt_static_witness_method.sil:1 -partial
+devirt_try_apply.sil:1 -override
+devirt_try_apply_ownership.sil:1 -override
+devirtualize2.sil:1 -casts
+devirtualize2_ownership.sil:1 -casts
 disable_pass_flags.sil:1 ok
 disable_pass_flags.sil:2 ok
 disable_pass_flags.sil:5 ok
@@ -156,9 +176,13 @@ sil_cloner_no_substitution_map.sil:1 ok
 sil_combine_bitops.sil:1 ok
 sil_combine_bitops_ossa.sil:1 ok
 sil_combine_cse_shared_open_existential_ref.sil:1 -existentials
+sil_combine_devirt.sil:1 ok
+sil_combine_devirt_ossa.sil:1 ok
 sil_combine_enum_addr_ossa.sil:1 -unused
 sil_combine_enums.sil:1 -unused
 sil_combine_enums_ossa.sil:1 -unused
+sil_combine_global_addr.sil:1 -existentials
+sil_combine_global_addr_ossa.sil:1 ok
 sil_combine_init_borrow_addr.sil:1 ok
 sil_combine_inst_passes.sil:1 ok
 sil_combine_memopts.sil:1 ok
