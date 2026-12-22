@@ -480,7 +480,7 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
       %8 = integer_literal $Builtin.Int1, 0
       cond_br %8, bb6, bb9
     bb5:
-      br bb10
+      br bb10(%0 : $Builtin.Int1)
     bb6:
       br bb7
     bb7:
@@ -489,11 +489,11 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     bb8:
       br bb7
     bb9:
-      br bb10
+      br bb10(%6 : $Builtin.Int1)
     bb11:
-      br bb10
-    bb10:
-      return %6 : $Builtin.Int1
+      br bb10(%6 : $Builtin.Int1)
+    bb10(%20 : $Builtin.Int1):
+      return %20 : $Builtin.Int1
     }
     sil [ossa] @failure : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> Builtin.Int64 {
     bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
