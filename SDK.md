@@ -1782,6 +1782,12 @@ SldPrinter(l).text(); SldPrinter(l).text(function)   // the module; one function
 The loader owns the module and must outlive every reference into it. For one body
 at a time: `declare`, `loadBody`, `module.eraseBody`.
 
+`sldVerify(f, context, lifetimes: .complete, limit:)` returns `[SldVerifierError]`:
+structure, dominance, types, flow and ownership, then upstream's Swift verifier. It
+never traps on bad SIL, which upstream's does, so don't call that one directly. Use
+`.incomplete` for SILGen's output. It doesn't check that memory is initialised where it
+is read.
+
 ### sillower
 
 NativeSIL to machine code through `codegen` (SELF_HOST_ROADMAP.md SH6, in progress).

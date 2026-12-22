@@ -828,8 +828,8 @@ tests take about ten minutes.
   (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
   other 10 have 23 errors.
 
-*Loader and printer, working* (`lib/silload/README.md`); rule checks against
-upstream and our own verifier are still open:
+*Loader and printer, working* (`lib/silload/README.md`); with rules checked against
+upstream and our own verifier:
 - `hello` in raw, -Onone and -Osize form: all 2,806 bodies load, pass upstream's
   Swift verifier and print back equal, 182,873 lines.
 - **The corpus:** all 85,767 bodies of the kernel and 27 programs at -Osize load,
@@ -848,6 +848,13 @@ upstream and our own verifier are still open:
   printed forms, one line in 220,325 differs (`any AnyObject`).
 - Printing back found loader bugs that the verifier had accepted, such as a
   dropped `transform` block.
+- **Rules:** memory behaviour, releases and ownership equal upstream's for 87,594
+  instructions, with two named exceptions (`tools/swallow/gen_silrules.py`).
+- **Our verifier** (`sldVerify`): of 9,872 functions in upstream's tests it and `sil-opt`
+  both reject 121; it alone rejects 5 and `sil-opt` alone 1, each explained. 67 wrong
+  functions are rejected, and 574,500 random changes didn't trap it. Every body of the
+  corpus passes but the 66 named stdlib ones. **Missing:** a check of memory lifetimes
+  (upstream's `MemoryLifetimeVerifier`).
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
