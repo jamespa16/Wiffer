@@ -46,8 +46,10 @@ TOOLCHAIN=""
 # host driver, build/tools/wld (tools/wld/build-wld.sh). Default: LTO + ld.lld.
 # SH6: WIFFER_COMPILER=sil-route (implies wld) takes the optimized SIL from
 # swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
-# tool build/tools/silroute.
-COMPILER="${WIFFER_COMPILER:-upstream}"
+# tool build/tools/silroute, which then looks at each program again: is all that it uses
+# in it? WIFFER_COMPILER=sil-route-verified: every function's SIL is verified, too.
+COMPILER="${WIFFER_COMPILER:-upstream}" SIL_VERIFY=()
+[[ "$COMPILER" == sil-route-verified ]] && COMPILER=sil-route SIL_VERIFY=(--verify)
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
@@ -133,7 +135,7 @@ if [[ "$COMPILER" == sil-route ]]; then
     run tools/swallow/silcorpus/stdlib.sh
     stamp build/cache/silroute "$silroute_key"
   fi
-  TOOLCHAIN+=$'\n'"compiler=sil-route $silroute_key"
+  TOOLCHAIN+=$'\n'"compiler=sil-route${SIL_VERIFY[*]+ ${SIL_VERIFY[*]}} $silroute_key"
 fi
 
 # 1. Swift -> LLVM IR.
@@ -174,8 +176,7 @@ run swiftc \
 
 if [[ "$COMPILER" == sil-route ]]; then
 # 2, 3. silroute does what steps 2 and 3 do for upstream's IR (SlwOptions.kernel).
-run build/tools/silroute object "$STDLIB_DECLS" build/kernel.sil build/kernel.o kernel
-run rm build/kernel.sil
+run build/tools/silroute object "$STDLIB_DECLS" build/kernel.sil build/kernel.o kernel ${SIL_VERIFY[@]+"${SIL_VERIFY[@]}"}
 else
 
 # 2. Drop @llvm.used, which pins embedded runtime stubs
@@ -234,6 +235,11 @@ else
 run ld.lld -T linker.ld -nostdlib -static --gc-sections -z norelro -z max-page-size=0x1000 \
   --build-id=none --lto-O2 build/kernel.o build/cpu.o build/font.o \
   "$UNICODE_TABLES" -o build/kernel.elf
+fi
+
+if [[ "$COMPILER" == sil-route ]]; then
+  run build/tools/silroute check build/kernel.sil build/kernel.elf kernel_main
+  run rm build/kernel.sil
 fi
 
 # 5. Verify: no undefined symbols (swift_retain etc. are compiled in, but
@@ -296,8 +302,7 @@ build_user() {
     ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
     "${emit[@]}" "${SRCS[@]}" -o "$mid"
   if [[ "$COMPILER" == sil-route ]]; then
-    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o"
-    run rm "$mid" # browse's is 770 MB
+    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o" ${SIL_VERIFY[@]+"${SIL_VERIFY[@]}"}
   else
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
   run clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
@@ -310,6 +315,10 @@ build_user() {
   run ld.lld -T user/user.ld -nostdlib -static --gc-sections -z max-page-size=0x1000 --build-id=none \
     --lto-O2 -mllvm -relocation-model=pic "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" \
     -o "build/user/$prog"
+  fi
+  if [[ "$COMPILER" == sil-route ]]; then
+    run build/tools/silroute check "$mid" "build/user/$prog"
+    run rm "$mid" # browse's is 770 MB
   fi
   if (( PRINT )); then
     print_cmd llvm-nm -u "build/user/$prog"

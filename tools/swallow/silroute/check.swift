@@ -1,0 +1,169 @@
+// silroute check: is everything there? A second look at the SIL text that shares nothing
+// with the loader or the lowering: whatever a function in the finished program refers to
+// has to be in the program too, starting from its entry. A call that was lost on the way,
+// or a body that was replaced by a trap, is found here even if everything links.
+
+private struct Text {
+    var functions: [String: Int32] = [:]
+    var names: [String] = []
+    /// Of a function with a body, what it uses; nil: only declared.
+    var uses: [[Int32]?] = []
+    /// It can return or throw, or calls something: then its code is more than a trap.
+    var does: [Bool] = []
+    /// `[clang f]`: a C function's name.
+    var shims: Set<Int32> = []
+    /// The symbol of a name in SIL (`[asmname]`).
+    var symbols: [Int32: String] = [:]
+    var vtables: [[Int32]] = []
+
+    mutating func number(_ n: String) -> Int32 {
+        if let k = functions[n] { return k }
+        let k = Int32(names.count)
+        functions[n] = k; names.append(n); uses.append(nil); does.append(false)
+        return k
+    }
+}
+
+/// Lines of a file, without their ends.
+private func eachLine(_ path: String, _ body: (UnsafeBufferPointer<UInt8>) -> Void) -> Bool {
+    let isPacked = path.hasSuffix(".zst")
+    guard let file = isPacked ? host_popen("zstd -dc '\(path)'") : fopen(path, "rb") else { return false }
+    defer { if isPacked { _ = host_pclose(file) } else { fclose(file) } }
+    var buffer = [UInt8](repeating: 0, count: 1 << 20), have = 0
+    while true {
+        if have == buffer.count { buffer += [UInt8](repeating: 0, count: buffer.count) }
+        let n = buffer.withUnsafeMutableBytes { Int(fread($0.baseAddress! + have, 1, $0.count - have, file)) }
+        have += n
+        var from = 0
+        buffer.withUnsafeBufferPointer { b in
+            var k = have - n
+            while k < have { if b[k] == 10 { body(UnsafeBufferPointer(rebasing: b[from ..< k])); from = k + 1 }; k += 1 }
+            if n == 0 && from < have { body(UnsafeBufferPointer(rebasing: b[from ..< have])); from = have }
+        }
+        if n == 0 { return true }
+        buffer.withUnsafeMutableBytes { b in for k in 0 ..< have - from { b[k] = b[from + k] } }
+        have -= from
+    }
+}
+
+private typealias Line = UnsafeBufferPointer<UInt8>
+
+private func has(_ l: Line, _ s: StaticString, at k: Int) -> Bool {
+    let n = s.utf8CodeUnitCount
+    if k + n > l.count { return false }
+    for i in 0 ..< n where l[k + i] != s.utf8Start[i] { return false }
+    return true
+}
+private func find(_ l: Line, _ s: StaticString, from: Int = 0) -> Int? {
+    var k = from
+    while k + s.utf8CodeUnitCount <= l.count { if l[k] == s.utf8Start[0] && has(l, s, at: k) { return k }; k += 1 }
+    return nil
+}
+/// The name after an `@` at `k`: a word or a string.
+private func name(_ l: Line, at k: Int) -> String {
+    var i = k + 1, end = l.count
+    if i < l.count && l[i] == 0x22 { i += 1; end = i; while end < l.count && l[end] != 0x22 { end += 1 } } else {
+        end = i
+        while end < l.count, l[end] != 0x20, l[end] != 0x2c, l[end] != 0x3a, l[end] != 0x29 { end += 1 }
+    }
+    return String(decoding: l[i ..< end], as: UTF8.self)
+}
+
+private func scan(_ path: String) -> Text? {
+    var t = Text(), current: Int32 = -1, uses: [Int32] = [], does = false, inTable = false
+    let ok = eachLine(path) { l in
+        guard let c = l.first else { return }
+        if current >= 0 {
+            if c == 0x7d { t.uses[Int(current)] = uses; t.does[Int(current)] = does; current = -1; return }     // }
+            // The comment after the instruction says who uses it.
+            guard c == 0x20, l.count > 4, l[2] == 0x25 || has(l, "return ", at: 2) || has(l, "throw", at: 2) else { return }
+            if l[2] != 0x25 { does = true; return }
+            guard let eq = find(l, " = ") else { return }
+            if has(l, "function_ref @", at: eq + 3) {
+                if find(l, " // user", from: eq) != nil { uses.append(t.number(name(l, at: eq + 16))); does = true }
+            }
+            return
+        }
+        if has(l, "sil ", at: 0), let at = find(l, "@", from: 4) {
+            // An `@` inside of an attribute's string comes before the name.
+            var k = at, quoted = false, i = 4
+            while i < l.count { if l[i] == 0x22 { quoted.toggle() } else if l[i] == 0x40 && !quoted { k = i; break }; i += 1 }
+            let f = t.number(name(l, at: k))
+            func attribute(_ s: StaticString) -> String? {
+                guard let a = find(l, s), a < k else { return nil }
+                var from = a + s.utf8CodeUnitCount
+                if from < l.count && l[from] == 0x22 { from += 1 }
+                var end = from
+                while end < k, l[end] != 0x22, l[end] != 0x5d { end += 1 }
+                return String(decoding: l[from ..< end], as: UTF8.self)
+            }
+            if let s = attribute("[asmname ") { t.symbols[f] = s }
+            if let s = attribute("[clang ") { t.shims.insert(f); if t.symbols[f] == nil { t.symbols[f] = s } }
+            if l[l.count - 1] == 0x7b { current = f; uses = []; does = false }
+        } else if has(l, "sil_vtable ", at: 0) || has(l, "sil_witness_table ", at: 0) { inTable = true; t.vtables.append([]) }
+        else if inTable {
+            if c == 0x7d { inTable = false; return }
+            if let at = find(l, ": @") { t.vtables[t.vtables.count - 1].append(t.number(name(l, at: at + 2))) }
+        }
+    }
+    return ok ? t : nil
+}
+
+/// The functions in an ELF file's symbol table, with their sizes.
+private func symbols(_ elf: [UInt8]) -> [String: UInt64]? {
+    func u(_ at: Int, _ n: Int) -> Int {
+        guard at >= 0, at + n <= elf.count else { return 0 }
+        var v: UInt64 = 0
+        for k in 0 ..< n { v |= UInt64(elf[at + k]) << UInt64(8 * k) }
+        return Int(truncatingIfNeeded: v & 0x7fff_ffff_ffff_ffff)
+    }
+    guard elf.count > 64, u(0, 4) == 0x464c_457f else { return nil }
+    let sections = u(40, 8), count = u(60, 2)
+    for k in 0 ..< count where u(sections + 64 * k + 4, 4) == 2 {
+        let s = sections + 64 * k, at = u(s + 24, 8), n = u(s + 32, 8) / 24
+        let strings = u(sections + 64 * u(s + 40, 4) + 24, 8)
+        var out: [String: UInt64] = [:]
+        guard at + 24 * n <= elf.count else { return nil }
+        for i in 0 ..< n where u(at + 24 * i + 4, 1) & 15 == 2 && u(at + 24 * i + 6, 2) != 0 {
+            var from = strings + u(at + 24 * i, 4), name: [UInt8] = []
+            while from < elf.count && elf[from] != 0 { name.append(elf[from]); from += 1 }
+            out[String(decoding: name, as: UTF8.self)] = UInt64(u(at + 24 * i + 16, 8))
+        }
+        return out
+    }
+    return nil
+}
+
+func slrCheck(sil: String, elf: String, entry: String) -> Bool {
+    guard let t = scan(sil) else { print("can't read \(sil)"); return false }
+    guard let bytes = hostReadFile(elf), let inside = symbols(bytes) else { print("no symbols in \(elf)"); return false }
+    var problems = SlrTally(), present = 0, references = 0, instructions = 0
+    func symbol(_ k: Int32) -> String { t.symbols[k] ?? t.names[Int(k)] }
+    if inside[entry] == nil { problems.add("the entry isn't there", "@" + entry) }
+    if !t.names.indices.contains(where: { t.uses[$0] != nil && symbol(Int32($0)) == entry }) { problems.add("no SIL for the entry", "@" + entry) }
+    var known: Set<String> = []
+    for k in t.names.indices {
+        let s = symbol(Int32(k))
+        known.insert(s)
+        guard let size = inside[s], let uses = t.uses[k] else { continue }
+        present += 1
+        if t.does[k] && size < 4 { problems.add("no more than a trap", "@" + s) }
+        for u in uses {
+            references += 1
+            let target = symbol(u)
+            if inside[target] != nil { continue }
+            if t.shims.contains(u) && target.hasPrefix("wm_") { instructions += 1; continue }
+            problems.add(t.uses[Int(u)] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
+        }
+    }
+    // A class or a conformance: all or nothing.
+    var partial = SlrTally()
+    for v in t.vtables {
+        let there = v.filter { inside[symbol($0)] != nil }
+        if !there.isEmpty && there.count < v.count, let first = v.first(where: { inside[symbol($0)] == nil }) { partial.add("part of a table", "@" + symbol(first)) }
+    }
+    let other = inside.keys.filter { !known.contains($0) }
+    problems.report("silroute check: \(elf)", limit: 20)
+    print("\(elf): \(present) functions of the SIL, \(references) uses of functions, \(instructions) of them instructions; \(other.count) functions of others, \(partial.total) tables that are there in part")
+    return problems.total == 0
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test/embedded's executable tests through the SIL route (SELF_HOST_ROADMAP.md SH6).
 
-  run.py <workdir> [-j N] [--update] [name...]
+  run.py <workdir> [-j N] [--update] [--onone] [name...]
 
 Each test of vendor/swift-tests/embedded that runs a program is built twice from its RUN
 lines: by swiftc, and by silroute from swiftc's SIL. Both are linked by wld with rt/ into a
@@ -15,7 +15,8 @@ out: they are about swiftc.
   other <why>      nothing to compare: swiftc's build doesn't pass here either, or the test
                    needs what neither has
 A test that passes there and doesn't now is an error; so is one that isn't there.
---update writes the file."""
+--update writes the file. --onone: the optimized programs without optimizing, for a quick
+look; nothing is compared with the file then."""
 import concurrent.futures
 import glob
 import os
@@ -118,7 +119,7 @@ class Test:
             self.swift(args + ([] if '-c' in args else ['-c']) + [self.path, '-o', a], driver=True)
             out = os.path.join(self.t, 'simple.out')
             self.link([a, '-o', out])
-            self.program(shlex.split(out) , m[3])
+            self.program([out] + (['2>&1'] if '2>&1' in m[3] else []), m[3].partition('|')[2])
             return
         command, _, rest = l.partition('|')
         w = shlex.split(command)
@@ -206,6 +207,8 @@ class Test:
             else:
                 args.append(x)
                 k += 1
+        if self.tools['onone']:
+            args = [x for x in args if x not in ('-O', '-Osize', '-Ounchecked')]
         compile_ = '-c' in w or '-emit-bc' in w or driver
         args = ['swiftc'] + ([] if driver else ['-frontend']) + TARGET + args
         if driver and '-wmo' not in args:
@@ -317,7 +320,8 @@ class Test:
 def main():
     args = sys.argv[1:]
     update = '--update' in args
-    args = [a for a in args if a != '--update']
+    onone = '--onone' in args
+    args = [a for a in args if a not in ('--update', '--onone')]
     jobs = 4
     if '-j' in args:
         k = args.index('-j')
@@ -327,6 +331,7 @@ def main():
         sys.exit(__doc__)
     work, names = os.path.abspath(args[0]), args[1:]
     tools = {n: os.path.join(work, n) for n in ('silroute', 'slwrun', 'wld')}
+    tools['onone'] = onone
     info = run(['swiftc', '-print-target-info', *TARGET])[1]
     tools['table'] = re.search(r'"runtimeResourcePath": "(.*?)"', info)[1] + '/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a'
     tools['rt'] = [os.path.join(work, 'start.o'), os.path.join(work, 'rt.o')]
@@ -357,7 +362,7 @@ def main():
         return t.name, r.replace(t.t + '/', '').replace(ROOT + '/', '').replace('\n', ' '), t.runs
 
     floor = os.path.join(HERE, 'floor.txt')
-    old = dict(l.rstrip('\n').split('  ', 1) for l in open(floor) if not l.startswith('#')) if os.path.exists(floor) else {}
+    old = {} if onone else dict(l.rstrip('\n').split('  ', 1) for l in open(floor) if not l.startswith('#')) if os.path.exists(floor) else {}
     results, programs = {}, 0
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         for name, r, n in pool.map(one, paths):
@@ -369,7 +374,7 @@ def main():
         mark = '    '
         if was is not None and was.split()[0] != r.split()[0]:
             mark = 'NOW '
-        if not update and (was is None or was == 'pass' and r != 'pass'):
+        if not update and not onone and (was is None or was == 'pass' and r != 'pass'):
             mark, worse = 'BAD ', worse + 1
         if names or r != 'pass' or mark != '    ':
             print(mark + name + '  ' + r, flush=True)

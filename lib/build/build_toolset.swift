@@ -12,6 +12,8 @@ struct BuildModes {
     var silRoute = false {
         didSet { if silRoute { wld = true } }
     }
+    /// ... and every function's SIL is verified before.
+    var silVerify = false
 
     /// wld can't link bitcode, so it implies plain objects.
     var plainObjects: Bool { noLTO || wld }
@@ -141,8 +143,7 @@ struct BuildUpstreamTools {
         }
         link += ["build/kernel.o", "build/cpu.o", "build/font.o", paths.unicodeTables, "-o", "build/kernel.elf"]
         return [.run(compile)] + (modes.silRoute ? [
-            .run(["build/tools/silroute", "object", buildStdlibDecls, "build/kernel.sil", "build/kernel.o", "kernel"]),
-            .run(["rm", "build/kernel.sil"]),
+            .run(["build/tools/silroute", "object", buildStdlibDecls, "build/kernel.sil", "build/kernel.o", "kernel"] + (modes.silVerify ? ["--verify"] : [])),
         ] : [
             .run(rewrite, stdout: "build/kernel.ll"),
             .refuseMatch(["grep", "-qE", "ptrtoint \(literal), i64 (32|9223372036854775776)\\)", "build/kernel.ll"],
@@ -153,10 +154,16 @@ struct BuildUpstreamTools {
             assemble(kernelFlags + ["-c", "cpu.S", "-o", "build/cpu.o"]),
             assemble(kernelFlags + ["-c", "font.S", "-o", "build/font.o"]),
             .run(link),
+        ] + (modes.silRoute ? silCheck("build/kernel.sil", "build/kernel.elf", ["kernel_main"]) : []) + [
             .refuseOutput(["llvm-nm", "-u", "build/kernel.elf"], "undefined symbols"),
             .listSymbols(["llvm-nm", "build/kernel.elf"]),
             .refuseSIMD(["llvm-objdump", "-d", "--disassemble-symbols=" + buildEntrySymbols, "build/kernel.elf"]),
         ]
+    }
+
+    /// Whether all is there that the SIL says, which goes then (browse's is 770 MB).
+    private func silCheck(_ sil: String, _ elf: String, _ entry: [String]) -> [BuildStep] {
+        [.run(["build/tools/silroute", "check", sil, elf] + entry), .run(["rm", sil])]
     }
 
     /// libwiffer's assembly, linked into every program.
@@ -182,13 +189,13 @@ struct BuildUpstreamTools {
         return [
             .run(compile),
         ] + (modes.silRoute ? [
-            .run(["build/tools/silroute", "object", buildStdlibDecls, out + ".sil", out + ".o"]),
-            .run(["rm", out + ".sil"]),
+            .run(["build/tools/silroute", "object", buildStdlibDecls, out + ".sil", out + ".o"] + (modes.silVerify ? ["--verify"] : [])),
         ] : [
             .run(["clang"] + target + (modes.plainObjects ? plainCodegen : ["-flto"])
                  + ["-fPIC", "-Wno-override-module", "-c", out + ".ll", "-o", out + ".o"]),
         ]) + [
             .run(link),
+        ] + (modes.silRoute ? silCheck(out + ".sil", out, []) : []) + [
             .refuseOutput(["llvm-nm", "-u", out], "undefined symbols in \(p.name)"),
         ]
     }

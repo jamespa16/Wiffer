@@ -119,6 +119,28 @@ W void *aligned_alloc(size_t alignment, size_t n) { void *p = 0; return posix_me
 W long getrandom(void *p, size_t n, unsigned flags) { return CALL(318, p, n, flags); }
 W void arc4random_buf(void *p, size_t n) { while (n) { long k = getrandom(p, n, 0); if (k <= 0) abort(); p = (char *)p + k; n -= (size_t)k; } }
 
+// Rounding, for swiftc's build: ours has it inline.
+static double whole(double x) { return x > -4503599627370496.0 && x < 4503599627370496.0 ? __builtin_copysign((double)(long)x, x) : x; }
+W double trunc(double x) { return whole(x); }
+W double floor(double x) { double t = whole(x); return t > x ? t - 1 : t; }
+W double ceil(double x) { double t = whole(x); return t < x ? __builtin_copysign(t + 1, x) : t; }
+W double round(double x) { double t = whole(x), d = x - t; return d >= 0.5 ? t + 1 : d <= -0.5 ? t - 1 : t; }
+W double rint(double x) {
+  double big = __builtin_copysign(4503599627370496.0, x);
+  if (!(x > -4503599627370496.0 && x < 4503599627370496.0)) return x;
+  volatile double t = x + big;
+  return __builtin_copysign(t - big, x);
+}
+W double nearbyint(double x) { return rint(x); }
+W double roundeven(double x) { return rint(x); }
+W float truncf(float x) { return (float)trunc(x); }
+W float floorf(float x) { return (float)floor(x); }
+W float ceilf(float x) { return (float)ceil(x); }
+W float roundf(float x) { return (float)round(x); }
+W float rintf(float x) { return (float)rint(x); }
+W float nearbyintf(float x) { return (float)rint(x); }
+W float roundevenf(float x) { return (float)rint(x); }
+
 // swift/EmbeddedPlatform.h, as the POSIX platform has it.
 W void *_swift_allocate(size_t alignment, size_t size, unsigned long flags) {
   void *p = 0;

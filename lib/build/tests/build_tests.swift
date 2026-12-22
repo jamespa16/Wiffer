@@ -640,6 +640,7 @@ let buildModeList: [(String, [String])] = [
     ("", []), ("WIFFER_ASM=swallow", ["--asm", "swallow"]), ("WIFFER_NOLTO=1", ["--nolto"]), ("WIFFER_LINKER=wld", ["--linker", "wld"]),
     ("WIFFER_ASM=swallow WIFFER_LINKER=wld", ["--asm", "swallow", "--linker", "wld"]),
     ("WIFFER_COMPILER=sil-route", ["--compiler", "sil-route"]),
+    ("WIFFER_COMPILER=sil-route-verified", ["--compiler", "sil-route-verified"]),
 ]
 
 /// This repository: build.sh's commands are wbuild's, in every mode.

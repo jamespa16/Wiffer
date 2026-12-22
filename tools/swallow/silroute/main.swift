@@ -8,6 +8,7 @@ private func usage() -> Int32 {
     print("           --decls: a module that this one imports")
     print("       silroute missing <stdlib.decls> <file.sil>         what can't be lowered yet, over all functions")
     print("       silroute ops <stdlib.decls> <file.sil>             how often each instruction and builtin occurs")
+    print("       silroute check <file.sil> <program> [entry]        whether all that the program uses is in it (entry: main)")
     return 2
 }
 
@@ -28,6 +29,7 @@ func slrMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
         return slrObject(library: args[2], sil: args[3], out: args[4], options, modules: modules, verify: verify) ? 0 : 1
     case "missing" where args.count == 4: return slrObject(library: args[2], sil: args[3], out: nil) ? 0 : 1
     case "ops" where args.count == 4: return slrOps(library: args[2], sil: args[3]) ? 0 : 1
+    case "check" where args.count == 4 || args.count == 5: return slrCheck(sil: args[2], elf: args[3], entry: args.count == 5 ? args[4] : "main") ? 0 : 1
     default: return usage()
     }
 }

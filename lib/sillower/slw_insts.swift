@@ -208,6 +208,11 @@ extension SlwFunctionLowering {
     /// The value of a type; only told apart from others, never looked into, unless it is
     /// a class.
     private func metatype(_ t: BridgedASTType) throws(SlwError) -> Int32 {
+        if t.node.kind == .dynamicSelf {
+            // What `self` is, not what the class around the method is.
+            guard let me = function?.entryBlock.arguments.last, try layout(me.type).size > 0 else { return try metatype(t.node.children[0]) }
+            return me.type.isMetatype ? try scalar(try value(of: me)) : f.load(.i64, try scalar(try value(of: me)))
+        }
         if t.node.decl.decl is ClassDecl { return try metadataAddress(t) }
         return f.symaddr(try m.typeSymbol(t), 8)
     }
