@@ -173,7 +173,7 @@ extension SgnFunction {
     func prepareEpilog(hasResult: Bool = true) throws(SgnError) {
         let i = info.type.node.function!
         let b = makeBlock(postmatter: true)
-        mustReturn = hasResult && !i.results.isEmpty
+        mustReturn = hasResult && !i.results.isEmpty && info.shape.result != .void
         if hasResult { for t in directResultTypes() { _ = argument(b, t) } }
         returnDest = SgnJumpDest(block: b, depth: cleanups.count)
         if let r = i.errorResult {
@@ -269,6 +269,8 @@ extension SgnFunction {
                 for (x, w) in zip(v.values, wanted) { direct.append(try forward(try plusOne(try converted(x, w)))) }
                 return
             }
+            // `()` for a generic result: there is nothing to write, but a call may want the place.
+            if returnAddresses.count == 1, i.results.count == 1, isTuple(t), leafCount(t) == 0 { return try emit(id, into: SgnAddressInit(returnAddresses[0])) }
             // One indirect result for all of it: made in place.
             if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
                 let list = returnAddresses.map { SgnAddressInit($0) as SgnInit }

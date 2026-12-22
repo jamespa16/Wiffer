@@ -155,7 +155,13 @@ extension SgnEmitter {
 
     /// Access with `@usableFromInline`.
     func effectiveAccess(_ d: SwlDecl) -> SwlAccess {
-        let a = sema.access(of: d)
+        var a = sema.access(of: d)
+        // A member is no better known than its type.
+        var up = d.kind == .accessor ? d.storage?.parent : d.parent
+        while let x = up, a > .private, x.kind != .module {
+            if let n = x.selfNominal { a = min(a, sema.access(of: n)) }
+            up = x.parent
+        }
         if a >= .public { return .public }
         if has(d, "usableFromInline") || d.kind == .accessor && d.storage.map({ has($0, "usableFromInline") }) == true { return .public }
         if d.kind == .initializer, d.modifiers.contains(.implicit), a == .public { return .public }

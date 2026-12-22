@@ -61,7 +61,12 @@ extension SgnFunction {
         }
         if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
             try result(of: root)
-        } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else if body[root].kind == .deferStmt { try emitStatement(body.child(root, 0)) } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
+        } else if body[root].kind == .closure {
+            let depth = cleanups.count, access = accesses.count
+            for x in body.children(root) { try emitStatement(x) }
+            try endAccesses(to: access)
+            try popCleanups(to: depth)
+        } else if body[root].kind == .deferStmt { try emitStatement(body.child(root, 0)) } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
         try emitEpilog()
     }
     /// isStructurallyUninhabited

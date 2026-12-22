@@ -50,7 +50,6 @@ final class SgnEmitter {
     var inner: [SgnConstant] = []
     /// Of the functions inside the one that is being made, by declaration.
     var localBodies: [Int32: SwlBody] = [:]
-    var localNames: [Int32: SgnBodyNames] = [:]
     var localUses: [Int32: [SwlDecl]] = [:]
     var localCaptures: [Int32: [SgnCapture]] = [:]
     var captureListItems: Set<Int32> = []

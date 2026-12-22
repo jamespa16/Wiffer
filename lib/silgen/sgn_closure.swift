@@ -52,6 +52,27 @@ extension SgnFunction {
         return out.filter { !own.contains($0.id) }
     }
 
+    /// The variables that something inside keeps for longer than a call: they need their
+    /// boxes, also in a closure around it that doesn't escape itself.
+    private func escaping(in root: Int32) -> Set<Int32> {
+        var out: Set<Int32> = [], work: [(id: Int32, keeps: Bool)] = [(root, false)]
+        while let (id, keeps) = work.popLast() {
+            let n = body[id]
+            var keeps = keeps
+            switch n.kind {
+            case .declRef where n.decl >= 0:
+                let d = sema.decls[Int(n.decl)]
+                if keeps, d.kind == .variable { out.insert(d.id) }
+                if d.kind == .function, d.isLocal { resolveCaptures(of: d); for x in e.localCaptures[d.id] ?? [] { out.insert(x.decl.id) } }
+            case .closure, .autoclosure:
+                if id != root, types.kind(n.type) == .function, SwlFunctionFlags(rawValue: types.payload(n.type)).contains(.escaping) { keeps = true }
+            default: break
+            }
+            for c in body.children(id) { work.append((c, keeps)) }
+        }
+        return out
+    }
+
     /// getDeclCaptureKind
     func capture(_ d: SwlDecl, isNoEscape: Bool) -> SgnCapture {
         if isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
@@ -104,7 +125,8 @@ extension SgnFunction {
             used = self.used(in: node)
         }
         used = used.filter { variables[$0.id] != nil || !e.isGlobal($0) }
-        s.captures = used.map { capture($0, isNoEscape: isNoEscape) }
+        let escaping = isNoEscape ? self.escaping(in: node) : []
+        s.captures = used.map { capture($0, isNoEscape: isNoEscape && !escaping.contains($0.id)) }
         s.lowered = isForC ? lowered(t).ast : expected.ast
         return entity(node, s)
     }
@@ -130,7 +152,8 @@ extension SgnFunction {
         s.isDefer = true
         s.isNoEscape = true
         s.names = bodyNames
-        s.captures = used(in: node).filter { variables[$0.id] != nil && !e.isGlobal($0) }.map { capture($0, isNoEscape: true) }
+        let escaping = self.escaping(in: node)
+        s.captures = used(in: node).filter { variables[$0.id] != nil && !e.isGlobal($0) }.map { capture($0, isNoEscape: !escaping.contains($0.id)) }
         return entity(node, s)
     }
 
@@ -146,7 +169,6 @@ extension SgnFunction {
         for b in body.nested where e.localBodies[b.owner.id] == nil {
             if root >= 0, b.owner.offset < body[root].start || b.owner.offset >= body[root].end { continue }
             e.localBodies[b.owner.id] = b
-            e.localNames[b.owner.id] = bodyNames
             // The kinds follow when the variables are there.
             e.localUses[b.owner.id] = b.captures
         }

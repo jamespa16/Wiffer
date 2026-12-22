@@ -42,7 +42,7 @@ extension SgnEmitter {
         localTypes = []
         for d in local { visit(d); drain() }
         for i in closures.indices { closures[i].body = none }
-        localBodies = [:]; localNames = [:]; localUses = [:]; localCaptures = [:]; captureListItems = []
+        localBodies = [:]; localUses = [:]; localCaptures = [:]; captureListItems = []
     }
     private var none: SwlBody { SwlBody(owner: mainModule, file: -1) }
 
@@ -80,7 +80,7 @@ extension SgnEmitter {
             try make(e.body, e.names).emitBody()
         case .entryPoint: try named(given ?? none, .decl(d)).emitMain()
         case .function:
-            if let b = localBodies[d.id] { return try (b.owner.isInTypeContext ? named(b, .decl(d)) : make(b, localNames[d.id] ?? SgnBodyNames())).emitBody() }
+            if let b = localBodies[d.id] { return try named(b, .decl(d)).emitBody() }
             if let b = sema.checkBody(of: d) { return try named(b, .decl(d)).emitBody() }
             if d.derivedFor != nil || d.storage?.derivedFor != nil { return try named(derivedBody(d), .decl(d)).emitBody() }
             guard d.kind == .accessor else { throw SgnError("internal error: a function without a body") }
@@ -345,9 +345,7 @@ extension SgnEmitter {
             return b
         }
         guard let value = s.as(FunctionParameterSyntax.self)?.defaultValue?.value ?? s.as(EnumCaseParameterSyntax.self)?.defaultValue?.value else { return nil }
-        let isHere = value.is(NilLiteralExprSyntax.self) || value.as(ArrayExprSyntax.self)?.elements.isEmpty == true
-            || value.is(MacroExpansionExprSyntax.self) || value.as(DictionaryExprSyntax.self).map { if case .colon = $0.content { return true }; return false } == true
-        guard isHere, let b = sema.checkDefaultArgument(of: d, i) else { return nil }
+        guard value.is(NilLiteralExprSyntax.self) || value.is(MacroExpansionExprSyntax.self), let b = sema.checkDefaultArgument(of: d, i) else { return nil }
         defaultTable[c] = b
         return b
     }

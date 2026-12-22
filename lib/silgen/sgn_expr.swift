@@ -114,6 +114,7 @@ extension SgnFunction {
             throw error("internal error: an opened value without its source", id)
         case .matchVariable:
             guard let v = matchValue else { throw error("internal error: nothing is being matched", id) }
+            if let x = v.value, !v.isAddress, !v.hasCleanup { return try rvalue(t, try readLet(x, want)) }
             return try rvalue(t, want.zero != .none ? v : try plusOne(v))
         case .arrayToPointer, .stringToPointer, .inoutToPointer, .pointerToPointer: return SgnRValue(t, try pointer(id))
         case .consume:
