@@ -216,8 +216,11 @@ final class SoptCFG {
         if let borrowed = Phi(a)?.borrowedFrom { borrowed.replace(with: o.value, context) }
         a.uses.replaceAll(with: o.value, context)
       }
+      let payloads = Array(br.operands.values.filter { $0 is UncheckedEnumDataInst })
       target.eraseAllArguments(context)
       context.erase(instruction: br)
+      // Made for a phi that nobody used.
+      for p in payloads { if let i = p as? UncheckedEnumDataInst, !i.isDeleted, isDead(i) { context.erase(instruction: i) } }
       // The smaller block goes into the larger one, or merging many would be quadratic.
       let kept: BasicBlock, gone: BasicBlock
       if b != function.entryBlock && b.soptIsSmaller(than: target) {
@@ -596,13 +599,19 @@ final class SoptCFG {
     return changed
   }
 
+  /// Taking the payload of an enum that nobody owns ends nothing, so it goes with ownership, too.
+  private func isDead(_ i: SingleValueInstruction) -> Bool {
+    if i is UncheckedEnumDataInst && i.uses.isEmpty && i.operands[0].value.ownership == .none { return true }
+    return i.isTriviallyDead
+  }
+
   /// With what was only computed for it.
   private func erase(_ phi: Phi) {
     let incoming = Array(phi.incomingValues)
     erasePhiArgument(phi: phi, context)
     for case let v as SingleValueInstruction in incoming {
       var next: SingleValueInstruction? = v
-      while let i = next, !i.isDeleted, i.isTriviallyDead {
+      while let i = next, !i.isDeleted, isDead(i) {
         next = i.operands.count == 1 ? i.operands[0].value as? SingleValueInstruction : nil
         context.erase(instruction: i)
       }

@@ -32,6 +32,8 @@ func soptUseScalarCast(_ t: TermInst, _ c: FunctionPassContext) {
   s.formalTypes = old.types
   s.loweredTypes = [target.bridged]
   s.successors = [onSuccess, onFailure]
+  // deriveForwardingOwnership: also without ownership.
+  s.forwardingOwnership = value.ownership != .none || target.isTrivial(in: f) ? value.ownership : .owned
   var flags = NsilNodeFlags()
   flags[NsilBit.castOptions] = cast.bridged.node.flags[NsilBit.castOptions]
   s.flags = flags.bits

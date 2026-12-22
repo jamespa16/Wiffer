@@ -37,6 +37,11 @@ optimized SIL from `swiftc` and makes the machine code with `lib/sillower` and
 uses that aren't in it. `WIFFER_COMPILER=sil-route-verified` also runs the SIL verifier
 on every function. SELF_HOST_ROADMAP.md SH6.
 
+With `WIFFER_SILOPT=1`, `swiftc` stops before its performance passes and `lib/silopt` runs
+in their place, for the programs in `/bin`; `WIFFER_SILOPT=all` includes the kernel. It adds
+about 3.5 minutes. `wbuild` doesn't have this switch yet, and the check for missing
+functions is left out.
+
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two
 whole-module compiles, about 10 minutes and 8 GB in all.

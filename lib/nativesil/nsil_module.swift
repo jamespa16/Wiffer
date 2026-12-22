@@ -46,6 +46,9 @@ public final class NsilModule {
   }
   /// Asked for a table that the module doesn't have or only declares, each time: may make it.
   public var witnessTableLoader: ((BridgedConformance) -> ())? = nil
+  /// Says which of several witnesses is meant whose requirements text doesn't tell apart (it
+  /// leaves out argument labels). Without an answer, the call stays one through the table.
+  public var overloadChooser: (([BridgedFunction]) -> BridgedFunction?)? = nil
   /// The same for the vtable of a class.
   public var vTableLoader: ((ClassDecl) -> ())? = nil
   public private(set) var witnessTables: [NsilWitnessTable] = []
@@ -500,7 +503,7 @@ public final class NsilWitnessTable {
   public private(set) var entries: [BridgedWitnessTableEntry]
   public let isDeclaration: Bool
   public let isSpecialized: Bool
-  public let linkage: BridgedLinkage
+  public internal(set) var linkage: BridgedLinkage
   /// The next one in the module's list.
   unowned(unsafe) public fileprivate(set) var next: NsilWitnessTable? = nil
   /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming

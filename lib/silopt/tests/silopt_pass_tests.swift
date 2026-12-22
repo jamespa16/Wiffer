@@ -385,7 +385,7 @@ func stTestLowering(_ t: Tests, _ w: NtWorld) {
     t.equal(stPass(w, into.f) { f, c in
         for i in f.instructions { if let a = i as? ApplyInst { c.inlineFunction(apply: a, mandatoryInline: true); return } }
     }, "", "inlined")
-    stExpect(t, into.f, "CHECK: retain_value %0\nCHECK: fix_lifetime %0\nCHECK: release_value %0\nCHECK-NOT: apply", "a lowered body")
+    stExpect(t, into.f, "CHECK: strong_retain %0\nCHECK: fix_lifetime %0\nCHECK: release_value %0\nCHECK-NOT: apply", "a lowered body")
 }
 
 /// The pipelines name passes that exist here or are known to be C++ upstream.

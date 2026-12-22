@@ -197,6 +197,7 @@ public final class SoptPassManager {
   /// a copy of (shared ones).
   func loadCallees(of f: Function, all: Bool) {
     guard functionLoader != nil else { return }
+    let all = all || options.isEmbedded
     var seen: Set<SwiftObject> = [SwiftObject(f)], work = [SwiftObject(f)]
     while let p = work.popLast() {
       for i in p.getAs(Function.self).instructions {
