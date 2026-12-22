@@ -547,6 +547,12 @@ extension SwlExprChecker {
         switch c.kind {
         case .closureBody:
             let info = body.closures[Int(c.extra)]
+            for (decl, value) in info.captureList {
+                run(SwlGoal(node: value, purpose: .initialization))
+                if failed { return }
+                let type = currentType(value)
+                setLocal(decl, decl.modifiers.contains(.weak) && object(type) == nil ? optional(type) : type)
+            }
             closure = c.extra
             caught = []
             let type = simplify(c.a)

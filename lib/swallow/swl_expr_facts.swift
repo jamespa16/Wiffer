@@ -204,7 +204,7 @@ extension SwlSema {
             if n.kind == .localDecl { continue }
             var children = body.children(id)
             if n.kind == .tap { children.removeFirst() }
-            if n.kind == .closure { for (_, value) in body.closures[Int(n.value)].captureList { stack.append((value, here)) } }
+            // The initial values of a closure's capture list aren't in swiftc's dump.
             for c in children.reversed() { stack.append((c, here)) }
         }
         for inner in body.nested { facts(of: inner, emit) }
