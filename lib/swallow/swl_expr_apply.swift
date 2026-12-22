@@ -145,7 +145,7 @@ extension SwlExprChecker {
             case .existential, .metatypeToExistential: return erase(id, to)
             case .valueToOptional: return inject(coerce(id, object(to)!), to)
             case .optionalToOptional: return betweenOptionals(id, to)
-            case .arrayUpcast, .dictionaryUpcast, .setUpcast: return make(.collectionUpcast, [id], to, at: id)
+            case .arrayUpcast, .dictionaryUpcast, .setUpcast: return upcast(id, to)
             case .anyHashable:
                 if types.kind(from) == .existential { return opening(rvalue(node: id)) { make(.anyHashableErasure, [$0], to, at: id) } }
                 return make(.anyHashableErasure, [rvalue(node: id)], to, at: id)
@@ -197,8 +197,26 @@ extension SwlExprChecker {
             return inject(coerce(id, inner), to)
         }
         if behavior(to) == .class { return toSuperclass(id, to) }
-        if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to) { return make(.collectionUpcast, [id], to, at: id) }
+        if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to), types.operandCount(from) > 0 { return upcast(id, to) }
         return fail(internal: id, "no conversion from '\(sema.text(from))' to '\(sema.text(to))'")
+    }
+    private func upcast(_ id: Int32, _ to: SwlType) -> Int32 {
+        let from = type(id)
+        var literal = id
+        while body[literal].kind == .paren { literal = body[literal].first }
+        if body[literal].kind == .array || body[literal].kind == .dictionary {
+            // The elements of a literal convert as they are.
+            let isArray = body[literal].kind == .array, children = body.children(literal)
+            body.setChildren(literal, children.enumerated().map { i, c in coerce(c, types.typeOperand(to, isArray ? 0 : i % 2)) })
+            var at = id
+            while at != literal { body[at].type = to; at = body[at].first }
+            body[literal].type = to
+            return id
+        }
+        let parts = (0..<types.operandCount(from)).map { i in
+            coerce(make(.openedValue, [], types.typeOperand(from, i), at: id), types.typeOperand(to, i))
+        }
+        return make(.collectionUpcast, [id] + parts, to, at: id)
     }
     private func erase(_ id: Int32, _ to: SwlType) -> Int32 {
         if types.kind(type(id)) == .existential || types.kind(type(id)) == .existentialMetatype { return opening(id) { make(.erasure, [$0], to, at: id) } }

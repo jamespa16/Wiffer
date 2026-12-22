@@ -186,9 +186,14 @@ extension SwlExprChecker {
             guard kind.strength >= 3 || kind.strength == 2 else { return .failed }
             if y.count == 1, y[0].flags.rawValue == 0, x.count > 1 {
                 let whole = resolved(y[0].type)
-                if isVariable(whole) { return .unsolved }
-                guard types.kind(whole) == .tuple, types.operandCount(whole) / 2 == x.count else { return .failed }
-                y = types.tupleElements(whole).map { SwlParam(type: $0.type) }
+                if isVariableOrMember(whole) {
+                    // Whatever it will be, the parameters are its elements.
+                    if x.contains(where: { !$0.flags.isDisjoint(with: [.inout, .variadic]) }) { return .failed }
+                    x = [SwlParam(type: types.tuple(x.map { ($0.type, $0.label) }))]
+                } else {
+                    guard types.kind(whole) == .tuple, types.operandCount(whole) / 2 == x.count else { return .failed }
+                    y = types.tupleElements(whole).map { SwlParam(type: $0.type) }
+                }
                 score.add(.functionConversion)
             } else if x.count == 1, y.count == 0, resolved(x[0].type) == .void {
                 x = []

@@ -118,7 +118,8 @@ public enum SwlNodeKind: UInt8 {
     case derivedToBase, archetypeToSuper
     case arrayToPointer, stringToPointer, inoutToPointer, pointerToPointer
     case destructureTuple
-    /// `[T]` to `[U]` element by element.
+    /// `[T]` to `[U]` element by element: the collection, then what an element converts to,
+    /// of an openedValue that stands for it; of a dictionary a key and a value.
     case collectionUpcast
     case anyHashableErasure
     /// An existential, then the expression that it is open in. In that an openedValue stands

@@ -601,6 +601,7 @@ extension SwlExprChecker {
         if let signature = sema.signature(of: d) {
             for r in signature.requirements { require(r, params, args, loc) }
         }
+        if d.kind == .typealias { return reduce(sema.substitute(sema.underlyingType(of: d), params, args)) }
         return types.nominal(d, args)
     }
     func openUnbounds(in type: SwlType, _ loc: SwlLoc) -> SwlType {

@@ -120,8 +120,9 @@ extension SwlSema {
         var out: [SwlDecl] = []
         var hidden: Set<Int32> = []
         func add(_ list: [SwlDecl]) {
-            for decl in list where isVisible(decl, from: context) && !hidden.contains(decl.id) && !out.contains(where: { $0 === decl }) {
-                out.append(decl)
+            for decl in list where isVisible(decl, from: context) && !out.contains(where: { $0 === decl }) {
+                if !hidden.contains(decl.id) { out.append(decl) }
+                // Also what one that is hidden itself overrides.
                 if let over = overridden(by: decl) { hidden.insert(over.id) }
             }
         }

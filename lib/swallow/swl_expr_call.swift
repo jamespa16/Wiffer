@@ -255,8 +255,9 @@ extension SwlExprChecker {
         guard d.kind.isFunction || d.kind == .subscript, special(d) == .none, let signature = sema.signature(of: d) else { return nil }
         let params = sema.params(of: d)
         guard i < params.count else { return nil }
-        // `x as any P` says that the existential is wanted.
-        if [.coerce, .forcedCast, .conditionalCast].contains(body[written].kind) { return nil }
+        // `x as any P` says that the existential is wanted. What `type(of:)` gives isn't
+        // known yet when upstream looks here.
+        if [.coerce, .forcedCast, .conditionalCast].contains(body[written].kind) || strippedKind(written) == .dynamicType { return nil }
         var formal = params[i].type, given = resolved(to), binding = from
         if let inner = object(formal) { formal = inner; given = object(given).map { resolved($0) } ?? given }
         if types.kind(formal) == .metatype {
