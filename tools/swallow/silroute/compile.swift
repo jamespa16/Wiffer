@@ -1,22 +1,33 @@
 // silroute object: a SIL file to an ELF object. silroute missing: every function with a
 // body lowered, not only what is linked, to count what can't be yet.
 
-func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions()) -> Bool {
-    guard let p = SlrProgram(library: library, sil: sil) else { return false }
+func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions(), modules: [String] = [], verify: Bool = false) -> Bool {
+    guard let p = SlrProgram(library: library, sil: sil, modules: modules) else { return false }
     // The loader must outlive every reference into its module: to the end of the process.
     _ = Unmanaged.passRetained(p)
     let m = SlwModule(p.loader.module, p.layouts, options, defined: p.defined)
-    m.loadBody = { p.load($0) }
+    var invalid = SlrTally(), verified = 0
+    m.loadBody = { f in
+        guard p.load(f) else { return false }
+        if verify {
+            verified += 1
+            for e in sldVerify(f, p.context, limit: 3) { invalid.add(e.text, "@" + f.name.string) }
+        }
+        return true
+    }
     m.dropBody = { p.drop($0) }
     // Generic functions are never called: everything has been specialized.
     m.lower(roots: p.defined.filter { out == nil ? !$0.isGeneric : m.isRoot($0) })
     p.problems.report("loader")
+    invalid.report("invalid SIL")
     var tally = SlrTally()
     for x in m.problems { tally.add(x.message, "@" + x.item) }
     tally.report("not lowered")
     print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code")
     print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    if verify { print("\(verified) functions verified") }
     guard let out else { return true }
+    if invalid.total > 0 { print("no object: invalid SIL"); return false }
     do throws(SlwError) {
         let bytes = try m.finish()
         guard hostWriteFile(out, bytes) else { print("can't write \(out)"); return false }

@@ -71,7 +71,7 @@ final class SlrProgram {
     var problems = SlrTally()
     let context: NsilContext
 
-    init?(library: String, sil: String) {
+    init?(library: String, sil: String, modules: [String] = []) {
         guard let lib = hostReadFile(library) else { print("can't read \(library)"); return nil }
         let isPacked = sil.hasSuffix(".zst")
         guard let file = isPacked ? host_popen("zstd -dc '\(sil)'") : fopen(sil, "rb") else { print("can't read \(sil)"); return nil }
@@ -83,6 +83,13 @@ final class SlrProgram {
         types.endLibrary()
         var alignments: [String: Int] = [:]
         slrAlignments(lib, into: &alignments)
+        for m in modules {
+            guard let text = hostReadFile(m) else { print("can't read \(m)"); return nil }
+            let r = StxReader(ctx, text, mode: .printed)
+            do throws(StxError) {
+                while let i = try r.next() { if case .declaration(let d) = i { types.add(slrWithoutDefaults(d)); slrAlignments(d, into: &alignments) } }
+            } catch { print("\(m): \(error.message)"); return nil }
+        }
         let reader = StxReader(ctx, mode: .printed) { Int(fread($0.baseAddress, 1, $0.count, file)) }
         var items: [StxItem] = []
         do throws(StxError) {
