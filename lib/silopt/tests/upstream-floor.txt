@@ -20,7 +20,7 @@
 #   -existentials needs what sil-combine does with opened existentials
 #   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses, alloc_ref_dynamic
 #   -copies       needs an owned value back that something consumed: we don't add copies for that
-#   -casts        needs jump threading through checked casts, or the exact type that a cast proves
+#   -casts        needs simplify-cfg to fold checked casts or thread jumps through them, or the exact type that a cast proves
 #   -simpler      our result is simpler than the one that the file expects
 #   -order        only the order of the blocks differs
 #   -field        needs @_eagerMove and @_noEagerMove on a field
@@ -114,6 +114,7 @@ devirt_ctors.sil:1 ok
 devirt_ctors_ownership.sil:1 ok
 devirt_generic_witness_method.sil:1 -partial
 devirt_generic_witness_method_ownership.sil:1 -partial
+devirt_jump_thread.sil:1 -casts
 devirt_jump_thread_crasher.sil:1 -casts
 devirt_override.sil:1 ok
 devirt_override_ownership.sil:1 ok
@@ -140,6 +141,7 @@ escape_analysis_invalidate.sil:1 ok
 escape_analysis_release_hoisting.sil:1 ok
 escape_effects.sil:1 ok
 escape_effects_objc.sil:1 ok
+existential_type_propagation.sil:1 -existentials
 globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
@@ -147,10 +149,12 @@ ignore-always-inline.sil:1 ok
 immortal-arc-elimination.sil:1 -loader
 implicit_destroy_checker.sil:1 -deinitable
 init_static_globals.sil:1 ok
+inline_begin_apply.sil:1 ok
 inline_begin_apply.sil:2 ok
 inline_devirtualize_specialize.sil:1 ok
 inline_lifetime.sil:1 -field
 inline_ossa_to_non_ossa.sil:1 ok
+inline_terminator_scopes.sil:1 ok
 inline_unreachable.sil:1 ok
 issue-47644.sil:1 ok
 late_release_hoisting.sil:1 ok
@@ -237,6 +241,8 @@ side_effects.sil:1 ok
 sil_cloner_no_substitution_map.sil:1 ok
 sil_combine_bitops.sil:1 ok
 sil_combine_bitops_ossa.sil:1 ok
+sil_combine_cast_foldings.sil:1 -unused
+sil_combine_cast_foldings_ossa.sil:1 -unused
 sil_combine_cse_shared_open_existential_ref.sil:1 -existentials
 sil_combine_devirt.sil:1 ok
 sil_combine_devirt_ossa.sil:1 ok
@@ -295,6 +301,7 @@ simplify_builtin.sil:1 -sizes
 simplify_builtin.sil:2 -sizes
 simplify_builtin.sil:3 -sizes
 simplify_builtin.sil:4 -sizes
+simplify_cfg.sil:1 -casts
 simplify_cfg_address_phi.sil:1 ok
 simplify_cfg_and_combine.sil:1 ok
 simplify_cfg_and_combine_ossa.sil:1 ok
@@ -304,6 +311,9 @@ simplify_cfg_args_ossa.sil:1 ok
 simplify_cfg_checkcast.sil:1 ok
 simplify_cfg_dom_jumpthread.sil:1 -simpler
 simplify_cfg_jump_thread_crash.sil:1 ok
+simplify_cfg_ossa.sil:1 -casts
+simplify_cfg_ossa_disabled.sil:1 ok
+simplify_cfg_ossa_dom_jumpthread.sil:1 -simpler
 simplify_cfg_select_enum.sil:1 ok
 simplify_cfg_simple.sil:1 -order
 simplify_cfg_stress_ossa.sil:1 ok

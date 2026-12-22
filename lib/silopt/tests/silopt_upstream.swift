@@ -500,7 +500,7 @@ let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil",
     // A guaranteed phi is used after the reborrow of what it belongs to has ended.
     "dead_code_elimination_nontrivial_ossa.sil",
     // Blocks that can't be reached, which simplify-cfg is there to remove.
-    "simplify_cfg_args_ossa.sil", "simplify_cfg_stress_ossa.sil"]
+    "simplify_cfg_args_ossa.sil", "simplify_cfg_stress_ossa.sil", "simplify_cfg_ossa.sil"]
 /// Single functions that aren't valid, before the passes or after them; the rest of their files
 /// is checked. lib/silload's tests have the same ones.
 let stInvalidFunctions = [

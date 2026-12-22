@@ -619,6 +619,48 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     bb2:
       return %1 : $Builtin.Int64
     }
+    enum One { case only }
+    sil [ossa] @onecase : $@convention(thin) (Builtin.Int1, One) -> () {
+    bb0(%0 : $Builtin.Int1, %1 : $One):
+      br bb1(%1 : $One)
+    bb1(%3 : $One):
+      switch_enum %3 : $One, case #One.only!enumelt: bb2
+    bb2:
+      switch_enum %3 : $One, case #One.only!enumelt: bb3
+    bb3:
+      %6 = enum $One, #One.only!enumelt
+      cond_br %0, bb4, bb5
+    bb4:
+      %8 = tuple ()
+      return %8 : $()
+    bb5:
+      br bb1(%6 : $One)
+    }
+    class Base {}
+    class Derived : Base {}
+    struct Big { var a: Builtin.Int64; var b: Builtin.Int64 }
+    sil @make : $@convention(thin) () -> @owned Derived
+    sil @makebig : $@convention(thin) () -> Big
+    sil @cantthrow : $@convention(thin) () -> @owned Optional<Base> {
+    bb0:
+      %0 = function_ref @make : $@convention(thin) () -> @owned Derived
+      %1 = convert_function %0 : $@convention(thin) () -> @owned Derived to $@convention(thin) () -> (@owned Optional<Base>, @error Error)
+      try_apply %1() : $@convention(thin) () -> (@owned Optional<Base>, @error Error), normal bb1, error bb2
+    bb1(%3 : $Optional<Base>):
+      return %3 : $Optional<Base>
+    bb2(%5 : $Error):
+      unreachable
+    }
+    sil @cantthrowbig : $@convention(thin) () -> Optional<Big> {
+    bb0:
+      %0 = function_ref @makebig : $@convention(thin) () -> Big
+      %1 = convert_function %0 : $@convention(thin) () -> Big to $@convention(thin) () -> (Optional<Big>, @error Error)
+      try_apply %1() : $@convention(thin) () -> (Optional<Big>, @error Error), normal bb1, error bb2
+    bb1(%3 : $Optional<Big>):
+      return %3 : $Optional<Big>
+    bb2(%5 : $Error):
+      unreachable
+    }
     """
     t.section("control flow")
     stRun(t, library, sil, ["simplify-cfg"]) { f in
@@ -627,10 +669,14 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
         t.check(stHas(f["loop"], "cond_br") && stCount(f["loop"], "cond_br") == 1, "a loop stays as it is", f["loop"] ?? "")
         t.check(stCount(f["twice"], "cond_br") == 2, "threading by dominance is for the other pass")
         t.check(f["deadloop"] != nil && !stHas(f["deadloop"], "cond_fail"), "a loop that can't be reached", f["deadloop"] ?? "")
+        for (n, last) in [("cantthrow", "upcast"), ("cantthrowbig", "enum $Optional<Big>")] {
+            t.check(!stHas(f[n], "try_apply") && stHas(f[n], "enum $Optional") && stHas(f[n], last) && !stHas(f[n], "unchecked_"), "a call that can't throw, with another result: \(n)", f[n] ?? "")
+        }
         t.check(!stHas(f["failure"], "cond_br") && stHas(f["failure"], "cond_fail %0"), "a way that must fail", f["failure"] ?? "")
     }
     stRun(t, library, sil, ["jumpthread-simplify-cfg"]) { f in
         t.check(stCount(f["twice"], "cond_br") == 1, "the same condition is asked once", f["twice"] ?? "")
+        t.check(f["onecase"] != nil && !stHas(f["onecase"], "switch_enum"), "a switch with one way out", f["onecase"] ?? "")
     }
 }
 

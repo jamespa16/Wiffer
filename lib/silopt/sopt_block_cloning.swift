@@ -100,7 +100,7 @@ struct SoptBlockCloner {
   }
 
   /// Lets the branch go to a copy of the block, which comes after the branch's own. The ways
-  /// out of both get blocks of their own if there are several.
+  /// out of both get blocks of their own if they aren't plain branches.
   mutating func cloneTarget(of br: BranchInst) -> BasicBlock {
     sinkProjections()
     let f = block.parentFunction, module = f.bridged.node.module
@@ -121,8 +121,9 @@ struct SoptBlockCloner {
     context.notifyInstructionsChanged()
     context.notifyCallsChanged()
     let targets = Array(block.successors)
-    if targets.count > 1 {
-      // In the order that upstream lays them out.
+    if !(block.terminator is BranchInst) {
+      // Also for a switch over an enum with one case: both copies go to its block, which can only
+      // have phis if branches lead there. In the order that upstream lays them out.
       for k in targets.indices { _ = soptSplitEdge(new.bridged, k, nil) }
       for k in targets.indices.reversed() { _ = soptSplitEdge(block.bridged, k, nil) }
       for t in targets where !t.arguments.isEmpty { hasNewPhi(t) }
