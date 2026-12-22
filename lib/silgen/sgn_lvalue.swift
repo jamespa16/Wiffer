@@ -221,7 +221,7 @@ extension SgnFunction {
             block = none
             try branchThroughCleanups(failure)
             block = some
-            let payload = try enumPayload(.uncheckedTakeEnumDataAddrInst, a, someIndex)
+            let payload = try enumPayload(.uncheckedInPlaceEnumDataAddrInst, a, someIndex)
             return SgnLValue(parts: [.value(SgnValue(payload, isLValue: true), enforcement: -1, isRValue: false)], kind: kind, type: objectType(type(id)))
         case .dotSyntaxBaseIgnored:
             try ignored(body.child(id, 0))
@@ -385,7 +385,7 @@ extension SgnFunction {
                 switch k {
                 case .unsafeAddress, .unsafeMutableAddress:
                     let p = try single(try call(c, me.map { .value($0) }, u.indices, pointerType(k, u.type), .none))
-                    return try address(ofPointer: p, u.type, l.kind)
+                    return try address(ofPointer: p, me?.values.first?.value, u.type, l.kind)
                 case .borrow, .mutate: throw unsupported("`borrow` and `mutate` accessors")
                 default:
                     let (yields, end) = try callCoroutine(c, me.map { .value($0) }, u.indices)
@@ -405,10 +405,11 @@ extension SgnFunction {
     }
     private func pointerType(_ k: SwlAccessorKind, _ t: SwlType) -> SwlType { e.pointer(k == .unsafeAddress ? "UnsafePointer" : "UnsafeMutablePointer", to: t) }
 
-    private func address(ofPointer p: SgnValue, _ t: SwlType, _ kind: SgnAccessKind) throws(SgnError) -> SgnValue {
+    private func address(ofPointer p: SgnValue, _ base: Value?, _ t: SwlType, _ kind: SgnAccessKind) throws(SgnError) -> SgnValue {
         let raw = try structExtract(p.value!, 0)
         let a = try single(builder().createPointerToAddress(raw.bridged, lowered(t).getAddressType(), true, false, 0))
-        let b = try enterAccess(a, kind.isConsume ? .readWrite : kind, 3)
+        let held = try base.map { (o) throws(SgnError) in try single(builder().createMarkDependence(a.bridged, o.bridged, .Unresolved)) } ?? a
+        let b = try enterAccess(held, kind.isConsume ? .readWrite : kind, 3)
         guard b.bridged.getType().isMoveOnly() else { return SgnValue(b, isLValue: true) }
         return SgnValue(try markUnresolved(b, kind.isRead ? 2 : 1), isLValue: true)
     }

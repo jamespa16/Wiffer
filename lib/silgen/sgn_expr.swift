@@ -524,7 +524,7 @@ extension SgnFunction {
         try branchThroughCleanups(failure)
         block = yes
         if t.isAddress() {
-            let p = try enumPayload(.uncheckedTakeEnumDataAddrInst, x, someIndex)
+            let p = try enumPayload(had ? .uncheckedTakeEnumDataAddrInst : .uncheckedInPlaceEnumDataAddrInst, x, someIndex)
             return had && !isTrivial(p) ? SgnValue(p, push(.destroy(p))) : SgnValue(p)
         }
         return managed(forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), .owned))
@@ -580,7 +580,7 @@ extension SgnFunction {
         block = yes
         if t.isAddress() {
             if had { try forward(v.cleanup) }
-            let p = try enumPayload(.uncheckedTakeEnumDataAddrInst, x, someIndex)
+            let p = try enumPayload(had ? .uncheckedTakeEnumDataAddrInst : .uncheckedInPlaceEnumDataAddrInst, x, someIndex)
             return had && !isTrivial(p) ? SgnValue(p, push(.destroy(p))) : SgnValue(p, isLValue: isLValue || v.isLValue)
         }
         let p = forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), isLent ? .guaranteed : .owned)

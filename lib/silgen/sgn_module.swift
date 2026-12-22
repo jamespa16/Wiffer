@@ -82,15 +82,14 @@ extension SgnEmitter {
             if c.isForeign { return try make(none, SgnBodyNames()).emitForeignThunk() }
             if let b = localBodies[d.id] { return try (b.owner.isInTypeContext ? named(b, .decl(d)) : make(b, localNames[d.id] ?? SgnBodyNames())).emitBody() }
             if let b = sema.checkBody(of: d) { return try named(b, .decl(d)).emitBody() }
-            if d.derivedFor != nil || d.storage?.derivedFor != nil { return try derived(d, make(none, SgnBodyNames())) }
+            if d.derivedFor != nil || d.storage?.derivedFor != nil { return try named(derivedBody(d), .decl(d)).emitBody() }
             guard d.kind == .accessor else { throw SgnError("internal error: a function without a body") }
             if d.storage!.modifiers.contains(.lazy), d.accessorKind == .get { throw SgnError("not supported yet: a lazy property") }
             try make(accessorBody(d), SgnBodyNames()).emitBody()
         case .allocator, .initializer:
             let isClass = d.parent?.selfNominal?.kind == .class
             if c.kind == .allocator, isClass, !d.modifiers.contains(.convenience) { return try make(none, SgnBodyNames()).emitAllocator(d) }
-            if d.derivedFor != nil { return try derived(d, make(none, SgnBodyNames())) }
-            let s = try named(localBodies[d.id] ?? sema.checkBody(of: d) ?? none, .decl(d))
+            let s = try named(d.derivedFor != nil ? derivedBody(d) : localBodies[d.id] ?? sema.checkBody(of: d) ?? none, .decl(d))
             if isClass { try s.emitClassInitializer(d) } else { try s.emitValueInitializer(d) }
         case .enumElement: try make(none, SgnBodyNames()).emitCase(d)
         case .destroyer, .deallocator, .ivarDestroyer:
@@ -705,12 +704,6 @@ extension SgnEmitter {
             throw error
         }
         return f
-    }
-
-    // MARK: What the compiler writes itself
-
-    private func derived(_ d: SwlDecl, _ s: SgnFunction) throws(SgnError) {
-        throw s.unsupported("the compiler's own \(sema.fullName(d))")
     }
 
     func reabstractionThunk(_ from: BridgedASTType, _ to: BridgedASTType, _ sig: BridgedGenericSignature) throws(SgnError) -> Function {

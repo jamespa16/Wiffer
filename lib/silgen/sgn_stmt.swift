@@ -379,7 +379,7 @@ extension SgnFunction {
         }
         // The runtime is told, as with the other kind.
         let m = try materialize(v)
-        _ = try callLibrary("_willThrowTypedImpl", [t], [SgnValue(m.value!)], [t], .void)
+        _ = try callLibrary("_willThrowTyped", [t], [SgnValue(m.value!)], [t], .void)
         value = try forward(m)
         if throwAddress != nil { return try rethrow(value, isAddress: true) }
         try rethrow(value, isAddress: true)
