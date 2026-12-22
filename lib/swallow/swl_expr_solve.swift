@@ -31,6 +31,7 @@ struct SwlSolution {
     var openings: [SwlOpening] = []
     var targets: [SwlGoal] = []
     var forced: [Int32] = []
+    var defaulted: [Int32] = []
     var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
     var locals: [(decl: Int32, type: SwlType)] = []
     var closures: [(closure: Int32, type: SwlType)] = []
@@ -229,6 +230,7 @@ extension SwlExprChecker {
         for var o in openings[base.openings...] { o.existential = simplify(o.existential); out.openings.append(o) }
         for var t in targets[base.targets...] { if !t.wanted.isNone { t.wanted = simplify(t.wanted) }; out.targets.append(t) }
         out.forced = Array(forcedNodes[base.forcedNodes...])
+        out.defaulted = Array(defaulted[base.defaulted...])
         for r in restrictions[base.restrictions...] {
             let from = simplify(r.from), to = simplify(r.to)
             if !out.restrictions.contains(where: { $0.from == from && $0.to == to && $0.how == r.how }) { out.restrictions.append((from, to, r.how)) }
@@ -256,6 +258,7 @@ extension SwlExprChecker {
         openings += s.openings
         targets += s.targets
         forcedNodes += s.forced
+        defaulted += s.defaulted
         restrictions += s.restrictions
         for (d, t) in s.locals { setLocal(sema.decls[Int(d)], t) }
         for (c, t) in s.closures { setClosureType(c, t) }
@@ -282,6 +285,7 @@ extension SwlExprChecker {
         work += 1
         let type = b.literal >= 0 || isUnbound(b.type) ? openUnbound(b.type, vars[v].loc) : b.type
         if failed { return }
+        if b.source >= 0, constraints[Int(b.source)].kind == .defaultable { defaulted.append(constraints[Int(b.source)].loc.node) }
         require(.bind, types.make(.variable, Int32(v)), type, vars[v].loc)
     }
 

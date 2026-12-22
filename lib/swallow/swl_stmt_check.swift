@@ -447,7 +447,17 @@ extension SwlExprChecker {
             body.setChildren(id, [])
             return
         }
-        if !opaqueResult.isNone { run(SwlGoal(node: value, purpose: .initialization)); return }
+        if !opaqueResult.isNone {
+            guard run(SwlGoal(node: value, purpose: .initialization)), types.kind(opaqueResult) == .opaque else { return }
+            let type = currentType(value), owner = sema.decls[Int(types.payload(opaqueResult))], index = Int(types.operand(opaqueResult, 0))
+            if index < owner.opaqueConstraints.count, types.kind(owner.opaqueConstraints[index]) == .existential, !fits(type, existential: owner.opaqueConstraints[index]) {
+                fail(value, "return type of '\(sema.fullName(owner))' requires that '\(sema.text(type))' conform to '\(sema.text(owner.opaqueConstraints[index]))'")
+            } else if !underlying.isNone, underlying != type {
+                fail(value, "'\(sema.fullName(owner))' declares an opaque return type, but the return statements in its body do not have matching underlying types")
+            }
+            underlying = type
+            return
+        }
         run(SwlGoal(node: value, wanted: resultType, purpose: .returned))
     }
 

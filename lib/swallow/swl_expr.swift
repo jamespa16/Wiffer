@@ -81,6 +81,9 @@ final class SwlExprChecker {
     /// Local functions and types, with what is in scope where they are.
     var snapshots: [Int32: [(name: SwlName, decl: SwlDecl, closure: Int32)]] = [:]
     var jumps: [SwlJump] = []
+    /// What `let` and `var` have declared in the block being made.
+    var blockNames: [SwlName] = []
+    var isInDefer = false
     /// Of the pattern being made: `let` or `var`, once there is one; the variables so far;
     /// those of the case's first pattern; and those of a global or a property.
     var patternLet: Bool?
@@ -102,6 +105,8 @@ final class SwlExprChecker {
     var resultType = SwlType.none
     /// The function's result has `some P` in it.
     var opaqueResult = SwlType.none
+    /// What the `return` statements so far give for it.
+    var underlying = SwlType.none
     /// For each `do` with `catch` around: the type it says it catches, or none.
     var caught: [SwlType] = []
     /// What the branches of an `if` expression have to give, or have given.
@@ -139,7 +144,7 @@ final class SwlExprChecker {
     var matches: [SwlMatch] = []
     var openings: [SwlOpening] = []
     var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
-    /// Variables that got a type only because nothing else was known.
+    /// Nodes that got a type only because nothing else was known: `[]` as `[Any]`.
     var defaulted: [Int32] = []
     /// Nodes whose reference or result, a `T!`, is unwrapped.
     var forcedNodes: [Int32] = []

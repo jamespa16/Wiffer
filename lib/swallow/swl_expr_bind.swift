@@ -293,7 +293,7 @@ extension SwlExprChecker {
         guard list.count > 1 else { return }
         let any = types.existential([])
         let allowsAny = list.contains { withoutOptionals($0.type) == any }
-        var type = list[0].type
+        var type = list[0].type, source = list.last!.source
         for b in list.dropFirst() {
             var isFar = false
             guard let next = join(type, b.type, &isFar) else { return }
@@ -302,9 +302,10 @@ extension SwlExprChecker {
         if !allowsAny, withoutOptionals(type) == any {
             guard let found = out.defaults.first(where: { constraints[Int($0)].kind == .defaultable }) else { return }
             type = constraints[Int(found)].b
+            source = found
         }
         if let sub = out.bindings.first(where: { $0.kind == .subtypes }), !canConvert(type, sub.type) { return }
-        out.bindings = [SwlBinding(type: type, kind: .supertypes, source: list.last!.source)] + out.bindings.filter { $0.kind != .supertypes || hasVariables($0.type) }
+        out.bindings = [SwlBinding(type: type, kind: .supertypes, source: source)] + out.bindings.filter { $0.kind != .supertypes || hasVariables($0.type) }
     }
 
     private func coverLiterals(_ out: inout SwlBindingSet) {

@@ -650,6 +650,10 @@ extension SwlExprChecker {
         var list = kids.map { apply($0) }
         for (new, old) in zip(list, kids) where new != old { body[new].label = body[old].label }
         func set(_ new: [Int32]) { body.setChildren(id, new) }
+        if node.kind == .array || node.kind == .dictionary, defaulted.contains(id) {
+            fail(id, list.isEmpty ? "empty collection literal requires an explicit type"
+                 : "heterogeneous collection literal could only be inferred to '\(sema.text(node.type))'; add explicit type annotation if this is intentional")
+        }
         switch node.kind {
         case .array:
             let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")

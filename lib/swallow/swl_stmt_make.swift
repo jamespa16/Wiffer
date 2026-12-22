@@ -99,7 +99,7 @@ extension SwlExprChecker {
             out.append(body.add(.bindingDecl, range, [pattern, value ?? body.add(.none, range)]))
             made += patternDecls
             // Seen from the next one on.
-            for decl in patternDecls { declare(decl) }
+            for decl in patternDecls { declareVariable(decl) }
         }
         return out
     }
@@ -118,7 +118,9 @@ extension SwlExprChecker {
             if let e = s.expression.as(IfExprSyntax.self) { return make(ifStatement: e, label) }
             if let e = s.expression.as(SwitchExprSyntax.self) { return make(switchStatement: e, label) }
             return make(s.expression)
-        case .returnStmt(let s): return value(.returnStmt, s.expression)
+        case .returnStmt(let s):
+            if isInDefer { fail(range, "'return' cannot transfer control out of a defer statement") }
+            return value(.returnStmt, s.expression)
         case .throwStmt(let s): return value(.throwStmt, s.expression)
         case .discardStmt(let s): return value(.discardStmt, s.expression)
         case .yieldStmt(let s):
@@ -130,9 +132,9 @@ extension SwlExprChecker {
         case .continueStmt(let s): return jump(.continueStmt, s.label, range)
         case .fallThroughStmt: return body.add(.fallthroughStmt, range)
         case .deferStmt(let s):
-            let outer = jumps
-            jumps = []
-            defer { jumps = outer }
+            let outer = (jumps, isInDefer)
+            (jumps, isInDefer) = ([], true)
+            defer { (jumps, isInDefer) = outer }
             return body.add(.deferStmt, range, [make(block: s.body)])
         case .guardStmt(let s):
             let id = body.add(.guardStmt, range)

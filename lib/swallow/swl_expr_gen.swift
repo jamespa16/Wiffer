@@ -46,7 +46,14 @@ extension SwlExprChecker {
             set(tap, t)
             require(.conversion, t, appended, loc)
             return v
-        case .declRef: return reference(SwlChoice(decl: node.decl), id)
+        case .declRef:
+            // What is wrong with it was said where it is declared.
+            if let known = localTypes[node.decl] ?? (sema.decls[Int(node.decl)].isLocal && sema.decls[Int(node.decl)].kind == .variable ? sema.decls[Int(node.decl)].type : nil), known.isError {
+                failed = true
+                isReported = true
+                return .error
+            }
+            return reference(SwlChoice(decl: node.decl), id)
         case .unresolvedName:
             let v = fresh(loc, [.lvalue, .noescape])
             return chooseAmong(body.alternatives[Int(node.decl)].map { choice($0) }, v, loc) == .failed ? .error : v
@@ -169,7 +176,7 @@ extension SwlExprChecker {
             add(SwlConstraint(kind: .statementBody, a: v, b: .none, loc: loc, extra: id))
             return v
         case .matchVariable: return node.type
-        case .error: return .error
+        case .error: failed = true; isReported = true; return .error
         case .packExpansion, .packElement: return bad(id, "parameter packs in expressions are not supported yet")
         default: return bad(id, "this expression is not supported here")
         }

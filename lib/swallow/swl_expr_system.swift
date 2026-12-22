@@ -190,7 +190,7 @@ struct SwlMemberKey: Hashable {
 
 struct SwlMark {
     var trail: Int, vars: Int, constraints: Int, choices: Int, overloads: Int, typed: Int, matches: Int
-    var openings: Int, forcedNodes: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
+    var openings: Int, forcedNodes: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
     var score: SwlScore
 }
 
@@ -457,7 +457,7 @@ extension SwlExprChecker {
 
     func mark() -> SwlMark {
         SwlMark(trail: trail.count, vars: vars.count, constraints: constraints.count, choices: choices.count, overloads: overloads.count, typed: typed.count,
-                matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, targets: targets.count, restrictions: restrictions.count,
+                matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
     func undo(to m: SwlMark) {
@@ -488,6 +488,7 @@ extension SwlExprChecker {
         matches.removeLast(matches.count - m.matches)
         openings.removeLast(openings.count - m.openings)
         forcedNodes.removeLast(forcedNodes.count - m.forcedNodes)
+        defaulted.removeLast(defaulted.count - m.defaulted)
         targets.removeLast(targets.count - m.targets)
         restrictions.removeLast(restrictions.count - m.restrictions)
         scopeVars.removeLast(max(0, scopeVars.count - m.scopeVars))

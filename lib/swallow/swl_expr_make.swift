@@ -37,13 +37,20 @@ extension SwlExprChecker {
     // MARK: Scopes
 
     func inScope<T>(_ body: () -> T) -> T {
-        let count = scopes.count
-        defer { scopes.removeLast(scopes.count - count) }
+        let count = scopes.count, names = blockNames
+        blockNames = []
+        defer { scopes.removeLast(scopes.count - count); blockNames = names }
         return body()
     }
     func declare(_ decl: SwlDecl) {
         home[decl.id] = closure
         scopes.append((decl.name, decl, closure))
+    }
+    /// A variable of a `let`, `var` or `guard` statement: each name once in a block.
+    func declareVariable(_ decl: SwlDecl) {
+        if blockNames.contains(decl.name) { fail(SwlRange(Int(decl.offset), Int(decl.offset)), "invalid redeclaration of '\(types.text(decl.name))'") }
+        blockNames.append(decl.name)
+        declare(decl)
     }
     func makeLocal(_ name: SwlName, _ position: Int, isLet: Bool) -> SwlDecl {
         let decl = sema.makeDecl(.variable, name, in: context, file: Int32(file.index), offset: Int32(position))
@@ -660,7 +667,9 @@ extension SwlExprChecker {
                 captured.append((decl, value))
             }
         }
-        let outer = closure
+        let outer = closure, wasInDefer = isInDefer
+        isInDefer = false
+        defer { isInDefer = wasInDefer }
         inScope {
             for (decl, _) in captured { declare(decl) }
             closure = index

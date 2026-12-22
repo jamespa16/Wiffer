@@ -128,7 +128,17 @@ extension SwlExprChecker {
         let out = thrown(body.root, isTried: false)
         guard !out.isNone, !hasErrors else { return }
         if context.kind == .module { return }
-        if context.kind.isFunction, context.modifiers.contains(.throwing) || context.modifiers.contains(.rethrows) { return }
-        fail(body.root, "errors thrown from here are not handled")
+        var allowed = SwlType.none
+        if context.kind.isFunction, context.modifiers.contains(.throwing) || context.modifiers.contains(.rethrows) {
+            allowed = sema.thrownType(of: context)
+            if allowed.isNone || allowed == types.anyError { return }
+        }
+        func isFine(_ type: SwlType) -> Bool { type.isNone || type == types.never || type == allowed }
+        if isFine(out) { return }
+        // Where it comes from.
+        var at = body.root
+        while let next = body.children(at).first(where: { !isFine(thrown($0, isTried: true)) }) { at = next }
+        fail(at, allowed.isNone || allowed == types.never ? "errors thrown from here are not handled"
+             : "thrown expression type '\(sema.text(thrown(at, isTried: true)))' cannot be converted to error type '\(sema.text(allowed))'")
     }
 }
