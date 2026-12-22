@@ -59,7 +59,8 @@ func stTestSimplification(_ t: Tests, _ w: NtWorld) {
         let yes = g.block(), no = g.block()
         _ = g.b.createCondBranch(condition: g.b.createBoolLiteral(true), trueBlock: yes, falseBlock: no)
         _ = g.at(yes).createReturn(of: g.args(0))
-        _ = g.at(no).createReturn(of: g.at(no).createIntegerLiteral(0, type: w.i64))
+        _ = g.at(no).createFixLifetime(operand: g.at(no).createIntegerLiteral(0, type: w.i64))
+        _ = g.at(no).createUnreachable()
     }
     t.equal(stRun(w, ["simplification"]), "", "no errors")
     stExpect(t, g.f, "CHECK: sil @branch\nCHECK-NOT: cond_br\nCHECK-NOT: integer_literal 0\nCHECK: return %0", "a branch on a constant")
@@ -146,7 +147,9 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
     let callee = w.function("callee", [(w.i1, .Direct_Unowned), (w.c, .Direct_Guaranteed)], [(w.c, .Owned)])
     let left = callee.block(), right = callee.block()
     _ = callee.b.createCondBranch(condition: callee.args(0), trueBlock: left, falseBlock: right)
-    for x in [left, right] { _ = callee.at(x).createReturn(of: callee.at(x).createCopyValue(operand: callee.args(1))) }
+    let end = callee.block()
+    for x in [left, right] { _ = callee.at(x).createBranch(to: end, arguments: [callee.at(x).createCopyValue(operand: callee.args(1))]) }
+    _ = callee.at(end).createReturn(of: end.addArgument(type: w.c, ownership: .owned, callee.context))
 
     let f = w.function("caller", [(w.i1, .Direct_Unowned), (w.c, .Direct_Owned)], [(w.c, .Owned)])
     do {
@@ -161,7 +164,7 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
     }, "", "inlining verifies")
     stExpect(t, f.f, "CHECK: cond_br %0\nCHECK-NOT: apply\nCHECK: copy_value\nCHECK: copy_value\nCHECK-NOT: apply\nCHECK: end_borrow\nCHECK: return", "inlined")
     t.check(f.f.blocks.count(where: { _ in true }) >= 4, "blocks of the callee")
-    stExpect(t, callee.f, "CHECK: cond_br\nCHECK: return\nCHECK: return", "the callee stays")
+    stExpect(t, callee.f, "CHECK: cond_br\nCHECK: copy_value\nCHECK: copy_value\nCHECK: return", "the callee stays")
 
     // A coroutine: what follows the yield goes to end_apply.
     let coroutine = w.function("read", [(w.c, .Direct_Guaranteed)]) {

@@ -378,19 +378,17 @@ public final class SoptPassManager {
 
   // MARK: Checking
 
-  /// Checks the function with upstream's Swift verifier and with sopt_verify.swift, and
-  /// that no cached analysis is stale. True: it's fine. Errors are added to `errors`.
+  /// Checks the function with sopt_verify.swift and lib/silload's verifier, and that no cached
+  /// analysis is stale. True: it's fine. Errors are added to `errors`.
   @discardableResult
   public func verify(_ f: Function) -> Bool {
     let before = errors.count
     for m in soptVerify(f, self) { report(m, f) }
     if errors.count == before {
-      // Upstream's verifier may trap on SIL that is wrong in a simple way.
-      let context = SoptContext(self, function: f)
-      module.verifierErrors = []
-      nsilVerify(f, context)
-      for e in module.verifierErrors { report(e.message + " at " + e.location, f) }
-      module.verifierErrors = []
+      // lib/silload's verifier, which runs upstream's, too, if that can't trap. What SILGen
+      // makes may forget values on the way to an `unreachable`.
+      let lifetimes = module.stage == .Raw ? SldLifetimes.incomplete : .complete
+      for e in sldVerify(f, SoptContext(self, function: f), lifetimes: lifetimes) { report(e.text, f) }
     }
     for s in staleAnalyses(f) { report("stale " + s, f) }
     return errors.count == before
