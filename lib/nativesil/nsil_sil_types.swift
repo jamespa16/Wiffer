@@ -315,7 +315,8 @@ public struct BridgedType: Equatable, Hashable {
       let t = BridgedType(node.children[0], isAddress: isAddress()).getFieldType(i, f, withMinimalTypeExpansion)
       return nominal is ClassDecl ? t : wrapped(t)
     }
-    var t = v.nsilInterfaceType
+    let declared = v.nsilInterfaceType
+    var t = declared
     if t.hasTypeParameter() {
       // A field of a superclass is declared in terms of the superclass's parameters.
       var at = ast
@@ -327,7 +328,7 @@ public struct BridgedType: Equatable, Hashable {
       }
       t = t.subst(at.getContextSubstitutionMap())
     }
-    let l = f.getLoweredType(t, false)
+    let l = BridgedType(node.context.lower(t, pattern: declared, in: v.nsilParent?.getAs(Decl.self).nsilSignature ?? BridgedGenericSignature()))
     // A class's fields are in memory.
     return isAddress() || node.decl.decl is ClassDecl ? l.getAddressType() : l
   }
@@ -353,7 +354,7 @@ public struct BridgedType: Equatable, Hashable {
   private func payload(_ e: EnumElementDecl, _ f: BridgedFunction) -> BridgedType {
     if e.nsilInterfaceType.type == nil { return BridgedType() }
     if isWrapped { return wrapped(BridgedType(node.children[0], isAddress: isAddress()).payload(e, f)) }
-    let l = f.getLoweredType(e.nsilInterfaceType.subst(ast.getContextSubstitutionMap()), false)
+    let l = BridgedType(node.context.lower(e.nsilInterfaceType.subst(ast.getContextSubstitutionMap()), pattern: e.nsilInterfaceType, in: nominal!.nsilSignature))
     return isAddress() ? l.getAddressType() : l
   }
   public func getEnumCasePayload(_ i: EnumElementIterator, _ f: BridgedFunction) -> BridgedType { payload(cases[i.index], f) }
@@ -383,13 +384,14 @@ public struct BridgedType: Equatable, Hashable {
   public static func getBoxFieldType(_ box: BridgedCanType, _ i: Int, _ f: BridgedFunction) -> BridgedType {
     let n = box.node
     let args = Array(n.children.dropFirst(n.b))
-    var t = n.children[i]
+    let declared = n.children[i]
+    var t = declared
     if !args.isEmpty {
       let ast = n.context
       let sig = n.signature.isNull ? ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) }) : n.signature
       t = t.subst(ast.substitutionMap(sig, args))
     }
-    return f.getLoweredType(t, false)
+    return BridgedType(n.context.lower(t, pattern: declared))
   }
   public static func getBoxFieldIsMutable(_ box: BridgedCanType, _ i: Int) -> Bool {
     i >= 62 || box.node.a & (1 << i) != 0
@@ -446,7 +448,7 @@ public struct BridgedResultInfo {
   public func getReturnValueType(_ functionType: BridgedCanType, _ f: BridgedFunction) -> BridgedCanType {
     // SILResultInfo::getReturnValueType applies the pattern substitutions.
     guard let s = functionType.node.function?.patternSubstitutions else { return type }
-    return type.getRawType().subst(s).canonical
+    return type.getRawType().substLowered(s).canonical
   }
 }
 public struct OptionalBridgedResultInfo {
@@ -576,44 +578,153 @@ extension NsilASTContext {
   /// The lowered form of a formal type. SIL text mostly has lowered types already,
   /// for which this is the identity. README.md, "Lowering".
   func lower(_ t: BridgedASTType, opaquePattern: Bool) -> BridgedASTType {
-    let n = t.node
+    lower(t, pattern: opaquePattern ? genericParam(depth: 0, index: 0) : t)
+  }
+
+  /// `pattern` is the type as it is declared, in terms of the type parameters: a function
+  /// stored as `(T) -> U` takes and returns addresses, whatever `T` and `U` are.
+  /// `sig` is what the pattern's type parameters are of.
+  func lower(_ t: BridgedASTType, pattern p: BridgedASTType, in sig: BridgedGenericSignature = BridgedGenericSignature()) -> BridgedASTType {
+    let n = t.node, o = p.node
+    let isOpaque = isTypeVariable(o)
+    // Where the two differ in shape, the type itself says more.
+    func part(_ i: Int) -> BridgedASTType {
+      isOpaque ? p : o.kind == n.kind && o.children.count == n.children.count ? o.children[i] : n.children[i]
+    }
     switch n.kind {
     case .function:
-      return lowerFunction(n, opaquePattern)
+      if !isOpaque && o.kind != .function { return lowerFunction(t, pattern: t, sig) }
+      return lowerFunction(t, pattern: p, sig)
     case .metatype where n.a == 0:
       // A metatype whose only value is known is thin, unless it is stored abstractly.
-      let i = n.children[0].node
-      let isThin = !opaquePattern && i.kind != .archetype && i.kind != .dynamicSelf && !(i.decl.decl is ClassDecl)
-      return metatype(of: n.children[0], isThin ? .Thin : .Thick)
+      func isKnown(_ i: NsilTypeNode) -> Bool { !isTypeVariable(i) && i.kind != .dynamicSelf && !(i.decl.decl is ClassDecl) }
+      return metatype(of: n.children[0], !isOpaque && isKnown(n.children[0].node) && isKnown(part(0).node) ? .Thin : .Thick)
     case .existentialMetatype where n.a == 0:
       return metatype(of: n.children[0], .Thick, existential: true)
     case .tuple:
       if n.children.isEmpty { return t }
       var k = NsilTypeKey(.tuple)
-      k.children = n.children.map { lower($0, opaquePattern: opaquePattern) }
+      k.children = n.children.enumerated().map { i, c in lower(c, pattern: part(i), in: sig) }
       k.labels = n.labels
+      return type(k)
+    case .nominal where t.isOptional() && n.children.count == 1:
+      // An optional holds the lowered value; every other argument is a formal type.
+      let l = lower(n.children[0], pattern: part(0), in: sig)
+      if l.type == n.children[0].type { return t }
+      var k = NsilTypeKey(.nominal)
+      k.a = n.a; k.b = n.b; k.c = n.c; k.decl = n.decl; k.name = n.name; k.labels = n.labels; k.signature = n.signature
+      k.children = [l]
       return type(k)
     default: return t
     }
   }
 
-  private func lowerFunction(_ n: NsilTypeNode, _ opaque: Bool) -> BridgedASTType {
+  private func isTypeVariable(_ n: NsilTypeNode) -> Bool { n.kind == .genericParam || n.kind == .dependentMember || n.kind == .archetype }
+
+  /// AbstractionPattern::getSubstFunctionTypePattern: every type variable in the pattern
+  /// becomes a parameter of its own, for what the type has there.
+  private struct Generalized {
+    let signature: BridgedGenericSignature
+    var params: [BridgedASTType] = [], replacements: [BridgedASTType] = [], requirements: [NsilRequirement] = []
+  }
+
+  private func generalize(_ t: BridgedASTType, pattern p: BridgedASTType, _ g: inout Generalized) -> BridgedASTType {
+    let n = t.node, o = p.node
+    if isTypeVariable(o) {
+      let new = genericParam(depth: 0, index: g.params.count)
+      g.params.append(new); g.replacements.append(t)
+      let isClass = o.kind == .archetype ? o.signature.requiresClass(o.children[0]) : g.signature.requiresClass(p)
+      if isClass { g.requirements.append(.layout(new, name: swift.Identifier(), isClass: true)) }
+      return new
+    }
+    if !isGeneric(o) || n.kind != o.kind || n.children.count != o.children.count || n.decl.obj != o.decl.obj { return t }
+    if n.kind == .function { return generalizeFunction(t, pattern: p, &g) }
+    if n.function != nil || n.kind == .box { return t }
+    var i = 0, all = g, args: [BridgedASTType] = []
+    let r = rebuild(t) { c in
+      let x = generalize(c, pattern: o.children[i], &all)
+      i += 1
+      args.append(x)
+      return x
+    }
+    // `Set<T>` needs its element to be Hashable still.
+    if n.kind == .nominal, let d = n.decl.decl as? NominalTypeDecl, !d.nsilSignature.isNull, args.count == d.nsilAllParams.count {
+      let subs = substitutionMap(d.nsilSignature, args)
+      for q in d.nsilSignature.requirements {
+        // A new parameter is Copyable unless what it stands for isn't.
+        if case .layout(let u, let name, _) = q, !name.isEmpty, let i = all.params.firstIndex(where: { $0.type == u.subst(subs).type }),
+           !properties(of: all.replacements[i]).contains(name.str().isSame(BridgedStringRef("~Copyable")) ? .moveOnly : .nonEscapable) { continue }
+        guard let q = q.subst(subs, self), !all.requirements.contains(where: { $0.isSame(q) }) else { continue }
+        all.requirements.append(q)
+      }
+    }
+    g = all
+    return r
+  }
+
+  private func isGeneric(_ n: NsilTypeNode) -> Bool { isTypeVariable(n) || n.contents.contains(.typeParameter) || n.contents.contains(.archetype) }
+
+  private func generalizeFunction(_ t: BridgedASTType, pattern p: BridgedASTType, _ g: inout Generalized) -> BridgedASTType {
+    let n = t.node, isOpaque = isTypeVariable(p.node), f = n.function!.copy(), last = n.children.count - 1
+    func part(_ i: Int) -> BridgedASTType { isOpaque ? p : p.node.children[i] }
+    var parts: [BridgedASTType] = []
+    for i in 0 ..< last { parts.append(generalize(n.children[i], pattern: part(i), &g)) }
+    if f.parameters.count == last { for i in 0 ..< last { f.parameters[i].type = parts[i].canonical } }
+    if let e = f.errorResult, let o = isOpaque ? e : p.node.function!.errorResult {
+      f.errorResult!.type = generalize(e.type.getRawType(), pattern: o.type.getRawType(), &g).canonical
+    }
+    let r = generalize(n.children[last], pattern: part(last), &g)
+    return functionType(parameters: parts, result: r, f)
+  }
+
+  private func lowerFunction(_ t: BridgedASTType, pattern p: BridgedASTType, _ patternSignature: BridgedGenericSignature) -> BridgedASTType {
+    let n = t.node, o = p.node, f = n.function!
+    // Only function values: thick or thin.
+    if isGeneric(o), isTypeVariable(o) || o.children.count == n.children.count, !n.contents.contains(.packExpansion),
+       f.representation == .Thick || f.representation == .Thin {
+      var g = Generalized(signature: patternSignature)
+      let new = generalizeFunction(t, pattern: p, &g)
+      if !g.params.isEmpty {
+        let sig = genericSignature(g.params, g.requirements)
+        return lowerFunction(new.node, sig, substitutionMap(sig, g.replacements))
+      }
+    }
+    return lowerFunction(n, BridgedGenericSignature(), BridgedSubstitutionMap())
+  }
+
+  private func lowerFunction(_ n: NsilTypeNode, _ signature: BridgedGenericSignature, _ subs: BridgedSubstitutionMap) -> BridgedASTType {
     let f = n.function!.copy()
-    func isIndirect(_ t: BridgedASTType) -> Bool { opaque || properties(of: t).contains(.addressOnly) }
+    f.patternSignature = signature
+    f.patternSubstitutions = subs
+    // What is known about the parameters is in the signature.
+    func known(_ t: BridgedASTType) -> NsilTypeProperties { properties(of: signature.isNull ? t : signature.mapTypeIntoEnvironment(t)) }
+    func isIndirect(_ t: BridgedASTType) -> Bool { known(t).contains(.addressOnly) }
     // `(inout T, consuming U) -> ()` has its conventions there, if it has any.
     let written = f.parameters.count == n.children.count - 1 ? f.parameters : []
-    f.parameters = n.children.dropLast().enumerated().map { i, p in
-      let l = lower(p, opaquePattern: opaque), trivial = properties(of: l).contains(.trivial)
-      let own = i < written.count ? written[i].convention : .Direct_Unowned
-      if own == .Indirect_Inout { return BridgedParameterInfo(l.canonical, own) }
-      if own == .Direct_Owned { return BridgedParameterInfo(l.canonical, isIndirect(l) ? .Indirect_In : trivial ? .Direct_Unowned : own) }
-      return BridgedParameterInfo(l.canonical, isIndirect(l) ? .Indirect_In_Guaranteed
-                                    : (trivial ? .Direct_Unowned : .Direct_Guaranteed))
+    // The elements of a tuple are passed and returned one by one.
+    func parts(_ t: BridgedASTType) -> [BridgedASTType] {
+      var out: [BridgedASTType] = [], work = [t]
+      while let t = work.popLast() {
+        if t.node.kind == .tuple && !t.node.contents.contains(.packExpansion) { work += t.node.children.reversed() } else { out.append(t) }
+      }
+      return out
     }
-    let r = lower(n.children[n.children.count - 1], opaquePattern: opaque).node
-    f.results = (r.kind == .tuple ? r.children : [r.bridged]).map { t in
-      BridgedResultInfo(t.canonical, isIndirect(t) ? .Indirect : (properties(of: t).contains(.trivial) ? .Unowned : .Owned))
+    f.parameters = []
+    for (i, p) in n.children.dropLast().enumerated() {
+      let l = lower(p, pattern: p, in: signature), own = i < written.count ? written[i].convention : .Direct_Unowned
+      if own == .Indirect_Inout { f.parameters.append(BridgedParameterInfo(l.canonical, own)); continue }
+      for l in parts(l) {
+        let trivial = known(l).contains(.trivial), c: BridgedArgumentConvention
+        if own == .Direct_Owned { c = isIndirect(l) ? .Indirect_In : trivial ? .Direct_Unowned : own }
+        else { c = isIndirect(l) ? .Indirect_In_Guaranteed : trivial ? .Direct_Unowned : .Direct_Guaranteed }
+        f.parameters.append(BridgedParameterInfo(l.canonical, c))
+      }
     }
+    let result = n.children[n.children.count - 1], r = lower(result, pattern: result, in: signature)
+    f.results = parts(r).map { t in
+      BridgedResultInfo(t.canonical, isIndirect(t) ? .Indirect : (known(t).contains(.trivial) ? .Unowned : .Owned))
+    }
+    if let e = f.errorResult { f.errorResult!.convention = isIndirect(e.type.getRawType()) ? .Indirect : .Owned }
     if f.isThrowing, f.errorResult == nil, let e = stdlibDecl("Error") {
       f.errorResult = BridgedResultInfo(existentialType([nominalType(e)]).canonical, .Owned)
     }

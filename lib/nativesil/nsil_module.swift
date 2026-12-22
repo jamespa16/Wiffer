@@ -131,6 +131,14 @@ public final class NsilModule {
     globalsByName[id] = p
     return g
   }
+  /// For a reader that has met `g` in another global's initial value before its definition.
+  public func moveToEnd(_ g: GlobalVariable) {
+    let p = SwiftObject(g)
+    if globalList.last == p { return }
+    guard let i = globalList.lastIndex(of: p) else { return }
+    globalList.remove(at: i)
+    globalList.append(p)
+  }
   public func global(named name: String) -> GlobalVariable? {
     globalsByName[ast.identifier(name)]?.getAs(GlobalVariable.self)
   }

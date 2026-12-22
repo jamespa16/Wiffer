@@ -112,3 +112,21 @@ largest program, has 5.7 million instructions at `-Osize`, which would be about
   are missing; the operand becomes undef or the builtin is cloned.
 - `ThunkInst` is no `SingleValueInstruction`, as in upstream's Swift.
 - Functions that make parsed declarations are cut (PATCHES.md, parsed-decls).
+
+## Lowering
+
+SIL text has lowered types, but the types of fields, payloads and what replaces a type parameter
+are formal ones, so `lower` (`nsil_sil_types.swift`) does what TypeLowering and SILFunctionType.cpp
+do for them:
+
+- `lower(type, pattern:, in:)`: the pattern is the type as it is declared, in terms of the
+  parameters of the signature `in`. A function in a generic type, `let f: (T) -> [U]`, becomes
+  `@substituted <A, B> (@in_guaranteed A) -> @owned Array<B> for <T, U>`: one parameter per mention,
+  with `AnyObject` and what the generic types around it require (`Set<A>`: `A : Hashable`).
+- A tuple is passed and returned element by element. Optional holds a lowered value; other generic
+  arguments stay formal.
+- `BridgedASTType.substLowered`: substitution in the type of a value. `T` replaced by a function is
+  the function with every parameter and result abstract. The cloner does this for `BridgedType`.
+- Packs in stored function types are not generalized.
+
+Checked against upstream by `lib/silload/fixtures/lowering.sil` and the corpus.

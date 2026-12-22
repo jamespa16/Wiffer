@@ -693,6 +693,12 @@ public struct BridgedASTType {
     if map.map == nil || node.contents.isDisjoint(with: [.archetype, .typeParameter]) { return self }
     return node.context.substitute(self, map)
   }
+  /// SILType::subst: `self` is the type of a value. A function that takes the place of a type
+  /// parameter is stored with all of its parameters and results abstract.
+  func substLowered(_ map: BridgedSubstitutionMap) -> BridgedASTType {
+    let r = subst(map)
+    return r.contains(.formalFunction) && r.type != type ? node.context.lower(r, pattern: self, in: map.signature) : r
+  }
   public func mapOutOfEnvironment() -> BridgedASTType {
     if !contains(.archetype) { return self }
     return node.context.mapOutOfEnvironment(self)

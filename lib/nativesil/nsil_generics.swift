@@ -20,6 +20,21 @@ public enum NsilRequirement {
     case .layout(let t, let n, let c): h.add(4); h.add(t.type); h.add(Int(bitPattern: n.raw)); h.add(c ? 1 : 0)
     }
   }
+  /// Nil if it no longer says anything about a type parameter.
+  func subst(_ subs: BridgedSubstitutionMap, _ context: NsilASTContext) -> NsilRequirement? {
+    func own(_ t: BridgedASTType) -> BridgedASTType? {
+      let u = t.subst(subs)
+      return u.isKind(.genericParam) || u.isKind(.dependentMember) ? u : nil
+    }
+    switch self {
+    case .conformance(let t, let p): return own(t).map { .conformance($0, p) }
+    case .superclass(let t, let u): return own(t).map { .superclass($0, u.subst(subs)) }
+    case .sameType(let t, let u):
+      if let a = own(t) { return .sameType(a, u.subst(subs)) }
+      return own(u).map { .sameType($0, t.subst(subs)) }
+    case .layout(let t, let n, let c): return own(t).map { .layout($0, name: n, isClass: c) }
+    }
+  }
   func isSame(_ o: NsilRequirement) -> Bool {
     switch (self, o) {
     case (.conformance(let t, let p), .conformance(let u, let q)): return t.type == u.type && p === q
@@ -503,10 +518,16 @@ extension NsilASTContext {
         t = s; decl = sd
       }
       if isInvertible(proto) && conformsToInvertible(type, proto) { return conformance(.builtin, type, proto) }
+    case .existential where isStdlibDecl(proto, "Error") && n.protocols.contains(where: { $0 === proto }) && n.children.count == 1:
+      return selfConformance(proto)
     default:
       if isInvertible(proto) && conformsToInvertible(type, proto) { return conformance(.builtin, type, proto) }
     }
     return BridgedConformance()
+  }
+  /// `any Error` conforms to Error.
+  public func selfConformance(_ proto: ProtocolDecl) -> BridgedConformance {
+    conformance(.normal, existentialType([nominalType(proto)]), proto)
   }
 
   private func isInvertible(_ p: ProtocolDecl) -> Bool {
