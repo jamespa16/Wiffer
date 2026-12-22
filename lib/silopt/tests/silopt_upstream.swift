@@ -109,6 +109,7 @@ struct StUpstreamRun {
         var i = 1, others: [String] = []
         let args = parts[0]
         arguments = Array(args.dropFirst())
+        options.optimizeForSize = false
         while i < args.count {
             var a = args[i]
             i += 1
@@ -138,6 +139,7 @@ struct StUpstreamRun {
             case "enforce-exclusivity=none", "enforce-exclusivity=checked", "enforce-exclusivity=unchecked": continue    // about passes in C++
             case "disable-availability-checking", "enable-objc-interop", "disable-objc-interop": continue
             case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=none", "opt-mode=speed": continue
+            case "opt-mode=size": options.optimizeForSize = true
             case "sil-print-types": printsTypes = true
             case "enable-sil-opaque-values": opaqueValues = true
             case "remove-runtime-asserts": options.removeRuntimeAsserts = true
@@ -305,6 +307,7 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
     var command = "'\(tool)'"
     for a in run.arguments where a != "2>&1" { command += " '" + (a == "%s" ? path : a) + "'" }
     // Types and ownership of all values: a wrong one can hide in the plain text.
+    if run.options.optimizeForSize && !run.arguments.contains("-opt-mode=size") { command += " -opt-mode=size" }
     for a in ["-sil-print-types", "-sil-print-ownership"] where !run.arguments.contains(a) { command += " " + a }
     guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it") }
     var text: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 65536)

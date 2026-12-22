@@ -14,6 +14,10 @@ final class SoptFunctionInfo {
   var effectsGeneration = 0
   /// Passes, by number, that changed nothing since the function last changed.
   var completedPasses: Set<Int> = []
+  // For the inliner: what is new after any change.
+  var coldBlocks: SoptColdBlocks? = nil
+  var shortestPaths: SoptShortestPaths? = nil
+  var isSelfRecursive: Bool? = nil
   /// How often the function was derived from another one in this run of passes.
   var derivationLevel = 0
 }
@@ -303,6 +307,8 @@ public struct BridgedInstructionPassCtxt { public let instruction: BridgedInstru
 
 /// What the client chooses. The defaults are upstream's.
 public struct SoptOptions {
+  /// -Osize: the inliner takes less.
+  public var optimizeForSize = true
   public struct Layout {
     public var size, alignment, stride: Int
     public var isBitwiseTakable = true

@@ -11,6 +11,7 @@
 #   -rawlayout    needs what `@_rawLayout(like:)` says
 #   -isolation    needs the actor isolation of a conformance
 #   -upstream     sil-opt of the pinned toolchain fails as well
+#   -packs        inlining does not adjust the index of a pack whose element becomes several
 alias-crash.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
 allocbox_to_stack_ownership.sil:1 ok
@@ -18,6 +19,7 @@ allocbox_to_stack_ownership.sil:2 ok
 allocbox_to_stack_ownership_attrs.sil:1 ok
 allocboxtostack_after_closure_lifetime_fixup.sil:1 ok
 boolean-literal-folding.sil:1 ok
+bridging_checked_cast.sil:1 ok
 capture_promotion_attr.sil:1 ok
 capture_promotion_attrs.sil:1 -names
 capture_propagation.sil:1 -names
@@ -50,11 +52,13 @@ cse_owned_apply_non_ossa.sil:1 ok
 dead-access-scope-elimination.sil:1 ok
 dead-object-elimination.sil:1 ok
 dead_debug_variable_elimination.sil:1 ok
+dead_func_init_method.sil:1 ok
 dead_store_elim.sil:1 ok
 dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
 destroy-hoisting.sil:1 ok
 devirt_release.sil:4 ok
+drop_deinit_opt.sil:1 ok
 early-rle.sil:1 ok
 escape_analysis_dead_store.sil:1 ok
 escape_analysis_invalidate.sil:1 ok
@@ -64,6 +68,8 @@ globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
 init_static_globals.sil:1 -rawlayout
+inline_ossa_to_non_ossa.sil:1 ok
+inline_unreachable.sil:1 ok
 let-property-lowering.sil:1 ok
 licm.sil:1 ok
 licm_apply.sil:1 ok
@@ -71,6 +77,7 @@ licm_exclusivity.sil:1 ok
 licm_multiend.sil:1 -loader
 licm_unreferenceablestorage.sil:1 -loader
 lifetime_dependence/dependence_insertion.sil:1 ok
+lifetime_dependence/lifetime_dependence_coroutine.sil:1 ok
 lifetime_dependence/scope_fixup.sil:1 ok
 lifetime_resolution_block_order.sil:1 ok
 mandatory-dead-object-elimination.sil:1 ok
@@ -91,7 +98,9 @@ objectoutliner_ossa.sil:1 ok
 onone_simplifications_trivial_enum.sil:1 ok
 optimize_cond_fails.sil:1 ok
 ownership_model_eliminator.sil:1 ok
+pack_inliner_crash.sil:1 ok
 pack_specialization.sil:1 -loader
+performance_inliner_ownership.sil:1 ok
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
 predictable_memopt_ownership.sil:1 ok
@@ -105,7 +114,10 @@ redundant_load_elim_struct_deinit.sil:1 ok
 redundant_load_elim_struct_deinit.sil:2 ok
 redundant_load_elim_with_casts.sil:1 ok
 ref_elt_addr.sil:1 ok
+remove_unused_func.sil:1 ok
+remove_unused_func.sil:2 ok
 resilience_and_stack_promotion.sil:6 -upstream
+return_borrow_inlining.sil:1 ok
 side_effects.sil:1 ok
 sil_cloner_no_substitution_map.sil:1 ok
 sil_combine_init_borrow_addr.sil:1 ok
@@ -199,6 +211,7 @@ simplify_unchecked_switch_enum.sil:2 ok
 simplify_unconditional_check_cast.sil:1 -isolation
 simplify_value_to_bridge_object.sil:1 ok
 simplify_witness_method.sil:1 -printer
+specialize_cg_update_crash.sil:4 ok
 stack_promotion.sil:1 ok
 stack_protection.sil:1 ok
 stack_protection.sil:2 ok
@@ -211,5 +224,6 @@ templvalueopt.sil:1 ok
 templvalueopt_ossa.sil:1 ok
 trivial_ownership_elimination.sil:1 ok
 unconditional_checked_cast_addr_copy.sil:4 ok
+variadic_generics.sil:1 -packs
 witness-call-specialization.sil:1 ok
 witness-call-specialization.sil:2 ok

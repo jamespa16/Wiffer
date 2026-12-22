@@ -64,7 +64,7 @@ extension BridgedPassContext {
       var v = v
       if caller.hasOwnership {
         if v.type.isAddress {
-          if a.isLexical, !a.convention.isInout, callee.isDeinitBarrier,
+          if a.isLexical, !a.convention.isInout, i >= callee.numIndirectResultArguments, callee.isDeinitBarrier,
              let s = v.accessBase.nsilAllocStack { s.bridged.node.flags[NsilBit.lexical] = true }
         } else if a.convention.isGuaranteed {
           let s = soptScope(v, a, callee, owned: false)
@@ -178,10 +178,12 @@ extension BridgedPassContext {
       case is UnwindInst: leave(unwind?.to, [])
       case is ThrowInst: leave(error, [t.operands[0].value])
       case is ThrowAddrInst: leave(error, [])
+      // What the caller has not ended yet has to end here.
+      case is UnreachableInst: if caller.hasOwnership { c.setNeedCompleteLifetimes(to: true) }
       default: break
       }
     }
-    if !enclosing.isEmpty, let result {
+    if !enclosing.isEmpty, let result = result as? Argument {
       // The borrows that the callee returned from end where the result does.
       soptEndEnclosing(enclosing, of: result, c)
     }
@@ -220,25 +222,54 @@ extension BridgedPassContext {
   }
 }
 
-/// Ends the borrows after the last uses of a guaranteed result.
-private func soptEndEnclosing(_ enclosing: [Value], of result: Value, _ c: FunctionPassContext) {
-  var range = InstructionRange(begin: result.parentBlock.instructions.first!, c)
-  defer { range.deinitialize() }
-  var work: [Value] = [result]
-  while let v = work.popLast() {
-    for u in v.uses {
+/// Ends the borrows after the last uses of a guaranteed result, also of phis that it flows into
+/// (SILInlineCloner::fixupReturnBorrow).
+private func soptEndEnclosing(_ enclosing: [Value], of result: Argument, _ c: FunctionPassContext) {
+  let enclosing = enclosing.filter { $0.ownership == .guaranteed }
+  updateBorrowedFrom(for: CollectionOfOne(Phi(result)!), c)
+  var updaters = enclosing.map { v -> SSAUpdater<FunctionPassContext> in
+    var u = SSAUpdater(type: v.type, ownership: .guaranteed, c)
+    u.addAvailableValue(v, in: v.parentBlock)
+    return u
+  }
+  defer { for i in updaters.indices { updaters[i].deinitialize() } }
+  func values(in b: BasicBlock) -> [Value] { updaters.indices.map { updaters[$0].getValue(atEndOf: b) } }
+
+  var phis: [Argument] = [result], next = 0
+  while next < phis.count {
+    var range = InstructionRange(begin: phis[next].parentBlock.instructions.first!, c)
+    defer { range.deinitialize() }
+    var walker = InteriorUseWalker(definingValue: phis[next], ignoreEscape: true, visitInnerUses: false, c) { u in
       range.insert(u.instruction)
-      if let f = u.instruction as? SingleValueInstruction, f.ownership == .guaranteed, !(f is BeginBorrowInst) { work.append(f) }
+      if let phi = Phi(using: u), phi.value.ownership == .guaranteed, !phi.isReborrow, !phis.contains(where: { $0 == phi.value }) {
+        phis.append(phi.value)
+      }
+      return .continueWalk
+    }
+    _ = walker.visitUses()
+    walker.deinitialize()
+    next += 1
+    for e in Array(range.ends) {
+      switch e {
+      case is BranchInst: break       // goes on in a phi
+      case let r where r.nsilAsReturnInstruction != nil:
+        let old = r.operands.dropFirst().map { $0.value.bridged }
+        let b = Builder(before: r, c)
+        _ = b.bridged.createReturnBorrow(r.operands[0].value.bridged, old + values(in: r.parentBlock).map { $0.bridged })
+        c.erase(instruction: r)
+      case let t as TermInst:
+        for s in t.successors { for v in values(in: s) { Builder(before: s.instructions.first!, c).createEndBorrow(of: v) } }
+      default:
+        let b = Builder(after: e, c)
+        for v in values(in: e.parentBlock) { b.createEndBorrow(of: v) }
+      }
+    }
+    for e in Array(range.exits) {
+      let b = Builder(before: e, c)
+      for v in values(in: e.parentBlock) { b.createEndBorrow(of: v) }
     }
   }
-  for e in range.ends {
-    let b = Builder(after: e, c)
-    for v in enclosing where v.ownership == .guaranteed { b.createEndBorrow(of: v) }
-  }
-  for e in range.exits {
-    let b = Builder(before: e, c)
-    for v in enclosing where v.ownership == .guaranteed { b.createEndBorrow(of: v) }
-  }
+  for u in updaters { updateGuaranteedPhis(phis: u.insertedPhis, c) }
 }
 
 extension AccessBase {

@@ -397,6 +397,7 @@ func stTestPipelines(_ t: Tests, _ w: NtWorld) {
     t.equal(twice, "", "names are unique")
     for n in soptOwnershipPasses + soptLoweredPasses { t.check(seen.contains(String(BridgedStringRef(n))), "ownership of a pass that is here") }
     let f = w.function("f", [(w.c, .Direct_Guaranteed)], [(w.int, .Unowned)])
+    f.f.nsilLinkage = .Public
     do {
         let copy = f.b.createCopyValue(operand: f.args(0)), borrow = f.b.createBeginBorrow(of: copy)
         let v = f.b.createLoad(fromAddress: f.b.createRefElementAddrForTest(borrow, fieldIndex: 0, w), ownership: .trivial)
