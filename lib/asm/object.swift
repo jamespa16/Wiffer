@@ -109,7 +109,7 @@ final class AsmAssembler {
     var line = 0
     var finished = false
 
-    // Reader state (reader.swift).
+    // Reader state (asm_reader.swift).
     var frames: [AsmFrame] = []
     var conds: [AsmCond] = []
     var capture: AsmCapture? = nil

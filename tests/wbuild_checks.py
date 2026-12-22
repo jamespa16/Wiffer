@@ -108,7 +108,8 @@ def wbuild_checks(s, fixture, timeout, check):
           and "wbuild: failed: user/p_y" in got and "user/plain" not in got,
           "an edit rebuilds its user, which needs a compiler", repr(got))
     got = run("wbuild install")
-    check("install isn't implemented yet" in got and "/boot: no EFI system partition" in got, "install says what's missing", repr(got))
+    # (tests/install_checks.py installs real ones.)
+    check("wbuild: build/kernel.elf: not an ELF file\n" in got, "install refuses the stand-in kernel", repr(got))
 
     s.command("cd /")
     summary = re.compile(r"wbuild: ok: 5 jobs, 0 cached, at most (\d) at once, (\d+) ms")

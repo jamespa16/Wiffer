@@ -25,19 +25,26 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import mkimage  # SH11: the self-host disk image
 import fat32  # Phase Z: the host-side FAT32 tool (formats and checks images)
 import wbuild_checks  # SH12: the `wbuild` section
+import install_checks  # SH12: wbuild install, reboot, wiffer-previous
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO = os.path.join(ROOT, "build", "wiffer.iso")  # boots into the desktop
 NODESKTOP_ISO = os.path.join(ROOT, "build", "wiffer-nodesktop.iso")  # cmdline `nodesktop`
 # WIFFER_UEFI=1 boots through OVMF instead of SeaBIOS: WIFFER_OVMF (run.sh sets
 # it), else Homebrew qemu's edk2.
-FIRMWARE = []
-if os.environ.get("WIFFER_UEFI"):
-    _ovmf = os.environ.get("WIFFER_OVMF")
-    if not _ovmf:
-        _prefix = subprocess.run(["brew", "--prefix", "qemu"], capture_output=True, text=True).stdout.strip()
-        _ovmf = f"{_prefix}/share/qemu/edk2-x86_64-code.fd"
-    FIRMWARE = ["-drive", f"if=pflash,format=raw,readonly=on,file={_ovmf}"]
+def ovmf_path() -> str:
+    if os.environ.get("WIFFER_OVMF"):
+        return os.environ["WIFFER_OVMF"]
+    try:
+        prefix = subprocess.run(["brew", "--prefix", "qemu"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return ""
+    return f"{prefix}/share/qemu/edk2-x86_64-code.fd"
+
+def firmware_args(uefi: bool) -> list:
+    return ["-drive", f"if=pflash,format=raw,readonly=on,file={ovmf_path()}"] if uefi else []
+
+FIRMWARE = firmware_args(bool(os.environ.get("WIFFER_UEFI")))
 
 # Virtual CPU count for every QEMU (run.sh --smp N sets WIFFER_SMP).
 SMP = os.environ.get("WIFFER_SMP", "4")
@@ -329,7 +336,10 @@ if int(SMP) >= 2:
 
 class Session:
     def __init__(self, extra_args=(), monitor=False, exit_device=True, iso=ISO, net=True, hostfwd=None,
-                 display="none", qemu=None, mem="1G"):
+                 display="none", qemu=None, mem="1G", firmware=None, reboots=False):
+        """`firmware`: QEMU arguments (default: BIOS, or OVMF with
+        WIFFER_UEFI). `reboots`: a reset starts the machine again instead of
+        ending QEMU."""
         self.monitor_path = None
         self.mon = None  # connected monitor socket, opened on first use
         self.cursor = None  # mouse sprite (x, y) on screen, if known
@@ -339,8 +349,8 @@ class Session:
             self.monitor_path = os.path.join(self.mondir, "mon.sock")
             mon = f"unix:{self.monitor_path},server,nowait"
         args = [qemu or QEMU, "-M", "q35", "-m", mem, "-cpu", "max", "-smp", SMP,
-                *(["-cdrom", iso, "-boot", "d"] if iso else []), "-no-reboot", "-display", display,
-                "-serial", "stdio", "-monitor", mon, *ACCEL, *FIRMWARE, *extra_args]
+                *(["-cdrom", iso, "-boot", "d"] if iso else []), *([] if reboots else ["-no-reboot"]), "-display", display,
+                "-serial", "stdio", "-monitor", mon, *ACCEL, *(FIRMWARE if firmware is None else firmware), *extra_args]
         if net and not NONET:
             args += NET_ARGS
             if hostfwd:  # Part 7D: (host port, guest port) for `tcplisten`
@@ -756,6 +766,7 @@ def main():
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
     ap.add_argument("--wbuild-only", action="store_true", help="run only the SH12 `wbuild` section (one QEMU)")
     ap.add_argument("--selfhost-only", action="store_true", help="run only the SH11 `selfhost` section (its own disk image)")
+    ap.add_argument("--install-only", action="store_true", help="run only the SH12 `selfhost-install` sections (BIOS and UEFI)")
     opts = ap.parse_args()
     if opts.wbuild_only:  # development: just /bin/wbuild
         n = wbuild_section(opts.timeout)
@@ -764,6 +775,10 @@ def main():
     if opts.selfhost_only:
         n = selfhost_section(opts.timeout)
         print(f"{n} selfhost check failure(s)")
+        return 1 if n else 0
+    if opts.install_only:
+        n = install_section(opts.timeout)
+        print(f"{n} selfhost-install check failure(s)")
         return 1 if n else 0
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
@@ -1034,6 +1049,7 @@ def main():
             failures += venus_section(opts.timeout)
         if SELFHOST:
             failures += selfhost_section(opts.timeout)
+            failures += install_section(opts.timeout)
 
         # The boot mounted the scratch image (or, with --nodisk, there was none).
         mounted = b"vda: FAT32 'WIFFER' mounted at /disk" in s.log
@@ -4436,6 +4452,35 @@ def selfhost_section(timeout: float) -> int:
         if os.path.exists(img):
             os.unlink(img)
         os.rmdir(d)
+    return failures
+
+
+def install_section(timeout: float) -> int:
+    """SH12: `selfhost-install`: another kernel installed inside Wiffer boots
+    after `reboot`, and `wiffer-previous` boots the old one, with BIOS (and
+    power cuts) and with UEFI, whatever the rest of the run uses."""
+    failures = 0
+    for name, uefi in (("selfhost-install", False), ("selfhost-install-uefi", True)):
+        if uefi and not os.path.isfile(ovmf_path()):
+            print(f"SKIP {name}: no UEFI firmware (OVMF; set WIFFER_OVMF)")
+            continue
+        def check(ok, label, detail=""):
+            nonlocal failures
+            failures += not ok
+            print(f"{'PASS' if ok else 'FAIL'}: {name}: {label}" + ("" if ok else f"\n  {detail}"))
+            return ok
+        d = tempfile.mkdtemp(prefix="wifferinstall")
+        img = os.path.join(d, "install.img")
+        started = time.time()
+        try:
+            start = lambda: Session(monitor=True, iso=None, extra_args=disk_args(img), exit_device=False,
+                                    firmware=firmware_args(uefi), reboots=True)
+            install_checks.install_checks(start, img, ROOT, uefi, timeout, check)
+        finally:
+            if os.path.exists(img):
+                os.unlink(img)
+            os.rmdir(d)
+        print(f"{name}: {time.time() - started:.0f} s")
     return failures
 
 

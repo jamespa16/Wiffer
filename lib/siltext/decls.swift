@@ -44,6 +44,8 @@ struct StxTypeDecl {
     var isNoncopyable = false
     /// `@_rawLayout(...)`: storage that no field describes.
     var hasRawLayout = false
+    /// `@objc protocol P`, which only classes conform to.
+    var isObjC = false
     /// `@_eagerMove`, `@_lexical`: when values of the type end.
     var isEagerMove = false, isLexical = false
     var isFinal = false
@@ -129,7 +131,7 @@ extension StxTypeTable {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, eagerMove = false, lexical = false, final = false, addressable = false
+        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false
         var ownership = StxField.Ownership.strong, access = StxTypeDecl.Access.internal, usableFromInline = false
         while true {
             q.blanks()
@@ -137,6 +139,7 @@ extension StxTypeTable {
                 q.pos += 1
                 if q.looking(atWord: "_hasStorage") { stored = true }
                 if q.looking(atWord: "_rawLayout") { rawLayout = true }
+                if q.looking(atWord: "objc") { isObjC = true }
                 if q.looking(atWord: "_eagerMove") { eagerMove = true }
                 if q.looking(atWord: "_lexical") { lexical = true }
                 if q.looking(atWord: "usableFromInline") { usableFromInline = true }
@@ -200,6 +203,7 @@ extension StxTypeTable {
                 repeat {
                     q.blanks()
                     var c = StxCase(name: try q.word(), isIndirect: isIndirect || indirectEnums.contains(decl))
+                    q.blanks()
                     if q.c == 0x28 { c.payload = try q.type() }
                     decls[decl].cases.append(c)
                 } while q.accept(0x2c)
@@ -256,6 +260,7 @@ extension StxTypeTable {
             }
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.hasRawLayout = rawLayout
+            d.isObjC = isObjC
             d.isEagerMove = eagerMove
             d.isLexical = lexical
             d.isFinal = final

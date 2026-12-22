@@ -474,7 +474,7 @@ public struct BridgedASTType {
   public var canonical: BridgedCanType { BridgedCanType(type: type) }
 
   func isKind(_ k: NsilTypeKind) -> Bool { node.kind == k }
-  private func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
+  func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
   private func child(_ i: Int) -> BridgedASTType { node.children[i] }
 
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
@@ -534,6 +534,16 @@ public struct BridgedASTType {
       }
     }
     for p in n.protocols where p.requiresClass { return true }
+    return false
+  }
+  /// `any P<Int>`, here or in a part of the type.
+  var hasParameterizedExistential: Bool {
+    var work = [self]
+    while let t = work.popLast() {
+      let n = t.node
+      if n.kind == .existential && n.children.contains(where: { $0.node.decl.decl is ProtocolDecl && !$0.node.children.isEmpty }) { return true }
+      work += n.children
+    }
     return false
   }
   public func isDynamicSelf() -> Bool { isKind(.dynamicSelf) }

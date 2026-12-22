@@ -117,21 +117,92 @@ class TestImage(unittest.TestCase):
             v.write(mkimage.MANIFEST, b"\xff\0garbage" * 1000)
         self.assertEqual(self.sync(), (4, 0))
 
-    def test_boot_files(self):
+    def build(self, mark):
+        """A stand-in for build/, whose files say `mark`."""
         build = os.path.join(self.tmp.name, "build")
-        os.mkdir(build)
+        os.makedirs(build, exist_ok=True)
         for name in ("kernel.elf", "rootfs.tar"):
             with open(os.path.join(build, name), "wb") as f:
-                f.write(name.encode() * 1000)
-        self.assertEqual(len(mkimage.sync_boot(self.img, "", build)), 6)
-        self.assertEqual(mkimage.sync_boot(self.img, "", build), [])
-        self.assertEqual(mkimage.sync_boot(self.img, "nodesktop", build), ["/limine/limine.conf"])
+                f.write(f"{name} {mark} ".encode() * 1000)
+        return build
+
+    def boot(self, build, cmdline=""):
+        got = mkimage.sync_boot(self.img, cmdline, build)
         self.assertEqual(fat32.fsck(self.img, "esp"), [])
+        return got
+
+    def marks(self):
+        """What /boot's pairs say: kernel, rootfs, previous kernel, previous rootfs."""
+        with fat32.Volume(self.img, readonly=True, part="esp") as v:
+            return [v.read(p).split()[1].decode() if v.exists(p) else None
+                    for p in ("/kernel.elf", "/rootfs.tar", "/kernel.elf.prev", "/rootfs.tar.prev")]
+
+    def test_boot_files(self):
+        build = self.build("one")
+        self.assertEqual(len(self.boot(build)), 8)
+        self.assertEqual(self.marks(), ["one"] * 4)
+        self.assertEqual(self.boot(build), [])
+        self.assertEqual(self.boot(build, "nodesktop"), ["/limine/limine.conf"])
         with fat32.Volume(self.img, readonly=True, part="esp") as v:
             conf = v.read("/limine/limine.conf").decode()
-            self.assertIn("path: boot():/kernel.elf\n", conf)
-            self.assertIn("cmdline: nodesktop\n", conf)
-            self.assertEqual(v.read("/kernel.elf"), b"kernel.elf" * 1000)
+        head, first, second = conf.split("\n/")
+        self.assertIn("timeout: 3\n", head)
+        self.assertIn("default_entry: 1\n", head)
+        for entry, name, suffix in ((first, "wiffer", ""), (second, "wiffer-previous", ".prev")):
+            lines = [line.strip() for line in entry.strip().splitlines()]
+            self.assertEqual(lines, [name, "protocol: limine", f"path: boot():/kernel.elf{suffix}",
+                                     f"module_path: boot():/rootfs.tar{suffix}", "module_string: rootfs",
+                                     "module_path: boot():/fat32-lfn.sparse", "module_string: fat32-lfn",
+                                     "cmdline: nodesktop"])
+
+    def install(self, mark):
+        """What `wbuild install` leaves: the pair there becomes .prev."""
+        with fat32.Volume(self.img, part="esp") as v:
+            for p in mkimage.PAIR:
+                v.write(p + ".prev", v.read(p))
+                v.write(p, f"{p[1:]} {mark} ".encode() * 900)
+
+    def test_an_installed_pair_stays(self):
+        build = self.build("one")
+        self.boot(build)
+        self.install("guest")
+        self.assertEqual(self.boot(build), [])
+        self.assertEqual(self.boot(build, "nodesktop"), ["/limine/limine.conf"])
+        self.assertEqual(self.marks(), ["guest", "guest", "one", "one"])
+        # Another build on the host replaces it, both files even if only one changed.
+        with open(os.path.join(build, "rootfs.tar"), "ab") as f:
+            f.write(b"more")
+        self.assertEqual(self.boot(build, "nodesktop"), ["/kernel.elf", "/rootfs.tar"])
+        self.assertEqual(self.marks(), ["one"] * 4)
+        self.assertEqual(self.boot(build, "nodesktop"), [])
+        # And from then on it is the host's again; .prev stays the guest's.
+        self.install("guest")
+        self.assertEqual(self.boot(self.build("two"), "nodesktop"), ["/kernel.elf", "/rootfs.tar"])
+        self.assertEqual(self.marks(), ["two", "two", "one", "one"])
+
+    def test_an_install_cut_short(self):
+        build = self.build("one")
+        self.boot(build)
+        self.install("guest")
+        with fat32.Volume(self.img, part="esp") as v:
+            v.remove("/kernel.elf")
+        self.assertEqual(self.boot(build), ["/kernel.elf", "/rootfs.tar"])
+        self.assertEqual(self.marks(), ["one"] * 4)
+        with fat32.Volume(self.img, part="esp") as v:
+            v.remove("/rootfs.tar.prev")
+        self.assertEqual(self.boot(build), ["/kernel.elf.prev", "/rootfs.tar.prev"])
+
+    def test_boot_manifest(self):
+        build = self.build("one")
+        self.boot(build)
+        for bad in (None, b"\xff\0garbage" * 1000):  # an image from before there was one, a damaged one
+            self.install("guest")
+            with fat32.Volume(self.img, part="esp") as v:
+                v.remove(mkimage.BOOT_MANIFEST)
+                if bad:
+                    v.write(mkimage.BOOT_MANIFEST, bad)
+            self.assertEqual(self.boot(build), ["/kernel.elf", "/rootfs.tar"])
+            self.assertEqual(self.boot(build), [])
 
     def test_reserve_and_patch(self):
         with fat32.Volume(self.img, part="data") as v:

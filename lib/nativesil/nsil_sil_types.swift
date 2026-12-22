@@ -162,12 +162,14 @@ extension NsilASTContext {
     }
     if i.traits.contains(.eagerMove) { p.remove(.lexical) }
     if !p.contains(.trivial) && i.traits.contains(.lexical) { p.insert(.lexical) }
-    if i.traits.contains(.moveOnly) {
+    let ofArguments = i.traits.intersection([.copyableIfArguments, .escapableIfArguments]) == [] ? []
+      : n.children.reduce(into: NsilTypeProperties()) { $0.formUnion(properties(of: $1)) }
+    if i.traits.contains(.moveOnly) || (i.traits.contains(.copyableIfArguments) && ofArguments.contains(.moveOnly)) {
       // Move-only values with a deinit are never trivial.
       p.insert([.moveOnly, .lexical]); p.remove([.trivial, .trivialButNonEscapable])
     }
     if i.destructor != nil { p.insert(.customDeinit); p.remove([.trivial, .trivialButNonEscapable]) }
-    if i.traits.contains(.nonEscapable) { p.insert(.nonEscapable) }
+    if i.traits.contains(.nonEscapable) || (i.traits.contains(.escapableIfArguments) && ofArguments.contains(.nonEscapable)) { p.insert(.nonEscapable) }
     if i.traits.contains(.addressableForDeps) { p.insert(.addressableForDeps) }
     if i.traits.contains(.unreferenceableStorage) {
       p.remove(.empty)
@@ -652,6 +654,21 @@ extension NsilASTContext {
       k.a = n.a; k.b = n.b; k.c = n.c; k.decl = n.decl; k.name = n.name; k.labels = n.labels; k.signature = n.signature
       k.children = [l]
       return type(k)
+    case .silFunction:
+      // A parameter of a function that is a parameter.
+      guard o.kind == .silFunction, let f = n.function, let g = o.function, f.patternSignature.isNull, g.patternSignature.isNull,
+            f.parameters.count == g.parameters.count, f.yields.count == g.yields.count, f.results.count == g.results.count,
+            (f.errorResult == nil) == (g.errorResult == nil) else { return t }
+      var patterns: [BridgedASTType] = [], i = 0, hasChanged = false
+      g.forEachType { patterns.append($0.getRawType()) }
+      let c = f.mapTypes { x in
+        defer { i += 1 }
+        if !x.contains(.formal) || x.type == patterns[i].type { return x }
+        let l = lower(x, pattern: patterns[i], in: sig)
+        if l.type != x.type { hasChanged = true }
+        return l
+      }
+      return hasChanged ? silFunctionType(c) : t
     default: return t
     }
   }
@@ -715,11 +732,12 @@ extension NsilASTContext {
   }
 
   private func lowerFunction(_ t: BridgedASTType, pattern p: BridgedASTType, _ patternSignature: BridgedGenericSignature) -> BridgedASTType {
-    let n = t.node, o = p.node, f = n.function!
-    // Only function values: thick, or thin where the pattern is a function too. A thin function
-    // in place of a `T` stays what it is: nothing could hold what a thunk would need.
+    let n = t.node, f = n.function!
+    // Only function values: thick or thin. A thin function in place of a `T` is lowered as it
+    // is by itself: nothing could hold what a thunk would need.
+    let p = f.representation == .Thin && isTypeVariable(p.node) ? t : p, o = p.node
     if isGeneric(o), isTypeVariable(o) || o.children.count == n.children.count, !n.contents.contains(.packExpansion),
-       f.representation == .Thick || f.representation == .Thin && !isTypeVariable(o) {
+       f.representation == .Thick || f.representation == .Thin {
       var g = Generalized(signature: patternSignature)
       let new = generalizeFunction(t, pattern: p, &g)
       if !g.params.isEmpty {

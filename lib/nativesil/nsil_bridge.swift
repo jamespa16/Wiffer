@@ -414,7 +414,7 @@ public struct BridgedFunction {
   public var obj: SwiftObject
   public init(obj: SwiftObject) { self.obj = obj }
   public var node: NsilFunctionNode { obj.getAs(NsilFunctionNode.self) }
-  private var info: NsilFunctionInfo { node.nsilType.node.function! }
+  var info: NsilFunctionInfo { node.nsilType.node.function! }
   private func flag(_ f: NsilFunctionFlags) -> Bool { node.flags.contains(f) }
   private var decl: Decl? { node.nsilDeclRef?.decl }
 

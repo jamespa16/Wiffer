@@ -125,6 +125,11 @@ func unpackUstar(_ tar: UnsafeRawBufferPointer, into fs: FileSystem) throws(Usta
 /// The boot module to unpack: the one whose cmdline (limine.conf
 /// module_string) is "rootfs", else the first.
 func rootfsModule() -> UnsafeRawBufferPointer? {
+    guard let f = rootfsModuleFile(), let base = f.pointee.address else { return nil }
+    return UnsafeRawBufferPointer(start: base, count: Int(f.pointee.size))
+}
+
+func rootfsModuleFile() -> UnsafeMutablePointer<limine_file>? {
     guard let resp = module_request.response, let modules = resp.pointee.modules else { return nil }
     let count = Int(resp.pointee.module_count)
     var chosen: UnsafeMutablePointer<limine_file>? = nil
@@ -133,8 +138,7 @@ func rootfsModule() -> UnsafeRawBufferPointer? {
         if chosen == nil { chosen = f }
         if let s = f.pointee.string, cStringIs(s, "rootfs") { chosen = f; break }
     }
-    guard let f = chosen, let base = f.pointee.address else { return nil }
-    return UnsafeRawBufferPointer(start: base, count: Int(f.pointee.size))
+    return chosen
 }
 
 /// The boot module whose cmdline (module_string) is exactly `name`, if any

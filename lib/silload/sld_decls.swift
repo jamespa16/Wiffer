@@ -124,13 +124,13 @@ extension SldLoader {
         let name = String(lastName(d.path)), out: NominalTypeDecl
         switch d.kind {
         case .protocol:
-            var inherits: [ProtocolDecl] = [], isClass = false
+            var inherits: [ProtocolDecl] = [], isClass = d.isObjC
             for t in d.inherited {
-                if ctx[t].kind == .name && ctx[t].name == words.anyObject { isClass = true; continue }
+                // `protocol P: class` is how it was once written.
+                if ctx[t].kind == .name && (ctx[t].name == words.anyObject || ctx.string(ctx[t].name) == "class") { isClass = true; continue }
                 guard ctx[t].kind == .name || ctx[t].kind == .member else { continue }
-                // `protocol P : C`, C a class: only its subclasses conform.
-                let i = table.index(table.path(table.canonical(t)))
-                if i >= 0 && table.decls[i].kind == .class { isClass = true; continue }
+                // `protocol P: C`: a superclass. Its declaration may need this one.
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class { isClass = true; continue }
                 if let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl { inherits.append(p) }
             }
             out = ast.makeProtocol(name, in: parent, inherits: inherits, requiresClass: isClass, isMarker: isMarker(d.path))
@@ -148,7 +148,14 @@ extension SldLoader {
         out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
         declIndex[SwiftObject(out)] = i
-        if d.kind != .protocol {
+        if d.kind == .protocol {
+            for t in d.inherited where ctx[t].kind == .name || ctx[t].kind == .member || ctx[t].kind == .generic {
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class {
+                    out.nsilSetSuperclass(try type(t, declScope(i), lowered: false))
+                    break
+                }
+            }
+        } else {
             if let first = d.inherited.first, d.kind == .class, try !isProtocol(first) {
                 out.nsilSetSuperclass(try type(first, declScope(i), lowered: false))
             }
@@ -259,9 +266,9 @@ extension SldLoader {
             (conformancesByDecl?[i] ?? []).contains { ctx[$0.protocol].kind == .name && ctx[$0.protocol].name == p }
         }
         for x in t.inherited where ctx[x].kind == .inverse {
-            // `extension Optional : Copyable where Wrapped : Copyable`: then its fields say it.
+            // `extension Optional : Copyable where Wrapped : Copyable`
             let p = ctx[ctx.elem(x, 0).type].name
-            if conditionally(p) { continue }
+            if conditionally(p) { traits.insert(p == words.copyable ? .copyableIfArguments : .escapableIfArguments); continue }
             if p == words.copyable { traits.insert(.moveOnly) }
             if p == words.escapable { traits.insert(.nonEscapable) }
         }

@@ -79,7 +79,7 @@ public struct BridgedBuilder {
     let p = m.makeInst(kind, location ?? regularLocation, operands: operands,
                        typeDependent: mentions.isEmpty ? [] : m.typeDependentOperands(mentions, in: insertionFunction), type: type, extra: extra)
     let n = nsilInst(p)
-    if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands, of: n) }
+    if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
     configure(n)
     n.retainReferencedFunctions()
     if kind == .structInst || kind == .enumInst { nsilForwardToInit(n, function) }
@@ -822,7 +822,7 @@ extension NsilModule {
     let i = BridgedInstruction(p)
     if let o = s.forwardingOwnership { n.storedOwnership = o._bridged } else if s.kind == .markDependenceInst {
       n.storedOwnership = s.operands[0].bridged.getOwnership()
-    } else if i.shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands, of: n) }
+    } else if i.shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
     n.retainReferencedFunctions()
 
     let b = block.bridged

@@ -349,6 +349,56 @@ func ntTestEffects(_ t: Tests, _ w: NtWorld) {
     f.ret()
 }
 
+/// Ownership and memory rules that the comparison with upstream (lib/silload) found wrong.
+func ntTestRules(_ t: Tests, _ w: NtWorld) {
+    t.section("rules")
+    func use(_ i: Instruction, _ k: Int) -> NsilOperandUse { nsilOperandOwnership(i.operands[k].bridged) }
+    // A result `C` without @owned: a retain follows, so it counts as owned.
+    let plain = w.function("unowned", [], [(w.c, .Unowned)])
+    let f = w.function("rules", [(w.c, .Direct_Guaranteed), (w.i64, .Direct_Unowned)], [(w.c, .Unowned)])
+    let r = f.b.createFunctionRef(plain.f)
+    let a = f.b.createApply(function: r, SubstitutionMap(), arguments: [])
+    t.check(a.ownership == .owned, "an unowned result is owned")
+    let back = f.b.createReturn(of: a)
+    t.check(use(back, 0) == .ForwardingConsume, "and returned like that")
+    // What a return does follows from the function's type, whatever the value is.
+    let o = w.function("enum", [], [(w.optC, .Owned)])
+    let none = o.b.createEnum(caseIndex: 0, payload: nil, enumType: w.optC)
+    let ret = o.b.createReturn(of: none)
+    t.check(none.ownership == .none && use(ret, 0) == .ForwardingConsume, "a value without ownership is returned as an owned one")
+    t.check(nsilCanAccept(use(ret, 0), none.bridged.getOwnership()), "which is allowed")
+
+    // struct File: ~Copyable { var fd: Builtin.Int64 }
+    let file = w.ast.makeStruct("File", in: w.main)
+    _ = file.nsilSetFields([("fd", w.i64.rawType.bridged, false)])
+    file.nsilSetTraits([.moveOnly])
+    let fileType = BridgedType(w.ast.nominalType(file)).type
+    let g = w.function("noncopyable", [(w.i64, .Direct_Unowned)])
+    let s = g.b.createStruct(type: fileType, elements: [g.args(0)])
+    let tuple = g.b.createTuple(type: BridgedType(w.ast.tupleType([w.i64.rawType.bridged, w.i64.rawType.bridged])).type, elements: [g.args(0), g.args(0)])
+    t.check(s.ownership == .owned && tuple.ownership == .none, "a noncopyable struct of trivial values is owned")
+
+    // An effect is found through what wraps the function.
+    let h = w.function("wrapped", [])
+    let pure = w.function("pure", [])
+    pure.f.bridged.node.nsilEffectAttribute = .ReadNone
+    let ref = h.b.createFunctionRef(pure.f)
+    let thick = h.b.createThinToThickFunction(thinFunction: ref, resultType: ref.type.bridged.getFunctionTypeWithRepresentation(.Thick).type)
+    let call = h.b.createApply(function: thick, SubstitutionMap(), arguments: [])
+    t.check(!call.mayReadOrWriteMemory, "[readnone] through thin_to_thick_function")
+
+    // Casts: between classes the object stays the same; AnyObject may be a box with a value.
+    func cast(_ from: BridgedASTType, _ to: BridgedASTType) -> Bool {
+        let k = w.function("cast\(w.module.functions.count)", [(BridgedType(from).type, .Direct_Owned)])
+        var spec = NsilInstSpec(.unconditionalCheckedCastInst)
+        spec.operands = [k.args(0)]; spec.types = [BridgedType(to)]; spec.formalTypes = [from, to]
+        return nsilCastPreservesOwnership(w.module.append(spec, to: k.entry)!.bridged)
+    }
+    let c = w.c.rawType.bridged, d = w.d.rawType.bridged, any = w.ast.existentialType([], flags: NsilExistentialFlags.anyObject)
+    t.check(cast(c, d) && cast(w.optC.rawType.bridged, d) && cast(c, any), "casts of an object")
+    t.check(!cast(any, d) && !cast(w.int.rawType.bridged, any), "casts that may make or open a box")
+}
+
 func ntTestTables(_ t: Tests, _ w: NtWorld) {
     t.section("tables")
     let m = w.ast.makeFunc("run", in: w.classDecl), pm = w.ast.makeFunc("run", in: w.protoDecl)

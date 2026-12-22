@@ -1,0 +1,194 @@
+// Programs that swiftc turned into SIL (fixtures/gen.sh), lowered, linked by lib/wld and run
+// in lib/codegen's interpreter: they must say what swiftc's own build of them says.
+// Then what is an error, and mutants, which must never trap.
+
+let pageAt: UInt64 = 0x1_0080_0000        // fixtures/prelude.swift
+let programBase: UInt64 = 0x1_0000_0000
+
+/// A SIL text through the loader and the lowering of `roots` (nil: what a program is linked from).
+struct Lowered {
+    var errors: [SldError] = []
+    var problems: [SlwProblem] = []
+    var object: [UInt8]? = nil
+    var failure = ""
+    var functions = 0
+}
+
+/// The standard library's types, for all texts read with this context.
+final class Library {
+    let ctx = StxContext()
+    let types: StxTypeTable
+    init(_ text: [UInt8]) {
+        types = StxTypeTable(ctx)
+        types.add(text)
+        types.addShims()
+        types.endLibrary()
+    }
+}
+
+@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false) -> Lowered {
+    var r = Lowered()
+    let reader = StxReader(library.ctx, text, mode: mode)
+    var items: [StxItem] = []
+    do throws(StxError) { while let i = try reader.next() { items.append(i) } } catch { r.failure = "siltext: \(error.message)"; return r }
+    let types = StxTypeTable(copying: library.types)
+    for i in items { if case .declaration(let d) = i { types.add(d) } }
+    let l = SldLoader(types)
+    r.errors = l.load(items)
+    do {
+        let m = SlwModule(l.module, SlwLayouts(l.ast))
+        m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : SlwModule.isRoot($0) })
+        r.problems = m.problems
+        r.functions = m.functionCount
+        do throws(SlwError) { r.object = try m.finish() } catch { r.failure = error.message }
+    }
+    withExtendedLifetime(l) {}
+    return r
+}
+
+/// What the program writes to its page, and how it ends.
+func runProgram(_ object: [UInt8]) -> (String, XStop) {
+    var o = WLDOptions()
+    o.entry = "main"; o.gcSections = true; o.defaultBase = programBase
+    let image: WLDOutput
+    do throws(WLDError) { image = try wldLink([WLDInput(name: "program.o", bytes: object)], o) } catch { return ("", .error("link: " + error.message)) }
+    guard let main = image.symbols["main"] else { return ("", .error("no main")) }
+    let m = XMachine(base: programBase, size: 32 << 20, stack: 1 << 20)
+    guard m.loadELF(image.bytes) else { return ("", .error("no program")) }
+    m.write(pageAt + 8, 8, 1)                   // argc
+    m.r[4] = m.stackHigh - 64
+    let stop = m.call(main, limit: 400_000_000)
+    // Whatever rsp is now, the page may be read.
+    m.r[4] = m.stackLow
+    var out: [UInt8] = []
+    let n = m.mem.loadUnaligned(fromByteOffset: Int(pageAt - programBase), as: UInt64.self)
+    for k in 0 ..< min(n, 100_000) { out.append(m.mem.load(fromByteOffset: Int(pageAt - programBase + 16 + k), as: UInt8.self)) }
+    return (String(decoding: out, as: UTF8.self), stop)
+}
+
+func programTests(_ t: Tests, _ library: Library) {
+    t.section("programs against swiftc")
+    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("values", .returned)] {
+        guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
+        for level in ["Onone", "Osize"] {
+            let what = name + " -" + level
+            guard let sil = t.readFile("lib/sillower/fixtures/\(name).\(level).sil") else { continue }
+            let r = lowerText(library, sil, .printed)
+            t.check(r.errors.isEmpty, what + ": loads", r.errors.first?.message ?? "")
+            guard let object = r.object else { t.check(false, what + ": lowers", r.failure); continue }
+            let (out, stop) = runProgram(object)
+            t.check(stop == end, what + ": how it ends", describe(stop))
+            t.equal(out, String(decoding: want, as: UTF8.self), what + ": what it says")
+        }
+    }
+}
+
+func describe(_ s: XStop) -> String {
+    switch s {
+    case .running: return "running"
+    case .returned: return "returned"
+    case .trapped: return "trapped"
+    case .stepLimit: return "too long"
+    case .error(let e): return e
+    }
+}
+
+/// What isn't there yet is an error with its name.
+func errorTests(_ t: Tests, _ library: Library) {
+    t.section("errors")
+    let start = "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nclass C { init() }\n"
+    func f(_ body: String, _ type: String = "() -> ()", _ arguments: String = "") -> String {
+        start + "sil @f : $@convention(thin) " + type + " {\nbb0" + (arguments.isEmpty ? "" : "(" + arguments + ")") + ":\n" + body + "\n}\n"
+    }
+    let cases: [(String, String)] = [
+        (f("  %0 = tuple ()\n  return %0"), ""),
+        (f("  unreachable"), ""),
+        (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), "f: strong_retain: not supported"),
+        (f("  %0 = alloc_ref $C\n  %1 = tuple ()\n  return %1"), "f: alloc_ref: not supported"),
+        (f("  %1 = builtin \"nonsense\"(%0) : $Builtin.Int64\n  %2 = tuple ()\n  return %2", "(Builtin.Int64) -> ()", "%0 : $Builtin.Int64"), "f: builtin: nonsense: not supported"),
+    ]
+    for (sil, want) in cases {
+        let r = lowerText(library, Array(sil.utf8), .source, all: true)
+        t.check(r.errors.isEmpty, "loads", r.errors.first?.message ?? "")
+        t.equal(r.failure, want, "error")
+        t.check((r.object != nil) == want.isEmpty, "an object only without errors")
+    }
+}
+
+/// One word in place of another of its kind: most of these load.
+func swapped(_ s: [UInt8], _ count: Int, _ rng: inout TestRandom) -> [UInt8] {
+    var words: [Range<Int>] = [], i = 0
+    func isWord(_ c: UInt8) -> Bool { c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a || c >= 0x61 && c <= 0x7a || c == 0x5f }
+    while i < s.count {
+        let from = i
+        if s[i] == 0x25 || s[i] == 0x24 || s[i] == 0x40 || s[i] == 0x23 { i += 1 }
+        while i < s.count && isWord(s[i]) { i += 1 }
+        if i > from { words.append(from ..< i) } else { i += 1 }
+    }
+    var changes: [(at: Range<Int>, with: Range<Int>)] = []
+    for _ in 0 ..< count {
+        let k = rng.below(words.count), a = words[k]
+        // From nearby: a value of another function is never defined.
+        for _ in 0 ..< 40 {
+            let b = words[max(0, min(words.count - 1, k + rng.below(120) - 60))]
+            if s[a.lowerBound] == s[b.lowerBound] && !s[a].elementsEqual(s[b]) { changes.append((a, b)); break }
+        }
+    }
+    changes.sort { $0.at.lowerBound < $1.at.lowerBound }
+    var out: [UInt8] = [], from = 0
+    out.reserveCapacity(s.count + 1000)
+    for c in changes where c.at.lowerBound >= from {
+        out += s[from ..< c.at.lowerBound]; out += s[c.with]
+        from = c.at.upperBound
+    }
+    return out + s[from...]
+}
+
+/// The text up to its first function, then each function.
+func splitFunctions(_ sil: [UInt8]) -> [[UInt8]] {
+    let mark = Array("\nsil ".utf8)
+    var out: [[UInt8]] = [], from = 0, i = 0
+    while i + 5 < sil.count {
+        if sil[i] == 10 && sil[i ..< i + 5].elementsEqual(mark) { out.append(Array(sil[from ... i])); from = i + 1 }
+        i += 1
+    }
+    return out + [Array(sil[from...])]
+}
+
+func mutants(_ t: Tests, _ text: [UInt8]) {
+    t.section("mutants")
+    var library = Library(text), rng = TestRandom(seed: 0x51_10e4)
+    var changed = 0, lowered = 0, refused = 0, unloaded = 0, causes: [String: Int] = [:]
+    func parses(_ f: [UInt8]) -> Bool {
+        let r = StxReader(library.ctx, f, mode: .source)
+        do { while try r.next() != nil {} } catch { return false }
+        return true
+    }
+    for name in ["values.Onone", "values.Osize", "numbers.Osize"] {
+        guard let sil = t.readFile("lib/sillower/fixtures/\(name).sil") else { continue }
+        let parts = splitFunctions(sil)
+        for k in 0 ..< 40 {
+            if k % 10 == 9 { library = Library(text) }
+            // The declarations stay, and a function with a syntax error stays as it was: one
+            // would keep the whole text from being read.
+            var m = parts[0]
+            for f in parts[1...] {
+                let x = f.count > 200 ? swapped(f, 1 + rng.below(3), &rng) : f
+                if x != f && parses(x) { m += x; changed += 1 } else { m += f }
+            }
+            let r = lowerText(library, m, .source, all: true)
+            lowered += r.functions; refused += r.problems.count; unloaded += r.errors.count
+            for p in r.problems { causes[p.message, default: 0] += 1 }
+        }
+    }
+    print("  \(changed) functions changed: \(unloaded) not loaded; \(lowered) lowered, \(refused) refused in \(causes.count) ways")
+    t.check(changed >= 1500 && lowered >= 3000 && refused >= 300, "the mutants get to the lowering")
+}
+
+func libTests(_ t: Tests) {
+    guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
+    let library = Library(text)
+    errorTests(t, library)
+    programTests(t, library)
+    mutants(t, text)
+}
