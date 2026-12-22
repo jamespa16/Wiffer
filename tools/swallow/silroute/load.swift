@@ -38,6 +38,31 @@ func slrAlignments(_ text: [UInt8], into out: inout [String: Int]) {
     }
 }
 
+/// The declarations without the default values of enum payloads (`case run(String? = nil)`),
+/// at which siltext gives the whole case up.
+func slrWithoutDefaults(_ text: [UInt8]) -> [UInt8] {
+    var out: [UInt8] = []
+    out.reserveCapacity(text.count)
+    for line in text.split(separator: 10, omittingEmptySubsequences: false) {
+        let words = line.split(separator: 32, maxSplits: 3)
+        if !words.prefix(2).contains(where: { $0.elementsEqual("case".utf8) }) || !line.contains(0x3d) { out += line; out.append(10); continue }
+        var depth = 0, skipping: Int? = nil, quoted = false, last: UInt8 = 0
+        for c in line {
+            if c == 0x22 && last != 0x5c { quoted.toggle() }
+            if !quoted {
+                if c == 0x29 || c == 0x5d { depth -= 1 }
+                if let d = skipping, depth < d || (c == 0x2c && depth == d) { skipping = nil }
+                if c == 0x3d && last == 0x20 && skipping == nil { skipping = depth }
+                if c == 0x28 || c == 0x5b { depth += 1 }
+            }
+            if skipping == nil { out.append(c) }
+            last = c
+        }
+        out.append(10)
+    }
+    return out
+}
+
 final class SlrProgram {
     let loader: SldLoader
     let layouts: SlwLayouts
@@ -62,7 +87,7 @@ final class SlrProgram {
         var items: [StxItem] = []
         do throws(StxError) {
             while let i = try reader.next() {
-                if case .declaration(let d) = i { types.add(d); slrAlignments(d, into: &alignments) } else { items.append(i) }
+                if case .declaration(let d) = i { types.add(slrWithoutDefaults(d)); slrAlignments(d, into: &alignments) } else { items.append(i) }
             }
         } catch {
             print("\(sil): \(error.message)")
