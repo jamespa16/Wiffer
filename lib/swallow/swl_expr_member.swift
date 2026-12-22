@@ -143,8 +143,8 @@ extension SwlExprChecker {
                 if types.kind(instance) == .existential, !isUsable(d, onExistential: instance) { continue }
             }
             var c = SwlChoice(decl: d.id, base: base)
-            c.isUnavailable = sema.isUnavailable(d)
-            c.isDisfavored = !d.attributes.isEmpty && d.attributes.contains { types.text($0.name) == "_disfavoredOverload" }
+            c.isUnavailable = sema.isUnavailable(d, from: context)
+            c.isDisfavored = sema.usability(of: d).contains(.disfavored)
             out.append(c)
         }
         // `.some` member of what an optional holds.

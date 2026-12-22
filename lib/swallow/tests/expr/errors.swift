@@ -123,3 +123,10 @@ infix operator +++++: Lowest
 precedencegroup Lowest { lowerThan: AssignmentPrecedence }
 func +++++ (_ a: Int, _ b: Int) -> Int { a }
 func e100(_ b: Bool) throws -> Int { return b ? 1 : try t96() +++++ 1 }  // ! 'try' following conditional operator does not cover everything to its right
+@available(*, unavailable) func u101() -> Int { 1 }
+@_unavailableInEmbedded struct U101 { func f() {}; init() {} }
+func e101() -> Int { u101() }  // ! 'u101' is unavailable
+func e102() { U101().f() }  // ! 'U101' is unavailable
+@available(*, unavailable) func e103() -> Int { u101() }  // ! 'u101' is unavailable
+@available(*, unavailable) struct U104 { func a() -> Int { 1 }; func b() -> Int { a() } }
+@_unavailableInEmbedded func e105() { U101().f() }

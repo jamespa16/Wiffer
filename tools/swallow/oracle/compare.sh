@@ -80,7 +80,8 @@ bodies() {
   esac
   echo "=== expressions of $what"
   [[ -f $O/Swift.usrs ]] || python3 $T/expressions.py usrs $O/Swift.usrs --stdlib "@$O/Swift.list"
-  [[ -f "$O/$n.x" ]] || python3 $T/expressions.py facts "$O/$n.x" --usrs $O/Swift.usrs "${flags[@]}" "@$O/$n.list"
+  # Again if a file of it has changed since.
+  [[ -f "$O/$n.x" && -z "$(xargs -I{} find {} -newer "$O/$n.x" < "$O/$n.list")" ]] || python3 $T/expressions.py facts "$O/$n.x" --usrs $O/Swift.usrs "${flags[@]}" "@$O/$n.list"
   $O/swallow-facts "${CONDITIONS[@]}" --expressions --time --facts $facts --module SwiftShims lib/swallow/shims/SwiftShims.swift \
     --module Swift "@$O/Swift.list" ${main[@]+"${main[@]}"} > "$O/$n.y" 2> "$O/$n.xdiag" || { tail -5 "$O/$n.xdiag"; status=1; }
   grep -E ' error: |^expressions|^check|errors, ' "$O/$n.xdiag" | tail -${SHOW:-5}
@@ -109,7 +110,7 @@ for what in "$@"; do
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
     done
     F=lib/swallow/tests/expr
-    for n in calls statements existentials values; do
+    for n in calls statements existentials values classes; do
       SHOW=0 bodies "$F/$n.swift"
       python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
     done ;;

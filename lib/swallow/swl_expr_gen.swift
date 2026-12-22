@@ -260,8 +260,8 @@ extension SwlExprChecker {
 
     func choice(_ d: SwlDecl) -> SwlChoice {
         var c = SwlChoice(decl: d.id)
-        c.isUnavailable = sema.isUnavailable(d)
-        c.isDisfavored = d.attributes.contains { types.text($0.name) == "_disfavoredOverload" }
+        c.isUnavailable = sema.isUnavailable(d, from: context)
+        c.isDisfavored = sema.usability(of: d).contains(.disfavored)
         return c
     }
     private func reference(_ c: SwlChoice, _ id: Int32) -> SwlType {

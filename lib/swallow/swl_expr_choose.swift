@@ -468,8 +468,9 @@ extension SwlExprChecker {
         if behavior(param) == .class, isSubclass(candidate, param) { return 100 }
         if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param).map({ $0 < 2 }) == true { return 100 }
         if types.kind(candidate) == .tuple, types.kind(param) == .tuple, types.operandCount(candidate) == types.operandCount(param) { return 100 }
-        if types.kind(param) == .existentialMetatype, types.kind(candidate) == .metatype, fits(argument(candidate, 0), existential: argument(param, 0)) { return isOp ? 90 : 100 }
-        if options.contains(.onParam), types.kind(rvalue(candidate)) == .existential, types.kind(param) == .param { return isOp ? 90 : 100 }
+        func instance(_ t: SwlType) -> SwlType { [.metatype, .existentialMetatype].contains(types.kind(t)) ? argument(t, 0) : t }
+        if types.kind(param) == .existentialMetatype, types.kind(candidate) == .existentialMetatype || types.kind(candidate) == .metatype && types.kind(instance(candidate)) != .existential, fits(argument(candidate, 0), existential: argument(param, 0)) { return isOp ? 90 : 100 }
+        if options.contains(.onParam), types.kind(instance(rvalue(candidate))) == .existential, types.kind(instance(param)) == .param { return isOp ? 90 : 100 }
         if types.isTypeParameter(param) {
             guard let s else { return 0 }
             func byProtocols() -> Int {

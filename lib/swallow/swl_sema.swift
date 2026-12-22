@@ -87,6 +87,12 @@ struct SwlNames {
     }
 }
 
+/// Whether and how willingly a declaration is used.
+struct SwlUsability: OptionSet {
+    let rawValue: UInt8
+    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4)
+}
+
 public final class SwlSema {
     public let front: SwlFrontEnd
     public let types = SwlTypes()
@@ -217,6 +223,9 @@ public final class SwlSema {
     var initializing: Set<Int32> = []
     /// The statements outside of declarations, by file, once a name in them is asked for.
     var topLevels: [Int: SwlTopLevel] = [:]
+    /// By a declaration's id: whether it, or what it is in, can't be used in Embedded Swift.
+    var unavailableDecls: [Int32: Bool] = [:]
+    var usabilities: [Int32: SwlUsability] = [:]
     /// Whether a file has a `guard` outside of declarations.
     var hasTopLevelGuard: [Int: Bool] = [:]
     public internal(set) var exprWork = 0

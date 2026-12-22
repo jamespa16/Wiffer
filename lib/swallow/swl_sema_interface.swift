@@ -795,6 +795,41 @@ extension SwlSema {
         }
     }
 
+    private func isUnavailableInEmbedded(_ decl: SwlDecl) -> Bool { decl.attributes.contains { types.text($0.name) == "_unavailableInEmbedded" } }
+    /// What the attributes of a declaration and its extension say of its uses.
+    func usability(of decl: SwlDecl) -> SwlUsability {
+        if let known = usabilities[decl.id] { return known }
+        let up = decl.kind == .accessor ? decl.storage?.parent : decl.parent
+        func has(_ test: (SwlDecl) -> Bool) -> Bool { test(decl) || up?.kind == .extension && test(up!) }
+        var out: SwlUsability = []
+        if has(isUnavailable) { out.insert(.unavailable) }
+        if has(isUnavailableInEmbedded) { out.insert(.unavailableInEmbedded) }
+        if decl.attributes.contains(where: { types.text($0.name) == "_disfavoredOverload" }) { out.insert(.disfavored) }
+        usabilities[decl.id] = out
+        return out
+    }
+    /// Whether a declaration can't be used in a place. What Embedded Swift doesn't have,
+    /// code may use that can't run there itself; `@available(*, unavailable)` says that
+    /// nothing may.
+    func isUnavailable(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
+        let how = usability(of: decl)
+        return how.contains(.unavailable) || how.contains(.unavailableInEmbedded) && !isUnavailableThere(context)
+    }
+    /// Whether something is in an extension, type or function that can't be used.
+    func isUnavailableThere(_ decl: SwlDecl) -> Bool {
+        var chain: [SwlDecl] = [], next = Optional(decl), found = false
+        while let d = next {
+            if let known = unavailableDecls[d.id] { found = known; break }
+            chain.append(d)
+            next = d.kind == .accessor ? d.storage ?? d.parent : d.parent
+        }
+        for d in chain.reversed() {
+            found = found || isUnavailable(d) || isUnavailableInEmbedded(d)
+            unavailableDecls[d.id] = found
+        }
+        return found
+    }
+
     /// A struct's memberwise initialiser, `init()` where everything has a value, and
     /// a class's inherited initialisers.
     func synthesizeInitializers(of nominal: SwlDecl) {

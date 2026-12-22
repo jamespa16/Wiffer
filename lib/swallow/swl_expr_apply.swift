@@ -14,6 +14,11 @@ extension SwlExprChecker {
         }
         for (closure, type) in closureInfo { setType(closure: body.closures[Int(closure)].node, simplify(type)) }
         for (d, type) in localTypes { settle(sema.decls[Int(d)], simplify(type)) }
+        for o in overloads where o.choice.kind == .decl {
+            let d = sema.decls[Int(o.choice.decl)]
+            if o.choice.isUnavailable { fail(o.loc.node, "'\(types.text(d.name))' is unavailable") }
+            else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
+        }
         for t in targets { apply(t) }
     }
 
@@ -894,11 +899,7 @@ extension SwlExprChecker {
     /// nothing about patterns, nor about protocols further inside of a type).
     private func checkCast(_ to: SwlType, _ id: Int32, _ isForced: Bool) {
         // Nothing checks what can't be called.
-        var up = Optional(context)
-        while let d = up {
-            if sema.isUnavailable(d) || d.attributes.contains(where: { types.text($0.name) == "_unavailableInEmbedded" }) { return }
-            up = d.kind == .accessor ? d.storage ?? d.parent : d.parent
-        }
+        if sema.isUnavailableThere(context) { return }
         var type = withoutOptionals(to)
         while types.kind(type) == .metatype || types.kind(type) == .existentialMetatype { type = types.typeOperand(type, 0) }
         guard types.kind(type) == .existential else { return }
