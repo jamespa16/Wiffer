@@ -938,6 +938,10 @@ vendored passes in the route.
 - **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
   kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
   `wld`. **Wiffer boots on them, and `./run.sh --test` passes:** 622 checks, selftest 975.
+  So do `--test --uefi` (622) and `--test262-qemu` (3,099 of 3,107; the other 8 are
+  host-only, as with upstream's build).
+- **Speed:** that test262 sample took 576 s against 239 s with upstream's build (QEMU
+  TCG, one run each on a busy machine).
 - **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
   kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
   compared: types with type parameters, and at most 11 per program that SIL source can't
