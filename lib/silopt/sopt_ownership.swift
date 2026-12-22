@@ -263,7 +263,10 @@ private struct SoptOwnershipLowering {
     for (n, r) in i.results.enumerated() where !r.uses.isEmpty {
       // What was built from its parts just before.
       let made = v as? StructInst ?? v as? TupleInst as SingleValueInstruction?
-      r.uses.replaceAll(with: inlining ? project(v, n) : made?.operands[n].value ?? project(v, n), context)
+      if !inlining, let x = made?.operands[n].value { r.uses.replaceAll(with: x, context); continue }
+      let x = project(v, n)
+      if !inlining { clearOwnership(x.bridged.obj) }
+      r.uses.replaceAll(with: x, context)
     }
     erase(i)
   }
@@ -289,10 +292,15 @@ private struct SoptOwnershipLowering {
       changed = true
     }
     let direct = info.results.filter { $0.convention != .Indirect && $0.convention != .Pack }
-    if !direct.contains(where: { $0.convention == .Unowned }) || a.type.isTrivial(in: function) { return }
-    if direct.count == 1 { retain(a, b); changed = true; return }
-    for (i, r) in direct.enumerated() where r.convention == .Unowned && !a.type.tupleElements[i].isTrivial(in: function) {
-      retain(b.createTupleExtract(tuple: a, elementIndex: i), b)
+    if direct.count == 1 {
+      if direct[0].convention == .Unowned && !a.type.isTrivial(in: function) { retain(a, b); changed = true }
+      return
+    }
+    // As upstream, which takes all of them apart, whether it needs them or not.
+    for (i, r) in direct.enumerated() {
+      let x = b.createTupleExtract(tuple: a, elementIndex: i)
+      clearOwnership(x.bridged.obj)
+      if r.convention == .Unowned && !x.type.isTrivial(in: function) { retain(x, b) }
       changed = true
     }
   }

@@ -289,17 +289,8 @@ public struct BridgedPassContext {
   public func shouldExpand(_ type: BridgedType) -> Bool {
     let f = context.function.map { $0.bridged } ?? BridgedFunction(obj: module.functionList[0])
     if !type.isLoadable(f) || (type.isMoveOnly() && type.mayHaveCustomDeinit(f)) { return false }
-    // Count the parts without going into more than matter.
-    var work = [type], parts = 0
-    while let t = work.popLast() {
-      let n = t.ast.isTuple() ? t.getNumTupleElements() : t.nsilIsStruct ? t.getNumNominalFields() : -1
-      if n < 0 { parts += 1 } else {
-        parts += n == 0 ? 1 : 0
-        for i in 0 ..< min(n, 8) { work.append(t.ast.isTuple() ? t.getTupleElementType(i) : t.getFieldType(i, f, false)) }
-      }
-      if parts + work.count > BridgedType.getMaxNumFieldsToExpand() { return false }
-    }
-    return true
+    var known: [Type: Int] = [:]
+    return max(1, soptNumberOfFields(type.type, f.function, &known, depth: 0)) <= BridgedType.getMaxNumFieldsToExpand()
   }
 }
 
@@ -347,4 +338,25 @@ public struct SoptOptions {
   public var typesWithEmittedMetadata: [BridgedType] = []
   public var eagerConformances: [BridgedConformance] = []
   public init() {}
+}
+
+/// TypeLowering.cpp, countNumberOfInnerFields: 0 for what has no parts, which counts as one
+/// where it is a struct's field. Enough to tell what is too many: it stops at 1000.
+private func soptNumberOfFields(_ t: Type, _ f: Function, _ known: inout [Type: Int], depth: Int) -> Int {
+  if let n = known[t] { return n }
+  if depth > 100 { return 1000 }
+  var n = 0
+  if t.isStruct, let fields = t.getNominalFields(in: f) {
+    for i in 0 ..< fields.count where n < 1000 { n += max(1, soptNumberOfFields(fields[i], f, &known, depth: depth + 1)) }
+  } else if t.isTuple {
+    for x in t.tupleElements where n < 1000 { n += soptNumberOfFields(x, f, &known, depth: depth + 1) }
+  } else if t.isBuiltinFixedArray {
+    let size = t.canonicalType.builtinFixedArraySizeType.rawType.bridged.node
+    n = size.kind == .integer && size.a >= 0 ? Int(size.a) : 1
+  } else if t.isEnum, let cases = t.getEnumCases(in: f) {
+    for c in cases { if let p = c.payload { n = max(n, soptNumberOfFields(p, f, &known, depth: depth + 1)) } }
+  }
+  n = min(n, 1000)
+  known[t] = n
+  return n
 }

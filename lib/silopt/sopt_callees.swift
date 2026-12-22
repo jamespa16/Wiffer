@@ -28,9 +28,15 @@ final class SoptCallees {
       }
     }
     for t in module.witnessTables {
+      // Another module can conform to a public protocol. And one file alone is only sure of a
+      // private witness, which it is if the type is private: the module knows no more of it.
+      let access = t.conformance.getRequirement().getAs(Decl.self).nsilAccess
+      let type = t.conformance.getType().getNominalDecl().obj?.getAs(Decl.self).nsilAccess
+      let known = module.isWholeModule ? access == .Private || access == .FilePrivate || access == .Internal
+        : (access == .Private || access == .FilePrivate) && (type == .Private || type == .FilePrivate)
       for e in t.entries {
         guard case .method(let requirement, let witness) = e.storage, let f = witness.obj else { continue }
-        add(requirement, BridgedFunction(obj: f), incomplete: !isKnowable(requirement))
+        add(requirement, BridgedFunction(obj: f), incomplete: !known || !isKnowable(requirement))
       }
     }
   }
@@ -47,7 +53,8 @@ final class SoptCallees {
     var x: SwiftObject? = SwiftObject(c), steps = 0
     while let d = x, steps < 1000 {     // the bound is for superclass cycles in bad input
       let access = d.getAs(Decl.self).nsilAccess
-      let known = module.isWholeModule ? access != .Open : access == .Private || access == .FilePrivate
+      let known = module.declares(d.getAs(Decl.self))
+        && (module.isWholeModule ? access != .Open : access == .Private || access == .FilePrivate)
       deinits[d, default: BridgedCalleeAnalysis.CalleeList(functions: [])].add(f, !known)
       x = BridgedDeclObj(d).Class_getSuperclassDecl().obj
       steps += 1

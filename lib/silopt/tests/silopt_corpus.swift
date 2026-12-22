@@ -82,6 +82,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
         var run = StUpstreamRun("", line: 0, [], nil)
         run.reason = nil
         run.features = [BridgedFeature.Embedded]
+        run.wholeModule = true
         // `form-program.sil`, or with something after another `-`.
         let words = path.split(separator: "/").last!.split(whereSeparator: { $0 == "-" || $0 == "." })
         run.moduleName = String(words[words.count > 2 ? 1 : 0])
@@ -102,7 +103,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
             host_guard_label("silopt: \(g[0]) on \(path)")
             run.passes = g
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
-                             "-module-name", run.moduleName, "%s"] + g.map { "-" + $0 }
+                             "-wmo", "-module-name", run.moduleName, "%s"] + g.map { "-" + $0 }
             stCorpusPass(library, items, run, path, &sums[i])
         }
     }

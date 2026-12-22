@@ -20,6 +20,7 @@ func libTests(_ t: Tests) {
     ntRun(t, stTestCasts)
     ntRun(t, stTestArrayCalls)
     stTestLarge(t)
+    stTestSil(t)
     stTestUpstream(t)
 }
 

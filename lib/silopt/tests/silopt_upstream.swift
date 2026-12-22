@@ -42,7 +42,7 @@ struct StUpstreamRun {
     var options = SoptOptions()
     var check: StFileCheck.Options? = nil
     var printsTypes = false
-    var opaqueValues = false
+    var opaqueValues = false, wholeModule = false
     var features: [BridgedFeature] = []
     /// The file says that its SIL is not valid before the passes.
     var moduleName = "main"
@@ -129,7 +129,8 @@ struct StUpstreamRun {
                 continue
             }
             switch a {
-            case "enable-sil-verify-all", "sil-verify-all", "wmo", "O", "Osize", "Onone": continue
+            case "wmo": wholeModule = true
+            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize", "Onone": continue
             case "module-name": if i < args.count { moduleName = args[i] }; i += 1; continue
             case "I", "enable-upcoming-feature": i += 1; continue
             case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
@@ -233,6 +234,7 @@ func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _
     for i in items { if case .declaration(let d) = i { types.add(d) } }
     let l = SldLoader(types, moduleName: run.moduleName)
     if run.opaqueValues { l.module.hasLoweredAddresses = false }
+    l.module.isWholeModule = run.wholeModule
     l.module.ast.features = run.features
     body(l, l.load(items))
     withExtendedLifetime(l) {}
