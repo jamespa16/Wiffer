@@ -75,7 +75,7 @@ extension SgnFunction {
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let name = types.text(d.name), st = value.bridged.getType()
         if name == "_" || name.isEmpty {
-            try debugValue(value, "_\(n - 1)", isLet: true, argument: n)
+            try debugValue(value, "_\(n - 1)", isLet: !isInOut, argument: n)
             if v.hasCleanup { try end(v) }
             return
         }

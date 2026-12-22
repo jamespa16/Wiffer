@@ -354,6 +354,7 @@ extension SgnFunction {
         }
         if let at = variables[d.id], !(at.value.bridged.getType().ast.node.kind.isReference) {
             if !at.value.bridged.getType().isAddress() { return try rvalue(t, try readLet(at.value, want)) }
+            if d === selfDecl, let given = try givenSelf(at.value) { return try rvalue(t, want.zero != .none ? SgnValue(given) : managed(try copy(given))) }
             if !isMutable(d), !at.value.bridged.getType().isMoveOnly() { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
         }
         return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects) }
@@ -820,6 +821,21 @@ extension SgnFunction {
             return try emit(child, want)
         }
         let from = type(child), lf = lowered(from), lt = lowered(to)
+        if node.kind == .isCast, object(from) != nil, object(to) == nil, node.value == SwlCastKind.value.rawValue, types.kind(to) != .existential, types.kind(to) != .param {
+            // `x as? T` and whether that gives something (visitIsExpr).
+            var at = child, steps = 0
+            while let inner = object(type(at)), steps < 1000 { at = body.add(.bindOptional, at: at, [at], type: inner); steps += 1 }
+            let whole = types.kind(node.thrown) == .none ? sema.optional(to) : sema.optional(node.thrown)
+            let made = body.add(.conditionalCast, at: id, [at], type: whole)
+            body.nodes[Int(made)].value = node.value
+            let v = try single(try emit(body.add(.optionalEvaluation, at: id, [made], type: whole), .none))
+            return try boolean(try isSome(v.value!))
+        }
+        if node.kind == .forcedCast {
+            // The `!` of the cast, not one that nobody wrote.
+            var at = child
+            while body[at].kind == .forceValue || body[at].kind == .bindOptional { body.nodes[Int(at)].flags.remove(.implicit); at = body.child(at, 0) }
+        }
         guard node.value == SwlCastKind.value.rawValue else { throw unsupported("a cast of a collection", id) }
         if node.kind == .conditionalCast { return try rvalue(t, try conditionalCast(try single(try emit(child, .none)), from, to, want)) }
         if !isScalarCast(from, to) {
@@ -830,8 +846,7 @@ extension SgnFunction {
                     var v = try self.single(try self.emit(child, .immediate))
                     if !v.isAddress {
                         let a = try self.temporary(v.type)
-                        let b = try self.beginBorrow(v.value!)
-                        self.access(.endBorrow(b))
+                        let b = try self.borrowed(v).value!
                         let stored = try self.single(self.builder().createStoreBorrow(b.bridged, a.bridged))
                         self.access(.custom { (s, _) throws(SgnError) in try s.ends(.endBorrowInst, [stored]) })
                         v = SgnValue(stored)
@@ -1015,6 +1030,15 @@ extension SgnFunction {
         }
     }
 
+    /// Whether an optional has a value, as a Builtin.Int1.
+    private func isSome(_ x: Value) throws(SgnError) -> Value {
+        var s = NsilInstSpec(x.bridged.getType().isAddress() ? .selectEnumAddrInst : .selectEnumInst)
+        let one = BridgedType(ast.builtinInteger(width: 1))
+        let t = try integerLiteral(one.ast, 1), f = try integerLiteral(one.ast, 0)
+        s.operands = [x, t, f]; s.types = [one]; s.indices = [someIndex]; s.flags = 1 << UInt32(NsilBit.hasDefault)
+        return try value(s)
+    }
+
     // MARK: `self` of an initialiser
 
     /// visitRebindSelfInConstructorExpr
@@ -1029,12 +1053,7 @@ extension SgnFunction {
             guard let failure = failDest else { throw error("internal error: a failable initialiser in one that isn't", id) }
             // The value may be missing: then this one gives nil as well.
             let x = v.value!, yes = makeBlock()
-            var s = NsilInstSpec(v.isAddress ? .selectEnumAddrInst : .selectEnumInst)
-            let one = BridgedType(ast.builtinInteger(width: 1))
-            let t = try integerLiteral(one.ast, 1), f = try integerLiteral(one.ast, 0)
-            s.operands = [x, t, f]; s.types = [one]; s.indices = [someIndex]; s.flags = 1 << UInt32(NsilBit.hasDefault)
-            let has = try value(s)
-            try condBranch(has, yes, try block(for: failure))
+            try condBranch(try isSome(x), yes, try block(for: failure))
             block = yes
             if v.isAddress {
                 try forward(v.cleanup)

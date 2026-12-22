@@ -377,6 +377,14 @@ extension SgnFunction {
         access(.endAccess(b))
         return b
     }
+    /// `self` in the arguments of `super.init`: its place is empty meanwhile
+    /// (emitFormalEvaluationRValueForSelfInDelegationInit).
+    func givenSelf(_ place: Value) throws(SgnError) -> Value? {
+        guard initSelfState == 3, let given = delegatedSelf?.value, let me = selfDecl, variables[me.id].map({ $0.value === place }) == true else { return nil }
+        let lent = try beginBorrow(given)
+        access(.endBorrow(lent))
+        return try simple(.uncheckedRefCastInst, [lent], place.bridged.getType().getObjectType())
+    }
     private func marked(_ a: Value, _ kind: SgnAccessKind) throws(SgnError) -> Value {
         a.bridged.getType().isMoveOnly() ? try markUnresolved(a, kind.isRead ? 2 : 3) : a
     }
@@ -398,9 +406,11 @@ extension SgnFunction {
             guard let base, let v = base.value else { throw error("internal error: a field of nothing") }
             let object: SgnValue
             if v.bridged.getType().isAddress() {
-                let b = try loadBorrow(v)
-                access(.endBorrow(b))
-                object = SgnValue(b)
+                if let given = try givenSelf(v) { object = SgnValue(given) } else {
+                    let b = try loadBorrow(v)
+                    access(.endBorrow(b))
+                    object = SgnValue(b)
+                }
             } else { object = try borrowed(base) }
             var a = try refElementAddr(object.value!, d)
             if !d.modifiers.contains(.let) {
