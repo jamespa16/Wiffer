@@ -140,8 +140,14 @@ extension SgnEmitter {
     }
     /// The accessors that are made for a stored property are, if a struct's or a final one's.
     private func isTransparentAccessor(_ d: SwlDecl) -> Bool {
-        guard let storage = d.storage, !storage.modifiers.contains(.lazy), storage.accessors.isEmpty || !sema.isStored(storage) else { return false }
-        return sema.isStored(storage) && (storage.parent?.selfNominal != nil)
+        guard let storage = d.storage, storage.parent?.selfNominal != nil else { return false }
+        switch sema.storage(of: storage).write {
+        // What others do in terms of it isn't more than two calls.
+        case _ where d.accessorKind == .modify || d.accessorKind == .yieldingMutate: return !(hasSimpleDidSet(storage) && sema.storage(of: storage).write != .setter)
+        case .storedWithObservers: return d.accessorKind == .get
+        case .stored, .immutable: return sema.isStored(storage)
+        default: return false
+        }
     }
 
     /// Access with `@usableFromInline`.
@@ -559,6 +565,10 @@ extension SgnEmitter {
             if types.kind(info(c).shape.result) == .metatype { f.nsilFlags.insert(.isTransparent) }
         case .allocator where d.parent?.selfNominal?.kind == .class && !d.modifiers.contains(.convenience): f.nsilFlags.insert(.isExactSelfClass)
         default: break
+        }
+        if c.kind == .function, d.kind == .accessor, d.accessorKind == .get, d.modifiers.contains(.implicit), d.storage?.modifiers.contains(.lazy) == true {
+            f.nsilSemanticsAttrs.append(ast.string("lazy_getter"))
+            f.nsilInlineStrategy = .NoInline
         }
         if c.kind != .defaultArgument, c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
         let sources = d.kind == .accessor ? [d, d.storage ?? d] : [d]
