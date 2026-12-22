@@ -227,6 +227,13 @@ extension SwlSema {
             for c in children.reversed() { stack.append((c, here)) }
         }
         for inner in body.nested { facts(of: inner, emit) }
+        for n in body.nodes where n.kind == .localDecl {
+            var stack = [decls[Int(n.decl)]]
+            while let d = stack.popLast() {
+                if d.kind == .variable, siblings(of: d).first === d, !hasInitialValue(d) { patternFacts(of: d, emit) }
+                if d.kind.isNominal { stack += d.members }
+            }
+        }
     }
 }
 

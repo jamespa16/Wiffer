@@ -127,7 +127,7 @@ extension SwlExprChecker {
             }
             if isVariable(a), vars[index(a)].closure >= 0, !vars[index(a)].isTap { out.isDelayed = true; return }
             let ra = isVariableOrMember(a), rb = isVariableOrMember(b)
-            if ra || rb {
+            if ra || rb, isIntroduced(out.variable, to: id) {
                 // Under a function, tuple or optional the direction still tells something.
                 if isInvariant(me, in: ra ? b : a) { out.hasAdjacent = true } else { out.hasDelays = true }
             }
@@ -176,6 +176,21 @@ extension SwlExprChecker {
         }
         if kind == .subtypes, type == .void, isImplied(c.loc) { kind = .fallback }
         potential.append(SwlBinding(type: type, kind: kind, source: id))
+    }
+    /// Whether a constraint says something of a variable that is only part of one of its
+    /// types, as upstream finds out: it was made with it, or with one that stands for
+    /// itself and got a type that has it, not with one merged into another before.
+    private func isIntroduced(_ v: Int, to id: Int32) -> Bool {
+        let origin = origins[Int(id)]
+        func has(_ t: SwlType, _ depth: Int) -> Bool {
+            types.contains(t) { x in
+                guard self.types.kind(x) == .variable else { return false }
+                let raw = self.index(x)
+                if self.find(raw) == v { return true }
+                return depth == 0 && Int(self.vars[raw].parent) == raw && !self.vars[raw].fixed.isNone && has(self.vars[raw].fixed, 1)
+            }
+        }
+        return has(origin.a, 0) || !origin.b.isNone && has(origin.b, 0)
     }
     /// Whether a variable is where nothing but the same type will do.
     private func isInvariant(_ me: SwlType, in t: SwlType) -> Bool {

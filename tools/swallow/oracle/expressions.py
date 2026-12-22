@@ -55,6 +55,8 @@ def locals_of(x):
 
 def local_name(s):
     """`Raw #1 in main.f(_: Swift.Int, x: Swift.Int) -> R` as `main.f(_:x:).Raw`."""
+    # `main.(P in _0123456789ABCDEF).f(...)` in a private type.
+    s = re.sub(r'\((\w+) in _[0-9A-F]{32}\)', r'\1', s)
     names = [re.sub(r' #\d+$', '', n) for n in s.split(' in ') if ' #' in n and not n.startswith('closure')]
     where = s.split(' in ')[-1]
     i = where.find('(')

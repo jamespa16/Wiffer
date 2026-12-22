@@ -130,6 +130,8 @@ final class SwlExprChecker {
     var constraints: [SwlConstraint] = []
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
+    /// The types that each constraint was made with.
+    var origins: [(a: SwlType, b: SwlType)] = []
     var trail: [SwlTrail] = []
     var worklist: [Int32] = []
     var score = SwlScore()

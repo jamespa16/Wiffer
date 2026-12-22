@@ -338,6 +338,7 @@ extension SwlExprChecker {
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
+        origins.append((c.a, c.b))
         states.append(active ? .active : .waiting)
         varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
         scopeConstraints.append(id)
@@ -481,6 +482,7 @@ extension SwlExprChecker {
         vars.removeLast(vars.count - m.vars)
         varLists.removeLast(varLists.count - m.vars)
         constraints.removeLast(constraints.count - m.constraints)
+        origins.removeLast(origins.count - m.constraints)
         states.removeLast(states.count - m.constraints)
         choices.removeLast(choices.count - m.choices)
         overloads.removeLast(overloads.count - m.overloads)
@@ -528,7 +530,7 @@ extension SwlExprChecker {
     /// Nothing is left of the last expression.
     func reset() {
         vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
-        constraints.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
+        constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)

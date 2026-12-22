@@ -396,6 +396,9 @@ extension SwlExprChecker {
                     hasErrors = hasErrors || c.hasErrors
                 }
                 for a in d.accessors { inside(a) }
+            } else if d.kind == .enum, let values = sema.checkRawValues(of: d) {
+                body.nested.append(values)
+                hasErrors = hasErrors || values.hasErrors
             } else { inside(d) }
             stack += d.members.reversed()
         }

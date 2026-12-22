@@ -648,13 +648,17 @@ extension SwlExprChecker {
         var children: [Int32] = [-1]
         var literals = 0, interpolations = 0
         var last = range.start
-        for segment in e.segments {
+        // The parser gives each line of the text its own segment: together they are one.
+        var text = "", hasText = false, start = 0
+        let segments = Array(e.segments)
+        for (i, segment) in segments.enumerated() {
             switch segment {
             case .stringSegment(let s):
-                var text = ""
+                if !hasText { text = ""; hasText = true; start = offset(s.content.positionAfterSkippingLeadingTrivia) }
                 s.appendUnescapedLiteralValue(stringLiteralKind: e.stringLiteralKind ?? .singleLine, delimiterLength: e.delimiterLength, to: &text)
+                if i + 1 < segments.count, case .stringSegment = segments[i + 1] { continue }
+                hasText = false
                 literals += text.utf8.count
-                let start = offset(s.content.positionAfterSkippingLeadingTrivia)
                 let position = children.count == 1 ? range.start : start
                 last = position
                 let argument = body.add(.stringLiteral, SwlRange(position, position), [], .implicit)
