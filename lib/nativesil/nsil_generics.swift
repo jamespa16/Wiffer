@@ -371,6 +371,10 @@ public final class NsilConformanceNode: NsilObject {
   public var associatedConformances: [(type: BridgedASTType, proto: ProtocolDecl, conformance: BridgedConformance)] = []
   /// Conformance requirements of a conditional conformance, about the generic parameters.
   public var conditionalRequirements: [NsilRequirement] = []
+  /// Only for printing: the signature of the extension that declares the conformance, if it
+  /// is not the type's own, and the module that this is in.
+  public var signature = BridgedGenericSignature()
+  public var moduleName = swift.Identifier()
   unowned(unsafe) let context: NsilASTContext
 
   init(_ k: NsilConformanceKind, _ t: BridgedASTType, _ p: ProtocolDecl, _ b: BridgedConformance,

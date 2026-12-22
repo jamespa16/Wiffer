@@ -53,9 +53,10 @@ public final class NsilModule {
 
   deinit {
     for f in functionList { dropAll(f) }
-    for f in functionList { nsilFree(f) }
+    // Initialisers refer to functions.
     for g in globalList { freeGlobal(g) }
-    if let f = globalTypeFunction { nsilFree(f) }
+    for f in functionList { nsilFree(f) }
+    if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
     flushDeleted()
     operandPool.freeAll()
@@ -291,6 +292,15 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilScope: NsilDebugScope? = nil
   /// Attributes that no pass asks about, as the text writes them: `[asmname "f"]`.
   public final var nsilOtherAttributes: [BridgedStringRef] = []
+  /// Only for printing. The source's names of the parameters of `signature`; empty: `τ_0_0`.
+  public final var nsilParameterNames: [swift.Identifier] = []
+  /// What upstream's comments say about the declaration: its actor isolation and C name.
+  public final var nsilIsolation = BridgedStringRef()
+  public final var nsilClangName = BridgedStringRef()
+  /// `!function_entry_count(n)`
+  public final var nsilEntryCount: UInt64? = nil
+  /// Only something like a debug scope refers to it; the module doesn't say what it is.
+  public final var nsilIsOnlyMentioned = false
 
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
@@ -307,6 +317,7 @@ public class NsilGlobalNode: NsilObject {
   public final var nsilIsConst = false
   public final var nsilMustBeStatic = false
   public final var nsilOtherAttributes: [BridgedStringRef] = []
+  public final var nsilClangName = BridgedStringRef()
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
 
