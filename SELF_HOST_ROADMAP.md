@@ -828,12 +828,23 @@ tests take about ten minutes.
   (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
   other 10 have 23 errors.
 
-*Loader and printer, working* (`lib/silload/README.md`); the corpus beyond `hello`,
-rule checks against upstream and our own verifier are still open:
+*Loader and printer, working* (`lib/silload/README.md`); rule checks against
+upstream and our own verifier are still open:
 - `hello` in raw, -Onone and -Osize form: all 2,806 bodies load, pass upstream's
   Swift verifier and print back equal, 182,873 lines.
-- `vendor/swift-tests/SILOptimizer`: 687 of 714 files load without errors, 10,412 of
-  10,463 bodies. The verifier rejects 32, and `sil-opt` rejects the same 32. Of the
+- **The corpus:** all 85,767 bodies of the kernel and 27 programs at -Osize load,
+  verify and print back equal (198,055 items, 205 MiB at most), and so do nine
+  programs in raw form (17,587) and all at -Onone. Of the stdlib's 19,532 raw bodies all load; 66
+  with unreachable blocks fail the verifier and one prints differently, by name
+  in `fixtures/corpus-known.txt`.
+- **Printing back can't see wrong types,** because SIL text leaves most of them
+  out: a case with one labelled value was an `Int` instead of `(offset: Int)`, and
+  nothing noticed. Printing with `-sil-print-types` and `-sil-print-ownership` can,
+  and matches `sil-opt` on 90 files.
+- Types declared inside a function aren't in SIL text; ours are written down in
+  `tools/swallow/silcorpus/local/`.
+- `vendor/swift-tests/SILOptimizer`: 10,416 of 10,463 bodies load; the others are
+  named with their errors in `fixtures/not-loaded.txt`. The verifier rejects 32, and `sil-opt` rejects the same 32. Of the
   printed forms, one line in 220,325 differs (`any AnyObject`).
 - Printing back found loader bugs that the verifier had accepted, such as a
   dropped `transform` block.
