@@ -344,7 +344,12 @@ public final class NsilProperty {
   public let property: Decl
   public let signature: BridgedGenericSignature
   public var attributes: [BridgedStringRef] = []
-  public init(_ d: Decl, _ s: BridgedGenericSignature) { property = d; signature = s }
+  /// How clients in other modules get at it, if they can't do as they do in this one.
+  public let component: NsilKeyPathComponent?
+  public init(_ d: Decl, _ s: BridgedGenericSignature, _ c: NsilKeyPathComponent? = nil) {
+    property = d; signature = s; component = c
+    for f in c?.functions ?? [] { f.refCount += 1 }
+  }
 }
 
 public final class NsilWitnessTable {
