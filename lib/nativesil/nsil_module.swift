@@ -427,7 +427,7 @@ public final class NsilWitnessTable {
   public let entries: [BridgedWitnessTableEntry]
   public let isDeclaration: Bool
   public let isSpecialized: Bool
-  public let linkage: BridgedLinkage
+  public internal(set) var linkage: BridgedLinkage
   /// The next one in the module's list.
   unowned(unsafe) public fileprivate(set) var next: NsilWitnessTable? = nil
   /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming

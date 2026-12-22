@@ -323,6 +323,13 @@ public struct BridgedBuilder {
     make(.borrowedFromInst, [v.obj] + enclosing.objects, v.getType())
   }
   public func createEndBorrow(_ v: BridgedValue) -> Inst { make(.endBorrowInst, [v.obj]) }
+  /// The thick metatype of a class instance.
+  public func createValueMetatype(_ v: BridgedValue) -> Inst {
+    make(.valueMetatypeInst, [v.obj], BridgedType(ast.metatype(of: v.getType().ast, .Thick)))
+  }
+  public func createDeallocPartialRef(_ v: BridgedValue, _ metatype: BridgedValue) -> Inst {
+    make(.deallocPartialRefInst, [v.obj, metatype.obj])
+  }
   public func createDestroyValue(_ v: BridgedValue, _ isDeadEnd: Bool) -> Inst {
     make(.destroyValueInst, [v.obj], flag(NsilBit.deadEnd, isDeadEnd))
   }
@@ -544,6 +551,9 @@ public struct BridgedBuilder {
   // MARK: Terminators
 
   public func createReturn(_ v: BridgedValue) -> Inst { make(.returnInst, [v.obj], location: returnLocation) }
+  public func createReturnBorrow(_ v: BridgedValue, _ scopes: [BridgedValue]) -> Inst {
+    make(.returnBorrowInst, [v.obj] + scopes.map { $0.obj }, location: returnLocation)
+  }
   public func createThrow(_ v: BridgedValue) -> Inst { make(.throwInst, [v.obj]) }
   public func createUnreachable() -> Inst {
     if let function, function.hasOwnership() { function.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true }

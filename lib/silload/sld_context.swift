@@ -104,6 +104,8 @@ final class SldLoader {
     /// As upstream's reader, a function's own scope for its body, if the module's text has no
     /// scopes: to dead-debug-variable-elimination a variable without a scope is dead.
     var bodyScope: NsilDebugScope? = nil
+    /// The line of the instruction that is being read, if the text comes with lines.
+    var instLine: UInt32 = 0
     /// Functions whose scope has not come yet.
     var unplaced: [UInt32: [(Function, StxLocation)]] = [:]
 

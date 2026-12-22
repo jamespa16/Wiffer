@@ -30,6 +30,7 @@ enum NsilBit {
   static var isLexical: Int { 8 }               // begin_borrow, move_value
   static var pointerEscape: Int { 9 }           // begin_borrow, move_value
   static var allowDiagnostics: Int { 11 }       // move_value
+  static var isFixed: Int { 12 }                // begin_borrow
   static var ownership: (at: Int, width: Int) { (8, 2) }  // load, store, assign
   static var unchecked: Int { 8 }               // load_borrow
   static var strict: Int { 8 }                  // pointer_to_address
@@ -47,6 +48,7 @@ enum NsilBit {
   static var enforcement: (at: Int, width: Int) { (10, 3) }
   static var noNestedConflict: Int { 13 }
   static var fromBuiltin: Int { 14 }
+  static var unresolved: Int { 15 }             // begin_access, begin_apply: raw SIL only
   static var aborting: Int { 8 }                // end_access, end_unpaired_access
   static var kind: (at: Int, width: Int) { (8, 4) }  // mark_uninitialized, convert_function, diagnose, ...
   static var checkStrict: Int { 12 }            // mark_unresolved_non_copyable_value
