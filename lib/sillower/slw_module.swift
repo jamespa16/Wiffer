@@ -11,6 +11,10 @@ struct SlwOptions {
     var codegen = CgOptions()
     /// The IR's verifier stays on: it is what finds SIL whose definitions don't dominate
     /// their uses.
+    /// What is added to the addresses of string literals and static objects: the kernel's
+    /// are used through another mapping of its image, because Swift keeps tags in the high
+    /// bits (build.sh, FrameAllocator.mapLowerHalf).
+    var dataAlias: Int64 = 0
     init() { codegen.check = true }
 }
 
@@ -27,7 +31,9 @@ final class SlwModule {
     let code: CgFunction
     private(set) var problems: [SlwProblem] = []
     /// Functions and globals lowered.
+    private(set) var helperCount = 0
     private(set) var functionCount = 0, globalCount = 0
+    let dataAlias: Int64
 
     var signatures: [UnsafeMutableRawPointer: SlwSignature] = [:]
     /// By symbol: the function with a body behind it, if there is one.
@@ -38,13 +44,33 @@ final class SlwModule {
     private var globalQueue: [GlobalVariable] = []
     private var shims: [(name: String, function: Function)] = []
     private var strings: [[UInt8]: Int32] = [:]
+    /// Code that belongs to no SIL function.
+    var helpers: [(symbol: Int32, helper: SlwHelper)] = []
+    var counters: [SlwCountKey: Int32] = [:]
+    var forwarders: [SlwForwarderKey: Int32] = [:]
+    var vtables: [UInt: NsilVTable]? = nil
+    var classMetadata: [UInt: Int32] = [:]
+    var boxMetadata: [SlwBoxKey: Int32] = [:]
+    var typeMetadata: [UInt: Int32] = [:]
+    var metadataList: [SlwMetadata] = []
+    var methodSlots: [UInt: SlwSlots] = [:]
+    /// Per class of `metadataList`: the code of each slot, -1 for a method it hasn't.
+    var methodsDone: [[Int32]] = []
     var builtins: [String: CgBuiltin?] = [:]
 
-    init(_ sil: NsilModule, _ layouts: SlwLayouts, _ options: SlwOptions = SlwOptions()) {
+    /// Bodies one at a time, when they don't all fit: `loadBody` is called before one is
+    /// lowered (false: it can't be loaded) and `dropBody` after.
+    var loadBody: ((Function) -> Bool)? = nil
+    var dropBody: ((Function) -> Void)? = nil
+
+    /// `defined`: the functions that have a body, or get one by `loadBody`; nil: those that
+    /// have one now.
+    init(_ sil: NsilModule, _ layouts: SlwLayouts, _ options: SlwOptions = SlwOptions(), defined: [Function]? = nil) {
         self.sil = sil; self.layouts = layouts
+        dataAlias = options.dataAlias
         module = CgModule(options.codegen)
         code = CgFunction(module)
-        for f in sil.functions where slwHasBody(f) { bodies[SlwModule.symbolName(f)] = f }
+        for f in defined ?? sil.functions.filter({ slwHasBody($0) }) { bodies[SlwModule.symbolName(f)] = f }
     }
 
     func body(ofSymbol name: String) -> Function? { bodies[name] }
@@ -122,8 +148,8 @@ final class SlwModule {
     // MARK: Running
 
     /// What a program is linked from: `main`, whatever has a C name, and what is `@used`.
-    static func isRoot(_ f: Function) -> Bool {
-        slwHasBody(f) && (isPublic(f) || f.nsilFlags.contains(.markedAsUsed))
+    func isRoot(_ f: Function) -> Bool {
+        bodies[SlwModule.symbolName(f)] === f && (SlwModule.isPublic(f) || f.nsilFlags.contains(.markedAsUsed))
     }
 
     /// Lowers the roots and all they lead to. A function that can't be lowered is in
@@ -134,6 +160,8 @@ final class SlwModule {
             if let f = functionQueue.popLast() {
                 let name = SlwModule.symbolName(f)
                 attempt(name) { () throws(SlwError) in
+                    if let loadBody, !loadBody(f) { throw SlwError("the body can't be loaded") }
+                    defer { dropBody?(f) }
                     let l = try SlwFunctionLowering(self, f)
                     try l.run()
                     try cg { () throws(CgError) in try module.compile(code) }
@@ -145,10 +173,21 @@ final class SlwModule {
                     try cg { () throws(CgError) in try module.compile(code) }
                     functionCount += 1
                 }
+            } else if let (s, h) = helpers.popLast() {
+                attempt(module.symbols[Int(s)].name) { () throws(SlwError) in
+                    try SlwFunctionLowering(self).run(h, s)
+                    try cg { () throws(CgError) in try module.compile(code) }
+                    helperCount += 1
+                }
             } else if let g = globalQueue.popLast() {
                 attempt(g.name.string) { () throws(SlwError) in try lowerGlobal(g); globalCount += 1 }
-            } else { return }
+            } else {
+                var isNew = false
+                attempt("class metadata") { () throws(SlwError) in isNew = try requestMethods() }
+                if !isNew { break }
+            }
         }
+        attempt("class metadata") { () throws(SlwError) in try writeMetadata() }
     }
 
     private func attempt(_ item: String, _ body: () throws(SlwError) -> Void) {

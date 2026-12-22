@@ -14,7 +14,7 @@ extension SlwFunctionLowering {
         switch i.nsilKind {
         // Nothing to do.
         case .debugValueInst, .debugStepInst, .deallocStackInst, .allocGlobalInst, .endAccessInst, .fixLifetimeInst, .endLifetimeInst,
-             .extendLifetimeInst, .ignoredUseInst:
+             .extendLifetimeInst, .ignoredUseInst, .deallocStackRefInst:
             break
 
         // Literals and addresses.
@@ -26,15 +26,81 @@ extension SlwFunctionLowering {
             try define(i, f.symaddr(try m.symbol(r.referencedFunction)))
         case .globalAddrInst:
             guard let g = i as? GlobalAddrInst else { throw SlwError("no global") }
-            try define(i, f.symaddr(try m.symbol(g.global)))
+            try define(i, try globalAddress(g.global, isObject: false))
         case .metatypeInst:
-            guard let v = i as? SingleValueInstruction, try layout(v.type).size == 0 else { throw SlwError("a metatype that is a value") }
-            try define(i, value([]))
+            guard let v = i as? SingleValueInstruction else { throw SlwError("no type") }
+            if try layout(v.type).size == 0 { try define(i, value([])) } else { try define(i, try metatype(v.type.bridged.ast.node.children[0])) }
 
         // The same scalars under another type.
         case .addressToPointerInst, .beginAccessInst, .uncheckedAddrCastInst, .markDependenceInst, .copyableToMoveOnlyWrapperAddrInst,
-             .moveOnlyWrapperToCopyableAddrInst:
+             .moveOnlyWrapperToCopyableAddrInst, .upcastInst, .rawPointerToRefInst, .refToRawPointerInst, .valueToBridgeObjectInst,
+             .refToBridgeObjectInst, .bridgeObjectToWordInst, .endCOWMutationInst, .endInitLetRefInst, .beginDeallocRefInst,
+             .refToUnmanagedInst, .unmanagedToRefInst, .refToUnownedInst, .unownedToRefInst, .convertFunctionInst,
+             .convertEscapeToNoEscapeInst, .moveValueInst, .beginBorrowInst, .copyableToMoveOnlyWrapperValueInst,
+             .moveOnlyWrapperToCopyableValueInst, .uncheckedOwnershipConversionInst:
             try define(i, try value(i, 0))
+        case .bridgeObjectToRefInst: try define(i, f.bin(.and, try scalar(i, 0), f.iconst(.i64, 0x0FFF_FFFF_FFFF_FFF8)))
+        case .uncheckedRefCastInst: try bitCast(i)
+        case .initExistentialRefInst:
+            guard let x = i as? InitExistentialRefInst else { throw SlwError("no type") }
+            if try layouts.witnessTableCount(x.type.bridged.ast) > 0 { throw SlwError("a witness table for " + slwName(x.type.bridged.ast)) }
+            try define(i, try value(i, 0))
+
+        // Reference counts.
+        case .strongRetainInst, .retainValueInst, .unmanagedRetainValueInst, .strongReleaseInst, .releaseValueInst, .unmanagedReleaseValueInst, .destroyValueInst:
+            let isCopy = i.nsilKind == .strongRetainInst || i.nsilKind == .retainValueInst || i.nsilKind == .unmanagedRetainValueInst
+            try count(isCopy ? .copy : .destroy, try layout(try operand(i, 0).type), try value(i, 0))
+        case .retainValueAddrInst, .releaseValueAddrInst:
+            try count(i.nsilKind == .retainValueAddrInst ? .copy : .destroy, try layout(try operand(i, 0).type.objectType), at: try address(i, 0))
+        case .copyValueInst, .strongCopyUnmanagedValueInst:
+            guard let v = i as? SingleValueInstruction else { throw SlwError("no type") }
+            // As what comes out: what is unmanaged itself isn't counted.
+            try count(.copy, try layout(v.type), try value(i, 0))
+            try define(i, try value(i, 0))
+        case .isUniqueInst:
+            let l = try layout(try operand(i, 0).type.objectType), a = try address(i, 0)
+            guard let r = l.plainReferences(), r.count == 1 else { throw SlwError("not one reference") }
+            try define(i, try isUnique(f.load(.i64, a, Int64(r[0].offset)), r[0].ref))
+        case .beginCOWMutationInst:
+            guard let b = i as? BeginCOWMutationInst else { throw SlwError("no results") }
+            try beginCOW(b)
+
+        // Classes.
+        case .allocRefInst:
+            guard let a = i as? AllocRefInst else { throw SlwError("no type") }
+            try allocRef(a)
+        case .deallocRefInst: try deallocRef(i)
+        case .deallocPartialRefInst: try deallocPartialRef(i)
+        case .refElementAddrInst:
+            guard let r = i as? RefElementAddrInst else { throw SlwError("no field") }
+            try refElement(r)
+        case .refTailAddrInst: try refTail(i)
+        case .tailAddrInst: try tailAddress(i)
+        case .classMethodInst:
+            guard let c = i as? ClassMethodInst else { throw SlwError("no method") }
+            try classMethod(c)
+        case .globalValueInst:
+            guard let g = i as? GlobalValueInst else { throw SlwError("no global") }
+            try define(i, try globalAddress(g.global, isObject: true))
+
+        // Boxes, closures, coroutines.
+        case .allocBoxInst:
+            guard let a = i as? AllocBoxInst else { throw SlwError("no type") }
+            try allocBox(a)
+        case .projectBoxInst:
+            guard let p = i as? ProjectBoxInst else { throw SlwError("no type") }
+            try projectBox(p)
+        case .deallocBoxInst: try deallocBox(i)
+        case .partialApplyInst:
+            guard let p = i as? PartialApplyInst else { throw SlwError("no callee") }
+            try partialApply(p)
+        case .beginApplyInst:
+            guard let b = i as? BeginApplyInst else { throw SlwError("no callee") }
+            try beginApply(b)
+        case .endApplyInst:
+            try endApply(try operand(i, 0), unwind: false)
+            try define(i, value([]))
+        case .abortApplyInst: try endApply(try operand(i, 0), unwind: true)
         case .pointerToAddressInst: try define(i, try scalar(i, 0))
         case .bindMemoryInst, .rebindMemoryInst: try define(i, f.iconst(.i64, 0))
         case .uncheckedTrivialBitCastInst, .uncheckedBitwiseCastInst, .uncheckedValueCastInst: try bitCast(i)
@@ -85,21 +151,24 @@ extension SlwFunctionLowering {
         case .loadInst:
             guard let v = i as? LoadInst else { throw SlwError("no type") }
             let l = try layout(v.type)
-            if v.loadOwnership == .copy { try trivial(l, v.type) }
-            try define(i, try load(l, try address(i, 0)))
+            let x = try load(l, try address(i, 0))
+            if v.loadOwnership == .copy { try count(.copy, l, x) }
+            try define(i, x)
         case .storeInst:
             guard let s = i as? StoreInst else { throw SlwError("no type") }
             let v = try operand(i, 0), l = try layout(v.type)
-            if s.storeOwnership == .assign { try trivial(l, v.type) }
-            try store(try value(of: v), l, try address(i, 1))
+            let to = try address(i, 1)
+            if s.storeOwnership == .assign && !l.isTrivial {
+                let old = try load(l, to)
+                try store(try value(of: v), l, to)
+                try count(.destroy, l, old)
+            } else { try store(try value(of: v), l, to) }
         case .copyAddrInst:
             guard let c = i as? CopyAddrInst else { throw SlwError("no type") }
-            let t = c.source.type.objectType, l = try layout(t)
-            if !c.isTakeOfSource || !c.isInitializationOfDestination { try trivial(l, t) }
-            try copy(l, from: try address(i, 0), to: try address(i, 1))
+            try copyAddress(try layout(c.source.type.objectType), from: try address(i, 0), to: try address(i, 1),
+                            take: c.isTakeOfSource, initialize: c.isInitializationOfDestination)
         case .destroyAddrInst:
-            let t = try operand(i, 0).type.objectType
-            try trivial(try layout(t), t)
+            try count(.destroy, try layout(try operand(i, 0).type.objectType), at: try address(i, 0))
         case .indexAddrInst:
             let l = try layout(try operand(i, 0).type.objectType)
             try define(i, f.ptradd(try address(i, 0), try scalar(i, 1), scale: Int64(l.stride)))
@@ -119,9 +188,18 @@ extension SlwFunctionLowering {
         }
     }
 
-    /// Copying or destroying needs no code; other types aren't handled yet.
-    private func trivial(_ l: SlwLayout, _ t: Type) throws(SlwError) {
-        if !l.isTrivial { throw SlwError("copying or destroying " + slwName(t.bridged.ast)) }
+    private func globalAddress(_ g: GlobalVariable, isObject: Bool) throws(SlwError) -> Int32 {
+        let s = try m.symbol(g)
+        // The objects that empty arrays and boxes share are plain globals.
+        if m.dataAlias != 0 && (isObject || slwIsSharedObject(g)) { return f.symabs(s, m.dataAlias) }
+        return f.symaddr(s)
+    }
+
+    /// The value of a type; only told apart from others, never looked into, unless it is
+    /// a class.
+    private func metatype(_ t: BridgedASTType) throws(SlwError) -> Int32 {
+        if t.node.decl.decl is ClassDecl { return try metadataAddress(t) }
+        return f.symaddr(try m.typeSymbol(t), 8)
     }
 
     private func literal(_ i: Instruction) throws(SlwError) {
@@ -237,6 +315,10 @@ extension SlwFunctionLowering {
             if l.isDynamic { throw SlwError("a generic type") }
             return l
         }
+        if m.dataAlias != 0, name == "ptrtoint_Word", let s = i.operands[0].value as? StringLiteralInst {
+            // Only as part of a String does its address have to leave room for tags.
+            return value([f.symabs(try m.string(try slwStringBytes(s)), m.dataAlias)])
+        }
         if let b = m.scalarBuiltin(name) {
             try m.check(b, x.map { f.type($0) })
             let args = x
@@ -278,6 +360,46 @@ extension SlwFunctionLowering {
             f.jump(done)
             f.start(done)
             return value([])
+        case "allocRaw": return value([try runtimeCall("swift_slowAlloc", [try word(x, 0), try alignMask(x, 1)], returns: [.i64])])
+        case "allocRawTyped": return value([try runtimeCall("swift_slowAlloc", [try word(x, 0), try alignMask(x, 1)], returns: [.i64])])
+        case "deallocRaw", "deallocRawTyped":
+            _ = try runtimeCall("swift_slowDealloc", [try word(x, 0), try word(x, 1), try alignMask(x, 2)])
+            return value([])
+        case "allocErrorBoxTyped":
+            try need(3)
+            return value([try runtimeCall("swift_allocObject", x, returns: [.i64])])
+        case "stackAlloc":
+            // (size, stride, alignment)
+            guard x.count == 3, let a = f.constant(x[2]), a > 0, a <= 4096, a & (a - 1) == 0 else { throw SlwError("an alignment that isn't known") }
+            let old = f.stacksave(), align = max(Int(a), 16)
+            let size = f.bin(.and, f.ptradd(f.bin(.mul, x[0], x[1]), 15), f.iconst(.i64, -16)), p = f.alloca(size, align: align)
+            stackAllocs.append((p, old))
+            open.append(SwiftObject(i))
+            return value([p])
+        case "stackDealloc":
+            try need(1)
+            guard let k = stackAllocs.lastIndex(where: { $0.address == x[0] }), let last = open.last,
+                  (last.getAs(NsilInstNode.self) as? BuiltinInst)?.name.string == "stackAlloc" else { throw SlwError("not the last memory from stackAlloc") }
+            f.stackrestore(stackAllocs[k].old)
+            open.removeLast()
+            return value([])
+        case "copyArray", "takeArrayNoAlias", "takeArrayFrontToBack", "takeArrayBackToFront",
+             "assignCopyArrayNoAlias", "assignCopyArrayFrontToBack", "assignCopyArrayBackToFront", "assignTakeArray":
+            // (metatype,) to, from, count
+            if x.count == 4 { x.removeFirst() }
+            try need(3)
+            try copyArray(name, try type(), to: x[0], from: x[1], count: x[2])
+            return value([])
+        case "destroyArray":
+            if x.count == 3 { x.removeFirst() }
+            try need(2)
+            let l = try type(), p = x[0]
+            if l.isTrivial { return value([]) }
+            try loop(x[1]) { (k) throws(SlwError) in try count(.destroy, l, at: f.ptradd(p, k, scale: Int64(l.stride))) }
+            return value([])
+        case "is_same_metatype":
+            try need(2)
+            return value([f.icmp(.eq, x[0], x[1])])
         case "deallocErrorBoxTyped":
             try need(3)
             f.call(try m.runtime("swift_deallocObject"), try cg { () throws(CgError) in try m.module.libcallSignature([.i64, .i64, .i64], []) }, x)
@@ -285,6 +407,66 @@ extension SlwFunctionLowering {
         default: throw SlwError("not supported")
         }
     }
+}
+
+extension SlwFunctionLowering {
+    private func word(_ x: [Int32], _ k: Int) throws(SlwError) -> Int32 {
+        guard k < x.count, f.type(x[k]) == .i64 else { throw SlwError("too few operands") }
+        return x[k]
+    }
+    /// The runtime takes a mask; no alignment is all ones, "whatever malloc gives".
+    private func alignMask(_ x: [Int32], _ k: Int) throws(SlwError) -> Int32 {
+        let a = try word(x, k)
+        if let c = f.constant(a) { return f.iconst(.i64, c - 1) }
+        return f.bin(.sub, a, f.iconst(.i64, 1))
+    }
+
+    /// The builtins that copy or move `n` elements.
+    private func copyArray(_ name: String, _ l: SlwLayout, to: Int32, from: Int32, count n: Int32) throws(SlwError) {
+        if l.size == 0 { return }
+        let isAssign = name.hasPrefix("assign"), isTake = name == "assignTakeArray" || name.hasPrefix("take")
+        if !l.isTrivial && isAssign {
+            let backwards = name == "assignCopyArrayBackToFront"
+            try loop(n, backwards: backwards) { (k) throws(SlwError) in
+                try copyAddress(l, from: f.ptradd(from, k, scale: Int64(l.stride)), to: f.ptradd(to, k, scale: Int64(l.stride)), take: isTake, initialize: false)
+            }
+            return
+        }
+        if !l.isTrivial && !isTake {
+            try loop(n) { (k) throws(SlwError) in try count(.copy, l, at: f.ptradd(from, k, scale: Int64(l.stride))) }
+        }
+        let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
+        let overlaps = name.hasSuffix("BackToFront") || name.hasSuffix("FrontToBack")
+        try cg { () throws(CgError) in try f.libcall(overlaps ? "memmove" : "memcpy", [to, from, size]) }
+    }
+}
+
+extension SlwModule {
+    /// Eight bytes before an address that stands for the type.
+    func typeSymbol(_ t: BridgedASTType) throws(SlwError) -> Int32 {
+        let k = UInt(bitPattern: t.type)
+        if let s = typeMetadata[k] { return s }
+        let s = module.symbol(".Lslw.type.\(typeMetadata.count)", .internal)
+        typeMetadata[k] = s
+        try cg { () throws(CgError) in try self.module.define(CgData(symbol: s, size: 16, writable: false)) }
+        return s
+    }
+}
+
+/// `_swiftEmptyArrayStorage` and its like: objects that are declared as plain globals.
+func slwIsSharedObject(_ g: GlobalVariable) -> Bool {
+    let n = Array(g.name.string.utf8)
+    func has(_ s: StaticString) -> Bool {
+        let c = s.utf8CodeUnitCount
+        if n.count < c { return false }
+        for i in 0 ... n.count - c where (0 ..< c).allSatisfy({ n[i + $0] == s.utf8Start[$0] }) { return true }
+        return false
+    }
+    return has("_swiftEmpty") || (has("_empty") && has("Storage"))
+}
+
+extension Instruction {
+    var nsilExact: Bool { extra?.attributes.contains { let s = $0; return s.count >= 5 && (0 ... s.count - 5).contains { k in (0 ..< 5).allSatisfy { s.data![k + $0] == ("exact" as StaticString).utf8Start[$0] } } } ?? false }
 }
 
 extension SlwModule {

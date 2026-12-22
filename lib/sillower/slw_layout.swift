@@ -5,6 +5,12 @@
 //   slw_layout.swift   SlwLayouts: size, alignment, spare bits and extra inhabitants of
 //                      every type, and the scalars it falls into
 //   slw_enum.swift     how enums are stored: tags, payloads, patterns of the empty cases
+//   slw_signature.swift, slw_module.swift, slw_data.swift   functions, what is wanted, static data
+//   slw_function.swift, slw_values.swift, slw_cases.swift, slw_insts.swift   code
+//   slw_refs.swift     reference counts
+//   slw_classes.swift  metadata, instances, methods, casts
+//   slw_closures.swift boxes, closures, coroutines
+//   slw_shims.swift    EmbeddedShims.h
 //
 // Layouts are those of upstream's IRGen for x86_64-unknown-none-elf in Embedded Swift, to
 // the bit: tools/swallow/silroute compares them with what swiftc says.
@@ -74,6 +80,8 @@ final class SlwLayout {
     var isTrivial = true
     /// SIL has values of it, not only addresses.
     var isLoadable = true
+    /// The noncopyable type whose `deinit` destroys values.
+    var deinitOf: NominalTypeDecl? = nil
     private var cachedLeaves: [SlwLeaf]?? = .none
 
     /// swift::ValueWitnessFlags::MaxNumExtraInhabitants
@@ -518,7 +526,7 @@ final class SlwLayouts {
             }
             l = finish(b, t)
         }
-        if d.nsilResolve().destructor != nil { l.isTrivial = false }
+        if d.nsilResolve().destructor != nil { l.isTrivial = false; l.deinitOf = d }
         return l
     }
 

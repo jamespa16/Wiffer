@@ -37,7 +37,7 @@ final class Library {
     r.errors = l.load(items)
     do {
         let m = SlwModule(l.module, SlwLayouts(l.ast))
-        m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : SlwModule.isRoot($0) })
+        m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : m.isRoot($0) })
         r.problems = m.problems
         r.functions = m.functionCount
         do throws(SlwError) { r.object = try m.finish() } catch { r.failure = error.message }
