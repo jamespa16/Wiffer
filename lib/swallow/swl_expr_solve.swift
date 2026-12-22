@@ -213,6 +213,7 @@ extension SwlExprChecker {
     /// The state as an answer: everything since `base`, without variables.
     func solution(_ base: SwlMark) -> SwlSolution {
         var out = SwlSolution(score: score - base.score)
+        work += (typed.count - base.typed + overloads.count - base.overloads) / 4
         for v in scopeVars {
             let type = simplify(types.make(.variable, v))
             if vars[Int(v)].options.contains(.subtype) || vars[Int(v)].loc.part == .constructor { out.preferred.append((vars[Int(v)].loc, type)) }
@@ -390,6 +391,7 @@ extension SwlExprChecker {
             targets.append(target)
             simplifyState()
             apply()
+            if types.overflowed { types.overflowed = false; fail(target.node, "this expression's type is too large") }
             runMatches()
             runPending()
             return true
@@ -397,8 +399,11 @@ extension SwlExprChecker {
         if target.pattern >= 0 { poison(target.pattern) }
         body[target.node].type = .error
         hasErrors = true
+        let isTooLarge = types.overflowed
+        types.overflowed = false
         if isReported { return false }
-        if isTooComplex { fail(target.node, "the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions") }
+        if isTooLarge { fail(target.node, "this expression's type is too large") }
+        else if isTooComplex { fail(target.node, "the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions") }
         else if solutions.count > 1 { diagnoseAmbiguity(target, solutions) }
         else { diagnose(target) }
         return false

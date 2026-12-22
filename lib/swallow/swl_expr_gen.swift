@@ -4,7 +4,12 @@
 
 extension SwlExprChecker {
     @discardableResult
-    func set(_ node: Int32, _ type: SwlType) -> SwlType { typed.append((node, type)); return type }
+    func set(_ node: Int32, _ type: SwlType) -> SwlType {
+        while typedAt.count <= Int(node) { typedAt.append(-1) }
+        typedAt[Int(node)] = Int32(typed.count)
+        typed.append((node, type))
+        return type
+    }
     func setParent(_ node: Int32, _ parent: Int32) {
         while parents.count <= Int(node) { parents.append(-1) }
         parents[Int(node)] = parent

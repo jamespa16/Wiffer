@@ -3,6 +3,25 @@
 // for time, and for the answer, since the search stops at the first group of overloads
 // in which one works.
 
+/// What is known of a call's set of overloads, and for which arguments and result: most of
+/// it holds from one step of the search to the next.
+struct SwlAnalysis {
+    var isMade = false
+    var arguments: [SwlType] = []
+    var wanted = SwlType.none
+    var disabled: [UInt64] = []
+    var active: [Int] = []
+    var isSupported = false
+    var candidates: [[SwlCandidate]] = []
+    var results: [SwlType] = []
+    var info: SwlExprChecker.Info?
+}
+/// A type that an argument could have.
+struct SwlCandidate: Equatable {
+    var type: SwlType
+    var isLiteral = false
+}
+
 extension SwlExprChecker {
     struct Info {
         var score: Int?
@@ -16,11 +35,8 @@ extension SwlExprChecker {
         static let exactOnly = Options(rawValue: 4)
         static let interpolation = Options(rawValue: 8)
     }
-    private struct Candidate {
-        var type: SwlType
-        var isLiteral = false
-    }
 
+    typealias Candidate = SwlCandidate
     func overloadDecl(_ c: SwlChoice) -> SwlDecl? { c.kind == .decl ? sema.decls[Int(c.decl)] : nil }
     func isOperator(_ d: SwlDecl) -> Bool { d.kind == .function && sema.isOperatorName(d.name) }
     private func isOperatorSet(_ id: Int32) -> Bool {
@@ -29,7 +45,7 @@ extension SwlExprChecker {
     }
     private func activeCount(_ id: Int32) -> Int {
         let set = constraints[Int(id)].extra
-        return choices[Int(set)].indices.reduce(0) { $0 + (isDisabled(set, $1) ? 0 : 1) }
+        return disabledBits(set).reduce(choices[Int(set)].count) { $0 - $1.nonzeroBitCount }
     }
     private func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
 
@@ -39,6 +55,7 @@ extension SwlExprChecker {
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
         var infos: [Info] = []
+        chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }
         var best = 0
         for i in list.indices.dropFirst() where isBefore(list[i], infos[i], list[best], infos[best]) { best = i }
@@ -102,7 +119,6 @@ extension SwlExprChecker {
             guard up >= 0, [.binary, .prefixUnary, .postfixUnary, .unresolvedDot].contains(body[up].kind) else { return Info() }
             return Info(score: 100, favored: list.indices.filter { i in overloadDecl(list[i]).map { $0.kind == .variable || $0.kind == .enumElement && !sema.hasPayload($0) } ?? false })
         }
-        work += list.count
         let node = call.loc.node
         let isOp = body[node].kind == .binary || body[node].kind == .prefixUnary || body[node].kind == .postfixUnary
         let (labels, trailing) = written(node)
@@ -118,8 +134,11 @@ extension SwlExprChecker {
             return matchArguments(names, p, trailing: nil, forward: true)
         }
 
-        // Rule out what can't take these arguments.
-        for (i, choice) in list.enumerated() where !isDisabled(set, i) {
+        // Rule out what can't take these arguments; what was found for them before holds.
+        var known = analyses[id] ?? SwlAnalysis()
+        let isKnown = known.isMade && known.wanted == wanted && known.arguments == arguments && known.disabled == disabledBits(set)
+        work += isKnown ? 1 : list.count
+        if !isKnown { for (i, choice) in list.enumerated() where !isDisabled(set, i) {
             guard let d = overloadDecl(choice), let p = shape(choice, d, isCompound), let found = bindings(p) else { continue }
             let signature = sema.signature(of: d)
             var isBad = false
@@ -134,10 +153,14 @@ extension SwlExprChecker {
             if isBad { trace("  can't be " + sema.key(d) + " " + sema.describe(d)) }
             #endif
             if isBad { disable(set, i) }
-        }
-        let active = list.indices.filter { !isDisabled(set, $0) }
+        } }
+        let active = isKnown ? known.active : list.indices.filter { !isDisabled(set, $0) }
         if active.isEmpty { failed = true; return Info() }
         if active.count == 1 { return Info(score: 0) }
+        if !isKnown {
+            known = SwlAnalysis(isMade: true, arguments: arguments, wanted: wanted, disabled: disabledBits(set), active: active)
+            analyses[id] = known
+        }
 
         // The only one with as many parameters as there are arguments.
         if body[c.loc.node].kind == .unresolvedName, c.loc.part == .node {
@@ -154,7 +177,11 @@ extension SwlExprChecker {
             }
         }
         if let one = unaryInfo(id, node, list, active, isOp) { return one }
-        guard isSupported(list, active) else { return Info() }
+        if !isKnown {
+            known.isSupported = isSupported(list, active)
+            analyses[id]!.isSupported = known.isSupported
+        }
+        if !known.isSupported { return Info() }
 
         // What the arguments and the result could be.
         var candidates: [[Candidate]] = []
@@ -192,6 +219,8 @@ extension SwlExprChecker {
                 for x in self.bindings(of: other).bindings { results.append(x.type) }
             }
         } else { results.append(wanted) }
+        if isKnown, let info = known.info, known.candidates == candidates, known.results == results { return info }
+        work += list.count
         let onlyGuesses = hasCandidates && !hasFirm
         let isOpSet = overloadDecl(list[0]).map { isOperator($0) } ?? false
         let usesResult = isOpSet && !["==", "!=", "<", "<=", ">", ">="].contains(name)
@@ -237,7 +266,12 @@ extension SwlExprChecker {
             }
         }
         let isGuess = onlyGuesses && (!usesResult || !results.contains { $0 != doubleType })
-        return Info(score: best, favored: favored.filter { $0.score == best }.map(\.index), isSpeculative: isGuess)
+        let info = Info(score: best, favored: favored.filter { $0.score == best }.map(\.index), isSpeculative: isGuess)
+        known.candidates = candidates
+        known.results = results
+        known.info = info
+        analyses[id] = known
+        return info
     }
 
     /// Whether a type can become a parameter's, whatever its type parameters stand for;
@@ -309,37 +343,56 @@ extension SwlExprChecker {
         return proto(name).map { defaultType(ofLiteral: $0.id) } ?? .none
     }
 
-    /// The one type that every part of `a + b * 2` has, or none.
+    /// The one type that every part of `a + b * 2` has, or none. Each part is looked at once
+    /// for all the operators of a selection; a part that can't be told has no types.
     private func chainType(_ node: Int32) -> SwlType {
-        var found: [(type: SwlType, isLiteral: Bool)] = []
-        var stack = [node]
-        while let id = stack.popLast() {
+        func partial(_ found: inout [(type: SwlType, isLiteral: Bool)], _ type: SwlType, _ isLiteral: Bool) {
+            if isLiteral, type == intType { if found.contains(where: { $0.type == doubleType || $0.type == known("Float") }) { return } }
+            else if isLiteral, type == doubleType { found.removeAll { $0.type == intType && $0.isLiteral } }
+            if !found.contains(where: { $0.type == type && $0.isLiteral == isLiteral }) { found.append((type, isLiteral)) }
+        }
+        var stack: [(node: Int32, isDone: Bool)] = [(node, false)]
+        while let (id, isDone) = stack.popLast() {
+            if chains[id] != nil { continue }
             work += 1
             let n = body[id]
+            var found: [(type: SwlType, isLiteral: Bool)] = []
             switch n.kind {
-            case .binary, .prefixUnary, .postfixUnary:
-                let function = n.first
-                let op: SwlDecl? = body[function].kind == .unresolvedName ? body.alternatives[Int(body[function].decl)].first : body[function].kind == .declRef ? sema.decls[Int(body[function].decl)] : nil
-                guard let op, ["+", "-", "*", "/", "%"].contains(types.text(op.name)), body[function].kind == .unresolvedName else { return .none }
-                stack += body.children(id).dropFirst()
-            case .paren: stack.append(n.first)
+            case .binary, .prefixUnary, .postfixUnary, .paren:
+                let parts = n.kind == .paren ? [n.first] : Array(body.children(id).dropFirst())
+                if n.kind != .paren {
+                    guard body[n.first].kind == .unresolvedName, let op = body.alternatives[Int(body[n.first].decl)].first, ["+", "-", "*", "/", "%"].contains(types.text(op.name)) else { break }
+                }
+                if !isDone {
+                    stack.append((id, true))
+                    for p in parts { stack.append((p, false)) }
+                    continue
+                }
+                for p in parts.reversed() {
+                    guard let known = chains[p], !known.isEmpty else { found = []; break }
+                    for x in known { partial(&found, x.type, x.isLiteral) }
+                }
             case .integerLiteral, .floatLiteral, .stringLiteral, .booleanLiteral, .interpolatedString, .magicLiteral:
-                let type = literalType(id)
-                if type == intType { if found.contains(where: { $0.type == doubleType || $0.type == known("Float") }) { continue } }
-                else if type == doubleType { found.removeAll { $0.type == intType && $0.isLiteral } }
-                if !found.contains(where: { $0.type == type && $0.isLiteral }) { found.append((type, true)) }
+                partial(&found, literalType(id), true)
             case .unresolvedDot, .declRef:
-                guard let type = nodeType(id), !hasVariables(type) else { return .none }
-                if !found.contains(where: { $0.type == type && !$0.isLiteral }) { found.append((type, false)) }
-            default: return .none
+                if let type = nodeType(id), !hasVariables(type) { partial(&found, type, false) }
+            default: break
             }
+            chains[id] = found
         }
+        let found = chains[node] ?? []
         return found.count == 1 ? found[0].type : .none
     }
     /// The type that was generated for a node of the expression being solved.
     func nodeType(_ id: Int32) -> SwlType? {
-        for t in typed.reversed() where t.node == id { return simplify(t.type) }
-        return nil
+        if Int(id) < typedAt.count {
+            let i = Int(typedAt[Int(id)])
+            if i >= 0, i < typed.count, typed[i].node == id { return simplify(typed[i].type) }
+        }
+        guard let i = typed.lastIndex(where: { $0.node == id }) else { return nil }
+        while typedAt.count <= Int(id) { typedAt.append(-1) }
+        typedAt[Int(id)] = Int32(i)
+        return simplify(typed[i].type)
     }
 
     private func isSupported(_ list: [SwlChoice], _ active: [Int]) -> Bool {

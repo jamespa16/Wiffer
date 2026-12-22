@@ -55,7 +55,7 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("calls in calls", "func g<T>(_ a: T) -> T { a }\nlet a = " + String(repeating: "g(", count: nested) + "1" + String(repeating: ")", count: nested), false),
         ("a long chain of calls", "struct S { func s() -> S { self } }\nlet a = S()" + String(repeating: ".s()", count: 200), false),
         ("many conditional values", "func f(_ b: Bool) -> Int { " + String(repeating: "b ? 1 : ", count: 100) + "2 }", false),
-        ("a type that doubles", "func f() { let a0 = (1, 2); " + times(40, "; ") { "let a\($0 + 1) = (a\($0), a\($0))" } + "; _ = a40 }", false),
+        ("a type that doubles", "func f() { let a0 = (1, 2); " + times(40, "; ") { "let a\($0 + 1) = (a\($0), a\($0))" } + "; _ = a40 }", true),
         ("a switch of tuples", "enum E { case a, b, c, d }\nfunc f(_ e: (E, E, E, E, E, E)) -> Int { switch e {\n" + times(64, "\n") { n in "case (" + times(6, ", ") { ["_", ".a", ".b", ".c"][n >> ($0 % 6) & 3] } + "): \(n)" } + "\ndefault: 0 } }", false),
         ("a switch of a thousand cases", "enum E { case " + times(1000, ", ") { "c\($0)" } + " }\nfunc f(_ e: E) -> Int { switch e {\n" + times(1000, "\n") { "case .c\($0): \($0)" } + "\n} }", false),
         ("overloads that all fit", times(40, "\n") { "struct T\($0) {}; func g(_: Int) -> T\($0) { T\($0)() }; func h(_: T\($0)) -> Int { 1 }" } + "\nlet a = h(g(h(g(h(g(1))))))", true),

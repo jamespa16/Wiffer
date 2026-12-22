@@ -155,7 +155,12 @@ final class SwlExprChecker {
     /// The function types of closures.
     var closureInfo: [Int32: SwlType] = [:]
     /// Overloads ruled out by the arguments' labels.
-    var disabled: Set<Int64> = []
+    var disabled: [[UInt64]] = []
+    /// What is known of a set of overloads, by constraint, and of operators' chains.
+    var analyses: [Int32: SwlAnalysis] = [:]
+    var chains: [Int32: [(type: SwlType, isLiteral: Bool)]] = [:]
+    /// Where `typed` has a node, if it has it.
+    var typedAt: [Int32] = []
     /// Set while a closure's body is being solved inside an expression.
     var isNested = false
     /// Constraints before this one are of the expressions around, and rest.

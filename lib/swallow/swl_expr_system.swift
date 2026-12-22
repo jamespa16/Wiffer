@@ -474,7 +474,7 @@ extension SwlExprChecker {
             case .state: states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
             case .types: constraints[i].a = SwlType(id: e.a); constraints[i].b = SwlType(id: e.b)
             case .local: localTypes[e.index] = e.a < 0 ? nil : SwlType(id: e.a)
-            case .disabled: disabled.remove(Int64(e.index) << 32 | Int64(e.a))
+            case .disabled: disabled[Int(e.index)][Int(e.a) >> 6] &= ~(1 << UInt64(e.a & 63))
             case .closureType: closureInfo[e.index] = e.a < 0 ? nil : SwlType(id: e.a)
             }
         }
@@ -513,10 +513,17 @@ extension SwlExprChecker {
     }
     func overload(at node: Int32) -> SwlOverload? { overloadIndex[node].map { overloads[Int($0)] } }
     func disable(_ list: Int32, _ choice: Int) {
-        let key = Int64(list) << 32 | Int64(choice)
-        if disabled.insert(key).inserted { trail.append(SwlTrail(op: .disabled, index: list, a: Int32(choice))) }
+        if isDisabled(list, choice) { return }
+        while disabled.count <= Int(list) { disabled.append([]) }
+        if disabled[Int(list)].isEmpty { disabled[Int(list)] = [UInt64](repeating: 0, count: (choices[Int(list)].count + 63) / 64) }
+        disabled[Int(list)][choice >> 6] |= 1 << UInt64(choice & 63)
+        trail.append(SwlTrail(op: .disabled, index: list, a: Int32(choice)))
     }
-    func isDisabled(_ list: Int32, _ choice: Int) -> Bool { !disabled.isEmpty && disabled.contains(Int64(list) << 32 | Int64(choice)) }
+    func isDisabled(_ list: Int32, _ choice: Int) -> Bool {
+        guard Int(list) < disabled.count, choice >> 6 < disabled[Int(list)].count else { return false }
+        return disabled[Int(list)][choice >> 6] >> UInt64(choice & 63) & 1 != 0
+    }
+    func disabledBits(_ list: Int32) -> [UInt64] { Int(list) < disabled.count ? disabled[Int(list)] : [] }
 
     /// Nothing is left of the last expression.
     func reset() {
@@ -526,7 +533,7 @@ extension SwlExprChecker {
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
-        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll()
+        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
         score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }
