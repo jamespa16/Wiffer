@@ -58,7 +58,7 @@ func contains(_ text: [UInt8], _ s: StaticString) -> Bool {
 }
 
 /// Loads everything in the file; `verify`: and runs the vendored verifier on each function.
-func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true, print shouldPrint: Bool = false) {
+func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true, print shouldPrint: Bool = false, isOpaque: Bool = false) {
     stats.files += 1
     let reader = StxReader(library.ctx, text, mode: mode)
     var items: [StxItem] = []
@@ -69,7 +69,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     var s = stats, before = 0
     for e in s.errors.values { before += e.count }
     // Upstream's tests say in a comment how their SIL is to be read.
-    let opaque = mode == .source && contains(text, "-enable-sil-opaque-values")
+    let opaque = isOpaque || mode == .source && contains(text, "-enable-sil-opaque-values")
     withLoader(library, items) { l in
         if opaque { l.module.hasLoweredAddresses = false }
         func tryLoad(_ what: () throws(SldError) -> Void) -> Bool {
@@ -155,6 +155,8 @@ func loadFiles(_ t: Tests, _ list: String) {
     let start = hostMillis()
     var paths: [String] = []
     for p in list.split(separator: ",") { paths += p.hasSuffix(".sil") ? [String(p)] : hostLines("find '\(p)' -name '*.sil' | sort") }
+    // What upstream printed no longer says how to read it.
+    let opaque = Set(hostLines("grep -rl -- -enable-sil-opaque-values vendor/swift-tests/SILOptimizer").map { String($0.split(separator: "/").last!) })
     var ctx = StxContext(), library = stdlibTypes(ctx, text)
     for (i, p) in paths.enumerated() {
         if i % 100 == 99 { ctx = StxContext(); library = stdlibTypes(ctx, text) }
@@ -163,7 +165,7 @@ func loadFiles(_ t: Tests, _ list: String) {
         host_guard_label("silload: \(name)")
         if getenv("SILLOAD_TRACE") != nil { print(name) }
         let printed = sil.starts(with: Array("sil_stage".utf8)) && getenv("SILLOAD_PRINTED") != nil
-        loadFile(library, sil, printed ? .printed : .source, name, &s, verify: getenv("SILLOAD_NOVERIFY") == nil, print: getenv("SILLOAD_PRINT") != nil)
+        loadFile(library, sil, printed ? .printed : .source, name, &s, verify: getenv("SILLOAD_NOVERIFY") == nil, print: getenv("SILLOAD_PRINT") != nil, isOpaque: opaque.contains(name))
     }
     report(s)
     print("  \(hostMillis() - start) ms")

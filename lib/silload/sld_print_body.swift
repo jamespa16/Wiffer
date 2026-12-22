@@ -355,6 +355,8 @@ struct SldBodyPrinter {
             types(result())
             x.text = p.name(n.payloadText)
             x.substitutions = (detail?.substitutions.replacements ?? []).map { p.type($0) }
+        case .thunk: types(p.type(operandType(0))); x.substitutions = (detail?.substitutions.replacements ?? []).map { p.type($0) }
+        case .keypath: types(result()); x.substitutions = (detail?.substitutions.replacements ?? []).map { p.type($0) }
         case .cond_fail: x.text = p.name(n.payloadText)
         case .specify_test: x.text = p.name(n.payloadText)
         case .increment_profiler_counter: x.text = p.name(n.payloadText); x.ints = (detail?.indices ?? [])[...]
@@ -518,7 +520,9 @@ struct SldBodyPrinter {
             case .debugVariable: debugVariable(n, &out)
             case .transform:
                 if let b = n.debugExtra?.block { transform(b, &out) }
-            case .keyPath: break
+            case .keyPath:
+                if let k = n.detail?.keyPath { p.keyPath(k, x.substitutions, &out) }
+                values(x.values.count, typed: true)
             case .optional:
                 let first = g.ops[k], second = g.ops[min(k + 1, to - 1)], isThere: Bool
                 switch first.code == .text ? second.code : first.code {

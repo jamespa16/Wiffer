@@ -196,6 +196,14 @@ extension SldLoader {
         ast.dependentMember(base, identifier(name), in: associatedTypeProtocol(name, protocols(of: base, s)) ?? anyProtocol(declaring: name))
     }
 
+    /// The same of an opened type; what its protocols are is in its signature.
+    func memberType(ofArchetype base: BridgedASTType, _ name: StxName) throws(SldError) -> BridgedASTType {
+        guard base.node.kind == .archetype else { throw SldError("expected an opened type, not " + nsilDescribe(base)) }
+        let n = base.node, own = SldScope(id: 0)
+        own.requirements = n.signature.isNull ? [] : n.signature.requirements
+        return ast.memberType(base, identifier(name), associatedTypeProtocol(name, protocols(of: n.children[0], own)) ?? anyProtocol(declaring: name), BridgedSubstitutionMap())
+    }
+
     /// For a member of something whose protocol is only known in an extension (`Bound.Stride`
     /// in one of Range).
     private func anyProtocol(declaring name: StxName) -> ProtocolDecl? {

@@ -169,8 +169,13 @@ extension SldLoader {
     }
 
     func property(_ p: StxProperty) throws(SldError) {
-        guard p.body.args.isEmpty else { throw unsupported("reader for a property's key path component yet") }
-        let r = NsilProperty(try member(p.property).decl, p.signature.isNone ? BridgedGenericSignature() : try scope(p.signature).signature)
+        let s = try scope(p.signature)
+        var component: NsilKeyPathComponent? = nil
+        if !p.body.args.isEmpty {
+            var at = 0
+            component = try keyPathComponent(p.body.args[...], &at, s)
+        }
+        let r = NsilProperty(try member(p.property).decl, p.signature.isNone ? BridgedGenericSignature() : s.signature, component)
         r.attributes = texts(p.attributes)
         module.properties.append(r)
     }

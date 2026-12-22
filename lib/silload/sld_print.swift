@@ -81,6 +81,11 @@ final class SldPrinter {
             p.property = reference(x.property)
             p.signature = signature(x.signature, .positions)
             p.attributes = x.attributes.map { inBrackets($0) }
+            if let c = x.component {
+                var out: [StxArg] = []
+                keyPathComponent(c, &out)
+                p.body.args = out
+            }
             body(.property(p))
         }
         for d in module.deinits {

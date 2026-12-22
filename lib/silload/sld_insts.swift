@@ -199,7 +199,7 @@ extension SldLoader {
 
     // MARK: operands
 
-    private func value(_ a: StxArg, _ b: inout SldBody) throws(SldError) -> Value {
+    func value(_ a: StxArg, _ b: inout SldBody) throws(SldError) -> Value {
         if a.a == StxArg.undef {
             let t = a.b == 0 ? BridgedType(ast.builtinInteger(width: 1)) : try value(type: a.b, &b)
             return undef(t, b)
@@ -293,7 +293,7 @@ extension SldLoader {
                 i += b.body.debugVariables[x.debug].expr.count
             case .transform: x.transform = Int(a.a)
             case .defaultCase: x.hasDefault = true
-            case .indices: throw unsupported("key paths yet")
+            case .indices: throw SldError("unexpected indices")
             }
         }
         return x
@@ -365,7 +365,8 @@ extension SldLoader {
         let op = inst.op
         guard let kind = instKinds[Int(op.rawValue)] else { throw unsupported("instruction of this kind") }
         switch op {
-        case .keypath, .differentiable_function, .linear_function, .differentiable_function_extract, .linear_function_extract,
+        case .keypath: return try keyPath(inst, NsilInstSpec(kind), loc, block, &b)
+        case .differentiable_function, .linear_function, .differentiable_function_extract, .linear_function_extract,
              .differentiability_witness_function: throw unsupported("reader for this instruction yet")
         default: break
         }
@@ -564,7 +565,11 @@ extension SldLoader {
             if op == .dynamic_pack_index { break }
             guard let i = x.ints.first, i >= 0 && i < 1 << 24 else { throw SldError("no such element") }
             s.small = i
-            if op == .pack_pack_index { throw unsupported("reader for this instruction yet") }
+            if op == .pack_pack_index {
+                // Where the inner pack ends in this one.
+                guard let inner = x.values[0].nsilAsAnyPackIndexInst else { throw SldError("the operand is not a pack index") }
+                s.payload = i + inner.indexedPackType.bridged.getRawType().node.children.count
+            }
         case .open_pack_element:
             guard let n = x.ints.last, let own = packScopes[openedID(ctx.intern("\(n)"))] else { throw SldError("no signature") }
             one(builtin(.builtinSILToken))
@@ -618,7 +623,13 @@ extension SldLoader {
                 s.substitutions = ast.substitutionMap(sig, types)
             }
         case .end_apply: one(x.types.isEmpty ? BridgedType(ast.tupleType([])) : try stated(0, &b))
-        case .init_block_storage_header, .thunk: throw unsupported("reader for this instruction yet")
+        case .init_block_storage_header: throw unsupported("blocks")
+        case .thunk:
+            let t = try operand(0)
+            guard t.ast.isLoweredFunction() else { throw SldError("not a function") }
+            guard try stated(0, &b) == t else { throw SldError("the function is " + nsilDescribe(t)) }
+            s.substitutions = try substitutions(t.ast.node.function!.invocationSignature, x.substitutions, &b)
+            one(BridgedType(nsilPartialApplyType(t.ast.nsilSubstGenericArgs(s.substitutions), 0, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil)))
         case .begin_cow_mutation: s.types = [bool, try operand(0)]
         case .cond_br: s.small = x.valuesBefore.1 - x.valuesBefore.0
         case .cond_fail: s.text = string(x.text)
@@ -673,8 +684,12 @@ extension SldLoader {
                 guard case let k = expected.count - x.values.count + i, k >= 0 && k < expected.count else { throw SldError("undef without a type") }
                 x.values[i] = undef(expected[k], b)
             }
-        case .store, .assign, .store_weak, .store_unowned where x.untyped == [0] && x.values.count == 2:
+        case .store, .assign, .store_weak, .store_unowned:
+            guard x.untyped == [0] && x.values.count == 2 else { throw SldError("undef without a type") }
             x.values[0] = undef(x.values[1].bridged.getType().getObjectType(), b)
+        case .copy_addr, .explicit_copy_addr:
+            guard x.values.count == 2, x.untyped.count == 1 else { throw SldError("undef without a type") }
+            x.values[x.untyped[0]] = undef(x.values[1 - x.untyped[0]].bridged.getType(), b)
         default: throw SldError("undef without a type")
         }
     }
@@ -686,7 +701,7 @@ extension SldLoader {
         try substitutions(own.signature, args, &b)
     }
 
-    private func substitutions(_ sig: BridgedGenericSignature, _ args: [StxType], _ b: inout SldBody) throws(SldError) -> BridgedSubstitutionMap {
+    func substitutions(_ sig: BridgedGenericSignature, _ args: [StxType], _ b: inout SldBody) throws(SldError) -> BridgedSubstitutionMap {
         let params = sig.isNull ? [] : sig.node.params
         var types: [BridgedASTType] = []
         for a in args { types.append(try inContext(a, lowered: false, &b)) }
@@ -706,6 +721,8 @@ extension SldLoader {
         }
         for i in 0 ..< count {
             let have = x.values[i + 1].bridged.getType(), want = expected[expected.count - count + i]
+            // `@dynamic_self C` is a C.
+            if have.ast.node.kind == .dynamicSelf && have.ast.node.children[0].type == want.ast.type { continue }
             // A non-escaping function may be passed for an escaping one, and the like.
             if have != want && !(have.ast.isLoweredFunction() && want.ast.isLoweredFunction()) {
                 throw SldError("argument \(i) is " + nsilDescribe(have) + ", not " + nsilDescribe(want))

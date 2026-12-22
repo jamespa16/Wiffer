@@ -8,6 +8,7 @@
 //   sld_members.swift     `#C.m!getter`
 //   sld_functions.swift   functions: header, attributes, arguments, blocks
 //   sld_insts.swift       instructions
+//   sld_keypath.swift     patterns of key paths, both ways
 //   sld_items.swift       globals, vtables, witness tables, debug scopes, whole modules
 //   sld_print.swift       and back: SldPrinter, functions, globals and tables as siltext's
 //                         model, and so as text

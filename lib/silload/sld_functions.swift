@@ -231,6 +231,7 @@ extension SldLoader {
         case ctx.words.owned: ownership = .Owned
         case ctx.words.guaranteed: ownership = .Guaranteed
         case ctx.words.unowned: ownership = .Unowned
+        case words.none: break
         default: throw SldError("unknown ownership @" + ctx.string(a.ownership))
         }
         let i = n.getNumArguments()

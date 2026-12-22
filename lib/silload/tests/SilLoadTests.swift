@@ -45,7 +45,7 @@ func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ ful
 /// declare are missing.
 func fixtures(_ t: Tests, _ library: StxTypeTable) {
     t.section("fixtures")
-    for (name, floor, equal) in [("onone", 28, 50), ("osize", 20, 41), ("raw", 15, 48), ("upstream", 150, 342), ("upstream-loc", 64, 0)] {
+    for (name, floor, equal) in [("onone", 28, 71), ("osize", 20, 58), ("raw", 15, 50), ("upstream", 150, 379), ("upstream-loc", 64, 0)] {
         guard let text = t.readFile("lib/siltext/fixtures/\(name).sil") else { continue }
         var s = LoadStats()
         loadFile(library, text, .printed, name, &s, print: true)
@@ -230,8 +230,8 @@ func upstreamTests(_ t: Tests, _ text: [UInt8]) {
     }
     report(s)
     t.check(s.files >= 714, "all 714 files are there", "\(s.files)")
-    t.check(s.clean >= 661, "files without errors", "\(s.clean)")
-    t.check(s.loaded >= 10_301, "bodies loaded", "\(s.loaded)")
+    t.check(s.clean >= 687, "files without errors", "\(s.clean)")
+    t.check(s.loaded >= 10_412, "bodies loaded", "\(s.loaded)")
     let expected = Set(upstreamRejects.flatMap { x in x.functions.map { "\(x.file) \($0)" } })
     for r in s.rejected where !expected.contains(r) { t.check(false, "the vendored verifier accepts \(r)") }
     t.equal(s.rejected.count, expected.count, "bodies that the vendored verifier rejects")
