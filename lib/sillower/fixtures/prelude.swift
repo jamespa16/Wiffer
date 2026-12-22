@@ -36,3 +36,9 @@ public func preludeTrunc(_ x: Double) -> Double {
 }
 @_cdecl("_swift_reportErrorAt")
 public func preludeReport(_ a: UnsafePointer<UInt8>?, _ b: Int, _ c: UnsafePointer<UInt8>?, _ d: Int, _ e: Int, _ f: UInt64) {}
+@_cdecl("swift_once")
+public func preludeOnce(_ token: UnsafeMutablePointer<Int>, _ f: @convention(c) (UnsafeMutableRawPointer?) -> Void, _ context: UnsafeMutableRawPointer?) {
+    if token.pointee == -1 { return }
+    f(context)
+    token.pointee = -1
+}

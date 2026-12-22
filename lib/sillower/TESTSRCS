@@ -1,1 +1,3 @@
-lib/wld/wld_elf.swift lib/wld/wld_link.swift lib/wld/wld_script.swift lib/wld/wld_x86.swift lib/codegen/tests/x86_interp.swift
+lib/siltext/*.swift lib/silload/*.swift
+lib/wld/wld_elf.swift lib/wld/wld_link.swift lib/wld/wld_script.swift lib/wld/wld_x86.swift
+lib/codegen/tests/x86_interp.swift

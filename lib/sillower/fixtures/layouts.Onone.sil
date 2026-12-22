@@ -97,6 +97,8 @@ public func preludeFill(_ to: UnsafeMutableRawPointer, _ v: Int32, _ n: Int) -> 
 public func preludeTrunc(_ x: Double) -> Double
 @_cdecl("_swift_reportErrorAt")
 public func preludeReport(_ a: UnsafePointer<UInt8>?, _ b: Int, _ c: UnsafePointer<UInt8>?, _ d: Int, _ e: Int, _ f: UInt64)
+@_cdecl("swift_once")
+public func preludeOnce(_ token: UnsafeMutablePointer<Int>, _ f: @convention(c) (UnsafeMutableRawPointer?) -> (), _ context: UnsafeMutableRawPointer?)
 
 sil_global [serialized] [let] @$e7layouts4pageSpys6UInt64VGvp : $UnsafeMutablePointer<UInt64> = {
   %0 = integer_literal $Builtin.Word, 4303355904
@@ -3301,6 +3303,41 @@ sil @$e7layouts13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention
 bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
   %12 = tuple ()
   return %12
+}
+
+sil [thunk] [asmname "swift_once"] @$e7layouts11preludeOnceyySpySiG_ySvSgXCADtFTo : $@convention(c) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> () {
+bb0(%0 : $UnsafeMutablePointer<Int>, %1 : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> (), %2 : $Optional<UnsafeMutableRawPointer>):
+  %3 = function_ref @$e7layouts11preludeOnceyySpySiG_ySvSgXCADtF : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> ()
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> ()
+  return %4
+}
+
+sil @$e7layouts11preludeOnceyySpySiG_ySvSgXCADtF : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> () {
+bb0(%0 : $UnsafeMutablePointer<Int>, %1 : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> (), %2 : $Optional<UnsafeMutableRawPointer>):
+  %6 = struct_extract %0, #UnsafeMutablePointer._rawValue
+  %7 = pointer_to_address %6 to [strict] $*Int
+  %8 = begin_access [read] [unsafe] %7
+  %9 = load %8
+  end_access %8
+  %11 = integer_literal $Builtin.Int64, -1
+  %12 = struct_extract %9, #Int._value
+  %13 = builtin "cmp_eq_Int64"(%12, %11) : $Builtin.Int1
+  cond_br %13, bb1, bb2
+bb1:
+  br bb3
+bb2:
+  %16 = apply %1(%2) : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> ()
+  %17 = integer_literal $Builtin.Int64, -1
+  %18 = struct $Int (%17)
+  %19 = struct_extract %0, #UnsafeMutablePointer._rawValue
+  %20 = pointer_to_address %19 to [strict] $*Int
+  %21 = begin_access [modify] [unsafe] %20
+  store %18 to %21
+  end_access %21
+  br bb3
+bb3:
+  %25 = tuple ()
+  return %25
 }
 
 sil public_external [export_implementation] [noinline] @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () {

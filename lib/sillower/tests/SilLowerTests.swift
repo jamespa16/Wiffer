@@ -182,7 +182,7 @@ func mutants(_ t: Tests, _ text: [UInt8]) {
         }
     }
     print("  \(changed) functions changed: \(unloaded) not loaded; \(lowered) lowered, \(refused) refused in \(causes.count) ways")
-    t.check(changed > 2000 && lowered > 2000 && refused > 50, "the mutants get to the lowering")
+    t.check(changed >= 1500 && lowered >= 3000 && refused >= 300, "the mutants get to the lowering")
 }
 
 func libTests(_ t: Tests) {

@@ -48,7 +48,7 @@ for it in items:
     if it[0].startswith(('sil ', 'sil_global ')):
         by_name[name.search(re.sub(r'@convention\([^)]*\)', '', it[0])).group(1)] = it
 # prelude.swift's C functions are called by code that isn't in the SIL.
-c_names = re.compile(r'\[asmname "(memcpy|memset|trunc|_swift_reportErrorAt)"\]')
+c_names = re.compile(r'\[asmname "(memcpy|memset|trunc|swift_once|_swift_reportErrorAt)"\]')
 queue = ['main'] + [n for n, it in by_name.items() if c_names.search(it[0]) and it[0].endswith('{')]
 wanted = set(queue)
 while queue:
