@@ -168,6 +168,14 @@ extension SgnFunction {
         case .place(let l): return try addressOf(l)
         case .node(let id):
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
+            if t.isAddress(), t.ast.isLoweredFunction(), t.getObjectType() != lowered(type(id)) {
+                // Another abstraction: the memory comes first.
+                want = SgnWant(function: t.getObjectType())
+                let to = try temporaryInit(t.getObjectType()), w = want
+                try store(try forward(try plusOne(try converted(try evaluation { () throws(SgnError) in try self.single(try self.emit(id, w)) }, t))), to.to)
+                try to.finish(self)
+                return SgnValue(to.to, to.cleanup)
+            }
             if t.ast.isLoweredFunction() { want.function = t.getObjectType() }
             if isConsumed(c) { v = try single(try emit(id, want)) } else {
                 let r = want
@@ -274,15 +282,17 @@ extension SgnFunction {
         return [try value(s)]
     }
 
-    func call(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg], _ result: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+    func call(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg], _ result: SwlType, _ want: SgnWant, functionFirst: Bool = false) throws(SgnError) -> SgnRValue {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
         return try evaluation { () throws(SgnError) -> SgnRValue in
+            let known = functionFirst ? try function(c, nil) : nil
             var out: [SgnResultSlot] = [], at = 0, addresses = 0
             let all = nsilArgumentTypes(t, module.hasLoweredAddresses)
             try slots(c.shape.result, result, info, &at, &addresses, all, want, &out)
             let depth = cleanups.count, access = accesses.count
             let values = try arguments(c, t, me, args)
-            let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
+            let f: Value
+            if let known { f = known } else { f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count]) }
             var indirect = out.compactMap { $0.address }
             if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
             let made = try raw(f, c, t, indirect, values)
@@ -579,7 +589,7 @@ extension SgnFunction {
         let c = try plain(try library(name), subs)
         var a: [SgnArg] = []
         for (v, t) in zip(args, argTypes) { a.append(.value(SgnRValue(t, v))) }
-        return try call(c, nil, a, result, .none)
+        return try call(c, nil, a, result, .none, functionFirst: true)
     }
 
     /// An initialiser as `T(...)` calls it, for literals.

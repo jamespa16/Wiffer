@@ -76,7 +76,10 @@ extension SwlExprChecker {
             let name = SwlName(id: node.value)
             if isDelegation(id) {
                 let v = fresh(loc.with(.constructor), .noescape)
-                add(SwlConstraint(kind: .member, a: types.metatype(rvalue(base)), b: v, loc: loc.with(.constructor), name: name), active: true)
+                // `Self` in a class: its other initialisers make the class itself.
+                var me = rvalue(base)
+                if types.kind(me) == .dynamicSelf { me = types.typeOperand(me, 0) }
+                add(SwlConstraint(kind: .member, a: types.metatype(me), b: v, loc: loc.with(.constructor), name: name), active: true)
                 return v
             }
             let v = fresh(loc.with(.member), [.lvalue, .noescape])

@@ -5,9 +5,10 @@
 #   SwlMiddle  the checker, nativesil, siltext and silload
 #   silgen     lib/silgen and main.swift
 # HEAVY: a command in front of the first two, such as a machine-wide lock.
+# OUT: another folder than build/silgen, to go on with that one meanwhile. ONLY=middle: no silgen.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-O=build/silgen; T=tools/swallow/silgen; H=(${HEAVY:-}); SDK="$(xcrun --show-sdk-path)"
+O=${OUT:-build/silgen}; T=tools/swallow/silgen; H=(${HEAVY:-}); SDK="$(xcrun --show-sdk-path)"
 FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 -sdk "$SDK" -I "$O")
 mkdir -p $O
 newer() { [[ ! -f "$1" || -n "$(find "${@:2}" -name '*.swift' -newer "$1" | head -1)" ]]; }
@@ -33,7 +34,7 @@ if newer $O/libSwlMiddle.a $(ls lib/swallow/swl_{sema,expr,stmt}*.swift) lib/nat
   ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" ${MIDDLE:--Onone} -enable-testing -module-name SwlMiddle \
     -emit-module -emit-module-path $O/SwlMiddle.swiftmodule -emit-library -static -o $O/libSwlMiddle.a $O/src2/*.swift 2> $O/middle.log || { grep error: $O/middle.log; exit 1; }
 fi
-if newer $O/silgen lib/silgen/*.swift $T/main.swift $O/libSwlMiddle.a; then
+if [[ "${ONLY:-}" != middle ]] && newer $O/silgen lib/silgen/*.swift $T/main.swift $O/libSwlMiddle.a; then
   copy $O/src3 "$FRONT@testable import SwlMiddle; " lib/silgen/*.swift $T/main.swift
   swiftc "${FLAGS[@]}" -Onone -g -module-name silgen $O/src3/*.swift $O/libSwlMiddle.a $O/libSwlFront.a -o $O/silgen 2> $O/silgen.log || { grep error: $O/silgen.log; exit 1; }
 fi

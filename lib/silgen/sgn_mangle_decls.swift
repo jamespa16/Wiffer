@@ -391,8 +391,18 @@ extension SgnMangler {
     mutating func initialValue(_ decl: SwlDecl) {
         var base = SgnMangleBase(decl, names)
         context(of: decl, &base)
-        name(of: decl)
-        type(of: decl, &base, isFunction: false)
+        if decl.modifiers.contains(.lazy) {
+            // Of the storage behind it.
+            identifier("$__lazy_storage_$_" + types.text(decl.name))
+            if decl.file >= 0, let module = decl.module {
+                identifier(names.discriminator(ofFile: decl.file, module))
+                op("LL")
+            }
+            type(sema.optional(sgnObject(sema.valueType(of: decl), types)), names.signature(of: decl.parent), decl)
+        } else {
+            name(of: decl)
+            type(of: decl, &base, isFunction: false)
+        }
         op("vp")
         if decl.isStatic { op("Z") }
         op("fi")

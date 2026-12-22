@@ -180,12 +180,21 @@ extension SgnFunction {
     // MARK: Literals
 
     private func literal(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
-        let node = body[id], t = type(id)
+        let node = body[id]
+        var text = node.value >= 0 ? body.texts[Int(node.value)] : ""
+        if node.kind == .magicLiteral, let m = magicText(id) { text = m }
+        return try literal(node, type(id), text, id, want)
+    }
+    /// One that nobody wrote.
+    func literal(_ kind: SwlNodeKind, _ t: SwlType, _ text: String) throws(SgnError) -> SgnValue {
+        var node = SwlNode(kind: kind, start: -1, end: -1)
+        node.type = t
+        return try single(try literal(node, t, text, -1, .none))
+    }
+    private func literal(_ node: SwlNode, _ t: SwlType, _ text: String, _ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let made = e.literalInitializers(node, t, sema.signature(of: owner))
         guard let first = made.builtin else { throw error("internal error: no initialiser for a literal", id) }
         let kinds = sema.params(of: first).map { $0.type }
-        var text = node.value >= 0 ? body.texts[Int(node.value)] : ""
-        if node.kind == .magicLiteral, let m = magicText(id) { text = m }
         var args: [SgnRValue] = []
         switch node.kind {
         case .floatLiteral: args = [SgnRValue(kinds[0], SgnValue(try floatLiteral(kinds[0], text, id)))]
@@ -722,36 +731,147 @@ extension SgnFunction {
             return try emit(child, want)
         }
         let from = type(child), lf = lowered(from), lt = lowered(to)
-        guard isLoadable(lf), isLoadable(lt), lf.ast.sgnIsReference, lt.ast.sgnIsReference else { throw unsupported("this cast", id) }
+        guard node.value == SwlCastKind.value.rawValue else { throw unsupported("a cast of a collection", id) }
+        if node.kind == .conditionalCast { return try rvalue(t, try conditionalCast(try single(try emit(child, .none)), from, to, want)) }
+        if !isScalarCast(from, to) {
+            if node.kind == .isCast {
+                // emitTypeTestForIsa
+                let next = makeBlock(), one = BridgedType(ast.builtinInteger(width: 1)), r = argument(next, one)
+                try evaluation { () throws(SgnError) in
+                    var v = try self.single(try self.emit(child, .immediate))
+                    if !v.isAddress {
+                        let a = try self.temporary(v.type)
+                        let b = try self.beginBorrow(v.value!)
+                        self.access(.endBorrow(b))
+                        let stored = try self.single(self.builder().createStoreBorrow(b.bridged, a.bridged))
+                        self.access(.custom { (s, _) throws(SgnError) in try s.ends(.endBorrowInst, [stored]) })
+                        v = SgnValue(stored)
+                    }
+                    let yes = self.makeBlock(), no = self.makeBlock()
+                    _ = try self.builder().createCheckedCastAddrBranch(v.value!.bridged, self.formal(from).canonical, OptionalBridgedValue(obj: nil), self.formal(to).canonical, .init(), .TestOnly, yes.bridged, no.bridged)
+                    self.block = yes
+                    try self.branch(next, [try self.integerLiteral(self.ast.builtinInteger(width: 1), 1)])
+                    self.block = no
+                    try self.branch(next, [try self.integerLiteral(self.ast.builtinInteger(width: 1), 0)])
+                    self.block = next
+                }
+                return try boolean(r)
+            }
+            let temp = try temporaryInit(lf)
+            try emit(child, into: temp)
+            let v = SgnValue(temp.to, temp.cleanup)
+            let r = try buffer(lt, want) { (a) throws(SgnError) in
+                _ = try self.builder().createUnconditionalCheckedCastAddr(.init(), self.forward(v).bridged, self.formal(from).canonical, a.bridged, self.formal(to).canonical, false)
+            }
+            if r.isInContext || !isLoadable(lt) { return SgnRValue(t, r) }
+            return SgnRValue(t, managed(try load(try forward(r), take: true)))
+        }
         if node.kind == .forcedCast {
             let v = try plusOne(try single(try emit(child, .none)))
             var s = NsilInstSpec(.unconditionalCheckedCastInst)
             s.operands = [try forward(v)]; s.types = [lt]; s.formalTypes = [formal(from), formal(to)]
             return SgnRValue(t, managed(try value(s)))
         }
-        let yes = makeBlock(), no = makeBlock(), next = makeBlock(), isTest = node.kind == .isCast
-        let rt = isTest ? BridgedType(ast.builtinInteger(width: 1)) : lowered(t)
+        // emitIsa
+        let next = makeBlock(), one = ast.builtinInteger(width: 1)
         try scope { () throws(SgnError) in
-            let v = try self.plusOne(try self.single(try self.emit(child, .none)))
+            let v = SgnMatched(value: try self.plusOne(try self.single(try self.emit(child, .none))), how: .takeAlways)
+            try self.castBranch(v, from, to, nil) { (x) throws(SgnError) in
+                let yes = try self.integerLiteral(one, 1)
+                if x.hasCleanup { try self.destroy(try self.forward(x)) }
+                try self.branch(next, [yes])
+            } _: { () throws(SgnError) in try self.branch(next, [try self.integerLiteral(one, 0)]) }
+        }
+        let r = argument(next, BridgedType(one))
+        block = next
+        return try boolean(r)
+    }
+    /// computeCastStrategy: whether the cast is of references, not in memory.
+    func isScalarCast(_ from: SwlType, _ to: SwlType) -> Bool {
+        let a = lowered(from), b = lowered(to)
+        return isLoadable(a) && isLoadable(b) && a.ast.sgnIsReference && b.ast.sgnIsReference
+    }
+    /// CheckedCastEmitter::emitConditional. `into`: where the result goes if it is in memory.
+    /// Both ways have to leave the block.
+    func castBranch(_ v: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
+        let lf = v.value.type.getObjectType(), lt = lowered(to), good = makeBlock(), bad = makeBlock(), isScalar = isScalarCast(from, to)
+        var buffer: Value?, isInPlace = false
+        if isScalar {
             var s = NsilInstSpec(.checkedCastBranchInst)
-            s.operands = [try self.forward(v)]; s.formalTypes = [self.formal(from), self.formal(to)]; s.loweredTypes = [lt]
-            s.successors = [yes, no]
-            try self.add(s)
-            self.block = nil
-            let good = self.forwardingArgument(yes, lt, .owned), bad = self.forwardingArgument(no, lf, .owned)
-            self.block = yes
-            if isTest {
-                try self.destroy(good)
-                try self.branch(next, [try self.integerLiteral(rt.ast, 1)])
-            } else { try self.branch(next, [try self.enumValue(rt, self.someIndex, good)]) }
-            self.block = no
-            try self.destroy(bad)
-            try self.branch(next, [isTest ? try self.integerLiteral(rt.ast, 0) : try self.none(rt)])
+            s.operands = [v.how == .takeAlways ? try forward(v.value) : v.value.value!]
+            s.formalTypes = [formal(from), formal(to)]; s.loweredTypes = [lt]
+            s.successors = [good, bad]
+            try add(s)
+        } else {
+            if let into, let a = try into.address(self), a.bridged.getType().getObjectType() == lt.getObjectType() { buffer = a; isInPlace = true } else { buffer = try temporary(lt) }
+            let source = v.how == .copyOnSuccess ? v.value.value! : try forward(v.value)
+            _ = try builder().createCheckedCastAddrBranch(source.bridged, formal(from).canonical, OptionalBridgedValue(obj: buffer!.bridged.obj), formal(to).canonical, .init(),
+                                                          v.how == .copyOnSuccess ? .CopyOnSuccess : .TakeAlways, good.bridged, bad.bridged)
+        }
+        let owned: Ownership = v.how == .takeAlways ? .owned : .guaranteed
+        block = good
+        try scope { () throws(SgnError) in
+            var x: SgnValue
+            if let buffer {
+                if isInPlace { try into!.finish(self); x = .inContext }
+                else if self.isLoadable(lt) { x = self.managed(try self.load(buffer, take: true)) }
+                else { x = SgnValue(buffer, self.push(.destroy(buffer))) }
+            } else {
+                let a = self.forwardingArgument(good, lt, owned)
+                x = v.how == .takeAlways ? self.managed(a) : try self.plusOne(SgnValue(a))
+            }
+            try yes(x)
+            if self.block != nil { throw self.error("internal error: a cast that goes on") }
+        }
+        block = bad
+        try scope { () throws(SgnError) in
+            if isScalar {
+                let a = self.forwardingArgument(bad, lf, owned)
+                if v.how == .takeAlways { try self.destroy(a) }
+            }
+            try no()
+            if self.block != nil { throw self.error("internal error: a cast that goes on") }
+        }
+    }
+    /// emitConditionalCheckedCast
+    func conditionalCast(_ given: SgnValue, _ from: SwlType, _ to: SwlType, _ want: SgnWant) throws(SgnError) -> SgnValue {
+        let next = makeBlock(), rt = lowered(sema.optional(to)), isScalar = isScalarCast(from, to)
+        var v = given
+        if isScalar { v = try plusOne(v) } else if !v.isAddress || !v.hasCleanup {
+            let t = try temporaryInit(v.type.getObjectType())
+            if v.isAddress { try copyAddr(v.value!, t.to, take: false, initialize: true) } else { try store(try forward(try plusOne(v)), t.to) }
+            try t.finish(self)
+            v = SgnValue(t.to, t.cleanup)
+        }
+        let m = SgnMatched(value: v, how: .takeAlways)
+        var isInMemory = !isLoadable(rt)
+        if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == rt.getObjectType() { isInMemory = true }
+        if isInMemory {
+            return try buffer(rt, want) { (a) throws(SgnError) in
+                let part = try self.enumPayload(.initEnumDataAddrInst, a, self.someIndex)
+                try self.scope { () throws(SgnError) in
+                    try self.castBranch(m, from, to, SgnAddressInit(part)) { (x) throws(SgnError) in
+                        if !x.isInContext { try self.store(try self.forward(x), part) }
+                        try self.injectEnum(a, self.someIndex)
+                        try self.branch(next)
+                    } _: { () throws(SgnError) in
+                        try self.injectEnum(a, self.noneIndex)
+                        try self.branch(next)
+                    }
+                }
+                self.block = next
+            }
+        }
+        // `branch` would skip the memory's cleanup.
+        let exit = SgnJumpDest(block: next, depth: cleanups.count)
+        try scope { () throws(SgnError) in
+            try self.castBranch(m, from, to, nil) { (x) throws(SgnError) in
+                try self.branchThroughCleanups(exit, [try self.enumValue(rt, self.someIndex, try self.forward(x))])
+            } _: { () throws(SgnError) in try self.branchThroughCleanups(exit, [try self.none(rt)]) }
         }
         let r = argument(next, rt)
         block = next
-        if !isTest { return SgnRValue(t, managed(r)) }
-        return try boolean(r)
+        return managed(r)
     }
     private func boolean(_ b: Bool) throws(SgnError) -> SgnRValue { try boolean(try integerLiteral(ast.builtinInteger(width: 1), b ? 1 : 0)) }
     /// `Bool(_builtinBooleanLiteral:)`
@@ -784,12 +904,12 @@ extension SgnFunction {
             var v: SgnValue
             if isMutable { v = try addressOf(try lvalue(c, .readWrite)) } else { v = try single(try emit(c, .none)) }
             v.isLValue = isMutable
-            guard let any = sema.known("AnyObject") else { throw error("the standard library has no AnyObject") }
-            let owner = sema.optional(types.existential([any]))
-            let pair = types.tuple([(owner, SwlName.empty), (t, SwlName.empty)])
             let name = isString ? "_convertConstStringToUTF8PointerArgument" : isMutable ? "_convertMutableArrayToPointerArgument" : "_convertConstArrayToPointerArgument"
             let subs = isString ? [t] : [types.typeOperand(from, 0), t]
-            let r = try callLibrary(name, subs, [v], [from], pair)
+            // What `AnyObject?` is depends on the library.
+            let declared = sema.resultType(of: try library(name))
+            guard types.kind(declared) == .tuple, let owner = types.tupleElements(declared).first?.type else { throw error("internal error: another \(name)") }
+            let r = try callLibrary(name, subs, [v], [from], types.tuple([(owner, SwlName.empty), (t, SwlName.empty)]))
             // The pointer is good for as long as the owner lives.
             let held = r.values[0].value!
             var s = NsilInstSpec(.markDependenceInst)

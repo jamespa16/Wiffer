@@ -139,6 +139,9 @@ final class SgnRefutableInit: SgnInit {
                 try s.condBranch(c, next, out)
                 s.block = next
             }
+        case .isPattern:
+            let r = try s.conditionalCast(v, s.type(pattern), node.thrown, .none)
+            try payload(s, r, s.someIndex, node.first >= 0 ? s.type(node.first) : .none)
         default: throw s.unsupported("this pattern in a condition (\(node.kind.rawValue))", pattern)
         }
     }
@@ -248,7 +251,7 @@ extension SgnFunction {
             return SgnTupleInit(parts)
         case .isPattern where node.value == SwlCastKind.coercion.rawValue:
             return node.first < 0 ? SgnIgnored() : try initialization(pattern: node.first, failure)
-        case .somePattern, .enumPattern, .boolPattern, .exprPattern:
+        case .isPattern, .somePattern, .enumPattern, .boolPattern, .exprPattern:
             guard let failure else { throw error("internal error: a pattern that has to match", id) }
             let hasInner = node.kind != .exprPattern && node.first >= 0
             return SgnRefutableInit(id, hasInner ? try initialization(pattern: node.first, failure) : nil, failure)
@@ -419,6 +422,7 @@ final class SgnMatch {
     private func similar(_ p: Int32, _ first: Int32) -> Int32? {
         guard let q = specializing(p) else { return nil }
         func group(_ k: SwlNodeKind) -> SwlNodeKind { k == .somePattern ? .enumPattern : k }
+        if s.body[q].kind == .isPattern, s.body[q].thrown != s.body[first].thrown { return nil }
         return group(s.body[q].kind) == group(s.body[first].kind) ? q : nil
     }
     private func column(_ rows: [SgnRow], _ first: Int) -> Int? {
@@ -537,7 +541,7 @@ final class SgnMatch {
         guard let shared = r.cases.shared else {
             for d in own {
                 guard let at = s.variables[d.id] else { continue }
-                if at.box == nil { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
+                if at.box == nil, !s.isDerivedEquality { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
             }
             return try finish(r.cases)
         }
@@ -621,6 +625,26 @@ final class SgnMatch {
                     && rows[row].columns.indices.allSatisfy { $0 == column || self.isIrrefutable(rows[row].columns[$0]) }
             }
         case .boolPattern: try bools(list, arg, inner, failure)
+        case .isPattern:
+            // emitIsDispatch
+            let from = s.type(first), to = s.mapped(s.body[first].thrown), rows = list.map { (row: $0.row, patterns: [s.body[$0.pattern].first]) }
+            var operand = arg
+            if s.isScalarCast(from, to) {
+                if arg.value.isAddress { operand.value = try s.load(arg.value.value!, .guaranteed, isGuaranteed: true) }
+                operand = SgnMatched(value: try s.scopeBorrowed(SgnValue(operand.value.value!)), how: .borrow)
+            } else {
+                if !arg.value.isAddress {
+                    let t = try s.temporaryInit(arg.value.type)
+                    try s.store(try s.forward(try s.plusOne(arg.value)), t.to)
+                    try t.finish(s)
+                    operand.value = SgnValue(t.to)
+                }
+                operand = SgnMatched(value: SgnValue(operand.value.value!), how: .copyOnSuccess)
+            }
+            let fail = try undoing(arg, [], failure)
+            try s.castBranch(operand, from, to, nil) { (v) throws(SgnError) in
+                try inner([SgnMatched(value: v, how: .takeAlways)], rows, fail)
+            } _: { () throws(SgnError) in try fail() }
         default: throw s.unsupported("this pattern in a switch (\(s.body[first].kind.rawValue))", first)
         }
         try restore(saved)

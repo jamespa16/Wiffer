@@ -588,7 +588,7 @@ extension SgnFunction {
 
     private func emitDefer(_ id: Int32) throws(SgnError) {
         let k = try deferred(id), b = body
-        if isTopLevel { try markGlobals(e.globalUses(of: k)) }
+        try markCaptures(of: k)
         push(.custom { (s, _) throws(SgnError) in
             let saved = s.body
             s.body = b

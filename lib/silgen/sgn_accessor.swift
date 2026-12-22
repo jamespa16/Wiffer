@@ -47,7 +47,7 @@ extension SgnEmitter {
             if d.isStatic { n = ref(d, value) } else {
                 guard let v = b.selfDecl, let own = v.type else { throw SgnError("internal error: an accessor without self") }
                 var me = ref(v, isPlace ? lvalue(own) : own)
-                if isPlace, asValue { me = b.add(.load, at: me, [me], type: own) }
+                if isPlace, asValue { b.nodes[Int(me)].flags.insert(.direct); me = b.add(.load, at: me, [me], type: own) }
                 if isInherited {
                     guard let up = sema.overridden(by: d), let owner = up.parent?.selfNominal else { throw SgnError("internal error: an override of nothing") }
                     var over = own

@@ -202,7 +202,7 @@ extension SgnFunction {
         // Its captures decide its type.
         let g = e.function(c), i = e.info(c), f = i.type.node.function!
         let fn = try functionRef(g)
-        if isTopLevel { try markGlobals(e.globalUses(of: c)) }
+        try markCaptures(of: c)
         let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
         var v = SgnValue(fn)
         if !i.shape.captures.isEmpty || !map.isEmpty() {
@@ -218,6 +218,9 @@ extension SgnFunction {
         return try converted(v, expected)
     }
 
+    func markCaptures(of c: SgnConstant) throws(SgnError) {
+        if isTopLevel { try markGlobals(e.globalUses(of: c) + e.info(c).shape.captures.map(\.decl)) }
+    }
     /// Variables of the main file that a function uses may change whenever it is called.
     func markGlobals(_ uses: [SwlDecl]) throws(SgnError) {
         var list: [Value] = []

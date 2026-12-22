@@ -12,11 +12,12 @@ extension SgnFunction {
         var next = body.params.makeIterator()
         for (i, p) in list.enumerated() {
             let name = i < names.count ? names[i] : .empty
-            if !name.isEmpty, let d = next.next() { try bind(d, p); continue }
+            if !name.isEmpty, let d = next.next() { try bind(d, p); boundParameters.append(d); continue }
             let d = sema.makeDecl(.variable, name, in: owner)
             d.type = p.type; d.typeState = .done
             d.modifiers.insert(.let)
             try bind(d, p)
+            boundParameters.append(d)
         }
     }
 
@@ -206,14 +207,15 @@ extension SgnFunction {
     /// The initial value of a stored property. `isCalled`: by the function made for it.
     @discardableResult
     private func initialValue(of d: SwlDecl, _ to: SgnInit?, isCalled: Bool) throws(SgnError) -> SgnValue {
-        let t = sgnObject(sema.valueType(of: d), types)
+        var t = sgnObject(sema.valueType(of: d), types)
+        if d.modifiers.contains(.lazy) { t = sema.optional(t) }
         if isCalled {
             let k = e.constant(.initialValue, d)
             let v = try call(callee(.constant(k), k, e.identity(owner)), nil, [], mapped(t), SgnWant(to))
             if let to { try into(v, to); return .inContext }
             return try single(v)
         }
-        guard let own = sema.checkInitializer(of: d) else {
+        guard !d.modifiers.contains(.lazy), let own = sema.checkInitializer(of: d) else {
             // `var a: Int?`
             let v = SgnValue(try none(lowered(t)))
             if let to { try into(SgnRValue(t, v), to); return .inContext }
@@ -336,8 +338,9 @@ extension SgnFunction {
             }
         }
         if d.isStub {
-            try emitStub()
-            return try emitOtherWaysOut()
+            try emitStub(nominal, d)
+            try leave(try copy(object!.value!), nil)
+            return
         }
         try prepareEpilog(hasResult: false)
         let exit = try prepareFailure(d)
@@ -359,10 +362,15 @@ extension SgnFunction {
         if exit != nil { v = try enumValue(directResultTypes()[0], someIndex, v) }
         try leave(v, exit)
     }
-    private func emitStub() throws(SgnError) {
-        guard let f = e.libraryFunction("_unimplementedInitializer") else { throw unsupported("an initialiser that a subclass doesn't have") }
-        _ = f
-        throw unsupported("an initialiser that a subclass doesn't have")
+    /// emitUnimplementedInitializer: the program stops with its name and place.
+    private func emitStub(_ nominal: SwlDecl, _ d: SwlDecl) throws(SgnError) {
+        guard let text = sema.known("StaticString"), let int = sema.known("UInt"), let file = e.file(nominal.file) else { throw unsupported("an initialiser that a subclass doesn't have") }
+        let at = file.location(nominal.syntax?.as(ClassDeclSyntax.self).map { file.offset(of: $0.name.positionAfterSkippingLeadingTrivia) } ?? Int(nominal.offset)), st = types.nominal(text), it = types.nominal(int)
+        var values: [SgnValue] = []
+        for s in [(nominal.module.map { types.text($0.name) + "." } ?? "") + sema.fullName(nominal), sema.fullName(d), file.path] { values.append(try literal(.stringLiteral, st, s)) }
+        for i in [at.line, at.column] { values.append(try literal(.integerLiteral, it, String(i))) }
+        let r = try callLibrary("_unimplementedInitializer", [], values, [st, st, st, it, it], types.never)
+        for v in r.values { try ends(.ignoredUseInst, [v.value!]) }
     }
     /// What an initialiser that doesn't mention `super.init` ends with; an inherited one
     /// hands its parameters on.
@@ -378,8 +386,8 @@ extension SgnFunction {
             var args: [SgnArg] = []
             let v = try self.simple(.upcastInst, [try self.load(a, take: true)], self.lowered(up))
             if isInherited {
-                for (x, p) in zip(self.body.params, self.info.shape.params) {
-                    args.append(.value(SgnRValue(p.type, SgnValue(self.variables[x.id]!.value))))
+                for (x, p) in zip(self.boundParameters, self.info.shape.params) {
+                    args.append(.value(SgnRValue(self.mapped(p.type), SgnValue(self.variables[x.id]!.value))))
                 }
             } else if !self.info.shape.params.isEmpty || !sema.params(of: to).isEmpty { throw self.unsupported("`super.init()` with default arguments") }
             let r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(up), .none))
@@ -445,7 +453,7 @@ extension SgnFunction {
             let base = sema.decls[Int(types.payload(up))]
             let v = try simple(.upcastInst, [me], lowered(up))
             let k = e.destructor(.destroyer, base)
-            let c = callee(.constant(k), k, e.contextArguments(of: base, for: up))
+            let c = callee(.constant(k), k, sema.contextSubstitution(of: base, for: up).args)
             out = try applied(try functionRef(e.function(k)), c, [v])[0]
         }
         try scope { () throws(SgnError) in

@@ -274,7 +274,7 @@ extension SgnFunction {
                 if at.value.bridged.getType().ast.node.kind.isReference { out.parts.append(.ownership(t)) } else { out.parts.append(.borrow) }
                 return out
             }
-            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
+            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && !isDirect && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
         } else {
             guard d.parent?.kind == .module || d.isStatic else { throw error("internal error: \(types.text(d.name)) isn't known here") }
             out.parts = [.value(SgnValue(try globalAddress(d), isLValue: true), enforcement: isMutable(d) && isMoveOnly(t) ? 3 : -1, isRValue: false)]
@@ -547,10 +547,9 @@ extension SgnFunction {
                 let inner = l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
             } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject { v = managed(try copy(v.value!)) }
-            return try rvalue(l.type, v)
-        }
-        if l.kind == .ignoredRead {
-            for v in out.values { try SgnIgnored().store(self, v, isInit: true) }
+            let r = try rvalue(l.type, v)
+            if l.kind == .ignoredRead { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
+            return r
         }
         return out
     }

@@ -104,6 +104,8 @@ final class SgnFunction {
     var variables: [Int32: SgnVarLoc] = [:]
     var opaqueValues: [Int32: SgnValue] = [:]
     var argumentCount = 0
+    /// Those of an initialiser, also where nothing was written.
+    var boundParameters: [SwlDecl] = []
 
     var returnDest: SgnJumpDest?
     var throwDest: SgnJumpDest?

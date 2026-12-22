@@ -99,14 +99,17 @@ func megabytes() -> Int {
         }
         for t in e.unsupportedTypes.sorted() { print("unsupported type \(t)") }
         let context = NsilContext(e.module)
-        var good = 0, bad = 0, declared = 0
+        // swiftc's raw SIL has blocks that nothing leads to and loops without a way out as
+        // well; its first passes take them away. These are counted, not hidden.
+        func isAllowedRaw(_ text: String) -> Bool { text.hasSuffix("block is unreachable") || text.hasSuffix("function has infinite loop") }
+        var good = 0, bad = 0, declared = 0, raw = 0
         for f in e.module.functions {
             if f.blocks.first == nil { declared += 1; continue }
             let found = sldVerify(f, context, lifetimes: .incomplete, limit: 4)
-            if found.isEmpty { good += 1 } else { bad += 1 }
-            for v in found { print("invalid \(f.name): \(v.step.name): \(v.text)") }
+            if found.isEmpty { good += 1 } else if found.allSatisfy({ isAllowedRaw($0.text) }) { raw += 1 } else { bad += 1 }
+            for v in found where !isAllowedRaw(v.text) { print("invalid \(f.name): \(v.step.name): \(v.text)") }
         }
-        print("functions: \(good) valid, \(bad) invalid, \(e.errors.count) errors, \(declared) declared; \(Int((seconds() - start) * 1000)) ms")
+        print("functions: \(good) valid, \(raw) valid but for unreachable blocks or endless loops, \(bad) invalid, \(e.errors.count) errors, \(declared) declared; \(Int((seconds() - start) * 1000)) ms")
         let ctx = StxContext(), text = SldPrinter(e.module, ctx, SldNames()).text()
         guard let f = fopen(output, "wb") else { print("error: can't write \(output)"); return }
         text.withUnsafeBytes { _ = fwrite($0.baseAddress, 1, $0.count, f) }

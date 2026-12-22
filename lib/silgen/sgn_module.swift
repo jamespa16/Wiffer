@@ -112,7 +112,7 @@ extension SgnEmitter {
             guard let b = sema.checkDefaultArgument(of: d, Int(c.index)) else { throw SgnError("internal error: no default argument") }
             try named(b, .defaultArgument(d, Int(c.index))).emitValue(b.root)
         case .initialValue:
-            guard let b = sema.checkInitializer(of: d) else { return try make(none, SgnBodyNames()).emitNoValue() }
+            guard !d.modifiers.contains(.lazy), let b = sema.checkInitializer(of: d) else { return try make(none, SgnBodyNames()).emitNoValue() }
             try named(b, .initialValue(d)).emitValue(b.child(b.root, 1))
         }
     }
@@ -149,7 +149,7 @@ extension SgnEmitter {
                         if sema.siblings(of: d)[0] === d { force(constant(.onceFunction, d)) }
                         force(constant(.globalAccessor, d))
                     } else { _ = global(d) }
-                } else if d.binding?.initializer != nil, !d.modifiers.contains(.lazy) { force(constant(.initialValue, d)) }
+                } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : d.binding?.initializer != nil { force(constant(.initialValue, d)) }
             }
             for a in d.accessors where a.syntax != nil { force(constant(.function, a)) }
         case .struct, .enum, .class: visit(type: d)
