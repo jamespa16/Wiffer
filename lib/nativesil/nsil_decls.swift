@@ -255,6 +255,19 @@ public struct NsilDeclTraits: OptionSet {
   public static let lexical = NsilDeclTraits(rawValue: 2048)
 }
 
+/// `@_rawLayout`: storage that no field describes, for the layout in memory.
+public struct NsilRawLayout {
+  /// `size: 4, alignment: 4`; both 0 if it is like a type.
+  public var size = 0, alignment = 0
+  /// `like: T` or `likeArrayOf: T`, in the declaration's parameters, not lowered; `type` is nil
+  /// if there is none.
+  public var like = BridgedASTType(type: nil)
+  /// `count: N`, an integer or a parameter; `type` is nil without one.
+  public var count = BridgedASTType(type: nil)
+  public var movesAsLike = false
+  public init() {}
+}
+
 /// What nominal types have beyond other declarations.
 final class NsilNominalInfo {
   var layoutKnown = false        // fields or cases are complete
@@ -266,8 +279,9 @@ final class NsilNominalInfo {
   var cases: [EnumElementDecl] = []
   var superclass = BridgedASTType(type: nil)
   var rawType = BridgedASTType(type: nil)
-  var rawLayoutLike = BridgedASTType(type: nil)
-  var rawLayoutCount = BridgedASTType(type: nil)
+  var rawLayout: NsilRawLayout? = nil
+  var rawLayoutLike: BridgedASTType { rawLayout?.like ?? BridgedASTType(type: nil) }
+  var rawLayoutCount: BridgedASTType { rawLayout?.count ?? BridgedASTType(type: nil) }
   var destructor: SwiftObject? = nil
   var inherited: [ProtocolDecl] = []
   var conformances: [BridgedConformance] = []
@@ -387,9 +401,10 @@ extension NominalTypeDecl {
     changed()
     return d
   }
-  public func nsilSetRawLayout(like: BridgedASTType, count: BridgedASTType?) {
-    nsilNominal!.rawLayoutLike = like
-    nsilNominal!.rawLayoutCount = count ?? BridgedASTType(type: nil)
+  /// What `@_rawLayout` says; nil if the type has none.
+  public var nsilRawLayout: NsilRawLayout? { nsilResolve().rawLayout }
+  public func nsilSetRawLayout(_ l: NsilRawLayout) {
+    nsilNominal!.rawLayout = l
     nsilNominal!.traits.insert(.unreferenceableStorage)
     changed()
   }

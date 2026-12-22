@@ -9,7 +9,6 @@
 #   -partial      needs partial specialisation (-sil-partial-specialization), which is off by
 #                 default and which we don't have
 #   -printer      only the printed form differs: declarations, a witness_method's formal type
-#   -rawlayout    needs what `@_rawLayout(like:)` says
 #   -isolation    needs the actor isolation of a conformance
 #   -devirt       a class method named by an override, or whose result has to be converted
 #   -blocks       Objective-C blocks, which NativeSIL doesn't have
@@ -80,7 +79,7 @@ globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
 implicit_destroy_checker.sil:1 -deinitable
-init_static_globals.sil:1 -rawlayout
+init_static_globals.sil:1 ok
 inline_begin_apply.sil:2 ok
 let-property-lowering.sil:1 ok
 licm.sil:1 ok

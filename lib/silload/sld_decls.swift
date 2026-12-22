@@ -286,8 +286,18 @@ extension SldLoader {
         if t.isAddressableForDeps { traits.insert(.addressableForDeps) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
-        if t.hasRawLayout || t.kind == .protocol { return }
+        if t.kind == .protocol { return }
         let s = try declScope(i)
+        if let r = t.rawLayout {
+            var l = NsilRawLayout()
+            l.size = r.size
+            l.alignment = r.alignment
+            l.movesAsLike = r.movesAsLike
+            if !r.like.isNone { l.like = try type(r.like, s, lowered: false) }
+            if !r.count.isNone { l.count = try type(r.count, s, lowered: false) }
+            d.nsilSetRawLayout(l)
+            return
+        }
         if let e = d as? EnumDecl {
             var cases: [(name: String, payload: BridgedASTType?)] = []
             for c in t.cases { cases.append((ctx.string(c.name), c.payload.isNone ? nil : try payload(c, s))) }

@@ -318,6 +318,21 @@ func sourceDeclarationCases(_ t: Tests) {
             "run([String], stdout: String?); pair(Int, String); box(Box<Int, C>); none", "default values of payloads")
     t.check(more.unread > 0, "one without an end is reported")
     t.equal(more.decls.filter { $0.kind == .struct }.map { "\(ctx.string($0.path)) \($0.alignment)" }.joined(separator: " "), "V 16 W 0", "@_alignment")
+    let raw = StxTypeTable(ctx)
+    raw.add(bytes("""
+    @_rawLayout(size: 4, alignment: 8)
+    struct A: ~Copyable {}
+    @frozen @_rawLayout(like: T.Rep) public struct B<T> : ~Copyable where T : Q {}
+    @_rawLayout(likeArrayOf: Box<T, Int>, count: N, movesAsLike) struct C<T, let N : Int> : ~Copyable {}
+    @_rawLayout(likeArrayOf: Int, count: 2) struct D: ~Copyable {}
+    @_rawLayout(like) struct Bad {}
+    struct E {}
+
+    """))
+    t.equal(raw.decls.map { d in
+        ctx.string(d.path) + (d.rawLayout.map { " \($0.size) \($0.alignment) \($0.like.isNone ? "-" : ctx.text($0.like)) \($0.count.isNone ? "-" : ctx.text($0.count)) \($0.movesAsLike)" } ?? "")
+    }.joined(separator: "; "), "A 4 8 - - false; B 0 0 T.Rep - false; C 0 0 Box<T, Int> N true; D 0 0 Int 2 false; E", "@_rawLayout")
+    t.equal(raw.unread, 1, "one that says nothing")
     t.equal(show("I"), "c: C; i: Outer.Inner; d: Double; t: Bool; s: String", "types of initial values")
     t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }

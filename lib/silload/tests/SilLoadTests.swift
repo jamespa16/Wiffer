@@ -12,6 +12,7 @@ func libTests(_ t: Tests) {
     finishRules(t, "module.sil and lowering.sil", bodies: 176, instructions: 3_230)
     loadCases(t, library)
     accessCases(t, library)
+    rawLayoutCases(t, library)
     boxCases(t, library)
     errorCases(t, library)
     declarationCases(t, library)
@@ -220,6 +221,33 @@ func accessCases(_ t: Tests, _ library: StxTypeTable) {
         let seen = try? l.nominalDecl(l.ctx.internType(.name, name: l.ctx.intern("Seen")))
         t.equal(seen?.nsilAlignment ?? -1, 16, "@_alignment")
         t.equal(f.arguments[2].type.nominal!.nsilAlignment, 0, "none")
+    }
+}
+
+/// Storage without fields is like a type that depends on the parameters.
+func rawLayoutCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("@_rawLayout")
+    load(library, """
+    protocol Rep { associatedtype AtomicRep }
+    struct Word { var x: Int }
+    struct Num : Rep { typealias AtomicRep = Word; var n: Int }
+    @_rawLayout(like: Value.AtomicRep) struct Atomic<Value> : ~Copyable where Value : Rep {}
+    @_rawLayout(likeArrayOf: T, count: N, movesAsLike) struct Several<T, let N : Int> : ~Copyable {}
+    @_rawLayout(size: 12, alignment: 4) struct Twelve : ~Copyable {}
+    sil @f : $@convention(thin) (@in_guaranteed Atomic<Num>, @in_guaranteed Several<Int, 3>, @in_guaranteed Twelve) -> () {
+    bb0(%0 : $*Atomic<Num>, %1 : $*Several<Int, 3>, %2 : $*Twelve):
+      %3 = tuple ()
+      return %3 : $()
+    }
+    """) { l, errors in
+        for e in errors { t.check(false, "loads", e.message) }
+        guard let f = l.module.function(named: "f" as String) else { t.check(false, "f"); return }
+        let got = f.arguments.map { a -> String in
+            let r = a.type.nominal!.nsilRawLayout!
+            return "\(r.size) \(r.alignment) \(a.type.rawLayoutSubstitutedLikeType?.description ?? "-") \(a.type.rawLayoutSubstitutedCountType?.description ?? "-") \(r.movesAsLike)"
+        }
+        t.equal(got.joined(separator: "; "), "0 0 Word - false; 0 0 Int 3 true; 12 4 - - false", "what they are like")
+        t.check(l.problems.isEmpty, "problems", l.problems.first?.message ?? "")
     }
 }
 

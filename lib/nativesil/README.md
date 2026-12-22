@@ -69,6 +69,8 @@ trivial, without a list of fields or cases (`getNominalFields` is nil, which ups
 passes know from resilient types). `nsilSetTraits` can say that such a type is trivial,
 address-only or move-only without giving fields. A later registration counts, too:
 nothing about types is remembered across a change of a declaration.
+`nsilSetAlignment` and `nsilSetRawLayout` keep what `@_alignment` and `@_rawLayout` say, for whoever
+computes layouts in memory.
 `ast.stdlibDeclProvider` is asked for a type of the standard library that nothing has named
 so far, when a pass makes, say, an `Optional`.
 
