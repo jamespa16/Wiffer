@@ -113,7 +113,7 @@ extension SwlExprChecker {
         while true {
             switch body[at].kind {
             case .declRef, .otherConstructorRef: return sema.decls[Int(body[at].decl)]
-            case .dotSyntaxCall, .constructorRefCall, .functionConversion, .paren, .load: at = body[at].first
+            case .dotSyntaxCall, .constructorRefCall, .functionConversion, .covariantFunctionConversion, .paren, .load: at = body[at].first
             case .dotSyntaxBaseIgnored: at = body.child(at, 1)
             default: return nil
             }
@@ -122,7 +122,7 @@ extension SwlExprChecker {
     /// Whether a function passed to one that `rethrows` throws.
     private func canThrow(argument id: Int32) -> Bool {
         var at = id
-        while [.functionConversion, .paren, .load, .injectIntoOptional].contains(body[at].kind) { at = body[at].first }
+        while [.functionConversion, .covariantFunctionConversion, .paren, .load, .injectIntoOptional].contains(body[at].kind) { at = body[at].first }
         let type = withoutOptionals(rvalues(body[at].type))
         switch body[at].kind {
         case .defaultArgument, .nilLiteral: return false

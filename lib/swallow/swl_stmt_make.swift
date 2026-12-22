@@ -190,7 +190,6 @@ extension SwlExprChecker {
             return id
         case .thenStmt(let s): return value(.thenStmt, s.expression)
         case .missingStmt: return error(s, "expected a statement")
-        default: return error(s, "this statement is not supported")
         }
     }
 

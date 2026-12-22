@@ -333,7 +333,8 @@ extension SwlExprChecker {
             let params = sema.params(of: d)
             guard params.count == 1 else { return false }
             if params[0].flags.rawValue != 0, isLiteral || kind == .binary { return false }
-            return params[0].type == type
+            // `T` of the function isn't the `T` of the body, though both may be its first.
+            return params[0].type == type && !types.flags(type).contains(.hasParam)
         }
         return Info(score: favored.isEmpty ? 0 : 100, favored: favored)
     }
@@ -437,9 +438,9 @@ extension SwlExprChecker {
     private func match(_ s: SwlSignature?, _ d: SwlDecl, _ candidate: SwlType, _ param: SwlType, _ options: Options) -> Int {
         if options.contains(.exactOnly) {
             if options.contains(.literal), isUnbound(candidate) { return types.kind(param) == .nominal && types.payload(param) == types.payload(candidate) ? 30 : 0 }
-            return candidate != param ? 0 : options.contains(.literal) ? 30 : 100
+            return candidate != param || types.flags(param).contains(.hasParam) ? 0 : options.contains(.literal) ? 30 : 100
         }
-        if candidate == param { return options.contains(.literal) ? 30 : 100 }
+        if candidate == param, !types.flags(param).contains(.hasParam) { return options.contains(.literal) ? 30 : 100 }
         let isOp = isOperator(d)
         if options.contains(.literal) {
             if types.flags(param).contains(.hasParam) || types.kind(param) == .existential {

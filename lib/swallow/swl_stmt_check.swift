@@ -585,7 +585,7 @@ extension SwlExprChecker {
             }
         case .localDecl: if isNested { pendingLocals.append(id) } else { checkLocal(id) }
         case .deferStmt: check(children[0])
-        case .discardStmt: if let c = children.first { run(SwlGoal(node: c)) }
+        case .discardStmt: if let c = children.first { run(SwlGoal(node: c, purpose: .subject)) }
         case .breakStmt, .continueStmt, .fallthroughStmt, .availableCondition, .none, .error: break
         default: run(SwlGoal(node: id))
         }
@@ -713,8 +713,9 @@ extension SwlExprChecker {
             if failed { return }
             if v.isError { failed = true; return }
             if !t.wanted.isNone { require(.conversion, v, t.wanted, loc) }
-            // `let (a, b) = c ? x : y`: each branch can lose its labels, not the result.
-            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .tuplePattern, strippedKind(t.node) == .ternary { require(.conversion, v, open(t.pattern), loc) }
+            // `let (a, b) = c ? x : y`: each branch can lose its labels, not the result; and
+            // a generic result needn't have them.
+            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .tuplePattern { require(.conversion, v, open(t.pattern), loc) }
         }
     }
     private func open(_ pattern: Int32) -> SwlType {

@@ -131,6 +131,9 @@ extension SwlExprChecker {
                 if nominal(ta).map({ types.text($0.name) == "_OptionalNilComparisonType" }) == true { x += 1 }
             }
         }
+        #if SWL_TRACE
+        trace("compare \(i) \(j): \(x) \(y) refines \(refinesA) \(refinesB) preferred " + a.preferred.map { "\($0.serial) \(sema.text($0.type))" }.joined(separator: ", ") + " | " + b.preferred.map { "\($0.serial) \(sema.text($0.type))" }.joined(separator: ", "))
+        #endif
         if x == y {
             if refinesA { x += 1 }
             if refinesB { y += 1 }

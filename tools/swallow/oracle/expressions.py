@@ -221,8 +221,45 @@ def facts(argv):
         print('%d files, %d facts' % (len(o['files']), n[0]))
     finally: shutil.rmtree(d)
 
+SHIMS = 'lib/swallow/shims/SwiftShims.swift'
+
+def shims():
+    """The names of what is declared at each place of our Swift file for the C module
+    SwiftShims, as `c_name` writes swiftc's."""
+    out, owner, at = {}, '', 0
+    for line in open(SHIMS, 'rb').read().decode('latin-1').split('\n'):
+        m = re.match(r'(@frozen )?public struct (\w+)', line)
+        if m: owner = m[2]
+        elif line.startswith('}'): owner = ''
+        m = re.search(r'public (?:var|let) `?(\w+)', line) or re.search(r'public (?=func (\w+))', line)
+        if m: out[at + (m.start(1) if line[m.end() - 1] != ' ' else m.end())] = (owner + '.' if owner else '') + m[1]
+        m = re.search(r'public (init)\((.*?)\) \{', line)
+        if m: out[at + m.start(1)] = owner + '.init(' + ''.join(x.split(':')[0].strip() + ':' for x in m[2].split(',') if x.strip()) + ')'
+        at += len(line) + 1
+    return out
+
+def c_name(m):
+    """`implicit c:@S@Struct@FI@field`, a place that swiftc gives by its C name."""
+    parts = m[1].split('@')
+    return 'implicit ' + (parts[-3] + '.' if parts[-2:-1] == ['FI'] else '') + parts[-1]
+
 def sugared(line):
-    """The dump has `Array<T>` for some `[T]`."""
+    """The dump has `Array<T>` for some `[T]`, `Dictionary<K, V>` for some `[K : V]`."""
+    line = re.sub(r'implicit c:(@[\w@]+)', c_name, line)
+    start = 0
+    while 'Swift.Dictionary<' in line[start:]:
+        i = line.index('Swift.Dictionary<', start); depth, j, comma = 0, i + 16, 0
+        while j < len(line):
+            c = line[j]
+            if c in '<([': depth += 1
+            elif c in ')]' or c == '>' and line[j - 1] != '-':
+                depth -= 1
+                if depth == 0: break
+            elif c == ',' and depth == 1 and not comma: comma = j
+            j += 1
+        # A type in it isn't written like that.
+        if not comma or re.match(r'>\.(?!Type\b)', line[j:]): start = i + 1; continue
+        line = line[:i] + '[' + line[i + 17:comma] + ' :' + line[comma + 1:j] + ']' + line[j + 1:]
     while 'Swift.Array<' in line:
         i = line.index('Swift.Array<'); depth = 0
         for j in range(i + 11, len(line)):
@@ -243,6 +280,10 @@ def diff(argv):
         else: rest.append(a)
     theirs, mine = oracle.load(rest[0]), oracle.load(rest[1])
     for v in theirs.values(): v[:] = [sugared(t) for t in v]
+    places = shims()
+    for v in mine.values():
+        for i, t in enumerate(v):
+            if SHIMS in t: v[i] = re.sub(re.escape(SHIMS) + r':(\d+)', lambda m: 'implicit ' + places.get(int(m[1]), '?' + m[1]), t)
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:
         a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))

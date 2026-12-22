@@ -390,9 +390,6 @@ extension SwlSema {
         case .namedOpaqueReturnType, .missingType:
             fail("type is not supported", syntax, scope)
             return .error
-        default:
-            fail("type is not supported", syntax, scope)
-            return .error
         }
     }
 

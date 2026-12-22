@@ -143,9 +143,10 @@ extension SwlExprChecker {
         guard x.count == y.count else { return .failed }
         for (p, q) in zip(x, y) {
             if p.label != q.label {
-                // Labels can be left out or added, not changed.
-                if kind.strength == 0 || !p.label.isEmpty && !q.label.isEmpty { return .failed }
-                if kind.strength == 1, !p.label.isEmpty { return .failed }
+                // Labels can be left out or added, not changed, except in subtypes.
+                if kind.strength == 0 { return .failed }
+                if kind.strength == 1 { if !q.label.isEmpty, x.contains(where: { $0.label == q.label }) { return .failed } }
+                else if !p.label.isEmpty, !q.label.isEmpty { return .failed }
             }
             require(kind.inner, p.type, q.type, loc)
             if failed { return .failed }
@@ -229,6 +230,7 @@ extension SwlExprChecker {
             case .metatype: return structure(a, b, kind, loc)
             case .nominal where types.payload(a) == types.payload(b): list.append(.deepEquality)
             case .existential, .existentialMetatype: break
+            case .builtin: return structure(a, b, .bind, loc)
             default: if a == b { return .solved }
             }
         }

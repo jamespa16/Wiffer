@@ -342,6 +342,18 @@ extension SwlExprChecker {
 
     // MARK: Constraints
 
+    /// The overloads of a function that is now called: looked at before, while there was
+    /// only one of its arguments, nothing was known of the call.
+    func reconsider(_ function: SwlType) {
+        let v = resolved(function)
+        guard isVariable(v) else { return }
+        for c in varLists[index(v)] where states[Int(c)] == .waiting && c >= floor && constraints[Int(c)].kind == .disjunction {
+            trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
+            states[Int(c)] = .active
+            worklist.append(c)
+        }
+    }
+
     @discardableResult
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)

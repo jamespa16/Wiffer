@@ -105,6 +105,8 @@ extension SwlSema {
         case .inoutRef: return "inout"
         case .injectIntoOptional: return "inject_into_optional"
         case .functionConversion: return "function_conversion"
+        case .covariantReturnConversion: return "covariant_return_conversion"
+        case .covariantFunctionConversion: return "covariant_function_conversion"
         case .metatypeConversion: return "metatype_conversion"
         case .erasure: return "erasure"
         case .derivedToBase: return "derived_to_base"

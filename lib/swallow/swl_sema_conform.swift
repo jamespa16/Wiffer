@@ -355,7 +355,8 @@ extension SwlSema {
         case .dynamicSelf: return true
         case .opened: return isClassType(types.typeOperand(type, 0))
         case .existential:
-            return SwlExistentialFlags(rawValue: types.payload(type)).contains(.anyObject) || types.operand(type, 0) >= 0
+            return SwlExistentialFlags(rawValue: types.payload(type)).contains(.anyObject) || types.operand(type, 0) >= 0 ||
+                types.existentialProtocols(type).contains { signature(of: decls[Int($0)])?.isClass(types.param(0, 0)) == true }
         case .builtin: return types.payload(type) == SwlBuiltinType.nativeObject.rawValue
         default: return false
         }

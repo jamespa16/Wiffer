@@ -271,7 +271,7 @@ extension SwlExprChecker {
         if signature.protocols(of: formal).allSatisfy({ sema.conformance(of: existential, to: $0) != nil }) { return nil }
         let me = sema.type(of: param)
         for (k, p) in params.enumerated() where k != i { if !isCovariant(me, p.type, -1) { return nil } }
-        guard isCovariant(me, types.kind(d.type) == .none ? .void : d.type, 1) else { return nil }
+        guard isCovariant(me, d.type.isNone ? .void : d.type, 1) else { return nil }
         return (given, binding, from)
     }
     /// Whether a type is only where a value of it comes out, given that the whole is at a

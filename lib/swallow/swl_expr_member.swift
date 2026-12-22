@@ -32,7 +32,7 @@ extension SwlExprChecker {
             }
         case .param, .member, .opaque:
             if let signature, types.isTypeParameter(type) {
-                for p in signature.protocols(of: type) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
+                for p in inSearchOrder(signature.protocols(of: type)) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
                 let up = signature.superclass(of: type)
                 if !up.isNone { add(members(name, of: up)) }
             }
@@ -50,6 +50,21 @@ extension SwlExprChecker {
         out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator || !sema.isUsable($0, from: context) }
         memberCache[SwlMemberKey(type: key, name: name)] = out
         return out
+    }
+
+    /// Protocols of a type parameter in the order that upstream looks through them: a
+    /// stack, so the last first and what one inherits before the others. Of overloads
+    /// that nothing tells apart the first is taken.
+    private func inSearchOrder(_ all: [SwlDecl]) -> [SwlDecl] {
+        var stack = all.filter { p in !all.contains { $0 !== p && sema.allInheritedProtocols(of: $0).contains { $0 === p } } }
+        var out: [SwlDecl] = [], seen: Set<Int32> = []
+        while let p = stack.popLast() {
+            guard seen.insert(p.id).inserted else { continue }
+            out.append(p)
+            stack += sema.inheritedProtocols(of: p).filter { !seen.contains($0.id) }
+        }
+        // What only a cycle of protocols has left out.
+        return out + all.filter { !seen.contains($0.id) }
     }
 
     /// Whether calling or changing it changes the value it is a member of.
@@ -117,7 +132,7 @@ extension SwlExprChecker {
                 if isInit != (d.kind == .initializer) { continue }
                 // A variable of an instance; a method is a function of the instance.
                 if d.kind.isStorage, !d.isStatic { continue }
-                if types.kind(instance) == .existential, !isImplicit, d.kind == .initializer || d.isStatic { continue }
+                if types.kind(instance) == .existential, !isImplicit, d.kind == .initializer || d.isStatic, types.kind(value) == .metatype || !isUsable(d, onExistential: instance) { continue }
                 if types.kind(value) == .metatype, types.isTypeParameter(instance) == false, d.parent?.kind == .protocol, sema.conformance(of: instance, to: d.parent!) == nil, types.kind(instance) != .existential { continue }
             } else {
                 if d.isStatic || d.kind == .enumElement || d.kind == .initializer { continue }
@@ -347,7 +362,11 @@ extension SwlExprChecker {
         }
         // `Self` in a class: what the member was asked of.
         if types.flags(t).contains(.hasDynamicSelf) {
-            let object = choice.base.isNone ? instance : { () -> SwlType in
+            let from = body[loc.node].first
+            let object = choice.base.isNone ? instance : from >= 0 && body[from].kind == .superRef && selfDecl != nil ? { () -> SwlType in
+                let me = selfDecl!.type
+                return types.kind(me) == .metatype ? types.typeOperand(me, 0) : me
+            }() : { () -> SwlType in
                 let v = resolved(rvalue(choice.base))
                 return isMeta ? resolved(types.typeOperand(v, 0)) : v
             }()

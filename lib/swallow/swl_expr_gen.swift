@@ -427,6 +427,7 @@ extension SwlExprChecker {
         if failed || function.isError { return .error }
         let out = fresh(loc.with(.result), .noescape)
         add(SwlConstraint(kind: .applicable, a: types.function(params, out, .escaping), b: function, loc: loc.with(.function)), active: true)
+        reconsider(function)
         simplifyAll()
         return out
     }

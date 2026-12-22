@@ -310,8 +310,8 @@ extension SwlExprChecker {
             chain.append(e)
             next = typeBase(e)
         }
-        for e in chain.reversed() { namedTypes[e.id] = findType(of: e) ?? .none }
-        let found = namedTypes[expr.id] ?? .none
+        for e in chain.reversed() { namedTypes[e.id] = findType(of: e) ?? SwlType.none }
+        let found = namedTypes[expr.id] ?? SwlType.none
         return found.isNone ? nil : found
     }
     /// What has to name a type for the expression around it to name one.
@@ -344,8 +344,9 @@ extension SwlExprChecker {
                 return sema.use(SwlSema.FoundType(decl: decl), nil, e, typeScope)
             }
             guard let type = type(of: base), !type.isError else { return nil }
-            if e.declName.baseName.tokenKind == .keyword(.Type), types.kind(type) == .existential { return types.make(.existentialMetatype, 0, [type.id]) }
-            if e.declName.baseName.tokenKind == .keyword(.Type) || e.declName.baseName.tokenKind == .keyword(.Protocol) && types.kind(type) == .existential { return types.metatype(type) }
+            let word = e.declName.baseName.text
+            if word == "Type", types.kind(type) == .existential { return types.make(.existentialMetatype, 0, [type.id]) }
+            if word == "Type" || word == "Protocol" && types.kind(type) == .existential { return types.metatype(type) }
             if types.isTypeParameter(type) { return sema.memberType(named: name, ofParameter: type, signature, from: context) }
             guard types.kind(type) == .nominal || types.kind(type) == .existential || types.kind(type) == .dynamicSelf else { return nil }
             if types.kind(type) == .nominal, let found = sema.lookupMemberType(name, in: decl(type), from: context), found.decl.kind.isNominal, found.decl.kind != .protocol, isUnbound(type) || !sema.genericParams(of: found.decl).isEmpty {
@@ -435,12 +436,13 @@ extension SwlExprChecker {
         let id = made(expr)
         return context.kind == .initializer && isDelegation(expr) ? body.add(.rebindSelf, span(expr), [id]) : id
     }
-    /// What may be around `self.init()`: `(...)`, `!` and `try`.
+    /// What may be around `self.init()`: `(...)`, `!`, `try` and `unsafe`.
     private func insideDelegation(_ expr: ExprSyntax) -> ExprSyntax? {
         switch expr.as(ExprSyntaxEnum.self) {
         case .tupleExpr(let e): return e.elements.count == 1 && e.elements.first?.label == nil ? e.elements.first?.expression : nil
         case .forceUnwrapExpr(let e): return e.expression
         case .tryExpr(let e): return e.expression
+        case .unsafeExpr(let e): return e.expression
         default: return nil
         }
     }
@@ -802,7 +804,8 @@ extension SwlExprChecker {
     }
 
     private func make(macro e: MacroExpansionExprSyntax) -> Int32 {
-        let id = body.add(.magicLiteral, span(e))
+        let place = span(e)
+        let id = body.add(.magicLiteral, SwlRange(Int(place.start), Int(place.start)))
         let location = file.location(offset(e.positionAfterSkippingLeadingTrivia))
         switch e.macroName.text {
         case "line": body[id].value = body.text("\(location.line)"); body[id].decl = 1

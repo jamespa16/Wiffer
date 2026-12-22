@@ -113,6 +113,10 @@ public enum SwlNodeKind: UInt8 {
     case injectIntoOptional
     /// Another function type with the same representation or a thunk's.
     case functionConversion
+    /// What a member of a class gave as `Self` of that class, as the type it was asked of.
+    case covariantReturnConversion
+    /// The same for a method that gives `Self`, where it isn't called.
+    case covariantFunctionConversion
     case metatypeConversion
     case erasure
     case derivedToBase, archetypeToSuper

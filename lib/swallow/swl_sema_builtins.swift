@@ -110,6 +110,7 @@ extension SwlSema {
         ("once", "Pc>()"),
         ("onceWithContext", "PcP>()"),
         ("emplace", "+E>T"),
+        ("injectEnumTag", "&Ti>()"),
     ]
 
     /// Whether a declaration can name what is in `Builtin`.
