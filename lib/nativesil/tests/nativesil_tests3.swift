@@ -420,6 +420,34 @@ func ntTestTables(_ t: Tests, _ w: NtWorld) {
 }
 extension BridgedFunction { var optionalForTest: OptionalBridgedFunction { OptionalBridgedFunction(obj: obj) } }
 
+/// Erasing what refers to each other, as dead function elimination does.
+func ntTestErasingMany(_ t: Tests, _ w: NtWorld) {
+    t.section("erasing many")
+    // By name: the module frees blocks and globals, whoever holds a reference.
+    do {
+        let a = w.function("ea", []), b = w.function("eb", []), c = w.function("ec", []), d = w.function("ed", [])
+        _ = a.b.createFunctionRef(b.f)
+        _ = b.b.createFunctionRef(a.f)
+        _ = c.b.createFunctionRef(d.f)
+        for f in [a, b, c, d] { f.ret() }
+    }
+    func f(_ n: String) -> Function? { w.module.function(named: n) }
+    let conf = w.ast.declareConformance(w.classDecl, w.protoDecl), pm = w.ast.makeFunc("run", in: w.protoDecl)
+    let table = w.module.makeWitnessTable(conf, entries: [.createMethod(BridgedDeclRef(pm, .function), f("eb")!.bridged.optionalForTest)])
+    let left = w.module.eraseFunctions { $0.name.string != "ec" && $0.name.string.hasPrefix("e") }.map { $0.name.string }
+    t.check(left == ["eb", "ed"] && !f("eb")!.isDefinition && !f("ed")!.isDefinition, "what is still referred to stays without a body")
+    t.check(w.module.hasDeleted && f("ea") == nil && f("ec")!.isDefinition, "the others are gone")
+    t.check(table.clearMethods { $0.name.string == "eb" } && !table.clearMethods { $0.name.string == "eb" }, "an entry loses its function once")
+    t.check(w.module.eraseFunctions { $0.name.string == "eb" }.isEmpty && f("eb") == nil, "then it goes")
+    t.check(w.module.eraseWitnessTables { $0 === table } && !w.module.eraseWitnessTables { $0 === table }, "tables")
+    w.module.flushDeleted()
+
+    for n in ["eg", "eh", "ek"] { _ = w.module.makeGlobal(n, w.int.bridged) }
+    w.module.eraseGlobals { $0.name.string == "eh" }
+    t.check(w.module.global(named: "eg")!.bridged.node.nextInModule == w.module.global(named: "ek").map { SwiftObject($0) }
+            && w.module.global(named: "eh") == nil, "globals")
+}
+
 func ntTestOrders(_ t: Tests, _ w: NtWorld) {
     t.section("orders")
     let f = w.function("orders", [(w.i64, .Direct_Unowned), (w.i1, .Direct_Unowned)])

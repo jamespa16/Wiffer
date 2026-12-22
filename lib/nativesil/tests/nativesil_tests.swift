@@ -20,6 +20,7 @@ func libTests(_ t: Tests) {
     ntRun(t, ntTestRules)
     ntRun(t, ntTestTables)
     ntRun(t, ntTestOrders)
+    ntRun(t, ntTestErasingMany)
     ntRun(t, ntTestClients)
     ntRun(t, ntTestBuiltinNames)
     let start = ntHeapBytes()

@@ -579,8 +579,11 @@ public struct BridgedFunction {
   }
   public func getLinkage() -> BridgedLinkage { node.nsilLinkage }
   public func setLinkage(_ l: BridgedLinkage) { node.nsilLinkage = l }
+  /// Also for functions that have a C name or a section, or that the runtime calls.
   public func isPossiblyUsedExternally() -> Bool {
-    flag(.markedAsUsed) || nsilIsPossiblyUsedExternally(node.nsilLinkage, node.module.isWholeModule)
+    if flag(.markedAsUsed) || flag(.isRuntimeAccessible) || nsilHasExternalAttribute(node.nsilOtherAttributes) { return true }
+    if nsilIsPossiblyUsedExternally(node.nsilLinkage, node.module.isWholeModule) { return true }
+    return node.module.ast.features.contains(.Embedded) && (getName().hasPrefix("swift_") || getName().hasPrefix("_swift_"))
   }
   public func conformanceMatchesActorIsolation(_ c: BridgedConformance) -> Bool { true }
   public func isSpecialization() -> Bool { flag(.isSpecialization) }
@@ -605,12 +608,24 @@ public struct OptionalBridgedFunction {
   public init(obj: OptionalSwiftObject) { self.obj = obj }
 }
 
-/// lib/SIL/IR/SIL.cpp / SILLinkage.h, isPossiblyUsedExternally.
+extension BridgedStringRef {
+  func hasPrefix(_ p: StaticString) -> Bool {
+    if count < p.utf8CodeUnitCount { return false }
+    for i in 0 ..< p.utf8CodeUnitCount where data![i] != p.utf8Start[i] { return false }
+    return true
+  }
+}
+/// Attributes as text, `[asmname "f"]`: other objects may use what has such a one.
+private func nsilHasExternalAttribute(_ list: [BridgedStringRef]) -> Bool {
+  list.contains { $0.hasPrefix("[asmname ") || $0.hasPrefix("[section ") || $0.hasPrefix("[wasmexport ") }
+}
+
+/// include/swift/SIL/SILLinkage.h, isPossiblyUsedExternally.
 func nsilIsPossiblyUsedExternally(_ l: BridgedLinkage, _ wholeModule: Bool) -> Bool {
   switch l {
-  case .Public, .PublicNonABI, .Package, .PackageNonABI, .PublicExternal, .PackageExternal: return true
-  case .Hidden, .HiddenExternal: return !wholeModule
-  case .Shared, .Private: return false
+  case .Public, .PublicNonABI, .Package, .PackageNonABI: return true
+  case .Hidden: return !wholeModule
+  case .Shared, .Private, .PublicExternal, .PackageExternal, .HiddenExternal: return false
   }
 }
 
@@ -710,7 +725,7 @@ public struct BridgedGlobalVar {
   public func getLinkage() -> BridgedLinkage { node.nsilLinkage }
   public func getSourceLocation() -> swift.SourceLoc { node.nsilDecl?.getAs(Decl.self).nsilLoc ?? swift.SourceLoc() }
   public func isPossiblyUsedExternally() -> Bool {
-    node.nsilMarkedAsUsed || nsilIsPossiblyUsedExternally(node.nsilLinkage, node.module.isWholeModule)
+    node.nsilMarkedAsUsed || nsilHasExternalAttribute(node.nsilOtherAttributes) || nsilIsPossiblyUsedExternally(node.nsilLinkage, node.module.isWholeModule)
   }
   public func getFirstStaticInitInst() -> OptionalBridgedInstruction {
     OptionalBridgedInstruction(node.initializer.flatMap { nsilBlock($0).first })

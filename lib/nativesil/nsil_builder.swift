@@ -544,6 +544,10 @@ public struct BridgedBuilder {
   // MARK: Terminators
 
   public func createReturn(_ v: BridgedValue) -> Inst { make(.returnInst, [v.obj], location: returnLocation) }
+  /// With the borrows that the caller ends.
+  public func createReturnBorrow(_ v: BridgedValue, _ enclosing: [BridgedValue]) -> Inst {
+    make(.returnBorrowInst, [v.obj] + enclosing.map { $0.obj }, location: returnLocation)
+  }
   public func createThrow(_ v: BridgedValue) -> Inst { make(.throwInst, [v.obj]) }
   public func createUnreachable() -> Inst {
     if let function, function.hasOwnership() { function.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true }
