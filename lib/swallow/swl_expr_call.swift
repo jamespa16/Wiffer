@@ -395,7 +395,26 @@ extension SwlExprChecker {
         let type = types.function(params, result(inferred), throwing: throwsOperand(inferred), flags)
         assign(v, type)
         setClosureType(index, type)
+        // The only expression of a body is one with what is around the closure.
+        if body[node].flags.contains(.single), closure.captureList.isEmpty, let value = singleValue(node) {
+            let outer = (isNested, self.closure, resultType, caught)
+            defer { (isNested, self.closure, resultType, caught) = outer }
+            isNested = true
+            self.closure = index
+            caught = []
+            resultType = result(type)
+            var target = SwlGoal(node: value, wanted: resultType, purpose: .closureResult)
+            generate(&target)
+            targets.append(target)
+            return !failed
+        }
         add(SwlConstraint(kind: .closureBody, a: type, b: .none, loc: SwlLoc(node: node, part: .closureBody), extra: index))
         return true
+    }
+    /// `x` of `{ x }` and `{ return x }`.
+    private func singleValue(_ closure: Int32) -> Int32? {
+        let statement = body[closure].first
+        guard statement >= 0, body[statement].kind == .returnStmt, body[statement].next < 0, body[statement].first >= 0 else { return nil }
+        return body[statement].first
     }
 }
