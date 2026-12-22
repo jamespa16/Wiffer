@@ -27,6 +27,11 @@ extension SwlExprChecker {
             }
             return .none
         case .autoclosure:
+            // What a `rethrows` function's argument throws comes out of the call.
+            let out = parts(children, true)
+            if !out.isNone, types.kind(node.type) == .function, !functionFlags(node.type).contains(.throwing), checked.insert(id).inserted {
+                fail(id, "call can throw, but it is executed in a non-throwing autoclosure")
+            }
             return .none
         case .tryExpr: return parts(children, true)
         case .forceTry, .optionalTry: _ = parts(children, true); return .none
