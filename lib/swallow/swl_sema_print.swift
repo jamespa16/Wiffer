@@ -5,6 +5,7 @@
 extension SwlSema {
     /// A generic parameter's name there: A, B, ... and A1, B1, ... one level in.
     func paramText(_ payload: Int32) -> String {
+        if let name = shortParamNames?[payload] { return name }
         let depth = Int(payload >> 16)
         var index = Int(payload & 0xffff) >> 2
         var out = ""
@@ -62,7 +63,7 @@ extension SwlSema {
         while let next = at {
             if next.kind == .extension {
                 if let nominal = next.extended { return qualifiedName(nominal) + "." + out }
-            } else if next.kind == .module { out = (next.name == names.SwiftShims ? "__C" : types.text(next.name)) + "." + out }
+            } else if next.kind == .module { if shortParamNames == nil { out = types.text(next.name) + "." + out } }
             else if next.kind.isNominal { out = types.text(next.name) + "." + out }
             else { out = fullName(next) + "." + out }
             at = next.parent
@@ -84,7 +85,7 @@ extension SwlSema {
         var at: SwlDecl? = decl
         while let next = at {
             if next.kind == .extension { at = next.extended; continue }
-            if next.kind == .module { parts.append(next.name == names.SwiftShims ? "__C" : types.text(next.name)); break }
+            if next.kind == .module { parts.append(types.text(next.name)); break }
             let own = next.kind == .protocol ? 0 : genericParams(of: next).count
             var part = next.kind.isNominal ? types.text(next.name) : fullName(next)
             if own > 0, own <= end { part += "<" + text(Array(args[(end - own)..<end])) + ">"; end -= own }
@@ -163,6 +164,19 @@ extension SwlSema {
         }
     }
 
+    /// A rewrite system's word, for looking at one that doesn't settle.
+    func wordText(_ term: SwlTerm) -> String {
+        swlJoined(term.map { symbol in
+            let entry = rewriteSymbols.entries[Int(symbol)]
+            switch entry.kind {
+            case .proto: return "[" + types.text(decls[Int(entry.a)].name) + "]"
+            case .assoc: return "[" + types.text(decls[Int(entry.a)].name) + ":" + types.text(SwlName(id: entry.b)) + "]"
+            case .name: return types.text(SwlName(id: entry.a))
+            case .param: return paramText(entry.a)
+            }
+        }, ".")
+    }
+
     /// `A: Swift.Sequence`, `A.Element == B`.
     public func text(_ r: SwlRequirement) -> String {
         switch r.kind {
@@ -175,6 +189,22 @@ extension SwlSema {
     /// `<A, B where A: Swift.Sequence>`
     public func text(_ signature: SwlSignature) -> String {
         "<" + text(signature.params) + (signature.requirements.isEmpty ? "" : " where " + swlJoined(signature.requirements.map { text($0) }, ", ")) + ">"
+    }
+}
+
+extension SwlSema {
+    /// As swiftc's debugging output has it: no module names, and generic parameters
+    /// under the names that `decl` and what's around it gives them.
+    func shortText(_ type: SwlType, in decl: SwlDecl) -> String {
+        var names: [Int32: String] = [:]
+        var at: SwlDecl? = decl
+        while let next = at {
+            for p in genericParams(of: next) { names[types.payload(self.type(of: p))] = types.text(p.name) }
+            at = next.kind == .extension ? next.extended : next.parent
+        }
+        shortParamNames = names
+        defer { shortParamNames = nil }
+        return text(type)
     }
 }
 

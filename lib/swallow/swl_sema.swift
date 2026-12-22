@@ -80,6 +80,7 @@ public final class SwlSema {
     private(set) var builtin: SwlDecl!
     public internal(set) var diagnostics: [SwlDiagnostic] = []
     /// Variables whose type needs SH8, with why.
+    var shortParamNames: [Int32: String]?
     public internal(set) var needsExpressionChecker: [SwlDecl] = []
 
     // Requests.

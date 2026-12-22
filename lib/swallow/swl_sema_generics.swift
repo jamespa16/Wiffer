@@ -127,7 +127,7 @@ extension SwlSema {
         if decl.kind == .extension {
             guard let nominal = decl.extended, let base = signature(of: nominal) else { return nil }
             params = base.params
-            defaulted = params
+            defaulted = params.filter { !types.isInteger(param: $0) }
             written = base.requirements
             if let syntax = decl.typeSyntax { written += extensionRequirements(syntax, decl, nominal) }
         } else {
@@ -159,7 +159,8 @@ extension SwlSema {
         if contextParams(of: nominal).isEmpty || nominal.kind == .protocol { return protocolExtensionRequirements(syntax, decl, nominal) }
         // Only written arguments, or a typealias that has some, add anything.
         let type = resolve(syntax, SwlTypeScope(decl: decl, stage: .structural, isClause: true, allowsUnbound: true, isSilent: true))
-        guard types.kind(type) == .nominal, types.payload(type) == nominal.id else { return [] }
+        guard types.kind(type) == .nominal else { return [] }
+        if types.payload(type) != nominal.id { return aliasRequirements(syntax, decl, nominal) }
         let params = contextParams(of: nominal)
         guard types.operandCount(type) == params.count else { return [] }
         var out: [SwlRequirement] = []
@@ -168,6 +169,20 @@ extension SwlSema {
             if arg != me { out.append(types.isTypeParameter(arg) ? .same(me, arg) : .same(me, arg)) }
         }
         return out
+    }
+
+    /// `extension Few` where `typealias Few<T: Collection> = Many<T>`: what the
+    /// typealias asks of its parameters holds in the extension.
+    private func aliasRequirements(_ syntax: TypeSyntax, _ decl: SwlDecl, _ nominal: SwlDecl) -> [SwlRequirement] {
+        guard let name = syntax.as(IdentifierTypeSyntax.self)?.name, let alias = decl.parent.flatMap({ lookupType(self.name(name), from: $0) })?.decl,
+              alias.kind == .typealias, !genericParams(of: alias).isEmpty, let signature = signature(of: alias) else { return [] }
+        let target = underlyingType(of: alias), params = contextParams(of: nominal)
+        guard types.kind(target) == .nominal, types.payload(target) == nominal.id, types.operandCount(target) == params.count else { return [] }
+        var place: [SwlType: SwlType] = [:]
+        for (i, param) in params.enumerated() { place[types.typeOperand(target, i)] = type(of: param) }
+        return signature.requirements.map { r in
+            r.with(substitute(r.subject) { place[$0] }, r.type.isNone ? r.type : substitute(r.type) { place[$0] })
+        }.filter { !$0.subject.isError }
     }
 
     /// `extension Collection<Int>`
@@ -190,9 +205,13 @@ extension SwlSema {
             let type = resolveParameter(syntax, silent).type
             if !types.flags(type).isDisjoint(with: [.hasParam, .hasNameMember]) { out.append(type) }
         }
+        func thrown(_ syntax: TypeSyntax) {
+            guard let type = out.last, types.isTypeParameter(type) else { return }
+            out.append(types.function([], .void, throwing: type, .throwing))
+        }
         func add(_ signature: FunctionSignatureSyntax) {
             for p in signature.parameterClause.parameters { add(p.type) }
-            if let type = signature.effectSpecifiers?.throwsClause?.type { add(type) }
+            if let type = signature.effectSpecifiers?.throwsClause?.type { add(type); thrown(type) }
             if let type = signature.returnClause?.type, !hasOpaqueResult(type) { add(type) }
         }
         switch decl.kind {
@@ -214,6 +233,12 @@ extension SwlSema {
 
     private func inferRequirements(from type: SwlType, _ out: inout [SwlRequirement]) {
         _ = types.contains(type) { t in
+            if self.types.kind(t) == .function, let error = self.known(self.names.Error) {
+                // `throws(E)` makes E an Error.
+                let thrown = SwlType(id: self.types.operand(t, 1))
+                if !thrown.isNone, self.types.isTypeParameter(thrown) { out.append(.conforms(thrown, error)) }
+                return false
+            }
             guard self.types.kind(t) == .nominal, !self.types.flags(t).isDisjoint(with: [.hasParam, .hasNameMember]) else { return false }
             let decl = self.decls[Int(self.types.payload(t))]
             guard let signature = self.signature(of: decl) else { return false }
@@ -416,17 +441,27 @@ extension SwlSema {
     }
 
     /// Requirement signatures: what a protocol's witness table has beyond its members.
-    func minimizeRequirements(of group: [SwlDecl]) {
+    /// `base` has the rules from before the group's were added.
+    func minimizeRequirements(of group: [SwlDecl], on base: SwlRewriteSystem) {
         for proto in group {
             let me = types.param(0, 0)
             let system = makeSystem([.conforms(me, proto)])
             let written = writtenRequirements(of: proto)
-            let list = canonicalRequirements(written, system)
+            let list = canonicalRequirements(written, system) { i in
+                var others = written
+                others.remove(at: i)
+                return (self.protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }, proto)
+            }
             var kept = list
             // The largest first: what is left is what the smaller ones can't say.
             for requirement in minimizationOrder(list) {
                 let others = kept.filter { $0 != requirement }
-                let without = protocolSystem(for: group, leavingOut: nil) { p in p === proto ? others : self.writtenRequirements(of: p) }
+                if requirement.kind == .conformance, requirement.subject == me {
+                    // Without what it inherits, its other requirements say nothing.
+                    if others.contains(where: { $0.kind == .conformance && $0.subject == me && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
+                    continue
+                }
+                let without = protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
                 if implies(without, requirement, root: proto) { kept = others }
             }
             proto.requirementSignature = chained(kept).sorted { compareRequirements($0, $1) < 0 }
@@ -508,7 +543,12 @@ extension SwlSema {
             }
             if system.gaveUp { report("the generic requirements are too complicated", decl) }
         }
-        let minimal = minimized(canonicalRequirements(requirements, system))
+        let canonical = canonicalRequirements(requirements, system) { i in
+            var others = requirements
+            others.remove(at: i)
+            return (self.makeSystem(others.map { self.byName($0) }), nil)
+        }
+        let minimal = minimized(canonical)
         let minimalKey = SwlSignatureKey(params: params, requirements: minimal)
         let result = signatures[minimalKey] ?? SwlSignature(self, params, minimal, system: minimal == requirements ? system : nil)
         signatures[minimalKey] = result
@@ -526,7 +566,9 @@ extension SwlSema {
     }
 
     /// The requirements with canonical subjects, one for each fact, not all needed.
-    private func canonicalRequirements(_ list: [SwlRequirement], _ system: SwlRewriteSystem) -> [SwlRequirement] {
+    /// `without` makes a system that lacks the requirement at an index.
+    private func canonicalRequirements(_ list: [SwlRequirement], _ system: SwlRewriteSystem,
+                                       _ without: (Int) -> (system: SwlRewriteSystem, root: SwlDecl?)) -> [SwlRequirement] {
         var out: [SwlRequirement] = []
         var seen: Set<SwlRequirement> = []
         func add(_ r: SwlRequirement) { if seen.insert(r).inserted { out.append(r) } }
@@ -537,7 +579,7 @@ extension SwlSema {
                 if member != root, !classes[i].members.contains(member) { classes[i].members.append(member) }
             } else { classes.append((root, member == root ? [] : [member])) }
         }
-        for r in list {
+        for (i, r) in list.enumerated() {
             switch r.kind {
             case .conformance, .layout, .superclass:
                 let subject = reduce(r.subject, in: system, keepParameter: true)
@@ -545,8 +587,12 @@ extension SwlSema {
                 if !properties(of: system.reduce(term(for: subject)), in: system).concrete.isNone { continue }
                 add(r.with(subject, r.type.isNone ? r.type : reduce(r.type, in: system)))
             case .sameType:
+                // A side is what the other requirements make of it.
+                let (others, root) = without(i)
                 for side in [r.subject, r.type] where types.isTypeParameter(side) {
-                    let member = reducePrefix(side, in: system)
+                    var member = others.gaveUp ? .error : reduce(side, in: others, root: root, keepParameter: true)
+                    // It can be a member only by this requirement.
+                    if types.contains(member, { self.types.kind($0) == .nameMember }) || member.isError { member = reducePrefix(side, in: system) }
                     if types.isTypeParameter(member) { join(member, reduce(side, in: system, keepParameter: true)) }
                 }
             }
@@ -563,6 +609,13 @@ extension SwlSema {
             }
         }
         return out
+    }
+
+    /// With members by name alone. That `T.Element` is a Sequence's says that T is one,
+    /// which a requirement on T has to: a system made to see whether that is needed
+    /// must not learn it from the others.
+    private func byName(_ r: SwlRequirement) -> SwlRequirement {
+        r.with(types.isTypeParameter(r.subject) ? spelling(r.subject) : r.subject, !r.type.isNone && types.isTypeParameter(r.type) ? spelling(r.type) : r.type)
     }
 
     private func minimizationOrder(_ list: [SwlRequirement]) -> [SwlRequirement] {
@@ -585,7 +638,7 @@ extension SwlSema {
                 if others.contains(where: { $0.kind == .conformance && $0.subject == requirement.subject && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
                 continue
             }
-            if implies(makeSystem(others), requirement) { kept = others }
+            if implies(makeSystem(others.map { byName($0) }), requirement) { kept = others }
         }
         return chained(kept).sorted { compareRequirements($0, $1) < 0 }
     }
@@ -608,6 +661,7 @@ extension SwlSema {
             if r.kind == .conformance { return conformance(of: r.subject, to: r.proto!, allowMissing: true) != nil }
             return r.kind == .sameType && r.subject == r.type
         }
+        if system.gaveUp { return false }
         let word = system.reduce(term(for: r.subject, root: root))
         let known = properties(of: word, in: system)
         switch r.kind {

@@ -85,6 +85,16 @@ final class SwlRewriteSystem {
 
     init(base: SwlRewriteSystem?) { self.base = base }
 
+    /// The same rules, apart from these from now on.
+    fileprivate func copy() -> SwlRewriteSystem {
+        let out = SwlRewriteSystem(base: base)
+        out.rules = rules; out.edges = edges; out.ruleAt = ruleAt; out.conformances = conformances
+        out.properties = properties; out.propertyTerms = propertyTerms
+        out.byFirst = byFirst; out.propertiesByFirst = propertiesByFirst
+        out.isComplete = isComplete
+        return out
+    }
+
     func node(_ term: SwlTerm, create: Bool = false) -> Int32? { node(term[...], create: create) }
     func node(_ term: ArraySlice<Int32>, create: Bool = false) -> Int32? {
         var at: Int32 = 0
@@ -473,7 +483,10 @@ extension SwlSema {
                         if witness.isError { continue }
                         let member = term + [symbol(assoc: assoc.name, proto)]
                         if types.isTypeParameter(witness) { queue.append(.equal(member, self.term(for: witness, root: root(term)))) }
-                        else { queue.append(.concrete(member, witness)) }
+                        else if let same = (1...term.count).reversed().first(where: { properties(of: Array(term[..<$0]), in: system).concrete == witness }) {
+                            // `Range<Int>.Indices` is `Range<Int>` again, and so on for ever.
+                            queue.append(.equal(member, Array(term[..<same])))
+                        } else { queue.append(.concrete(member, witness)) }
                         found = true
                     }
                 }
@@ -583,23 +596,25 @@ extension SwlSema {
     }
 
     private func addRules(for group: [SwlDecl]) {
-        let system = protocolSystem(for: group, leavingOut: nil)
+        let system = protocolSystem(for: group, on: protocolRules) { self.writtenRequirements(of: $0) }
         if system.gaveUp {
             report("the requirements of protocol '\(types.text(group[0].name))' are too complicated", group[0])
         }
         if let conflict = system.conflict {
             report("no type can satisfy the requirements of protocol '\(types.text(group[0].name))': '\(text(conflict.0))' and '\(text(conflict.1))' can't be the same type", group[0])
         }
+        // Making it can have added other protocols.
+        let before = protocolRules!
+        protocolRules = before.copy()
         protocolRules.absorb(system, rewriteSymbols)
         protocolRules.isComplete = true
         for proto in group { proto.protocolState = .done }
-        minimizeRequirements(of: group)
+        minimizeRequirements(of: group, on: before)
     }
 
-    /// A system for some protocols on top of the shared one. `leavingOut` one
-    /// requirement of one of them shows whether the others imply it.
-    func protocolSystem(for group: [SwlDecl], leavingOut omitted: (proto: SwlDecl, index: Int)?, using requirements: ((SwlDecl) -> [SwlRequirement])? = nil) -> SwlRewriteSystem {
-        let system = SwlRewriteSystem(base: protocolRules)
+    /// The rules of some protocols on top of those of all that they name.
+    func protocolSystem(for group: [SwlDecl], on base: SwlRewriteSystem, _ requirements: (SwlDecl) -> [SwlRequirement]) -> SwlRewriteSystem {
+        let system = SwlRewriteSystem(base: base)
         var work: [Work] = []
         for proto in group {
             let me = symbol(protocol: proto)
@@ -618,10 +633,7 @@ extension SwlSema {
                     }
                 }
             }
-            for (i, requirement) in (requirements?(proto) ?? writtenRequirements(of: proto)).enumerated() {
-                if let omitted, omitted.proto === proto, omitted.index == i { continue }
-                lower(requirement, root: proto, &work, &system.conflict)
-            }
+            for requirement in requirements(proto) { lower(requirement, root: proto, &work, &system.conflict) }
         }
         complete(system, work, isProtocol: true)
         return system

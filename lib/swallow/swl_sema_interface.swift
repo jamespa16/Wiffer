@@ -86,7 +86,7 @@ extension SwlSema {
                 if decl.accessorKind != .didSet || decl.syntax?.as(AccessorDeclSyntax.self)?.parameters != nil {
                     var name = types.name(decl.accessorKind == .didSet ? "oldValue" : "newValue")
                     if let given = decl.syntax?.as(AccessorDeclSyntax.self)?.parameters?.name { name = self.name(given) }
-                    decl.params.insert(SwlParamDecl(name: name, label: .empty, type: value, flags: decl.accessorKind == .set ? .owned : []), at: 0)
+                    decl.params.insert(SwlParamDecl(name: name, label: .empty, type: value, flags: []), at: 0)
                 }
             default: decl.type = value
             }
@@ -162,12 +162,13 @@ extension SwlSema {
         case .function, .initializer, .deinitializer, .accessor, .subscript, .enumElement:
             resolveInterface(decl)
             if decl.kind == .enumElement, decl.syntax?.as(EnumCaseElementSyntax.self)?.parameterClause == nil { return decl.type }
+            let labelled = decl.kind == .subscript
             var flags: SwlFunctionFlags = .escaping
             if decl.modifiers.contains(.throwing) { flags.insert(.throwing) }
             if decl.modifiers.contains(.async) { flags.insert(.async) }
             if decl.hasSendingResult { flags.insert(.sendingResult) }
             if decl.type.isError || decl.params.contains(where: \.type.isError) { return .error }
-            return types.function(decl.params.map { SwlParam(type: $0.type, flags: $0.flags) }, decl.type, throwing: decl.thrownType, flags)
+            return types.function(decl.params.map { SwlParam(type: $0.type, flags: $0.flags, label: labelled ? $0.label : .empty) }, decl.type, throwing: decl.thrownType, flags)
         case .struct, .class, .enum, .protocol: return types.metatype(declaredType(of: decl))
         case .typealias: return types.metatype(underlyingType(of: decl))
         case .genericParam: return types.metatype(type(of: decl))
@@ -446,8 +447,8 @@ extension SwlSema {
             case .get, .read, .borrow, .unsafeAddress: return access(of: storage)
             default: return setterAccess(of: storage)
             }
-        case .deinitializer: return decl.nominalParent.map { min(access(of: $0), .public) } ?? .internal
-        case .enumElement: return decl.nominalParent.map { access(of: $0) } ?? .internal
+        case .deinitializer: return decl.nominalParent.map { max(access(of: $0), .internal) } ?? .internal
+        case .enumElement: return decl.nominalParent.map { max(access(of: $0), .internal) } ?? .internal
         case .genericParam: return .internal
         default: break
         }
@@ -494,6 +495,28 @@ extension SwlSema {
         }
         if decl.modifiers.contains(.override) { report("'\(fullName(decl))' does not override any member of its superclass", decl) }
         return nil
+    }
+
+    /// The requirements of inherited protocols that a protocol's requirement repeats:
+    /// it has no entry of its own in a witness table then.
+    public func overriddenRequirements(by decl: SwlDecl) -> [SwlDecl] {
+        guard let proto = decl.parent, proto.kind == .protocol, !has(decl, names.nonoverride) else { return [] }
+        var out: [SwlDecl] = []
+        for p in allInheritedProtocols(of: proto) {
+            for other in p.members where other.kind == decl.kind && other.name == decl.name && other.labels == decl.labels && other.isStatic == decl.isStatic {
+                if decl.kind != .associatedType {
+                    guard decl.kind.isStorage || decl.kind.isFunction, genericParams(of: decl).count == genericParams(of: other).count,
+                          let signature = signature(of: decl) else { continue }
+                    if signature.reduce(interfaceType(of: decl)) != signature.reduce(interfaceType(of: other)) { continue }
+                    // What it asks of its own parameters has to be the same too.
+                    let extra = genericParams(of: decl).isEmpty ? [] : self.signature(of: other)?.requirements.filter { $0.subject != types.param(0, 0) } ?? []
+                    if !extra.allSatisfy({ implies(signature.rules, $0) }) { continue }
+                }
+                out.append(other)
+            }
+        }
+        // Only the nearest: not what another one of them overrides itself.
+        return out.filter { a in !out.contains { b in b !== a && b.parent.map { inherits($0, from: a.parent!) } ?? false } }
     }
 
     private func overrides(_ a: SwlDecl, _ b: SwlDecl, _ params: [SwlDecl], _ args: [SwlType]) -> Bool {

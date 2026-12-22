@@ -111,7 +111,7 @@ extension SwlSema {
         }
         // The stdlib uses its C shims, and those the stdlib's integers.
         for module in modules.reversed() where module !== own {
-            if let own, module.id > own.id, !(own === swift && module.name == names.SwiftShims) { continue }
+            if let own, module.id > own.id, !(own === swift && module.name == names.SwiftShims), !(module === swift && own.name == names.SwiftShims) { continue }
             for decl in module.memberTable[name] ?? [] where isVisible(decl, from: context) { out.append(decl) }
             if !out.isEmpty, !all { return out }
         }
@@ -123,13 +123,15 @@ extension SwlSema {
         if decl.file == context.file || decl.file < 0 { return true }
         switch accessAsWritten(decl) {
         case .private, .fileprivate: return false
-        case .internal, .package: return decl.module === context.module || isStdlibPair(decl, context)
+        case .internal, .package: 
+            let module = context.kind == .module ? context : context.module
+            return decl.module === module || isStdlibPair(decl, module)
         case .public, .open: return true
         }
     }
-    private func isStdlibPair(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+    private func isStdlibPair(_ a: SwlDecl, _ b: SwlDecl?) -> Bool {
         a.module?.name == names.SwiftShims || a.module === swift && has(a, names.usableFromInline)
-            || a.module === swift && b.module?.name == names.SwiftShims
+            || a.module === swift && b?.name == names.SwiftShims
     }
 
     /// Without asking for other types' access.
@@ -156,13 +158,18 @@ extension SwlSema {
 
     /// What `name` means as a type inside `context`.
     func lookupType(_ name: SwlName, from context: SwlDecl) -> FoundType? {
+        // First without what types have from their protocols: in a type nested in
+        // Dictionary, `Index` is Dictionary's before it is Collection's.
+        lookupType(name, from: context, inProtocols: false) ?? lookupType(name, from: context, inProtocols: true)
+    }
+    private func lookupType(_ name: SwlName, from context: SwlDecl, inProtocols: Bool) -> FoundType? {
         var at: SwlDecl? = context
         while let scope = at {
             for param in genericParams(of: scope) where param.name == name { return FoundType(decl: param) }
             if let nominal = scope.selfNominal {
                 // An extension's own type name and clauses are outside it, but what
                 // its members see includes the type's members.
-                if let found = lookupMemberType(name, in: nominal, from: context, extension: scope.kind == .extension ? scope : nil) {
+                if let found = lookupMemberType(name, in: nominal, from: context, extension: scope.kind == .extension ? scope : nil, inProtocols: inProtocols || nominal.kind == .protocol) {
                     return FoundType(decl: found.decl, scope: scope, via: found.via)
                 }
             } else {
@@ -175,7 +182,7 @@ extension SwlSema {
 
     /// A type that is a member of a nominal type: its own, an associated type or
     /// typealias of a protocol it conforms to, or its superclass's.
-    func lookupMemberType(_ name: SwlName, in nominal: SwlDecl, from context: SwlDecl?, extension ext: SwlDecl? = nil) -> (decl: SwlDecl, via: SwlDecl?)? {
+    func lookupMemberType(_ name: SwlName, in nominal: SwlDecl, from context: SwlDecl?, extension ext: SwlDecl? = nil, inProtocols: Bool = true) -> (decl: SwlDecl, via: SwlDecl?)? {
         func pick(_ list: [SwlDecl]?) -> SwlDecl? {
             guard let list else { return nil }
             var best: SwlDecl?
@@ -190,9 +197,10 @@ extension SwlSema {
         var seen: Set<Int32> = [nominal.id]
         var queue: [SwlDecl] = []
         func addProtocols(of decl: SwlDecl) {
+            if !inProtocols { return }
             for p in directProtocols(of: decl) where seen.insert(p.id).inserted { queue.append(p) }
         }
-        if let ext { for p in selfBounds(of: ext) where seen.insert(p.id).inserted { queue.append(p) } }
+        if let ext, inProtocols { for p in selfBounds(of: ext) where seen.insert(p.id).inserted { queue.append(p) } }
         // A superclass's own members come before protocols' defaults.
         var superclass = superclassDecl(of: nominal)
         while let decl = superclass, seen.insert(decl.id).inserted {
@@ -257,6 +265,8 @@ extension SwlSema {
                 if let suppressed = syntax.as(SuppressedTypeSyntax.self) {
                     if let proto = invertible(suppressed.type, from: decl) {
                         out.append(SwlInherited(type: .void, syntax: entry, suppressed: proto))
+                    } else if let proto = nominal(namedBy: suppressed.type, from: decl), proto === known(names.BitwiseCopyable), decl.kind != .protocol {
+                        decl.isNotBitwise = true
                     } else {
                         report("'\(suppressed.type.trimmedDescription)' cannot be suppressed", suppressed, in: decl)
                     }
@@ -309,7 +319,16 @@ extension SwlSema {
     }
 
     func suppressed(by decl: SwlDecl) -> [SwlDecl] {
-        var out = inherited(by: decl).compactMap(\.suppressed)
+        var out: [SwlDecl] = []
+        for entry in inherited(by: decl) {
+            if let not = entry.suppressed { out.append(not); continue }
+            guard types.kind(entry.type) == .existential else { continue }
+            // `: Equatable & ~Copyable`
+            let flags = SwlExistentialFlags(rawValue: types.payload(entry.type))
+            for (flag, name) in [(SwlExistentialFlags.noncopyable, names.Copyable), (.nonescapable, names.Escapable), (.nondeinitable, names.Deinitable)] {
+                if flags.contains(flag), let proto = known(name) { out.append(proto) }
+            }
+        }
         if decl.kind == .protocol, let clause = decl.whereClause {
             for requirement in clause.requirements {
                 guard case .conformanceRequirement(let r) = requirement.requirement, let not = r.rightType.as(SuppressedTypeSyntax.self),

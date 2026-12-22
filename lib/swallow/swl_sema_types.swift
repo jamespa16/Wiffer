@@ -292,6 +292,7 @@ public final class SwlTypes {
     func param(_ depth: Int, _ index: Int, _ modifiers: SwlModifiers = []) -> SwlType {
         make(.param, Int32(depth << 16 | index << 2 | (modifiers.contains(.pack) ? 1 : modifiers.contains(.value) ? 2 : 0)))
     }
+    func isInteger(param type: SwlType) -> Bool { kind(type) == .param && payload(type) & 3 == 2 }
     func isPack(_ param: SwlType) -> Bool { kind(param) == .param && payload(param) & 3 == 1 }
     func tupleOrPackElements(_ t: SwlType) -> [SwlType] {
         kind(t) == .tuple ? tupleElements(t).map(\.type) : allOperands(t).map { SwlType(id: $0) }

@@ -215,6 +215,8 @@ extension SwlSema {
         guard nominal.kind == .struct || nominal.kind == .enum, let proto = known(names.BitwiseCopyable) else { return false }
         if nominal.bitwiseState == .done { return nominal.isBitwise }
         if nominal.bitwiseState == .running { return true }
+        _ = inherited(by: nominal)
+        if nominal.isNotBitwise { return false }
         nominal.bitwiseState = .running
         defer { nominal.bitwiseState = .done }
         guard suppressed(by: nominal).isEmpty, access(of: nominal) < .public || has(nominal, names.frozen) else { return false }

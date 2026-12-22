@@ -219,6 +219,8 @@ public final class SwlDecl {
     unowned(unsafe) var derivedFor: SwlDecl?
     var bitwiseState = SwlState.none
     var isBitwise = false
+    /// `: ~BitwiseCopyable`
+    var isNotBitwise = false
     var layoutState = SwlState.none
 
     /// Rewrite system bookkeeping of a protocol (swl_sema_rewrite.swift).
@@ -366,7 +368,8 @@ extension SwlSema {
             let decl = makeDecl(.function, text, in: parent, file: index, offset: offset(d.funcKeyword, file), syntax._syntaxNode)
             decl.genericClause = d.genericParameterClause
             decl.whereClause = d.genericWhereClause
-            decl.labels = labels(d.signature.parameterClause.parameters)
+            if case .identifier = d.name.tokenKind { decl.labels = labels(d.signature.parameterClause.parameters) }
+            else { decl.labels = d.signature.parameterClause.parameters.map { $0.secondName == nil ? .empty : label($0.firstName) } }
             finish(decl, d.attributes, d.modifiers)
             addEffects(d.signature.effectSpecifiers, to: decl)
             return [decl]

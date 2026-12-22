@@ -63,14 +63,29 @@ def balanced(s, i):
         i += 1
     return i
 
+def balance(s): return sum(c in '(<[' for c in s) - sum(c in ')]' or (c == '>' and s[i - 1:i] != '-') for i, c in enumerate(s))
+
+THROWS = re.compile(r'\bthrows$')
+def arrow(s, n):
+    """What is before the nth `->` of a curried function type."""
+    depth = start = 0
+    for i, c in enumerate(s):
+        if c in '(<[': depth += 1
+        elif c in ')]' or (c == '>' and s[i - 1:i] != '-'): depth -= 1
+        elif depth == 0 and s.startswith(' -> ', i):
+            if n == 0: return s[start:i]
+            n -= 1; start = i + 4
+    return ''
+
 MEMBER = re.compile(r'(?<![\w.])((?:[A-Z]\d*|Self))((?:\.\w+)+)')
 
 def normal(s, modules=('Swift',)):
-    s = re.sub(r'\(extension in \w+\):', '', s)
+    s = re.sub(r'\(extension in \w+\):', '', s).replace('__C.', 'SwiftShims.')
     while True:
         i = s.find('< where ')
         if i < 0: break
         s = s[:i] + s[balanced(s, i):]
+    s = s.replace('_: ', '')
     s = re.sub(r'\(([^\s()]+) in _[0-9A-F]+\)', r'\1', s)
     def member(m):
         parts, out = m.group(2).split('.')[1:], m.group(1)
@@ -81,7 +96,24 @@ def normal(s, modules=('Swift',)):
             out += '.' + parts[i]
             i += 1
         return out
-    return MEMBER.sub(member, s)
+    s = MEMBER.sub(member, s)
+    # `[A : B].Index` is `Swift.Dictionary<A, B>.Index`.
+    for name, close in (('Array', '].'), ('Dictionary', '].')):
+        at = 0
+        while (i := s.find(close, at)) >= 0:
+            depth, start = 0, i
+            while True:
+                if s[start] == ']': depth += 1
+                elif s[start] == '[': depth -= 1
+                if depth == 0: break
+                start -= 1
+            inner = s[start + 1:i]
+            split = next((k for k in range(len(inner)) if inner.startswith(' : ', k) and balance(inner[:k]) == 0), None)
+            if (split is None) == (name == 'Array'):
+                s = s[:start] + 'Swift.%s<%s>' % (name, inner if split is None else inner[:split] + ', ' + inner[split + 3:]) + s[i + 1:]
+                at = 0
+            else: at = i + 1
+    return s
 
 class Texts:
     def __init__(self, modules): self.names, self.modules, self.done = set(), modules, None
@@ -121,7 +153,8 @@ def full_name(n):
     return base, n.get('args')
 
 class AST:
-    def __init__(self, texts, emit): self.t, self.emit = texts, emit
+    def __init__(self, texts, emit):
+        self.t, self.emit, self.source, self.usrs, self.contexts, self.overrides, self.aliases = texts, emit, b'', {}, {}, [], {}
 
     def requirement(self, r):
         subject = self.t.type(r['first_type'])
@@ -130,6 +163,14 @@ class AST:
         if k == 'same_type': return subject + ' == ' + self.t.type(r['second_type'])
         if k == 'has_layout': return subject + ': ' + ('AnyObject' if 'AnyObject' in r['layout'] or r['layout'] in ('C', '_NativeClass') else r['layout'])
         return subject + ': ' + self.t.type(r['second_type'])
+
+    def nominal(self, s):
+        """A nominal type's name from its type."""
+        s = self.aliases.get(s.split('<')[0], s)
+        s = {'[A]': 'Swift.Array', 'A?': 'Swift.Optional', '[A : B]': 'Swift.Dictionary'}.get(s, s)
+        s = re.sub(r'^any ', '', s)
+        while '<' in s: i = s.index('<'); s = s[:i] + s[balanced(s, i):]
+        return s
 
     def param(self, p):
         out = ''
@@ -150,15 +191,23 @@ class AST:
     def decl(self, d, path):
         kind = KINDS.get(d.get('_kind'))
         if not kind or d.get('implicit') or 'range' not in d or not d['range']: return
-        key = '%s:%d %s' % (path, d['range']['start'], kind)
+        start = d['range']['start']
+        if kind == 'func':  # `static` before it counts as part of the range
+            start = re.compile(rb'\bfunc\b').search(self.source, start).start()
+        key = '%s:%d %s' % (path, start, kind)
+        if 'usr' in d: self.usrs[d['usr']] = key.rsplit(' ', 1)[0]
+        if kind in ('struct', 'class', 'enum', 'extension', 'protocol'):
+            self.contexts[path, self.source.count(b'\n', 0, start) + 1, kind] = key
+        for o in d.get('override', []): self.overrides.append((key, o))
         def fact(field, value): self.emit('%s\t%s\t%s' % (key, field, value))
         base, args = full_name(d.get('name'))if d.get('name') else ('', None)
         name = base
-        if kind in ('func', 'init', 'subscript', 'deinit') or (kind == 'case' and args is not None):
+        if kind in ('func', 'init', 'subscript') or (kind == 'case' and args is not None):
             name += '(' + ''.join((a or '_') + ':' for a in args or []) + ')'
         if kind != 'extension':
             fact('name', name)
             fact('access', d.get('access', ''))
+        if kind == 'extension': fact('extends', self.nominal(self.t.type(d['extended_type'])))
         g = d.get('generic_signature')
         if g and kind != 'protocol':
             reqs = [self.requirement(r) for r in g['generic_reqs']]
@@ -175,8 +224,7 @@ class AST:
             if d.get('default'): fact('default', self.t.type(d['default']))
         elif kind in ('func', 'init', 'deinit'): self.function(d, kind, fact)
         elif kind in ('var', 'subscript'):
-            if kind == 'subscript': fact('params', self.params(d)); fact('type', self.t.type(d['element']))
-            else: fact('type', self.t.type(d.get('interface_type')))
+            fact('type', self.t.type(d.get('interface_type')))
             fact('storage', (d.get('readImpl', '') + ' ' + d.get('writeImpl', '')).strip())
             fact('flags', ' '.join(f for f in ('static', 'let') if d.get(f)))
             for a in d.get('accessors', []):
@@ -193,14 +241,13 @@ class AST:
         made = []
         for m in members:
             if m.get('_kind') == 'constructor_decl' and m.get('implicit') and kind in ('struct', 'class'):
-                made.append(('(' + ', '.join((p.get('apiName') or '_') + ': ' + self.param(p).split(': ', 1)[1] for p in m.get('params', {}).get('params', [])) + ') ') + m.get('access', ''))
+                made.append(('(' + ', '.join((p.get('apiName') or '_') + ': ' + self.t.type(p.get('interface_type')) + (' = ' if 'default_arg' in p else '') for p in m.get('params', {}).get('params', [])) + ') ') + m.get('access', ''))
         for m in made: fact('init', m)
         for m in members: self.member(m, path)
 
     def member(self, m, path):
-        if m.get('_kind') == 'enum_case_decl':
-            for e in m['elements']: self.decl(e, path)
-        else: self.decl(m, path)
+        # A `case` is in the list both as a whole and element by element.
+        if m.get('_kind') != 'enum_case_decl': self.decl(m, path)
 
     def case(self, d):
         type = self.t.type(d['interface_type'])
@@ -214,9 +261,13 @@ class AST:
             reqs = [self.requirement(r) for r in g['generic_reqs']]
             fact('signature', '<' + ', '.join(self.t.type(p) for p in g['generic_params']) + (' where ' + ', '.join(reqs) if reqs else '') + '>')
         fact('params', self.params(d))
-        if kind != 'init' and kind != 'deinit':
+        # `throws` without a type is only in the function type.
+        thrown = self.t.type(d.get('thrown_type'))
+        if not thrown and THROWS.search(arrow(self.t.type(d.get('interface_type')), 1 if 'implicit_self_decl' in d else 0)): thrown = 'Swift.Error'
+        if kind == 'func':
             fact('result', self.t.type(d.get('result')))
-        fact('throws', self.t.type(d.get('thrown_type')) or ('Swift.Error' if d.get('throws') else ''))
+        if any(a['_kind'] == 'rethrows_attr' for a in d.get('attrs', [])): fact('throws', 'rethrows')
+        else: fact('throws', thrown)
         out = [f for f in ('static', 'failable') if d.get(f)]
         me = d.get('implicit_self_decl', {})
         if not d.get('static') and kind != 'deinit':
@@ -227,9 +278,26 @@ class AST:
 
 # --- conformances with witnesses --------------------------------------------------
 
-def conformances(text, emit, offsets):
-    """Reads what -debug-generic-signatures says after each `ExtensionDecl line=`."""
-    pass  # see witnesses()
+CONTEXT = re.compile(r'0x[0-9a-f]+ (Struct|Class|Enum|Extension|Protocol)Decl line=(\d+) (?:name|base)=(\S+)')
+
+def conformances(text, keys, emit):
+    """The normal conformances that -debug-generic-signatures prints, each after the
+    context it was declared in: associated types and which declaration witnesses what."""
+    path = context = proto = None
+    for line in text:
+        if line.startswith('0x'): path = context = proto = None
+        elif 'FileUnit file="' in line: path = line.split('file="')[1].split('"')[0]
+        elif path and (m := CONTEXT.search(line)): context = (path, int(m.group(2)), m.group(1).lower())
+        elif line.startswith('(') or line.startswith('Generic signature'):
+            m = re.match(r'\(normal_conformance type="[^"]*" protocol="([^"]*)"', line)
+            proto = m.group(1).split('.')[-1] if m and context in keys else None
+        elif proto and line.startswith('  ('):
+            m = re.match(r'  \(assoc_type req="([^"]*)" type="([^"]*)"', line)
+            if m: emit('%s\ttype %s.%s\t%s' % (keys[context], proto, m.group(1), m.group(2)))
+            m = re.match(r'  \(value req="([^"]*)" witness="([^"]*)"', line)
+            if m:
+                place = m.group(2).rsplit('@', 1)
+                emit('%s\twitness %s.%s\t%s' % (keys[context], proto, m.group(1), place[1] if len(place) == 2 else 'derived'))
 
 # --- commands ---------------------------------------------------------------------
 
@@ -265,7 +333,18 @@ def facts(argv):
         with open(out, 'w') as f:
             ast = AST(texts, lambda line: f.write(line + '\n'))
             for p, t in trees:
+                ast.source = open(p, 'rb').read()
+                for item in t.get('items', []):
+                    # `extension A` where `typealias A<T: P> = B<T>` is one of B.
+                    if item.get('_kind') == 'typealias' and item.get('generic_signature'):
+                        ast.aliases[module + '.' + item['name']['base_name']['name']] = ast.t.type(item['type'])
+            for p, t in trees:
+                ast.source = open(p, 'rb').read()
                 for item in t.get('items', []): ast.member(item, p)
+            for key, usr in ast.overrides:
+                if usr in ast.usrs: ast.emit('%s\toverrides\t%s' % (key, ast.usrs[usr]))
+            r = run(flags(module, stdlib, extra) + ['-typecheck', '-suppress-warnings', '-debug-generic-signatures'] + paths)
+            conformances(r.stderr.split('\n'), ast.contexts, ast.emit)
         bad = sum(v is None for v in texts.done.values())
         print('%d files, %d mangled names, %d that swift-demangle can\'t read' % (len(paths), len(texts.names), bad))
     finally: shutil.rmtree(d)

@@ -532,7 +532,10 @@ extension SwlSema {
             // Inside the type itself its own arguments are meant.
             var at: SwlDecl? = scope.decl
             var inside = false
-            while let next = at { if next.selfNominal === decl { inside = true; break }; at = next.parent }
+            while let next = at {
+                if next.selfNominal === decl { inside = true; break }
+                at = next.kind == .extension ? next.extended?.parent : next.parent
+            }
             if inside, decl.kind.isNominal { return selfType(of: decl) }
             if scope.allowsUnbound { return types.nominal(decl, outer) }
             fail("reference to generic type '\(types.text(decl.name))' requires arguments in <...>", syntax, scope)
