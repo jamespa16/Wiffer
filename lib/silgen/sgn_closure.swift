@@ -1,0 +1,318 @@
+// Closures and what they take with them; one function type as another.
+// SELF_HOST_ROADMAP.md SH9.
+//
+// After Swift's lib/SILGen/SILGenFunction.cpp (emitCaptures, emitClosureValue),
+// SILGenPoly.cpp and lib/SIL/IR/TypeLowering.cpp's getDeclCaptureKind (Apache License 2.0
+// with Runtime Library Exception; swift.org).
+
+extension SgnFunction {
+    // MARK: What a closure uses
+
+    /// Variables of the functions around `root` that it uses, in the order in which
+    /// they first appear.
+    private func used(in root: Int32) -> [SwlDecl] {
+        var own: Set<Int32> = [], out: [SwlDecl] = [], seen: Set<Int32> = [], work = [root]
+        func add(_ d: SwlDecl) {
+            if own.contains(d.id) || variables[d.id] == nil && !e.isCaptured(d) || !seen.insert(d.id).inserted { return }
+            out.append(d)
+        }
+        while let id = work.popLast() {
+            let n = body[id]
+            switch n.kind {
+            case .declRef, .superRef:
+                if n.decl >= 0 {
+                    let d = sema.decls[Int(n.decl)]
+                    if d.kind == .variable { add(d) } else if d.kind == .function, d.isLocal { for x in e.localCaptures[d.id] ?? [] { add(x.decl) } }
+                }
+            case .namedPattern: own.insert(n.decl)
+            case .tap: own.insert(n.decl)
+            case .closure:
+                for d in body.closures[Int(n.value)].captures { add(d) }
+                for c in body.closures[Int(n.value)].captureList { work.append(c.value) }
+                continue
+            case .doStmt:
+                // `error` of a bare `catch`.
+                break
+            default: break
+            }
+            work += body.children(id).reversed()
+        }
+        return out.filter { !own.contains($0.id) }
+    }
+
+    /// getDeclCaptureKind
+    func capture(_ d: SwlDecl, isNoEscape: Bool) -> SgnCapture {
+        if isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
+            return SgnCapture(decl: d, kind: .address)
+        }
+        let t = lowered(e.captureType(SgnCapture(decl: d, kind: .constant)))
+        if !isMutableCapture(d) || d.modifiers.contains(.unowned) && variables[d.id]?.box != nil && e.isCaptureListItem(d) {
+            if !isLoadable(t) { return SgnCapture(decl: d, kind: .immutable) }
+            if t.isMoveOnly(), !isNoEscape { return SgnCapture(decl: d, kind: .immutableBox) }
+            return SgnCapture(decl: d, kind: .constant)
+        }
+        if d.modifiers.contains(.weak) { return SgnCapture(decl: d, kind: .box) }
+        return SgnCapture(decl: d, kind: isNoEscape ? .address : .box)
+    }
+
+    // MARK: The function of a closure
+
+    private func entity(_ node: Int32, _ s: SgnClosureEntity) -> SgnConstant {
+        e.closures.append(s)
+        let k = SgnConstant(kind: .closure, decl: Int32(e.closures.count - 1))
+        closureIndices[node] = k
+        return k
+    }
+
+    /// `expected`: what it should be as a value, which decides how its parameters come.
+    func closure(_ node: Int32, _ expected: BridgedType) throws(SgnError) -> SgnConstant {
+        if let k = closureIndices[node] { return k }
+        guard let name = bodyNames.closures[node] else { throw error("internal error: a closure without a number", node) }
+        let n = body[node], t = type(node)
+        guard types.kind(t) == .function else { throw error("internal error: a closure that isn't a function", node) }
+        let isNoEscape = !SwlFunctionFlags(rawValue: types.payload(t)).contains(.escaping)
+        var s = SgnClosureEntity(name: names.mangle(owner) { $0.closure(name) }, body: body, node: node, context: .closure(name), type: t, owner: owner)
+        s.isAuto = n.kind == .autoclosure
+        s.isNoEscape = isNoEscape
+        s.names = bodyNames
+        var used: [SwlDecl]
+        if n.kind == .closure {
+            let c = body.closures[Int(n.value)]
+            s.params = c.params
+            // What the capture list makes is a variable of this function.
+            for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
+            used = c.captures
+        } else { used = self.used(in: node) }
+        used = used.filter { variables[$0.id] != nil || !e.isGlobal($0) }
+        s.captures = used.map { capture($0, isNoEscape: isNoEscape) }
+        s.lowered = expected.ast
+        return entity(node, s)
+    }
+    private var names: SgnNames { e.names }
+
+    private func emitCaptureList(_ d: SwlDecl, _ value: Int32) throws(SgnError) {
+        captureLists.insert(d.id)
+        e.captureListItems.insert(d.id)
+        let isStorage = d.modifiers.contains(.weak) || d.modifiers.contains(.unowned) || d.modifiers.contains(.unmanaged)
+        if isStorage {
+            let i = try SgnBoxInit(self, d, nil, isDescribed: false, isFromVarDecl: false)
+            return try emit(value, into: i)
+        }
+        try emit(value, into: try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: false))
+    }
+
+    /// The function of a `defer`.
+    func deferred(_ node: Int32) throws(SgnError) -> SgnConstant {
+        if let k = closureIndices[node] { return k }
+        guard case .deferred(let i, let context)? = bodyNames.defers[node] else { throw error("internal error: a `defer` without a number", node) }
+        var s = SgnClosureEntity(name: names.mangle(owner) { $0.deferred(i, context) }, body: body, node: node, context: .deferred(i, context),
+                                 type: types.function([], .void, throwing: .never, []), owner: owner)
+        s.isDefer = true
+        s.isNoEscape = true
+        s.names = bodyNames
+        s.captures = used(in: node).filter { variables[$0.id] != nil && !e.isGlobal($0) }.map { capture($0, isNoEscape: true) }
+        return entity(node, s)
+    }
+
+    /// A local function that has been declared.
+    func localFunction(_ d: SwlDecl) throws(SgnError) -> SgnConstant? {
+        guard e.localBodies[d.id] != nil else { return nil }
+        return e.constant(.function, d)
+    }
+    /// Makes the functions inside a body known, with what they capture.
+    func declareLocalFunctions() {
+        for b in body.nested where b.owner.kind == .function && !b.owner.isInTypeContext {
+            if e.localBodies[b.owner.id] != nil { continue }
+            e.localBodies[b.owner.id] = b
+            e.localNames[b.owner.id] = bodyNames
+            // The kinds follow when the variables are there.
+            e.localUses[b.owner.id] = b.captures
+        }
+    }
+    func resolveCaptures(of d: SwlDecl) {
+        guard e.localCaptures[d.id] == nil, let list = e.localUses[d.id] else { return }
+        e.localCaptures[d.id] = list.filter { !e.isGlobal($0) }.map { capture($0, isNoEscape: false) }
+    }
+
+    // MARK: Capturing
+
+    /// The arguments for captures. `isImmediate`: for a call, not for a function value.
+    func captured(_ list: [SgnCapture], isImmediate: Bool) throws(SgnError) -> [SgnValue] {
+        var out: [SgnValue] = [], escaping: [Value] = []
+        for c in list {
+            guard c.kind != .selfMetatype else { throw unsupported("dynamic Self in a closure") }
+            guard let at = variables[c.decl.id] else { throw error("'\(types.text(c.decl.name))' is captured before it is declared") }
+            let v = at.value, t = v.bridged.getType()
+            switch c.kind {
+            case .constant:
+                let own = lowered(e.captureType(c))
+                if !t.isAddress() {
+                    if t.ast.node.kind.isReference || isImmediate { out.append(try lent(v, isImmediate)) } else { out.append(managed(try copy(v))) }
+                    continue
+                }
+                if own.ast.node.kind.isReference {
+                    let b = try loadBorrow(v)
+                    let strong = managed(try simple(.strongCopyUnownedValueInst, [b], lowered(sema.valueType(of: c.decl))))
+                    try ends(.endBorrowInst, [b])
+                    let u = try copy(try simple(.refToUnownedInst, [strong.value!], own))
+                    try destroy(try forward(strong))
+                    out.append(managed(u))
+                    continue
+                }
+                out.append(managed(try load(t.isMoveOnly() ? try markUnresolved(v, 2) : v)))
+            case .consuming: out.append(managed(try load(t.isMoveOnly() ? try markUnresolved(v, 1) : v, take: true)))
+            case .immutable:
+                if isImmediate { out.append(SgnValue(v)); continue }
+                let a = try temporary(t)
+                try copyAddr(v, a, take: false, initialize: true)
+                out.append(SgnValue(a))
+            case .address: out.append(SgnValue(v, isLValue: true))
+            case .box, .immutableBox:
+                guard let box = at.box else { throw unsupported("capturing a variable without a box") }
+                out.append(isImmediate ? try lent(box, true) : managed(try copy(box)))
+                escaping.append(v)
+            case .selfMetatype: break
+            }
+        }
+        if !escaping.isEmpty { try ends(.markFunctionEscapeInst, escaping) }
+        return out
+    }
+    private func lent(_ v: Value, _ isImmediate: Bool) throws(SgnError) -> SgnValue {
+        if !isImmediate { return managed(try copy(v)) }
+        guard v.bridged.getOwnership() == .Owned, !isTrivial(v) else { return SgnValue(v) }
+        let b = try beginBorrow(v)
+        push(.endBorrow(b))
+        return SgnValue(b)
+    }
+
+    /// emitClosureValue
+    func closureValue(_ c: SgnConstant, _ subs: [SwlType], _ t: SwlType, _ want: BridgedType?) throws(SgnError) -> SgnValue {
+        let expected = want ?? lowered(t)
+        // Its captures decide its type.
+        let g = e.function(c), i = e.info(c), f = i.type.node.function!
+        if isTopLevel { try markGlobals(c) }
+        let fn = try functionRef(g)
+        let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
+        var v = SgnValue(fn)
+        if !i.shape.captures.isEmpty || !map.isEmpty() {
+            var operands = [fn]
+            for x in try captured(i.shape.captures, isImmediate: false) { operands.append(try forward(x)) }
+            var s = NsilInstSpec(.partialApplyInst)
+            s.operands = operands; s.substitutions = map
+            let plain = i.type.nsilSubstGenericArgs(map)
+            s.types = [BridgedType(nsilPartialApplyType(plain, operands.count - 1, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil))]
+            s.flags = 1 << UInt32(NsilBit.unknownIsolation)
+            v = managed(try value(s))
+        }
+        return try converted(v, expected)
+    }
+
+    /// Variables of the main file that a function uses may change whenever it is called.
+    private func markGlobals(_ c: SgnConstant) throws(SgnError) {
+        var list: [Value] = []
+        for d in e.globalUses(of: c) { if let at = variables[d.id], at.value.bridged.getType().isAddress() { list.append(at.value) } }
+        if !list.isEmpty { try ends(.markFunctionEscapeInst, list) }
+    }
+
+    // MARK: Conversions
+
+    /// The value as one of the lowered type `to`, whose formal type is the same.
+    func converted(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        guard let value = v.value else { return v }
+        let from = value.bridged.getType().getObjectType(), want = to.getObjectType()
+        if from == want { return v }
+        if from.ast.isLoweredFunction(), want.ast.isLoweredFunction() { return try function(v, want) }
+        if from.ast.isMetatypeType(), want.ast.isMetatypeType() { return SgnValue(try metatype(want)) }
+        if v.isAddress { throw unsupported("\(nsilDescribe(from)) in memory as \(nsilDescribe(want))") }
+        if from.ast.isAnyClassReferenceType(), want.ast.isAnyClassReferenceType() { return try upcast(v, want) }
+        throw unsupported("\(nsilDescribe(from)) as \(nsilDescribe(want))")
+    }
+
+    /// Whether a function of one type can be called as one of the other.
+    private func isCompatible(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
+        let f = a.node.function!, g = b.node.function!
+        guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, f.coroutineKind == g.coroutineKind else { return false }
+        if f.errorResult != nil, g.errorResult == nil { return false }
+        if let x = f.errorResult, let y = g.errorResult, x.convention != y.convention { return false }
+        if f.errorResult == nil, g.errorResult?.convention == .Indirect { return false }
+        for (x, y) in zip(f.parameters, g.parameters) where x.convention != y.convention { return false }
+        for (x, y) in zip(f.results, g.results) where x.convention != y.convention { return false }
+        func parts(_ t: BridgedASTType) -> [BridgedType] {
+            let i = t.node.function!
+            return i.results.map { BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions)) } + i.parameters.map { BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions)) }
+        }
+        return zip(parts(a), parts(b)).allSatisfy { x, y in
+            x == y || x.ast.isLoweredFunction() && y.ast.isLoweredFunction() && isSame(x.ast, y.ast)
+        }
+    }
+    private func isSame(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
+        a.node.function!.representation == b.node.function!.representation && a.node.function!.isNoEscape == b.node.function!.isNoEscape && isCompatible(a, b)
+    }
+
+    private func function(_ given: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        var v = given
+        let f = v.type.ast.node.function!, g = to.ast.node.function!
+        if f.representation == .CFunctionPointer || g.representation == .CFunctionPointer {
+            if g.representation == .CFunctionPointer { throw unsupported("a Swift function as a C function") }
+            throw unsupported("a C function as a Swift function")
+        }
+        let fits = isCompatible(v.type.ast, to.ast)
+        if f.representation != .Thick {
+            if g.representation != .Thick { return SgnValue(try single(builder().createConvertFunction(v.value!.bridged, to, 0))) }
+            if fits { return SgnValue(try single(builder().createThinToThickFunction(v.value!.bridged, to))) }
+            let own = f.copy()
+            own.representation = .Thick; own.calleeConvention = .Direct_Guaranteed
+            v = SgnValue(try single(builder().createThinToThickFunction(v.value!.bridged, BridgedType(ast.silFunctionType(own)))))
+            return try function(v, to)
+        }
+        func withEscape(_ i: NsilFunctionInfo, _ isNoEscape: Bool) -> BridgedType {
+            let c = i.copy()
+            c.isNoEscape = isNoEscape
+            return BridgedType(ast.silFunctionType(c))
+        }
+        if !fits {
+            // The thunk calls the function, which it only borrows if it doesn't escape.
+            if g.isNoEscape, !f.isNoEscape { v = try noEscape(v, withEscape(f, true)) }
+            v = try reabstracted(v, withEscape(g, false))
+        }
+        let have = v.type.ast.node.function!
+        if g.isNoEscape, !have.isNoEscape {
+            let escaping = withEscape(g, false)
+            if !isEqualButThrows(v.type, escaping) { v = try convertFunction(v, escaping) }
+            return try noEscape(v, to)
+        }
+        return v.type == to ? v : try convertFunction(v, to)
+    }
+    /// convert_escape_to_noescape also adds that a function may throw.
+    private func isEqualButThrows(_ a: BridgedType, _ b: BridgedType) -> Bool {
+        if a == b { return true }
+        let f = a.ast.node.function!, g = b.ast.node.function!.copy()
+        guard f.errorResult == nil, g.errorResult != nil else { return false }
+        g.errorResult = nil
+        return BridgedType(ast.silFunctionType(g)) == a
+    }
+    private func convertFunction(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        if v.hasCleanup { return managed(try single(builder().createConvertFunction(try forward(v).bridged, to, 0))) }
+        return SgnValue(try single(builder().createConvertFunction(v.value!.bridged, to, 0)))
+    }
+    private func noEscape(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        // What it is made of lives on: a cleanup destroys it after the last use.
+        let owned = try plusOne(v)
+        let n = try single(builder().createConvertEscapeToNoEscape(owned.value!.bridged, to, false))
+        return n.bridged.getOwnership() == .Owned ? managed(n) : SgnValue(n)
+    }
+
+    /// A function that calls another one whose arguments come in another form.
+    private func reabstracted(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        let from = v.type
+        let g = try e.reabstractionThunk(from.ast, to.ast, sig)
+        let fn = try functionRef(g)
+        var s = NsilInstSpec(.partialApplyInst)
+        s.operands = [fn, try forward(try plusOne(v))]
+        let f = g.bridged.getLoweredFunctionType()
+        s.substitutions = f.node.function!.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.node.function!.invocationSignature, e.identity(owner).map { formal($0) })
+        s.types = [BridgedType(nsilPartialApplyType(f.nsilSubstGenericArgs(s.substitutions), 1, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil))]
+        s.flags = 1 << UInt32(NsilBit.unknownIsolation)
+        return managed(try value(s))
+    }
+}

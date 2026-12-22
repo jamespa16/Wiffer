@@ -62,18 +62,18 @@ final class SgnBoxInit: SgnAddressInit {
     private let uninitialized: SgnCleanupHandle
     private let release: SgnCleanupHandle
 
-    init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0) throws(SgnError) {
+    init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true) throws(SgnError) {
         decl = d
         let formal = s.e.captureType(SgnCapture(decl: d, kind: .box)), isLet = d.modifiers.contains(.let)
         let l = s.e.lowered(formal, s.sig), t = BridgedType(s.environment(l))
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
         var a = NsilInstSpec(.allocBoxInst)
         a.types = [BridgedType(boxType)]
-        a.variable = s.debugVariable(s.types.text(d.name), isLet: isLet, argument: argument)
+        if isDescribed { a.variable = s.debugVariable(s.types.text(d.name), isLet: isLet, argument: argument) }
         if t.isMoveOnly() { a.flags |= 1 << UInt32(NsilBit.moveable) }
         var b = try s.value(a)
         if let mark { b = try s.markUninitialized(b, mark) }
-        let borrow = try s.beginBorrow(b, isLexical: s.isLexical(t), fromVarDecl: true)
+        let borrow = try s.beginBorrow(b, isLexical: s.isLexical(t), fromVarDecl: isFromVarDecl)
         box = borrow
         let p = try s.projectBox(borrow)
         release = s.push(.endBox(address: p, borrow: borrow, box: b), .dormant)
@@ -90,10 +90,10 @@ final class SgnBoxInit: SgnAddressInit {
         try s.set(release, .active)
     }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) {
-        if to.bridged.getType().ast.node.kind.isReferenceStorage { return try s.storeReference(try s.plusOne(v), to, isInit: true) }
+        if to.bridged.getType().ast.node.kind.isReference { return try s.storeReference(try s.plusOne(v), to, isInit: true) }
         try super.store(s, v, isInit: isInit)
     }
-    override func address(_ s: SgnFunction) throws(SgnError) -> Value? { to.bridged.getType().ast.node.kind.isReferenceStorage ? nil : to }
+    override func address(_ s: SgnFunction) throws(SgnError) -> Value? { to.bridged.getType().ast.node.kind.isReference ? nil : to }
 }
 
 /// A global variable where a file's statements give it its value.

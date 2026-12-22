@@ -211,8 +211,13 @@ extension SgnFunction {
             // The place of the payload, once it is known to be there.
             let address = try addressOf(l)
             guard let a = address.value, let failure = optionalDests.last else { throw error("internal error: `?` outside of a chain", id) }
+            let one = BridgedType(ast.builtinInteger(width: 1))
+            let yes = try integerLiteral(one.ast, 1), no = try integerLiteral(one.ast, 0)
+            var s = NsilInstSpec(.selectEnumAddrInst)
+            s.operands = [a, yes, no]; s.types = [one]; s.indices = [someIndex]; s.flags = 1 << UInt32(NsilBit.hasDefault)
+            let has = try value(s)
             let some = makeBlock(), none = makeBlock()
-            try switchEnum(a, [(someIndex, some), (noneIndex, none)])
+            try condBranch(has, some, none)
             block = none
             try branchThroughCleanups(failure)
             block = some
@@ -270,7 +275,7 @@ extension SgnFunction {
         if let at = variables[d.id] {
             if !at.value.bridged.getType().isAddress() {
                 out.parts = [.value(SgnValue(at.value), enforcement: -1, isRValue: true)]
-                if at.value.bridged.getType().ast.node.kind.isReferenceStorage { out.parts.append(.ownership(t)) } else { out.parts.append(.borrow) }
+                if at.value.bridged.getType().ast.node.kind.isReference { out.parts.append(.ownership(t)) } else { out.parts.append(.borrow) }
                 return out
             }
             out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) ? at.enforcement : -1, isRValue: false)]
@@ -278,7 +283,7 @@ extension SgnFunction {
             guard d.parent?.kind == .module || d.isStatic else { throw error("internal error: \(types.text(d.name)) isn't known here") }
             out.parts = [.value(SgnValue(try globalAddress(d), isLValue: true), enforcement: isMutable(d) && isMoveOnly(t) ? 3 : -1, isRValue: false)]
         }
-        if case .value(let v, _, _) = out.parts[0], v.type.ast.node.kind.isReferenceStorage { out.parts.append(.ownership(t)) }
+        if case .value(let v, _, _) = out.parts[0], v.type.ast.node.kind.isReference { out.parts.append(.ownership(t)) }
         return out
     }
     func isMutable(_ d: SwlDecl) -> Bool {
@@ -665,7 +670,7 @@ extension SgnFunction {
         guard let g = e.global(d), let entry = f.blocks.first else { throw error("internal error: a global without a place") }
         let made: Value
         if let first = entry.instructions.first {
-            made = try single(BridgedBuilder(insertAt: .beforeInstruction, insertionObj: SwiftObject(first), loc: BridgedLocation()).createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil)))
+            made = try single(BridgedBuilder(insertAt: .beforeInst, insertionObj: SwiftObject(first), loc: BridgedLocation()).createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil)))
         } else { made = try single(builder().createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil))) }
         variables[d.id] = SgnVarLoc(value: made, box: nil, enforcement: -1)
         return made
