@@ -1,0 +1,257 @@
+// Errors, limits, comments that lie, function types, type tables, mutants.
+
+func bytes(_ s: String) -> [UInt8] { Array(s.utf8) }
+
+/// The first error in a text.
+func firstError(_ text: String, mode: StxMode = .source, limits: StxLimits? = nil) -> StxError? {
+    let ctx = StxContext(), text = bytes(text)
+    var at = 0
+    let r = StxReader(ctx, mode: mode, limits: limits ?? StxLimits()) { out in
+        let n = min(out.count, text.count - at)
+        for i in 0..<n { out[i] = text[at + i] }
+        at += n
+        return n
+    }
+    do { while try r.next() != nil {} } catch { return error }
+    return nil
+}
+
+func errorCases(_ t: Tests) {
+    t.section("errors")
+    func expect(_ label: String, _ text: String, _ line: Int, _ column: Int, _ message: String, _ limits: StxLimits? = nil) {
+        guard let e = firstError(text, limits: limits) else { t.check(false, label, "no error"); return }
+        t.equal("\(e.line):\(e.column): \(e.message)", "\(line):\(column): \(message)", label)
+    }
+    let head = "sil @f : $@convention(thin) () -> () {\nbb0:\n"
+    for (label, text, line, column, message) in errorTable(head) { expect(label, text, line, column, message) }
+
+    t.section("limits")
+    let deep = "sil @f : $" + String(repeating: "(", count: 5000) + "Int" + String(repeating: ")", count: 5000) + "\n"
+    t.equal(firstError(deep).map { "\($0.message)" } ?? "none", "type nested too deeply", "5000 parentheses")
+    let options = "sil @f : $" + String(repeating: "Optional<", count: 900) + "Int" + String(repeating: ">", count: 900) + "\n"
+    t.check(firstError(options) == nil, "900 levels are fine", firstError(options).map { "\($0.message)" } ?? "")
+    var l = StxLimits(); l.instructions = 3
+    t.equal(firstError(head + "  %0 = tuple ()\n  %1 = tuple ()\n  %2 = tuple ()\n  return %2 : $()\n}\n", limits: l).map { "\($0.message)" } ?? "none", "too many instructions", "instructions")
+    l = StxLimits(); l.blocks = 1
+    t.equal(firstError(head + "  br bb1\nbb1:\n  unreachable\n}\n", limits: l).map { "\($0.message)" } ?? "none", "too many blocks", "blocks")
+    l = StxLimits(); l.itemBytes = 100
+    t.equal(firstError(head + String(repeating: "  %0 = tuple ()\n", count: 20_000) + "}\n", limits: l).map { "\($0.message)" } ?? "none", "item too long", "item size")
+    l = StxLimits(); l.names = 70
+    t.check(firstError(head + "  %a = tuple ()\n  %b = tuple ()\n  return %b : $()\n}\n", limits: l) != nil, "names")
+}
+
+/// The comments upstream derives are recomputed, so a wrong one must show.
+func commentCases(_ t: Tests) {
+    t.section("derived comments")
+    let good = """
+    // f
+    sil @f : $@convention(thin) (Builtin.Int1) -> () {
+    // %0                                             // user: %1
+    bb0(%0 : $Builtin.Int1):
+      cond_br %0, bb1, bb2                            // id: %1
+
+    bb1:                                              // Preds: bb0
+      br bb2                                          // id: %2
+
+    bb2:                                              // Preds: bb1 bb0
+      %3 = tuple ()                                   // user: %4
+      return %3                                       // id: %4
+    } // end sil function 'f'
+
+
+
+
+    """
+    func differs(_ text: String) -> Bool {
+        let s = roundTrip(StxContext(), bytes(text))
+        return s.error != nil || s.differentItems > 0
+    }
+    t.check(!differs(good), "the original round-trips")
+    for (from, to, label) in [("// user: %1", "// user: %2", "wrong user"), ("// user: %4", "// users: %4, %2", "a user too many"),
+                              ("  // user: %1", "", "user missing"), ("Preds: bb0", "Preds: bb2", "wrong predecessor"),
+                              ("Preds: bb1 bb0", "Preds: bb1", "predecessor missing"), ("// id: %2", "// id: %9", "wrong id"),
+                              ("function 'f'", "function 'g'", "wrong end")] {
+        t.check(replacing(good, from, to) != good && differs(replacing(good, from, to)), label)
+    }
+}
+
+func replacing(_ s: String, _ from: String, _ to: String) -> String {
+    let b = bytes(s), f = bytes(from)
+    var i = 0
+    while i + f.count <= b.count {
+        if b[i..<(i + f.count)].elementsEqual(f) { return String(decoding: b[..<i] + bytes(to) + b[(i + f.count)...], as: UTF8.self) }
+        i += 1
+    }
+    return s
+}
+
+/// The type of the first function in a text.
+func functionTypeOf(_ ctx: StxContext, _ type: String) -> StxFunctionType? {
+    let r = StxReader(ctx, bytes("sil @f : $\(type)\n"), mode: .source)
+    while let i = try? r.next() { if case .function(let f) = i { return ctx.functionType(f.type) } }
+    return nil
+}
+
+func functionTypes(_ t: Tests) {
+    t.section("function types")
+    let ctx = StxContext()
+    func show(_ p: StxParameter) -> String {
+        "\(StxConvention.names[Int(p.convention.rawValue)]) \(ctx.text(p.type))" + p.attributes.map { " [\(ctx.string($0))]" }.joined()
+    }
+    func describe(_ s: String) -> String {
+        guard let f = functionTypeOf(ctx, s) else { return "none" }
+        return "\(ctx.string(f.convention))|\(ctx.string(f.callee))|" + f.attributes.map { ctx.string($0) }.joined(separator: ",") + "|"
+            + f.parameters.map(show).joined(separator: ",") + "|" + f.yields.map(show).joined(separator: ",") + "|"
+            + f.results.map(show).joined(separator: ",") + "|" + (f.error.map(show) ?? "")
+    }
+    t.equal(describe("@convention(thin) (Int, @guaranteed C, @in_guaranteed T, @inout Int) -> (@out T, @owned C, @error any Error)"),
+            "thin||| Int,guaranteed C,in_guaranteed T,inout Int||out T,owned C|error any Error", "parameters, results, error")
+    t.equal(describe("@noescape @callee_guaranteed () -> ()"), "|callee_guaranteed|noescape||||", "closure")
+    t.equal(describe("@yield_once @convention(method) (@guaranteed C) -> @yields @inout Int"),
+            "method||yield_once|guaranteed C|inout Int||", "coroutine")
+    t.equal(describe("@convention(witness_method: P) <T where T : P> (@in_guaranteed T) -> Bool"),
+            "witness_method|||in_guaranteed T|| Bool|", "witness method")
+    let s = functionTypeOf(ctx, "@callee_guaranteed @substituted <A> (@in_guaranteed A) -> @out A for <Int>")
+    t.equal(s?.substitutions.map { ctx.text($0) }.joined(separator: ",") ?? "", "Int", "substitutions")
+    t.check(s.map { !$0.substitutedSignature.isNone && $0.signature.isNone } ?? false, "substituted signature")
+    t.check(functionTypeOf(ctx, "Int") == nil, "not a function")
+}
+
+func typeTableCases(_ t: Tests) {
+    t.section("type table")
+    let ctx = StxContext(), table = StxTypeTable(ctx)
+    let header = """
+    @frozen public enum Optional<Wrapped> where Wrapped : ~Copyable, Wrapped : ~Escapable {
+      case none
+      case some(Wrapped)
+    }
+
+    @frozen public struct Int {
+      @_hasStorage var _value: Builtin.Int64 { get set }
+      var doubled: Int { get }
+    }
+
+    class Node {
+      @_hasStorage final let id: Int { get }
+      @_hasStorage weak final var parent: @sil_weak Node? { get set }
+      deinit
+    }
+
+    struct Pair<A, B> {
+      @_hasStorage var a: A { get set }
+      @_hasStorage var b: B? { get set }
+      @_hasStorage static var count: Node { get set }
+      struct Inner {
+        @_hasStorage var both: (A, B) { get set }
+      }
+      typealias Swapped = Pair<B, A>
+    }
+
+    struct Raw {
+      @_hasStorage unowned(unsafe) var node: @sil_unmanaged Node { get set }
+    }
+
+    indirect enum Tree {
+      case leaf, node(Tree, Tree)
+    }
+
+    enum Flat {
+      case a, b(Int), c(x: Int, y: Int)
+    }
+
+    struct Handle : ~Copyable {
+      @_hasStorage let fd: Int { get }
+    }
+
+    extension Pair {
+      enum Side { case left, right }
+      enum Other {
+        case only
+      }
+    }
+
+    """
+    table.add(bytes(header))
+    func type(_ s: String) -> StxType {
+        let r = StxReader(ctx, bytes("sil_global @g : $\(s)\n"), mode: .source)
+        while let i = try? r.next() { if case .global(let g) = i { return g.type.type } }
+        return .none
+    }
+    t.equal(table.unread, 0, "every line read")
+    func show(_ s: String) -> String {
+        guard let m = table.members(table.canonical(type(s))) else { return "none" }
+        return (m.fields.map { "\(ctx.string($0.name)): \(ctx.text($0.type))" }
+                + m.cases.map { ctx.string($0.name) + ($0.payload.isNone ? "" : " \(ctx.text($0.payload))") }).joined(separator: "; ")
+    }
+    t.equal(show("Pair<Int, Node>"), "a: Int; b: Optional<Node>", "generic fields")
+    t.equal(show("Pair<Int, Node>.Inner"), "both: (Int, Node)", "nested in a generic type")
+    t.equal(show("Pair<Int, Node>.Swapped"), "a: Node; b: Optional<Int>", "typealias")
+    t.equal(show("Int?"), "none; some Int", "sugar")
+    t.equal(show("Flat"), "a; b Int; c (x: Int, y: Int)", "cases")
+    t.equal(show("Pair<Int, Int>.Other"), "only", "nested in an extension")
+    for (s, want) in [("Int", StxTriviality.trivial), ("Pair<Int, Int>", .trivial), ("Pair<Int, Node>", .nontrivial), ("Node", .nontrivial),
+                      ("Raw", .trivial), ("Tree", .nontrivial), ("Flat", .trivial), ("Handle", .nontrivial), ("(Int, Node?)", .nontrivial),
+                      ("@convention(thin) (Node) -> ()", .trivial), ("@callee_guaranteed () -> ()", .nontrivial),
+                      ("@noescape @callee_guaranteed () -> ()", .trivial), ("any P", .nontrivial), ("Missing", .unknown),
+                      ("Pair<Int, Missing>", .unknown), ("Builtin.NativeObject", .nontrivial), ("@thin Int.Type", .trivial)] {
+        t.check(table.triviality(type(s)) == want, "triviality of \(s)")
+    }
+}
+
+func shadowCases(_ t: Tests) {
+    t.section("names declared twice")
+    let ctx = StxContext(), table = StxTypeTable(ctx)
+    let cell = ctx.internType(.name, name: ctx.intern("Cell"))
+    table.add(bytes("struct Cell {\n  @_hasStorage var object: Builtin.NativeObject { get }\n}\nstruct Other {\n}\n"))
+    table.endLibrary()
+    table.add(bytes("struct Cell {\n  @_hasStorage var glyph: Builtin.Int8 { get }\n}\n"))
+    t.equal(ctx.string(table.members(cell)?.fields.first?.name ?? .none), "glyph", "the program's type hides the library's")
+    t.check(table.triviality(cell) == .trivial && table.shadowed.count == 1 && table.duplicates == 0, "and it is reported")
+    table.add(bytes("typealias Other = Cell\n"))
+    t.check(table.canonical(ctx.internType(.name, name: ctx.intern("Other"))) == cell, "a program's typealias hides a library type")
+    table.add(bytes("struct Cell {\n}\n"))
+    t.equal(table.duplicates, 1, "two in one module are counted")
+}
+
+/// The file cut into items, as fuzzer seeds.
+func seeds(_ text: [UInt8]) -> [[UInt8]] {
+    var out: [[UInt8]] = [], start = 0, i = 0
+    while i + 1 < text.count {
+        if text[i] == 10 && text[i + 1] == 10 && i - start > 200 {
+            out.append(Array(text[start...i + 1])); start = i + 2
+        }
+        i += 1
+    }
+    return out.filter { $0.count < 20000 }
+}
+
+func fuzz(_ t: Tests, _ texts: [[UInt8]]) {
+    t.section("mutants")
+    let all = texts.flatMap(seeds)
+    var parsed = 0, runs = 0
+    for (name, mode) in [("printed", StxMode.printed), ("source", .source)] {
+        t.fuzz(name, seeds: all, iterations: 30_000) { m in
+            runs += 1
+            let ctx = StxContext()
+            var limits = StxLimits()
+            limits.itemBytes = 1 << 20; limits.instructions = 10_000; limits.names = 100_000; limits.types = 100_000
+            var at = 0
+            let r = StxReader(ctx, mode: mode, limits: limits) { out in
+                let n = min(out.count, m.count - at)
+                for i in 0..<n { out[i] = m[at + i] }
+                at += n
+                return n
+            }
+            let printer = StxPrinter(ctx), table = StxTypeTable(ctx)
+            do {
+                while let i = try r.next() {
+                    printer.print(i)
+                    if case .declaration(let d) = i { table.add(d) }
+                    if case .function(let f) = i { _ = ctx.functionType(f.type); _ = table.triviality(f.type) }
+                }
+                parsed += 1
+            } catch {}
+        }
+    }
+    print("  \(all.count) seeds, \(runs) inputs, \(parsed) of them parse")
+}

@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 public struct ConstExpressionEvaluator {
   var bridged: BridgedConstExprFunctionState

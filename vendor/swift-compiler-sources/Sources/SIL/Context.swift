@@ -10,17 +10,64 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
-import AST
+// import SILBridging
+// import AST
 
 public protocol Context {
   var _bridged: BridgedContext { get }
+  var stageFloor: SILStage { get }
+  var currentModuleContext: ModuleDecl { get }
+  var moduleIsSerialized: Bool { get }
+  var usesOpaqueValues: Bool { get }
+  func lookupDeinit(ofNominal: NominalTypeDecl) -> Function?
+  func lookupSpecializedDeinit(ofType type: Type) -> Function?
+  func addSpecializedDeinit(ofType type: Type, _ deinitFunc: Function)
+  func getBuiltinIntegerType(bitWidth: Int) -> Type
+  func getBuiltinWordType() -> Type
+  func getTupleType(elements: [Type]) -> ASTType
+  func getTupleType(elements: [ASTType]) -> ASTType
+  func getTupleType(elements: [(label: ASTIdentifier, type: ASTType)]) -> ASTType
+  var swiftArrayDecl: NominalTypeDecl { get }
+  var swiftIntDecl: NominalTypeDecl { get }
+  var swiftInt64Decl: NominalTypeDecl { get }
+  var swiftInt32Decl: NominalTypeDecl { get }
+  var swiftInt16Decl: NominalTypeDecl { get }
+  var swiftInt8Decl: NominalTypeDecl { get }
+  var swiftUIntDecl: NominalTypeDecl { get }
+  var swiftUInt64Decl: NominalTypeDecl { get }
+  var swiftUInt32Decl: NominalTypeDecl { get }
+  var swiftUInt16Decl: NominalTypeDecl { get }
+  var swiftUInt8Decl: NominalTypeDecl { get }
+  var swiftStringDecl: NominalTypeDecl { get }
+  var swiftMutableSpan: NominalTypeDecl { get }
+  func lookupFunction(name: String) -> Function?
+  func lookupWitnessTable(for conformance: Conformance) -> WitnessTable?
+  func substituteOpaqueTypes(in conformance: Conformance) -> Conformance
+  func lookupVTable(for classDecl: NominalTypeDecl) -> VTable?
+  func lookupSpecializedVTable(for classType: Type) -> VTable?
+  func lookupStdlibFunction(name: StaticString) -> Function?
 }
 
 /// A context which allows mutation of a function's SIL.
 public protocol MutatingContext : Context {
   // Called by all instruction mutations, including inserted new instructions.
   var notifyInstructionChanged: (Instruction) -> () { get }
+  func verifyIsTransforming(function: Function)
+  func verifyModifying(instruction: Instruction)
+  func notifyInstructionsChanged()
+  func notifyCallsChanged()
+  func notifyBranchesChanged()
+  func notifyEffectsChanged()
+  func hasChanged(_ kind: BridgedContext.NotificationKind) -> Bool
+  func createGlobalVariable(name: String, type: Type, linkage: Linkage, isLet: Bool, markedAsUsed: Bool) -> GlobalVariable
+  func splitBlock(before inst: Instruction) -> BasicBlock
+  func splitBlock(after inst: Instruction) -> BasicBlock
+  func createBlock(after block: BasicBlock) -> BasicBlock
+  func erase(instruction: Instruction, salvageDebugInfo: Bool)
+  func erase(instruction: Instruction)
+  func erase(instructionIncludingAllUsers inst: Instruction)
+  func erase(block: BasicBlock)
+  func salvageDebugInfo(of instruction: Instruction)
 }
 
 /// Common funcationality of all Contexts.
@@ -64,21 +111,21 @@ extension Context {
 
   public func getBuiltinWordType() -> Type { _bridged.getBuiltinWordType().type }
 
-  public func getTupleType(elements: [Type]) -> AST.`Type` {
+  public func getTupleType(elements: [Type]) -> ASTType {
     return getTupleType(elements: elements.map{ $0.rawType })
   }
 
-  public func getTupleType(elements: [AST.`Type`]) -> AST.`Type` {
+  public func getTupleType(elements: [ASTType]) -> ASTType {
     let bridgedElements = elements.map { $0.bridged }
     return bridgedElements.withBridgedArrayRef {
-      AST.`Type`(bridged: _bridged.getTupleType($0))
+      ASTType(bridged: _bridged.getTupleType($0))
     }
   }
 
-  public func getTupleType(elements: [(label: Identifier, type: AST.`Type`)]) -> AST.`Type` {
+  public func getTupleType(elements: [(label: ASTIdentifier, type: ASTType)]) -> ASTType {
     return elements.map{$0.type}.withBridgedArrayRef{
       types in elements.map{$0.label}.withBridgedArrayRef{labels in
-      AST.`Type`(bridged: _bridged.getTupleTypeWithLabels(types, labels))}}
+      ASTType(bridged: _bridged.getTupleTypeWithLabels(types, labels))}}
   }
 
   public var swiftArrayDecl: NominalTypeDecl { _bridged.getSwiftArrayDecl().getAs(NominalTypeDecl.self) }
@@ -209,7 +256,7 @@ extension MutatingContext {
     if !instruction.isInStaticInitializer {
       verifyIsTransforming(function: instruction.parentFunction)
     }
-    if instruction is FullApplySite {
+    if instruction.nsilAsFullApplySite != nil {
       notifyCallsChanged()
     }
     if instruction is TermInst {

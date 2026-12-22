@@ -4,8 +4,7 @@
 //
 // With the upstream toolset the keys are build.sh's own, bit for bit
 // (tools/build-key.py's stream, then the compiler versions), so on a build
-// host the two share build/cache. (In byte order: run build.sh with LC_ALL=C.
-// Its keys cover the sources in the order of its locale's globs.)
+// host the two share build/cache. (Both take files in byte order.)
 //
 // With Swallow's a key covers the commands themselves, the tools' contents
 // and the inputs' contents, but not permission bits, which Wiffer's

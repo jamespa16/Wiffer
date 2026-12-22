@@ -223,6 +223,8 @@ extension Parser.Lookahead {
   ///  - the directive contained non-attributes
   ///  - the directive did not contain any attributes
   mutating func consumeIfConfigOfAttributes() -> Bool {
+    defer { leaveRecursion() }
+    guard enterRecursion() else { return false }
     precondition(self.at(.poundIf))
     var didSeeAnyAttributes = false
     var poundIfLoopProgress = LoopProgressCondition()

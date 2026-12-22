@@ -472,18 +472,18 @@ extension Value {
   }
 }
 
-public struct BorrowIntroducers<Ctxt: Context> : CollectionLikeSequence {
+public struct BorrowIntroducers : CollectionLikeSequence {
   let initialValue: Value
-  let context: Ctxt
+  let context: any Context
 
   public func makeIterator() -> EnclosingValueIterator {
     EnclosingValueIterator(forBorrowIntroducers: initialValue, context)
   }
 }
 
-public struct EnclosingValues<Ctxt: Context> : CollectionLikeSequence {
+public struct EnclosingValues : CollectionLikeSequence {
   let initialValue: Value
-  let context: Ctxt
+  let context: any Context
 
   public func makeIterator() -> EnclosingValueIterator {
     EnclosingValueIterator(forEnclosingValues: initialValue, context)
@@ -496,12 +496,12 @@ public struct EnclosingValues<Ctxt: Context> : CollectionLikeSequence {
 public final class EnclosingValueIterator : IteratorProtocol {
   var worklist: ValueWorklist
 
-  init(forBorrowIntroducers value: Value, _ context: some Context) {
+  init(forBorrowIntroducers value: Value, _ context: any Context) {
     self.worklist = ValueWorklist(context)
     self.worklist.pushIfNotVisited(value)
   }
 
-  init(forEnclosingValues value: Value, _ context: some Context) {
+  init(forEnclosingValues value: Value, _ context: any Context) {
     self.worklist = ValueWorklist(context)
     if value is Undef || value.ownership != .guaranteed {
       return
@@ -579,9 +579,9 @@ extension Value {
   ///     %field = ref_element_addr %first           // (none)
   ///     %load = load_borrow %field : $*C           // %load
   ///
-  public func getBorrowIntroducers<Ctxt: Context>(
-    _ context: Ctxt
-  ) -> LazyMapSequence<BorrowIntroducers<Ctxt>, BeginBorrowValue> {
+  public func getBorrowIntroducers(
+    _ context: any Context
+  ) -> LazyMapSequence<BorrowIntroducers, BeginBorrowValue> {
     BorrowIntroducers(initialValue: self, context: context).lazy.map { BeginBorrowValue($0)! }
   }
 
@@ -622,7 +622,7 @@ extension Value {
   ///   bb1(%outerReborrow : @reborrow,              // %0
   ///       %innerReborrow : @reborrow)              // %outerReborrow
   ///
-  public func getEnclosingValues<Ctxt: Context>(_ context: Ctxt) -> EnclosingValues<Ctxt> {
+  public func getEnclosingValues(_ context: any Context) -> EnclosingValues {
     EnclosingValues(initialValue: self, context: context)
   }
 
@@ -669,7 +669,7 @@ extension Phi {
 public func gatherEnclosingValuesFromPredecessors(
   for phi: Phi,
   in enclosingValues: inout Stack<Value>,
-  _ context: some Context
+  _ context: any Context
 ) {
   var alreadyAdded = ValueSet(context)
   defer { alreadyAdded.deinitialize() }
@@ -731,7 +731,7 @@ let borrowIntroducersTest = Test("borrow_introducers") {
   print(function)
   print("Borrow introducers for: \(value)")
   for bi in value.lookThroughBorrowedFromUser.getBorrowIntroducers(context) {
-    print(bi)
+    print("\(bi)")
   }
 }
 
@@ -745,7 +745,7 @@ let enclosingValuesTest = Test("enclosing_values") {
     enclosing.deinitialize()
   }
   for ev in value.lookThroughBorrowedFromUser.getEnclosingValues(context) {
-    print(ev)
+    print("\(ev)")
   }
 }
 

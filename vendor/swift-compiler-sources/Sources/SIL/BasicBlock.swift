@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 @_semantics("arc.immortal")
-final public class BasicBlock : CustomStringConvertible, HasShortDescription, Hashable {
+final public class BasicBlock : NsilBlockNode, CustomStringConvertible, HasShortDescription, Hashable {
   public var next: BasicBlock? { bridged.getNext().block }
   public var previous: BasicBlock? { bridged.getPrevious().block }
 
@@ -52,18 +52,18 @@ final public class BasicBlock : CustomStringConvertible, HasShortDescription, Ha
 
   public var arguments: ArgumentArray { ArgumentArray(block: self) }
 
-  public func addArgument(type: Type, ownership: Ownership, _ context: some MutatingContext) -> Argument {
+  public func addArgument(type: Type, ownership: Ownership, _ context: any MutatingContext) -> Argument {
     context.notifyInstructionsChanged()
     return bridged.addBlockArgument(type.bridged, ownership._bridged).argument
   }
 
-  public func addFunctionArgument(type: Type, _ context: some MutatingContext) -> FunctionArgument {
+  public func addFunctionArgument(type: Type, _ context: any MutatingContext) -> FunctionArgument {
     context.notifyInstructionsChanged()
     return bridged.addFunctionArgument(type.bridged).argument as! FunctionArgument
   }
 
   public func insertFunctionArgument(atPosition: Int, type: Type, ownership: Ownership, decl: ValueDecl? = nil,
-                              _ context: some MutatingContext) -> FunctionArgument
+                              _ context: any MutatingContext) -> FunctionArgument
   {
     context.notifyInstructionsChanged()
     return bridged.insertFunctionArgument(atPosition, type.bridged, ownership._bridged,
@@ -71,7 +71,7 @@ final public class BasicBlock : CustomStringConvertible, HasShortDescription, Ha
   }
 
   public func insertPhiArgument(
-    atPosition: Int, type: Type, ownership: Ownership, decl: ValueDecl? = nil, _ context: some MutatingContext
+    atPosition: Int, type: Type, ownership: Ownership, decl: ValueDecl? = nil, _ context: any MutatingContext
   ) -> Argument {
     context.notifyInstructionsChanged()
     return bridged.insertPhiArgument(atPosition, type.bridged, ownership._bridged,
@@ -82,7 +82,7 @@ final public class BasicBlock : CustomStringConvertible, HasShortDescription, Ha
   /// to the new argument. The argument must not be in the entry block.
   public func replacePhiArgumentAndReplaceAllUses(
     at index: Int, type: Type, ownership: Ownership, decl: ValueDecl? = nil,
-    _ context: some MutatingContext
+    _ context: any MutatingContext
   ) -> Argument {
     let oldArgument = arguments[index]
     let uses = Array(oldArgument.uses)
@@ -101,19 +101,19 @@ final public class BasicBlock : CustomStringConvertible, HasShortDescription, Ha
     return newArgument
   }
 
-  public func eraseArgument(at index: Int, _ context: some MutatingContext) {
+  public func eraseArgument(at index: Int, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.eraseArgument(index)
   }
 
-  public func eraseAllArguments(_ context: some MutatingContext) {
+  public func eraseAllArguments(_ context: any MutatingContext) {
     // Arguments are stored in an array. We need to erase in reverse order to avoid quadratic complexity.
     for argIdx in (0 ..< arguments.count).reversed() {
       eraseArgument(at: argIdx, context)
     }
   }
 
-  public func moveAllArguments(to otherBlock: BasicBlock, _ context: some MutatingContext) {
+  public func moveAllArguments(to otherBlock: BasicBlock, _ context: any MutatingContext) {
     bridged.moveArgumentsTo(otherBlock.bridged)
   }
 
@@ -129,13 +129,13 @@ final public class BasicBlock : CustomStringConvertible, HasShortDescription, Ha
     bridged.getLastInst().instruction as! TermInst
   }
 
-  public func moveAllInstructions(toBeginOf otherBlock: BasicBlock, _ context: some MutatingContext) {
+  public func moveAllInstructions(toBeginOf otherBlock: BasicBlock, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     context.notifyBranchesChanged()
     bridged.moveAllInstructionsToBegin(otherBlock.bridged)
   }
 
-  public func moveAllInstructions(toEndOf otherBlock: BasicBlock, _ context: some MutatingContext) {
+  public func moveAllInstructions(toEndOf otherBlock: BasicBlock, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     context.notifyBranchesChanged()
     bridged.moveAllInstructionsToEnd(otherBlock.bridged)

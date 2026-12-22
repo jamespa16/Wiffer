@@ -53,6 +53,8 @@ final class Process {
     var status: ExitStatus?
     var space: AddressSpace?
     var regions: [MemoryRegion] = []
+    /// Lowest address of the stack's region; stackGuard below it stays free.
+    var stackBase = UInt(UserLayout.stackTop - UserLayout.stackSize)
     /// Its thread, until it leaves.
     var thread: Task?
     /// The console of the command line it belongs to (6E): its fds 0-2 by
@@ -100,7 +102,7 @@ final class Process {
     }
 
     func rangeIsFree(_ start: UInt, _ end: UInt) -> Bool {
-        !regions.contains { $0.start < end && start < $0.end }
+        end <= stackBase - UInt(UserLayout.stackGuard) && !regions.contains { $0.start < end && start < $0.end }
     }
 
     /// A page fault on an absent page: allocate it if a region covers it
@@ -138,7 +140,7 @@ final class Process {
                 if r.start >= at + len { break }
                 at = max(at, r.end)
             }
-            guard isUserRange(at, len), at + len <= UInt(UserLayout.stackTop - UserLayout.stackSize) - pageSize else {
+            guard isUserRange(at, len), at + len <= stackBase - UInt(UserLayout.stackGuard) else {
                 return fail(Errno.ENOMEM)
             }
             start = at
@@ -228,12 +230,13 @@ func printRaw(_ text: String) {
 /// returns. `waiter` (usually the caller) will reap it.
 func spawnProcess(path: String, cwd: String = "/", argv: [String], output: ConsoleChannel?, waiter: Task?,
                   affinity: Affinity = .any, stdio: [FileObject?]? = nil) throws(ExecError) -> Process {
-    guard let file = onCPU0({ () -> [UInt8]? in try? vfs.read(path, cwd: cwd) }) else { throw .notFound }
+    guard let file = onCPU0({ ExecFile.open(path, cwd: cwd) }) else { throw .notFound }
+    defer { file.close() }
     guard let space = AddressSpace() else { throw .noMemory }
     let image = try loadELF(file, into: space)
     let sp = try buildInitialStack(space, argv: argv, image: image)
     let name = String(FileSystem.components(path, cwd: cwd).last ?? path)
-    return try startProcess(name: name, space: space, regions: image.regions, entry: image.entry, stack: sp,
+    return try startProcess(name: name, space: space, image: image, stack: sp,
                             output: output, waiter: waiter, affinity: affinity, cwd: FileSystem.normalize(cwd),
                             stdio: stdio)
 }
@@ -256,15 +259,14 @@ func spawnBlob(_ name: String, code: [UInt8], data: [UInt8] = [], output: Consol
     image.regions = [MemoryRegion(start: base, end: base + pageSize, prot: rx),
                      MemoryRegion(start: base + pageSize, end: base + 2 * pageSize, prot: rw)]
     let sp = try buildInitialStack(space, argv: [name], image: image)
-    return try startProcess(name: name, space: space, regions: image.regions, entry: image.entry, stack: sp,
+    return try startProcess(name: name, space: space, image: image, stack: sp,
                             output: output, waiter: waiter, affinity: affinity)
 }
 
-func startProcess(name: String, space: AddressSpace, regions: [MemoryRegion], entry: UInt64, stack: UInt64,
+func startProcess(name: String, space: AddressSpace, image: LoadedImage, stack: UInt64,
                   output: ConsoleChannel?, waiter: Task?, affinity: Affinity, cwd: String = "/",
                   stdio: [FileObject?]? = nil) throws(ExecError) -> Process {
-    let stackRegion = MemoryRegion(start: UInt(UserLayout.stackTop - UserLayout.stackSize),
-                                   end: UInt(UserLayout.stackTop), prot: MapProt.read | MapProt.write)
+    let stackRegion = stackRegionFor(image, sp: stack)
     let parentPID = currentProcess()?.pid ?? 0
     let p = onCPU0 { () -> Process in
         let p = Process(pid: nextPID, parent: parentPID, name: name)
@@ -275,8 +277,9 @@ func startProcess(name: String, space: AddressSpace, regions: [MemoryRegion], en
         return p
     }
     p.space = space
-    p.regions = regions + [stackRegion]
-    p.entry = entry
+    p.regions = image.regions + [stackRegion]
+    p.stackBase = stackRegion.start
+    p.entry = image.entry
     p.initialStack = stack
     p.output = output
     p.waiter = waiter

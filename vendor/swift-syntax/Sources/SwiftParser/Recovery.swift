@@ -171,7 +171,7 @@ extension Parser.Lookahead {
     let initialTokensConsumed = self.tokensConsumed
     let shouldSkipOverNewlines = recoveryPrecedence.shouldSkipOverNewlines && allowAtStartOfLine
 
-    while !self.at(.endOfFile) {
+    while !self.at(.endOfFile), !self.lexemes.lookaheadTracker.pointee.isOverLimit {
       if !shouldSkipOverNewlines, self.atStartOfLine {
         break
       }
@@ -190,7 +190,9 @@ extension Parser.Lookahead {
         let closingDelimiterSpec = TokenSpec(closingDelimiter)
         let canCloseAtSameLine: Int? = self.withLookahead { lookahead in
           var tokensToSkip = 0
-          while !lookahead.at(.endOfFile), !lookahead.currentToken.isAtStartOfLine {
+          while !lookahead.at(.endOfFile), !lookahead.currentToken.isAtStartOfLine,
+            !lookahead.lexemes.lookaheadTracker.pointee.isOverLimit
+          {
             tokensToSkip += 1
             if lookahead.at(closingDelimiterSpec) {
               return tokensToSkip

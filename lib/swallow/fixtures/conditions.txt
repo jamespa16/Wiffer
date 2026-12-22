@@ -1,0 +1,135 @@
+0 !$Embedded
+1 !((os(macOS) || targetEnvironment(macCatalyst)) && arch(x86_64))
+0 !(os(Windows) || os(Android) || ($Embedded && !os(Linux) && !(os(macOS) || os(iOS) || os(watchOS) || os(tvOS)))) && (arch(i386) || arch(x86_64))
+0 !(os(Windows) || os(Android) || ($Embedded && !os(Linux) && !os(anyAppleOS))) && (arch(i386) || arch(x86_64))
+1 !(os(watchOS) && _pointerBitWidth(_32))
+1 !INTERNAL_CHECKS_ENABLED
+1 !SPAN_COMPATIBILITY_STUB
+1 !SWIFTSYNTAX_DISABLE_PRECONDITIONS
+1 !SWIFT_STDLIB_STATIC_PRINT
+1 !_pointerBitWidth(_16)
+1 !_runtime(_ObjC)
+0 !_runtime(_ObjC) && !$Embedded
+1 !arch(arm)
+0 !hasFeature(Embedded)
+0 !true
+1 $AddressOfProperty2
+1 $BuiltinAllocRawTyped
+1 $BuiltinGepProjection
+1 $BuiltinMarkDependence
+1 $BuiltinTypedAllocationID && hasFeature(Embedded)
+1 $BuiltinUnprotectedAddressOf
+1 $BuiltinUnprotectedGepProjection
+1 $Embedded
+1 $Extern
+0 $NoSuchFeature
+1 $SymbolLinkageMarkers
+0 (arch(arm) && !os(iOS)) || arch(arm64_32) || arch(wasm32)
+0 (arch(arm64) || arch(arm64_32)) && SWIFT_STDLIB_ENABLE_VECTOR_TYPES
+0 (arch(i386) || arch(x86_64)) && SWIFT_STDLIB_ENABLE_VECTOR_TYPES
+1 (arch(x86_64) && !os(Windows)) || arch(s390x) || (arch(arm64) && !(os(anyAppleOS) || os(Windows)))
+0 (os(Windows) && (arch(x86_64) || arch(arm64))) || _pointerBitWidth(_16)
+0 (os(anyAppleOS) || os(Android)) && SWIFT_RUNTIME_OS_VERSIONING
+0 (os(macOS) || os(iOS) && targetEnvironment(macCatalyst)) && SWIFT_RUNTIME_OS_VERSIONING
+0 (os(macOS) || targetEnvironment(macCatalyst)) && arch(x86_64)
+0 DEBUG
+0 DEBUG || SWIFTSYNTAX_ENABLE_ASSERTIONS
+0 INTERNAL_CHECKS_ENABLED
+0 INTERNAL_CHECKS_ENABLED && !SWIFT_STDLIB_STATIC_PRINT
+0 INTERNAL_CHECKS_ENABLED && COW_CHECKS_ENABLED
+0 RESILIENT_LIBRARIES
+0 SPAN_COMPATIBILITY_STUB
+0 SWIFTPARSER_ENABLE_ALTERNATE_TOKEN_INTROSPECTION
+0 SWIFTSYNTAX_ENABLE_ASSERTIONS
+0 SWIFTSYNTAX_ENABLE_RAWSYNTAX_VALIDATION
+0 SWIFT_COMPACT_ABSOLUTE_FUNCTION_POINTER
+0 SWIFT_ENABLE_REFLECTION
+0 SWIFT_RUNTIME_OS_VERSIONING
+0 SWIFT_STDLIB_ENABLE_DEBUG_PRECONDITIONS_IN_RELEASE
+0 SWIFT_STDLIB_ENABLE_VECTOR_TYPES
+0 SWIFT_STDLIB_HAS_STDIN
+0 SWIFT_STDLIB_STATIC_PRINT
+0 SWIFT_USE_EMBEDDED_SWIFT_PLATFORM
+0 _endian(big)
+1 _endian(little)
+1 _hasAtomicBitWidth(_128)
+0 _hasAtomicBitWidth(_256)
+1 _hasAtomicBitWidth(_64)
+1 _hasAtomicBitWidth(_8)
+0 _pointerBitWidth(_16)
+0 _pointerBitWidth(_32)
+1 _pointerBitWidth(_32) || $Embedded
+0 _pointerBitWidth(_32) || _pointerBitWidth(_16)
+0 _pointerBitWidth(_32) || _pointerBitWidth(_16) || WORKAROUND_LOW_ENTROPY_VA_BREADCRUMBS
+1 _pointerBitWidth(_64)
+0 _pointerBitWidth(_64) && !$Embedded
+1 _pointerBitWidth(_64) && !WORKAROUND_LOW_ENTROPY_VA_BREADCRUMBS
+1 _pointerBitWidth(_64) || arch(arm64_32)
+0 _ptrauth(_arm64e)
+1 _ptrauth(_none)
+1 _runtime(_Native)
+0 _runtime(_ObjC)
+0 _runtime(_ObjC) && _pointerBitWidth(_64)
+0 arch(arm)
+0 arch(arm64)
+0 arch(arm64) && !(os(anyAppleOS) || os(Windows))
+0 arch(arm64_32)
+0 arch(i386)
+0 arch(s390x)
+1 arch(x86_64)
+1 arch(x86_64) || arch(arm64)
+1 arch(x86_64) || arch(i386)
+1 arch(x86_64) || arch(s390x)
+0 canImport(Bionic)
+0 canImport(Builtin)
+0 canImport(Darwin)
+0 canImport(Foundation)
+0 canImport(Glibc)
+0 canImport(Musl)
+1 canImport(Swift)
+0 compiler(<6.5)
+1 compiler(>=5)
+1 compiler(>=5.3) && $GeneralizedIsSameMetaTypeBuiltin
+1 compiler(>=5.5) && $BuiltinAssumeAlignment
+1 compiler(>=5.8) && $BuiltinIntLiteralAccessors
+1 compiler(>=6)
+1 compiler(>=6.0)
+1 compiler(>=6.5)
+0 compiler(>=6.5.1)
+0 compiler(>=6.6)
+0 compiler(>=7)
+0 false
+1 hasAttribute(_extern)
+1 hasAttribute(inline)
+0 hasAttribute(noSuchAttribute)
+1 hasFeature(Embedded)
+1 hasFeature(Extern)
+0 hasFeature(Lifetimes)
+1 hasFeature(Macros)
+0 hasFeature(NoSuchFeature)
+1 objectFormat(ELF)
+0 objectFormat(MachO)
+0 os(Android)
+0 os(Android) && arch(arm64)
+0 os(FreeBSD)
+0 os(Linux)
+0 os(OpenBSD)
+0 os(Windows)
+0 os(anyAppleOS)
+0 os(iOS) && !os(visionOS)
+0 os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+0 os(macOS)
+1 os(none)
+0 os(watchOS) && _pointerBitWidth(_32)
+1 swift(<6)
+1 swift(>=4.2)
+1 swift(>=5)
+1 swift(>=5.10)
+0 swift(>=5.10.1)
+0 swift(>=5.11)
+1 swift(>=5.9)
+0 swift(>=6)
+0 swift(>=6.0)
+0 targetEnvironment(macCatalyst)
+0 targetEnvironment(simulator)
+1 true

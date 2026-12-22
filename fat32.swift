@@ -9,10 +9,25 @@
 // (0x08 base lower, 0x10 extension lower); anything else gets LFN entries and
 // a generated short name (NAME~1.TXT).
 //
-// Nothing is cached between operations except clean FAT sectors: each call
-// re-reads the directories on its path. Dirty FAT sectors are written back
-// (to every FAT copy) before the operation returns, then FSInfo, then the
-// device is flushed.
+// SH11: nothing of the volume is held in memory but a bounded, write-through
+// block cache (blockcache.swift) and up to `fatCacheLimit` FAT sectors. Each
+// call re-reads the directories on its path, through the cache. File data is
+// read by position (FATFile), so a file can be bigger than memory. The FAT
+// sectors an operation changes are the only dirty blocks there are: they are
+// written back (to every FAT copy) before the operation returns, then
+// FSInfo, then the device is flushed. A long allocation or free writes them
+// earlier, `fatDirtyLimit` at a time: its chain isn't linked to anything
+// then, so a crash leaks it at worst.
+//
+// Blocking and locks: every call may sleep in the disk driver, and holds
+// diskOperationLock for the whole operation (mkdir, one read of a file...),
+// so other tasks see the volume only between operations. CPU 0 only, never
+// from an interrupt; pmmLock and heapLock are taken inside it.
+//
+// Open files: `pin` keeps a file's chain allocated while a handle reads it.
+// Removing or replacing a pinned file commits as usual, but its old clusters
+// are freed by the last `unpin`. A crash before that leaks them, like one
+// before the free in the next paragraph.
 //
 // Crash safety (ROADMAP Part 5): a file write puts the data into newly
 // allocated clusters and writes their FAT links first, then points the
@@ -488,6 +503,45 @@ final class FATSector {
     init(_ bytes: [UInt8]) { self.bytes = bytes }
 }
 
+/// FAT sectors kept in memory, and how many of them may be dirty.
+let fatCacheLimit = 1024
+let fatDirtyLimit = 512
+
+/// Where a file's bytes are: its first cluster (0 when empty) and size.
+struct FATExtent: Equatable {
+    var cluster: UInt32
+    var size: Int
+}
+
+/// SH11: reads a file's bytes by position (FATVolume.read(_:at:into:)). Finds
+/// a position's cluster from the last one used, or from every
+/// `markEvery`th cluster on the way (noted as the chain is walked), so
+/// reading in order costs one FAT entry per cluster and a jump at most
+/// `markEvery` of them, in little memory however long the file is.
+final class FATFile {
+    static let markEvery = 1024
+    let volume: FATVolume
+    let extent: FATExtent
+    var size: Int { extent.size }
+    /// marks[k] is the cluster at index k * markEvery.
+    fileprivate var marks: [UInt32]
+    fileprivate var lastIndex = 0
+    fileprivate var lastCluster: UInt32
+
+    init(_ volume: FATVolume, _ extent: FATExtent) {
+        self.volume = volume
+        self.extent = extent
+        marks = [extent.cluster]
+        lastCluster = extent.cluster
+    }
+
+    fileprivate func note(_ index: Int, _ cluster: UInt32) {
+        lastIndex = index
+        lastCluster = cluster
+        if index % FATFile.markEvery == 0 && index / FATFile.markEvery == marks.count { marks.append(cluster) }
+    }
+}
+
 // Device access with BlockError wrapped.
 func fatRead(_ dev: BlockDevice, _ lba: Int, _ count: Int) throws(FATError) -> [UInt8] {
     do throws(BlockError) { return try dev.read(UInt64(lba), count: count) } catch { throw .io(error) }
@@ -545,12 +599,24 @@ final class FATVolume {
     private var appendRecoveryNeeded = false
     private var nextFree: UInt32 = 2
     private var fatCache: [Int: FATSector] = [:]
+    private var dirtyFATSectors = 0
+    /// The sector used last (chains and allocations stay in one for long).
+    private var recentFAT: (number: Int, sector: FATSector)? = nil
+    /// SH11: all other sectors go through here.
+    let cache: BlockCache
+    /// Handles reading the chain that starts at a cluster, and those chains
+    /// among them that no directory entry refers to any more.
+    private var pins: [UInt32: Int] = [:]
+    private var orphans: Set<UInt32> = []
+    /// Unmounted: open files can't be read any more.
+    private var closed = false
     private var fsInfoDirty = false
 
     private init(device: BlockDevice, label: String, sectorsPerCluster: Int, reservedSectors: Int, fatCount: Int,
                  fatSectors: Int, totalClusters: Int, rootCluster: UInt32, fsInfoSector: Int, backupBootSector: Int,
                  activeFAT: Int, mirrorFATs: Bool) {
         self.device = device
+        self.cache = BlockCache(device)
         self.label = label
         self.sectorsPerCluster = sectorsPerCluster
         self.clusterSize = sectorsPerCluster * sectorSize
@@ -715,13 +781,17 @@ final class FATVolume {
         return try contents(of: e)
     }
 
-    /// A file entry's bytes (for read, and for the VFS loading a whole
-    /// volume at mount without re-walking each file's path from the root).
     func contents(of e: FATDirEntry) throws(FATError) -> [UInt8] {
+        try contents(of: FATExtent(cluster: e.cluster, size: e.size))
+    }
+
+    /// All of a file's bytes, checking its whole chain.
+    func contents(of e: FATExtent) throws(FATError) -> [UInt8] {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
         try recoverAppends()
         defer { trimCache() }
+        guard !closed else { throw .io(.io) }
         guard e.size > 0 else { return [] }
         let need = (e.size + clusterSize - 1) / clusterSize
         let clusters = try chain(e.cluster)
@@ -731,23 +801,119 @@ final class FATVolume {
         return out
     }
 
+    /// Fill `buf` with the bytes of `file` from `offset`; the range must lie
+    /// inside the file. Only the part of the chain on the way is checked.
+    func read(_ file: FATFile, at offset: Int, into buf: UnsafeMutableRawBufferPointer) throws(FATError) {
+        diskOperationLock.acquire()
+        defer { diskOperationLock.release() }
+        guard !closed else { throw .io(.io) }
+        try recoverAppends()
+        guard offset >= 0, offset <= file.size, buf.count <= file.size - offset else { throw .corrupt }
+        var done = 0
+        while done < buf.count {
+            let at = offset + done
+            var index = at / clusterSize
+            let within = at % clusterSize
+            let first = try cluster(of: file, index)
+            // As many adjacent clusters as are wanted.
+            var last = first, run = 1
+            let want = (within + buf.count - done + clusterSize - 1) / clusterSize
+            while run < want {
+                let next = try entry(last)
+                guard next == last + 1, validCluster(next) else { break }
+                last = next
+                run += 1
+                index += 1
+                file.note(index, last)
+            }
+            let n = min(run * clusterSize - within, buf.count - done)
+            let from = UInt64(clusterLBA(first)) * UInt64(sectorSize) + UInt64(within)
+            do throws(BlockError) {
+                try cache.readBytes(from, into: UnsafeMutableRawBufferPointer(rebasing: buf[done..<(done + n)]))
+            } catch { throw .io(error) }
+            done += n
+        }
+    }
+
+    /// The cluster holding the file's bytes from index * clusterSize.
+    private func cluster(of file: FATFile, _ index: Int) throws(FATError) -> UInt32 {
+        guard validCluster(file.extent.cluster) else { throw .corrupt }
+        let k = min(index / FATFile.markEvery, file.marks.count - 1)
+        if file.lastIndex > index || file.lastIndex < k * FATFile.markEvery {
+            file.lastIndex = k * FATFile.markEvery
+            file.lastCluster = file.marks[k]
+        }
+        while file.lastIndex < index {
+            let next = try entry(file.lastCluster)
+            guard validCluster(next) else { throw .corrupt }
+            file.note(file.lastIndex + 1, next)
+        }
+        return file.lastCluster
+    }
+
+    // MARK: Open files
+
+    /// Keep the chain starting at `cluster` allocated until `unpin`, even if
+    /// its file is removed or replaced. (0, an empty file: nothing to keep.)
+    func pin(_ cluster: UInt32) {
+        guard cluster != 0, !closed else { return }
+        pins[cluster] = (pins[cluster] ?? 0) + 1
+    }
+
+    func unpin(_ cluster: UInt32) {
+        diskOperationLock.acquire()
+        defer { diskOperationLock.release() }
+        guard cluster != 0, let n = pins[cluster] else { return }
+        if n > 1 { pins[cluster] = n - 1; return }
+        pins[cluster] = nil
+        guard orphans.remove(cluster) != nil else { return }
+        try? update { () throws(FATError) in try freeChain(cluster) }
+    }
+
+    /// Free a chain no entry refers to any more, or leave it to `unpin`.
+    private func releaseChain(_ cluster: UInt32) throws(FATError) {
+        guard cluster != 0 else { return }
+        if pins[cluster] != nil { orphans.insert(cluster) } else { try freeChain(cluster) }
+    }
+
+    /// Unmounting: free what only open files hold, sync, and drop the cache.
+    /// Files still open can't be read after this (the disk may be mounted
+    /// again, and change).
+    func close() {
+        diskOperationLock.acquire()
+        defer { diskOperationLock.release() }
+        guard !closed else { return }
+        for c in orphans { try? update { () throws(FATError) in try freeChain(c) } }
+        orphans = []
+        pins = [:]
+        _ = try? sync()
+        closed = true
+        cache.drop()
+    }
+
     // MARK: Writing
+
+    /// Can `append` extend a file in place? If not it writes the whole file
+    /// again, with old and new contents in memory.
+    var appendsInPlace: Bool { appendRecoveryEnabled }
 
     /// Create or replace a file (an existing name keeps its spelling).
     /// Replacing needs room for the new contents while the old are still
     /// there (crash safety), so it can fail with .noSpace even if the new
     /// contents would fit in the old clusters.
-    func write(_ path: [String], _ bytes: [UInt8]) throws(FATError) {
+    @discardableResult
+    func write(_ path: [String], _ bytes: [UInt8]) throws(FATError) -> FATExtent {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
         try recoverAppends()
-        try store(path, size: bytes.count, data: bytes)
+        return try store(path, size: bytes.count, data: bytes)
     }
 
     /// Directory size is the commit record. Newly linked suffix clusters are
     /// durable before its size grows; recovery trims a suffix left by a failed
     /// append. Foreign volumes retain the original replacement algorithm.
-    func append(_ path: [String], _ bytes: [UInt8]) throws(FATError) {
+    @discardableResult
+    func append(_ path: [String], _ bytes: [UInt8]) throws(FATError) -> FATExtent {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
         try recoverAppends()
@@ -755,7 +921,7 @@ final class FATVolume {
         guard let i = dir.find(name) else { return try write(path, bytes) }
         let e = dir.entries[i]
         guard !e.isDirectory else { throw .isADirectory }
-        guard !bytes.isEmpty else { return }
+        guard !bytes.isEmpty else { return FATExtent(cluster: e.cluster, size: e.size) }
         guard e.size > 0, appendRecoveryEnabled else {
             return try write(path, contents(of: e) + bytes)
         }
@@ -777,11 +943,11 @@ final class FATVolume {
                 let lba = clusterLBA(last) + firstSector
                 var tail = [UInt8](repeating: 0, count: sectors * sectorSize)
                 if offset > 0 {
-                    let original = try fatRead(device, lba, 1)
+                    let original = try readSectors(lba, 1)
                     for j in 0..<offset { tail[j] = original[j] }
                 }
                 for j in 0..<inLast { tail[offset + j] = bytes[j] }
-                try fatWrite(device, lba, tail)
+                try writeSectors(lba, tail)
             }
             if !suffix.isEmpty {
                 try writeClusters(suffix, Array(bytes[inLast...]))
@@ -802,6 +968,7 @@ final class FATVolume {
             try writeDirSector(dir, o / sectorSize)
             appendRecoveryNeeded = false
         }
+        return FATExtent(cluster: e.cluster, size: e.size + bytes.count)
     }
 
     /// Repair only files on volumes that opted into this extension. A suffix
@@ -857,11 +1024,12 @@ final class FATVolume {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
         try recoverAppends()
-        try store(path, size: size, data: nil)
+        _ = try store(path, size: size, data: nil)
     }
 
-    private func store(_ path: [String], size: Int, data: [UInt8]?) throws(FATError) {
+    private func store(_ path: [String], size: Int, data: [UInt8]?) throws(FATError) -> FATExtent {
         guard size <= 0xFFFF_FFFF else { throw .noSpace }
+        var result = FATExtent(cluster: 0, size: size)
         try update { () throws(FATError) in
             var (dir, name) = try parent(of: path)
             let n = (size + clusterSize - 1) / clusterSize
@@ -907,8 +1075,10 @@ final class FATVolume {
                 }
                 throw error
             }
-            if let e = existing, e.cluster != 0 { try? freeChain(e.cluster) }
+            result.cluster = first
+            if let e = existing { try? releaseChain(e.cluster) }
         }
+        return result
     }
 
     /// A new empty directory, with "." and ".." (0 for the root's children).
@@ -931,7 +1101,7 @@ final class FATVolume {
                 var dotdot = entryTemplate(attr: fatAttrDirectory, cluster: dir.cluster == rootCluster ? 0 : dir.cluster, size: 0)
                 dotdot.put(0, Array("..         ".utf8))
                 block.put(fatSlotSize, dotdot)
-                try fatWrite(device, clusterLBA(c), block)
+                try writeSectors(clusterLBA(c), block)
                 try flushFAT()
                 try flushDevice()
                 try addEntry(&dir, plan, template: entryTemplate(attr: fatAttrDirectory, cluster: c, size: 0))
@@ -956,7 +1126,7 @@ final class FATVolume {
                 guard try loadDir(e.cluster).entries.isEmpty else { throw .notEmpty }
             }
             try deleteEntry(&dir, e)
-            if e.cluster != 0 { try? freeChain(e.cluster) }
+            try? releaseChain(e.cluster)
         }
     }
 
@@ -1039,12 +1209,15 @@ final class FATVolume {
         defer { diskOperationLock.release() }
         do throws(FATError) { try recoverAppends() }
         catch { return ["append recovery: \(error.message)"] }
+        cache.drop() // check what is on the disk
         var problems: [String] = []
         func note(_ s: String) { if problems.count < 64 { problems.append(s) } }
         let entries = totalClusters + 2
         var fat: [UInt32] = []
         fat.reserveCapacity(entries)
-        do throws(FATError) { try scanFAT { _, v in fat.append(v) } } catch { return ["FAT unreadable: " + error.message] }
+        do throws(FATError) {
+            try scanFAT { _, piece in for v in piece { fat.append(v & fatEntryMask) } }
+        } catch { return ["FAT unreadable: " + error.message] }
         var actualFree = 0
         for c in 2..<entries where fat[c] == 0 { actualFree += 1 }
 
@@ -1068,8 +1241,6 @@ final class FATVolume {
         var owned = [Bool](repeating: false, count: entries)
         /// Follow and claim a chain: nil (noted) if it's broken or crosses another.
         func claim(_ start: UInt32, _ what: String) -> [UInt32]? {
-        diskOperationLock.acquire()
-        defer { diskOperationLock.release() }
             var out: [UInt32] = []
             var c = start
             while true {
@@ -1109,6 +1280,7 @@ final class FATVolume {
                 }
             }
         }
+        for c in orphans { _ = claim(c, "removed open file") }
         var lost = 0
         for c in 2..<entries where fat[c] != 0 && fat[c] != fatBadCluster && !owned[c] { lost += 1 }
         if lost > 0 { note("lost clusters: \(lost)") }
@@ -1138,22 +1310,38 @@ final class FATVolume {
 
     private func abandon() {
         fatCache = [:]
+        recentFAT = nil
+        dirtyFATSectors = 0
         try? recount()
         fsInfoDirty = true
     }
 
+    /// Between operations: keep few FAT sectors (the block cache has them).
     private func trimCache() {
-        if fatCache.count > 512 {
-            for (_, s) in fatCache where s.dirty { return }
+        if fatCache.count > 512 && dirtyFATSectors == 0 {
             fatCache = [:]
+            recentFAT = nil
         }
+    }
+
+    // Sectors through the block cache.
+    private func readSectors(_ lba: Int, _ count: Int) throws(FATError) -> [UInt8] {
+        do throws(BlockError) { return try cache.read(UInt64(lba), count: count) } catch { throw .io(error) }
+    }
+
+    private func writeSectors(_ lba: Int, _ bytes: [UInt8]) throws(FATError) {
+        var failure: BlockError? = nil
+        bytes.withUnsafeBytes { raw in
+            do throws(BlockError) { try cache.write(UInt64(lba), raw) } catch { failure = error }
+        }
+        if let failure { throw .io(failure) }
     }
 
     private func flushDevice() throws(FATError) { try fatFlush(device) }
 
     private func writeFSInfo() throws(FATError) {
         guard fsInfoSector != 0 else { return }
-        try fatWrite(device, fsInfoSector, fatFSInfoBytes(free: UInt32(freeClusters), next: nextFree))
+        try writeSectors(fsInfoSector, fatFSInfoBytes(free: UInt32(freeClusters), next: nextFree))
         fsInfoDirty = false
     }
 
@@ -1164,17 +1352,31 @@ final class FATVolume {
     func validCluster(_ c: UInt32) -> Bool { c >= 2 && Int(c) < totalClusters + 2 }
 
     private func fatSector(_ n: Int) throws(FATError) -> FATSector {
-        if let s = fatCache[n] { return s }
-        let s = FATSector(try fatRead(device, fatStart + n, 1))
-        fatCache[n] = s
+        if let r = recentFAT, r.number == n { return r.sector }
+        let s: FATSector
+        if let have = fatCache[n] {
+            s = have
+        } else {
+            s = FATSector(try readSectors(fatStart + n, 1))
+            if fatCache.count >= fatCacheLimit {
+                if dirtyFATSectors == 0 { fatCache = [:] } else { fatCache = fatCache.filter { $0.value.dirty } }
+            }
+            fatCache[n] = s
+        }
+        recentFAT = (n, s)
         return s
+    }
+
+    /// `c`'s FAT entry; the caller holds the lock.
+    private func entry(_ c: UInt32) throws(FATError) -> UInt32 {
+        guard validCluster(c) else { throw .corrupt }
+        return try fatSector(Int(c) / 128).bytes.le32(Int(c) % 128 * 4) & fatEntryMask
     }
 
     func fatEntry(_ c: UInt32) throws(FATError) -> UInt32 {
         diskOperationLock.acquire()
         defer { diskOperationLock.release() }
-        guard validCluster(c) else { throw .corrupt }
-        return try fatSector(Int(c) / 128).bytes.le32(Int(c) % 128 * 4) & fatEntryMask
+        return try entry(c)
     }
 
     private func setFATEntry(_ c: UInt32, _ v: UInt32) throws(FATError) {
@@ -1182,14 +1384,17 @@ final class FATVolume {
         let s = try fatSector(Int(c) / 128)
         let i = Int(c) % 128 * 4
         s.bytes.put32(i, s.bytes.le32(i) & ~fatEntryMask | v & fatEntryMask) // keep the top 4 bits
-        s.dirty = true
+        if !s.dirty {
+            s.dirty = true
+            dirtyFATSectors += 1
+        }
     }
 
     /// Write dirty FAT sectors (runs of adjacent ones together) to every copy.
     private func flushFAT() throws(FATError) {
+        guard dirtyFATSectors > 0 else { return }
         var dirty: [Int] = []
         for (n, s) in fatCache where s.dirty { dirty.append(n) }
-        guard !dirty.isEmpty else { return }
         dirty.sort()
         var i = 0
         while i < dirty.count {
@@ -1198,28 +1403,33 @@ final class FATVolume {
             var run: [UInt8] = []
             for k in i..<j { run += fatCache[dirty[k]]!.bytes }
             for f in 0..<fatCount where mirrorFATs || f == activeFAT {
-                try fatWrite(device, reservedSectors + f * fatSectors + dirty[i], run)
+                try writeSectors(reservedSectors + f * fatSectors + dirty[i], run)
             }
             for k in i..<j { fatCache[dirty[k]]!.dirty = false }
+            dirtyFATSectors -= j - i
             i = j
         }
         trimCache()
     }
 
-    /// Call `body(cluster, entry)` for every FAT entry 0 ..< totalClusters + 2,
-    /// reading the FAT from disk (not the cache) in 32 KiB pieces.
-    private func scanFAT(_ body: (Int, UInt32) -> Void) throws(FATError) {
+    /// Call `body(first, entries)` for all FAT entries 0 ..< totalClusters + 2
+    /// in order, some at a time (unmasked), straight from the disk.
+    private func scanFAT(_ body: (Int, UnsafeBufferPointer<UInt32>) -> Void) throws(FATError) {
         let entries = totalClusters + 2
         let sectors = (entries + 127) / 128
+        var bytes = [UInt8](repeating: 0, count: min(BlockCache.lineSectors, sectors) * sectorSize)
         var sector = 0
         while sector < sectors {
-            let n = min(64, sectors - sector)
-            let bytes = try fatRead(device, fatStart + sector, n)
+            let n = min(BlockCache.lineSectors, sectors - sector)
             let first = sector * 128
             let count = min(n * 128, entries - first)
-            bytes.withUnsafeBytes { buf in
-                for i in 0..<count { body(first + i, buf.load(fromByteOffset: i * 4, as: UInt32.self) & fatEntryMask) }
+            var failure: BlockError? = nil
+            bytes.withUnsafeMutableBytes { buf in
+                let part = UnsafeMutableRawBufferPointer(rebasing: buf[0..<(n * sectorSize)])
+                do throws(BlockError) { try device.read(UInt64(fatStart + sector), count: n, into: part) } catch { failure = error }
+                if failure == nil { body(first, UnsafeBufferPointer(rebasing: part.bindMemory(to: UInt32.self)[0..<count])) }
             }
+            if let failure { throw .io(failure) }
             sector += n
         }
     }
@@ -1228,15 +1438,15 @@ final class FATVolume {
     /// allocation hint.
     private func recount() throws(FATError) {
         var free = 0
-        var first = 0
-        try scanFAT { c, v in
-            if c >= 2 && v == 0 {
-                if free == 0 { first = c }
+        var lowest = 0
+        try scanFAT { first, piece in
+            for i in (first == 0 ? 2 : 0)..<piece.count where piece[i] & fatEntryMask == 0 {
+                if free == 0 { lowest = first + i }
                 free += 1
             }
         }
         freeClusters = free
-        nextFree = UInt32(first >= 2 ? first : 2)
+        nextFree = UInt32(lowest >= 2 ? lowest : 2)
     }
 
     /// The chain from `start`: .corrupt if it leaves the volume, runs into a
@@ -1250,7 +1460,7 @@ final class FATVolume {
         while true {
             guard validCluster(c), out.count < most else { throw .corrupt }
             out.append(c)
-            let next = try fatEntry(c)
+            let next = try entry(c)
             if next >= fatEndMin { return out }
             c = next
         }
@@ -1269,11 +1479,14 @@ final class FATVolume {
         while out.count < n {
             if c < 2 || c >= totalClusters + 2 { c = 2 }
             guard scanned < totalClusters else { throw .noSpace } // the count was wrong
-            if try fatEntry(UInt32(c)) == 0 { out.append(UInt32(c)) }
+            if try entry(UInt32(c)) == 0 { out.append(UInt32(c)) }
             c += 1
             scanned += 1
         }
-        for i in 0..<n { try setFATEntry(out[i], i + 1 < n ? out[i + 1] : fatEndOfChain) }
+        for i in 0..<n {
+            try setFATEntry(out[i], i + 1 < n ? out[i + 1] : fatEndOfChain)
+            if dirtyFATSectors >= fatDirtyLimit { try flushFAT() } // unlinked as yet
+        }
         freeClusters -= n
         nextFree = UInt32(c < totalClusters + 2 ? c : 2)
         fsInfoDirty = true
@@ -1285,9 +1498,10 @@ final class FATVolume {
     private func freeChain(_ start: UInt32) throws(FATError) {
         var c = start, count = 0
         while validCluster(c) && count < totalClusters {
-            let next = try fatEntry(c)
+            let next = try entry(c)
             guard next != 0 else { break }
             try setFATEntry(c, 0)
+            if dirtyFATSectors >= fatDirtyLimit { try flushFAT() } // unlinked by now
             freeClusters += 1
             count += 1
             fsInfoDirty = true
@@ -1303,13 +1517,20 @@ final class FATVolume {
 
     /// The bytes of `clusters`, reading runs of adjacent ones together.
     private func readClusters(_ clusters: ArraySlice<UInt32>) throws(FATError) -> [UInt8] {
-        var out: [UInt8] = []
-        out.reserveCapacity(clusters.count * clusterSize)
+        var out = [UInt8](repeating: 0, count: clusters.count * clusterSize)
         var i = clusters.startIndex
         while i < clusters.endIndex {
             var j = i + 1
-            while j < clusters.endIndex && clusters[j] == clusters[j - 1] &+ 1 && (j - i) * sectorsPerCluster < 128 { j += 1 }
-            out += try fatRead(device, clusterLBA(clusters[i]), (j - i) * sectorsPerCluster)
+            while j < clusters.endIndex && clusters[j] == clusters[j - 1] &+ 1 { j += 1 }
+            let at = (i - clusters.startIndex) * clusterSize
+            var failure: BlockError? = nil
+            out.withUnsafeMutableBytes { buf in
+                let part = UnsafeMutableRawBufferPointer(rebasing: buf[at..<(at + (j - i) * clusterSize)])
+                do throws(BlockError) {
+                    try cache.readBytes(UInt64(clusterLBA(clusters[i])) * UInt64(sectorSize), into: part)
+                } catch { failure = error }
+            }
+            if let failure { throw .io(failure) }
             i = j
         }
         return out
@@ -1322,9 +1543,19 @@ final class FATVolume {
             var j = i + 1
             while j < clusters.count && clusters[j] == clusters[j - 1] &+ 1 && (j - i) * sectorsPerCluster < 128 { j += 1 }
             let from = i * clusterSize, to = j * clusterSize
-            var chunk = Array(bytes[min(from, bytes.count)..<min(to, bytes.count)])
-            if chunk.count < to - from { chunk += [UInt8](repeating: 0, count: to - from - chunk.count) }
-            try fatWrite(device, clusterLBA(clusters[i]), chunk)
+            if to <= bytes.count {
+                var failure: BlockError? = nil
+                bytes.withUnsafeBytes { raw in
+                    do throws(BlockError) {
+                        try cache.write(UInt64(clusterLBA(clusters[i])), UnsafeRawBufferPointer(rebasing: raw[from..<to]))
+                    } catch { failure = error }
+                }
+                if let failure { throw .io(failure) }
+            } else {
+                var chunk = Array(bytes[min(from, bytes.count)..<bytes.count])
+                chunk += [UInt8](repeating: 0, count: to - from - chunk.count)
+                try writeSectors(clusterLBA(clusters[i]), chunk)
+            }
             i = j
         }
     }
@@ -1384,7 +1615,7 @@ final class FATVolume {
         guard dir.slots + clusterSize / fatSlotSize <= fatMaxDirSlots, let last = dir.chain.last else { throw .noSpace }
         let c = try allocateChain(1)[0]
         let zeros = [UInt8](repeating: 0, count: clusterSize)
-        try fatWrite(device, clusterLBA(c), zeros)
+        try writeSectors(clusterLBA(c), zeros)
         try flushFAT()
         try setFATEntry(last, c)
         try flushFAT()
@@ -1395,7 +1626,7 @@ final class FATVolume {
 
     private func writeDirSector(_ dir: FATDir, _ s: Int) throws(FATError) {
         let lba = clusterLBA(dir.chain[s / sectorsPerCluster]) + s % sectorsPerCluster
-        try fatWrite(device, lba, Array(dir.data[(s * sectorSize)..<((s + 1) * sectorSize)]))
+        try writeSectors(lba, Array(dir.data[(s * sectorSize)..<((s + 1) * sectorSize)]))
     }
 
     /// Write `plan`'s entries into free slots of `dir` (growing it if need

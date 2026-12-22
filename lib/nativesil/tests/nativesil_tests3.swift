@@ -1,0 +1,329 @@
+// Cloning, debug information, the verifier, applies, effects, tables, and a large function.
+
+func ntTestCloner(_ t: Tests, _ w: NtWorld) {
+    t.section("cloner")
+    // A loop, so that a block refers to a phi and a successor of its own.
+    let f = w.function("orig", [(w.c, .Direct_Guaranteed), (w.i1, .Direct_Unowned)], [(w.c, .Owned)])
+    // The cloner makes the blocks in this order.
+    let loop = f.block(), back = f.block(), exit = f.block()
+    let start = f.b.createCopyValue(operand: f.args(0))
+    _ = f.b.createBranch(to: loop, arguments: [start])
+    let phi = loop.addArgument(type: w.c, ownership: .owned, f.context)
+    let next = f.at(loop).createCopyValue(operand: phi)
+    f.at(loop).createDestroyValue(operand: phi)
+    _ = f.at(loop).createCondBranch(condition: f.args(1), trueBlock: back, falseBlock: exit)
+    _ = f.at(back).createBranch(to: loop, arguments: [next])
+    _ = f.at(exit).createReturn(of: next)
+    t.equal(f.verify(), "", "the original verifies")
+
+    let target = w.module.makeFunction("clone", f.f.bridged.node.nsilType)!
+    let native = NsilContext(w.module, function: target), context = NsilPassContext(native)
+    var cloner = Cloner(cloneToEmptyFunction: target, context)
+    cloner.cloneFunctionBody(from: f.f)
+    cloner.deinitialize()
+    func body(_ x: Function) -> String {
+        let s = x.description
+        return String(s[s.firstIndex(of: "{")!...])
+    }
+    t.equal(body(target), body(f.f), "same body")
+    t.check(native.isCleared, "the cloner is given back")
+    nsilVerify(target, native)
+    t.equal(w.module.verifierErrors.count, 0, "the clone verifies")
+
+    // Within a function, and into a global.
+    let g = w.function("partial", [])
+    let lit = g.b.createIntegerLiteral(7, type: w.i64)
+    let s = g.b.createStruct(type: w.int, elements: [lit])
+    g.ret()
+    var c2 = Cloner(cloneBefore: g.entry.terminator, g.context)
+    let copy = c2.cloneRecursively(value: s)
+    c2.deinitialize()
+    if let c = copy as? StructInst { t.check(c != s && c.operands[0].value != lit, "cloned with its operand") }
+    t.equal(g.kinds(g.entry), "integer_literal struct tuple integer_literal struct return", "inserted before the terminator")
+    let global = w.module.makeGlobal("g", w.int.bridged, isLet: true)!
+    var c3 = Cloner(cloneToGlobal: global, g.context)
+    _ = c3.cloneRecursively(globalInitValue: s)
+    c3.deinitialize()
+    if let value = global.staticInitValue as? StructInst {
+        t.check(value.type == w.int && value.isInStaticInitializer && global.isLet, "static initialiser")
+    } else { t.check(false, "static initialiser") }
+
+    // With substitution: a generic function becomes one for C.
+    let param = w.ast.genericParam(depth: 0, index: 0), sig = w.ast.genericSignature([param])
+    let arch = BridgedType(sig.mapTypeIntoEnvironment(param), isAddress: false).type
+    let gt = w.functionType([(BridgedType(param).type, .Indirect_In_Guaranteed)], [(BridgedType(param).type, .Indirect)]) { $0.invocationSignature = sig }
+    let generic = w.module.makeFunction("generic", gt)!
+    let gc = NsilPassContext(NsilContext(w.module, function: generic))
+    let ge = generic.appendNewBlock(gc)
+    let out = ge.addFunctionArgument(type: arch.addressType, gc), input = ge.addFunctionArgument(type: arch.addressType, gc)
+    let gb = Builder(atEndOf: ge, location: generic.location, gc)
+    gb.createCopyAddr(from: input, to: out, takeSource: false, initializeDest: true)
+    _ = gb.createReturn(of: gb.createTuple(type: w.empty, elements: []))
+    t.check(!arch.isLoadable(in: generic) && !arch.isTrivial(in: generic) && generic.isGeneric, "archetypes")
+    let subs = w.ast.substitutionMap(sig, [w.c.rawType.bridged])
+    let special = w.module.makeFunction("special", gt.subst(subs).type == nil ? gt : w.functionType([(w.c, .Indirect_In_Guaranteed)], [(w.c, .Indirect)]))!
+    let sn = NsilContext(w.module, function: special), sc = NsilPassContext(sn)
+    var tc = TypeSubstitutionCloner(fromFunction: generic, toEmptyFunction: special, substitutions: SubstitutionMap(bridged: subs), sc)
+    tc.cloneFunctionBody()
+    tc.deinitialize()
+    t.check(special.arguments.count == 2 && special.arguments[0].type == w.c.addressType, "substituted argument types")
+    t.check(special.entryBlock.instructions.first is CopyAddrInst && sn.isCleared, "substituted body")
+}
+
+func ntTestDebugInfo(_ t: Tests, _ w: NtWorld) {
+    t.section("debug information")
+    let f = w.function("dbg", [(w.c, .Direct_Guaranteed), (w.i64, .Direct_Unowned)])
+    var v = BridgedSILDebugVariable()
+    v.name = w.ast.string("x")
+    v.constant = true
+    let copy = f.b.createCopyValue(operand: f.args(0))
+    let d = f.b.createDebugValue(value: copy, debugVariable: v)
+    f.b.createDestroyValue(operand: copy)
+    let int = f.b.createStruct(type: w.int, elements: [f.args(1)])
+    let d2 = f.b.createDebugValue(value: int, debugVariable: v)
+    f.ret()
+    t.check(d.debugVariable.map { String($0.name) == "x" } ?? false, "variable")
+    t.equal(ntCount(copy.uses.ignoreDebugUses), 1, "ignoreDebugUses")
+    f.context.erase(instructionIncludingAllUsers: copy)
+    t.check(!d.isDeleted && d.operands[0].value == f.args(0), "debug_value moves to the copied value")
+    f.context.erase(instruction: int)
+    t.check(!d2.isDeleted && d2.operands[0].value == f.args(1), "debug_value of a struct uses its field")
+    if let b = d2.bridged.node.debugExtra?.block {
+        t.equal(f.kinds(BridgedBasicBlock(b).block), "struct return", "reconstruction")
+        t.check(BridgedBasicBlock(b).block.isDebugReconstructionBlock, "reconstruction block")
+    } else { t.check(false, "reconstruction block") }
+    // The clone of a debug_value has its own block.
+    var c = Cloner(cloneBefore: f.entry.terminator, f.context)
+    let d3 = c.clone(instruction: d2)
+    c.deinitialize()
+    t.check(d3.bridged.node.debugExtra?.block != nil && d3.bridged.node.debugExtra?.block != d2.bridged.node.debugExtra?.block, "cloned block")
+    t.equal(f.verify(), "", "verifies")
+    // Without a way to compute the value the operand becomes undef.
+    let load = Builder(before: f.entry.terminator, f.context)
+    let stack = load.createAllocStack(w.int)
+    let val = load.createLoad(fromAddress: stack, ownership: .trivial)
+    let d4 = load.createDebugValue(value: val, debugVariable: v)
+    load.createDeallocStack(stack)
+    f.context.erase(instruction: val)
+    t.check(d4.operands[0].value is Undef, "undef when the value is lost")
+
+    // Scopes and locations.
+    let scope = w.module.makeScope(loc: w.module.fileLocation("a.swift", line: 3, column: 7), parent: nil, function: f.f)
+    let l = w.module.fileLocation("a.swift", line: 4, column: 1, scope: scope), l2 = w.module.fileLocation("a.swift", line: 4, column: 1, scope: scope)
+    t.check(l.isEqualTo(l2) && l.getFilenameAndLocation().line == 4, "file locations")
+    let loc = Location(bridged: l)
+    let i = Builder(before: f.entry.terminator, location: loc, f.context).createIntegerLiteral(1, type: w.i64)
+    t.check(i.location == loc && i.location.hasValidLineNumber || i.location.fileNameAndPosition != nil, "location of an instruction")
+}
+
+func ntTestVerifier(_ t: Tests, _ w: NtWorld) {
+    t.section("verifier")
+    let f = w.function("bad", [(w.i1, .Direct_Unowned)])
+    let l = f.block()
+    _ = f.b.createBranch(to: l)
+    _ = f.at(l).createBranch(to: l)
+    t.equal(f.verify(), "function has infinite loop; function has infinite loop", "infinite loop")
+    let g = w.function("unreachable", [])
+    g.ret()
+    g.ret(g.block())
+    t.equal(g.verify(), "block is unreachable", "unreachable block")
+    let h = w.function("index", [])
+    let a = h.b.createIntegerLiteral(1, type: w.i64), b = h.b.createIntegerLiteral(2, type: w.i64)
+    h.ret()
+    t.check(a.dominatesInBlock(b), "order")
+    a.bridged.node.order = b.bridged.node.order + 100
+    t.equal(h.verify(), "inconsistent instruction indices", "broken order numbers")
+    // A stale reborrow flag, an unforwarded guaranteed result.
+    let r = w.function("reborrow", [(w.c, .Direct_Guaranteed)])
+    let j = r.block()
+    let phi = j.addArgument(type: w.c, ownership: .guaranteed, r.context)
+    _ = r.b.createBranch(to: j, arguments: [r.args(0)])
+    let bf = r.at(j).createBorrowedFrom(borrowedValue: phi, enclosingValues: [r.args(0)])
+    r.ret(j)
+    t.equal(r.verify(), "", "good borrowed-from")
+    phi.set(reborrow: true, r.context)
+    t.check(ntHas(r.verify(), "stale reborrow flag"), "stale flag", r.verify())
+    phi.set(reborrow: false, r.context)
+    _ = bf
+    let bad = w.function("guaranteed", [(w.c, .Direct_Guaranteed)])
+    let cp = bad.b.createCopyValue(operand: bad.args(0))
+    cp.bridged.node.storedOwnership = .Guaranteed
+    bad.b.createDestroyValue(operand: cp)
+    bad.ret()
+    t.check(cp.ownership == .owned && bad.verify().isEmpty, "copy_value's ownership is fixed by its kind")
+}
+
+func ntTestApplies(_ t: Tests, _ w: NtWorld) {
+    t.section("applies")
+    let callee = w.function("callee", [(w.c, .Direct_Guaranteed), (w.int, .Direct_Unowned), (w.c, .Direct_Owned)], [(w.c, .Owned)], error: w.c)
+    let f = w.function("caller", [(w.c, .Direct_Guaranteed), (w.int, .Direct_Unowned)], [(w.c, .Owned)])
+    let ref = f.b.createFunctionRef(callee.f)
+    t.check(ref.referencedFunction == callee.f && callee.f.bridged.node.refCount == 1, "function_ref")
+    t.check(!w.module.eraseFunction(callee.f), "a function in use can't be erased")
+    let copy = f.b.createCopyValue(operand: f.args(0))
+    let normal = f.block(), error = f.block()
+    let result = normal.addArgument(type: w.c, ownership: .owned, f.context), thrown = error.addArgument(type: w.c, ownership: .owned, f.context)
+    let ta = f.b.createTryApply(function: ref, SubstitutionMap(), arguments: [f.args(0), f.args(1), copy], normalBlock: normal, errorBlock: error)
+    _ = f.at(normal).createReturn(of: result)
+    f.at(error).createDestroyValue(operand: thrown)
+    f.at(error).createUnreachable()
+    t.equal(f.verify(), "", "verifies")
+    t.check(ta.normalBlock == normal && ta.errorBlock == error && ta.numArguments == 3, "try_apply")
+    let site: FullApplySite = ta
+    t.check(site.referencedFunction == callee.f && site.convention(of: ta.operands[3]) == .directOwned
+            && site.convention(of: ta.operands[1]) == .directGuaranteed, "argument conventions")
+    t.check(ta.operands[3].endsLifetime && !ta.operands[1].endsLifetime && ta.operands[1].ownership == .instantaneousUse, "operand ownership")
+    t.check(site.calleeArgumentIndex(of: ta.operands[2]) == 1 && !ta.operands[0].endsLifetime, "argument index")
+    t.check(ta.mayWriteToMemory && ta.mayCallFunction0, "memory behaviour")
+
+    // apply, partial_apply, begin_apply.
+    let plain = w.function("plain", [(w.int, .Direct_Unowned), (w.c, .Direct_Guaranteed)], [(w.int, .Unowned), (w.c, .Owned)])
+    let g = w.function("uses", [(w.int, .Direct_Unowned), (w.c, .Direct_Guaranteed)])
+    let r = g.b.createFunctionRef(plain.f)
+    let ap = g.b.createApply(function: r, SubstitutionMap(), arguments: [g.args(0), g.args(1)])
+    t.equal(ap.type.description, "$(Int, C)", "several results make a tuple")
+    t.check(ap.ownership == .owned, "ownership of the result")
+    let captured = g.b.createCopyValue(operand: g.args(1))
+    let pa = g.b.createPartialApply(function: r, substitutionMap: SubstitutionMap(), capturedArguments: [captured], calleeConvention: .directGuaranteed,
+                                    hasUnknownResultIsolation: false, isOnStack: false, isNested: true, executionSemantics: nil)
+    t.equal(pa.type.description, "$@callee_guaranteed (Int) -> (Int, @owned C)", "partial_apply type")
+    t.check(pa.numArguments == 1 && pa.calleeArgumentIndex(of: pa.operands[1]) == 1 && !pa.isOnStack, "partial_apply")
+    let call = g.b.createApply(function: pa, SubstitutionMap(), arguments: [g.args(0)])
+    g.b.createDestroyValue(operand: ap); g.b.createDestroyValue(operand: call); g.b.createDestroyValue(operand: pa)
+    let coro = w.module.makeFunction("coro", w.functionType([(w.c, .Direct_Guaranteed)], []) {
+        $0.coroutineKind = 1
+        $0.yields = [BridgedParameterInfo(w.c.bridged.getCanType(), .Direct_Guaranteed), BridgedParameterInfo(w.int.bridged.getCanType(), .Indirect_Inout)]
+    })!
+    let ba = g.b.createBeginApply(function: g.b.createFunctionRef(coro), SubstitutionMap(), arguments: [g.args(1)])
+    t.check(ba.results.count == 3 && ntCount(ba.yieldedValues) == 2 && ba.yieldedValues[0].ownership == .guaranteed
+            && ba.yieldedValues[1].type == w.int.addressType, "begin_apply results")
+    let end = g.b.createEndApply(beginApply: ba)
+    t.check(end.beginApply == ba && ba.token.uses.singleUse?.instruction == end, "end_apply")
+    g.ret()
+    t.equal(g.verify(), "", "verifies")
+
+    // Generic call.
+    let param = w.ast.genericParam(depth: 0, index: 0), sig = w.ast.genericSignature([param]), pt = BridgedType(param).type
+    let id = w.module.makeFunction("id", w.functionType([(pt, .Indirect_In_Guaranteed)], [(pt, .Indirect)]) { $0.invocationSignature = sig })!
+    let h = w.function("generic", [(w.c, .Indirect_In_Guaranteed)], [(w.c, .Indirect)])
+    let subs = SubstitutionMap(bridged: w.ast.substitutionMap(sig, [w.c.rawType.bridged]))
+    let ga = h.b.createApply(function: h.b.createFunctionRef(id), subs, arguments: [h.args(0), h.args(1)])
+    t.check(ga.hasSubstitutions && ga.type.isVoid && ga.substitutionMap.replacementTypes[0] == w.c.rawType, "generic apply")
+    t.equal(ga.functionConvention.description.isEmpty ? "" : "ok", "ok", "function convention")
+    t.check(ga.convention(of: ga.operands[1]) == .indirectOut && ga.isIndirectResult(operand: ga.operands[1]), "indirect result")
+}
+extension Instruction { var mayCallFunction0: Bool { mayCallFunction } }
+
+func ntTestEffects(_ t: Tests, _ w: NtWorld) {
+    t.section("effects and builtins")
+    let f = w.function("effects", [(w.i64, .Direct_Unowned), (w.int, .Indirect_Inout)])
+    let e = Function.nsilEffectFunctions()
+    // The caller takes the square brackets off, as ParseSIL.cpp does.
+    for text in ["global: read,copy,deinit_barrier", "%1: read v**"] {
+        let r = e.parse(f.f.bridged, w.ast.string(text), .multipleEffectsFromSIL, -1, BridgedArrayRef())
+        t.check(r.message == nil, "parse effects", r.message.map { String(cString: $0) } ?? "")
+    }
+    t.equal(f.f.effects.description, "[%1: read v**]\n[global: read,copy,deinit_barrier]\n", "effects")
+    t.check(e.hasComputedSideEffects(f.f.bridged) && e.isDeinitBarrier(f.f.bridged) && e.memBehavior(f.f.bridged, false) == .MayRead, "effect queries")
+    let bad = e.parse(f.f.bridged, w.ast.string("global: rea"), .multipleEffectsFromSIL, -1, BridgedArrayRef())
+    t.check(bad.message != nil, "a syntax error is reported")
+
+    let args = [f.args(0), f.args(0)] as [Value]
+    let cmp = f.b.createBuiltinBinaryFunction(name: "cmp_eq", operandType: w.i64, resultType: w.i1, arguments: args)
+    t.check(cmp.id == .ICMP_EQ && cmp.name == "cmp_eq_Int64", "builtin", cmp.name.string)
+    t.check(!cmp.mayReadOrWriteMemory && !cmp.mayHaveSideEffects, "a pure builtin")
+    let add = f.b.createBuiltin(name: "sadd_with_overflow_Int64", type: BridgedType(w.ast.tupleType([w.i64.rawType.bridged, w.i1.rawType.bridged])).type,
+                                arguments: args)
+    t.check(add.id == .SAddOver, "a longer name")
+    let fail = f.b.createCondFail(condition: cmp, message: "arithmetic overflow")
+    t.check(fail.message == "arithmetic overflow" && fail.mayTrap, "cond_fail")
+    for (value, width) in [(-1, 64), (255, 8), (1, 1), (0x7fff_ffff, 32)] {
+        let l = f.b.createIntegerLiteral(value, type: BridgedType(w.ast.builtinInteger(width: width)).type)
+        t.check(l.value == (width == 64 || width == 32 ? value : -1), "integer_literal of \(width) bits", "\(l.value ?? 0)")
+    }
+    let load = f.b.createLoad(fromAddress: f.args(1), ownership: .trivial)
+    t.check(load.mayReadFromMemory && !load.mayWriteToMemory && !load.mayRelease, "load")
+    let store = f.b.createStore(source: load, destination: f.args(1), ownership: .trivial)
+    t.check(store.mayWriteToMemory && !store.mayReadFromMemory && store.destinationOperand.value == f.args(1), "store")
+    f.ret()
+}
+
+func ntTestTables(_ t: Tests, _ w: NtWorld) {
+    t.section("tables")
+    let m = w.ast.makeFunc("run", in: w.classDecl), pm = w.ast.makeFunc("run", in: w.protoDecl)
+    let impl = w.function("C.run", [(w.c, .Direct_Guaranteed)])
+    impl.ret()
+    let ref = BridgedDeclRef(m, .function)
+    _ = w.module.makeVTable(w.classDecl, entries: [.create(.Normal, false, ref, impl.f.bridged)])
+    let context = NsilPassContext(NsilContext(w.module))
+    let vt = context.lookupVTable(for: w.classDecl)
+    t.check(vt?.class == w.classDecl && vt?.entries.count == 1, "vtable")
+    t.check(vt?.lookup(method: DeclRef(bridged: ref))?.implementation == impl.f, "method lookup")
+    t.check(context.lookupVTable(for: w.subDecl) == nil, "no vtable")
+    let conf = w.ast.declareConformance(w.classDecl, w.protoDecl)
+    _ = w.module.makeWitnessTable(conf, entries: [.createMethod(BridgedDeclRef(pm, .function), impl.f.bridged.optionalForTest)])
+    let wt = context.lookupWitnessTable(for: conf.conformance)
+    t.check(wt?.entries.count == 1 && w.c.canonicalType.rawType.nominal == w.classDecl, "witness table")
+    if case .method(_, let witness)? = wt?.entries[0] { t.check(witness == impl.f, "witness") } else { t.check(false, "witness") }
+    t.check(impl.f.bridged.node.refCount == 2 && context.lookupFunction(name: "C.run") == impl.f, "functions in tables are referenced")
+}
+extension BridgedFunction { var optionalForTest: OptionalBridgedFunction { OptionalBridgedFunction(obj: obj) } }
+
+func ntTestOrders(_ t: Tests, _ w: NtWorld) {
+    t.section("orders")
+    let f = w.function("orders", [(w.i64, .Direct_Unowned), (w.i1, .Direct_Unowned)])
+    let a = f.block(), j = f.block()
+    var users: [Operand] = []
+    for _ in 0 ..< 3 { users.append(f.b.createStruct(type: w.int, elements: [f.args(0)]).operands[0]) }
+    _ = f.b.createCondBranch(condition: f.args(1), trueBlock: a, falseBlock: j)
+    _ = f.at(a).createCondBranch(condition: f.args(1), trueBlock: j, falseBlock: j)
+    f.ret(j)
+    t.check(Array(f.args(0).uses).first == users[2], "a new use comes first")
+    let order = [users[1], users[2], users[0]]
+    t.check(w.module.setUseOrder(of: f.args(0), order) && Array(f.args(0).uses) == order, "order of uses")
+    t.check(!w.module.setUseOrder(of: f.args(0), [users[0], users[1]]) && !w.module.setUseOrder(of: f.args(0), [users[0], users[1], users[1]])
+            && Array(f.args(0).uses) == order, "a wrong list changes nothing")
+    t.check(w.module.setPredecessorOrder(of: j, [a, f.entry, a]) && Array(j.predecessors) == [a, f.entry, a], "order of predecessors")
+    t.check(!w.module.setPredecessorOrder(of: j, [a, f.entry]) && !w.module.setPredecessorOrder(of: j, [a, f.entry, f.entry]), "wrong predecessors")
+    t.equal(f.verify(), "", "verifies")
+}
+
+// MARK: - Size
+
+func ntTestLarge(_ t: Tests, _ w: NtWorld) {
+    t.section("a large function")
+    let blocks = 10_000, perBlock = 10
+    do {
+        let f = w.function("large", [(w.i64, .Direct_Unowned), (w.i1, .Direct_Unowned)])
+        let before = ntHeapBytes()
+        var b = f.entry
+        for _ in 0 ..< blocks {
+            let builder = f.at(b)
+            var v: Value = f.args(0)
+            for _ in 0 ..< perBlock / 2 - 1 {
+                v = builder.createStruct(type: w.int, elements: [v])
+                v = builder.createStructExtract(struct: v, fieldIndex: 0)
+            }
+            _ = builder.createStruct(type: w.int, elements: [v])
+            let next = f.block()
+            _ = builder.createBranch(to: next)
+            b = next
+        }
+        f.ret(b)
+        let bytes = ntHeapBytes() - before
+        t.equal(w.module.liveInstructions, blocks * perBlock + 2, "instructions")
+        t.check(before == 0 || bytes / (blocks * perBlock) < 260, "bytes per instruction with its share of blocks", "\(bytes / (blocks * perBlock))")
+        t.equal(f.verify(), "", "verifies")
+        var n = 0
+        for i in f.f.instructions { if i is StructInst { n += 1 } }
+        t.equal(n, blocks * perBlock / 2, "walk")
+        ntReport("nativesil: \(blocks * perBlock) instructions in \(blocks) blocks take \(bytes / 1024) KB, \(bytes / (blocks * perBlock)) bytes each")
+        // One block with everything, inserted at its front.
+        let g = w.function("front", [(w.i64, .Direct_Unowned)])
+        g.ret()
+        for _ in 0 ..< 100_000 { _ = Builder(atBeginOf: g.entry, g.context).createStruct(type: w.int, elements: [g.args(0)]) }
+        t.check(g.entry.instructions.first!.dominatesInBlock(g.entry.terminator), "order of a long block")
+        t.equal(ntCount(g.args(0).uses), 100_000, "a value with many uses")
+    }
+}
+func ntReport(_ s: String) { print(s) }

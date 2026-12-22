@@ -186,6 +186,8 @@ extension Parser {
     )? = nil
   ) -> RawAttributeSyntax {
     var (unexpectedBeforeAtSign, atSign) = self.expect(.atSign)
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     if atSign.trailingTriviaByteLength > 0 || self.currentToken.leadingTriviaByteLength > 0 {
       let diagnostic = TokenDiagnostic(
         self.swiftVersion < .v6 ? .extraneousTrailingWhitespaceWarning : .extraneousTrailingWhitespaceError,

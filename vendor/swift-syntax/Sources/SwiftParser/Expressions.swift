@@ -260,6 +260,8 @@ extension Parser {
     flavor: ExprFlavor,
     pattern: PatternContext
   ) -> (operator: RawExprSyntax, rhs: RawExprSyntax?)? {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     enum ExpectedTokenKind: TokenSpecSet {
       case binaryOperator
       case infixQuestionMark
@@ -435,6 +437,8 @@ extension Parser {
     flavor: ExprFlavor,
     pattern: PatternContext = .none
   ) -> RawExprSyntax {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     // Try to parse '@' sign, 'inout', or 'nonisolated' as an attributed typerepr.
     if let type = parseAttributedTypeExprIfPresent() {
       return RawExprSyntax(type)
@@ -614,6 +618,8 @@ extension Parser {
     flavor: ExprFlavor,
     pattern: PatternContext = .none
   ) -> RawExprSyntax {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     // Try parse a single value statement as an expression (e.g do/if/switch).
     // Note we do this here in parseUnaryExpression as we don't allow postfix
     // syntax to be attached to such expressions to avoid ambiguities such as postfix
@@ -2422,6 +2428,8 @@ extension Parser {
   /// Parse an if statement/expression.
   mutating func parseIfExpression(ifHandle: RecoveryConsumptionHandle) -> RawIfExprSyntax {
     let (unexpectedBeforeIfKeyword, ifKeyword) = self.eat(ifHandle)
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
 
     let conditions: RawConditionElementListSyntax
 

@@ -430,3 +430,179 @@ def syntax_casts():
 casts_file = root.parents[2] / "lib/swallow/swl_syntax_casts.swift"
 if not casts_file.exists() or casts_file.read_text() != syntax_casts():
     casts_file.write_text(syntax_casts()); print("generated", casts_file.name)
+
+# 15. Limits on the parser's recursion and work. lib/swallow/swl_parser_limits.swift
+# has the counting, and says why; these are the fields and the calls to it. Every
+# cycle in the parser's call graph has to pass one of these functions.
+sub("SwiftParser/Parser.swift",
+    ("  var nestingLevel: Int = 0\n",
+     "  var nestingLevel: Int = 0\n\n"
+     "  /// What was left of the file when a limit was passed.\n"
+     "  var skippedTokens: [RawSyntax] = []\n"),
+    ("    self.lexemes = Lexer.tokenize(\n",
+     "    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumSteps = Self.maximumSteps(forSourceOf: input.count)\n"
+     "    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumRecursionLevel = self.maximumNestingLevel &* Self.recursionPerNestingLevel\n"
+     "    self.lexemes = Lexer.tokenize(\n"),
+    ("  private(set) var furthestOffset: Int = 0\n",
+     "  private(set) var furthestOffset: Int = 0\n"
+     "  private(set) var steps = 0\n"
+     "  var maximumSteps = Int.max\n"
+     "  /// Depth of the calls that count themselves (swl_parser_limits.swift), the\n"
+     "  /// parser's and its lookahead's. Here because every lookahead copies the rest.\n"
+     "  var recursionLevel = 0\n"
+     "  var maximumRecursionLevel = Int.max\n"),
+    ("    self.furthestOffset = max(furthestOffset, self.furthestOffset)\n",
+     "    self.furthestOffset = max(furthestOffset, self.furthestOffset)\n"
+     "    self.steps &+= 1\n"))
+sub("SwiftParser/Lookahead.swift",
+    ("  mutating func consumeIfConfigOfAttributes() -> Bool {\n",
+     "  mutating func consumeIfConfigOfAttributes() -> Bool {\n    defer { leaveRecursion() }\n"
+     "    guard enterRecursion() else { return false }\n"))
+sub("SwiftParser/TopLevel.swift",
+    ("    var extraneousTokens = [RawSyntax]()\n",
+     "    var extraneousTokens = self.skippedTokens\n    self.skippedTokens = []\n"),
+    ("    if nestingLevel > self.maximumNestingLevel && !self.at(.endOfFile) {\n",
+     "    if (nestingLevel > self.maximumNestingLevel || self.isOverLimit) && !self.at(.endOfFile) {\n"),
+    ("    return (\n      unexpected: RawUnexpectedNodesSyntax(self.consumeRemainingTokens(), arena: self.arena),\n",
+     "    if !self.skippedTokens.isEmpty {\n"
+     "      return (\n"
+     "        unexpected: RawUnexpectedNodesSyntax(\n"
+     "          elements: self.consumeRemainingTokens(),\n"
+     "          isMaximumNestingLevelOverflow: true,\n"
+     "          arena: self.arena\n"
+     "        ),\n"
+     "        endOfFileToken: self.consume(if: .endOfFile)!\n"
+     "      )\n"
+     "    }\n"
+     "    return (\n      unexpected: RawUnexpectedNodesSyntax(self.consumeRemainingTokens(), arena: self.arena),\n"),
+    ("  ) -> RawCodeBlockItemSyntax? {\n    let startToken = self.currentToken\n",
+     "  ) -> RawCodeBlockItemSyntax? {\n    self.countRecursion()\n    defer { self.leaveRecursion() }\n"
+     "    let startToken = self.currentToken\n"))
+ENTER = "    self.enterRecursion()\n    defer { self.leaveRecursion() }\n"
+sub("SwiftParser/Declarations.swift",
+    ("RawMemberBlockItemSyntax? {\n    let startToken = self.currentToken\n",
+     "RawMemberBlockItemSyntax? {\n    self.countRecursion()\n    defer { self.leaveRecursion() }\n"
+     "    let startToken = self.currentToken\n"),
+    ("    var subparser = self.lookahead()\n\n    let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()\n",
+     "    var subparser = self.lookahead()\n    defer { subparser.leaveRecursion() }\n    guard subparser.enterRecursion() else { return false }\n\n"
+     "    let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()\n"))
+sub("SwiftParser/Attributes.swift",
+    ("    var (unexpectedBeforeAtSign, atSign) = self.expect(.atSign)\n",
+     "    var (unexpectedBeforeAtSign, atSign) = self.expect(.atSign)\n" + ENTER))
+def enter_after(rel, *heads):
+    sub(rel, *((h, h + ENTER) for h in heads))
+enter_after("SwiftParser/Expressions.swift",
+    "  mutating func parseSequenceExpressionOperator(\n    flavor: ExprFlavor,\n    pattern: PatternContext\n"
+    "  ) -> (operator: RawExprSyntax, rhs: RawExprSyntax?)? {\n",
+    "  mutating func parseSequenceExpressionElement(\n    flavor: ExprFlavor,\n    pattern: PatternContext = .none\n"
+    "  ) -> RawExprSyntax {\n",
+    "  mutating func parseUnaryExpression(\n    flavor: ExprFlavor,\n    pattern: PatternContext = .none\n"
+    "  ) -> RawExprSyntax {\n",
+    "    let (unexpectedBeforeIfKeyword, ifKeyword) = self.eat(ifHandle)\n")
+enter_after("SwiftParser/Patterns.swift",
+    "  mutating func parsePattern() -> RawPatternSyntax {\n",
+    "  mutating func parseMatchingPattern(context: PatternContext) -> RawPatternSyntax {\n")
+enter_after("SwiftParser/Types.swift",
+    "  mutating func parseTypeScalar(misplacedSpecifiers: [RawTokenSyntax] = []) -> RawTypeSyntax {\n")
+LOOK = "    defer { leaveRecursion() }\n    guard enterRecursion() else { return false }\n"
+sub("SwiftParser/Patterns.swift", ("  mutating func canParsePattern() -> Bool {\n", "  mutating func canParsePattern() -> Bool {\n" + LOOK))
+sub("SwiftParser/Types.swift", ("  mutating func canParseTypeScalar() -> Bool {\n", "  mutating func canParseTypeScalar() -> Bool {\n" + LOOK))
+# One pass over the element type instead of two at each level: `[[[[` took time
+# exponential in its depth, for array literals too (is `[[[[1]]]]` a type?).
+sub("SwiftParser/Types.swift",
+    ("""    // Check to see if we have an InlineArray sugar type.
+    do {
+      var lookahead = self.lookahead()
+      if lookahead.canParseInlineArrayTypeBody() {
+        self = lookahead
+        return true
+      }
+    }
+    guard self.canParseType() else {
+      return false
+    }
+    if self.consume(if: .colon) != nil {
+""", """    // Check to see if we have an InlineArray sugar type.
+    if self.at(.keyword(.repeat)) || withLookahead({ $0.canParseValueGenericArgument() }) {
+      var lookahead = self.lookahead()
+      if lookahead.canParseInlineArrayTypeBody() {
+        self = lookahead
+        return true
+      }
+      guard self.canParseType() else {
+        return false
+      }
+    } else {
+      // Both kinds start with a type: parse it once (PATCHES.md patch 15).
+      guard self.canParseTypeScalar() else {
+        return false
+      }
+      if self.consume(if: TokenSpec(.of, allowAtStartOfLine: false)) != nil {
+        return self.canParseGenericArgument() && self.consume(if: .rightSquare) != nil
+      }
+      if self.atContextualPunctuator("...") {
+        self.consumeAnyToken()
+      }
+    }
+    if self.consume(if: .colon) != nil {
+"""))
+# 16. A file full of errors. Describing or fixing a missing token copies every node
+# above it, and in a list of thousands of statements that is 100 KB a time: 260 KB
+# of `func f(a: Int = ` took over 6 GB.
+sub("SwiftParserDiagnostics/ParseDiagnosticsGenerator.swift",
+    ("  private var suppressRemainingDiagnostics: Bool = false\n",
+     "  private var suppressRemainingDiagnostics: Bool = false\n\n"
+     "  /// Stop after this many.\n  private var maximumCount: Int = .max\n\n"
+     "  /// These nodes are not looked at.\n  private var isIgnored: ((Syntax) -> Bool)? = nil\n"),
+    ("    for tree: some SyntaxProtocol\n  ) -> [Diagnostic] {\n    let diagProducer = ParseDiagnosticsGenerator()\n",
+     "    for tree: some SyntaxProtocol,\n    maximumCount: Int = .max,\n    ignoring isIgnored: ((Syntax) -> Bool)? = nil\n  ) -> [Diagnostic] {\n"
+     "    let diagProducer = ParseDiagnosticsGenerator()\n    diagProducer.maximumCount = maximumCount\n    diagProducer.isIgnored = isIgnored\n"),
+    ("    diagnostics.append(diagnostic)\n    self.handledNodes.append(contentsOf: handledNodes)\n",
+     "    self.handledNodes.append(contentsOf: handledNodes)\n    if let isIgnored, isIgnored(diagnostic.node) { return }\n"
+     "    diagnostics.append(diagnostic)\n"
+     "    if diagnostics.count >= maximumCount { suppressRemainingDiagnostics = true }\n"),
+    ("    if !node.hasError && !node.hasWarning {\n      return true\n    }\n    return handledNodes",
+     "    if suppressRemainingDiagnostics || (!node.hasError && !node.hasWarning) {\n      return true\n    }\n"
+     "    if let isIgnored, isIgnored(Syntax(node)) { return true }\n    return handledNodes"))
+# 17. A Fix-It without changes traps. `a \x1d= b` got one: the character before `=`
+# is no space, but the trivia before it has one.
+sub("SwiftParserDiagnostics/LexerDiagnosticMessages.swift",
+    ("      return [\n        FixIt(message: .insertWhitespace, changes: changes)\n      ]\n",
+     "      if changes.isEmpty { return [] }\n      return [\n        FixIt(message: .insertWhitespace, changes: changes)\n      ]\n"))
+# 18. Quadratic lexing, times what lookahead lexes again: every `“` without a `”`
+# scanned the rest of its line, and every `<<<<<<< ` without an end the rest of the
+# file. Both now stop at the next one like them, as editor placeholders do.
+sub("SwiftParser/Lexer/Cursor.swift",
+    ("        // If the character was incorrectly encoded, give up.\n        return nil\n",
+     "        // If the character was incorrectly encoded, give up.\n        return nil\n"
+     "      case .success(\"\\u{201C}\"):\n        return nil\n"),
+    ("    while !restOfBuffer.isAtEndOfFile {\n      restOfBuffer.advance(while: { $0.value != terminatorStart })\n\n",
+     "    let introducerStart = markerKind.introducer.first!\n"
+     "    while !restOfBuffer.isAtEndOfFile {\n"
+     "      restOfBuffer.advance(while: { $0.value != terminatorStart && $0.value != introducerStart })\n\n"
+     "      if restOfBuffer.previous == \"\\n\" || restOfBuffer.previous == \"\\r\", restOfBuffer.starts(with: markerKind.introducer),\n"
+     "        !restOfBuffer.starts(with: terminator)\n      {\n        return nil\n      }\n"))
+# 19. Trees exponential in the source: recovery for `var @a(...) x` keeps the
+# attributes and adds a copy with missing tokens, and `@abi(var @abi(var` nests that.
+sub("SwiftParser/Parser.swift",
+    ("  /// Creates a replicate of `syntax` with all tokens marked as missing.\n"
+     "  func withAllTokensMarkedMissing<T: RawSyntaxNodeProtocol>(syntax: T) -> T {\n",
+     "  /// Creates a replicate of `syntax` with all tokens marked as missing.\n"
+     "  /// Nil if `syntax` is large: replicas in replicas double the tree at each level.\n"
+     "  func withAllTokensMarkedMissing<T: RawSyntaxNodeProtocol>(syntax: T) -> T? {\n"
+     "    if RawSyntax(syntax).totalNodes > 500 { return nil }\n"))
+sub("SwiftParser/Declarations.swift",
+    ("          attrs.attributes = withAllTokensMarkedMissing(syntax: recoveredAttributes)\n",
+     "          attrs.attributes = withAllTokensMarkedMissing(syntax: recoveredAttributes) ?? attrs.attributes\n"))
+sub("SwiftParser/Specifiers.swift",
+    ("            type: self.withAllTokensMarkedMissing(syntax: type),\n",
+     "            type: self.withAllTokensMarkedMissing(syntax: type) ?? RawTypeSyntax(RawMissingTypeSyntax(arena: self.arena)),\n"))
+# 15, also: recovery looks along the whole line, in a loop that calls nothing with
+# a limit.
+sub("SwiftParser/Recovery.swift",
+    ("    while !self.at(.endOfFile) {\n      if !shouldSkipOverNewlines, self.atStartOfLine {\n",
+     "    while !self.at(.endOfFile), !self.lexemes.lookaheadTracker.pointee.isOverLimit {\n"
+     "      if !shouldSkipOverNewlines, self.atStartOfLine {\n"),
+    ("          while !lookahead.at(.endOfFile), !lookahead.currentToken.isAtStartOfLine {\n",
+     "          while !lookahead.at(.endOfFile), !lookahead.currentToken.isAtStartOfLine,\n"
+     "            !lookahead.lexemes.lookaheadTracker.pointee.isOverLimit\n          {\n"))

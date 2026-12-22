@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 /// To add verification for a specific instruction, let the instruction class conform to
 /// this protocol and implement the `verify` method.
-private protocol VerifiableInstruction : Instruction {
+protocol VerifiableInstruction : Instruction {
   func verify(_ context: VerifierContext)
 }
 
@@ -51,7 +51,7 @@ extension Function {
         inst.checkForwardingConformance()
         inst.checkGuaranteedResults()
 
-        if let verifiableInst = inst as? VerifiableInstruction {
+        if let verifiableInst = inst.nsilAsVerifiableInstruction {
           verifiableInst.verify(context)
         }
       }
@@ -109,11 +109,11 @@ extension Function {
 private extension Instruction {
   func checkForwardingConformance() {
     if bridged.shouldBeForwarding() {
-      require(self is ForwardingInstruction,
+      require(self.nsilAsForwardingInstruction != nil,
               "instruction \(self)\nshould conform to ForwardingInstruction",
               atInstruction: self)
     } else {
-      require(!(self is ForwardingInstruction),
+      require(!(self.nsilAsForwardingInstruction != nil),
               "instruction \(self)\nshould not conform to ForwardingInstruction",
               atInstruction: self)
     }
@@ -121,7 +121,7 @@ private extension Instruction {
 
   func checkGuaranteedResults() {
     for result in results where result.ownership == .guaranteed {
-      require(BeginBorrowValue(result) != nil || self is ForwardingInstruction || result.isGuaranteedApplyResult,
+      require(BeginBorrowValue(result) != nil || self.nsilAsForwardingInstruction != nil || result.isGuaranteedApplyResult,
               "\(result) must either be a BeginBorrowValue or a ForwardingInstruction",
               atInstruction: self)
     }
@@ -356,9 +356,11 @@ private extension Operand {
   var isMutatedAddress: Bool {
     assert(value.type.isAddress)
     switch instruction {
-    case let store as StoringInstruction:
+    case let store_ where store_.nsilAsStoringInstruction != nil:
+      let store = store_.nsilAsStoringInstruction!
       return self == store.destinationOperand
-    case let copy as SourceDestAddrInstruction:
+    case let copy_ where copy_.nsilAsSourceDestAddrInstruction != nil:
+      let copy = copy_.nsilAsSourceDestAddrInstruction!
       if self == copy.destinationOperand {
         return true
       } else if self == copy.sourceOperand && copy.isTakeOfSource {
@@ -388,11 +390,7 @@ private extension Operand {
   }
 }
 
-func registerVerifier() {
-  BridgedVerifier.registerVerifier(
-    { (bridgedCtxt: BridgedContext, bridgedFunction: BridgedFunction) in
-      let context = VerifierContext(_bridged: bridgedCtxt)
-      bridgedFunction.function.verify(context)
-    }
-  )
+/// Runs the verifier. The errors are in the module's `verifierErrors`.
+public func nsilVerify(_ function: Function, _ context: NsilContext) {
+  function.verify(VerifierContext(_bridged: context.bridged))
 }

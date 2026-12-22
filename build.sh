@@ -2,16 +2,18 @@
 # Build a freestanding x86-64 kernel (no external runtime) and a bootable Limine ISO.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Globs in byte order on every machine: the order of the sources is part of the
+# cache keys and of the output, and wbuild uses the same.
+export LC_ALL=C
 # SH12 (SELF_HOST_ROADMAP.md): WIFFER_PRINT_COMMANDS=1 prints every command a
 # full build runs, one per line, shell-quoted, in order, and runs and writes
 # nothing (the cache is ignored). `./run.sh --hosttest build` compares that
 # with `wbuild --dry-run` (lib/build). So every build command goes through
-# run, run_to or run_quiet, or prints its own line. Two things differ from a
-# real run: globs are in byte order (LC_ALL=C; a real build uses your locale's
-# collation, which wbuild can't know), and ENTRY_SYMS, which is read from the
-# linked kernel, is printed as $ENTRY_SYMS.
+# run, run_to or run_quiet, or prints its own line. One thing differs from a
+# real run: ENTRY_SYMS, which is read from the linked kernel, is printed as
+# $ENTRY_SYMS.
 PRINT=0
-if [[ "${WIFFER_PRINT_COMMANDS:-0}" == 1 ]]; then PRINT=1; export LC_ALL=C; fi
+if [[ "${WIFFER_PRINT_COMMANDS:-0}" == 1 ]]; then PRINT=1; fi
 quoted() { # <args...>: them, shell-quoted, into $QUOTED
   local a q="'\\''"
   QUOTED=""

@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 /// An instruction that forwards ownership from operands to results.
 ///
@@ -55,7 +55,7 @@ extension ForwardingInstruction {
     Ownership(bridged: bridged.ForwardingInst_forwardingOwnership())
   }
 
-  public func setForwardingOwnership(to ownership: Ownership, _ context: some MutatingContext) {
+  public func setForwardingOwnership(to ownership: Ownership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.ForwardingInst_setForwardingOwnership(ownership._bridged)
   }
@@ -73,7 +73,7 @@ extension Value {
   // Unlike definingInstruction, a value's forwardingInstruction is not necessarily a valid insertion point. 
   public var forwardingInstruction: ForwardingInstruction? {
     if let inst = definingInstructionOrTerminator {
-      return inst as? ForwardingInstruction
+      return inst.nsilAsForwardingInstruction
     }
     return nil
   }

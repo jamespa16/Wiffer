@@ -24,9 +24,9 @@ Update this file when you change a public surface.
 | `lib/<name>/` | Pure-Swift libraries (no OS calls), host-testable. |
 | `surface.swift`, `psf.swift`, `heap.swift` | Kernel files that are compiled into programs too (Surface/fonts via `lib/gui/SRCS`; the heap always). |
 | `hosttest/` | Host test harness for `lib/` (`./run.sh --hosttest`). |
-| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 8 documented patches), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into Wiffer yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
-| `tools/swallow/` | SH0 tooling: `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
-| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12). |
+| `vendor/` | Pinned Swift-project sources (Apache 2.0 + Runtime Library Exception), SH0 of `SELF_HOST_ROADMAP.md`: `swift-stdlib` (the EMBEDDED stdlib, gyb expanded), `swift-syntax` (SwiftSyntax, SwiftParser and companions, 19 documented patches; built into `lib/swallow`), `swift-compiler-sources` (`SIL`, `Optimizer`, SIL and type-layout docs), `swift-tests` (`test/embedded`, `test/SILOptimizer`), `ucd` (Unicode 17 data). Each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`. Not built into any Wiffer program yet; `tools/swallow/vendor.sh` reproduces it. Don't edit without logging it in `PATCHES.md`. |
+| `tools/swallow/` | Swallow tooling: `driver/` (the host `swallow`), `parsertests/` (generates the vendored parser tests), `conditions.py` (records `swiftc`'s `#if` answers), `vendor.sh`, `patch_swift_syntax.py`, `stage0.sh` (`./run.sh --hosttest swallow-stage0`: builds vendored SwiftParser as one module and parses the tree), `inventory.sh` + `analyze.py` (write `reached.txt`, `sil-insts.txt`, `features.txt`, baseline numbers). |
+| `tools/` | Generators and build helpers. `tools/gen_venus.py` + `tools/venus/` (pinned Venus/Vulkan XML, allowlist) generate `lib/venus/venus_generated.swift`. `tools/asm/wiffer_as.swift` is the host driver for `lib/asm` (`WIFFER_ASM=swallow ./build.sh`). `tools/wld/` is the host driver for lib/wld (SH3), `tools/wbuild/` for lib/build (SH12), `tools/selfhost/mkimage.py` builds the self-host disk (SH11). |
 | `rootfs/` | Files packed into the RAM filesystem (`/etc`, `/fonts`, `/www`, `/js`, ...). Programs are added to `/bin` at build time. |
 | `tests/serial_session.py` | The QEMU end-to-end harness (`./run.sh --test`). |
 
@@ -110,6 +110,23 @@ In the Wiffer shell a bare name runs `/bin/<name>`; `a | b` pipes; there is
 SLIRP: guest `10.0.2.15`, host/gateway `10.0.2.2`, DNS `10.0.2.3`. `/disk` is
 a persistent FAT32 volume (`build/disk.img`); everything else is RAM.
 
+`./run.sh --selfhost` boots a bigger machine from its own GPT disk
+(`build/selfhost.img`, made and kept up to date by
+`tools/selfhost/mkimage.py`): the EFI System Partition is at `/boot`, the
+first basic data partition at `/disk` (both found by type), and the
+checkout's tracked files are in `/disk/src/wiffer`. Partitions are block
+devices named after their disk (`vda1`, `vda2`; see `disks`). On the host,
+`tests/fat32.py --part data ls|cat|put|fsck build/selfhost.img ...` works on
+the data partition.
+
+A file on a disk is read as it is asked for, through a block cache of at
+most 1/16 of memory (256 MiB at most), so it may be bigger than memory. A
+handle opened for reading only sees later changes to the file; one opened
+for writing works on the file as it was at open, and its first write that
+isn't an append loads all of it (ENOMEM if it doesn't fit). An open file's
+bytes stay readable after it is removed or replaced; after its volume is
+unmounted, reads fail with EIO.
+
 ### Testing it
 
 * **Library code**: put it in `lib/`, test it on the host
@@ -163,8 +180,9 @@ These apply to programs and to `lib/`:
 
 Memory: the heap is the kernel's `heap.swift`, fed by `map()`/`unmap()`.
 Out of memory makes allocation return nil, so the program faults (address 0
-is unmapped). The user stack is 1 MiB with a guard page below it, so deep
-recursion faults: write parsers iteratively.
+is unmapped). The user stack is 1 MiB with a guard below it, so deep
+recursion faults: write parsers iteratively. A program that needs more says
+so in its ELF file (`PT_GNU_STACK`'s p_memsz: section 6, Address space).
 
 ---
 
@@ -669,8 +687,14 @@ ETIMEDOUT 110, ECONNREFUSED 111, EHOSTUNREACH 113, EALREADY 114,
 EINPROGRESS 115.
 
 **Address space** (`UserLayout`): image at `0x100_0000_0000`; `map()` from
-`0x4000_0000_0000`; stack top `0x7F80_0000_0000`, 1 MiB, guard page below;
-spawn args ≤ 256 and ≤ 64 KiB. The initial stack is SysV (argc, argv,
+`0x4000_0000_0000`; stack top `0x7F80_0000_0000`, 1 MiB (`stackSize`), 64 KiB
+guard below that `map()` never uses. A `PT_GNU_STACK` program header with a
+bigger p_memsz gets that much stack, up to 256 MiB (`maxStackSize`); pages
+are allocated as they are touched, for .bss too. (`user/user.ld` has the
+header with p_memsz 0. ld.lld ignores `-z stack-size` when the linker
+script lists the program headers.) Spawn args ≤ 32,768 and ≤ 2 MiB with
+their NULs; they are at the top of the stack, which grows by what they take
+beyond 64 KiB. The initial stack is SysV (argc, argv,
 NULL, envp, NULL, auxv); `_start` calls `wiffer_init`, then `main`, then
 `wiffer_exit`.
 
@@ -1598,11 +1622,10 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   every command of a full build, shell-quoted, one per line, and runs
   nothing. `--hosttest build` requires `wbuild --dry-run` to print the same,
   in every mode. **Change a command in both** `build.sh` and
-  `lib/build/build_toolset.swift`. Printing uses byte order for globs
-  (`LC_ALL=C`); a real `./build.sh` uses the order of your locale, so its
-  sources can be in another order than wbuild's.
-- **Keys.** Upstream: build.sh's own, so the two share `build/cache` when
-  build.sh runs with `LC_ALL=C`. Swallow: the commands, the tools' contents
+  `lib/build/build_toolset.swift`. Both take files in byte order
+  (build.sh sets `LC_ALL=C`), whatever your locale.
+- **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
+  Swallow: the commands, the tools' contents
   and the inputs' contents, without permission bits, so a tree has the same
   keys in Wiffer and on the host.
 - **Jobs** start in order as soon as their needs are done, within `-j`
@@ -1617,6 +1640,78 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   small table until its driver exists.
 - A manifest may not name files outside the tree, and circular `DEPS` are an
   error.
+
+### swallow
+
+Swallow's front end (SELF_HOST_ROADMAP.md SH4): Swift source to syntax trees
+and diagnostics, on the vendored swift-syntax. I/O-free. Marked `SLOW`: its
+host tests run only as `./run.sh --hosttest swallow`.
+
+```swift
+let front = SwlFrontEnd(configuration: SwlBuildConfiguration(target: .wiffer, conditions: ["DEBUG"]),  // or .linuxRaw
+                        limits: SwlLimits(),          // SwlLimits(stack: 8 << 20) for a bigger stack
+                        standardOperators: false)     // true: stdlib operators built in, no stdlib sources needed
+front.addModule("Swift", stdlibSources)               // [SwlSource(path:, bytes:)]
+let main = front.addModule("main", sources)           // sees operators of the modules before it
+for f in main.files { f.tree; f.resolved }            // as written; #if removed and operators folded
+for d in front.diagnostics { print(front.format(d)) }
+front.hasErrors; front.files; main.operators; front.parseOnly(source)
+```
+
+- `SwlFile`: `index path source tree resolved diagnostics isOverLimit
+  roundTrips treeHeight`. `range(of: node)` and `offset(of: position)` map
+  `resolved` back to bytes of the file; `location(offset)` gives a 1-based
+  line and byte column. `#sourceLocation` is not applied.
+- `SwlDiagnostic`: `severity message id file range notes fixIts`. `file`
+  indexes `front.files`, ranges are byte offsets (`SwlRange`), and nothing in
+  it refers to the tree.
+- `SwlLimits`: `nesting treeHeight fileSize diagnostics`. A file over a limit
+  gets one error, and its `resolved` is just `tree`.
+- Bad input gives diagnostics, never a trap. A module may redeclare another
+  module's operators, but not its own.
+- The vendored SwiftSyntax API is available in the same module. An
+  `Identifier` does not keep its token's arena alive, and an `ExprSyntax`
+  string literal traps if it isn't valid: use those for constants only.
+- **Host driver:** `tools/swallow/driver/build-driver.sh` builds
+  `build/tools/swallow`: `parse [--dump] [--time] <files|@list>` and
+  `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
+  [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.
+
+### nativesil
+
+SIL as Swift objects: the API of `swiftc`'s Swift `SIL` module (`Function`,
+`BasicBlock`, `Instruction`, `Builder`, `Type`, `Cloner`, ...), compiled from
+`vendor/swift-compiler-sources` over our own storage (SELF_HOST_ROADMAP.md SH5).
+`lib/nativesil/README.md` is its reference: the rules for clients (the module
+owns every node and must outlive all references), registering declarations,
+making instructions (`Builder` or `NsilInstSpec`), verifying, known
+differences. Don't edit `nsil_tables_generated.swift` or
+`nsil_casts_generated.swift` (`tools/swallow/gen_nsil_tables.py`,
+`gen_nsil_casts.py`).
+
+### siltext
+
+Reader and printer for the SIL text the pinned `swiftc` prints
+(SELF_HOST_ROADMAP.md SH5). I/O-free, streaming, no deps; malformed text is an
+error with a position.
+
+```swift
+let ctx = StxContext()                                     // interns names and types: equal ids, same type as written
+let reader = StxReader(ctx, mode: .printed, ...)           // .source for hand-written SIL; limits:, read: (a chunk source)
+while let item = try reader.next() { out(StxPrinter(ctx).print(item)) }   // throws(StxError)
+ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
+```
+
+- `StxFunction`: linkage, attributes, type, effects, optional `StxBody` (flat
+  arrays `blocks`, `blockArgs`, `insts`, `args`, side tables for debug
+  variables and locations). `StxUses` gives uses, predecessors, successors.
+- The instruction grammar is one table, `StxGrammar` in `insts.swift`. Unknown
+  opcodes and attributes are errors.
+- `StxTypeTable`: the types SIL headers declare; `add(declarationText)`,
+  `addShims()`, `endLibrary()`, `members(t)` (generic arguments substituted),
+  `triviality(t)`. No layout.
+- Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
+  also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
 
 ---
 

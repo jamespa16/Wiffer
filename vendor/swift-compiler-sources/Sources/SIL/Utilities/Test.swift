@@ -88,8 +88,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import SILBridging
+// import Basic
+// import SILBridging
 
 /// The primary interface to in-IR tests.
 public struct Test {
@@ -103,7 +103,7 @@ public struct Test {
 }
 
 /// The type of the closure passed to a Test.
-public typealias TestInvocation = @convention(thin) (Function, TestArguments, TestContext) -> ()
+public typealias TestInvocation = (Function, TestArguments, TestContext) -> ()
 
 
 public struct TestContext: MutatingContext {
@@ -136,10 +136,9 @@ extension BridgedTestArguments {
   public var native: TestArguments { TestArguments(bridged: self) }
 }
 
-/// Registration of each test in the SIL module.
-public func registerTests() {
-  // Register each test.
-  registerTests(
+/// All tests. Upstream registers them with C++.
+public func nsilTests() -> [Test] {
+  [
     parseTestSpecificationTest,
     basicBlockTest,
     postOrderBlocksTest,
@@ -160,51 +159,15 @@ public func registerTests() {
     forwardingUseDefTest,
     rangeTest,
     addressableTest
-  )
-
-  registerTestThunk(testThunk)
+  ]
 }
 
-private func registerTests(_ tests: Test...) {
-  tests.forEach { registerTest($0) }
-}
-
-private func registerTest(_ test: Test) {
-  test.name._withBridgedStringRef { ref in
-    registerTest(ref, castToOpaquePointer(fromInvocation: test.invocation))
-  }
-}
-
-/// The function called by the swift::test::FunctionTest which invokes the
-/// actual test function.
-///
-/// This function is necessary because tests need to be written in terms of
-/// native Swift types (Function, TestArguments, TestContext)
-/// rather than their bridged variants, but such a function isn't representable
-/// in C++. This thunk unwraps the bridged types and invokes the real function.
-private func testThunk(
-  _ erasedInvocation: UnsafeMutableRawPointer,
-  _ function: BridgedFunction,
-  _ arguments: BridgedTestArguments,
-  _ bridgedContext: BridgedContext) {
-  let invocation = castToInvocation(fromOpaquePointer: erasedInvocation)
-  let context = TestContext(bridged: bridgedContext)
-  invocation(function.function, arguments.native, context)
-}
-
-/// Bitcast a thin test closure to void *.
-///
-/// Needed so that the closure can be represented in C++ for storage in the test
-/// registry.
-private func castToOpaquePointer(fromInvocation invocation: TestInvocation) -> UnsafeMutableRawPointer {
-  return unsafeBitCast(invocation, to: UnsafeMutableRawPointer.self)
-}
-
-/// Bitcast a void * to a thin test closure.
-///
-/// Needed so that the closure stored in the C++ test registry can be invoked via the testThunk.
-private func castToInvocation(fromOpaquePointer erasedInvocation: UnsafeMutableRawPointer) -> TestInvocation {
-  return unsafeBitCast(erasedInvocation, to: TestInvocation.self)
+/// Runs the test of this name, which is what `specify_test` does. False if there is none.
+public func nsilRunTest(_ name: String, _ function: Function, _ arguments: NsilTestArguments,
+                        _ context: NsilContext) -> Bool {
+  guard let test = nsilTests().first(where: { $0.name == name }) else { return false }
+  test.invocation(function, BridgedTestArguments(arguments).native, TestContext(bridged: context.bridged))
+  return true
 }
 
 // Arguments:

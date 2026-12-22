@@ -28,7 +28,8 @@ Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 ./build.sh                       # kernel, /bin programs, ISOs (cached; WIFFER_REBUILD=1 forces)
 ./run.sh                         # boot in QEMU (desktop); --nographic, --nodesktop, --uefi, --smp N
 ./run.sh --hosttest [lib...]     # lib/ host tests: fast, no QEMU. Run these first.
-./run.sh --hosttest swallow-stage0  # slow (~5 min, 5 GB): vendored SwiftParser, one module, parses the tree (SH0)
+./run.sh --hosttest swallow      # slow (~10 min, 8 GB): lib/swallow, the vendored parser tests, fuzzer, whole-tree parse (SH4). Only runs when named
+./run.sh --hosttest swallow-stage0  # slow (~5 min, 6 GB): vendored SwiftParser, one module, parses the tree (SH0)
 ./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
 python3 tests/serial_session.py --web-only   # just the web part of the harness
 python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)
@@ -56,7 +57,8 @@ Say which of these you ran and which you didn't.
   no recursion on input depth.
 - Don't remove `-Xfrontend -disable-swift-specific-llvm-optzns` from the
   build flags (Swift's LLVM ARC passes broke Array copy-on-write).
-- Don't edit generated files: `lib/js-dom/jsdom_generated.swift` (from
+- Don't edit generated files: `lib/nativesil/nsil_*_generated.swift` (from
+  `tools/swallow/gen_nsil_*.py`), `lib/js-dom/jsdom_generated.swift` (from
   `lib/js-dom/idl/` via `tools/gen_bindings.py`), `lib/html/HTMLEntities.swift`
   and `HTMLNames.swift` (from `lib/html/tools/`).
 

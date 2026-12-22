@@ -101,6 +101,8 @@ func runSelfTests() -> Never {
 
     // Phase U: block devices.
     blockTests(&t)
+    blockCacheTests(&t) // SH11
+    gptTests(&t) // SH11
     diskLockTests(&t)
 
     // Phase V: PCI, CMOS RTC, virtio-blk (round trip only if vda exists).

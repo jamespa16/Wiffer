@@ -10,14 +10,14 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 /// A basic block argument.
 ///
 /// Maps to both, SILPhiArgument and SILFunctionArgument.
-public class Argument : Value, Hashable {
+public class Argument : NsilOwnedValueNode, Value, Hashable {
   public var definingInstruction: Instruction? { nil }
 
   public var parentBlock: BasicBlock {
@@ -32,12 +32,12 @@ public class Argument : Value, Hashable {
 
   public var isReborrow: Bool { bridged.isReborrow() }
 
-  public func set(reborrow: Bool, _ context: some MutatingContext) {
+  public func set(reborrow: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.setReborrow(reborrow)
   }
 
-  public func set(ownership: Ownership, _ context: some MutatingContext) {
+  public func set(ownership: Ownership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.setOwnership(ownership._bridged)
   }
@@ -99,7 +99,7 @@ final public class FunctionArgument : Argument {
   /// 2. lifetimeAnnotation
   /// 3. closureCapture
   /// 4. parameterPack
-  public func copyFlags(from arg: FunctionArgument, _ context: some MutatingContext) {
+  public func copyFlags(from arg: FunctionArgument, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.copyFlags(arg.bridged)
   }
@@ -206,7 +206,7 @@ public struct Phi {
 extension Phi {
   /// Return true of this phi is directly returned with no side effects between the phi and the return.
   public var isReturnValue: Bool {
-    if let singleUse = value.uses.singleUse, let ret = singleUse.instruction as? ReturnInstruction,
+    if let singleUse = value.uses.singleUse, let ret = singleUse.instruction.nsilAsReturnInstruction,
        ret.parentBlock == successor {
       for inst in successor.instructions {
         if inst.mayHaveSideEffects {

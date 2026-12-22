@@ -4,7 +4,8 @@
 An independent implementation written from Microsoft's FAT32 File System
 Specification (fatgen103), so it can cross-check the kernel's fat32.swift.
 Python 3 stdlib only. Images are whole-disk ("superfloppy") FAT32 with
-512-byte sectors and no partition table.
+512-byte sectors and no partition table, or (SH11) one FAT32 partition of a
+GPT image: `--part esp|data|N` before the command.
 
 CLI:
     fat32.py mkfs IMG [--size 64M] [--label WIFFER]
@@ -15,15 +16,18 @@ CLI:
     fat32.py rm IMG path [-r]
     fat32.py fsck IMG                    (exit 1 and print problems)
     fat32.py info IMG
+    fat32.py parts IMG                   list the GPT partitions
     fat32.py fixture IMG [--gzip OUT.gz] [--sparse OUT]
 
 API (for the test harness):
     mkfs(path, size=64*MiB, label="WIFFER", volume_id=None, when=None)
-    fsck(path) -> list[str]                  # [] when clean
-    Volume(path, readonly=False, when=None)  # context manager
+    fsck(path, part=None) -> list[str]       # [] when clean
+    partitions(path) -> list[Partition]      # number type offset size name
+    Volume(path, readonly=False, when=None, part=None)  # context manager
         .label .cluster_size .total_clusters .free_clusters
         .list(path) -> list[Entry]   .read(path) -> bytes
         .write(path, data)  .mkdir(path)  .remove(path, recursive=False)
+        .reserve(path, size)  .patch(path, offset, data)
         .exists(path) .stat(path) -> Entry  .walk(path="/") .tree()
         .sync()  .close()  .check() -> list[str]
     Entry(name, is_dir, size, short_name, cluster)
@@ -42,6 +46,8 @@ import os
 import struct
 import sys
 import time
+import uuid
+import zlib
 
 SECTOR = 512
 MiB = 1 << 20
@@ -457,9 +463,14 @@ def bpb_problems(b, file_size):
 
 # ---------------------------------------------------------------- mkfs
 
-def mkfs(path, size=64 * MiB, label="WIFFER", volume_id=None, when=None):
+APPEND_MARK = b"WIFAP001"      # boot sector bytes 52..<60: fat32.swift may append in place
+
+
+def mkfs(path, size=64 * MiB, label="WIFFER", volume_id=None, when=None, offset=None, appends=False):
     """Create (or overwrite) `path` as a superfloppy FAT32 image of `size`
-    bytes. Raises ValueError if the size can't hold 65525 clusters."""
+    bytes; with `offset`, format that part of an existing image instead (it
+    must be zeros). `appends`: let the kernel append in place, as its own
+    mkfs does. Raises ValueError if the size can't hold 65525 clusters."""
     if isinstance(size, str):
         size = parse_size(size)
     if size % SECTOR:
@@ -497,6 +508,8 @@ def mkfs(path, size=64 * MiB, label="WIFFER", volume_id=None, when=None):
     boot[71:82] = lab11
     boot[82:90] = b"FAT32   "
     boot[90:92] = b"\xCD\x18"               # not bootable: int 18h
+    if appends:
+        boot[52:60] = APPEND_MARK           # (reserved bytes of the BPB)
     boot[510:512] = b"\x55\xAA"
 
     fsinfo = bytearray(SECTOR)
@@ -511,13 +524,65 @@ def mkfs(path, size=64 * MiB, label="WIFFER", volume_id=None, when=None):
     if label:
         root[0:32] = short_entry(lab11, ATTR_VOLUME_ID, 0, 0, when)
 
-    with open(path, "wb") as f:
-        f.truncate(total * SECTOR)          # sparse zeros everywhere else
+    with open(path, "wb" if offset is None else "r+b") as f:
+        if offset is None:
+            f.truncate(total * SECTOR)      # sparse zeros everywhere else
         for sec, data in ((0, boot), (1, fsinfo), (6, boot), (7, fsinfo),
                           (reserved, fat0), (reserved + fatsz, fat0),
                           (reserved + nfats * fatsz, root)):
-            f.seek(sec * SECTOR)
+            f.seek((offset or 0) + sec * SECTOR)
             f.write(data)
+
+
+# ---------------------------------------------------------------- partitions (SH11)
+
+ESP_TYPE = uuid.UUID("C12A7328-F81F-11D2-BA4B-00A0C93EC93B")
+DATA_TYPE = uuid.UUID("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7")
+PARTITION_TYPES = {"esp": ESP_TYPE, "data": DATA_TYPE}
+Partition = collections.namedtuple("Partition", "number type offset size name")
+
+
+def partitions(path):
+    """The GPT partitions of an image (offset and size in bytes), from the
+    primary table; [] if it has none. ValueError if the table is damaged."""
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        mbr, h = f.read(SECTOR), f.read(SECTOR)
+        if len(h) < SECTOR or mbr[510:] != b"\x55\xAA" or 0xEE not in (mbr[450 + 16 * i] for i in range(4)):
+            return []
+        hsize, crc = struct.unpack_from("<II", h, 12)
+        first, last = struct.unpack_from("<QQ", h, 40)
+        at, count, esize, ecrc = struct.unpack_from("<QIII", h, 72)
+        if h[:8] != b"EFI PART" or not 92 <= hsize <= SECTOR or \
+                zlib.crc32(h[:16] + bytes(4) + h[20:hsize]) != crc:
+            raise ValueError(f"{path}: damaged GPT header")
+        if count > 1024 or not 128 <= esize <= 4096:
+            raise ValueError(f"{path}: bad GPT entry array")
+        f.seek(at * SECTOR)
+        raw = f.read(count * esize)
+        if zlib.crc32(raw) != ecrc:
+            raise ValueError(f"{path}: damaged GPT entries")
+    out = []
+    for i in range(count):
+        e = raw[i * esize:(i + 1) * esize]
+        if any(e[:16]):
+            a, b = struct.unpack_from("<QQ", e, 32)
+            if not first <= a <= b <= last or (b + 1) * SECTOR > size:
+                raise ValueError(f"{path}: partition {i + 1} is out of range")
+            out.append(Partition(i + 1, uuid.UUID(bytes_le=e[:16]), a * SECTOR, (b - a + 1) * SECTOR,
+                                 e[56:128].decode("utf-16-le", "replace").rstrip("\0")))
+    return out
+
+
+def find_partition(path, which):
+    """The partition `which` ("esp", "data" or a number) as (offset, size);
+    (0, None), the whole image, for None."""
+    if which is None:
+        return 0, None
+    for p in partitions(path):
+        if p.type == PARTITION_TYPES.get(which) or str(p.number) == str(which):
+            return p.offset, p.size
+    raise ValueError(f"{path}: no partition {which!r}")
 
 
 # ---------------------------------------------------------------- volume
@@ -528,10 +593,14 @@ class _Dir:
 
 class Volume:
     """An open FAT32 image. Mutating calls write through and sync before
-    returning; use as a context manager or call close()."""
+    returning; use as a context manager or call close(). `part`: the
+    partition to open ("esp", "data" or a number) of a GPT image."""
 
-    def __init__(self, path, readonly=False, when=None):
+    def __init__(self, path, readonly=False, when=None, part=None):
         self.path = path
+        self.part = part
+        self._base, self._size = find_partition(path, part)
+        self._dirs = {}            # cluster -> _Dir, as on disk
         self.readonly = readonly
         self.when = when
         self._f = open(path, "rb" if readonly else "r+b")
@@ -559,7 +628,7 @@ class Volume:
     # ---- raw I/O
 
     def _pread(self, off, n):
-        self._f.seek(off)
+        self._f.seek(self._base + off)
         data = self._f.read(n)
         if len(data) != n:
             raise FATError("corrupt", f"short read at offset {off}")
@@ -568,11 +637,11 @@ class Volume:
     def _pwrite(self, off, data):
         if self.readonly:
             raise FATError("readOnly")
-        self._f.seek(off)
+        self._f.seek(self._base + off)
         self._f.write(data)
 
     def _load(self):
-        size = os.fstat(self._f.fileno()).st_size
+        size = os.fstat(self._f.fileno()).st_size if self._size is None else self._size
         if size < SECTOR:
             raise FATError("notFAT32", "image smaller than one sector")
         b = parse_bpb(self._pread(0, SECTOR))
@@ -703,6 +772,12 @@ class Volume:
     # ---- directories
 
     def _read_dir(self, cluster):
+        d = self._dirs.get(cluster)
+        if d is None:
+            d = self._dirs[cluster] = self._load_dir(cluster)
+        return d
+
+    def _load_dir(self, cluster):
         d = _Dir()
         d.cluster = cluster
         d.chain = self.chain(cluster)
@@ -860,12 +935,41 @@ class Volume:
                                  first & 0xFFFF, len(data))
                 e[11] |= ATTR_ARCHIVE
                 self._write_slot(d, old.slot, bytes(e))
+                d.recs = parse_dir(d.raw)
         except BaseException:
+            self._dirs.clear()
             self._free(new)
             self._flush_fat()
             raise
         self._free(old_chain)
         self.sync()
+
+    def reserve(self, path, size):
+        """SH11: create a file of `size` bytes without writing its clusters
+        (they keep whatever the image has there: zeros, in a fresh one)."""
+        d, name, parts = self._parent(path)
+        if d is None or self._lookup(d, name) is not None:
+            raise FATError("exists", _join(parts))
+        if size > 0xFFFFFFFF:
+            raise FATError("noSpace", "a file is at most 4 GiB - 1")
+        new = self._alloc(-(-size // self.cluster_size))
+        self._flush_fat()
+        self._add(d, name, ATTR_ARCHIVE, new[0] if new else 0, size)
+        self.sync()
+
+    def patch(self, path, offset, data):
+        """SH11: overwrite bytes inside a file, in place."""
+        e = self.stat(path)
+        if e.is_dir or offset < 0 or offset + len(data) > e.size:
+            raise FATError("notFound", f"{path}: no bytes at {offset}")
+        chain, cs = self.chain(e.cluster), self.cluster_size
+        done = 0
+        while done < len(data):
+            i, within = divmod(offset + done, cs)
+            n = min(cs - within, len(data) - done)
+            self._pwrite(self._offset(chain[i]) + within, data[done:done + n])
+            done += n
+        self._f.flush()
 
     def mkdir(self, path):
         d, name, parts = self._parent(path)
@@ -884,6 +988,7 @@ class Volume:
             self._flush_fat()
             self._add(d, name, ATTR_DIRECTORY, new[0], 0)
         except BaseException:
+            self._dirs.clear()
             self._free(new)
             self._flush_fat()
             raise
@@ -907,6 +1012,7 @@ class Volume:
             d = self._dir_at(parts[:-1])
             r = self._lookup(d, name)
         chain = self.chain(r.cluster)
+        self._dirs.pop(r.cluster, None)
         self._delete(d, r)
         self._free(chain)
         self.sync()
@@ -938,19 +1044,22 @@ class Volume:
 
     def check(self):
         self.sync()
-        return fsck(self.path)
+        return fsck(self.path, self.part)
 
 
 # ---------------------------------------------------------------- fsck
 
-def fsck(path):
-    """Check an image; returns a list of problems ([] when clean)."""
+def fsck(path, part=None):
+    """Check an image (or one partition of it, as Volume's `part`); returns a
+    list of problems ([] when clean)."""
     p = []
+    base, size = find_partition(path, part)
     with open(path, "rb") as f:
-        size = os.fstat(f.fileno()).st_size
+        if size is None:
+            size = os.fstat(f.fileno()).st_size
 
         def rd(sector, count=1):
-            f.seek(sector * SECTOR)
+            f.seek(base + sector * SECTOR)
             return f.read(count * SECTOR).ljust(count * SECTOR, b"\0")
 
         if size < SECTOR:
@@ -1275,6 +1384,7 @@ def write_gzip(img, out):
 
 def _cli(argv=None):
     ap = argparse.ArgumentParser(prog="fat32.py", description="FAT32 image tool")
+    ap.add_argument("--part", metavar="P", help="work on a partition of a GPT image: esp, data or a number")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("mkfs", help="create a FAT32 image")
     s.add_argument("img")
@@ -1302,6 +1412,8 @@ def _cli(argv=None):
     s.add_argument("img")
     s = sub.add_parser("info", help="show volume geometry")
     s.add_argument("img")
+    s = sub.add_parser("parts", help="list the GPT partitions")
+    s.add_argument("img")
     s = sub.add_parser("fixture", help="build the kernel selftest fixture")
     s.add_argument("img")
     s.add_argument("--gzip", metavar="OUT")
@@ -1311,14 +1423,14 @@ def _cli(argv=None):
     if a.cmd == "mkfs":
         mkfs(a.img, parse_size(a.size), a.label)
     elif a.cmd == "ls":
-        with Volume(a.img, readonly=True) as v:
+        with Volume(a.img, readonly=True, part=a.part) as v:
             items = (v.walk(a.path) if a.R else
                      ((e.name, e) for e in v.list(a.path)))
             for name, e in items:
                 size = "" if e.is_dir else str(e.size)
                 print(f"{size:>10}  {name}{'/' if e.is_dir else ''}")
     elif a.cmd == "cat":
-        with Volume(a.img, readonly=True) as v:
+        with Volume(a.img, readonly=True, part=a.part) as v:
             data = v.read(a.path)
         sys.stdout.buffer.write(data)
     elif a.cmd == "put":
@@ -1327,34 +1439,38 @@ def _cli(argv=None):
         else:
             with open(a.hostfile, "rb") as f:
                 data = f.read()
-        with Volume(a.img) as v:
+        with Volume(a.img, part=a.part) as v:
             target = a.path
             if a.path.endswith("/") or (_split(a.path) and v.exists(a.path) and v.stat(a.path).is_dir):
                 target = a.path.rstrip("/") + "/" + os.path.basename(a.hostfile)
             v.write(target, data)
     elif a.cmd == "mkdir":
-        with Volume(a.img) as v:
+        with Volume(a.img, part=a.part) as v:
             v.mkdir(a.path)
     elif a.cmd == "rm":
-        with Volume(a.img) as v:
+        with Volume(a.img, part=a.part) as v:
             v.remove(a.path, recursive=a.r)
     elif a.cmd == "fsck":
-        problems = fsck(a.img)
+        problems = fsck(a.img, a.part)
         for x in problems:
             print(x)
         if problems:
             return 1
-        with Volume(a.img, readonly=True) as v:
+        with Volume(a.img, readonly=True, part=a.part) as v:
             n = sum(1 for _ in v.walk())
             print(f"{a.img}: clean, {n} files and directories, "
                   f"{v.free_clusters}/{v.total_clusters} clusters free")
     elif a.cmd == "info":
-        with Volume(a.img, readonly=True) as v:
+        with Volume(a.img, readonly=True, part=a.part) as v:
             b = v.bpb
             print(f"label {v.label!r}  id {v.volume_id:08X}")
             print(f"{b.tot32} sectors, {b.spc} sectors/cluster ({v.cluster_size} bytes), "
                   f"{b.reserved} reserved, {b.nfats} FATs of {b.fatsz} sectors")
             print(f"{v.total_clusters} clusters, {v.free_clusters} free, root at cluster {v.root_cluster}")
+    elif a.cmd == "parts":
+        names = {v: k for k, v in PARTITION_TYPES.items()}
+        for q in partitions(a.img):
+            print(f"{q.number}  {names.get(q.type, q.type)}  {q.offset // SECTOR:>10} +{q.size // SECTOR} sectors  {q.name}")
     elif a.cmd == "fixture":
         build_fixture(a.img)
         if a.gzip:

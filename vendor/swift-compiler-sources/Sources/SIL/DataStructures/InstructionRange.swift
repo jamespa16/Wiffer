@@ -46,19 +46,19 @@ public struct InstructionRange : CustomStringConvertible, NoReflectionChildren {
   // For efficiency, this set does not include instructions in blocks which are not the begin or any end block.
   private var inExclusiveRange: InstructionSet
 
-  public init(begin beginInst: Instruction, _ context: some Context) {
+  public init(begin beginInst: Instruction, _ context: any Context) {
     self = InstructionRange(beginBlock: beginInst.parentBlock, context)
     self.inExclusiveRange.insert(beginInst)
   }
 
   // Note: 'ends' are simply the instructions to insert in the range. 'self.ends' might not return the same sequence
   // as this 'ends' argument because 'self.ends' will not include block exits.
-  public init<S: Sequence>(begin beginInst: Instruction, ends: S, _ context: some Context) where S.Element: Instruction {
+  public init<S: Sequence>(begin beginInst: Instruction, ends: S, _ context: any Context) where S.Element: Instruction {
     self = InstructionRange(begin: beginInst, context)
     insert(contentsOf: ends)
   }
 
-  public init(for value: Value, _ context: some Context) {
+  public init(for value: Value, _ context: any Context) {
     if let inst = value.definingInstruction {
       self = InstructionRange(begin: inst, context)
     } else if let arg = value as? Argument {
@@ -68,7 +68,7 @@ public struct InstructionRange : CustomStringConvertible, NoReflectionChildren {
     }
   }
 
-  private init(beginBlock: BasicBlock, _ context: some Context) {
+  private init(beginBlock: BasicBlock, _ context: any Context) {
     self.blockRange = BasicBlockRange(begin: beginBlock, context)
     self.insertedInsts = InstructionSet(context)
     self.inExclusiveRange = InstructionSet(context)
@@ -224,7 +224,7 @@ extension InstructionRange {
   /// Returns .containsBegin, if this range has the same begin and end as the path.
   ///
   /// Precondition: `begin` dominates `end`.
-  public func overlaps(pathBegin: Instruction, pathEnd: Instruction, _ context: some Context) -> PathOverlap {
+  public func overlaps(pathBegin: Instruction, pathEnd: Instruction, _ context: any Context) -> PathOverlap {
     assert(pathBegin != pathEnd, "expect an exclusive path")
     if contains(pathBegin) {
       // Note: pathEnd != self.begin here since self.contains(pathBegin)

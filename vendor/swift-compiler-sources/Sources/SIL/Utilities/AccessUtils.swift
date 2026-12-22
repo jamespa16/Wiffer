@@ -277,10 +277,10 @@ public enum AccessBase : CustomStringConvertible, Hashable {
 
     func isDifferentAllocation(_ lhs: Value, _ rhs: Value) -> Bool {
       switch (lhs, rhs) {
-      case (is Allocation, is Allocation):
+      case (NsilProtocolPattern.Allocation, NsilProtocolPattern.Allocation):
         return lhs != rhs
-      case (is Allocation, is FunctionArgument),
-           (is FunctionArgument, is Allocation):
+      case (NsilProtocolPattern.Allocation, is FunctionArgument),
+           (is FunctionArgument, NsilProtocolPattern.Allocation):
         // A local allocation cannot alias with something passed to the function.
         return true
       default:
@@ -808,7 +808,7 @@ extension Value {
         value = operand.value
         continue
       }
-      if let transition = value.definingInstruction as? OwnershipTransitionInstruction {
+      if let transition = value.definingInstruction.nsilAsOwnershipTransitionInstruction {
         value = transition.operand.value
         continue
       }

@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 /// A utility to create new instructions at a given insertion point.
 public struct Builder {
@@ -30,7 +30,7 @@ public struct Builder {
   private let notifyNewInstruction: (Instruction) -> ()
 
   /// Creates a builder which inserts _before_ `insPnt`, using a custom `location`.
-  public init(before insPnt: Instruction, location: Location, _ context: some MutatingContext) {
+  public init(before insPnt: Instruction, location: Location, _ context: any MutatingContext) {
     context.verifyModifying(instruction: insPnt)
     self.init(insertAt: .before(insPnt), location: location, context.notifyInstructionChanged, context._bridged)
   }
@@ -41,7 +41,7 @@ public struct Builder {
   /// when we want to inherit the location of the closest non-meta instruction.
   /// For replacing an existing meta instruction with another, use
   /// ``Builder.init(replacing:_:)``.
-  public init(before insPnt: Instruction, _ context: some MutatingContext) {
+  public init(before insPnt: Instruction, _ context: any MutatingContext) {
     context.verifyModifying(instruction: insPnt)
     self.init(insertAt: .before(insPnt), location: insPnt.location,
               context.notifyInstructionChanged, context._bridged)
@@ -50,7 +50,7 @@ public struct Builder {
   /// Creates a builder which inserts _before_ `insPnt`, using the exact location of `insPnt`,
   /// for the purpose of replacing that meta instruction with an equivalent instruction.
   /// This function does not delete `insPnt`.
-  public init(replacing insPnt: MetaInstruction, _ context: some MutatingContext) {
+  public init(replacing insPnt: MetaInstruction, _ context: any MutatingContext) {
     context.verifyModifying(instruction: insPnt)
     self.init(insertAt: .before(insPnt), location: insPnt.location, context.notifyInstructionChanged, context._bridged)
   }
@@ -59,7 +59,7 @@ public struct Builder {
   ///
   /// TODO: this is usually incorrect for terminator instructions. Instead use
   /// `Builder.insert(after:location:_:insertFunc)` from OptUtils.swift. Rename this to afterNonTerminator.
-  public init(after insPnt: Instruction, location: Location, _ context: some MutatingContext) {
+  public init(after insPnt: Instruction, location: Location, _ context: any MutatingContext) {
     context.verifyModifying(instruction: insPnt)
     guard let nextInst = insPnt.next else {
       fatalError("cannot insert an instruction after a block terminator.")
@@ -72,11 +72,11 @@ public struct Builder {
   ///
   /// TODO: this is incorrect for terminator instructions. Instead use `Builder.insert(after:location:_:insertFunc)`
   /// from OptUtils.swift. Rename this to afterNonTerminator.
-  public init(after insPnt: Instruction, _ context: some MutatingContext) {
+  public init(after insPnt: Instruction, _ context: any MutatingContext) {
     self.init(after: insPnt, location: insPnt.location, context)
   }
 
-  public init(afterDefinitionOf value: Value, _ context: some MutatingContext) {
+  public init(afterDefinitionOf value: Value, _ context: any MutatingContext) {
     if let definingInstruction = value.definingInstruction {
       self.init(after: definingInstruction, context)
     } else if let arg = value as? Argument {
@@ -87,13 +87,13 @@ public struct Builder {
   }
 
   /// Creates a builder which inserts at the end of `block`, using a custom `location`.
-  public init(atEndOf block: BasicBlock, location: Location, _ context: some MutatingContext) {
+  public init(atEndOf block: BasicBlock, location: Location, _ context: any MutatingContext) {
     context.verifyIsTransforming(function: block.parentFunction)
     self.init(insertAt: .atEndOf(block), location: location, context.notifyInstructionChanged, context._bridged)
   }
 
   /// Creates a builder which inserts at the begin of `block`, using a custom `location`.
-  public init(atBeginOf block: BasicBlock, location: Location, _ context: some MutatingContext) {
+  public init(atBeginOf block: BasicBlock, location: Location, _ context: any MutatingContext) {
     context.verifyIsTransforming(function: block.parentFunction)
     let firstInst = block.instructions.first!
     self.init(insertAt: .before(firstInst), location: location, context.notifyInstructionChanged, context._bridged)
@@ -101,7 +101,7 @@ public struct Builder {
 
   /// Creates a builder which inserts at the begin of `block`, using the location of the first
   /// non-meta instruction of `block`.
-  public init(atBeginOf block: BasicBlock, _ context: some MutatingContext) {
+  public init(atBeginOf block: BasicBlock, _ context: any MutatingContext) {
     context.verifyIsTransforming(function: block.parentFunction)
     let firstInst = block.instructions.first!
     self.init(insertAt: .before(firstInst),
@@ -109,13 +109,13 @@ public struct Builder {
   }
 
   /// Creates a builder which inserts instructions into an empty function, using the location of the function itself.
-  public init(atStartOf function: Function, _ context: some MutatingContext) {
+  public init(atStartOf function: Function, _ context: any MutatingContext) {
     context.verifyIsTransforming(function: function)
     self.init(insertAt: .atStartOf(function), location: function.location,
               context.notifyInstructionChanged, context._bridged)
   }
 
-  public init(staticInitializerOf global: GlobalVariable, _ context: some MutatingContext) {
+  public init(staticInitializerOf global: GlobalVariable, _ context: any MutatingContext) {
     self.init(insertAt: .staticInitializer(global),
               location: Location.artificialUnreachableLocation, { _ in }, context._bridged)
   }
@@ -151,7 +151,7 @@ public struct Builder {
 
   private func notifyNew<I: Instruction>(_ instruction: I) -> I {
     notificationHandler.notifyChanges(.Instructions)
-    if instruction is FullApplySite {
+    if instruction.nsilAsFullApplySite != nil {
       notificationHandler.notifyChanges(.Calls)
     }
     if instruction is TermInst {
@@ -829,7 +829,7 @@ public struct Builder {
 
   public func createMetatype(
     ofInstanceType instanceType: CanonicalType,
-    representation: AST.`Type`.MetatypeRepresentation
+    representation: ASTType.MetatypeRepresentation
   ) -> MetatypeInst {
     let bridgedRep: BridgedASTType.MetatypeRepresentation
     switch representation {

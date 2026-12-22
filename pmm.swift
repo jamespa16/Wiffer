@@ -9,6 +9,28 @@
 
 let frameSize = 4096
 
+/// Is `word` on the kernel command line? For before the heap exists
+/// (kernelCmdlineHas allocates). `highmem` (SH11, for testing) hands out
+/// memory above 4 GiB first, so that rings, buffers, page tables, stacks and
+/// the heap all get addresses that don't fit in 32 bits.
+func bootCmdlineHas(_ word: StaticString) -> Bool {
+    guard let line = cmdline_request.response?.pointee.cmdline else { return false }
+    let n = word.utf8CodeUnitCount
+    var i = 0
+    while line[i] != 0 && i < 4096 {
+        if line[i] == 0x20 { i += 1; continue }
+        var j = 0
+        while line[i + j] != 0 && line[i + j] != 0x20 { j += 1 }
+        if j == n {
+            var same = true
+            for k in 0..<n where UInt8(bitPattern: line[i + k]) != word.utf8Start[k] { same = false }
+            if same { return true }
+        }
+        i += j
+    }
+    return false
+}
+
 /// Kernel image address H is also mapped at H - kernelAliasOffset (see
 /// mapLowerHalf). Must match the String literal rewrite in build.sh.
 let kernelAliasOffset: UInt = 0xffff_8000_0000_0000
@@ -101,6 +123,11 @@ struct FrameAllocator {
         for f in bitmapFirst..<(bitmapFirst + bitmapFrames) { setUsed(f, true) }
         usedFrames = bitmapFrames
         hint = bitmapFirst + bitmapFrames
+        let fourGiB = (4 << 30) / frameSize
+        if frameCount > fourGiB && bootCmdlineHas("highmem") { // SH11
+            hint = fourGiB
+            puts("pmm: highmem: allocating from 4 GiB up\n")
+        }
         return mapLowerHalf()
     }
 
