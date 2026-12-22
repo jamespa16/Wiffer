@@ -21,6 +21,7 @@ func libTests(_ t: Tests) {
     ntRun(t, stTestArrayCalls)
     stTestLarge(t)
     stTestSil(t)
+    stTestSpecialize(t)
     stTestUpstream(t)
 }
 
