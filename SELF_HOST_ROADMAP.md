@@ -824,9 +824,6 @@ tests take about ten minutes.
 - Only the Swift part of upstream's verifier exists here; the larger C++ one
   doesn't. The ownership and memory rules follow upstream's C++ but haven't been
   compared with `swiftc` yet.
-- Of 141 vendored pass files, 131 typecheck against it
-  (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
-  other 10 have 23 errors.
 
 *Loader and printer, working* (`lib/silload/README.md`); with rules checked against
 upstream and our own verifier:
@@ -855,6 +852,17 @@ upstream and our own verifier:
   functions are rejected, and 574,500 random changes didn't trap it. Every body of the
   corpus passes but the 66 named stdlib ones. **Missing:** a check of memory lifetimes
   (upstream's `MemoryLifetimeVerifier`).
+
+*Optimizer, working* (`lib/silopt/README.md`):
+- Upstream's Swift passes, analyses and utilities compile with scripted edits (tagged in
+  `PATCHES.md`), except two files that Wiffer has no use for. What is C++ below them is
+  ours.
+- **Upstream's own tests:** 173 of the 202 runs in `test/SILOptimizer` that need only
+  passes we have give the expected output. The other 29 are in
+  `tests/upstream-floor.txt` with a reason: 13 differ only in the symbol of a specialised
+  function, 6 need type sizes, 3 differ only in print, 3 don't load.
+- **Open:** the generic specialiser and the other mandatory passes that are C++ (SH9), and the
+  C++ passes of the performance pipeline.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 

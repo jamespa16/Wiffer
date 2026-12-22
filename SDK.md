@@ -1788,6 +1788,19 @@ never traps on bad SIL, which upstream's does, so don't call that one directly. 
 `.incomplete` for SILGen's output. It doesn't check that memory is initialised where it
 is read.
 
+### silopt
+
+`swiftc`'s Swift optimizer (its `Sources/Optimizer`) over `nativesil`, with what is C++
+below it upstream: dominators, loops, callees, pass manager, inliner, devirtualiser,
+ownership lowering (SELF_HOST_ROADMAP.md SH5). `lib/silopt/README.md` is its reference,
+with the differences from upstream. No generic specialiser yet.
+
+```swift
+let manager = SoptPassManager(module, SoptOptions())
+manager.run(named: ["simplification"]); manager.run(pipelines: SoptPipelines.performance())   // returns the names it doesn't have
+manager.errors                                                              // with options.verifyEach
+```
+
 ### sillower
 
 NativeSIL to machine code through `codegen` (SELF_HOST_ROADMAP.md SH6, in progress).
