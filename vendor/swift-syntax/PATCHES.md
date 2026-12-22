@@ -91,6 +91,48 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     all the symbol table's extension, member-type and registration requests, are
     `fatalError("TODO")` upstream. Nothing else in the module needs it.
 
+15. **Limits on the parser's recursion and work.** Upstream's
+    `maximumNestingLevel` counts open brackets, and only in some constructs:
+    `- - - x`, `try try x`, `else if` chains, `a -> b -> c`, `a ? b ? c` and
+    `A<A<A<` recurse without it, and lookahead has no limit at all, so a short
+    file could overflow the stack. Lookahead also takes time exponential in the
+    length of `actor actor actor` or of `[[[[` in a type. This can't be prevented
+    from outside the parser.
+    - `LookaheadTracker`, which a parser shares with its lookaheads, has a
+      `recursionLevel`, counted by at least one function in every cycle of calls,
+      and counts `steps`. The limits are in `lib/swallow/swl_parser_limits.swift` (which stage
+      0 compiles too), derived from `maximumNestingLevel` and the file's size.
+    - Past one, `remainingTokensIfMaximumNestingLevelReached` answers as it does
+      for brackets, or `skippedTokens` collects the rest of the file for
+      `expectEndOfFile`, which marks it `isMaximumNestingLevelOverflow`.
+    - `canRecoverTo` stops looking once past the limit on steps.
+    - `canParseCollectionTypeBody` tried `[N of T]` and then `[T]`, parsing the
+      first type twice at each level: `[[[[1]]]]` took 2^depth steps. It now parses
+      it once and then looks for `of`.
+
+    A file within the limits gets the tree it got before.
+
+16. **Files full of errors.** Describing a missing token, or making a Fix-It that
+    inserts one, copied every node above it, and in a long statement list that is
+    100 KB or more each time: a 260 KB file of unfinished functions took over 6 GB.
+    `ParseDiagnosticsGenerator.diagnostics(for:maximumCount:ignoring:)` can stop
+    early.
+
+17. **A trap in a Fix-It.** For a `=` after a control character after a space,
+    `TokenDiagnostic.fixIts(in:)` made a Fix-It with no changes, which its
+    initializer forbids. It makes none. Found by the front end's fuzzer.
+
+18. **Quadratic lexing.** Every `“` without a `”` scanned the rest of its line, and
+    every `<<<<<<< ` without an end the rest of the file, again at each lookahead:
+    40 KB of `@objc(“` took minutes. Both scans stop at the next opening
+    one, as the scan for the end of an editor placeholder does. Found by the fuzzer.
+
+19. **Trees exponential in the source.** To recover from `var @a(...) x` and
+    `() throws(T) -> U` with misplaced parts, the parser keeps the misplaced part and
+    puts a copy with missing tokens where it belongs; `@abi(var @abi(var` nests
+    that, doubling at each level. `withAllTokensMarkedMissing` makes no copy of more
+    than 500 nodes, and the place stays empty. Found by the fuzzer.
+
 SwiftIfConfig's use of SwiftSyntaxBuilder was only string literals as
 `ExprSyntax`; `lib/swallow/swl_vendor_support.swift` provides that by parsing the
 literal, as SwiftSyntaxBuilder does. SwiftSyntaxBuilder is not vendored, apart

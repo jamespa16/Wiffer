@@ -360,6 +360,7 @@ extension TokenDiagnostic {
         ]
       }
 
+      if changes.isEmpty { return [] }
       return [
         FixIt(message: .insertWhitespace, changes: changes)
       ]

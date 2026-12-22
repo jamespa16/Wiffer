@@ -2771,6 +2771,8 @@ extension Lexer.Cursor {
       case .error:
         // If the character was incorrectly encoded, give up.
         return nil
+      case .success("\u{201C}"):
+        return nil
       case .endOfString, .success("\u{201D}"):
         // If we found a closing quote, then we're done.  Just return the spot
         // to continue.
@@ -2915,9 +2917,15 @@ extension Lexer.Cursor {
     )
     let terminator = markerKind.terminator
     let terminatorStart = terminator.first!
+    let introducerStart = markerKind.introducer.first!
     while !restOfBuffer.isAtEndOfFile {
-      restOfBuffer.advance(while: { $0.value != terminatorStart })
+      restOfBuffer.advance(while: { $0.value != terminatorStart && $0.value != introducerStart })
 
+      if restOfBuffer.previous == "\n" || restOfBuffer.previous == "\r", restOfBuffer.starts(with: markerKind.introducer),
+        !restOfBuffer.starts(with: terminator)
+      {
+        return nil
+      }
       guard restOfBuffer.starts(with: terminator) else {
         _ = restOfBuffer.advance()
         continue

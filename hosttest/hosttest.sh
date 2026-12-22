@@ -97,6 +97,8 @@ run_lib() {
        -Xcc -mno-red-zone -emit-ir "${SRCS[@]}" -o "$OUT/$lib.elf.ll"; then
     echo "FAIL $lib: does not build for x86_64-unknown-none-elf"; return 1
   fi
+  # Only that it builds matters, and a SLOW lib's is big (swallow: 115 MB).
+  if [[ -f "lib/$lib/SLOW" ]]; then rm -f "$OUT/$lib.elf.ll"; fi
   # 2. Host test binary.
   TESTS=(lib/"$lib"/tests/*.swift)
   # lib/<lib>/TESTSRCS: test-only files from elsewhere (lib/vk reuses
