@@ -255,6 +255,7 @@ extension SwlExprChecker {
             decl.modifiers.insert(.implicit)
             decl.type = value
             declare(decl)
+            body.params.append(decl)
         }
         switch function.accessorKind {
         case .set, .willSet, .`init`: add("newValue")
@@ -272,6 +273,7 @@ extension SwlExprChecker {
         decl.isUnwrapped = p.flags.contains(.unwrapped)
         decl.isParameter = true
         declare(decl)
+        body.params.append(decl)
     }
 
     private func declareSelf(_ function: SwlDecl) {
@@ -297,6 +299,7 @@ extension SwlExprChecker {
         decl.modifiers.insert(.implicit)
         decl.type = type
         selfDecl = decl
+        body.selfDecl = decl
         home[decl.id] = -1
     }
     private func usesDynamicSelf(_ function: SwlDecl) -> Bool {

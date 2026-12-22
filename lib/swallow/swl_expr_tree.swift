@@ -303,6 +303,9 @@ public final class SwlBody {
     /// A local function's: what it uses of the functions around it.
     public internal(set) var captures: [SwlDecl] = []
     var uses: [SwlDecl] = []
+    /// `self` and the parameters that have a name, `newValue` included, as the body has them.
+    public internal(set) var selfDecl: SwlDecl?
+    public internal(set) var params: [SwlDecl] = []
     public internal(set) var hasErrors = false
     /// A body with more nodes than this is an error.
     static let maxNodes = 4_000_000
