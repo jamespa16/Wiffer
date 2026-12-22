@@ -35,6 +35,17 @@
 #                      mounted at /disk; made by tests/fat32.py if missing,
 #                      never touched if present); with --test the harness's
 #                      main session boots without its scratch disk too
+#   ./run.sh --selfhost   boot the self-host machine (SH11): from its own GPT
+#                      disk, build/selfhost.img (8 GiB, sparse), not the ISO,
+#                      with 8 GiB of RAM, and KVM where /dev/kvm is usable.
+#                      tools/selfhost/mkimage.py makes the image and brings it
+#                      up to date on every start: Limine, kernel and rootfs at
+#                      /boot, the checkout's tracked files in
+#                      /disk/src/wiffer. Works with --uefi, --nographic,
+#                      --nodesktop, --smp...; with --test it adds the
+#                      harness's `selfhost` section, on an image of its own
+#   ./run.sh --mem SIZE   guest RAM, QEMU's syntax (default 1G; 8G with
+#                      --selfhost, or env WIFFER_MEM). Not for --test
 #   ./run.sh --hosttest [lib...]   build and run the lib/ host tests (no QEMU;
 #                      see hosttest/hosttest.sh); must be the first option
 #   ./run.sh --test262   the full test262 execution run for lib/js (fetches the
@@ -70,7 +81,8 @@ if [[ "${1:-}" == "--test262-qemu" ]]; then
 fi
 
 KVM="${WIFFER_KVM:-0}"
-TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0 GPU=0 VENUS=0
+TEST=0 UEFI=0 NODESKTOP=0 NOGRAPHIC=0 NODISK=0 NONET=0 PCAP=0 GPU=0 VENUS=0 SELFHOST=0
+MEM=""
 SMP="${WIFFER_SMP:-4}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -84,6 +96,11 @@ while [[ $# -gt 0 ]]; do
     --gpu) GPU=1 ;;
     --venus) VENUS=1 ;;
     --kvm) KVM=1 ;;
+    --selfhost) SELFHOST=1 ;;
+    --mem)
+      [[ $# -ge 2 ]] || { echo "--mem needs a size" >&2; exit 1; }
+      MEM="$2"; shift ;;
+    --mem=*) MEM="${1#--mem=}" ;;
     --stride)
       (( TEST262_QEMU )) || { echo "--stride is a --test262-qemu option" >&2; exit 1; }
       [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "--stride needs a count" >&2; exit 1; }
@@ -97,6 +114,13 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ "$SMP" =~ ^[1-9][0-9]*$ ]] || { echo "invalid --smp count: $SMP" >&2; exit 1; }
+if (( SELFHOST )); then
+  MEM="${MEM:-${WIFFER_MEM:-8G}}"
+  [[ "${WIFFER_KVM:-}" != 0 && -r /dev/kvm && -w /dev/kvm ]] && KVM=1
+  (( NODISK || VENUS )) && { echo "--selfhost boots from its disk, without --venus" >&2; exit 1; }
+fi
+MEM="${MEM:-1G}"
+[[ "$MEM" =~ ^[1-9][0-9]*[MG]$ ]] || { echo "invalid --mem size: $MEM (like 512M or 8G)" >&2; exit 1; }
 # (With --test both may be given: each is its own harness section.)
 (( GPU && VENUS && ! TEST )) && { echo "--gpu and --venus are exclusive outside --test" >&2; exit 1; }
 
@@ -159,6 +183,7 @@ if (( TEST )); then
   (( NONET )) && export WIFFER_NONET=1
   (( GPU )) && export WIFFER_GPU=1
   (( VENUS )) && export WIFFER_VENUS=1
+  (( SELFHOST )) && export WIFFER_SELFHOST=1
   exec python3 tests/serial_session.py
 fi
 
@@ -172,16 +197,16 @@ DISPLAY_ARGS=(-serial stdio)
 # VK0: --gpu swaps the default VGA for virtio-vga; --venus for virtio-vga-gl
 # (3D, blob resources, Venus), which needs shareable guest RAM and a GL
 # display. -nographic means display none, which GL refuses: egl-headless.
-MEM_ARGS=(-m 1G)
+MEM_ARGS=(-m "$MEM")
 if (( GPU )); then
   EXTRA+=(-vga none -device virtio-vga)
 elif (( VENUS )); then
   QEMU="$VENUS_QEMU"
-  MEM_ARGS=(-m 1G -object memory-backend-memfd,id=mem,size=1G,share=on -machine memory-backend=mem)
+  MEM_ARGS=(-m "$MEM" -object "memory-backend-memfd,id=mem,size=$MEM,share=on" -machine memory-backend=mem)
   EXTRA+=(-vga none -device virtio-vga-gl,hostmem=1G,blob=true,venus=true)
   if [[ "$(uname -s)" == Darwin ]]; then
     # macOS: no memfd (POSIX shm instead); GL is ANGLE (GL ES only).
-    MEM_ARGS=(-m 1G -object memory-backend-shm,id=mem,size=1G,share=on -machine memory-backend=mem)
+    MEM_ARGS=(-m "$MEM" -object "memory-backend-shm,id=mem,size=$MEM,share=on" -machine memory-backend=mem)
     # virgl_render_server dlopens libMoltenVK.dylib by bare name, which dyld
     # doesn't look for in Homebrew's lib.
     export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
@@ -198,6 +223,14 @@ elif (( VENUS )); then
 fi
 # Phase V: the virtio disk. VK1: virtio 1.x only (disable-legacy=on).
 DISK=build/disk.img
+BOOT_ARGS=(-cdrom "$ISO" -boot d)
+if (( SELFHOST )); then # SH11
+  DISK=build/selfhost.img
+  CMDLINE=""
+  (( NODESKTOP )) && CMDLINE=nodesktop
+  python3 tools/selfhost/mkimage.py "$DISK" --cmdline "$CMDLINE"
+  BOOT_ARGS=()
+fi
 if (( ! NODISK )); then
   # Phase Y: a new image is formatted FAT32 (by the host tool) with a README.
   if [[ ! -f "$DISK" ]]; then
@@ -214,5 +247,5 @@ if (( ! NONET )); then
   EXTRA+=(-netdev user,id=n0 -device virtio-net-pci,netdev=n0,disable-legacy=on)
   (( PCAP )) && EXTRA+=(-object filter-dump,id=f0,netdev=n0,file=build/net.pcap)
 fi
-exec "$QEMU" -M q35 "${MEM_ARGS[@]}" -cpu max -smp "$SMP" -cdrom "$ISO" -boot d -no-reboot -no-shutdown \
+exec "$QEMU" -M q35 "${MEM_ARGS[@]}" -cpu max -smp "$SMP" ${BOOT_ARGS[@]+"${BOOT_ARGS[@]}"} -no-reboot -no-shutdown \
   ${EXTRA[@]+"${EXTRA[@]}"} "${DISPLAY_ARGS[@]}"
