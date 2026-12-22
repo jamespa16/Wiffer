@@ -42,6 +42,8 @@ struct SgnCapture {
     var kind: SgnCaptureKind
     /// The variable that has it here, if a capture list made one.
     var from: SwlDecl? = nil
+    /// A `mutating` method's `self` that a `[self]` made a `let`.
+    var isLet = false
 }
 
 /// A closure, autoclosure, `defer` or local function while the function around it is made.

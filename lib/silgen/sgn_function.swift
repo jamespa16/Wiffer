@@ -154,6 +154,8 @@ final class SgnFunction {
     /// property that this one overrides.
     var ownStorage: Int32 = -1, superStorage: Int32 = -1
     var captureLists: Set<Int32> = []
+    /// `self` is the `let` that a `[self]` around made of it.
+    var isSelfLet = false
     /// The statements of the main file.
     var isTopLevel = false
     var scopeOfFunction: NsilDebugScope?

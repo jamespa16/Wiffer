@@ -254,8 +254,8 @@ extension SgnFunction {
         }
         guard !queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
         let v = try pop(&queue)
-        // A class's method for a `mutating` one only reads the reference.
-        if v.isLValue, !t.isAddress(), c == .Direct_Guaranteed { return try load(v.value!, .guaranteed, isGuaranteed: true) }
+        // One that isn't `mutating` only reads what it gets for one that is.
+        if v.isLValue, !t.isAddress(), c == .Direct_Guaranteed || isTrivial(v.value!) { return try load(v.value!, .guaranteed, isGuaranteed: true) }
         if v.isLValue { return v }
         if v.type.getObjectType().sgnIsTuple, !want.sgnIsTuple {
             try split(v, &queue)

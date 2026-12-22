@@ -31,6 +31,7 @@ extension SgnFunction {
         case .memberRef, .subscriptRef:
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }
         case .load:
+            if isSelfLet, body[child()].kind == .declRef, body[child()].decl == body.selfDecl?.id { return try reference(child(), want) }
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(child(), .ownedObject, at: self.position(child())), want.afterSideEffects) }
         case .tupleElement where isLateLet(child()):
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }

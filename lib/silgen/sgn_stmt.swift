@@ -146,7 +146,8 @@ extension SgnFunction {
         for c in list {
             if c.kind == .selfMetatype { _ = try nextParameter(); continue }
             argumentCount += 1
-            let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = !isMutableCapture(d)
+            let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = c.isLet || !isMutableCapture(d)
+            if c.isLet { isSelfLet = true }
             (a as? FunctionArgument)?.bridged.nsilSetClosureCapture(true)
             var v = a, at = SgnVarLoc(value: a, box: nil)
             switch c.kind {
@@ -608,7 +609,7 @@ extension SgnFunction {
             try scope { () throws(SgnError) in
                 let at = self.variables[d.id]!.value
                 if at.bridged.getType().isAddress(), !self.isTuple(element), !at.bridged.getType().isMoveOnly() {
-                    try x.store(self, SgnValue(at), isInit: false)
+                    try x.store(self, x is SgnIgnored ? try self.plusOne(SgnValue(at)) : SgnValue(at), isInit: false)
                     return try x.finish(self)
                 }
                 let v = at.bridged.getType().isAddress() ? try self.plusOne(SgnValue(at)) : try self.readLet(at, .none)

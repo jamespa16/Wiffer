@@ -209,7 +209,10 @@ extension SgnFunction {
                 push(.endBorrow(b))
                 v = SgnValue(b)
             } else { v = x }
-        case .place(let l): return try addressOf(l)
+        case .place(let l):
+            if c == .Indirect_Inout || c == .Indirect_InoutAliasable { return try addressOf(l) }
+            // An iterator whose `next` isn't `mutating`, as a class's.
+            v = try single(try load(SgnLValue(parts: l.parts, kind: .ownedObject, type: l.type), .none))
         case .node(let id):
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
             if t.isAddress(), t.ast.isLoweredFunction() || t.ast.isOptional() || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {

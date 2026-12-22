@@ -159,6 +159,12 @@ extension SgnFunction {
     /// getDeclCaptureKind
     func capture(_ d: SwlDecl, isNoEscape: Bool) -> SgnCapture {
         // An initialiser's `self` is a place that it fills.
+        if isSelfLet, d.id == body.selfDecl?.id {
+            var c = SgnCapture(decl: d, kind: .constant)
+            if !isLoadable(lowered(e.captureType(c))) { c.kind = .immutable }
+            c.isLet = true
+            return c
+        }
         let isMade = d.id == selfDecl?.id && d.parent?.kind == .initializer && d.parent?.parent?.selfNominal?.kind != .class
         if isMade || isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
             return SgnCapture(decl: d, kind: .address)
@@ -219,7 +225,13 @@ extension SgnFunction {
         s.captures = used.map { capture($0, isNoEscape: isNoEscape && !escaping.contains($0.id)) } + dynamicSelf(body, node)
         // `[self]`: the body says `self`, but it has the one from the list.
         if n.kind == .closure, let me = body.selfDecl, let x = strongSelf(node) {
-            for i in s.captures.indices where s.captures[i].kind != .selfMetatype && s.captures[i].decl === me { s.captures[i].from = x }
+            for i in s.captures.indices where s.captures[i].kind != .selfMetatype && s.captures[i].decl === me {
+                // It is a `let` there, also in a `mutating` method.
+                s.captures[i] = capture(x, isNoEscape: isNoEscape && !escaping.contains(me.id))
+                s.captures[i].decl = me
+                s.captures[i].isLet = true
+                s.captures[i].from = x
+            }
         }
         s.lowered = isForC ? lowered(t).ast : expected.ast
         return entity(node, s)
