@@ -22,6 +22,10 @@ final class XMachine {
     let mem: UnsafeMutableRawPointer
     let base: UInt64, size: UInt64
     var stackLow: UInt64 = 0, stackHigh: UInt64 = 0
+    /// Code from another compiler: it may use the 128 bytes below rsp, and it relies on
+    /// bsf and bsr of 0 leaving their destination alone, as processors do.
+    var foreign = false
+    private var redZone: UInt64 { foreign ? 128 : 0 }
     var stop = XStop.running
     var steps = 0
     /// Writes in this range are recorded as (offset, size, value, address of the instruction).
@@ -47,7 +51,7 @@ final class XMachine {
 
     @inline(__always) func check(_ a: UInt64, _ n: UInt64) -> Bool {
         if a < base || a &+ n > base &+ size || a &+ n < a { fail("bad address \(hex64(a))"); return false }
-        if a >= stackLow && a < r[4] { fail("access below rsp: \(hex64(a))"); return false }
+        if a >= stackLow && a &+ redZone < r[4] { fail("access below rsp: \(hex64(a))"); return false }
         return true
     }
     func read(_ a: UInt64, _ n: Int) -> UInt64 {
@@ -281,6 +285,12 @@ final class XMachine {
         stop = .running
         steps = 0
         pushValue(XMachine.returnTo)
+        return go(address, limit: limit)
+    }
+    /// The `syscall` instruction; nil: not known. A machine that stops sets `stop`.
+    var onSyscall: ((XMachine) -> Void)? = nil
+    /// Run from an address until something stops the machine; `stop` is `.running` before.
+    func go(_ address: UInt64, limit: Int) -> XStop {
         rip = address
         undef = 31
         while stop == .running {
@@ -477,6 +487,10 @@ final class XMachine {
         let n = b & 1 != 0 ? size : 1
         switch b {
         case 0x0b: rip = start; stop = .trapped
+        case 0x05:
+            guard let f = onSyscall else { fail("syscall"); return }
+            r[1] = rip; r[11] = 0x202
+            f(self)
         case 0x1f: _ = modrm()
         case 0x40...0x4f:
             let m = modrm(), v = get(m, size)
@@ -531,6 +545,7 @@ final class XMachine {
                 setReg(regField, size, c, rex: true)
             } else {
                 zf = v == 0; undef = 29
+                if v == 0 && foreign { return }
                 // The destination is undefined for 0: make that visible.
                 let c: UInt64 = v == 0 ? 0x5a5a_5a5a_5a5a_5a5a : b == 0xbc ? UInt64(v.trailingZeroBitCount) : 63 - UInt64(v.leadingZeroBitCount)
                 setReg(regField, size, c, rex: true)
