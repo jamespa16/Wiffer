@@ -199,6 +199,7 @@ public struct NsilDeclFlags: OptionSet {
   public static let isFailable = NsilDeclFlags(rawValue: 8192)
   public static let isIsolated = NsilDeclFlags(rawValue: 16384)
   public static let isActor = NsilDeclFlags(rawValue: 32768)
+  public static let isFinal = NsilDeclFlags(rawValue: 65536)
 
   mutating func set(_ f: NsilDeclFlags, _ on: Bool) { if on { insert(f) } else { remove(f) } }
 }

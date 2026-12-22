@@ -54,6 +54,8 @@ public class NsilContext {
     }
   }
 
+  func moveFunctionBody(_ from: NsilFunctionNode, _ to: NsilFunctionNode) { module.moveBody(from, to) }
+
   /// A function like `from` with other parameters (SILPassManager.cpp: used for
   /// specialised closures and capture promotion).
   public func createEmptyFunction(_ name: String, _ parameters: [BridgedParameterInfo], hasSelfParam: Bool,
@@ -201,7 +203,7 @@ public struct BridgedContext {
     return BridgedFunction(obj: SwiftObject(f))
   }
   public func moveFunctionBody(_ from: BridgedFunction, _ to: BridgedFunction) {
-    module.moveBody(from.node, to.node)
+    native.moveFunctionBody(from.node, to.node)
   }
   public func splitBlockBefore(_ i: BridgedInstruction) -> BridgedBasicBlock {
     let new = createBlockAfter(i.getParent())
@@ -264,7 +266,12 @@ extension NsilModule {
     from.lastBlock = nil
     let owner = SwiftObject(to)
     var b = to.firstBlock
-    while let p = b { nsilBlock(p).parent = owner; b = nsilBlock(p).nsilNext }
+    while let p = b {
+      nsilBlock(p).parent = owner
+      nsilBlock(p).nsilNumber = to.blockNumbers
+      to.blockNumbers += 1
+      b = nsilBlock(p).nsilNext
+    }
     // Undefs belong to the function that has the uses.
     let undefs = from.undefs
     from.undefs = [:]

@@ -14,6 +14,7 @@ enum NsilBit {
   static var lexical: Int { 9 }                 // alloc_stack
   static var fromVarDecl: Int { 10 }            // alloc_stack, begin_borrow, move_value
   static var moveable: Int { 11 }               // alloc_stack, alloc_box, debug_value
+  static var stackNotNested: Int { 12 }         // alloc_stack
   static var reflection: Int { 12 }             // alloc_box
   static var inferredImmutable: Int { 13 }      // alloc_box
   static var deref: Int { 8 }                   // debug_value: op_deref

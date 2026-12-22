@@ -5,7 +5,8 @@
 /// can be shared, must outlive it.
 public final class NsilModule {
   public let ast: NsilASTContext
-  public let swiftModule: ModuleDecl
+  /// It belongs to `ast`, which may go before this field is released.
+  unowned(unsafe) public let swiftModule: ModuleDecl
   public var stage = BridgedContext.SILStage.Raw
   /// False in modules with opaque values: `alloc_stack`-free SIL before AddressLowering.
   public var hasLoweredAddresses = true
@@ -23,6 +24,8 @@ public final class NsilModule {
   private var functionsByName: [swift.Identifier: SwiftObject] = [:]
   private(set) var globalList: [SwiftObject] = []
   private var globalsByName: [swift.Identifier: SwiftObject] = [:]
+  /// Something waits for `flushDeleted`.
+  public var hasDeleted: Bool { !deleted.isEmpty || !deletedValues.isEmpty }
   public private(set) var vTables: [NsilVTable] = []
   private var vTableByClass: [SwiftObject: Int] = [:]
   private var witnessTableByConformance: [UnsafeMutableRawPointer: Int] = [:]
@@ -79,6 +82,7 @@ public final class NsilModule {
     f.nsilLinkage = linkage
     f.flags.set(.hasOwnership, hasOwnership)
     let p = SwiftObject(f)
+    functionList.last?.getAs(NsilFunctionNode.self).nextInModule = p
     functionList.append(p)
     functionsByName[id] = p
     return f
@@ -95,7 +99,11 @@ public final class NsilModule {
     let p = SwiftObject(f)
     dropAll(p)
     functionsByName[f.nameIdentifier] = nil
-    functionList.removeAll { $0 == p }
+    if let i = functionList.firstIndex(of: p) {
+      // The erased function keeps its link, for iterators.
+      if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = f.nextInModule }
+      functionList.remove(at: i)
+    }
     deletedValues.append(p)
     return true
   }
@@ -123,6 +131,7 @@ public final class NsilModule {
     g.nsilLinkage = linkage
     g.nsilIsLet = isLet
     let p = SwiftObject(g)
+    globalList.last?.getAs(NsilGlobalNode.self).nextInModule = p
     globalList.append(p)
     globalsByName[id] = p
     return g
@@ -160,12 +169,14 @@ public final class NsilModule {
                                isSpecialized: Bool = false, entries: [BridgedWitnessTableEntry]) -> NsilWitnessTable {
     let t = NsilWitnessTable(c, nil, entries, isDeclaration, isSpecialized, linkage)
     if let p = c.opaqueValue { witnessTableByConformance[p] = witnessTables.count }
+    witnessTables.last?.next = t
     witnessTables.append(t)
     return t
   }
   public func makeDefaultWitnessTable(_ p: ProtocolDecl, linkage: BridgedLinkage = .Hidden,
                                       entries: [BridgedWitnessTableEntry]) -> NsilWitnessTable {
     let t = NsilWitnessTable(BridgedConformance(), p, entries, false, false, linkage)
+    defaultWitnessTables.last?.next = t
     defaultWitnessTables.append(t)
     return t
   }
@@ -271,6 +282,11 @@ public class NsilFunctionNode: NsilObject {
   // nsil_sets.swift
   final var newestBitfield: NsilBitfield? = nil
   final var currentBitfieldID: UInt32 = 1
+  /// The number that the next block gets.
+  final var blockNumbers: Int32 = 0
+  /// For the client: what a pass manager keeps for each function.
+  final var clientData: AnyObject? = nil
+  final var nextInModule: SwiftObject? = nil
 
   public final var nsilFlags: NsilFunctionFlags { get { flags } set { flags = newValue } }
   final var flags = NsilFunctionFlags()
@@ -298,6 +314,7 @@ public class NsilGlobalNode: NsilObject {
   final var nsilLinkage = BridgedLinkage.Hidden
   final var nsilIsLet = false
   final var initializer: SwiftObject? = nil     // a block
+  final var nextInModule: SwiftObject? = nil
   final var nsilDecl: OptionalSwiftObject = nil
   public final var nsilMarkedAsUsed = false
   public final var nsilIsConst = false
@@ -329,6 +346,8 @@ public final class NsilWitnessTable {
   public let isDeclaration: Bool
   public let isSpecialized: Bool
   public let linkage: BridgedLinkage
+  /// The next one in the module's list.
+  unowned(unsafe) public fileprivate(set) var next: NsilWitnessTable? = nil
   init(_ c: BridgedConformance, _ p: ProtocolDecl?, _ e: [BridgedWitnessTableEntry], _ d: Bool, _ s: Bool, _ l: BridgedLinkage) {
     conformance = c; defaultProtocol = p; entries = e; isDeclaration = d; isSpecialized = s; linkage = l
     for x in e { x.getMethodWitness().obj?.getAs(NsilFunctionNode.self).refCount += 1 }

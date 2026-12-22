@@ -299,6 +299,13 @@ public struct BridgedBuilder {
       $0.flags[NsilBit.fromVarDecl] = isFromVarDecl
     }
   }
+  public func createMoveValue(_ v: BridgedValue, _ isLexical: Bool, _ hasPointerEscape: Bool, _ isFromVarDecl: Bool) -> Inst {
+    make(.moveValueInst, [v.obj], v.getType()) {
+      $0.flags[NsilBit.isLexical] = isLexical
+      $0.flags[NsilBit.pointerEscape] = hasPointerEscape
+      $0.flags[NsilBit.fromVarDecl] = isFromVarDecl
+    }
+  }
   public func createBorrowedFrom(_ v: BridgedValue, _ enclosing: BridgedValueArray) -> Inst {
     make(.borrowedFromInst, [v.obj] + enclosing.objects, v.getType())
   }

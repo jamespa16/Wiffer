@@ -10,8 +10,8 @@ structs with the members that the C++ headers declare. So the API is upstream's 
 construction, and a new upstream version is a merge, not a rewrite.
 SELF_HOST_ROADMAP.md SH5 is the plan it belongs to.
 
-Not here: reading or printing SIL text (`lib/siltext`), the pass manager, and the
-analyses that are C++ upstream (dominators, alias, callees, loops).
+Not here: reading or printing SIL text (`lib/siltext`), and the pass manager, the passes
+and the analyses that are C++ upstream (`lib/silopt`).
 
 ## Files
 
@@ -95,8 +95,8 @@ largest program, has 5.7 million instructions at `-Osize`, which would be about
   where upstream calls `fatalError`.
 - `nsilRunTest(name, ...)` runs upstream's in-IR tests (`specify_test`), which print.
 - `./run.sh --hosttest nativesil`: 1 minute, 1 GB for the compiler.
-- `tools/swallow/check_optimizer.sh WORKDIR` typechecks upstream's passes against
-  this library and groups the errors.
+- Upstream's passes run on this library in `lib/silopt`, which also has more checks
+  of a function (`sopt_verify.swift`).
 
 ## Known differences
 

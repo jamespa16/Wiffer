@@ -327,3 +327,56 @@ func ntTestLarge(_ t: Tests, _ w: NtWorld) {
     }
 }
 func ntReport(_ s: String) { print(s) }
+
+/// What a pass manager and an inliner (lib/silopt) need from the storage.
+func ntTestClients(_ t: Tests, _ w: NtWorld) {
+    t.section("clients")
+    let a = w.function("a", []), b = w.function("b", []), c = w.function("c", [])
+    let na = a.f.bridged.node, nb = b.f.bridged.node, nc = c.f.bridged.node
+    t.check(na.nextInModule == SwiftObject(b.f) && nb.nextInModule == SwiftObject(c.f) && nc.nextInModule == nil, "functions are linked")
+    a.ret()
+    t.check(!w.module.hasDeleted, "nothing is deleted")
+    t.check(w.module.eraseFunction(b.f), "erased")
+    t.check(na.nextInModule == SwiftObject(c.f) && nb.nextInModule == SwiftObject(c.f), "the link skips an erased function, which keeps its own")
+    t.check(w.module.hasDeleted, "something is deleted")
+    w.module.flushDeleted()
+    t.check(!w.module.hasDeleted, "flushed")
+    let g = w.module.makeGlobal("g", w.int.bridged)!, h = w.module.makeGlobal("h", w.int.bridged)!
+    t.check(g.bridged.node.nextInModule == SwiftObject(h), "globals are linked")
+
+    // Numbers of blocks: never used twice, and below the function's counter.
+    let x = c.block(), y = c.block()
+    let numbers = [c.entry, x, y].map { nsilBlock($0.bridged.obj).nsilNumber }
+    t.check(numbers[0] == 0 && numbers[1] == 1 && numbers[2] == 2 && nc.blockNumbers == 3, "block numbers")
+    c.context.erase(block: y)
+    let z = c.context.createBlock(after: c.entry)
+    t.check(nsilBlock(z.bridged.obj).nsilNumber == 3 && nc.blockNumbers == 4, "a new block has a new number")
+    c.context.erase(block: z)
+
+    // Cloning blocks into another function: the clones' scopes are inlined at the call.
+    let inner = w.module.makeScope(loc: w.module.fileLocation("x.swift", line: 1, column: 1), parent: nil, function: c.f)
+    let place = w.module.fileLocation("x.swift", line: 2, column: 3, scope: inner)
+    _ = c.b.createBranch(to: x)
+    var s = NsilInstSpec(.integerLiteralInst)
+    s.location = place; s.types = [w.i64.bridged]; s.payload = 5
+    _ = c.at(x).ntAppend(w, s)
+    c.ret(x)
+    let d = w.function("d", [])
+    let outer = w.module.makeScope(loc: w.module.fileLocation("y.swift", line: 9, column: 9), parent: nil, function: d.f)
+    let cloner = NsilInstCloner(w.module)
+    cloner.function = d.f.bridged.node
+    cloner.scopes = [:]
+    cloner.inlinedAt = outer
+    let order = cloner.cloneBlocks(from: c.entry.bridged.obj, to: d.entry.bridged.obj)
+    t.check(order.count == 2 && order[0] == c.entry.bridged.obj && order[1] == x.bridged.obj, "blocks in dominance order")
+    t.equal(ntCount(d.f.blocks), 2, "cloned blocks")
+    if let i = Array(d.f.blocks)[1].instructions.first, let scope = i.bridged.node.nsilLocation.scope?.getAs(NsilDebugScope.self) {
+        t.check(scope !== inner && scope.inlinedCallSite === outer && scope.function == SwiftObject(c.f), "the scope is inlined")
+    } else { t.check(false, "the clone has a scope") }
+    t.equal(d.verify(), "", "the clone verifies")
+
+    let e = w.function("e", [(w.c, .Direct_Owned)], [(w.c, .Owned)])
+    let moved = e.b.bridged.createMoveValue(e.args(0).bridged, true, false, true).instruction as! MoveValueInst
+    t.check(moved.isLexical && moved.isFromVarDecl && !moved.hasPointerEscape, "move_value's flags")
+    _ = e.b.createReturn(of: moved)
+}

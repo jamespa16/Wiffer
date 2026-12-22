@@ -175,6 +175,9 @@ public class NsilBlockNode: NsilObject {
   final var firstPred: UnsafeMutablePointer<NsilSuccessor>? = nil
   final var setBits: UInt32 = 0
   final var setID: UInt32 = 0
+  /// Different for all blocks that the function has had, and below its `blockNumbers`:
+  /// analyses index arrays with it. Not the position.
+  final var nsilNumber: Int32 = 0
 }
 
 @inline(__always) func nsilInst(_ p: SwiftObject) -> NsilInstNode { p.getAs(NsilInstNode.self) }
@@ -389,6 +392,8 @@ extension NsilModule {
   func insertBlock(_ p: SwiftObject, in function: SwiftObject, after: SwiftObject?) {
     let b = nsilBlock(p), f = function.getAs(NsilFunctionNode.self)
     b.parent = function
+    b.nsilNumber = f.blockNumbers
+    f.blockNumbers += 1
     b.nsilPrevious = after
     b.nsilNext = after == nil ? f.firstBlock : nsilBlock(after!).nsilNext
     if let a = after { nsilBlock(a).nsilNext = p } else { f.firstBlock = p }
