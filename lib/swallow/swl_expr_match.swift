@@ -261,8 +261,8 @@ extension SwlExprChecker {
         if let inner = object(b) {
             if object(a) != nil { list.append(.optionalToOptional) }
             if !list.contains(.arrayToPointer), !list.contains(.stringToPointer), !list.contains(.pointerToPointer) {
-                let depthA = optionalDepth(a), depthB = optionalDepth(b)
-                if object(a) == nil || depthB > depthA || isVariableOrMember(withoutOptionals(resolvedInner(b))) || isVariableOrMember(withoutOptionals(resolvedInner(a))) { list.append(.valueToOptional) }
+                func depth(_ t: SwlType) -> Int { var t = t, n = 0; while let inner = object(t) { t = inner; n += 1 }; return n }
+                if isVariableOrMember(withoutOptionals(b)) || depth(b) > depth(a) { list.append(.valueToOptional) }
             }
             _ = inner
         }
@@ -282,7 +282,6 @@ extension SwlExprChecker {
         add(SwlConstraint(kind: .disjunction, a: a, b: b, loc: loc, extra: Int32(choices.count - 1), relation: kind))
         return .solved
     }
-    private func resolvedInner(_ t: SwlType) -> SwlType { simplify(t) }
     private func optionalDepth(_ t: SwlType) -> Int {
         var t = resolved(t), n = 0
         while let inner = object(t) { t = resolved(inner); n += 1 }
