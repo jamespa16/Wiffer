@@ -316,6 +316,7 @@ extension StxParser {
             e.type = have
             if looking(at: "...") { pos &+= 3; e.flags |= StxElemFlags.variadic; gap() }
             elemStack.append(e)
+            if skipsDefaultValues { try defaultValue() }
             if c == 0x2c { pos &+= 1; try tupleLabel(); return .none }
             guard c == 0x29 else { throw error("expected ',' or ')'") }
             pos &+= 1
@@ -437,6 +438,35 @@ extension StxParser {
     }
 
     // MARK: pieces
+
+    /// After a tuple element of an enum case: skips ` = nil`, any expression up to the comma
+    /// or parenthesis that ends the element.
+    private func defaultValue() throws(StxError) {
+        gap()
+        guard c == 0x3d else { return }
+        // Without an end, reading goes on here.
+        let start = pos
+        var depth = 0, angles = 0
+        while pos < end {
+            switch c {
+            case 0x28, 0x5b, 0x7b: depth += 1
+            case 0x29 where depth == 0: return
+            case 0x29, 0x5d, 0x7d: depth -= 1
+            case 0x2c where depth <= 0 && angles == 0: return
+            // Generic arguments; an operator has blanks around it.
+            case 0x3c where depth == 0 && Self.isIdent(p[pos - 1]): angles += 1
+            case 0x3e where depth == 0 && angles > 0 && p[pos - 1] != 0x2d: angles -= 1
+            case 0x22:
+                pos &+= 1
+                while pos < end && c != 0x22 && c != 10 { pos += c == 0x5c ? 2 : 1 }
+                if pos >= end || c == 10 { pos = start; throw error("a string without an end") }
+            default: break
+            }
+            pos &+= 1
+        }
+        pos = start
+        throw error("expected ',' or ')'")
+    }
 
     /// At a tuple element: reads `label:` or `label second:` into the frame.
     private func tupleLabel() throws(StxError) {

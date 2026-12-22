@@ -272,6 +272,7 @@ extension SldLoader {
             if p == words.copyable { traits.insert(.moveOnly) }
             if p == words.escapable { traits.insert(.nonEscapable) }
         }
+        if t.alignment != 0 { d.nsilSetAlignment(t.alignment) }
         if t.hasRawLayout { traits.insert(.unreferenceableStorage) }
         if t.isEagerMove { traits.insert(.eagerMove) }
         if t.isLexical { traits.insert(.lexical) }

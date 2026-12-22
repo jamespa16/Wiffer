@@ -1,4 +1,4 @@
-// The standard library's functions and witness tables, for passes that ask for them: from the
+// The standard library's functions, witness tables and vtables, for passes that ask for them: from the
 // text of the whole library, one at a time. What upstream itself reads is
 //   sil-opt -target x86_64-unknown-none-elf -enable-experimental-feature Embedded
 //     -module-name Swift <toolchain>/usr/lib/swift/embedded/Swift.swiftmodule/x86_64-unknown-none-elf.swiftmodule
@@ -7,7 +7,7 @@
 final class StLibrary {
     private let text: [UInt8]
     private var places: [String: Range<Int>] = [:]
-    /// By `Type: Protocol`.
+    /// By `Type: Protocol`, vtables by class.
     private var tables: [String: Range<Int>] = [:]
     private var asked: Set<String> = []
     private var loader: SldLoader? = nil
@@ -16,7 +16,7 @@ final class StLibrary {
 
     init(_ t: [UInt8]) {
         text = t
-        let start = Array("sil ".utf8), tableStart = Array("sil_witness_table ".utf8)
+        let start = Array("sil ".utf8), tableStart = Array("sil_witness_table ".utf8), classStart = Array("sil_vtable ".utf8)
         var i = 0
         t.withUnsafeBufferPointer { p in
             while i < p.count {
@@ -27,7 +27,7 @@ final class StLibrary {
                     for k in 0 ..< w.count where p[i + k] != w[k] { return false }
                     return true
                 }
-                let isTable = starts(tableStart)
+                let isTable = starts(tableStart) || starts(classStart)
                 guard isTable || starts(start) else { i = end + 1; continue }
                 var a = i
                 while a < end && p[a] != UInt8(ascii: "@") { a += 1 }
@@ -44,8 +44,12 @@ final class StLibrary {
                         if isLast { break }
                     }
                 }
-                if isTable { if let k = Self.key(Array(p[(from + tableStart.count) ..< end])) { tables[k] = from ..< min(i, p.count) } }
-                else if a < end { places[String(decoding: p[(a + 1) ..< b], as: UTF8.self)] = from ..< min(i, p.count) }
+                if isTable {
+                    // `sil_vtable [serialized] _ContiguousArrayStorage {`
+                    let line = Array(p[from ..< end])
+                    if let k = line[4] == UInt8(ascii: "v") ? line.split(separator: 32).dropLast().last.map({ String(decoding: $0, as: UTF8.self) })
+                                                            : Self.key(Array(line[tableStart.count...])) { tables[k] = from ..< min(i, p.count) }
+                } else if a < end { places[String(decoding: p[(a + 1) ..< b], as: UTF8.self)] = from ..< min(i, p.count) }
             }
         }
     }
@@ -69,15 +73,27 @@ final class StLibrary {
     }
 
     private func table(_ c: BridgedConformance) {
-        guard let l = loader, c.isConcrete(), let d = c.getType().getNominalDecl().obj else { return }
-        var path = "", x: Decl? = d.getAs(Decl.self)
+        guard c.isConcrete(), let d = c.getType().getNominalDecl().obj else { return }
+        table(Self.path(d.getAs(Decl.self)) + ": " + String(c.getRequirement().getAs(Decl.self).nsilName))
+    }
+
+    private static func path(_ d: Decl) -> String {
+        var path = "", x: Decl? = d
         while let n = x, n is NominalTypeDecl { path = String(n.nsilName) + (path.isEmpty ? "" : "." + path); x = n.nsilParent?.getAs(Decl.self) }
-        let k = path + ": " + String(c.getRequirement().getAs(Decl.self).nsilName)
-        guard asked.insert(k).inserted, let r = tables[k] else { return }
+        return path
+    }
+
+    private func table(_ k: String) {
+        guard let l = loader, asked.insert(k).inserted, let r = tables[k] else { return }
         let reader = StxReader(l.ctx, Array(text[r]), mode: .source)
         do {
-            guard let i = try reader.next(), case .witnessTable(let t) = i else { return }
-            for e in t.entries { if case .method(_, _, let f) = e, !f.isEmpty { _ = one(l.ctx.string(f), body: false) } }
+            guard let i = try reader.next() else { return }
+            switch i {
+            case .witnessTable(let t):
+                for e in t.entries { if case .method(_, _, let f) = e, !f.isEmpty { _ = one(l.ctx.string(f), body: false) } }
+            case .vtable(let t): for e in t.entries { _ = one(l.ctx.string(e.function), body: false) }
+            default: return
+            }
             do throws(SldError) { try l.load(i) } catch { errors.append("\(k): \(error.message)") }
         }
         catch { errors.append("\(k): \(error.message)") }
@@ -90,9 +106,10 @@ final class StLibrary {
         errors = []
         asked = []
         l.module.witnessTableLoader = { [unowned(unsafe) self] c in self.table(c) }
+        l.module.vTableLoader = { [unowned(unsafe) self] c in self.table(Self.path(c)) }
         m.functionLoader = { [unowned(unsafe) self] name, recursively in self.load(name, recursively) }
     }
-    func detach() { loader?.module.witnessTableLoader = nil; loader = nil }
+    func detach() { loader?.module.witnessTableLoader = nil; loader?.module.vTableLoader = nil; loader = nil }
 
     private func item(_ name: String) -> StxFunction? {
         guard let r = places[name], let l = loader else { return nil }
@@ -112,6 +129,10 @@ final class StLibrary {
             if let k = known, !k.nsilIsOnlyMentioned {
                 f = k
                 for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .ossa { f.nsilFlags.insert(.hasOwnership) } }
+                if body {
+                    f.bridged.node.nsilLinkage = try l.linkage(i.linkage, isDeclaration: i.body == nil)
+                    for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .serialized { f.bridged.node.nsilSerialized = .IsSerialized } }
+                }
             } else { f = try l.declare(i) }
             if body && i.body != nil { try l.loadBody(i, f); loaded += 1 }
             return f
@@ -131,4 +152,29 @@ final class StLibrary {
         }
         return f
     }
+}
+
+/// The sizes that IRGen would tell, of the types that are simple enough; x86_64.
+func stLayout(_ t: Type, _ f: Function, depth: Int = 0) -> SoptOptions.Layout? {
+    func plain(_ n: Int) -> SoptOptions.Layout { SoptOptions.Layout(size: n, alignment: max(n, 1), stride: max(n, 1)) }
+    if depth > 20 { return nil }
+    if t.isHeapObjectReferenceType { return plain(8) }
+    if t.isStruct || t.isTuple {
+        guard let fields = t.isStruct ? t.getNominalFields(in: f).map({ Array($0) }) : Array(t.tupleElements) else { return nil }
+        var size = 0, alignment = t.isStruct ? max(1, t.nominal!.nsilAlignment) : 1
+        for x in fields {
+            guard let l = stLayout(x, f, depth: depth + 1) else { return nil }
+            size = (size + l.alignment - 1) / l.alignment * l.alignment + l.size
+            alignment = max(alignment, l.alignment)
+        }
+        return SoptOptions.Layout(size: size, alignment: alignment, stride: max(1, (size + alignment - 1) / alignment * alignment))
+    }
+    if t.isBuiltinInteger || t.isBuiltinFloat {
+        let w = t.isBuiltinInteger(withFixedWidth: Int(t.bridged.ast.node.a)) || t.isBuiltinFloat ? Int(t.bridged.ast.node.a) : 64
+        var n = 1
+        while n * 8 < w { n *= 2 }
+        return n > 16 || t.isBuiltinFloat && w == 80 ? nil : plain(n)
+    }
+    if t.canonicalType.rawType.bridged.node.kind == .builtinRawPointer { return plain(8) }
+    return nil
 }

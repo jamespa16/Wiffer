@@ -35,7 +35,13 @@ public final class NsilASTContext {
   var generation: UInt32 = 1
   private var lastEnvironmentID = 1 << 32     // above the ones that clients choose
   /// A number for a generic environment of an opened existential or pack element.
-  public func makeEnvironmentID() -> Int { lastEnvironmentID += 1; return lastEnvironmentID }
+  /// The environments that others were cloned from, for the printer's names.
+  public private(set) var environmentOrigins: [Int: Int] = [:]
+  public func makeEnvironmentID(from origin: Int? = nil) -> Int {
+    lastEnvironmentID += 1
+    if let origin { environmentOrigins[lastEnvironmentID] = environmentOrigins[origin] ?? origin }
+    return lastEnvironmentID
+  }
   var propertyDepth = 0
   var propertyBudget = 0
 
@@ -253,6 +259,7 @@ final class NsilNominalInfo {
   var traitsKnown = false
   var providerAsked = false
   var traits = NsilDeclTraits()
+  var alignment = 0
   var fields: [VarDecl] = []
   var cases: [EnumElementDecl] = []
   var superclass = BridgedASTType(type: nil)
@@ -347,6 +354,9 @@ extension NominalTypeDecl {
   public var nsilFields: [VarDecl] { nsilResolve().fields }
   public var nsilCases: [EnumElementDecl] { nsilResolve().cases }
   public var nsilTraits: NsilDeclTraits { nsilResolve().traits }
+  /// `@_alignment(n)`; 0: none. No SIL depends on it, only the layout in memory.
+  public var nsilAlignment: Int { nsilResolve().alignment }
+  public func nsilSetAlignment(_ n: Int) { nsilNominal!.alignment = n; changed() }
 
   /// Declares the stored properties of a struct or class, in order. For a class,
   /// only its own.

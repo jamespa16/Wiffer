@@ -280,7 +280,29 @@ extension SldLoader {
             default: throw SldError("not a constraint: " + ctx.text(u))
             }
         }
-        return ast.existentialType(members, flags: flags)
+        return ast.existentialType(members.count > 1 ? canonical(members) : members, flags: flags)
+    }
+
+    /// The class first, then the protocols that no other one implies, by module and name
+    /// (canonicalizeProtocols).
+    private func canonical(_ members: [BridgedASTType]) -> [BridgedASTType] {
+        var classes: [BridgedASTType] = [], protocols: [(type: BridgedASTType, decl: ProtocolDecl, key: (String, String))] = []
+        func module(_ d: Decl) -> String {
+            var d = d
+            while let p = d.nsilParent?.getAs(Decl.self) { d = p }
+            return String(d.nsilName)
+        }
+        for m in members {
+            guard let p = m.node.decl.obj?.getAs(Decl.self) as? ProtocolDecl else { classes.append(m); continue }
+            if protocols.contains(where: { $0.type.type == m.type }) { continue }
+            protocols.append((m, p, (module(p), String(p.nsilName))))
+        }
+        // With arguments, `any Collection<Int> & Sequence<Int>`, all stay.
+        if !protocols.contains(where: { !$0.type.node.children.isEmpty }) {
+            let all = protocols
+            protocols.removeAll { p in all.contains { q in q.decl.nsilInheritedProtocols.contains { $0 === p.decl } } }
+        }
+        return classes + protocols.sorted { $0.key < $1.key }.map { $0.type }
     }
 
     /// `<Self where Self : P>` for the type that opening `any P` gives.
@@ -377,6 +399,8 @@ extension SldLoader {
             try lifetime(t, f.parameters.count, info)
             return try formalFunction(t, info, inner)
         }
+        // Without a context there is nothing that could escape: upstream drops it.
+        if info.representation != .Thick && info.representation != .Block { info.isNoEscape = false }
 
         if !f.substitutedSignature.isNone {
             let outer = inner

@@ -151,13 +151,22 @@ public final class NsilFunctionInfo {
       && witnessConformance.opaqueValue == o.witnessConformance.opaqueValue
   }
 
-  /// Applies `f` to every type.
+  /// Applies `f` to every type. What has become escapable depends on nothing any more
+  /// (filterEscapableLifetimeDependencies in lib/AST/LifetimeDependence.cpp).
   func mapTypes(_ f: (BridgedASTType) -> BridgedASTType) -> NsilFunctionInfo {
     let c = copy()
     for i in 0 ..< c.parameters.count { c.parameters[i].type.type = f(c.parameters[i].type.getRawType()).type }
     for i in 0 ..< c.yields.count { c.yields[i].type.type = f(c.yields[i].type.getRawType()).type }
     for i in 0 ..< c.results.count { c.results[i].type.type = f(c.results[i].type.getRawType()).type }
     if var e = c.errorResult { e.type.type = f(e.type.getRawType()).type; c.errorResult = e }
+    if !c.lifetimes.isEmpty {
+      let targets = c.parameters.map { $0.type } + c.yields.map { $0.type } + c.results.map { $0.type }
+      c.lifetimes.removeAll { d in
+        guard d.targetIndex < targets.count else { return false }
+        let t = targets[d.targetIndex].getRawType()
+        return !t.hasTypeParameter() && t.isEscapable()
+      }
+    }
     return c
   }
 

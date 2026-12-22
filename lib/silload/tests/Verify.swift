@@ -27,6 +27,42 @@ func invalidFunctions(_ t: Tests, _ library: StxTypeTable) {
     print("  \(count) functions")
 }
 
+/// Upstream's own tests of its MemoryLifetimeVerifier: what one file's functions do is fine, and
+/// what is wrong in the other is in a `CHECK:` line in front of the function.
+func memoryLifetimes(_ t: Tests, _ library: StxTypeTable) {
+    t.section("memory lifetimes")
+    func has(_ s: String, _ x: String) -> Bool { let s = Array(s.utf8), x = Array(x.utf8); return s.count >= x.count && (0 ... s.count - x.count).contains { s[$0...].starts(with: x) } }
+    let kinds = [("argument memory is not initialized", "is an argument and not initialised"), ("memory is not initialized", "is not initialised"),
+                 ("memory is initialized at function return", "is still initialised at the return"), ("memory is initialized, but", "is initialised already"),
+                 ("not alive at function return", "is not initialised at the return"), ("lifetime mismatch", "and not on another"),
+                 ("store-borrow location", "belongs to a store_borrow and can't be written to or taken")]
+    for (file, count, wrong) in [("memory_lifetime", 60, 0), ("memory_lifetime_failures", 75, 62)] {
+        guard let text = t.readFile("vendor/swift-tests/SIL/\(file).sil") else { continue }
+        // The file has other messages for these, turned off; sil-opt says this.
+        var want: [String: [String]] = wrong == 0 ? [:] : [
+            "test_store_borrow_inout": [kinds[6].1], "test_guaranteed_address_consume": [kinds[2].1], "test_guaranteed_nested_address_consume": [kinds[2].1]]
+        for line in String(decoding: text, as: UTF8.self).split(separator: "\n") where line.hasPrefix("// CHECK: SIL memory lifetime failure in @") {
+            let rest = line.dropFirst("// CHECK: SIL memory lifetime failure in @".utf8.count), name = String(rest.prefix { $0 != ":" })
+            guard let k = kinds.first(where: { has(String(rest), $0.0) }) else { t.check(false, "a known message", String(rest)); continue }
+            want[name, default: []].append(k.1)
+        }
+        load(library, String(decoding: text, as: UTF8.self)) { l, errors in
+            for e in errors + l.problems { t.check(false, "loads", "\(l.ctx.string(e.item)) %\(e.instruction): \(e.message)") }
+            let context = NsilContext(l.module)
+            var bodies = 0, rejected = 0
+            for f in Array(l.module.functions) where f.isDefinition {
+                bodies += 1
+                let name = f.name.string, found = sldVerify(f, context).filter { $0.step == .memory }
+                if !found.isEmpty { rejected += 1 }
+                for w in want[name] ?? [] { t.check(found.contains { has($0.message, w) }, "@\(name): \(w)", found.first?.text ?? "no error") }
+                if want[name] == nil { t.check(found.isEmpty, "@\(name)", found.first?.text ?? "") }
+            }
+            t.equal(bodies, count, file + ": functions")
+            t.equal(rejected, wrong, file + ": rejected")
+        }
+    }
+}
+
 private let graphText = """
 sil_stage canonical
 import Builtin

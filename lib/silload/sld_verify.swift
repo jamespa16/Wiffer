@@ -8,6 +8,7 @@
 //   sld_verify_types.swift the types of operands and results
 //   sld_verify_flow.swift  stack discipline, access scopes, coroutines
 //   sld_verify_ownership.swift  ownership, and each value consumed once on every path
+//   sld_verify_memory.swift  memory initialised before its use and gone at the end
 //   the vendored verifier  borrowed-from, writes in load_borrow scopes, infinite loops
 
 public struct SldVerifierError {
@@ -17,7 +18,7 @@ public struct SldVerifierError {
     public let place: String
     /// Which step found it.
     public let step: Step
-    public enum Step { case structure, dominance, types, flow, ownership, vendored
+    public enum Step { case structure, dominance, types, flow, ownership, memory, vendored
         public var name: String {
             switch self {
             case .structure: return "structure"
@@ -25,6 +26,7 @@ public struct SldVerifierError {
             case .types: return "types"
             case .flow: return "flow"
             case .ownership: return "ownership"
+            case .memory: return "memory"
             case .vendored: return "vendored"
             }
         }
@@ -99,6 +101,9 @@ final class SldVerifier {
         flow()
         step = .ownership
         if isOSSA { ownership() }
+        if !errors.isEmpty { return }
+        step = .memory
+        if isOSSA { memory() }
     }
 
     // MARK: reports
