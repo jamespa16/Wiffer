@@ -233,7 +233,7 @@ extension SgnFunction {
         if d.modifiers.contains(.lazy) { t = sema.optional(t) }
         if isCalled {
             let k = e.constant(.initialValue, d)
-            let v = try call(callee(.constant(k), k, e.identity(owner)), nil, [], mapped(t), SgnWant(to))
+            let v = try call(callee(.constant(k), k, e.identity(owner)), nil, [], mapped(t), SgnWant(to), functionFirst: true)
             if let to { try into(v, to); return .inContext }
             return try single(v)
         }

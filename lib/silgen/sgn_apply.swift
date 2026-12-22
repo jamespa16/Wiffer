@@ -42,6 +42,15 @@ private struct SgnResultSlot {
     var to: SgnInit?
 }
 
+/// A tuple of results that goes somewhere, after the slot `end` - 1.
+private struct SgnResultGroup {
+    var end: Int
+    var to: SgnInit
+    var type: SwlType
+    /// Its elements' places are known, and have their values by then.
+    var isSplit: Bool
+}
+
 extension SgnFunction {
     func callee(_ target: SgnCallee.Target, _ c: SgnConstant, _ subs: [SwlType]) -> SgnCallee {
         let i = e.info(c), f = i.type.node.function!
@@ -207,14 +216,14 @@ extension SgnFunction {
 
     // MARK: Results
 
-    private func slots(_ pattern: SwlType, _ t: SwlType, _ f: NsilFunctionInfo, _ at: inout Int, _ addresses: inout Int, _ all: [BridgedType], _ want: SgnInit?, _ out: inout [SgnResultSlot], _ whole: inout [SgnInit]) throws(SgnError) {
+    private func slots(_ pattern: SwlType, _ t: SwlType, _ f: NsilFunctionInfo, _ at: inout Int, _ addresses: inout Int, _ all: [BridgedType], _ want: SgnInit?, _ out: inout [SgnResultSlot], _ groups: inout [SgnResultGroup]) throws(SgnError) {
         if isTuple(pattern) {
             // Its elements go straight to where they belong (TupleInitializationResultPlan).
             let parts = try want?.split(self, t)
             for (i, (p, x)) in zip(types.tupleElements(pattern), types.tupleElements(t)).enumerated() {
-                try slots(p.type, x.type, f, &at, &addresses, all, parts?[i], &out, &whole)
+                try slots(p.type, x.type, f, &at, &addresses, all, parts?[i], &out, &groups)
             }
-            if parts != nil { whole.append(want!) }
+            if let want { groups.append(SgnResultGroup(end: out.count, to: want, type: t, isSplit: parts != nil)) }
             return
         }
         guard at < f.results.count else { throw error("internal error: a result too many") }
@@ -306,9 +315,9 @@ extension SgnFunction {
             // What a local function captures comes last, but is looked up first, and is lent
             // for longer than the call.
             let held = try captured(c.captures, isImmediate: true)
-            var out: [SgnResultSlot] = [], wholes: [SgnInit] = [], at = 0, addresses = 0
+            var out: [SgnResultSlot] = [], groups: [SgnResultGroup] = [], at = 0, addresses = 0
             let all = nsilArgumentTypes(t, module.hasLoweredAddresses)
-            try slots(c.shape.result, result, info, &at, &addresses, all, isNever(result) ? nil : want.initialization, &out, &wholes)
+            try slots(c.shape.result, result, info, &at, &addresses, all, isNever(result) ? nil : want.initialization, &out, &groups)
             let depth = cleanups.count, access = accesses.count
             let values = try arguments(c, t, me, args, captured: held)
             let f: Value
@@ -331,11 +340,21 @@ extension SgnFunction {
                 s.types = (0..<direct).map { tt.getTupleElementType($0) }
                 parts = Array(try add(s).results)
             }
-            var leaves: [SgnValue] = [], next = 0
-            for s in out {
+            var leaves: [SgnValue] = [], next = 0, group = 0
+            func close(_ i: Int) throws(SgnError) {
+                while group < groups.count, groups[group].end <= i {
+                    let g = groups[group]
+                    group += 1
+                    if g.isSplit { try g.to.finish(self); continue }
+                    try self.into(try self.plusOne(SgnRValue(g.type, leaves)), g.to)
+                    leaves = []
+                }
+            }
+            try close(0)
+            for (i, s) in out.enumerated() {
                 var v: SgnValue
                 if let a = s.address {
-                    if s.isInContext { try s.to!.finish(self); continue }
+                    if s.isInContext { try s.to?.finish(self); try close(i + 1); continue }
                     v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
                 } else {
                     let d = parts[next]
@@ -345,12 +364,9 @@ extension SgnFunction {
                 v = try natural(v, s.type)
                 // It goes where it is wanted before the accesses around the call end.
                 if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else { leaves += try rvalue(s.type, v).values }
+                try close(i + 1)
             }
-            if let i = want.initialization, !isNever(result) {
-                for i in wholes { try i.finish(self) }
-                if wholes.isEmpty, isTuple(c.shape.result) { try into(try plusOne(SgnRValue(result, leaves)), i) }
-                return .inContext
-            }
+            if want.initialization != nil, !isNever(result) { return .inContext }
             return SgnRValue(result, leaves)
         }
     }

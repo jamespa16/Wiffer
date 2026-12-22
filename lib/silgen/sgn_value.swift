@@ -80,6 +80,12 @@ final class SgnTupleInit: SgnInit {
     override func finish(_ s: SgnFunction) throws(SgnError) { for p in parts { try p.finish(s) } }
 }
 
+/// A result that is returned directly.
+final class SgnResultInit: SgnInit {
+    var value: SgnValue?
+    override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { value = try s.plusOne(isInit ? v : SgnValue(v.value!)) }
+}
+
 /// `_`
 final class SgnIgnored: SgnInit {
     override var isBlackHole: Bool { true }
