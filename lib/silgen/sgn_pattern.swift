@@ -160,7 +160,7 @@ final class SgnRefutableInit: SgnInit {
                     let a = s.forwardingArgument(other, et.getEnumCasePayload(1 - index, s.fb), value.ownership)
                     if hadCleanup { try s.destroy(a) }
                 }
-            } else if value.bridged.getOwnership() != .None {
+            } else {
                 let a = s.forwardingArgument(other, et, value.ownership)
                 if hadCleanup { try s.destroy(a) }
             }

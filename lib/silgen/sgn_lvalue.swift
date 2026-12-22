@@ -415,9 +415,8 @@ extension SgnFunction {
 
     /// The value in a temporary, written back when the access ends.
     private func materialized(_ p: SgnPart, _ base: SgnValue?, _ l: SgnLValue) throws(SgnError) -> SgnValue {
-        // What the reading and the writing share is evaluated once.
-        var base = base
-        if let b = base, b.hasCleanup { base = try borrowed(b) }
+        // Only an address needs memory (LogicalPathComponent::projectForRead).
+        if l.kind.isRead, l.kind != .ownedAddress, l.kind != .borrowedAddress { return try single(try get(p, base, l.type, .none)) }
         // The setter gets copies of the indices.
         var again = p
         if !l.kind.isRead, case .accessor(var u) = p {
@@ -509,7 +508,7 @@ extension SgnFunction {
         var out = l.kind
         for p in l.parts[(i + 1)...].reversed() {
             guard case .accessor(let u) = p, !u.baseType.isNone else { continue }
-            if baseKind(u.storage, u.strategy, out, u.baseType, isBorrow: false) == .readWrite { out = .readWrite } else if !out.isRead { out = .ownedObject }
+            out = baseKind(u.storage, u.strategy, out, u.baseType, isBorrow: false)
         }
         return out
     }

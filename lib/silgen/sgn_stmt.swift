@@ -482,7 +482,9 @@ extension SgnFunction {
         let iterator = mapped(l.iterator), element = mapped(l.element), optional = sema.optional(element)
         let binding = body[children[0]]
         var name = "$generator"
-        if binding.kind == .namedPattern { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
+        // `for var x` has no name of its own.
+        let isVar = [binding, binding.first >= 0 ? body[binding.first] : binding].contains { $0.kind == .namedPattern && $0.decl >= 0 && !sema.decls[Int($0.decl)].modifiers.contains(.let) }
+        if isVar {} else if binding.kind == .namedPattern { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
         else if binding.kind == .typedPattern, body[binding.first].kind == .namedPattern { name = "$" + types.text(sema.decls[Int(body[binding.first].decl)].name) + "$generator" }
         // var $generator = sequence.makeIterator()
         let g = sema.makeDecl(.variable, types.name(name), in: body.owner)

@@ -6,6 +6,12 @@
 // with Runtime Library Exception; swift.org).
 
 extension SwlTypes {
+    func sgnEscaping(_ t: SwlType) -> SwlType {
+        guard kind(t) == .function else { return t }
+        var flags = SwlFunctionFlags(rawValue: payload(t))
+        if !flags.insert(.escaping).inserted { return t }
+        return function(functionParams(t), typeOperand(t, 0), throwing: typeOperand(t, 1), flags)
+    }
     /// The Swift type of a closure that becomes a C function: such a one always escapes.
     func sgnForSwift(_ t: SwlType) -> SwlType {
         guard kind(t) == .function else { return t }
@@ -18,6 +24,35 @@ extension SwlTypes {
 
 extension SgnFunction {
     // MARK: What a closure uses
+
+    /// What a local function captures, in the order of its first uses; what the local
+    /// functions that it calls capture comes where they are named.
+    private func uses(of b: SwlBody) -> [SwlDecl] {
+        var out: [SwlDecl] = [], seen: Set<Int32> = [], entered: Set<Int32> = []
+        let given = Set(b.captures.map(\.id))
+        func walk(_ b: SwlBody, _ depth: Int) {
+            var work = [b.root]
+            while let id = work.popLast() {
+                guard id >= 0 else { continue }
+                let n = b[id]
+                switch n.kind {
+                case .superRef: if let d = b.selfDecl, given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
+                case .declRef where n.decl >= 0:
+                    let d = sema.decls[Int(n.decl)]
+                    if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
+                    if d.kind == .function, d.isLocal, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
+                default: break
+                }
+                work += b.children(id).reversed()
+                if n.kind == .closure { for c in b.closures[Int(n.value)].captureList.reversed() { work.append(c.value) } }
+            }
+        }
+        func nested(_ d: SwlDecl) -> SwlBody? { b.nested.first { $0.owner === d } ?? body.nested.first { $0.owner === d } ?? e.localBodies[d.id] }
+        walk(b, 0)
+        // What only the checker knows of.
+        for d in b.captures where seen.insert(d.id).inserted { out.append(d) }
+        return out
+    }
 
     /// Variables of the functions around `root` that it uses, in the order in which
     /// they first appear.
@@ -170,7 +205,7 @@ extension SgnFunction {
             if root >= 0, b.owner.offset < body[root].start || b.owner.offset >= body[root].end { continue }
             e.localBodies[b.owner.id] = b
             // The kinds follow when the variables are there.
-            e.localUses[b.owner.id] = b.captures
+            e.localUses[b.owner.id] = uses(of: b)
         }
         for n in body.nodes where n.kind == .localDecl && n.decl >= 0 {
             let d = sema.decls[Int(n.decl)]

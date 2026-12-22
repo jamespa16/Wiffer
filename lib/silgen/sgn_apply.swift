@@ -67,7 +67,7 @@ extension SgnFunction {
     private func count(_ p: SwlParam) -> Int { p.flags.contains(.inout) ? 1 : leafCount(e.full(p.type, p.flags)) }
 
     /// Evaluates the arguments; in the order of the SIL parameters.
-    private func arguments(_ c: SgnCallee, _ t: BridgedASTType, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> [SgnValue] {
+    private func arguments(_ c: SgnCallee, _ t: BridgedASTType, _ me: SgnArg?, _ args: [SgnArg], captured held: [SgnValue]) throws(SgnError) -> [SgnValue] {
         let f = t.node.function!, all = nsilArgumentTypes(t, module.hasLoweredAddresses)
         let expected = Array(all.suffix(f.parameters.count))
         var slots = [SgnValue?](repeating: nil, count: f.parameters.count)
@@ -125,8 +125,6 @@ extension SgnFunction {
             }
         }
 
-        // What a local function captures comes last, but is looked up first.
-        let held = try captured(c.captures, isImmediate: true)
         var at = 0, positions: [Int] = []
         for p in c.shape.params { positions.append(at); at += count(p) }
         if let m = c.shape.me {
@@ -294,11 +292,14 @@ extension SgnFunction {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
         return try evaluation { () throws(SgnError) -> SgnRValue in
             let known = functionFirst ? try function(c, nil) : nil
+            // What a local function captures comes last, but is looked up first, and is lent
+            // for longer than the call.
+            let held = try captured(c.captures, isImmediate: true)
             var out: [SgnResultSlot] = [], at = 0, addresses = 0
             let all = nsilArgumentTypes(t, module.hasLoweredAddresses)
             try slots(c.shape.result, result, info, &at, &addresses, all, want, &out)
             let depth = cleanups.count, access = accesses.count
-            let values = try arguments(c, t, me, args)
+            let values = try arguments(c, t, me, args, captured: held)
             let f: Value
             if let known { f = known } else { f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count]) }
             var indirect = out.compactMap { $0.address }
@@ -364,7 +365,7 @@ extension SgnFunction {
     func callCoroutine(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
         // The arguments live as long as the access: they are lent.
-        var values = try arguments(c, t, me, args)
+        var values = try arguments(c, t, me, args, captured: try captured(c.captures, isImmediate: true))
         for (i, v) in values.enumerated() where v.hasCleanup && !v.isAddress && !isConsumed(info.parameters[i].convention) { values[i] = try borrowed(v) }
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         let made = try raw(f, c, t, [], values, true)
@@ -378,7 +379,7 @@ extension SgnFunction {
     /// The place that a `borrow` or `mutate` accessor gives (applyBorrowMutateAccessor).
     func callPlace(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> SgnValue {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), isMutable = t.node.function!.results.first?.convention == .Inout
-        let values = try arguments(c, t, me, args)
+        let values = try arguments(c, t, me, args, captured: [])
         for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup)) }
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         guard let v = try raw(f, c, t, [], values).first else { throw error("internal error: an accessor without a result") }
@@ -390,7 +391,6 @@ extension SgnFunction {
 
     /// Memory for an error that is thrown indirectly; it isn't a part of the arguments.
     private func errorAddress(_ t: BridgedType) throws(SgnError) -> Value {
-        if let a = throwAddress, a.bridged.getType() == t { return a }
         return try temporary(t)
     }
 

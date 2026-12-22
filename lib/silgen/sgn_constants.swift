@@ -239,7 +239,7 @@ extension SgnEmitter {
         }
         if d.isLocal { return hidden }
         var a = effectiveAccess(d)
-        if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = max(a, .internal) }
+        if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = d.parent?.selfNominal.map { effectiveAccess($0) } ?? effectiveAccess(d) }
         if d.kind == .accessor, let s = d.storage {
             switch d.accessorKind {
             case .willSet, .didSet: return hidden
@@ -399,7 +399,8 @@ extension SgnEmitter {
             s.signature = nil
         case .defaultArgument:
             let p = sema.params(of: d)[Int(c.index)]
-            s.result = p.type
+            // What it returns outlives the call.
+            s.result = types.sgnEscaping(p.type)
         case .initialValue: s.result = reduced(sgnObject(sema.valueType(of: d), types)); if d.modifiers.contains(.lazy) { s.result = sema.optional(s.result) }
         case .closure, .entryPoint: break
         }
@@ -668,7 +669,7 @@ extension SgnEmitter {
             let e = closures[Int(c.decl)]
             if e.isAuto { f.nsilFlags.insert(.isTransparent) }
             if c.isForeign { f.nsilThunkKind = .IsThunk }
-            inlining([d], f)
+            inlining([d, d.storage ?? d], f)
             return
         case .onceFunction: f.nsilFlags.insert(.isGlobalInitOnce); return
         case .globalAccessor: f.nsilFlags.insert(.isGlobalInit)

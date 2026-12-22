@@ -147,13 +147,11 @@ extension SgnFunction {
         if body[id].kind == .load {
             return try evaluation { () throws(SgnError) in
                 let l = try self.lvalue(self.body.child(id, 0), .ownedAddress)
-                if l.parts[l.parts.count - 1].isPhysical, let to = try i.address(self) {
+                if l.parts.allSatisfy({ $0.isPhysical }), let to = try i.address(self) {
                     try self.copyAddr(try self.addressOf(l).value!, to, take: false, initialize: true)
                     return try i.finish(self)
                 }
-                var o = l
-                o.kind = .ownedObject
-                let v = try self.load(o, SgnWant(i))
+                let v = try self.load(l, SgnWant(i))
                 if !v.isInContext { try self.into(try self.plusOne(v), i) }
             }
         }
@@ -165,7 +163,12 @@ extension SgnFunction {
 
     /// emitIgnoredExpr
     func ignored(_ id: Int32, isMetatype: Bool = false) throws(SgnError) {
-        if isMetatype, body[stripped(id)].kind == .typeRef { return _ = try metatypeValue(type(stripped(id))) }
+        if isMetatype {
+            let s = stripped(id)
+            if body[s].kind == .typeRef { return _ = try metatypeValue(type(s)) }
+            // `self` of a static function.
+            if body[s].kind == .declRef, body[s].decl >= 0, variables[body[s].decl] != nil { return }
+        }
         let node = body[id]
         if node.kind == .tuple {
             for c in body.children(id) { try ignored(c) }
@@ -260,10 +263,21 @@ extension SgnFunction {
 
     /// What `#line` and `#file` are as a default argument: those of the call.
     private func magicText(_ id: Int32) -> String? {
-        guard let call = callSite, let f = e.file(call.body.file) else { return nil }
-        let node = body[id]
-        guard node.decl == 1 else { return f.path }
-        let own = e.file(body.file), at = Int(node.start)
+        let node = body[id], own = e.file(body.file), at = Int(node.start)
+        guard let f = callSite.map({ e.file($0.body.file) }) ?? own else { return nil }
+        guard node.decl == 1 else {
+            // The library is built so that its `#file` is `#fileID`.
+            func says(_ s: StaticString) -> Bool {
+                guard let own, at + 1 + s.utf8CodeUnitCount <= own.source.count else { return false }
+                return (0..<s.utf8CodeUnitCount).allSatisfy { own.source[at + 1 + $0] == s.utf8Start[$0] }
+            }
+            let isID = says("fileID") || says("file") && !says("filePath") && body.owner.module.map { types.text($0.name) == "Swift" } == true
+            if !isID { return callSite != nil || says("file") ? f.path : nil }
+            var name = f.path
+            if let i = name.utf8.lastIndex(of: 0x2f) { name = String(name[name.utf8.index(after: i)...]) }
+            return types.text(e.mainModule.name) + "/" + name
+        }
+        guard let call = callSite else { return nil }
         let isColumn = own.map { at + 7 <= $0.source.count && $0.source[at + 1] == 0x63 } ?? false
         let p = f.location(Int(call.body[call.node].start))
         return String(isColumn ? p.column : p.line)
@@ -682,7 +696,9 @@ extension SgnFunction {
         let p = sema.params(of: d)
         guard Int(node.value) < p.count else { throw error("internal error: no such parameter", id) }
         let k = e.defaultArgument(d, Int(node.value))
-        return try call(callee(.constant(k), k, k.kind == .initialValue ? e.contextArguments(of: d, for: t) : subs), nil, [], t, want)
+        let escaping = types.sgnEscaping(t)
+        let v = try call(callee(.constant(k), k, k.kind == .initialValue ? e.contextArguments(of: d, for: t) : subs), nil, [], escaping, escaping == t ? want : .none)
+        return escaping == t ? v : SgnRValue(t, try converted(try single(v), want.function ?? lowered(t)))
     }
 
     // MARK: Existentials and casts
