@@ -18,12 +18,13 @@ func nsilMerge(_ a: NsilOwnership?, _ b: NsilOwnership) -> NsilOwnership? {
 
 /// The ownership that a forwarding instruction with these operands gets. A noncopyable
 /// struct or enum made of nothing or of trivial values is owned, though nothing was consumed:
-/// destroying it runs its deinit (ValueOwnershipKind::forwardToInit).
-func nsilForwardedOwnership(_ operands: [SwiftObject], of inst: NsilInstNode? = nil) -> NsilOwnership {
+/// destroying it runs its deinit (ValueOwnershipKind::forwardToInit). In a function without
+/// ownership nothing has any.
+func nsilForwardedOwnership(_ operands: [SwiftObject], of inst: NsilInstNode? = nil, in f: NsilFunctionNode? = nil) -> NsilOwnership {
   var o: NsilOwnership? = .None
   for p in operands { o = nsilMerge(o, BridgedValue(obj: p).getOwnership()) }
   let merged = o ?? .None     // upstream asserts; the verifier reports it
-  if merged == .None, let inst, inst.nsilKind == .structInst || inst.nsilKind == .enumInst,
+  if merged == .None, f?.flags.contains(.hasOwnership) != false, let inst, inst.nsilKind == .structInst || inst.nsilKind == .enumInst,
      inst.nsilValueType.isMoveOnly() { return .Owned }
   return merged
 }

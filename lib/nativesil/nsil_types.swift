@@ -471,7 +471,7 @@ public struct BridgedASTType {
   public var canonical: BridgedCanType { BridgedCanType(type: type) }
 
   func isKind(_ k: NsilTypeKind) -> Bool { node.kind == k }
-  private func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
+  func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
   private func child(_ i: Int) -> BridgedASTType { node.children[i] }
 
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
