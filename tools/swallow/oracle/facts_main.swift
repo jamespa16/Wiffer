@@ -1,10 +1,11 @@
 // swallow-facts: runs lib/swallow's declaration checker over source files and
 // prints what it found (swl_sema_facts.swift), for oracle.py to compare with swiftc.
 //
-//   swallow-facts [-D name] [--facts module] [--time] [--conformances] --module Swift @list --module m <files>
+//   swallow-facts [-D name] [--facts module] [--time] [--conformances | --expressions] --module Swift @list --module m <files>
 //
 // --conformances lists `Type: Protocol (module m)` instead, as tools/swallow/reached.txt
-// has the witness tables.
+// has the witness tables. --expressions prints the typed tree of every body
+// (swl_expr_facts.swift), for expressions.py.
 //
 // A development tool for the host: it isn't Embedded, unlike everything it calls.
 
@@ -44,7 +45,7 @@ func megabytes() -> Int {
         var modules: [(name: String, paths: [String])] = []
         var conditions: Set<String> = []
         var wanted: Set<String> = []
-        var time = false, quiet = false, tables = false
+        var time = false, quiet = false, tables = false, expressions = false
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
             let a = args.removeFirst()
@@ -53,6 +54,7 @@ func megabytes() -> Int {
             case "--facts": wanted.insert(args.removeFirst())
             case "--time": time = true
             case "--conformances": tables = true
+            case "--expressions": expressions = true
             case "--quiet": quiet = true
             case "--module": modules.append((args.removeFirst(), []))
             default:
@@ -79,7 +81,19 @@ func megabytes() -> Int {
             sema.checkAll(module)
             lap("check \(sema.types.text(module.name))")
         }
-        if !quiet {
+        if expressions {
+            var nodes = 0, bodies = 0, slowest = 0.0, worst = "", last = seconds()
+            for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
+                sema.expressionFacts(of: module, { if !quiet { print($0) } }) { d, body in
+                    nodes += body.nodes.count
+                    bodies += 1
+                    let now = seconds()
+                    if now - last > slowest { slowest = now - last; worst = sema.key(d) + " " + sema.describe(d) }
+                    last = now
+                }
+            }
+            lap("expressions: \(bodies) bodies, \(nodes) nodes, solver work \(sema.exprWork), at most \(sema.mostExprWork) for one expression; slowest \(Int(slowest * 1000)) ms \(worst)")
+        } else if !quiet {
             for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
                 if tables { sema.conformanceList(of: module) { print($0) } } else { sema.facts(of: module) { print($0) } }
             }

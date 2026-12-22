@@ -8,6 +8,9 @@
 # reached: the witness tables of reached.txt. fixtures: writes the files that the host
 # tests compare with (lib/swallow/tests/sema), if there is no difference.
 #
+# x:<program>, x:lib/<library>: every expression, pattern and loop of the bodies of that
+# program or of one library by itself (expressions.py), with the time for each.
+#
 # The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
 # $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
 # compared, since swiftc's side is kept. The first run builds the front end (minutes,
@@ -62,6 +65,20 @@ program() {
   facts "$module" "@$O/$n.list" "$O/$n"
   differences "$n"
 }
+bodies() {
+  local what="$1" n flags=(); n="$(basename "$what")"
+  case "$what" in
+  lib/*) flags=(--flag=-parse-as-library); ls "$what"/*.swift > "$O/$n.list" ;;
+  *) grep '\.swift$' "$CMD/$n" > "$O/$n.list" ;;
+  esac
+  echo "=== expressions of $what"
+  [[ -f $O/Swift.usrs ]] || python3 $T/expressions.py usrs $O/Swift.usrs --stdlib "@$O/Swift.list"
+  [[ -f "$O/$n.x" ]] || python3 $T/expressions.py facts "$O/$n.x" --usrs $O/Swift.usrs --module main ${flags[@]+"${flags[@]}"} "@$O/$n.list"
+  $O/swallow-facts "${CONDITIONS[@]}" --expressions --time --facts main --module SwiftShims lib/swallow/shims/SwiftShims.swift \
+    --module Swift "@$O/Swift.list" --module main "@$O/$n.list" > "$O/$n.y" 2> "$O/$n.xdiag" || { tail -5 "$O/$n.xdiag"; status=1; }
+  grep -E ' error: |^expressions|^check|errors, ' "$O/$n.xdiag" | tail -${SHOW:-5}
+  python3 $T/expressions.py diff "$O/$n.x" "$O/$n.y" --show "${SHOW:-5}" --allow $T/allow-expressions.txt || status=1
+}
 stdlib() { echo "=== stdlib"; oracle Swift --stdlib "@$O/Swift.list"; facts Swift "" "$O/Swift"; differences Swift; }
 
 [[ $# -gt 0 ]] || set -- stdlib cases
@@ -83,6 +100,7 @@ for what in "$@"; do
       facts main "$F/$n.swift" "$O/$n"
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
     done ;;
+  x:*) bodies "${what#x:}" ;;
   *) program "$what" ;;
   esac
 done
