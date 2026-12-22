@@ -51,7 +51,7 @@ private struct CgTempBlock {
 }
 
 final class CgSelector {
-    private let module: CgModule
+    private unowned(unsafe) let module: CgModule
     private let m: CgMIR
     private let cfg = CgCFG()
     private var f: CgFunction
@@ -485,9 +485,11 @@ final class CgSelector {
     private func loadInto(_ d: Int32, _ t: CgType, _ a: CgAddr) {
         begin(CgMInst(t.isSSE ? .fload : .movzx, size: t.size)); o(.def, d); mem(a); end()
     }
+    /// A narrow copy clears the upper half, which `isClean` promises: the
+    /// source may have been a wider value.
     private func copy(_ d: Int32, _ s: Int32) {
         let t = m.vregs[d].type
-        begin(CgMInst(.copy, size: t.isSSE ? t.size : m.vregs[d].wide ? 8 : 4)); o(.def, d); o(.useAny, s); end()
+        begin(CgMInst(.copy, size: t.isSSE ? t.size : t == .i64 ? 8 : 4)); o(.def, d); o(.useAny, s); end()
     }
     private func store(_ v: Int32, _ a: CgAddr) {
         let t = f.values[v].type

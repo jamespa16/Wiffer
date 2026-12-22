@@ -558,7 +558,10 @@ final class CgAllocator {
 
     // MARK: Slots
 
-    /// One slot per spilled value, shared by values whose lives don't overlap.
+    /// One slot per spilled value, shared by values that are never live at
+    /// the same time. Live ranges have holes (cold blocks are far away from
+    /// the code they belong to), so a free slot is checked range by range;
+    /// only a few are tried, and very ragged ranges count as whole ones.
     private func assignSlots() {
         let nv = m.vregs.count
         slotOf.fill(-1, nv)
@@ -570,14 +573,24 @@ final class CgAllocator {
         if list.count == 0 { return }
         spilled = list.count
         cgRadixSort(list, tmp, counts, maxKey: Int32(m.insts.count) * 4 + 4) { defPos[$0] }
-        slotEnd.removeAll()
-        // Two pools of slots (8 and 16 bytes); a heap of live ones by end.
+        // Slots in use now, as a heap by when; and what each will still be
+        // used for, in order.
+        slotEnd.removeAll(); slotHeap.removeAll()
+        var taken: [[(start: Int32, end: Int32)]] = []
         var free8: [Int32] = [], free16: [Int32] = []
-        slotHeap.removeAll()
+        var need: [(start: Int32, end: Int32)] = []
         func before(_ a: Int32, _ b: Int32) -> Bool { slotEnd[a] < slotEnd[b] }
+        func fits(_ s: Int32) -> Bool {
+            let have = taken[Int(s)]
+            var i = 0, k = 0
+            while i < have.count && k < need.count {
+                if have[i].end <= need[k].start { i += 1 } else if need[k].end <= have[i].start { k += 1 } else { return false }
+            }
+            return true
+        }
         for i in 0..<list.count {
-            let v = list[i], s = defPos[v]
-            while slotHeap.count > 0 && slotEnd[slotHeap[0]] <= s {
+            let v = list[i], now = defPos[v]
+            while slotHeap.count > 0 && slotEnd[slotHeap[0]] <= now {
                 let x = slotHeap[0], l = slotHeap[slotHeap.count - 1]
                 slotHeap.removeLast()
                 var j = 0
@@ -591,14 +604,40 @@ final class CgAllocator {
                 }
                 if slotSizes[x] == 1 { free8.append(x) } else { free16.append(x) }
             }
-            var end = s, g = firstSeg[v]
-            while g >= 0 { end = segs[g].end; g = segs[g].next }
+            need.removeAll(keepingCapacity: true)
+            var g = firstSeg[v]
+            while g >= 0 {
+                let x = segs[g]
+                if let l = need.last, l.end == x.start || need.count >= 24 { need[need.count - 1].end = x.end }
+                else { need.append((x.start, x.end)) }
+                g = x.next
+            }
             let big = m.vregs[v].type == .v128
-            var slot = big ? free16.popLast() : free8.popLast()
-            if slot == nil { slot = Int32(slotSizes.count); slotSizes.append(big ? 2 : 1); slotEnd.append(0) }
-            slotEnd[slot!] = end
-            slotOf[v] = slot!
-            slotHeap.append(slot!)
+            var slot: Int32 = -1, tries = 0
+            var k = (big ? free16.count : free8.count) - 1
+            while k >= 0 && tries < 12 {
+                let s = big ? free16[k] : free8[k]
+                taken[Int(s)].removeAll { $0.end <= now }
+                if taken[Int(s)].count < 64 && fits(s) {
+                    slot = s
+                    if big { free16.swapAt(k, free16.count - 1); free16.removeLast() } else { free8.swapAt(k, free8.count - 1); free8.removeLast() }
+                    break
+                }
+                k -= 1; tries += 1
+            }
+            if slot < 0 { slot = Int32(slotSizes.count); slotSizes.append(big ? 2 : 1); slotEnd.append(0); taken.append([]) }
+            // Merge the new ranges into the slot's, both in order.
+            var merged: [(start: Int32, end: Int32)] = []
+            let have = taken[Int(slot)]
+            merged.reserveCapacity(have.count + need.count)
+            var a = 0, b = 0
+            while a < have.count || b < need.count {
+                if b == need.count || (a < have.count && have[a].start < need[b].start) { merged.append(have[a]); a += 1 } else { merged.append(need[b]); b += 1 }
+            }
+            taken[Int(slot)] = merged
+            slotEnd[slot] = need[0].end
+            slotOf[v] = slot
+            slotHeap.append(slot)
             var j = slotHeap.count - 1
             while j > 0 && before(slotHeap[j], slotHeap[(j - 1) / 2]) {
                 let p = (j - 1) / 2, t = slotHeap[j]

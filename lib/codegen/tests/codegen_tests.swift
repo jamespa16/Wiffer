@@ -3,7 +3,7 @@
 // (x86_interp.swift), and, for a batch per run, the emitted code in QEMU
 // (qemu_tests.swift). The allocation checker runs on every function.
 
-let ttBase: UInt64 = 0x20_0000, ttSize = 1 << 20, ttArena: UInt64 = 0x28_0000
+let ttBase: UInt64 = 0x20_0000, ttSize = 1 << 22, ttArena: UInt64 = 0x48_0000
 
 /// A linked program and the evaluator that knows its functions.
 final class TProgram {
@@ -141,6 +141,7 @@ func ttOneSeed(_ seed: UInt64, _ opt: GenOptions, _ options: CgOptions, runs: In
 
 func libTests(_ t: Tests) {
     smokeTests(t)
+    if getenv("CG_SEED") == nil { scaleTests(t) }
     randomTests(t)
 }
 
