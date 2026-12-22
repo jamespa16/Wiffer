@@ -181,7 +181,8 @@ performance and lowering pipelines on what swiftc prints before its own (`-Osize
 -disable-sil-perf-optzns -emit-sil`: canonical SIL with ownership, after its specialiser). The
 variables that help there are at the top of `tools/swallow/silroute/silopt/optimize.swift`.
 `OPTS=Ours tools/swallow/silroute/answers.sh` compares what programs answer, and
-`WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that.
+`WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that,
+`WIFFER_SILOPT=all` the kernel as well.
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and
