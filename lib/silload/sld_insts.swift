@@ -411,7 +411,10 @@ extension SldLoader {
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
             one(t)
-        case .pointer_to_address: one(try stated(0, &b).getAddressType())
+        case .pointer_to_address:
+            let t = try stated(0, &b)
+            guard t.isAddress() else { throw SldError("the result is not an address") }
+            one(t)
         case .integer_literal:
             let t = try stated(0, &b)
             one(t)

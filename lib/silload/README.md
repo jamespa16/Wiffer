@@ -65,7 +65,9 @@ kind. The steps are in `sld_verify.swift`; the first one that finds errors is th
 `unreachable`. Passes complete the lifetimes later. An error has the place (`bb2 #3 load`: the
 fourth instruction of the third block) and the step.
 
-Not checked, though upstream does: lifetimes of what is in memory (MemoryLifetimeVerifier), the type
+Not checked, though upstream does: whether memory is initialized where it is read, destroyed or
+returned (MemoryLifetimeVerifier.cpp; what nearly all of the errors were that only sil-opt found in
+4,000 mutants of its test files), the type
 of `class_method` against the method's, which classes `unchecked_ref_cast` can cast between, the
 class that `alloc_existential_box` puts its value in, that formal accesses are to known kinds of
 storage, debug variables, and the initial values of globals. Upstream doesn't check the value of a

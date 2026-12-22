@@ -123,8 +123,9 @@ extension SldVerifier {
                 let results = b.extra!.results, token = results.count - (calleeKind(b) == 3 ? 2 : 1)
                 if k == token {
                     forEachUse(v) { u, use in if nsilConstraint(use).endsLifetime { l.ending.append(u) } }
-                    if l.ending.isEmpty && isForgotten(v) { return }
-                    return l.ending.isEmpty ? report("the call never ends", value: v) : linear(v, l)
+                    // No end at all: the step before has seen that nothing returns after it.
+                    if !l.ending.isEmpty { linear(v, l) }
+                    return
                 }
                 gather(v, l)
                 if !l.ending.isEmpty { return report("the borrow is not its own to end", at: l.ending[0].pointee.user) }

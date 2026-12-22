@@ -206,6 +206,7 @@ func errorCases(_ t: Tests, _ library: StxTypeTable) {
         (body("%1 = function_ref @f : $@convention(thin) (Int) -> Int\n  %2 = apply %1() : $@convention(thin) (Int) -> Int"), "%1 apply: 0 arguments for 1 parameters"),
         (body("%1 = function_ref @g : $@convention(thin) <T where T : P> (@in T) -> ()\n  %2 = apply %1(%0) : $@convention(thin) <T where T : P> (@in T) -> ()", "(@in Int) -> ()", "(%0 : $*Int)"),
          "%2 apply: 0 substitutions for 1 parameters"),
+        (body("%1 = pointer_to_address %0 to $Int", "(Builtin.RawPointer) -> ()", "(%0 : $Builtin.RawPointer)"), "%1 pointer_to_address: the result is not an address"),
         (body("%1 = global_addr @none : $*Int"), ""),
         (body("alloc_global @none"), "%0 alloc_global: unknown global @none"),
         (body("%1 = tuple ()", "(Int) -> ()", "(%0 : $Bool)"), "argument 0 is $Bool, not $Int"),
