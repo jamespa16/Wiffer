@@ -107,7 +107,7 @@ public struct SSAUpdater<Context: MutatingContext> {
       addBranchArguments(for: insertedPhis[i])
     }
 
-    return computedValuesAtBeginOfBlocks[block]!
+    return computedValuesAtBeginOfBlocks[block] ?? Undef.get(type: type, context)
   }
 
   /// Collects all blocks which need a computed value in order to determine the value at
@@ -251,7 +251,7 @@ public struct SSAUpdater<Context: MutatingContext> {
     for pred in phi.predecessors {
       let oldBranch = pred.terminator as! BranchInst
       let builder = Builder(before: oldBranch, context)
-      let predVal = getComputedValue(atEndOf: pred)!
+      let predVal = getComputedValue(atEndOf: pred) ?? Undef.get(type: type, context)
       if predVal != phi.value {
         if let previousPredVal, predVal != previousPredVal {
           diff = true

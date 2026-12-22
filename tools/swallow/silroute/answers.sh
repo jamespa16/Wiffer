@@ -5,6 +5,8 @@
 # Needs silroute, slwrun and wld in <workdir> (build-silroute.sh, run/build-run.sh,
 # tools/wld/build-wld.sh). OPTS: "Osize Onone" or one of them; "Ours" is -Osize with
 # lib/silopt's passes in place of swiftc's performance pipeline (a silroute built with --silopt).
+# Its answers may also be those that swiftc gives without that pipeline: the order in which a
+# scope's variables are destroyed at its end is up to the optimizer.
 # HEAVY: a command in front of the optimizing compiles.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
@@ -38,14 +40,25 @@ for p in "${PROGRAMS[@]}"; do
     if ! "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
-    ok=1
-    for k in up our; do
+    ok=1 kinds="up our"
+    if [[ $o == Ours ]]; then
+      kinds="up early our"
+      ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "$level" "${early[@]}" -module-name "$n" -emit-ir "$W/$n/main.swift" "${LIB[@]}" -o "$b.early.ll" 2>> "$b.log" &&
+        clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.early.ll" -o "$b.early.o" 2>> "$b.log" ||
+        { echo "BAD  $n -$o: swiftc failed without its passes"; bad=$((bad + 1)); continue; }
+    fi
+    for k in $kinds; do
       "$W/wld" "${LINK[@]}" "$b.$k.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.$k.elf" > "$b.$k.link" 2>&1 || { echo "BAD  $n -$o: link ($k)"; head -3 "$b.$k.link"; ok=0; continue; }
-      z=(); [[ $k == up ]] && z=(--foreign)
+      z=(); [[ $k == our ]] || z=(--foreign)
       "$W/slwrun" ${z[@]+"${z[@]}"} "$b.$k.elf" > "$b.$k.out" 2> "$b.$k.err"
     done
+    how=""
+    if [[ $ok == 1 && $o == Ours ]] && ! cmp -s "$b.up.out" "$b.our.out" && cmp -s "$b.early.out" "$b.our.out"; then
+      how=" (as without swiftc's performance passes; $(diff "$b.up.out" "$b.our.out" | grep -c '^>') lines not as with them)"
+      cp "$b.early.out" "$b.up.out"
+    fi
     if [[ $ok == 1 ]] && cmp -s "$b.up.out" "$b.our.out" && ! grep -q '^\[error\|^\[too long\|^\[system call' "$b.our.out"; then
-      echo "same $n -$o: $(wc -l < "$b.our.out" | tr -d ' ') lines, $(tail -1 "$b.our.out")"; same=$((same + 1))
+      echo "same $n -$o: $(wc -l < "$b.our.out" | tr -d ' ') lines, $(tail -1 "$b.our.out")$how"; same=$((same + 1))
     else
       echo "BAD  $n -$o: different answers"; diff "$b.up.out" "$b.our.out" | head -12; bad=$((bad + 1))
     fi

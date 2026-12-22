@@ -1,7 +1,8 @@
 // silroute object --optimize: lib/silopt's performance and lowering pipelines on what
 // swiftc prints before its own (-Osize -Xfrontend -disable-sil-perf-optzns -emit-sil).
 // SILROUTE_TIMES=1 prints the time of each pass, SILROUTE_VERIFY=1 checks after each,
-// SILROUTE_DUMP=<file> writes the SIL, SILROUTE_PASSES=<n> stops after n passes and
+// SILROUTE_TRACE=1 names each pass and function before it runs (the last line is what
+// trapped), SILROUTE_DUMP=<file> writes the SIL, SILROUTE_PASSES=<n> stops after n passes and
 // SILROUTE_DISABLE=<names> leaves some out.
 
 func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
@@ -21,7 +22,9 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
     m.loadReachable { p.load($0) }
     slrCount("loaded", module, start)
     var times: [String: (micros: Int, runs: Int)] = [:], t0 = 0
-    if getenv("SILROUTE_TIMES") != nil {
+    if getenv("SILROUTE_TRACE") != nil {
+        m.willRun = { n, f in print(f.map { "run \(n) " + $0.name.string } ?? "run " + n); fflush(nil) }
+    } else if getenv("SILROUTE_TIMES") != nil {
         m.willRun = { _, _ in t0 = Int(clock()) }
         m.didRun = { n, _, _ in
             times[n, default: (0, 0)].micros += Int(clock()) - t0

@@ -70,6 +70,8 @@ within a module.
 - **test-registry** (Test), **registration** (Verifier, PhiUpdater): the same for
   the in-IR tests, the verifier and the phi updater. The verifier's private
   protocol is internal, for the generated casts.
+- **unreachable-cycle** (SSAUpdater): a use in blocks that only reach each other
+  gets `Undef`, as one in a block without predecessors does. Upstream traps.
 
 ## Edits in Sources/Optimizer, by tag
 

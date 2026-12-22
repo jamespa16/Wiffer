@@ -466,6 +466,35 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     bb6(%13 : $Builtin.Int64):
       return %13 : $Builtin.Int64
     }
+    sil [ossa] @deadloop : $@convention(thin) (Builtin.Int1, Builtin.Int1) -> Builtin.Int1 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int1):
+      cond_br %0, bb1, bb2
+    bb1:
+      %3 = integer_literal $Builtin.Int1, -1
+      br bb3(%3 : $Builtin.Int1)
+    bb2:
+      br bb3(%1 : $Builtin.Int1)
+    bb3(%6 : $Builtin.Int1):
+      cond_br %6, bb4, bb5
+    bb4:
+      %8 = integer_literal $Builtin.Int1, 0
+      cond_br %8, bb6, bb9
+    bb5:
+      br bb10
+    bb6:
+      br bb7
+    bb7:
+      cond_fail %6 : $Builtin.Int1, "in the loop"
+      cond_br %0, bb8, bb11
+    bb8:
+      br bb7
+    bb9:
+      br bb10
+    bb11:
+      br bb10
+    bb10:
+      return %6 : $Builtin.Int1
+    }
     sil [ossa] @failure : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> Builtin.Int64 {
     bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
       cond_br %0, bb1, bb2
@@ -483,6 +512,7 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
         t.check(stCount(f["known"], "return") == 1, "the return is not copied")
         t.check(stHas(f["loop"], "cond_br") && stCount(f["loop"], "cond_br") == 1, "a loop stays as it is", f["loop"] ?? "")
         t.check(stCount(f["twice"], "cond_br") == 2, "threading by dominance is for the other pass")
+        t.check(f["deadloop"] != nil && !stHas(f["deadloop"], "cond_fail"), "a loop that can't be reached", f["deadloop"] ?? "")
         t.check(!stHas(f["failure"], "cond_br") && stHas(f["failure"], "cond_fail %0"), "a way that must fail", f["failure"] ?? "")
     }
     stRun(t, library, sil, ["jumpthread-simplify-cfg"]) { f in
