@@ -175,7 +175,7 @@ extension SgnFunction {
         return try adjusted(v, t, c)
     }
     /// In the form that the parameter has.
-    private func adjusted(_ v: SgnValue, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+    func adjusted(_ v: SgnValue, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
         var v = try converted(v, t)
         if isConsumed(c) { v = try plusOne(v) }
         if t.isAddress() { return try materialize(v) }
@@ -319,6 +319,24 @@ extension SgnFunction {
     }
     func isNever(_ t: SwlType) -> Bool { t == types.never }
 
+    /// The bare call, with arguments as the function takes them and memory for its results.
+    func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value]) throws(SgnError) -> [Value] {
+        let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
+        let f = try function(c, values.last)
+        var rooms = indirect
+        if let r = info.errorResult, r.convention == .Indirect { rooms.append(try errorAddress(nsilArgumentTypes(t, module.hasLoweredAddresses)[indirect.count])) }
+        return try raw(f, c, t, rooms, values)
+    }
+    func beginApply(_ c: SgnCallee, _ values: [SgnValue]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
+        let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
+        let made = try raw(try function(c, values.last), c, t, [], values, true)
+        guard let token = made.last else { throw error("internal error: a coroutine without a token") }
+        let end = push(.abortOrEndApply(token))
+        var out: [SgnValue] = []
+        for (v, y) in zip(made, info.yields) { out.append(SgnValue(v, isLValue: y.convention == .Indirect_Inout)) }
+        return (out, end)
+    }
+
     /// `begin_apply`: what it yields and the cleanup that ends it.
     func callCoroutine(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
@@ -347,7 +365,7 @@ extension SgnFunction {
         let b = makeBlock(postmatter: true), r = info.errorResult!
         let et = BridgedType(r.type.getRawType().substLowered(info.patternSubstitutions))
         let isIndirect = r.convention == .Indirect
-        let isNever = et.ast.node.kind == .enum && et.ast.node.decl.obj == e.type(types.never).node.decl.obj
+        let isNever = et.ast.node.kind == .nominal && et.ast.node.decl.obj == e.type(types.never).node.decl.obj
         var address: Value?
         if isIndirect { address = indirectErrorInUse }
         try at(b, postmatter: true) { () throws(SgnError) in
@@ -446,6 +464,13 @@ extension SgnFunction {
     /// Whether calls go through the class's table (getMethodDispatch).
     func isDispatched(_ d: SwlDecl) -> Bool { d.parent?.kind == .class && !isFinal(d) }
 
+    /// A method on something that is already at hand.
+    func callMethod(_ d: SwlDecl, _ subs: [SwlType], _ base: SgnArg, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        let k = e.constant(.function, d)
+        let target: SgnCallee.Target = d.parent?.kind == .protocol ? .witness(k, subs[0]) : isDispatched(d) ? .classMethod(k) : .constant(k)
+        return try call(callee(target, k, subs), base, args, t, want)
+    }
+
     private func method(_ d: SwlDecl, _ subs: [SwlType], _ base: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant,
                         isSuper: Bool, isDelegating: Bool) throws(SgnError) -> SgnRValue {
         let owner = d.parent?.selfNominal
@@ -458,8 +483,8 @@ extension SgnFunction {
             let k = e.constant(.allocator, d)
             if isDelegating {
                 // `self.init` of a value type makes a new one.
-                let me = sema.selfType(of: owner!)
-                let m = try metatypeValue(types.metatype(sema.substitute(me, sema.contextParams(of: d), subs)))
+                guard let own = allocatorMetatype else { throw error("internal error: `self.init` without a type", base) }
+                let m = SgnRValue(types.metatype(sema.substitute(sema.selfType(of: owner!), sema.contextParams(of: d), subs)), SgnValue(own))
                 return try call(callee(.constant(k), k, subs), .value(m), args, t, want)
             }
             let isDynamic = owner?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base) && isDispatched(d)

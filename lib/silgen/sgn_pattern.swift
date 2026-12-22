@@ -214,7 +214,7 @@ extension SgnFunction {
         s.types = [BridgedType.getBoxFieldType(b.bridged.getType().getCanType(), 0, fb).getAddressType()]
         return try value(s)
     }
-    func caseCount(_ t: BridgedType) -> Int { t.getNumEnumCases(fb) }
+    func caseCount(_ t: BridgedType) -> Int { t.sgnCaseCount }
     /// The destination, or a block that runs the cleanups before it.
     func block(for d: SgnJumpDest) throws(SgnError) -> BasicBlock {
         if !hasActiveCleanups(above: d.depth) { return d.block }
@@ -441,7 +441,7 @@ final class SgnMatch {
         }
     }
 
-    fileprivate func dispatch(_ rows: [SgnRow], _ args: [SgnMatched], _ outer: Failure) throws(SgnError) {
+    fileprivate func dispatch(_ rows: [SgnRow], _ args: [SgnMatched], _ outer: @escaping Failure) throws(SgnError) {
         s.depth += 1
         defer { s.depth -= 1 }
         if s.depth > SgnFunction.maxDepth { throw s.error("patterns nested too deeply", node) }
@@ -486,7 +486,7 @@ final class SgnMatch {
     }
     private func restore(_ saved: [(SgnCleanupHandle, SgnCleanup.State)]) throws(SgnError) { for (h, st) in saved.reversed() { try s.set(h, st) } }
 
-    private func wildcard(_ rows: [SgnRow], _ given: [SgnMatched], _ row: Int, _ failure: Failure) throws(SgnError) {
+    private func wildcard(_ rows: [SgnRow], _ given: [SgnMatched], _ row: Int, _ failure: @escaping Failure) throws(SgnError) {
         var saved: [(SgnCleanupHandle, SgnCleanup.State)] = [], args: [SgnMatched] = []
         for a in given { args.append(try forward(a, isFinal: row + 1 == rows.count, &saved)) }
         let r = rows[row]
@@ -521,7 +521,7 @@ final class SgnMatch {
         try complete(r)
         try restore(saved)
     }
-    private func branch(on condition: Int32, _ failure: Failure) throws(SgnError) {
+    private func branch(on condition: Int32, _ failure: @escaping Failure) throws(SgnError) {
         let no = s.makeBlock(), yes = s.makeBlock()
         let test = try s.scope { () throws(SgnError) in try s.single(try s.emit(condition, .none)).value! }
         try s.condBranch(try s.structExtract(test, 0), yes, no)
@@ -595,7 +595,7 @@ final class SgnMatch {
         var saved: [(SgnCleanupHandle, SgnCleanup.State)] = []
         let arg = try forward(args[column], isFinal: isFinal, &saved)
         /// The rows with a column replaced by those for its parts.
-        func inner(_ parts: [SgnMatched], _ list: [(row: Int, patterns: [Int32])], _ failure: Failure) throws(SgnError) {
+        func inner(_ parts: [SgnMatched], _ list: [(row: Int, patterns: [Int32])], _ failure: @escaping Failure) throws(SgnError) {
             var kept: [(SgnCleanupHandle, SgnCleanup.State)] = [], out: [SgnMatched] = []
             func add(_ i: Int) throws(SgnError) { out.append(try self.forward(args[i], isFinal: isFinal, &kept)) }
             for i in 0..<column { try add(i) }
@@ -623,9 +623,9 @@ final class SgnMatch {
         }
         try restore(saved)
     }
-    private typealias Inner = ([SgnMatched], [(row: Int, patterns: [Int32])], Failure) throws(SgnError) -> Void
+    private typealias Inner = ([SgnMatched], [(row: Int, patterns: [Int32])], @escaping Failure) throws(SgnError) -> Void
 
-    private func tuple(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: Failure) throws(SgnError) {
+    private func tuple(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: @escaping Failure) throws(SgnError) {
         let rows = list.map { (row: $0.row, patterns: s.body.children($0.pattern)) }
         var src = given
         guard var v = src.value.value else { throw s.error("internal error: nothing to match", node) }
@@ -750,7 +750,7 @@ final class SgnMatch {
         }
     }
 
-    private func bools(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: Failure) throws(SgnError) {
+    private func bools(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: @escaping Failure) throws(SgnError) {
         var out: [(isTrue: Bool, rows: [(row: Int, patterns: [Int32])], block: BasicBlock, literal: Value)] = []
         for (row, p) in list {
             let isTrue = s.body[p].value == 1

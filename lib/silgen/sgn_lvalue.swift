@@ -407,7 +407,7 @@ extension SgnFunction {
 
     private func address(ofPointer p: SgnValue, _ t: SwlType, _ kind: SgnAccessKind) throws(SgnError) -> SgnValue {
         let raw = try structExtract(p.value!, 0)
-        let a = try single(builder().createPointerToAddress(raw.bridged, lowered(t).getAddressType(), true, false))
+        let a = try single(builder().createPointerToAddress(raw.bridged, lowered(t).getAddressType(), true, false, 0))
         let b = try enterAccess(a, kind.isConsume ? .readWrite : kind, 3)
         guard b.bridged.getType().isMoveOnly() else { return SgnValue(b, isLValue: true) }
         return SgnValue(try markUnresolved(b, kind.isRead ? 2 : 1), isLValue: true)
@@ -663,8 +663,8 @@ extension SgnFunction {
     func globalAddress(_ d: SwlDecl) throws(SgnError) -> Value {
         if e.isLazyGlobal(d) {
             let g = e.function(e.constant(.globalAccessor, d))
-            let p = try single(builder().createApply(try functionRef(g).bridged, BridgedSubstitutionMap(), BridgedValueArray(), false, false, BridgedGenericSpecializationInformation(), OptionalBridgedInstruction()))
-            return try single(builder().createPointerToAddress(p.bridged, lowered(sema.referenceType(of: d)).getAddressType(), true, false))
+            let p = try single(builder().createApply(try functionRef(g).bridged, BridgedSubstitutionMap(), BridgedValueArray(base: nil, count: 0), false, false, BridgedGenericSpecializationInformation(), OptionalBridgedInstruction()))
+            return try single(builder().createPointerToAddress(p.bridged, lowered(sema.referenceType(of: d)).getAddressType(), true, false, 0))
         }
         // Once, where the function starts.
         guard let g = e.global(d), let entry = f.blocks.first else { throw error("internal error: a global without a place") }

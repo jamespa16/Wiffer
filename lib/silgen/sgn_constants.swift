@@ -16,6 +16,8 @@ struct SgnConstant: Hashable {
         case allocator, initializer
         case enumElement
         case destroyer, deallocator
+        /// Destroys the fields of an object whose superclass's initialiser failed.
+        case ivarDestroyer
         /// Gives a global variable's address after making sure of its value.
         case globalAccessor
         /// What that runs once.
@@ -54,6 +56,9 @@ struct SgnClosureEntity {
     var isNoEscape = false
     /// The declaration whose generic parameters are in scope.
     var owner: SwlDecl
+    /// Its lowered type as a value, in the environment of the function around it.
+    var lowered: BridgedASTType?
+    var names = SgnBodyNames()
 }
 
 /// A function's formal type and what decides the ownership of its parameters.
@@ -218,6 +223,7 @@ extension SgnEmitter {
         }
         if d.isLocal { return hidden }
         var a = effectiveAccess(d)
+        if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = max(a, .internal) }
         if d.kind == .accessor, let s = d.storage {
             switch d.accessorKind {
             case .set, .modify, .yieldingMutate, .mutate, .unsafeMutableAddress:
@@ -257,7 +263,8 @@ extension SgnEmitter {
             return mangled(d) { $0.initializer(d, allocating: true) }
         case .initializer: return mangled(d) { $0.initializer(d, allocating: false) }
         case .enumElement: return mangled(d) { $0.entity(d) }
-        case .destroyer, .deallocator:
+        case .destroyer, .deallocator, .ivarDestroyer:
+            if c.kind == .ivarDestroyer { return mangled(nil) { $0.nominal(d.kind == .deinitializer ? d.parent!.selfNominal! : d); $0.op("fE") } }
             // A class without a deinit of its own has them too.
             let isDeallocating = c.kind == .deallocator
             if d.kind == .deinitializer { return mangled(d) { $0.deinitializer(d, deallocating: isDeallocating) } }
@@ -312,6 +319,7 @@ extension SgnEmitter {
             s.result = sema.resultType(of: d)
             s.me = selfParam(d)
             if s.me != nil { s.representation = .Method }
+            if d.isLocal { s.captures = localCaptures[d.id] ?? [] }
             guard d.kind == .accessor, let storage = d.storage else { break }
             switch d.accessorKind {
             case .set, .willSet, .didSet: s.style = d.accessorKind == .set ? .setter : .normal
@@ -341,7 +349,7 @@ extension SgnEmitter {
             s.style = .initializer
             s.representation = .Method
             s.me = selfParam(d)
-        case .destroyer, .deallocator:
+        case .destroyer, .deallocator, .ivarDestroyer:
             let nominal = d.kind == .deinitializer ? d.parent!.selfNominal! : d
             s.representation = .Method
             s.me = SwlParam(type: sema.selfType(of: nominal), flags: c.kind == .deallocator ? .owned : [])
@@ -467,10 +475,22 @@ extension SgnEmitter {
         var s = shape(c)
         if c.isForeign { s.representation = .CFunctionPointer }
         let t: BridgedASTType
-        if c.kind == .entryPoint { t = entryPointType() } else { t = lower(s) }
+        if c.kind == .entryPoint { t = entryPointType() } else if c.kind == .closure, let own = closures[Int(c.decl)].lowered { t = closureType(own, s) } else { t = lower(s) }
         let made = SgnConstantInfo(c, name(c), s, t, signature(s.signature))
         constants[c] = made
         return made
+    }
+
+    /// A closure is made as the place that uses it wants it called.
+    private func closureType(_ expected: BridgedASTType, _ s: SgnShape) -> BridgedASTType {
+        let sig = signature(s.signature), own = expected.hasArchetype() ? expected.mapOutOfEnvironment() : expected
+        let i = own.node.function!.copy()
+        i.representation = .Thin
+        i.isNoEscape = false
+        i.calleeConvention = .Direct_Unowned
+        for c in s.captures { i.parameters.append(parameter(c, sig)) }
+        if !sig.isNull, !sig.areAllParamsConcrete() { i.invocationSignature = sig }
+        return ast.silFunctionType(i)
     }
 
     /// `(argc, argv) -> Int32`
@@ -496,7 +516,7 @@ extension SgnEmitter {
             made.nsilParameterNames = i.type.node.function!.invocationSignature.isNull ? [] : parameterNames(decl(c))
         }
         functions[c] = made
-        if isDefinition, queued.insert(c).inserted { queue.append(c) }
+        if isDefinition, queued.insert(c).inserted { if isInner(c) { inner.append(c) } else { queue.append(c) } }
         return made
     }
 
@@ -577,7 +597,7 @@ extension SgnEmitter {
         }
     }
 
-    private func inlining(_ sources: [SwlDecl], _ f: Function) {
+    func inlining(_ sources: [SwlDecl], _ f: Function) {
         for x in sources {
             guard let a = attribute(x, "inline") else { continue }
             switch argument(a) {

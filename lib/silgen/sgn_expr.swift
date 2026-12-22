@@ -20,10 +20,10 @@ extension SgnFunction {
         case .integerLiteral, .floatLiteral, .booleanLiteral, .stringLiteral, .magicLiteral: return try literal(id, want)
         case .nilLiteral:
             if object(t) != nil { return try nothing(t, want) }
-            guard let d = e.literalInitializers(node, t).initializer else { throw unsupported("this nil literal", id) }
+            guard let d = e.literalInitializers(node, t, sema.signature(of: owner)).initializer else { throw unsupported("this nil literal", id) }
             return try initialize(with: d, t, [SgnRValue(.void, [])], t, want)
         case .interpolatedString:
-            guard let d = e.literalInitializers(node, t).initializer else { throw error("internal error: no init(stringInterpolation:)", id) }
+            guard let d = e.literalInitializers(node, t, sema.signature(of: owner)).initializer else { throw error("internal error: no init(stringInterpolation:)", id) }
             let v = try emit(child(), .none)
             return try initialize(with: d, t, [v], t, want)
         case .tap: return try tap(id, want)
@@ -174,7 +174,7 @@ extension SgnFunction {
 
     private func literal(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let node = body[id], t = type(id)
-        let made = e.literalInitializers(node, t)
+        let made = e.literalInitializers(node, t, sema.signature(of: owner))
         guard let first = made.builtin else { throw error("internal error: no initialiser for a literal", id) }
         let kinds = sema.params(of: first).map { $0.type }
         var text = node.value >= 0 ? body.texts[Int(node.value)] : ""
@@ -220,7 +220,7 @@ extension SgnFunction {
         return try value(s)
     }
     private func floatLiteral(_ t: SwlType, _ text: String, _ id: Int32) throws(SgnError) -> Value {
-        guard let words = sgnFloatWords(text, width: lowered(t).ast.getBuiltinBitWidth()) else { throw error("internal error: not a number: \(text)", id) }
+        guard let words = sgnFloatWords(text, width: lowered(t).ast.node.a) else { throw error("internal error: not a number: \(text)", id) }
         var s = NsilInstSpec(.floatLiteralInst)
         s.types = [lowered(t)]
         s.payload = Int(bitPattern: words[0])
@@ -302,7 +302,7 @@ extension SgnFunction {
         let v = try single(try emit(c, .immediate))
         let vt = lowered(type(c))
         if vt.ast.isExistential() { return SgnRValue(t, SgnValue(try simple(.existentialMetatypeInst, [v.value!], mt))) }
-        if vt.ast.isAnyClassReferenceType() || vt.ast.isArchetype() { return SgnRValue(t, SgnValue(try simple(.valueMetatypeInst, [v.value!], mt))) }
+        if vt.ast.sgnIsReference || vt.ast.isArchetype() { return SgnRValue(t, SgnValue(try simple(.valueMetatypeInst, [v.value!], mt))) }
         return try metatypeValue(t)
     }
 
@@ -341,7 +341,7 @@ extension SgnFunction {
             let b = try self.beginBorrow(value), end = self.push(.endBorrow(b))
             let buffer = try self.structExtract(try self.structExtract(b, 0), 0)
             // The elements are held like a generic parameter's.
-            let et = BridgedType(self.environment(self.ast.lower(self.e.type(element), pattern: self.e.type(element), in: self.sig, opaquePattern: true)))
+            let et = BridgedType(self.environment(self.ast.lower(self.e.type(element), opaquePattern: true)))
             let base = try self.simple(.refTailAddrInst, [buffer], et.getAddressType())
             var cleanups: [SgnCleanupHandle] = []
             for (i, x) in list.enumerated() {
@@ -367,7 +367,7 @@ extension SgnFunction {
     }
     private func dictionary(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let t = type(id), children = body.children(id)
-        guard let d = e.literalInitializers(body[id], t).initializer, types.kind(t) == .nominal, types.operandCount(t) == 2, let array = sema.known("Array") else { throw unsupported("this dictionary literal", id) }
+        guard let d = e.literalInitializers(body[id], t, sema.signature(of: owner)).initializer, types.kind(t) == .nominal, types.operandCount(t) == 2, let array = sema.known("Array") else { throw unsupported("this dictionary literal", id) }
         let pair = types.tuple([(types.typeOperand(t, 0), SwlName.empty), (types.typeOperand(t, 1), SwlName.empty)])
         var list: [[Int32]] = []
         for i in stride(from: 0, to: children.count - 1, by: 2) { list.append([children[i], children[i + 1]]) }
@@ -452,7 +452,7 @@ extension SgnFunction {
         let line = try integerLiteral(word, p.line)
         _ = try integerLiteral(word, p.column)
         return [.value(SgnRValue(types.builtin(.rawPointer), SgnValue(s[0]))), .value(SgnRValue(types.builtin(.word), SgnValue(s[1]))),
-                .value(SgnRValue(types.builtin(.int, width: 1), SgnValue(s[2]))), .value(SgnRValue(types.builtin(.word), SgnValue(line)))]
+                .value(SgnRValue(types.builtin(.int, 1), SgnValue(s[2]))), .value(SgnRValue(types.builtin(.word), SgnValue(line)))]
     }
 
     private func optionalTry(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
@@ -574,7 +574,7 @@ extension SgnFunction {
         block = no
         var args = try sourceLocation(id >= 0 ? forceOffset(id) : 0)
         let implicit = id >= 0 && body[id].flags.contains(.implicit) ? 1 : 0
-        args.append(.value(SgnRValue(types.builtin(.int, width: 1), SgnValue(try integerLiteral(ast.builtinInteger(width: 1), implicit)))))
+        args.append(.value(SgnRValue(types.builtin(.int, 1), SgnValue(try integerLiteral(ast.builtinInteger(width: 1), implicit)))))
         _ = try call(try plain(try library("_diagnoseUnexpectedNilOptional"), []), nil, args, .void, .none)
         if block != nil { try unreachable() }
         block = yes
@@ -690,7 +690,7 @@ extension SgnFunction {
         return try buffer(lt, want) { (a) throws(SgnError) in
             var s = NsilInstSpec(.initExistentialAddrInst)
             s.operands = [a]; s.formalTypes = [concrete]; s.conformances = conformances
-            s.types = [BridgedType(self.environment(self.ast.lower(self.e.type(from), pattern: self.e.type(from), in: self.sig, opaquePattern: true))).getAddressType()]
+            s.types = [BridgedType(self.environment(self.ast.lower(self.e.type(from), opaquePattern: true))).getAddressType()]
             try self.emit(.node(id), original: try self.value(s))
         }
     }
@@ -707,7 +707,7 @@ extension SgnFunction {
             return try emit(child, want)
         }
         let from = type(child), lf = lowered(from), lt = lowered(to)
-        guard isLoadable(lf), isLoadable(lt), lf.ast.isAnyClassReferenceType(), lt.ast.isAnyClassReferenceType() else { throw unsupported("this cast", id) }
+        guard isLoadable(lf), isLoadable(lt), lf.ast.sgnIsReference, lt.ast.sgnIsReference else { throw unsupported("this cast", id) }
         if node.kind == .forcedCast {
             let v = try plusOne(try single(try emit(child, .none)))
             var s = NsilInstSpec(.unconditionalCheckedCastInst)
@@ -745,8 +745,8 @@ extension SgnFunction {
         let bool = types.nominal(d)
         var node = SwlNode(kind: .booleanLiteral, start: -1, end: -1)
         node.type = bool
-        guard let i = e.literalInitializers(node, bool).builtin else { throw error("the standard library has no Bool(_builtinBooleanLiteral:)") }
-        return try initialize(with: i, bool, [SgnRValue(types.builtin(.int, width: 1), SgnValue(v))], bool, .none)
+        guard let i = e.literalInitializers(node, bool, nil).builtin else { throw error("the standard library has no Bool(_builtinBooleanLiteral:)") }
+        return try initialize(with: i, bool, [SgnRValue(types.builtin(.int, 1), SgnValue(v))], bool, .none)
     }
 
     // MARK: Pointers

@@ -13,7 +13,7 @@ extension SgnFunction {
     private func used(in root: Int32) -> [SwlDecl] {
         var own: Set<Int32> = [], out: [SwlDecl] = [], seen: Set<Int32> = [], work = [root]
         func add(_ d: SwlDecl) {
-            if own.contains(d.id) || variables[d.id] == nil && !e.isCaptured(d) || !seen.insert(d.id).inserted { return }
+            if own.contains(d.id) || variables[d.id] == nil || !seen.insert(d.id).inserted { return }
             out.append(d)
         }
         while let id = work.popLast() {
@@ -106,7 +106,7 @@ extension SgnFunction {
         if let k = closureIndices[node] { return k }
         guard case .deferred(let i, let context)? = bodyNames.defers[node] else { throw error("internal error: a `defer` without a number", node) }
         var s = SgnClosureEntity(name: names.mangle(owner) { $0.deferred(i, context) }, body: body, node: node, context: .deferred(i, context),
-                                 type: types.function([], .void, throwing: .never, []), owner: owner)
+                                 type: types.function([], .void, throwing: types.never, []), owner: owner)
         s.isDefer = true
         s.isNoEscape = true
         s.names = bodyNames
@@ -121,12 +121,15 @@ extension SgnFunction {
     }
     /// Makes the functions inside a body known, with what they capture.
     func declareLocalFunctions() {
-        for b in body.nested where b.owner.kind == .function && !b.owner.isInTypeContext {
-            if e.localBodies[b.owner.id] != nil { continue }
+        for b in body.nested where e.localBodies[b.owner.id] == nil {
             e.localBodies[b.owner.id] = b
             e.localNames[b.owner.id] = bodyNames
             // The kinds follow when the variables are there.
             e.localUses[b.owner.id] = b.captures
+        }
+        for n in body.nodes where n.kind == .localDecl && n.decl >= 0 {
+            let d = sema.decls[Int(n.decl)]
+            if d.kind.isNominal || d.kind == .extension, !e.localTypes.contains(where: { $0 === d }) { e.localTypes.append(d) }
         }
     }
     func resolveCaptures(of d: SwlDecl) {
@@ -224,7 +227,7 @@ extension SgnFunction {
         if from.ast.isLoweredFunction(), want.ast.isLoweredFunction() { return try function(v, want) }
         if from.ast.isMetatypeType(), want.ast.isMetatypeType() { return SgnValue(try metatype(want)) }
         if v.isAddress { throw unsupported("\(nsilDescribe(from)) in memory as \(nsilDescribe(want))") }
-        if from.ast.isAnyClassReferenceType(), want.ast.isAnyClassReferenceType() { return try upcast(v, want) }
+        if from.ast.sgnIsReference, want.ast.sgnIsReference { return try upcast(v, want) }
         throw unsupported("\(nsilDescribe(from)) as \(nsilDescribe(want))")
     }
 
@@ -309,7 +312,7 @@ extension SgnFunction {
         let fn = try functionRef(g)
         var s = NsilInstSpec(.partialApplyInst)
         s.operands = [fn, try forward(try plusOne(v))]
-        let f = g.bridged.getLoweredFunctionType()
+        let f = g.bridged.getLoweredFunctionType().getRawType()
         s.substitutions = f.node.function!.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.node.function!.invocationSignature, e.identity(owner).map { formal($0) })
         s.types = [BridgedType(nsilPartialApplyType(f.nsilSubstGenericArgs(s.substitutions), 1, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil))]
         s.flags = 1 << UInt32(NsilBit.unknownIsolation)

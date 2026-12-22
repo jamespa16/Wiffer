@@ -1,0 +1,606 @@
+// The functions that aren't written as one: initialisers, deinitialisers, accessors of
+// stored properties, initial values, globals. SELF_HOST_ROADMAP.md SH9.
+//
+// After Swift's lib/SILGen/SILGenConstructor.cpp, SILGenDestructor.cpp and
+// SILGenGlobalVariable.cpp (Apache License 2.0 with Runtime Library Exception; swift.org).
+
+extension SgnFunction {
+    // MARK: Functions, methods, accessors, closures
+
+    /// The parameters as the body names them; one without a name gets a declaration here.
+    private func bindParameters(_ list: [SwlParam], _ names: [SwlName]) throws(SgnError) {
+        var next = body.params.makeIterator()
+        for (i, p) in list.enumerated() {
+            let name = i < names.count ? names[i] : .empty
+            if !name.isEmpty, let d = next.next() { try bind(d, p); continue }
+            let d = sema.makeDecl(.variable, name, in: owner)
+            d.type = p.type; d.typeState = .done
+            d.modifiers.insert(.let)
+            try bind(d, p)
+        }
+    }
+
+    /// emitFunction and emitClosure
+    func emitBody() throws(SgnError) {
+        let s = info.shape, c = info.constant
+        try makeEntry()
+        try emitResultParameters()
+        if c.kind == .closure {
+            let own = e.closures[Int(c.decl)]
+            // Its type may be more general than its parameters'.
+            for (d, p) in zip(own.params, s.params) { try bind(d, p) }
+        } else {
+            let d = e.decl(c)
+            var names: [SwlName] = sema.params(of: d).map { $0.name }
+            if d.kind == .accessor {
+                names = d.storage?.kind == .subscript ? sema.params(of: d.storage!).map { $0.name } : []
+                switch d.accessorKind {
+                case .set, .willSet, .didSet: names.insert(body.params.last(where: { $0.modifiers.contains(.implicit) })?.name ?? types.name("newValue"), at: 0)
+                default: break
+                }
+                // The body lists the new value after the indices.
+                if names.count > 1, let v = body.params.last, v.modifiers.contains(.implicit) {
+                    try bind(v, s.params[0])
+                    for (x, p) in zip(body.params, s.params.dropFirst()) { try bind(x, p) }
+                    names = []
+                }
+            }
+            if !names.isEmpty || !s.params.isEmpty && variables.isEmpty { try bindParameters(s.params, names) }
+        }
+        if let me = s.me {
+            if let d = body.selfDecl { selfDecl = d; try bind(d, selfFlags(d, me)) } else { _ = try nextParameter() }
+        }
+        try bindCaptures(s.captures)
+        try describeError()
+        try prepareEpilog()
+        if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
+            try result(of: root)
+        } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else { try emitStatement(root) }
+        try emitEpilog()
+    }
+    private func isStatement(_ id: Int32) -> Bool { id >= 0 && body[id].kind.isStatement }
+    /// The closure's node, or the body's.
+    private var root: Int32 { info.constant.kind == .closure ? e.closures[Int(info.constant.decl)].node : body.root }
+    /// `{ 1 }` or an autoclosure.
+    private func result(of id: Int32) throws(SgnError) {
+        let children = body.children(id)
+        guard let only = children.first else { return }
+        if children.count > 1 { for c in children { try emitStatement(c) }; return }
+        if info.type.node.function!.results.isEmpty { try scope { () throws(SgnError) in try self.ignored(only) } } else if isNever(type(only)) { try ignored(only) } else { try emitReturn(expression: only) }
+    }
+    private func selfFlags(_ d: SwlDecl, _ me: SwlParam) -> SwlParam { var p = me; if !p.flags.contains(.inout) { p.type = d.type }; return p }
+
+    // MARK: Initialisers
+
+    /// Whether the body calls `self.init`, and whether it calls `super.init`.
+    private func delegation() -> (own: Bool, up: Bool) {
+        var own = false, up = false
+        for n in body.nodes where n.kind == .dotSyntaxCall && n.first >= 0 && body[stripped(n.first)].kind == .otherConstructorRef {
+            let base = stripped(body[n.first].next)
+            if isSuper(base) { up = true } else { own = true }
+        }
+        return (own, up)
+    }
+    func isSuper(_ base: Int32) -> Bool {
+        var at = stripped(base)
+        while body[at].kind == .derivedToBase || body[at].kind == .load || body[at].kind == .inoutRef { at = stripped(body[at].first) }
+        return body[at].kind == .superRef
+    }
+
+    /// Where `return nil` goes, and where both ways out meet.
+    private func prepareFailure(_ d: SwlDecl) throws(SgnError) -> BasicBlock? {
+        guard d.modifiers.contains(.failable) else { return nil }
+        let failure = makeBlock(postmatter: true), exit = makeBlock(postmatter: true)
+        let depth = cleanups.count
+        try at(failure, postmatter: true) { () throws(SgnError) in
+            try self.emitCleanups(to: 0, isUnwind: true)
+            if let a = self.returnAddresses.first {
+                try self.injectEnum(a, self.noneIndex)
+                try self.branch(exit)
+                self.block = exit
+                try self.emitReturn([])
+            } else {
+                let t = self.directResultTypes()[0], v = self.argument(exit, t)
+                try self.branch(exit, [try self.none(t)])
+                self.block = exit
+                try self.emitReturn([v])
+            }
+        }
+        failDest = SgnJumpDest(block: failure, depth: depth)
+        return exit
+    }
+    private func leave(_ value: Value?, _ exit: BasicBlock?) throws(SgnError) {
+        try emitCleanups(to: 0)
+        if let exit { try branch(exit, value.map { [$0] } ?? []) } else { try emitReturn(value.map { [$0] } ?? []) }
+        if let f = failDest, !hasPredecessors(f.block) { try removeFailure(f.block, exit) }
+        try emitOtherWaysOut()
+    }
+    /// Nothing gives nil after all.
+    private func removeFailure(_ b: BasicBlock, _ exit: BasicBlock?) throws(SgnError) {}
+
+    /// emitValueConstructor
+    func emitValueInitializer(_ d: SwlDecl) throws(SgnError) {
+        guard let nominal = d.parent?.selfNominal else { throw error("internal error: an initialiser of nothing") }
+        if d.modifiers.contains(.implicit), d.derivedFor == nil, !info.shape.params.isEmpty { return try emitMemberwise(d, nominal) }
+        try makeEntry()
+        try emitResultParameters()
+        let me: SwlDecl
+        if let s = body.selfDecl { me = s } else {
+            me = sema.makeDecl(.variable, types.name("self"), in: d)
+            me.type = sema.signature(of: d)?.reduce(sema.selfType(of: nominal)) ?? sema.selfType(of: nominal)
+            me.typeState = .done
+        }
+        selfDecl = me
+        let isDelegating = delegation().own
+        let box = try SgnBoxInit(self, me, isDelegating ? .delegatingSelf : .rootSelf)
+        try box.finish(self)
+        try bindParameters(info.shape.params, sema.params(of: d).map { $0.name })
+        allocatorMetatype = try nextParameter()
+        try describeError()
+        try prepareEpilog(hasResult: false)
+        let exit = try prepareFailure(d)
+        if !isDelegating {
+            let t = box.to.bridged.getType()
+            if t.isMoveOnly(), nominal.kind == .struct, sema.storedProperties(of: nominal).isEmpty {
+                try store(try single(builder().createStruct(t.getObjectType(), BridgedValueArray(base: nil, count: 0))), box.to)
+            } else { try emitMemberInitializers(nominal) { () throws(SgnError) in SgnValue(box.to, isLValue: true) } }
+        }
+        if body.root >= 0 { try emitStatement(body.root) }
+        guard try finishEpilog() != nil else { return try emitOtherWaysOut() }
+        var from = box.to
+        if from.bridged.getType().isMoveOnly() { from = try markUnresolved(from, 3) }
+        guard let result = returnAddresses.first else {
+            var v = try load(from)
+            if exit != nil { v = try enumValue(directResultTypes()[0], someIndex, v) }
+            return try leave(v, exit)
+        }
+        let to = exit == nil ? result : try enumPayload(.initEnumDataAddrInst, result, someIndex)
+        try copyAddr(from, to, take: false, initialize: true)
+        if exit != nil { try injectEnum(result, someIndex) }
+        try leave(nil, exit)
+    }
+
+    /// emitImplicitValueConstructor
+    private func emitMemberwise(_ d: SwlDecl, _ nominal: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        let params = sema.params(of: d)
+        var given: [SgnRValue] = []
+        for p in params { given.append(try parameterValue(e.full(p.type, p.flags), isInOut: false)) }
+        allocatorMetatype = try nextParameter()
+        let to = returnAddresses.first, st = to?.bridged.getType().getObjectType() ?? directResultTypes()[0]
+        var values: [Value] = []
+        for (i, f) in sema.storedProperties(of: nominal).enumerated() {
+            let ft = st.getFieldType(i, fb, false)
+            try scope { () throws(SgnError) in
+                let k = params.firstIndex { $0.name == f.decl.name }
+                if let to {
+                    let a = try self.structElementAddr(to, i)
+                    if let k { try self.into(given[k], SgnAddressInit(a)) } else { try self.initialValue(of: f.decl, SgnAddressInit(a), isCalled: false) }
+                    return
+                }
+                var v: SgnValue
+                if let k { v = try self.single(given[k]) } else {
+                    let r = try self.initialValue(of: f.decl, nil, isCalled: false)
+                    v = r
+                }
+                v = try self.plusOne(v)
+                if ft.ast.node.kind.isReference { v = self.managed(try self.reference(v, ft)) }
+                values.append(try self.forward(try self.converted(v, ft)))
+            }
+        }
+        if to != nil { return try emitReturn([]) }
+        var s = NsilInstSpec(.structInst)
+        s.operands = values; s.types = [st]
+        try emitReturn([try value(s)])
+    }
+    /// As it is stored: `weak`, `unowned`.
+    private func reference(_ v: SgnValue, _ t: BridgedType) throws(SgnError) -> Value {
+        let strong = v.value!
+        if t.ast.node.kind == .weakStorage { throw unsupported("a weak property in a value without an address") }
+        let u = try copy(try simple(t.ast.node.kind == .unownedStorage ? .refToUnownedInst : .refToUnmanagedInst, [strong], t))
+        try destroy(try forward(v))
+        return u
+    }
+
+    /// The initial value of a stored property. `isCalled`: by the function made for it.
+    @discardableResult
+    private func initialValue(of d: SwlDecl, _ to: SgnInit?, isCalled: Bool) throws(SgnError) -> SgnValue {
+        let t = sgnObject(sema.valueType(of: d), types)
+        if isCalled {
+            let k = e.constant(.initialValue, d)
+            let v = try call(callee(.constant(k), k, e.identity(owner)), nil, [], mapped(t), SgnWant(to))
+            if let to { try into(v, to); return .inContext }
+            return try single(v)
+        }
+        guard let own = sema.checkInitializer(of: d) else {
+            // `var a: Int?`
+            let v = SgnValue(try none(lowered(t)))
+            if let to { try into(SgnRValue(t, v), to); return .inContext }
+            return v
+        }
+        if own.hasErrors { throw error("the initial value of '\(types.text(d.name))' has errors") }
+        let saved = (body, bodyNames)
+        body = own
+        bodyNames = names(own, .initialValue(d))
+        defer { (body, bodyNames) = saved }
+        let value = own.child(own.root, 1)
+        if let to { try emit(value, into: to); return .inContext }
+        return try single(try emit(value, .none))
+    }
+    private func names(_ b: SwlBody, _ c: SgnContext) -> SgnBodyNames { e.names.number(b, c) }
+
+    /// emitMemberInitializers
+    private func emitMemberInitializers(_ nominal: SwlDecl, _ me: () throws(SgnError) -> SgnValue) throws(SgnError) {
+        var done: Set<Int32> = []
+        for d in nominal.members where d.kind == .variable && !d.isStatic && (sema.isStored(d) || d.modifiers.contains(.lazy)) {
+            let isLazy = d.modifiers.contains(.lazy)
+            if !isLazy, !sema.hasInitialValue(d) || !done.insert(d.id).inserted { continue }
+            let all = sema.siblings(of: d)
+            if all.count > 1 || !d.patternPath.isEmpty { throw unsupported("properties that share a pattern") }
+            try scope { () throws(SgnError) in
+                let v = try me()
+                let a = nominal.kind == .class ? try self.refElementAddr(v.value!, d) : try self.structElementAddr(v.value!, self.e.fieldIndex(d)!)
+                let to = SgnAddressInit(a), t = a.bridged.getType()
+                if t.ast.node.kind.isReference {
+                    let r = try self.initialValue(of: d, nil, isCalled: true)
+                    return try self.storeReference(try self.plusOne(r), a, isInit: true)
+                }
+                try self.initialValue(of: d, to, isCalled: true)
+            }
+        }
+    }
+
+    /// emitClassConstructorAllocator, of one that isn't `convenience`.
+    func emitAllocator(_ d: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        if let r = info.type.node.function!.errorResult, r.convention == .Indirect { indirectError = try nextParameter() }
+        var args: [Value] = []
+        while parameterNext < parameterTypes.count - 1 { args.append(try nextParameter()) }
+        allocatorMetatype = try nextParameter()
+        let t = lowered(sgnObject(selfType(d), types))
+        var s = NsilInstSpec(.allocRefInst)
+        s.types = [t]
+        args.append(try value(s))
+        let k = e.constant(.initializer, d)
+        let c = callee(.constant(k), k, e.identity(d)), f = try functionRef(e.function(k))
+        if info.type.node.function!.errorResult != nil { try prepareEpilog() }
+        try emitReturn(try applied(f, c, (indirectError.map { [$0] } ?? []) + args))
+        try emitOtherWaysOut()
+    }
+    private func selfType(_ d: SwlDecl) -> SwlType {
+        let t = sema.selfType(of: d.parent!.selfNominal!)
+        return sema.signature(of: d)?.reduce(t) ?? t
+    }
+    /// A call whose arguments are ready; a thrown error goes on to the caller.
+    func applied(_ f: Value, _ c: SgnCallee, _ args: [Value]) throws(SgnError) -> [Value] {
+        let t = c.type.nsilSubstGenericArgs(c.substitutions), i = t.node.function!
+        var s = NsilInstSpec(.applyInst)
+        s.operands = [f] + args; s.substitutions = c.substitutions
+        let r = nsilResultType(t, module.hasLoweredAddresses)
+        guard let er = i.errorResult else {
+            s.types = [r]
+            return [try value(s)]
+        }
+        s.kind = .tryApplyInst
+        let normal = makeBlock(), failure = makeBlock(postmatter: true)
+        s.successors = [normal, failure]
+        try add(s)
+        block = normal
+        let v = argument(normal, r)
+        try at(failure, postmatter: true) { () throws(SgnError) in
+            let x = er.convention == .Indirect ? nil : self.argument(failure, BridgedType(er.type.getRawType().substLowered(i.patternSubstitutions)))
+            try self.branchThroughCleanups(self.throwDest!, x.map { [$0] } ?? [], isUnwind: true)
+        }
+        return [v]
+    }
+
+    /// emitClassConstructorInitializer, and `convenience` ones, which make a new object.
+    func emitClassInitializer(_ d: SwlDecl) throws(SgnError) {
+        guard let nominal = d.parent?.selfNominal else { throw error("internal error: an initialiser of nothing") }
+        let up = sema.superclass(of: nominal), hasSuper = !up.isNone
+        let isConvenience = info.constant.kind == .allocator
+        let calls = delegation(), needsBox = isConvenience || hasSuper && !d.isStub
+        try makeEntry()
+        try emitResultParameters()
+        let me: SwlDecl
+        if let s = body.selfDecl { me = s } else {
+            me = sema.makeDecl(.variable, types.name("self"), in: d)
+            me.modifiers.insert(.let)
+            me.type = selfType(d); me.typeState = .done
+        }
+        selfDecl = me
+        var box: SgnBoxInit?
+        if needsBox {
+            box = try SgnBoxInit(self, me, isConvenience ? .delegatingSelf : .derivedSelf)
+            try box!.finish(self)
+        }
+        try bindParameters(info.shape.params, sema.params(of: d).map { $0.name })
+        var object: SgnValue?
+        if isConvenience {
+            allocatorMetatype = try nextParameter()
+            try describeError()
+        } else {
+            try describeError()
+            let a = try nextParameter()
+            if !needsBox {
+                argumentCount += 1
+                object = SgnValue(a, push(.destroy(a)))
+                try debugValue(a, "self", isLet: true, argument: argumentCount)
+                push(.endFormalScope(a))
+            }
+            if let box { try store(a, box.to) } else if d.isStub {} else {
+                let m = try markUninitialized(try forward(object!), .rootSelf)
+                object = SgnValue(m, push(.destroy(m)))
+                variables[me.id] = SgnVarLoc(value: m, box: nil, enforcement: -1)
+            }
+        }
+        if d.isStub {
+            try emitStub()
+            return try emitOtherWaysOut()
+        }
+        try prepareEpilog(hasResult: false)
+        let exit = try prepareFailure(d)
+        if !isConvenience {
+            try emitMemberInitializers(nominal) { () throws(SgnError) in
+                if let box {
+                    let b = try self.loadBorrow(box.to)
+                    self.push(.endBorrow(b))
+                    return SgnValue(b)
+                }
+                return try self.scopeBorrowed(object!)
+            }
+        }
+        if body.root >= 0 { try emitStatement(body.root) }
+        guard try finishEpilog() != nil else { return try emitOtherWaysOut() }
+        if hasSuper, !isConvenience, !calls.up { try emitImplicitSuperInit(d, nominal, up, box!.to) }
+        var v: Value
+        if let box { v = try load(box.to) } else { v = try copy(object!.value!) }
+        if exit != nil { v = try enumValue(directResultTypes()[0], someIndex, v) }
+        try leave(v, exit)
+    }
+    private func emitStub() throws(SgnError) {
+        guard let f = e.libraryFunction("_unimplementedInitializer") else { throw unsupported("an initialiser that a subclass doesn't have") }
+        _ = f
+        throw unsupported("an initialiser that a subclass doesn't have")
+    }
+    /// What an initialiser that doesn't mention `super.init` ends with; an inherited one
+    /// hands its parameters on.
+    private func emitImplicitSuperInit(_ d: SwlDecl, _ nominal: SwlDecl, _ up: SwlType, _ a: Value) throws(SgnError) {
+        let base = sema.decls[Int(types.payload(up))]
+        sema.synthesizeInitializers(of: base)
+        let isInherited = d.modifiers.contains(.implicit) && d.overridden != nil
+        guard let to = isInherited ? d.overridden : sema.members(named: types.name("init"), of: base).first(where: { sema.params(of: $0).allSatisfy { $0.hasDefault } && !$0.modifiers.contains(.convenience) }) else {
+            throw error("internal error: no `super.init()` to call")
+        }
+        let k = e.constant(.initializer, to)
+        try scope { () throws(SgnError) in
+            var args: [SgnArg] = []
+            let v = try self.simple(.upcastInst, [try self.load(a, take: true)], self.lowered(up))
+            if isInherited {
+                for (x, p) in zip(self.body.params, self.info.shape.params) {
+                    args.append(.value(SgnRValue(p.type, SgnValue(self.variables[x.id]!.value))))
+                }
+            } else if !self.info.shape.params.isEmpty || !sema.params(of: to).isEmpty { throw self.unsupported("`super.init()` with default arguments") }
+            let r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(up), .none))
+            try self.store(try self.simple(.uncheckedRefCastInst, [try self.forward(r)], a.bridged.getType().getObjectType()), a)
+        }
+    }
+
+    /// `super.init(…)`, and `self.init(…)` in a class.
+    func delegate(_ d: SwlDecl, _ subs: [SwlType], _ base: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        if !isSuper(base) {
+            guard let m = allocatorMetatype else { throw error("internal error: `self.init` without a type", base) }
+            let k = e.constant(.allocator, d)
+            let me = SgnRValue(types.metatype(type(base)), SgnValue(m))
+            return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .value(me), args, t, want)
+        }
+        guard let me = selfDecl, let at = variables[me.id], at.value.bridged.getType().isAddress() else { throw error("internal error: `super.init` without `self`", base) }
+        let k = e.constant(.initializer, d), a = at.value, up = type(base)
+        initSelfState = 3
+        let own = try load(a, take: true)
+        let v = try simple(.upcastInst, [own], lowered(up))
+        // If an argument throws, `self` goes back.
+        let back = push(.custom { (s, _) throws(SgnError) in
+            try s.store(try s.simple(.uncheckedRefCastInst, [v], a.bridged.getType().getObjectType()), a)
+        })
+        delegatedSelf = SgnValue(v)
+        return try call(callee(.constant(k), k, subs), .value(SgnRValue(up, SgnValue(v, back))), args, t, want)
+    }
+
+    // MARK: Deinitialisers
+
+    /// `self` for a function made here.
+    private func bindSelf(_ name: String = "self") throws(SgnError) -> Value {
+        argumentCount += 1
+        let a = try nextParameter()
+        try debugValue(a, name, isLet: true, argument: argumentCount)
+        return a
+    }
+    private func fields(_ nominal: SwlDecl) -> [SwlDecl] { sema.storedProperties(of: nominal).map { $0.decl } }
+    private func destroyMembers(_ nominal: SwlDecl, _ v: Value) throws(SgnError) {
+        for d in fields(nominal) {
+            let t = v.bridged.getType().getFieldType(e.fieldIndex(d)! + inheritedFields(d), fb, false)
+            if isTrivial(t) { continue }
+            let a = try beginAccess(try refElementAddr(v, d), 3, 1)
+            _ = try builder().createDestroyAddr(a.bridged)
+            try ends(.endAccessInst, [a])
+        }
+    }
+
+    /// emitDestroyingDestructor
+    func emitDestroyer(_ nominal: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        let me = try bindSelf()
+        if let d = body.selfDecl { selfDecl = d; variables[d.id] = SgnVarLoc(value: me, box: nil, enforcement: -1) }
+        push(.endFormalScope(me))
+        try prepareEpilog(hasResult: false)
+        if body.root >= 0 { try emitStatement(body.root) }
+        guard try finishEpilog() != nil else { return }
+        try emitCleanups(to: 0)
+        cleanups = []
+        let up = sema.superclass(of: nominal), native = BridgedType(ast.builtinType(.builtinNativeObject))
+        var out = me
+        if !up.isNone {
+            let base = sema.decls[Int(types.payload(up))]
+            let v = try simple(.upcastInst, [me], lowered(up))
+            let k = e.destructor(.destroyer, base)
+            let c = callee(.constant(k), k, e.contextArguments(of: base, for: up))
+            out = try applied(try functionRef(e.function(k)), c, [v])[0]
+        }
+        try scope { () throws(SgnError) in
+            var v = SgnValue(out)
+            if out.bridged.getOwnership() == .Owned { v = try self.scopeBorrowed(SgnValue(out, self.push(.nothing))) }
+            if v.type != me.bridged.getType() { v = SgnValue(try self.simple(.uncheckedRefCastInst, [v.value!], me.bridged.getType())) }
+            try self.destroyMembers(nominal, v.value!)
+        }
+        if out.bridged.getType() != native { out = try simple(.uncheckedRefCastInst, [out], native) }
+        if out.bridged.getOwnership() != .Owned {
+            var s = NsilInstSpec(.uncheckedOwnershipConversionInst)
+            s.operands = [out]; s.types = [native]; s.resultOwnership = [.owned]
+            out = try value(s)
+        }
+        try emitReturn([out])
+    }
+
+    /// emitDeallocatingDestructor
+    func emitDeallocator(_ nominal: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        if nominal.kind != .class { return try emitValueDeinit(nominal) }
+        let me = try bindSelf(), k = e.destructor(.destroyer, nominal)
+        let c = callee(.constant(k), k, e.identity(nominal))
+        let f = try functionRef(e.function(k)), b = try beginBorrow(me)
+        let left = try applied(f, c, [b])[0]
+        try ends(.endBorrowInst, [b])
+        try ends(.endLifetimeInst, [me])
+        try ends(.deallocRefInst, [try simple(.uncheckedRefCastInst, [left], me.bridged.getType())])
+        try emitReturn([])
+    }
+
+    func emitIvarDestroyer(_ nominal: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        try destroyMembers(nominal, try bindSelf())
+        try emitReturn([])
+    }
+
+    /// emitDeallocatingMoveOnlyDestructor
+    private func emitValueDeinit(_ nominal: SwlDecl) throws(SgnError) {
+        let a = try nextParameter(), t = a.bridged.getType()
+        let room = try allocStack(t.getObjectType(), debugVariable("self", isLet: false, argument: 1))
+        var at = try markUnresolved(room, 1)
+        if t.isAddress() { try copyAddr(a, at, take: true, initialize: true) } else { try store(a, at) }
+        at = try single(builder().createDropDeinit(at.bridged))
+        if let d = body.selfDecl { selfDecl = d; variables[d.id] = SgnVarLoc(value: at, box: nil) }
+        push(.endFormalScope(at))
+        try debugValue(at, "self", isLet: false, argument: 1)
+        try prepareEpilog(hasResult: false)
+        if body.root >= 0 { try emitStatement(body.root) }
+        guard try finishEpilog() != nil else { return }
+        try emitCleanups(to: 0)
+        cleanups = []
+        if nominal.kind == .struct {
+            for (i, _) in fields(nominal).enumerated() where !isTrivial(at.bridged.getType().getFieldType(i, fb, false)) {
+                let x = try beginAccess(try structElementAddr(at, i), 3, 1)
+                _ = try builder().createDestroyAddr(x.bridged)
+                try ends(.endAccessInst, [x])
+            }
+        } else {
+            let next = makeBlock()
+            var cases: [(Int, BasicBlock)] = []
+            for (i, x) in sema.enumElements(of: nominal).enumerated() {
+                let b = makeBlock(postmatter: false)
+                try self.at(b) { () throws(SgnError) in
+                    if self.sema.hasPayload(x.decl) { _ = try self.builder().createDestroyAddr(try self.enumPayload(.uncheckedTakeEnumDataAddrInst, at, i).bridged) }
+                    try self.branch(next)
+                }
+                cases.append((i, b))
+            }
+            try switchEnum(at, cases)
+            block = next
+        }
+        try ends(.deallocStackInst, [room])
+        try emitReturn([])
+    }
+
+    // MARK: Values
+
+    /// An initial value's or a default argument's function.
+    func emitValue(_ id: Int32) throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        try prepareEpilog()
+        try emitReturn(expression: id)
+        try emitEpilog()
+    }
+    /// `lazy var a: Int`, `var a: Int?`: nil.
+    func emitNoValue() throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        if let a = returnAddresses.first { try injectEnum(a, noneIndex); return try emitReturn([]) }
+        try emitReturn([try none(directResultTypes()[0])])
+    }
+
+    /// emitEnumConstructor
+    func emitCase(_ d: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        try emitResultParameters()
+        var given: [SgnArg] = []
+        for p in sema.params(of: d) { given.append(.value(try parameterValue(e.full(p.type, p.flags), isInOut: false))) }
+        allocatorMetatype = try nextParameter()
+        let v = try scope { () throws(SgnError) -> Value? in
+            let r = try self.inject(d, given, self.info.shape.result, self.returnAddresses.first.map { SgnWant(SgnAddressInit($0)) } ?? .none)
+            if r.isInContext { return nil }
+            let one = try self.plusOne(try self.single(r))
+            if let a = self.returnAddresses.first { try self.initialize(a, one, isInit: true); return nil }
+            return try self.forward(one)
+        }
+        try emitReturn(v.map { [$0] } ?? [])
+    }
+
+    // MARK: Globals
+
+    /// emitLazyGlobalInitializer: `list` are all the variables of the binding.
+    func emitOnce(_ list: [SwlDecl]) throws(SgnError) {
+        try makeEntry()
+        _ = try nextParameter()
+        try prepareEpilog(hasResult: false)
+        let binding = body.root
+        guard binding >= 0 else {
+            throw unsupported("a global without a value")
+        }
+        isTopLevel = false
+        try scope { () throws(SgnError) in
+            let to = try self.initialization(pattern: self.body.child(binding, 0), nil)
+            try self.emit(self.body.child(binding, 1), into: to)
+        }
+        try emitEpilog()
+    }
+    /// emitGlobalAccessor
+    func emitGlobalAccessor(_ d: SwlDecl) throws(SgnError) {
+        try makeEntry()
+        let pointer = BridgedType(ast.builtinType(.builtinRawPointer))
+        func address(_ a: Value) throws(SgnError) -> Value { try simple(.addressToPointerInst, [a], pointer) }
+        guard let token = e.onceToken(d), let g = e.global(d) else { throw error("internal error: a global without a place") }
+        let t = try address(try single(builder().createGlobalAddr(token.bridged, OptionalBridgedValue(obj: nil))))
+        let once = try functionRef(e.function(e.constant(.onceFunction, sema.siblings(of: d)[0])))
+        let made = try builtin("once", BridgedType(ast.builtinType(.builtinSILToken)), [t, once])
+        try emitReturn([try address(try single(builder().createGlobalAddr(g.bridged, OptionalBridgedValue(obj: made.bridged.obj))))])
+    }
+
+    /// The statements of the main file (emitEntryPoint).
+    func emitMain() throws(SgnError) {
+        try makeEntry()
+        _ = try nextParameter()
+        _ = try nextParameter()
+        isTopLevel = true
+        if body.root >= 0 { for c in body.children(body.root) { try emitStatement(c) } }
+        if block != nil {
+            try endAccesses(to: 0)
+            try popCleanups(to: 0)
+            let zero = try integerLiteral(ast.builtinInteger(width: 32), 0)
+            var s = NsilInstSpec(.structInst)
+            s.operands = [zero]; s.types = directResultTypes()
+            try emitReturn([try value(s)])
+        }
+    }
+}

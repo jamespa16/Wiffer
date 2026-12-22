@@ -44,6 +44,29 @@ final class SgnEmitter {
     /// What the types mention that nothing here represents.
     var unsupportedTypes: Set<String> = []
 
+    /// Closures and local functions still to be made: they need the body around them.
+    var inner: [SgnConstant] = []
+    /// Of the functions inside the one that is being made, by declaration.
+    var localBodies: [Int32: SwlBody] = [:]
+    var localNames: [Int32: SgnBodyNames] = [:]
+    var localUses: [Int32: [SwlDecl]] = [:]
+    var localCaptures: [Int32: [SgnCapture]] = [:]
+    var captureListItems: Set<Int32> = []
+    var localTypes: [SwlDecl] = []
+    /// Without them, instructions have no source.
+    var hasLocations = true
+    /// The file whose statements are the program, or -1.
+    var mainFile: Int32 = -1
+
+    var accessorTable: [Int64: SwlDecl] = [:]
+    var globals: [Int32: GlobalVariable] = [:]
+    var tokens: [Int32: GlobalVariable] = [:]
+    var libraryTable: [String: SwlDecl] = [:]
+    var memberTable: [SgnConstant: Decl] = [:]
+    var oldValueTable: [Int32: Bool] = [:]
+    var defaultTable: [SgnConstant: SwlBody] = [:]
+    var visited: Set<Int32> = []
+
     let voidType: BridgedASTType
     let errorType: BridgedASTType
     let anyErrorType: BridgedASTType

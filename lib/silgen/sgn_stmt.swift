@@ -201,7 +201,7 @@ extension SgnFunction {
         if count == 0 { erase(d.block); return nil }
         if count == 1, let p = predecessor, let br = p.terminator as? BranchInst {
             values = Array(br.operands.map { $0.value })
-            module.eraseInstruction(br)
+            module.eraseInst(SwiftObject(br))
             erase(d.block)
             block = p
         } else {
@@ -476,7 +476,7 @@ extension SgnFunction {
         else if binding.kind == .typedPattern, body[binding.first].kind == .namedPattern { name = "$" + types.text(sema.decls[Int(body[binding.first].decl)].name) + "$generator" }
         // var $generator = sequence.makeIterator()
         let g = sema.makeDecl(.variable, types.name(name), in: body.owner)
-        g.isLocal = true
+        g.modifiers.insert(.inStatement)
         g.type = iterator; g.typeState = .done
         let i = try SgnBoxInit(self, g, nil)
         try scope { () throws(SgnError) in
@@ -490,7 +490,7 @@ extension SgnFunction {
         let depth = cleanups.count, access = accesses.count
         let d = sema.makeDecl(.variable, types.name("$element"), in: body.owner)
         d.modifiers.insert(.let)
-        d.isLocal = true
+        d.modifiers.insert(.inStatement)
         d.type = element; d.typeState = .done
         // while let $element = $generator.next()
         let bound = try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: true)
@@ -624,7 +624,7 @@ extension SgnFunction {
 
     /// The source of the instructions that follow.
     func locate(_ id: Int32) {
-        guard !e.lineStarts.isEmpty else { return }
+        guard e.hasLocations, id >= 0 else { return }
         location = e.location(body.file, Int(body[id].start), &scopeOfFunction, f)
     }
 }

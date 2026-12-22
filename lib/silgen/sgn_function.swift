@@ -43,8 +43,6 @@ struct SgnCleanup {
         case endBox(address: Value, borrow: Value?, box: Value)
         case endApply(Value)
         case abortOrEndApply(Value)
-        /// A `defer`: its function and the node of the statement.
-        case deferred(Int32, SwlBody)
         case custom((SgnFunction, _ isUnwind: Bool) throws(SgnError) -> Void)
         case nothing
     }
@@ -119,8 +117,7 @@ final class SgnFunction {
     var needsReturn = false
     var jumps: [(node: Int32, breakDest: SgnJumpDest, continueDest: SgnJumpDest?)] = []
     var optionalDests: [SgnJumpDest] = []
-    var fallthroughDests: [SgnCaseBody?] = []
-    var bodyNames: SgnBodyNames?
+    var bodyNames = SgnBodyNames()
     var closureIndices: [Int32: SgnConstant] = [:]
     var localFunctions: [Int32: SgnConstant] = [:]
     /// Values of `if` and `switch` expressions under way.
@@ -133,7 +130,23 @@ final class SgnFunction {
     var allocatorMetatype: Value?
     var selfDecl: SwlDecl?
     var initSelfState = 0
+    var delegatedSelf: SgnValue?
     var depth = 0
+    /// Generic arguments for the types of a body that isn't this function's.
+    var bodyMap: (params: [SwlDecl], arguments: [SwlType])?
+    /// The call for which a default argument is made.
+    var callSite: (body: SwlBody, node: Int32)?
+    var matches: [SgnMatch] = []
+    var indirectErrorInUse: Value?
+    var parameterTypes: [BridgedType] = []
+    var parameterNext = 0
+    var returnAddresses: [Value] = []
+    var opaqueRValues: [Int32: SgnRValue] = [:]
+    var discardsErrors = 0
+    var captureLists: Set<Int32> = []
+    /// The statements of the main file.
+    var isTopLevel = false
+    var scopeOfFunction: NsilDebugScope?
 
     init(_ e: SgnEmitter, _ f: Function, _ info: SgnConstantInfo, _ body: SwlBody, owner: SwlDecl) {
         self.e = e; sema = e.sema; types = e.types; ast = e.ast; module = e.module
@@ -161,6 +174,7 @@ final class SgnFunction {
     func lowered(_ t: SwlType) -> BridgedType { BridgedType(environment(e.lowered(t, sig))) }
     func isTrivial(_ t: BridgedType) -> Bool { t.isTrivial(fb) }
     func isLoadable(_ t: BridgedType) -> Bool { t.isLoadable(fb) }
+    func isLoadable(_ v: Value) -> Bool { isLoadable(v.bridged.getType()) }
     func isTrivial(_ v: Value) -> Bool { isTrivial(v.bridged.getType()) }
     func object(_ t: SwlType) -> SwlType? { sema.object(t, types) }
 
@@ -303,7 +317,7 @@ final class SgnFunction {
     }
     func emptyTuple() throws(SgnError) -> Value { try tuple([], BridgedType(e.voidType)) }
     func tuple(_ v: [Value], _ t: BridgedType) throws(SgnError) -> Value { try simple(.tupleInst, v, t.getObjectType()) }
-    func undef(_ t: BridgedType) -> Value { SwiftObject.value(nsilUndef(SwiftObject(f), t)) }
+    func undef(_ t: BridgedType) -> Value { SwiftObject.value(nsilUndef(SwiftObject(f).getAs(NsilFunctionNode.self), t)) }
     func metatype(_ t: BridgedType) throws(SgnError) -> Value { try simple(.metatypeInst, [], t) }
     func beginAccess(_ a: Value, _ kind: Int, _ enforcement: Int) throws(SgnError) -> Value {
         try simple(.beginAccessInst, [a], a.bridged.getType(), UInt32(kind) << 8 | UInt32(enforcement) << 10)
@@ -323,7 +337,7 @@ final class SgnFunction {
         var v = BridgedSILDebugVariable()
         v.name = ast.string(name)
         v.constant = isLet
-        v.argumentNumber = UInt16(truncatingIfNeeded: argument)
+        v.argumentNumber = argument
         return v
     }
 
@@ -343,7 +357,7 @@ final class SgnFunction {
     /// The value goes elsewhere: what would have destroyed it doesn't.
     func forward(_ h: SgnCleanupHandle) throws(SgnError) {
         if h.index < 0 { return }
-        try set(h, .dead)
+        try set(h, try state(h) == .persistentlyActive ? .dormant : .dead)
     }
 
     /// Runs the active cleanups down to `depth`, which stay.
@@ -351,7 +365,7 @@ final class SgnFunction {
         var i = cleanups.count - 1
         while i >= depth {
             if i < cleanups.count, block != nil, cleanups[i].state == .active || cleanups[i].state == .persistentlyActive {
-                try emit(cleanups[i].action, isUnwind)
+                try run(cleanups[i].action, isUnwind)
             }
             i -= 1
         }
@@ -361,7 +375,7 @@ final class SgnFunction {
     func popCleanups(to depth: Int) throws(SgnError) {
         while cleanups.count > depth {
             let c = cleanups.removeLast()
-            if block != nil, c.state == .active || c.state == .persistentlyActive { try emit(c.action, false) }
+            if block != nil, c.state == .active || c.state == .persistentlyActive { try run(c.action, false) }
         }
     }
     func branchThroughCleanups(_ d: SgnJumpDest, _ args: [Value] = [], isUnwind: Bool = false) throws(SgnError) {
@@ -370,7 +384,7 @@ final class SgnFunction {
     }
     func dest(postmatter: Bool? = nil) -> SgnJumpDest { SgnJumpDest(block: makeBlock(postmatter: postmatter), depth: cleanups.count) }
 
-    private func emit(_ a: SgnCleanup.Action, _ isUnwind: Bool) throws(SgnError) {
+    private func run(_ a: SgnCleanup.Action, _ isUnwind: Bool) throws(SgnError) {
         switch a {
         case .destroyValue(let v), .destroyAddr(let v), .destroy(let v): try destroy(v)
         case .deallocStack(let v): try ends(.deallocStackInst, [v])
@@ -382,7 +396,7 @@ final class SgnFunction {
         case .endFormalScope(let v): try ends(.endFormalScopeInst, [v])
         case .endLet(let v):
             try ends(.endFormalScopeInst, [v])
-            if isTrivial(v) { try ends(.extendLifetimeInst, [v]) } else { try destroy(v) }
+            if v.bridged.getType().isAddress() { _ = try builder().createDestroyAddr(v.bridged) } else if isTrivial(v) { try ends(.extendLifetimeInst, [v]) } else { try destroy(v) }
         case .endBox(let address, let borrow, let box):
             try ends(.endFormalScopeInst, [address])
             if let borrow { try ends(.endBorrowInst, [borrow]) }
@@ -390,8 +404,7 @@ final class SgnFunction {
         case .endApply(let v): _ = try builder().createEndApply(v.bridged)
         case .abortOrEndApply(let v):
             if isUnwind { _ = try builder().createAbortApply(v.bridged) } else { _ = try builder().createEndApply(v.bridged) }
-        case .deferred(let node, let body): try emit(deferred: node, body)
-        case .custom(let run): try run(self, isUnwind)
+        case .custom(let make): try make(self, isUnwind)
         case .nothing: break
         }
     }
@@ -442,7 +455,7 @@ final class SgnFunction {
             if s == .dead { continue }
             try set(a.cleanup, .dead)
             if block == nil { continue }
-            if let finish = a.finish { try finish(self) } else { try emit(action, false) }
+            if let finish = a.finish { try finish(self) } else { try run(action, false) }
         }
     }
     @discardableResult
@@ -508,8 +521,27 @@ final class SgnFunction {
             return isTrivial(value) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
         }
         // Only lent: so is the copy in memory.
-        _ = try builder().createStoreBorrow(value.bridged, a.bridged)
-        return SgnValue(a)
+        let b = try single(builder().createStoreBorrow(value.bridged, a.bridged))
+        push(.endBorrow(b))
+        return SgnValue(b)
+    }
+}
+
+extension BridgedASTType {
+    /// isAnyClassReferenceType
+    var sgnIsReference: Bool {
+        switch node.kind {
+        case .builtinNativeObject, .builtinBridgeObject, .box: return true
+        default: return getClassOrBoundClass() != nil || archetypeRequiresClass() || isClassExistential()
+        }
+    }
+}
+extension BridgedType {
+    func nsilHasPayload(_ i: Int, _ f: BridgedFunction) -> Bool { getEnumCasePayload(i, f).opaqueValue != nil }
+    var sgnCaseCount: Int {
+        var i = getFirstEnumCaseIterator(), n = 0
+        while !isEndCaseIterator(i) { i = i.getNext(); n += 1 }
+        return n
     }
 }
 
