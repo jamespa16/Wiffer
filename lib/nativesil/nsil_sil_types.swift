@@ -597,17 +597,72 @@ public func SILFunctionType_getLifetimeDependencies(_ t: BridgedCanType) -> Brid
   BridgedLifetimeDependenceInfoArray(infos: t.node.function!.lifetimes)
 }
 
-/// The substitutions nest deeper or name more types than `comparedTo`
-/// (lib/SILOptimizer/Utils/Generics.cpp growing check, simplified to depth and size).
-public func SubstitutionMap_isGrowing(_ subs: BridgedSubstitutionMap, _ comparedTo: BridgedSubstitutionMap) -> Bool {
-  let a = subs.replacements, b = comparedTo.replacements
-  if a.count != b.count { return false }
-  var grows = false
-  for i in 0 ..< a.count {
-    if a[i].node.depth < b[i].node.depth { return false }
-    if a[i].node.depth > b[i].node.depth { grows = true }
+/// `x` is a part of `t`, not all of it (TypeComparator::isStrictlyContainedIn).
+private func nsilIsPart(_ x: BridgedASTType, of t: BridgedASTType) -> Bool {
+  if x.type == t.type || x.node.depth > t.node.depth { return false }
+  var seen: Set<UnsafeMutableRawPointer?> = [t.type], work = [t]
+  while let y = work.popLast() {
+    if y.type == x.type { return true }
+    if y.node.kind == .archetype { continue }
+    for c in y.nsilParts where c.node.depth >= x.node.depth && seen.insert(c.type).inserted { work.append(c) }
   }
-  return grows
+  return false
+}
+
+extension BridgedASTType {
+  /// The types that this one is made of.
+  var nsilParts: [BridgedASTType] {
+    guard let f = node.function else { return node.children }
+    var r = node.children
+    f.forEachType { r.append($0.getRawType()) }
+    return r + f.patternSubstitutions.replacements + f.invocationSubstitutions.replacements
+  }
+}
+
+/// `x` is a part of `t`, or it is at the first place where the two differ.
+private func nsilIsPartially(_ x: BridgedASTType, in t: BridgedASTType) -> Bool {
+  if nsilIsPart(x, of: t) { return true }
+  // Down to the first difference; TypeMatcher stops there.
+  var a = x, b = t
+  while a.type != b.type {
+    let m = a.node, n = b.node, p = a.nsilParts, q = b.nsilParts
+    let isSameKind = m.kind == n.kind && m.a == n.a && m.b == n.b && m.decl.obj == n.decl.obj && m.kind != .archetype
+    guard isSameKind, p.count == q.count, let i = p.indices.first(where: { p[$0].type != q[$0].type }) else { return nsilIsPart(a, of: b) }
+    a = p[i]
+    b = q[i]
+  }
+  return false
+}
+
+/// One of the types is bigger than the one it takes the place of: specialising a function
+/// with these substitutions, from the one with those, may never end
+/// (growingSubstitutions in lib/SIL/IR/SILInstructions.cpp).
+public func SubstitutionMap_isGrowing(_ subs: BridgedSubstitutionMap, _ comparedTo: BridgedSubstitutionMap) -> Bool {
+  let new = subs.replacements, old = comparedTo.replacements
+  if new.count != old.count { return false }
+  for (n, o) in zip(new, old) where n.type != o.type {
+    if nsilIsPartially(n, in: o) { continue }
+    if nsilIsPartially(o, in: n) { return true }
+  }
+  return false
+}
+
+extension NsilFunctionInfo {
+  /// SILFunctionType::isAddressable: what the callee returns can depend on the parameter's
+  /// address. `f`: the function that calls.
+  func nsilIsAddressable(_ parameter: Int, _ f: BridgedFunction) -> Bool {
+    if hasSelf && parameter == parameters.count - 1 && results.contains(where: { $0.convention == .GuaranteedAddress }) {
+      return nsilIsIndirect(parameters[parameter].convention, true)
+    }
+    for d in lifetimes {
+      if d.checkAddressable(parameter) { return true }
+      if d.checkConditionallyAddressable(parameter) {
+        let t = parameters[parameter].type.getRawType().substLowered(patternSubstitutions)
+        if f.mapTypeIntoEnvironment(BridgedType(t)).isAddressableForDeps(f) { return true }
+      }
+    }
+    return false
+  }
 }
 
 // MARK: - Lowering
