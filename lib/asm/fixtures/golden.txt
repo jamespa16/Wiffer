@@ -264,3 +264,21 @@ movd %eax, %xmm3	660f6ed8
 movd %xmm3, %ecx	660f7ed9
 movq %r12, %rdi	4c89e7
 movq %rax, %r10	4989c2
+rdrand %rax	480fc7f0
+rdrand %r9d	410fc7f1
+rdrand %cx	660fc7f1
+rdseed %rbx	480fc7fb
+rdseed %esi	0fc7fe
+roundsd $9, %xmm1, %xmm2	660f3a0bd109
+roundsd $10, 8(%rsp), %xmm9	66440f3a0b4c24080a
+roundss $11, %xmm12, %xmm0	66410f3a0ac40b
+unpckhpd %xmm1, %xmm2	660f15d1
+punpcklqdq %xmm8, %xmm3	66410f6cd8
+sqrtss 4(%rax), %xmm3	f30f515804
+cvttss2si 12(%rsp), %rax	f3480f2c44240c
+cvtsi2ssq %r9, %xmm9	f34d0f2ac9
+movups %xmm9, 32(%r12)	450f114c2420
+movq %gs:0, %rax	65488b042500000000
+lock xaddq %rax, 8(%rdi)	f0480fc14708
+lock cmpxchgb %sil, (%rdi)	f0400fb037
+xaddb %cl, (%r9)	410fc009

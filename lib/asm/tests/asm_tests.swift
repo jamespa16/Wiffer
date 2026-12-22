@@ -401,6 +401,7 @@ func libTests(_ t: Tests) {
     asmBranches(t)
     asmDirectives(t)
     asmErrors(t)
+    asmEmitterTests(t)
     asmFuzz(t)
     asmAgainstClang(t)
 }
