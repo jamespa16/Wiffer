@@ -23,6 +23,10 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_verify.swift` | checks after a pass: blocks, dominance, stack nesting, lifetimes; `verify` also asks `sldVerify` (lib/silload) |
 | `sopt_inline.swift`, `sopt_devirtualize.swift`, `sopt_closures.swift` | inlining, method calls to direct calls, folding and deleting closures |
 | `sopt_constfold.swift`, `sopt_casts.swift`, `sopt_arrays.swift`, `sopt_stack_nesting.swift`, `sopt_values.swift` | builtins of literals, whether casts succeed, array semantics calls, stack order, lifetimes and names of values |
+| `sopt_deadfunctions.swift` | `sil-deadfuncelim`, `serialize-sil`: C++ passes, as all of the next three |
+| `sopt_performance_inliner.swift`, `sopt_shortest_paths.swift` | the performance inliner with swiftc's cost model |
+| `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
+| `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned) |
 | `sopt_mangle.swift` | names and declarations of specialised functions |
 | `sopt_specialize.swift` | what is **missing**: the generic specialiser and key path projection |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
@@ -65,8 +69,9 @@ ownership into a function without lowers the clone.
 
 ## Which C++ passes matter
 
-199 of the 321 runs in swiftc's performance pipeline are passes in C++, which `manager.run`
-returns as missing. What they are worth to Wiffer, measured with swiftc itself
+199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
+`serialize-sil`, the inliner (`early-inline`, `inline`) and `sil-combine` are written; `manager.run`
+returns the others as missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
 
@@ -95,6 +100,9 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - `classifyDynamicCast` says "may succeed" for bridged, imported and generic class types.
 - Names of specialised functions spell identifiers out and use a type's printed form where
   upstream has a mangled type. They are unique and stable, but not upstream's.
+- `sil-combine` leaves out existentials, key paths, Objective-C, `select_enum_addr` and casts of
+  addresses, and doesn't bring back an owned value that something consumed. It splits a load
+  that several borrows use, where upstream keeps it.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.
 
@@ -129,9 +137,17 @@ there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in
     SILOPT_STDLIB=Swift.sil       bodies and witness tables of the library, on demand
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 
+**In a program:** `silroute object ... --optimize` (`build-silroute.sh --silopt`) runs the
+performance and lowering pipelines on what swiftc prints before its own (`-Osize -Xfrontend
+-disable-sil-perf-optzns -emit-sil`: canonical SIL with ownership, after its specialiser). The
+variables that help there are at the top of `tools/swallow/silroute/silopt/optimize.swift`.
+`OPTS=Ours tools/swallow/silroute/answers.sh` compares what programs answer, and
+`WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that.
+
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and
 ownership of all values, new functions by their bodies. (`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc
 prints for a whole module: static stored properties, `@lifetime`, globals named by `$e...vp`,
 some internal classes, and `argno` in functions with inlined code have to be edited out first,
-and a few bodies dropped.
+and a few bodies dropped. Text is no oracle where the program calls a requirement or method
+that differs from another only in argument labels: SIL prints neither, and sil-opt takes the first.
