@@ -15,11 +15,14 @@ FILES=(); while IFS= read -r f; do FILES+=("$f"); done < <(find vendor/swift-std
 # each that the sources use.
 AV=(); while IFS= read -r m; do AV+=(-Xfrontend -define-availability -Xfrontend "$m:macOS 10.9"); done < <(
   grep -hoE '\b(SwiftStdlib|StdlibDeploymentTarget|SwiftCompatibilitySpan) [0-9]+(\.[0-9]+)?' "${FILES[@]}" | sort -u)
+# The conditions that the toolchain's own x86_64-unknown-none-elf module was built with: it
+# has _swift_typedAllocate, _swift_writeToStandardOutput and readLine, and no putchar.
+CONDITIONS=(-D SWIFT_USE_EMBEDDED_SWIFT_PLATFORM -D SWIFT_STDLIB_HAS_STDIN)
 F=(); for f in Macros FreestandingMacros Extern BitwiseCopyable ValueGenerics AddressableParameters AddressableTypes \
     AllowUnsafeAttribute SuppressedAssociatedTypesWithDefaults Reparenting Lifetimes BorrowAndMutateAccessors BorrowInout RawLayout; do
   F+=(-enable-experimental-feature $f); done
 /usr/bin/time -l -o "$D/time" swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -wmo -parse-stdlib \
-  -module-name Swift -nostdimport -parse-as-library -enforce-exclusivity=unchecked "${F[@]}" "${AV[@]}" -Xcc -ffreestanding \
+  -module-name Swift -nostdimport -parse-as-library -enforce-exclusivity=unchecked "${CONDITIONS[@]}" "${F[@]}" "${AV[@]}" -Xcc -ffreestanding \
   -suppress-warnings -emit-silgen -o "$D/Swift.sil" "${FILES[@]}"
 # The declarations end where the first SIL item (or its comment) begins.
 awk '/^(\/\/ |sil |sil_[a-rt-z])/{exit} {print}' "$D/Swift.sil" > "$D/Swift.decls"
