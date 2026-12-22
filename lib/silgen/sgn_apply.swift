@@ -1,0 +1,567 @@
+// Calls. SELF_HOST_ROADMAP.md SH9.
+//
+// After Swift's lib/SILGen/SILGenApply.cpp and ResultPlan.cpp (Apache License 2.0 with
+// Runtime Library Exception; swift.org). The order in which things are made is part of
+// the language: room for indirect results, `self`, the arguments, then the accesses for
+// `inout` ones, the function, the call; and everything ends in the opposite order.
+
+/// An argument that isn't evaluated yet, or is.
+indirect enum SgnArg {
+    case node(Int32)
+    case value(SgnRValue)
+    /// For `inout`.
+    case place(SgnLValue)
+}
+
+struct SgnCallee {
+    indirect enum Target {
+        case constant(SgnConstant)
+        case classMethod(SgnConstant)
+        case superMethod(SgnConstant)
+        /// Of a protocol, for this type.
+        case witness(SgnConstant, SwlType)
+        case value(SgnValue)
+    }
+    var target: Target
+    var shape: SgnShape
+    /// Before the substitutions.
+    var type: BridgedASTType
+    var substitutions: BridgedSubstitutionMap
+    /// A local function's or a closure's.
+    var captures: [SgnCapture] = []
+}
+
+/// Where the parts of a call's result go.
+private struct SgnResultSlot {
+    var type: SwlType
+    /// Indirect: the memory.
+    var address: Value?
+    var isInContext = false
+    var isOwned = false
+}
+
+extension SgnFunction {
+    func callee(_ target: SgnCallee.Target, _ c: SgnConstant, _ subs: [SwlType]) -> SgnCallee {
+        let i = e.info(c), f = i.type.node.function!
+        let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
+        return SgnCallee(target: target, shape: i.shape, type: i.type, substitutions: map, captures: i.shape.captures)
+    }
+    /// A function value with the formal type `t`.
+    func callee(_ v: SgnValue, _ t: SwlType) -> SgnCallee {
+        var s = SgnShape()
+        s.params = types.functionParams(t)
+        s.result = types.typeOperand(t, 0)
+        s.thrown = thrown(by: t)
+        return SgnCallee(target: .value(v), shape: s, type: v.type.ast, substitutions: BridgedSubstitutionMap())
+    }
+    /// `none`: a function of the type doesn't throw.
+    func thrown(by t: SwlType) -> SwlType {
+        guard types.kind(t) == .function, SwlFunctionFlags(rawValue: types.payload(t)).contains(.throwing) else { return .none }
+        let e = types.typeOperand(t, 1)
+        return e.isNone ? types.anyError : e == types.never ? .none : e
+    }
+
+    // MARK: Arguments
+
+    /// How many SIL parameters a formal one is.
+    private func count(_ p: SwlParam) -> Int { p.flags.contains(.inout) ? 1 : leafCount(e.full(p.type, p.flags)) }
+
+    /// Evaluates the arguments; in the order of the SIL parameters.
+    private func arguments(_ c: SgnCallee, _ t: BridgedASTType, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> [SgnValue] {
+        let f = t.node.function!, all = nsilArgumentTypes(t, module.hasLoweredAddresses)
+        let expected = Array(all.suffix(f.parameters.count))
+        var slots = [SgnValue?](repeating: nil, count: f.parameters.count)
+        var delayed: [(slot: Int, arg: SgnArg, type: SwlType, flags: SwlParamFlags)] = []
+        guard args.count == c.shape.params.count else { throw error("internal error: \(args.count) arguments for \(c.shape.params.count) parameters") }
+
+        func isDelayed(_ a: SgnArg, _ flags: SwlParamFlags) -> Bool {
+            if flags.contains(.inout) { return true }
+            guard case .node(let id) = a else { return false }
+            switch body[stripped(id)].kind {
+            case .defaultArgument, .inoutToPointer, .arrayToPointer, .stringToPointer: return true
+            case .injectIntoOptional:
+                let inner = body[stripped(body.child(stripped(id), 0))].kind
+                return inner == .inoutToPointer || inner == .arrayToPointer || inner == .stringToPointer
+            default: return isBorrowedPlace(id) && !flags.contains(.owned)
+            }
+        }
+        func one(_ a: SgnArg, _ k: Int, _ pattern: SwlType, _ flags: SwlParamFlags) throws(SgnError) {
+            if isDelayed(a, flags) {
+                var a = a
+                // The place is found now, the access starts later.
+                if flags.contains(.inout), case .node(let id) = a { a = .place(try lvalue(id, .readWrite)) }
+                delayed.append((k, a, pattern, flags))
+                return
+            }
+            slots[k] = try argument(a, expected[k], f.parameters[k].convention)
+        }
+        func several(_ a: SgnArg, _ k: Int, _ pattern: SwlType, _ flags: SwlParamFlags) throws(SgnError) {
+            guard isTuple(pattern), !flags.contains(.inout) else { return try one(a, k, pattern, flags) }
+            var at = k
+            let inner = types.tupleElements(pattern)
+            if case .node(let id) = a, body[stripped(id)].kind == .tuple {
+                for (x, p) in zip(body.children(stripped(id)), inner) {
+                    try several(.node(x), at, p.type, flags)
+                    at += leafCount(p.type)
+                }
+                return
+            }
+            let v: SgnRValue
+            switch a {
+            case .node(let id): v = try emit(id, flags.contains(.owned) ? .none : .guaranteed)
+            case .value(let r): v = r
+            case .place: throw error("internal error: a place for a tuple")
+            }
+            for (x, p) in zip(elements(v), inner) {
+                try several(.value(x), at, p.type, flags)
+                at += leafCount(p.type)
+            }
+        }
+
+        var at = 0, positions: [Int] = []
+        for p in c.shape.params { positions.append(at); at += count(p) }
+        if let m = c.shape.me {
+            guard let me else { throw error("internal error: a method without self") }
+            try one(me, at, m.type, m.flags)
+            at += 1
+        }
+        for (i, p) in c.shape.params.enumerated() { try several(args[i], positions[i], e.full(p.type, p.flags), p.flags) }
+        for d in delayed { slots[d.slot] = try delayedArgument(d.arg, expected[d.slot], f.parameters[d.slot].convention) }
+        for v in try captured(c.captures, isImmediate: true) { slots[at] = v; at += 1 }
+        var out: [SgnValue] = []
+        for s in slots {
+            guard let s else { throw error("internal error: an argument is missing") }
+            out.append(s)
+        }
+        return out
+    }
+
+    /// A noncopyable value that is only lent: it stays where it is.
+    func isBorrowedPlace(_ id: Int32) -> Bool {
+        let s = stripped(id), n = body[s]
+        guard n.kind == .load || n.kind == .memberRef || n.kind == .subscriptRef || n.kind == .borrow || n.kind == .declRef && sema.decls[Int(n.decl)].kind == .variable else { return false }
+        return n.kind == .borrow || isMoveOnly(type(s))
+    }
+
+    private func delayedArgument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+        if case .place(let l) = a {
+            let v = try addressOf(l)
+            guard v.type.getObjectType() == t.getObjectType() else { throw unsupported("`inout` with another abstraction") }
+            return v
+        }
+        if case .node(let id) = a, isBorrowedPlace(id) {
+            let v = try borrowedValue(try lvalue(stripped(id), t.isAddress() ? .borrowedAddress : .borrowedObject))
+            return try adjusted(v, t, c)
+        }
+        return try argument(a, t, c)
+    }
+
+    private func isConsumed(_ c: BridgedArgumentConvention) -> Bool { c == .Direct_Owned || c == .Indirect_In }
+
+    /// The value for one SIL parameter.
+    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+        let v: SgnValue
+        switch a {
+        case .value(let r): v = try single(r)
+        case .place(let l): return try addressOf(l)
+        case .node(let id):
+            var want = isConsumed(c) ? SgnWant.none : .guaranteed
+            if t.ast.isLoweredFunction() { want.function = t.getObjectType() }
+            if isConsumed(c) { v = try single(try emit(id, want)) } else {
+                let r = want
+                v = try evaluation { () throws(SgnError) in try self.single(try self.emit(id, r)) }
+            }
+        }
+        return try adjusted(v, t, c)
+    }
+    /// In the form that the parameter has.
+    private func adjusted(_ v: SgnValue, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+        var v = try converted(v, t)
+        if isConsumed(c) { v = try plusOne(v) }
+        if t.isAddress() { return try materialize(v) }
+        guard let value = v.value, value.bridged.getType().isAddress() else { return v }
+        if isConsumed(c) { return managed(try load(try forward(v), take: v.hasCleanup)) }
+        return try load(value, .guaranteed, isGuaranteed: true)
+    }
+
+    // MARK: Results
+
+    private func slots(_ pattern: SwlType, _ t: SwlType, _ f: NsilFunctionInfo, _ at: inout Int, _ addresses: inout Int, _ all: [BridgedType], _ want: SgnWant, _ out: inout [SgnResultSlot]) throws(SgnError) {
+        if isTuple(pattern) {
+            for (p, x) in zip(types.tupleElements(pattern), types.tupleElements(t)) { try slots(p.type, x.type, f, &at, &addresses, all, .none, &out) }
+            return
+        }
+        guard at < f.results.count else { throw error("internal error: a result too many") }
+        let r = f.results[at]
+        at += 1
+        var s = SgnResultSlot(type: t)
+        s.isOwned = r.convention == .Owned || r.convention == .Indirect
+        if r.convention == .Indirect {
+            let st = all[addresses]
+            addresses += 1
+            if let i = want.initialization, let a = try i.address(self), a.bridged.getType().getObjectType() == st.getObjectType() {
+                s.address = a; s.isInContext = true
+            } else { s.address = try temporary(st) }
+        }
+        out.append(s)
+    }
+
+    /// The value in the form that a value of the formal type has by itself.
+    func natural(_ v: SgnValue, _ t: SwlType) throws(SgnError) -> SgnValue {
+        guard let value = v.value else { return v }
+        let own = lowered(t), have = value.bridged.getType()
+        var v = v
+        if have.isAddress(), isLoadable(have) {
+            v = v.hasCleanup ? managed(try load(try forward(v), take: true)) : isTrivial(have) ? SgnValue(try load(value)) : managed(try load(value))
+        }
+        return try converted(v, own)
+    }
+
+    // MARK: Applying
+
+    /// The function of a call; made last.
+    private func function(_ c: SgnCallee, _ me: SgnValue?) throws(SgnError) -> Value {
+        switch c.target {
+        case .value(let v):
+            guard v.hasCleanup, let value = v.value else { return v.value! }
+            let b = try beginBorrow(value)
+            access(.endBorrow(b))
+            return b
+        case .constant(let k): return try functionRef(e.function(k))
+        case .classMethod(let k), .superMethod(let k):
+            guard let me = me?.value else { throw error("internal error: a method without self") }
+            var isSuper = false
+            if case .superMethod = c.target { isSuper = true }
+            var s = NsilInstSpec(isSuper ? .superMethodInst : .classMethodInst)
+            s.operands = [me]; s.member = e.member(k); s.types = [BridgedType(c.type)]
+            return try value(s)
+        case .witness(let k, let t):
+            guard let proto = e.decl(k).parent else { throw error("internal error: not a requirement") }
+            var s = NsilInstSpec(.witnessMethodInst)
+            let lookup = formal(t)
+            s.member = e.member(k); s.formalTypes = [lookup]; s.types = [BridgedType(c.type)]
+            s.conformances = [e.conformance(lookup, proto)]
+            if !s.conformances[0].isValid() { throw error("internal error: \(sema.text(t)) doesn't conform to \(types.text(proto.name))") }
+            return try value(s)
+        }
+    }
+
+    /// The call itself: the results that are returned directly. `values` in the order of
+    /// the parameters.
+    private func raw(_ f: Value, _ c: SgnCallee, _ t: BridgedASTType, _ indirect: [Value], _ values: [SgnValue], _ isCoroutine: Bool = false) throws(SgnError) -> [Value] {
+        let info = t.node.function!
+        var operands = [f] + indirect
+        for (i, v) in values.enumerated() {
+            operands.append(isConsumed(info.parameters[i].convention) ? try forward(v) : v.value!)
+        }
+        var s = NsilInstSpec(isCoroutine ? .beginApplyInst : .applyInst)
+        s.substitutions = c.substitutions
+        if info.errorResult != nil {
+            s.kind = .tryApplyInst
+            s.operands = operands
+            let normal = makeBlock(), failure = try errorBlock(info, t)
+            s.successors = [normal, failure]
+            try add(s)
+            block = normal
+            let r = nsilResultType(t, module.hasLoweredAddresses)
+            return [argument(normal, r)]
+        }
+        s.operands = operands
+        if isCoroutine { return Array(try add(s).results) }
+        s.types = [nsilResultType(t, module.hasLoweredAddresses)]
+        return [try value(s)]
+    }
+
+    func call(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg], _ result: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
+        return try evaluation { () throws(SgnError) -> SgnRValue in
+            var out: [SgnResultSlot] = [], at = 0, addresses = 0
+            let all = nsilArgumentTypes(t, module.hasLoweredAddresses)
+            try slots(c.shape.result, result, info, &at, &addresses, all, want, &out)
+            let depth = cleanups.count, access = accesses.count
+            let values = try arguments(c, t, me, args)
+            let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
+            var indirect = out.compactMap { $0.address }
+            if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
+            let made = try raw(f, c, t, indirect, values)
+            try endAccesses(to: access)
+            try popCleanups(to: depth)
+            // The direct results in one piece or in parts.
+            let direct = info.results.filter { $0.convention != .Indirect }.count
+            var parts: [Value] = made
+            if direct == 0 { parts = [] } else if direct > 1 {
+                var s = NsilInstSpec(.destructureTupleInst)
+                s.operands = made
+                let tt = made[0].bridged.getType()
+                s.types = (0..<direct).map { tt.getTupleElementType($0) }
+                parts = Array(try add(s).results)
+            }
+            if isNever(result) {
+                try unreachable()
+                block = makeBlock()
+            }
+            var leaves: [SgnValue] = [], next = 0, isInContext = false
+            for s in out {
+                var v: SgnValue
+                if let a = s.address {
+                    if s.isInContext { try want.initialization!.finish(self); isInContext = true; continue }
+                    v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
+                } else {
+                    let d = parts[next]
+                    next += 1
+                    v = s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d))
+                }
+                v = try natural(v, s.type)
+                leaves += try rvalue(s.type, v).values
+            }
+            return isInContext ? .inContext : SgnRValue(result, leaves)
+        }
+    }
+    func isNever(_ t: SwlType) -> Bool { t == types.never }
+
+    /// `begin_apply`: what it yields and the cleanup that ends it.
+    func callCoroutine(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> ([SgnValue], SgnCleanupHandle) {
+        let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
+        // The arguments live as long as the access: their cleanups stay.
+        let values = try arguments(c, t, me, args)
+        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup)) }
+        let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
+        let made = try raw(f, c, t, [], values, true)
+        guard let token = made.last else { throw error("internal error: a coroutine without a token") }
+        let end = push(.abortOrEndApply(token))
+        var out: [SgnValue] = []
+        for (v, y) in zip(made, info.yields) { out.append(SgnValue(v, isLValue: y.convention == .Indirect_Inout)) }
+        return (out, end)
+    }
+
+    // MARK: Errors
+
+    /// Memory for an error that is thrown indirectly; it isn't a part of the arguments.
+    private func errorAddress(_ t: BridgedType) throws(SgnError) -> Value {
+        if let a = throwAddress, a.bridged.getType() == t { return a }
+        return try temporary(t)
+    }
+
+    /// Where a call goes that throws (getTryApplyErrorDest).
+    private func errorBlock(_ info: NsilFunctionInfo, _ t: BridgedASTType) throws(SgnError) -> BasicBlock {
+        let b = makeBlock(postmatter: true), r = info.errorResult!
+        let et = BridgedType(r.type.getRawType().substLowered(info.patternSubstitutions))
+        let isIndirect = r.convention == .Indirect
+        let isNever = et.ast.node.kind == .enum && et.ast.node.decl.obj == e.type(types.never).node.decl.obj
+        var address: Value?
+        if isIndirect { address = indirectErrorInUse }
+        try at(b, postmatter: true) { () throws(SgnError) in
+            let v: SgnValue? = isIndirect ? nil : SgnValue(self.argument(b, et))
+            guard !isNever, self.throwDest != nil else { return try self.unreachable() }
+            if let v { try self.rethrow(v.value!, isAddress: false) } else if let address { try self.rethrow(address, isAddress: true) } else { try self.unreachable() }
+        }
+        return b
+    }
+
+    /// Hands an error to the `catch` or the caller; the value is given up.
+    func rethrow(_ v: Value, isAddress: Bool) throws(SgnError) {
+        guard let d = throwDest else { return try unreachable() }
+        let t = v.bridged.getType()
+        if let to = throwAddress {
+            if to !== v {
+                if t.isAddress() { try copyAddr(v, to, take: true, initialize: true) } else { try store(v, to) }
+            }
+            return try branchThroughCleanups(d, [], isUnwind: true)
+        }
+        // A temporary's room is freed on the way.
+        var value = t.isAddress() ? try load(v, take: true) : v
+        let want = d.block.arguments.first?.bridged.getType()
+        if let want, want != value.bridged.getType() { value = try erased(value, want) }
+        try branchThroughCleanups(d, d.block.arguments.isEmpty ? [] : [value], isUnwind: true)
+    }
+    /// An error as an `any Error`.
+    func erased(_ v: Value, _ to: BridgedType) throws(SgnError) -> Value {
+        guard to.ast.isExistential(), !v.bridged.getType().ast.isExistential() else { throw error("internal error: an error of another type") }
+        var s = NsilInstSpec(.allocExistentialBoxInst)
+        let concrete = v.bridged.getType().ast
+        s.types = [to]; s.formalTypes = [concrete]
+        s.conformances = concrete.canonical.collectExistentialConformances(to.getCanType()).conformances
+        let box = try value(s)
+        let p = try simple(.projectExistentialBoxInst, [box], v.bridged.getType().getAddressType())
+        try store(v, p)
+        return box
+    }
+
+    // MARK: Expressions
+
+    func emitCall(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        let children = body.children(id), t = type(id)
+        let args = children.dropFirst().map { SgnArg.node($0) }
+        return try apply(children[0], args, t, want, id)
+    }
+
+    /// Calls what the node `function` stands for.
+    private func apply(_ function: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant, _ id: Int32) throws(SgnError) -> SgnRValue {
+        let fn = stripped(function), node = body[fn]
+        switch node.kind {
+        case .declRef where sema.decls[Int(node.decl)].kind != .variable:
+            let d = sema.decls[Int(node.decl)]
+            if d.kind == .function { return try call(plain(d, arguments(fn)), nil, args, t, want) }
+        case .dotSyntaxCall, .constructorRefCall:
+            let parts = body.children(fn), r = stripped(parts[0]), base = parts[1]
+            let ref = body[r]
+            guard ref.decl >= 0 else { break }
+            let d = sema.decls[Int(ref.decl)]
+            if d.kind == .enumElement {
+                try ignored(base, isMetatype: true)
+                return try inject(d, args, t, want)
+            }
+            if d.kind == .function || d.kind == .initializer {
+                // `super.f()`: the object as itself.
+                let isSuper = ref.kind == .otherConstructorRef || ref.flags.contains(.viaSuper) || body[stripped(base)].kind == .superRef
+                return try method(d, arguments(r), base, args, t, want, isSuper: isSuper, isDelegating: ref.kind == .otherConstructorRef)
+            }
+        case .dotSyntaxBaseIgnored:
+            let parts = body.children(fn)
+            try ignored(parts[0])
+            return try apply(parts[1], args, t, want, id)
+        case .closure:
+            // Called where it is written: its captures are only lent.
+            let k = try closure(fn, lowered(type(fn)))
+            let c = callee(.constant(k), k, e.identity(owner))
+            return try call(c, nil, args, t, want)
+        default: break
+        }
+        let ft = type(fn)
+        guard types.kind(ft) == .function else { throw error("internal error: a call of a value that isn't a function", id) }
+        return try evaluation { () throws(SgnError) in
+            let f = try single(try emit(function, .immediate))
+            return try call(callee(f, ft), nil, args, t, want)
+        }
+    }
+
+    /// A function that isn't a member.
+    func plain(_ d: SwlDecl, _ subs: [SwlType]) throws(SgnError) -> SgnCallee {
+        if d.isLocal, d.isInTypeContext == false, let k = try localFunction(d) { return callee(.constant(k), k, subs) }
+        var k = e.constant(.function, d)
+        if let n = e.cName(d), !n.isDefined { k.isForeign = true }
+        return callee(.constant(k), k, subs)
+    }
+
+    /// Whether calls go through the class's table (getMethodDispatch).
+    func isDispatched(_ d: SwlDecl) -> Bool { d.parent?.kind == .class && !isFinal(d) }
+
+    private func method(_ d: SwlDecl, _ subs: [SwlType], _ base: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant,
+                        isSuper: Bool, isDelegating: Bool) throws(SgnError) -> SgnRValue {
+        let owner = d.parent?.selfNominal
+        if d.kind == .initializer {
+            if owner?.kind == .protocol, d.parent?.kind == .protocol {
+                let k = e.constant(.allocator, d)
+                return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want)
+            }
+            if isDelegating, owner?.kind == .class { return try delegate(d, subs, base, args, t, want) }
+            let k = e.constant(.allocator, d)
+            if isDelegating {
+                // `self.init` of a value type makes a new one.
+                let me = sema.selfType(of: owner!)
+                let m = try metatypeValue(types.metatype(sema.substitute(me, sema.contextParams(of: d), subs)))
+                return try call(callee(.constant(k), k, subs), .value(m), args, t, want)
+            }
+            let isDynamic = owner?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base) && isDispatched(d)
+            return try call(callee(isDynamic ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want)
+        }
+        let k = e.constant(.function, d)
+        if d.parent?.kind == .protocol { return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want) }
+        return try call(callee(isDispatched(d) && !isSuper ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want)
+    }
+    private func isStaticMetatype(_ id: Int32) -> Bool { body[stripped(id)].kind == .typeRef }
+
+    // MARK: Cases of enums
+
+    /// A case with its payload (emitInjectEnum).
+    func inject(_ d: SwlDecl, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        guard let i = e.caseIndex(d) else { throw error("internal error: no such case") }
+        let et = lowered(t)
+        guard e.payloadType(d) != nil, !args.isEmpty else {
+            if isLoadable(et) { return SgnRValue(t, managed(try enumValue(et, i, nil))) }
+            let v = try buffer(et, want) { (a) throws(SgnError) in try self.injectEnum(a, i) }
+            return try rvalue(t, v)
+        }
+        let isIndirect = e.isIndirect(d)
+        let pt = et.getEnumCasePayload(i, fb)
+        if isIndirect {
+            let box = try value({ var s = NsilInstSpec(.allocBoxInst); s.types = [pt]; return s }())
+            let h = push(.deallocBox(box))
+            let a = try value({ var s = NsilInstSpec(.projectBoxInst); s.operands = [box]; s.types = [BridgedType.getBoxFieldType(pt.getCanType(), 0, fb).getAddressType()]; return s }())
+            try payload(args, d, into: a)
+            try forward(h)
+            let v = try enumValue(et, i, box)
+            if isLoadable(et) { return SgnRValue(t, managed(v)) }
+            throw unsupported("an indirect case of an address-only enum")
+        }
+        if isLoadable(et) {
+            var parts: [SgnValue] = []
+            let isTupled = pt.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
+            for (k, a) in args.enumerated() {
+                parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned))
+            }
+            var v: Value
+            if isTupled {
+                var values: [Value] = []
+                for p in parts { values.append(try forward(p)) }
+                v = try tuple(values, pt)
+            } else { v = try forward(parts[0]) }
+            v = try enumValue(et, i, v)
+            return SgnRValue(t, managed(v))
+        }
+        let v = try buffer(et, want) { (a) throws(SgnError) in
+            let p = try self.enumPayload(.initEnumDataAddrInst, a, i)
+            try self.payload(args, d, into: p)
+            try self.injectEnum(a, i)
+        }
+        return try rvalue(t, v)
+    }
+    private func payload(_ args: [SgnArg], _ d: SwlDecl, into a: Value) throws(SgnError) {
+        let t = a.bridged.getType()
+        let isTupled = t.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
+        for (k, x) in args.enumerated() {
+            let to = isTupled ? try tupleElementAddr(a, k) : a
+            try emit(x, original: to)
+        }
+    }
+    /// Into memory whose type may be more abstract than the value's own.
+    func emit(_ a: SgnArg, original to: Value) throws(SgnError) {
+        let t = to.bridged.getType()
+        try scope { () throws(SgnError) in
+            switch a {
+            case .node(let id):
+                if lowered(type(id)).getObjectType() == t.getObjectType() { return try emit(id, into: SgnAddressInit(to)) }
+                try initialize(to, try argument(a, t.getObjectType(), .Direct_Owned), isInit: true)
+            case .value(let r): try initialize(to, try converted(try single(r), t.getObjectType()), isInit: true)
+            case .place: throw error("internal error: a place as a value")
+            }
+        }
+    }
+
+    // MARK: Library functions
+
+    /// A function of the standard library that the language needs.
+    func library(_ name: String, _ labels: [String]? = nil) throws(SgnError) -> SwlDecl {
+        guard let d = e.libraryFunction(name) else { throw error("the standard library has no \(name)") }
+        return d
+    }
+    func callLibrary(_ name: String, _ subs: [SwlType], _ args: [SgnValue], _ argTypes: [SwlType], _ result: SwlType) throws(SgnError) -> SgnRValue {
+        let c = try plain(try library(name), subs)
+        var a: [SgnArg] = []
+        for (v, t) in zip(args, argTypes) { a.append(.value(SgnRValue(t, v))) }
+        return try call(c, nil, a, result, .none)
+    }
+
+    /// An initialiser as `T(...)` calls it, for literals.
+    func initialize(with d: SwlDecl, _ t: SwlType, _ args: [SgnRValue], _ result: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        let k = e.constant(.allocator, d), me = try metatypeValue(types.metatype(t))
+        let subs: [SwlType]
+        if d.parent?.kind == .protocol {
+            subs = [t]
+            return try call(callee(.witness(k, t), k, subs), .value(me), args.map { .value($0) }, result, want)
+        }
+        subs = e.contextArguments(of: d, for: t)
+        return try call(callee(.constant(k), k, subs), .value(me), args.map { .value($0) }, result, want)
+    }
+    func metatypeValue(_ t: SwlType) throws(SgnError) -> SgnRValue { SgnRValue(t, SgnValue(try metatype(lowered(t)))) }
+}

@@ -1,0 +1,630 @@
+// Function bodies: the parameters, the statements, the ways out.
+// SELF_HOST_ROADMAP.md SH9.
+//
+// After Swift's lib/SILGen/SILGenProlog.cpp, SILGenEpilog.cpp and SILGenStmt.cpp (Apache
+// License 2.0 with Runtime Library Exception; swift.org).
+
+extension SgnFunction {
+    static let maxDepth = 1000
+
+    // MARK: The beginning
+
+    /// The entry block with an argument for each SIL parameter.
+    func makeEntry() throws(SgnError) {
+        let b = makeBlock(postmatter: false)
+        block = b
+        parameterTypes = nsilArgumentTypes(info.type, module.hasLoweredAddresses).map { environment($0) }
+        parameterNext = 0
+    }
+    private func environment(_ t: BridgedType) -> BridgedType {
+        guard !sig.isNull else { return t }
+        let u = BridgedType(sig.mapTypeIntoEnvironment(t.ast))
+        return t.isAddress() ? u.getAddressType() : u
+    }
+    func nextParameter() throws(SgnError) -> Value {
+        guard let entry = f.blocks.first, parameterNext < parameterTypes.count else { throw error("internal error: a parameter too many") }
+        let t = parameterTypes[parameterNext]
+        parameterNext += 1
+        return entry.bridged.addFunctionArgument(t).argument
+    }
+
+    /// Room for what the function returns indirectly.
+    func emitResultParameters() throws(SgnError) {
+        let i = info.type.node.function!
+        for r in i.results where r.convention == .Indirect { returnAddresses.append(try nextParameter()) }
+        if let e = i.errorResult, e.convention == .Indirect { indirectError = try nextParameter() }
+    }
+
+    /// A parameter's value as its own type has it. Tuples come in pieces.
+    func parameterValue(_ t: SwlType, isInOut: Bool, isLoaded: Bool = true) throws(SgnError) -> SgnRValue {
+        if !isInOut, isTuple(t) {
+            var parts: [SgnValue] = []
+            for x in types.tupleElements(t) { parts += try parameterValue(x.type, isInOut: false, isLoaded: isLoaded).values }
+            return SgnRValue(t, parts)
+        }
+        let a = try nextParameter(), convention = conventionOfLast()
+        if isInOut {
+            let v = a.bridged.getType().isMoveOnly() ? try markUnresolved(a, 3) : a
+            return SgnRValue(t, SgnValue(v, isLValue: true))
+        }
+        let isOwned = convention == .Direct_Owned || convention == .Indirect_In
+        var v = isOwned && !isTrivial(a) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)
+        if !isLoaded { return SgnRValue(t, v) }
+        if v.isAddress, isLoadable(v.type) {
+            if isOwned { v = managed(try load(try forward(v), take: true)) } else { v = try load(a, .guaranteed, isGuaranteed: true) }
+        }
+        return SgnRValue(t, try converted(v, lowered(t)))
+    }
+    private func conventionOfLast() -> BridgedArgumentConvention {
+        let i = info.type.node.function!, at = parameterNext - 1 - (parameterTypes.count - i.parameters.count)
+        return i.parameters[at].convention
+    }
+
+    /// Makes a parameter known by its name.
+    func bind(_ d: SwlDecl, _ p: SwlParam) throws(SgnError) {
+        argumentCount += 1
+        let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
+        let isMutable = isInOut || d.selfFlags.contains(.noImplicitCopy) && p.flags.contains(.owned) || isConsuming(d)
+        let v = try single(try parameterValue(t, isInOut: isInOut))
+        guard let value = v.value else { throw error("internal error: a parameter without a value") }
+        let name = types.text(d.name), st = value.bridged.getType()
+        if name == "_" || name.isEmpty {
+            try debugValue(value, "", isLet: true, argument: n)
+            if v.hasCleanup { try end(v) }
+            return
+        }
+        if isMutable, !isInOut {
+            let i = try SgnBoxInit(self, d, nil, argument: n)
+            try i.store(self, try plusOne(v), isInit: true)
+            return try i.finish(self)
+        }
+        if isInOut {
+            let shown = (value as? MarkUnresolvedNonCopyableValueInst)?.operand.value ?? value
+            try debugValue(shown, name, isLet: false, argument: n)
+            variables[d.id] = SgnVarLoc(value: value, box: nil, enforcement: st.isMoveOnly() || true ? staticEnforcement : 0)
+            push(.endFormalScope(value))
+            return
+        }
+        var held = value
+        if st.isMoveOnly() {
+            if st.isAddress() {
+                held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
+                try debugValue(value, name, isLet: true, argument: n)
+            } else if v.hasCleanup {
+                let i = try SgnBoxInit(self, d, nil, argument: n)
+                try i.store(self, v, isInit: true)
+                return try i.finish(self)
+            } else {
+                let c = managed(try copy(value))
+                held = try markUnresolved(try forward(c), 2)
+                push(.destroy(held))
+                try debugValue(held, name, isLet: true, argument: n)
+            }
+        } else { try debugValue(value, name, isLet: true, argument: n) }
+        variables[d.id] = SgnVarLoc(value: held, box: nil, enforcement: -1)
+        push(.endFormalScope(held))
+    }
+    /// begin_access of an `inout` parameter: later passes find out that it is static.
+    var staticEnforcement: Int { 0 }
+    /// `consuming`: the function may change it.
+    private func isConsuming(_ d: SwlDecl) -> Bool {
+        guard d.isParameter, let f = d.parent, let i = sema.params(of: f).firstIndex(where: { $0.name == d.name }) else { return false }
+        return sema.params(of: f)[i].flags.contains([.owned, .noImplicitCopy])
+    }
+    func isInOut(_ d: SwlDecl) -> Bool {
+        guard d.isParameter, let f = d.parent, let p = sema.params(of: f).first(where: { $0.name == d.name }) else { return false }
+        return p.flags.contains(.inout)
+    }
+
+    /// An error is a variable to the debugger.
+    func describeError() throws(SgnError) {
+        guard let r = info.type.node.function!.errorResult, r.convention != .Indirect else { return }
+        let t = environment(BridgedType(r.type.getRawType().substLowered(info.type.node.function!.patternSubstitutions)))
+        argumentCount += 1
+        try debugValue(undef(t), "$error", isLet: false, argument: argumentCount)
+    }
+
+    /// What a closure or local function uses of the functions around it.
+    func bindCaptures(_ list: [SgnCapture]) throws(SgnError) {
+        for c in list {
+            argumentCount += 1
+            let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = !isMutableCapture(d)
+            (a as? FunctionArgument)?.bridged.nsilSetClosureCapture(true)
+            var v = a, at = SgnVarLoc(value: a, box: nil)
+            switch c.kind {
+            case .selfMetatype: continue
+            case .constant:
+                at.enforcement = -1
+                if a.bridged.getType().isMoveOnly() {
+                    v = try markUnresolved(try copy(a), 2)
+                    push(.destroy(v))
+                }
+            case .box, .immutableBox:
+                v = try projectBox(a)
+                at.box = a
+                if c.kind == .immutableBox { at.enforcement = -1 }
+            case .address: if a.bridged.getType().isMoveOnly() { v = try markUnresolved(a, 1) }
+            case .immutable: at.enforcement = -1
+            case .consuming:
+                if !a.bridged.getType().isAddress() {
+                    let t = try temporary(a.bridged.getType())
+                    try store(a, t)
+                    v = t
+                }
+                push(.destroy(v))
+                v = try markUnresolved(v, 1)
+            }
+            at.value = v
+            variables[d.id] = at
+            push(.endFormalScope(v))
+            try debugValue(v, name, isLet: isLet, argument: argumentCount)
+        }
+    }
+    func isMutableCapture(_ d: SwlDecl) -> Bool {
+        if d.kind == .variable, !d.isParameter { return !d.modifiers.contains(.let) }
+        return isInOut(d) || isConsuming(d) || d.selfFlags.contains(.inout)
+    }
+
+    // MARK: The end
+
+    /// Where `return` and `throw` go.
+    func prepareEpilog(hasResult: Bool = true) throws(SgnError) {
+        let i = info.type.node.function!
+        let b = makeBlock(postmatter: true)
+        if hasResult { for t in directResultTypes() { _ = argument(b, t) } }
+        returnDest = SgnJumpDest(block: b, depth: cleanups.count)
+        if let r = i.errorResult {
+            let t = makeBlock(postmatter: true)
+            if r.convention != .Indirect { _ = argument(t, environment(BridgedType(r.type.getRawType().substLowered(i.patternSubstitutions)))) }
+            throwDest = SgnJumpDest(block: t, depth: cleanups.count)
+            throwAddress = indirectError
+        }
+        if i.coroutineKind != 0 { unwindDest = SgnJumpDest(block: makeBlock(postmatter: true), depth: cleanups.count) }
+    }
+    func directResultTypes() -> [BridgedType] {
+        let i = info.type.node.function!
+        return i.results.filter { $0.convention != .Indirect }.map { environment(BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions))) }
+    }
+
+    /// The end of the function where all returns meet; the direct results.
+    /// Nil if nothing gets there.
+    func finishEpilog() throws(SgnError) -> [Value]? {
+        guard let d = returnDest else { throw error("internal error: no epilogue") }
+        returnDest = nil
+        let direct = d.block.arguments.count
+        if block != nil {
+            if direct > 0 { try unreachable() } else { try branchThroughCleanups(d) }
+        }
+        var values: [Value]
+        var predecessor: BasicBlock?, count = 0
+        for p in d.block.predecessors { predecessor = p; count += 1 }
+        if count == 0 { erase(d.block); return nil }
+        if count == 1, let p = predecessor, let br = p.terminator as? BranchInst {
+            values = Array(br.operands.map { $0.value })
+            module.eraseInstruction(br)
+            erase(d.block)
+            block = p
+        } else {
+            values = Array(d.block.arguments)
+            moveToEnd(d.block)
+            block = d.block
+        }
+        return values
+    }
+    private func moveToEnd(_ b: BasicBlock) {}
+
+    func emitReturn(_ values: [Value]) throws(SgnError) {
+        let v: Value
+        if values.isEmpty { v = try emptyTuple() } else if values.count == 1 { v = values[0] } else {
+            v = try tuple(values, BridgedType(ast.tupleType(values.map { $0.bridged.getType().ast })))
+        }
+        try ends(.returnInst, [v])
+        block = nil
+    }
+    /// The rest: every return, then the errors' and the coroutine's ways out.
+    func emitEpilog() throws(SgnError) {
+        if let values = try finishEpilog() {
+            try emitCleanups(to: 0)
+            try emitReturn(values)
+        }
+        try emitOtherWaysOut()
+    }
+    func emitOtherWaysOut() throws(SgnError) {
+        if let t = throwDest {
+            throwDest = nil
+            if hasPredecessors(t.block) {
+                block = t.block
+                try emitCleanups(to: 0, isUnwind: true)
+                if let v = t.block.arguments.first { try ends(.throwInst, [v]) } else { try ends(.throwAddrInst, []) }
+                block = nil
+            } else { erase(t.block) }
+        }
+        if let u = unwindDest {
+            unwindDest = nil
+            if hasPredecessors(u.block) {
+                block = u.block
+                try emitCleanups(to: 0, isUnwind: true)
+                try ends(.unwindInst, [])
+                block = nil
+            } else { erase(u.block) }
+        }
+        cleanups = []
+    }
+
+    /// emitReturnExpr
+    func emitReturn(expression id: Int32) throws(SgnError) {
+        guard let d = returnDest else { throw error("internal error: `return` from nowhere", id) }
+        let t = type(id), i = info.type.node.function!
+        var direct: [Value] = []
+        try scope { () throws(SgnError) in
+            if returnAddresses.isEmpty {
+                let v = try plusOne(try emit(id, SgnWant(function: resultFunctionType())))
+                let wanted = directResultTypes()
+                for (x, w) in zip(v.values, wanted) { direct.append(try forward(try plusOne(try converted(x, w)))) }
+                return
+            }
+            // One indirect result for all of it: made in place.
+            if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
+                let list = returnAddresses.map { SgnAddressInit($0) as SgnInit }
+                let o = isTuple(t) ? tupleInit(t, list) : list[0]
+                if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0]) }
+                return try emit(id, into: o)
+            }
+            let v = try plusOne(try emit(id, .none))
+            var next = 0
+            for (x, r) in zip(v.values, i.results) {
+                if r.convention == .Indirect {
+                    let to = returnAddresses[next]
+                    next += 1
+                    try initialize(to, try converted(x, to.bridged.getType().getObjectType()), isInit: true)
+                } else { direct.append(try forward(try plusOne(x))) }
+            }
+        }
+        if block != nil { try branchThroughCleanups(d, direct) }
+    }
+    private func resultFunctionType() -> BridgedType? {
+        let t = directResultTypes()
+        return t.count == 1 && t[0].ast.isLoweredFunction() ? t[0] : nil
+    }
+    private func tupleInit(_ t: SwlType, _ list: [SgnInit]) -> SgnInit {
+        var next = 0
+        func make(_ t: SwlType) -> SgnInit {
+            guard isTuple(t) else { next += 1; return list[next - 1] }
+            return SgnTupleInit(types.tupleElements(t).map { make($0.type) })
+        }
+        return make(t)
+    }
+
+    // MARK: Statements
+
+    func emitStatement(_ id: Int32) throws(SgnError) {
+        depth += 1
+        defer { depth -= 1 }
+        if depth > SgnFunction.maxDepth { throw error("statements nested too deeply", id) }
+        let node = body[id]
+        guard block != nil else { return try declare(id) }
+        locate(id)
+        switch node.kind {
+        case .none: break
+        case .brace:
+            let depth = cleanups.count, access = accesses.count
+            for c in body.children(id) { try emitStatement(c) }
+            try endAccesses(to: access)
+            try popCleanups(to: depth)
+        case .returnStmt:
+            if node.first >= 0 {
+                if type(node.first) == types.never || isFunctionWithoutResult(node.first) {
+                    try ignored(node.first)
+                    if block != nil, let d = returnDest { try branchThroughCleanups(d) }
+                } else { try emitReturn(expression: node.first) }
+            } else if let d = returnDest { try branchThroughCleanups(d) }
+            block = nil
+        case .failStmt:
+            guard let d = failDest else { throw error("internal error: `return nil` outside of an initialiser", id) }
+            try branchThroughCleanups(d)
+        case .throwStmt:
+            try scope { () throws(SgnError) in
+                let t = self.type(node.first)
+                if let a = self.throwAddress, self.lowered(t) == a.bridged.getType().getObjectType(), !self.isLoadable(a) {
+                    try self.emit(node.first, into: SgnAddressInit(a))
+                    if self.block != nil { try self.branchThroughCleanups(self.throwDest!, [], isUnwind: true) }
+                    return
+                }
+                let v = try self.single(try self.plusOne(try self.emit(node.first, .none)))
+                if self.block != nil { try self.emitThrow(v, t) }
+            }
+        case .thenStmt:
+            guard let r = branchResults.last else { throw error("internal error: a value for nothing", id) }
+            try scope { () throws(SgnError) in
+                if let r { try self.emit(node.first, into: SgnNoFinish(r)) } else { try self.ignored(node.first) }
+            }
+        case .breakStmt:
+            guard let j = jumps.last(where: { $0.node == node.value }) else { throw error("internal error: `break` out of nothing", id) }
+            try branchThroughCleanups(j.breakDest)
+        case .continueStmt:
+            guard let j = jumps.last(where: { $0.node == node.value }), let c = j.continueDest else { throw error("internal error: `continue` of nothing", id) }
+            try branchThroughCleanups(c)
+        case .fallthroughStmt: try emitFallthrough(id)
+        case .yieldStmt: try emitYield(id)
+        case .discardStmt: throw unsupported("`discard self`", id)
+        case .ifStmt: try emitIf(id)
+        case .guardStmt: try emitGuard(id)
+        case .whileStmt: try emitWhile(id)
+        case .repeatStmt: try emitRepeat(id)
+        case .forStmt: try emitFor(id)
+        case .switchStmt: try emitSwitch(id)
+        case .doStmt: try emitDo(id)
+        case .deferStmt: try emitDefer(id)
+        case .bindingDecl: try emitBinding(id)
+        case .localDecl: try declare(id)
+        default:
+            if node.kind.isStatement || node.kind.isPattern { throw error("internal error: a \(node.kind.rawValue) as a statement", id) }
+            try ignored(id)
+        }
+        if block == nil, node.kind == .bindingDecl || !node.kind.isStatement { return }
+    }
+    private func isFunctionWithoutResult(_ id: Int32) -> Bool { info.type.node.function!.results.isEmpty && isTuple(type(id)) && types.tupleElements(type(id)).isEmpty }
+    /// A local function is known even where nothing arrives.
+    private func declare(_ id: Int32) throws(SgnError) {
+        if body[id].kind == .brace { for c in body.children(id) where body[c].kind == .localDecl { try declare(c) } }
+    }
+
+    func emitThrow(_ v: SgnValue, _ t: SwlType) throws(SgnError) {
+        guard throwDest != nil else { throw error("internal error: `throw` to nowhere") }
+        guard var value = v.value else { return }
+        if value.bridged.getType() == BridgedType(ast.lower(e.anyErrorType, pattern: e.anyErrorType)) || value.bridged.getType().ast.isExistential() {
+            value = try forward(v)
+            _ = try builtin("willThrow", BridgedType(e.voidType), [value])
+            return try rethrow(value, isAddress: false)
+        }
+        // The runtime is told, as with the other kind.
+        let m = try materialize(v)
+        _ = try callLibrary("_willThrowTypedImpl", [t], [SgnValue(m.value!)], [t], .void)
+        value = try forward(m)
+        if throwAddress != nil { return try rethrow(value, isAddress: true) }
+        try rethrow(value, isAddress: true)
+    }
+
+    private func emitIf(_ id: Int32) throws(SgnError) {
+        let children = body.children(id), n = Int(body[id].value)
+        let next = makeBlock(), hasElse = children.count > n + 1 && body[children[n + 1]].kind != .none
+        let after = SgnJumpDest(block: next, depth: cleanups.count)
+        let no = hasElse ? SgnJumpDest(block: makeBlock(), depth: cleanups.count) : after
+        let depth = cleanups.count, access = accesses.count
+        jumps.append((node: id, breakDest: after, continueDest: nil))
+        try emitConditions(Array(children[0..<n]), no)
+        try emitStatement(children[n])
+        try endAccesses(to: access)
+        try popCleanups(to: depth)
+        if block != nil { try branch(next) }
+        if hasElse {
+            if hasPredecessors(no.block) {
+                block = no.block
+                try emitStatement(children[n + 1])
+                if block != nil { try branch(next) }
+            } else { erase(no.block) }
+        }
+        jumps.removeLast()
+        block = nil
+        if hasPredecessors(next) { block = next } else { erase(next) }
+    }
+
+    private func emitGuard(_ id: Int32) throws(SgnError) {
+        let children = body.children(id), n = Int(body[id].value)
+        let no = SgnJumpDest(block: makeBlock(postmatter: nil), depth: cleanups.count)
+        // Its body can't see what the conditions bind, and doesn't come back.
+        try at(no.block) { () throws(SgnError) in
+            try self.emitStatement(children[n])
+            if self.block != nil { try self.unreachable() }
+        }
+        try emitConditions(Array(children[0..<n]), no)
+        if !hasPredecessors(no.block) { removeBody(no.block) }
+    }
+    /// Blocks that nothing leads to; those after them stay, like swiftc's.
+    private func removeBody(_ b: BasicBlock) {}
+
+    private func emitWhile(_ id: Int32) throws(SgnError) {
+        let children = body.children(id), n = Int(body[id].value)
+        let loop = makeBlock()
+        try emit(loop)
+        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count), again = SgnJumpDest(block: loop, depth: cleanups.count)
+        jumps.append((node: id, breakDest: end, continueDest: again))
+        let depth = cleanups.count, access = accesses.count
+        try emitConditions(Array(children[0..<n]), end)
+        try emitStatement(children[n])
+        try endAccesses(to: access)
+        try popCleanups(to: depth)
+        if block != nil { try branch(loop) }
+        jumps.removeLast()
+        block = nil
+        if hasPredecessors(end.block) { block = end.block } else { erase(end.block) }
+    }
+
+    private func emitRepeat(_ id: Int32) throws(SgnError) {
+        let children = body.children(id), loop = makeBlock()
+        try emit(loop)
+        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count), condition = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
+        jumps.append((node: id, breakDest: end, continueDest: condition))
+        try emitStatement(children[0])
+        jumps.removeLast()
+        try join(condition.block)
+        if block != nil {
+            let c = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(children[1], .none))), 0) }
+            let yes = makeBlock()
+            try condBranch(c, yes, end.block)
+            block = yes
+            try branch(loop)
+        }
+        try join(end.block)
+    }
+    /// emitOrDeleteBlock
+    func join(_ b: BasicBlock) throws(SgnError) {
+        if !hasPredecessors(b) { erase(b) } else {
+            if block != nil { try branch(b) }
+            block = b
+        }
+    }
+
+    private func emitFor(_ id: Int32) throws(SgnError) {
+        let node = body[id], children = body.children(id)
+        guard node.value >= 0, let make = body.loops[Int(node.value)].makeIterator, let nextDecl = body.loops[Int(node.value)].next else { throw unsupported("this loop", id) }
+        let l = body.loops[Int(node.value)], outerDepth = cleanups.count, outerAccess = accesses.count
+        let iterator = mapped(l.iterator), element = mapped(l.element), optional = sema.optional(element)
+        let binding = body[children[0]]
+        var name = "$generator"
+        if binding.kind == .namedPattern { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
+        else if binding.kind == .typedPattern, body[binding.first].kind == .namedPattern { name = "$" + types.text(sema.decls[Int(body[binding.first].decl)].name) + "$generator" }
+        // var $generator = sequence.makeIterator()
+        let g = sema.makeDecl(.variable, types.name(name), in: body.owner)
+        g.isLocal = true
+        g.type = iterator; g.typeState = .done
+        let i = try SgnBoxInit(self, g, nil)
+        try scope { () throws(SgnError) in
+            let v = try self.callMethod(make, self.e.arguments(self.mapped(l.makeSubs)), .node(children[1]), [], iterator, SgnWant(i))
+            if !v.isInContext { try self.into(v, i) }
+        }
+        let loop = makeBlock()
+        try emit(loop)
+        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count), again = SgnJumpDest(block: loop, depth: cleanups.count)
+        jumps.append((node: id, breakDest: end, continueDest: again))
+        let depth = cleanups.count, access = accesses.count
+        let d = sema.makeDecl(.variable, types.name("$element"), in: body.owner)
+        d.modifiers.insert(.let)
+        d.isLocal = true
+        d.type = element; d.typeState = .done
+        // while let $element = $generator.next()
+        let bound = try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: true)
+        try scope { () throws(SgnError) in
+            let place = SgnLValue(parts: [.value(SgnValue(self.variables[g.id]!.value, isLValue: true), enforcement: 0, isRValue: false)], kind: .readWrite, type: iterator)
+            let v = try self.single(try self.callMethod(nextDecl, self.e.arguments(self.mapped(l.nextSubs)), .place(place), [], optional, .none))
+            let yes = self.makeBlock(), no = self.makeBlock()
+            let hadCleanup = v.hasCleanup, isAddress = v.isAddress
+            let value = try self.forward(v)
+            try self.switchEnum(value, [(self.someIndex, yes), (self.noneIndex, no)])
+            self.block = no
+            if isAddress, hadCleanup { try self.destroy(value) }
+            try self.branchThroughCleanups(end)
+            self.block = yes
+            var p: SgnValue
+            if isAddress {
+                let a = try self.enumPayload(.uncheckedTakeEnumDataAddrInst, value, self.someIndex)
+                p = self.isTrivial(a) ? SgnValue(a) : SgnValue(a, self.push(.destroy(a)))
+            } else { p = self.managed(self.forwardingArgument(yes, value.bridged.getType().getEnumCasePayload(self.someIndex, self.fb), .owned)) }
+            p = try self.natural(p, element)
+            try bound.store(self, p, isInit: true)
+        }
+        try bound.finish(self)
+        // let pattern = $element, or `for case`
+        if node.flags.contains(.explicit) || true {
+            let x = try initialization(pattern: children[0], again)
+            try scope { () throws(SgnError) in
+                let at = self.variables[d.id]!.value
+                let v = at.bridged.getType().isAddress() ? try self.plusOne(SgnValue(at)) : try self.readLet(at, .none)
+                try self.into(try self.plusOne(try self.rvalue(element, v)), x)
+            }
+        }
+        if body[children[2]].kind != .none { try emitConditions([children[2]], again) }
+        try emitStatement(children[3])
+        try endAccesses(to: access)
+        try popCleanups(to: depth)
+        if block != nil { try branch(loop) }
+        jumps.removeLast()
+        block = nil
+        if hasPredecessors(end.block) { block = end.block } else { erase(end.block) }
+        try endAccesses(to: outerAccess)
+        try popCleanups(to: outerDepth)
+    }
+
+    private func emitDo(_ id: Int32) throws(SgnError) {
+        let children = body.children(id)
+        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
+        jumps.append((node: id, breakDest: end, continueDest: end))
+        defer { jumps.removeLast() }
+        if children.count == 1 {
+            try emitStatement(children[0])
+            return try join(end.block)
+        }
+        let t = mapped(body[id].type)
+        let saved = (throwDest, throwAddress)
+        var caught: SgnJumpDest?
+        var room: Value?
+        if t != types.never, !t.isNone {
+            let et = lowered(t)
+            if !isLoadable(et) { room = try temporary(et) }
+            let b = makeBlock(postmatter: true)
+            if room == nil { _ = argument(b, et) }
+            caught = SgnJumpDest(block: b, depth: cleanups.count)
+        }
+        (throwDest, throwAddress) = (caught, room)
+        do { try emitStatement(children[0]) }
+        (throwDest, throwAddress) = saved
+        if let caught {
+            if hasPredecessors(caught.block) {
+                try at(caught.block, postmatter: true) { () throws(SgnError) in
+                    try self.scope { () throws(SgnError) in
+                        let v = room ?? caught.block.arguments[0]
+                        let exn = self.isTrivial(v) ? SgnValue(v) : SgnValue(v, self.push(.destroy(v)))
+                        try self.emitCatch(id, Array(children.dropFirst()), exn, end)
+                    }
+                }
+            } else { erase(caught.block) }
+        }
+        try join(end.block)
+    }
+
+    private func emitDefer(_ id: Int32) throws(SgnError) {
+        let k = try deferred(id)
+        let node = id, b = body
+        let captures = e.info(k).shape.captures
+        push(.custom { (s, _) throws(SgnError) in
+            let saved = s.body
+            s.body = b
+            defer { s.body = saved }
+            _ = node
+            _ = captures
+            try s.scope { () throws(SgnError) in _ = try s.call(s.callee(.constant(k), k, s.e.identity(s.owner)), nil, [], .void, .none) }
+        })
+    }
+
+    private func emitYield(_ id: Int32) throws(SgnError) {
+        let info = self.info.type.node.function!
+        guard let u = unwindDest else { throw error("internal error: `yield` outside of an accessor", id) }
+        try evaluation { () throws(SgnError) in
+            let depth = cleanups.count
+            var values: [Value] = []
+            for (c, y) in zip(body.children(id), info.yields) {
+                let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions))
+                if y.convention == .Indirect_Inout { values.append(try addressOf(try lvalue(c, .readWrite)).value!); continue }
+                let isPlace = isBorrowedPlace(c)
+                let v = isPlace ? try borrowedValue(try lvalue(stripped(c), .borrowedObject)) : try single(try emit(c, .guaranteed))
+                let isIndirect = nsilIsIndirect(y.convention, true)
+                var x = try converted(v, environment(t))
+                if isIndirect { x = try materialize(x) } else if x.isAddress { x = try load(x.value!, .guaranteed, isGuaranteed: true) }
+                values.append(x.value!)
+            }
+            try yield(values, u)
+            _ = depth
+        }
+    }
+    func yield(_ values: [Value], _ u: SgnJumpDest) throws(SgnError) {
+        var s = NsilInstSpec(.yieldInst)
+        let resume = makeBlock(), unwind = makeBlock(postmatter: true)
+        s.operands = values
+        s.successors = [resume, unwind]
+        try add(s)
+        block = nil
+        try at(unwind, postmatter: true) { () throws(SgnError) in
+            // What the yielded value needed ends here too.
+            try self.branchThroughCleanups(u, [], isUnwind: true)
+        }
+        block = resume
+    }
+
+    // MARK: Where
+
+    /// The source of the instructions that follow.
+    func locate(_ id: Int32) {
+        guard !e.lineStarts.isEmpty else { return }
+        location = e.location(body.file, Int(body[id].start), &scopeOfFunction, f)
+    }
+}
