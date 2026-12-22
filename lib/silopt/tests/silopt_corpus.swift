@@ -8,6 +8,8 @@
 //                               @diagnostic, @performance, @lowering: all of a pipeline that is here
 //   SILOPT_LINK=names           as the frontend links Embedded Swift (sil-opt doesn't): with these functions of the
 //                               runtime; prints the functions that there are at the end
+//   SILOPT_OVERLOAD=a,b         where the text leaves open which requirement is meant: the one whose witness has
+//                               `a` in its name, or else `b` (sil-opt reads the text, too, and has its own choice)
 //   SILOPT_ORACLE=path          also runs upstream's sil-opt and compares the functions
 
 private struct StCorpusSum {
@@ -49,6 +51,13 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         if let linked {
             options.isEmbedded = true
             options.linkedFunctions = linked.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+        }
+        if let o = getenv("SILOPT_OVERLOAD") {
+            let words = String(cString: o).split(separator: ",").map { Array($0.utf8) }
+            l.module.overloadChooser = { found in
+                for w in words { if let f = found.first(where: { stFind(w, in: Array($0.function.name.string.utf8)) != nil }) { return f } }
+                return nil
+            }
         }
         let m = SoptPassManager(l.module, options)
         // Functions that are wrong before the pass say nothing about it.

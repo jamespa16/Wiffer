@@ -167,6 +167,8 @@ there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in
                                   -module-name Swift Swift.swiftmodule/x86_64-….swiftmodule`)
     SILOPT_LINK=names             as the frontend links in Embedded Swift: with these functions,
                                   one a line; prints which functions there are at the end
+    SILOPT_OVERLOAD=a,b           which requirement is meant where the text leaves it open: the
+                                  one whose witness has `a` in its name, or else `b`
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
