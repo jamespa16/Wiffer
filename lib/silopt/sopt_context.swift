@@ -14,6 +14,10 @@ final class SoptFunctionInfo {
   var effectsGeneration = 0
   /// Passes, by number, that changed nothing since the function last changed.
   var completedPasses: Set<Int> = []
+  // For the inliner: what is new after any change.
+  var coldBlocks: SoptColdBlocks? = nil
+  var shortestPaths: SoptShortestPaths? = nil
+  var isSelfRecursive: Bool? = nil
   /// How often the function was derived from another one in this run of passes.
   var derivationLevel = 0
 }
@@ -268,6 +272,7 @@ public struct BridgedPassContext {
     return options.simplifyOnly.isEmpty || options.simplifyOnly.contains(name)
   }
   public func enableWMORequiredDiagnostics() -> Bool { options.enableWMORequiredDiagnostics }
+  func expandsAllAggregates() -> Bool { options.expandsAllAggregates }
   public func noAllocations() -> Bool { options.noAllocations }
 
   // MARK: Layout. These need code generation's type information; -1 and false mean unknown.
@@ -288,7 +293,7 @@ public struct BridgedPassContext {
   /// InstOptUtils.cpp, shouldExpand: splitting the value up is worth it.
   public func shouldExpand(_ type: BridgedType) -> Bool {
     let f = context.function.map { $0.bridged } ?? BridgedFunction(obj: module.functionList[0])
-    if !type.isLoadable(f) || (type.isMoveOnly() && type.mayHaveCustomDeinit(f)) { return false }
+    if !type.isLoadable(f) || type.type.isValueTypeWithDeinit { return false }
     var known: [Type: Int] = [:]
     return max(1, soptNumberOfFields(type.type, f.function, &known, depth: 0)) <= BridgedType.getMaxNumFieldsToExpand()
   }
@@ -303,6 +308,8 @@ public struct BridgedInstructionPassCtxt { public let instruction: BridgedInstru
 
 /// What the client chooses. The defaults are upstream's.
 public struct SoptOptions {
+  /// -Osize: the inliner takes less.
+  public var optimizeForSize = true
   public struct Layout {
     public var size, alignment, stride: Int
     public var isBitwiseTakable = true
@@ -320,6 +327,8 @@ public struct SoptOptions {
   public var assertConfiguration = BridgedPassContext.AssertConfiguration.Debug
   public var enableWMORequiredDiagnostics = true
   public var noAllocations = false
+  /// lower-aggregate-instrs takes everything apart: for tests.
+  public var expandsAllAggregates = false
   /// Mandatory passes also run on functions with @_optimize(none), and always.
   public var isMandatory = false
   /// Names of passes, or "simplify-" and an instruction's name.

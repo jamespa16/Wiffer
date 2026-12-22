@@ -235,6 +235,12 @@ public func nsilVerify(_ function: Function, _ context: NsilContext) {
         ('any-context', 'getEnclosingValues<Ctxt: Context>(_ context: Ctxt) -> EnclosingValues<Ctxt> {',
          'getEnclosingValues(_ context: any Context) -> EnclosingValues {', 1),
     ],
+    'SIL/Utilities/SSAUpdater.swift': [
+        ('unreachable-cycle', '    return computedValuesAtBeginOfBlocks[block]!\n',
+         '    return computedValuesAtBeginOfBlocks[block] ?? Undef.get(type: type, context)\n', 1),
+        ('unreachable-cycle', '      let predVal = getComputedValue(atEndOf: pred)!\n',
+         '      let predVal = getComputedValue(atEndOf: pred) ?? Undef.get(type: type, context)\n', 1),
+    ],
     'SIL/Utilities/PhiUpdater.swift': [
         ('registration', Cut('func registerPhiUpdater() {', '  struct PhiUpdaterContext'), 'private enum NsilPhiUpdaterScope {\n', 1),
     ],

@@ -1,0 +1,108 @@
+// What is wrong with each line, as in sema/errors.swift: `// ! message | message`.
+// swiftc -typecheck finds an error in the same lines, and in no other: `// SIL` marks
+// what it only finds later, in SILGen's diagnostics (SH9).
+
+struct V { let c = 1; var x = 0; mutating func up() { x += 1 }; func same() { x = 1 } }  // ! cannot assign to property: 'self' is immutable
+class K { var n = 0; let m: Int; init(m: Int) { self.m = m }; func set() { m = 2 } }  // ! cannot assign to property: 'm' is a 'let' constant
+class L: K { var extra = 0 }
+enum E { case a, b(Int), c(name: String) }
+enum F: Error { case bad, worse }
+protocol Q { associatedtype A; func q(_: A) -> A }
+struct NC: ~Copyable { var x = 0 }
+func two(_ a: Int, b: String) {}
+func change(_ a: inout Int) {}
+func throwing() throws -> Int { 1 }
+func typed() throws(F) -> Int { 1 }
+func same<T>(_ a: T, _ b: T) -> T { a }
+func hashed<T: Hashable>(_ a: T) {}
+
+func e01() { let a: Int = "x"; _ = a }  // ! cannot convert value of type 'Swift.String' to specified type 'Swift.Int'
+func e02() { let a: String = 1; _ = a }  // ! cannot convert value of type 'Swift.Int' to specified type 'Swift.String'
+func e03() { _ = nope }  // ! cannot find 'nope' in scope
+func e04(_ v: V) { _ = v.nope }  // ! value of type 'main.V' has no member 'nope'
+func e05() { two(1, "b") }  // ! no way to call this with arguments of type (Swift.Int, Swift.String)
+func e06() { two(1) }  // ! no way to call this with arguments of type (Swift.Int)
+func e07() { two(1, b: "b", 3) }  // ! no way to call this with arguments of type (Swift.Int, Swift.String, Swift.Int)
+func e08() { two("a", b: "b") }  // ! no way to call this with arguments of type (Swift.String, Swift.String)
+func e09() { let a = 1; a = 2 }  // ! cannot assign to value: 'a' is a 'let' constant
+func e10() { let v = V(); v.x = 1 }  // ! cannot assign to property: 'v' is a 'let' constant
+func e11() { let v = V(); v.up() }  // ! cannot use mutating member on immutable value: 'v' is a 'let' constant
+func e12(_ a: Int) { change(&a) }  // ! cannot pass immutable value as inout argument: 'a' is a 'let' constant
+func e13() { var a = 1; change(a); a = 2 }  // ! no way to call this with arguments of type (Swift.Int)
+func e14() { throwing() }  // ! call can throw but is not marked with 'try'
+func e15() { _ = try throwing() }  // ! errors thrown from here are not handled
+func e16() { do { _ = try throwing() } catch F.bad {} }  // ! errors thrown from here are not handled
+func e17(_ e: E) { switch e { case .a: break; case .b: break } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
+func e18(_ e: E) -> Int { switch e { case .a: 1; case .b(let n): n } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
+func e19(_ n: Int) { switch n { case 0: break } }  // ! switch must be exhaustive: add missing case '_'
+func e20(_ b: Bool, _ c: Bool) { switch (b, c) { case (true, _): break; case (false, true): break } }  // ! switch must be exhaustive: add missing case '(false, false)'
+func e21(_ e: E) { if case .nope = e {} }  // ! type 'main.E' has no member 'nope'
+func e22(_ e: E) { if case .b(let a, let b) = e { _ = (a, b) } }  // ! tuple pattern has the wrong length for enum element 'b'
+func e23() -> Int { return "x" }  // ! cannot convert value of type 'Swift.String' to return type 'Swift.Int'
+func e24() -> Int { return }  // ! non-void function should return a value
+func e25() { return 1 }  // ! cannot convert value of type 'Swift.Int' to return type '()'
+func e26() -> Int { let a = 1; _ = a }  // SIL
+func e27(_ a: Int?) -> Int { a }  // ! cannot convert value of type 'Swift.Int?' to return type 'Swift.Int'
+func e28(_ a: Int?) -> Int { a + 1 }  // ! operator '+' cannot be applied to operands of type 'Swift.Int?' and 'Swift.Int'
+func e29(_ a: Int?) { if a {} }  // ! cannot convert value of type 'Swift.Int?' to condition type 'Swift.Bool'
+func e30(_ a: Int) { if a {} }  // ! cannot convert value of type 'Swift.Int' to condition type 'Swift.Bool'
+func e31(_ a: Int) { if let b = a { _ = b } }  // a warning
+func e32() { _ = 1 + "a" }  // ! failed to produce a type for this expression
+func e33() { _ = same(1, "a") }  // ! no way to call this with arguments of type (Swift.Int, Swift.String)
+func e34(_ k: K) { hashed(k) }  // ! no way to call this with arguments of type (main.K)
+func e35() { let a = []; _ = a }  // ! empty collection literal requires an explicit type
+func e36() { let a = nil; _ = a }  // ! 'nil' requires a contextual type
+func e37() { let a = { $0 }; _ = a }  // ! failed to produce a type for this expression
+func e38(_ k: K) { let l: L = k; _ = l }  // ! cannot convert value of type 'main.K' to specified type 'main.L'
+func e39(_ a: UInt8, _ b: Int) -> Int { a + b }  // ! operator '+' cannot be applied to operands of type 'Swift.UInt8' and 'Swift.Int'
+func e40() { let a: UInt8 = 256; _ = a }  // SIL
+func e41() { for x in 5 { _ = x } }  // ! for-in loop requires 'Swift.Int' to conform to 'Sequence'
+func e42() { break }  // ! unlabeled 'break' is only allowed inside a loop or switch, a labeled break is required to exit an if or do
+func e43() { while true { continue nope } }  // ! cannot find label 'nope' in scope
+func e44() { throw 1 }  // ! cannot convert value of type 'Swift.Int' to thrown error type 'Swift.Error'
+func e45() throws(F) { _ = try throwing() }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'main.F'
+func e46() throws(F) { throw .nope }  // ! type 'main.F' has no member 'nope'
+func e47() { _ = [1, 2].map { $0.nope } }  // ! no way to call this with arguments of type ((_) -> _)
+func e48(_ q: some Q) { _ = q.q(1) }  // ! no way to call this with arguments of type (Swift.Int)
+func e49() { _ = K() }  // ! no way to call this with arguments of type ()
+func e50() { _ = E.b("x") }  // ! no way to call this with arguments of type (Swift.String)
+func e51() { _ = V.x }  // ! instance member 'x' cannot be used on type 'main.V'
+func e52() { _ = V(y: 1) }  // ! no way to call this with arguments of type (Swift.Int)
+func e53() { var a = 1; a += "b" }  // ! operator '+=' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
+func e54() { _ = 1 as String }  // ! cannot convert value of type 'Swift.Int' to type 'Swift.String' in coercion
+func e55() { let (a, b) = (1, 2, 3); _ = (a, b) }  // ! tuple pattern has the wrong length for tuple type '(Swift.Int, Swift.Int, Swift.Int)'
+func e56() { _ = ["a": 1, 2: 3] as [String: Int] }  // ! cannot convert value of type '[Swift.AnyHashable : Swift.Int]' to type '[Swift.String : Swift.Int]' in coercion
+func e57() { _ = "\(nope)" }  // ! cannot find 'nope' in scope
+func e58() { guard true else { } }  // SIL
+func e59(_ a: Int) { let a = 1; let a = 2; _ = a }  // ! invalid redeclaration of 'a'
+func e60() { _ = a; let a = 1; _ = a }  // ! cannot find 'a' in scope
+func e61() -> some Sequence { 5 }  // ! return type of 'e61()' requires that 'Swift.Int' conform to 'Swift.Sequence'
+func e62(_ a: [Int]) { a.append(1) }  // ! cannot use mutating member on immutable value: 'a' is a 'let' constant
+func e63(_ a: [Int]) { a[0] = 1 }  // ! cannot assign to property: 'a' is a 'let' constant
+func e64(_ s: String) { _ = s[0] }  // ! no subscript of 'Swift.String' takes arguments of type (Swift.Int)
+func e65() { let f: (Int) -> Int = { a, b in a }; _ = f }  // ! contextual closure type '(Swift.Int) -> Swift.Int' expects 1 argument, but 2 were used in closure body
+func e66() { let f: (Int, Int) -> Int = { a in 1 }; _ = f }  // ! contextual closure type '(Swift.Int, Swift.Int) -> Swift.Int' expects 2 arguments, but 1 was used in closure body
+func e67() { _ = { () -> Int in "x" } }  // ! this expression has no valid type
+func e68(_ f: () -> Void) -> () -> Void { f }  // ! using non-escaping function in a context expecting an '@escaping' closure
+func e69(_ f: () -> Void) -> () -> Void { { f() } }  // SIL
+func e70(_ a: Int) { a() }  // ! cannot call value of non-function type 'Swift.Int'
+func e71() { _ = self }  // ! cannot find 'self' in scope
+func e72() { super.nope() }  // ! 'super' cannot be used outside of class members
+struct T73 { var x: Int { get { 1 } }; func f() { var me = self; me.x = 2 } }  // ! cannot assign to property: 'x' is a get-only property
+struct T74 { init() { self.init(a: 1) }; init(a: Int) { nope = a } }  // ! cannot find 'nope' in scope
+class T75: K { init() { super.init(n: 1) } }  // ! no way to call this with arguments of type (Swift.Int)
+struct T76 { static func s() { i() }; func i() {} }  // ! no way to call this with arguments of type ()
+struct T77 { func i() { s() }; static func s() {} }  // ! static member 's' cannot be used on instance of type 'T77'
+var g78: Int = "x"  // ! cannot convert value of type 'Swift.String' to specified type 'Swift.Int'
+let g79 = nope  // ! cannot find 'nope' in scope
+func e80(a: Int = "x") {}  // ! cannot convert value of type 'Swift.String' to default argument type 'Swift.Int'
+func e81(_ a: Int) { switch a { case "x": break; default: break } }  // ! expression pattern of type 'Swift.String' cannot match values of type 'Swift.Int'
+func e82(_ a: Any) { switch a { case let s as String: _ = s } }  // ! switch must be exhaustive: add missing case '_'
+func e83() { let x = 1; x.nope() }  // ! value of type 'Swift.Int' has no member 'nope'
+func e84() { _ = Array<Int>(1, 2, 3) }  // ! no way to call this with arguments of type (Swift.Int, Swift.Int, Swift.Int)
+func e85() { let a: [Int] = [1, "b"]; _ = a }  // ! cannot convert value of type '[Any]' to specified type '[Swift.Int]'
+func e86() { _ = true ? 1 : "a" }  // ! result values in '? :' expression have mismatching types 'Swift.Int' and 'Swift.String'
+func e87() { let x = if true { 1 } else { "a" }; _ = x }  // ! branches have mismatching types
+func e88() { let x = if true { 1 }; _ = x }  // ! 'if' must have an unconditional 'else' to be used as expression
+func e89() { _ = &g78 }  // ! '&' may only be used to pass an argument to an inout parameter
+func e90() { defer { return } }  // ! 'return' cannot transfer control out of a defer statement

@@ -1710,14 +1710,15 @@ front.hasErrors; front.files; main.operators; front.parseOnly(source)
   `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
   [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.
 
-**Declarations (SH7).** `SwlSema` says what every declaration means; not yet what
-is inside function bodies (SH8). Design notes: the top of `swl_sema.swift`.
+**Declarations (SH7).** `SwlSema` says what every declaration means. Design notes: the
+top of `swl_sema.swift`.
 
 ```swift
 let front = SwlFrontEnd(configuration: c)      // modules: SwiftShims (lib/swallow/shims), Swift, then yours
 let sema = SwlSema(front)
 sema.checkAll(sema.modules[2])                 // or ask about single declarations, on demand
-sema.diagnostics; sema.needsExpressionChecker  // variables whose type needs SH8
+sema.diagnostics
+if let body = sema.checkBody(of: function) { body.nodes; body.children(body.root) }   // the typed tree
 ```
 
 - Names: `lookupUnqualified(_:from:)`, `lookupMembers(_:of:from:)`. Types (interned
@@ -1729,7 +1730,18 @@ sema.diagnostics; sema.needsExpressionChecker  // variables whose type needs SH8
   `overridden(by:)`, `facts(of:_:)`.
 - `tools/swallow/oracle/compare.sh [stdlib|cases|kernel|swallow|<program>|all]` compares
   every fact with the pinned `swiftc`; `allow.txt` lists the accepted differences.
-  It needs `build/silcorpus/cmd`; the first run takes about 4 GB.
+  It needs `build/silcorpus/cmd`; the first run takes about 4 GB. `x:<what>` compares
+  the typed bodies.
+
+**Bodies (SH8).** `checkBody(of:)`, `checkInitializer(of:)`, `checkDefaultArgument(of:_:)`,
+`checkRawValues(of:)`, `checkTopLevel(_:in:)` each give a `SwlBody?`: one flat array of
+`SwlNode`, described kind by kind in `swl_expr_tree.swift`. A node has its kind, flags, type,
+source range and, for a reference, the declaration (`decl`, an index into `sema.decls`) and
+its generic arguments. Every implicit conversion, load and default argument is a node.
+Conformances aren't stored: `sema.conformance(of:to:)`. `body.closures` has the captures,
+`body.loops` what a `for` calls, `body.nested` the bodies of local functions.
+`expressionFacts(of:_:body:)` prints a tree. The solver's design notes and limits are at the
+top of `swl_expr.swift`.
 
 ### nativesil
 
@@ -1816,16 +1828,25 @@ instruction; then there is no object.
 ```swift
 let layouts = SlwLayouts(ast)                  // set declInfo: alignment, C types
 try layouts.layout(type)                       // SlwLayout: size stride align spare xiCount leaves; classInstance(type)
-let m = SlwModule(silModule, layouts, SlwOptions())   // .kernel .dataAlias .noSIMD .copiesWords; defined:
+let m = SlwModule(silModule, layouts, SlwOptions())   // .kernel .dataAlias .noSIMD .copiesWords .separate; defined:
 m.lower(roots: silModule.functions.filter { m.isRoot($0) }); m.problems; m.largestFrames
 let elf = try m.finish()                       // throws(SlwError)
 ```
 
 The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit.
 `loadBody` and `dropBody` let the caller keep one body in memory at a time.
-Host tools in `tools/swallow/silroute/`: `silroute layouts|object|missing|ops`
-(`build-silroute.sh`), `layout_oracle.py` (layouts against `swiftc`), `answers.sh`
-(programs built both ways, run in the x86 interpreter).
+`.separate` is for a program of several objects with Swift code: public functions are
+roots, and what other objects may have a copy of is weak.
+Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
+- `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
+  (`sldVerify` on every body), `--separate` and `--decls <module.sil>`. `check <sil>
+  <program> [entry]` looks for functions the program uses that aren't in it.
+- `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
+  in the x86 interpreter.
+- `layout_oracle.py` (layouts against `swiftc`), `answers.sh` (programs built both ways).
+
+`tools/swallow/embedded/run.py <workdir> [--update] [--onone] [name...]` does the same for
+the programs of `vendor/swift-tests/embedded`; `floor.txt` has each one's result.
 
 ### codegen
 

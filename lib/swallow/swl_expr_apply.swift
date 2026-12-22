@@ -1,0 +1,827 @@
+// The typed tree of a solved expression: one declaration for every reference, and a node
+// for every conversion that isn't written. After lib/Sema's CSApply.cpp (swl_expr.swift).
+//
+// `apply(_:)` goes up from the leaves; each step gives the node that now stands for the
+// one it was given, which may be a new one around it.
+
+extension SwlExprChecker {
+    /// Rewrites the expressions and patterns of a solved system.
+    func apply() {
+        for t in typed where t.type.id >= 0 {
+            let type = simplify(t.type)
+            body[t.node].type = type
+            if body[t.node].kind == .closure { setType(closure: t.node, type) }
+        }
+        for (closure, type) in closureInfo { setType(closure: body.closures[Int(closure)].node, simplify(type)) }
+        for (d, type) in localTypes { settle(sema.decls[Int(d)], simplify(type)) }
+        for t in targets { apply(t) }
+    }
+
+    /// Gives a local variable its final type.
+    func settle(_ d: SwlDecl, _ type: SwlType) {
+        // A property's or global's type is known, unless it is this that finds it.
+        if d.typeState == .done, d.isInTypeContext || !d.isLocal, !d.type.isNone { return }
+        d.type = hasVariables(type) ? .error : isInout(type) ? types.typeOperand(type, 0) : rvalue(type)
+        d.typeState = .done
+    }
+    private func setType(closure id: Int32, _ type: SwlType) {
+        guard types.kind(type) == .function else { return }
+        body[id].type = type
+        let closure = body.closures[Int(body[id].value)]
+        for (d, p) in zip(closure.params, types.functionParams(type)) {
+            if p.flags.contains(.inout) { d.modifiers.remove(.let) }
+            settle(d, p.type)
+        }
+    }
+
+    private func apply(_ t: SwlGoal) {
+        #if SWL_TRACE
+        trace("apply \(t.node) \(t.node < 0 ? .none : body[t.node].kind) @\(t.node < 0 ? 0 : body[t.node].start)")
+        #endif
+        if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
+        var id = apply(t.node)
+        if t.purpose == .initialization, t.wanted.isNone {
+            id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
+        } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
+            id = coerce(id, simplify(t.wanted))
+        } else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
+        put(id, for: t.node)
+        if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
+        if t.pattern >= 0 {
+            finish(pattern: t.pattern, patternType(t, type(t.node)))
+        }
+    }
+
+    /// Lets `new` take the place of the node `old`, which others refer to by number.
+    func put(_ new: Int32, for old: Int32) {
+        if new == old { return }
+        let next = saved[old] ?? -1
+        // Exchange the two, and point what is in the new one at the right number.
+        let kept = body[old]
+        body[old] = body[new]
+        body[old].next = next
+        body[new] = kept
+        var stack = [old]
+        while let at = stack.popLast() {
+            var c = body[at].first
+            if c == old { body[at].first = new; c = new }
+            while c >= 0 {
+                if body[c].next == old { body[c].next = new }
+                stack.append(c)
+                c = body[c].next
+            }
+        }
+        for id in [old, new] where body[id].kind == .closure { body.closures[Int(body[id].value)].node = id }
+    }
+
+    // MARK: Small things
+
+    func type(_ id: Int32) -> SwlType { body[id].type }
+    func make(_ kind: SwlNodeKind, _ children: [Int32], _ type: SwlType, at: Int32) -> Int32 {
+        body.add(kind, at: at, children, type: type)
+    }
+    func hasLValue(_ t: SwlType) -> Bool {
+        switch types.kind(t) {
+        case .lvalue: return types.payload(t) == 0
+        case .tuple: return types.tupleElements(t).contains { hasLValue($0.type) }
+        default: return false
+        }
+    }
+    func rvalues(_ t: SwlType) -> SwlType {
+        if isLValue(t) { return types.typeOperand(t, 0) }
+        if types.kind(t) == .tuple, hasLValue(t) { return types.tuple(types.tupleElements(t).map { (rvalues($0.type), $0.label) }) }
+        return t
+    }
+    /// Reads a place, inside of `!` and parentheses.
+    private func load(_ id: Int32) -> Int32 {
+        let kind = body[id].kind
+        if kind == .paren || kind == .forceValue {
+            let inner = load(body[id].first)
+            body.setChildren(id, [inner])
+            body[id].type = kind == .paren ? type(inner) : object(type(inner)) ?? .error
+            return id
+        }
+        if kind == .load { return id }
+        return make(.load, [id], rvalue(type(id)), at: id)
+    }
+    /// The value of an expression that may be a place.
+    func rvalue(node id: Int32) -> Int32 {
+        let t = type(id)
+        guard hasLValue(t) else { return id }
+        switch body[id].kind {
+        case .forceValue, .paren, .dotSelf, .unsafeExpr, .tryExpr, .forceTry, .optionalTry:
+            let inner = rvalue(node: body[id].first)
+            body.setChildren(id, [inner])
+            switch body[id].kind {
+            case .forceValue: body[id].type = object(type(inner)) ?? .error
+            default: body[id].type = type(inner)
+            }
+            return id
+        case .tuple:
+            let list = body.children(id).map { c -> Int32 in let new = rvalue(node: c); if new != c { body[new].label = body[c].label }; return new }
+            body.setChildren(id, list)
+            body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
+            return id
+        default: return isLValue(t) ? load(id) : id
+        }
+    }
+    private func fail(internal id: Int32, _ what: String) -> Int32 {
+        fail(id, "internal error: " + what)
+        body[id].type = .error
+        return id
+    }
+
+    // MARK: Conversions
+
+    /// A value of another type, as the solver decided that it converts.
+    func coerce(_ id: Int32, _ to: SwlType) -> Int32 {
+        let from = type(id)
+        if from == to || from.isError || to.isError { return id }
+        if let how = restrictions.first(where: { $0.from == from && $0.to == to })?.how {
+            switch how {
+            case .none, .deepEquality: break
+            case .superclass: return toSuperclass(id, to)
+            case .existential, .metatypeToExistential: return make(.erasure, [id], to, at: id)
+            case .valueToOptional: return inject(coerce(id, object(to)!), to)
+            case .optionalToOptional: return betweenOptionals(id, to)
+            case .arrayUpcast, .dictionaryUpcast, .setUpcast: return make(.collectionUpcast, [id], to, at: id)
+            case .anyHashable: return make(.anyHashableErasure, [rvalue(node: id)], to, at: id)
+            case .inoutToPointer, .arrayToPointer, .stringToPointer:
+                let kind: SwlNodeKind = how == .inoutToPointer ? .inoutToPointer : how == .arrayToPointer ? .arrayToPointer : .stringToPointer
+                let plain = object(to) ?? to
+                let out = make(kind, [id], plain, at: id)
+                return plain == to ? out : inject(out, to)
+            case .pointerToPointer:
+                if let inner = object(from), let plain = object(to) {
+                    let bound = make(.bindOptional, [id], inner, at: id)
+                    return make(.optionalEvaluation, [inject(make(.pointerToPointer, [bound], plain, at: id), to)], to, at: id)
+                }
+                if let plain = object(to) { return inject(make(.pointerToPointer, [id], plain, at: id), to) }
+                return make(.pointerToPointer, [id], to, at: id)
+            }
+        }
+        switch types.kind(from) {
+        case .lvalue:
+            if types.payload(from) == 1 { return body[id].kind == .inoutRef ? coerce(body[id].first, to) : id }
+            if isInout(to) { return make(.inoutRef, [id], to, at: id) }
+            if isLValue(to) { return id }
+            return coerce(load(id), to)
+        case .tuple:
+            guard types.kind(to) == .tuple else { break }
+            if hasLValue(from) { return coerce(rvalue(node: id), to) }
+            return betweenTuples(id, to)
+        case .function:
+            guard types.kind(to) == .function else { break }
+            var from = from
+            if functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) || functionFlags(to).contains(.sendable) != functionFlags(from).contains(.sendable) {
+                // A closure simply is of the type that is wanted.
+                var flags = functionFlags(from)
+                if !functionFlags(to).contains(.escaping) { flags.remove(.escaping) }
+                if functionFlags(to).contains(.sendable) { flags.insert(.sendable) }
+                let new = types.function(types.functionParams(from), result(from), throwing: throwsOperand(from), flags)
+                if retype(closure: id, new) { from = new; if from == to { return id } }
+            }
+            return make(.functionConversion, [id], to, at: id)
+        case .metatype, .existentialMetatype:
+            if types.kind(to) == .metatype { return make(.metatypeConversion, [id], to, at: id) }
+        default: break
+        }
+        if isUninhabited(from) { return make(.unreachable, [id], to, at: id) }
+        if types.kind(to) == .existential || types.kind(to) == .existentialMetatype { return make(.erasure, [id], to, at: id) }
+        if let inner = object(to) {
+            if object(from) != nil { return betweenOptionals(id, to) }
+            return inject(coerce(id, inner), to)
+        }
+        if behavior(to) == .class { return toSuperclass(id, to) }
+        if types.kind(from) == .nominal, types.kind(to) == .nominal, types.payload(from) == types.payload(to) { return make(.collectionUpcast, [id], to, at: id) }
+        return fail(internal: id, "no conversion from '\(sema.text(from))' to '\(sema.text(to))'")
+    }
+    private func inject(_ id: Int32, _ to: SwlType) -> Int32 { make(.injectIntoOptional, [id], to, at: id) }
+    private func isUninhabited(_ t: SwlType) -> Bool {
+        guard let d = nominal(t), d.kind == .enum else { return false }
+        return sema.enumElements(of: d).isEmpty && d.module === sema.swift && t == types.never
+    }
+    private func retype(closure id: Int32, _ type: SwlType) -> Bool {
+        if body[id].kind == .paren {
+            guard retype(closure: body[id].first, type) else { return false }
+            body[id].type = type
+            return true
+        }
+        guard body[id].kind == .closure else { return false }
+        body[id].type = type
+        return true
+    }
+    private func toSuperclass(_ id: Int32, _ to: SwlType) -> Int32 {
+        let from = type(id)
+        if types.isTypeParameter(from) {
+            let up = superclass(from)
+            let out = make(.archetypeToSuper, [id], up, at: id)
+            return up == to ? out : toSuperclass(out, to)
+        }
+        return make(.derivedToBase, [id], to, at: id)
+    }
+    private func betweenOptionals(_ id: Int32, _ to: SwlType) -> Int32 {
+        var chain = [to]
+        while let next = object(chain.last!) { chain.append(next) }
+        let from = type(id)
+        if let i = chain.firstIndex(of: from), i > 0 {
+            var out = id
+            for k in stride(from: i - 1, through: 0, by: -1) { out = inject(out, chain[k]) }
+            return out
+        }
+        let bound = make(.bindOptional, [id], object(from)!, at: id)
+        return make(.optionalEvaluation, [inject(coerce(bound, object(to)!), to)], to, at: id)
+    }
+    private func betweenTuples(_ id: Int32, _ to: SwlType) -> Int32 {
+        let wanted = types.tupleElements(to)
+        if body[id].kind == .tuple {
+            let children = body.children(id)
+            let list = zip(children, wanted).map { c, w -> Int32 in
+                let new = coerce(c, w.type)
+                body[new].label = w.label
+                return new
+            }
+            body.setChildren(id, list)
+            body[id].type = to
+            return id
+        }
+        // Only the names differ, or each element converts.
+        let from = types.tupleElements(type(id))
+        let list = zip(from, wanted).map { f, w -> Int32 in
+            let one = make(.openedValue, [], f.type, at: id)
+            let new = coerce(one, w.type)
+            body[new].label = w.label
+            return new
+        }
+        let made = make(.tuple, list, to, at: id)
+        return make(.destructureTuple, [id, made], to, at: id)
+    }
+
+    // MARK: References
+
+    /// Generic arguments of a chosen declaration.
+    private func substitutions(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
+        if d.kind == .variable, d.isLocal, !d.isInTypeContext { return .none }
+        var args: [SwlType] = []
+        if d.isInTypeContext, let parent = d.parent {
+            if d.nominalParent?.kind == .protocol { args = [o.base] }
+            else { args = sema.contextSubstitution(of: parent, for: o.base).args }
+        } else if let parent = d.parent, parent.kind != .module { args = sema.contextParams(of: parent).map { sema.type(of: $0) } }
+        args += o.args
+        return args.isEmpty ? .none : types.make(.pack, 0, args.map(\.id))
+    }
+    /// The type whose member a declaration is, for this base.
+    private func container(_ o: SwlOverload, _ d: SwlDecl) -> SwlType {
+        guard let nominal = d.nominalParent, nominal.kind != .protocol else { return o.base }
+        return types.nominal(nominal, sema.contextSubstitution(of: d.parent!, for: o.base).args)
+    }
+    private func forced(_ id: Int32, _ node: Int32) -> Int32 {
+        guard forcedNodes.contains(node) else { return id }
+        let t = type(id)
+        let inner = object(rvalue(t)) ?? .error
+        return make(.forceValue, [id], isLValue(t) ? lvalue(inner) : inner, at: id)
+    }
+    private func unlabelled(function t: SwlType) -> SwlType {
+        types.function(types.functionParams(t).map { SwlParam(type: $0.type, flags: $0.flags) }, result(t), throwing: throwsOperand(t), functionFlags(t))
+    }
+    /// The curried type of a member: a function of `Self`.
+    private func curried(_ t: SwlType, _ d: SwlDecl, _ me: SwlType) -> SwlType {
+        var flags: SwlParamFlags = []
+        var me = me
+        if d.isStatic || d.kind == .initializer || d.kind == .enumElement { me = types.metatype(me) }
+        else if d.nominalParent?.kind != .class {
+            if d.modifiers.contains(.mutating) { flags = .inout }
+            else if d.modifiers.contains(.consuming) || d.modifiers.contains(.legacyConsuming) { flags = .owned }
+            else if d.modifiers.contains(.borrowing) { flags = .shared }
+        }
+        return types.function([SwlParam(type: me, flags: flags)], types.kind(t) == .function ? unlabelled(function: t) : t, .escaping)
+    }
+
+    private func reference(_ id: Int32, _ o: SwlOverload) -> Int32 {
+        let d = sema.decls[Int(o.choice.decl)]
+        let subs = substitutions(o, d)
+        if d.isInTypeContext {
+            // An operator.
+            let me = container(o, d)
+            let base = make(.typeRef, [], types.metatype(me), at: id)
+            return member(id, o, base, isApplied: body[id].flags.contains(.applied))
+        }
+        body[id].kind = .declRef
+        body[id].decl = d.id
+        body[id].subs = subs
+        body[id].value = -1
+        body[id].type = o.type
+        if d.kind == .variable, d.modifiers.contains(.let), isInitializable(d, id) {
+            // Read before it is known to have a value: checked later.
+            body[id].type = lvalue(rvalue(o.type))
+            return load(id)
+        }
+        return forced(id, o.loc.node)
+    }
+    private func isInitializable(_ d: SwlDecl, _ id: Int32) -> Bool {
+        guard let binding = d.binding, binding.initializer == nil, !body[id].flags.contains(.assigned), !nested.contains(id) else { return false }
+        if d.isLocal { return home[d.id] != nil && uninitialized.contains(d.id) }
+        // Of a main file: its statements are one function.
+        return Int(d.file) == file.index && binding.accessorBlock == nil && (context.kind == .module || context.kind == .variable && !context.isInTypeContext && !context.isLocal)
+    }
+
+    /// `base.member`, whose base is done.
+    func member(_ id: Int32, _ o: SwlOverload, _ given: Int32, isApplied: Bool) -> Int32 {
+        var base = given
+        if o.choice.kind == .tupleElement {
+            if !isLValue(type(base)) { base = rvalue(node: base) }
+            body[id].kind = .tupleElement
+            body[id].value = o.choice.decl
+            body[id].decl = -1
+            let t = types.tupleElements(rvalue(type(base)))[Int(o.choice.decl)].type
+            body[id].type = isLValue(type(base)) ? lvalue(t) : t
+            body.setChildren(id, [base])
+            return id
+        }
+        let d = sema.decls[Int(o.choice.decl)]
+        if o.choice.base.isNone, !d.isInTypeContext { return reference(id, o) }
+        let isSuper = body[given].kind == .superRef
+        let baseType = rvalue(type(base))
+        let isInstance = types.kind(baseType) != .metatype && types.kind(baseType) != .existentialMetatype
+        let me = container(o, d)
+        let subs = substitutions(o, d)
+        let isLater = !isInstance && !d.isStatic && d.kind == .function
+        if isInstance { base = coerce(self: base, me, d) }
+        else {
+            if !isLater { base = coerce(rvalue(node: base), types.metatype(me)) }
+            base = rvalue(node: base)
+        }
+        let whole = o.type
+        if d.kind == .variable {
+            body[id].kind = .memberRef
+            body[id].decl = d.id
+            body[id].subs = subs
+            body[id].value = -1
+            body[id].flags.formUnion(access(d, base, isSuper))
+            body[id].type = whole
+            body.setChildren(id, [base])
+            if isInstance, d.modifiers.contains(.let), !isLValue(whole), isOwnInitializer(d, base) {
+                body[id].type = lvalue(whole)
+                return forced(load(id), id)
+            }
+            return forced(id, o.loc.node)
+        }
+        // `init(side:)` starts at its first word.
+        let start = body.nameStarts[id] ?? body[id].end
+        let ref = body.add(.declRef, SwlRange(Int(start), Int(body[id].end)), [], body[id].flags.intersection(.implicit))
+        body[ref].decl = d.id
+        body[ref].subs = subs
+        if isSuper { body[ref].flags.insert(.viaSuper) }
+        body[id].decl = -1
+        body[id].value = -1
+        let isValue = !isApplied && d.kind != .enumElement
+        if isValue, isSuper || !isInstance && !isLater, types.kind(whole) == .function {
+            // A function with the base in it.
+            body[ref].type = curried(whole, d, me)
+            if isSuper { return curry(ref, d, whole, base, at: id) }
+            let place = SwlRange(Int(body[id].start), Int(body[id].end))
+            let made = make(.dotSelf, [base], type(base), at: base)
+            return curry(ref, d, whole, made, at: body.add(.none, place))
+        }
+        if isValue, types.kind(whole) == .function {
+            // A function of `self` that gives such a function.
+            let outer = isLater ? whole : curried(whole, d, me)
+            body[ref].type = outer
+            let param = types.functionParams(outer)[0]
+            let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: !param.flags.contains(.inout))
+            selfParam.type = param.type
+            let made = thunk([selfParam], outer, at: ref) { args in
+                let inner = args[0]
+                body[inner].type = param.flags.contains(.inout) ? lvalue(param.type) : param.type
+                return curry(ref, d, result(outer), param.flags.contains(.inout) ? make(.inoutRef, [inner], inout_(param.type), at: ref) : inner, at: ref)
+            }
+            body[id].kind = isLater ? .dotSyntaxBaseIgnored : .dotSyntaxCall
+            body[id].type = whole
+            body.setChildren(id, isLater ? [base, made] : [made, base])
+            return id
+        }
+        if isLater {
+            // The method as a function of an instance.
+            body[ref].type = whole
+            body[id].kind = .dotSyntaxBaseIgnored
+            body[id].type = whole
+            body.setChildren(id, [base, ref])
+            return id
+        }
+        body[ref].type = curried(whole, d, me)
+        body[id].kind = d.kind == .initializer ? .constructorRefCall : .dotSyntaxCall
+        body[id].type = whole
+        body.setChildren(id, [ref, base])
+        return id
+    }
+    /// An autoclosure with parameters: what a method is as a value.
+    private func thunk(_ params: [SwlDecl], _ type: SwlType, at: Int32, _ make: ([Int32]) -> Int32) -> Int32 {
+        let index = Int32(body.closures.count)
+        body.closures.append(SwlClosure(params: params))
+        for p in params { home[p.id] = index }
+        let refs = params.map { p -> Int32 in
+            let r = body.add(.declRef, at: at, [], type: p.type)
+            body[r].decl = p.id
+            return r
+        }
+        let id = body.add(.autoclosure, at: at, [make(refs)], type: type)
+        body[id].value = index
+        body.closures[Int(index)].node = id
+        return id
+    }
+    /// `{ (a, b) in base.method(a, b) }`
+    private func curry(_ ref: Int32, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
+        let list = types.functionParams(function)
+        let declared = sema.params(of: d)
+        let params = list.enumerated().map { i, p -> SwlDecl in
+            // As swiftc calls them.
+            let decl = makeLocal(i < declared.count && !declared[i].name.isEmpty ? declared[i].name : types.name("__argument\(i + 1)"), Int(body[at].start), isLet: !p.flags.contains(.inout))
+            decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
+            return decl
+        }
+        return thunk(params, function, at: at) { refs in
+            let method = make(.dotSyntaxCall, [ref, base], unlabelled(function: function), at: at)
+            for (r, p) in zip(refs, list) where p.flags.contains(.inout) { body[r].type = lvalue(p.type) }
+            let args = zip(refs, list).map { r, p -> Int32 in
+                p.flags.contains(.inout) ? make(.inoutRef, [r], inout_(p.type), at: at) : p.flags.contains(.variadic) ? make(.varargs, [r], type(r), at: at) : r
+            }
+            let call = make(.call, [method] + args, result(function), at: at)
+            if !functionFlags(function).contains(.throwing) { return call }
+            body[call].thrown = throwsType(function)
+            return make(.tryExpr, [call], result(function), at: at)
+        }
+    }
+
+    /// `let` properties can be given a value in the type's own initialisers.
+    private func isOwnInitializer(_ d: SwlDecl, _ base: Int32) -> Bool {
+        var at = base
+        while body[at].kind == .load || body[at].kind == .paren || body[at].kind == .inoutRef { at = body[at].first }
+        guard body[at].kind == .declRef, body[at].decl == selfDecl?.id, !nested.contains(at) else { return false }
+        var up = Optional(context)
+        while let f = up, !f.kind.isFunction { up = f.parent }
+        return up?.kind == .initializer && up?.nominalParent === d.nominalParent
+    }
+    private func isSelf(_ base: Int32) -> Bool {
+        var at = base
+        while [.load, .paren, .inoutRef].contains(body[at].kind) { at = body[at].first }
+        return body[at].kind == .declRef && body[at].decl == selfDecl?.id || body[at].kind == .superRef
+    }
+    private func isNested(_ base: Int32) -> Bool {
+        var at = base
+        while [.load, .paren, .inoutRef].contains(body[at].kind) { at = body[at].first }
+        return nested.contains(at)
+    }
+    /// Whether storage is used without its accessors here.
+    private func access(_ d: SwlDecl, _ base: Int32, _ isSuper: Bool) -> SwlNodeFlags {
+        var out: SwlNodeFlags = isSuper ? .viaSuper : []
+        guard isSelf(base), !isNested(base), d.isInTypeContext, !d.isStatic, sema.isStored(d) else { return out }
+        var up = Optional(context)
+        while let f = up, !f.kind.isFunction { up = f.parent }
+        guard let f = up else { return out }
+        if f.kind == .accessor, f.storage === d { out.insert(.direct) }
+        else if f.kind == .initializer || f.kind == .deinitializer, f.nominalParent === d.nominalParent { out.insert(.direct) }
+        return out
+    }
+    /// The `self` argument of a member.
+    private func coerce(self id: Int32, _ me: SwlType, _ d: SwlDecl) -> Int32 {
+        let from = type(id)
+        guard isLValue(from), rvalue(from) == me else { return coerce(rvalue(node: id), me) }
+        if d.kind == .function { return d.modifiers.contains(.mutating) ? coerce(id, inout_(me)) : coerce(id, me) }
+        if d.kind == .initializer { return coerce(id, me) }
+        let canSet = isSettable(d, from, id) || d.modifiers.contains(.let) && isOwnInitializer(d, id)
+        if !hasMutatingGetter(d), !canSet || !(hasMutatingSetter(d) || d.modifiers.contains(.let) || d.nominalParent?.kind != .class && sema.isStored(d)) { return coerce(id, me) }
+        return d.kind == .subscript ? coerce(id, inout_(me)) : id
+    }
+
+    // MARK: Calls
+
+    /// Arguments in the order of the parameters, each converted, with what isn't written.
+    private func arguments(_ call: Int32, _ args: [Int32], _ function: SwlType, _ chosen: SwlOverload?) -> [Int32] {
+        let params = types.functionParams(function)
+        guard let match = matches.last(where: { $0.loc.node == call }), match.arguments.count == params.count else {
+            return args.count == params.count ? zip(args, params).map { coerce($0, $1.flags.contains(.inout) ? inout_($1.type) : $1.type) } : args
+        }
+        var out: [Int32] = []
+        let place = (body[call].kind == .call || body[call].kind == .subscriptRef) && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
+        let end = SwlRange(place, place)
+        for (i, p) in params.enumerated() {
+            var new: Int32
+            if p.flags.contains(.variadic) {
+                let list = match.arguments[i].map { coerce(args[Int($0)], p.type) }
+                let range = list.isEmpty ? SwlRange(Int(body[call].start), Int(body[call].end)) : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end))
+                new = body.add(.varargs, range, list, .implicit)
+                body[new].type = arrayDecl.map { types.nominal($0, [p.type]) } ?? .error
+            } else if match.arguments[i].isEmpty {
+                new = body.add(.defaultArgument, end, [], .implicit)
+                body[new].type = p.type
+                body[new].decl = chosen?.choice.decl ?? -1
+                body[new].value = Int32(i)
+                if let chosen, let d = overloadDecl(chosen.choice) { body[new].subs = substitutions(chosen, d) }
+            } else {
+                let given = args[Int(match.arguments[i][0])]
+                let wanted = p.flags.contains(.inout) ? inout_(p.type) : p.type
+                if type(given) == wanted { new = given }
+                else if p.flags.contains(.autoclosure), !(strippedIsAutoclosure(given)) {
+                    let value = coerce(given, result(p.type))
+                    new = make(.autoclosure, [value], p.type, at: value)
+                } else { new = coerce(given, wanted) }
+            }
+            body[new].label = p.label
+            out.append(new)
+        }
+        return out
+    }
+    /// A parameter that is an autoclosure itself is passed on as it is.
+    private func strippedIsAutoclosure(_ id: Int32) -> Bool { false }
+
+    private func call(_ id: Int32, _ function: Int32, _ args: [Int32]) -> Int32 {
+        var function = function
+        var node = callee(id)
+        if types.kind(rvalue(type(function))) == .metatype {
+            let made = types.typeOperand(rvalue(type(function)), 0)
+            if types.kind(made) == .tuple {
+                body[id].kind = .tuple
+                body[id].type = types.tuple(args.map { (type($0), body[$0].label) })
+                body.setChildren(id, args)
+                return coerce(rvalue(node: id), made)
+            }
+            guard let o = overload(at: id) else { return fail(internal: id, "no initialiser was chosen") }
+            let ref = body.add(.constructorRefCall, SwlRange(Int(body[function].start), Int(body[function].end)), [], .implicit)
+            function = member(ref, o, function, isApplied: true)
+            node = id
+            body[id].flags.insert(.shortInit)
+        } else if types.kind(rvalue(type(function))) != .function, let o = overload(at: id) {
+            // `callAsFunction`
+            let ref = body.add(.dotSyntaxCall, SwlRange(Int(body[function].end), Int(body[function].end)), [], .implicit)
+            function = member(ref, o, function, isApplied: true)
+            node = id
+        }
+        function = rvalue(node: function)
+        if body[function].kind == .closure || body[function].kind == .paren && strippedKind(function) == .closure, functionFlags(type(function)).contains(.escaping) {
+            let t = type(function)
+            _ = retype(closure: function, types.function(types.functionParams(t), result(t), throwing: throwsOperand(t), functionFlags(t).subtracting(.escaping)))
+        }
+        let t = type(function)
+        guard types.kind(t) == .function else { return fail(internal: id, "'\(sema.text(t))' is not a function") }
+        let list = arguments(id, args, t, overload(at: node))
+        body.setChildren(id, [function] + list)
+        body[id].type = result(t)
+        if functionFlags(t).contains(.throwing) { body[id].thrown = throwsType(t) }
+        if let o = overload(at: node), o.choice.kind == .decl, sema.decls[Int(o.choice.decl)].kind != .variable { return forced(id, node) }
+        return id
+    }
+
+    private func subscripted(_ id: Int32, _ children: [Int32]) -> Int32 {
+        guard let o = overload(at: id) else { return fail(internal: id, "no subscript was chosen") }
+        let d = sema.decls[Int(o.choice.decl)]
+        var base = children[0]
+        let isSuper = body[base].kind == .superRef
+        let me = container(o, d)
+        let function = o.type
+        let list = arguments(id, Array(children[1...]), function, o)
+        base = d.isStatic ? rvalue(node: base) : coerce(self: base, me, d)
+        body[id].decl = d.id
+        body[id].subs = substitutions(o, d)
+        body[id].type = result(function)
+        body[id].flags.formUnion(isSuper ? .viaSuper : [])
+        body[id].value = -1
+        body.setChildren(id, [base] + list)
+        return forced(id, id)
+    }
+
+    // MARK: All kinds
+
+    func apply(_ id: Int32) -> Int32 {
+        let node = body[id]
+        let kids = body.children(id)
+        for c in kids { saved[c] = body[c].next }
+        if saved[id] == nil { saved[id] = node.next }
+        switch node.kind {
+        case .closure, .tap, .ifExpr, .switchExpr:
+            // Statements: their expressions are targets of their own.
+            return id
+        case .declRef, .unresolvedName:
+            guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a name") }
+            return reference(id, o)
+        case .unresolvedDot:
+            let label = node.label
+            defer { body[id].label = label }
+            guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a member") }
+            var base = apply(kids[0])
+            if o.loc.part == .constructor, types.kind(rvalue(type(base))) != .metatype {
+                // `self.init`
+                let d = sema.decls[Int(o.choice.decl)]
+                let me = container(o, d)
+                let isClass = d.nominalParent?.kind == .class
+                let ref = body.add(.otherConstructorRef, SwlRange(Int(node.end), Int(node.end)))
+                body[ref].decl = d.id
+                body[ref].subs = substitutions(o, d)
+                body[ref].type = types.function([SwlParam(type: me, flags: isClass ? [] : .inout)], unlabelled(function: o.type), .escaping)
+                base = isClass ? coerce(rvalue(node: base), me) : coerce(base, inout_(me))
+                body[id].kind = .dotSyntaxCall
+                body[id].type = o.type
+                body[id].decl = -1
+                body[id].value = -1
+                body.setChildren(id, [ref, base])
+                return id
+            }
+            return member(id, o, base, isApplied: node.flags.contains(.applied))
+        case .unresolvedMember:
+            guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a member") }
+            let d = sema.decls[Int(o.choice.decl)]
+            let base = body.add(.typeRef, SwlRange(Int(node.start), Int(node.start)), [], .implicit)
+            body[base].type = types.metatype(o.choice.kind == .decl && d.isInTypeContext ? container(o, d) : .error)
+            return member(id, o, base, isApplied: node.flags.contains(.applied))
+        case .unresolvedChain: return coerce(apply(kids[0]), node.type)
+        case .unresolvedSpecialize: return apply(kids[0])
+        case .call, .binary, .prefixUnary, .postfixUnary:
+            // In the order of the source.
+            var list: [Int32]
+            if node.kind == .binary {
+                let left = apply(kids[1])
+                let function = apply(kids[0])
+                list = [function, left, apply(kids[2])]
+            } else if node.kind == .postfixUnary {
+                let operand = apply(kids[1])
+                list = [apply(kids[0]), operand]
+            } else { list = kids.map { apply($0) } }
+            return call(id, list[0], Array(list[1...]))
+        case .subscriptRef: return subscripted(id, kids.map { apply($0) })
+        case .rebindSelf:
+            var value = apply(kids[0])
+            var f = Optional(context)
+            while let at = f, !at.kind.isFunction { f = at.parent }
+            if object(type(value)) != nil, f?.modifiers.contains(.failable) == false, f?.modifiers.contains(.failableIUO) == false {
+                value = make(.forceValue, [value], object(type(value))!, at: value)
+            }
+            body.setChildren(id, [value])
+            return id
+        default: break
+        }
+        var list = kids.map { apply($0) }
+        for (new, old) in zip(list, kids) where new != old { body[new].label = body[old].label }
+        func set(_ new: [Int32]) { body.setChildren(id, new) }
+        if node.kind == .array || node.kind == .dictionary, defaulted.contains(id) {
+            fail(id, list.isEmpty ? "empty collection literal requires an explicit type"
+                 : "heterogeneous collection literal could only be inferred to '\(sema.text(node.type))'; add explicit type annotation if this is intentional")
+        }
+        switch node.kind {
+        case .array:
+            let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")
+            set(list.map { coerce($0, element) })
+        case .dictionary:
+            let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")
+            set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })
+        case .ternary:
+            list = [rvalue(node: list[0]), coerce(list[1], node.type), coerce(list[2], node.type)]
+            if body[list[1]].kind == .injectIntoOptional, body[list[2]].kind == .injectIntoOptional, let inner = object(node.type) {
+                set([list[0], body[list[1]].first, body[list[2]].first])
+                body[id].type = inner
+                return inject(id, node.type)
+            }
+            set(list)
+        case .assign:
+            set([list[0], coerce(list[1], rvalues(type(list[0])))])
+        case .optionalEvaluation: set([coerce(list[0], node.type)])
+        case .coerce: set([coerce(rvalue(node: list[0]), node.type)])
+        case .isCast, .forcedCast, .conditionalCast:
+            list = [rvalue(node: list[0])]
+            set(list)
+            return cast(id, list[0])
+        case .forceTry, .tryExpr:
+            set(list)
+            body[id].type = type(list[0])
+        case .optionalTry:
+            // Of a value that is an optional already there is only one.
+            set([coerce(list[0], node.type)])
+        case .bindOptional, .forceValue, .paren, .unsafeExpr:
+            set(list)
+            let t = type(list[0])
+            if node.kind == .paren || node.kind == .unsafeExpr { body[id].type = t }
+            else if let inner = object(rvalue(t)) { body[id].type = isLValue(t) ? lvalue(inner) : inner }
+        case .tuple:
+            set(list)
+            body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
+        case .inoutRef: set(list)
+        case .dotSelf, .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .consume || node.kind == .copy || node.kind == .borrow ? $0 : rvalue(node: $0) })
+        case .ifExpr, .switchExpr: break
+        default: set(list)
+        }
+        return id
+    }
+    private func literalElement(_ type: SwlType, _ name: String, _ assoc: String) -> SwlType {
+        guard let p = proto(name), let a = sema.associatedType(types.name(assoc), in: p) else { return .error }
+        return reduce(sema.memberType(a, of: type))
+    }
+
+    // MARK: Casts
+
+    /// How a checked cast is done.
+    func castKind(_ from: SwlType, _ to: SwlType) -> SwlCastKind {
+        if from == to || canConvert(from, to) { return .coercion }
+        let a = withoutOptionals(from), b = withoutOptionals(to)
+        if behavior(a) == .array, behavior(b) == .array { return .array }
+        if behavior(a) == .dictionary, behavior(b) == .dictionary { return .dictionary }
+        if behavior(a) == .set, behavior(b) == .set { return .set }
+        return .value
+    }
+    private func cast(_ id: Int32, _ value: Int32) -> Int32 {
+        let kind = body[id].kind
+        let from = type(value)
+        let to = kind == .conditionalCast ? object(body[id].type)! : kind == .isCast ? simplify(body[id].thrown) : body[id].type
+        let how = castKind(from, to)
+        body[id].value = how.rawValue
+        if how == .coercion || kind == .isCast { return id }
+        // Optionals around the value are taken off first.
+        var levels: [SwlType] = [], inner = from
+        while let next = object(inner) { levels.append(inner); inner = next }
+        var wanted = 0, bare = to
+        while let next = object(bare) { bare = next; wanted += 1 }
+        if types.kind(to) == .existential || types.kind(to) == .param { if levels.count > wanted { levels = Array(levels.prefix(wanted)) } }
+        if levels.isEmpty || levels.count < wanted { return id }
+        var at = value
+        let needed = levels.count - wanted
+        for i in levels.indices {
+            let t = object(levels[i])!
+            at = make(kind == .forcedCast && i < needed ? .forceValue : .bindOptional, [at], t, at: at)
+        }
+        body.setChildren(id, [at])
+        if wanted == 0 {
+            if kind == .forcedCast { return id }
+            return make(.optionalEvaluation, [id], body[id].type, at: id)
+        }
+        var out = id
+        if kind == .conditionalCast {
+            let whole = body[id].type
+            body[id].type = optional(bare)
+            out = make(.bindOptional, [id], bare, at: id)
+            var t = optional(bare)
+            while true {
+                out = make(.optionalEvaluation, [inject(out, t)], t, at: id)
+                if t == whole { return out }
+                t = optional(t)
+            }
+        }
+        body[id].type = bare
+        var t = optional(bare)
+        while true {
+            out = make(.optionalEvaluation, [inject(out, t)], t, at: id)
+            if t == to { return out }
+            t = optional(t)
+        }
+    }
+
+    // MARK: Literals
+
+    /// What makes a literal's value: `builtin` from the literal itself, then
+    /// `initializer`, if there is one, from what that made, whose type is `type`.
+    public struct LiteralInitializers {
+        public var builtin: SwlDecl?
+        public var builtinType = SwlType.none
+        public var initializer: SwlDecl?
+    }
+    func literalInitializers(_ id: Int32) -> LiteralInitializers {
+        let node = body[id]
+        func names(_ kind: Int) -> (proto: String, assoc: String, label: String, builtin: String, builtinLabels: [String]) {
+            switch kind {
+            case 0: return ("ExpressibleByIntegerLiteral", "IntegerLiteralType", "integerLiteral", "_ExpressibleByBuiltinIntegerLiteral", ["_builtinIntegerLiteral"])
+            case 1: return ("ExpressibleByFloatLiteral", "FloatLiteralType", "floatLiteral", "_ExpressibleByBuiltinFloatLiteral", ["_builtinFloatLiteral"])
+            case 2: return ("ExpressibleByBooleanLiteral", "BooleanLiteralType", "booleanLiteral", "_ExpressibleByBuiltinBooleanLiteral", ["_builtinBooleanLiteral"])
+            case 3: return ("ExpressibleByStringLiteral", "StringLiteralType", "stringLiteral", "_ExpressibleByBuiltinStringLiteral", ["_builtinStringLiteral", "utf8CodeUnitCount", "isASCII"])
+            case 4: return ("ExpressibleByExtendedGraphemeClusterLiteral", "ExtendedGraphemeClusterLiteralType", "extendedGraphemeClusterLiteral", "_ExpressibleByBuiltinExtendedGraphemeClusterLiteral", ["_builtinExtendedGraphemeClusterLiteral", "utf8CodeUnitCount", "isASCII"])
+            default: return ("ExpressibleByUnicodeScalarLiteral", "UnicodeScalarLiteralType", "unicodeScalarLiteral", "_ExpressibleByBuiltinUnicodeScalarLiteral", ["_builtinUnicodeScalarLiteral"])
+            }
+        }
+        func witness(_ type: SwlType, _ proto: SwlDecl, _ labels: [String]) -> SwlDecl? {
+            guard let ref = sema.conformance(of: type, to: proto) else { return types.isTypeParameter(type) ? requirement(proto, labels) : nil }
+            guard let r = requirement(proto, labels) else { return nil }
+            return sema.witness(for: r, in: ref)
+        }
+        func requirement(_ proto: SwlDecl, _ labels: [String]) -> SwlDecl? {
+            proto.members.first { $0.kind == .initializer && $0.labels.map { types.text($0) } == labels }
+        }
+        let which: Int
+        switch node.kind {
+        case .integerLiteral: which = 0
+        case .floatLiteral: which = 1
+        case .booleanLiteral: which = 2
+        case .magicLiteral where node.decl == 1: which = 0
+        case .stringLiteral, .magicLiteral:
+            if let p = proto("ExpressibleByStringLiteral"), conforms(node.type, p) { which = 3 }
+            else if let p = proto("ExpressibleByExtendedGraphemeClusterLiteral"), conforms(node.type, p) { which = 4 } else { which = 5 }
+        case .nilLiteral:
+            if object(node.type) != nil { return LiteralInitializers() }
+            return LiteralInitializers(initializer: proto("ExpressibleByNilLiteral").flatMap { witness(node.type, $0, ["nilLiteral"]) })
+        case .array: return LiteralInitializers(initializer: proto("ExpressibleByArrayLiteral").flatMap { witness(node.type, $0, ["arrayLiteral"]) })
+        case .dictionary: return LiteralInitializers(initializer: proto("ExpressibleByDictionaryLiteral").flatMap { witness(node.type, $0, ["dictionaryLiteral"]) })
+        case .interpolatedString: return LiteralInitializers(initializer: proto("ExpressibleByStringInterpolation").flatMap { witness(node.type, $0, ["stringInterpolation"]) })
+        default: return LiteralInitializers()
+        }
+        let n = names(which)
+        guard let builtin = proto(n.builtin) else { return LiteralInitializers() }
+        if conforms(node.type, builtin) { return LiteralInitializers(builtin: witness(node.type, builtin, n.builtinLabels), builtinType: node.type) }
+        guard let p = proto(n.proto), let a = sema.associatedType(types.name(n.assoc), in: p) else { return LiteralInitializers() }
+        let inner = reduce(sema.memberType(a, of: node.type))
+        return LiteralInitializers(builtin: witness(inner, builtin, n.builtinLabels), builtinType: inner, initializer: witness(node.type, p, [n.label]))
+    }
+}

@@ -225,6 +225,22 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
 }
 extension Instruction { var mayCallFunction0: Bool { mayCallFunction } }
 
+/// What sil-combine needs.
+func ntTestCombining(_ t: Tests, _ w: NtWorld) {
+    t.section("select_enum")
+    let f = w.function("combining", [(w.optC, .Direct_Guaranteed), (w.i64, .Direct_Unowned), (w.c, .Direct_Guaranteed)])
+    let e = f.args(0).bridged, x = f.args(1).bridged
+    let all = f.b.bridged.createSelectEnum(e, w.i64.bridged, [(index: 0, value: x), (index: 1, value: x)], OptionalBridgedValue(obj: nil))
+    let one = f.b.bridged.createSelectEnum(e, w.i64.bridged, [(index: 1, value: x)], OptionalBridgedValue(obj: x.obj))
+    t.check(all.SelectEnumInst_cases() == [0, 1] && !all.SelectEnumInst_hasDefault() && all.instruction.operands.count == 3, "all cases")
+    t.check(one.SelectEnumInst_cases() == [1] && one.SelectEnumInst_hasDefault() && one.SelectEnumInst_getUniqueCaseForDefault() == 0, "one and a default")
+    t.check(one.instruction.operands[2].value == f.args(1), "the default is the last operand")
+    let raw = f.b.bridged.createRefToRawPointer(f.args(2).bridged, BridgedType(w.ast.builtinType(.builtinRawPointer)))
+    t.check(raw.instruction is RefToRawPointerInst && raw.instruction.operands[0].value == f.args(2), "ref_to_raw_pointer")
+    f.ret()
+    t.equal(f.verify(), "", "verifies")
+}
+
 /// Small rules that upstream's test files brought up.
 func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     t.section("rules as upstream's")
@@ -429,6 +445,34 @@ func ntTestTables(_ t: Tests, _ w: NtWorld) {
     t.check(impl.f.bridged.node.refCount == 2 && context.lookupFunction(name: "C.run") == impl.f, "functions in tables are referenced")
 }
 extension BridgedFunction { var optionalForTest: OptionalBridgedFunction { OptionalBridgedFunction(obj: obj) } }
+
+/// Erasing what refers to each other, as dead function elimination does.
+func ntTestErasingMany(_ t: Tests, _ w: NtWorld) {
+    t.section("erasing many")
+    // By name: the module frees blocks and globals, whoever holds a reference.
+    do {
+        let a = w.function("ea", []), b = w.function("eb", []), c = w.function("ec", []), d = w.function("ed", [])
+        _ = a.b.createFunctionRef(b.f)
+        _ = b.b.createFunctionRef(a.f)
+        _ = c.b.createFunctionRef(d.f)
+        for f in [a, b, c, d] { f.ret() }
+    }
+    func f(_ n: String) -> Function? { w.module.function(named: n) }
+    let conf = w.ast.declareConformance(w.classDecl, w.protoDecl), pm = w.ast.makeFunc("run", in: w.protoDecl)
+    let table = w.module.makeWitnessTable(conf, entries: [.createMethod(BridgedDeclRef(pm, .function), f("eb")!.bridged.optionalForTest)])
+    let left = w.module.eraseFunctions { $0.name.string != "ec" && $0.name.string.hasPrefix("e") }.map { $0.name.string }
+    t.check(left == ["eb", "ed"] && !f("eb")!.isDefinition && !f("ed")!.isDefinition, "what is still referred to stays without a body")
+    t.check(w.module.hasDeleted && f("ea") == nil && f("ec")!.isDefinition, "the others are gone")
+    t.check(table.clearMethods { $0.name.string == "eb" } && !table.clearMethods { $0.name.string == "eb" }, "an entry loses its function once")
+    t.check(w.module.eraseFunctions { $0.name.string == "eb" }.isEmpty && f("eb") == nil, "then it goes")
+    t.check(w.module.eraseWitnessTables { $0 === table } && !w.module.eraseWitnessTables { $0 === table }, "tables")
+    w.module.flushDeleted()
+
+    for n in ["eg", "eh", "ek"] { _ = w.module.makeGlobal(n, w.int.bridged) }
+    w.module.eraseGlobals { $0.name.string == "eh" }
+    t.check(w.module.global(named: "eg")!.bridged.node.nextInModule == w.module.global(named: "ek").map { SwiftObject($0) }
+            && w.module.global(named: "eh") == nil, "globals")
+}
 
 func ntTestOrders(_ t: Tests, _ w: NtWorld) {
     t.section("orders")

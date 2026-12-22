@@ -847,33 +847,37 @@ extension SwlSema {
     }
 }
 
-/// An integer literal's value, nil if it doesn't fit.
-func swlIntegerValue(_ text: String) -> Int? {
-    var digits = Array(text.utf8).filter { $0 != UInt8(ascii: "_") }
-    var radix = 10
-    if digits.count > 2, digits[0] == UInt8(ascii: "0") {
-        switch digits[1] {
-        case UInt8(ascii: "x"): radix = 16
-        case UInt8(ascii: "o"): radix = 8
-        case UInt8(ascii: "b"): radix = 2
-        default: break
-        }
-        if radix != 10 { digits.removeFirst(2) }
+/// The value of an integer literal: digits in any base, with `_`, after a `-` maybe.
+func swlInteger(_ text: String) -> (magnitude: UInt64, isNegative: Bool)? {
+    var digits = Array(text.utf8.filter { $0 != UInt8(ascii: "_") })
+    var isNegative = false
+    if digits.first == UInt8(ascii: "-") { isNegative = true; digits.removeFirst() }
+    var base: UInt64 = 10
+    if digits.count > 2, digits[0] == UInt8(ascii: "0"), [UInt8(ascii: "x"), UInt8(ascii: "o"), UInt8(ascii: "b")].contains(digits[1]) {
+        base = digits[1] == UInt8(ascii: "x") ? 16 : digits[1] == UInt8(ascii: "o") ? 8 : 2
+        digits.removeFirst(2)
     }
-    var value = 0
+    if digits.isEmpty { return nil }
+    var out: UInt64 = 0
     for c in digits {
-        let digit: Int
+        let digit: UInt64
         switch c {
-        case 48...57: digit = Int(c) - 48
-        case 97...102: digit = Int(c) - 87
-        case 65...70: digit = Int(c) - 55
+        case 0x30...0x39: digit = UInt64(c - 0x30)
+        case 0x41...0x46: digit = UInt64(c - 0x41 + 10)
+        case 0x61...0x66: digit = UInt64(c - 0x61 + 10)
         default: return nil
         }
-        guard digit < radix else { return nil }
-        let (m, o1) = value.multipliedReportingOverflow(by: radix)
-        let (s, o2) = m.addingReportingOverflow(digit)
-        if o1 || o2 { return nil }
-        value = s
+        if digit >= base { return nil }
+        let (high, low) = out.multipliedFullWidth(by: base)
+        let (sum, isOver) = low.addingReportingOverflow(digit)
+        if high != 0 || isOver { return nil }
+        out = sum
     }
-    return value
+    return (out, isNegative && out != 0)
+}
+
+/// An integer literal's value, nil if it doesn't fit.
+func swlIntegerValue(_ text: String) -> Int? {
+    guard let value = swlInteger(text), !value.isNegative else { return nil }
+    return Int(exactly: value.magnitude)
 }

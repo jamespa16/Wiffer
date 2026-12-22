@@ -91,7 +91,12 @@ def split(s):
 
 MEMBER = re.compile(r'(?<![\w.])((?:[A-Z]\d*|Self))((?:\.\w+)+)')
 
+# Types declared in functions, as demangled and as Swallow names them.
+LOCALS = {}
+
 def normal(s, modules=('Swift',)):
+    if ' in ' in s:
+        for name in sorted(LOCALS, key=len, reverse=True): s = s.replace(name, LOCALS[name])
     s = re.sub(r'\(extension in \w+\):', '', s).replace('__C.', 'SwiftShims.')
     while True:
         i = s.find('< where ')

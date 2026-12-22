@@ -1,0 +1,834 @@
+// Checking bodies: which there are, and their statements in order. After lib/Sema's
+// TypeCheckStmt.cpp, and CSSyntacticElement.cpp for the statements of closures
+// (swl_expr.swift).
+
+/// The statements of a main file, checked one after another, as far as was needed.
+final class SwlTopLevel {
+    var checker: SwlExprChecker?
+    var list: [Int32] = []
+    var next = 0
+    var isRunning = false
+    /// What a `guard` binds: where that ends, and its place in the list.
+    var variables: [(name: SwlName, decl: SwlDecl, end: Int, item: Int)] = []
+}
+
+extension SwlSema {
+    // MARK: Bodies
+
+    /// The typed body of a function, initialiser, deinitialiser or accessor; nil for one
+    /// without a body. It isn't kept.
+    public func checkBody(of d: SwlDecl) -> SwlBody? {
+        guard let statements = statements(of: d) else { return nil }
+        let c = SwlExprChecker(self, d, file(of: d))
+        c.checkFunction(statements)
+        return finished(c)
+    }
+
+    /// The typed initial value of the variables of one binding, `let (a, b) = f()`: ask with
+    /// the first of them. The root is a bindingDecl.
+    public func checkInitializer(of d: SwlDecl) -> SwlBody? {
+        guard d.kind == .variable, d.file >= 0, let binding = d.binding else { return nil }
+        if let done = initializers.removeValue(forKey: d.id) { return done }
+        guard initializing.insert(d.id).inserted else { return nil }
+        defer { initializing.remove(d.id) }
+        let c = SwlExprChecker(self, d, file(of: d))
+        c.checkBinding(binding, siblings(of: d))
+        return finished(c)
+    }
+    /// Whether a variable has one, if only the `nil` of `var a: Int?`.
+    func hasInitialValue(_ d: SwlDecl) -> Bool {
+        guard let binding = d.binding else { return false }
+        if binding.initializer != nil { return true }
+        if d.modifiers.contains(.lazy) || d.nominalParent?.kind == .protocol { return false }
+        if let block = binding.accessorBlock {
+            guard case .accessors(let list) = block.accessors, list.allSatisfy({ $0.accessorSpecifier.tokenKind == .keyword(.willSet) || $0.accessorSpecifier.tokenKind == .keyword(.didSet) }) else { return false }
+        }
+        guard let type = swlWrittenType(binding) else { return false }
+        return !d.modifiers.contains(.let) && (type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self))
+    }
+    /// The literals that an enum's elements stand for, in order, each of the raw type: the
+    /// children of the root, a brace.
+    public func checkRawValues(of d: SwlDecl) -> SwlBody? {
+        guard d.kind == .enum, d.file >= 0 else { return nil }
+        let raw = rawType(of: d)
+        if raw.isNone || raw.isError { return nil }
+        let c = SwlExprChecker(self, d, file(of: d))
+        c.checkRawValues(d.members.filter { $0.kind == .enumElement }, raw)
+        return finished(c)
+    }
+    /// All the variables of a binding, in order.
+    func siblings(of d: SwlDecl) -> [SwlDecl] {
+        guard let binding = d.binding, !d.patternPath.isEmpty, let parent = d.parent else { return [d] }
+        return parent.members.filter { $0.binding?.id == binding.id }
+    }
+
+    /// The typed default argument of a parameter; nil if it has none.
+    public func checkDefaultArgument(of d: SwlDecl, _ index: Int) -> SwlBody? {
+        let params = params(of: d)
+        guard d.file >= 0, index < params.count, params[index].hasDefault else { return nil }
+        let value: ExprSyntax?
+        if let p = params[index].syntax?.as(FunctionParameterSyntax.self) { value = p.defaultValue?.value }
+        else { value = params[index].syntax?.as(EnumCaseParameterSyntax.self)?.defaultValue?.value }
+        guard let value else { return nil }
+        let c = SwlExprChecker(self, d, file(of: d))
+        c.checkValue(value, params[index].type)
+        return finished(c)
+    }
+
+    /// The statements of a program's main file that aren't in any declaration.
+    public func checkTopLevel(_ file: SwlFile, in module: SwlDecl) -> SwlBody? {
+        // Asked for again: from the start.
+        if let done = topLevels[file.index], done.checker == nil { topLevels[file.index] = nil }
+        let top = topLevel(file, module)
+        guard let c = top.checker, !top.list.isEmpty else { return nil }
+        advance(top, to: top.list.count)
+        top.checker = nil
+        c.checkEffects()
+        return finished(c)
+    }
+    private func topLevel(_ file: SwlFile, _ module: SwlDecl) -> SwlTopLevel {
+        if let made = topLevels[file.index] { return made }
+        let top = SwlTopLevel(), c = SwlExprChecker(self, module, file)
+        topLevels[file.index] = top
+        c.makeTopLevel(top)
+        top.checker = c
+        return top
+    }
+    private func advance(_ top: SwlTopLevel, to end: Int) {
+        guard !top.isRunning, let c = top.checker else { return }
+        top.isRunning = true
+        while top.next < end {
+            c.check(top.list[top.next])
+            top.next += 1
+        }
+        top.isRunning = false
+    }
+    /// What a `guard` outside of declarations binds is seen by what comes after it, in
+    /// declarations too.
+    func topLevelVariable(_ name: SwlName, _ file: SwlFile, before offset: Int, _ context: SwlDecl) -> SwlDecl? {
+        var module = context
+        while let next = module.parent { module = next }
+        if module === context { return nil }
+        let hasGuard = hasTopLevelGuard[file.index] ?? file.resolved.statements.contains { if case .stmt(let s) = $0.item { return s.is(GuardStmtSyntax.self) }; return false }
+        hasTopLevelGuard[file.index] = hasGuard
+        if !hasGuard { return nil }
+        let top = topLevel(file, module)
+        guard let found = top.variables.last(where: { $0.name == name && $0.end <= offset }) else { return nil }
+        advance(top, to: found.item + 1)
+        return found.item < top.next ? found.decl : nil
+    }
+
+    private func finished(_ c: SwlExprChecker) -> SwlBody {
+        exprWork += c.totalWork
+        mostExprWork = max(mostExprWork, c.mostWork)
+        c.settleCaptures()
+        c.body.hasErrors = c.hasErrors
+        return c.body
+    }
+
+    func statements(of d: SwlDecl) -> CodeBlockItemListSyntax? {
+        guard let syntax = d.syntax else { return nil }
+        switch d.kind {
+        case .function: return syntax.as(FunctionDeclSyntax.self)?.body?.statements
+        case .initializer: return syntax.as(InitializerDeclSyntax.self)?.body?.statements
+        case .deinitializer: return syntax.as(DeinitializerDeclSyntax.self)?.body?.statements
+        case .accessor:
+            if let accessor = syntax.as(AccessorDeclSyntax.self) { return accessor.body?.statements }
+            if let block = syntax.as(AccessorBlockSyntax.self), case .getter(let list) = block.accessors { return list }
+            return nil
+        default: return nil
+        }
+    }
+
+    // MARK: Names
+
+    /// The functions of an operator, wherever they are declared.
+    func operatorFunctions(_ name: SwlName) -> [SwlDecl] {
+        if operatorTable == nil {
+            var table: [SwlName: [SwlDecl]] = [:]
+            for d in decls where d.kind == .function && !d.isLocal && isOperatorName(d.name) {
+                // One in an extension of an unknown type is nobody's.
+                if d.isInTypeContext, d.nominalParent == nil { continue }
+                table[d.name, default: []].append(d)
+            }
+            // A requirement is only listed once, not again with what an extension of its
+            // protocol implements it as.
+            for (name, list) in table {
+                table[name] = list.filter { d in
+                    guard let parent = d.parent, parent.kind == .extension, let proto = parent.extended, proto.kind == .protocol, signature(of: parent)?.requirements == signature(of: proto)?.requirements else { return true }
+                    return !list.contains { r in
+                        r.parent === proto && genericParams(of: r).count == genericParams(of: d).count && resultType(of: r) == resultType(of: d)
+                            && params(of: r).map(\.type) == params(of: d).map(\.type) && params(of: r).map(\.flags) == params(of: d).map(\.flags)
+                    }
+                }
+            }
+            operatorTable = table
+        }
+        return operatorTable![name] ?? []
+    }
+    func isAssignmentOperator(_ name: SwlName) -> Bool {
+        if let known = assignmentOperators[name] { return known }
+        let text = types.text(name)
+        var answer = false
+        for module in modules {
+            guard let front = front.modules.first(where: { $0.name == types.text(module.name) }), let op = front.operators.infixOperators[text] else { continue }
+            if let group = op.precedenceGroup, let found = front.operators.precedenceGraph.lookupGroup(group) { answer = found.assignment }
+        }
+        assignmentOperators[name] = answer
+        return answer
+    }
+    func lookup(_ name: SwlName, inModule module: SwlDecl, from context: SwlDecl) -> [SwlDecl] {
+        (module.memberTable[name] ?? []).filter { isUsable($0, from: context) }
+    }
+}
+
+/// Where a declaration of variables starts: at `static`, not at other modifiers.
+func swlStart(_ d: VariableDeclSyntax) -> AbsolutePosition {
+    let modifier = d.modifiers.first { $0.name.tokenKind == .keyword(.static) || $0.name.tokenKind == .keyword(.class) }
+    return (modifier?.name ?? d.bindingSpecifier).positionAfterSkippingLeadingTrivia
+}
+
+/// The type that a variable is declared with, which can be at the end: `var a, b: Int`.
+func swlWrittenType(_ b: PatternBindingSyntax) -> TypeSyntax? {
+    if let type = b.typeAnnotation?.type { return type }
+    guard b.initializer == nil, let list = b.parent?.as(PatternBindingListSyntax.self) else { return nil }
+    var isAfter = false
+    for other in list {
+        if isAfter {
+            if let type = other.typeAnnotation?.type { return type }
+            if other.initializer != nil { return nil }
+        }
+        if other.id == b.id { isAfter = true }
+    }
+    return nil
+}
+
+extension SwlExprChecker {
+    /// The value of `var a: Int?`, which has none written: `nil`.
+    func implicitNil(_ b: PatternBindingSyntax, _ d: VariableDeclSyntax) -> Int32? {
+        guard b.initializer == nil, d.bindingSpecifier.tokenKind == .keyword(.var), let type = swlWrittenType(b),
+              type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) else { return nil }
+        return body.add(.nilLiteral, SwlRange(offset(swlStart(d)), max(span(type).end, span(b).end)), [], .implicit)
+    }
+
+    // MARK: What is in scope at the start
+
+    /// `self` and the parameters.
+    private func enter() {
+        var function = context
+        while !function.kind.isFunction, let up = function.parent, !up.kind.isNominal, up.kind != .extension, up.kind != .module { function = up }
+        declareSelf(function)
+        guard function.kind.isFunction else { return }
+        var params = function.kind == .accessor ? [] : sema.params(of: function)
+        if function.kind == .accessor, let storage = function.storage {
+            if storage.kind == .subscript { params = sema.params(of: storage) }
+        }
+        for p in params where !p.name.isEmpty { declareParameter(p) }
+        guard function.kind == .accessor, let storage = function.storage else { return }
+        let value = sema.valueType(of: storage)
+        let written = function.syntax?.as(AccessorDeclSyntax.self)?.parameters?.name
+        func add(_ name: String) {
+            let decl = makeLocal(written.map { sema.name($0) } ?? types.name(name), Int(function.offset), isLet: true)
+            decl.modifiers.insert(.implicit)
+            decl.type = value
+            declare(decl)
+        }
+        switch function.accessorKind {
+        case .set, .willSet, .`init`: add("newValue")
+        case .didSet:
+            if written != nil || mentions("oldValue") { add("oldValue") }
+        default: break
+        }
+    }
+    private func mentions(_ name: String) -> Bool { true }
+
+    func declareParameter(_ p: SwlParamDecl) {
+        let decl = makeLocal(p.name, p.syntax.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? Int(context.offset), isLet: !p.flags.contains(.inout))
+        decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
+        decl.isUnwrapped = p.flags.contains(.unwrapped)
+        decl.isParameter = true
+        declare(decl)
+    }
+
+    private func declareSelf(_ function: SwlDecl) {
+        guard let nominal = function.isInTypeContext ? function.nominalParent : nil else { return }
+        let isVariable = !function.kind.isFunction
+        // A property's initial value has no `self`, unless it is lazy.
+        if isVariable, !function.modifiers.contains(.lazy) { return }
+        var type = sema.selfType(of: nominal)
+        if nominal.kind == .protocol, let parent = function.parent, parent.kind == .extension { type = types.param(0, 0) }
+        type = reduce(type)
+        var isLet = true
+        if nominal.kind == .class {
+            if usesDynamicSelf(function) { type = types.make(.dynamicSelf, 0, [type.id]) }
+        } else if function.kind == .initializer || function.modifiers.contains(.mutating) { isLet = false }
+        else if function.kind == .accessor, let storage = function.storage, !storage.isStatic {
+            switch function.accessorKind {
+            case .set, .modify, .yieldingMutate, .unsafeMutableAddress, .mutate, .`init`, .willSet, .didSet: isLet = function.modifiers.contains(.nonmutating)
+            default: isLet = !function.modifiers.contains(.mutating)
+            }
+        }
+        if function.isStatic || function.kind == .accessor && function.storage?.isStatic == true { type = types.metatype(type); isLet = true }
+        let decl = makeLocal(types.name("self"), Int(function.offset), isLet: isLet)
+        decl.modifiers.insert(.implicit)
+        decl.type = type
+        selfDecl = decl
+        home[decl.id] = -1
+    }
+    private func usesDynamicSelf(_ function: SwlDecl) -> Bool {
+        switch function.kind {
+        case .function: return types.flags(sema.resultType(of: function)).contains(.hasDynamicSelf)
+        case .accessor: return function.storage.map { types.flags(sema.valueType(of: $0)).contains(.hasDynamicSelf) } ?? false
+        case .initializer: return function.modifiers.contains(.convenience) && function.nominalParent?.modifiers.contains(.final) == false
+        default: return false
+        }
+    }
+
+    // MARK: Each kind of body
+
+    func checkFunction(_ statements: CodeBlockItemListSyntax) {
+        enter()
+        setResult()
+        let range = SwlRange(statements.isEmpty ? Int(context.offset) : span(statements).start, statements.isEmpty ? Int(context.offset) : span(statements).end)
+        let list = make(statements: statements)
+        body.root = body.add(.brace, range, list)
+        // `{ 1 }` returns it.
+        if list.count == 1, !(resultType == .void), context.kind != .deinitializer {
+            let only = list[0]
+            let gives = !isAssigning || !(context.kind == .accessor && context.accessorKind != .get)
+            if gives, context.kind != .initializer || body[only].kind == .nilLiteral {
+                if !body[only].kind.isStatement {
+                    let value = body.wrap(only, .returnStmt, .none)
+                    body[value].flags.insert(.impliedResult)
+                    body[only].flags = [.implicit, .single]
+                } else if body[only].kind == .ifStmt || body[only].kind == .switchStmt, canBeValue(only) {
+                    let statement = body.wrap(only, .returnStmt, .none)
+                    let value = whole(statement, SwlRange(Int(body[statement].start), Int(body[statement].end)))
+                    body[value].flags.insert(.impliedResult)
+                    body.setChildren(only, [value])
+                    body[only].flags = [.implicit, .single]
+                }
+            }
+        }
+        if hasErrors { body.hasErrors = true }
+        for id in body.children(body.root) { check(id) }
+        checkEffects()
+    }
+    private var isAssigning: Bool { context.kind == .accessor && [.set, .willSet, .didSet, .read, .modify, .yieldingBorrow, .yieldingMutate].contains(context.accessorKind) }
+
+    private func setResult() {
+        switch context.kind {
+        case .function: resultType = sema.resultType(of: context)
+        case .initializer: resultType = .void
+        case .accessor:
+            let value = context.storage.map { sema.valueType(of: $0) } ?? .error
+            switch context.accessorKind {
+            case .get: resultType = value
+            case .unsafeAddress: resultType = pointerDecls[0].map { types.nominal($0, [value]) } ?? .error
+            case .unsafeMutableAddress: resultType = pointerDecls[1].map { types.nominal($0, [value]) } ?? .error
+            case .borrow: resultType = value
+            case .mutate: resultType = inout_(value)
+            default: resultType = .void
+            }
+        default: resultType = .void
+        }
+        if types.contains(resultType, { types.kind($0) == .opaque }) {
+            // The type behind `some P` is whatever is returned: the last type that is known.
+            opaqueResult = resultType
+        }
+    }
+
+    func checkBinding(_ binding: PatternBindingSyntax, _ variables: [SwlDecl]) {
+        enter()
+        guard let value = binding.initializer.map({ make($0.value) }) ?? binding.parent?.parent?.as(VariableDeclSyntax.self).flatMap({ implicitNil(binding, $0) }) else { return }
+        existingDecls = variables
+        patternDecls = []
+        var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }
+        if let type = swlWrittenType(binding) { pattern = typed(pattern, type) }
+        existingDecls = nil
+        let start = binding.parent?.parent?.as(VariableDeclSyntax.self).map { swlStart($0) }
+        let range = SwlRange(start.map { offset($0) } ?? span(binding).start, span(binding).end)
+        body.root = body.add(.bindingDecl, range, [pattern, value])
+        check(body.root)
+        checkEffects()
+    }
+
+    func checkValue(_ value: ExprSyntax, _ wanted: SwlType) {
+        let node = make(value)
+        body.root = node
+        run(SwlGoal(node: node, wanted: wanted, purpose: .argument))
+        checkEffects()
+    }
+
+    /// `case a = 1, b`: what isn't written counts on, or is the element's name.
+    func checkRawValues(_ elements: [SwlDecl], _ raw: SwlType) {
+        let isString = proto("ExpressibleByStringLiteral").map { conforms(raw, $0) } ?? false
+        var next: (magnitude: UInt64, isNegative: Bool)? = (0, false)
+        var seen: Set<String> = []
+        var list: [Int32] = []
+        for d in elements {
+            guard let syntax = d.syntax?.as(EnumCaseElementSyntax.self) else { continue }
+            let node: Int32
+            if let value = syntax.rawValue?.value {
+                node = make(value)
+                if literalProtocol(node) == nil || body[node].kind == .interpolatedString || body[node].kind == .nilLiteral { fail(node, "raw value for enum case must be a literal"); continue }
+                next = body[node].kind == .integerLiteral ? swlInteger(body.texts[Int(body[node].value)]) : nil
+            } else {
+                let place = SwlRange(offset(syntax.name.positionAfterSkippingLeadingTrivia), offset(syntax.name.positionAfterSkippingLeadingTrivia))
+                node = body.add(isString ? .stringLiteral : .integerLiteral, place, [], .implicit)
+                if isString { body[node].value = body.text(types.text(d.name)) }
+                else {
+                    guard let value = next else { fail(node, "enum case must declare a raw value when the preceding raw value is not an integer"); continue }
+                    body[node].value = body.text((value.isNegative ? "-" : "") + String(value.magnitude))
+                }
+            }
+            if let value = next {
+                next = value.isNegative ? (value.magnitude - 1, value.magnitude > 1) : value.magnitude == .max ? nil : (value.magnitude + 1, false)
+            }
+            if body[node].value >= 0, body[node].kind != .booleanLiteral {
+                let text = body.texts[Int(body[node].value)]
+                let key = body[node].kind == .integerLiteral ? swlInteger(text).map { ($0.isNegative ? "-" : "") + String($0.magnitude) } ?? text : text
+                if !seen.insert(key).inserted { fail(node, "raw value for enum case is not unique") }
+            }
+            list.append(node)
+        }
+        body.root = body.add(.brace, list.isEmpty ? SwlRange(Int(context.offset), Int(context.offset)) : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end)), list)
+        for i in list.indices {
+            run(SwlGoal(node: list[i], wanted: raw, purpose: .initialization))
+            list[i] = body.child(body.root, i)
+        }
+    }
+
+    func makeTopLevel(_ top: SwlTopLevel) {
+        for item in file.resolved.statements {
+            if case .decl = item.item { continue }
+            let count = scopes.count
+            top.list += make(item: item)
+            for entry in scopes[count...] { top.variables.append((entry.name, entry.decl, top.list.isEmpty ? 0 : Int(body[top.list.last!].end), top.list.count - 1)) }
+        }
+        if top.list.isEmpty { return }
+        body.root = body.add(.brace, SwlRange(Int(body[top.list[0]].start), Int(body[top.list.last!].end)), top.list)
+    }
+
+    /// A local function or type, once what is around it has its types.
+    private func checkLocal(_ id: Int32) {
+        let d = sema.decls[Int(body[id].decl)]
+        let scopes = snapshots[id] ?? []
+        let outer = context.memberTable
+        for entry in scopes where entry.decl.kind.isType && entry.decl.isLocal { context.memberTable[entry.decl.name] = [entry.decl] }
+        defer { context.memberTable = outer }
+        func inside(_ d: SwlDecl) {
+            guard let statements = sema.statements(of: d) else { return }
+            let c = SwlExprChecker(sema, d, file)
+            c.scopes = scopes.map { ($0.name, $0.decl, -1) }
+            c.outer = Set(scopes.map(\.decl.id))
+            if !d.isInTypeContext { c.selfDecl = selfDecl; if let selfDecl { c.outer.insert(selfDecl.id) } }
+            c.checkFunction(statements)
+            hasErrors = hasErrors || c.hasErrors
+            totalWork += c.totalWork
+            mostWork = max(mostWork, c.mostWork)
+            body.nested.append(c.body)
+            locals.append((d, c, localHome[id] ?? -1))
+        }
+        var stack = [d]
+        while let d = stack.popLast() {
+            sema.check(d)
+            if d.kind.isStorage {
+                if let value = d.binding, sema.hasInitialValue(d) {
+                    let c = SwlExprChecker(sema, d, file)
+                    c.scopes = scopes.filter { $0.decl.kind != .variable || !d.isInTypeContext }.map { ($0.name, $0.decl, -1) }
+                    c.checkBinding(value, sema.siblings(of: d))
+                    body.nested.append(c.body)
+                    hasErrors = hasErrors || c.hasErrors
+                }
+                for a in d.accessors { inside(a) }
+            } else if d.kind == .enum, let values = sema.checkRawValues(of: d) {
+                body.nested.append(values)
+                hasErrors = hasErrors || values.hasErrors
+            } else { inside(d) }
+            stack += d.members.reversed()
+        }
+    }
+
+    // MARK: Statements
+
+    /// The type of a checked expression's value.
+    private func currentType(_ id: Int32) -> SwlType {
+        if !isNested { return rvalues(body[id].type) }
+        guard let t = typed.last(where: { $0.node == id })?.type else { return .error }
+        return rvalues(simplify(t))
+    }
+
+    func check(_ id: Int32) {
+        if isNested, failed { return }
+        let node = body[id]
+        let children = body.children(id)
+        switch node.kind {
+        case .brace: for c in children { check(c) }
+        case .ifStmt, .guardStmt, .whileStmt:
+            let n = Int(node.value)
+            for c in children.prefix(n) { check(condition: c) }
+            for c in children.dropFirst(n) { check(c) }
+        case .repeatStmt: check(children[0]); check(condition: children[1])
+        case .forStmt:
+            run(SwlGoal(node: children[1], purpose: .sequence, pattern: children[0], loop: id))
+            if body[children[2]].kind != .none { check(condition: children[2]) }
+            check(children[3])
+        case .switchStmt: checkSwitch(id, children)
+        case .caseClause:
+            for item in children.prefix(Int(node.value)) where body[body.child(item, 1)].kind != .none { check(condition: body.child(item, 1)) }
+            check(children.last!)
+        case .doStmt:
+            let explicit = node.flags.contains(.explicit) ? node.thrown : .none
+            if children.count > 1 { caught.append(explicit) }
+            check(children[0])
+            if children.count > 1 { caught.removeLast() }
+            if isNested, failed { return }
+            var type = explicit
+            if type.isNone { type = children.count == 1 || isNested ? types.anyError : thrown(in: children[0]) }
+            if type.isNone { type = types.never }
+            if !isNested { body[id].type = type }
+            for clause in children.dropFirst() {
+                for item in body.children(clause).prefix(Int(body[clause].value)) { match(body.child(item, 0), type) }
+                check(clause)
+            }
+        case .bindingDecl:
+            let pattern = children[0]
+            let written = body[pattern].kind == .typedPattern ? body[pattern].thrown : .none
+            if body[children[1]].kind == .none {
+                if written.isNone { fail(pattern, "type annotation missing in pattern"); poison(pattern) } else { match(pattern, written) }
+                return
+            }
+            run(SwlGoal(node: children[1], wanted: written, purpose: .initialization, pattern: pattern))
+        case .returnStmt: checkReturn(id, children)
+        case .throwStmt:
+            guard let value = children.first else { return }
+            run(SwlGoal(node: value, wanted: thrownHere(), purpose: .thrown))
+        case .yieldStmt:
+            guard context.kind == .accessor, let storage = context.storage else { fail(id, "'yield' can only be used in an accessor"); return }
+            let type = sema.valueType(of: storage)
+            let isRead = context.accessorKind == .read || context.accessorKind == .yieldingBorrow
+            for c in children { run(SwlGoal(node: c, wanted: isRead ? type : inout_(type), purpose: .returned)) }
+        case .thenStmt:
+            guard let value = children.first else { return }
+            if !branchType.isNone { run(SwlGoal(node: value, wanted: branchType, purpose: .branch)) }
+            else {
+                run(SwlGoal(node: value, purpose: .branch))
+                if !failed { branchTypes.append((currentType(value), SwlLoc(node: value, part: .ternary, index: Int32(branchTypes.count)))) }
+            }
+        case .localDecl: if isNested { pendingLocals.append(id) } else { checkLocal(id) }
+        case .deferStmt: check(children[0])
+        case .discardStmt: if let c = children.first { run(SwlGoal(node: c)) }
+        case .breakStmt, .continueStmt, .fallthroughStmt, .availableCondition, .none, .error: break
+        default: run(SwlGoal(node: id))
+        }
+    }
+
+    private func check(condition id: Int32) {
+        switch body[id].kind {
+        case .bindingCondition:
+            let pattern = body.child(id, 0), value = body.child(id, 1)
+            run(SwlGoal(node: value, purpose: .initialization, pattern: pattern, isOptional: body[id].flags.contains(.explicit)))
+        case .availableCondition, .none: break
+        default: run(SwlGoal(node: id, wanted: boolType, purpose: .condition))
+        }
+    }
+
+    /// A pattern alone, against a value whose type is known.
+    private func match(_ pattern: Int32, _ type: SwlType) {
+        if isNested {
+            if hasVariables(type) { failed = true; return }
+            bind(pattern: pattern, type)
+            targets.append(SwlGoal(node: -1, wanted: type, pattern: pattern))
+        } else {
+            targets.removeAll()
+            finish(pattern: pattern, type)
+            runMatches()
+        }
+    }
+    func runMatches() {
+        let list = pendingMatches
+        pendingMatches = []
+        for t in list { run(t) }
+    }
+    /// Its variables have no type that is worth another message.
+    func poison(_ pattern: Int32) {
+        body[pattern].type = .error
+        if body[pattern].kind == .namedPattern { settle(sema.decls[Int(body[pattern].decl)], .error) }
+        for c in body.children(pattern) { poison(c) }
+    }
+
+    private func checkSwitch(_ id: Int32, _ children: [Int32]) {
+        let isFine = run(SwlGoal(node: children[0], purpose: .subject))
+        if isNested, failed { return }
+        let type = isFine ? currentType(children[0]) : .error
+        for clause in children.dropFirst() {
+            for item in body.children(clause).prefix(Int(body[clause].value)) {
+                let pattern = body.child(item, 0)
+                if type.isError { poison(pattern) } else { match(pattern, type) }
+                if isNested, failed { return }
+            }
+            check(clause)
+        }
+        if !isNested, isFine { checkExhaustive(id) } else if isNested { pendingSwitches.append(id) }
+    }
+
+    private func checkReturn(_ id: Int32, _ children: [Int32]) {
+        if closure >= 0, isNested {
+            guard let value = children.first else { require(.conversion, .void, resultType, SwlLoc(node: id, part: .contextual)); return }
+            run(SwlGoal(node: value, wanted: resultType, purpose: .closureResult))
+            return
+        }
+        guard let value = children.first else {
+            if resultType != .void, !resultType.isError { fail(id, "non-void function should return a value") }
+            return
+        }
+        if context.kind == .initializer {
+            guard body[value].kind == .nilLiteral, context.modifiers.contains(.failable) else { fail(id, "'nil' is the only return value permitted in an initializer"); return }
+            body[id].kind = .failStmt
+            body.setChildren(id, [])
+            return
+        }
+        if !opaqueResult.isNone {
+            guard run(SwlGoal(node: value, purpose: .initialization)), types.kind(opaqueResult) == .opaque else { return }
+            let type = currentType(value), owner = sema.decls[Int(types.payload(opaqueResult))], index = Int(types.operand(opaqueResult, 0))
+            if index < owner.opaqueConstraints.count, types.kind(owner.opaqueConstraints[index]) == .existential, !fits(type, existential: owner.opaqueConstraints[index]) {
+                fail(value, "return type of '\(sema.fullName(owner))' requires that '\(sema.text(type))' conform to '\(sema.text(owner.opaqueConstraints[index]))'")
+            } else if !underlying.isNone, underlying != type {
+                fail(value, "'\(sema.fullName(owner))' declares an opaque return type, but the return statements in its body do not have matching underlying types")
+            }
+            underlying = type
+            return
+        }
+        run(SwlGoal(node: value, wanted: resultType, purpose: .returned))
+    }
+
+    /// What a `throw` here has to give.
+    private func thrownHere() -> SwlType {
+        for type in caught.reversed() { return type.isNone ? types.anyError : type }
+        if closure >= 0 {
+            guard let type = closureInfo[closure] else { return types.anyError }
+            let t = SwlType(id: types.operand(type, 1))
+            return t.isNone ? types.anyError : simplify(t)
+        }
+        guard context.kind.isFunction else { return types.anyError }
+        let type = sema.thrownType(of: context)
+        return type.isNone ? types.anyError : type
+    }
+
+    // MARK: What a target requires
+
+    func generate(_ t: inout SwlGoal) {
+        let loc = SwlLoc(node: t.node, part: .contextual)
+        if t.isOptional {
+            // `if let x: T = e`
+            let inner = body[t.pattern].first
+            let written = body[inner].kind == .typedPattern ? body[inner].thrown : .none
+            let v = generate(t.node)
+            let payload = written.isNone ? body[inner].kind == .tuplePattern ? open(inner) : fresh(SwlLoc(node: t.pattern, part: .optionalPayload), .noescape) : openUnbounds(in: written, loc)
+            t.wanted = optional(payload)
+            require(.conversion, v, t.wanted, loc)
+            return
+        }
+        switch t.purpose {
+        case .sequence:
+            let v = generate(t.node)
+            if failed || v.isError { failed = true; return }
+            let s = fresh(SwlLoc(node: t.node, part: .sequence), [.subtype, .noescape])
+            require(.equal, s, v, loc)
+            let written = body[t.pattern].kind == .typedPattern ? body[t.pattern].thrown : .none
+            let element = written.isNone ? fresh(SwlLoc(node: t.pattern, part: .pattern), .noescape) : written
+            add(SwlConstraint(kind: .forEach, a: s, b: element, loc: SwlLoc(node: t.node, part: .sequence)), active: true)
+        default:
+            if t.wanted.isError { failed = true; isReported = true; return }
+            if !t.wanted.isNone { t.wanted = openUnbounds(in: t.wanted, loc) }
+            let v = generate(t.node, t.wanted)
+            if failed { return }
+            if v.isError { failed = true; return }
+            if !t.wanted.isNone { require(.conversion, v, t.wanted, loc) }
+            // `let (a, b) = c ? x : y`: each branch can lose its labels, not the result.
+            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .tuplePattern, strippedKind(t.node) == .ternary { require(.conversion, v, open(t.pattern), loc) }
+        }
+    }
+    private func open(_ pattern: Int32) -> SwlType {
+        guard body[pattern].kind == .tuplePattern else { return fresh(SwlLoc(node: pattern, part: .pattern), .noescape) }
+        return types.tuple(body.children(pattern).map { (open($0), body[$0].label) })
+    }
+
+    /// The type that a target's pattern is matched with, once it is solved.
+    func patternType(_ t: SwlGoal, _ type: SwlType) -> SwlType {
+        switch t.purpose {
+        case .sequence: return shape(t.pattern, elementType(type))
+        default:
+            if !t.wanted.isNone { return simplify(t.wanted) }
+            return shape(t.pattern, rvalues(type))
+        }
+    }
+    /// A tuple pattern's own labels, `(a, b)`, are what its type has.
+    func shape(_ pattern: Int32, _ type: SwlType) -> SwlType {
+        if body[pattern].kind == .somePattern, let inner = object(type) {
+            let new = shape(body[pattern].first, inner)
+            return new == inner ? type : optional(new)
+        }
+        guard body[pattern].kind == .tuplePattern, types.kind(type) == .tuple else { return type }
+        let parts = body.children(pattern), elements = types.tupleElements(type)
+        guard parts.count == elements.count else { return type }
+        return types.tuple(zip(parts, elements).map { (shape($0, $1.type), body[$0].label) })
+    }
+    private func elementType(_ sequence: SwlType) -> SwlType {
+        guard let proto = proto("Sequence"), let element = sema.associatedType(types.name("Element"), in: proto) else { return .error }
+        let t = rvalues(sequence)
+        return reduce(sema.memberType(element, of: types.kind(t) == .dynamicSelf ? types.typeOperand(t, 0) : t))
+    }
+
+    /// Which `makeIterator` and `next` a loop calls.
+    func finish(loop id: Int32, _ type: SwlType) {
+        guard let sequence = proto("Sequence"), let iterator = proto("IteratorProtocol"), let assoc = sema.associatedType(types.name("Iterator"), in: sequence) else { return }
+        var loop = SwlLoop()
+        let me = types.kind(type) == .dynamicSelf ? types.typeOperand(type, 0) : type
+        loop.element = elementType(type)
+        loop.iterator = reduce(sema.memberType(assoc, of: me))
+        (loop.makeIterator, loop.makeSubs) = witness("makeIterator", of: me, sequence)
+        (loop.next, loop.nextSubs) = witness("next", of: loop.iterator, iterator)
+        body.loops[Int(body[id].value)] = loop
+    }
+    /// A requirement as a type meets it, with generic arguments.
+    func witness(_ name: String, of type: SwlType, _ proto: SwlDecl) -> (SwlDecl?, SwlType) {
+        guard let requirement = proto.memberTable[types.name(name)]?.first(where: { $0.kind == .function && $0.parent === proto }) else { return (nil, .none) }
+        guard !types.isTypeParameter(type), let ref = sema.conformance(of: type, to: proto), let found = sema.witness(for: requirement, in: ref) else { return (requirement, types.make(.pack, 0, [type.id])) }
+        let args = found.nominalParent?.kind == .protocol ? [type] : sema.contextSubstitution(of: found.parent!, for: type).args
+        return (found, args.isEmpty ? .none : types.make(.pack, 0, args.map(\.id)))
+    }
+
+    // MARK: Bodies inside expressions
+
+    /// Checks the statements of a closure, a string's interpolation, or the branches of an
+    /// `if` expression, when nothing else can say more about their types.
+    func solveBody(_ c: SwlConstraint) {
+        let outer = (isNested, closure, resultType, caught, branchType, branchTypes)
+        isNested = true
+        defer { (isNested, closure, resultType, caught, branchType, branchTypes) = outer }
+        switch c.kind {
+        case .closureBody:
+            let info = body.closures[Int(c.extra)]
+            for (decl, value) in info.captureList {
+                run(SwlGoal(node: value, purpose: .initialization))
+                if failed { return }
+                let type = currentType(value)
+                let isWrapped = decl.modifiers.contains(.weak) && object(type) == nil
+                setLocal(decl, isWrapped ? optional(type) : type)
+                if isWrapped, let i = targets.lastIndex(where: { $0.node == value }) { targets[i].wanted = optional(type) }
+            }
+            closure = c.extra
+            caught = []
+            let type = simplify(c.a)
+            setClosureType(c.extra, type)
+            resultType = result(type)
+            let statements = body.children(info.node)
+            if info.resultType.isNone, !statements.contains(where: { returnsValue($0) }) {
+                let loc = SwlLoc(node: info.node, part: .closureResult)
+                if statements.isEmpty { require(.bind, resultType, .void, loc) }
+                else if isVariable(resolved(resultType)) { add(SwlConstraint(kind: .defaultable, a: resultType, b: .void, loc: loc)) }
+                if failed { return }
+            }
+            for s in statements { check(s); if failed { return } }
+        case .tapBody:
+            let statements = body.children(c.extra)
+            run(SwlGoal(node: statements[0], wanted: simplify(c.a), purpose: .argument))
+            for s in statements.dropFirst() { if failed { return }; run(SwlGoal(node: s)) }
+        case .statementBody:
+            let type = simplify(c.a)
+            branchType = hasVariables(type) ? .none : type
+            branchTypes = []
+            check(body[c.extra].first)
+            if failed || !branchType.isNone { return }
+            if branchTypes.isEmpty { failed = true; return }
+            let joined = join(branchTypes, SwlLoc(node: c.extra))
+            require(branchTypes.count == 1 ? .conversion : .equal, joined, c.a, c.loc)
+            simplifyAll()
+        default: failed = true
+        }
+    }
+    /// Whether a statement has a `return` with a value in it.
+    private func returnsValue(_ id: Int32) -> Bool {
+        switch body[id].kind {
+        case .failStmt: return true
+        case .returnStmt: return body[id].first >= 0
+        case .closure, .localDecl: return false
+        default: return body[id].kind.isStatement && body.children(id).contains { returnsValue($0) }
+        }
+    }
+    /// What had to wait for the end of the expression around it.
+    func runPending() {
+        while !pendingLocals.isEmpty || !pendingSwitches.isEmpty {
+            let locals = pendingLocals, switches = pendingSwitches
+            pendingLocals = []
+            pendingSwitches = []
+            var seen: Set<Int32> = []
+            for id in locals where seen.insert(id).inserted { checkLocal(id) }
+            for id in switches where seen.insert(id).inserted { checkExhaustive(id) }
+        }
+    }
+
+    // MARK: Messages
+
+    func diagnoseAmbiguity(_ t: SwlGoal, _ solutions: [SwlSolution]) {
+        for (i, o) in solutions[0].overloads.enumerated() where i < solutions[1].overloads.count {
+            guard let other = solutions[1].overloads.first(where: { $0.loc == o.loc }), other.choice.decl != o.choice.decl, o.choice.kind == .decl, o.choice.decl >= 0 else { continue }
+            fail(o.loc.node, "ambiguous use of '\(sema.fullName(sema.decls[Int(o.choice.decl)]))'")
+            return
+        }
+        fail(t.node, "type of expression is ambiguous without a type annotation")
+    }
+
+    /// Finds the smallest part of an expression that is wrong by itself.
+    func diagnose(_ t: SwlGoal) {
+        if let failure { fail(failure.node, failure.message); self.failure = nil; return }
+        let budget = work
+        var list: [Int32] = []
+        var stack = [t.node]
+        while let id = stack.popLast() {
+            list.append(id)
+            if body[id].kind != .closure, body[id].kind != .tap, body[id].kind != .ifExpr, body[id].kind != .switchExpr { stack += body.children(id) }
+        }
+        var spent = 0
+        let kept = body.nodes
+        var known: [Int32: SwlType] = [:]
+        for id in list.reversed() {
+            if body[id].kind == .superRef || body[id].kind == .matchVariable { continue }
+            reset()
+            allowsFree = true
+            let type = generate(id)
+            var solutions: [SwlSolution] = []
+            if !failed { solve(&solutions, mark()) }
+            allowsFree = false
+            spent += work
+            if isReported { return }
+            if solutions.isEmpty, !isTooComplex { explain(id, known); body.nodes = kept; return }
+            if let s = solutions.first {
+                commit(s)
+                let type = simplify(type)
+                known[id] = types.transform(type) { self.types.kind($0) == .variable ? .error : nil }
+            }
+            if spent > budget * 4 + 200_000 { break }
+        }
+        body.nodes = kept
+        if explain(target: t, known[t.node]) { return }
+        if !t.wanted.isNone, let type = known[t.node] {
+            fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.text(type))'"
+                 : "cannot convert value of type '\(sema.text(rvalue(type)))' to \(what(t.purpose)) type '\(sema.text(t.wanted))'")
+        } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.text(rvalue(type)))' to conform to 'Sequence'") }
+        else { fail(t.node, "failed to produce a type for this expression") }
+    }
+    func what(_ p: SwlGoal.Purpose) -> String {
+        switch p {
+        case .initialization: return "specified"
+        case .returned: return "return"
+        case .closureResult: return "closure result"
+        case .condition: return "condition"
+        case .thrown: return "thrown error"
+        case .argument: return "default argument"
+        default: return "expected"
+        }
+    }
+}

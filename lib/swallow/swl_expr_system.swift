@@ -1,0 +1,549 @@
+// The state of the expression checker's solver: type variables, constraints between
+// types, and a trail by which every change is undone when the search goes back. After
+// lib/Sema's ConstraintSystem, ConstraintGraph and CSTrail (swl_expr.swift).
+//
+// A variable is an interned type of kind `variable` with its index in `vars`. Variables
+// that are equal are merged: one stands for all (`find`). A bound variable has a type,
+// which may have variables in it. A constraint is looked at when it is made and whenever
+// a variable in it is bound or merged; it is then solved (retired), wrong (`failed`), or
+// waits. `mark()` and `undo(to:)` bracket an attempt.
+
+struct SwlVarOptions: OptionSet {
+    let rawValue: UInt8
+    static let lvalue = SwlVarOptions(rawValue: 1)
+    static let `inout` = SwlVarOptions(rawValue: 2)
+    static let noescape = SwlVarOptions(rawValue: 4)
+    static let subtype = SwlVarOptions(rawValue: 8)
+    static let pack = SwlVarOptions(rawValue: 16)
+}
+
+struct SwlVar {
+    var loc: SwlLoc
+    var options: SwlVarOptions
+    /// The variable that stands for it, itself unless merged.
+    var parent: Int32
+    var fixed = SwlType.none
+    /// The generic parameter it was opened from, or -1.
+    var param: Int32 = -1
+    /// The literal protocol for a literal's own variable, or -1; and the closure or tap.
+    var literal: Int32 = -1
+    var closure: Int32 = -1
+    var isTap = false
+    /// No other variable of the expression has or had this number; places are used again.
+    var serial: Int32 = 0
+}
+
+enum SwlConstraintKind: UInt8 {
+    /// Two types: the same; the same with an lvalue's object on the right; the same
+    /// but for `inout` against lvalue (a parameter and its use).
+    case bind, equal, bindParam
+    /// `a` can be used as `b`, each kind allowing more.
+    case subtype, conversion, argument, operatorArgument
+    /// `a` conforms to `proto`; for a literal, by a protocol of literals; or some
+    /// supertype of it does.
+    case conforms, literal, transitivelyConforms
+    /// The function type `a`, of the arguments as written, is applied to `b`.
+    case applicable
+    /// `a` is one of `choices[extra]`.
+    case disjunction
+    /// `b` is the member `name` of `a`; in an implicit member, of its metatype.
+    case member, implicitMember
+    /// `b` is what is in the optional `a`; what is loaded from the lvalue `a`.
+    case optionalObject, lvalueObject
+    /// `a` is `b` if nothing says otherwise. The second is for closures.
+    case defaultable, fallback
+    /// `a as! b`
+    case checkedCast
+    /// A chain's result `a` and the type `b` whose member it started with.
+    case chainBase
+    /// `a` is the metatype of what `b` is.
+    case dynamicType
+    /// The body of closure `extra`, whose type is `a`; the same for a string's tap.
+    case closureBody, tapBody
+    /// The branches of the `if` or `switch` expression `extra`, whose value is `a`.
+    case statementBody
+    /// `a` is a class.
+    case classLayout
+    /// `b` is what iterating over `a` gives.
+    case forEach
+    /// Generic arguments `b`, a Pack, for the overload chosen at the location.
+    case arguments
+}
+
+struct SwlConstraint {
+    var kind: SwlConstraintKind
+    var a: SwlType
+    var b: SwlType
+    var loc: SwlLoc
+    var proto: Int32 = -1
+    var name = SwlName.empty
+    var extra: Int32 = -1
+    /// The one conversion to use, once a disjunction chose it.
+    var restriction = SwlRestriction.none
+    /// Of a disjunction between conversions: the relation that is wanted.
+    var relation = SwlConstraintKind.bind
+    /// Which way to go to find the parameter of a trailing closure.
+    var trailing = SwlTrailingMatch.any
+}
+
+enum SwlTrailingMatch: UInt8 { case any, forward, backward }
+
+enum SwlConstraintState: UInt8 { case active, waiting, retired }
+
+enum SwlRestriction: UInt8 {
+    case none, deepEquality, superclass, existential, metatypeToExistential, valueToOptional, optionalToOptional
+    case arrayToPointer, stringToPointer, inoutToPointer, pointerToPointer
+    case arrayUpcast, dictionaryUpcast, setUpcast, anyHashable
+}
+
+struct SwlChoice {
+    enum Kind: UInt8 { case decl, tupleElement, restriction, type, direction, function }
+    var kind = Kind.decl
+    /// A declaration; which tuple element.
+    var decl: Int32 = -1
+    /// What it is a member of; none for others. For `type`, that type.
+    var base = SwlType.none
+    var restriction = SwlRestriction.none
+    var isFavored = false
+    /// Found in what an optional base holds.
+    var isUnwrapped = false
+    var isDisfavored = false
+    var isUnavailable = false
+}
+
+struct SwlTrail {
+    enum Op: UInt8 { case fixed, parent, options, literal, list, state, types, local, disabled, closureType, overload }
+    var op: Op
+    var index: Int32
+    var a: Int32 = 0
+    var b: Int32 = 0
+}
+
+/// How much is wrong with a solution, the worst kind first: 16 bits for each.
+struct SwlScore: Equatable {
+    enum Kind: Int {
+        case hole, unavailable, forwardTrailing, disfavored, viaOptional
+        case forceUnchecked, valueConversion, userConversion, functionConversion, nonDefaultLiteral, collectionUpcast, valueToOptional
+        case emptyExistential, genericPointer, valueToPointer, functionToAutoclosure, missingConformance, unapplied
+    }
+    var w0: UInt64 = 0, w1: UInt64 = 0, w2: UInt64 = 0, w3: UInt64 = 0, w4: UInt64 = 0
+    subscript(_ kind: Kind) -> Int {
+        let shift = UInt64(48 - kind.rawValue % 4 * 16)
+        let word: UInt64
+        switch kind.rawValue / 4 { case 0: word = w0; case 1: word = w1; case 2: word = w2; case 3: word = w3; default: word = w4 }
+        return Int(word >> shift & 0xFFFF)
+    }
+    mutating func add(_ kind: Kind, _ count: Int = 1) {
+        let value = UInt64(min(count, 0xFFFF - self[kind])) << UInt64(48 - kind.rawValue % 4 * 16)
+        switch kind.rawValue / 4 { case 0: w0 += value; case 1: w1 += value; case 2: w2 += value; case 3: w3 += value; default: w4 += value }
+    }
+    static func < (a: SwlScore, b: SwlScore) -> Bool {
+        if a.w0 != b.w0 { return a.w0 < b.w0 }
+        if a.w1 != b.w1 { return a.w1 < b.w1 }
+        if a.w2 != b.w2 { return a.w2 < b.w2 }
+        if a.w3 != b.w3 { return a.w3 < b.w3 }
+        return a.w4 < b.w4
+    }
+    static func + (a: SwlScore, b: SwlScore) -> SwlScore {
+        var out = a
+        for k in 0...Kind.unapplied.rawValue { let kind = Kind(rawValue: k)!; if b[kind] > 0 { out.add(kind, b[kind]) } }
+        return out
+    }
+    /// `b` was there before `a`.
+    static func - (a: SwlScore, b: SwlScore) -> SwlScore {
+        SwlScore(w0: a.w0 - b.w0, w1: a.w1 - b.w1, w2: a.w2 - b.w2, w3: a.w3 - b.w3, w4: a.w4 - b.w4)
+    }
+}
+
+/// A reference and the declaration chosen for it.
+struct SwlOverload {
+    var loc: SwlLoc
+    var choice: SwlChoice
+    /// The type of the reference: without `Self`, an lvalue where it can be changed.
+    var type: SwlType
+    /// The base's instance type with its arguments, or none.
+    var base = SwlType.none
+    /// What stands for the declaration's own generic parameters.
+    var args: [SwlType] = []
+    /// `T!` was unwrapped.
+    var isForced = false
+}
+
+/// Which arguments go to which parameters of a call.
+struct SwlMatch {
+    var loc: SwlLoc
+    /// For each parameter the arguments, by their index.
+    var arguments: [[Int32]]
+    var function: SwlType
+    var isForward = false
+}
+
+struct SwlOpening {
+    var loc: SwlLoc
+    /// The variable for the opened value's type, and the existential.
+    var variable: Int32
+    var existential: SwlType
+}
+
+struct SwlMemberKey: Hashable {
+    var type: SwlType
+    var name: SwlName
+}
+
+struct SwlMark {
+    var trail: Int, vars: Int, constraints: Int, choices: Int, overloads: Int, typed: Int, matches: Int
+    var openings: Int, forcedNodes: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
+    var score: SwlScore
+}
+
+enum SwlMatchResult { case solved, failed, unsolved }
+
+extension SwlExprChecker {
+    // MARK: Variables
+
+    func fresh(_ loc: SwlLoc, _ options: SwlVarOptions = []) -> SwlType {
+        let id = Int32(vars.count)
+        if vars.count >= SwlExprChecker.maxVariables { isTooComplex = true; failed = true }
+        serials += 1
+        vars.append(SwlVar(loc: loc, options: options, parent: id, serial: serials))
+        varLists.append([])
+        scopeVars.append(id)
+        return types.make(.variable, id)
+    }
+    func index(_ t: SwlType) -> Int { Int(types.payload(t)) }
+    func find(_ id: Int) -> Int {
+        var at = id
+        while Int(vars[at].parent) != at { at = Int(vars[at].parent) }
+        return at
+    }
+    func options(_ t: SwlType) -> SwlVarOptions { vars[find(index(t))].options }
+
+    /// What a type is by now, as far as its outermost part: a bound variable's type,
+    /// the variable that stands for a merged one, an associated type that is known.
+    func resolved(_ t: SwlType) -> SwlType {
+        var t = t
+        while hasVariables(t) {
+            switch types.kind(t) {
+            case .variable:
+                let root = find(index(t))
+                let fixed = vars[root].fixed
+                if fixed.isNone { return types.make(.variable, Int32(root)) }
+                t = fixed
+            case .member:
+                let new = simplify(t)
+                if new == t { return t }
+                t = new
+            default: return t
+            }
+        }
+        return t
+    }
+    func resolvedValue(_ t: SwlType) -> SwlType {
+        let t = resolved(t)
+        return types.kind(t) == .lvalue ? resolved(types.typeOperand(t, 0)) : t
+    }
+
+    /// With all that is known of its variables put in.
+    func simplify(_ t: SwlType) -> SwlType {
+        guard hasVariables(t) else { return t }
+        return types.transform(t, only: .hasVariable) { v in
+            switch self.types.kind(v) {
+            case .variable:
+                let root = self.find(self.index(v))
+                let fixed = self.vars[root].fixed
+                return fixed.isNone ? self.types.make(.variable, Int32(root)) : self.simplify(fixed)
+            case .member:
+                let old = self.types.typeOperand(v, 0)
+                let base = self.simplify(old)
+                if self.isVariableOrMember(base) { return base == old ? v : self.types.make(.member, self.types.payload(v), [base.id]) }
+                return self.reduce(self.sema.memberType(self.sema.decls[Int(self.types.payload(v))], of: self.memberBase(base)))
+            default: return nil
+            }
+        }
+    }
+    /// What an associated type is looked up in.
+    private func memberBase(_ t: SwlType) -> SwlType {
+        let t = rvalue(t)
+        return types.kind(t) == .dynamicSelf ? types.typeOperand(t, 0) : t
+    }
+
+    /// Every unbound variable in a type.
+    func variables(in t: SwlType, _ f: (Int) -> Void) {
+        guard hasVariables(t) else { return }
+        var seen: [Int32] = []
+        var stack = [t]
+        while let next = stack.popLast() {
+            if !hasVariables(next) || seen.contains(next.id) { continue }
+            seen.append(next.id)
+            if types.kind(next) == .variable {
+                let root = find(index(next))
+                let fixed = vars[root].fixed
+                if !fixed.isNone { stack.append(fixed) }
+                else {
+                    let type = types.make(.variable, Int32(root))
+                    if type != next { if seen.contains(type.id) { continue }; seen.append(type.id) }
+                    f(root)
+                }
+                continue
+            }
+            types.forEachOperand(next) { stack.append($0) }
+        }
+    }
+    func occurs(_ id: Int, in t: SwlType) -> Bool {
+        var found = false
+        variables(in: t) { if $0 == id { found = true } }
+        return found
+    }
+
+    func setOptions(_ id: Int, _ new: SwlVarOptions) {
+        if vars[id].options == new { return }
+        trail.append(SwlTrail(op: .options, index: Int32(id), a: Int32(vars[id].options.rawValue)))
+        vars[id].options = new
+    }
+
+    /// Gives an unbound variable its type.
+    func assign(_ id: Int, _ type: SwlType) {
+        trail.append(SwlTrail(op: .fixed, index: Int32(id)))
+        vars[id].fixed = type
+        activate(id)
+    }
+    func merge(_ a: Int, _ b: Int) {
+        if a == b { return }
+        // The older one stands for both.
+        let (keep, drop) = a < b ? (a, b) : (b, a)
+        let options = vars[keep].options
+        var new = options.intersection(vars[drop].options)
+        if !options.union(vars[drop].options).isDisjoint(with: .subtype) { new.insert(.subtype) }
+        setOptions(keep, new)
+        if vars[keep].literal < 0, vars[drop].literal >= 0 {
+            trail.append(SwlTrail(op: .literal, index: Int32(keep), a: -1))
+            vars[keep].literal = vars[drop].literal
+        }
+        trail.append(SwlTrail(op: .parent, index: Int32(drop), a: vars[drop].parent))
+        vars[drop].parent = Int32(keep)
+        activate(drop)
+        activate(keep)
+        noteList(keep)
+        varLists[keep] += varLists[drop]
+    }
+    private func noteList(_ id: Int) { trail.append(SwlTrail(op: .list, index: Int32(id), a: Int32(varLists[id].count))) }
+    private func activate(_ id: Int) {
+        for c in varLists[id] where states[Int(c)] == .waiting && c >= floor {
+            trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
+            states[Int(c)] = .active
+            worklist.append(c)
+        }
+    }
+
+    // MARK: Constraints
+
+    @discardableResult
+    func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
+        let id = Int32(constraints.count)
+        constraints.append(c)
+        origins.append((c.a, c.b))
+        states.append(active ? .active : .waiting)
+        varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
+        scopeConstraints.append(id)
+        if active { worklist.append(id) }
+        return id
+    }
+    func varsOfConstraint(_ c: SwlConstraint, _ f: (Int) -> Void) {
+        var seen: [Int] = []
+        func one(_ v: Int) { if !seen.contains(v) { seen.append(v); f(v) } }
+        variables(in: c.a, one)
+        if !c.b.isNone { variables(in: c.b, one) }
+        // What the overloads are members of.
+        if c.kind == .disjunction {
+            var last = SwlType.none
+            for choice in choices[Int(c.extra)] where !choice.base.isNone && choice.base != last { last = choice.base; variables(in: last, one) }
+        }
+    }
+    func retire(_ id: Int32) {
+        trail.append(SwlTrail(op: .state, index: id, a: Int32(states[Int(id)].rawValue)))
+        states[Int(id)] = .retired
+    }
+    func setTypes(_ id: Int32, _ a: SwlType, _ b: SwlType) {
+        let old = constraints[Int(id)]
+        if old.a == a, old.b == b { return }
+        trail.append(SwlTrail(op: .types, index: id, a: old.a.id, b: old.b.id))
+        constraints[Int(id)].a = a
+        constraints[Int(id)].b = b
+        varsOfConstraint(constraints[Int(id)]) { v in
+            if !varLists[v].contains(id) { noteList(v); varLists[v].append(id) }
+        }
+    }
+
+    /// Requires a relation: solves it now, or keeps it for later.
+    func require(_ kind: SwlConstraintKind, _ a: SwlType, _ b: SwlType, _ loc: SwlLoc) {
+        if failed { return }
+        switch match(a, b, kind, loc) {
+        case .solved: break
+        case .failed: failed = true
+        case .unsolved: add(SwlConstraint(kind: kind, a: a, b: b, loc: loc))
+        }
+    }
+    func requireConformance(_ type: SwlType, _ proto: SwlDecl, _ loc: SwlLoc, _ kind: SwlConstraintKind = .conforms) {
+        if failed { return }
+        let c = SwlConstraint(kind: kind, a: type, b: .none, loc: loc, proto: proto.id)
+        switch simplifyConformance(c) {
+        case .solved: break
+        case .failed: failed = true
+        case .unsolved: add(c)
+        }
+    }
+
+    /// Looks at every constraint whose variables changed, until nothing changes.
+    func simplifyAll() {
+        while let id = worklist.popLast() {
+            if failed { worklist.removeAll(keepingCapacity: true); return }
+            if states[Int(id)] != .active { continue }
+            work += 1
+            if work > SwlExprChecker.maxWork { isTooComplex = true; failed = true; worklist.removeAll(); return }
+            switch simplify(id) {
+            case .solved: retire(id)
+            case .failed: failed = true
+            case .unsolved:
+                if states[Int(id)] == .active {
+                    trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
+                    states[Int(id)] = .waiting
+                    let c = constraints[Int(id)]
+                    // Whether a pointer's parameter was known by itself makes a difference (convert).
+                    let isPointer = c.kind == .argument && pointerKind(withoutOptionals(c.b)) != nil
+                    setTypes(id, simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
+                }
+            }
+        }
+        if failed { worklist.removeAll(keepingCapacity: true) }
+    }
+
+    func simplify(_ id: Int32) -> SwlMatchResult {
+        let c = constraints[Int(id)]
+        switch c.kind {
+        case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument:
+            if c.restriction != .none { return simplify(restriction: c.restriction, resolved(c.a), resolved(c.b), c.kind, c.loc) }
+            return match(c.a, c.b, c.kind, c.loc)
+        case .conforms, .literal, .transitivelyConforms: return simplifyConformance(c)
+        case .applicable: return simplifyApplicable(c)
+        case .disjunction: return simplifyDisjunction(id)
+        case .member, .implicitMember: return simplifyMember(c)
+        case .optionalObject: return simplifyOptionalObject(c)
+        case .lvalueObject:
+            let a = resolved(c.a)
+            if isVariableOrMember(a) { return .unsolved }
+            guard isLValue(a) else { return .failed }
+            return match(types.typeOperand(a, 0), c.b, .equal, c.loc) == .failed ? .failed : later(.equal, types.typeOperand(a, 0), c.b, c.loc)
+        case .defaultable, .fallback:
+            return isVariableOrMember(resolved(c.a)) ? .unsolved : .solved
+        case .checkedCast: return simplifyCast(c)
+        case .chainBase: return simplifyChainBase(c)
+        case .dynamicType:
+            let b = resolvedValue(c.b)
+            if isVariableOrMember(b) { return .unsolved }
+            let type = types.kind(b) == .existential ? types.make(.existentialMetatype, 0, [b.id]) : types.metatype(b)
+            require(.bind, c.a, type, c.loc)
+            return failed ? .failed : .solved
+        case .closureBody, .tapBody, .statementBody: return .unsolved
+        case .classLayout:
+            let a = resolvedValue(c.a)
+            if isVariableOrMember(a) { return .unsolved }
+            if types.isTypeParameter(a) { return signature?.isClass(a) == true ? .solved : .failed }
+            return sema.isClassType(a) ? .solved : .failed
+        case .forEach: return simplifyForEach(c)
+        case .arguments: return simplifyArguments(c)
+        }
+    }
+    /// For a constraint that has turned into another.
+    func later(_ kind: SwlConstraintKind, _ a: SwlType, _ b: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
+        require(kind, a, b, loc)
+        return failed ? .failed : .solved
+    }
+
+    // MARK: Undoing
+
+    func mark() -> SwlMark {
+        SwlMark(trail: trail.count, vars: vars.count, constraints: constraints.count, choices: choices.count, overloads: overloads.count, typed: typed.count,
+                matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
+                scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
+    }
+    func undo(to m: SwlMark) {
+        while trail.count > m.trail {
+            let e = trail.removeLast()
+            let i = Int(e.index)
+            switch e.op {
+            case .fixed: vars[i].fixed = .none
+            case .parent: vars[i].parent = e.a
+            case .options: vars[i].options = SwlVarOptions(rawValue: UInt8(e.a))
+            case .literal: vars[i].literal = e.a
+            case .overload: overloadIndex[e.index] = e.a < 0 ? nil : e.a
+            case .list: varLists[i].removeLast(varLists[i].count - Int(e.a))
+            case .state: states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
+            case .types: constraints[i].a = SwlType(id: e.a); constraints[i].b = SwlType(id: e.b)
+            case .local: localTypes[e.index] = e.a < 0 ? nil : SwlType(id: e.a)
+            case .disabled: disabled[Int(e.index)][Int(e.a) >> 6] &= ~(1 << UInt64(e.a & 63))
+            case .closureType: closureInfo[e.index] = e.a < 0 ? nil : SwlType(id: e.a)
+            }
+        }
+        vars.removeLast(vars.count - m.vars)
+        varLists.removeLast(varLists.count - m.vars)
+        constraints.removeLast(constraints.count - m.constraints)
+        origins.removeLast(origins.count - m.constraints)
+        states.removeLast(states.count - m.constraints)
+        choices.removeLast(choices.count - m.choices)
+        // The next set with such a number is another one.
+        if disabled.count > m.choices { disabled.removeLast(disabled.count - m.choices) }
+        if analyses.count > m.choices { analyses.removeLast(analyses.count - m.choices) }
+        overloads.removeLast(overloads.count - m.overloads)
+        typed.removeLast(typed.count - m.typed)
+        matches.removeLast(matches.count - m.matches)
+        openings.removeLast(openings.count - m.openings)
+        forcedNodes.removeLast(forcedNodes.count - m.forcedNodes)
+        defaulted.removeLast(defaulted.count - m.defaulted)
+        targets.removeLast(targets.count - m.targets)
+        restrictions.removeLast(restrictions.count - m.restrictions)
+        scopeVars.removeLast(max(0, scopeVars.count - m.scopeVars))
+        scopeConstraints.removeLast(max(0, scopeConstraints.count - m.scopeConstraints))
+        score = m.score
+        failed = isTooComplex
+        worklist.removeAll(keepingCapacity: true)
+    }
+
+    func setLocal(_ decl: SwlDecl, _ type: SwlType) {
+        trail.append(SwlTrail(op: .local, index: decl.id, a: localTypes[decl.id]?.id ?? -1))
+        localTypes[decl.id] = type
+    }
+    func setClosureType(_ closure: Int32, _ type: SwlType) {
+        trail.append(SwlTrail(op: .closureType, index: closure, a: closureInfo[closure]?.id ?? -1))
+        closureInfo[closure] = type
+    }
+    func add(_ o: SwlOverload) {
+        trail.append(SwlTrail(op: .overload, index: o.loc.node, a: overloadIndex[o.loc.node] ?? -1))
+        overloadIndex[o.loc.node] = Int32(overloads.count)
+        overloads.append(o)
+    }
+    func overload(at node: Int32) -> SwlOverload? { overloadIndex[node].map { overloads[Int($0)] } }
+    func disable(_ list: Int32, _ choice: Int) {
+        if isDisabled(list, choice) { return }
+        while disabled.count <= Int(list) { disabled.append([]) }
+        if disabled[Int(list)].isEmpty { disabled[Int(list)] = [UInt64](repeating: 0, count: (choices[Int(list)].count + 63) / 64) }
+        disabled[Int(list)][choice >> 6] |= 1 << UInt64(choice & 63)
+        trail.append(SwlTrail(op: .disabled, index: list, a: Int32(choice)))
+    }
+    func isDisabled(_ list: Int32, _ choice: Int) -> Bool {
+        guard Int(list) < disabled.count, choice >> 6 < disabled[Int(list)].count else { return false }
+        return disabled[Int(list)][choice >> 6] >> UInt64(choice & 63) & 1 != 0
+    }
+    func disabledBits(_ list: Int32) -> [UInt64] { Int(list) < disabled.count ? disabled[Int(list)] : [] }
+
+    /// Nothing is left of the last expression.
+    func reset() {
+        vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
+        constraints.removeAll(keepingCapacity: true); origins.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
+        choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
+        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
+        trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
+        scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
+        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
+        serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
+    }
+}

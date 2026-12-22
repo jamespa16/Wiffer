@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Compares Swallow's declaration checker with the pinned swiftc over real code.
 #
-#   tools/swallow/oracle/compare.sh [stdlib] [cases] [reached] [fixtures] [swallow] [kernel] [<program>...] [all]
+#   tools/swallow/oracle/compare.sh [build] [stdlib] [cases] [reached] [fixtures] [swallow] [kernel] [<program>...] [all]
 #
-# stdlib, a program, kernel, swallow (lib/swallow itself): every fact about every
+# build: only the comparison's own program. stdlib, a program, kernel, swallow (lib/swallow itself): every fact about every
 # declaration of that module. cases: vendor/swift-tests/embedded, one file at a time.
 # reached: the witness tables of reached.txt. fixtures: writes the files that the host
 # tests compare with (lib/swallow/tests/sema), if there is no difference.
+#
+# x:<program>, x:lib/<library>, x:<file>.swift: every expression, pattern and loop of the bodies of that
+# program, or of one library or file by itself (expressions.py), with the time for each.
 #
 # The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
 # $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
@@ -20,21 +23,24 @@ SWIFT=swiftc
 mkdir -p $O/src $O/cases
 
 # The front end as a library of its own, optimised, then the checker, not.
-if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-syntax/Sources -name '*.swift' ! -name 'swl_sema*' -newer $O/libSwlFront.a | head -1)" ]]; then
+if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-syntax/Sources -name '*.swift' ! -name 'swl_sema*' ! -name 'swl_expr*' ! -name 'swl_stmt*' -newer $O/libSwlFront.a | head -1)" ]]; then
   echo "building the front end"
   rm -f $O/src/*
   # shellcheck disable=SC2046
-  for f in $(ls lib/swallow/*.swift | grep -v swl_sema) $(cat lib/swallow/SRCS); do
+  for f in $(ls lib/swallow/*.swift | grep -v 'swl_\(sema\|expr\|stmt\)') $(cat lib/swallow/SRCS); do
     sed 's/#if !hasFeature(Embedded)/#if false/; s/#if hasFeature(Embedded)/#if true/' "$f" > "$O/src/$(basename "$f")"
   done
   "$SWIFT" -O -Xfrontend -sil-verify-none -Xllvm -sil-disable-pass=copy-propagation -wmo -parse-as-library -enable-testing \
     -module-name SwlFront -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" -emit-module \
     -emit-module-path $O/SwlFront.swiftmodule -emit-library -static -o $O/libSwlFront.a $O/src/*.swift 2> $O/front.log
 fi
+# The checker is built again only if it changed.
+if [[ ! -f $O/swallow-facts || -n "$(find $O/libSwlFront.a $T/facts_main.swift lib/swallow/swl_sema*.swift lib/swallow/swl_expr*.swift lib/swallow/swl_stmt*.swift -newer $O/swallow-facts | head -1)" ]]; then
 rm -rf $O/src $O/swallow-facts; mkdir -p $O/src
-for f in lib/swallow/swl_sema*.swift $T/facts_main.swift; do { printf '@testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
-"$SWIFT" -Onone -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
+for f in $(ls lib/swallow/*.swift | grep 'swl_\(sema\|expr\|stmt\)') $T/facts_main.swift; do { printf '@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) @testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
+"$SWIFT" -Onone -D SWL_TRACE -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
   -I $O $O/src/*.swift $O/libSwlFront.a -o $O/swallow-facts 2> $O/facts.log || { grep error: $O/facts.log; exit 1; }
+fi
 
 git ls-files 'vendor/swift-stdlib/*.swift' > $O/Swift.list
 status=0
@@ -62,12 +68,28 @@ program() {
   facts "$module" "@$O/$n.list" "$O/$n"
   differences "$n"
 }
+bodies() {
+  local what="$1" n flags=(); n="$(basename "$what" .swift)"
+  case "$what" in
+  *.swift) flags=(--flag=-parse-as-library); echo "$what" > "$O/$n.list" ;;
+  lib/*) flags=(--flag=-parse-as-library); ls "$what"/*.swift > "$O/$n.list" ;;
+  *) grep '\.swift$' "$CMD/$n" > "$O/$n.list" ;;
+  esac
+  echo "=== expressions of $what"
+  [[ -f $O/Swift.usrs ]] || python3 $T/expressions.py usrs $O/Swift.usrs --stdlib "@$O/Swift.list"
+  [[ -f "$O/$n.x" ]] || python3 $T/expressions.py facts "$O/$n.x" --usrs $O/Swift.usrs --module main ${flags[@]+"${flags[@]}"} "@$O/$n.list"
+  $O/swallow-facts "${CONDITIONS[@]}" --expressions --time --facts main --module SwiftShims lib/swallow/shims/SwiftShims.swift \
+    --module Swift "@$O/Swift.list" --module main "@$O/$n.list" > "$O/$n.y" 2> "$O/$n.xdiag" || { tail -5 "$O/$n.xdiag"; status=1; }
+  grep -E ' error: |^expressions|^check|errors, ' "$O/$n.xdiag" | tail -${SHOW:-5}
+  python3 $T/expressions.py diff "$O/$n.x" "$O/$n.y" --show "${SHOW:-5}" --allow $T/allow-expressions.txt || status=1
+}
 stdlib() { echo "=== stdlib"; oracle Swift --stdlib "@$O/Swift.list"; facts Swift "" "$O/Swift"; differences Swift; }
 
 [[ $# -gt 0 ]] || set -- stdlib cases
 [[ "$1" != all ]] || set -- stdlib cases swallow $(ls "$CMD") reached
 for what in "$@"; do
   case "$what" in
+  build) ;;
   stdlib) stdlib ;;
   cases) echo "=== cases"; python3 $T/cases.py $O/swallow-facts $O/Swift.list $O/cases || status=1 ;;
   reached)
@@ -82,7 +104,13 @@ for what in "$@"; do
       python3 $T/oracle.py facts "$O/$n.oracle" --module main --flag=-parse-as-library "$F/$n.swift"
       facts main "$F/$n.swift" "$O/$n"
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
+    done
+    F=lib/swallow/tests/expr
+    for n in calls statements; do
+      SHOW=0 bodies "$F/$n.swift"
+      python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
     done ;;
+  x:*) bodies "${what#x:}" ;;
   *) program "$what" ;;
   esac
 done

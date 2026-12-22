@@ -160,6 +160,8 @@ public final class SwlTypes {
         var a: Int32
         var first: Int32
         var count: Int32
+        /// Types in it, counting one that is there twice twice: `(T, T)` of `(U, U)` of ...
+        var size: Int32
     }
     private(set) var nodes: [Node] = []
     private(set) var operands: [Int32] = []
@@ -168,7 +170,8 @@ public final class SwlTypes {
     private var nameIDs: [String: Int32] = ["": 0]
     /// A type taller than this is an error: nothing real comes close.
     static let maxDepth = 120
-    /// Set when a type went over `maxDepth`, and cleared by whoever reports it.
+    static let maxSize = 1 << 16
+    /// Set when a type went over `maxDepth` or `maxSize`, and cleared by whoever reports it.
     var overflowed = false
     /// `Never` and `any Error`, once the stdlib's declarations are known: a function
     /// that throws(Never) doesn't throw, and `throws(any Error)` is `throws`.
@@ -235,7 +238,7 @@ public final class SwlTypes {
             slot = (slot + 1) & (table.count - 1)
         }
         var flags = extra
-        var depth = 0
+        var depth = 0, size = 1
         let protocols = kind == .existential ? Int(ops[1]) : 0
         for (i, op) in ops.enumerated() where op >= 0 && isTypeOperand(kind, i, protocols, a) {
             // The members of Self in an existential don't make it generic.
@@ -243,6 +246,7 @@ public final class SwlTypes {
             let node = nodes[Int(op)]
             flags.formUnion(node.flags)
             depth = max(depth, Int(node.depth))
+            size += Int(node.size)
         }
         switch kind {
         case .param: flags.insert(.hasParam)
@@ -253,9 +257,9 @@ public final class SwlTypes {
         case .pack, .packExpansion: flags.insert(.hasPack)
         default: break
         }
-        if depth >= SwlTypes.maxDepth || nodes.count >= 1 << 30 { overflowed = true; return .error }
+        if depth >= SwlTypes.maxDepth || size > SwlTypes.maxSize || nodes.count >= 1 << 30 { overflowed = true; return .error }
         let id = Int32(nodes.count)
-        nodes.append(Node(kind: kind, flags: flags, depth: UInt8(depth + 1), a: a, first: Int32(operands.count), count: Int32(ops.count)))
+        nodes.append(Node(kind: kind, flags: flags, depth: UInt8(depth + 1), a: a, first: Int32(operands.count), count: Int32(ops.count), size: Int32(size)))
         operands.append(contentsOf: ops)
         table[slot] = id
         if nodes.count * 2 > table.count { grow() }
@@ -282,8 +286,9 @@ public final class SwlTypes {
 
     // MARK: Reading types
 
-    @inline(__always) func kind(_ t: SwlType) -> SwlTypeKind { nodes[Int(t.id)].kind }
-    @inline(__always) func flags(_ t: SwlType) -> SwlTypeFlags { nodes[Int(t.id)].flags }
+    /// `none` is as good as an error.
+    @inline(__always) func kind(_ t: SwlType) -> SwlTypeKind { t.id < 0 ? .error : nodes[Int(t.id)].kind }
+    @inline(__always) func flags(_ t: SwlType) -> SwlTypeFlags { t.id < 0 ? .hasError : nodes[Int(t.id)].flags }
     @inline(__always) func payload(_ t: SwlType) -> Int32 { nodes[Int(t.id)].a }
     @inline(__always) func operandCount(_ t: SwlType) -> Int { Int(nodes[Int(t.id)].count) }
     @inline(__always) func operand(_ t: SwlType, _ i: Int) -> Int32 { operands[Int(nodes[Int(t.id)].first) + i] }

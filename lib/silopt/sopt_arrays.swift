@@ -8,7 +8,7 @@ public enum ArrayCallKind: Int {
   case arrayUninitialized, arrayUninitializedIntrinsic, arrayFinalizeIntrinsic
 }
 
-private func soptArrayKind(_ f: Function) -> ArrayCallKind {
+func soptArrayKind(_ f: Function) -> ArrayCallKind {
   for a in f.bridged.node.nsilSemanticsAttrs {
     let kind: ArrayCallKind
     switch String(a) {

@@ -24,7 +24,7 @@ extension GlobalValueInst : Simplifiable, SILCombineSimplifiable {
     defer { users.deinitialize() }
 
     if checkUsers(of: self, users: &users) {
-      for inst in users {
+      for inst in users where !inst.isDeleted {
         context.erase(instruction: inst)
       }
     }

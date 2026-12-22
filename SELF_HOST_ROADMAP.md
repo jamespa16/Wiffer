@@ -931,8 +931,8 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
-**As built, upper half: `lib/sillower` (2026-12-22).** Open: `test/embedded` and the
-vendored passes in the route.
+**As built, upper half: `lib/sillower` (2026-12-22).** Open: the vendored passes in the
+route, size and speed.
 
 - **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
   kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
@@ -941,6 +941,8 @@ vendored passes in the route.
   host-only, as with upstream's build).
 - **Speed:** that test262 sample took 576 s against 239 s with upstream's build (QEMU
   TCG, one run each on a busy machine).
+  A later pair, after the copies by words, took 930 s and 342 s: the same tests pass, and
+  both builds were slower, probably from load; it was not run again on a quiet machine.
 - **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
   kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
   compared: types with type parameters, and at most 11 per program that SIL source can't
@@ -957,6 +959,21 @@ vendored passes in the route.
 - At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
   `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
   ours needs only the first.
+- **`test/embedded`: 134 of the 159 programs that can be compared pass** (210 tests; the
+  other 51 have nothing to compare, 25 of them because they are about concurrency).
+  `tools/swallow/embedded/floor.txt` has every test with its cause. The 25 that fail: key
+  paths (11), opaque types (3), the order of two releases (2, where `swiftc` with our
+  `-disable-swift-specific-llvm-optzns` does as we do), and nine more, among
+  them `simd`, `Atomic`'s raw layout and `CollectionDifference`.
+- **Checks in the build:** every program is searched for functions that were left out;
+  `WIFFER_COMPILER=sil-route-verified` verifies each of the 31,397 functions' SIL too.
+- **Copies by words** in boot.swift and libwiffer's `start.S`, for both compilers: under
+  TCG 4 KB takes about 0.8 ns a byte against 22 with a byte loop or `rep movsb`. Not
+  measured on a real CPU.
+- **Where the time goes in js:** `JSOp(rawValue:)` is a chain of compares, about 110
+  instructions per opcode and 38 % of richards; then uniqueness checks, which upstream
+  inlines, and `Heap.allocate`. **Where the size goes:** constants into registers, stack
+  loads and register moves are half of the difference.
 
 ---
 
@@ -1030,6 +1047,28 @@ The biggest phase, and the one most likely to slip.
 **Done when:** the whole tree, Swallow included, type-checks and the
 oracle diff is empty.
 
+**As built, part 1 (2026-12-22):** `lib/swallow/swl_expr*.swift` and `swl_stmt_*.swift`,
+9,000 lines.
+
+- **Equal to `swiftc -dump-ast`** at every node compared (declaration, generic arguments,
+  type, implicit conversions, captures): 18 libraries with what they depend on (bytes to
+  layout, crypto, tls, wld, siltext; 198,447 facts for layout) and hello, wc, ping, nettest,
+  clock, wintest, fetch and vkcompute. js and browse check without errors (33 s and 75 s in
+  an -Onone build, 333 and 555 MB) but haven't been compared.
+- **Upstream's search order is part of the language.** Its solver stops at the first
+  group of overloads that works, so its favouring (CSOptimizer) and the order in which it tries
+  bindings decide what a program means; ranking alone isn't enough. The solver is
+  therefore a port of lib/Sema's behaviour in Swift; the files name their sources.
+- **Limits:** 1,000,000 steps per expression (the most in our tree: 84,844, in browse),
+  65,536 parts per type, 4M nodes per body.
+- **Wrong programs:** errors on the same 87 lines as `swiftc` in our test file; the wording is
+  often more general.
+- **The stdlib's conditions** are `SWIFT_USE_EMBEDDED_SWIFT_PLATFORM` and
+  `SWIFT_STDLIB_HAS_STDIN`, by what the toolchain's own module contains.
+- **Open:** the stdlib's bodies (opened existentials, `withoutActuallyEscaping`), the
+  kernel (`bridge.h`), Swallow itself (key paths, parameter packs, `any`), upstream's
+  error tests, optimised timings.
+
 ---
 
 ## Phase SH9: SILGen and the pass pipeline
@@ -1054,8 +1093,8 @@ only running Swallow itself) builds every binary, and `./run.sh --test`,
 `--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
 green.
 
-**In progress (2026-12-22).** SILGen waits for SH8. The mandatory passes don't: they are
-written against `swiftc`'s SIL.
+**In progress (2026-12-22).** SILGen (`lib/silgen`) has started on SH8's typed tree. The
+mandatory passes are written against `swiftc`'s SIL meanwhile.
 
 - **Generic specialiser, done** (`lib/silopt/sopt_specialize*.swift`): functions, class
   methods with their vtables, witness methods with their tables, `partial_apply` with

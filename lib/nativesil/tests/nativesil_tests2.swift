@@ -382,6 +382,19 @@ func ntTestSSAUpdater(_ t: Tests, _ w: NtWorld) {
     u2.deinitialize()
     t.check(f.native.isCleared, "sets are given back")
 
+    // Blocks that only reach each other, as folding a branch leaves them behind, and one after them.
+    let d = w.function("dead", [(w.i1, .Direct_Unowned)], [(w.i64, .Unowned)])
+    let dead = d.block(), dead2 = d.block(), out = d.block()
+    let four = d.b.createIntegerLiteral(4, type: w.i64)
+    _ = d.b.createBranch(to: out)
+    _ = d.at(dead).createCondBranch(condition: d.args(0), trueBlock: dead2, falseBlock: out)
+    _ = d.at(dead2).createBranch(to: dead)
+    var u3 = SSAUpdater(type: w.i64, ownership: .none, d.context)
+    u3.addAvailableValue(four, in: d.entry)
+    t.check(u3.getValue(atBeginOf: dead2) is Undef, "undef in an unreachable cycle")
+    t.check(u3.getValue(atBeginOf: out) == four, "and the value after it")
+    u3.deinitialize()
+
     // Phi updates: a guaranteed phi gets its borrowed_from and its reborrow flag.
     let g = w.function("reborrow", [(w.c, .Direct_Owned), (w.i1, .Direct_Unowned)])
     let l = g.block(), r = g.block(), m = g.block()
