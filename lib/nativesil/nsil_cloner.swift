@@ -54,6 +54,8 @@ final class NsilInstCloner {
   var inlinedAt: NsilDebugScope? = nil
   /// Instructions without results that `cloneBlocks` skips.
   var leavesOut: [NsilInstKind] = []
+  /// The memory of variables loses their names (mandatory inlining).
+  var dropsVariables = false
   /// The clone will be in debug reconstruction blocks or globals: no archetype definitions.
   var definesArchetypes = true
   /// Specialising: the function that is cloned. A call of itself with the same substitutions
@@ -176,6 +178,7 @@ final class NsilInstCloner {
     }
     if kind.category == .term { module.setSuccessors(c, BridgedInstruction(p).successorTargets.map { blocks[$0] ?? $0 }) }
     if let environment { module.registerArchetype(environment, c) }
+    if dropsVariables, n.nsilKind == .allocStackInst || n.nsilKind == .allocBoxInst { m.debugExtra?.variable = nil }
     if let block = n.debugExtra?.block { m.debugExtra!.block = cloneReconstruction(block) }
     if kind.category == .single { values[p] = c }
     return c
