@@ -294,6 +294,7 @@ extension NsilModule {
       if let e = n.extra {
         if let s = e.successors { successorPool.deallocate(s, e.numSuccessors) }
         for r in e.results { nsilFree(r) }
+        if let env = n.detail?.environment, archetypes[env.id] == p { archetypes[env.id] = nil }
         if let d = e as? NsilDebugExtra, let b = d.block { freeBlocks(b) }
       }
     }

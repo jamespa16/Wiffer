@@ -54,7 +54,7 @@ extension NsilASTContext {
          .existentialMetatype, .integer, .unmanagedStorage:
       return .trivial
     case .builtinRawPointer: return [.trivial, .containsRawPointer]
-    case .builtinNativeObject, .builtinBridgeObject, .unownedStorage, .box: return [.customDeinit]
+    case .builtinNativeObject, .builtinBridgeObject, .builtinImplicitActor, .unownedStorage, .box: return [.customDeinit]
     case .builtinUnsafeValueBuffer, .builtinDefaultActorStorage, .builtinNonDefaultDistributedActorStorage:
       return [.addressOnly, .customDeinit]
     case .weakStorage: return [.addressOnly, .customDeinit]
@@ -104,16 +104,20 @@ extension NsilASTContext {
 
   private func typeParameterProperties(_ t: BridgedASTType, _ sig: BridgedGenericSignature) -> NsilTypeProperties {
     if sig.requiresClass(t) { return [.customDeinit] }
+    var inverses = NsilTypeProperties()
     for r in sig.requirements {
       switch r {
       case .layout(let s, let name, _):
-        if s.type == t.type && !name.isEmpty { return [.trivial] }   // _Trivial(N) and the like
+        if s.type != t.type { break }
+        if name.str().isSame(BridgedStringRef("~Copyable")) { inverses.insert(.moveOnly) }
+        else if name.str().isSame(BridgedStringRef("~Escapable")) { inverses.insert(.nonEscapable) }
+        else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) { return [.trivial] }   // _Trivial(N) and the like
       case .conformance(let s, let p):
         if s.type == t.type && isStdlibDecl(p, "BitwiseCopyable") { return [.trivial, .addressOnly] }
       default: break
       }
     }
-    return [.addressOnly, .customDeinit]
+    return inverses.union([.addressOnly, .customDeinit])
   }
 
   private func nominalProperties(_ t: BridgedASTType, _ n: NsilTypeNode) -> NsilTypeProperties {
@@ -362,9 +366,9 @@ public struct BridgedType: Equatable, Hashable {
     let n = box.node
     let args = Array(n.children.dropFirst(n.b))
     var t = n.children[i]
-    if !args.isEmpty && t.hasTypeParameter() {
+    if !args.isEmpty {
       let ast = n.context
-      let sig = ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) })
+      let sig = n.signature.isNull ? ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) }) : n.signature
       t = t.subst(ast.substitutionMap(sig, args))
     }
     return f.getLoweredType(t, false)

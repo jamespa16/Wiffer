@@ -259,6 +259,9 @@ public struct BridgedArgument {
   static var lexicalBit: Int { 9 }          // the value of `isLexical`, once overridden
   static var lexicalKnownBit: Int { 10 }
   static var closureCaptureBit: Int { 11 }
+  static var noImplicitCopyBit: Int { 12 }
+  static var pointerEscapeBit: Int { 13 }
+  static var inferredImmutableBit: Int { 14 }
 
   public func getParent() -> BridgedBasicBlock { BridgedBasicBlock(node.owner!) }
   public func isReborrow() -> Bool { node.flags[BridgedArgument.reborrowBit] }
@@ -277,6 +280,19 @@ public struct BridgedArgument {
     node.flags[BridgedArgument.lexicalBit] = b
   }
   public func FunctionArgument_isClosureCapture() -> Bool { node.flags[BridgedArgument.closureCaptureBit] }
+  /// Upstream keeps these on arguments too, but its Swift passes don't ask for them.
+  public var nsilNoImplicitCopy: Bool {
+    get { node.flags[BridgedArgument.noImplicitCopyBit] }
+    nonmutating set { node.flags[BridgedArgument.noImplicitCopyBit] = newValue }
+  }
+  public var nsilHasPointerEscape: Bool {
+    get { node.flags[BridgedArgument.pointerEscapeBit] }
+    nonmutating set { node.flags[BridgedArgument.pointerEscapeBit] = newValue }
+  }
+  public var nsilInferredImmutable: Bool {
+    get { node.flags[BridgedArgument.inferredImmutableBit] }
+    nonmutating set { node.flags[BridgedArgument.inferredImmutableBit] = newValue }
+  }
   public func nsilSetClosureCapture(_ b: Bool) { node.flags[BridgedArgument.closureCaptureBit] = b }
   public func getDecl() -> OptionalBridgedDeclObj { OptionalBridgedDeclObj(node.nsilDecl) }
   public func nsilSetDecl(_ d: Decl?) { node.nsilDecl = d.map { SwiftObject($0) } }

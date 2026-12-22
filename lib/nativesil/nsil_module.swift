@@ -287,6 +287,8 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilAccessorName = BridgedStringRef()
   public final var nsilSpecializationLevel = 0
   public final var nsilScope: NsilDebugScope? = nil
+  /// Attributes that no pass asks about, as the text writes them: `[asmname "f"]`.
+  public final var nsilOtherAttributes: [BridgedStringRef] = []
 
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
@@ -302,6 +304,7 @@ public class NsilGlobalNode: NsilObject {
   public final var nsilMarkedAsUsed = false
   public final var nsilIsConst = false
   public final var nsilMustBeStatic = false
+  public final var nsilOtherAttributes: [BridgedStringRef] = []
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
 
