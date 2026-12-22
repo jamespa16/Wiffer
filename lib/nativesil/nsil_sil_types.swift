@@ -254,7 +254,21 @@ public struct BridgedType: Equatable, Hashable {
     default: return props.contains(.moveOnly)
     }
   }
-  public func isEscapable(_ f: BridgedFunction) -> Bool { !props(in: f).contains(.nonEscapable) }
+  /// Of a box: whether what it holds is. The same for weak and unowned references.
+  public func isEscapable(_ f: BridgedFunction) -> Bool {
+    var t = self
+    switch node.kind {
+    case .weakStorage, .unownedStorage, .unmanagedStorage: t = BridgedType(node.children[0])
+    case .silFunction: return true          // isNoEscape is another question
+    case .box: t = BridgedType.getBoxFieldType(getCanType(), 0, f).getObjectType()
+    default: break
+    }
+    if t.node.kind == .moveOnlyWrapped { t = BridgedType(t.node.children[0]) }
+    switch t.node.kind {
+    case .blockStorage, .box, .pack, .silPack, .builtinSILToken: return true
+    default: return !t.props(in: f).contains(.nonEscapable)
+    }
+  }
   public func isExactSuperclassOf(_ t: BridgedType) -> Bool {
     var s = t.ast.getSuperClassType()
     for _ in 0 ..< 1000 {   // bad input may have cycles

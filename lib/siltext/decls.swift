@@ -47,6 +47,8 @@ struct StxTypeDecl {
     /// `@_eagerMove`, `@_lexical`: when values of the type end.
     var isEagerMove = false, isLexical = false
     var isFinal = false
+    /// `@_addressableForDependencies`
+    var isAddressableForDeps = false
     /// Another type with the same path was declared before. Upstream doesn't
     /// tell private types of different files apart.
     var isDuplicate = false
@@ -124,7 +126,7 @@ extension StxTypeTable {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, eagerMove = false, lexical = false, final = false
+        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, eagerMove = false, lexical = false, final = false, addressable = false
         var ownership = StxField.Ownership.strong
         while true {
             q.blanks()
@@ -134,6 +136,7 @@ extension StxTypeTable {
                 if q.looking(atWord: "_rawLayout") { rawLayout = true }
                 if q.looking(atWord: "_eagerMove") { eagerMove = true }
                 if q.looking(atWord: "_lexical") { lexical = true }
+                if q.looking(atWord: "_addressableForDependencies") { addressable = true }
                 while StxParser.isIdent(q.c) { q.pos += 1 }
                 if q.c == 0x28 { skipParentheses(q) }
                 // Attributes on a line of their own.
@@ -238,6 +241,7 @@ extension StxTypeTable {
             d.isEagerMove = eagerMove
             d.isLexical = lexical
             d.isFinal = final
+            d.isAddressableForDeps = addressable
             q.blanks()
             if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
             d.inherited = try inheritance(q)

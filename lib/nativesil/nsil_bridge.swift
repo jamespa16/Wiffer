@@ -515,7 +515,8 @@ public struct BridgedFunction {
   }
 
   // Attributes
-  public func isSwift51RuntimeAvailable() -> Bool { true }
+  /// Not in code that other modules may inline, which may run anywhere.
+  public func isSwift51RuntimeAvailable() -> Bool { !function.isAnySerialized }
   public func isTransparent() -> Bool { flag(.isTransparent) }
   public func isAsync() -> Bool { info.isAsync }
   public func isGlobalInitFunction() -> Bool { flag(.isGlobalInit) }

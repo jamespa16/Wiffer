@@ -250,6 +250,7 @@ extension SldLoader {
         if t.hasRawLayout { traits.insert(.unreferenceableStorage) }
         if t.isEagerMove { traits.insert(.eagerMove) }
         if t.isLexical { traits.insert(.lexical) }
+        if t.isAddressableForDeps { traits.insert(.addressableForDeps) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
         if t.hasRawLayout || t.kind == .protocol { return }

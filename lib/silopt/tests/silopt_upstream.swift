@@ -12,9 +12,27 @@
 private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool) -> [UInt8] {
     let p = SldPrinter(l)
     p.printsTypes = types
-    return p.text(declarations: items.filter { i in
+    let text = p.text(declarations: items.filter { i in
         switch i { case .declaration, .imports: return true; default: return false }
     })
+    // What upstream has and our printer leaves out: the names of functions as comments
+    // (which upstream demangles) and `[opaque]`.
+    var r: [UInt8] = []
+    for line in text.split(separator: 10, omittingEmptySubsequences: false) {
+        var out = Array(line)
+        if out.starts(with: "sil ".utf8), let at = out.firstIndex(of: UInt8(ascii: "@")), let end = stFind(" : ", in: out), end > at {
+            r += Array("// ".utf8) + out[(at + 1) ..< end] + [10]
+            if !l.module.hasLoweredAddresses, out.last == UInt8(ascii: "{"), stFind("[opaque]", in: out) == nil, let o = stFind("[ossa] ", in: out) {
+                out.insert(contentsOf: "[opaque] ".utf8, at: o + 7)
+            }
+        } else if let f = stFind("function_ref @", in: out), stFind(" = ", in: out) != nil {
+            let word = out[..<f].lastIndex(of: 32).map { $0 + 1 } ?? 0      // `dynamic_function_ref`
+            r += Array("  // ".utf8) + out[word ..< (f + 13)] + out[(f + 14)...].prefix { $0 != 32 } + [10]
+        }
+        r += out
+        r.append(10)
+    }
+    return r
 }
 
 /// One RUN line with sil-opt in it.
