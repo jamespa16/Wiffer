@@ -71,7 +71,9 @@ extension SgnFunction {
         argumentCount += 1
         let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
         let isMutable = isInOut || p.flags.contains([.owned, .noImplicitCopy]) || isConsuming(d)
-        let v = isWhole(t) ? try wholeParameter(t, isInOut: isInOut) : try single(try parameterValue(t, isInOut: isInOut))
+        // What a `borrow` accessor returns is a part of the parameter itself.
+        let isLoaded = info.shape.place == .none
+        let v = isWhole(t) || !isLoaded ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(try parameterValue(t, isInOut: isInOut))
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let name = types.text(d.name), st = value.bridged.getType()
         if name == "_" || name.isEmpty {
@@ -94,8 +96,8 @@ extension SgnFunction {
         var held = value, isCopy = false
         if st.isMoveOnly() {
             if st.isAddress() {
-                held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
                 try debugValue(value, name, isLet: true, argument: n)
+                held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
             } else if v.hasCleanup {
                 let mine = e.lowered(e.captureType(SgnCapture(decl: d, kind: .box)), sig)
                 var a = NsilInstSpec(.allocBoxInst)

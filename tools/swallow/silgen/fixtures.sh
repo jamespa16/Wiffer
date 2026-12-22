@@ -10,7 +10,7 @@ git ls-files 'vendor/swift-stdlib/*.swift' > "$T/stdlib"
 [[ $# -gt 0 ]] || set -- $(cd $D && ls *.swift | sed 's/\.swift$//')
 for n; do
   main=; [[ "$(head -1 $D/$n.swift)" == "// main" ]] && main=1
-  swiftc -emit-silgen -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize -module-name main \
+  swiftc -emit-silgen -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -enable-experimental-feature BorrowAndMutateAccessors -wmo -Osize -module-name main \
     $([[ -n $main ]] || echo -parse-as-library) $D/$n.swift > "$T/ref.sil" 2> "$T/log" || { cat "$T/log"; bad=1; continue; }
   ${SILGEN:-build/silgen/silgen} $([[ -n $main ]] || echo --library) --sil "$T/our.sil" -D SWIFT_USE_EMBEDDED_SWIFT_PLATFORM -D SWIFT_STDLIB_HAS_STDIN \
     --module SwiftShims lib/swallow/shims/SwiftShims.swift --module Swift "@$T/stdlib" --module main $D/$n.swift > "$T/log" 2>&1 || { tail -5 "$T/log"; bad=1; continue; }
