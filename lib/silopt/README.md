@@ -99,7 +99,8 @@ fresh copy, the verifiers after it, and how much it changed.
 
     SILOPT_CORPUS=a.sil,b.sil     SIL that swiftc printed (build/silcorpus, uncompressed)
     SILOPT_DECLS=Swift.decls      build/silcorpus/Stdlib/Swift.decls
-    SILOPT_PASSES=a,b+c           only these; b and c on the same copy
+    SILOPT_PASSES=a,b+c           only these; b and c on the same copy; @diagnostic, @performance
+                                  and @lowering are what is here of a pipeline
     SILOPT_STDLIB=Swift.sil       bodies and witness tables of the library, on demand
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 

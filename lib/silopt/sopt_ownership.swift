@@ -143,7 +143,8 @@ private struct SoptOwnershipLowering {
 
   private func clearOwnership(_ v: SwiftObject) { v.getAs(NsilValueNode.self).storedOwnership = .None }
 
-  private mutating func erase(_ i: Instruction) { context.erase(instruction: i); changed = true }
+  /// What goes has a replacement: there is no debug information to save.
+  private mutating func erase(_ i: Instruction) { context.erase(instruction: i, salvageDebugInfo: false); changed = true }
   private mutating func replace(_ i: SingleValueInstruction, with v: Value) {
     i.uses.replaceAll(with: v, context)
     erase(i)

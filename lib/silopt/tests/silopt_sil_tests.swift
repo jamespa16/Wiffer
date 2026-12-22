@@ -34,6 +34,20 @@ func stTestSil(_ t: Tests) {
     stTestFieldCount(t, library)
     stTestDebugVariables(t, library)
     stTestLibrary(t, library)
+    t.section("lowering a store")
+    stRun(t, library, """
+    import Builtin
+    sil [ossa] @f : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int64):
+      %1 = alloc_stack [var_decl] $Builtin.Int64, var, name "x"
+      store %0 to [trivial] %1 : $*Builtin.Int64
+      %3 = load [trivial] %1 : $*Builtin.Int64
+      dealloc_stack %1 : $*Builtin.Int64
+      return %3 : $Builtin.Int64
+    }
+    """, ["ownership-model-eliminator"]) { f in
+        t.check(stHas(f["f"], "store %0 to %1") && !stHas(f["f"], "debug_value"), "the variable is still in memory", f["f"] ?? "")
+    }
 }
 
 /// A witness table and function bodies that the module gets when a pass asks for them. The

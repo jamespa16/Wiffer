@@ -5,6 +5,7 @@
 //   SILOPT_DECLS=Swift.decls    the standard library's declarations; the trimmed ones otherwise
 //   SILOPT_STDLIB=Swift.sil    its functions, for passes that load what they need
 //   SILOPT_PASSES=a,b+c         passes to run, `+` for several on the same copy; else all
+//                               @diagnostic, @performance, @lowering: all of a pipeline that is here
 //   SILOPT_ORACLE=path          also runs upstream's sil-opt and compares the functions
 
 private struct StCorpusSum {
@@ -16,6 +17,21 @@ private func stInstructions(_ m: NsilModule) -> Int {
     var n = 0
     for f in m.functions where f.isDefinition { for b in f.blocks { for _ in b.instructions { n += 1 } } }
     return n
+}
+
+/// `@performance` as the names of its passes, without those that are missing here.
+private func stExpand(_ names: [String]) -> [String] {
+    let here = Set(soptAllPasses().map { $0.name })
+    return names.flatMap { n -> [String] in
+        let all: [SoptPipeline]
+        switch n {
+        case "@diagnostic": all = SoptPipelines.diagnostic(optimizing: true)
+        case "@performance": all = SoptPipelines.performance()
+        case "@lowering": all = SoptPipelines.lowering()
+        default: return [n]
+        }
+        return all.flatMap { $0.passes }.filter { here.contains($0) }
+    }
 }
 
 /// One pass (or several) on a fresh copy of the file's module.
@@ -40,7 +56,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if !isChanged { return }
             if let f { changed.insert(f.name.string); m.verify(f) } else { changed.insert("module"); m.verifyModule() }
         }
-        for u in m.run(named: run.passes) { r.example = "no pass " + u; r.bad += 1 }
+        for u in m.run(named: stExpand(run.passes)) { r.example = "no pass " + u; r.bad += 1 }
         r.files += 1
         if let b = bodies, b.loaded + b.errors.count > 0 {
             print("    \(r.name): \(b.loaded) functions of the library loaded, \(b.errors.count) errors \(b.errors.first ?? "")")
@@ -110,7 +126,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
             host_guard_label("silopt: \(g[0]) on \(path)")
             run.passes = g
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
-                             "-wmo", "-module-name", run.moduleName, "%s"] + g.map { "-" + $0 }
+                             "-wmo", "-module-name", run.moduleName, "%s"] + stExpand(g).map { "-" + $0 }
             stCorpusPass(library, items, run, path, bodies, &sums[i])
         }
     }
