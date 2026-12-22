@@ -10,7 +10,7 @@
 //   slw_refs.swift     reference counts
 //   slw_classes.swift  metadata, instances, methods, casts
 //   slw_closures.swift boxes, closures, coroutines
-//   slw_shims.swift    EmbeddedShims.h
+//   slw_shims.swift, slw_machine.swift   what C headers define inline: EmbeddedShims.h, bridge.h
 //
 // Layouts are those of upstream's IRGen for x86_64-unknown-none-elf in Embedded Swift, to
 // the bit: tools/swallow/silroute compares them with what swiftc says.
@@ -472,17 +472,8 @@ final class SlwLayouts {
     /// own type is a parameter in the declaration has a word, others none.
     func memberType(_ declared: BridgedASTType, in t: BridgedASTType) -> BridgedASTType {
         if !declared.hasTypeParameter() { return ast.lower(declared, opaquePattern: false) }
-        return lower(declared.subst(t.getContextSubstitutionMap()), as: declared, 0)
-    }
-
-    private func lower(_ t: BridgedASTType, as pattern: BridgedASTType, _ depth: Int) -> BridgedASTType {
-        let p = pattern.node, n = t.node
-        if p.kind == .genericParam || p.kind == .dependentMember { return ast.lower(t, opaquePattern: true) }
-        if p.kind == .tuple && n.kind == .tuple && p.children.count == n.children.count && depth < 50 {
-            return ast.tupleType(n.children.indices.map { lower(n.children[$0], as: p.children[$0], depth + 1) }, labels: n.labels)
-        }
-        if p.kind == .metatype && n.kind == .metatype && n.a == 0 && p.children[0].hasTypeParameter() { return ast.lower(t, opaquePattern: true) }
-        return ast.lower(t, opaquePattern: false)
+        let sig = (t.node.decl.decl as? NominalTypeDecl)?.nsilSignature ?? BridgedGenericSignature()
+        return ast.lower(declared.subst(t.getContextSubstitutionMap()), pattern: declared, in: sig)
     }
 
     /// The declared type with the declaration's parameters as archetypes, which carry

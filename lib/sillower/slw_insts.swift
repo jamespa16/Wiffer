@@ -31,6 +31,13 @@ extension SlwFunctionLowering {
             guard let v = i as? SingleValueInstruction else { throw SlwError("no type") }
             if try layout(v.type).size == 0 { try define(i, value([])) } else { try define(i, try metatype(v.type.bridged.ast.node.children[0])) }
 
+        case .valueMetatypeInst:
+            guard let v = i as? SingleValueInstruction else { throw SlwError("no type") }
+            let x = try operand(i, 0), t = v.type.bridged.ast.node.children[0]
+            if try layout(v.type).size == 0 { try define(i, value([])) } else if x.type.bridged.ast.getClassOrBoundClass() != nil {
+                try define(i, f.load(.i64, x.type.isAddress ? f.load(.i64, try scalar(i, 0)) : try scalar(i, 0)))
+            } else { try define(i, try metatype(t)) }
+
         // The same scalars under another type.
         case .addressToPointerInst, .beginAccessInst, .uncheckedAddrCastInst, .markDependenceInst, .copyableToMoveOnlyWrapperAddrInst,
              .moveOnlyWrapperToCopyableAddrInst, .upcastInst, .rawPointerToRefInst, .refToRawPointerInst, .valueToBridgeObjectInst,

@@ -12,6 +12,9 @@ PROGRAMS=("$@")
 FLAGS=(-target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo
   -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns)
 LIB=(user/libwiffer/*.swift abi/*.swift heap.swift)
+# What String's comparison and hashing need.
+TABLES="$(swiftc -print-target-info -target x86_64-unknown-none-elf |
+  sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a"
 LINK=(-T user/user.ld --gc-sections -z max-page-size=0x1000)
 clang -target x86_64-unknown-none-elf -c user/libwiffer/start.S -o "$W/start.o" || exit 1
 clang -target x86_64-unknown-none-elf -c user/libwiffer/font.S -o "$W/font.o" || exit 1
@@ -33,7 +36,7 @@ for p in "${PROGRAMS[@]}"; do
     fi
     ok=1
     for k in up our; do
-      "$W/wld" "${LINK[@]}" "$b.$k.o" "$W/start.o" "$W/font.o" "$W/extra.o" -o "$b.$k.elf" > "$b.$k.link" 2>&1 || { echo "BAD  $n -$o: link ($k)"; head -3 "$b.$k.link"; ok=0; continue; }
+      "$W/wld" "${LINK[@]}" "$b.$k.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.$k.elf" > "$b.$k.link" 2>&1 || { echo "BAD  $n -$o: link ($k)"; head -3 "$b.$k.link"; ok=0; continue; }
       z=(); [[ $k == up ]] && z=(--foreign)
       "$W/slwrun" ${z[@]+"${z[@]}"} "$b.$k.elf" > "$b.$k.out"
     done
