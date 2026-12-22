@@ -43,6 +43,8 @@ final class StxParser {
     private(set) var baseLine: Int
     /// The last word was written in backticks.
     var wordEscaped = false
+    /// In the payload of an enum case: `(String? = nil)`.
+    var skipsDefaultValues = false
 
     // Reused storage (types.swift, parse.swift).
     var frames: [StxTypeFrame] = []

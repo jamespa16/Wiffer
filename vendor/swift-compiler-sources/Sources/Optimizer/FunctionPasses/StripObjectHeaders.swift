@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Sets the `[bare]` attribute for `alloc_ref` and `global_value` instructions
 /// if their header (reference count and metatype) is not used throughout the

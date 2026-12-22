@@ -21,7 +21,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private let verbose = false
 
@@ -807,11 +807,11 @@ extension InteriorUseWalker {
     if useVisitor(operand) == .abortWalk {
       return .abortWalk
     }
-    if let inst = operand.instruction as? ForwardingInstruction {
+    if let inst = operand.instruction.nsilAsForwardingInstruction {
       return inst.forwardedResults.walk { walkDownUses(of: $0) }
     }
     // TODO: Represent apply of borrow accessors as ForwardingOperation and use that over ForwardingInstruction
-    if let apply = operand.instruction as? FullApplySite, apply.hasGuaranteedResult {
+    if let apply = operand.instruction.nsilAsFullApplySite, apply.hasGuaranteedResult {
       return walkDownUses(of: apply.singleDirectResult!)
     }
     // TODO: verify that ForwardInstruction handles all .forward operand ownership and assert that only phis can be
@@ -944,15 +944,15 @@ let rangeOverlapsPathTest = FunctionTest("range_overlaps_path") {
   defer { range.deinitialize() }
   let pathInst = arguments.takeInstruction()
   print("Path begin: \(pathInst)")
-  if let pathBegin = pathInst as? ScopedInstruction {
+  if let pathBegin = pathInst.nsilAsScopedInstruction {
     for end in pathBegin.endInstructions {
-      print("Overlap kind:", range.overlaps(pathBegin: pathInst, pathEnd: end, context))
+      print("Overlap kind: \(range.overlaps(pathBegin: pathInst, pathEnd: end, context).soptName)")
     }
     return
   }
   if let pathValue = pathInst as? SingleValueInstruction, pathValue.ownership == .owned {
     for end in pathValue.uses.endingLifetime {
-      print("Overlap kind:", range.overlaps(pathBegin: pathInst, pathEnd: end.instruction, context))
+      print("Overlap kind: \(range.overlaps(pathBegin: pathInst, pathEnd: end.instruction, context).soptName)")
     }
     return
   }

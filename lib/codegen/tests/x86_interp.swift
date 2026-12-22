@@ -17,11 +17,18 @@ final class XMachine {
     let xh = UnsafeMutablePointer<UInt64>.allocate(capacity: 16)
     var rip: UInt64 = 0
     var cf = false, zf = false, sf = false, of = false, pf = false
+    var df = false
+    /// What rdtsc returns: it goes up by the same every time.
+    private var clock: UInt64 = 0
     /// Undefined flags: 1 cf, 2 zf, 4 sf, 8 of, 16 pf.
     var undef: UInt8 = 0
     let mem: UnsafeMutableRawPointer
     let base: UInt64, size: UInt64
     var stackLow: UInt64 = 0, stackHigh: UInt64 = 0
+    /// Code from another compiler: it may use the 128 bytes below rsp, and it relies on
+    /// bsf and bsr of 0 leaving their destination alone, as processors do.
+    var foreign = false
+    private var redZone: UInt64 { foreign ? 128 : 0 }
     var stop = XStop.running
     var steps = 0
     /// Writes in this range are recorded as (offset, size, value, address of the instruction).
@@ -47,7 +54,7 @@ final class XMachine {
 
     @inline(__always) func check(_ a: UInt64, _ n: UInt64) -> Bool {
         if a < base || a &+ n > base &+ size || a &+ n < a { fail("bad address \(hex64(a))"); return false }
-        if a >= stackLow && a < r[4] { fail("access below rsp: \(hex64(a))"); return false }
+        if a >= stackLow && a &+ redZone < r[4] { fail("access below rsp: \(hex64(a))"); return false }
         return true
     }
     func read(_ a: UInt64, _ n: Int) -> UInt64 {
@@ -281,6 +288,12 @@ final class XMachine {
         stop = .running
         steps = 0
         pushValue(XMachine.returnTo)
+        return go(address, limit: limit)
+    }
+    /// The `syscall` instruction; nil: not known. A machine that stops sets `stop`.
+    var onSyscall: ((XMachine) -> Void)? = nil
+    /// Run from an address until something stops the machine; `stop` is `.running` before.
+    func go(_ address: UInt64, limit: Int) -> XStop {
         rip = address
         undef = 31
         while stop == .running {
@@ -357,14 +370,27 @@ final class XMachine {
         case 0x98: setReg(0, size, UInt64(bitPattern: signExtend(r[0], size / 2)), rex: true)
         case 0x99: setReg(2, size, signExtend(r[0], size) < 0 ? ~0 : 0, rex: true)
         case 0xa4, 0xa5, 0xaa, 0xab:
-            // movs and stos, forwards.
+            // movs and stos.
+            let step = df ? 0 &- UInt64(n) : UInt64(n)
             var left = rep != 0 ? r[1] : 1
             while left > 0 && stop == .running {
                 write(r[7], n, b < 0xa8 ? read(r[6], n) : r[0])
-                r[7] &+= UInt64(n); left -= 1
-                if b < 0xa8 { r[6] &+= UInt64(n) }
+                r[7] &+= step; left -= 1
+                if b < 0xa8 { r[6] &+= step }
             }
             if rep != 0 { r[1] = 0 }
+        case 0xa6, 0xa7:
+            // cmps; repe goes on as long as they are equal, repne until they are.
+            let step = df ? 0 &- UInt64(n) : UInt64(n)
+            while (rep == 0 || r[1] > 0) && stop == .running {
+                _ = subFlags(read(r[6], n), read(r[7], n), 0, n)
+                r[6] &+= step; r[7] &+= step
+                if rep == 0 { break }
+                r[1] &-= 1
+                if zf != (rep == 0xf3) { break }
+            }
+        case 0xfc: df = false
+        case 0xfd: df = true
         case 0xa8, 0xa9: let i = imm(n == 8 ? 4 : n); _ = logic(getReg(0, n, rex: true) & i, n)
         case 0xb0...0xb7: let v = fetch(1); setReg(Int(b & 7) | (rex & 1 != 0 ? 8 : 0), 1, v, rex: hasRex)
         case 0xb8...0xbf: let v = fetch(size); setReg(Int(b & 7) | (rex & 1 != 0 ? 8 : 0), size, v, rex: true)
@@ -477,7 +503,12 @@ final class XMachine {
         let n = b & 1 != 0 ? size : 1
         switch b {
         case 0x0b: rip = start; stop = .trapped
+        case 0x05:
+            guard let f = onSyscall else { fail("syscall"); return }
+            r[1] = rip; r[11] = 0x202
+            f(self)
         case 0x1f: _ = modrm()
+        case 0x31: clock &+= 1000; r[0] = clock & 0xffff_ffff; r[2] = clock >> 32
         case 0x40...0x4f:
             let m = modrm(), v = get(m, size)
             if condition(b & 15) { setReg(regField, size, v, rex: true) } else if size == 4 { r[regField] &= 0xffff_ffff }
@@ -531,6 +562,7 @@ final class XMachine {
                 setReg(regField, size, c, rex: true)
             } else {
                 zf = v == 0; undef = 29
+                if v == 0 && foreign { return }
                 // The destination is undefined for 0: make that visible.
                 let c: UInt64 = v == 0 ? 0x5a5a_5a5a_5a5a_5a5a : b == 0xbc ? UInt64(v.trailingZeroBitCount) : 63 - UInt64(v.leadingZeroBitCount)
                 setReg(regField, size, c, rex: true)

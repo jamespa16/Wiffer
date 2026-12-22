@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Computes escape effects for function arguments.
 ///
@@ -145,7 +145,7 @@ private func getArgIndicesWithDefinedEscapingEffects(of function: Function) -> S
 /// at the same argument index.
 private func isOperandOfRecursiveCall(_ op: Operand) -> Bool {
   let inst = op.instruction
-  if let applySite = inst as? FullApplySite,
+  if let applySite = inst.nsilAsFullApplySite,
      let callee = applySite.referencedFunction,
      callee == inst.parentFunction,
      let calleeArg = applySite.calleeArgument(of: op, in: callee),
@@ -170,7 +170,7 @@ private struct ArgEffectsVisitor : EscapeVisitorWithResult {
   var result = EscapeDestination.notSet
 
   mutating func visitUse(operand: Operand, path: EscapePath) -> UseResult {
-    if operand.instruction is ReturnInstruction {
+    if operand.instruction.nsilAsReturnInstruction != nil {
       // The argument escapes to the function return
       if path.followStores {
         // The escaping path must not introduce a followStores.
@@ -228,13 +228,14 @@ private struct IsExclusiveReturnEscapeVisitor : EscapeVisitorWithResult {
 
   mutating func visitUse(operand: Operand, path: EscapePath) -> UseResult {
     switch operand.instruction {
-    case is ReturnInstruction:
+    case NsilProtocolPattern.ReturnInstruction:
       if path.followStores { return .abort }
       if path.projectionPath.matches(pattern: returnPath) {
         return .ignore
       }
       return .abort
-    case let si as StoringInstruction:
+    case let si_ where si_.nsilAsStoringInstruction != nil:
+      let si = si_.nsilAsStoringInstruction!
       // Don't allow store instructions because this allows the EscapeUtils to walk up
       // an apply result with `followStores`.
       if operand == si.destinationOperand {

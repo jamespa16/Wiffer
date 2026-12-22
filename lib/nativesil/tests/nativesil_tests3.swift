@@ -208,6 +208,7 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
     let ba2 = g.b.createBeginApply(function: g.b.createFunctionRef(coro2), SubstitutionMap(), arguments: [])
     t.check(ba2.results.count == 2 && ba2.results[1].type.description == "$*Builtin.SILToken", "yield_once_2 has an allocation")
     let end = g.b.createEndApply(beginApply: ba)
+    t.check(ba.token.ownership == .guaranteed && end.operand.endsLifetime, "the token is a borrow scope")
     t.check(end.beginApply == ba && ba.token.uses.singleUse?.instruction == end, "end_apply")
     g.ret()
     t.equal(g.verify(), "", "verifies")
@@ -223,6 +224,106 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
     t.check(ga.convention(of: ga.operands[1]) == .indirectOut && ga.isIndirectResult(operand: ga.operands[1]), "indirect result")
 }
 extension Instruction { var mayCallFunction0: Bool { mayCallFunction } }
+
+/// Small rules that upstream's test files brought up.
+func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
+    t.section("rules as upstream's")
+    // A variable takes what it doesn't say from its instruction, and what it has in common is left out.
+    do {
+      let g = w.function("twice", [(w.i64, .Direct_Unowned)])
+      let pair = g.b.createTuple(type: w.pair, elements: [g.args(0), g.args(0)])
+      t.equal(g.args(0).uses.map { String($0.index) }.joined(separator: " "), "1 0", "a value used twice: the last operand is the first use")
+      _ = pair
+    }
+    let f = w.function("vars", [(w.i64, .Direct_Unowned)])
+    let scope = w.module.makeScope(loc: w.module.fileLocation("a.swift", line: 3, column: 7), parent: nil, function: f.f)
+    let l = w.module.fileLocation("a.swift", line: 4, column: 1, scope: scope)
+    let at = Builder(atEndOf: f.entry, location: Location(bridged: l), f.context)
+    var v = BridgedSILDebugVariable()
+    v.name = w.ast.string("x")
+    v.type = w.int.bridged
+    let s = at.createAllocStack(w.int, debugVariable: v)
+    t.check(s.bridged.node.debugExtra!.variable!.type?.ast.type == w.int.canonicalType.bridged.getRawType().type, "the type of the memory is kept, as upstream prints it")
+    let full = s.debugVariable!
+    t.check(full.type?.type == w.int && full.location != nil && full.debugScope.scope != nil, "the whole variable")
+    let d = at.createDebugValue(value: f.args(0), debugVariable: full)
+    t.check(d.bridged.node.debugExtra!.variable!.location == nil && d.bridged.node.debugExtra!.variable!.type?.type == w.int, "another type stays")
+    at.createDeallocStack(s)
+
+    // Move-only values and Builtin.Borrow.
+    let decl = w.ast.makeStruct("M", in: w.main)
+    _ = decl.nsilSetFields([("x", w.i64.bridged.ast, false)])
+    decl.nsilSetTraits(.moveOnly)
+    let m = BridgedType(w.ast.nominalType(decl)).type
+    let made = f.b.createStruct(type: m, elements: [f.args(0)])
+    t.check(!m.isTrivial(in: f.f) && made.ownership == .owned, "a move-only struct of trivial parts is owned")
+    f.b.createDestroyValue(operand: made)
+    let param = w.ast.genericParam(depth: 0, index: 0), sig = w.ast.genericSignature([param])
+    let g = w.module.makeFunction("generic", w.functionType([], []) { $0.invocationSignature = sig }, signature: sig)!
+    func borrow(_ x: BridgedASTType) -> Type { BridgedType(w.ast.builtinBorrow(x)).type }
+    let known = borrow(m.bridged.ast), unknown = borrow(g.bridged.mapTypeIntoEnvironment(param))
+    t.check(known.isTrivial(in: f.f) && !known.isEscapable(in: f.f) && known.isLoadable(in: f.f), "a borrow is trivial, though not escapable")
+    t.check(unknown.isTrivial(in: g) && !unknown.isLoadable(in: g), "a borrow of an unknown layout")
+    let two = BridgedType(w.ast.tupleType([known.bridged.ast, w.i64.bridged.ast])).type
+    t.check(two.isTrivial(in: f.f), "a tuple with a borrow")
+    let view = w.ast.makeStruct("View", in: w.main)
+    _ = view.nsilSetFields([("x", known.bridged.ast, false)])
+    view.nsilSetTraits(.nonEscapable)
+    let vt = BridgedType(w.ast.nominalType(view)).type
+    t.check(!vt.isTrivial(in: f.f) && !BridgedType(w.ast.tupleType([vt.bridged.ast, w.i64.bridged.ast])).type.isTrivial(in: f.f),
+            "a non-escapable struct is not trivial, nor what contains it")
+
+    // A parameter that depends on another one, once its type is escapable.
+    let dependent = w.functionType([(BridgedType(param).type, .Indirect_Inout), (w.int, .Direct_Unowned)], []) {
+        $0.invocationSignature = sig
+        var d = BridgedLifetimeDependenceInfo()
+        d.scope = [1]
+        $0.lifetimes = [d]
+    }
+    func dependences(_ x: BridgedASTType) -> Int { dependent.nsilSubstGenericArgs(w.ast.substitutionMap(sig, [x])).node.function!.lifetimes.count }
+    t.check(dependences(vt.bridged.ast) == 1 && dependences(w.i64.bridged.ast) == 0, "an escapable type depends on nothing")
+
+    // The metatype of `any P` as an instance type is P.
+    let any = w.ast.existentialType([w.ast.nominalType(w.protoDecl)])
+    t.check(w.ast.metatype(of: any, .Thick, existential: true).getInstanceTypeOfMetatype().type == w.ast.nominalType(w.protoDecl).type,
+            "instance type of an existential metatype")
+
+    // The generic function's type is the same in the "context"; its body sees archetypes.
+    let gt = w.module.makeFunction("generic2", w.functionType([(BridgedType(param).type, .Indirect_In_Guaranteed)], []) { $0.invocationSignature = sig }, signature: sig)!
+    t.check(gt.convention.parameters[0].type.hasTypeParameter && gt.argumentTypes[0].rawType.hasTypeParameter
+            && gt.bridged.nsilTypeInEnvironment().getRawType().hasArchetype(), "types of a generic function")
+
+    // A witness of a protocol with associated types, in a generic extension: the pattern's
+    // substitutions name the parameters of the signature next to it.
+    let witness = w.functionType([(BridgedType(param).type, .Indirect_In_Guaranteed)], []) {
+        $0.invocationSignature = sig
+        $0.patternSignature = sig
+        $0.patternSubstitutions = w.ast.substitutionMap(sig, [param])
+    }
+    t.check(!witness.hasTypeParameter(), "a function type's own parameters are no parameters from outside")
+
+    // The metadata of the dynamic Self.
+    let own = BridgedType(w.ast.metatype(of: w.ast.dynamicSelfType(w.c.bridged.ast), .Thick)).type
+    let plain = BridgedType(w.ast.metatype(of: w.c.bridged.ast, .Thick)).type
+    let x = w.function("dynamic", [(w.int, .Direct_Unowned), (own, .Direct_Unowned)]), y = w.function("static", [(plain, .Direct_Unowned)])
+    t.check(x.f.dynamicSelfMetadata.map { $0 == x.args(1) } ?? false && y.f.dynamicSelfMetadata == nil, "dynamic Self")
+    x.ret(); y.ret()
+    t.check(w.ast.lower(w.ast.dynamicSelfType(w.c.bridged.ast), opaquePattern: false).type == w.c.bridged.ast.type, "values of the dynamic Self are values of the class")
+    let cf = w.module.makeFunction("cf", w.functionType([], []) { $0.representation = .CFunctionPointer })!
+    t.check(cf.abi == .C && y.f.abi == .Swift, "the language comes with the type")
+
+    // What a pass has to repair after it.
+    let n = f.f.bridged.node
+    t.check(!n.needBreakInfiniteLoops && !n.needCompleteLifetimes, "nothing to repair")
+    let dead = f.block()
+    _ = f.at(dead).createUnreachable()
+    t.check(!n.needBreakInfiniteLoops && n.needCompleteLifetimes, "an unreachable cuts lifetimes off")
+    f.context.erase(block: dead)
+    t.check(n.needBreakInfiniteLoops, "an erased block may have been the exit of a loop")
+    n.needBreakInfiniteLoops = false; n.needCompleteLifetimes = false
+    f.ret()
+    t.equal(f.verify(), "", "verifies")
+}
 
 func ntTestEffects(_ t: Tests, _ w: NtWorld) {
     t.section("effects and builtins")
@@ -256,6 +357,56 @@ func ntTestEffects(_ t: Tests, _ w: NtWorld) {
     let store = f.b.createStore(source: load, destination: f.args(1), ownership: .trivial)
     t.check(store.mayWriteToMemory && !store.mayReadFromMemory && store.destinationOperand.value == f.args(1), "store")
     f.ret()
+}
+
+/// Ownership and memory rules that the comparison with upstream (lib/silload) found wrong.
+func ntTestRules(_ t: Tests, _ w: NtWorld) {
+    t.section("rules")
+    func use(_ i: Instruction, _ k: Int) -> NsilOperandUse { nsilOperandOwnership(i.operands[k].bridged) }
+    // A result `C` without @owned: a retain follows, so it counts as owned.
+    let plain = w.function("unowned", [], [(w.c, .Unowned)])
+    let f = w.function("rules", [(w.c, .Direct_Guaranteed), (w.i64, .Direct_Unowned)], [(w.c, .Unowned)])
+    let r = f.b.createFunctionRef(plain.f)
+    let a = f.b.createApply(function: r, SubstitutionMap(), arguments: [])
+    t.check(a.ownership == .owned, "an unowned result is owned")
+    let back = f.b.createReturn(of: a)
+    t.check(use(back, 0) == .ForwardingConsume, "and returned like that")
+    // What a return does follows from the function's type, whatever the value is.
+    let o = w.function("enum", [], [(w.optC, .Owned)])
+    let none = o.b.createEnum(caseIndex: 0, payload: nil, enumType: w.optC)
+    let ret = o.b.createReturn(of: none)
+    t.check(none.ownership == .none && use(ret, 0) == .ForwardingConsume, "a value without ownership is returned as an owned one")
+    t.check(nsilCanAccept(use(ret, 0), none.bridged.getOwnership()), "which is allowed")
+
+    // struct File: ~Copyable { var fd: Builtin.Int64 }
+    let file = w.ast.makeStruct("File", in: w.main)
+    _ = file.nsilSetFields([("fd", w.i64.rawType.bridged, false)])
+    file.nsilSetTraits([.moveOnly])
+    let fileType = BridgedType(w.ast.nominalType(file)).type
+    let g = w.function("noncopyable", [(w.i64, .Direct_Unowned)])
+    let s = g.b.createStruct(type: fileType, elements: [g.args(0)])
+    let tuple = g.b.createTuple(type: BridgedType(w.ast.tupleType([w.i64.rawType.bridged, w.i64.rawType.bridged])).type, elements: [g.args(0), g.args(0)])
+    t.check(s.ownership == .owned && tuple.ownership == .none, "a noncopyable struct of trivial values is owned")
+
+    // An effect is found through what wraps the function.
+    let h = w.function("wrapped", [])
+    let pure = w.function("pure", [])
+    pure.f.bridged.node.nsilEffectAttribute = .ReadNone
+    let ref = h.b.createFunctionRef(pure.f)
+    let thick = h.b.createThinToThickFunction(thinFunction: ref, resultType: ref.type.bridged.getFunctionTypeWithRepresentation(.Thick).type)
+    let call = h.b.createApply(function: thick, SubstitutionMap(), arguments: [])
+    t.check(!call.mayReadOrWriteMemory, "[readnone] through thin_to_thick_function")
+
+    // Casts: between classes the object stays the same; AnyObject may be a box with a value.
+    func cast(_ from: BridgedASTType, _ to: BridgedASTType) -> Bool {
+        let k = w.function("cast\(w.module.functions.count)", [(BridgedType(from).type, .Direct_Owned)])
+        var spec = NsilInstSpec(.unconditionalCheckedCastInst)
+        spec.operands = [k.args(0)]; spec.types = [BridgedType(to)]; spec.formalTypes = [from, to]
+        return nsilCastPreservesOwnership(w.module.append(spec, to: k.entry)!.bridged)
+    }
+    let c = w.c.rawType.bridged, d = w.d.rawType.bridged, any = w.ast.existentialType([], flags: NsilExistentialFlags.anyObject)
+    t.check(cast(c, d) && cast(w.optC.rawType.bridged, d) && cast(c, any), "casts of an object")
+    t.check(!cast(any, d) && !cast(w.int.rawType.bridged, any), "casts that may make or open a box")
 }
 
 func ntTestTables(_ t: Tests, _ w: NtWorld) {
@@ -337,3 +488,73 @@ func ntTestLarge(_ t: Tests, _ w: NtWorld) {
     }
 }
 func ntReport(_ s: String) { print(s) }
+
+/// Every builtin is found by its name, and with a type after it.
+func ntTestBuiltinNames(_ t: Tests, _ w: NtWorld) {
+    typealias K = BridgedInstruction.BuiltinValueKind
+    t.section("builtin names")
+    func find(_ s: String) -> K { s._withBridgedStringRef { K.nsilFind($0) } }
+    var wrong = 0
+    for i in 1 ..< K.nsilCount {
+        let k = K(rawValue: UInt16(i))!
+        let name = String(BridgedStringRef(k.baseName))
+        if find(name) != k || find(name + "_Int64") != k { wrong += 1 }
+    }
+    t.equal(wrong, 0, "all are found")
+    for (n, k) in [("", K.None), ("ad", .None), ("addx_Int64", .None), ("int_ctpop_Int64", .None), ("_", .None), ("generic_sdiv_Int64", .GenericSDiv)] {
+        t.check(find(n) == k, "the kind of " + n)
+    }
+}
+
+/// What a pass manager and an inliner (lib/silopt) need from the storage.
+func ntTestClients(_ t: Tests, _ w: NtWorld) {
+    t.section("clients")
+    let a = w.function("a", []), b = w.function("b", []), c = w.function("c", [])
+    let na = a.f.bridged.node, nb = b.f.bridged.node, nc = c.f.bridged.node
+    t.check(na.nextInModule == SwiftObject(b.f) && nb.nextInModule == SwiftObject(c.f) && nc.nextInModule == nil, "functions are linked")
+    a.ret()
+    t.check(!w.module.hasDeleted, "nothing is deleted")
+    t.check(w.module.eraseFunction(b.f), "erased")
+    t.check(na.nextInModule == SwiftObject(c.f) && nb.nextInModule == SwiftObject(c.f), "the link skips an erased function, which keeps its own")
+    t.check(w.module.hasDeleted, "something is deleted")
+    w.module.flushDeleted()
+    t.check(!w.module.hasDeleted, "flushed")
+    let g = w.module.makeGlobal("g", w.int.bridged)!, h = w.module.makeGlobal("h", w.int.bridged)!
+    t.check(g.bridged.node.nextInModule == SwiftObject(h), "globals are linked")
+
+    // Numbers of blocks: never used twice, and below the function's counter.
+    let x = c.block(), y = c.block()
+    let numbers = [c.entry, x, y].map { nsilBlock($0.bridged.obj).nsilNumber }
+    t.check(numbers[0] == 0 && numbers[1] == 1 && numbers[2] == 2 && nc.blockNumbers == 3, "block numbers")
+    c.context.erase(block: y)
+    let z = c.context.createBlock(after: c.entry)
+    t.check(nsilBlock(z.bridged.obj).nsilNumber == 3 && nc.blockNumbers == 4, "a new block has a new number")
+    c.context.erase(block: z)
+
+    // Cloning blocks into another function: the clones' scopes are inlined at the call.
+    let inner = w.module.makeScope(loc: w.module.fileLocation("x.swift", line: 1, column: 1), parent: nil, function: c.f)
+    let place = w.module.fileLocation("x.swift", line: 2, column: 3, scope: inner)
+    _ = c.b.createBranch(to: x)
+    var s = NsilInstSpec(.integerLiteralInst)
+    s.location = place; s.types = [w.i64.bridged]; s.payload = 5
+    _ = c.at(x).ntAppend(w, s)
+    c.ret(x)
+    let d = w.function("d", [])
+    let outer = w.module.makeScope(loc: w.module.fileLocation("y.swift", line: 9, column: 9), parent: nil, function: d.f)
+    let cloner = NsilInstCloner(w.module)
+    cloner.function = d.f.bridged.node
+    cloner.scopes = [:]
+    cloner.inlinedAt = outer
+    let order = cloner.cloneBlocks(from: c.entry.bridged.obj, to: d.entry.bridged.obj)
+    t.check(order.count == 2 && order[0] == c.entry.bridged.obj && order[1] == x.bridged.obj, "blocks in dominance order")
+    t.equal(ntCount(d.f.blocks), 2, "cloned blocks")
+    if let i = Array(d.f.blocks)[1].instructions.first, let scope = i.bridged.node.nsilLocation.scope?.getAs(NsilDebugScope.self) {
+        t.check(scope !== inner && scope.inlinedCallSite === outer && scope.function == SwiftObject(c.f), "the scope is inlined")
+    } else { t.check(false, "the clone has a scope") }
+    t.equal(d.verify(), "", "the clone verifies")
+
+    let e = w.function("e", [(w.c, .Direct_Owned)], [(w.c, .Owned)])
+    let moved = e.b.bridged.createMoveValue(e.args(0).bridged, true, false, true).instruction as! MoveValueInst
+    t.check(moved.isLexical && moved.isFromVarDecl && !moved.hasPointerEscape, "move_value's flags")
+    _ = e.b.createReturn(of: moved)
+}

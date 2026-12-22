@@ -124,10 +124,13 @@ extension SldLoader {
         let name = String(lastName(d.path)), out: NominalTypeDecl
         switch d.kind {
         case .protocol:
-            var inherits: [ProtocolDecl] = [], isClass = false
+            var inherits: [ProtocolDecl] = [], isClass = d.isObjC
             for t in d.inherited {
-                if ctx[t].kind == .name && ctx[t].name == words.anyObject { isClass = true; continue }
+                // `protocol P: class` is how it was once written.
+                if ctx[t].kind == .name && (ctx[t].name == words.anyObject || ctx.string(ctx[t].name) == "class") { isClass = true; continue }
                 guard ctx[t].kind == .name || ctx[t].kind == .member else { continue }
+                // `protocol P: C`: a superclass. Its declaration may need this one.
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class { isClass = true; continue }
                 if let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl { inherits.append(p) }
             }
             out = ast.makeProtocol(name, in: parent, inherits: inherits, requiresClass: isClass, isMarker: isMarker(d.path))
@@ -136,12 +139,23 @@ extension SldLoader {
             let sig = try declScope(i).signature
             if d.kind == .struct { out = ast.makeStruct(name, in: parent, sig) }
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
-            else { out = ast.makeClass(name, in: parent, sig) }
+            else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
         }
+        // Private to a type is private to its file for all that asks.
+        let access: [swift.AccessLevel] = [.FilePrivate, .FilePrivate, .Internal, .Package, .Public, .Open]
+        out.nsilAccess = access[Int(d.access.rawValue)]
+        if parent is NominalTypeDecl, parent.nsilAccess.rawValue < out.nsilAccess.rawValue { out.nsilAccess = parent.nsilAccess }
         out.nsilParameterNames = try declScopeNames(i)
         nominals[i] = out
         declIndex[SwiftObject(out)] = i
-        if d.kind != .protocol {
+        if d.kind == .protocol {
+            for t in d.inherited where ctx[t].kind == .name || ctx[t].kind == .member || ctx[t].kind == .generic {
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class {
+                    out.nsilSetSuperclass(try type(t, declScope(i), lowered: false))
+                    break
+                }
+            }
+        } else {
             if let first = d.inherited.first, d.kind == .class, try !isProtocol(first) {
                 out.nsilSetSuperclass(try type(first, declScope(i), lowered: false))
             }
@@ -178,7 +192,10 @@ extension SldLoader {
             }
             conformancesByDecl = all
         }
-        for t in table.decls[i].inherited where ctx[t].kind != .inverse { try addConformance(d, t, []) }
+        // What a type states itself comes before what follows from another conformance: `X :
+        // Sequence` is not conditional because `X : LazySequenceProtocol` is.
+        var stated: [(p: ProtocolDecl, conditions: [NsilRequirement])] = []
+        for t in table.decls[i].inherited where ctx[t].kind != .inverse { if let p = try stateable(t) { stated.append((p, [])) } }
         for c in conformancesByDecl![i] ?? [] where ctx[c.protocol].kind != .inverse {
             var conditions: [NsilRequirement] = []
             if !c.requirements.isNone {
@@ -190,16 +207,24 @@ extension SldLoader {
                     conditions.append(.conformance(try type(ctx.elem(r.type, 0).type, s, lowered: false), p))
                 }
             }
-            try addConformance(d, c.protocol, conditions)
+            if let p = try stateable(c.protocol) { stated.append((p, conditions)) }
+        }
+        for (p, conditions) in stated { declare(d, p, conditions) }
+        for wantsConditions in [false, true] {
+            for (p, conditions) in stated where conditions.isEmpty != wantsConditions {
+                for q in p.nsilInheritedProtocols { declare(d, q, conditions) }
+            }
         }
     }
 
-    private func addConformance(_ d: NominalTypeDecl, _ t: StxType, _ conditions: [NsilRequirement]) throws(SldError) {
-        guard ctx[t].kind == .name || ctx[t].kind == .member, ctx[t].name != words.anyObject,
-              let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl else { return }
-        for q in [p] + p.nsilInheritedProtocols where !d.nsilConformances.contains(where: { $0.node.proto === q }) {
-            ast.declareConformance(d, q).node.conditionalRequirements = conditions
-        }
+    private func stateable(_ t: StxType) throws(SldError) -> ProtocolDecl? {
+        guard ctx[t].kind == .name || ctx[t].kind == .member, ctx[t].name != words.anyObject else { return nil }
+        return try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl
+    }
+
+    private func declare(_ d: NominalTypeDecl, _ p: ProtocolDecl, _ conditions: [NsilRequirement]) {
+        if d.nsilConformances.contains(where: { $0.node.proto === p }) { return }
+        ast.declareConformance(d, p).node.conditionalRequirements = conditions
     }
 
     /// A type's own `typealias Element = Int`, nested type or parameter of that name.
@@ -241,13 +266,17 @@ extension SldLoader {
             (conformancesByDecl?[i] ?? []).contains { ctx[$0.protocol].kind == .name && ctx[$0.protocol].name == p }
         }
         for x in t.inherited where ctx[x].kind == .inverse {
-            // `extension Optional : Copyable where Wrapped : Copyable`: then its fields say it.
+            // `extension Optional : Copyable where Wrapped : Copyable`
             let p = ctx[ctx.elem(x, 0).type].name
-            if conditionally(p) { continue }
+            if conditionally(p) { traits.insert(p == words.copyable ? .copyableIfArguments : .escapableIfArguments); continue }
             if p == words.copyable { traits.insert(.moveOnly) }
             if p == words.escapable { traits.insert(.nonEscapable) }
         }
+        if t.alignment != 0 { d.nsilSetAlignment(t.alignment) }
         if t.hasRawLayout { traits.insert(.unreferenceableStorage) }
+        if t.isEagerMove { traits.insert(.eagerMove) }
+        if t.isLexical { traits.insert(.lexical) }
+        if t.isAddressableForDeps { traits.insert(.addressableForDeps) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
         if t.hasRawLayout || t.kind == .protocol { return }
@@ -255,7 +284,10 @@ extension SldLoader {
         if let e = d as? EnumDecl {
             var cases: [(name: String, payload: BridgedASTType?)] = []
             for c in t.cases { cases.append((ctx.string(c.name), c.payload.isNone ? nil : try payload(c, s))) }
-            e.nsilSetCases(cases)
+            // `enum E : String`: what is no protocol is the raw type.
+            var raw: BridgedASTType? = nil
+            if let x = t.inherited.first, ctx[x].kind == .name || ctx[x].kind == .member, try !isProtocol(x) { raw = try type(x, s, lowered: false) }
+            e.nsilSetCases(cases, rawType: raw)
         } else {
             var fields: [(name: String, type: BridgedASTType, isLet: Bool)] = []
             for f in t.fields where !f.isStatic {
@@ -270,9 +302,8 @@ extension SldLoader {
     }
 
     private func payload(_ c: StxCase, _ s: SldScope) throws(SldError) -> BridgedASTType {
-        // One value is the payload itself, whatever its label.
-        let one = ctx[c.payload].kind == .tuple && ctx[c.payload].count == 1
-        let t = try type(one ? ctx.elem(c.payload, 0).type : c.payload, s, lowered: false)
+        // `(offset: Int)` is a tuple of one element, `(Int)` isn't.
+        let t = try type(c.payload, s, lowered: false)
         if !c.isIndirect { return t }
         return ast.boxType(fields: [(ast.lower(t, opaquePattern: false), true)], arguments: s.params, signature: s.signature)
     }

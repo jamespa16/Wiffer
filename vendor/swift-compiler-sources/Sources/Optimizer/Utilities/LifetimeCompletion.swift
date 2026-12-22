@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import OptimizerBridging
+// import SIL
+// import OptimizerBridging
 
 /// Complete lifetimes which were cut off by an `unreachable` instruction.
 ///

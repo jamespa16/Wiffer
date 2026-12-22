@@ -79,9 +79,10 @@ public struct BridgedBuilder {
     let p = m.makeInst(kind, location ?? regularLocation, operands: operands,
                        typeDependent: mentions.isEmpty ? [] : m.typeDependentOperands(mentions, in: insertionFunction), type: type, extra: extra)
     let n = nsilInst(p)
-    if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands, of: n) }
+    if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
     configure(n)
     n.retainReferencedFunctions()
+    if kind == .structInst || kind == .enumInst { nsilForwardToInit(n, function) }
     insert(p)
     return BridgedInstruction(p)
   }
@@ -205,7 +206,8 @@ public struct BridgedBuilder {
   public func createAllocStack(_ type: BridgedType, _ v: BridgedSILDebugVariable, _ dynamicLifetime: Bool, _ lexical: Bool,
                                _ fromVarDecl: Bool, _ wasMoved: Bool) -> Inst {
     let e = NsilDebugExtra()
-    e.variable = v
+    e.variable = nsilShortened(v, regularLocation, type)
+    e.variable!.type = v.type       // upstream stores, and prints, what it is given
     return allocStack(type, e, dynamicLifetime, lexical, fromVarDecl, wasMoved)
   }
   public func createAllocStack(_ type: BridgedType, _ dynamicLifetime: Bool, _ lexical: Bool, _ fromVarDecl: Bool,
@@ -252,6 +254,7 @@ public struct BridgedBuilder {
   public func createUncheckedAddrCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedAddrCastInst, v, t) }
   public func createUncheckedValueCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedValueCastInst, v, t) }
   public func createUncheckedTrivialBitCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedTrivialBitCastInst, v, t) }
+  public func createUncheckedBitwiseCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedBitwiseCastInst, v, t) }
   public func createUpcast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.upcastInst, v, t) }
   public func createCheckedCastAddrBranch(_ source: BridgedValue, _ sourceType: BridgedCanType, _ dest: OptionalBridgedValue,
                                           _ targetType: BridgedCanType, _ options: Inst.CheckedCastInstOptions,
@@ -295,6 +298,7 @@ public struct BridgedBuilder {
   public func createEndInitLetRef(_ v: BridgedValue) -> Inst { make(.endInitLetRefInst, [v.obj], v.getType()) }
   // Reference counting is atomic by default.
   public func createRetainValue(_ v: BridgedValue) -> Inst { make(.retainValueInst, [v.obj]) }
+  public func createAutoreleaseValue(_ v: BridgedValue) -> Inst { make(.autoreleaseValueInst, [v.obj]) }
   public func createReleaseValue(_ v: BridgedValue) -> Inst { make(.releaseValueInst, [v.obj]) }
   public func createStrongRetain(_ v: BridgedValue) -> Inst { make(.strongRetainInst, [v.obj]) }
   public func createStrongRelease(_ v: BridgedValue) -> Inst { make(.strongReleaseInst, [v.obj]) }
@@ -303,6 +307,13 @@ public struct BridgedBuilder {
   public func createCopyValue(_ v: BridgedValue) -> Inst { make(.copyValueInst, [v.obj], v.getType()) }
   public func createBeginBorrow(_ v: BridgedValue, _ isLexical: Bool, _ hasPointerEscape: Bool, _ isFromVarDecl: Bool) -> Inst {
     make(.beginBorrowInst, [v.obj], v.getType()) {
+      $0.flags[NsilBit.isLexical] = isLexical
+      $0.flags[NsilBit.pointerEscape] = hasPointerEscape
+      $0.flags[NsilBit.fromVarDecl] = isFromVarDecl
+    }
+  }
+  public func createMoveValue(_ v: BridgedValue, _ isLexical: Bool, _ hasPointerEscape: Bool, _ isFromVarDecl: Bool) -> Inst {
+    make(.moveValueInst, [v.obj], v.getType()) {
       $0.flags[NsilBit.isLexical] = isLexical
       $0.flags[NsilBit.pointerEscape] = hasPointerEscape
       $0.flags[NsilBit.fromVarDecl] = isFromVarDecl
@@ -376,8 +387,8 @@ public struct BridgedBuilder {
   public func createEndAccess(_ v: BridgedValue) -> Inst { make(.endAccessInst, [v.obj]) }
   public func createDebugValue(_ v: BridgedValue, _ variable: BridgedSILDebugVariable) -> Inst {
     let e = NsilDebugExtra()
-    e.variable = variable
-    return make(.debugValueInst, [v.obj], extra: e)
+    e.variable = nsilShortened(variable, regularLocation, v.getType())
+    return make(.debugValueInst, [v.obj], extra: e) { $0.flags[NsilBit.deref] = variable.isDeref }
   }
   public func createDebugStep() -> Inst { make(.debugStepInst, []) }
 
@@ -426,7 +437,7 @@ public struct BridgedBuilder {
   }
   public func createVectorBaseAddr(_ v: BridgedValue) -> Inst {
     let n = v.getType().ast.node
-    let element = n.kind == .builtinFixedArray ? n.children[1] : v.getType().ast
+    let element = n.kind == .builtinFixedArray ? ast.lower(n.children[1], opaquePattern: true) : v.getType().ast
     return make(.vectorBaseAddrInst, [v.obj], BridgedType(element, isAddress: true))
   }
   public func createEnum(_ i: Int, _ payload: OptionalBridgedValue, _ t: BridgedType) -> Inst {
@@ -534,7 +545,10 @@ public struct BridgedBuilder {
 
   public func createReturn(_ v: BridgedValue) -> Inst { make(.returnInst, [v.obj], location: returnLocation) }
   public func createThrow(_ v: BridgedValue) -> Inst { make(.throwInst, [v.obj]) }
-  public func createUnreachable() -> Inst { make(.unreachableInst, [], location: loc.location) }
+  public func createUnreachable() -> Inst {
+    if let function, function.hasOwnership() { function.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true }
+    return make(.unreachableInst, [], location: loc.location)
+  }
   public func createBranch(_ b: BridgedBasicBlock, _ arguments: BridgedValueArray) -> Inst {
     let i = make(.branchInst, arguments.objects)
     module.setSuccessors(i.obj, [b.obj])
@@ -560,7 +574,10 @@ public struct BridgedBuilder {
     return i
   }
   public func createSwitchEnumInst(_ v: BridgedValue, _ def: OptionalBridgedBasicBlock, _ cases: UnsafeRawPointer?, _ n: Int) -> Inst {
-    switchEnum(.switchEnumInst, v, def, cases, n)
+    let i = switchEnum(.switchEnumInst, v, def, cases, n)
+    // deriveForwardingOwnership in SILBuilder.cpp
+    if v.getOwnership() == .None, let f = function, !v.getType().isTrivial(f) { i.node.storedOwnership = .Owned }
+    return i
   }
   public func createSwitchEnumAddrInst(_ v: BridgedValue, _ def: OptionalBridgedBasicBlock, _ cases: UnsafeRawPointer?, _ n: Int) -> Inst {
     switchEnum(.switchEnumAddrInst, v, def, cases, n)
@@ -629,12 +646,13 @@ extension NsilModule {
     let info = callee.node.function!
     var types: [BridgedType] = [], ownership: [BridgedValue.Ownership] = []
     for y in info.yields {
-      let t = BridgedType(y.type.getRawType().subst(info.patternSubstitutions), isAddress: nsilIsIndirect(y.convention, hasLoweredAddresses))
+      let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions), isAddress: nsilIsIndirect(y.convention, hasLoweredAddresses))
       types.append(t)
       ownership.append(f.map { BridgedValueOwnership_init($0, t, y.convention) } ?? .None)
     }
+    // The token stands for the borrow scope of the arguments: end_apply ends its lifetime.
     types.append(BridgedType(ast.builtinType(.builtinSILToken)))
-    ownership.append(.None)
+    ownership.append(.Guaranteed)
     if info.coroutineKind == 3 {
       types.append(BridgedType(ast.builtinType(.builtinSILToken), isAddress: true))
       ownership.append(.None)
@@ -644,17 +662,31 @@ extension NsilModule {
   }
 }
 
+/// The builtins by the hash of their name. No two have the same (nativesil_tests3.swift).
+private let nsilBuiltinNames: (kinds: [UInt64: UInt16], longest: Int) = {
+  var kinds: [UInt64: UInt16] = [:], longest = 0
+  for i in 1 ..< BridgedInstruction.BuiltinValueKind.nsilCount {
+    let b = BridgedStringRef(BridgedInstruction.BuiltinValueKind(rawValue: UInt16(i))!.baseName)
+    var h = NsilHash()
+    for j in 0 ..< b.count { h.add(Int(b.data![j])) }
+    kinds[h.value] = UInt16(i)
+    longest = max(longest, b.count)
+  }
+  return (kinds, longest)
+}()
+
 extension BridgedInstruction.BuiltinValueKind {
   /// `cmp_eq_Int64` is `cmp_eq` with a type suffix. LLVM intrinsics (`int_...`) and unknown
   /// names are `.None`. Upstream: getBuiltinValueKind in lib/AST/Builtins.cpp.
   static func nsilFind(_ name: BridgedStringRef) -> BridgedInstruction.BuiltinValueKind {
-    // The longest known name of which `name` is a continuation with "_".
-    var best = BridgedInstruction.BuiltinValueKind.None, length = 0
-    for i in 1 ..< nsilCount {
-      let k = BridgedInstruction.BuiltinValueKind(rawValue: UInt16(i))!, b = BridgedStringRef(k.baseName)
-      if b.count <= length || b.count > name.count { continue }
-      if b.count < name.count && name.data![b.count] != 95 { continue }
-      if BridgedStringRef(data: name.data, count: b.count).isSame(b) { best = k; length = b.count }
+    // The longest known name of which `name` is a continuation with "_". A name that is
+    // longer than all known ones can't be a known one, so there are few prefixes to try.
+    var h = NsilHash(), best = BridgedInstruction.BuiltinValueKind.None
+    for i in 0 ..< min(name.count, nsilBuiltinNames.longest) {
+      h.add(Int(name.data![i]))
+      if i + 1 < name.count && name.data![i + 1] != 95 { continue }
+      guard let k = nsilBuiltinNames.kinds[h.value].flatMap({ BridgedInstruction.BuiltinValueKind(rawValue: $0) }) else { continue }
+      if BridgedStringRef(data: name.data, count: i + 1).isSame(BridgedStringRef(k.baseName)) { best = k }
     }
     return best
   }
@@ -790,11 +822,12 @@ extension NsilModule {
     let i = BridgedInstruction(p)
     if let o = s.forwardingOwnership { n.storedOwnership = o._bridged } else if s.kind == .markDependenceInst {
       n.storedOwnership = s.operands[0].bridged.getOwnership()
-    } else if i.shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands, of: n) }
+    } else if i.shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
     n.retainReferencedFunctions()
 
     let b = block.bridged
     let f: BridgedFunction? = b.node.isInGlobal ? nil : b.getFunction()
+    if s.forwardingOwnership == nil && !b.node.isDebugReconstruction { nsilForwardToInit(n, f) }
     if category == .multiple {
       if s.kind == .beginApplyInst { setBeginApplyResults(p, i.ApplySite_getSubstitutedCalleeType().getRawType(), f) } else {
         setResults(p, s.types)

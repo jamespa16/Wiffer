@@ -374,7 +374,7 @@ extension SldLoader {
         if op == .mark_dependence || op == .mark_dependence_addr { s.flags = 1 << 8 }
         if op == .convert_escape_to_noescape { s.flags = 1 << UInt32(NsilBit.lifetimeGuaranteed) }
         var x = try collect(inst, &s, &attributes, &b)
-        if let loc, !loc.isEmpty { s.location = try location(loc) }
+        if let loc, !loc.isEmpty { s.location = try location(loc) } else if bodyScope != nil { s.location = try location(StxLocation()) }
         if !x.untyped.isEmpty { try typeUndefs(op, &x, &b) }
         s.operands = x.values
         s.successors = x.blocks
@@ -411,11 +411,16 @@ extension SldLoader {
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
             one(t)
-        case .pointer_to_address: one(try stated(0, &b).getAddressType())
+        case .pointer_to_address:
+            let t = try stated(0, &b)
+            guard t.isAddress() else { throw SldError("the result is not an address") }
+            one(t)
         case .integer_literal:
             let t = try stated(0, &b)
             one(t)
             if s.words.count == 1 { s.payload = Int(bitPattern: s.words[0]); s.words = [] } else { s.payload = x.ints.first ?? Int(bitPattern: s.words[0]) }
+            // Held sign-extended from the type's width: `Int1, 1` is -1.
+            if t.ast.isBuiltinFixedWidthInteger(1) && s.words.isEmpty { s.payload = -(s.payload & 1) }
         case .float_literal:
             one(try stated(0, &b))
             if s.words.count == 1 { s.payload = Int(bitPattern: s.words[0]); s.words = [] }
@@ -494,7 +499,7 @@ extension SldLoader {
             s.small = try fieldIndex(x.decls[0], t)
             one(t.getFieldType(s.small, f, false))
         case .tuple:
-            if x.types.isEmpty { one(BridgedType(ast.tupleType(x.values.map { $0.bridged.getType().ast }))) } else { one(try stated(0, &b)) }
+            if x.types.isEmpty { one(BridgedType(ast.tupleType(x.values.map { $0.bridged.getType().ast }, keepsOne: true))) } else { one(try stated(0, &b)) }
         case .tuple_extract, .tuple_element_addr:
             let t = try operand(0)
             guard let i = x.ints.first, i >= 0 && i < t.getNumTupleElements() else { throw SldError("no such element") }
@@ -605,8 +610,9 @@ extension SldLoader {
             guard let p = m.decl.nsilParent?.getAs(Decl.self) as? ProtocolDecl else { throw SldError("not a requirement: " + ctx.text(x.decls[0])) }
             s.member = m
             s.formalTypes = [lookup]
-            // The value that opened the lookup type isn't an operand.
-            if !x.values.isEmpty { s.operands = []; s.typeDependentOperands = x.values }
+            // The value that opened the lookup type isn't an operand, and nothing at all if the
+            // type isn't an opened one.
+            if !x.values.isEmpty { s.operands = []; s.typeDependentOperands = lookup.hasLocalArchetype() ? x.values : [] }
             let c = ast.lookupConformance(lookup, p)
             guard c.isValid() else { throw SldError(nsilDescribe(lookup) + " doesn't conform to " + String(p.nsilName)) }
             s.conformances = [c]
@@ -633,7 +639,10 @@ extension SldLoader {
         case .begin_cow_mutation: s.types = [bool, try operand(0)]
         case .cond_br: s.small = x.valuesBefore.1 - x.valuesBefore.0
         case .cond_fail: s.text = string(x.text)
-        case .specify_test: s.text = string(x.text)
+        case .specify_test:
+            // Upstream keeps it without the blanks around it.
+            let t = ctx.string(x.text).utf8, isBlank: (UInt8) -> Bool = { $0 == 32 || $0 == 10 || $0 == 9 || $0 == 13 }
+            s.text = interned(Array(t.drop(while: isBlank).reversed().drop(while: isBlank).reversed()))
         case .increment_profiler_counter: s.text = string(x.text); s.indices = x.ints
         case .assign_or_init:
             s.member = try member(x.decls[0])
@@ -746,7 +755,7 @@ extension SldLoader {
     // MARK: debug information
 
     func location(_ l: StxLocation) throws(SldError) -> BridgedLocation {
-        var scope: NsilDebugScope? = nil
+        var scope = bodyScope
         if l.scope > 1 {
             guard let s = debugScopes[l.scope - 1] else { throw SldError("unknown scope \(l.scope - 1)") }
             scope = s
@@ -773,7 +782,11 @@ extension SldLoader {
         r.name = string(v.name)
         r.constant = v.isLet
         r.argumentNumber = Int(v.argno)
-        if !v.type.isNone { r.type = BridgedType(try inContext(v.type, lowered: true, &b)) }
+        if !v.type.isNone {
+            let t = BridgedType(try inContext(v.type, lowered: true, &b))
+            // Upstream's reader drops an alloc_stack's own type.
+            if s.kind != .allocStackInst || t != s.types[0].getObjectType() { r.type = t }
+        }
         if !v.loc.isEmpty {
             let l = try location(v.loc)
             r.location = l
@@ -818,14 +831,15 @@ extension SldLoader {
             guard Int(x.number) + max(1, Int(x.resultCount)) <= b.values.count else { throw SldError("wrong numbers in a transform") }
             try load(x, k < b.body.transformLocations.count ? b.body.transformLocations[k] : nil, into: block, &b)
         }
+        try setUseOrders(&b, transform: i + 1)
     }
 
     // MARK: the order of uses
 
     /// Upstream prints use lists as they are; siltext keeps the ones that aren't in the
     /// usual order.
-    func setUseOrders(_ b: inout SldBody) throws(SldError) {
-        for o in b.body.useOrders where o.transform == 0 {
+    func setUseOrders(_ b: inout SldBody, transform: Int = 0) throws(SldError) {
+        for o in b.body.useOrders where Int(o.transform) == transform {
             guard Int(o.key) < b.values.count, let p = b.values[Int(o.key)] else { continue }
             // By the user's number; one that uses the value twice is there twice.
             var byUser: [SwiftObject: [UnsafeMutablePointer<NsilOperand>]] = [:], count = 0

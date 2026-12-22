@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Removes a `copy_addr` to an indirect out argument by replacing the source of the copy
 /// (which must be an `alloc_stack`) with the out argument itself.
@@ -123,7 +123,7 @@ private func isAnyInstructionWritingToMemory(after: Instruction) -> Bool {
 }
 
 private extension Value {
-  func replaceAllUsesExceptDealloc(with replacement: Value, _ context: some MutatingContext) {
-    uses.lazy.filter{!($0.instruction is Deallocation)}.replaceAll(with: replacement, context)
+  func replaceAllUsesExceptDealloc(with replacement: Value, _ context: any MutatingContext) {
+    uses.lazy.filter{!($0.instruction.nsilAsDeallocation != nil)}.replaceAll(with: replacement, context)
   }
 }

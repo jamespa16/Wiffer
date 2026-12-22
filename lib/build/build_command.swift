@@ -5,7 +5,8 @@ let buildUsage = """
            wbuild keys                      print every job's cache key
            wbuild manifest [file]           write the products' SHA-256 (build/manifest.sha256)
            wbuild verify [file]             compare the products with a manifest
-           wbuild install                   install into /boot (not yet)
+           wbuild install                   put the kernel and rootfs into /boot, keep the running ones
+           wbuild install --previous        go back to the ones kept
            wbuild tar <out> <name>=<path>...   a rootfs archive on its own
            wbuild jobs <file>               run a job list: `name [after a,b] : command args`
     options: -n, --dry-run     print the commands, in order, and run nothing
@@ -13,6 +14,7 @@ let buildUsage = """
              -m <MiB>          memory for the jobs at once
              -B, --force       ignore the cache
              --toolchain upstream|swallow   --asm clang|swallow   --linker lld|wld   --nolto
+             --compiler upstream|sil-route
              --swift-resources <dir>  --host-embedded <dir>  --limine-share <dir>
     """
 
@@ -21,6 +23,8 @@ struct BuildOptions {
     var modes = BuildModes()
     var run = BuildRunOptions()
     var dryRun = false
+    /// install --previous.
+    var previous = false
     /// Overrides for what the host finds itself.
     var resources: String? = nil
     var hostEmbedded: String? = nil
@@ -46,12 +50,14 @@ struct BuildOptions {
             switch a {
             case "-n", "--dry-run": dryRun = true
             case "-B", "--force": run.force = true
+            case "--previous": previous = true
             case "-j": run.jobs = try number(a, try value(a), max: BuildLimit.jobs)
             case "-m": run.memoryMB = try number(a, try value(a), max: 1 << 30)
             case "--nolto": modes.noLTO = true
             case "--toolchain": toolset = try choose(a, try value(a), "upstream", "swallow") ? .swallow : .upstream
             case "--asm": modes.swallowAsm = try choose(a, try value(a), "clang", "swallow")
             case "--linker": modes.wld = try choose(a, try value(a), "lld", "wld")
+            case "--compiler": modes.silRoute = try choose(a, try value(a), "upstream", "sil-route")
             case "--swift-resources": resources = try value(a)
             case "--host-embedded": hostEmbedded = try value(a)
             case "--limine-share": limineShare = try value(a)
@@ -66,6 +72,7 @@ struct BuildOptions {
             }
             i += 1
         }
+        if previous && words.first != "install" { throw BuildError(message: "--previous goes with install") }
     }
 
     /// True for the second choice.
@@ -156,7 +163,7 @@ private func buildCommand<H: BuildHost>(_ host: H, _ o: BuildOptions) throws(Bui
         return true
     case "install":
         try only(0)
-        return buildInstall(host)
+        return try buildInstall(host, previous: o.previous)
     case "keys":
         try only(0)
         let plan = try buildPlan(host, o, versions: true)

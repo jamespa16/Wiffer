@@ -14,6 +14,7 @@ enum NsilBit {
   static var lexical: Int { 9 }                 // alloc_stack
   static var fromVarDecl: Int { 10 }            // alloc_stack, begin_borrow, move_value
   static var moveable: Int { 11 }               // alloc_stack, alloc_box, debug_value
+  static var stackNotNested: Int { 12 }         // alloc_stack
   static var reflection: Int { 12 }             // alloc_box
   static var inferredImmutable: Int { 13 }      // alloc_box
   static var deref: Int { 8 }                   // debug_value: op_deref
@@ -119,6 +120,22 @@ extension NsilInstNode {
     BridgedSubstitutionMap(map: UnsafeMutableRawPointer(bitPattern: nsilPayload))
   }
 
+  /// The history of a call; the module keeps it.
+  final var specialization: NsilSpecialization? {
+    get { applyExtra?.specialization.map { Unmanaged<NsilSpecialization>.fromOpaque($0).takeUnretainedValue() } }
+    set {
+      if applyExtra == nil {
+        if newValue == nil { return }
+        let e = NsilApplyExtra()
+        if let old = extra {        // of a terminator or an instruction with several results
+          e.successors = old.successors; e.numSuccessors = old.numSuccessors; e.results = old.results; e.attributes = old.attributes
+        }
+        extra = e
+      }
+      applyExtra!.specialization = newValue.map { UnsafeRawPointer(Unmanaged.passUnretained($0).toOpaque()) }
+    }
+  }
+
   final var isFunctionRef: Bool {
     nsilKind == .functionRefInst || nsilKind == .dynamicFunctionRefInst || nsilKind == .previousDynamicFunctionRefInst
   }
@@ -186,7 +203,11 @@ class NsilTypeMapper {
   func map(_ c: BridgedConformance) -> BridgedConformance { c }
   func map(_ s: BridgedSubstitutionMap) -> BridgedSubstitutionMap { s }
   final func map(_ t: BridgedType) -> BridgedType {
-    t.isNull() ? t : BridgedType(map(t.ast), isAddress: t.isAddress())
+    if t.isNull() { return t }
+    let r = map(t.ast)
+    // As BridgedASTType.substLowered: a value's type is lowered.
+    let isFormal = r.type != t.ast.type && r.node.contents.contains(.formal)
+    return BridgedType(isFormal ? r.node.context.lower(r, pattern: t.ast) : r, isAddress: t.isAddress())
   }
 }
 
@@ -208,6 +229,8 @@ public struct BridgedSILDebugVariable {
   public var debugScope: OptionalBridgedDebugScope = OptionalBridgedDebugScope(scope: nil)
   /// `op_tuple_fragment` and `op_fragment`, as the text form writes them.
   public var fragments: [BridgedStringRef] = []
+  /// `op_deref` in front: the operand is the variable's address.
+  public var isDeref = false
   public init() {}
   public func getScope() -> OptionalBridgedDebugScope { debugScope }
   public func isLet() -> Bool { !name.isEmpty && constant }
@@ -717,9 +740,28 @@ public struct BridgedInstruction {
   public func DebugValue_hasVarInfo() -> Bool { variable != nil }
   public func AllocStack_hasVarInfo() -> Bool { variable != nil }
   public func AllocBox_hasVarInfo() -> Bool { variable != nil }
-  public func DebugValue_getVarInfo() -> BridgedSILDebugVariable { variable! }
-  public func AllocStack_getVarInfo() -> BridgedSILDebugVariable { variable! }
-  public func AllocBox_getVarInfo() -> BridgedSILDebugVariable { variable! }
+  /// With the scope and the location of the instruction, where the variable has none of its
+  /// own, and for an allocation the memory's type.
+  private func completeVariable(_ type: BridgedType?) -> BridgedSILDebugVariable {
+    var v = variable!
+    if v.location == nil { v.location = getLocation() }
+    if v.debugScope.scope == nil { v.debugScope = OptionalBridgedDebugScope(scope: node.nsilLocation.scope) }
+    if v.type == nil { v.type = type }
+    return v
+  }
+  public func DebugValue_getVarInfo() -> BridgedSILDebugVariable {
+    var v = completeVariable(nil)
+    v.isDeref = node.flags[NsilBit.deref]
+    return v
+  }
+  public func AllocStack_getVarInfo() -> BridgedSILDebugVariable {
+    var v = completeVariable(BridgedValue(obj: obj).getType().getObjectType())
+    v.isDeref = true
+    return v
+  }
+  public func AllocBox_getVarInfo() -> BridgedSILDebugVariable {
+    completeVariable(BridgedType.getBoxFieldType(BridgedValue(obj: obj).getType().getCanType(), 0, BridgedFunction(obj: node.function!)).getObjectType())
+  }
   public func DebugValue_getDebugReconstructionBlock() -> OptionalBridgedBasicBlock {
     OptionalBridgedBasicBlock(obj: node.debugExtra?.block)
   }

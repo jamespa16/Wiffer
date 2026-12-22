@@ -44,7 +44,12 @@ TOOLCHAIN=""
 # SH3 (SELF_HOST_ROADMAP.md): WIFFER_NOLTO=1 compiles plain objects instead of
 # LTO bitcode; WIFFER_LINKER=wld (implies NOLTO) links them with lib/wld's
 # host driver, build/tools/wld (tools/wld/build-wld.sh). Default: LTO + ld.lld.
-LINKER="${WIFFER_LINKER:-lld}"
+# SH6: WIFFER_COMPILER=sil-route (implies wld) takes the optimized SIL from
+# swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
+# tool build/tools/silroute.
+COMPILER="${WIFFER_COMPILER:-upstream}"
+[[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
+LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
 TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
@@ -114,6 +119,23 @@ case "$ASM_MODE" in
   *) echo "invalid WIFFER_ASM: $ASM_MODE (clang or swallow)" >&2; exit 1 ;;
 esac
 
+# The declarations of the standard library, which a program's SIL leaves out, are
+# made once from vendor/swift-stdlib.
+STDLIB_DECLS=build/silcorpus/Stdlib/Swift.decls
+if [[ "$COMPILER" == sil-route ]]; then
+  silroute_key="$(cache_key lib/{asm,codegen,nativesil,siltext,silload,sillower}/*.swift lib/nativesil/SRCS \
+    tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles tools/swallow/silroute/build-silroute.sh \
+    tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
+    vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift)"
+  if ! cache_hit build/cache/silroute "$silroute_key" build/tools/silroute "$STDLIB_DECLS"; then
+    unstamp build/cache/silroute
+    run tools/swallow/silroute/build-silroute.sh build/tools/silroute
+    run tools/swallow/silcorpus/stdlib.sh
+    stamp build/cache/silroute "$silroute_key"
+  fi
+  TOOLCHAIN+=$'\n'"compiler=sil-route $silroute_key"
+fi
+
 # 1. Swift -> LLVM IR.
 #    (heap on: _swift_allocate etc. are implemented in heap.swift/platform.swift)
 #    -disable-stack-protector : no __stack_chk_guard/__stack_chk_fail
@@ -138,6 +160,8 @@ if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
   echo "CACHED: build/kernel.elf"
 else
 unstamp build/cache/kernel
+KEMIT=(-emit-ir) KMID=build/kernel.raw.ll
+[[ "$COMPILER" == sil-route ]] && KEMIT=(-emit-sil) KMID=build/kernel.sil
 run swiftc \
   -target x86_64-unknown-none-elf \
   -enable-experimental-feature Embedded -enable-experimental-feature SymbolLinkageMarkers -enable-experimental-feature Extern \
@@ -146,7 +170,13 @@ run swiftc \
   -Xfrontend -disable-swift-specific-llvm-optzns \
   -import-objc-header bridge.h \
   "${XCC[@]}" \
-  -emit-ir *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o build/kernel.raw.ll
+  "${KEMIT[@]}" *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o "$KMID"
+
+if [[ "$COMPILER" == sil-route ]]; then
+# 2, 3. silroute does what steps 2 and 3 do for upstream's IR (SlwOptions.kernel).
+run build/tools/silroute object "$STDLIB_DECLS" build/kernel.sil build/kernel.o kernel
+run rm build/kernel.sil
+else
 
 # 2. Drop @llvm.used, which pins embedded runtime stubs
 #    (swift_isClassType, _swift_fatalError, ...) so they survive DCE.
@@ -185,6 +215,7 @@ fi
 if [[ "$NOLTO" == 1 ]]; then KLTO=("${NOLTO_CG[@]}" "${KFLAGS[@]}"); else KLTO=(-flto); fi
 run clang -target x86_64-unknown-none-elf "${KLTO[@]}" -Wno-override-module \
   -c build/kernel.ll -o build/kernel.o
+fi
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
 assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
 #    The console font (.incbin of fonts/spleen-8x16.psfu).
@@ -258,13 +289,20 @@ build_user() {
   local prog="$1" key="$2"; shift 2
   local -a SRCS=("$@")
   unstamp "build/cache/user-$prog"
+  local emit=(-emit-ir) mid="build/user/$prog.ll"
+  [[ "$COMPILER" == sil-route ]] && emit=(-emit-sil) mid="build/user/$prog.sil"
   run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
     ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
-    -emit-ir "${SRCS[@]}" -o "build/user/$prog.ll"
+    "${emit[@]}" "${SRCS[@]}" -o "$mid"
+  if [[ "$COMPILER" == sil-route ]]; then
+    run build/tools/silroute object "$STDLIB_DECLS" "$mid" "build/user/$prog.o"
+    run rm "$mid" # browse's is 770 MB
+  else
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
   run clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
     -c "build/user/$prog.ll" -o "build/user/$prog.o"
+  fi
   if [[ "$LINKER" == wld ]]; then
     run build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
       "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" -o "build/user/$prog"

@@ -1,0 +1,686 @@
+// Functions that load and are wrong. The line before each says what sldVerify finds first.
+// sil-opt rejects them too, many already when it reads them.
+
+sil_stage canonical
+
+import Builtin
+import Swift
+
+class C { var next: C? ; init() }
+class D: C {}
+final class Other {}
+struct S { var x: Int; var c: C }
+struct T { var x: Int; var y: Int }
+struct NC: ~Copyable { var x: Int; deinit }
+enum E { case a(C), b, c(Int) }
+enum F { case one, two }
+protocol P {}
+protocol CP: AnyObject {}
+
+sil @getC : $@convention(thin) () -> @owned C
+sil @take : $@convention(thin) (@owned C) -> ()
+sil @look : $@convention(thin) (@guaranteed C) -> ()
+sil @throwing : $@convention(thin) () -> @error any Error
+sil @generic : $@convention(thin) <T> (@in_guaranteed T) -> ()
+sil @coroutine : $@yield_once @convention(thin) () -> @yields @guaranteed C
+
+// MARK: structure
+
+// bb0: the entry block has a predecessor
+sil @loop_to_entry : $@convention(thin) () -> () {
+bb0:
+  br bb0
+}
+
+// bb0: a critical edge, to bb2
+sil @critical_edge : $@convention(thin) (Builtin.Int1) -> () {
+bb0(%0 : $Builtin.Int1):
+  cond_br %0, bb1, bb2
+bb1:
+  br bb2
+bb2:
+  %r = tuple ()
+  return %r
+}
+
+// bb3: a second block that ends with return, after bb1
+sil @two_returns : $@convention(thin) (Builtin.Int1) -> () {
+bb0(%0 : $Builtin.Int1):
+  %r = tuple ()
+  cond_br %0, bb1, bb2
+bb1:
+  return %r
+bb2:
+  br bb3
+bb3:
+  return %r
+}
+
+// MARK: dominance
+
+// bb3 #0 tuple: operand 0 is not available here: its definition doesn't dominate the use
+sil @not_dominated : $@convention(thin) (Builtin.Int1, T) -> () {
+bb0(%0 : $Builtin.Int1, %1 : $T):
+  cond_br %0, bb1, bb2
+bb1:
+  %3 = struct_extract %1, #T.x
+  br bb3
+bb2:
+  br bb3
+bb3:
+  %6 = tuple (%3, %3)
+  %r = tuple ()
+  return %r
+}
+
+// MARK: types
+
+// bb0 #0 store: the destination is $Bool, not $Int
+sil @wrong_store : $@convention(thin) (Int, @inout Bool) -> () {
+bb0(%0 : $Int, %1 : $*Bool):
+  store %0 to %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 struct: field 1 is $Bool, not $Int
+sil @wrong_struct : $@convention(thin) (Int, Bool) -> () {
+bb0(%0 : $Int, %1 : $Bool):
+  %2 = struct $T (%0, %1)
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 struct: 1 values for the 2 fields of $T
+sil @few_fields : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  %2 = struct $T (%0)
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 tuple: element 1 is $Int, not $Bool
+sil @wrong_tuple : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  %1 = tuple $(Int, Bool) (%0, %0)
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 return: what is returned is $Int, not $Bool
+sil @wrong_return : $@convention(thin) (Int) -> Bool {
+bb0(%0 : $Int):
+  return %0
+}
+
+// bb0 #0 br: value 0 is $Int, not $Bool
+sil @wrong_branch : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  br bb1(%0)
+bb1(%1 : $Bool):
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 br: 1 values for the 2 arguments of the target
+sil @few_branch_values : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  br bb1(%0)
+bb1(%1 : $Int, %2 : $Int):
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 cond_br: the condition is $Int, not $Builtin.Int1
+sil @condition : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  cond_br %0, bb1, bb2
+bb1:
+  br bb3
+bb2:
+  br bb3
+bb3:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #1 apply: the callee throws
+sil @apply_throws : $@convention(thin) () -> () {
+bb0:
+  %1 = function_ref @throwing : $@convention(thin) () -> @error any Error
+  %2 = apply %1() : $@convention(thin) () -> @error any Error
+  return %2
+}
+
+// bb0 #1 apply: [nothrow] for a function that doesn't throw
+sil @nothrow : $@convention(thin) (@owned C) -> () {
+bb0(%0 : $C):
+  %1 = function_ref @take : $@convention(thin) (@owned C) -> ()
+  %2 = apply [nothrow] %1(%0) : $@convention(thin) (@owned C) -> ()
+  return %2
+}
+
+// bb0 #1 apply: a coroutine
+sil @apply_coroutine : $@convention(thin) () -> () {
+bb0:
+  %1 = function_ref @coroutine : $@yield_once @convention(thin) () -> @yields @guaranteed C
+  %2 = apply %1() : $@yield_once @convention(thin) () -> @yields @guaranteed C
+  return %2
+}
+
+// bb0 #1 try_apply: the argument of the normal block is $Int, not $()
+sil @try_apply_targets : $@convention(thin) () -> () {
+bb0:
+  %1 = function_ref @throwing : $@convention(thin) () -> @error any Error
+  try_apply %1() : $@convention(thin) () -> @error any Error, normal bb1, error bb2
+bb1(%2 : $Int):
+  %r = tuple ()
+  return %r
+bb2(%4 : $any Error):
+  unreachable
+}
+
+// bb0 #0 switch_enum: the argument of target 0 is $Int, not $C
+sil @switch_payload : $@convention(thin) (@guaranteed E) -> () {
+bb0(%0 : $E):
+  switch_enum %0, case #E.a!enumelt: bb1, case #E.b!enumelt: bb2, case #E.c!enumelt: bb3
+bb1(%1 : $Int):
+  br bb4
+bb2:
+  br bb4
+bb3(%2 : $Int):
+  br bb4
+bb4:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 switch_enum: case 1 is there twice
+sil @switch_twice : $@convention(thin) (@guaranteed E) -> () {
+bb0(%0 : $E):
+  switch_enum %0, case #E.b!enumelt: bb1, case #E.b!enumelt: bb2, default bb3
+bb1:
+  br bb4
+bb2:
+  br bb4
+bb3:
+  br bb4
+bb4:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 switch_enum: no default, and only 2 of 3 cases
+sil @switch_not_all : $@convention(thin) (@guaranteed E) -> () {
+bb0(%0 : $E):
+  switch_enum %0, case #E.b!enumelt: bb1, case #E.a!enumelt: bb2
+bb1:
+  br bb4
+bb2:
+  br bb4
+bb4:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 select_enum: value 1 is $Bool, not $Int
+sil @select_values : $@convention(thin) (F, Int, Bool) -> () {
+bb0(%0 : $F, %1 : $Int, %2 : $Bool):
+  %3 = select_enum %0, case #F.one!enumelt: %1, case #F.two!enumelt: %2 : $Int
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 upcast: $D is not a superclass of $C
+sil @upcast_down : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : $C):
+  %1 = upcast %0 to $D
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 upcast: an upcast to the same type
+sil @upcast_same : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : $C):
+  %1 = upcast %0 to $C
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 unchecked_trivial_bit_cast: the result is not trivial: $C
+sil @trivial_cast : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  %1 = unchecked_trivial_bit_cast %0 to $C
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 strong_retain: operand 0 is not a reference: $S
+sil @retain_struct : $@convention(thin) (@guaranteed S) -> () {
+bb0(%0 : $S):
+  strong_retain %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 dealloc_stack: the operand was not allocated on the stack
+sil @dealloc_parameter : $@convention(thin) (@in_guaranteed Int) -> () {
+bb0(%0 : $*Int):
+  dealloc_stack %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 end_access: the operand is not a begin_access
+sil @end_nothing : $@convention(thin) (@inout Int) -> () {
+bb0(%0 : $*Int):
+  end_access %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 begin_access: [unknown] access outside raw SIL
+sil @unknown_access : $@convention(thin) (@inout Int) -> () {
+bb0(%0 : $*Int):
+  %1 = begin_access [read] [unknown] %0
+  end_access %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 mark_uninitialized: only in raw SIL
+sil @only_raw : $@convention(thin) (@inout Int) -> () {
+bb0(%0 : $*Int):
+  %1 = mark_uninitialized [rootself] %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 begin_borrow: only in functions with ownership
+sil @only_ossa : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : $C):
+  %1 = begin_borrow %0
+  end_borrow %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 strong_retain: not in functions with ownership
+sil [ossa] @not_ossa : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : @guaranteed $C):
+  strong_retain %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 load: no ownership qualifier in a function with ownership
+sil [ossa] @no_qualifier : $@convention(thin) (@in_guaranteed C) -> @owned C {
+bb0(%0 : $*C):
+  %1 = load %0
+  return %1
+}
+
+// bb0 #0 load: an ownership qualifier in a function without ownership
+sil @qualifier : $@convention(thin) (@in_guaranteed C) -> @owned C {
+bb0(%0 : $*C):
+  %1 = load [copy] %0
+  return %1
+}
+
+// bb0 #0 load: [trivial] for $*C
+sil [ossa] @load_trivial : $@convention(thin) (@in_guaranteed C) -> () {
+bb0(%0 : $*C):
+  %1 = load [trivial] %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 copy_value: operand 0 is trivial: $Int
+sil [ossa] @copy_trivial : $@convention(thin) (Int) -> () {
+bb0(%0 : $Int):
+  %1 = copy_value %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 copy_value: a noncopyable value is copied
+sil [ossa] @copy_noncopyable : $@convention(thin) (@guaranteed NC) -> () {
+bb0(%0 : @guaranteed $NC):
+  %1 = copy_value %0
+  destroy_value %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 init_existential_ref: $any P is not for classes only
+sil [ossa] @init_class_existential : $@convention(thin) (@guaranteed Other) -> () {
+bb0(%0 : @guaranteed $Other):
+  %1 = init_existential_ref %0 : $Other : $Other, $any P
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 thin_to_thick_function: not from a thin function to a thick one
+sil @thick_to_thick : $@convention(thin) (@guaranteed @callee_guaranteed () -> ()) -> () {
+bb0(%0 : $@callee_guaranteed () -> ()):
+  %1 = thin_to_thick_function %0 to $@callee_guaranteed () -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 convert_escape_to_noescape: the result can escape
+sil @escape : $@convention(thin) (@guaranteed @callee_guaranteed () -> ()) -> () {
+bb0(%0 : $@callee_guaranteed () -> ()):
+  %1 = convert_escape_to_noescape %0 to $@callee_guaranteed () -> ()
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 throw: the function doesn't throw
+sil @throw_not : $@convention(thin) (@owned any Error) -> () {
+bb0(%0 : $any Error):
+  throw %0
+}
+
+// MARK: order
+
+// bb0 #2 return: stack allocations that are still there: 1
+sil @leaked_stack : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_stack $Int
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 dealloc_stack: not the last stack allocation that is still there
+sil @not_nested : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_stack $Int
+  %1 = alloc_stack $Int
+  dealloc_stack %0
+  dealloc_stack %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 dealloc_stack: not the last stack allocation that is still there
+sil @dealloc_twice : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_stack $Int
+  dealloc_stack %0
+  dealloc_stack %0
+  %r = tuple ()
+  return %r
+}
+
+// bb3 #1 return: stack allocations that are still there: 1
+sil @stack_on_one_way : $@convention(thin) (Builtin.Int1) -> () {
+bb0(%0 : $Builtin.Int1):
+  %1 = alloc_stack $Int
+  cond_br %0, bb1, bb2
+bb1:
+  dealloc_stack %1
+  br bb3
+bb2:
+  br bb3
+bb3:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 return: accesses or coroutine calls that have not ended: 1
+sil @access_open : $@convention(thin) (@inout Int) -> () {
+bb0(%0 : $*Int):
+  %1 = begin_access [read] [static] %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 end_access: what it ends has ended already
+sil @access_ends_twice : $@convention(thin) (@inout Int) -> () {
+bb0(%0 : $*Int):
+  %1 = begin_access [read] [static] %0
+  end_access %1
+  end_access %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #1 return: the coroutine returns before it yields
+sil @no_yield : $@yield_once @convention(thin) () -> @yields Int {
+bb0:
+  %r = tuple ()
+  return %r
+}
+
+// bb1 #0 yield: a second yield on the same way
+sil @yields_twice : $@yield_once @convention(thin) (Int) -> @yields Int {
+bb0(%0 : $Int):
+  yield %0, resume bb1, unwind bb4
+bb1:
+  yield %0, resume bb2, unwind bb3
+bb2:
+  %r = tuple ()
+  return %r
+bb3:
+  br bb5
+bb4:
+  br bb5
+bb5:
+  unwind
+}
+
+// bb2 #1 return: the unwind path ends with something else than unwind
+sil @returns_on_unwind : $@yield_once @convention(thin) (Int) -> @yields Int {
+bb0(%0 : $Int):
+  yield %0, resume bb1, unwind bb2
+bb1:
+  unwind
+bb2:
+  %r = tuple ()
+  return %r
+}
+
+// MARK: ownership
+
+// bb0 argument 0: it is owned, but guaranteed by the function's type
+sil [ossa] @wrong_argument_ownership : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : @owned $C):
+  destroy_value %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 destroy_value: the borrow is not its own to end
+sil [ossa] @consumes_borrowed : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : @guaranteed $C):
+  destroy_value %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 argument 0: the owned value is never consumed
+sil [ossa] @leaks : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  %r = tuple ()
+  return %r
+}
+
+// bb0 argument 0: the value is not consumed on the way through bb2
+sil [ossa] @leaks_on_one_way : $@convention(thin) (@owned C, Builtin.Int1) -> () {
+bb0(%0 : @owned $C, %1 : $Builtin.Int1):
+  cond_br %1, bb1, bb2
+bb1:
+  destroy_value %0
+  br bb3
+bb2:
+  br bb3
+bb3:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 argument 0: the value is not consumed on the way through bb2
+sil [ossa] @leaks_in_dead_end : $@convention(thin) (@owned C, Builtin.Int1) -> () {
+bb0(%0 : @owned $C, %1 : $Builtin.Int1):
+  cond_br %1, bb1, bb2
+bb1:
+  destroy_value %0
+  %r = tuple ()
+  return %r
+bb2:
+  unreachable
+}
+
+// bb0 #0 destroy_value: the value of bb0 argument 0 is consumed a second time in this block
+sil [ossa] @destroys_twice : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  destroy_value %0
+  destroy_value %0
+  %r = tuple ()
+  return %r
+}
+
+// bb1 #0 destroy_value: the value of bb0 argument 0 is consumed here and again later
+sil [ossa] @destroys_again_later : $@convention(thin) (@owned C, Builtin.Int1) -> () {
+bb0(%0 : @owned $C, %1 : $Builtin.Int1):
+  cond_br %1, bb1, bb2
+bb1:
+  destroy_value %0
+  br bb3
+bb2:
+  br bb3
+bb3:
+  destroy_value %0
+  %r = tuple ()
+  return %r
+}
+
+// bb1 #0 destroy_value: the value of bb0 argument 0 is consumed here and again later
+sil [ossa] @destroys_in_loop : $@convention(thin) (@owned C, Builtin.Int1) -> () {
+bb0(%0 : @owned $C, %1 : $Builtin.Int1):
+  br bb1
+bb1:
+  destroy_value %0
+  cond_br %1, bb2, bb3
+bb2:
+  br bb1
+bb3:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 tuple: the value is consumed twice by one instruction
+sil [ossa] @two_owned_uses : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  %1 = tuple (%0, %0)
+  destroy_value %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 apply: the value of bb0 argument 0 is used after it was consumed
+sil [ossa] @uses_after_destroy : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  destroy_value %0
+  %1 = function_ref @look : $@convention(thin) (@guaranteed C) -> ()
+  %2 = apply %1(%0) : $@convention(thin) (@guaranteed C) -> ()
+  return %2
+}
+
+// bb0 #0 begin_borrow: the borrow never ends
+sil [ossa] @borrow_open : $@convention(thin) (@guaranteed C) -> () {
+bb0(%0 : @guaranteed $C):
+  %1 = begin_borrow %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 end_borrow: the value of bb0 argument 0 is used after it was consumed
+sil [ossa] @borrow_outlives : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  %1 = begin_borrow %0
+  destroy_value %0
+  end_borrow %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #4 apply: the value of bb0 #0 begin_borrow is used after it was ended
+sil [ossa] @uses_part_after_borrow : $@convention(thin) (@owned S) -> () {
+bb0(%0 : @owned $S):
+  %1 = begin_borrow %0
+  %2 = struct_extract %1, #S.c
+  end_borrow %1
+  %3 = function_ref @look : $@convention(thin) (@guaranteed C) -> ()
+  %4 = apply %3(%2) : $@convention(thin) (@guaranteed C) -> ()
+  destroy_value %0
+  return %4
+}
+
+// bb0 #3 load: the value of bb0 #0 begin_borrow is used after it was ended
+sil [ossa] @uses_field_after_borrow : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  %1 = begin_borrow %0
+  %2 = ref_element_addr %1, #C.next
+  end_borrow %1
+  %3 = load [copy] %2
+  destroy_value %3
+  destroy_value %0
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #2 end_borrow: the borrow is not its own to end
+sil [ossa] @ends_parts : $@convention(thin) (@guaranteed S) -> () {
+bb0(%0 : @guaranteed $S):
+  %1 = begin_borrow %0
+  %2 = struct_extract %1, #S.c
+  end_borrow %2
+  end_borrow %1
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #3 return: accesses or coroutine calls that have not ended: 1
+sil [ossa] @call_open : $@convention(thin) () -> () {
+bb0:
+  %1 = function_ref @coroutine : $@yield_once @convention(thin) () -> @yields @guaranteed C
+  (%2, %3) = begin_apply %1() : $@yield_once @convention(thin) () -> @yields @guaranteed C
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #3 copy_value: the value of bb0 #1 begin_apply is used after it was ended
+sil [ossa] @uses_yield_later : $@convention(thin) () -> () {
+bb0:
+  %1 = function_ref @coroutine : $@yield_once @convention(thin) () -> @yields @guaranteed C
+  (%2, %3) = begin_apply %1() : $@yield_once @convention(thin) () -> @yields @guaranteed C
+  end_apply %3 as $()
+  %5 = copy_value %2
+  destroy_value %5
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #0 switch_enum: the argument of target 0 is guaranteed, but the operand owned
+sil [ossa] @switch_ownership : $@convention(thin) (@owned Optional<C>) -> () {
+bb0(%0 : @owned $Optional<C>):
+  switch_enum %0, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2
+bb1(%1 : @guaranteed $C):
+  br bb3
+bb2:
+  br bb3
+bb3:
+  %r = tuple ()
+  return %r
+}
+
+// bb0 argument 0: the owned value is never consumed
+sil [ossa] @phi_ownership : $@convention(thin) (@owned C) -> () {
+bb0(%0 : @owned $C):
+  br bb1(%0)
+bb1(%1 : @guaranteed $C):
+  %r = tuple ()
+  return %r
+}

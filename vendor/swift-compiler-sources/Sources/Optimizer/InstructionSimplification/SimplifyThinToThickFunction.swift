@@ -9,7 +9,7 @@
 // See https://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
 //
 //===----------------------------------------------------------------------===//
-import SIL
+// import SIL
 
 extension ThinToThickFunctionInst : Simplifiable, SILCombineSimplifiable {
   /// Keep convert_function after thickening to expose a function_ref callee to

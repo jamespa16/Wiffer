@@ -1,0 +1,415 @@
+// The pass manager (lib/SILOptimizer/PassManager/PassManager.cpp): runs function and
+// module passes in the order of a pipeline, keeps analyses until a change makes them
+// stale, and checks the result if asked to.
+
+/// A pass of either kind.
+public struct SoptPass {
+  enum Kind { case function(FunctionPass), module(ModulePass) }
+  let kind: Kind
+  public let name: String
+  public var isFunctionPass: Bool { if case .function = kind { return true }; return false }
+  init(_ p: FunctionPass) { kind = .function(p); name = p.name }
+  init(_ p: ModulePass) { kind = .module(p); name = p.name }
+}
+
+/// Every pass, by the name that `sil-opt` takes.
+public func soptAllPasses() -> [SoptPass] {
+  var r = soptFunctionPasses().map { SoptPass($0) }
+  r += soptModulePasses().map { SoptPass($0) }
+  r += soptNativePasses()
+  return r
+}
+
+/// Something that must not happen: a check of the IR, or of what a pass left behind.
+public struct SoptError {
+  public let message: String
+  /// The pass after which it was found; empty outside of passes.
+  public let pass: String
+  public let function: String
+}
+
+public final class SoptPassManager {
+  public let module: NsilModule
+  public var options: SoptOptions
+  public private(set) var errors: [SoptError] = []
+  /// How many passes ran, on how many functions, and how many of these runs changed it.
+  public private(set) var passesRun = 0
+  public private(set) var passesThatChanged = 0
+
+  /// Makes a function's body available, or a function that the module doesn't know yet;
+  /// also the vtables and witness tables that go with it. The second argument: with
+  /// everything that it calls.
+  public var functionLoader: ((String, Bool) -> Function?)? = nil
+  /// A function of the standard library by its Swift name, such as "_diagnoseUnexpected...".
+  public var stdlibLoader: ((String) -> Function?)? = nil
+  /// Told about each run: the pass, the function (nil: a module pass), whether it changed.
+  /// A closure that uses the manager needs `[unowned(unsafe) manager]`: a cycle keeps the
+  /// whole module alive.
+  public var willRun: ((String, Function?) -> ())? = nil
+  public var didRun: ((String, Function?, Bool) -> ())? = nil
+
+  private var worklist: [(function: SwiftObject, index: Int, restarts: Int)] = []
+  private var isRunningFunctionPasses = false
+  /// Functions that are loaded from now on lose their ownership SSA, too.
+  var ownershipIsLowered = false
+  private var passNumbers: [String: Int] = [:]
+  private var currentPass = ""
+  private var currentPassChanged = false
+  private var subpassesRun = 0
+  private var shouldRestart = false
+  var dependsOnCalleeBodies = false
+  private var effectsGeneration = 0
+  private var calleeCache: SoptCallees? = nil
+  private var calleeTables = (0, 0)
+  /// For analyses that have no pass.
+  private var tableContext: NsilContext
+  /// A pass has diagnosed an error.
+  public var hadError = false
+
+  static var everything: UInt8 { 15 }
+
+  public init(_ m: NsilModule, _ options: SoptOptions = SoptOptions()) {
+    module = m
+    self.options = options
+    tableContext = NsilContext(m)
+    soptRegisterHooks()
+  }
+  deinit { for f in module.functionList { f.getAs(NsilFunctionNode.self).clientData = nil } }
+
+  // MARK: Analyses
+
+  func info(_ f: Function) -> SoptFunctionInfo {
+    if let d = f.clientData { return unsafeDowncast(d, to: SoptFunctionInfo.self) }
+    let i = SoptFunctionInfo()
+    f.clientData = i
+    return i
+  }
+  func existingInfo(_ f: Function) -> SoptFunctionInfo? {
+    f.clientData.map { unsafeDowncast($0, to: SoptFunctionInfo.self) }
+  }
+  func dominators(_ f: Function) -> SoptDomTree {
+    let i = info(f)
+    if let d = i.dominators { return d }
+    let d = SoptDomTree(dominatorsOf: f)
+    i.dominators = d
+    return d
+  }
+  func postDominators(_ f: Function) -> SoptDomTree {
+    let i = info(f)
+    if let d = i.postDominators { return d }
+    let d = SoptDomTree(postDominatorsOf: f)
+    i.postDominators = d
+    return d
+  }
+  func loops(_ f: Function) -> SoptLoopTree {
+    let i = info(f)
+    if let l = i.loops { return l }
+    let l = SoptLoopTree(f, dominators(f))
+    i.loops = l
+    return l
+  }
+  func deadEnds(_ f: Function) -> SoptDeadEnds {
+    let i = info(f)
+    if let d = i.deadEnds { return d }
+    let d = SoptDeadEnds(f)
+    i.deadEnds = d
+    return d
+  }
+  func aliasCache(_ f: Function) -> SoptAliasCache {
+    let i = info(f)
+    if let a = i.alias, i.effectsGeneration == effectsGeneration { return a }
+    let a = SoptAliasCache()
+    i.alias = a
+    i.effectsGeneration = effectsGeneration
+    return a
+  }
+  var callees: SoptCallees {
+    // Loading a function can add tables, and nobody tells.
+    let now = (module.vTables.count, module.witnessTables.count)
+    if let c = calleeCache, calleeTables == now { return c }
+    let c = SoptCallees(tableContext)
+    calleeCache = c
+    calleeTables = now
+    return c
+  }
+
+  /// Drops what a change makes stale. `f` nil: a module pass, which may only change tables.
+  func invalidate(_ f: Function?, _ changes: UInt8) {
+    typealias Kind = BridgedContext.NotificationKind
+    currentPassChanged = true
+    if changes & Kind.Effects.rawValue != 0 { effectsGeneration += 1 }
+    if changes & Kind.FunctionTables.rawValue != 0 {
+      calleeCache = nil
+      for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
+    }
+    guard let f, let i = existingInfo(f) else { return }
+    i.completedPasses = []
+    if changes & Kind.Instructions.rawValue != 0 { i.alias = nil }
+    if changes & Kind.Branches.rawValue != 0 {
+      i.dominators = nil
+      i.postDominators = nil
+      i.loops = nil
+      i.deadEnds = nil
+    }
+  }
+
+  /// The cached analyses that say something else than new ones.
+  func staleAnalyses(_ f: Function) -> [String] {
+    guard let i = existingInfo(f) else { return [] }
+    var r: [String] = []
+    if let d = i.dominators, !d.isEqual(to: SoptDomTree(dominatorsOf: f)) { r.append("dominator tree") }
+    if let d = i.postDominators, !d.isEqual(to: SoptDomTree(postDominatorsOf: f)) { r.append("post-dominator tree") }
+    if let l = i.loops, !l.isEqual(to: SoptLoopTree(f, SoptDomTree(dominatorsOf: f))) { r.append("loop tree") }
+    if let d = i.deadEnds, !d.isEqual(to: SoptDeadEnds(f)) { r.append("dead-end blocks") }
+    return r
+  }
+
+  func report(_ message: String, _ f: Function?) {
+    errors.append(SoptError(message: message, pass: currentPass, function: f?.name.string ?? ""))
+  }
+  public func clearErrors() { errors = [] }
+
+  // MARK: Functions
+
+  func stdlibFunction(_ name: String) -> Function? { stdlibLoader?(name) ?? module.function(named: name) }
+
+  func load(_ name: String, recursively: Bool) -> Function? {
+    if let f = module.function(named: name), f.isDefinition, !recursively { return f }
+    let f = functionLoader?(name, recursively) ?? module.function(named: name)
+    if ownershipIsLowered {
+      for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.hasOwnership && x.isDefinition {
+        let c = SoptContext(self, function: x)
+        soptLowerOwnership(x, FunctionPassContext(_bridged: c.bridged))
+        c.finish()
+      }
+    }
+    return f
+  }
+
+  /// SILModule::linkFunction. Without `all`, only functions that every module has to have
+  /// a copy of (shared ones).
+  func loadCallees(of f: Function, all: Bool) {
+    guard functionLoader != nil else { return }
+    var seen: Set<SwiftObject> = [SwiftObject(f)], work = [SwiftObject(f)]
+    while let p = work.popLast() {
+      for i in p.getAs(Function.self).instructions {
+        guard let r = i as? FunctionRefBaseInst else { continue }
+        let callee = r.referencedFunction, q = SwiftObject(callee)
+        if !seen.insert(q).inserted { continue }
+        if !callee.isDefinition {
+          if !all && callee.bridged.getLinkage() != .Shared { continue }
+          _ = load(callee.name.string, recursively: false)
+        }
+        if callee.isDefinition { work.append(q) }
+      }
+    }
+  }
+
+  func erase(_ f: Function) {
+    currentPassChanged = true
+    f.clientData = nil
+    let p = SwiftObject(f)
+    worklist.removeAll { $0.function == p }
+    if !module.eraseFunction(f) { report("an erased function is still used", f) }
+  }
+
+  /// A function pass has made a function: it gets all passes of the pipeline, too, and
+  /// before the current function goes on.
+  func addToWorklist(_ f: Function, derivedFrom g: Function) {
+    if !isRunningFunctionPasses || !f.isDefinition { return }
+    let level = info(g).derivationLevel + 1
+    if level >= 10 { return }       // specialising the specialised, and so on
+    let i = info(f)
+    if i.derivationLevel > 0 { return }
+    i.derivationLevel = level
+    worklist.append((SwiftObject(f), 0, 0))
+  }
+
+  /// All definitions, callees before callers as far as there is an order: Tarjan's
+  /// components of the call graph (BottomUpFunctionOrder in FunctionOrder.cpp).
+  func bottomUpOrder() -> [Function] {
+    let functions = module.functionList
+    var index: [SwiftObject: Int] = [:]
+    index.reserveCapacity(functions.count)
+    for (i, f) in functions.enumerated() { index[f] = i }
+    let callees = self.callees
+    var edges: [(from: Int32, to: Int32)] = []
+    for (i, f) in functions.enumerated() {
+      for inst in f.getAs(Function.self).instructions {
+        let targets: BridgedCalleeAnalysis.CalleeList
+        switch inst.bridged.kind {
+        case .applyInst, .tryApplyInst, .beginApplyInst: targets = callees.callees(of: inst.bridged.operand(0))
+        case .strongReleaseInst, .releaseValueInst, .destroyValueInst:
+          targets = callees.destructors(of: inst.bridged.operand(0).getType(), exact: false)
+        default: continue
+        }
+        for t in targets.functions { if let n = index[t.obj] { edges.append((Int32(i), Int32(n))) } }
+      }
+    }
+    let g = SoptGraph(count: functions.count, edges: edges)
+    return g.componentsBottomUp().map { functions[Int($0)].getAs(Function.self) }.filter { $0.isDefinition }
+  }
+
+  // MARK: Running
+
+  /// Runs the passes. Neighbouring function passes run function by function: all of them on
+  /// one function, then on the next.
+  public func run(_ passes: [SoptPass]) {
+    var i = 0
+    while i < passes.count && passesRun < options.maxPasses {
+      guard case .module(let p) = passes[i].kind else {
+        var j = i
+        while j < passes.count && passes[j].isFunctionPass { j += 1 }
+        runFunctionPasses(Array(passes[i ..< j]))
+        i = j
+        continue
+      }
+      runModulePass(p)
+      i += 1
+    }
+  }
+
+  /// Runs passes by name; the names that don't exist come back.
+  public func run(named names: [String]) -> [String] {
+    let all = soptAllPasses()
+    var passes: [SoptPass] = [], unknown: [String] = []
+    for n in names {
+      if let p = all.first(where: { $0.name == n }) { passes.append(p) } else { unknown.append(n) }
+    }
+    if unknown.isEmpty { run(passes) }
+    return unknown
+  }
+
+  private func isDisabled(_ name: String) -> Bool {
+    for d in options.disabledPasses where !d.hasPrefix("simplify-") && soptContains(name, d) { return true }
+    return false
+  }
+  private func number(_ name: String) -> Int {
+    if let n = passNumbers[name] { return n }
+    passNumbers[name] = passNumbers.count
+    return passNumbers.count - 1
+  }
+
+  private func runFunctionPasses(_ passes: [SoptPass]) {
+    for f in module.functionList { existingInfo(f.getAs(Function.self))?.derivationLevel = 0 }
+    worklist = bottomUpOrder().reversed().map { (SwiftObject($0), 0, 0) }
+    isRunningFunctionPasses = true
+    while let entry = worklist.last, passesRun < options.maxPasses {
+      if entry.index >= passes.count { worklist.removeLast(); continue }
+      if case .function(let p) = passes[entry.index].kind { runPass(p, on: entry.function.getAs(Function.self)) }
+      // The pass may have pushed functions and erased others.
+      var at = worklist.count - 1
+      while at >= 0 && worklist[at].function != entry.function { at -= 1 }
+      if at < 0 { shouldRestart = false; continue }
+      if shouldRestart && entry.restarts < 20 {
+        worklist[at].restarts += 1
+        worklist[at].index = 0
+      } else {
+        worklist[at].index += 1
+      }
+      shouldRestart = false
+    }
+    worklist = []
+    isRunningFunctionPasses = false
+  }
+
+  /// The current function starts again with the first pass of the pipeline.
+  func restartPipeline() { shouldRestart = true }
+
+  func continueWithNextSubpass() -> Bool {
+    subpassesRun += 1
+    if options.isMandatory || passesRun != options.maxPasses - 1 { return true }
+    return subpassesRun <= options.maxSubpasses
+  }
+
+  private func start(_ name: String) {
+    currentPass = name
+    currentPassChanged = false
+    dependsOnCalleeBodies = false
+    subpassesRun = 0
+  }
+  private func finish(_ f: Function?) {
+    passesRun += 1
+    if currentPassChanged { passesThatChanged += 1 }
+    didRun?(currentPass, f, currentPassChanged)
+    currentPass = ""
+  }
+
+  @inline(never)
+  func runPass(_ pass: FunctionPass, on f: Function) {
+    if !options.isMandatory && !f.shouldOptimize { return }
+    let n = number(pass.name)
+    if !options.isMandatory && info(f).completedPasses.contains(n) { return }
+    if isDisabled(pass.name) { return }
+    start(pass.name)
+    willRun?(pass.name, f)
+    let context = SoptContext(self, function: f)
+    pass.run(BridgedFunctionPassCtxt(function: f.bridged, passContext: context.bridged))
+    context.finish()
+    // A pass that erased something and did not say so.
+    if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
+    module.flushDeleted()
+    if !currentPassChanged && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
+    if options.verifyEach && currentPassChanged { verify(f) }
+    finish(f)
+  }
+
+  @inline(never)
+  func runModulePass(_ pass: ModulePass) {
+    if isDisabled(pass.name) { return }
+    start(pass.name)
+    willRun?(pass.name, nil)
+    let context = SoptContext(self)
+    pass.run(context.bridged)
+    context.finish()
+    if !currentPassChanged && module.hasDeleted { invalidateAll() }
+    module.flushDeleted()
+    if options.verifyEach && currentPassChanged { verifyModule() }
+    finish(nil)
+  }
+
+  /// Something changed the module outside of a pass.
+  public func invalidateAll() {
+    currentPassChanged = true
+    calleeCache = nil
+    effectsGeneration += 1
+    for f in module.functionList { f.getAs(NsilFunctionNode.self).clientData = nil }
+  }
+
+  // MARK: Checking
+
+  /// Checks the function with sopt_verify.swift and lib/silload's verifier, and that no cached
+  /// analysis is stale. True: it's fine. Errors are added to `errors`.
+  @discardableResult
+  public func verify(_ f: Function) -> Bool {
+    let before = errors.count
+    for m in soptVerify(f, self) { report(m, f) }
+    if errors.count == before {
+      // lib/silload's verifier, which runs upstream's, too, if that can't trap. What SILGen
+      // makes may forget values on the way to an `unreachable`.
+      let lifetimes = module.stage == .Raw ? SldLifetimes.incomplete : .complete
+      for e in sldVerify(f, SoptContext(self, function: f), lifetimes: lifetimes) { report(e.text, f) }
+    }
+    for s in staleAnalyses(f) { report("stale " + s, f) }
+    return errors.count == before
+  }
+  @discardableResult
+  public func verifyModule() -> Bool {
+    var ok = true
+    for f in module.functions where f.isDefinition { ok = verify(f) && ok }
+    return ok
+  }
+}
+
+/// `part` occurs in `s`.
+func soptContains(_ s: String, _ part: String) -> Bool {
+  let a = Array(s.utf8), b = Array(part.utf8)
+  if b.isEmpty { return true }
+  if a.count < b.count { return false }
+  for i in 0 ... a.count - b.count {
+    var k = 0
+    while k < b.count && a[i + k] == b[k] { k += 1 }
+    if k == b.count { return true }
+  }
+  return false
+}

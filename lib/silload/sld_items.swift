@@ -17,6 +17,7 @@ extension SldLoader {
         do throws(SldError) {
             let r = try globalReference(g.name, BridgedType(try type(g.type.type, root, lowered: true)))
             guard defined.insert(SwiftObject(r)).inserted else { throw SldError("two globals with this name") }
+            module.moveToEnd(r)
             r.nsilLinkage = try linkage(g.linkage, isDeclaration: false)
             for a in g.attributes {
                 switch ctx.string(ctx[a].name) {
@@ -56,10 +57,10 @@ extension SldLoader {
 
     /// The functions must have been declared.
     func vtable(_ t: StxVTable) throws(SldError) {
-        let path = t.className.isEmpty ? t.classType.type : ctx.internType(.name, name: t.className)
+        let path = t.className.isEmpty ? t.classType.type : className(t)
         var decl: NominalTypeDecl?
         if t.className.isEmpty { decl = try nominalDecl(table.canonical(path)) } else {
-            let i = table.index(t.className)
+            let i = ctx[path].kind == .name ? table.index(t.className) : -1
             decl = i >= 0 ? try nominal(i) : try nominalDecl(path)
         }
         guard let c = decl as? ClassDecl else { throw SldError("not a class: " + ctx.text(path)) }
@@ -83,6 +84,19 @@ extension SldLoader {
         }
     }
 
+    /// `sil_vtable Conn` leaves out what the class is nested in; its deinit's entry has it.
+    private func className(_ t: StxVTable) -> StxType {
+        let simple = ctx.internType(.name, name: t.className)
+        for e in t.entries {
+            let p = ctx.path(e.method)
+            guard p.count > 2, p[p.count - 2] == t.className, ctx.string(p[p.count - 1]) == "deinit" else { continue }
+            var u = ctx.internType(.name, name: p[0])
+            for n in p[1 ..< p.count - 1] { u = ctx.internType(.member, name: n, [StxTypeElem(u)]) }
+            if table.index(table.path(table.canonical(u))) >= 0 { return u }
+        }
+        return simple
+    }
+
     /// `s`: the scope of the types in `specialize <T.A> (...)`.
     private func conformance(_ c: StxConformance, _ s: SldScope? = nil) throws(SldError) -> BridgedConformance {
         guard c.builtinType.isNone else { throw unsupported("builtin conformances") }
@@ -103,8 +117,16 @@ extension SldLoader {
     /// A type's own conformance: with its parameters, not with arguments.
     private func normalConformance(_ c: StxConformance) throws(SldError) -> BridgedConformance {
         let p = try nominalDecl(ctx.internType(.name, name: c.protocol), expectProtocol: true)
-        guard let p = p as? ProtocolDecl, let d = try nominalDecl(table.canonical(c.type)), !(d is ProtocolDecl) else { throw SldError("not a conformance") }
-        let r = ast.declareConformance(d, p)
+        guard let p = p as? ProtocolDecl else { throw SldError("not a conformance") }
+        let r: BridgedConformance
+        if ctx[c.type].kind == .prefixed {
+            // `any Error: Error`
+            r = ast.selfConformance(p)
+            guard try type(c.type, root, lowered: false).type == r.getType().type else { throw SldError("not a conformance") }
+        } else {
+            guard let d = try nominalDecl(table.canonical(c.type)), !(d is ProtocolDecl) else { throw SldError("not a conformance") }
+            r = ast.declareConformance(d, p)
+        }
         if !c.signature.isNone { r.node.signature = try scope(c.signature).signature }
         r.node.moduleName = identifier(c.module)
         return r
@@ -191,7 +213,8 @@ extension SldLoader {
     func moveOnlyDeinit(_ d: StxMoveOnlyDeinit) throws(SldError) {
         let t = d.typeName.isEmpty ? table.canonical(d.type.type) : ctx.internType(.name, name: d.typeName)
         guard let n = try nominalDecl(t) else { throw SldError("unknown type " + ctx.text(t)) }
-        module.setDeinit(n, try function(named: d.function))
+        for a in d.attributes where ctx.text(a) != "[serialized]" { throw unsupported("deinit attribute " + ctx.text(a)) }
+        module.setDeinit(n, try function(named: d.function), isSerialized: !d.attributes.isEmpty)
     }
 
     // MARK: scopes

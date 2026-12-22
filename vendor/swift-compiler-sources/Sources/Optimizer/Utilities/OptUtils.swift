@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
-import OptimizerBridging
+// import AST
+// import SIL
+// import OptimizerBridging
 
 extension Value {
   /// Infers a user-facing name for this value, such as `x` or `x.y`, along with the value that introduces the named
@@ -27,7 +27,7 @@ extension Value {
 }
 
 // Default to SIL.Type within the Optimizer module.
-typealias Type = SIL.`Type`
+// (an alias of upstream's SIL.Type is not needed in one module)
 
 extension Value {
   var lookThroughBorrow: Value {
@@ -69,7 +69,7 @@ extension Value {
     return self
   }
 
-  func isInLexicalLiverange(_ context: some Context) -> Bool {
+  func isInLexicalLiverange(_ context: any Context) -> Bool {
     var worklist = ValueWorklist(context)
     defer { worklist.deinitialize() }
 
@@ -82,9 +82,11 @@ extension Value {
         return true
       }
       switch v {
-      case let fw as ForwardingInstruction:
+      case let fw_ where fw_.nsilAsForwardingInstruction != nil:
+        let fw = fw_.nsilAsForwardingInstruction!
         worklist.pushIfNotVisited(contentsOf: fw.definedOperands.values)
-      case let ot as OwnershipTransitionInstruction where !(ot is CopyingInstruction):
+      case let ot_ where ot_.nsilAsOwnershipTransitionInstruction != nil && (!(ot_.nsilAsOwnershipTransitionInstruction!.nsilAsCopyingInstruction != nil)):
+        let ot = ot_.nsilAsOwnershipTransitionInstruction!
         worklist.pushIfNotVisited(ot.operand.value)
       case let bf as BorrowedFromInst:
         worklist.pushIfNotVisited(bf.borrowedValue)
@@ -92,7 +94,7 @@ extension Value {
         if let phi = Phi(arg) {
           worklist.pushIfNotVisited(contentsOf: phi.incomingValues)
         } else if let termResult = TerminatorResult(arg),
-               let fw = termResult.terminator as? ForwardingInstruction
+               let fw = termResult.terminator.nsilAsForwardingInstruction
         {
           worklist.pushIfNotVisited(contentsOf: fw.definedOperands.values)
         }
@@ -107,7 +109,7 @@ extension Value {
   /// operation for this value is required. This differs from a simple `Type.isTrivial`
   /// check, because it treats a value_to_bridge_object instruction as "trivial".
   /// It can also handle non-trivial enums with trivial cases.
-  func isTrivial(_ context: some Context) -> Bool {
+  func isTrivial(_ context: any Context) -> Bool {
     var worklist = ValueWorklist(context)
     defer { worklist.deinitialize() }
 
@@ -252,7 +254,7 @@ extension Value {
   }
 
   /// True if this value is a valid in a static initializer, including all its operands.
-  func isValidGlobalInitValue(_ context: some Context) -> Bool {
+  func isValidGlobalInitValue(_ context: any Context) -> Bool {
     guard let svi = self as? SingleValueInstruction else {
       return false
     }
@@ -302,7 +304,7 @@ extension FullApplySite {
 }
 
 extension ApplySite {
-  func replace(withCallTo callee: Function, arguments newArguments: [Value], _ context: some MutatingContext) {
+  func replace(withCallTo callee: Function, arguments newArguments: [Value], _ context: any MutatingContext) {
     let builder = Builder(before: self, context)
     let calleeRef = builder.createFunctionRef(callee)
 
@@ -354,12 +356,12 @@ extension ApplySite {
 }
 
 extension Builder {
-  static func insert(after inst: Instruction, _ context: some MutatingContext, insertFunc: (Builder) -> ()) {
+  static func insert(after inst: Instruction, _ context: any MutatingContext, insertFunc: (Builder) -> ()) {
     Builder.insert(after: inst, location: inst.location, context, insertFunc: insertFunc)
   }
 
   static func insert(after inst: Instruction, location: Location,
-                     _ context: some MutatingContext, insertFunc: (Builder) -> ()) {
+                     _ context: any MutatingContext, insertFunc: (Builder) -> ()) {
     if inst is TermInst {
       for succ in inst.parentBlock.successors {
         assert(succ.hasSinglePredecessor,
@@ -376,7 +378,7 @@ extension Builder {
 
   static func insertCleanupAtFunctionExits(
     of function: Function,
-    _ context: some MutatingContext,
+    _ context: any MutatingContext,
     insert: (Builder) -> ()
   ) {
     for exitBlock in function.blocks where exitBlock.terminator.isFunctionExiting {
@@ -398,7 +400,7 @@ extension Value {
   /// of `self` may be operands of `instruction` itself.
   ///
   /// This performs a backward CFG walk from `instruction` to `self`.
-  func usesOccurOnOrAfter(instruction: Instruction, _ context: some Context)
+  func usesOccurOnOrAfter(instruction: Instruction, _ context: any Context)
   -> Bool {
     var users = InstructionSet(context)
     defer { users.deinitialize() }
@@ -442,7 +444,7 @@ extension Value {
   /// is in a different control region than this value. For example, if `destBlock` is
   /// in a loop while this value is not in that loop, the value has to be copied for
   /// each loop iteration.
-  func makeAvailable(in destBlock: BasicBlock, _ context: some MutatingContext) -> Value {
+  func makeAvailable(in destBlock: BasicBlock, _ context: any MutatingContext) -> Value {
     assert(uses.isEmpty)
     assert(ownership == .owned)
 
@@ -470,7 +472,7 @@ extension Value {
   ///
   /// For details see `makeAvailable`.
   func copy(at insertionPoint: Instruction, andMakeAvailableIn destBlock: BasicBlock,
-            _ context: some MutatingContext) -> Value {
+            _ context: any MutatingContext) -> Value {
     let builder = Builder(before: insertionPoint, context)
     let copiedValue = builder.createCopyValue(operand: self)
     return copiedValue.makeAvailable(in: destBlock, context)
@@ -530,7 +532,7 @@ extension Instruction {
     return !mayReadOrWriteMemory && !hasUnspecifiedSideEffects
   }
 
-  func isValidInStaticInitializerOfGlobal(_ context: some Context) -> Bool {
+  func isValidInStaticInitializerOfGlobal(_ context: any Context) -> Bool {
     // Rule out SILUndef and SILArgument.
     if operands.contains(where: { $0.value.definingInstruction == nil }) {
       return false
@@ -585,7 +587,7 @@ extension Instruction {
         return false
       }
     case let gvi as GlobalValueInst:
-      return context.canMakeStaticObjectReadOnly(objectType: gvi.type)
+      return BridgedPassContext(context._bridged).canMakeStaticObjectReadOnly(gvi.type.bridged)
     case is StructInst,
          is TupleInst,
          is EnumInst,
@@ -630,7 +632,7 @@ extension Instruction {
   }
 
   /// Returns true if a destroy of `type` must not be moved across this instruction.
-  func isBarrierForDestroy(of type: Type, _ context: some Context) -> Bool {
+  func isBarrierForDestroy(of type: Type, _ context: any Context) -> Bool {
     let instEffects = memoryEffects
     if instEffects == .noEffects || type.isTrivial(in: parentFunction) {
       return false
@@ -845,7 +847,7 @@ extension LoadInst {
       let splitLoad = builder.createLoad(fromAddress: fieldAddr, ownership: self.splitOwnership(for: fieldAddr))
       elements.append(splitLoad)
     }
-    let newStruct = builder.createStruct(type: self.type, elements: elements)
+    let newStruct = builder.createStruct(type: self.type, elements: elements.map { $0 as Value })
     self.replace(with: newStruct, context)
     
     return elements
@@ -860,7 +862,7 @@ extension LoadInst {
       let splitLoad = builder.createLoad(fromAddress: fieldAddr, ownership: self.splitOwnership(for: fieldAddr))
       elements.append(splitLoad)
     }
-    let newTuple = builder.createTuple(type: self.type, elements: elements)
+    let newTuple = builder.createTuple(type: self.type, elements: elements.map { $0 as Value })
     self.replace(with: newTuple, context)
     
     return elements
@@ -962,7 +964,7 @@ extension ProjectedValue {
   /// `%s`.canAddressAlias(with: `%2`) -> true
   /// `%1`.canAddressAlias(with: `%2`) -> false
   ///
-  func canAddressAlias(with rhs: ProjectedValue, complexityBudget: Int = Int.max, _ context: some Context) -> Bool {
+  func canAddressAlias(with rhs: ProjectedValue, complexityBudget: Int = Int.max, _ context: any Context) -> Bool {
     // self -> rhs will succeed (= return false) if self is a non-escaping "local" object,
     // but not necessarily rhs.
     if !isEscaping(using: EscapesToValueVisitor(target: rhs), complexityBudget: complexityBudget, context) {
@@ -1074,7 +1076,7 @@ extension GlobalVariable {
 
 extension InstructionRange {
   /// Adds the instruction range of a borrow-scope by transitively visiting all (potential) re-borrows.
-  mutating func insert(borrowScopeOf borrow: BeginBorrowInstruction, _ context: some Context) {
+  mutating func insert(borrowScopeOf borrow: BeginBorrowInstruction, _ context: any Context) {
     var worklist = ValueWorklist(context)
     defer { worklist.deinitialize() }
 
@@ -1184,7 +1186,7 @@ extension CopyAddrInst {
   }
 
   @discardableResult
-  func replaceWithLoadAndStore(_ context: some MutatingContext) -> (load: LoadInst, store: StoreInst) {
+  func replaceWithLoadAndStore(_ context: any MutatingContext) -> (load: LoadInst, store: StoreInst) {
     let builder = Builder(before: self, context)
     let load = builder.createLoad(fromAddress: source, ownership: loadOwnership)
     let store = builder.createStore(source: load, destination: destination, ownership: storeOwnership)
@@ -1233,8 +1235,8 @@ extension Type {
   ///
   /// False if expanding a type is invalid. For example, expanding a
   /// struct-with-deinit drops the deinit.
-  func shouldExpand(_ context: some Context) -> Bool {
-    return context.bridgedPassContext.shouldExpand(self.bridged)
+  func shouldExpand(_ context: any Context) -> Bool {
+    return BridgedPassContext(context._bridged).shouldExpand(self.bridged)
   }
 
   /// Returns the type of the sub-value which `path` projects out of a value of `self`'s type,

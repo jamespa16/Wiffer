@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import OptimizerBridging
-import SIL
+// import OptimizerBridging
+// import SIL
 
 struct DeadEndBlocksAnalysis {
   let bridged: BridgedDeadEndBlocksAnalysis

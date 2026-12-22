@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension UncheckedOwnershipConversionInst : Simplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {

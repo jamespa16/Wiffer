@@ -35,7 +35,13 @@ public final class NsilASTContext {
   var generation: UInt32 = 1
   private var lastEnvironmentID = 1 << 32     // above the ones that clients choose
   /// A number for a generic environment of an opened existential or pack element.
-  public func makeEnvironmentID() -> Int { lastEnvironmentID += 1; return lastEnvironmentID }
+  /// The environments that others were cloned from, for the printer's names.
+  public private(set) var environmentOrigins: [Int: Int] = [:]
+  public func makeEnvironmentID(from origin: Int? = nil) -> Int {
+    lastEnvironmentID += 1
+    if let origin { environmentOrigins[lastEnvironmentID] = environmentOrigins[origin] ?? origin }
+    return lastEnvironmentID
+  }
   var propertyDepth = 0
   var propertyBudget = 0
 
@@ -203,10 +209,13 @@ public struct NsilDeclFlags: OptionSet {
   public static let isForeign = NsilDeclFlags(rawValue: 512)
   public static let isOverridden = NsilDeclFlags(rawValue: 1024)
   public static let isDistributedAdHocWitness = NsilDeclFlags(rawValue: 2048)
+  /// A type that is declared in a function: `#<abstract function>S.x`.
+  public static let isLocal = NsilDeclFlags(rawValue: 131072)
   public static let isInheritable = NsilDeclFlags(rawValue: 4096)
   public static let isFailable = NsilDeclFlags(rawValue: 8192)
   public static let isIsolated = NsilDeclFlags(rawValue: 16384)
   public static let isActor = NsilDeclFlags(rawValue: 32768)
+  public static let isFinal = NsilDeclFlags(rawValue: 65536)
 
   mutating func set(_ f: NsilDeclFlags, _ on: Bool) { if on { insert(f) } else { remove(f) } }
 }
@@ -236,6 +245,12 @@ public struct NsilDeclTraits: OptionSet {
   public static let nonExhaustive = NsilDeclTraits(rawValue: 256)
   /// `@_semantics("arc.immortal")`
   public static let immortal = NsilDeclTraits(rawValue: 512)
+  /// `extension S: Copyable where T: Copyable`
+  public static let copyableIfArguments = NsilDeclTraits(rawValue: 4096)
+  public static let escapableIfArguments = NsilDeclTraits(rawValue: 8192)
+  /// `@_eagerMove` and `@_lexical`.
+  public static let eagerMove = NsilDeclTraits(rawValue: 1024)
+  public static let lexical = NsilDeclTraits(rawValue: 2048)
 }
 
 /// What nominal types have beyond other declarations.
@@ -244,6 +259,7 @@ final class NsilNominalInfo {
   var traitsKnown = false
   var providerAsked = false
   var traits = NsilDeclTraits()
+  var alignment = 0
   var fields: [VarDecl] = []
   var cases: [EnumElementDecl] = []
   var superclass = BridgedASTType(type: nil)
@@ -338,6 +354,9 @@ extension NominalTypeDecl {
   public var nsilFields: [VarDecl] { nsilResolve().fields }
   public var nsilCases: [EnumElementDecl] { nsilResolve().cases }
   public var nsilTraits: NsilDeclTraits { nsilResolve().traits }
+  /// `@_alignment(n)`; 0: none. No SIL depends on it, only the layout in memory.
+  public var nsilAlignment: Int { nsilResolve().alignment }
+  public func nsilSetAlignment(_ n: Int) { nsilNominal!.alignment = n; changed() }
 
   /// Declares the stored properties of a struct or class, in order. For a class,
   /// only its own.

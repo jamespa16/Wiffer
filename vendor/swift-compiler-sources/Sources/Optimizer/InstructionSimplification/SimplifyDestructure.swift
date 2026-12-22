@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 extension DestructureTupleInst : OnoneSimplifiable, SILCombineSimplifiable {
   func simplify(_ context: SimplifyContext) {
@@ -49,6 +49,13 @@ extension DestructureStructInst: DestructureInstruction {
 private protocol ConstructureInstruction : SingleValueInstruction {}
 
 extension TupleInst: ConstructureInstruction {}
+
+/// `v as? ConstructureInstruction`
+private func constructure(_ v: Value) -> ConstructureInstruction? {
+  if let t = v as? TupleInst { return t }
+  return v as? StructInst
+}
+
 extension StructInst: ConstructureInstruction {}
 
 private extension DestructureInstruction {
@@ -78,7 +85,8 @@ private extension DestructureInstruction {
   func foldWithAggregateConstruction(_ context: SimplifyContext) {
 
     switch aggregate {
-    case let constructInst as ConstructureInstruction:
+    case _ where constructure(aggregate) != nil:
+      let constructInst = constructure(aggregate)!
       // Eliminate the redundant instruction pair
       // ```
       //   %t = tuple (%0, %1, %2)
@@ -160,7 +168,7 @@ private extension DestructureInstruction {
 
   private func tryFoldWithCopyOfConstructure(copy: CopyValueInst, _ context: SimplifyContext) {
     guard copy.uses.singleUse?.instruction == self,
-          let constructure = copy.fromValue.lookThroughCopy as? ConstructureInstruction,
+          let constructure = constructure(copy.fromValue.lookThroughCopy),
           constructure.parentBlock == self.parentBlock
     else {
       return

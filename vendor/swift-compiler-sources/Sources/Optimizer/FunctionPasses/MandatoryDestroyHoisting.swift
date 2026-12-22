@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 /// Hoists `destroy_value` instructions for non-lexical values.
 ///

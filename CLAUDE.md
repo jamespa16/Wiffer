@@ -33,7 +33,8 @@ Exception; each has `SOURCE`, `LICENSE.txt`, `PATCHES.md`).
 ./run.sh --test                  # full headless QEMU harness (slow); also --test --uefi
 python3 tests/serial_session.py --web-only   # just the web part of the harness
 python3 tests/live_sites.py [url...]          # browse live sites, report errors + screenshots (manual; needs internet)
-./run.sh --selfhost              # boot the GPT disk with the checkout on it (8G RAM; SH11); --test --selfhost adds that harness section
+./run.sh --selfhost              # boot the GPT disk with the checkout on it (8G RAM; UEFI if OVMF is found, or --bios); --test --selfhost adds its harness sections
+WIFFER_COMPILER=sil-route ./build.sh  # swiftc's SIL through our back end (SH6; needs zstd); the same variable works with ./run.sh --test
 WIFFER_PRINT_COMMANDS=1 ./build.sh  # print every build command, run nothing; `--hosttest build` compares it with wbuild
 ./run.sh --test262               # host test262 for lib/js (floors: lib/js/tests/test262-floor.txt)
 ./run.sh --gpu / --venus         # virtio-gpu 2D (virtio-vga) / 3D+Venus (virtio-vga-gl; Linux host, or macOS after tools/build-qemu-venus-mac.sh: VENUS_ROADMAP.md VK0)

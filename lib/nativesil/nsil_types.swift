@@ -48,7 +48,8 @@ struct NsilTypeContents: OptionSet {
   static let dynamicSelf = NsilTypeContents(rawValue: 64)
   static let packExpansion = NsilTypeContents(rawValue: 128)
   static let noEscapeFunction = NsilTypeContents(rawValue: 256)
-  static let formalFunction = NsilTypeContents(rawValue: 512)
+  /// A function or metatype that is not lowered.
+  static let formal = NsilTypeContents(rawValue: 512)
 }
 
 /// What only function types have.
@@ -150,13 +151,22 @@ public final class NsilFunctionInfo {
       && witnessConformance.opaqueValue == o.witnessConformance.opaqueValue
   }
 
-  /// Applies `f` to every type.
+  /// Applies `f` to every type. What has become escapable depends on nothing any more
+  /// (filterEscapableLifetimeDependencies in lib/AST/LifetimeDependence.cpp).
   func mapTypes(_ f: (BridgedASTType) -> BridgedASTType) -> NsilFunctionInfo {
     let c = copy()
     for i in 0 ..< c.parameters.count { c.parameters[i].type.type = f(c.parameters[i].type.getRawType()).type }
     for i in 0 ..< c.yields.count { c.yields[i].type.type = f(c.yields[i].type.getRawType()).type }
     for i in 0 ..< c.results.count { c.results[i].type.type = f(c.results[i].type.getRawType()).type }
     if var e = c.errorResult { e.type.type = f(e.type.getRawType()).type; c.errorResult = e }
+    if !c.lifetimes.isEmpty {
+      let targets = c.parameters.map { $0.type } + c.yields.map { $0.type } + c.results.map { $0.type }
+      c.lifetimes.removeAll { d in
+        guard d.targetIndex < targets.count else { return false }
+        let t = targets[d.targetIndex].getRawType()
+        return !t.hasTypeParameter() && t.isEscapable()
+      }
+    }
     return c
   }
 
@@ -185,6 +195,9 @@ struct NsilTypeProperties: OptionSet {
   static let unknownLayout = NsilTypeProperties(rawValue: 1024)
   /// Would be trivial, were it not for a non-escapable part.
   static let trivialButNonEscapable = NsilTypeProperties(rawValue: 2048)
+  /// Variables of the type live to the end of their scope: not trivial, and not
+  /// `@_eagerMove` all through.
+  static let lexical = NsilTypeProperties(rawValue: 4096)
 }
 
 @_semantics("arc.immortal")
@@ -291,8 +304,8 @@ extension NsilASTContext {
     if let f = key.function {
       // The type parameters of a generic function type are its own.
       if !f.invocationSignature.isNull || !f.patternSignature.isNull { contents.remove(.typeParameter) }
-      for t in f.patternSubstitutions.replacements { add(t) }
-      for t in f.invocationSubstitutions.replacements { add(t) }
+      // The pattern's substitutions are in terms of the invocation signature, if there is one.
+      for t in (f.invocationSignature.isNull ? f.patternSubstitutions : f.invocationSubstitutions).replacements { add(t) }
     }
     switch key.kind {
     case .error: contents.insert(.error)
@@ -308,7 +321,8 @@ extension NsilASTContext {
     case .genericParam, .dependentMember: contents.insert(.typeParameter)
     case .dynamicSelf: contents.insert(.dynamicSelf)
     case .packExpansion: contents.insert(.packExpansion)
-    case .function: contents.insert(.formalFunction); fallthrough
+    case .metatype where key.a == 0, .existentialMetatype where key.a == 0: contents.insert(.formal)
+    case .function: contents.insert(.formal); fallthrough
     case .silFunction: if key.function?.isNoEscape == true { contents.insert(.noEscapeFunction) }
     default: break
     }
@@ -351,11 +365,12 @@ extension NsilASTContext {
     return type(k)
   }
   /// Without labels, `labels` may be empty.
-  public func tupleType(_ elements: [BridgedASTType], labels: [swift.Identifier] = []) -> BridgedASTType {
+  /// One element without a label is that element, unless `keepsOne`: `tuple (%0)` makes a `(_: T)`.
+  public func tupleType(_ elements: [BridgedASTType], labels: [swift.Identifier] = [], keepsOne: Bool = false) -> BridgedASTType {
     var k = NsilTypeKey(.tuple)
     k.children = elements
     if labels.contains(where: { !$0.isEmpty }) { k.labels = labels }
-    if elements.count == 1 && k.labels.isEmpty && elements[0].node.kind != .packExpansion { return elements[0] }
+    if elements.count == 1 && !keepsOne && k.labels.isEmpty && elements[0].node.kind != .packExpansion { return elements[0] }
     return type(k)
   }
   /// A formal function type.
@@ -468,7 +483,7 @@ public struct BridgedASTType {
   public var canonical: BridgedCanType { BridgedCanType(type: type) }
 
   func isKind(_ k: NsilTypeKind) -> Bool { node.kind == k }
-  private func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
+  func contains(_ c: NsilTypeContents) -> Bool { !node.contents.isDisjoint(with: c) }
   private func child(_ i: Int) -> BridgedASTType { node.children[i] }
 
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
@@ -530,6 +545,16 @@ public struct BridgedASTType {
     for p in n.protocols where p.requiresClass { return true }
     return false
   }
+  /// `any P<Int>`, here or in a part of the type.
+  var hasParameterizedExistential: Bool {
+    var work = [self]
+    while let t = work.popLast() {
+      let n = t.node
+      if n.kind == .existential && n.children.contains(where: { $0.node.decl.decl is ProtocolDecl && !$0.node.children.isEmpty }) { return true }
+      work += n.children
+    }
+    return false
+  }
   public func isDynamicSelf() -> Bool { isKind(.dynamicSelf) }
   public func isGenericTypeParam() -> Bool { isKind(.genericParam) }
   public func isInteger() -> Bool { isKind(.integer) }
@@ -576,7 +601,11 @@ public struct BridgedASTType {
   public func getBuiltinVectorElementType() -> BridgedASTType { child(0) }
   public func getBuiltinFixedArraySizeType() -> BridgedCanType { child(0).canonical }
   public func getBuiltinFixedArrayElementType() -> BridgedCanType { child(1).canonical }
-  public func getInstanceTypeOfMetatype() -> BridgedASTType { child(0) }
+  /// Of `any P.Type`: P, not `any P` (ExistentialMetatypeType::getInstanceType).
+  public func getInstanceTypeOfMetatype() -> BridgedASTType {
+    let t = child(0)
+    return isKind(.existentialMetatype) && t.isKind(.existential) && t.node.children.count == 1 ? t.child(0) : t
+  }
   public func getStaticTypeOfDynamicSelf() -> BridgedASTType { child(0) }
   public func getInterfaceTypeOfArchetype() -> BridgedASTType { child(0) }
   public func getRepresentationOfMetatype() -> MetatypeRepresentation {
@@ -692,6 +721,12 @@ public struct BridgedASTType {
   public func subst(_ map: BridgedSubstitutionMap) -> BridgedASTType {
     if map.map == nil || node.contents.isDisjoint(with: [.archetype, .typeParameter]) { return self }
     return node.context.substitute(self, map)
+  }
+  /// SILType::subst: `self` is the type of a value. A function that takes the place of a type
+  /// parameter is stored with all of its parameters and results abstract, a metatype is thick.
+  func substLowered(_ map: BridgedSubstitutionMap) -> BridgedASTType {
+    let r = subst(map)
+    return r.contains(.formal) && r.type != type ? node.context.lower(r, pattern: self, in: map.signature) : r
   }
   public func mapOutOfEnvironment() -> BridgedASTType {
     if !contains(.archetype) { return self }

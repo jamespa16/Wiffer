@@ -20,10 +20,14 @@ extension NsilASTContext {
     var p = computeProperties(t)
     propertyDepth -= 1
     p.remove(.computing)
-    if !p.contains(.trivial) { p.remove(.trivialButNonEscapable) }
-    if p.contains(.nonEscapable) && p.contains(.trivial) {
-      // A non-escapable value is not trivial, or lifetimes could not be tracked.
+    if p.contains(.nonEscapable) && p.contains(.trivial) && ![.builtinBorrow, .tuple, .builtinFixedArray, .packExpansion].contains(n.kind) {
+      // A non-escapable value is not trivial, or lifetimes could not be tracked. But a
+      // Builtin.Borrow is, and so is what consists only of those.
       p.remove(.trivial); p.insert(.trivialButNonEscapable)
+    }
+    switch n.kind {
+    case .tuple, .builtinFixedArray, .packExpansion, .moveOnlyWrapped, .nominal: break      // as their parts
+    default: if !p.contains(.trivial) { p.insert(.lexical) }
     }
     p.insert(.valid)
     n.properties = p
@@ -40,9 +44,12 @@ extension NsilASTContext {
       }
       if !p.contains(.empty) { r.remove(.empty) }
       r.formUnion(p.intersection([.containsRawPointer, .addressOnly, .moveOnly, .nonEscapable, .customDeinit,
-                                  .addressableForDeps, .unknownLayout]))
+                                  .addressableForDeps, .unknownLayout, .lexical]))
     }
-    if onlyNonEscapable { r.insert(.nonEscapable) }
+    if onlyNonEscapable {
+      r.insert(.nonEscapable)
+      if r.contains(.trivial) { r.remove(.trivial); r.insert(.trivialButNonEscapable) }
+    }
     return r
   }
 
@@ -59,7 +66,10 @@ extension NsilASTContext {
       return [.addressOnly, .customDeinit]
     case .weakStorage: return [.addressOnly, .customDeinit]
     case .blockStorage: return [.addressOnly, .customDeinit]
-    case .builtinBorrow: return [.trivial, .nonEscapable]
+    case .builtinBorrow:
+      // A copy of the value or its address, so of unknown layout if the value's is unknown.
+      let r = properties(of: n.children[0]), isOpaque = !n.contents.isDisjoint(with: [.archetype, .typeParameter]) || r.contains(.unknownLayout)
+      return isOpaque && r.contains(.addressOnly) && !r.contains(.addressableForDeps) ? [.trivial, .nonEscapable, .addressOnly] : [.trivial, .nonEscapable]
     case .builtinFixedArray:
       var p = aggregate([n.children[1]])
       p.insert(.addressableForDeps)
@@ -123,9 +133,12 @@ extension NsilASTContext {
   private func nominalProperties(_ t: BridgedASTType, _ n: NsilTypeNode) -> NsilTypeProperties {
     guard let d = n.decl.decl as? NominalTypeDecl else { return [.unknownLayout] }
     let i = d.nsilResolve()
-    if d is ClassDecl { return i.traits.contains(.moveOnly) ? [.customDeinit, .moveOnly] : [.customDeinit] }
+    if d is ClassDecl {
+      let p: NsilTypeProperties = i.traits.contains(.eagerMove) ? [.customDeinit] : [.customDeinit, .lexical]
+      return i.traits.contains(.moveOnly) ? p.union(.moveOnly) : p
+    }
     if d is ProtocolDecl {
-      return t.isClassExistential() || isErrorExistential(t) ? [.customDeinit] : [.addressOnly, .customDeinit]
+      return t.isClassExistential() || isErrorExistential(t) ? [.customDeinit, .lexical] : [.addressOnly, .customDeinit, .lexical]
     }
     var p: NsilTypeProperties
     if i.layoutKnown {
@@ -139,26 +152,30 @@ extension NsilASTContext {
         p = aggregate(i.fields.map { $0.nsilInterfaceType.subst(subs) })
       }
     } else if i.traitsKnown {
-      p = i.traits.contains(.trivial) ? .trivial : [.customDeinit]
+      p = i.traits.contains(.trivial) ? .trivial : [.customDeinit, .lexical]
       if i.traits.contains(.addressOnly) { p.insert(.addressOnly) }
       if i.traits.contains(.containsRawPointer) { p.insert(.containsRawPointer) }
     } else {
       // Nothing is known: loadable, because SIL text that uses the type as a value
       // is otherwise wrong, and not trivial, so that no reference is lost.
-      p = [.unknownLayout, .customDeinit, .containsRawPointer]
+      p = [.unknownLayout, .customDeinit, .containsRawPointer, .lexical]
     }
-    if i.traits.contains(.moveOnly) {
+    if i.traits.contains(.eagerMove) { p.remove(.lexical) }
+    if !p.contains(.trivial) && i.traits.contains(.lexical) { p.insert(.lexical) }
+    let ofArguments = i.traits.intersection([.copyableIfArguments, .escapableIfArguments]) == [] ? []
+      : n.children.reduce(into: NsilTypeProperties()) { $0.formUnion(properties(of: $1)) }
+    if i.traits.contains(.moveOnly) || (i.traits.contains(.copyableIfArguments) && ofArguments.contains(.moveOnly)) {
       // Move-only values with a deinit are never trivial.
-      p.insert(.moveOnly); p.remove(.trivial)
+      p.insert([.moveOnly, .lexical]); p.remove([.trivial, .trivialButNonEscapable])
     }
-    if i.destructor != nil { p.insert(.customDeinit); p.remove(.trivial) }
-    if i.traits.contains(.nonEscapable) { p.insert(.nonEscapable) }
+    if i.destructor != nil { p.insert(.customDeinit); p.remove([.trivial, .trivialButNonEscapable]) }
+    if i.traits.contains(.nonEscapable) || (i.traits.contains(.escapableIfArguments) && ofArguments.contains(.nonEscapable)) { p.insert(.nonEscapable) }
     if i.traits.contains(.addressableForDeps) { p.insert(.addressableForDeps) }
     if i.traits.contains(.unreferenceableStorage) {
       p.remove(.empty)
       if i.rawLayoutLike.type != nil || !i.layoutKnown { p.insert(.addressOnly) }
     }
-    if i.traits.contains(.resilient) { p.insert(.addressOnly); p.remove([.trivial, .empty]) }
+    if i.traits.contains(.resilient) { p.insert(.addressOnly); p.remove([.trivial, .trivialButNonEscapable, .empty]) }
     return p
   }
 }
@@ -185,7 +202,7 @@ public struct BridgedType: Equatable, Hashable {
     let n = isWrapped ? node.children[0].node : node
     return n.kind == .nominal ? n.decl.decl as? NominalTypeDecl : nil
   }
-  /// `@moveOnly T`. Its parts are those of T, wrapped too.
+  /// `@moveOnly T`. Its fields and payloads are those of T, wrapped too.
   private var isWrapped: Bool { node.kind == .moveOnlyWrapped }
   private func wrapped(_ t: BridgedType) -> BridgedType {
     if t.opaqueValue == nil || !isWrapped || t.node.kind == .moveOnlyWrapped { return t }
@@ -205,6 +222,11 @@ public struct BridgedType: Equatable, Hashable {
   }
   public func isTrivial(_ f: BridgedFunction) -> Bool {
     !f.hasOwnershipForTrivialValues() && props(in: f).contains(.trivial)
+  }
+  /// SILType::getLifetime; nil: a trivial type, which has none.
+  public func nsilIsLexical(_ f: BridgedFunction) -> Bool? {
+    let p = props(in: f)
+    return !f.hasOwnershipForTrivialValues() && p.contains(.trivial) ? nil : p.contains(.lexical)
   }
   public func isImplicitlyDestroyable(_ f: BridgedFunction) -> Bool { true }
   public func isNonTrivialOnlyBecauseNonEscapable(_ f: BridgedFunction) -> Bool {
@@ -243,7 +265,21 @@ public struct BridgedType: Equatable, Hashable {
     default: return props.contains(.moveOnly)
     }
   }
-  public func isEscapable(_ f: BridgedFunction) -> Bool { !props(in: f).contains(.nonEscapable) }
+  /// Of a box: whether what it holds is. The same for weak and unowned references.
+  public func isEscapable(_ f: BridgedFunction) -> Bool {
+    var t = self
+    switch node.kind {
+    case .weakStorage, .unownedStorage, .unmanagedStorage: t = BridgedType(node.children[0])
+    case .silFunction: return true          // isNoEscape is another question
+    case .box: t = BridgedType.getBoxFieldType(getCanType(), 0, f).getObjectType()
+    default: break
+    }
+    if t.node.kind == .moveOnlyWrapped { t = BridgedType(t.node.children[0]) }
+    switch t.node.kind {
+    case .blockStorage, .box, .pack, .silPack, .builtinSILToken: return true
+    default: return !t.props(in: f).contains(.nonEscapable)
+    }
+  }
   public func isExactSuperclassOf(_ t: BridgedType) -> Bool {
     var s = t.ast.getSuperClassType()
     for _ in 0 ..< 1000 {   // bad input may have cycles
@@ -315,7 +351,8 @@ public struct BridgedType: Equatable, Hashable {
       let t = BridgedType(node.children[0], isAddress: isAddress()).getFieldType(i, f, withMinimalTypeExpansion)
       return nominal is ClassDecl ? t : wrapped(t)
     }
-    var t = v.nsilInterfaceType
+    let declared = v.nsilInterfaceType
+    var t = declared
     if t.hasTypeParameter() {
       // A field of a superclass is declared in terms of the superclass's parameters.
       var at = ast
@@ -327,7 +364,7 @@ public struct BridgedType: Equatable, Hashable {
       }
       t = t.subst(at.getContextSubstitutionMap())
     }
-    let l = f.getLoweredType(t, false)
+    let l = BridgedType(node.context.lower(t, pattern: declared, in: v.nsilParent?.getAs(Decl.self).nsilSignature ?? BridgedGenericSignature()))
     // A class's fields are in memory.
     return isAddress() || node.decl.decl is ClassDecl ? l.getAddressType() : l
   }
@@ -353,7 +390,7 @@ public struct BridgedType: Equatable, Hashable {
   private func payload(_ e: EnumElementDecl, _ f: BridgedFunction) -> BridgedType {
     if e.nsilInterfaceType.type == nil { return BridgedType() }
     if isWrapped { return wrapped(BridgedType(node.children[0], isAddress: isAddress()).payload(e, f)) }
-    let l = f.getLoweredType(e.nsilInterfaceType.subst(ast.getContextSubstitutionMap()), false)
+    let l = BridgedType(node.context.lower(e.nsilInterfaceType.subst(ast.getContextSubstitutionMap()), pattern: e.nsilInterfaceType, in: nominal!.nsilSignature))
     return isAddress() ? l.getAddressType() : l
   }
   public func getEnumCasePayload(_ i: EnumElementIterator, _ f: BridgedFunction) -> BridgedType { payload(cases[i.index], f) }
@@ -368,7 +405,8 @@ public struct BridgedType: Equatable, Hashable {
   // MARK: Structural types
 
   public func getNumTupleElements() -> Int { tuple?.children.count ?? 0 }
-  public func getTupleElementType(_ i: Int) -> BridgedType { wrapped(same(tuple!.children[i])) }
+  /// Of a `@moveOnly (T, U)` the elements are T and U, unlike fields and payloads.
+  public func getTupleElementType(_ i: Int) -> BridgedType { same(tuple!.children[i]) }
   private var tuple: NsilTypeNode? {
     let n = isWrapped ? node.children[0].node : node
     return n.kind == .tuple ? n : nil
@@ -383,13 +421,15 @@ public struct BridgedType: Equatable, Hashable {
   public static func getBoxFieldType(_ box: BridgedCanType, _ i: Int, _ f: BridgedFunction) -> BridgedType {
     let n = box.node
     let args = Array(n.children.dropFirst(n.b))
-    var t = n.children[i]
+    let declared = n.children[i]
+    var t = declared
     if !args.isEmpty {
       let ast = n.context
       let sig = n.signature.isNull ? ast.genericSignature((0 ..< args.count).map { ast.genericParam(depth: 0, index: $0) }) : n.signature
       t = t.subst(ast.substitutionMap(sig, args))
     }
-    return f.getLoweredType(t, false)
+    // An address, as upstream (SILType::getSILBoxFieldType).
+    return BridgedType(n.context.lower(t, pattern: declared), isAddress: true)
   }
   public static func getBoxFieldIsMutable(_ box: BridgedCanType, _ i: Int) -> Bool {
     i >= 62 || box.node.a & (1 << i) != 0
@@ -446,7 +486,7 @@ public struct BridgedResultInfo {
   public func getReturnValueType(_ functionType: BridgedCanType, _ f: BridgedFunction) -> BridgedCanType {
     // SILResultInfo::getReturnValueType applies the pattern substitutions.
     guard let s = functionType.node.function?.patternSubstitutions else { return type }
-    return type.getRawType().subst(s).canonical
+    return type.getRawType().substLowered(s).canonical
   }
 }
 public struct OptionalBridgedResultInfo {
@@ -557,17 +597,72 @@ public func SILFunctionType_getLifetimeDependencies(_ t: BridgedCanType) -> Brid
   BridgedLifetimeDependenceInfoArray(infos: t.node.function!.lifetimes)
 }
 
-/// The substitutions nest deeper or name more types than `comparedTo`
-/// (lib/SILOptimizer/Utils/Generics.cpp growing check, simplified to depth and size).
-public func SubstitutionMap_isGrowing(_ subs: BridgedSubstitutionMap, _ comparedTo: BridgedSubstitutionMap) -> Bool {
-  let a = subs.replacements, b = comparedTo.replacements
-  if a.count != b.count { return false }
-  var grows = false
-  for i in 0 ..< a.count {
-    if a[i].node.depth < b[i].node.depth { return false }
-    if a[i].node.depth > b[i].node.depth { grows = true }
+/// `x` is a part of `t`, not all of it (TypeComparator::isStrictlyContainedIn).
+private func nsilIsPart(_ x: BridgedASTType, of t: BridgedASTType) -> Bool {
+  if x.type == t.type || x.node.depth > t.node.depth { return false }
+  var seen: Set<UnsafeMutableRawPointer?> = [t.type], work = [t]
+  while let y = work.popLast() {
+    if y.type == x.type { return true }
+    if y.node.kind == .archetype { continue }
+    for c in y.nsilParts where c.node.depth >= x.node.depth && seen.insert(c.type).inserted { work.append(c) }
   }
-  return grows
+  return false
+}
+
+extension BridgedASTType {
+  /// The types that this one is made of.
+  var nsilParts: [BridgedASTType] {
+    guard let f = node.function else { return node.children }
+    var r = node.children
+    f.forEachType { r.append($0.getRawType()) }
+    return r + f.patternSubstitutions.replacements + f.invocationSubstitutions.replacements
+  }
+}
+
+/// `x` is a part of `t`, or it is at the first place where the two differ.
+private func nsilIsPartially(_ x: BridgedASTType, in t: BridgedASTType) -> Bool {
+  if nsilIsPart(x, of: t) { return true }
+  // Down to the first difference; TypeMatcher stops there.
+  var a = x, b = t
+  while a.type != b.type {
+    let m = a.node, n = b.node, p = a.nsilParts, q = b.nsilParts
+    let isSameKind = m.kind == n.kind && m.a == n.a && m.b == n.b && m.decl.obj == n.decl.obj && m.kind != .archetype
+    guard isSameKind, p.count == q.count, let i = p.indices.first(where: { p[$0].type != q[$0].type }) else { return nsilIsPart(a, of: b) }
+    a = p[i]
+    b = q[i]
+  }
+  return false
+}
+
+/// One of the types is bigger than the one it takes the place of: specialising a function
+/// with these substitutions, from the one with those, may never end
+/// (growingSubstitutions in lib/SIL/IR/SILInstructions.cpp).
+public func SubstitutionMap_isGrowing(_ subs: BridgedSubstitutionMap, _ comparedTo: BridgedSubstitutionMap) -> Bool {
+  let new = subs.replacements, old = comparedTo.replacements
+  if new.count != old.count { return false }
+  for (n, o) in zip(new, old) where n.type != o.type {
+    if nsilIsPartially(n, in: o) { continue }
+    if nsilIsPartially(o, in: n) { return true }
+  }
+  return false
+}
+
+extension NsilFunctionInfo {
+  /// SILFunctionType::isAddressable: what the callee returns can depend on the parameter's
+  /// address. `f`: the function that calls.
+  func nsilIsAddressable(_ parameter: Int, _ f: BridgedFunction) -> Bool {
+    if hasSelf && parameter == parameters.count - 1 && results.contains(where: { $0.convention == .GuaranteedAddress }) {
+      return nsilIsIndirect(parameters[parameter].convention, true)
+    }
+    for d in lifetimes {
+      if d.checkAddressable(parameter) { return true }
+      if d.checkConditionallyAddressable(parameter) {
+        let t = parameters[parameter].type.getRawType().substLowered(patternSubstitutions)
+        if f.mapTypeIntoEnvironment(BridgedType(t)).isAddressableForDeps(f) { return true }
+      }
+    }
+    return false
+  }
 }
 
 // MARK: - Lowering
@@ -576,44 +671,171 @@ extension NsilASTContext {
   /// The lowered form of a formal type. SIL text mostly has lowered types already,
   /// for which this is the identity. README.md, "Lowering".
   func lower(_ t: BridgedASTType, opaquePattern: Bool) -> BridgedASTType {
-    let n = t.node
+    lower(t, pattern: opaquePattern ? genericParam(depth: 0, index: 0) : t)
+  }
+
+  /// `pattern` is the type as it is declared, in terms of the type parameters: a function
+  /// stored as `(T) -> U` takes and returns addresses, whatever `T` and `U` are.
+  /// `sig` is what the pattern's type parameters are of.
+  func lower(_ t: BridgedASTType, pattern p: BridgedASTType, in sig: BridgedGenericSignature = BridgedGenericSignature()) -> BridgedASTType {
+    let n = t.node, o = p.node
+    let isOpaque = isTypeVariable(o)
+    // Where the two differ in shape, the type itself says more.
+    func part(_ i: Int) -> BridgedASTType {
+      isOpaque ? p : o.kind == n.kind && o.children.count == n.children.count ? o.children[i] : n.children[i]
+    }
     switch n.kind {
     case .function:
-      return lowerFunction(n, opaquePattern)
+      if !isOpaque && o.kind != .function { return lowerFunction(t, pattern: t, sig) }
+      return lowerFunction(t, pattern: p, sig)
     case .metatype where n.a == 0:
       // A metatype whose only value is known is thin, unless it is stored abstractly.
-      let i = n.children[0].node
-      let isThin = !opaquePattern && i.kind != .archetype && i.kind != .dynamicSelf && !(i.decl.decl is ClassDecl)
-      return metatype(of: n.children[0], isThin ? .Thin : .Thick)
+      func isKnown(_ i: NsilTypeNode) -> Bool { !isTypeVariable(i) && i.kind != .dynamicSelf && !(i.decl.decl is ClassDecl) }
+      return metatype(of: n.children[0], !isOpaque && isKnown(n.children[0].node) && isKnown(part(0).node) ? .Thin : .Thick)
     case .existentialMetatype where n.a == 0:
       return metatype(of: n.children[0], .Thick, existential: true)
+    case .dynamicSelf: return lower(n.children[0], pattern: part(0), in: sig)
     case .tuple:
       if n.children.isEmpty { return t }
       var k = NsilTypeKey(.tuple)
-      k.children = n.children.map { lower($0, opaquePattern: opaquePattern) }
+      k.children = n.children.enumerated().map { i, c in lower(c, pattern: part(i), in: sig) }
       k.labels = n.labels
       return type(k)
+    case .nominal where t.isOptional() && n.children.count == 1:
+      // An optional holds the lowered value; every other argument is a formal type.
+      let l = lower(n.children[0], pattern: part(0), in: sig)
+      if l.type == n.children[0].type { return t }
+      var k = NsilTypeKey(.nominal)
+      k.a = n.a; k.b = n.b; k.c = n.c; k.decl = n.decl; k.name = n.name; k.labels = n.labels; k.signature = n.signature
+      k.children = [l]
+      return type(k)
+    case .silFunction:
+      // A parameter of a function that is a parameter.
+      guard o.kind == .silFunction, let f = n.function, let g = o.function, f.patternSignature.isNull, g.patternSignature.isNull,
+            f.parameters.count == g.parameters.count, f.yields.count == g.yields.count, f.results.count == g.results.count,
+            (f.errorResult == nil) == (g.errorResult == nil) else { return t }
+      var patterns: [BridgedASTType] = [], i = 0, hasChanged = false
+      g.forEachType { patterns.append($0.getRawType()) }
+      let c = f.mapTypes { x in
+        defer { i += 1 }
+        if !x.contains(.formal) || x.type == patterns[i].type { return x }
+        let l = lower(x, pattern: patterns[i], in: sig)
+        if l.type != x.type { hasChanged = true }
+        return l
+      }
+      return hasChanged ? silFunctionType(c) : t
     default: return t
     }
   }
 
-  private func lowerFunction(_ n: NsilTypeNode, _ opaque: Bool) -> BridgedASTType {
+  private func isTypeVariable(_ n: NsilTypeNode) -> Bool { n.kind == .genericParam || n.kind == .dependentMember || n.kind == .archetype }
+
+  /// AbstractionPattern::getSubstFunctionTypePattern: every type variable in the pattern
+  /// becomes a parameter of its own, for what the type has there.
+  private struct Generalized {
+    let signature: BridgedGenericSignature
+    var params: [BridgedASTType] = [], replacements: [BridgedASTType] = [], requirements: [NsilRequirement] = []
+  }
+
+  private func generalize(_ t: BridgedASTType, pattern p: BridgedASTType, _ g: inout Generalized) -> BridgedASTType {
+    let n = t.node, o = p.node
+    if isTypeVariable(o) {
+      let new = genericParam(depth: 0, index: g.params.count)
+      g.params.append(new); g.replacements.append(t)
+      let isClass = o.kind == .archetype ? o.signature.requiresClass(o.children[0]) : g.signature.requiresClass(p)
+      if isClass { g.requirements.append(.layout(new, name: swift.Identifier(), isClass: true)) }
+      return new
+    }
+    if !isGeneric(o) || n.kind != o.kind || n.children.count != o.children.count || n.decl.obj != o.decl.obj { return t }
+    if n.kind == .function { return generalizeFunction(t, pattern: p, &g) }
+    if n.function != nil || n.kind == .box { return t }
+    var i = 0, all = g, args: [BridgedASTType] = []
+    let r = rebuild(t) { c in
+      let x = generalize(c, pattern: o.children[i], &all)
+      i += 1
+      args.append(x)
+      return x
+    }
+    // `Set<T>` needs its element to be Hashable still.
+    if n.kind == .nominal, let d = n.decl.decl as? NominalTypeDecl, !d.nsilSignature.isNull, args.count == d.nsilAllParams.count {
+      let subs = substitutionMap(d.nsilSignature, args)
+      for q in d.nsilSignature.requirements {
+        // A new parameter is Copyable unless what it stands for isn't.
+        if case .layout(let u, let name, _) = q, !name.isEmpty, let i = all.params.firstIndex(where: { $0.type == u.subst(subs).type }),
+           !properties(of: all.replacements[i]).contains(name.str().isSame(BridgedStringRef("~Copyable")) ? .moveOnly : .nonEscapable) { continue }
+        guard let q = q.subst(subs, self), !all.requirements.contains(where: { $0.isSame(q) }) else { continue }
+        all.requirements.append(q)
+      }
+    }
+    g = all
+    return r
+  }
+
+  private func isGeneric(_ n: NsilTypeNode) -> Bool { isTypeVariable(n) || n.contents.contains(.typeParameter) || n.contents.contains(.archetype) }
+
+  private func generalizeFunction(_ t: BridgedASTType, pattern p: BridgedASTType, _ g: inout Generalized) -> BridgedASTType {
+    let n = t.node, isOpaque = isTypeVariable(p.node), f = n.function!.copy(), last = n.children.count - 1
+    func part(_ i: Int) -> BridgedASTType { isOpaque ? p : p.node.children[i] }
+    var parts: [BridgedASTType] = []
+    for i in 0 ..< last { parts.append(generalize(n.children[i], pattern: part(i), &g)) }
+    if f.parameters.count == last { for i in 0 ..< last { f.parameters[i].type = parts[i].canonical } }
+    if let e = f.errorResult, let o = isOpaque ? p : p.node.function!.errorResult?.type.getRawType() {
+      f.errorResult!.type = generalize(e.type.getRawType(), pattern: o, &g).canonical
+    }
+    let r = generalize(n.children[last], pattern: part(last), &g)
+    return functionType(parameters: parts, result: r, f)
+  }
+
+  private func lowerFunction(_ t: BridgedASTType, pattern p: BridgedASTType, _ patternSignature: BridgedGenericSignature) -> BridgedASTType {
+    let n = t.node, f = n.function!
+    // Only function values: thick or thin. A thin function in place of a `T` is lowered as it
+    // is by itself: nothing could hold what a thunk would need.
+    let p = f.representation == .Thin && isTypeVariable(p.node) ? t : p, o = p.node
+    if isGeneric(o), isTypeVariable(o) || o.children.count == n.children.count, !n.contents.contains(.packExpansion),
+       f.representation == .Thick || f.representation == .Thin {
+      var g = Generalized(signature: patternSignature)
+      let new = generalizeFunction(t, pattern: p, &g)
+      if !g.params.isEmpty {
+        let sig = genericSignature(g.params, g.requirements)
+        return lowerFunction(new.node, sig, substitutionMap(sig, g.replacements))
+      }
+    }
+    return lowerFunction(n, BridgedGenericSignature(), BridgedSubstitutionMap())
+  }
+
+  private func lowerFunction(_ n: NsilTypeNode, _ signature: BridgedGenericSignature, _ subs: BridgedSubstitutionMap) -> BridgedASTType {
     let f = n.function!.copy()
-    func isIndirect(_ t: BridgedASTType) -> Bool { opaque || properties(of: t).contains(.addressOnly) }
+    f.patternSignature = signature
+    f.patternSubstitutions = subs
+    // What is known about the parameters is in the signature.
+    func known(_ t: BridgedASTType) -> NsilTypeProperties { properties(of: signature.isNull ? t : signature.mapTypeIntoEnvironment(t)) }
+    func isIndirect(_ t: BridgedASTType) -> Bool { known(t).contains(.addressOnly) }
     // `(inout T, consuming U) -> ()` has its conventions there, if it has any.
     let written = f.parameters.count == n.children.count - 1 ? f.parameters : []
-    f.parameters = n.children.dropLast().enumerated().map { i, p in
-      let l = lower(p, opaquePattern: opaque), trivial = properties(of: l).contains(.trivial)
-      let own = i < written.count ? written[i].convention : .Direct_Unowned
-      if own == .Indirect_Inout { return BridgedParameterInfo(l.canonical, own) }
-      if own == .Direct_Owned { return BridgedParameterInfo(l.canonical, isIndirect(l) ? .Indirect_In : trivial ? .Direct_Unowned : own) }
-      return BridgedParameterInfo(l.canonical, isIndirect(l) ? .Indirect_In_Guaranteed
-                                    : (trivial ? .Direct_Unowned : .Direct_Guaranteed))
+    // The elements of a tuple are passed and returned one by one.
+    func parts(_ t: BridgedASTType) -> [BridgedASTType] {
+      var out: [BridgedASTType] = [], work = [t]
+      while let t = work.popLast() {
+        if t.node.kind == .tuple && !t.node.contents.contains(.packExpansion) { work += t.node.children.reversed() } else { out.append(t) }
+      }
+      return out
     }
-    let r = lower(n.children[n.children.count - 1], opaquePattern: opaque).node
-    f.results = (r.kind == .tuple ? r.children : [r.bridged]).map { t in
-      BridgedResultInfo(t.canonical, isIndirect(t) ? .Indirect : (properties(of: t).contains(.trivial) ? .Unowned : .Owned))
+    f.parameters = []
+    for (i, p) in n.children.dropLast().enumerated() {
+      let l = lower(p, pattern: p, in: signature), own = i < written.count ? written[i].convention : .Direct_Unowned
+      if own == .Indirect_Inout { f.parameters.append(BridgedParameterInfo(l.canonical, own)); continue }
+      for l in parts(l) {
+        let trivial = known(l).contains(.trivial), c: BridgedArgumentConvention
+        if own == .Direct_Owned { c = isIndirect(l) ? .Indirect_In : trivial ? .Direct_Unowned : own }
+        else { c = isIndirect(l) ? .Indirect_In_Guaranteed : trivial ? .Direct_Unowned : .Direct_Guaranteed }
+        f.parameters.append(BridgedParameterInfo(l.canonical, c))
+      }
     }
+    let result = n.children[n.children.count - 1], r = lower(result, pattern: result, in: signature)
+    f.results = parts(r).map { t in
+      BridgedResultInfo(t.canonical, isIndirect(t) ? .Indirect : (known(t).contains(.trivial) ? .Unowned : .Owned))
+    }
+    if let e = f.errorResult { f.errorResult!.convention = isIndirect(e.type.getRawType()) ? .Indirect : .Owned }
     if f.isThrowing, f.errorResult == nil, let e = stdlibDecl("Error") {
       f.errorResult = BridgedResultInfo(existentialType([nominalType(e)]).canonical, .Owned)
     }

@@ -9,7 +9,7 @@ is the result; siltext's reader finds the same in both.
 import re
 import sys
 
-ATTRIBUTE = re.compile(r'^@(?!_hasStorage|_rawLayout|sil_|unchecked)\w+(\((?:[^()"]|"[^"]*"|\([^()]*\))*\))? ?')
+ATTRIBUTE = re.compile(r'^@(?!_hasStorage|_rawLayout|_eagerMove|_addressableForDependencies|_alignment|sil_|unchecked)\w+(\((?:[^()"]|"[^"]*"|\([^()]*\))*\))? ?')
 MODIFIER = re.compile(r'^(public|internal|private|fileprivate|open|package|final|override|nonisolated|frozen)(\(\w+\))? ')
 TYPE = re.compile(r'^(indirect )?(struct|enum|class|protocol|extension|actor) ')
 MEMBER = re.compile(r'^(indirect )?(case|typealias|associatedtype|deinit)\b')
@@ -23,7 +23,7 @@ def strip(s):
         if m:
             s = s[m.end():]
             continue
-        m = re.match(r'(@_hasStorage|@_rawLayout\([^)]*\)|static|weak|unowned(\(\w+\))?|indirect) ', s)
+        m = re.match(r'(@_hasStorage|@_eagerMove|@_addressableForDependencies|@_alignment\(\d+\)|@_rawLayout\([^)]*\)|static|weak|unowned(\(\w+\))?|indirect) ', s)
         if not m:
             return kept + s
         kept += m.group(0)
@@ -41,7 +41,7 @@ def main():
             continue
         if not s:
             continue
-        bare = re.sub(r'^@_rawLayout\([^)]*\) ', '', s)
+        bare = re.sub(r'^(@_rawLayout\([^)]*\) |@_eagerMove |@_addressableForDependencies |@_alignment\(\d+\) )+', '', s)
         if TYPE.match(bare) and s.endswith('{'):
             open_types.append(len(out))
             out.append(pending + s)

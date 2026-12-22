@@ -1,0 +1,253 @@
+// Inlining a call (lib/SILOptimizer/Utils/SILInliner.cpp): the callee's blocks are cloned
+// behind the call's block, and what leaves the callee branches to the code after the call.
+
+/// SILInliner::canInlineBeginApply: one resumption of each kind, and one yield.
+func BeginApply_canInline(_ beginApply: BridgedInstruction) -> Bool {
+  let apply = beginApply.getAs(BeginApplyInst.self)
+  var ends = 0, aborts = 0
+  for u in apply.token.uses {
+    switch u.instruction {
+    case is EndApplyInst: ends += 1
+    case is AbortApplyInst: aborts += 1
+    default: break
+    }
+  }
+  guard ends <= 1, aborts <= 1, let f = apply.referencedFunction else { return false }
+  var yields = 0
+  for b in f.blocks where b.terminator is YieldInst { yields += 1 }
+  return yields <= 1
+}
+
+private enum SoptArgumentScope { case none, bare, lexical }
+
+/// How the callee's argument has to be protected in the caller.
+private func soptScope(_ v: Value, _ argument: FunctionArgument, _ callee: Function, owned: Bool) -> SoptArgumentScope {
+  let plain: SoptArgumentScope = !owned && v.ownership == .owned ? .bare : .none
+  if !argument.isLexical || v.isLexical { return plain }
+  if let k = callee.returnInstruction, k is ReturnBorrowInst { return plain }
+  return .lexical
+}
+
+extension BridgedPassContext {
+  /// May leave blocks that nothing leads to: the error block if the callee doesn't throw,
+  /// the unwind block without an abort_apply. As upstream, that is for the caller.
+  public func inlineFunction(_ call: BridgedInstruction, _ mandatoryInline: Bool) {
+    let apply = call.getAs(Instruction.self).nsilAsFullApplySite!
+    guard let callee = apply.referencedFunction, callee.isDefinition else { fatalError("silopt: nothing to inline") }
+    let caller = apply.parentFunction, m = module, c = FunctionPassContext(_bridged: context.bridged)
+    precondition(!caller.hasOwnership || callee.hasOwnership, "silopt: the callee has lost its ownership")
+    let location = apply.location
+    let cloner = NsilInstCloner(m)
+    cloner.function = caller.bridged.node
+    cloner.types.substitutions = apply.substitutionMap.bridged
+
+    let callLocation = call.node.nsilLocation
+    if mandatoryInline {
+      var l = callLocation
+      l.kind = .regular
+      cloner.fixedLocation = l
+      cloner.leavesOut = [.debugValueInst]      // like a "nodebug" function in C
+      cloner.dropsVariables = true
+    } else if let s = callLocation.scope?.getAs(NsilDebugScope.self) ?? caller.bridged.node.nsilScope {
+      let parent = s
+      cloner.scopes = [:]
+      cloner.inlinedAt = m.makeScope(loc: BridgedLocation(location: callLocation), parent: parent, function: nil,
+                                     inlinedAt: parent.inlinedCallSite)
+    }
+
+    if !caller.isAsync { cloner.leavesOut.append(.hopToExecutorInst) }
+
+    // The arguments.
+    var borrows: [Value] = []
+    let before = Builder(before: apply, c), entry = callee.entryBlock
+    for (i, v) in apply.arguments.enumerated() {
+      let a = callee.argument(at: i)
+      var v = v
+      if caller.hasOwnership {
+        if v.type.isAddress {
+          if i >= callee.argumentConventions.firstParameterIndex, !a.convention.isInout, callee.isDeinitBarrier,
+             let s = v.accessBase.nsilAllocStack { s.bridged.node.flags[NsilBit.lexical] = true }
+        } else if a.convention.isGuaranteed {
+          let s = soptScope(v, a, callee, owned: false)
+          if s != .none { v = before.createBeginBorrow(of: v, isLexical: s == .lexical); borrows.append(v) }
+        } else if a.convention.isConsumed && soptScope(v, a, callee, owned: true) == .lexical {
+          let move = before.bridged.createMoveValue(v.bridged, true, false, false)
+          v = move.getAs(MoveValueInst.self)
+        }
+      }
+      cloner.values[a.bridged.obj] = v.bridged.obj
+    }
+
+    // The code after the call.
+    let block = apply.parentBlock
+    var normal: BasicBlock? = nil, error: BasicBlock? = nil
+    var resume: (from: BasicBlock, to: BasicBlock)? = nil, unwind: (from: BasicBlock, to: BasicBlock)? = nil
+    var scopeEnds: [Instruction] = []       // borrows end in front of these
+    var endBorrows: [Instruction] = []
+    var result: Value? = nil
+    switch apply {
+    case let a as ApplyInst:
+      let b = c.splitBlock(after: a)
+      let ownership: Ownership = !caller.hasOwnership || a.type.isAddress ? .none : a.ownership
+      result = b.addArgument(type: a.type, ownership: ownership, c)
+      a.uses.replaceAll(with: result!, c)
+      normal = b
+      scopeEnds = [b.instructions.first!]
+    case let t as TryApplyInst:
+      normal = t.normalBlock
+      error = t.errorBlock
+      scopeEnds = [normal!.instructions.first!, error!.instructions.first!]
+    case let b as BeginApplyInst:
+      normal = c.splitBlock(after: b)
+      for u in Array(b.token.uses.map { $0.instruction }) {
+        switch u {
+        case is EndApplyInst, is AbortApplyInst:
+          let from = u.parentBlock, to = c.splitBlock(before: u)
+          if u is EndApplyInst { resume = (from, to) } else { unwind = (from, to) }
+          scopeEnds.append(u.next!)
+        case is EndBorrowInst: endBorrows.append(u); scopeEnds.append(u.next!)
+        case let d as MarkDependenceInst:
+          // What the coroutine made is visible itself after inlining.
+          d.uses.replaceAll(with: d.value, c)
+          c.erase(instruction: d)
+        case is MarkDependenceAddrInst: c.erase(instruction: u)
+        default: break
+        }
+      }
+    default: fatalError("silopt: not a full apply")
+    }
+    for i in scopeEnds {
+      let b = Builder(before: i, location: location, c)
+      for v in borrows { b.createEndBorrow(of: v) }
+    }
+
+    // The callee's code goes into the call's block. A begin_apply is used until the end;
+    // it moves out of the way.
+    let removed: BasicBlock? = apply is BeginApplyInst ? c.createBlock(after: block) : nil
+    var tail: Instruction? = nil
+    if let removed {
+      let end = Builder(atEndOf: removed, location: location, c).createUnreachable()
+      m.move(call.obj, before: end.bridged.obj)
+      tail = end
+    } else { m.eraseInst(call.obj) }
+    let order = cloner.cloneBlocks(from: entry.bridged.obj, to: block.bridged.obj)
+    if callee.hasOwnership && !caller.hasOwnership {
+      soptLowerClonedOwnership(order.map { BridgedBasicBlock(cloner.blocks[$0]!).block }, in: caller, c)
+    }
+
+    // Ways out.
+    var yielded: [Value] = [], hasYield = false, enclosing: [Value] = []
+    for old in order {
+      let b = BridgedBasicBlock(cloner.blocks[old]!).block, t = b.terminator
+      let at = Builder(before: t, c)
+      func leave(_ to: BasicBlock?, _ v: [Value]) {
+        if let to { at.createBranch(to: to, arguments: v) } else { at.createUnreachable() }
+        c.erase(instruction: t)
+      }
+      switch t {
+      case let y as YieldInst:
+        hasYield = true
+        let call = apply as! BeginApplyInst
+        for (o, v) in zip(y.operands, call.yieldedValues) {
+          var w = o.value
+          if caller.hasOwnership && w.ownership == .owned && !o.endsLifetime {
+            w = at.createBeginBorrow(of: w)
+            yielded.append(w)
+          }
+          v.uses.replaceAll(with: w, c)
+        }
+        let onResume = y.resumeBlock, onUnwind = y.unwindBlock
+        for (side, target) in [(resume, onResume), (unwind, onUnwind)] {
+          guard let side else { continue }
+          let b = Builder(atEndOf: side.from, location: location, c)
+          for v in yielded.reversed() { b.createEndBorrow(of: v) }
+          b.createBranch(to: target)
+        }
+        leave(normal, [])
+      case _ where t.nsilAsReturnInstruction != nil:
+        let v = t.operands[0].value
+        if apply is BeginApplyInst {
+          if let resume {
+            let end = resume.to.instructions.first as! EndApplyInst
+            end.uses.replaceAll(with: v, c)
+          }
+          leave(resume?.to, [])
+        } else {
+          if t is ReturnBorrowInst { enclosing = t.operands.dropFirst().map { $0.value } }
+          leave(normal, [v])
+        }
+      case is UnwindInst: leave(unwind?.to, [])
+      case is ThrowInst: leave(error, [t.operands[0].value])
+      case is ThrowAddrInst: leave(error, [])
+      default: break
+      }
+    }
+    if !enclosing.isEmpty, let result {
+      // The borrows that the callee returned from end where the result does.
+      soptEndEnclosing(enclosing, of: result, c)
+    }
+
+    if let removed, let tail, let b = removed.instructions.first as? BeginApplyInst {
+      if !hasYield {
+        for side in [resume, unwind] { if let side { Builder(atEndOf: side.from, location: location, c).createUnreachable() } }
+        for v in b.yieldedValues { v.uses.replaceAll(with: Undef.get(type: v.type, c), c) }
+        // Nothing leads to the code after the call now, if the callee can't return either.
+      }
+      for side in [resume, unwind] { if let side, let i = side.to.instructions.first { c.erase(instruction: i) } }
+      if let a = b.calleeAllocation { for u in Array(a.uses.map { $0.instruction }) { c.erase(instruction: u) } }
+      if !endBorrows.isEmpty {
+        // Here the coroutine is dropped at the yield: end what is alive.
+        var values: [Value] = []
+        func add(_ old: Value) {
+          guard let new = cloner.values[old.bridged.obj] else { return }
+          let v = BridgedValue(obj: new).value
+          if v.ownership != .none || v is BeginAccessInst || v is StoreBorrowInst { values.append(v) }
+        }
+        for old in order {
+          let b = BridgedBasicBlock(old).block
+          for a in b.arguments { add(a) }
+          for i in b.instructions { for r in i.results { add(r) } }
+        }
+        values += yielded
+        completeLifetimes(of: values, at: endBorrows, c)
+        for e in endBorrows { c.erase(instruction: e) }
+      }
+      _ = tail
+      c.erase(block: removed)
+    }
+    c.notifyBranchesChanged()
+    c.notifyInstructionsChanged()
+    c.notifyCallsChanged()
+  }
+}
+
+/// Ends the borrows after the last uses of a guaranteed result.
+private func soptEndEnclosing(_ enclosing: [Value], of result: Value, _ c: FunctionPassContext) {
+  var range = InstructionRange(begin: result.parentBlock.instructions.first!, c)
+  defer { range.deinitialize() }
+  var work: [Value] = [result]
+  while let v = work.popLast() {
+    for u in v.uses {
+      range.insert(u.instruction)
+      if let f = u.instruction as? SingleValueInstruction, f.ownership == .guaranteed, !(f is BeginBorrowInst) { work.append(f) }
+    }
+  }
+  for e in range.ends {
+    let b = Builder(after: e, c)
+    for v in enclosing where v.ownership == .guaranteed { b.createEndBorrow(of: v) }
+  }
+  for e in range.exits {
+    let b = Builder(before: e, c)
+    for v in enclosing where v.ownership == .guaranteed { b.createEndBorrow(of: v) }
+  }
+}
+
+extension AccessBase {
+  var nsilAllocStack: AllocStackInst? {
+    switch self {
+    case .stack(let s): return s
+    case .storeBorrow(let s): return s.destination.accessBase.nsilAllocStack
+    default: return nil
+    }
+  }
+}

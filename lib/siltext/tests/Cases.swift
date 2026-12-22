@@ -111,6 +111,9 @@ func functionTypes(_ t: Tests) {
             "method||yield_once|guaranteed C|inout Int||", "coroutine")
     t.equal(describe("@convention(witness_method: P) <T where T : P> (@in_guaranteed T) -> Bool"),
             "witness_method|||in_guaranteed T|| Bool|", "witness method")
+    t.equal(describe("@convention(thin) () -> (a: Int, b: Bool)"), "thin||||| (a: Int, b: Bool)|", "one result with labels")
+    t.equal(describe("@convention(thin) (@in C) -> @lifetime(copy 0) (@out T, @error_indirect E)"), "thin|||in C||out T|error_indirect E", "a lifetime in front of all results")
+    t.equal(describe("@yield_once @convention(thin) () -> @yields (Int, Bool)"), "thin||yield_once|| (Int, Bool)||", "one yield that is a tuple")
     let s = functionTypeOf(ctx, "@callee_guaranteed @substituted <A> (@in_guaranteed A) -> @out A for <Int>")
     t.equal(s?.substitutions.map { ctx.text($0) }.joined(separator: ",") ?? "", "Int", "substitutions")
     t.check(s.map { !$0.substitutedSignature.isNone && $0.signature.isNone } ?? false, "substituted signature")
@@ -172,6 +175,14 @@ func typeTableCases(_ t: Tests) {
       }
     }
 
+    typealias OrderedPair<T> = Pair<T, T> where T : Comparable
+
+    extension OrderedPair {
+      struct Range {
+        @_hasStorage let low: A { get }
+      }
+    }
+
     """
     table.add(bytes(header))
     func type(_ s: String) -> StxType {
@@ -191,6 +202,7 @@ func typeTableCases(_ t: Tests) {
     t.equal(show("Int?"), "none; some Int", "sugar")
     t.equal(show("Flat"), "a; b Int; c (x: Int, y: Int)", "cases")
     t.equal(show("Pair<Int, Int>.Other"), "only", "nested in an extension")
+    t.equal(show("Pair<Int, Int>.Range"), "low: Int", "nested in an extension of a typealias")
     for (s, want) in [("Int", StxTriviality.trivial), ("Pair<Int, Int>", .trivial), ("Pair<Int, Node>", .nontrivial), ("Node", .nontrivial),
                       ("Raw", .trivial), ("Tree", .nontrivial), ("Flat", .trivial), ("Handle", .nontrivial), ("(Int, Node?)", .nontrivial),
                       ("@convention(thin) (Node) -> ()", .trivial), ("@callee_guaranteed () -> ()", .nontrivial),
@@ -226,11 +238,20 @@ func declarationCases(_ t: Tests) {
     extension Later : P {
     }
 
+    enum Spaced {
+      case one (Int), two, three(Int)
+    }
+
+    @objc protocol Remote {
+    }
+
     """))
     func text(_ l: [StxType]) -> String { l.map { ctx.text($0) }.joined(separator: "; ") }
     func clause(_ c: StxType) -> String { text(ctx.elems(c).map { $0.type }) }
     func decl(_ n: String) -> StxTypeDecl { table.decls[table.index(ctx.intern(n))] }
     t.equal(table.unread, 0, "every line read")
+    t.equal(decl("Spaced").cases.map { ctx.string($0.name) + ctx.text($0.payload) }.joined(separator: " "), "one(Int) two three(Int)", "a payload after a blank")
+    t.check(decl("Remote").isObjC && !decl("Seq").isObjC, "@objc protocol")
     let seq = decl("Seq").associatedTypes, coll = decl("Coll"), list = decl("List")
     t.equal(seq.map { ctx.string($0.name) + ": " + text($0.inherited) + " = " + ctx.text($0.defaultType) + " where " + clause($0.requirements) }.joined(separator: " | "),
             "Element:  =  where Self.Element == Self.Iter.Element | Iter: IterP; ~Copyable = Default<Self> where ", "associated types")
@@ -282,6 +303,21 @@ func sourceDeclarationCases(_ t: Tests) {
     t.equal(show("D"), "up: D?; n: Int; watched: Int; last: Int", "D")
     t.equal(show("P"), "A", "P")
     t.equal(show("E"), "a(E); b; c", "E")
+    let access = StxTypeTable(ctx)
+    access.add(bytes("public protocol A {}\n@usableFromInline\ninternal struct B {}\nopen class C { public private(set) var x: Int; fileprivate enum D {} }\nstruct E {}\n"))
+    t.equal(access.decls.map { ctx.string($0.path) + " \($0.access.rawValue)" }.joined(separator: " "), "A 4 B 4 C 5 C.D 1 E 2", "access levels")
+    let more = StxTypeTable(ctx)
+    more.add(bytes("""
+    enum E { case run([String], stdout: String? = nil), pair(Int = f(1, [2: 3]), String = "),"), box(Box<Int, C> = Box<Int, C>(a < b, { $0 })); case none }
+    enum F { case open(Int = (1; case after }
+    @frozen @_alignment(16) public struct V { @_hasStorage var x: Int { get } }
+    struct W {}
+
+    """))
+    t.equal(more.decls.first.map { $0.cases.map { ctx.string($0.name) + ctx.text($0.payload) }.joined(separator: "; ") } ?? "",
+            "run([String], stdout: String?); pair(Int, String); box(Box<Int, C>); none", "default values of payloads")
+    t.check(more.unread > 0, "one without an end is reported")
+    t.equal(more.decls.filter { $0.kind == .struct }.map { "\(ctx.string($0.path)) \($0.alignment)" }.joined(separator: " "), "V 16 W 0", "@_alignment")
     t.equal(show("I"), "c: C; i: Outer.Inner; d: Double; t: Bool; s: String", "types of initial values")
     t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }

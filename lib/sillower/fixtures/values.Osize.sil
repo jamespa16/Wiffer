@@ -1,0 +1,3223 @@
+sil_stage canonical
+
+import Builtin
+import Swift
+import SwiftShims
+@inline(never) func say(_ label: StaticString, _ v: UInt64)
+struct Mix {
+  @_hasStorage var h: UInt64 { get set }
+  mutating func add(_ v: UInt64)
+  mutating func add(_ v: Int)
+  init()
+  init(h: UInt64 = 0xcbf2_9ce4_8422_2325)
+}
+struct Dice {
+  @_hasStorage var state: UInt64 { get set }
+  @inline(never) mutating func next(_ n: Int) -> Int
+  init(state: UInt64)
+}
+enum Plain {
+  case a, b, c, d, e
+  @_semantics("derived_enum_equals") @_implements(Equatable, ==(_:_:)) static func __derived_enum_equals(_ a: Plain, _ b: Plain) -> Bool
+  func hash(into hasher: inout Hasher)
+  var hashValue: Int { get }
+}
+enum Only {
+  case it(Int, UInt8)
+}
+enum Bits {
+  case flag(Bool), other(Bool), none, some, more
+}
+enum One {
+  case number(Int), none, bad, ugly
+}
+enum Small {
+  case byte(UInt8), x, y, z
+}
+enum Many {
+  case byte(UInt8), word(UInt16), pair(UInt8, Bool), e0, e1, e2
+}
+enum Floats {
+  case single(Float), double(Double), both(Float, Float), nothing
+}
+enum Nested {
+  case plain(Plain), one(One), bits(Bits), empty, last
+}
+enum Pointers {
+  case p(UnsafeRawPointer), q(UnsafeRawPointer), none
+}
+enum Large {
+  case big(Big), pair(Int, Int), none, other
+}
+struct Big : Equatable {
+  @_hasStorage var a: Int { get set }
+  @_hasStorage var b: Int { get set }
+  @_hasStorage var c: Int { get set }
+  @_hasStorage var d: Int { get set }
+  @_hasStorage var e: Int { get set }
+  @_hasStorage var f: Int { get set }
+  @_hasStorage var g: Int { get set }
+  @_hasStorage var h: Int { get set }
+  @_hasStorage var i: Int { get set }
+  @_hasStorage var j: UInt8 { get set }
+  @_hasStorage var k: UInt16 { get set }
+  @_hasStorage var l: UInt32 { get set }
+  @_hasStorage var m: Double { get set }
+  @_hasStorage var n: Float { get set }
+  @_hasStorage var o: Int { get set }
+  @_hasStorage var p: Int { get set }
+  @_hasStorage var q: Int { get set }
+  @_hasStorage var r: Bool { get set }
+  @_implements(Equatable, ==(_:_:)) static func __derived_struct_equals(_ a: Big, _ b: Big) -> Bool
+  init()
+  init(a: Int = 1, b: Int = 2, c: Int = 3, d: Int = 4, e: Int = 5, f: Int = 6, g: Int = 7, h: Int = 8, i: Int = 9, j: UInt8 = 10, k: UInt16 = 11, l: UInt32 = 12, m: Double = 1.5, n: Float = 2.5, o: Int = 15, p: Int = 16, q: Int = 17, r: Bool = true)
+}
+@inline(never) func makeBig(_ d: inout Dice) -> Big
+@inline(never) func turn(_ b: Big, _ n: Int) -> Big
+@inline(never) func sum(_ b: Big) -> UInt64
+@inline(never) func number(_ p: Plain) -> Int
+@inline(never) func plain(_ n: Int) -> Plain
+@inline(never) func one(_ n: Int, _ v: Int) -> One
+@inline(never) func number(_ x: One) -> Int
+@inline(never) func bits(_ n: Int) -> Bits
+@inline(never) func number(_ b: Bits) -> Int
+@inline(never) func many(_ n: Int, _ v: Int) -> Many
+@inline(never) func number(_ m: Many) -> Int
+@inline(never) func small(_ n: Int, _ v: Int) -> Small
+@inline(never) func number(_ s: Small) -> Int
+@inline(never) func floats(_ n: Int, _ v: Int) -> Floats
+@inline(never) func number(_ f: Floats) -> UInt64
+@inline(never) func nested(_ n: Int, _ v: Int) -> Nested
+@inline(never) func number(_ n: Nested) -> Int
+@inline(never) func large(_ n: Int, _ d: inout Dice) -> Large
+@inline(never) func number(_ l: Large) -> UInt64
+@inline(never) func depth(_ n: Int, _ v: Bool) -> Bool???
+@inline(never) func number(_ x: Bool???) -> Int
+@inline(never) func pointer(_ n: Int, _ p: UnsafeRawPointer) -> Pointers
+@inline(never) func number(_ x: Pointers, _ from: UnsafeRawPointer) -> Int
+struct Pair<A, B> {
+  @_hasStorage var a: A { get set }
+  @_hasStorage var b: B { get set }
+  init(a: A, b: B)
+}
+@inline(never) func swapped<A, B>(_ p: Pair<A, B>) -> Pair<B, A>
+@inline(never) func first<T>(_ a: T?, _ b: T) -> T
+@inline(never) func seven(_ n: Int) -> (Int, Int, Int, Int, Int, Int, Int, Int, Double)
+@inline(never) func update(_ x: inout One, _ y: inout Big, _ n: Int)
+@_hasStorage @_hasInitialValue var table: InlineArray<9, Int> { get set }
+@_hasStorage @_hasInitialValue let constants: (UInt8, UInt32, Plain, Int?, Bool) { get }
+@_hasStorage @_hasInitialValue var counter: Int { get set }
+@_hasStorage @_hasInitialValue let started: Int { get }
+@inline(never) func arrays(_ d: inout Dice) -> UInt64
+@inline(never) func run()
+@_hasStorage @_hasInitialValue let page: UnsafeMutablePointer<UInt64> { get }
+var wifferArgc: Int { get }
+@inline(never) func put(_ c: UInt8)
+func puts(_ s: StaticString)
+func newline()
+@inline(never) func printHex(_ v: UInt64)
+@_cdecl("memcpy")
+public func preludeCopy(_ to: UnsafeMutableRawPointer, _ from: UnsafeRawPointer, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("memset")
+public func preludeFill(_ to: UnsafeMutableRawPointer, _ v: Int32, _ n: Int) -> UnsafeMutableRawPointer
+@_cdecl("trunc")
+public func preludeTrunc(_ x: Double) -> Double
+@_cdecl("_swift_reportErrorAt")
+public func preludeReport(_ a: UnsafePointer<UInt8>?, _ b: Int, _ c: UnsafePointer<UInt8>?, _ d: Int, _ e: Int, _ f: UInt64)
+@_cdecl("swift_once")
+public func preludeOnce(_ token: UnsafeMutablePointer<Int>, _ f: @convention(c) (UnsafeMutableRawPointer?) -> (), _ context: UnsafeMutableRawPointer?)
+
+sil_global [serialized] @$e6values5tables11InlineArrayVy$8_SiGvp : $InlineArray<9, Int>
+
+sil_global [serialized] [let] @$e6values9constantss5UInt8V_s6UInt32VAA5PlainOSiSgSbtvp : $(UInt8, UInt32, Plain, Optional<Int>, Bool)
+
+sil_global [serialized] @$e6values7counterSivp : $Int
+
+sil_global [serialized] [let] @$e6values7startedSivp : $Int
+
+sil @main : $@convention(c) (Int32, UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>>) -> Int32 {
+[%1: noescape **]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Int32, %1 : $UnsafeMutablePointer<Optional<UnsafeMutablePointer<Int8>>>):
+  alloc_global @$e6values5tables11InlineArrayVy$8_SiGvp
+  %3 = global_addr @$e6values5tables11InlineArrayVy$8_SiGvp : $*InlineArray<9, Int>
+  %4 = struct_element_addr %3, #InlineArray._storage
+  %5 = vector_base_addr %4
+  %6 = integer_literal $Builtin.Word, 0
+  %7 = index_addr [projection] %5, %6
+  %8 = integer_literal $Builtin.Int64, 9
+  %9 = struct $Int (%8)
+  store %9 to %7
+  %11 = integer_literal $Builtin.Word, 1
+  %12 = index_addr [projection] %5, %11
+  %13 = integer_literal $Builtin.Int64, 8
+  %14 = struct $Int (%13)
+  store %14 to %12
+  %16 = integer_literal $Builtin.Word, 2
+  %17 = index_addr [projection] %5, %16
+  %18 = integer_literal $Builtin.Int64, 7
+  %19 = struct $Int (%18)
+  store %19 to %17
+  %21 = integer_literal $Builtin.Word, 3
+  %22 = index_addr [projection] %5, %21
+  %23 = integer_literal $Builtin.Int64, 6
+  %24 = struct $Int (%23)
+  store %24 to %22
+  %26 = integer_literal $Builtin.Word, 4
+  %27 = index_addr [projection] %5, %26
+  %28 = integer_literal $Builtin.Int64, 5
+  %29 = struct $Int (%28)
+  store %29 to %27
+  %31 = integer_literal $Builtin.Word, 5
+  %32 = index_addr [projection] %5, %31
+  %33 = integer_literal $Builtin.Int64, 4
+  %34 = struct $Int (%33)
+  store %34 to %32
+  %36 = integer_literal $Builtin.Word, 6
+  %37 = index_addr [projection] %5, %36
+  %38 = integer_literal $Builtin.Int64, 3
+  %39 = struct $Int (%38)
+  store %39 to %37
+  %41 = integer_literal $Builtin.Word, 7
+  %42 = index_addr [projection] %5, %41
+  %43 = integer_literal $Builtin.Int64, 2
+  %44 = struct $Int (%43)
+  store %44 to %42
+  %46 = integer_literal $Builtin.Word, 8
+  %47 = index_addr [projection] %5, %46
+  %48 = integer_literal $Builtin.Int64, 1
+  %49 = struct $Int (%48)
+  store %49 to %47
+  alloc_global @$e6values9constantss5UInt8V_s6UInt32VAA5PlainOSiSgSbtvp
+  %52 = global_addr @$e6values9constantss5UInt8V_s6UInt32VAA5PlainOSiSgSbtvp : $*(UInt8, UInt32, Plain, Optional<Int>, Bool)
+  %53 = integer_literal $Builtin.Int8, 7
+  %54 = struct $UInt8 (%53)
+  %55 = integer_literal $Builtin.Int32, 70000
+  %56 = struct $UInt32 (%55)
+  %57 = enum $Plain, #Plain.d!enumelt
+  %58 = enum $Optional<Int>, #Optional.none!enumelt
+  %59 = integer_literal $Builtin.Int1, -1
+  %60 = struct $Bool (%59)
+  %61 = tuple (%54, %56, %57, %58, %60)
+  store %61 to %52
+  alloc_global @$e6values7counterSivp
+  %64 = global_addr @$e6values7counterSivp : $*Int
+  %65 = integer_literal $Builtin.Int64, 0
+  %66 = struct $Int (%65)
+  store %66 to %64
+  alloc_global @$e6values7startedSivp
+  %69 = global_addr @$e6values7startedSivp : $*Int
+  %70 = struct_element_addr %64, #Int._value
+  %71 = load %70
+  %72 = builtin "sadd_with_overflow_Int64"(%71, %48, %59) : $(Builtin.Int64, Builtin.Int1)
+  %73 = tuple_extract %72, 0
+  %74 = tuple_extract %72, 1
+  cond_fail %74, "arithmetic overflow"
+  %76 = struct $Int (%73)
+  store %76 to %64
+  %78 = integer_literal $Builtin.Int64, 40
+  %79 = builtin "sadd_with_overflow_Int64"(%73, %78, %59) : $(Builtin.Int64, Builtin.Int1)
+  %80 = tuple_extract %79, 0
+  %81 = tuple_extract %79, 1
+  cond_fail %81, "arithmetic overflow"
+  %83 = struct $Int (%80)
+  store %83 to %69
+  %85 = function_ref @$e6values3runyyF : $@convention(thin) () -> ()
+  %86 = apply %85() : $@convention(thin) () -> ()
+  %87 = integer_literal $Builtin.Int32, 0
+  %88 = struct $Int32 (%87)
+  return %88
+}
+
+sil [noinline] @$e6values3runyyF : $@convention(thin) () -> () {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0:
+  %0 = alloc_stack [var_decl] $Dice, var, name "d", type $Dice
+  %1 = integer_literal $Builtin.Word, 4303355904
+  %2 = builtin "inttoptr_Word"(%1) : $Builtin.RawPointer
+  %3 = integer_literal $Builtin.Word, 1
+  %4 = pointer_to_address %2 to [strict] $*UInt64
+  %5 = index_addr [stack_protection] %4, %3
+  %6 = struct_element_addr %5, #UInt64._value
+  %7 = load %6
+  %8 = integer_literal $Builtin.Int64, 9223372036854775807
+  %9 = builtin "cmp_ult_Int64"(%8, %7) : $Builtin.Int1
+  cond_fail %9, "Not enough bits to represent the passed value"
+  %11 = integer_literal $Builtin.Int64, 0
+  %12 = builtin "cmp_slt_Int64"(%7, %11) : $Builtin.Int1
+  cond_fail %12, "Negative value is not representable"
+  %14 = struct $UInt64 (%7)
+  %15 = struct $Dice (%14)
+  store %15 to %0
+  %17 = integer_literal $Builtin.Int64, -3750763034362895579
+  %58 = integer_literal $Builtin.Int64, 200
+  %66 = integer_literal $Builtin.Int64, 1
+  %67 = integer_literal $Builtin.Int1, -1
+  %68 = integer_literal $Builtin.Int64, 1048576
+  %69 = struct $Int (%68)
+  %70 = function_ref @$e6values4DiceV4nextyS2iF : $@convention(method) (Int, @inout Dice) -> Int
+  %71 = integer_literal $Builtin.Int64, 5
+  %72 = function_ref @$e6values5plainyAA5PlainOSiF : $@convention(thin) (Int) -> Plain
+  %73 = function_ref @$e6values6numberySiAA5PlainOF : $@convention(thin) (Plain) -> Int
+  %74 = integer_literal $Builtin.Int64, 1099511628211
+  %75 = integer_literal $Builtin.Int1, 0
+  %76 = integer_literal $Builtin.Int64, 29
+  %77 = integer_literal $Builtin.Int64, 4
+  %78 = function_ref @$e6values3oneyAA3OneOSi_SitF : $@convention(thin) (Int, Int) -> One
+  %79 = function_ref @$e6values6numberySiAA3OneOF : $@convention(thin) (One) -> Int
+  %80 = integer_literal $Builtin.Int64, 7
+  %81 = function_ref @$e6values4bitsyAA4BitsOSiF : $@convention(thin) (Int) -> Bits
+  %82 = function_ref @$e6values6numberySiAA4BitsOF : $@convention(thin) (Bits) -> Int
+  %83 = integer_literal $Builtin.Int64, 6
+  %84 = function_ref @$e6values4manyyAA4ManyOSi_SitF : $@convention(thin) (Int, Int) -> Many
+  %85 = function_ref @$e6values6numberySiAA4ManyOF : $@convention(thin) (Many) -> Int
+  %86 = function_ref @$e6values5smallyAA5SmallOSi_SitF : $@convention(thin) (Int, Int) -> Small
+  %87 = function_ref @$e6values6numberySiAA5SmallOF : $@convention(thin) (Small) -> Int
+  %88 = function_ref @$e6values6floatsyAA6FloatsOSi_SitF : $@convention(thin) (Int, Int) -> Floats
+  %89 = function_ref @$e6values6numberys6UInt64VAA6FloatsOF : $@convention(thin) (Floats) -> UInt64
+  %90 = function_ref @$e6values6nestedyAA6NestedOSi_SitF : $@convention(thin) (Int, Int) -> Nested
+  %91 = function_ref @$e6values6numberySiAA6NestedOF : $@convention(thin) (Nested) -> Int
+  %92 = function_ref @$e6values5largeyAA5LargeOSi_AA4DiceVztF : $@convention(thin) (Int, @inout Dice) -> Large
+  %93 = function_ref @$e6values6numberys6UInt64VAA5LargeOF : $@convention(thin) (Large) -> UInt64
+  %94 = integer_literal $Builtin.Int64, 3
+  %95 = function_ref @$e6values5depthySbSgSgSgSi_SbtF : $@convention(thin) (Int, Bool) -> Optional<Optional<Optional<Bool>>>
+  %96 = function_ref @$e6values6numberySiSbSgSgSgF : $@convention(thin) (Optional<Optional<Optional<Bool>>>) -> Int
+  br bb2(%17, %11)
+bb1:
+  br bb2(%870 : $Builtin.Int64, %102 : $Builtin.Int64)
+bb2(%99 : $Builtin.Int64, %100 : $Builtin.Int64):
+  %101 = builtin "sadd_with_overflow_Int64"(%100, %66, %67) : $(Builtin.Int64, Builtin.Int1)
+  %102 = tuple_extract %101, 0
+  %107 = apply %70(%69, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %109 = builtin "srem_Int64"(%100, %71) : $Builtin.Int64
+  %110 = struct $Int (%109)
+  %111 = apply %72(%110) : $@convention(thin) (Int) -> Plain
+  %112 = apply %73(%111) : $@convention(thin) (Plain) -> Int
+  %114 = struct_extract %112, #Int._value
+  %116 = builtin "xor_Int64"(%99, %114) : $Builtin.Int64
+  %117 = builtin "umul_with_overflow_Int64"(%74, %116, %75) : $(Builtin.Int64, Builtin.Int1)
+  %118 = tuple_extract %117, 0
+  %158 = builtin "lshr_Int64"(%118, %76) : $Builtin.Int64
+  %159 = builtin "xor_Int64"(%118, %158) : $Builtin.Int64
+  %199 = builtin "srem_Int64"(%100, %77) : $Builtin.Int64
+  %200 = struct $Int (%199)
+  %201 = apply %78(%200, %107) : $@convention(thin) (Int, Int) -> One
+  %202 = apply %79(%201) : $@convention(thin) (One) -> Int
+  %204 = struct_extract %202, #Int._value
+  %206 = builtin "xor_Int64"(%159, %204) : $Builtin.Int64
+  %207 = builtin "umul_with_overflow_Int64"(%74, %206, %75) : $(Builtin.Int64, Builtin.Int1)
+  %208 = tuple_extract %207, 0
+  %248 = builtin "lshr_Int64"(%208, %76) : $Builtin.Int64
+  %249 = builtin "xor_Int64"(%208, %248) : $Builtin.Int64
+  %289 = builtin "srem_Int64"(%100, %80) : $Builtin.Int64
+  %290 = struct $Int (%289)
+  %291 = apply %81(%290) : $@convention(thin) (Int) -> Bits
+  %292 = apply %82(%291) : $@convention(thin) (Bits) -> Int
+  %294 = struct_extract %292, #Int._value
+  %296 = builtin "xor_Int64"(%249, %294) : $Builtin.Int64
+  %297 = builtin "umul_with_overflow_Int64"(%74, %296, %75) : $(Builtin.Int64, Builtin.Int1)
+  %298 = tuple_extract %297, 0
+  %338 = builtin "lshr_Int64"(%298, %76) : $Builtin.Int64
+  %339 = builtin "xor_Int64"(%298, %338) : $Builtin.Int64
+  %379 = builtin "srem_Int64"(%100, %83) : $Builtin.Int64
+  %380 = struct $Int (%379)
+  %381 = apply %84(%380, %107) : $@convention(thin) (Int, Int) -> Many
+  %382 = apply %85(%381) : $@convention(thin) (Many) -> Int
+  %384 = struct_extract %382, #Int._value
+  %386 = builtin "xor_Int64"(%339, %384) : $Builtin.Int64
+  %387 = builtin "umul_with_overflow_Int64"(%74, %386, %75) : $(Builtin.Int64, Builtin.Int1)
+  %388 = tuple_extract %387, 0
+  %428 = builtin "lshr_Int64"(%388, %76) : $Builtin.Int64
+  %429 = builtin "xor_Int64"(%388, %428) : $Builtin.Int64
+  %469 = apply %86(%200, %107) : $@convention(thin) (Int, Int) -> Small
+  %470 = apply %87(%469) : $@convention(thin) (Small) -> Int
+  %472 = struct_extract %470, #Int._value
+  %474 = builtin "xor_Int64"(%429, %472) : $Builtin.Int64
+  %475 = builtin "umul_with_overflow_Int64"(%74, %474, %75) : $(Builtin.Int64, Builtin.Int1)
+  %476 = tuple_extract %475, 0
+  %516 = builtin "lshr_Int64"(%476, %76) : $Builtin.Int64
+  %517 = builtin "xor_Int64"(%476, %516) : $Builtin.Int64
+  %557 = apply %88(%200, %107) : $@convention(thin) (Int, Int) -> Floats
+  %558 = apply %89(%557) : $@convention(thin) (Floats) -> UInt64
+  %560 = struct_extract %558, #UInt64._value
+  %561 = builtin "xor_Int64"(%517, %560) : $Builtin.Int64
+  %562 = builtin "umul_with_overflow_Int64"(%74, %561, %75) : $(Builtin.Int64, Builtin.Int1)
+  %563 = tuple_extract %562, 0
+  %603 = builtin "lshr_Int64"(%563, %76) : $Builtin.Int64
+  %604 = builtin "xor_Int64"(%563, %603) : $Builtin.Int64
+  %644 = apply %90(%110, %107) : $@convention(thin) (Int, Int) -> Nested
+  %645 = apply %91(%644) : $@convention(thin) (Nested) -> Int
+  %647 = struct_extract %645, #Int._value
+  %649 = builtin "xor_Int64"(%604, %647) : $Builtin.Int64
+  %650 = builtin "umul_with_overflow_Int64"(%74, %649, %75) : $(Builtin.Int64, Builtin.Int1)
+  %651 = tuple_extract %650, 0
+  %691 = builtin "lshr_Int64"(%651, %76) : $Builtin.Int64
+  %692 = builtin "xor_Int64"(%651, %691) : $Builtin.Int64
+  %732 = apply %92(%200, %0) : $@convention(thin) (Int, @inout Dice) -> Large
+  %733 = apply %93(%732) : $@convention(thin) (Large) -> UInt64
+  %735 = struct_extract %733, #UInt64._value
+  %736 = builtin "xor_Int64"(%692, %735) : $Builtin.Int64
+  %737 = builtin "umul_with_overflow_Int64"(%74, %736, %75) : $(Builtin.Int64, Builtin.Int1)
+  %738 = tuple_extract %737, 0
+  %778 = builtin "lshr_Int64"(%738, %76) : $Builtin.Int64
+  %779 = builtin "xor_Int64"(%738, %778) : $Builtin.Int64
+  %819 = builtin "srem_Int64"(%100, %94) : $Builtin.Int64
+  %820 = builtin "cmp_eq_Int64"(%819, %11) : $Builtin.Int1
+  %821 = struct $Bool (%820)
+  %822 = apply %95(%200, %821) : $@convention(thin) (Int, Bool) -> Optional<Optional<Optional<Bool>>>
+  %823 = apply %96(%822) : $@convention(thin) (Optional<Optional<Optional<Bool>>>) -> Int
+  %825 = struct_extract %823, #Int._value
+  %827 = builtin "xor_Int64"(%779, %825) : $Builtin.Int64
+  %828 = builtin "umul_with_overflow_Int64"(%74, %827, %75) : $(Builtin.Int64, Builtin.Int1)
+  %829 = tuple_extract %828, 0
+  %869 = builtin "lshr_Int64"(%829, %76) : $Builtin.Int64
+  %870 = builtin "xor_Int64"(%829, %869) : $Builtin.Int64
+  %910 = builtin "cmp_eq_Int64"(%102, %58) : $Builtin.Int1
+  cond_br %910, bb3, bb1
+bb3:
+  %912 = string_literal utf8 "enums"
+  %913 = integer_literal $Builtin.Word, 5
+  %914 = builtin "ptrtoint_Word"(%912) : $Builtin.Word
+  %915 = integer_literal $Builtin.Int8, 2
+  %916 = struct $StaticString (%914, %913, %915)
+  %917 = struct $UInt64 (%870)
+  %918 = function_ref @$e6values3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %919 = apply %918(%916, %917) : $@convention(thin) (StaticString, UInt64) -> ()
+  %959 = integer_literal $Builtin.Int64, 20
+  %967 = function_ref @$e6values7makeBigyAA0C0VAA4DiceVzF : $@convention(thin) (@inout Dice) -> Big
+  %968 = function_ref @$e6values3sumys6UInt64VAA3BigVF : $@convention(thin) (Big) -> UInt64
+  %969 = function_ref @$e6values4turnyAA3BigVAD_SitF : $@convention(thin) (Big, Int) -> Big
+  %970 = struct $Int (%83)
+  br bb5(%17, %11)
+bb4:
+  br bb5(%1334 : $Builtin.Int64, %978 : $Builtin.Int64)
+bb5(%974 : $Builtin.Int64, %975 : $Builtin.Int64):
+  %976 = struct $Int (%975)
+  %977 = builtin "sadd_with_overflow_Int64"(%975, %66, %67) : $(Builtin.Int64, Builtin.Int1)
+  %978 = tuple_extract %977, 0
+  %983 = apply %967(%0) : $@convention(thin) (@inout Dice) -> Big
+  %985 = apply %968(%983) : $@convention(thin) (Big) -> UInt64
+  %987 = struct_extract %985, #UInt64._value
+  %988 = builtin "xor_Int64"(%974, %987) : $Builtin.Int64
+  %989 = builtin "umul_with_overflow_Int64"(%74, %988, %75) : $(Builtin.Int64, Builtin.Int1)
+  %990 = tuple_extract %989, 0
+  %1030 = builtin "lshr_Int64"(%990, %76) : $Builtin.Int64
+  %1031 = builtin "xor_Int64"(%990, %1030) : $Builtin.Int64
+  %1071 = apply %969(%983, %976) : $@convention(thin) (Big, Int) -> Big
+  %1072 = apply %968(%1071) : $@convention(thin) (Big) -> UInt64
+  %1074 = struct_extract %1072, #UInt64._value
+  %1075 = builtin "xor_Int64"(%1031, %1074) : $Builtin.Int64
+  %1076 = builtin "umul_with_overflow_Int64"(%74, %1075, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1077 = tuple_extract %1076, 0
+  %1117 = builtin "lshr_Int64"(%1077, %76) : $Builtin.Int64
+  %1118 = builtin "xor_Int64"(%1077, %1117) : $Builtin.Int64
+  %1158 = apply %969(%983, %970) : $@convention(thin) (Big, Int) -> Big
+  %1161 = struct_extract %983, #Big.a
+  %1162 = struct_extract %1158, #Big.a
+  %1163 = struct_extract %1161, #Int._value
+  %1164 = struct_extract %1162, #Int._value
+  %1165 = builtin "cmp_eq_Int64"(%1163, %1164) : $Builtin.Int1
+  cond_br %1165, bb6, bb39
+bb6:
+  %1167 = struct_extract %983, #Big.b
+  %1168 = struct_extract %1158, #Big.b
+  %1169 = struct_extract %1167, #Int._value
+  %1170 = struct_extract %1168, #Int._value
+  %1171 = builtin "cmp_eq_Int64"(%1169, %1170) : $Builtin.Int1
+  cond_br %1171, bb7, bb8
+bb7:
+  %1173 = struct_extract %983, #Big.c
+  %1174 = struct_extract %1158, #Big.c
+  %1175 = struct_extract %1173, #Int._value
+  %1176 = struct_extract %1174, #Int._value
+  %1177 = builtin "cmp_eq_Int64"(%1175, %1176) : $Builtin.Int1
+  cond_br %1177, bb9, bb10
+bb8:
+  br bb42(%11)
+bb9:
+  %1180 = struct_extract %983, #Big.d
+  %1181 = struct_extract %1158, #Big.d
+  %1182 = struct_extract %1180, #Int._value
+  %1183 = struct_extract %1181, #Int._value
+  %1184 = builtin "cmp_eq_Int64"(%1182, %1183) : $Builtin.Int1
+  cond_br %1184, bb11, bb12
+bb10:
+  br bb42(%11)
+bb11:
+  %1187 = struct_extract %983, #Big.e
+  %1188 = struct_extract %1158, #Big.e
+  %1189 = struct_extract %1187, #Int._value
+  %1190 = struct_extract %1188, #Int._value
+  %1191 = builtin "cmp_eq_Int64"(%1189, %1190) : $Builtin.Int1
+  cond_br %1191, bb13, bb14
+bb12:
+  br bb42(%11)
+bb13:
+  %1194 = struct_extract %983, #Big.f
+  %1195 = struct_extract %1158, #Big.f
+  %1196 = struct_extract %1194, #Int._value
+  %1197 = struct_extract %1195, #Int._value
+  %1198 = builtin "cmp_eq_Int64"(%1196, %1197) : $Builtin.Int1
+  cond_br %1198, bb15, bb16
+bb14:
+  br bb42(%11)
+bb15:
+  %1201 = struct_extract %983, #Big.g
+  %1202 = struct_extract %1158, #Big.g
+  %1203 = struct_extract %1201, #Int._value
+  %1204 = struct_extract %1202, #Int._value
+  %1205 = builtin "cmp_eq_Int64"(%1203, %1204) : $Builtin.Int1
+  cond_br %1205, bb17, bb18
+bb16:
+  br bb42(%11)
+bb17:
+  %1208 = struct_extract %983, #Big.h
+  %1209 = struct_extract %1158, #Big.h
+  %1210 = struct_extract %1208, #Int._value
+  %1211 = struct_extract %1209, #Int._value
+  %1212 = builtin "cmp_eq_Int64"(%1210, %1211) : $Builtin.Int1
+  cond_br %1212, bb19, bb41
+bb18:
+  br bb42(%11)
+bb19:
+  %1215 = struct_extract %983, #Big.i
+  %1216 = struct_extract %1158, #Big.i
+  %1217 = struct_extract %1215, #Int._value
+  %1218 = struct_extract %1216, #Int._value
+  %1219 = builtin "cmp_eq_Int64"(%1217, %1218) : $Builtin.Int1
+  cond_br %1219, bb20, bb21
+bb20:
+  %1221 = struct_extract %983, #Big.j
+  %1222 = struct_extract %1158, #Big.j
+  %1223 = struct_extract %1221, #UInt8._value
+  %1224 = struct_extract %1222, #UInt8._value
+  %1225 = builtin "cmp_eq_Int8"(%1223, %1224) : $Builtin.Int1
+  cond_br %1225, bb22, bb23
+bb21:
+  br bb42(%11)
+bb22:
+  %1228 = struct_extract %983, #Big.k
+  %1229 = struct_extract %1158, #Big.k
+  %1230 = struct_extract %1228, #UInt16._value
+  %1231 = struct_extract %1229, #UInt16._value
+  %1232 = builtin "cmp_eq_Int16"(%1230, %1231) : $Builtin.Int1
+  cond_br %1232, bb24, bb25
+bb23:
+  br bb42(%11)
+bb24:
+  %1235 = struct_extract %983, #Big.l
+  %1236 = struct_extract %1158, #Big.l
+  %1237 = struct_extract %1235, #UInt32._value
+  %1238 = struct_extract %1236, #UInt32._value
+  %1239 = builtin "cmp_eq_Int32"(%1237, %1238) : $Builtin.Int1
+  cond_br %1239, bb26, bb27
+bb25:
+  br bb42(%11)
+bb26:
+  %1242 = struct_extract %983, #Big.m
+  %1243 = struct_extract %1242, #Double._value
+  %1244 = struct_extract %1158, #Big.m
+  %1245 = struct_extract %1244, #Double._value
+  %1246 = builtin "fcmp_oeq_FPIEEE64"(%1243, %1245) : $Builtin.Int1
+  cond_br %1246, bb28, bb29
+bb27:
+  br bb42(%11)
+bb28:
+  %1249 = struct_extract %983, #Big.n
+  %1250 = struct_extract %1249, #Float._value
+  %1251 = struct_extract %1158, #Big.n
+  %1252 = struct_extract %1251, #Float._value
+  %1253 = builtin "fcmp_oeq_FPIEEE32"(%1250, %1252) : $Builtin.Int1
+  cond_br %1253, bb30, bb31
+bb29:
+  br bb42(%11)
+bb30:
+  %1256 = struct_extract %983, #Big.o
+  %1257 = struct_extract %1158, #Big.o
+  %1258 = struct_extract %1256, #Int._value
+  %1259 = struct_extract %1257, #Int._value
+  %1260 = builtin "cmp_eq_Int64"(%1258, %1259) : $Builtin.Int1
+  cond_br %1260, bb32, bb33
+bb31:
+  br bb42(%11)
+bb32:
+  %1263 = struct_extract %983, #Big.p
+  %1264 = struct_extract %1158, #Big.p
+  %1265 = struct_extract %1263, #Int._value
+  %1266 = struct_extract %1264, #Int._value
+  %1267 = builtin "cmp_eq_Int64"(%1265, %1266) : $Builtin.Int1
+  cond_br %1267, bb34, bb35
+bb33:
+  br bb42(%11)
+bb34:
+  %1270 = struct_extract %983, #Big.q
+  %1271 = struct_extract %1158, #Big.q
+  %1272 = struct_extract %1270, #Int._value
+  %1273 = struct_extract %1271, #Int._value
+  %1274 = builtin "cmp_eq_Int64"(%1272, %1273) : $Builtin.Int1
+  cond_br %1274, bb36, bb37
+bb35:
+  br bb42(%11)
+bb36:
+  %1277 = struct_extract %983, #Big.r
+  %1278 = struct_extract %1158, #Big.r
+  %1279 = struct_extract %1277, #Bool._value
+  %1280 = struct_extract %1278, #Bool._value
+  %1281 = builtin "cmp_eq_Int1"(%1279, %1280) : $Builtin.Int1
+  cond_br %1281, bb40, bb38
+bb37:
+  br bb42(%11)
+bb38:
+  br bb42(%11)
+bb39:
+  br bb42(%11)
+bb40:
+  br bb42(%66)
+bb41:
+  br bb42(%11)
+bb42(%1288 : $Builtin.Int64):
+  %1291 = builtin "xor_Int64"(%1118, %1288) : $Builtin.Int64
+  %1292 = builtin "umul_with_overflow_Int64"(%74, %1291, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1293 = tuple_extract %1292, 0
+  %1333 = builtin "lshr_Int64"(%1293, %76) : $Builtin.Int64
+  %1334 = builtin "xor_Int64"(%1293, %1333) : $Builtin.Int64
+  %1374 = builtin "cmp_eq_Int64"(%978, %959) : $Builtin.Int1
+  cond_br %1374, bb43, bb4
+bb43:
+  %1376 = string_literal utf8 "large"
+  %1377 = builtin "ptrtoint_Word"(%1376) : $Builtin.Word
+  %1378 = struct $StaticString (%1377, %913, %915)
+  %1379 = struct $UInt64 (%1334)
+  %1380 = apply %918(%1378, %1379) : $@convention(thin) (StaticString, UInt64) -> ()
+  %1420 = integer_literal $Builtin.Word, 65536
+  %1421 = builtin "inttoptr_Word"(%1420) : $Builtin.RawPointer
+  %1422 = struct $UnsafeRawPointer (%1421)
+  %1431 = function_ref @$e6values7pointeryAA8PointersOSi_SVtF : $@convention(thin) (Int, UnsafeRawPointer) -> Pointers
+  %1432 = function_ref @$e6values6numberySiAA8PointersO_SVtF : $@convention(thin) (Pointers, UnsafeRawPointer) -> Int
+  %1433 = struct $Int (%11)
+  %1438 = apply %1431(%1433, %1422) : $@convention(thin) (Int, UnsafeRawPointer) -> Pointers
+  %1439 = apply %1432(%1438, %1422) : $@convention(thin) (Pointers, UnsafeRawPointer) -> Int
+  %1441 = struct_extract %1439, #Int._value
+  %1443 = builtin "xor_Int64"(%17, %1441) : $Builtin.Int64
+  %1444 = builtin "umul_with_overflow_Int64"(%74, %1443, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1445 = tuple_extract %1444, 0
+  %1485 = builtin "lshr_Int64"(%1445, %76) : $Builtin.Int64
+  %1486 = builtin "xor_Int64"(%1445, %1485) : $Builtin.Int64
+  %1526 = struct $Int (%66)
+  %1527 = integer_literal $Builtin.Int64, 2
+  %1532 = index_raw_pointer %1421, %3
+  %1533 = struct $UnsafeRawPointer (%1532)
+  %1534 = apply %1431(%1526, %1533) : $@convention(thin) (Int, UnsafeRawPointer) -> Pointers
+  %1535 = apply %1432(%1534, %1422) : $@convention(thin) (Pointers, UnsafeRawPointer) -> Int
+  %1537 = struct_extract %1535, #Int._value
+  %1539 = builtin "xor_Int64"(%1486, %1537) : $Builtin.Int64
+  %1540 = builtin "umul_with_overflow_Int64"(%74, %1539, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1541 = tuple_extract %1540, 0
+  %1581 = builtin "lshr_Int64"(%1541, %76) : $Builtin.Int64
+  %1582 = builtin "xor_Int64"(%1541, %1581) : $Builtin.Int64
+  %1622 = struct $Int (%1527)
+  %1627 = integer_literal $Builtin.Word, 2
+  %1628 = index_raw_pointer %1421, %1627
+  %1629 = struct $UnsafeRawPointer (%1628)
+  %1630 = apply %1431(%1622, %1629) : $@convention(thin) (Int, UnsafeRawPointer) -> Pointers
+  %1631 = apply %1432(%1630, %1422) : $@convention(thin) (Pointers, UnsafeRawPointer) -> Int
+  %1633 = struct_extract %1631, #Int._value
+  %1635 = builtin "xor_Int64"(%1582, %1633) : $Builtin.Int64
+  %1636 = builtin "umul_with_overflow_Int64"(%74, %1635, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1637 = tuple_extract %1636, 0
+  %1677 = builtin "lshr_Int64"(%1637, %76) : $Builtin.Int64
+  %1678 = builtin "xor_Int64"(%1637, %1677) : $Builtin.Int64
+  %1718 = string_literal utf8 "pointers"
+  %1719 = integer_literal $Builtin.Word, 8
+  %1720 = builtin "ptrtoint_Word"(%1718) : $Builtin.Word
+  %1721 = struct $StaticString (%1720, %1719, %915)
+  %1722 = struct $UInt64 (%1678)
+  %1723 = apply %918(%1721, %1722) : $@convention(thin) (StaticString, UInt64) -> ()
+  %1763 = struct $Int (%58)
+  %1764 = apply %70(%1763, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %1765 = struct_extract %1764, #Int._value
+  %1766 = builtin "cmp_slt_Int64"(%1765, %11) : $Builtin.Int1
+  cond_fail %1766, "Negative value is not representable"
+  %1768 = integer_literal $Builtin.Int64, 255
+  %1769 = builtin "cmp_slt_Int64"(%1768, %1765) : $Builtin.Int1
+  cond_fail %1769, "Not enough bits to represent the passed value"
+  %1771 = builtin "truncOrBitCast_Int64_Int8"(%1765) : $Builtin.Int8
+  %1772 = struct $UInt8 (%1771)
+  %1773 = integer_literal $Builtin.Int64, 9
+  %1774 = struct $Int (%1773)
+  %1775 = apply %70(%1774, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %1776 = struct_extract %1775, #Int._value
+  %1777 = builtin "sitofp_Int64_FPIEEE64"(%1776) : $Builtin.FPIEEE64
+  %1778 = struct $Double (%1777)
+  %1779 = struct $Pair<UInt8, Double> (%1772, %1778)
+  %1780 = function_ref @$e6values7swappedyAA4PairVyq_xGADyxq_Gr0_lFs5UInt8V_SdTg5 : $@convention(thin) (Pair<UInt8, Double>) -> Pair<Double, UInt8>
+  %1781 = apply %1780(%1779) : $@convention(thin) (Pair<UInt8, Double>) -> Pair<Double, UInt8>
+  %1783 = alloc_stack $Pair<Plain, Big>
+  %1784 = apply %967(%0) : $@convention(thin) (@inout Dice) -> Big
+  %1785 = struct $Int (%71)
+  %1786 = apply %70(%1785, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %1787 = apply %72(%1786) : $@convention(thin) (Int) -> Plain
+  %1788 = struct $Pair<Big, Plain> (%1784, %1787)
+  %1789 = function_ref @$e6values7swappedyAA4PairVyq_xGADyxq_Gr0_lFAA3BigV_AA5PlainOTg5 : $@convention(thin) (Pair<Big, Plain>) -> @out Pair<Plain, Big>
+  %1790 = apply %1789(%1783, %1788) : $@convention(thin) (Pair<Big, Plain>) -> @out Pair<Plain, Big>
+  %1791 = struct_element_addr %1783, #Pair.a
+  %1792 = load %1791
+  %1793 = struct_element_addr %1783, #Pair.b
+  %1794 = load %1793
+  dealloc_stack %1783
+  %1797 = struct_extract %1781, #Pair.a
+  %1799 = struct_extract %1797, #Double._value
+  %1800 = builtin "bitcast_FPIEEE64_Int64"(%1799) : $Builtin.Int64
+  %1802 = builtin "xor_Int64"(%17, %1800) : $Builtin.Int64
+  %1803 = builtin "umul_with_overflow_Int64"(%74, %1802, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1804 = tuple_extract %1803, 0
+  %1844 = builtin "lshr_Int64"(%1804, %76) : $Builtin.Int64
+  %1845 = builtin "xor_Int64"(%1804, %1844) : $Builtin.Int64
+  %1885 = struct_extract %1781, #Pair.b
+  %1886 = struct_extract %1885, #UInt8._value
+  %1887 = builtin "zextOrBitCast_Int8_Int64"(%1886) : $Builtin.Int64
+  %1889 = builtin "xor_Int64"(%1845, %1887) : $Builtin.Int64
+  %1890 = builtin "umul_with_overflow_Int64"(%74, %1889, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1891 = tuple_extract %1890, 0
+  %1931 = builtin "lshr_Int64"(%1891, %76) : $Builtin.Int64
+  %1932 = builtin "xor_Int64"(%1891, %1931) : $Builtin.Int64
+  %1972 = apply %968(%1794) : $@convention(thin) (Big) -> UInt64
+  %1974 = struct_extract %1972, #UInt64._value
+  %1975 = builtin "xor_Int64"(%1932, %1974) : $Builtin.Int64
+  %1976 = builtin "umul_with_overflow_Int64"(%74, %1975, %75) : $(Builtin.Int64, Builtin.Int1)
+  %1977 = tuple_extract %1976, 0
+  %2017 = builtin "lshr_Int64"(%1977, %76) : $Builtin.Int64
+  %2018 = builtin "xor_Int64"(%1977, %2017) : $Builtin.Int64
+  %2058 = apply %73(%1792) : $@convention(thin) (Plain) -> Int
+  %2060 = struct_extract %2058, #Int._value
+  %2062 = builtin "xor_Int64"(%2018, %2060) : $Builtin.Int64
+  %2063 = builtin "umul_with_overflow_Int64"(%74, %2062, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2064 = tuple_extract %2063, 0
+  %2104 = builtin "lshr_Int64"(%2064, %76) : $Builtin.Int64
+  %2105 = builtin "xor_Int64"(%2064, %2104) : $Builtin.Int64
+  %2145 = apply %70(%1622, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %2146 = struct_extract %2145, #Int._value
+  %2147 = builtin "cmp_eq_Int64"(%2146, %11) : $Builtin.Int1
+  cond_br %2147, bb44, bb45
+bb44:
+  %2149 = enum $Optional<Int>, #Optional.none!enumelt
+  br bb46(%2149)
+bb45:
+  %2151 = enum $Optional<Int>, #Optional.some!enumelt, %1785
+  br bb46(%2151)
+bb46(%2153 : $Optional<Int>):
+  %2154 = global_addr @$e6values9constantss5UInt8V_s6UInt32VAA5PlainOSiSgSbtvp : $*(UInt8, UInt32, Plain, Optional<Int>, Bool)
+  %2155 = global_addr @$e6values7counterSivp : $*Int
+  %2156 = global_addr @$e6values7startedSivp : $*Int
+  %2157 = function_ref @$e6values5firstyxxSg_xtlFSi_Tg5 : $@convention(thin) (Optional<Int>, Int) -> Int
+  %2158 = apply %2157(%2153, %970) : $@convention(thin) (Optional<Int>, Int) -> Int
+  %2160 = struct_extract %2158, #Int._value
+  %2162 = builtin "xor_Int64"(%2105, %2160) : $Builtin.Int64
+  %2163 = builtin "umul_with_overflow_Int64"(%74, %2162, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2164 = tuple_extract %2163, 0
+  %2204 = builtin "lshr_Int64"(%2164, %76) : $Builtin.Int64
+  %2205 = builtin "xor_Int64"(%2164, %2204) : $Builtin.Int64
+  %2245 = struct $Int (%94)
+  %2246 = apply %72(%2245) : $@convention(thin) (Int) -> Plain
+  %2247 = enum $Optional<Plain>, #Optional.some!enumelt, %2246
+  %2248 = enum $Plain, #Plain.a!enumelt
+  %2249 = function_ref @$e6values5firstyxxSg_xtlFAA5PlainO_Tg5 : $@convention(thin) (Optional<Plain>, Plain) -> Plain
+  %2250 = apply %2249(%2247, %2248) : $@convention(thin) (Optional<Plain>, Plain) -> Plain
+  %2251 = apply %73(%2250) : $@convention(thin) (Plain) -> Int
+  %2253 = struct_extract %2251, #Int._value
+  %2255 = builtin "xor_Int64"(%2205, %2253) : $Builtin.Int64
+  %2256 = builtin "umul_with_overflow_Int64"(%74, %2255, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2257 = tuple_extract %2256, 0
+  %2297 = builtin "lshr_Int64"(%2257, %76) : $Builtin.Int64
+  %2298 = builtin "xor_Int64"(%2257, %2297) : $Builtin.Int64
+  %2338 = alloc_stack $Big
+  %2339 = enum $Optional<Big>, #Optional.none!enumelt
+  %2340 = apply %967(%0) : $@convention(thin) (@inout Dice) -> Big
+  %2341 = function_ref @$e6values5firstyxxSg_xtlFAA3BigV_Tg5 : $@convention(thin) (Optional<Big>, Big) -> @out Big
+  %2342 = apply %2341(%2338, %2339, %2340) : $@convention(thin) (Optional<Big>, Big) -> @out Big
+  %2343 = load %2338
+  %2344 = apply %968(%2343) : $@convention(thin) (Big) -> UInt64
+  dealloc_stack %2338
+  %2347 = struct_extract %2344, #UInt64._value
+  %2348 = builtin "xor_Int64"(%2298, %2347) : $Builtin.Int64
+  %2349 = builtin "umul_with_overflow_Int64"(%74, %2348, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2350 = tuple_extract %2349, 0
+  %2390 = builtin "lshr_Int64"(%2350, %76) : $Builtin.Int64
+  %2391 = builtin "xor_Int64"(%2350, %2390) : $Builtin.Int64
+  %2431 = integer_literal $Builtin.Int64, 50
+  %2432 = struct $Int (%2431)
+  %2433 = apply %70(%2432, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %2434 = function_ref @$e6values5sevenySi_S7iSdtSiF : $@convention(thin) (Int) -> (Int, Int, Int, Int, Int, Int, Int, Int, Double)
+  %2435 = apply %2434(%2433) : $@convention(thin) (Int) -> (Int, Int, Int, Int, Int, Int, Int, Int, Double)
+  %2436 = tuple_extract %2435, 0
+  %2437 = tuple_extract %2435, 1
+  %2438 = tuple_extract %2435, 2
+  %2439 = tuple_extract %2435, 3
+  %2440 = tuple_extract %2435, 4
+  %2441 = tuple_extract %2435, 5
+  %2442 = tuple_extract %2435, 6
+  %2443 = tuple_extract %2435, 7
+  %2444 = tuple_extract %2435, 8
+  %2446 = struct_extract %2437, #Int._value
+  %2447 = struct_extract %2438, #Int._value
+  %2448 = builtin "smul_with_overflow_Int64"(%2446, %2447, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2449 = tuple_extract %2448, 0
+  %2450 = tuple_extract %2448, 1
+  cond_fail %2450, "arithmetic overflow"
+  %2452 = struct_extract %2436, #Int._value
+  %2453 = builtin "sadd_with_overflow_Int64"(%2452, %2449, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2454 = tuple_extract %2453, 0
+  %2455 = tuple_extract %2453, 1
+  cond_fail %2455, "arithmetic overflow"
+  %2457 = struct_extract %2439, #Int._value
+  %2458 = struct_extract %2440, #Int._value
+  %2459 = builtin "smul_with_overflow_Int64"(%2457, %2458, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2460 = tuple_extract %2459, 0
+  %2461 = tuple_extract %2459, 1
+  cond_fail %2461, "arithmetic overflow"
+  %2463 = builtin "sadd_with_overflow_Int64"(%2454, %2460, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2464 = tuple_extract %2463, 0
+  %2465 = tuple_extract %2463, 1
+  cond_fail %2465, "arithmetic overflow"
+  %2467 = struct_extract %2441, #Int._value
+  %2468 = struct_extract %2442, #Int._value
+  %2469 = builtin "smul_with_overflow_Int64"(%2467, %2468, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2470 = tuple_extract %2469, 0
+  %2471 = tuple_extract %2469, 1
+  cond_fail %2471, "arithmetic overflow"
+  %2473 = builtin "sadd_with_overflow_Int64"(%2464, %2470, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2474 = tuple_extract %2473, 0
+  %2475 = tuple_extract %2473, 1
+  cond_fail %2475, "arithmetic overflow"
+  %2477 = struct_extract %2443, #Int._value
+  %2478 = builtin "sadd_with_overflow_Int64"(%2474, %2477, %67) : $(Builtin.Int64, Builtin.Int1)
+  %2479 = tuple_extract %2478, 0
+  %2480 = tuple_extract %2478, 1
+  cond_fail %2480, "arithmetic overflow"
+  %2484 = builtin "xor_Int64"(%2391, %2479) : $Builtin.Int64
+  %2485 = builtin "umul_with_overflow_Int64"(%74, %2484, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2486 = tuple_extract %2485, 0
+  %2526 = builtin "lshr_Int64"(%2486, %76) : $Builtin.Int64
+  %2527 = builtin "xor_Int64"(%2486, %2526) : $Builtin.Int64
+  %2568 = struct_extract %2444, #Double._value
+  %2569 = builtin "bitcast_FPIEEE64_Int64"(%2568) : $Builtin.Int64
+  %2571 = builtin "xor_Int64"(%2527, %2569) : $Builtin.Int64
+  %2572 = builtin "umul_with_overflow_Int64"(%74, %2571, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2573 = tuple_extract %2572, 0
+  %2613 = builtin "lshr_Int64"(%2573, %76) : $Builtin.Int64
+  %2614 = builtin "xor_Int64"(%2573, %2613) : $Builtin.Int64
+  %2654 = alloc_stack [var_decl] $One, var, name "x", type $One
+  %2655 = enum $One, #One.none!enumelt
+  store %2655 to %2654
+  %2657 = alloc_stack [var_decl] $Big, var, name "y", type $Big
+  %2658 = apply %967(%0) : $@convention(thin) (@inout Dice) -> Big
+  store %2658 to %2657
+  %2663 = function_ref @$e6values6updateyyAA3OneOz_AA3BigVzSitF : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %2667 = apply %2663(%2654, %2657, %1433) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %2668 = load %2654
+  %2669 = apply %79(%2668) : $@convention(thin) (One) -> Int
+  %2671 = struct_extract %2669, #Int._value
+  %2673 = builtin "xor_Int64"(%2614, %2671) : $Builtin.Int64
+  %2674 = builtin "umul_with_overflow_Int64"(%74, %2673, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2675 = tuple_extract %2674, 0
+  %2715 = builtin "lshr_Int64"(%2675, %76) : $Builtin.Int64
+  %2716 = builtin "xor_Int64"(%2675, %2715) : $Builtin.Int64
+  %2756 = load %2657
+  %2757 = apply %968(%2756) : $@convention(thin) (Big) -> UInt64
+  %2759 = struct_extract %2757, #UInt64._value
+  %2760 = builtin "xor_Int64"(%2716, %2759) : $Builtin.Int64
+  %2761 = builtin "umul_with_overflow_Int64"(%74, %2760, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2762 = tuple_extract %2761, 0
+  %2802 = builtin "lshr_Int64"(%2762, %76) : $Builtin.Int64
+  %2803 = builtin "xor_Int64"(%2762, %2802) : $Builtin.Int64
+  %2846 = apply %2663(%2654, %2657, %1774) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %2847 = load %2654
+  %2848 = apply %79(%2847) : $@convention(thin) (One) -> Int
+  %2850 = struct_extract %2848, #Int._value
+  %2852 = builtin "xor_Int64"(%2803, %2850) : $Builtin.Int64
+  %2853 = builtin "umul_with_overflow_Int64"(%74, %2852, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2854 = tuple_extract %2853, 0
+  %2894 = builtin "lshr_Int64"(%2854, %76) : $Builtin.Int64
+  %2895 = builtin "xor_Int64"(%2854, %2894) : $Builtin.Int64
+  %2935 = load %2657
+  %2936 = apply %968(%2935) : $@convention(thin) (Big) -> UInt64
+  %2938 = struct_extract %2936, #UInt64._value
+  %2939 = builtin "xor_Int64"(%2895, %2938) : $Builtin.Int64
+  %2940 = builtin "umul_with_overflow_Int64"(%74, %2939, %75) : $(Builtin.Int64, Builtin.Int1)
+  %2941 = tuple_extract %2940, 0
+  %2981 = builtin "lshr_Int64"(%2941, %76) : $Builtin.Int64
+  %2982 = builtin "xor_Int64"(%2941, %2981) : $Builtin.Int64
+  %3025 = integer_literal $Builtin.Int64, 18
+  %3026 = struct $Int (%3025)
+  %3027 = apply %2663(%2654, %2657, %3026) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %3028 = load %2654
+  %3029 = apply %79(%3028) : $@convention(thin) (One) -> Int
+  %3031 = struct_extract %3029, #Int._value
+  %3033 = builtin "xor_Int64"(%2982, %3031) : $Builtin.Int64
+  %3034 = builtin "umul_with_overflow_Int64"(%74, %3033, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3035 = tuple_extract %3034, 0
+  %3075 = builtin "lshr_Int64"(%3035, %76) : $Builtin.Int64
+  %3076 = builtin "xor_Int64"(%3035, %3075) : $Builtin.Int64
+  %3116 = load %2657
+  %3117 = apply %968(%3116) : $@convention(thin) (Big) -> UInt64
+  %3119 = struct_extract %3117, #UInt64._value
+  %3120 = builtin "xor_Int64"(%3076, %3119) : $Builtin.Int64
+  %3121 = builtin "umul_with_overflow_Int64"(%74, %3120, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3122 = tuple_extract %3121, 0
+  %3162 = builtin "lshr_Int64"(%3122, %76) : $Builtin.Int64
+  %3163 = builtin "xor_Int64"(%3122, %3162) : $Builtin.Int64
+  %3206 = integer_literal $Builtin.Int64, 27
+  %3207 = struct $Int (%3206)
+  %3208 = apply %2663(%2654, %2657, %3207) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %3209 = load %2654
+  %3210 = apply %79(%3209) : $@convention(thin) (One) -> Int
+  %3212 = struct_extract %3210, #Int._value
+  %3214 = builtin "xor_Int64"(%3163, %3212) : $Builtin.Int64
+  %3215 = builtin "umul_with_overflow_Int64"(%74, %3214, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3216 = tuple_extract %3215, 0
+  %3256 = builtin "lshr_Int64"(%3216, %76) : $Builtin.Int64
+  %3257 = builtin "xor_Int64"(%3216, %3256) : $Builtin.Int64
+  %3297 = load %2657
+  %3298 = apply %968(%3297) : $@convention(thin) (Big) -> UInt64
+  %3300 = struct_extract %3298, #UInt64._value
+  %3301 = builtin "xor_Int64"(%3257, %3300) : $Builtin.Int64
+  %3302 = builtin "umul_with_overflow_Int64"(%74, %3301, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3303 = tuple_extract %3302, 0
+  %3343 = builtin "lshr_Int64"(%3303, %76) : $Builtin.Int64
+  %3344 = builtin "xor_Int64"(%3303, %3343) : $Builtin.Int64
+  %3387 = integer_literal $Builtin.Int64, 36
+  %3388 = struct $Int (%3387)
+  %3389 = apply %2663(%2654, %2657, %3388) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %3390 = load %2654
+  %3391 = apply %79(%3390) : $@convention(thin) (One) -> Int
+  %3393 = struct_extract %3391, #Int._value
+  %3395 = builtin "xor_Int64"(%3344, %3393) : $Builtin.Int64
+  %3396 = builtin "umul_with_overflow_Int64"(%74, %3395, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3397 = tuple_extract %3396, 0
+  %3437 = builtin "lshr_Int64"(%3397, %76) : $Builtin.Int64
+  %3438 = builtin "xor_Int64"(%3397, %3437) : $Builtin.Int64
+  %3478 = load %2657
+  %3479 = apply %968(%3478) : $@convention(thin) (Big) -> UInt64
+  %3481 = struct_extract %3479, #UInt64._value
+  %3482 = builtin "xor_Int64"(%3438, %3481) : $Builtin.Int64
+  %3483 = builtin "umul_with_overflow_Int64"(%74, %3482, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3484 = tuple_extract %3483, 0
+  %3524 = builtin "lshr_Int64"(%3484, %76) : $Builtin.Int64
+  %3525 = builtin "xor_Int64"(%3484, %3524) : $Builtin.Int64
+  %3568 = integer_literal $Builtin.Int64, 45
+  %3569 = struct $Int (%3568)
+  %3570 = apply %2663(%2654, %2657, %3569) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %3571 = load %2654
+  %3572 = apply %79(%3571) : $@convention(thin) (One) -> Int
+  %3574 = struct_extract %3572, #Int._value
+  %3576 = builtin "xor_Int64"(%3525, %3574) : $Builtin.Int64
+  %3577 = builtin "umul_with_overflow_Int64"(%74, %3576, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3578 = tuple_extract %3577, 0
+  %3618 = builtin "lshr_Int64"(%3578, %76) : $Builtin.Int64
+  %3619 = builtin "xor_Int64"(%3578, %3618) : $Builtin.Int64
+  %3659 = load %2657
+  %3660 = apply %968(%3659) : $@convention(thin) (Big) -> UInt64
+  %3662 = struct_extract %3660, #UInt64._value
+  %3663 = builtin "xor_Int64"(%3619, %3662) : $Builtin.Int64
+  %3664 = builtin "umul_with_overflow_Int64"(%74, %3663, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3665 = tuple_extract %3664, 0
+  %3705 = builtin "lshr_Int64"(%3665, %76) : $Builtin.Int64
+  %3706 = builtin "xor_Int64"(%3665, %3705) : $Builtin.Int64
+  %3749 = integer_literal $Builtin.Int64, 54
+  %3750 = struct $Int (%3749)
+  %3751 = apply %2663(%2654, %2657, %3750) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %3752 = load %2654
+  %3753 = apply %79(%3752) : $@convention(thin) (One) -> Int
+  %3755 = struct_extract %3753, #Int._value
+  %3757 = builtin "xor_Int64"(%3706, %3755) : $Builtin.Int64
+  %3758 = builtin "umul_with_overflow_Int64"(%74, %3757, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3759 = tuple_extract %3758, 0
+  %3799 = builtin "lshr_Int64"(%3759, %76) : $Builtin.Int64
+  %3800 = builtin "xor_Int64"(%3759, %3799) : $Builtin.Int64
+  %3840 = load %2657
+  %3841 = apply %968(%3840) : $@convention(thin) (Big) -> UInt64
+  %3843 = struct_extract %3841, #UInt64._value
+  %3844 = builtin "xor_Int64"(%3800, %3843) : $Builtin.Int64
+  %3845 = builtin "umul_with_overflow_Int64"(%74, %3844, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3846 = tuple_extract %3845, 0
+  %3886 = builtin "lshr_Int64"(%3846, %76) : $Builtin.Int64
+  %3887 = builtin "xor_Int64"(%3846, %3886) : $Builtin.Int64
+  %3930 = integer_literal $Builtin.Int64, 63
+  %3931 = struct $Int (%3930)
+  %3932 = apply %2663(%2654, %2657, %3931) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %3933 = load %2654
+  %3934 = apply %79(%3933) : $@convention(thin) (One) -> Int
+  %3936 = struct_extract %3934, #Int._value
+  %3938 = builtin "xor_Int64"(%3887, %3936) : $Builtin.Int64
+  %3939 = builtin "umul_with_overflow_Int64"(%74, %3938, %75) : $(Builtin.Int64, Builtin.Int1)
+  %3940 = tuple_extract %3939, 0
+  %3980 = builtin "lshr_Int64"(%3940, %76) : $Builtin.Int64
+  %3981 = builtin "xor_Int64"(%3940, %3980) : $Builtin.Int64
+  %4021 = load %2657
+  %4022 = apply %968(%4021) : $@convention(thin) (Big) -> UInt64
+  %4024 = struct_extract %4022, #UInt64._value
+  %4025 = builtin "xor_Int64"(%3981, %4024) : $Builtin.Int64
+  %4026 = builtin "umul_with_overflow_Int64"(%74, %4025, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4027 = tuple_extract %4026, 0
+  %4067 = builtin "lshr_Int64"(%4027, %76) : $Builtin.Int64
+  %4068 = builtin "xor_Int64"(%4027, %4067) : $Builtin.Int64
+  %4111 = integer_literal $Builtin.Int64, 72
+  %4112 = struct $Int (%4111)
+  %4113 = apply %2663(%2654, %2657, %4112) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %4114 = load %2654
+  %4115 = apply %79(%4114) : $@convention(thin) (One) -> Int
+  %4117 = struct_extract %4115, #Int._value
+  %4119 = builtin "xor_Int64"(%4068, %4117) : $Builtin.Int64
+  %4120 = builtin "umul_with_overflow_Int64"(%74, %4119, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4121 = tuple_extract %4120, 0
+  %4161 = builtin "lshr_Int64"(%4121, %76) : $Builtin.Int64
+  %4162 = builtin "xor_Int64"(%4121, %4161) : $Builtin.Int64
+  %4202 = load %2657
+  %4203 = apply %968(%4202) : $@convention(thin) (Big) -> UInt64
+  %4205 = struct_extract %4203, #UInt64._value
+  %4206 = builtin "xor_Int64"(%4162, %4205) : $Builtin.Int64
+  %4207 = builtin "umul_with_overflow_Int64"(%74, %4206, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4208 = tuple_extract %4207, 0
+  %4248 = builtin "lshr_Int64"(%4208, %76) : $Builtin.Int64
+  %4249 = builtin "xor_Int64"(%4208, %4248) : $Builtin.Int64
+  %4292 = integer_literal $Builtin.Int64, 81
+  %4293 = struct $Int (%4292)
+  %4294 = apply %2663(%2654, %2657, %4293) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %4295 = load %2654
+  %4296 = apply %79(%4295) : $@convention(thin) (One) -> Int
+  %4298 = struct_extract %4296, #Int._value
+  %4300 = builtin "xor_Int64"(%4249, %4298) : $Builtin.Int64
+  %4301 = builtin "umul_with_overflow_Int64"(%74, %4300, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4302 = tuple_extract %4301, 0
+  %4342 = builtin "lshr_Int64"(%4302, %76) : $Builtin.Int64
+  %4343 = builtin "xor_Int64"(%4302, %4342) : $Builtin.Int64
+  %4383 = load %2657
+  %4384 = apply %968(%4383) : $@convention(thin) (Big) -> UInt64
+  %4386 = struct_extract %4384, #UInt64._value
+  %4387 = builtin "xor_Int64"(%4343, %4386) : $Builtin.Int64
+  %4388 = builtin "umul_with_overflow_Int64"(%74, %4387, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4389 = tuple_extract %4388, 0
+  %4429 = builtin "lshr_Int64"(%4389, %76) : $Builtin.Int64
+  %4430 = builtin "xor_Int64"(%4389, %4429) : $Builtin.Int64
+  %4473 = integer_literal $Builtin.Int64, 90
+  %4474 = struct $Int (%4473)
+  %4475 = apply %2663(%2654, %2657, %4474) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %4476 = load %2654
+  %4477 = apply %79(%4476) : $@convention(thin) (One) -> Int
+  %4479 = struct_extract %4477, #Int._value
+  %4481 = builtin "xor_Int64"(%4430, %4479) : $Builtin.Int64
+  %4482 = builtin "umul_with_overflow_Int64"(%74, %4481, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4483 = tuple_extract %4482, 0
+  %4523 = builtin "lshr_Int64"(%4483, %76) : $Builtin.Int64
+  %4524 = builtin "xor_Int64"(%4483, %4523) : $Builtin.Int64
+  %4564 = load %2657
+  %4565 = apply %968(%4564) : $@convention(thin) (Big) -> UInt64
+  %4567 = struct_extract %4565, #UInt64._value
+  %4568 = builtin "xor_Int64"(%4524, %4567) : $Builtin.Int64
+  %4569 = builtin "umul_with_overflow_Int64"(%74, %4568, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4570 = tuple_extract %4569, 0
+  %4610 = builtin "lshr_Int64"(%4570, %76) : $Builtin.Int64
+  %4611 = builtin "xor_Int64"(%4570, %4610) : $Builtin.Int64
+  %4654 = integer_literal $Builtin.Int64, 99
+  %4655 = struct $Int (%4654)
+  %4656 = apply %2663(%2654, %2657, %4655) : $@convention(thin) (@inout One, @inout Big, Int) -> ()
+  %4657 = load %2654
+  %4658 = apply %79(%4657) : $@convention(thin) (One) -> Int
+  %4660 = struct_extract %4658, #Int._value
+  %4662 = builtin "xor_Int64"(%4611, %4660) : $Builtin.Int64
+  %4663 = builtin "umul_with_overflow_Int64"(%74, %4662, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4664 = tuple_extract %4663, 0
+  %4704 = builtin "lshr_Int64"(%4664, %76) : $Builtin.Int64
+  %4705 = builtin "xor_Int64"(%4664, %4704) : $Builtin.Int64
+  %4745 = load %2657
+  %4746 = apply %968(%4745) : $@convention(thin) (Big) -> UInt64
+  %4748 = struct_extract %4746, #UInt64._value
+  %4749 = builtin "xor_Int64"(%4705, %4748) : $Builtin.Int64
+  %4750 = builtin "umul_with_overflow_Int64"(%74, %4749, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4751 = tuple_extract %4750, 0
+  %4791 = builtin "lshr_Int64"(%4751, %76) : $Builtin.Int64
+  %4792 = builtin "xor_Int64"(%4751, %4791) : $Builtin.Int64
+  %4832 = string_literal utf8 "generic"
+  %4833 = integer_literal $Builtin.Word, 7
+  %4834 = builtin "ptrtoint_Word"(%4832) : $Builtin.Word
+  %4835 = struct $StaticString (%4834, %4833, %915)
+  %4836 = struct $UInt64 (%4792)
+  %4837 = apply %918(%4835, %4836) : $@convention(thin) (StaticString, UInt64) -> ()
+  %4838 = string_literal utf8 "arrays"
+  %4839 = integer_literal $Builtin.Word, 6
+  %4840 = builtin "ptrtoint_Word"(%4838) : $Builtin.Word
+  %4841 = struct $StaticString (%4840, %4839, %915)
+  %4842 = function_ref @$e6values6arraysys6UInt64VAA4DiceVzF : $@convention(thin) (@inout Dice) -> UInt64
+  %4843 = apply %4842(%0) : $@convention(thin) (@inout Dice) -> UInt64
+  %4844 = apply %918(%4841, %4843) : $@convention(thin) (StaticString, UInt64) -> ()
+  %4845 = string_literal utf8 "globals"
+  %4846 = builtin "ptrtoint_Word"(%4845) : $Builtin.Word
+  %4847 = struct $StaticString (%4846, %4833, %915)
+  %4848 = struct_element_addr %2156, #Int._value
+  %4849 = load %4848
+  %4850 = struct_element_addr %2155, #Int._value
+  %4851 = load %4850
+  %4852 = builtin "sadd_with_overflow_Int64"(%4849, %4851, %67) : $(Builtin.Int64, Builtin.Int1)
+  %4853 = tuple_extract %4852, 0
+  %4854 = tuple_extract %4852, 1
+  cond_fail %4854, "arithmetic overflow"
+  %4856 = builtin "cmp_slt_Int64"(%4853, %11) : $Builtin.Int1
+  cond_fail %4856, "Negative value is not representable"
+  %4858 = tuple_element_addr %2154, 0
+  %4859 = struct_element_addr %4858, #UInt8._value
+  %4860 = load %4859
+  %4861 = tuple_element_addr %2154, 1
+  %4862 = struct_element_addr %4861, #UInt32._value
+  %4863 = load %4862
+  %4864 = tuple_element_addr %2154, 2
+  %4865 = load %4864
+  %4866 = tuple_element_addr %2154, 3
+  %4867 = load %4866
+  %4868 = builtin "zextOrBitCast_Int8_Int64"(%4860) : $Builtin.Int64
+  %4869 = builtin "uadd_with_overflow_Int64"(%4853, %4868, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4870 = tuple_extract %4869, 0
+  %4871 = builtin "zextOrBitCast_Int32_Int64"(%4863) : $Builtin.Int64
+  %4872 = builtin "uadd_with_overflow_Int64"(%4870, %4871, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4873 = tuple_extract %4872, 0
+  %4874 = apply %73(%4865) : $@convention(thin) (Plain) -> Int
+  %4875 = struct_extract %4874, #Int._value
+  %4876 = builtin "cmp_slt_Int64"(%4875, %11) : $Builtin.Int1
+  cond_fail %4876, "Negative value is not representable"
+  %4878 = builtin "uadd_with_overflow_Int64"(%4873, %4875, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4879 = tuple_extract %4878, 0
+  %4880 = select_enum %4867, case #Optional.some!enumelt: %11, case #Optional.none!enumelt: %66 : $Builtin.Int64
+  %4881 = builtin "uadd_with_overflow_Int64"(%4879, %4880, %75) : $(Builtin.Int64, Builtin.Int1)
+  %4882 = tuple_extract %4881, 0
+  %4883 = struct $UInt64 (%4882)
+  %4884 = apply %918(%4847, %4883) : $@convention(thin) (StaticString, UInt64) -> ()
+  dealloc_stack %2657
+  dealloc_stack %2654
+  dealloc_stack %0
+  %4888 = tuple ()
+  return %4888
+}
+
+sil [noinline] @$e6values3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $StaticString, %1 : $UInt64):
+  %4 = function_ref @$e6values4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %5 = apply %4(%0) : $@convention(thin) (StaticString) -> ()
+  %6 = string_literal utf8 " "
+  %12 = pointer_to_address %6 to [strict] $*UInt8
+  %13 = function_ref @$e6values3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %17 = load %12
+  %18 = apply %13(%17) : $@convention(thin) (UInt8) -> ()
+  %19 = function_ref @$e6values8printHexyys6UInt64VF : $@convention(thin) (UInt64) -> ()
+  %20 = apply %19(%1) : $@convention(thin) (UInt64) -> ()
+  %21 = integer_literal $Builtin.Int8, 10
+  %22 = struct $UInt8 (%21)
+  %23 = apply %13(%22) : $@convention(thin) (UInt8) -> ()
+  %24 = tuple ()
+  return %24
+}
+
+sil @$e6values4putsyys12StaticStringVF : $@convention(thin) (StaticString) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $StaticString):
+  %2 = struct_extract %0, #StaticString._flags
+  %3 = integer_literal $Builtin.Int8, 1
+  %4 = builtin "and_Int8"(%2, %3) : $Builtin.Int8
+  %5 = integer_literal $Builtin.Int8, 0
+  %6 = builtin "cmp_ne_Int8"(%4, %5) : $Builtin.Int1
+  cond_fail %6, "StaticString should have pointer representation"
+  %8 = struct_extract %0, #StaticString._startPtrOrData
+  %9 = builtin "zextOrBitCast_Word_Int64"(%8) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 0
+  %11 = builtin "cmp_eq_Int64"(%9, %10) : $Builtin.Int1
+  cond_fail %11, "Unexpectedly found nil while unwrapping an Optional value"
+  %13 = builtin "inttoptr_Word"(%8) : $Builtin.RawPointer
+  %15 = struct_extract %0, #StaticString._utf8CodeUnitCount
+  %16 = builtin "sextOrBitCast_Word_Int64"(%15) : $Builtin.Int64
+  %17 = builtin "cmp_slt_Int64"(%16, %10) : $Builtin.Int1
+  cond_fail %17, "Range requires lowerBound <= upperBound"
+  %25 = builtin "cmp_eq_Int64"(%16, %10) : $Builtin.Int1
+  cond_br %25, bb2, bb1
+bb1:
+  %28 = integer_literal $Builtin.Int64, 1
+  %29 = integer_literal $Builtin.Int1, -1
+  %30 = pointer_to_address %13 to [strict] $*UInt8
+  %31 = function_ref @$e6values3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %32 = builtin "cmp_sge_Int64"(%10, %16) : $Builtin.Int1
+  cond_fail %32, "loop induction variable overflowed"
+  br bb5(%10)
+bb2:
+  br bb6
+bb3:
+  br bb5(%40 : $Builtin.Int64)
+bb4:
+  br bb6
+bb5(%38 : $Builtin.Int64):
+  %39 = builtin "sadd_with_overflow_Int64"(%38, %28, %29) : $(Builtin.Int64, Builtin.Int1)
+  %40 = tuple_extract %39, 0
+  %45 = builtin "truncOrBitCast_Int64_Word"(%38) : $Builtin.Word
+  %46 = index_addr [stack_protection] %30, %45
+  %47 = load %46
+  %48 = apply %31(%47) : $@convention(thin) (UInt8) -> ()
+  %49 = builtin "cmp_eq_Int64"(%40, %16) : $Builtin.Int1
+  cond_br %49, bb4, bb3
+bb6:
+  %51 = tuple ()
+  return %51
+}
+
+sil [noinline] @$e6values8printHexyys6UInt64VF : $@convention(thin) (UInt64) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $UInt64):
+  %2 = string_literal utf8 "0x"
+  %4 = integer_literal $Builtin.Int64, 0
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = integer_literal $Builtin.Int1, -1
+  %15 = pointer_to_address %2 to [strict] $*UInt8
+  %16 = function_ref @$e6values3putyys5UInt8VF : $@convention(thin) (UInt8) -> ()
+  %21 = load %15
+  %22 = apply %16(%21) : $@convention(thin) (UInt8) -> ()
+  %27 = integer_literal $Builtin.Word, 1
+  %28 = index_addr [stack_protection] %15, %27
+  %29 = load %28
+  %30 = apply %16(%29) : $@convention(thin) (UInt8) -> ()
+  %31 = integer_literal $Builtin.Int64, 16
+  %39 = struct_extract %0, #UInt64._value
+  %40 = integer_literal $Builtin.Int64, 60
+  %41 = integer_literal $Builtin.Int64, 4
+  %42 = integer_literal $Builtin.Int64, -64
+  %43 = integer_literal $Builtin.Int64, 64
+  %44 = integer_literal $Builtin.Int8, 15
+  %45 = integer_literal $Builtin.Int8, 10
+  br bb2(%4)
+bb1:
+  br bb2(%50 : $Builtin.Int64)
+bb2(%48 : $Builtin.Int64):
+  %49 = builtin "sadd_with_overflow_Int64"(%48, %13, %14) : $(Builtin.Int64, Builtin.Int1)
+  %50 = tuple_extract %49, 0
+  %55 = builtin "smul_with_overflow_Int64"(%41, %48, %14) : $(Builtin.Int64, Builtin.Int1)
+  %56 = tuple_extract %55, 0
+  %57 = tuple_extract %55, 1
+  cond_fail %57, "arithmetic overflow"
+  %59 = builtin "ssub_with_overflow_Int64"(%40, %56, %14) : $(Builtin.Int64, Builtin.Int1)
+  %60 = tuple_extract %59, 0
+  %61 = tuple_extract %59, 1
+  cond_fail %61, "arithmetic overflow"
+  %63 = builtin "cmp_slt_Int64"(%60, %4) : $Builtin.Int1
+  cond_fail %63, "Negative value is not representable"
+  %65 = builtin "cmp_ult_Int64"(%43, %60) : $Builtin.Int1
+  cond_br %65, bb3, bb4
+bb3:
+  br bb11(%4)
+bb4:
+  %68 = integer_literal $Builtin.Int64, 9223372036854775807
+  %69 = builtin "cmp_ult_Int64"(%68, %60) : $Builtin.Int1
+  cond_fail %69, "Not enough bits to represent the passed value"
+  %71 = builtin "cmp_sge_Int64"(%60, %4) : $Builtin.Int1
+  %72 = builtin "int_expect_Int1"(%71, %14) : $Builtin.Int1
+  cond_br %72, bb5, bb6
+bb5:
+  %74 = builtin "cmp_slt_Int64"(%60, %43) : $Builtin.Int1
+  %75 = builtin "int_expect_Int1"(%74, %14) : $Builtin.Int1
+  cond_br %75, bb7, bb8
+bb6:
+  %77 = builtin "cmp_sge_Int64"(%42, %60) : $Builtin.Int1
+  %78 = integer_literal $Builtin.Int1, 0
+  %79 = builtin "int_expect_Int1"(%77, %78) : $Builtin.Int1
+  cond_br %79, bb9, bb10
+bb7:
+  %81 = integer_literal $Builtin.Int64, 63
+  %82 = builtin "and_Int64"(%60, %81) : $Builtin.Int64
+  %83 = builtin "lshr_Int64"(%39, %82) : $Builtin.Int64
+  br bb11(%83)
+bb8:
+  br bb11(%4)
+bb9:
+  br bb11(%4)
+bb10:
+  %87 = builtin "ssub_with_overflow_Int64"(%4, %60, %14) : $(Builtin.Int64, Builtin.Int1)
+  %88 = tuple_extract %87, 0
+  %89 = tuple_extract %87, 1
+  cond_fail %89, "arithmetic overflow"
+  %91 = integer_literal $Builtin.Int64, 63
+  %92 = builtin "and_Int64"(%88, %91) : $Builtin.Int64
+  %93 = builtin "shl_Int64"(%39, %92) : $Builtin.Int64
+  br bb11(%93)
+bb11(%95 : $Builtin.Int64):
+  %96 = builtin "truncOrBitCast_Int64_Int8"(%95) : $Builtin.Int8
+  %97 = builtin "and_Int8"(%96, %44) : $Builtin.Int8
+  %99 = builtin "cmp_ult_Int8"(%97, %45) : $Builtin.Int1
+  cond_br %99, bb12, bb13
+bb12:
+  %101 = integer_literal $Builtin.Int8, 48
+  %102 = builtin "uadd_with_overflow_Int8"(%101, %97, %14) : $(Builtin.Int8, Builtin.Int1)
+  %103 = tuple_extract %102, 0
+  %104 = tuple_extract %102, 1
+  cond_fail %104, "arithmetic overflow"
+  br bb14(%103)
+bb13:
+  %107 = integer_literal $Builtin.Int8, 87
+  %108 = builtin "uadd_with_overflow_Int8"(%107, %97, %14) : $(Builtin.Int8, Builtin.Int1)
+  %109 = tuple_extract %108, 0
+  %110 = tuple_extract %108, 1
+  cond_fail %110, "arithmetic overflow"
+  br bb14(%109)
+bb14(%113 : $Builtin.Int8):
+  %114 = struct $UInt8 (%113)
+  %115 = apply %16(%114) : $@convention(thin) (UInt8) -> ()
+  %116 = builtin "cmp_eq_Int64"(%50, %31) : $Builtin.Int1
+  cond_br %116, bb15, bb1
+bb15:
+  %118 = tuple ()
+  return %118
+}
+
+sil [noinline] @$e6values4DiceV4nextyS2iF : $@convention(method) (Int, @inout Dice) -> Int {
+[%1: read s0.s0.v**, write v**]
+[global: ]
+bb0(%0 : $Int, %1 : $*Dice):
+  %4 = struct_element_addr %1, #Dice.state
+  %5 = struct_element_addr %4, #UInt64._value
+  %6 = load %5
+  %7 = integer_literal $Builtin.Int64, 6364136223846793005
+  %8 = integer_literal $Builtin.Int1, 0
+  %9 = builtin "umul_with_overflow_Int64"(%7, %6, %8) : $(Builtin.Int64, Builtin.Int1)
+  %10 = tuple_extract %9, 0
+  %11 = integer_literal $Builtin.Int64, 1442695040888963407
+  %12 = builtin "uadd_with_overflow_Int64"(%10, %11, %8) : $(Builtin.Int64, Builtin.Int1)
+  %13 = tuple_extract %12, 0
+  %14 = struct $UInt64 (%13)
+  %15 = struct $Dice (%14)
+  store %15 to %1
+  %17 = integer_literal $Builtin.Int64, 33
+  %18 = builtin "lshr_Int64"(%13, %17) : $Builtin.Int64
+  %19 = struct_extract %0, #Int._value
+  %20 = integer_literal $Builtin.Int64, 0
+  %21 = builtin "cmp_slt_Int64"(%19, %20) : $Builtin.Int1
+  cond_fail %21, "Negative value is not representable"
+  %23 = builtin "cmp_eq_Int64"(%19, %20) : $Builtin.Int1
+  %24 = builtin "int_expect_Int1"(%23, %8) : $Builtin.Int1
+  cond_fail %24, "Division by zero in remainder operation"
+  %26 = builtin "urem_Int64"(%18, %19) : $Builtin.Int64
+  %27 = integer_literal $Builtin.Int64, 9223372036854775807
+  %28 = builtin "cmp_ult_Int64"(%27, %26) : $Builtin.Int1
+  cond_fail %28, "Not enough bits to represent the passed value"
+  %30 = struct $Int (%26)
+  return %30
+}
+
+sil [noinline] @$e6values7makeBigyAA0C0VAA4DiceVzF : $@convention(thin) (@inout Dice) -> Big {
+[%0: read s0.s0.v**, write v**]
+[global: ]
+bb0(%0 : $*Dice):
+  %2 = integer_literal $Builtin.Int64, 2
+  %3 = struct $Int (%2)
+  %4 = integer_literal $Builtin.Int64, 3
+  %5 = struct $Int (%4)
+  %6 = integer_literal $Builtin.Int64, 4
+  %7 = struct $Int (%6)
+  %8 = integer_literal $Builtin.Int64, 5
+  %9 = struct $Int (%8)
+  %10 = integer_literal $Builtin.Int64, 6
+  %11 = struct $Int (%10)
+  %12 = integer_literal $Builtin.Int64, 7
+  %13 = struct $Int (%12)
+  %14 = integer_literal $Builtin.Int64, 8
+  %15 = struct $Int (%14)
+  %16 = integer_literal $Builtin.Int64, 9
+  %17 = struct $Int (%16)
+  %18 = integer_literal $Builtin.Int16, 11
+  %19 = struct $UInt16 (%18)
+  %20 = integer_literal $Builtin.Int32, 12
+  %21 = struct $UInt32 (%20)
+  %22 = float_literal $Builtin.FPIEEE32, 0x40200000
+  %23 = struct $Float (%22)
+  %24 = integer_literal $Builtin.Int64, 15
+  %25 = struct $Int (%24)
+  %26 = integer_literal $Builtin.Int64, 16
+  %27 = struct $Int (%26)
+  %29 = integer_literal $Builtin.Int64, 100
+  %30 = struct $Int (%29)
+  %31 = function_ref @$e6values4DiceV4nextyS2iF : $@convention(method) (Int, @inout Dice) -> Int
+  %32 = apply %31(%30, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %33 = integer_literal $Builtin.Int64, 256
+  %34 = struct $Int (%33)
+  %35 = apply %31(%34, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %36 = struct_extract %35, #Int._value
+  %37 = integer_literal $Builtin.Int64, 0
+  %38 = builtin "cmp_slt_Int64"(%36, %37) : $Builtin.Int1
+  cond_fail %38, "Negative value is not representable"
+  %40 = integer_literal $Builtin.Int64, 255
+  %41 = builtin "cmp_slt_Int64"(%40, %36) : $Builtin.Int1
+  cond_fail %41, "Not enough bits to represent the passed value"
+  %43 = builtin "truncOrBitCast_Int64_Int8"(%36) : $Builtin.Int8
+  %44 = struct $UInt8 (%43)
+  %45 = integer_literal $Builtin.Int64, 1000
+  %46 = struct $Int (%45)
+  %47 = apply %31(%46, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %48 = struct_extract %47, #Int._value
+  %49 = builtin "sitofp_Int64_FPIEEE64"(%48) : $Builtin.FPIEEE64
+  %50 = float_literal $Builtin.FPIEEE64, 0x4020000000000000
+  %51 = builtin "fdiv_FPIEEE64"(%49, %50) : $Builtin.FPIEEE64
+  %52 = struct $Double (%51)
+  %53 = integer_literal $Builtin.Int64, 1073741824
+  %54 = struct $Int (%53)
+  %55 = apply %31(%54, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %56 = apply %31(%3, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %57 = struct_extract %56, #Int._value
+  %58 = builtin "cmp_eq_Int64"(%57, %37) : $Builtin.Int1
+  %59 = struct $Bool (%58)
+  %60 = struct $Big (%32, %3, %5, %7, %9, %11, %13, %15, %17, %44, %19, %21, %52, %23, %25, %27, %55, %59)
+  return %60
+}
+
+sil [noinline] @$e6values4turnyAA3BigVAD_SitF : $@convention(thin) (Big, Int) -> Big {
+[global: ]
+bb0(%0 : $Big, %1 : $Int):
+  %5 = integer_literal $Builtin.Int64, 0
+  %6 = struct_extract %1, #Int._value
+  %7 = builtin "cmp_slt_Int64"(%6, %5) : $Builtin.Int1
+  cond_fail %7, "Range requires lowerBound <= upperBound"
+  %15 = builtin "cmp_eq_Int64"(%6, %5) : $Builtin.Int1
+  cond_br %15, bb2, bb1
+bb1:
+  %18 = integer_literal $Builtin.Int64, 1
+  %19 = integer_literal $Builtin.Int1, -1
+  %20 = integer_literal $Builtin.Int1, 0
+  %21 = integer_literal $Builtin.Int16, 3
+  %22 = integer_literal $Builtin.Int64, 5
+  %23 = builtin "cmp_sge_Int64"(%5, %6) : $Builtin.Int1
+  cond_fail %23, "loop induction variable overflowed"
+  br bb5(%0, %5)
+bb2:
+  br bb9(%0)
+bb3:
+  br bb5(%78 : $Big, %32 : $Builtin.Int64)
+bb4:
+  br bb9(%78 : $Big)
+bb5(%29 : $Big, %30 : $Builtin.Int64):
+  %31 = builtin "sadd_with_overflow_Int64"(%30, %18, %19) : $(Builtin.Int64, Builtin.Int1)
+  %32 = tuple_extract %31, 0
+  %38 = builtin "cmp_eq_Int64"(%30, %22) : $Builtin.Int1
+  cond_br %38, bb6, bb7
+bb6:
+  br bb8(%0)
+bb7:
+  %42 = struct_extract %29, #Big.b
+  %43 = struct_extract %29, #Big.d
+  %44 = struct_extract %29, #Big.e
+  %45 = struct_extract %29, #Big.f
+  %46 = struct_extract %29, #Big.g
+  %47 = struct_extract %29, #Big.h
+  %48 = struct_extract %29, #Big.i
+  %49 = struct_extract %29, #Big.l
+  %50 = struct_extract %29, #Big.m
+  %51 = struct_extract %29, #Big.n
+  %52 = struct_extract %29, #Big.o
+  %53 = struct_extract %29, #Big.p
+  %54 = struct_extract %29, #Big.q
+  %55 = struct_extract %29, #Big.c
+  %56 = struct_extract %29, #Big.a
+  %57 = struct_extract %56, #Int._value
+  %58 = builtin "sadd_with_overflow_Int64"(%57, %30, %20) : $(Builtin.Int64, Builtin.Int1)
+  %59 = tuple_extract %58, 0
+  %60 = struct $Int (%59)
+  %61 = struct_extract %29, #Big.j
+  %62 = struct_extract %61, #UInt8._value
+  %63 = builtin "zextOrBitCast_Int8_Int16"(%62) : $Builtin.Int16
+  %64 = struct $UInt16 (%63)
+  %65 = struct_extract %29, #Big.k
+  %66 = struct_extract %65, #UInt16._value
+  %67 = builtin "uadd_with_overflow_Int16"(%66, %21, %20) : $(Builtin.Int16, Builtin.Int1)
+  %68 = tuple_extract %67, 0
+  %69 = builtin "zextOrBitCast_Int16_Int64"(%68) : $Builtin.Int64
+  %70 = builtin "truncOrBitCast_Int64_Int8"(%69) : $Builtin.Int8
+  %71 = struct $UInt8 (%70)
+  %72 = struct_extract %29, #Big.r
+  %73 = struct_extract %72, #Bool._value
+  %74 = builtin "xor_Int1"(%73, %19) : $Builtin.Int1
+  %75 = struct $Bool (%74)
+  %76 = struct $Big (%42, %55, %60, %43, %44, %45, %46, %47, %48, %71, %64, %49, %50, %51, %52, %53, %54, %75)
+  br bb8(%76)
+bb8(%78 : $Big):
+  %79 = builtin "cmp_eq_Int64"(%32, %6) : $Builtin.Int1
+  cond_br %79, bb4, bb3
+bb9(%81 : $Big):
+  return %81
+}
+
+sil [noinline] @$e6values3sumys6UInt64VAA3BigVF : $@convention(thin) (Big) -> UInt64 {
+[global: ]
+bb0(%0 : $Big):
+  %2 = integer_literal $Builtin.Int64, -3750763034362895579
+  %26 = struct_extract %0, #Big.a
+  %28 = struct_extract %26, #Int._value
+  %30 = builtin "xor_Int64"(%2, %28) : $Builtin.Int64
+  %31 = integer_literal $Builtin.Int64, 1099511628211
+  %32 = integer_literal $Builtin.Int1, 0
+  %33 = builtin "umul_with_overflow_Int64"(%31, %30, %32) : $(Builtin.Int64, Builtin.Int1)
+  %34 = tuple_extract %33, 0
+  %57 = integer_literal $Builtin.Int64, 29
+  %58 = builtin "lshr_Int64"(%34, %57) : $Builtin.Int64
+  %59 = builtin "xor_Int64"(%34, %58) : $Builtin.Int64
+  %82 = struct_extract %0, #Big.b
+  %84 = struct_extract %82, #Int._value
+  %86 = builtin "xor_Int64"(%59, %84) : $Builtin.Int64
+  %87 = builtin "umul_with_overflow_Int64"(%31, %86, %32) : $(Builtin.Int64, Builtin.Int1)
+  %88 = tuple_extract %87, 0
+  %111 = builtin "lshr_Int64"(%88, %57) : $Builtin.Int64
+  %112 = builtin "xor_Int64"(%88, %111) : $Builtin.Int64
+  %135 = struct_extract %0, #Big.c
+  %137 = struct_extract %135, #Int._value
+  %139 = builtin "xor_Int64"(%112, %137) : $Builtin.Int64
+  %140 = builtin "umul_with_overflow_Int64"(%31, %139, %32) : $(Builtin.Int64, Builtin.Int1)
+  %141 = tuple_extract %140, 0
+  %164 = builtin "lshr_Int64"(%141, %57) : $Builtin.Int64
+  %165 = builtin "xor_Int64"(%141, %164) : $Builtin.Int64
+  %188 = struct_extract %0, #Big.d
+  %190 = struct_extract %188, #Int._value
+  %192 = builtin "xor_Int64"(%165, %190) : $Builtin.Int64
+  %193 = builtin "umul_with_overflow_Int64"(%31, %192, %32) : $(Builtin.Int64, Builtin.Int1)
+  %194 = tuple_extract %193, 0
+  %217 = builtin "lshr_Int64"(%194, %57) : $Builtin.Int64
+  %218 = builtin "xor_Int64"(%194, %217) : $Builtin.Int64
+  %241 = struct_extract %0, #Big.i
+  %243 = struct_extract %241, #Int._value
+  %245 = builtin "xor_Int64"(%218, %243) : $Builtin.Int64
+  %246 = builtin "umul_with_overflow_Int64"(%31, %245, %32) : $(Builtin.Int64, Builtin.Int1)
+  %247 = tuple_extract %246, 0
+  %270 = builtin "lshr_Int64"(%247, %57) : $Builtin.Int64
+  %271 = builtin "xor_Int64"(%247, %270) : $Builtin.Int64
+  %294 = struct_extract %0, #Big.j
+  %295 = struct_extract %294, #UInt8._value
+  %296 = builtin "zextOrBitCast_Int8_Int64"(%295) : $Builtin.Int64
+  %298 = builtin "xor_Int64"(%271, %296) : $Builtin.Int64
+  %299 = builtin "umul_with_overflow_Int64"(%31, %298, %32) : $(Builtin.Int64, Builtin.Int1)
+  %300 = tuple_extract %299, 0
+  %323 = builtin "lshr_Int64"(%300, %57) : $Builtin.Int64
+  %324 = builtin "xor_Int64"(%300, %323) : $Builtin.Int64
+  %347 = struct_extract %0, #Big.k
+  %348 = struct_extract %347, #UInt16._value
+  %349 = builtin "zextOrBitCast_Int16_Int64"(%348) : $Builtin.Int64
+  %351 = builtin "xor_Int64"(%324, %349) : $Builtin.Int64
+  %352 = builtin "umul_with_overflow_Int64"(%31, %351, %32) : $(Builtin.Int64, Builtin.Int1)
+  %353 = tuple_extract %352, 0
+  %376 = builtin "lshr_Int64"(%353, %57) : $Builtin.Int64
+  %377 = builtin "xor_Int64"(%353, %376) : $Builtin.Int64
+  %400 = struct_extract %0, #Big.l
+  %401 = struct_extract %400, #UInt32._value
+  %402 = builtin "zextOrBitCast_Int32_Int64"(%401) : $Builtin.Int64
+  %404 = builtin "xor_Int64"(%377, %402) : $Builtin.Int64
+  %405 = builtin "umul_with_overflow_Int64"(%31, %404, %32) : $(Builtin.Int64, Builtin.Int1)
+  %406 = tuple_extract %405, 0
+  %429 = builtin "lshr_Int64"(%406, %57) : $Builtin.Int64
+  %430 = builtin "xor_Int64"(%406, %429) : $Builtin.Int64
+  %453 = struct_extract %0, #Big.m
+  %455 = struct_extract %453, #Double._value
+  %456 = builtin "bitcast_FPIEEE64_Int64"(%455) : $Builtin.Int64
+  %458 = builtin "xor_Int64"(%430, %456) : $Builtin.Int64
+  %459 = builtin "umul_with_overflow_Int64"(%31, %458, %32) : $(Builtin.Int64, Builtin.Int1)
+  %460 = tuple_extract %459, 0
+  %483 = builtin "lshr_Int64"(%460, %57) : $Builtin.Int64
+  %484 = builtin "xor_Int64"(%460, %483) : $Builtin.Int64
+  %507 = struct_extract %0, #Big.n
+  %509 = struct_extract %507, #Float._value
+  %510 = builtin "bitcast_FPIEEE32_Int32"(%509) : $Builtin.Int32
+  %511 = builtin "zextOrBitCast_Int32_Int64"(%510) : $Builtin.Int64
+  %513 = builtin "xor_Int64"(%484, %511) : $Builtin.Int64
+  %514 = builtin "umul_with_overflow_Int64"(%31, %513, %32) : $(Builtin.Int64, Builtin.Int1)
+  %515 = tuple_extract %514, 0
+  %538 = builtin "lshr_Int64"(%515, %57) : $Builtin.Int64
+  %539 = builtin "xor_Int64"(%515, %538) : $Builtin.Int64
+  %562 = struct_extract %0, #Big.o
+  %564 = struct_extract %562, #Int._value
+  %566 = builtin "xor_Int64"(%539, %564) : $Builtin.Int64
+  %567 = builtin "umul_with_overflow_Int64"(%31, %566, %32) : $(Builtin.Int64, Builtin.Int1)
+  %568 = tuple_extract %567, 0
+  %591 = builtin "lshr_Int64"(%568, %57) : $Builtin.Int64
+  %592 = builtin "xor_Int64"(%568, %591) : $Builtin.Int64
+  %615 = struct_extract %0, #Big.q
+  %617 = struct_extract %615, #Int._value
+  %619 = builtin "xor_Int64"(%592, %617) : $Builtin.Int64
+  %620 = builtin "umul_with_overflow_Int64"(%31, %619, %32) : $(Builtin.Int64, Builtin.Int1)
+  %621 = tuple_extract %620, 0
+  %644 = builtin "lshr_Int64"(%621, %57) : $Builtin.Int64
+  %645 = builtin "xor_Int64"(%621, %644) : $Builtin.Int64
+  %668 = struct_extract %0, #Big.r
+  %669 = struct_extract %668, #Bool._value
+  cond_br %669, bb1, bb2
+bb1:
+  %671 = integer_literal $Builtin.Int64, 1
+  br bb3(%671)
+bb2:
+  %673 = integer_literal $Builtin.Int64, 0
+  br bb3(%673)
+bb3(%675 : $Builtin.Int64):
+  %678 = builtin "xor_Int64"(%645, %675) : $Builtin.Int64
+  %679 = builtin "umul_with_overflow_Int64"(%31, %678, %32) : $(Builtin.Int64, Builtin.Int1)
+  %680 = tuple_extract %679, 0
+  %703 = builtin "lshr_Int64"(%680, %57) : $Builtin.Int64
+  %704 = builtin "xor_Int64"(%680, %703) : $Builtin.Int64
+  %727 = struct $UInt64 (%704)
+  return %727
+}
+
+sil [noinline] @$e6values6numberySiAA5PlainOF : $@convention(thin) (Plain) -> Int {
+[global: ]
+bb0(%0 : $Plain):
+  %2 = integer_literal $Builtin.Int64, 10
+  %3 = integer_literal $Builtin.Int64, 21
+  %4 = integer_literal $Builtin.Int64, 32
+  %5 = integer_literal $Builtin.Int64, 43
+  %6 = integer_literal $Builtin.Int64, 54
+  %7 = select_enum %0, case #Plain.a!enumelt: %2, case #Plain.b!enumelt: %3, case #Plain.c!enumelt: %4, case #Plain.d!enumelt: %5, case #Plain.e!enumelt: %6 : $Builtin.Int64
+  %8 = struct $Int (%7)
+  return %8
+}
+
+sil [noinline] @$e6values5plainyAA5PlainOSiF : $@convention(thin) (Int) -> Plain {
+[global: ]
+bb0(%0 : $Int):
+  %2 = integer_literal $Builtin.Int64, 0
+  %3 = struct_extract %0, #Int._value
+  %4 = builtin "cmp_eq_Int64"(%3, %2) : $Builtin.Int1
+  cond_br %4, bb1, bb2
+bb1:
+  %6 = enum $Plain, #Plain.a!enumelt
+  br bb9(%6)
+bb2:
+  %8 = integer_literal $Builtin.Int64, 1
+  %9 = builtin "cmp_eq_Int64"(%3, %8) : $Builtin.Int1
+  cond_br %9, bb3, bb4
+bb3:
+  %11 = enum $Plain, #Plain.b!enumelt
+  br bb9(%11)
+bb4:
+  %13 = integer_literal $Builtin.Int64, 2
+  %14 = builtin "cmp_eq_Int64"(%3, %13) : $Builtin.Int1
+  cond_br %14, bb5, bb6
+bb5:
+  %16 = enum $Plain, #Plain.c!enumelt
+  br bb9(%16)
+bb6:
+  %18 = integer_literal $Builtin.Int64, 3
+  %19 = builtin "cmp_eq_Int64"(%3, %18) : $Builtin.Int1
+  cond_br %19, bb7, bb8
+bb7:
+  %21 = enum $Plain, #Plain.d!enumelt
+  br bb9(%21)
+bb8:
+  %23 = enum $Plain, #Plain.e!enumelt
+  br bb9(%23)
+bb9(%25 : $Plain):
+  return %25
+}
+
+sil [noinline] @$e6values3oneyAA3OneOSi_SitF : $@convention(thin) (Int, Int) -> One {
+[global: ]
+bb0(%0 : $Int, %1 : $Int):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = enum $One, #One.number!enumelt, %1
+  br bb7(%8)
+bb2:
+  %10 = integer_literal $Builtin.Int64, 1
+  %11 = builtin "cmp_eq_Int64"(%5, %10) : $Builtin.Int1
+  cond_br %11, bb3, bb4
+bb3:
+  %13 = enum $One, #One.none!enumelt
+  br bb7(%13)
+bb4:
+  %15 = integer_literal $Builtin.Int64, 2
+  %16 = builtin "cmp_eq_Int64"(%5, %15) : $Builtin.Int1
+  cond_br %16, bb5, bb6
+bb5:
+  %18 = enum $One, #One.bad!enumelt
+  br bb7(%18)
+bb6:
+  %20 = enum $One, #One.ugly!enumelt
+  br bb7(%20)
+bb7(%22 : $One):
+  return %22
+}
+
+sil [noinline] @$e6values6numberySiAA3OneOF : $@convention(thin) (One) -> Int {
+[global: ]
+bb0(%0 : $One):
+  switch_enum %0, case #One.number!enumelt: bb1, case #One.none!enumelt: bb2, case #One.bad!enumelt: bb3, case #One.ugly!enumelt: bb4
+bb1(%3 : $Int):
+  %5 = struct_extract %3, #Int._value
+  %6 = integer_literal $Builtin.Int64, 3
+  %7 = integer_literal $Builtin.Int1, 0
+  %8 = builtin "smul_with_overflow_Int64"(%6, %5, %7) : $(Builtin.Int64, Builtin.Int1)
+  %9 = tuple_extract %8, 0
+  br bb5(%9)
+bb2:
+  %11 = integer_literal $Builtin.Int64, -1
+  br bb5(%11)
+bb3:
+  %13 = integer_literal $Builtin.Int64, -2
+  br bb5(%13)
+bb4:
+  %15 = integer_literal $Builtin.Int64, -3
+  br bb5(%15)
+bb5(%17 : $Builtin.Int64):
+  %18 = struct $Int (%17)
+  return %18
+}
+
+sil [noinline] @$e6values4bitsyAA4BitsOSiF : $@convention(thin) (Int) -> Bits {
+[global: ]
+bb0(%0 : $Int):
+  %2 = integer_literal $Builtin.Int64, 0
+  %3 = struct_extract %0, #Int._value
+  %4 = builtin "cmp_eq_Int64"(%3, %2) : $Builtin.Int1
+  cond_br %4, bb1, bb2
+bb1:
+  %6 = integer_literal $Builtin.Int1, -1
+  %7 = struct $Bool (%6)
+  %8 = enum $Bits, #Bits.flag!enumelt, %7
+  br bb13(%8)
+bb2:
+  %10 = integer_literal $Builtin.Int64, 1
+  %11 = builtin "cmp_eq_Int64"(%3, %10) : $Builtin.Int1
+  cond_br %11, bb3, bb4
+bb3:
+  %13 = integer_literal $Builtin.Int1, 0
+  %14 = struct $Bool (%13)
+  %15 = enum $Bits, #Bits.flag!enumelt, %14
+  br bb13(%15)
+bb4:
+  %17 = integer_literal $Builtin.Int64, 2
+  %18 = builtin "cmp_eq_Int64"(%3, %17) : $Builtin.Int1
+  cond_br %18, bb5, bb6
+bb5:
+  %20 = integer_literal $Builtin.Int1, -1
+  %21 = struct $Bool (%20)
+  %22 = enum $Bits, #Bits.other!enumelt, %21
+  br bb13(%22)
+bb6:
+  %24 = integer_literal $Builtin.Int64, 3
+  %25 = builtin "cmp_eq_Int64"(%3, %24) : $Builtin.Int1
+  cond_br %25, bb7, bb8
+bb7:
+  %27 = integer_literal $Builtin.Int1, 0
+  %28 = struct $Bool (%27)
+  %29 = enum $Bits, #Bits.other!enumelt, %28
+  br bb13(%29)
+bb8:
+  %31 = integer_literal $Builtin.Int64, 4
+  %32 = builtin "cmp_eq_Int64"(%3, %31) : $Builtin.Int1
+  cond_br %32, bb9, bb10
+bb9:
+  %34 = enum $Bits, #Bits.none!enumelt
+  br bb13(%34)
+bb10:
+  %36 = integer_literal $Builtin.Int64, 5
+  %37 = builtin "cmp_eq_Int64"(%3, %36) : $Builtin.Int1
+  cond_br %37, bb11, bb12
+bb11:
+  %39 = enum $Bits, #Bits.some!enumelt
+  br bb13(%39)
+bb12:
+  %41 = enum $Bits, #Bits.more!enumelt
+  br bb13(%41)
+bb13(%43 : $Bits):
+  return %43
+}
+
+sil [noinline] @$e6values6numberySiAA4BitsOF : $@convention(thin) (Bits) -> Int {
+[global: ]
+bb0(%0 : $Bits):
+  switch_enum %0, case #Bits.flag!enumelt: bb1, case #Bits.other!enumelt: bb4, case #Bits.none!enumelt: bb7, case #Bits.some!enumelt: bb8, case #Bits.more!enumelt: bb9
+bb1(%3 : $Bool):
+  %5 = struct_extract %3, #Bool._value
+  cond_br %5, bb2, bb3
+bb2:
+  %7 = integer_literal $Builtin.Int64, 1
+  br bb10(%7)
+bb3:
+  %9 = integer_literal $Builtin.Int64, 2
+  br bb10(%9)
+bb4(%11 : $Bool):
+  %13 = struct_extract %11, #Bool._value
+  cond_br %13, bb5, bb6
+bb5:
+  %15 = integer_literal $Builtin.Int64, 3
+  br bb10(%15)
+bb6:
+  %17 = integer_literal $Builtin.Int64, 4
+  br bb10(%17)
+bb7:
+  %19 = integer_literal $Builtin.Int64, 5
+  br bb10(%19)
+bb8:
+  %21 = integer_literal $Builtin.Int64, 6
+  br bb10(%21)
+bb9:
+  %23 = integer_literal $Builtin.Int64, 7
+  br bb10(%23)
+bb10(%25 : $Builtin.Int64):
+  %26 = struct $Int (%25)
+  return %26
+}
+
+sil [noinline] @$e6values4manyyAA4ManyOSi_SitF : $@convention(thin) (Int, Int) -> Many {
+[global: ]
+bb0(%0 : $Int, %1 : $Int):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = integer_literal $Builtin.Int64, 255
+  %9 = struct_extract %1, #Int._value
+  %10 = builtin "and_Int64"(%9, %8) : $Builtin.Int64
+  %11 = builtin "cmp_slt_Int64"(%10, %4) : $Builtin.Int1
+  cond_fail %11, "Negative value is not representable"
+  %13 = builtin "cmp_slt_Int64"(%8, %10) : $Builtin.Int1
+  cond_fail %13, "Not enough bits to represent the passed value"
+  %15 = builtin "truncOrBitCast_Int64_Int8"(%10) : $Builtin.Int8
+  %16 = struct $UInt8 (%15)
+  %17 = enum $Many, #Many.byte!enumelt, %16
+  br bb11(%17)
+bb2:
+  %19 = integer_literal $Builtin.Int64, 1
+  %20 = builtin "cmp_eq_Int64"(%5, %19) : $Builtin.Int1
+  cond_br %20, bb3, bb4
+bb3:
+  %22 = integer_literal $Builtin.Int64, 65535
+  %23 = struct_extract %1, #Int._value
+  %24 = builtin "and_Int64"(%23, %22) : $Builtin.Int64
+  %25 = builtin "cmp_slt_Int64"(%24, %4) : $Builtin.Int1
+  cond_fail %25, "Negative value is not representable"
+  %27 = builtin "cmp_slt_Int64"(%22, %24) : $Builtin.Int1
+  cond_fail %27, "Not enough bits to represent the passed value"
+  %29 = builtin "truncOrBitCast_Int64_Int16"(%24) : $Builtin.Int16
+  %30 = struct $UInt16 (%29)
+  %31 = enum $Many, #Many.word!enumelt, %30
+  br bb11(%31)
+bb4:
+  %33 = integer_literal $Builtin.Int64, 2
+  %34 = builtin "cmp_eq_Int64"(%5, %33) : $Builtin.Int1
+  cond_br %34, bb5, bb6
+bb5:
+  %36 = integer_literal $Builtin.Int64, 255
+  %37 = struct_extract %1, #Int._value
+  %38 = builtin "and_Int64"(%37, %36) : $Builtin.Int64
+  %39 = builtin "cmp_slt_Int64"(%38, %4) : $Builtin.Int1
+  cond_fail %39, "Negative value is not representable"
+  %41 = builtin "cmp_slt_Int64"(%36, %38) : $Builtin.Int1
+  cond_fail %41, "Not enough bits to represent the passed value"
+  %43 = builtin "truncOrBitCast_Int64_Int8"(%38) : $Builtin.Int8
+  %44 = struct $UInt8 (%43)
+  %45 = integer_literal $Builtin.Int64, 256
+  %46 = builtin "and_Int64"(%37, %45) : $Builtin.Int64
+  %47 = builtin "cmp_ne_Int64"(%46, %4) : $Builtin.Int1
+  %48 = struct $Bool (%47)
+  %49 = tuple (%44, %48)
+  %50 = enum $Many, #Many.pair!enumelt, %49
+  br bb11(%50)
+bb6:
+  %52 = integer_literal $Builtin.Int64, 3
+  %53 = builtin "cmp_eq_Int64"(%5, %52) : $Builtin.Int1
+  cond_br %53, bb7, bb8
+bb7:
+  %55 = enum $Many, #Many.e0!enumelt
+  br bb11(%55)
+bb8:
+  %57 = integer_literal $Builtin.Int64, 4
+  %58 = builtin "cmp_eq_Int64"(%5, %57) : $Builtin.Int1
+  cond_br %58, bb9, bb10
+bb9:
+  %60 = enum $Many, #Many.e1!enumelt
+  br bb11(%60)
+bb10:
+  %62 = enum $Many, #Many.e2!enumelt
+  br bb11(%62)
+bb11(%64 : $Many):
+  return %64
+}
+
+sil [noinline] @$e6values6numberySiAA4ManyOF : $@convention(thin) (Many) -> Int {
+[global: ]
+bb0(%0 : $Many):
+  switch_enum %0, case #Many.byte!enumelt: bb1, case #Many.word!enumelt: bb2, case #Many.pair!enumelt: bb3, case #Many.e0!enumelt: bb7, case #Many.e1!enumelt: bb8, case #Many.e2!enumelt: bb9
+bb1(%3 : $UInt8):
+  %5 = struct_extract %3, #UInt8._value
+  %6 = builtin "zextOrBitCast_Int8_Int64"(%5) : $Builtin.Int64
+  br bb10(%6)
+bb2(%8 : $UInt16):
+  %10 = struct_extract %8, #UInt16._value
+  %11 = builtin "zextOrBitCast_Int16_Int64"(%10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 1000
+  %13 = integer_literal $Builtin.Int1, -1
+  %14 = builtin "sadd_with_overflow_Int64"(%11, %12, %13) : $(Builtin.Int64, Builtin.Int1)
+  %15 = tuple_extract %14, 0
+  %16 = tuple_extract %14, 1
+  cond_fail %16, "arithmetic overflow"
+  br bb10(%15)
+bb3(%19 : $(UInt8, Bool)):
+  %20 = tuple_extract %19, 0
+  %21 = tuple_extract %19, 1
+  %24 = struct_extract %21, #Bool._value
+  cond_br %24, bb4, bb5
+bb4:
+  %26 = integer_literal $Builtin.Int64, 7000
+  br bb6(%26)
+bb5:
+  %28 = integer_literal $Builtin.Int64, 9000
+  br bb6(%28)
+bb6(%30 : $Builtin.Int64):
+  %31 = struct_extract %20, #UInt8._value
+  %32 = builtin "zextOrBitCast_Int8_Int64"(%31) : $Builtin.Int64
+  %33 = integer_literal $Builtin.Int1, -1
+  %34 = builtin "sadd_with_overflow_Int64"(%32, %30, %33) : $(Builtin.Int64, Builtin.Int1)
+  %35 = tuple_extract %34, 0
+  %36 = tuple_extract %34, 1
+  cond_fail %36, "arithmetic overflow"
+  br bb10(%35)
+bb7:
+  %39 = integer_literal $Builtin.Int64, -1
+  br bb10(%39)
+bb8:
+  %41 = integer_literal $Builtin.Int64, -2
+  br bb10(%41)
+bb9:
+  %43 = integer_literal $Builtin.Int64, -3
+  br bb10(%43)
+bb10(%45 : $Builtin.Int64):
+  %46 = struct $Int (%45)
+  return %46
+}
+
+sil [noinline] @$e6values5smallyAA5SmallOSi_SitF : $@convention(thin) (Int, Int) -> Small {
+[global: ]
+bb0(%0 : $Int, %1 : $Int):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = integer_literal $Builtin.Int64, 255
+  %9 = struct_extract %1, #Int._value
+  %10 = builtin "and_Int64"(%9, %8) : $Builtin.Int64
+  %11 = builtin "cmp_slt_Int64"(%10, %4) : $Builtin.Int1
+  cond_fail %11, "Negative value is not representable"
+  %13 = builtin "cmp_slt_Int64"(%8, %10) : $Builtin.Int1
+  cond_fail %13, "Not enough bits to represent the passed value"
+  %15 = builtin "truncOrBitCast_Int64_Int8"(%10) : $Builtin.Int8
+  %16 = struct $UInt8 (%15)
+  %17 = enum $Small, #Small.byte!enumelt, %16
+  br bb7(%17)
+bb2:
+  %19 = integer_literal $Builtin.Int64, 1
+  %20 = builtin "cmp_eq_Int64"(%5, %19) : $Builtin.Int1
+  cond_br %20, bb3, bb4
+bb3:
+  %22 = enum $Small, #Small.x!enumelt
+  br bb7(%22)
+bb4:
+  %24 = integer_literal $Builtin.Int64, 2
+  %25 = builtin "cmp_eq_Int64"(%5, %24) : $Builtin.Int1
+  cond_br %25, bb5, bb6
+bb5:
+  %27 = enum $Small, #Small.y!enumelt
+  br bb7(%27)
+bb6:
+  %29 = enum $Small, #Small.z!enumelt
+  br bb7(%29)
+bb7(%31 : $Small):
+  return %31
+}
+
+sil [noinline] @$e6values6numberySiAA5SmallOF : $@convention(thin) (Small) -> Int {
+[global: ]
+bb0(%0 : $Small):
+  switch_enum %0, case #Small.byte!enumelt: bb1, case #Small.x!enumelt: bb2, case #Small.y!enumelt: bb3, case #Small.z!enumelt: bb4
+bb1(%3 : $UInt8):
+  %5 = struct_extract %3, #UInt8._value
+  %6 = builtin "zextOrBitCast_Int8_Int64"(%5) : $Builtin.Int64
+  br bb5(%6)
+bb2:
+  %8 = integer_literal $Builtin.Int64, 300
+  br bb5(%8)
+bb3:
+  %10 = integer_literal $Builtin.Int64, 301
+  br bb5(%10)
+bb4:
+  %12 = integer_literal $Builtin.Int64, 302
+  br bb5(%12)
+bb5(%14 : $Builtin.Int64):
+  %15 = struct $Int (%14)
+  return %15
+}
+
+sil [noinline] @$e6values6floatsyAA6FloatsOSi_SitF : $@convention(thin) (Int, Int) -> Floats {
+[global: ]
+bb0(%0 : $Int, %1 : $Int):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = struct_extract %1, #Int._value
+  %9 = builtin "sitofp_Int64_FPIEEE32"(%8) : $Builtin.FPIEEE32
+  %10 = struct $Float (%9)
+  %11 = enum $Floats, #Floats.single!enumelt, %10
+  br bb7(%11)
+bb2:
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = builtin "cmp_eq_Int64"(%5, %13) : $Builtin.Int1
+  cond_br %14, bb3, bb4
+bb3:
+  %16 = struct_extract %1, #Int._value
+  %17 = builtin "sitofp_Int64_FPIEEE64"(%16) : $Builtin.FPIEEE64
+  %18 = float_literal $Builtin.FPIEEE64, 0x4008000000000000
+  %19 = builtin "fdiv_FPIEEE64"(%17, %18) : $Builtin.FPIEEE64
+  %20 = struct $Double (%19)
+  %21 = enum $Floats, #Floats.double!enumelt, %20
+  br bb7(%21)
+bb4:
+  %23 = integer_literal $Builtin.Int64, 2
+  %24 = builtin "cmp_eq_Int64"(%5, %23) : $Builtin.Int1
+  cond_br %24, bb5, bb6
+bb5:
+  %26 = struct_extract %1, #Int._value
+  %27 = builtin "sitofp_Int64_FPIEEE32"(%26) : $Builtin.FPIEEE32
+  %28 = struct $Float (%27)
+  %29 = float_literal $Builtin.FPIEEE32, 0x3F000000
+  %30 = struct $Float (%29)
+  %31 = tuple (%28, %30)
+  %32 = enum $Floats, #Floats.both!enumelt, %31
+  br bb7(%32)
+bb6:
+  %34 = enum $Floats, #Floats.nothing!enumelt
+  br bb7(%34)
+bb7(%36 : $Floats):
+  return %36
+}
+
+sil [noinline] @$e6values6numberys6UInt64VAA6FloatsOF : $@convention(thin) (Floats) -> UInt64 {
+[global: ]
+bb0(%0 : $Floats):
+  switch_enum %0, case #Floats.single!enumelt: bb1, case #Floats.double!enumelt: bb2, case #Floats.both!enumelt: bb3, case #Floats.nothing!enumelt: bb4
+bb1(%3 : $Float):
+  %6 = struct_extract %3, #Float._value
+  %7 = builtin "bitcast_FPIEEE32_Int32"(%6) : $Builtin.Int32
+  %8 = builtin "zextOrBitCast_Int32_Int64"(%7) : $Builtin.Int64
+  br bb5(%8)
+bb2(%10 : $Double):
+  %13 = struct_extract %10, #Double._value
+  %14 = builtin "bitcast_FPIEEE64_Int64"(%13) : $Builtin.Int64
+  br bb5(%14)
+bb3(%16 : $(Float, Float)):
+  %17 = tuple_extract %16, 0
+  %18 = tuple_extract %16, 1
+  %22 = struct_extract %17, #Float._value
+  %23 = builtin "bitcast_FPIEEE32_Int32"(%22) : $Builtin.Int32
+  %24 = builtin "zextOrBitCast_Int32_Int64"(%23) : $Builtin.Int64
+  %25 = integer_literal $Builtin.Int64, 32
+  %26 = builtin "shl_Int64"(%24, %25) : $Builtin.Int64
+  %28 = struct_extract %18, #Float._value
+  %29 = builtin "bitcast_FPIEEE32_Int32"(%28) : $Builtin.Int32
+  %30 = builtin "zextOrBitCast_Int32_Int64"(%29) : $Builtin.Int64
+  %31 = builtin "or_Int64"(%26, %30) : $Builtin.Int64
+  br bb5(%31)
+bb4:
+  %33 = integer_literal $Builtin.Int64, 99
+  br bb5(%33)
+bb5(%35 : $Builtin.Int64):
+  %36 = struct $UInt64 (%35)
+  return %36
+}
+
+sil [noinline] @$e6values6nestedyAA6NestedOSi_SitF : $@convention(thin) (Int, Int) -> Nested {
+[global: ]
+bb0(%0 : $Int, %1 : $Int):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = integer_literal $Builtin.Int64, 5
+  %9 = struct_extract %1, #Int._value
+  %10 = builtin "srem_Int64"(%9, %8) : $Builtin.Int64
+  %11 = struct $Int (%10)
+  %12 = function_ref @$e6values5plainyAA5PlainOSiF : $@convention(thin) (Int) -> Plain
+  %13 = apply %12(%11) : $@convention(thin) (Int) -> Plain
+  %14 = enum $Nested, #Nested.plain!enumelt, %13
+  br bb9(%14)
+bb2:
+  %16 = integer_literal $Builtin.Int64, 1
+  %17 = builtin "cmp_eq_Int64"(%5, %16) : $Builtin.Int1
+  cond_br %17, bb3, bb4
+bb3:
+  %19 = integer_literal $Builtin.Int64, 4
+  %20 = struct_extract %1, #Int._value
+  %21 = builtin "srem_Int64"(%20, %19) : $Builtin.Int64
+  %22 = struct $Int (%21)
+  %23 = function_ref @$e6values3oneyAA3OneOSi_SitF : $@convention(thin) (Int, Int) -> One
+  %24 = apply %23(%22, %1) : $@convention(thin) (Int, Int) -> One
+  %25 = enum $Nested, #Nested.one!enumelt, %24
+  br bb9(%25)
+bb4:
+  %27 = integer_literal $Builtin.Int64, 2
+  %28 = builtin "cmp_eq_Int64"(%5, %27) : $Builtin.Int1
+  cond_br %28, bb5, bb6
+bb5:
+  %30 = integer_literal $Builtin.Int64, 7
+  %31 = struct_extract %1, #Int._value
+  %32 = builtin "srem_Int64"(%31, %30) : $Builtin.Int64
+  %33 = struct $Int (%32)
+  %34 = function_ref @$e6values4bitsyAA4BitsOSiF : $@convention(thin) (Int) -> Bits
+  %35 = apply %34(%33) : $@convention(thin) (Int) -> Bits
+  %36 = enum $Nested, #Nested.bits!enumelt, %35
+  br bb9(%36)
+bb6:
+  %38 = integer_literal $Builtin.Int64, 3
+  %39 = builtin "cmp_eq_Int64"(%5, %38) : $Builtin.Int1
+  cond_br %39, bb7, bb8
+bb7:
+  %41 = enum $Nested, #Nested.empty!enumelt
+  br bb9(%41)
+bb8:
+  %43 = enum $Nested, #Nested.last!enumelt
+  br bb9(%43)
+bb9(%45 : $Nested):
+  return %45
+}
+
+sil [noinline] @$e6values6numberySiAA6NestedOF : $@convention(thin) (Nested) -> Int {
+[global: ]
+bb0(%0 : $Nested):
+  switch_enum %0, case #Nested.plain!enumelt: bb1, case #Nested.one!enumelt: bb2, case #Nested.bits!enumelt: bb3, case #Nested.empty!enumelt: bb4, case #Nested.last!enumelt: bb5
+bb1(%3 : $Plain):
+  %5 = function_ref @$e6values6numberySiAA5PlainOF : $@convention(thin) (Plain) -> Int
+  %6 = apply %5(%3) : $@convention(thin) (Plain) -> Int
+  br bb6(%6)
+bb2(%8 : $One):
+  %10 = integer_literal $Builtin.Int64, 100
+  %11 = function_ref @$e6values6numberySiAA3OneOF : $@convention(thin) (One) -> Int
+  %12 = apply %11(%8) : $@convention(thin) (One) -> Int
+  %13 = struct_extract %12, #Int._value
+  %14 = integer_literal $Builtin.Int1, 0
+  %15 = builtin "sadd_with_overflow_Int64"(%10, %13, %14) : $(Builtin.Int64, Builtin.Int1)
+  %16 = tuple_extract %15, 0
+  %17 = struct $Int (%16)
+  br bb6(%17)
+bb3(%19 : $Bits):
+  %21 = integer_literal $Builtin.Int64, 200
+  %22 = function_ref @$e6values6numberySiAA4BitsOF : $@convention(thin) (Bits) -> Int
+  %23 = apply %22(%19) : $@convention(thin) (Bits) -> Int
+  %24 = struct_extract %23, #Int._value
+  %25 = integer_literal $Builtin.Int1, -1
+  %26 = builtin "sadd_with_overflow_Int64"(%21, %24, %25) : $(Builtin.Int64, Builtin.Int1)
+  %27 = tuple_extract %26, 0
+  %28 = tuple_extract %26, 1
+  cond_fail %28, "arithmetic overflow"
+  %30 = struct $Int (%27)
+  br bb6(%30)
+bb4:
+  %32 = integer_literal $Builtin.Int64, 300
+  %33 = struct $Int (%32)
+  br bb6(%33)
+bb5:
+  %35 = integer_literal $Builtin.Int64, 301
+  %36 = struct $Int (%35)
+  br bb6(%36)
+bb6(%38 : $Int):
+  return %38
+}
+
+sil [noinline] @$e6values5largeyAA5LargeOSi_AA4DiceVztF : $@convention(thin) (Int, @inout Dice) -> Large {
+[%1: read s0.s0.v**, write v**]
+[global: ]
+bb0(%0 : $Int, %1 : $*Dice):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = function_ref @$e6values7makeBigyAA0C0VAA4DiceVzF : $@convention(thin) (@inout Dice) -> Big
+  %9 = apply %8(%1) : $@convention(thin) (@inout Dice) -> Big
+  %10 = enum $Large, #Large.big!enumelt, %9
+  br bb7(%10)
+bb2:
+  %12 = integer_literal $Builtin.Int64, 1
+  %13 = builtin "cmp_eq_Int64"(%5, %12) : $Builtin.Int1
+  cond_br %13, bb3, bb4
+bb3:
+  %15 = integer_literal $Builtin.Int64, 99
+  %16 = struct $Int (%15)
+  %17 = function_ref @$e6values4DiceV4nextyS2iF : $@convention(method) (Int, @inout Dice) -> Int
+  %18 = apply %17(%16, %1) : $@convention(method) (Int, @inout Dice) -> Int
+  %19 = integer_literal $Builtin.Int64, 77
+  %20 = struct $Int (%19)
+  %21 = apply %17(%20, %1) : $@convention(method) (Int, @inout Dice) -> Int
+  %22 = tuple (%18, %21)
+  %23 = enum $Large, #Large.pair!enumelt, %22
+  br bb7(%23)
+bb4:
+  %25 = integer_literal $Builtin.Int64, 2
+  %26 = builtin "cmp_eq_Int64"(%5, %25) : $Builtin.Int1
+  cond_br %26, bb5, bb6
+bb5:
+  %28 = enum $Large, #Large.none!enumelt
+  br bb7(%28)
+bb6:
+  %30 = enum $Large, #Large.other!enumelt
+  br bb7(%30)
+bb7(%32 : $Large):
+  return %32
+}
+
+sil [noinline] @$e6values6numberys6UInt64VAA5LargeOF : $@convention(thin) (Large) -> UInt64 {
+[global: ]
+bb0(%0 : $Large):
+  switch_enum %0, case #Large.big!enumelt: bb1, case #Large.pair!enumelt: bb2, case #Large.none!enumelt: bb3, case #Large.other!enumelt: bb4
+bb1(%3 : $Big):
+  %5 = function_ref @$e6values3sumys6UInt64VAA3BigVF : $@convention(thin) (Big) -> UInt64
+  %6 = apply %5(%3) : $@convention(thin) (Big) -> UInt64
+  br bb5(%6)
+bb2(%8 : $(Int, Int)):
+  %9 = tuple_extract %8, 0
+  %10 = tuple_extract %8, 1
+  %13 = integer_literal $Builtin.Int64, 1000
+  %14 = struct_extract %9, #Int._value
+  %15 = integer_literal $Builtin.Int1, -1
+  %16 = builtin "smul_with_overflow_Int64"(%14, %13, %15) : $(Builtin.Int64, Builtin.Int1)
+  %17 = tuple_extract %16, 0
+  %18 = tuple_extract %16, 1
+  cond_fail %18, "arithmetic overflow"
+  %20 = struct_extract %10, #Int._value
+  %21 = builtin "sadd_with_overflow_Int64"(%17, %20, %15) : $(Builtin.Int64, Builtin.Int1)
+  %22 = tuple_extract %21, 0
+  %23 = tuple_extract %21, 1
+  cond_fail %23, "arithmetic overflow"
+  %25 = integer_literal $Builtin.Int64, 0
+  %26 = builtin "cmp_slt_Int64"(%22, %25) : $Builtin.Int1
+  cond_fail %26, "Negative value is not representable"
+  %28 = struct $UInt64 (%22)
+  br bb5(%28)
+bb3:
+  %30 = integer_literal $Builtin.Int64, 5
+  %31 = struct $UInt64 (%30)
+  br bb5(%31)
+bb4:
+  %33 = integer_literal $Builtin.Int64, 6
+  %34 = struct $UInt64 (%33)
+  br bb5(%34)
+bb5(%36 : $UInt64):
+  return %36
+}
+
+sil [noinline] @$e6values5depthySbSgSgSgSi_SbtF : $@convention(thin) (Int, Bool) -> Optional<Optional<Optional<Bool>>> {
+[global: ]
+bb0(%0 : $Int, %1 : $Bool):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = enum $Optional<Optional<Optional<Bool>>>, #Optional.none!enumelt
+  br bb7(%8)
+bb2:
+  %10 = integer_literal $Builtin.Int64, 1
+  %11 = builtin "cmp_eq_Int64"(%5, %10) : $Builtin.Int1
+  cond_br %11, bb3, bb4
+bb3:
+  %13 = enum $Optional<Optional<Bool>>, #Optional.none!enumelt
+  %14 = enum $Optional<Optional<Optional<Bool>>>, #Optional.some!enumelt, %13
+  br bb7(%14)
+bb4:
+  %16 = integer_literal $Builtin.Int64, 2
+  %17 = builtin "cmp_eq_Int64"(%5, %16) : $Builtin.Int1
+  cond_br %17, bb5, bb6
+bb5:
+  %19 = enum $Optional<Bool>, #Optional.none!enumelt
+  %20 = enum $Optional<Optional<Bool>>, #Optional.some!enumelt, %19
+  %21 = enum $Optional<Optional<Optional<Bool>>>, #Optional.some!enumelt, %20
+  br bb7(%21)
+bb6:
+  %23 = enum $Optional<Bool>, #Optional.some!enumelt, %1
+  %24 = enum $Optional<Optional<Bool>>, #Optional.some!enumelt, %23
+  %25 = enum $Optional<Optional<Optional<Bool>>>, #Optional.some!enumelt, %24
+  br bb7(%25)
+bb7(%27 : $Optional<Optional<Optional<Bool>>>):
+  return %27
+}
+
+sil [noinline] @$e6values6numberySiSbSgSgSgF : $@convention(thin) (Optional<Optional<Optional<Bool>>>) -> Int {
+[global: ]
+bb0(%0 : $Optional<Optional<Optional<Bool>>>):
+  switch_enum %0, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb8
+bb1(%3 : $Optional<Optional<Bool>>):
+  switch_enum %3, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb7
+bb2(%6 : $Optional<Bool>):
+  switch_enum %6, case #Optional.some!enumelt: bb3, case #Optional.none!enumelt: bb6
+bb3(%9 : $Bool):
+  %11 = struct_extract %9, #Bool._value
+  cond_br %11, bb4, bb5
+bb4:
+  %13 = integer_literal $Builtin.Int64, 4
+  br bb9(%13)
+bb5:
+  %15 = integer_literal $Builtin.Int64, 5
+  br bb9(%15)
+bb6:
+  %17 = integer_literal $Builtin.Int64, 3
+  br bb9(%17)
+bb7:
+  %19 = integer_literal $Builtin.Int64, 2
+  br bb9(%19)
+bb8:
+  %21 = integer_literal $Builtin.Int64, 1
+  br bb9(%21)
+bb9(%23 : $Builtin.Int64):
+  %24 = struct $Int (%23)
+  return %24
+}
+
+sil [noinline] @$e6values7pointeryAA8PointersOSi_SVtF : $@convention(thin) (Int, UnsafeRawPointer) -> Pointers {
+[%1: escape v** -> %r.v**, escape v**.c*.v** -> %r.v**.c*.v**]
+[global: ]
+bb0(%0 : $Int, %1 : $UnsafeRawPointer):
+  %4 = integer_literal $Builtin.Int64, 0
+  %5 = struct_extract %0, #Int._value
+  %6 = builtin "cmp_eq_Int64"(%5, %4) : $Builtin.Int1
+  cond_br %6, bb1, bb2
+bb1:
+  %8 = enum $Pointers, #Pointers.p!enumelt, %1
+  br bb5(%8)
+bb2:
+  %10 = integer_literal $Builtin.Int64, 1
+  %11 = builtin "cmp_eq_Int64"(%5, %10) : $Builtin.Int1
+  cond_br %11, bb3, bb4
+bb3:
+  %13 = enum $Pointers, #Pointers.q!enumelt, %1
+  br bb5(%13)
+bb4:
+  %15 = enum $Pointers, #Pointers.none!enumelt
+  br bb5(%15)
+bb5(%17 : $Pointers):
+  return %17
+}
+
+sil [noinline] @$e6values6numberySiAA8PointersO_SVtF : $@convention(thin) (Pointers, UnsafeRawPointer) -> Int {
+[global: ]
+bb0(%0 : $Pointers, %1 : $UnsafeRawPointer):
+  switch_enum %0, case #Pointers.p!enumelt: bb1, case #Pointers.q!enumelt: bb2, case #Pointers.none!enumelt: bb3
+bb1(%5 : $UnsafeRawPointer):
+  %7 = struct_extract %5, #UnsafeRawPointer._rawValue
+  %8 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %9 = builtin "ptrtoint_Word"(%7) : $Builtin.Word
+  %10 = builtin "ptrtoint_Word"(%8) : $Builtin.Word
+  %11 = builtin "sub_Word"(%9, %10) : $Builtin.Word
+  %12 = builtin "sextOrBitCast_Word_Int64"(%11) : $Builtin.Int64
+  %13 = integer_literal $Builtin.Int64, 1
+  %14 = builtin "sdiv_Int64"(%12, %13) : $Builtin.Int64
+  br bb4(%14)
+bb2(%16 : $UnsafeRawPointer):
+  %18 = integer_literal $Builtin.Int64, 1000
+  %19 = struct_extract %16, #UnsafeRawPointer._rawValue
+  %20 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %21 = builtin "ptrtoint_Word"(%19) : $Builtin.Word
+  %22 = builtin "ptrtoint_Word"(%20) : $Builtin.Word
+  %23 = builtin "sub_Word"(%21, %22) : $Builtin.Word
+  %24 = builtin "sextOrBitCast_Word_Int64"(%23) : $Builtin.Int64
+  %25 = integer_literal $Builtin.Int64, 1
+  %26 = builtin "sdiv_Int64"(%24, %25) : $Builtin.Int64
+  %27 = integer_literal $Builtin.Int1, -1
+  %28 = builtin "sadd_with_overflow_Int64"(%18, %26, %27) : $(Builtin.Int64, Builtin.Int1)
+  %29 = tuple_extract %28, 0
+  %30 = tuple_extract %28, 1
+  cond_fail %30, "arithmetic overflow"
+  br bb4(%29)
+bb3:
+  %33 = integer_literal $Builtin.Int64, -1
+  br bb4(%33)
+bb4(%35 : $Builtin.Int64):
+  %36 = struct $Int (%35)
+  return %36
+}
+
+sil shared [noinline] @$e6values7swappedyAA4PairVyq_xGADyxq_Gr0_lFs5UInt8V_SdTg5 : $@convention(thin) (Pair<UInt8, Double>) -> Pair<Double, UInt8> {
+[global: ]
+bb0(%0 : $Pair<UInt8, Double>):
+  %1 = struct_extract %0, #Pair.a
+  %2 = struct_extract %0, #Pair.b
+  %4 = struct $Pair<Double, UInt8> (%2, %1)
+  return %4
+}
+
+sil shared [noinline] @$e6values7swappedyAA4PairVyq_xGADyxq_Gr0_lFAA3BigV_AA5PlainOTg5 : $@convention(thin) (Pair<Big, Plain>) -> @out Pair<Plain, Big> {
+[%0: write v**]
+[global: ]
+bb0(%0 : $*Pair<Plain, Big>, %1 : $Pair<Big, Plain>):
+  %2 = struct_extract %1, #Pair.b
+  %4 = struct_extract %1, #Pair.a
+  %5 = struct_element_addr %0, #Pair.b
+  store %4 to %5
+  %7 = struct_element_addr %0, #Pair.a
+  store %2 to %7
+  %9 = tuple ()
+  return %9
+}
+
+sil shared [noinline] @$e6values5firstyxxSg_xtlFSi_Tg5 : $@convention(thin) (Optional<Int>, Int) -> Int {
+[global: ]
+bb0(%0 : $Optional<Int>, %1 : $Int):
+  switch_enum %0, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2
+bb1(%5 : $Int):
+  %6 = unchecked_enum_data %0, #Optional.some!enumelt
+  br bb3(%6)
+bb2:
+  br bb3(%1)
+bb3(%10 : $Int):
+  return %10
+}
+
+sil shared [noinline] @$e6values5firstyxxSg_xtlFAA5PlainO_Tg5 : $@convention(thin) (Optional<Plain>, Plain) -> Plain {
+[global: ]
+bb0(%0 : $Optional<Plain>, %1 : $Plain):
+  switch_enum %0, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2
+bb1(%5 : $Plain):
+  %6 = unchecked_enum_data %0, #Optional.some!enumelt
+  br bb3(%6)
+bb2:
+  br bb3(%1)
+bb3(%10 : $Plain):
+  return %10
+}
+
+sil shared [noinline] @$e6values5firstyxxSg_xtlFAA3BigV_Tg5 : $@convention(thin) (Optional<Big>, Big) -> @out Big {
+[%0: write v**]
+[global: ]
+bb0(%0 : $*Big, %1 : $Optional<Big>, %2 : $Big):
+  switch_enum %1, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2
+bb1(%7 : $Big):
+  %8 = unchecked_enum_data %1, #Optional.some!enumelt
+  store %8 to %0
+  br bb3
+bb2:
+  store %2 to %0
+  br bb3
+bb3:
+  %13 = tuple ()
+  return %13
+}
+
+sil [noinline] @$e6values5sevenySi_S7iSdtSiF : $@convention(thin) (Int) -> (Int, Int, Int, Int, Int, Int, Int, Int, Double) {
+[global: ]
+bb0(%0 : $Int):
+  %2 = integer_literal $Builtin.Int64, 1
+  %3 = struct_extract %0, #Int._value
+  %4 = integer_literal $Builtin.Int1, -1
+  %5 = builtin "sadd_with_overflow_Int64"(%3, %2, %4) : $(Builtin.Int64, Builtin.Int1)
+  %6 = tuple_extract %5, 0
+  %7 = struct $Int (%6)
+  %8 = integer_literal $Builtin.Int64, 2
+  %9 = builtin "sadd_with_overflow_Int64"(%3, %8, %4) : $(Builtin.Int64, Builtin.Int1)
+  %10 = tuple_extract %9, 0
+  %11 = struct $Int (%10)
+  %12 = integer_literal $Builtin.Int64, 3
+  %13 = builtin "sadd_with_overflow_Int64"(%3, %12, %4) : $(Builtin.Int64, Builtin.Int1)
+  %14 = tuple_extract %13, 0
+  %15 = struct $Int (%14)
+  %16 = integer_literal $Builtin.Int64, 4
+  %17 = builtin "sadd_with_overflow_Int64"(%3, %16, %4) : $(Builtin.Int64, Builtin.Int1)
+  %18 = tuple_extract %17, 0
+  %19 = struct $Int (%18)
+  %20 = integer_literal $Builtin.Int64, 5
+  %21 = builtin "sadd_with_overflow_Int64"(%3, %20, %4) : $(Builtin.Int64, Builtin.Int1)
+  %22 = tuple_extract %21, 0
+  %23 = struct $Int (%22)
+  %24 = integer_literal $Builtin.Int64, 6
+  %25 = builtin "sadd_with_overflow_Int64"(%3, %24, %4) : $(Builtin.Int64, Builtin.Int1)
+  %26 = tuple_extract %25, 0
+  %27 = struct $Int (%26)
+  %28 = integer_literal $Builtin.Int64, 7
+  %29 = builtin "sadd_with_overflow_Int64"(%3, %28, %4) : $(Builtin.Int64, Builtin.Int1)
+  %30 = tuple_extract %29, 0
+  %31 = tuple_extract %29, 1
+  cond_fail %31, "arithmetic overflow"
+  %33 = struct $Int (%30)
+  %34 = builtin "sitofp_Int64_FPIEEE64"(%3) : $Builtin.FPIEEE64
+  %35 = struct $Double (%34)
+  %36 = tuple (%0, %7, %11, %15, %19, %23, %27, %33, %35)
+  return %36
+}
+
+sil [noinline] @$e6values6updateyyAA3OneOz_AA3BigVzSitF : $@convention(thin) (@inout One, @inout Big, Int) -> () {
+[%0: read v**, write v**]
+[%1: read v**, write v**]
+[global: ]
+bb0(%0 : $*One, %1 : $*Big, %2 : $Int):
+  %6 = load %0
+  switch_enum %6, case #One.number!enumelt: bb1, default bb5
+bb1(%8 : $Int):
+  %10 = integer_literal $Builtin.Int64, 50
+  %11 = struct_extract %8, #Int._value
+  %12 = builtin "cmp_slt_Int64"(%10, %11) : $Builtin.Int1
+  cond_br %12, bb2, bb3
+bb2:
+  %14 = enum $One, #One.bad!enumelt
+  br bb4(%14)
+bb3:
+  %16 = struct_extract %2, #Int._value
+  %17 = integer_literal $Builtin.Int1, -1
+  %18 = builtin "sadd_with_overflow_Int64"(%11, %16, %17) : $(Builtin.Int64, Builtin.Int1)
+  %19 = tuple_extract %18, 0
+  %20 = tuple_extract %18, 1
+  cond_fail %20, "arithmetic overflow"
+  %22 = struct $Int (%19)
+  %23 = enum $One, #One.number!enumelt, %22
+  br bb4(%23)
+bb4(%25 : $One):
+  store %25 to %0
+  br bb6
+bb5:
+  %28 = enum $One, #One.number!enumelt, %2
+  store %28 to %0
+  br bb6
+bb6:
+  %31 = struct_extract %2, #Int._value
+  %32 = struct_element_addr %1, #Big.e
+  %33 = struct_element_addr %32, #Int._value
+  %34 = load %33
+  %35 = integer_literal $Builtin.Int1, 0
+  %36 = builtin "sadd_with_overflow_Int64"(%34, %31, %35) : $(Builtin.Int64, Builtin.Int1)
+  %37 = tuple_extract %36, 0
+  %38 = struct $Int (%37)
+  %39 = struct_element_addr %1, #Big.a
+  %43 = load %39
+  store %38 to %39
+  store %43 to %32
+  %50 = tuple ()
+  return %50
+}
+
+sil [noinline] @$e6values6arraysys6UInt64VAA4DiceVzF : $@convention(thin) (@inout Dice) -> UInt64 {
+[%0: read s0.s0.v**, write v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $*Dice):
+  %2 = alloc_stack [lexical] [var_decl] $InlineArray<16, UInt32>, var, name "a", type $InlineArray<16, UInt32>
+  %3 = integer_literal $Builtin.Int32, 7
+  %4 = struct $UInt32 (%3)
+  %5 = function_ref @$es11InlineArrayV9repeatingAByxq_Gq__tcfC$15__s6UInt32VTt1g5 : $@convention(thin) (UInt32) -> @out InlineArray<16, UInt32>
+  %6 = apply %5(%2, %4) : $@convention(thin) (UInt32) -> @out InlineArray<16, UInt32>
+  %7 = integer_literal $Builtin.Int64, -3750763034362895579
+  %15 = integer_literal $Builtin.Int64, 0
+  %16 = integer_literal $Builtin.Int64, 16
+  %24 = integer_literal $Builtin.Int64, 1
+  %25 = integer_literal $Builtin.Int1, -1
+  %26 = integer_literal $Builtin.Int64, 1000
+  %27 = struct $Int (%26)
+  %28 = function_ref @$e6values4DiceV4nextyS2iF : $@convention(method) (Int, @inout Dice) -> Int
+  %29 = integer_literal $Builtin.Int64, 4294967295
+  %30 = struct_element_addr %2, #InlineArray._storage
+  %31 = vector_base_addr %30
+  br bb2(%15)
+bb1:
+  br bb2(%37 : $Builtin.Int64)
+bb2(%35 : $Builtin.Int64):
+  %36 = builtin "sadd_with_overflow_Int64"(%35, %24, %25) : $(Builtin.Int64, Builtin.Int1)
+  %37 = tuple_extract %36, 0
+  %42 = apply %28(%27, %0) : $@convention(method) (Int, @inout Dice) -> Int
+  %43 = struct_extract %42, #Int._value
+  %44 = builtin "cmp_slt_Int64"(%43, %15) : $Builtin.Int1
+  cond_fail %44, "Negative value is not representable"
+  %46 = builtin "cmp_slt_Int64"(%29, %43) : $Builtin.Int1
+  cond_fail %46, "Not enough bits to represent the passed value"
+  %48 = builtin "truncOrBitCast_Int64_Int32"(%43) : $Builtin.Int32
+  %49 = struct $UInt32 (%48)
+  %51 = builtin "cmp_slt_Int64"(%35, %15) : $Builtin.Int1
+  %52 = builtin "cmp_sge_Int64"(%35, %16) : $Builtin.Int1
+  %53 = builtin "or_Int1"(%51, %52) : $Builtin.Int1
+  cond_fail %53, "Index out of bounds"
+  %55 = builtin "truncOrBitCast_Int64_Word"(%35) : $Builtin.Word
+  %56 = index_addr [projection] %31, %55
+  store %49 to %56
+  %58 = builtin "cmp_eq_Int64"(%37, %16) : $Builtin.Int1
+  cond_br %58, bb3, bb1
+bb3:
+  br bb5(%24)
+bb4:
+  br bb5(%78 : $Builtin.Int64)
+bb5(%72 : $Builtin.Int64):
+  %73 = builtin "cmp_slt_Int64"(%72, %24) : $Builtin.Int1
+  %74 = builtin "cmp_sge_Int64"(%72, %16) : $Builtin.Int1
+  %75 = builtin "or_Int1"(%73, %74) : $Builtin.Int1
+  cond_fail %75, "Index out of bounds"
+  %77 = builtin "sadd_with_overflow_Int64"(%72, %24, %25) : $(Builtin.Int64, Builtin.Int1)
+  %78 = tuple_extract %77, 0
+  %79 = tuple_extract %77, 1
+  cond_fail %79, "arithmetic overflow"
+  br bb6(%72)
+bb6(%88 : $Builtin.Int64):
+  %89 = builtin "cmp_slt_Int64"(%15, %88) : $Builtin.Int1
+  cond_br %89, bb7, bb8
+bb7:
+  %91 = builtin "ssub_with_overflow_Int64"(%88, %24, %25) : $(Builtin.Int64, Builtin.Int1)
+  %92 = tuple_extract %91, 0
+  %95 = builtin "cmp_slt_Int64"(%92, %15) : $Builtin.Int1
+  %96 = builtin "cmp_sge_Int64"(%92, %16) : $Builtin.Int1
+  %97 = builtin "or_Int1"(%95, %96) : $Builtin.Int1
+  cond_fail %97, "Index out of bounds"
+  %99 = builtin "truncOrBitCast_Int64_Word"(%92) : $Builtin.Word
+  %100 = vector_base_addr %30
+  %101 = index_addr [projection] %100, %99
+  %102 = struct_element_addr %101, #UInt32._value
+  %103 = load %102
+  %106 = builtin "cmp_slt_Int64"(%88, %15) : $Builtin.Int1
+  %107 = builtin "cmp_sge_Int64"(%88, %16) : $Builtin.Int1
+  %108 = builtin "or_Int1"(%106, %107) : $Builtin.Int1
+  cond_fail %108, "Index out of bounds"
+  %110 = builtin "truncOrBitCast_Int64_Word"(%88) : $Builtin.Word
+  %111 = vector_base_addr %30
+  %112 = index_addr [projection] %111, %110
+  %113 = struct_element_addr %112, #UInt32._value
+  %114 = load %113
+  %115 = builtin "cmp_ult_Int32"(%114, %103) : $Builtin.Int1
+  cond_br %115, bb10, bb13
+bb8:
+  br bb9
+bb9:
+  %118 = builtin "cmp_eq_Int64"(%78, %16) : $Builtin.Int1
+  cond_br %118, bb14, bb4
+bb10:
+  %123 = builtin "cmp_ne_Int64"(%92, %88) : $Builtin.Int1
+  cond_br %123, bb11, bb12
+bb11:
+  %127 = vector_base_addr %30
+  %128 = index_addr [stack_protection] %127, %99
+  %130 = load %128
+  %135 = vector_base_addr %30
+  %136 = index_addr [stack_protection] %135, %110
+  %142 = vector_base_addr %30
+  %143 = index_addr [stack_protection] %142, %99
+  %147 = load %136
+  store %147 to %143
+  %154 = vector_base_addr %30
+  %155 = index_addr [stack_protection] %154, %110
+  store %130 to %155
+  br bb6(%92)
+bb12:
+  br bb6(%92)
+bb13:
+  br bb9
+bb14:
+  %165 = global_addr @$e6values5tables11InlineArrayVy$8_SiGvp : $*InlineArray<9, Int>
+  %166 = vector_base_addr %30
+  %167 = integer_literal $Builtin.Int64, 1099511628211
+  %168 = integer_literal $Builtin.Int1, 0
+  %169 = integer_literal $Builtin.Int64, 29
+  %173 = integer_literal $Builtin.Word, 0
+  %174 = index_addr [projection] %166, %173
+  %175 = struct_element_addr %174, #UInt32._value
+  %176 = load %175
+  %177 = builtin "zextOrBitCast_Int32_Int64"(%176) : $Builtin.Int64
+  %179 = builtin "xor_Int64"(%7, %177) : $Builtin.Int64
+  %180 = builtin "umul_with_overflow_Int64"(%167, %179, %168) : $(Builtin.Int64, Builtin.Int1)
+  %181 = tuple_extract %180, 0
+  %188 = builtin "lshr_Int64"(%181, %169) : $Builtin.Int64
+  %189 = builtin "xor_Int64"(%181, %188) : $Builtin.Int64
+  %199 = integer_literal $Builtin.Word, 1
+  %200 = index_addr [projection] %166, %199
+  %201 = struct_element_addr %200, #UInt32._value
+  %202 = load %201
+  %203 = builtin "zextOrBitCast_Int32_Int64"(%202) : $Builtin.Int64
+  %205 = builtin "xor_Int64"(%189, %203) : $Builtin.Int64
+  %206 = builtin "umul_with_overflow_Int64"(%167, %205, %168) : $(Builtin.Int64, Builtin.Int1)
+  %207 = tuple_extract %206, 0
+  %214 = builtin "lshr_Int64"(%207, %169) : $Builtin.Int64
+  %215 = builtin "xor_Int64"(%207, %214) : $Builtin.Int64
+  %225 = integer_literal $Builtin.Word, 2
+  %226 = index_addr [projection] %166, %225
+  %227 = struct_element_addr %226, #UInt32._value
+  %228 = load %227
+  %229 = builtin "zextOrBitCast_Int32_Int64"(%228) : $Builtin.Int64
+  %231 = builtin "xor_Int64"(%215, %229) : $Builtin.Int64
+  %232 = builtin "umul_with_overflow_Int64"(%167, %231, %168) : $(Builtin.Int64, Builtin.Int1)
+  %233 = tuple_extract %232, 0
+  %240 = builtin "lshr_Int64"(%233, %169) : $Builtin.Int64
+  %241 = builtin "xor_Int64"(%233, %240) : $Builtin.Int64
+  %251 = integer_literal $Builtin.Word, 3
+  %252 = index_addr [projection] %166, %251
+  %253 = struct_element_addr %252, #UInt32._value
+  %254 = load %253
+  %255 = builtin "zextOrBitCast_Int32_Int64"(%254) : $Builtin.Int64
+  %257 = builtin "xor_Int64"(%241, %255) : $Builtin.Int64
+  %258 = builtin "umul_with_overflow_Int64"(%167, %257, %168) : $(Builtin.Int64, Builtin.Int1)
+  %259 = tuple_extract %258, 0
+  %266 = builtin "lshr_Int64"(%259, %169) : $Builtin.Int64
+  %267 = builtin "xor_Int64"(%259, %266) : $Builtin.Int64
+  %277 = integer_literal $Builtin.Word, 4
+  %278 = index_addr [projection] %166, %277
+  %279 = struct_element_addr %278, #UInt32._value
+  %280 = load %279
+  %281 = builtin "zextOrBitCast_Int32_Int64"(%280) : $Builtin.Int64
+  %283 = builtin "xor_Int64"(%267, %281) : $Builtin.Int64
+  %284 = builtin "umul_with_overflow_Int64"(%167, %283, %168) : $(Builtin.Int64, Builtin.Int1)
+  %285 = tuple_extract %284, 0
+  %292 = builtin "lshr_Int64"(%285, %169) : $Builtin.Int64
+  %293 = builtin "xor_Int64"(%285, %292) : $Builtin.Int64
+  %303 = integer_literal $Builtin.Word, 5
+  %304 = index_addr [projection] %166, %303
+  %305 = struct_element_addr %304, #UInt32._value
+  %306 = load %305
+  %307 = builtin "zextOrBitCast_Int32_Int64"(%306) : $Builtin.Int64
+  %309 = builtin "xor_Int64"(%293, %307) : $Builtin.Int64
+  %310 = builtin "umul_with_overflow_Int64"(%167, %309, %168) : $(Builtin.Int64, Builtin.Int1)
+  %311 = tuple_extract %310, 0
+  %318 = builtin "lshr_Int64"(%311, %169) : $Builtin.Int64
+  %319 = builtin "xor_Int64"(%311, %318) : $Builtin.Int64
+  %329 = integer_literal $Builtin.Word, 6
+  %330 = index_addr [projection] %166, %329
+  %331 = struct_element_addr %330, #UInt32._value
+  %332 = load %331
+  %333 = builtin "zextOrBitCast_Int32_Int64"(%332) : $Builtin.Int64
+  %335 = builtin "xor_Int64"(%319, %333) : $Builtin.Int64
+  %336 = builtin "umul_with_overflow_Int64"(%167, %335, %168) : $(Builtin.Int64, Builtin.Int1)
+  %337 = tuple_extract %336, 0
+  %344 = builtin "lshr_Int64"(%337, %169) : $Builtin.Int64
+  %345 = builtin "xor_Int64"(%337, %344) : $Builtin.Int64
+  %355 = integer_literal $Builtin.Word, 7
+  %356 = index_addr [projection] %166, %355
+  %357 = struct_element_addr %356, #UInt32._value
+  %358 = load %357
+  %359 = builtin "zextOrBitCast_Int32_Int64"(%358) : $Builtin.Int64
+  %361 = builtin "xor_Int64"(%345, %359) : $Builtin.Int64
+  %362 = builtin "umul_with_overflow_Int64"(%167, %361, %168) : $(Builtin.Int64, Builtin.Int1)
+  %363 = tuple_extract %362, 0
+  %370 = builtin "lshr_Int64"(%363, %169) : $Builtin.Int64
+  %371 = builtin "xor_Int64"(%363, %370) : $Builtin.Int64
+  %381 = integer_literal $Builtin.Word, 8
+  %382 = index_addr [projection] %166, %381
+  %383 = struct_element_addr %382, #UInt32._value
+  %384 = load %383
+  %385 = builtin "zextOrBitCast_Int32_Int64"(%384) : $Builtin.Int64
+  %387 = builtin "xor_Int64"(%371, %385) : $Builtin.Int64
+  %388 = builtin "umul_with_overflow_Int64"(%167, %387, %168) : $(Builtin.Int64, Builtin.Int1)
+  %389 = tuple_extract %388, 0
+  %396 = builtin "lshr_Int64"(%389, %169) : $Builtin.Int64
+  %397 = builtin "xor_Int64"(%389, %396) : $Builtin.Int64
+  %407 = integer_literal $Builtin.Word, 9
+  %408 = index_addr [projection] %166, %407
+  %409 = struct_element_addr %408, #UInt32._value
+  %410 = load %409
+  %411 = builtin "zextOrBitCast_Int32_Int64"(%410) : $Builtin.Int64
+  %413 = builtin "xor_Int64"(%397, %411) : $Builtin.Int64
+  %414 = builtin "umul_with_overflow_Int64"(%167, %413, %168) : $(Builtin.Int64, Builtin.Int1)
+  %415 = tuple_extract %414, 0
+  %422 = builtin "lshr_Int64"(%415, %169) : $Builtin.Int64
+  %423 = builtin "xor_Int64"(%415, %422) : $Builtin.Int64
+  %433 = integer_literal $Builtin.Word, 10
+  %434 = index_addr [projection] %166, %433
+  %435 = struct_element_addr %434, #UInt32._value
+  %436 = load %435
+  %437 = builtin "zextOrBitCast_Int32_Int64"(%436) : $Builtin.Int64
+  %439 = builtin "xor_Int64"(%423, %437) : $Builtin.Int64
+  %440 = builtin "umul_with_overflow_Int64"(%167, %439, %168) : $(Builtin.Int64, Builtin.Int1)
+  %441 = tuple_extract %440, 0
+  %448 = builtin "lshr_Int64"(%441, %169) : $Builtin.Int64
+  %449 = builtin "xor_Int64"(%441, %448) : $Builtin.Int64
+  %459 = integer_literal $Builtin.Word, 11
+  %460 = index_addr [projection] %166, %459
+  %461 = struct_element_addr %460, #UInt32._value
+  %462 = load %461
+  %463 = builtin "zextOrBitCast_Int32_Int64"(%462) : $Builtin.Int64
+  %465 = builtin "xor_Int64"(%449, %463) : $Builtin.Int64
+  %466 = builtin "umul_with_overflow_Int64"(%167, %465, %168) : $(Builtin.Int64, Builtin.Int1)
+  %467 = tuple_extract %466, 0
+  %474 = builtin "lshr_Int64"(%467, %169) : $Builtin.Int64
+  %475 = builtin "xor_Int64"(%467, %474) : $Builtin.Int64
+  %485 = integer_literal $Builtin.Word, 12
+  %486 = index_addr [projection] %166, %485
+  %487 = struct_element_addr %486, #UInt32._value
+  %488 = load %487
+  %489 = builtin "zextOrBitCast_Int32_Int64"(%488) : $Builtin.Int64
+  %491 = builtin "xor_Int64"(%475, %489) : $Builtin.Int64
+  %492 = builtin "umul_with_overflow_Int64"(%167, %491, %168) : $(Builtin.Int64, Builtin.Int1)
+  %493 = tuple_extract %492, 0
+  %500 = builtin "lshr_Int64"(%493, %169) : $Builtin.Int64
+  %501 = builtin "xor_Int64"(%493, %500) : $Builtin.Int64
+  %511 = integer_literal $Builtin.Word, 13
+  %512 = index_addr [projection] %166, %511
+  %513 = struct_element_addr %512, #UInt32._value
+  %514 = load %513
+  %515 = builtin "zextOrBitCast_Int32_Int64"(%514) : $Builtin.Int64
+  %517 = builtin "xor_Int64"(%501, %515) : $Builtin.Int64
+  %518 = builtin "umul_with_overflow_Int64"(%167, %517, %168) : $(Builtin.Int64, Builtin.Int1)
+  %519 = tuple_extract %518, 0
+  %526 = builtin "lshr_Int64"(%519, %169) : $Builtin.Int64
+  %527 = builtin "xor_Int64"(%519, %526) : $Builtin.Int64
+  %537 = integer_literal $Builtin.Word, 14
+  %538 = index_addr [projection] %166, %537
+  %539 = struct_element_addr %538, #UInt32._value
+  %540 = load %539
+  %541 = builtin "zextOrBitCast_Int32_Int64"(%540) : $Builtin.Int64
+  %543 = builtin "xor_Int64"(%527, %541) : $Builtin.Int64
+  %544 = builtin "umul_with_overflow_Int64"(%167, %543, %168) : $(Builtin.Int64, Builtin.Int1)
+  %545 = tuple_extract %544, 0
+  %552 = builtin "lshr_Int64"(%545, %169) : $Builtin.Int64
+  %553 = builtin "xor_Int64"(%545, %552) : $Builtin.Int64
+  %563 = integer_literal $Builtin.Word, 15
+  %564 = index_addr [projection] %166, %563
+  %565 = struct_element_addr %564, #UInt32._value
+  %566 = load %565
+  %567 = builtin "zextOrBitCast_Int32_Int64"(%566) : $Builtin.Int64
+  %569 = builtin "xor_Int64"(%553, %567) : $Builtin.Int64
+  %570 = builtin "umul_with_overflow_Int64"(%167, %569, %168) : $(Builtin.Int64, Builtin.Int1)
+  %571 = tuple_extract %570, 0
+  %578 = builtin "lshr_Int64"(%571, %169) : $Builtin.Int64
+  %579 = builtin "xor_Int64"(%571, %578) : $Builtin.Int64
+  %586 = load %2
+  %588 = alloc_stack [lexical] $InlineArray<16, UInt32>
+  store %586 to %588
+  %590 = struct_element_addr %588, #InlineArray._storage
+  %591 = vector_base_addr %590
+  %592 = index_addr [projection] %591, %251
+  %593 = struct_element_addr %592, #UInt32._value
+  %594 = load %593
+  %595 = builtin "zextOrBitCast_Int32_Int64"(%594) : $Builtin.Int64
+  dealloc_stack %588
+  %598 = builtin "xor_Int64"(%579, %595) : $Builtin.Int64
+  %599 = builtin "umul_with_overflow_Int64"(%167, %598, %168) : $(Builtin.Int64, Builtin.Int1)
+  %600 = tuple_extract %599, 0
+  %607 = builtin "lshr_Int64"(%600, %169) : $Builtin.Int64
+  %608 = builtin "xor_Int64"(%600, %607) : $Builtin.Int64
+  %616 = builtin "xor_Int64"(%608, %24) : $Builtin.Int64
+  %617 = builtin "umul_with_overflow_Int64"(%167, %616, %168) : $(Builtin.Int64, Builtin.Int1)
+  %618 = tuple_extract %617, 0
+  %625 = builtin "lshr_Int64"(%618, %169) : $Builtin.Int64
+  %626 = builtin "xor_Int64"(%618, %625) : $Builtin.Int64
+  %636 = struct_element_addr %165, #InlineArray._storage
+  %637 = vector_base_addr %636
+  %638 = vector_base_addr %636
+  %639 = vector_base_addr %636
+  %643 = index_addr [projection] %637, %173
+  %644 = struct_element_addr %643, #Int._value
+  %645 = load %644
+  %646 = index_addr [projection] %638, %199
+  %647 = struct_element_addr %646, #Int._value
+  %648 = load %647
+  %649 = builtin "smul_with_overflow_Int64"(%648, %645, %168) : $(Builtin.Int64, Builtin.Int1)
+  %650 = tuple_extract %649, 0
+  %651 = struct $Int (%650)
+  %652 = index_addr [projection] %639, %173
+  store %651 to %652
+  %657 = index_addr [projection] %638, %225
+  %658 = struct_element_addr %657, #Int._value
+  %659 = load %658
+  %660 = builtin "smul_with_overflow_Int64"(%659, %648, %168) : $(Builtin.Int64, Builtin.Int1)
+  %661 = tuple_extract %660, 0
+  %662 = struct $Int (%661)
+  %663 = index_addr [projection] %639, %199
+  store %662 to %663
+  %668 = index_addr [projection] %638, %251
+  %669 = struct_element_addr %668, #Int._value
+  %670 = load %669
+  %671 = builtin "smul_with_overflow_Int64"(%670, %659, %168) : $(Builtin.Int64, Builtin.Int1)
+  %672 = tuple_extract %671, 0
+  %673 = struct $Int (%672)
+  %674 = index_addr [projection] %639, %225
+  store %673 to %674
+  %679 = index_addr [projection] %638, %277
+  %680 = struct_element_addr %679, #Int._value
+  %681 = load %680
+  %682 = builtin "smul_with_overflow_Int64"(%681, %670, %168) : $(Builtin.Int64, Builtin.Int1)
+  %683 = tuple_extract %682, 0
+  %684 = struct $Int (%683)
+  %685 = index_addr [projection] %639, %251
+  store %684 to %685
+  %690 = index_addr [projection] %638, %303
+  %691 = struct_element_addr %690, #Int._value
+  %692 = load %691
+  %693 = builtin "smul_with_overflow_Int64"(%692, %681, %168) : $(Builtin.Int64, Builtin.Int1)
+  %694 = tuple_extract %693, 0
+  %695 = struct $Int (%694)
+  %696 = index_addr [projection] %639, %277
+  store %695 to %696
+  %701 = index_addr [projection] %638, %329
+  %702 = struct_element_addr %701, #Int._value
+  %703 = load %702
+  %704 = builtin "smul_with_overflow_Int64"(%703, %692, %168) : $(Builtin.Int64, Builtin.Int1)
+  %705 = tuple_extract %704, 0
+  %706 = struct $Int (%705)
+  %707 = index_addr [projection] %639, %303
+  store %706 to %707
+  %712 = index_addr [projection] %638, %355
+  %713 = struct_element_addr %712, #Int._value
+  %714 = load %713
+  %715 = builtin "smul_with_overflow_Int64"(%714, %703, %168) : $(Builtin.Int64, Builtin.Int1)
+  %716 = tuple_extract %715, 0
+  %717 = struct $Int (%716)
+  %718 = index_addr [projection] %639, %329
+  store %717 to %718
+  %723 = index_addr [projection] %638, %381
+  %724 = struct_element_addr %723, #Int._value
+  %725 = load %724
+  %726 = builtin "smul_with_overflow_Int64"(%725, %714, %168) : $(Builtin.Int64, Builtin.Int1)
+  %727 = tuple_extract %726, 0
+  %728 = struct $Int (%727)
+  %729 = index_addr [projection] %639, %355
+  store %728 to %729
+  %734 = builtin "smul_with_overflow_Int64"(%650, %725, %168) : $(Builtin.Int64, Builtin.Int1)
+  %735 = tuple_extract %734, 0
+  %736 = struct $Int (%735)
+  %737 = index_addr [projection] %639, %381
+  store %736 to %737
+  %744 = builtin "xor_Int64"(%626, %650) : $Builtin.Int64
+  %745 = builtin "umul_with_overflow_Int64"(%167, %744, %168) : $(Builtin.Int64, Builtin.Int1)
+  %746 = tuple_extract %745, 0
+  %753 = builtin "lshr_Int64"(%746, %169) : $Builtin.Int64
+  %754 = builtin "xor_Int64"(%746, %753) : $Builtin.Int64
+  %766 = builtin "xor_Int64"(%754, %661) : $Builtin.Int64
+  %767 = builtin "umul_with_overflow_Int64"(%167, %766, %168) : $(Builtin.Int64, Builtin.Int1)
+  %768 = tuple_extract %767, 0
+  %775 = builtin "lshr_Int64"(%768, %169) : $Builtin.Int64
+  %776 = builtin "xor_Int64"(%768, %775) : $Builtin.Int64
+  %788 = builtin "xor_Int64"(%776, %672) : $Builtin.Int64
+  %789 = builtin "umul_with_overflow_Int64"(%167, %788, %168) : $(Builtin.Int64, Builtin.Int1)
+  %790 = tuple_extract %789, 0
+  %797 = builtin "lshr_Int64"(%790, %169) : $Builtin.Int64
+  %798 = builtin "xor_Int64"(%790, %797) : $Builtin.Int64
+  %810 = builtin "xor_Int64"(%798, %683) : $Builtin.Int64
+  %811 = builtin "umul_with_overflow_Int64"(%167, %810, %168) : $(Builtin.Int64, Builtin.Int1)
+  %812 = tuple_extract %811, 0
+  %819 = builtin "lshr_Int64"(%812, %169) : $Builtin.Int64
+  %820 = builtin "xor_Int64"(%812, %819) : $Builtin.Int64
+  %832 = builtin "xor_Int64"(%820, %694) : $Builtin.Int64
+  %833 = builtin "umul_with_overflow_Int64"(%167, %832, %168) : $(Builtin.Int64, Builtin.Int1)
+  %834 = tuple_extract %833, 0
+  %841 = builtin "lshr_Int64"(%834, %169) : $Builtin.Int64
+  %842 = builtin "xor_Int64"(%834, %841) : $Builtin.Int64
+  %854 = builtin "xor_Int64"(%842, %705) : $Builtin.Int64
+  %855 = builtin "umul_with_overflow_Int64"(%167, %854, %168) : $(Builtin.Int64, Builtin.Int1)
+  %856 = tuple_extract %855, 0
+  %863 = builtin "lshr_Int64"(%856, %169) : $Builtin.Int64
+  %864 = builtin "xor_Int64"(%856, %863) : $Builtin.Int64
+  %876 = builtin "xor_Int64"(%864, %716) : $Builtin.Int64
+  %877 = builtin "umul_with_overflow_Int64"(%167, %876, %168) : $(Builtin.Int64, Builtin.Int1)
+  %878 = tuple_extract %877, 0
+  %885 = builtin "lshr_Int64"(%878, %169) : $Builtin.Int64
+  %886 = builtin "xor_Int64"(%878, %885) : $Builtin.Int64
+  %898 = builtin "xor_Int64"(%886, %727) : $Builtin.Int64
+  %899 = builtin "umul_with_overflow_Int64"(%167, %898, %168) : $(Builtin.Int64, Builtin.Int1)
+  %900 = tuple_extract %899, 0
+  %907 = builtin "lshr_Int64"(%900, %169) : $Builtin.Int64
+  %908 = builtin "xor_Int64"(%900, %907) : $Builtin.Int64
+  %920 = builtin "xor_Int64"(%908, %735) : $Builtin.Int64
+  %921 = builtin "umul_with_overflow_Int64"(%167, %920, %168) : $(Builtin.Int64, Builtin.Int1)
+  %922 = tuple_extract %921, 0
+  %929 = builtin "lshr_Int64"(%922, %169) : $Builtin.Int64
+  %930 = builtin "xor_Int64"(%922, %929) : $Builtin.Int64
+  %937 = struct $UInt64 (%930)
+  dealloc_stack %2
+  return %937
+}
+
+sil shared @$es11InlineArrayV9repeatingAByxq_Gq__tcfC$15__s6UInt32VTt1g5 : $@convention(thin) (UInt32) -> @out InlineArray<16, UInt32> {
+[%0: write v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $*InlineArray<16, UInt32>, %1 : $UInt32):
+  %6 = struct_element_addr %0, #InlineArray._storage
+  %7 = builtin "prepareInitialization"(%6) : $()
+  %18 = vector_base_addr %6
+  %22 = integer_literal $Builtin.Word, 0
+  %23 = index_addr [stack_protection] [projection] %18, %22
+  store %1 to %23
+  %28 = integer_literal $Builtin.Word, 1
+  %29 = index_addr [stack_protection] [projection] %18, %28
+  store %1 to %29
+  %34 = integer_literal $Builtin.Word, 2
+  %35 = index_addr [stack_protection] [projection] %18, %34
+  store %1 to %35
+  %40 = integer_literal $Builtin.Word, 3
+  %41 = index_addr [stack_protection] [projection] %18, %40
+  store %1 to %41
+  %46 = integer_literal $Builtin.Word, 4
+  %47 = index_addr [stack_protection] [projection] %18, %46
+  store %1 to %47
+  %52 = integer_literal $Builtin.Word, 5
+  %53 = index_addr [stack_protection] [projection] %18, %52
+  store %1 to %53
+  %58 = integer_literal $Builtin.Word, 6
+  %59 = index_addr [stack_protection] [projection] %18, %58
+  store %1 to %59
+  %64 = integer_literal $Builtin.Word, 7
+  %65 = index_addr [stack_protection] [projection] %18, %64
+  store %1 to %65
+  %70 = integer_literal $Builtin.Word, 8
+  %71 = index_addr [stack_protection] [projection] %18, %70
+  store %1 to %71
+  %76 = integer_literal $Builtin.Word, 9
+  %77 = index_addr [stack_protection] [projection] %18, %76
+  store %1 to %77
+  %82 = integer_literal $Builtin.Word, 10
+  %83 = index_addr [stack_protection] [projection] %18, %82
+  store %1 to %83
+  %88 = integer_literal $Builtin.Word, 11
+  %89 = index_addr [stack_protection] [projection] %18, %88
+  store %1 to %89
+  %94 = integer_literal $Builtin.Word, 12
+  %95 = index_addr [stack_protection] [projection] %18, %94
+  store %1 to %95
+  %100 = integer_literal $Builtin.Word, 13
+  %101 = index_addr [stack_protection] [projection] %18, %100
+  store %1 to %101
+  %106 = integer_literal $Builtin.Word, 14
+  %107 = index_addr [stack_protection] [projection] %18, %106
+  store %1 to %107
+  %112 = integer_literal $Builtin.Word, 15
+  %113 = index_addr [stack_protection] [projection] %18, %112
+  store %1 to %113
+  %115 = tuple ()
+  return %115
+}
+
+sil [noinline] @$e6values3putyys5UInt8VF : $@convention(thin) (UInt8) -> () {
+[global: read,write,deinit_barrier]
+bb0(%0 : $UInt8):
+  %2 = integer_literal $Builtin.Word, 4303355904
+  %3 = builtin "inttoptr_Word"(%2) : $Builtin.RawPointer
+  %4 = pointer_to_address %3 to [strict] $*UInt64
+  %5 = struct_element_addr %4, #UInt64._value
+  %6 = load %5
+  %7 = integer_literal $Builtin.Int64, 9223372036854775807
+  %8 = builtin "cmp_ult_Int64"(%7, %6) : $Builtin.Int1
+  cond_fail %8, "Not enough bits to represent the passed value"
+  %11 = integer_literal $Builtin.Word, 4303355920
+  %12 = builtin "inttoptr_Word"(%11) : $Builtin.RawPointer
+  %13 = builtin "truncOrBitCast_Int64_Word"(%6) : $Builtin.Word
+  %14 = pointer_to_address %12 to [strict] $*UInt8
+  %15 = index_addr [stack_protection] %14, %13
+  store %0 to %15
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "sadd_with_overflow_Int64"(%6, %17, %18) : $(Builtin.Int64, Builtin.Int1)
+  %20 = tuple_extract %19, 0
+  %21 = integer_literal $Builtin.Int64, 0
+  %22 = builtin "cmp_slt_Int64"(%20, %21) : $Builtin.Int1
+  cond_fail %22, "Negative value is not representable"
+  %24 = struct $UInt64 (%20)
+  store %24 to %4
+  %26 = tuple ()
+  return %26
+}
+
+sil [thunk] [asmname "memcpy"] @$e6values11preludeCopyyS2v_SVSitFTo : $@convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %3 = function_ref @$e6values11preludeCopyyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e6values11preludeCopyyS2v_SVSitF : $@convention(thin) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> UnsafeMutableRawPointer {
+[%0: read v**.c*.v**, write v**.c*.v**]
+[%1: read v**.c*.v**, write v**.c*.v**]
+[global: read,write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $UnsafeRawPointer, %2 : $Int):
+  %6 = integer_literal $Builtin.Int64, 0
+  %8 = struct_extract %2, #Int._value
+  %9 = builtin "cmp_slt_Int64"(%6, %8) : $Builtin.Int1
+  cond_br %9, bb2, bb1
+bb1:
+  br bb6
+bb2:
+  %12 = struct_extract %1, #UnsafeRawPointer._rawValue
+  %13 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %14 = integer_literal $Builtin.Int64, 1
+  %15 = integer_literal $Builtin.Int1, -1
+  br bb5(%6)
+bb3:
+  br bb6
+bb4:
+  br bb5(%28 : $Builtin.Int64)
+bb5(%19 : $Builtin.Int64):
+  %20 = builtin "truncOrBitCast_Int64_Word"(%19) : $Builtin.Word
+  %21 = index_raw_pointer %12, %20
+  %22 = pointer_to_address %21 to $*UInt8
+  %23 = load %22
+  %24 = index_raw_pointer %13, %20
+  %25 = pointer_to_address %24 to [align=1] $*UInt8
+  store %23 to %25
+  %27 = builtin "sadd_with_overflow_Int64"(%19, %14, %15) : $(Builtin.Int64, Builtin.Int1)
+  %28 = tuple_extract %27, 0
+  %29 = tuple_extract %27, 1
+  cond_fail %29, "arithmetic overflow"
+  %32 = builtin "cmp_slt_Int64"(%28, %8) : $Builtin.Int1
+  cond_br %32, bb4, bb3
+bb6:
+  return %0
+}
+
+sil [thunk] [asmname "memset"] @$e6values11preludeFillyS2v_s5Int32VSitFTo : $@convention(c) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer {
+[%0: write v**.c*.v**]
+[global: write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int32, %2 : $Int):
+  %3 = function_ref @$e6values11preludeFillyS2v_s5Int32VSitF : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer
+  return %4
+}
+
+sil @$e6values11preludeFillyS2v_s5Int32VSitF : $@convention(thin) (UnsafeMutableRawPointer, Int32, Int) -> UnsafeMutableRawPointer {
+[%0: write v**.c*.v**]
+[global: write,deinit_barrier]
+bb0(%0 : $UnsafeMutableRawPointer, %1 : $Int32, %2 : $Int):
+  %6 = integer_literal $Builtin.Int64, 0
+  %8 = struct_extract %2, #Int._value
+  %9 = builtin "cmp_slt_Int64"(%6, %8) : $Builtin.Int1
+  cond_br %9, bb2, bb1
+bb1:
+  br bb6
+bb2:
+  %12 = struct_extract %1, #Int32._value
+  %13 = builtin "sextOrBitCast_Int32_Int64"(%12) : $Builtin.Int64
+  %14 = builtin "truncOrBitCast_Int64_Int8"(%13) : $Builtin.Int8
+  %15 = struct $UInt8 (%14)
+  %16 = struct_extract %0, #UnsafeMutableRawPointer._rawValue
+  %17 = integer_literal $Builtin.Int64, 1
+  %18 = integer_literal $Builtin.Int1, -1
+  br bb5(%6)
+bb3:
+  br bb6
+bb4:
+  br bb5(%28 : $Builtin.Int64)
+bb5(%22 : $Builtin.Int64):
+  %23 = builtin "truncOrBitCast_Int64_Word"(%22) : $Builtin.Word
+  %24 = index_raw_pointer %16, %23
+  %25 = pointer_to_address %24 to [align=1] $*UInt8
+  store %15 to %25
+  %27 = builtin "sadd_with_overflow_Int64"(%22, %17, %18) : $(Builtin.Int64, Builtin.Int1)
+  %28 = tuple_extract %27, 0
+  %29 = tuple_extract %27, 1
+  cond_fail %29, "arithmetic overflow"
+  %32 = builtin "cmp_slt_Int64"(%28, %8) : $Builtin.Int1
+  cond_br %32, bb4, bb3
+bb6:
+  return %0
+}
+
+sil [thunk] [asmname "trunc"] @$e6values12preludeTruncyS2dFTo : $@convention(c) (Double) -> Double {
+[global: ]
+bb0(%0 : $Double):
+  %1 = function_ref @$e6values12preludeTruncyS2dF : $@convention(thin) (Double) -> Double
+  %2 = apply %1(%0) : $@convention(thin) (Double) -> Double
+  return %2
+}
+
+sil @$e6values12preludeTruncyS2dF : $@convention(thin) (Double) -> Double {
+[global: ]
+bb0(%0 : $Double):
+  %3 = struct_extract %0, #Double._value
+  %4 = builtin "int_fabs_FPIEEE64"(%3) : $Builtin.FPIEEE64
+  %5 = float_literal $Builtin.FPIEEE64, 0x4330000000000000
+  %6 = builtin "fcmp_olt_FPIEEE64"(%4, %5) : $Builtin.Int1
+  cond_br %6, bb2, bb1
+bb1:
+  br bb7(%0)
+bb2:
+  %9 = builtin "bitcast_FPIEEE64_Int64"(%3) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 52
+  %11 = builtin "lshr_Int64"(%9, %10) : $Builtin.Int64
+  %12 = integer_literal $Builtin.Int64, 2047
+  %13 = builtin "and_Int64"(%11, %12) : $Builtin.Int64
+  %14 = builtin "cmp_uge_Int64"(%13, %12) : $Builtin.Int1
+  cond_fail %14, "Double value cannot be converted to Int64 because it is either infinite or NaN"
+  %16 = float_literal $Builtin.FPIEEE64, 0xC3E0000000000001
+  %17 = builtin "fcmp_olt_FPIEEE64"(%16, %3) : $Builtin.Int1
+  %18 = integer_literal $Builtin.Int1, -1
+  %19 = builtin "xor_Int1"(%17, %18) : $Builtin.Int1
+  cond_fail %19, "Double value cannot be converted to Int64 because the result would be less than Int64.min"
+  %21 = float_literal $Builtin.FPIEEE64, 0x43E0000000000000
+  %22 = builtin "fcmp_olt_FPIEEE64"(%3, %21) : $Builtin.Int1
+  %23 = builtin "xor_Int1"(%22, %18) : $Builtin.Int1
+  cond_fail %23, "Double value cannot be converted to Int64 because the result would be greater than Int64.max"
+  %25 = builtin "fptosi_FPIEEE64_Int64"(%3) : $Builtin.Int64
+  %28 = builtin "sitofp_Int64_FPIEEE64"(%25) : $Builtin.FPIEEE64
+  %30 = struct $Double (%28)
+  %32 = float_literal $Builtin.FPIEEE64, 0x0
+  %33 = builtin "fcmp_oeq_FPIEEE64"(%28, %32) : $Builtin.Int1
+  cond_br %33, bb3, bb6
+bb3:
+  %37 = integer_literal $Builtin.Int64, 63
+  %38 = builtin "lshr_Int64"(%9, %37) : $Builtin.Int64
+  %40 = integer_literal $Builtin.Int64, 0
+  %41 = builtin "cmp_eq_Int64"(%38, %40) : $Builtin.Int1
+  cond_br %41, bb5, bb4
+bb4:
+  %43 = integer_literal $Builtin.Int64, 1
+  %44 = builtin "cmp_ne_Int64"(%38, %43) : $Builtin.Int1
+  cond_fail %44, "Unexpectedly found nil while unwrapping an Optional value"
+  %47 = float_literal $Builtin.FPIEEE64, 0x8000000000000000
+  %48 = struct $Double (%47)
+  br bb7(%48)
+bb5:
+  br bb7(%30)
+bb6:
+  br bb7(%30)
+bb7(%53 : $Double):
+  return %53
+}
+
+sil [thunk] [asmname "_swift_reportErrorAt"] @$e6values13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtFTo : $@convention(c) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> () {
+[%0: noescape **]
+[%2: noescape **]
+[global: ]
+bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
+  %6 = function_ref @$e6values13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  %7 = apply %6(%0, %1, %2, %3, %4, %5) : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> ()
+  return %7
+}
+
+sil @$e6values13preludeReportyySPys5UInt8VGSg_SiAFS2is6UInt64VtF : $@convention(thin) (Optional<UnsafePointer<UInt8>>, Int, Optional<UnsafePointer<UInt8>>, Int, Int, UInt64) -> () {
+[%0: noescape **]
+[%2: noescape **]
+[global: ]
+bb0(%0 : $Optional<UnsafePointer<UInt8>>, %1 : $Int, %2 : $Optional<UnsafePointer<UInt8>>, %3 : $Int, %4 : $Int, %5 : $UInt64):
+  %12 = tuple ()
+  return %12
+}
+
+sil [thunk] [asmname "swift_once"] @$e6values11preludeOnceyySpySiG_ySvSgXCADtFTo : $@convention(c) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> () {
+[%0: noescape **, read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%2: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutablePointer<Int>, %1 : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> (), %2 : $Optional<UnsafeMutableRawPointer>):
+  %3 = function_ref @$e6values11preludeOnceyySpySiG_ySvSgXCADtF : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> ()
+  %4 = apply %3(%0, %1, %2) : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> ()
+  return %4
+}
+
+sil @$e6values11preludeOnceyySpySiG_ySvSgXCADtF : $@convention(thin) (UnsafeMutablePointer<Int>, @convention(c) (Optional<UnsafeMutableRawPointer>) -> (), Optional<UnsafeMutableRawPointer>) -> () {
+[%0: noescape **, read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%2: read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $UnsafeMutablePointer<Int>, %1 : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> (), %2 : $Optional<UnsafeMutableRawPointer>):
+  %6 = struct_extract %0, #UnsafeMutablePointer._rawValue
+  %7 = pointer_to_address %6 to [strict] $*Int
+  %8 = struct_element_addr %7, #Int._value
+  %9 = load %8
+  %10 = integer_literal $Builtin.Int64, -1
+  %11 = builtin "cmp_eq_Int64"(%9, %10) : $Builtin.Int1
+  cond_br %11, bb1, bb2
+bb1:
+  br bb3
+bb2:
+  %14 = apply %1(%2) : $@convention(c) (Optional<UnsafeMutableRawPointer>) -> ()
+  %15 = struct $Int (%10)
+  store %15 to %7
+  br bb3
+bb3:
+  %18 = tuple ()
+  return %18
+}
+

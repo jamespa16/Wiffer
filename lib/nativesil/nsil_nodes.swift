@@ -16,6 +16,8 @@ public class NsilValueNode: NsilObject {
   final var storedOwnership = BridgedValue.Ownership.None
   /// The instruction kind; meaningless in other nodes.
   final var nsilKind = NsilInstKind.unreachableInst
+  /// A debug_value has used it at some time: spares a search through all uses.
+  final var hadDebugUse = false
   final var flags = NsilNodeFlags()
   final var firstUse: UnsafeMutablePointer<NsilOperand>? = nil
   final var nsilValueType = BridgedType()
@@ -69,6 +71,7 @@ extension UnsafeMutablePointer where Pointee == NsilOperand {
     pointee.nextUse = v.firstUse
     v.firstUse?.pointee.previousUse = self
     v.firstUse = self
+    if nsilInst(pointee.user).nsilKind == .debugValueInst { v.hadDebugUse = true }
   }
   /// Removes it. `nextUse` stays, so that an iteration over the uses which stands at
   /// this operand can go on.
@@ -175,6 +178,9 @@ public class NsilBlockNode: NsilObject {
   final var firstPred: UnsafeMutablePointer<NsilSuccessor>? = nil
   final var setBits: UInt32 = 0
   final var setID: UInt32 = 0
+  /// Different for all blocks that the function has had, and below its `blockNumbers`:
+  /// analyses index arrays with it. Not the position.
+  final var nsilNumber: Int32 = 0
 }
 
 @inline(__always) func nsilInst(_ p: SwiftObject) -> NsilInstNode { p.getAs(NsilInstNode.self) }
@@ -202,8 +208,8 @@ extension NsilModule {
       n.nsilOperands = ops
       n.numOperands = Int32(count)
       n.numTypeDependent = Int32(typeDependent.count)
-      // In reverse order, so that the use list of a value used twice is in order.
-      for i in stride(from: count - 1, through: 0, by: -1) {
+      // In upstream's order: of a value used twice, the last operand is the first use.
+      for i in 0 ..< count {
         (ops + i).initialize(to: NsilOperand(value: nil, nextUse: nil, previousUse: nil, user: p))
         (ops + i).link(to: i < operands.count ? operands[i] : typeDependent[i - operands.count])
       }
@@ -231,7 +237,7 @@ extension NsilModule {
     let s = successorPool.allocate(targets.count)
     e.successors = s
     e.numSuccessors = targets.count
-    for i in stride(from: targets.count - 1, through: 0, by: -1) {
+    for i in 0 ..< targets.count {
       (s + i).initialize(to: NsilSuccessor(target: nil, next: nil, previous: nil, terminator: p))
       (s + i).link(to: targets[i])
     }
@@ -248,7 +254,7 @@ extension NsilModule {
     if count == 0 { return }
     let ops = operandPool.allocate(count)
     n.nsilOperands = ops
-    for i in stride(from: count - 1, through: 0, by: -1) {
+    for i in 0 ..< count {
       (ops + i).initialize(to: NsilOperand(value: nil, nextUse: nil, previousUse: nil, user: p))
       (ops + i).link(to: i < operands.count ? operands[i] : typeDependent[i - operands.count])
     }
@@ -390,6 +396,8 @@ extension NsilModule {
   func insertBlock(_ p: SwiftObject, in function: SwiftObject, after: SwiftObject?) {
     let b = nsilBlock(p), f = function.getAs(NsilFunctionNode.self)
     b.parent = function
+    b.nsilNumber = f.blockNumbers
+    f.blockNumbers += 1
     b.nsilPrevious = after
     b.nsilNext = after == nil ? f.firstBlock : nsilBlock(after!).nsilNext
     if let a = after { nsilBlock(a).nsilNext = p } else { f.firstBlock = p }

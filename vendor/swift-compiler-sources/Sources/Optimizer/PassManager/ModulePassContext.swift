@@ -10,9 +10,9 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
-import OptimizerBridging
+// import AST
+// import SIL
+// import OptimizerBridging
 
 /// The context which is passed to a `ModulePass`'s run-function.
 ///

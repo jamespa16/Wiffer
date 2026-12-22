@@ -299,6 +299,18 @@ address as this machine is now ignored.
 
 ---
 
+### 13. FAT32: a removed file's clusters can be freed before its entry is
+
+**Low.** `fat32.swift` (`remove`). Found on 2026-12-21 by SH12's power-cut test, not
+part of the review above. **Open.**
+
+`remove` marks the directory entry deleted and then frees the clusters, with no flush
+between the two. On a drive that reorders writes between flushes, a power cut can leave
+an entry that points at free clusters. `wbuild install` still leaves a bootable entry
+then, but fsck reports the file, and running the install again may not work.
+
+---
+
 ## Not reviewed
 
 The JavaScript engine, DOM, HTML/CSS/layout, image decoders, most of the GUI, SMP

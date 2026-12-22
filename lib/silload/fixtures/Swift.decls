@@ -1,4 +1,4 @@
-struct _InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
+@_addressableForDependencies struct _InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
 @_hasStorage var _storage: Builtin.FixedArray<τ_0_0, τ_0_1>
 }
 extension _InlineArray : Copyable where Element : Copyable {
@@ -45,7 +45,7 @@ extension AnyHashable : CustomDebugStringConvertible {
 }
 extension AnyHashable : _HasCustomAnyHashableRepresentation {
 }
-struct Array<Element> : _DestructorSafeContainer {
+@_eagerMove struct Array<Element> : _DestructorSafeContainer {
 typealias _Buffer = _ContiguousArrayBuffer<Element>
 @_hasStorage var _buffer: _ContiguousArrayBuffer<Element>
 }
@@ -344,7 +344,7 @@ extension CollectionDifference.Change : Sendable where ChangeElement : Sendable 
 }
 extension CollectionDifference.Index : Sendable where ChangeElement : Sendable {
 }
-struct CollectionOfOne<Element> {
+@_addressableForDependencies struct CollectionOfOne<Element> {
 @_hasStorage var _element: Element
 }
 extension CollectionOfOne {
@@ -439,7 +439,7 @@ protocol _DestructorSafeContainer {
 @_rawLayout(like: Value, movesAsLike) struct ConstCell<Value> : ~Copyable where Value : ~Copyable {
 deinit
 }
-struct ContiguousArray<Element> : _DestructorSafeContainer {
+@_eagerMove struct ContiguousArray<Element> : _DestructorSafeContainer {
 typealias _Buffer = _ContiguousArrayBuffer<Element>
 @_hasStorage var _buffer: _ContiguousArrayBuffer<Element>
 }
@@ -554,7 +554,7 @@ extension CVaListPointer : CustomDebugStringConvertible {
 }
 extension CVaListPointer : Sendable {
 }
-struct Dictionary<Key, Value> where Key : Hashable {
+@_eagerMove struct Dictionary<Key, Value> where Key : Hashable {
 typealias Element = (key: Key, value: Value)
 @_hasStorage var _variant: Dictionary<Key, Value>._Variant
 }
@@ -1452,7 +1452,7 @@ extension DefaultIndices : RandomAccessCollection where Elements : RandomAccessC
 }
 extension DefaultIndices : Sendable where Elements : Sendable, Elements.Index : Sendable {
 }
-struct InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
+@_addressableForDependencies struct InlineArray<let count : Int, Element> : ~Copyable where Element : ~Copyable {
 @_hasStorage var _storage: Builtin.FixedArray<τ_0_0, τ_0_1>
 }
 extension InlineArray : Copyable where Element : Copyable {
@@ -1773,7 +1773,7 @@ typealias Element = Base.Element.Element
 }
 extension JoinedSequence : Sequence {
 }
-struct _SixteenAligned {
+@_alignment(16) struct _SixteenAligned {
 @_hasStorage let x: UInt8
 }
 class AnyKeyPath : _AppendKeyPath {
@@ -2787,7 +2787,7 @@ typealias Iterator = IteratorSequence<Base>
 }
 extension IteratorSequence : Sendable where Base : Sendable {
 }
-struct Set<Element> where Element : Hashable {
+@_eagerMove struct Set<Element> where Element : Hashable {
 @_hasStorage var _variant: Set<Element>._Variant
 }
 extension Set : ExpressibleByArrayLiteral {
@@ -3030,351 +3030,351 @@ extension SIMD3 : ConvertibleFromBytes where Scalar : ConvertibleFromBytes, Scal
 }
 extension UInt8 : SIMDScalar {
 typealias SIMDMaskScalar = Int8
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(2) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt8
 typealias Scalar = UInt8
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(4) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt8
 typealias Scalar = UInt8
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt8
 typealias Scalar = UInt8
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt8
 typealias Scalar = UInt8
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt8
 typealias Scalar = UInt8
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt8
 typealias Scalar = UInt8
 }
 }
 extension Int8 : SIMDScalar {
 typealias SIMDMaskScalar = Int8
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(2) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt8
 typealias Scalar = Int8
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(4) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt8
 typealias Scalar = Int8
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt8
 typealias Scalar = Int8
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt8
 typealias Scalar = Int8
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt8
 typealias Scalar = Int8
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt8
 typealias Scalar = Int8
 }
 }
 extension UInt16 : SIMDScalar {
 typealias SIMDMaskScalar = Int16
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(4) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt16
 typealias Scalar = UInt16
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt16
 typealias Scalar = UInt16
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt16
 typealias Scalar = UInt16
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt16
 typealias Scalar = UInt16
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt16
 typealias Scalar = UInt16
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt16
 typealias Scalar = UInt16
 }
 }
 extension Int16 : SIMDScalar {
 typealias SIMDMaskScalar = Int16
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(4) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt16
 typealias Scalar = Int16
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt16
 typealias Scalar = Int16
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt16
 typealias Scalar = Int16
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt16
 typealias Scalar = Int16
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt16
 typealias Scalar = Int16
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt16
 typealias Scalar = Int16
 }
 }
 extension UInt32 : SIMDScalar {
 typealias SIMDMaskScalar = Int32
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt32
 typealias Scalar = UInt32
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt32
 typealias Scalar = UInt32
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt32
 typealias Scalar = UInt32
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt32
 typealias Scalar = UInt32
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt32
 typealias Scalar = UInt32
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt32
 typealias Scalar = UInt32
 }
 }
 extension Int32 : SIMDScalar {
 typealias SIMDMaskScalar = Int32
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt32
 typealias Scalar = Int32
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt32
 typealias Scalar = Int32
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt32
 typealias Scalar = Int32
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt32
 typealias Scalar = Int32
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt32
 typealias Scalar = Int32
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt32
 typealias Scalar = Int32
 }
 }
 extension UInt64 : SIMDScalar {
 typealias SIMDMaskScalar = Int64
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt64
 typealias Scalar = UInt64
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt64
 typealias Scalar = UInt64
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt64
 typealias Scalar = UInt64
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt64
 typealias Scalar = UInt64
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt64
 typealias Scalar = UInt64
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt64
 typealias Scalar = UInt64
 }
 }
 extension Int64 : SIMDScalar {
 typealias SIMDMaskScalar = Int64
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt64
 typealias Scalar = Int64
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt64
 typealias Scalar = Int64
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt64
 typealias Scalar = Int64
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt64
 typealias Scalar = Int64
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt64
 typealias Scalar = Int64
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt64
 typealias Scalar = Int64
 }
 }
 extension UInt : SIMDScalar {
 typealias SIMDMaskScalar = Int
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt64
 typealias Scalar = UInt
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt64
 typealias Scalar = UInt
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt64
 typealias Scalar = UInt
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt64
 typealias Scalar = UInt
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt64
 typealias Scalar = UInt
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt64
 typealias Scalar = UInt
 }
 }
 extension Int : SIMDScalar {
 typealias SIMDMaskScalar = Int
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xInt64
 typealias Scalar = Int
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xInt64
 typealias Scalar = Int
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xInt64
 typealias Scalar = Int
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xInt64
 typealias Scalar = Int
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xInt64
 typealias Scalar = Int
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xInt64
 typealias Scalar = Int
 }
 }
 extension Float16 : SIMDScalar {
 typealias SIMDMaskScalar = Int16
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(4) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xFPIEEE16
 typealias Scalar = Float16
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xFPIEEE16
 typealias Scalar = Float16
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xFPIEEE16
 typealias Scalar = Float16
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xFPIEEE16
 typealias Scalar = Float16
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xFPIEEE16
 typealias Scalar = Float16
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xFPIEEE16
 typealias Scalar = Float16
 }
 }
 extension Float : SIMDScalar {
 typealias SIMDMaskScalar = Int32
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(8) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xFPIEEE32
 typealias Scalar = Float
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xFPIEEE32
 typealias Scalar = Float
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xFPIEEE32
 typealias Scalar = Float
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xFPIEEE32
 typealias Scalar = Float
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xFPIEEE32
 typealias Scalar = Float
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xFPIEEE32
 typealias Scalar = Float
 }
 }
 extension Double : SIMDScalar {
 typealias SIMDMaskScalar = Int64
-struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD2Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec2xFPIEEE64
 typealias Scalar = Double
 }
-struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD4Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec4xFPIEEE64
 typealias Scalar = Double
 }
-struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD8Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec8xFPIEEE64
 typealias Scalar = Double
 }
-struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD16Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec16xFPIEEE64
 typealias Scalar = Double
 }
-struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD32Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec32xFPIEEE64
 typealias Scalar = Double
 }
-struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
+@_alignment(16) struct SIMD64Storage : SIMDStorage, Sendable, BitwiseCopyable {
 @_hasStorage var _value: Builtin.Vec64xFPIEEE64
 typealias Scalar = Double
 }
@@ -3595,7 +3595,7 @@ extension StrideThroughIterator : Sendable where Element : Sendable, Element.Str
 }
 extension StrideThrough : Sendable where Element : Sendable, Element.Stride : Sendable {
 }
-struct String {
+@_eagerMove struct String {
 @_hasStorage var _guts: _StringGuts
 }
 extension String : Sendable {
@@ -3672,7 +3672,7 @@ extension Unicode._CharacterRecognizer : Equatable {
 }
 extension Unicode._CharacterRecognizer : CustomStringConvertible {
 }
-struct _StringGuts : @unchecked Sendable {
+@_addressableForDependencies struct _StringGuts : @unchecked Sendable {
 @_hasStorage var _object: _StringObject
 }
 extension _StringGuts {

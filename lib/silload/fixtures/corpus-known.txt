@@ -1,0 +1,75 @@
+# What of the corpus (SILLOAD_CORPUS) the vendored verifier rejects or is printed differently,
+# compared exactly. Everything else loads, verifies and prints equal.
+
+# SILGen's output has blocks that nothing jumps to, after a call that doesn't return. Upstream's
+# first passes remove them; the verifier for the optimizer doesn't allow them.
+rejected Swift.sil.zst @$eSS17validatingCStringSSSgSS_tcfC: block is unreachable
+rejected Swift.sil.zst @$eSS17validatingCStringSSSgs4Int8Vz_tcfC: block is unreachable
+rejected Swift.sil.zst @$eSZsE11_maskingAddyxx_xtFZ: block is unreachable
+rejected Swift.sil.zst @$eSZsE16_maskingSubtractyxx_xtFZ: block is unreachable
+rejected Swift.sil.zst @$es10AnyKeyPathC018_projectReadOnlyAsA004fromA0ypSgyp_tF: block is unreachable
+rejected Swift.sil.zst @$es10AnyKeyPathC17_rootAndValueTypeypXp0D0_ypXp5valuetvgZ: block is unreachable
+rejected Swift.sil.zst @$es10_undefined_4file4linexs12StaticStringVyXK_AESutlF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV16_foreignCopyUTF84intoSiSgSrys5UInt8VG_tF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV19_getForeignCodeUnit33_876ADFC1F0BAC893C8817BD9A4741513LL2ats6UInt16VSi_tF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV21_nextForeignWordIndex5afterSS0F0VAF_tF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV29_foreignOpaqueCharacterStride33_9B33E3070A171641A00C549F4BD10D48LL10startingAt2inS2i_SnySiGtF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV29_foreignOpaqueCharacterStride33_9B33E3070A171641A00C549F4BD10D48LL10startingAtS2i_tF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV29_foreignOpaqueCharacterStride33_9B33E3070A171641A00C549F4BD10D48LL8endingAt2inS2i_SnySiGtF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV29_foreignOpaqueCharacterStride33_9B33E3070A171641A00C549F4BD10D48LL8endingAtS2i_tF: block is unreachable
+rejected Swift.sil.zst @$es11_StringGutsV29foreignErrorCorrectedGrapheme10startingAt06endingH0SJSi_SitF: block is unreachable
+rejected Swift.sil.zst @$es14PartialKeyPathC21_projectReadOnlyAsAny4fromypx_tF: block is unreachable
+rejected Swift.sil.zst @$es15EmptyCollectionV5index5afterS2i_tF: block is unreachable
+rejected Swift.sil.zst @$es15EmptyCollectionV5index6beforeS2i_tF: block is unreachable
+rejected Swift.sil.zst @$es15EmptyCollectionVyxSicig: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC10_dropFirstyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC13_makeIterators0aE0VyxGyF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC14__copyContents12initializings0A8IteratorVyxG_SitSryxG_tF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC20_underestimatedCountSivg: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC23__copyToContiguousArrays0fG0VyxGyF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC32__customContainsEquatableElementySbSgxF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC5_drop5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC7_filterySayxGSbxKXEKF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC7_prefix5whileSayxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC7_prefixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC7_suffixySayxGSiF: block is unreachable
+rejected Swift.sil.zst @$es15_AnySequenceBoxC9_dropLastySayxGSiF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC10_dropFirstyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC10_formIndex_8offsetBy07limitedG0Sbs01_aeC0_pz_SisAF_ptF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC5_drop5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC5start3endAByxGs01_a5IndexC0_p_sAF_ptcig: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC6_countSivg: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC6_index5afters01_a5IndexC0_psAE_p_tF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC6_index_8offsetBy07limitedF0s01_a5IndexC0_pSgsAF_p_SisAF_ptF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC6_index_8offsetBys01_a5IndexC0_psAE_p_SitF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC7_prefix5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC7_prefixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC7_suffixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC9_distance4from2toSis01_a5IndexC0_p_sAF_ptF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxC9_dropLastyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es17_AnyCollectionBoxCyxs01_a5IndexC0_pcig: block is unreachable
+rejected Swift.sil.zst @$es19_AnyIteratorBoxBaseC4nextxSgyF: block is unreachable
+rejected Swift.sil.zst @$es27_swift_exceptionPersonality7version7actions0B5Class0B6Object7contexts5Int32VAH_AHs6UInt64VS2vtFTo: block is unreachable
+rejected Swift.sil.zst @$es28__ContiguousArrayStorageBaseC16canStoreElements13ofDynamicTypeSbypXp_tF: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC10_dropFirstyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC5_drop5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC5start3endAByxGs01_a5IndexE0_p_sAF_ptcig: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC7_prefix5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC7_prefixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC7_suffixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es29_AnyRandomAccessCollectionBoxC9_dropLastyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es29_swift_stdlib_strtold_clocaleySPys4Int8VGSgAE_SvSgtFTo: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC10_dropFirstyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC5_drop5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC5start3endAByxGs01_a5IndexD0_p_sAF_ptcig: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC6_index6befores01_a5IndexD0_psAE_p_tF: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC7_prefix5whileAByxGSbxKXE_tKF: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC7_prefixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC7_suffixyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es30_AnyBidirectionalCollectionBoxC9_dropLastyAByxGSiF: block is unreachable
+rejected Swift.sil.zst @$es30_swift_stdlib_strtof16_clocaleySPys4Int8VGSgAE_Spys7Float16VGSgtFTo: block is unreachable
+rejected Swift.sil.zst @$ss4type2ofq_x_tr0_lF: block is unreachable
+
+# The only parameter is `some Sequence<Unicode.Scalar>`, which the text says nowhere but in the
+# parentheses of `$(τ_0_0).Iterator`. We print `$τ_0_0.Iterator`.
+printed Swift.sil.zst @$es8UTF8SpanV19unicodeScalarsEqual2toSbx_tSTRzs7UnicodeO6ScalarV7ElementRtzlF

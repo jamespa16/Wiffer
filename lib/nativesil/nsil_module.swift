@@ -9,6 +9,8 @@ public final class NsilModule {
   /// False in modules with opaque values: `alloc_stack`-free SIL before AddressLowering.
   public var hasLoweredAddresses = true
   public var isSerialized = false
+  /// True where the runtime has Objective-C: any class may then be an NSError.
+  public var usesObjCInterop = false
   /// Embedded and the like are features: `ast.features`.
   public var isWholeModule = true
 
@@ -22,21 +24,35 @@ public final class NsilModule {
   private var functionsByName: [swift.Identifier: SwiftObject] = [:]
   private(set) var globalList: [SwiftObject] = []
   private var globalsByName: [swift.Identifier: SwiftObject] = [:]
+  /// Something waits for `flushDeleted`.
+  public var hasDeleted: Bool { !deleted.isEmpty || !deletedValues.isEmpty }
   public private(set) var vTables: [NsilVTable] = []
   private var vTableByClass: [SwiftObject: Int] = [:]
   private var witnessTableByConformance: [UnsafeMutableRawPointer: Int] = [:]
-  func vTable(of cl: SwiftObject) -> NsilVTable? { vTableByClass[cl].map { vTables[$0] } }
+  func vTable(of cl: SwiftObject) -> NsilVTable? {
+    if let i = vTableByClass[cl] { return vTables[i] }
+    vTableLoader?(cl.getAs(ClassDecl.self))
+    return vTableByClass[cl].map { vTables[$0] }
+  }
   /// The table for exactly this conformance.
   func witnessTable(of c: BridgedConformance) -> NsilWitnessTable? {
-    c.opaqueValue.flatMap { witnessTableByConformance[$0] }.map { witnessTables[$0] }
+    guard let key = c.opaqueValue else { return nil }
+    if let i = witnessTableByConformance[key], !witnessTables[i].isDeclaration { return witnessTables[i] }
+    witnessTableLoader?(c)
+    return witnessTableByConformance[key].map { witnessTables[$0] }
   }
+  /// Asked for a table that the module doesn't have or only declares, each time: may make it.
+  public var witnessTableLoader: ((BridgedConformance) -> ())? = nil
+  /// The same for the vtable of a class.
+  public var vTableLoader: ((ClassDecl) -> ())? = nil
   public private(set) var witnessTables: [NsilWitnessTable] = []
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
   public var properties: [NsilProperty] = []
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
-  var deinits: [(decl: NominalTypeDecl, function: SwiftObject)] = []
+  var deinits: [(decl: NominalTypeDecl, function: SwiftObject, isSerialized: Bool)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
   private var scopes: [NsilDebugScope] = []
+  private var specializations: [NsilSpecialization] = []
   var globalTypeFunction: SwiftObject? = nil    // nsil_builder.swift
   /// The instructions that define local archetypes, by environment.
   var archetypes: [Int: SwiftObject] = [:]
@@ -59,6 +75,7 @@ public final class NsilModule {
     for f in functionList { nsilFree(f) }
     if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
+    for s in specializations { s.caller = nil }     // a long chain would be released recursively
     flushDeleted()
     operandPool.freeAll()
     successorPool.freeAll()
@@ -69,10 +86,11 @@ public final class NsilModule {
   public var functions: [Function] { functionList.map { $0.getAs(Function.self) } }
   public var globals: [GlobalVariable] { globalList.map { $0.getAs(GlobalVariable.self) } }
 
-  /// `type`: a lowered function type. Nil if the name is taken.
+  /// `type`: a lowered function type. Nil if the name is taken. The function goes to the end
+  /// of the module, or to where `before` is.
   public func makeFunction(_ name: String, _ type: BridgedASTType, linkage: BridgedLinkage = .Hidden,
                            signature: BridgedGenericSignature = BridgedGenericSignature(),
-                           hasOwnership: Bool = true) -> Function? {
+                           hasOwnership: Bool = true, before: Function? = nil) -> Function? {
     let id = ast.identifier(name)
     if functionsByName[id] != nil || !type.isLoweredFunction() { return nil }
     let f = Function()
@@ -83,7 +101,10 @@ public final class NsilModule {
     f.nsilLinkage = linkage
     f.flags.set(.hasOwnership, hasOwnership)
     let p = SwiftObject(f)
-    functionList.append(p)
+    let i = before.flatMap { b in functionList.lastIndex(of: SwiftObject(b)) } ?? functionList.count
+    if i < functionList.count { f.nextInModule = functionList[i] }
+    if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = p }
+    functionList.insert(p, at: i)
     functionsByName[id] = p
     return f
   }
@@ -99,7 +120,11 @@ public final class NsilModule {
     let p = SwiftObject(f)
     dropAll(p)
     functionsByName[f.nameIdentifier] = nil
-    functionList.removeAll { $0 == p }
+    if let i = functionList.firstIndex(of: p) {
+      // The erased function keeps its link, for iterators.
+      if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = f.nextInModule }
+      functionList.remove(at: i)
+    }
     deletedValues.append(p)
     return true
   }
@@ -127,9 +152,18 @@ public final class NsilModule {
     g.nsilLinkage = linkage
     g.nsilIsLet = isLet
     let p = SwiftObject(g)
+    globalList.last?.getAs(NsilGlobalNode.self).nextInModule = p
     globalList.append(p)
     globalsByName[id] = p
     return g
+  }
+  /// For a reader that has met `g` in another global's initial value before its definition.
+  public func moveToEnd(_ g: GlobalVariable) {
+    let p = SwiftObject(g)
+    if globalList.last == p { return }
+    guard let i = globalList.lastIndex(of: p) else { return }
+    globalList.remove(at: i)
+    globalList.append(p)
   }
   public func global(named name: String) -> GlobalVariable? {
     globalsByName[ast.identifier(name)]?.getAs(GlobalVariable.self)
@@ -164,28 +198,41 @@ public final class NsilModule {
                                isSpecialized: Bool = false, entries: [BridgedWitnessTableEntry]) -> NsilWitnessTable {
     let t = NsilWitnessTable(c, nil, entries, isDeclaration, isSpecialized, linkage)
     if let p = c.opaqueValue { witnessTableByConformance[p] = witnessTables.count }
+    witnessTables.last?.next = t
     witnessTables.append(t)
     return t
   }
   public func makeDefaultWitnessTable(_ p: ProtocolDecl, linkage: BridgedLinkage = .Hidden,
                                       entries: [BridgedWitnessTableEntry]) -> NsilWitnessTable {
     let t = NsilWitnessTable(BridgedConformance(), p, entries, false, false, linkage)
+    defaultWitnessTables.last?.next = t
     defaultWitnessTables.append(t)
     return t
   }
-  public func setDeinit(_ d: NominalTypeDecl, _ f: Function) {
+  public func setDeinit(_ d: NominalTypeDecl, _ f: Function, isSerialized: Bool = false) {
     f.refCount += 1
-    deinits.append((d, SwiftObject(f)))
+    deinits.append((d, SwiftObject(f), isSerialized))
     d.nsilSetDestructor()
   }
 
   // MARK: Debug information
 
   /// `sil_scope`: inside a function or another scope, possibly inlined at `inlinedAt`.
+  /// False for what another module declares.
+  public func declares(_ d: Decl) -> Bool {
+    var top = d, steps = 0
+    while let p = top.nsilParent?.getAs(Decl.self), steps < 1000 { top = p; steps += 1 }
+    return !(top is ModuleDecl) || top === swiftModule
+  }
   public func makeScope(loc: BridgedLocation, parent: NsilDebugScope?, function: Function?,
                         inlinedAt: NsilDebugScope? = nil) -> NsilDebugScope {
     let s = NsilDebugScope(loc.location, parent, function.map { SwiftObject($0) }, inlinedAt)
     scopes.append(s)
+    return s
+  }
+  func makeSpecialization(of parent: NsilFunctionNode, _ subs: BridgedSubstitutionMap, caller: NsilSpecialization?) -> NsilSpecialization {
+    let s = NsilSpecialization(parent.nameIdentifier, subs, caller)
+    specializations.append(s)
     return s
   }
   /// A location given as a file, line and column (`loc "f.swift":3:7`).
@@ -228,6 +275,16 @@ public final class NsilDebugScope {
   public var bridged: BridgedDebugScope { BridgedDebugScope(scope: nsilHeader(self)) }
 }
 
+/// How a function came to be specialised, or a call in it that was inlined
+/// (GenericSpecializationInformation). Functions by name: they can be erased.
+final class NsilSpecialization {
+  let parent: swift.Identifier
+  let substitutions: BridgedSubstitutionMap
+  /// How the function with the call was specialised; nil if it wasn't.
+  fileprivate(set) var caller: NsilSpecialization?
+  init(_ p: swift.Identifier, _ s: BridgedSubstitutionMap, _ c: NsilSpecialization?) { parent = p; substitutions = s; caller = c }
+}
+
 /// What the text form writes in square brackets before a function's name, and what
 /// upstream asks about the declaration behind it.
 public struct NsilFunctionFlags: OptionSet {
@@ -253,7 +310,6 @@ public struct NsilFunctionFlags: OptionSet {
   public static let hasOptimizeNone = NsilFunctionFlags(bit: 16)
   public static let isExportedSpecialization = NsilFunctionFlags(bit: 17)
   public static let isImplicit = NsilFunctionFlags(bit: 18)
-  public static let hasDynamicSelfMetadata = NsilFunctionFlags(bit: 19)
   public static let isAutodiffVJP = NsilFunctionFlags(bit: 20)
   public static let isAutodiffSubsetParametersThunk = NsilFunctionFlags(bit: 21)
   public static let isDebugReconstructionOnly = NsilFunctionFlags(bit: 22)
@@ -275,6 +331,15 @@ public class NsilFunctionNode: NsilObject {
   // nsil_sets.swift
   final var newestBitfield: NsilBitfield? = nil
   final var currentBitfieldID: UInt32 = 1
+  /// The number that the next block gets.
+  final var blockNumbers: Int32 = 0
+  /// For the client: what a pass manager keeps for each function.
+  final var clientData: AnyObject? = nil
+  /// SILFunction's flags of the same names: set in OSSA when a pass erases a block, and when
+  /// it makes an unreachable. The pass has to repair the function and reset them.
+  public final var needBreakInfiniteLoops = false
+  public final var needCompleteLifetimes = false
+  final var nextInModule: SwiftObject? = nil
 
   public final var nsilFlags: NsilFunctionFlags { get { flags } set { flags = newValue } }
   final var flags = NsilFunctionFlags()
@@ -283,13 +348,15 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilEffectAttribute = BridgedFunction.EffectsKind.Unspecified
   public final var nsilPerformanceConstraints = BridgedFunction.PerformanceConstraints.None
   public final var nsilInlineStrategy = BridgedFunction.InlineStrategy.InlineDefault
-  public final var nsilLanguage = BridgedFunction.ABILanguage.Swift
   public final var nsilSerialized = BridgedFunction.SerializedKind.IsNotSerialized
   public final var nsilThunkKind = BridgedFunction.ThunkKind.IsNotThunk
   public final var nsilSemanticsAttrs: [BridgedStringRef] = []
   public final var nsilDeclRef: BridgedDeclRef? = nil
   public final var nsilAccessorName = BridgedStringRef()
   public final var nsilSpecializationLevel = 0
+  final var specialization: NsilSpecialization? = nil
+  /// Specialising it again and again was stopped once (hasInfiniteSpecializationLoop).
+  final var hasInfiniteSpecializations = false
   public final var nsilScope: NsilDebugScope? = nil
   /// Attributes that no pass asks about, as the text writes them: `[asmname "f"]`.
   public final var nsilOtherAttributes: [BridgedStringRef] = []
@@ -313,6 +380,7 @@ public class NsilGlobalNode: NsilObject {
   final var nsilLinkage = BridgedLinkage.Hidden
   final var nsilIsLet = false
   final var initializer: SwiftObject? = nil     // a block
+  final var nextInModule: SwiftObject? = nil
   final var nsilDecl: OptionalSwiftObject = nil
   public final var nsilMarkedAsUsed = false
   public final var nsilIsConst = false
@@ -360,6 +428,8 @@ public final class NsilWitnessTable {
   public let isDeclaration: Bool
   public let isSpecialized: Bool
   public let linkage: BridgedLinkage
+  /// The next one in the module's list.
+  unowned(unsafe) public fileprivate(set) var next: NsilWitnessTable? = nil
   /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming
   /// type's parameters, and what satisfies it.
   public var conditionalConformances: [(type: BridgedASTType, conformance: BridgedConformance)] = []

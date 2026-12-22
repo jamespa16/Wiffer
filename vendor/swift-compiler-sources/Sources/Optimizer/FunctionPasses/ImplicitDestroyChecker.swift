@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SIL
+// import AST
+// import SIL
 
 /// Diagnoses destroys of values `~Deinitable` types, which are not allowed to be destroyed implicitly.
 ///
@@ -262,7 +262,7 @@ private extension Value {
     if let arg = self as? FunctionArgument {
       return arg.findVarDecl() != nil
     }
-    return definingInstruction is DebugVariableInstruction
+    return definingInstruction.nsilAsDebugVariableInstruction != nil
   }
 }
 

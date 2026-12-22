@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 // Until SILGen gets out of the business of trying to manage lifetimes, we
 // clean and remove instructions so that lifetimes can derived from solely from

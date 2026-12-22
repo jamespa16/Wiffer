@@ -14,6 +14,8 @@
 //                         model, and so as text
 //   sld_print_body.swift  blocks, instructions, their numbers and comments
 //   sld_print_types.swift types, signatures, `#C.m!getter`, conformances
+//   sld_verify.swift      sldVerify, for functions that anybody made; its steps are in
+//                         sld_verify_{types,flow,ownership}.swift
 //
 // The text can come from anywhere: whatever it says ends in a value or an SldError.
 
@@ -99,6 +101,9 @@ final class SldLoader {
     let instKinds: [NsilInstKind?]
     // sld_items.swift
     var debugScopes: [UInt32: NsilDebugScope] = [:]
+    /// As upstream's reader, a function's own scope for its body, if the module's text has no
+    /// scopes: to dead-debug-variable-elimination a variable without a scope is dead.
+    var bodyScope: NsilDebugScope? = nil
     /// Functions whose scope has not come yet.
     var unplaced: [UInt32: [(Function, StxLocation)]] = [:]
 

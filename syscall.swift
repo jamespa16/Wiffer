@@ -108,6 +108,10 @@ func handleSyscall(_ n: UInt64, _ a1: UInt64, _ a2: UInt64, _ a3: UInt64, _ a4: 
     case SyscallNumber.mkdir: return sysMkdir(p, a1, a2)
     case SyscallNumber.unlink: return sysUnlink(p, a1, a2)
     case SyscallNumber.rename: return sysRename(p, a1, a2, a3, a4)
+    // SH12 (bootinfo.swift).
+    case SyscallNumber.sync: return sysSync()
+    case SyscallNumber.fsSpace: return sysFSSpace(p, a1, a2, a3)
+    case SyscallNumber.bootInfo: return sysBootInfo(p, a1)
     case SyscallNumber.getcwd: return sysGetcwd(p, a1, a2)
     case SyscallNumber.chdir: return sysChdir(p, a1, a2)
     case SyscallNumber.dup2: return sysDup2(p, a1, a2)

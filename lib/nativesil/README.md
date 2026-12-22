@@ -10,8 +10,8 @@ structs with the members that the C++ headers declare. So the API is upstream's 
 construction, and a new upstream version is a merge, not a rewrite.
 SELF_HOST_ROADMAP.md SH5 is the plan it belongs to.
 
-Not here: reading or printing SIL text (`lib/siltext`), the pass manager, and the
-analyses that are C++ upstream (dominators, alias, callees, loops).
+Not here: reading or printing SIL text (`lib/siltext`), and the pass manager, the passes
+and the analyses that are C++ upstream (`lib/silopt`).
 
 ## Files
 
@@ -99,8 +99,8 @@ largest program, has 5.7 million instructions at `-Osize`, which would be about
   where upstream calls `fatalError`.
 - `nsilRunTest(name, ...)` runs upstream's in-IR tests (`specify_test`), which print.
 - `./run.sh --hosttest nativesil`: 1 minute, 1 GB for the compiler.
-- `tools/swallow/check_optimizer.sh WORKDIR` typechecks upstream's passes against
-  this library and groups the errors.
+- Upstream's passes run on this library in `lib/silopt`, which also has more checks
+  of a function (`sopt_verify.swift`).
 
 ## Known differences
 
@@ -112,3 +112,24 @@ largest program, has 5.7 million instructions at `-Osize`, which would be about
   are missing; the operand becomes undef or the builtin is cloned.
 - `ThunkInst` is no `SingleValueInstruction`, as in upstream's Swift.
 - Functions that make parsed declarations are cut (PATCHES.md, parsed-decls).
+
+## Lowering
+
+SIL text has lowered types, but the types of fields, payloads and what replaces a type parameter
+are formal ones, so `lower` (`nsil_sil_types.swift`) does what TypeLowering and SILFunctionType.cpp
+do for them:
+
+- `lower(type, pattern:, in:)`: the pattern is the type as it is declared, in terms of the
+  parameters of the signature `in`. A function in a generic type, `let f: (T) -> [U]`, becomes
+  `@substituted <A, B> (@in_guaranteed A) -> @owned Array<B> for <T, U>`: one parameter per mention,
+  with `AnyObject` and what the generic types around it require (`Set<A>`: `A : Hashable`).
+- A tuple is passed and returned element by element. Optional holds a lowered value; other generic
+  arguments stay formal.
+- `BridgedASTType.substLowered`: substitution in the type of a value. `T` replaced by a function is
+  the function with every parameter and result abstract, unless it is thin; a metatype is thick.
+  The cloner does this for `BridgedType`.
+- The payload of `case early(offset: Int)` is a tuple of one element, `(offset: Int)`; that of
+  `case late(Int)` is an Int.
+- Packs in stored function types are not generalized.
+
+Checked against upstream by `lib/silload/fixtures/lowering.sil` and the corpus.

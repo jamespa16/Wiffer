@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
-import AST
+// import SIL
+// import AST
 
 /// Propagates constant closure captures by specializing the partially applied function:
 ///
@@ -429,7 +429,7 @@ private extension Value {
         $0.merge(with: $1.value.isConstant())
       })
     case is ThinToThickFunctionInst, is ConvertFunctionInst, is UpcastInst, is OpenExistentialRefInst:
-      result = (self as! UnaryInstruction).operand.value.isConstant()
+      result = (self.nsilAsUnaryInstruction!).operand.value.isConstant()
     case is StringLiteralInst, is IntegerLiteralInst, is FloatLiteralInst, is FunctionRefInst, is GlobalAddrInst:
       result = .constant
     case let keyPath as KeyPathInst:

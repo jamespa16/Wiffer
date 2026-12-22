@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SIL
+// import SIL
 
 private let verbose = false
 
@@ -95,7 +95,7 @@ extension AddressUseVisitor {
     case is EndAccessInst, is EndApplyInst, is AbortApplyInst, is EndBorrowInst:
       return scopeEndingAddressUse(of: operand)
 
-    case is MarkDependenceInstruction:
+    case NsilProtocolPattern.MarkDependenceInstruction:
       return classifyMarkDependence(operand: operand)
 
     case let pai as PartialApplyInst where !pai.mayEscape:
@@ -131,7 +131,8 @@ extension AddressUseVisitor {
     case let ueda as UncheckedEnumDataAddrInstBase where ueda.enum == operand.value:
       return projectedAddressUse(of: operand, into: ueda)
 
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       return appliedAddressUse(of: operand, by: apply)
 
     case is SwitchEnumAddrInst, is CheckedCastAddrBranchInst,
@@ -159,12 +160,14 @@ extension AddressUseVisitor {
          is ReturnInst:
       return yieldedAddressUse(of: operand)
 
-    case let sdai as SourceDestAddrInstruction
-           where sdai.sourceOperand == operand:
+    case let sdai_ where sdai_.nsilAsSourceDestAddrInstruction != nil
+           && (sdai_.nsilAsSourceDestAddrInstruction!.sourceOperand == operand):
+      let sdai = sdai_.nsilAsSourceDestAddrInstruction!
       return loadedAddressUse(of: operand, intoAddress: sdai.destinationOperand)
 
-    case let sdai as SourceDestAddrInstruction
-           where sdai.destinationOperand == operand:
+    case let sdai_ where sdai_.nsilAsSourceDestAddrInstruction != nil
+           && (sdai_.nsilAsSourceDestAddrInstruction!.destinationOperand == operand):
+      let sdai = sdai_.nsilAsSourceDestAddrInstruction!
       return leafAddressUse(of: operand)
 
     case let builtin as BuiltinInst:
@@ -278,7 +281,7 @@ extension AccessBase {
   /// If this access base has a single initializer, return it, along with the initialized address. This does not
   /// guarantee that all uses of that address are dominated by the store or even that the store is a direct use of
   /// `address`.
-  func findSingleInitializer(_ context: some Context) -> Initializer? {
+  func findSingleInitializer(_ context: any Context) -> Initializer? {
     let baseAddr: Value
     switch self {
     case let .stack(allocStack):
@@ -338,7 +341,7 @@ struct AddressInitializationWalker: AddressDefUseWalker, AddressUseVisitor {
   var initializer: AccessBase.Initializer?
 
   static func findSingleInitializer(ofAddress baseAddr: Value, requireFullyAssigned: IsFullyAssigned,
-                                    allowRead: Bool = true, _ context: some Context)
+                                    allowRead: Bool = true, _ context: any Context)
     -> AccessBase.Initializer? {
 
     var walker = AddressInitializationWalker(baseAddress: baseAddr, requireFullyAssigned, allowRead: allowRead, context)
@@ -348,7 +351,7 @@ struct AddressInitializationWalker: AddressDefUseWalker, AddressUseVisitor {
     return walker.initializer
   }
 
-  private init(baseAddress: Value, _ requireFullyAssigned: IsFullyAssigned, allowRead: Bool, _ context: some Context) {
+  private init(baseAddress: Value, _ requireFullyAssigned: IsFullyAssigned, allowRead: Bool, _ context: any Context) {
     assert(requireFullyAssigned != .no)
     self.baseAddress = baseAddress
     self.requireFullyAssigned = requireFullyAssigned
@@ -648,7 +651,7 @@ extension AddressOwnershipLiveRange {
 
   private static func computeLocalLiveRange(allocation: Value, begin: Instruction,
                                             _ localReachabilityCache: LocalVariableReachabilityCache,
-                                            _ context: some Context) -> AddressOwnershipLiveRange? {
+                                            _ context: any Context) -> AddressOwnershipLiveRange? {
     guard let localReachability = localReachabilityCache.reachability(for: allocation, context) else {
       return nil
     }
