@@ -44,6 +44,8 @@ struct StxTypeDecl {
     var isNoncopyable = false
     /// `@_rawLayout(...)`: storage that no field describes.
     var hasRawLayout = false
+    /// `@objc protocol P`, which only classes conform to.
+    var isObjC = false
     /// Another type with the same path was declared before. Upstream doesn't
     /// tell private types of different files apart.
     var isDuplicate = false
@@ -121,7 +123,7 @@ extension StxTypeTable {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout = false
+        var stored = false, isStatic = false, isIndirect = false, rawLayout = false, isObjC = false
         var ownership = StxField.Ownership.strong
         while true {
             q.blanks()
@@ -129,6 +131,7 @@ extension StxTypeTable {
                 q.pos += 1
                 if q.looking(atWord: "_hasStorage") { stored = true }
                 if q.looking(atWord: "_rawLayout") { rawLayout = true }
+                if q.looking(atWord: "objc") { isObjC = true }
                 while StxParser.isIdent(q.c) { q.pos += 1 }
                 if q.c == 0x28 { skipParentheses(q) }
                 // Attributes on a line of their own.
@@ -187,6 +190,7 @@ extension StxTypeTable {
                 repeat {
                     q.blanks()
                     var c = StxCase(name: try q.word(), isIndirect: isIndirect || indirectEnums.contains(decl))
+                    q.blanks()
                     if q.c == 0x28 { c.payload = try q.type() }
                     decls[decl].cases.append(c)
                 } while q.accept(0x2c)
@@ -238,6 +242,7 @@ extension StxTypeTable {
             }
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.hasRawLayout = rawLayout
+            d.isObjC = isObjC
             q.blanks()
             if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
             d.inherited = try inheritance(q)
