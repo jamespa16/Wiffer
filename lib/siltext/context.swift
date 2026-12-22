@@ -374,7 +374,7 @@ struct StxWords {
         "name", "argno", "type", "expr", "transform", "default", "case", "Builtin", "_",
         "witness_method",
         "parameters", "results", "external", "stored_property", "gettable_property", "settable_property",
-        "tuple_element", "pack_element",
+        "tuple_element", "pack_element", "in_constant",
     ]
     let typeWord = StxName(id: 1), protocolWord = StxName(id: 2), any = StxName(id: 3), some = StxName(id: 4)
     let `inout` = StxName(id: 5), `repeat` = StxName(id: 6), each = StxName(id: 7)
@@ -397,4 +397,5 @@ struct StxWords {
     let parameters = StxName(id: 56), results = StxName(id: 57), external = StxName(id: 58)
     let stored_property = StxName(id: 59), gettable_property = StxName(id: 60), settable_property = StxName(id: 61)
     let tuple_element = StxName(id: 62), pack_element = StxName(id: 63)
+    let in_constant = StxName(id: 64)
 }

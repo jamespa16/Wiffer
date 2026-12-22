@@ -57,18 +57,32 @@ struct StxFunctionType {
 extension StxContext {
     private func convention(_ n: StxName) -> StxConvention? {
         for i in 1..<conventionNames.count where conventionNames[i] == n { return StxConvention(rawValue: UInt8(i)) }
-        return nil
+        return n == words.in_constant ? .in : nil       // its old name
     }
 
     /// Takes the attributes that belong to the parameter or result off its type.
+    /// By hand they may be written after one of the type's: `@noescape @guaranteed () -> ()`.
     private func parameter(_ t: StxType) -> StxParameter {
-        var out = StxParameter(type: t)
-        while self[out.type].kind == .attributed {
-            let n = self[out.type].name
+        var isYield = false
+        return parameter(t, &isYield)
+    }
+
+    private func parameter(_ t: StxType, _ isYield: inout Bool) -> StxParameter {
+        var out = StxParameter(type: t), t = t, own: [StxType] = []
+        while self[t].kind == .attributed {
+            let n = self[t].name
+            var isOwn = false
             if let c = convention(n) { out.convention = c }
+            else if n == words.yields { isYield = true }
             else if parameterAttributes.contains(n) { out.attributes.append(n) }
-            else { break }
-            out.type = elem(out.type, 0).type
+            else { own.append(t); isOwn = true }
+            t = elem(t, 0).type
+            if !isOwn {
+                out.type = t
+                for a in own.reversed() {
+                    out.type = internType(.attributed, flags: self[a].flags, name: self[a].name, [StxTypeElem(out.type)] + elems(a).dropFirst())
+                }
+            }
         }
         return out
     }
@@ -109,9 +123,9 @@ extension StxContext {
                 // results. (One with labels was written by hand.)
                 let results = self[r].kind == .tuple ? elems(r).map { $0.type } : [r]
                 for t in results {
-                    if self[t].kind == .attributed && self[t].name == words.yields { out.yields.append(parameter(elem(t, 0).type)); continue }
-                    let x = parameter(t)
-                    if x.convention == .error || x.convention == .errorIndirect { out.error = x } else { out.results.append(x) }
+                    var isYield = false
+                    let x = parameter(t, &isYield)
+                    if isYield { out.yields.append(x) } else if x.convention == .error || x.convention == .errorIndirect { out.error = x } else { out.results.append(x) }
                 }
                 return out
             default: return nil

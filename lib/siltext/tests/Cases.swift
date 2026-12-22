@@ -115,6 +115,8 @@ func functionTypes(_ t: Tests) {
     t.equal(s?.substitutions.map { ctx.text($0) }.joined(separator: ",") ?? "", "Int", "substitutions")
     t.check(s.map { !$0.substitutedSignature.isNone && $0.signature.isNone } ?? false, "substituted signature")
     t.check(functionTypeOf(ctx, "Int") == nil, "not a function")
+    t.equal(describe("@convention(method) (@noescape @guaranteed @callee_guaranteed () -> (), @in_constant T) -> @lifetime(borrow 0) @yields @guaranteed N"),
+            "method|||guaranteed @noescape @callee_guaranteed () -> (),in T|guaranteed N [lifetime]||", "attributes in another order, an old name")
 }
 
 func typeTableCases(_ t: Tests) {
@@ -238,6 +240,47 @@ func declarationCases(_ t: Tests) {
             "<T, let N : Int> Base<T>; P; Q where T : Coll; T.Sub == Int", "a class")
     t.equal(table.conformances.map { ctx.text($0.type) + "(\($0.decl < 0 ? "later" : "known")): " + ctx.text($0.protocol) + " where " + clause($0.requirements) }.joined(separator: " | "),
             "Box(known): Copyable where T : Copyable | Later(later): P where ", "extensions")
+}
+
+/// Hand-written SIL: Swift source, where nothing says which properties are stored.
+func sourceDeclarationCases(_ t: Tests) {
+    t.section("declarations in source")
+    let ctx = StxContext(), table = StxTypeTable(ctx)
+    table.add(bytes("""
+    struct S { var x: Int; let a, b: C } // one line
+    class C { init() {} ; deinit { print("}") } }
+    final class D : C {
+      weak var up: D?        /* { */
+      var n: Int = 5
+      var twice: Int { return n * 2 }
+      var watched: Int { didSet { n = 1 } }
+      func f() -> Int { if n == 1 { return 2 }; return 3 }
+      var last: Int
+    }
+    protocol P { associatedtype A : Q; var p: Int { get }; func g() }
+    enum E { indirect case a(E), b; case c }
+    struct Outer
+    {
+      struct Inner { var i: Int }
+      static var shared: Int
+      var inner: Inner
+    }
+
+    """))
+    func show(_ n: String) -> String {
+        let i = table.index(ctx.intern(n))
+        if i < 0 { return "none" }
+        let d = table.decls[i]
+        return (d.fields.map { ($0.isStatic ? "static " : "") + ctx.string($0.name) + ": " + ctx.text($0.type) } + d.cases.map { ctx.string($0.name) + ctx.text($0.payload) }
+                + d.associatedTypes.map { ctx.string($0.name) }).joined(separator: "; ")
+    }
+    t.equal(table.unread, 0, "everything read")
+    t.equal(show("S"), "x: Int; a: C; b: C", "S")
+    t.check(show("C") == "" && table.decls[table.index(ctx.intern("C"))].hasDeinit, "C")
+    t.equal(show("D"), "up: D?; n: Int; watched: Int; last: Int", "D")
+    t.equal(show("P"), "A", "P")
+    t.equal(show("E"), "a(E); b; c", "E")
+    t.equal(show("Outer") + " " + show("Outer.Inner"), "static shared: Int; inner: Inner i: Int", "nested")
 }
 
 func shadowCases(_ t: Tests) {

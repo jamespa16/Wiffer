@@ -2,7 +2,8 @@
 // for what lowering needs: the types, their generic parameters, stored
 // properties and cases, typealiases, and whether a type is noncopyable or has a
 // deinit. Everything else (functions, computed properties, requirements) is
-// skipped. Upstream prints one member per line, with nested types indented.
+// skipped. Hand-written SIL declares its types as in Swift source, where a stored
+// property is one without a getter; printed SIL says @_hasStorage.
 //
 // A program's file declares only its own types. The standard library's come
 // from the header of the stdlib's own SIL (tools/swallow/silcorpus/stdlib.sh).
@@ -60,8 +61,7 @@ struct StxDeclConformance {
 }
 
 extension StxTypeTable {
-    /// Reads one declaration. Lines it doesn't understand are skipped, and
-    /// counted if they declare storage, a case or a type.
+    /// Reads declarations. Members it doesn't understand are skipped and counted.
     func add(_ text: [UInt8]) {
         text.withUnsafeBufferPointer { b in
             let q = StxParser(ctx, b, mode: .printed)
@@ -69,21 +69,54 @@ extension StxTypeTable {
             /// extension adds to, or neither.
             var scopes: [(decl: Int, path: StxName)] = []
             while q.pos < q.end {
-                q.newlines(); q.blanks()
+                between(q)
                 if q.pos >= q.end { break }
-                if q.c == 0x7d { if !scopes.isEmpty { scopes.removeLast() }; q.line(); continue }
+                if q.c == 0x7d { if !scopes.isEmpty { scopes.removeLast() }; q.pos += 1; continue }
                 let depth = scopes.count
-                do { try member(q, &scopes) } catch { unread += 1 }
-                // The rest of the line, and whether it opens a brace.
-                q.line()
-                var e = q.pos
-                while e > 0 && q.p[e - 1] == 0x20 { e -= 1 }
-                if e > 0 && q.p[e - 1] == 0x7b && scopes.count == depth { scopes.append((-1, .none)) }
+                do { try member(q, &scopes) } catch {
+                    unread += 1
+                    if scopes.count > depth { scopes.removeLast() }
+                }
+                if scopes.count == depth { rest(q) }
             }
         }
     }
 
-    /// One line. Pushes a scope if it opens a type or an extension.
+    /// Blanks, line ends, semicolons and comments.
+    private func between(_ q: StxParser) {
+        while q.pos < q.end {
+            if q.c == 0x20 || q.c == 9 || q.c == 10 || q.c == 13 || q.c == 0x3b { q.pos += 1 }
+            else if q.looking(at: "//") { q.line() }
+            else if q.looking(at: "/*") { q.blockComment() }
+            else { return }
+        }
+    }
+
+    /// The rest of a member: up to the end of the line, a `;` or the `}` around it. Braces
+    /// that it opens are its own.
+    private func rest(_ q: StxParser) {
+        var depth = 0
+        while q.pos < q.end {
+            switch q.c {
+            case 0x7b: depth += 1
+            case 0x7d: if depth == 0 { return }; depth -= 1
+            case 10, 0x3b: if depth == 0 { return }
+            case 0x22:
+                q.pos += 1
+                while q.pos < q.end && q.c != 0x22 && q.c != 10 { q.pos += q.c == 0x5c ? 2 : 1 }
+                if q.pos >= q.end { q.pos = q.end; return }
+                if q.c == 10 { continue }
+            case 0x2f:
+                if q.looking(at: "//") { q.line(); continue }
+                if q.looking(at: "/*") { q.blockComment(); continue }
+            default: break
+            }
+            q.pos += 1
+        }
+    }
+
+    /// One member. Pushes a scope if it opens a type or an extension, and leaves the
+    /// position after the brace.
     private func member(_ q: StxParser, _ scopes: inout [(decl: Int, path: StxName)]) throws(StxError) {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
@@ -121,13 +154,23 @@ extension StxTypeTable {
                 continue
             }
             if isWord("let") || isWord("var") {
-                guard stored else { return }
+                guard decl >= 0 && decls[decl].kind != .protocol else { return }
                 let isLet = isWord("let")
-                let name = try q.word()
-                try q.expect(0x3a, "expected ':'")
-                q.blanks()
-                let field = StxField(name: name, type: try q.type(), isLet: isLet, isStatic: isStatic || decl < 0, ownership: ownership)
-                if decl >= 0 { decls[decl].fields.append(field) }
+                repeat {
+                    q.blanks()
+                    var list = [try q.word()]
+                    while q.accept(0x2c) { q.blanks(); list.append(try q.word()) }      // `var a, b: Int`
+                    // Only a stored property matters; another's type may be anything.
+                    if !stored && !q.accept(0x3a) { return }
+                    if stored { try q.expect(0x3a, "expected ':'") }
+                    q.blanks()
+                    let type = try q.type()
+                    q.blanks()
+                    if !stored && q.c == 0x7b && !hasObservers(q) { return }
+                    for name in list {
+                        decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership))
+                    }
+                } while q.accept(0x2c)
                 return
             }
             if isWord("case") {
@@ -175,6 +218,7 @@ extension StxTypeTable {
                 let inherited = try inheritance(q)
                 let requirements = try whereClause(q)
                 for p in inherited { conformances.append(StxDeclConformance(type: t, decl: decl, protocol: p, requirements: requirements)) }
+                try open(q)
                 return
             } else if isWord("func") || isWord("init") || isWord("subscript") || isWord("import")
                         || isWord("operator") || isWord("precedencegroup") || isWord("macro") || isWord("get") || isWord("set") {
@@ -196,12 +240,23 @@ extension StxTypeTable {
             if kind == .enum && isIndirect { indirectEnums.insert(i) }
             // `where` clauses only constrain parameters.
             scopes.append((i, d.path))
-            q.line()
-            var e = q.pos
-            while e > 0 && q.p[e - 1] == 0x20 { e -= 1 }
-            if e == 0 || q.p[e - 1] != 0x7b { scopes.removeLast() }
+            try open(q)
             return
         }
+    }
+
+    private func open(_ q: StxParser) throws(StxError) {
+        while q.c == 0x20 || q.c == 10 { q.pos += 1 }
+        try q.expect(0x7b, "expected '{'")
+    }
+
+    /// At the `{` after a property's type: `{ didSet {...} }`.
+    private func hasObservers(_ q: StxParser) -> Bool {
+        let save = q.pos
+        defer { q.pos = save }
+        q.pos += 1
+        between(q)
+        return q.looking(atWord: "willSet") || q.looking(atWord: "didSet")
     }
 
     /// `: A, @unchecked B & C`, or nothing.
