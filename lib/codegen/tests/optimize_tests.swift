@@ -51,6 +51,12 @@ func optimizerTests(_ t: Tests) {
         f.start(a); f.ret([f.bin(.add, f.arg(0), c)])       // 14
         f.start(b); f.ret([f.bin(.add, f.arg(0), c)])
     }, [(.add, 1), (.br, 1)])
+    check("padding that was written before", [.i64, .i8], [.i64], { _, f in
+        f.store(f.iconst(.i8, 7), f.arg(0), 1)
+        f.store(f.arg(1), f.arg(0), padding: 1)
+        f.store(f.iconst(.i8, 7), f.arg(0), 1)      // not there any more, perhaps
+        f.ret([f.arg(0)])
+    }, [(.store, 3)])
     check("a slot nobody else sees", [.i64], [.i64], { (m, f) throws(CgError) in
         let s = f.slot(size: 16, align: 8), g = m.symbol("g")
         f.store(f.arg(0), f.slotaddr(s))
@@ -165,6 +171,21 @@ private func storeTests(_ t: Tests) {
         zero(f, .i64, 0)
         f.call(m.symbol("g"), try m.signature(CgSignature(.c, [], [])), [])
         zero(f, .i64, 8)
+        f.ret([f.arg(1)])
+    }
+    check("a copy of fields", [.v128, .i64]) { _, f in
+        let list: [(CgType, Int64, Int)] = [(.i8, 0, 1), (.i16, 2, 4), (.i64, 8, 0), (.i32, 16, 0), (.i32, 20, 0)]
+        let v = list.map { f.load($0.0, f.arg(1), $0.1) }
+        for k in 0..<5 { f.store(v[k], f.arg(0), list[k].1, padding: list[k].2) }
+        f.ret([f.arg(1)])
+    }
+    check("a copy whose gap is somebody's", [.i8, .i16, .i64]) { _, f in
+        let list: [(CgType, Int64)] = [(.i8, 0), (.i16, 2), (.i64, 8)], v = list.map { f.load($0.0, f.arg(1), $0.1) }
+        for k in 0..<3 { f.store(v[k], f.arg(0), list[k].1) }
+        f.ret([f.arg(1)])
+    }
+    check("a copy by turns: they may overlap", [.i64, .i64]) { _, f in
+        for k in 0..<2 { f.store(f.load(.i64, f.arg(1), Int64(8 * k)), f.arg(0), Int64(8 * k)) }
         f.ret([f.arg(1)])
     }
     check("a gap between them", [.i64, .i64]) { _, f in

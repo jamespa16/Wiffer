@@ -491,8 +491,9 @@ final class CgFunction {
     func load(_ type: CgType, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false) -> Int32 {
         appendInst(CgInst(op: .load, type: type, volatile: volatile, a: addr, imm: offset), 1, type)
     }
-    func store(_ v: Int32, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false) {
-        appendInst(CgInst(op: .store, type: values[v].type, volatile: volatile, a: addr, b: v, imm: offset), 0, .void)
+    /// `padding`: so many bytes after it belong to nothing: they may be written, too.
+    func store(_ v: Int32, _ addr: Int32, _ offset: Int64 = 0, volatile: Bool = false, padding: Int = 0) {
+        appendInst(CgInst(op: .store, type: values[v].type, aux: UInt8(max(0, min(padding, 15))), volatile: volatile, a: addr, b: v, imm: offset), 0, .void)
     }
     /// base + index * scale + offset. Scales other than 1, 2, 4, 8 multiply.
     func ptradd(_ base: Int32, _ index: Int32 = -1, scale: Int64 = 1, _ offset: Int64 = 0) -> Int32 {

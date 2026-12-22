@@ -171,7 +171,7 @@ func goldenTests(_ t: Tests) {
         f.trapif(r.overflow)
         f.ret([r.value])
     }
-    golden("load, increment, store is one instruction", .swallow, [i64], [], "addq $1, 16(%rdi)\nret") { _, f in
+    golden("load, increment, store is one instruction", .swallow, [i64], [], "incq 16(%rdi)\nret") { _, f in
         f.store(f.bin(.add, f.load(.i64, f.arg(0), 16), f.iconst(.i64, 1)), f.arg(0), 16)
         f.ret()
     }

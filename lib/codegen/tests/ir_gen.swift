@@ -203,7 +203,7 @@ final class Gen {
         case 30: atomic()
         case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
         case 32, 33: bounds()
-        case 34: fields()
+        case 34: if chance(50) { fields() } else { copies() }
         case 35: if chance(50) { halves() } else { tags() }
         default: if f.noSSE { op() } else { floatOp() }
         }
@@ -224,6 +224,52 @@ final class Gen {
             add(f.icmp(.sge, i, k(8)))
         } else { add(c) }
         if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// A value of several fields copied: loads, then stores, or both by turns.
+    func copies() {
+        var list: [(CgType, Int64)] = [], at: Int64 = 0
+        while list.count < 2 + rng.below(9) && at < 56 {
+            let t = chance(10) && !f.noSSE ? CgType.f64 : [.i8, .i8, .i16, .i32, .i64, .i64][rng.below(6)]
+            at = (at + Int64(t.size) - 1) / Int64(t.size) * Int64(t.size)
+            list.append((t, at)); at += Int64(t.size)
+        }
+        let size = (at + 7) / 8 * 8
+        // From where to where: the same object at times, even overlapping
+        var from = arena, to = arena, a = Int64(rng.below(20)) * 8, b = a + (chance(80) ? 64 + Int64(rng.below(8)) * 8 : Int64(rng.below(64)))
+        if chance(40) {
+            from = f.slotaddr(f.slot(size: Int(size), align: 8)); a = 0
+            for k in 0..<(size / 8) { f.store(pick(.i64), from, 8 * k) }
+        } else if chance(30) { from = f.ptradd(arena, f.bin(.and, pick(.i64), f.iconst(.i64, 15)), scale: 8) }
+        if chance(30) {
+            to = f.slotaddr(f.slot(size: Int(size), align: 8)); b = 0
+            for k in 0..<(size / 8) { f.store(f.iconst(.i64, 0), to, 8 * k) }
+        }
+        // (What is read must not be padding that was written over.)
+        let turns = chance(25), apart = to != arena && from != to || f.values[from].def >= 0 && f.insts[f.values[from].def].op == .slotaddr
+        let padded = chance(60) && (!turns || apart)
+        func put(_ k: Int, _ v: Int32) {
+            let next = k + 1 < list.count ? list[k + 1].1 : size, end = list[k].1 + Int64(list[k].0.size)
+            f.store(v, to, b + list[k].1, padding: padded ? Int(next - end) : 0)
+        }
+        var v: [Int32] = []
+        for k in 0..<list.count {
+            v.append(f.load(list[k].0, from, a + list[k].1))
+            if turns { put(k, v[k]) }
+            if chance(4) { f.store(pick(.i16), from, a + Int64(rng.below(Int(size) - 1))) }
+        }
+        if chance(15) { call() }
+        if !turns { for k in 0..<list.count { put(k, chance(4) && list[k].0.isInt ? f.iconst(list[k].0, 0) : v[k]) } }
+        // What is in the padding now is nobody's business.
+        if padded {
+            var end: Int64 = 0
+            for k in 0...list.count {
+                let next = k < list.count ? list[k].1 : size
+                while end < next { f.store(f.iconst(.i8, 7), to, b + end); end += 1 }
+                if k < list.count { end = next + Int64(list[k].0.size) }
+            }
+        }
+        for k in 0..<list.count where chance(15) && list[k].0.isInt { add(v[k]) }
+        for k in 0..<(size / 8) where chance(30) || to != arena { add(f.load(.i64, to, b + 8 * k)) }
     }
     /// Runs of bits of a word, as tagged values keep them: masked, moved and compared.
     func tags() {

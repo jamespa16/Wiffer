@@ -746,7 +746,8 @@ final class CgOptimizer {
                 // It is there already
                 if let v = contents(p, x.type), v == x.b { changes += 1; return true }
             }
-            forget(p, x.type.size)
+            // The padding after it, too: a wider store may write it (stores.swift).
+            forget(p, x.type.size + Int(x.aux))
             f.insts[i] = x; list.append(i)
             if !x.volatile { remember(p, x.type, x.b) }
             return true
