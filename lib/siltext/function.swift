@@ -119,9 +119,9 @@ extension StxContext {
                 }
                 if n.flags & StxTypeFlags.async != 0 { out.attributes.append(words.async) }
                 let r = es[es.endIndex - 1].type
-                // A lowered result is never a tuple itself: its elements are
-                // results. (One with labels was written by hand.)
-                let results = self[r].kind == .tuple ? elems(r).map { $0.type } : [r]
+                // The elements of a tuple are results, but labels say that one result is
+                // a tuple: specialized functions have such.
+                let results = self[r].kind == .tuple && elems(r).allSatisfy({ $0.label.isEmpty }) ? elems(r).map { $0.type } : [r]
                 for t in results {
                     var isYield = false
                     let x = parameter(t, &isYield)
