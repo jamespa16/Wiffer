@@ -617,14 +617,15 @@ extension SldPrinter {
 
     // MARK: conformances
 
+    /// The types in `specialize <T.A>` are in terms of the declaration entered last.
     func conformance(_ c: BridgedConformance) -> StxConformance {
         var out = StxConformance(), at = c, steps = 0
         guard c.isValid() else { return out }
         while steps < 100 {
             steps += 1
             if at.isSpecializedConformance() {
-                out.steps.append(StxConformance.Step(type: type(at.node.type), arguments: at.node.substitutions.replacements.map { type($0) }))
-            } else if at.isInheritedConformance() { out.steps.append(StxConformance.Step(type: type(at.node.type), arguments: nil)) } else { break }
+                out.steps.append(StxConformance.Step(type: type(at.node.type, .declaration), arguments: at.node.substitutions.replacements.map { type($0, .declaration) }))
+            } else if at.isInheritedConformance() { out.steps.append(StxConformance.Step(type: type(at.node.type, .declaration), arguments: nil)) } else { break }
             at = at.node.base
         }
         let d = at.node.type.node.decl.decl

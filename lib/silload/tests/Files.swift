@@ -80,26 +80,26 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
             }
         }
         var functions: [(StxFunction, Function)] = []
-        for i in items {
-            if case .function(let f) = i {
-                s.functions += 1
-                if f.body != nil { s.bodies += 1 }
-                _ = tryLoad { () throws(SldError) in functions.append((f, try l.declare(f))) }
-            } else {
-                switch i { case .vtable, .witnessTable, .moveOnlyDeinit: break; default: _ = tryLoad { () throws(SldError) in try l.load(i) } }
+        for phase in 0 ..< SldLoader.phases {
+            for i in items where SldLoader.phase(i) == phase {
+                if case .function(let f) = i {
+                    s.functions += 1
+                    if f.body != nil { s.bodies += 1 }
+                    _ = tryLoad { () throws(SldError) in functions.append((f, try l.declare(f))) }
+                } else { _ = tryLoad { () throws(SldError) in try l.load(i) } }
             }
-        }
-        for i in items {
-            switch i { case .vtable, .witnessTable, .moveOnlyDeinit: _ = tryLoad { () throws(SldError) in try l.load(i) }; default: break }
         }
         let context = NsilContext(l.module), types = l.table
         var printer: SldPrinter? = nil, hasScopes = false
         for i in items { if case .scope = i { hasScopes = true } }
+        var missing = Set<StxName>()      // bodies that don't load: counted there
         for (f, r) in functions where f.body != nil {
+            missing.insert(f.name)
             guard tryLoad({ () throws(SldError) in try l.loadBody(f, r) }) else { continue }
+            missing.remove(f.name)
             s.loaded += 1
             s.instructions += f.body!.insts.count
-            if shouldPrint {
+            if shouldPrint && !hasScopes {
                 if printer == nil { printer = SldPrinter(l) }
                 let item = StxItem.function(printer!.function(r, debugInfo: hasScopes))
                 compare(itemText(l.ctx, withoutSugar(.function(f), types)), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
@@ -112,6 +112,21 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
             if l.module.verifierErrors.count == n { s.verified += 1 }
             if l.module.verifierErrors.count > n { s.rejected.append("\(name) \(l.ctx.string(f.name))") }
             for e in l.module.verifierErrors[n...] { s.reject(generalized(e.message), "\(name) @\(l.ctx.string(f.name)): \(e.location)") }
+        }
+        // Scopes are numbered as they are met, so with a body missing the rest differ.
+        if shouldPrint && !(hasScopes && !missing.isEmpty) {
+            // Everything but the bodies above, in order.
+            func isCompared(_ i: StxItem) -> Bool {
+                switch i { case .stage, .imports, .declaration, .visibleDecls, .fileMap, .end: return false; default: return true }
+            }
+            func text(_ i: StxItem) -> [UInt8] {
+                if case .function(let f) = i, f.body != nil && !hasScopes || missing.contains(f.name) { return Array("sil @".utf8) + Array(l.ctx.bytes(f.name)) }
+                return itemText(l.ctx, i)
+            }
+            var have: [[UInt8]] = []
+            (printer ?? SldPrinter(l)).each(debugInfo: hasScopes) { have.append(text($0)) }
+            let want = items.filter(isCompared).map { text(withoutSugar($0, types)) }
+            compareItems(want, have, name, &s.printed)
         }
         for e in l.problems { s.fail("layout: " + generalized(e.message), "\(name) \(l.ctx.string(e.item))") }
         for u in l.unknownTypes { s.unknownTypes[l.ctx.string(u), default: 0] += 1 }

@@ -86,6 +86,26 @@ func withoutSugar(_ item: StxItem, _ table: StxTypeTable) -> StxItem {
     return item
 }
 
+/// Items that are the same in both come first, so that one that is missing is one difference.
+func compareItems(_ want: [[UInt8]], _ have: [[UInt8]], _ name: String, _ s: inout PrintStats) {
+    if want.count == have.count {
+        for (a, b) in zip(want, have) { compare(a, b, name, &s) }
+        return
+    }
+    var i = 0
+    func head(_ t: [UInt8]) -> [UInt8] { Array(t.prefix { $0 != 10 }) }
+    for a in want {
+        guard let j = (i ..< min(i + 50, have.count)).first(where: { head(have[$0]) == head(a) }) else {
+            s.items += 1; s.differing += 1
+            s.causes["item missing", default: (0, "\(name): " + String(decoding: head(a).prefix(300), as: UTF8.self))].count += 1
+            continue
+        }
+        for k in i ..< j { s.causes["item not in the original", default: (0, "\(name): " + String(decoding: head(have[k]).prefix(300), as: UTF8.self))].count += 1; s.differing += 1 }
+        compare(a, have[j], name, &s)
+        i = j + 1
+    }
+}
+
 func itemText(_ ctx: StxContext, _ i: StxItem) -> [UInt8] {
     let p = StxPrinter(ctx)
     p.print(i)

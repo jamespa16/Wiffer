@@ -730,7 +730,7 @@ extension SldLoader {
 
     func location(_ l: StxLocation) throws(SldError) -> BridgedLocation {
         var scope: NsilDebugScope? = nil
-        if l.scope != 0 {
+        if l.scope > 1 {
             guard let s = debugScopes[l.scope - 1] else { throw SldError("unknown scope \(l.scope - 1)") }
             scope = s
         }

@@ -45,13 +45,27 @@ func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ ful
 /// declare are missing.
 func fixtures(_ t: Tests, _ library: StxTypeTable) {
     t.section("fixtures")
-    for (name, floor) in [("onone", 28), ("osize", 20), ("raw", 15), ("upstream", 150), ("upstream-loc", 30)] {
+    for (name, floor, equal) in [("onone", 28, 50), ("osize", 20, 41), ("raw", 15, 48), ("upstream", 150, 342), ("upstream-loc", 64, 0)] {
         guard let text = t.readFile("lib/siltext/fixtures/\(name).sil") else { continue }
         var s = LoadStats()
-        loadFile(library, text, .printed, name, &s)
-        print("  \(name): \(s.loaded) of \(s.bodies) bodies, \(s.instructions) instructions, \(s.verified) verified")
+        loadFile(library, text, .printed, name, &s, print: true)
+        print("  \(name): \(s.loaded) of \(s.bodies) bodies, \(s.instructions) instructions, \(s.verified) verified, \(s.printed.equal) of \(s.printed.items) items print equal")
         if getenv("SILLOAD_VERBOSE") != nil { report(s) }
         t.check(s.loaded >= floor, name, "\(s.loaded) bodies loaded, \(floor) before")
+        t.check(s.printed.equal >= equal, name, "\(s.printed.equal) items print equal, \(equal) before")
+    }
+    // module.swift, a whole program: swiftc -Onone -emit-silgen -wmo -parse-as-library
+    // -module-name module -target x86_64-unknown-none-elf -enable-experimental-feature Embedded
+    // printing.sil is what sil-opt makes of hand-written functions: an apply of a type with
+    // `@dynamic_self`, opened types, `struct $NC ()`, debug variables with two transforms.
+    for name in ["module.sil", "printing.sil"] {
+        guard let text = t.readFile("lib/silload/fixtures/" + name) else { continue }
+        var s = LoadStats()
+        loadFile(library, text, .printed, name, &s, print: true)
+        t.equal(s.errors.count, 0, name + ": errors")
+        t.equal(s.verified, s.bodies, name + ": verified")
+        t.equal(s.printed.equal, s.printed.items, name + ": items print equal")
+        if s.errors.count + s.printed.causes.count + s.verifier.count > 0 { report(s) }
     }
 }
 
@@ -71,6 +85,9 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
     sil_global hidden [let] @limit : $Int = {
       %0 = integer_literal $Builtin.Int64, 7
       %initval = struct $Int (%0 : $Builtin.Int64)
+    }
+    sil_global hidden [let] @early : $@convention(thin) (Int) -> Int = {
+      %initval = function_ref @callee : $@convention(thin) (Int) -> Int
     }
 
     sil @callee : $(Int) -> Int
@@ -117,18 +134,23 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
     }
     """
     load(library, sil) { l, errors in
+        let all = SldPrinter(l).text(), names = Array(l.module.functions).map { $0.name.string }
+        t.equal(names, ["callee", "generic", "phis", "fields"], "functions are in the order of the text, though a global refers to one")
+        t.check(contains(all, "%initval = function_ref @callee : $@convention(thin) (Int) -> Int"), "the initialiser is printed")
         for e in errors + l.problems { t.check(false, "loads", "\(l.ctx.string(e.item)) %\(e.instruction): \(e.message)") }
         t.equal(l.unknownTypes.count, 0, "every type is known")
         guard let f = l.module.function(named: "fields" as String), let g = l.module.function(named: "phis" as String) else { t.check(false, "functions"); return }
         t.equal(Array(f.blocks).count, 5, "blocks")
-        let insts = Array(f.instructions)
-        t.equal(insts.count, 13, "instructions")
-        if let r = insts.first as? RefElementAddrInst {
-            t.equal(r.fieldIndex, 2, "a superclass's fields come first")
-            t.equal(nsilDescribe(r.type.bridged), "$*Kind", "its type")
-            t.equal(Array(r.uses).count, 2, "its uses")
-            t.check(!r.type.isTrivial(in: f), "an enum with a class in it is not trivial")
-        } else { t.check(false, "ref_element_addr") }
+        do {      // nothing may hold the instructions when the body goes
+            let insts = Array(f.instructions)
+            t.equal(insts.count, 13, "instructions")
+            if let r = insts.first as? RefElementAddrInst {
+                t.equal(r.fieldIndex, 2, "a superclass's fields come first")
+                t.equal(nsilDescribe(r.type.bridged), "$*Kind", "its type")
+                t.equal(Array(r.uses).count, 2, "its uses")
+                t.check(!r.type.isTrivial(in: f), "an enum with a class in it is not trivial")
+            } else { t.check(false, "ref_element_addr") }
+        }
         let phi = Array(g.blocks)[3].arguments[0]
         t.check(Phi(phi)?.isReborrow == true, "@reborrow is added")
         t.check(phi.ownership == .guaranteed, "ownership")
@@ -208,7 +230,7 @@ func upstreamTests(_ t: Tests, _ text: [UInt8]) {
     }
     report(s)
     t.check(s.files >= 714, "all 714 files are there", "\(s.files)")
-    t.check(s.clean >= 647, "files without errors", "\(s.clean)")
+    t.check(s.clean >= 661, "files without errors", "\(s.clean)")
     t.check(s.loaded >= 10_301, "bodies loaded", "\(s.loaded)")
     let expected = Set(upstreamRejects.flatMap { x in x.functions.map { "\(x.file) \($0)" } })
     for r in s.rejected where !expected.contains(r) { t.check(false, "the vendored verifier accepts \(r)") }
@@ -235,7 +257,7 @@ func fuzz(_ t: Tests, _ text: [UInt8]) {
         do { while let i = try r.next() { items.append(i) } } catch {}
         if items.isEmpty { return }
         parsed += 1
-        withLoader(library, items) { l in if l.load(items).isEmpty && l.problems.isEmpty { loaded += 1 } }
+        withLoader(library, items) { l in if l.load(items).isEmpty && l.problems.isEmpty { loaded += 1 }; _ = SldPrinter(l).text(debugInfo: true) }
     }
     t.fuzz("bytes", seeds: seeds, iterations: 6_000) { run($0) }
     // Most of these parse: a word or number in place of another of the same seed.
