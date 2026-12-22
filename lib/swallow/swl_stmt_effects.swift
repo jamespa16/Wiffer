@@ -2,6 +2,15 @@
 // that every one of them is marked and handled. After lib/Sema's TypeCheckEffects.cpp
 // (swl_expr.swift).
 
+/// A node whose children are being looked at: what comes out of the first and of the rest.
+struct SwlEffects {
+    let node: Int32
+    let children: [Int32]
+    let isTried: Bool
+    var at = 0
+    var first = SwlType.none, rest = SwlType.none
+}
+
 extension SwlExprChecker {
     private func both(_ a: SwlType, _ b: SwlType) -> SwlType {
         if a.isNone || a == types.never { return b }
@@ -9,53 +18,73 @@ extension SwlExprChecker {
         return types.anyError
     }
 
-    /// What can come out of a node, or none. Calls get what they throw.
-    func thrown(in id: Int32) -> SwlType { thrown(id, isTried: true) }
+    /// What can come out of a node, or none. Calls get what they throw. A loop, as the
+    /// tree is as high as operators, calls and members are long.
+    func thrown(in root: Int32) -> SwlType { thrown(root, isTried: true) }
 
-    private func thrown(_ id: Int32, isTried: Bool) -> SwlType {
-        let node = body[id]
-        func parts(_ list: [Int32], _ isTried: Bool) -> SwlType { list.reduce(.none) { both($0, thrown($1, isTried: isTried)) } }
-        let children = body.children(id)
+    private func thrown(_ root: Int32, isTried: Bool) -> SwlType {
+        var open = [SwlEffects(node: root, children: body.children(root), isTried: isTried)]
+        while true {
+            let last = open.count - 1, e = open[last]
+            if e.at < e.children.count {
+                let c = e.children[e.at]
+                open[last].at += 1
+                open.append(SwlEffects(node: c, children: body.children(c), isTried: areTried(in: e)))
+                continue
+            }
+            let out = effect(e)
+            open.removeLast()
+            if open.isEmpty { return out }
+            let up = last - 1
+            if open[up].at == 1 { open[up].first = out } else { open[up].rest = both(open[up].rest, out) }
+        }
+    }
+    /// Whether the children of a node are in a `try`.
+    private func areTried(in e: SwlEffects) -> Bool {
+        switch body[e.node].kind {
+        case .closure, .throwStmt, .doStmt: return false
+        case .autoclosure, .tryExpr, .forceTry, .optionalTry: return true
+        default: return e.isTried && !body[e.node].kind.isStatement && !body[e.node].kind.isPattern
+        }
+    }
+    /// What comes out of a node, given what comes out of its children.
+    private func effect(_ e: SwlEffects) -> SwlType {
+        let id = e.node, node = body[id], children = e.children
+        let inner = both(e.first, e.rest)
         switch node.kind {
         case .closure:
             let closure = body.closures[Int(node.value)]
-            let out = parts(children, false)
             let type = body[closure.node].type
-            if !out.isNone, types.kind(type) == .function, !functionFlags(type).contains(.throwing), !checked.contains(id) {
-                checked.insert(id)
+            throwing[id] = inner
+            if !inner.isNone, types.kind(type) == .function, !functionFlags(type).contains(.throwing), checked.insert(id).inserted {
                 fail(id, "invalid conversion from throwing function to a non-throwing function type")
             }
             return .none
         case .autoclosure:
             // What a `rethrows` function's argument throws comes out of the call.
-            let out = parts(children, true)
-            if !out.isNone, types.kind(node.type) == .function, !functionFlags(node.type).contains(.throwing), checked.insert(id).inserted {
+            throwing[id] = inner
+            if !inner.isNone, types.kind(node.type) == .function, !functionFlags(node.type).contains(.throwing), checked.insert(id).inserted {
                 fail(id, "call can throw, but it is executed in a non-throwing autoclosure")
             }
             return .none
-        case .tryExpr: return parts(children, true)
-        case .forceTry, .optionalTry: _ = parts(children, true); return .none
+        case .forceTry, .optionalTry: return .none
         case .throwStmt:
             guard let value = children.first else { return .none }
-            let inner = thrown(value, isTried: false)
             let type = body[value].kind == .erasure && body[value].flags.contains(.implicit) ? rvalues(body[body[value].first].type) : body[value].type
             return both(inner, type)
         case .doStmt:
-            let inside = thrown(children[0], isTried: false)
+            let inside = e.first
             if children.count == 1 { return inside }
-            var out = parts(Array(children.dropFirst()), false)
             let isExhaustive = children.dropFirst().contains { clause in
                 body.children(clause).prefix(Int(body[clause].value)).contains { item in
                     let p = body[item].first
                     return body[body.child(item, 1)].kind == .none && isIrrefutable(p)
                 }
             } || (!inside.isNone && catchesAll(id, inside))
-            if !isExhaustive { out = both(out, inside) }
-            return out
+            return isExhaustive ? e.rest : both(e.rest, inside)
         case .call, .binary, .prefixUnary, .postfixUnary:
-            var out = parts(children, isTried)
             let type = body[children[0]].type
-            guard types.kind(type) == .function, functionFlags(type).contains(.throwing) else { return out }
+            guard types.kind(type) == .function, functionFlags(type).contains(.throwing) else { return inner }
             var throwsNow = throwsType(type)
             if throwsNow == types.never { throwsNow = .none }
             if !throwsNow.isNone, let d = calledDecl(children[0]), d.modifiers.contains(.rethrows) {
@@ -65,23 +94,17 @@ extension SwlExprChecker {
             body[id].thrown = throwsNow
             if throwsNow.isNone { body[id].flags.remove(.throwing) } else {
                 body[id].flags.insert(.throwing)
-                if !isTried, !hasErrors, checked.insert(id).inserted { fail(id, "call can throw but is not marked with 'try'") }
+                if !e.isTried, !hasErrors, checked.insert(id).inserted { fail(id, "call can throw but is not marked with 'try'") }
             }
-            out = both(out, throwsNow)
-            return out
+            return both(inner, throwsNow)
         case .memberRef, .subscriptRef:
-            var out = parts(children, isTried)
-            if node.decl >= 0, let getter = sema.decls[Int(node.decl)].accessors.first(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }) {
-                let type = sema.thrownType(of: getter)
-                body[id].thrown = type
-                body[id].flags.insert(.throwing)
-                if !isTried, !hasErrors, checked.insert(id).inserted { fail(id, "property access can throw but is not marked with 'try'") }
-                out = both(out, type)
-            }
-            return out
-        default:
-            if node.kind.isStatement || node.kind.isPattern || children.isEmpty { return parts(children, false) }
-            return parts(children, isTried)
+            guard node.decl >= 0, let getter = sema.decls[Int(node.decl)].accessors.first(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }) else { return inner }
+            let type = sema.thrownType(of: getter)
+            body[id].thrown = type
+            body[id].flags.insert(.throwing)
+            if !e.isTried, !hasErrors, checked.insert(id).inserted { fail(id, "property access can throw but is not marked with 'try'") }
+            return both(inner, type)
+        default: return inner
         }
     }
     /// The function that a call's callee names, if it is one.
@@ -105,10 +128,10 @@ extension SwlExprChecker {
         case .defaultArgument, .nilLiteral: return false
         case .autoclosure:
             // Its body throws in the place of the call.
-            return !thrown(body[at].first, isTried: true).isNone
+            return !(throwing[at] ?? .none).isNone
         case .closure:
             if body.closures[Int(body[at].value)].hasExplicitThrows { return true }
-            return body.children(at).contains { !thrown($0, isTried: true).isNone }
+            return !(throwing[at] ?? .none).isNone
         default: return types.kind(type) == .function && functionFlags(type).contains(.throwing) && throwsType(type) != types.never
         }
     }

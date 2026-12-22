@@ -168,6 +168,11 @@ public final class SwlSema {
 
     // MARK: Requests
 
+    /// Bodies being checked for what is around them: closures in closures, and initial
+    /// values that a variable's type comes from. Each takes about 3 KB of stack.
+    var openBodies = 0
+    static let maxOpenBodies = 120
+
     /// Runs one request, unless requests are nested too deeply.
     func enter<T>(_ decl: SwlDecl, _ fallback: T, _ body: () -> T) -> T {
         guard requestDepth < SwlSema.maxRequestDepth else {

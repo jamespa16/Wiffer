@@ -132,6 +132,8 @@ final class SwlExprChecker {
     /// expressions name; `none` is a value.
     var premade: [SyntaxIdentifier: Int32] = [:]
     var namedTypes: [SyntaxIdentifier: SwlType] = [:]
+    /// What comes out of closures' bodies (swl_stmt_effects.swift).
+    var throwing: [Int32: SwlType] = [:]
     /// Nodes that something has been reported about.
     var checked: Set<Int32> = []
 

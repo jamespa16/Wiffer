@@ -30,7 +30,12 @@ extension SwlSema {
         guard d.kind == .variable, d.file >= 0, let binding = d.binding else { return nil }
         if let done = initializers.removeValue(forKey: d.id) { return done }
         guard initializing.insert(d.id).inserted else { return nil }
-        defer { initializing.remove(d.id) }
+        openBodies += 2
+        defer { initializing.remove(d.id); openBodies -= 2 }
+        if openBodies > SwlSema.maxOpenBodies {
+            report("'\(describe(d))' depends on too long a chain of other declarations", d)
+            return nil
+        }
         let c = SwlExprChecker(self, d, file(of: d))
         c.checkBinding(binding, siblings(of: d))
         return finished(c)
@@ -465,7 +470,18 @@ extension SwlExprChecker {
         let children = body.children(id)
         switch node.kind {
         case .brace: for c in children { check(c) }
-        case .ifStmt, .guardStmt, .whileStmt:
+        case .ifStmt:
+            // And every `else if`.
+            var at = id
+            while body[at].kind == .ifStmt {
+                let children = body.children(at), n = Int(body[at].value)
+                for c in children.prefix(n) { check(condition: c) }
+                check(children[n])
+                if isNested, failed { return }
+                at = children[n + 1]
+            }
+            check(at)
+        case .guardStmt, .whileStmt:
             let n = Int(node.value)
             for c in children.prefix(n) { check(condition: c) }
             for c in children.dropFirst(n) { check(c) }
@@ -707,7 +723,17 @@ extension SwlExprChecker {
     func solveBody(_ c: SwlConstraint) {
         let outer = (isNested, closure, resultType, caught, branchType, branchTypes)
         isNested = true
-        defer { (isNested, closure, resultType, caught, branchType, branchTypes) = outer }
+        sema.openBodies += 1
+        defer {
+            (isNested, closure, resultType, caught, branchType, branchTypes) = outer
+            sema.openBodies -= 1
+        }
+        if sema.openBodies > SwlSema.maxOpenBodies {
+            fail(c.loc.node, "closures are nested too deeply here")
+            failed = true
+            isReported = true
+            return
+        }
         switch c.kind {
         case .closureBody:
             let info = body.closures[Int(c.extra)]

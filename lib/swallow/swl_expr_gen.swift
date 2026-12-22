@@ -477,7 +477,8 @@ extension SwlExprChecker {
 
     /// Whether something in a closure throws that nothing in it catches.
     func canThrow(_ id: Int32) -> Bool {
-        for c in body.children(id) {
+        var stack = body.children(id)
+        while let c = stack.popLast() {
             switch body[c].kind {
             case .tryExpr, .throwStmt: return true
             case .forceTry, .optionalTry, .closure: continue
@@ -489,9 +490,8 @@ extension SwlExprChecker {
                         return body[p].kind == .none || (body[p].kind == .anyPattern || body[p].kind == .namedPattern) && body[body.child(item, 1)].kind == .none
                     }
                 }
-                if parts.count > 1, isExhaustive { if parts.dropFirst().contains(where: canThrow) { return true }; continue }
-                if canThrow(c) { return true }
-            default: if canThrow(c) { return true }
+                if parts.count > 1, isExhaustive { for clause in parts.dropFirst() { stack += body.children(clause) } } else { stack += parts }
+            default: stack += body.children(c)
             }
         }
         return false

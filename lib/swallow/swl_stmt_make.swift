@@ -195,10 +195,13 @@ extension SwlExprChecker {
     }
 
     private func inJump(_ id: Int32, _ label: SwlName, isLoop: Bool, isDefault: Bool = true, _ make: () -> Void) {
-        if !label.isEmpty, jumps.contains(where: { $0.label == label }) { fail(id, "label '\(types.text(label))' cannot be reused on an inner statement") }
-        jumps.append(SwlJump(node: id, label: label, isLoop: isLoop, isDefault: isDefault))
+        open(id, label, isLoop: isLoop, isDefault: isDefault)
         make()
         jumps.removeLast()
+    }
+    private func open(_ id: Int32, _ label: SwlName, isLoop: Bool, isDefault: Bool) {
+        if !label.isEmpty, jumps.contains(where: { $0.label == label }) { fail(id, "label '\(types.text(label))' cannot be reused on an inner statement") }
+        jumps.append(SwlJump(node: id, label: label, isLoop: isLoop, isDefault: isDefault))
     }
     private func jump(_ kind: SwlNodeKind, _ label: TokenSyntax?, _ range: SwlRange) -> Int32 {
         let id = body.add(kind, range)
@@ -250,23 +253,33 @@ extension SwlExprChecker {
     func make(if e: IfExprSyntax, isExpression: Bool) -> Int32 { whole(make(ifStatement: e, .empty), span(e)) }
     func make(switch e: SwitchExprSyntax, isExpression: Bool) -> Int32 { whole(make(switchStatement: e, .empty), span(e)) }
 
-    private func make(ifStatement e: IfExprSyntax, _ label: SwlName) -> Int32 {
-        let id = body.add(.ifStmt, span(e))
-        inJump(id, label, isLoop: false, isDefault: false) {
-            let (conditions, block) = inScope { () -> ([Int32], Int32) in
+    /// With all its `else if`s, each the last child of the one before.
+    private func make(ifStatement first: IfExprSyntax, _ label: SwlName) -> Int32 {
+        var chain: [(id: Int32, children: [Int32])] = [], next = Optional(first)
+        let count = jumps.count
+        var last: Int32 = -1
+        while let e = next {
+            let id = body.add(.ifStmt, span(e))
+            open(id, chain.isEmpty ? label : .empty, isLoop: false, isDefault: false)
+            let children = inScope { () -> [Int32] in
                 let conditions = make(conditions: e.conditions)
-                return (conditions, make(block: e.body))
+                body[id].value = Int32(conditions.count)
+                return conditions + [make(block: e.body)]
             }
-            let other: Int32
+            chain.append((id, children))
+            next = nil
             switch e.elseBody {
-            case .ifExpr(let next)?: other = make(ifStatement: next, .empty)
-            case .codeBlock(let block)?: other = make(block: block)
-            case nil: other = body.add(.none, span(e))
+            case .ifExpr(let other)?: next = other
+            case .codeBlock(let block)?: last = make(block: block)
+            case nil: last = body.add(.none, span(e))
             }
-            body.setChildren(id, conditions + [block, other])
-            body[id].value = Int32(conditions.count)
         }
-        return id
+        jumps.removeLast(jumps.count - count)
+        for (id, children) in chain.reversed() {
+            body.setChildren(id, children + [last])
+            last = id
+        }
+        return last
     }
 
     private func make(switchStatement e: SwitchExprSyntax, _ label: SwlName) -> Int32 {
