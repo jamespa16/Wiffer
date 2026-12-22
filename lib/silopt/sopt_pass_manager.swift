@@ -385,8 +385,10 @@ public final class SoptPassManager {
     let before = errors.count
     for m in soptVerify(f, self) { report(m, f) }
     if errors.count == before {
-      // lib/silload's verifier, which runs upstream's, too, if that can't trap.
-      for e in sldVerify(f, SoptContext(self, function: f), lifetimes: .complete) { report(e.text, f) }
+      // lib/silload's verifier, which runs upstream's, too, if that can't trap. What SILGen
+      // makes may forget values on the way to an `unreachable`.
+      let lifetimes = module.stage == .Raw ? SldLifetimes.incomplete : .complete
+      for e in sldVerify(f, SoptContext(self, function: f), lifetimes: lifetimes) { report(e.text, f) }
     }
     for s in staleAnalyses(f) { report("stale " + s, f) }
     return errors.count == before
