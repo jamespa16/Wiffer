@@ -22,6 +22,7 @@ import argparse, os, re, select, socket, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fat32  # Phase Z: the host-side FAT32 tool (formats and checks images)
+import wbuild_checks  # SH12: the `wbuild` section
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ISO = os.path.join(ROOT, "build", "wiffer.iso")  # boots into the desktop
@@ -750,7 +751,12 @@ def main():
                     help="no scratch virtio disk on the main session")
     ap.add_argument("--gpu-only", action="store_true", help="run only the VK `gpu` section (virtio-vga)")
     ap.add_argument("--venus-only", action="store_true", help="run only the VK `venus` section (virtio-vga-gl)")
+    ap.add_argument("--wbuild-only", action="store_true", help="run only the SH12 `wbuild` section (one QEMU)")
     opts = ap.parse_args()
+    if opts.wbuild_only:  # development: just /bin/wbuild
+        n = wbuild_section(opts.timeout)
+        print(f"{n} wbuild check failure(s)")
+        return 1 if n else 0
     if opts.web_only:  # development: just the 8I browser session
         w = Session(monitor=True)
         try:
@@ -1011,6 +1017,8 @@ def main():
             failures += mkfs_checks(blank, blank_img[0], opts.timeout)
         if persist:
             failures += persistence_checks(persist, persist_img[0], opts.timeout)
+        if not opts.nodisk:
+            failures += wbuild_section(opts.timeout)
         # VK0: the GPU sections (each boots its own QEMU; only when asked).
         if GPU:
             failures += gpu_section(opts.timeout)
@@ -4274,6 +4282,17 @@ def venus_section(timeout: float) -> int:
     args = dict(monitor=True, extra_args=VENUS_ARGS, display=VENUS_DISPLAY, iso=NODESKTOP_ISO, qemu=VENUS_QEMU)
     return run_section("venus", args, VENUS_STEPS, timeout) \
         + run_section("venus-desktop", args, VENUS_DESKTOP_STEPS, timeout, boot=False)
+
+
+def wbuild_section(timeout: float) -> int:
+    """SH12: /bin/wbuild on its own disk (tests/wbuild_checks.py)."""
+    fixture = wbuild_checks.Fixture(ROOT)
+    try:
+        fixture.make()
+        return run_section("wbuild", dict(iso=NODESKTOP_ISO, extra_args=disk_args(fixture.image)),
+                           [lambda s, t, check: wbuild_checks.wbuild_checks(s, fixture, t, check)], timeout)
+    finally:
+        fixture.remove()
 
 
 def wait_exit(s: Session, timeout: float):
