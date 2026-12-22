@@ -158,8 +158,8 @@ extension Parser {
     allowInitDecl: Bool,
     until stopCondition: (inout Parser) -> Bool
   ) -> RawCodeBlockItemSyntax? {
-    self.recursionLevel += 1
-    defer { self.recursionLevel -= 1 }
+    self.countRecursion()
+    defer { self.leaveRecursion() }
     let startToken = self.currentToken
     if let syntax = self.loadCurrentSyntaxNodeFromCache(for: .codeBlockItem) {
       return RawCodeBlockItemSyntax(syntax.raw)

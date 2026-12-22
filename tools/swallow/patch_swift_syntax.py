@@ -437,37 +437,24 @@ if not casts_file.exists() or casts_file.read_text() != syntax_casts():
 sub("SwiftParser/Parser.swift",
     ("  var nestingLevel: Int = 0\n",
      "  var nestingLevel: Int = 0\n\n"
-     "  /// Depth of the calls that count themselves (swl_parser_limits.swift).\n"
-     "  var recursionLevel: Int = 0\n\n"
      "  /// What was left of the file when a limit was passed.\n"
      "  var skippedTokens: [RawSyntax] = []\n"),
     ("    self.lexemes = Lexer.tokenize(\n",
      "    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumSteps = Self.maximumSteps(forSourceOf: input.count)\n"
+     "    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumRecursionLevel = self.maximumNestingLevel &* Self.recursionPerNestingLevel\n"
      "    self.lexemes = Lexer.tokenize(\n"),
     ("  private(set) var furthestOffset: Int = 0\n",
      "  private(set) var furthestOffset: Int = 0\n"
      "  private(set) var steps = 0\n"
-     "  var maximumSteps = Int.max\n"),
+     "  var maximumSteps = Int.max\n"
+     "  /// Depth of the calls that count themselves (swl_parser_limits.swift), the\n"
+     "  /// parser's and its lookahead's. Here because every lookahead copies the rest.\n"
+     "  var recursionLevel = 0\n"
+     "  var maximumRecursionLevel = Int.max\n"),
     ("    self.furthestOffset = max(furthestOffset, self.furthestOffset)\n",
      "    self.furthestOffset = max(furthestOffset, self.furthestOffset)\n"
      "    self.steps &+= 1\n"))
 sub("SwiftParser/Lookahead.swift",
-    ("    var tokensConsumed: Int = 0\n",
-     "    var tokensConsumed: Int = 0\n"
-     "    /// Continues the parser's count (swl_parser_limits.swift).\n"
-     "    var recursionLevel: Int\n"
-     "    let maximumRecursionLevel: Int\n"),
-    ("    private init(\n      lexemes: Lexer.LexemeSequence,\n",
-     "    private init(\n      recursionLevel: Int,\n      maximumRecursionLevel: Int,\n      lexemes: Lexer.LexemeSequence,\n"),
-    ("      self.lexemes = lexemes\n",
-     "      self.recursionLevel = recursionLevel\n      self.maximumRecursionLevel = maximumRecursionLevel\n"
-     "      self.lexemes = lexemes\n"),
-    ("        lexemes: other.lexemes,\n",
-     "        recursionLevel: other.recursionLevel,\n        maximumRecursionLevel: other.maximumRecursionLevel,\n"
-     "        lexemes: other.lexemes,\n"),
-    ("        lexemes: self.lexemes,\n",
-     "        recursionLevel: self.recursionLevel,\n        maximumRecursionLevel: self.maximumRecursionLevel,\n"
-     "        lexemes: self.lexemes,\n"),
     ("  mutating func consumeIfConfigOfAttributes() -> Bool {\n",
      "  mutating func consumeIfConfigOfAttributes() -> Bool {\n    defer { leaveRecursion() }\n"
      "    guard enterRecursion() else { return false }\n"))
@@ -489,15 +476,15 @@ sub("SwiftParser/TopLevel.swift",
      "    }\n"
      "    return (\n      unexpected: RawUnexpectedNodesSyntax(self.consumeRemainingTokens(), arena: self.arena),\n"),
     ("  ) -> RawCodeBlockItemSyntax? {\n    let startToken = self.currentToken\n",
-     "  ) -> RawCodeBlockItemSyntax? {\n    self.recursionLevel += 1\n    defer { self.recursionLevel -= 1 }\n"
+     "  ) -> RawCodeBlockItemSyntax? {\n    self.countRecursion()\n    defer { self.leaveRecursion() }\n"
      "    let startToken = self.currentToken\n"))
 ENTER = "    self.enterRecursion()\n    defer { self.leaveRecursion() }\n"
 sub("SwiftParser/Declarations.swift",
     ("RawMemberBlockItemSyntax? {\n    let startToken = self.currentToken\n",
-     "RawMemberBlockItemSyntax? {\n    self.recursionLevel += 1\n    defer { self.recursionLevel -= 1 }\n"
+     "RawMemberBlockItemSyntax? {\n    self.countRecursion()\n    defer { self.leaveRecursion() }\n"
      "    let startToken = self.currentToken\n"),
     ("    var subparser = self.lookahead()\n\n    let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()\n",
-     "    var subparser = self.lookahead()\n    guard subparser.enterRecursion() else { return false }\n\n"
+     "    var subparser = self.lookahead()\n    defer { subparser.leaveRecursion() }\n    guard subparser.enterRecursion() else { return false }\n\n"
      "    let (hasAttribute, hasModifier) = subparser.skipAttributesAndModifiers()\n"))
 sub("SwiftParser/Attributes.swift",
     ("    var (unexpectedBeforeAtSign, atSign) = self.expect(.atSign)\n",
@@ -577,11 +564,6 @@ sub("SwiftParserDiagnostics/ParseDiagnosticsGenerator.swift",
     ("    if !node.hasError && !node.hasWarning {\n      return true\n    }\n    return handledNodes",
      "    if suppressRemainingDiagnostics || (!node.hasError && !node.hasWarning) {\n      return true\n    }\n"
      "    if let isIgnored, isIgnored(Syntax(node)) { return true }\n    return handledNodes"))
-sub("SwiftParserDiagnostics/MissingNodesError.swift",
-    ("            let presentToken = token.with(\\.presence, .present)\n",
-     "            let presentToken = token.detached.with(\\.presence, .present)\n"),
-    ("            let presentToken = token.with(\\.tokenKind, newKind).with(\\.presence, .present)\n",
-     "            let presentToken = token.detached.with(\\.tokenKind, newKind).with(\\.presence, .present)\n"))
 # 17. A Fix-It without changes traps. `a \x1d= b` got one: the character before `=`
 # is no space, but the trivia before it has one.
 sub("SwiftParserDiagnostics/LexerDiagnosticMessages.swift",

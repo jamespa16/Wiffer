@@ -104,9 +104,6 @@ public struct Parser {
   /// which have been consumed so far.
   var nestingLevel: Int = 0
 
-  /// Depth of the calls that count themselves (swl_parser_limits.swift).
-  var recursionLevel: Int = 0
-
   /// What was left of the file when a limit was passed.
   var skippedTokens: [RawSyntax] = []
 
@@ -284,6 +281,7 @@ public struct Parser {
     self.nodeListAllocator = RawSyntaxNodeListAllocator()
 
     self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumSteps = Self.maximumSteps(forSourceOf: input.count)
+    self.lookaheadTrackerOwner.lookaheadTracker.pointee.maximumRecursionLevel = self.maximumNestingLevel &* Self.recursionPerNestingLevel
     self.lexemes = Lexer.tokenize(
       input,
       lookaheadTracker: lookaheadTrackerOwner.lookaheadTracker,
@@ -1008,6 +1006,10 @@ public struct LookaheadTracker {
   private(set) var furthestOffset: Int = 0
   private(set) var steps = 0
   var maximumSteps = Int.max
+  /// Depth of the calls that count themselves (swl_parser_limits.swift), the
+  /// parser's and its lookahead's. Here because every lookahead copies the rest.
+  var recursionLevel = 0
+  var maximumRecursionLevel = Int.max
 
   public init() {}
 

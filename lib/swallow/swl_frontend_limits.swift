@@ -28,10 +28,10 @@
 // Diagnostics take at most 1376 a level (`@abi(var`), printing the tree 640, and
 // freeing it 512 (sequences and `#if`s in it).
 //
-// So with 96 brackets, 192 counted parser calls and a tree of height 768, nothing
-// can use more than about 768 * 688 bytes = 516 KiB after parsing, or 425 KiB in
-// brackets. The most any test of the limits uses is 570,792 bytes (`A<A<A<`), 54%
-// of 1 MiB. In 960 files here the parser needed 48 of the 96 at most, and all but
+// With 96 brackets, 192 counted parser calls and a tree of height 768, that is up to
+// 768 * 688 bytes = 516 KiB after parsing, and in the parser 96 * 4432 bytes = 416
+// KiB in brackets, or 192 calls of about 2900 = 544 KiB for what takes one a level
+// (`A<A<A<`, arrays, tuples). The tests of the limits print the most they used. In 960 files here the parser needed 48 of the 96 at most, and all but
 // one 28; the tallest tree is 115.
 //
 // For a larger stack use `SwlLimits(stack:)`: 8 MiB allows 768 brackets and a tree

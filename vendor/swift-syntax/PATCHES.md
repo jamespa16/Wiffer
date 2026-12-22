@@ -98,9 +98,9 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
     file could overflow the stack. Lookahead also takes time exponential in the
     length of `actor actor actor` or of `[[[[` in a type. This can't be prevented
     from outside the parser.
-    - `Parser` and `Parser.Lookahead` have a `recursionLevel`, counted by at
-      least one function in every cycle of calls, and `LookaheadTracker` counts
-      `steps`. The limits are in `lib/swallow/swl_parser_limits.swift` (which stage
+    - `LookaheadTracker`, which a parser shares with its lookaheads, has a
+      `recursionLevel`, counted by at least one function in every cycle of calls,
+      and counts `steps`. The limits are in `lib/swallow/swl_parser_limits.swift` (which stage
       0 compiles too), derived from `maximumNestingLevel` and the file's size.
     - Past one, `remainingTokensIfMaximumNestingLevelReached` answers as it does
       for brackets, or `skippedTokens` collects the rest of the file for
@@ -115,7 +115,6 @@ compile as ONE Embedded Swift module with the snapshot swiftc: `lib/swallow`
 16. **Files full of errors.** Describing a missing token, or making a Fix-It that
     inserts one, copied every node above it, and in a long statement list that is
     100 KB or more each time: a 260 KB file of unfinished functions took over 6 GB.
-    `MissingNodesError` works on detached tokens, and
     `ParseDiagnosticsGenerator.diagnostics(for:maximumCount:ignoring:)` can stop
     early.
 

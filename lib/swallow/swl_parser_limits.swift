@@ -6,8 +6,8 @@
 // (`- - - x`, `try try x`, `else if` chains, `a -> b -> c`, `a ? b ? c`), or
 // brackets it never checks (`A<A<A<`), and its lookahead, which decides what a
 // token starts, isn't limited at all. So every cycle of calls in the parser goes
-// through a function that counts itself in `recursionLevel`, and lookahead
-// inherits the count.
+// through a function that counts itself in `LookaheadTracker.recursionLevel`, which
+// lookahead shares.
 //
 // The lookahead also backtracks: `actor actor actor ...` takes time exponential in
 // its length, and one unclosed bracket per line quadratic time.
@@ -28,24 +28,23 @@ extension Parser {
     /// file in this repo of any size needs more than one a byte.
     static func maximumSteps(forSourceOf byteCount: Int) -> Int { byteCount &* 8 &+ 65536 }
 
-    /// `maximumNestingLevel` as a limit on `recursionLevel`.
-    var maximumRecursionLevel: Int { maximumNestingLevel &* Parser.recursionPerNestingLevel }
-
-    var isOverLimit: Bool {
-        recursionLevel > maximumRecursionLevel || lexemes.lookaheadTracker.pointee.isOverLimit
-    }
+    var isOverLimit: Bool { lexemes.lookaheadTracker.pointee.isOverLimit }
 
     /// Counts a call that can recurse. Pair with `leaveRecursion()` in a `defer`.
     /// Past the limit it skips to the end of the file, so call it before looking
     /// at the current token.
     @inline(__always)
     mutating func enterRecursion() {
-        recursionLevel += 1
+        countRecursion()
         if isOverLimit { giveUp() }
     }
 
+    /// Only counts: for calls that check the limit themselves, their own way.
     @inline(__always)
-    mutating func leaveRecursion() { recursionLevel -= 1 }
+    func countRecursion() { lexemes.lookaheadTracker.pointee.recursionLevel += 1 }
+
+    @inline(__always)
+    func leaveRecursion() { lexemes.lookaheadTracker.pointee.recursionLevel -= 1 }
 
     @inline(never)
     private mutating func giveUp() {
@@ -58,15 +57,15 @@ extension Parser.Lookahead {
     /// Counts a call that can recurse. False past the limit: the caller must
     /// return at once (still leaving).
     @inline(__always)
-    mutating func enterRecursion() -> Bool {
-        recursionLevel += 1
-        return recursionLevel <= maximumRecursionLevel && !lexemes.lookaheadTracker.pointee.isOverLimit
+    func enterRecursion() -> Bool {
+        lexemes.lookaheadTracker.pointee.recursionLevel += 1
+        return !lexemes.lookaheadTracker.pointee.isOverLimit
     }
 
     @inline(__always)
-    mutating func leaveRecursion() { recursionLevel -= 1 }
+    func leaveRecursion() { lexemes.lookaheadTracker.pointee.recursionLevel -= 1 }
 }
 
 extension LookaheadTracker {
-    var isOverLimit: Bool { steps > maximumSteps }
+    var isOverLimit: Bool { steps > maximumSteps || recursionLevel > maximumRecursionLevel }
 }
