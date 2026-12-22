@@ -135,6 +135,7 @@ extension SwlSema {
     private func refText(_ d: SwlDecl, _ subs: SwlType) -> String {
         let name: String
         if d.kind == .variable || d.kind == .function, d.isLocal, !d.isInTypeContext { name = types.text(d.name) }
+        else if d.module === builtin { name = types.text(d.name) }
         else if d.modifiers.contains(.implicit) || d.file < 0 {
             var path = d.nominalParent.map { types.text($0.name) + "." } ?? ""
             var at = d.nominalParent?.parent?.selfNominal

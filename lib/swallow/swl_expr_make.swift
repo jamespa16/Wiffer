@@ -367,7 +367,7 @@ extension SwlExprChecker {
         let name = sema.name(e.baseName)
         if scopes.contains(where: { $0.name == name }) { return nil }
         guard let module = sema.module(named: name), lookup(name).found.isEmpty else { return nil }
-        return module
+        return module !== sema.builtin || sema.seesBuiltin(from: context) ? module : nil
     }
 
     /// The arguments that a generic type is used without become variables: `Array(x)`.
@@ -643,7 +643,8 @@ extension SwlExprChecker {
         if token.tokenKind == .keyword(.self) { return body.add(.dotSelf, range, [make(base)]) }
         if let module = moduleNamed(base) {
             let name = sema.name(token)
-            let found = sema.lookup(name, inModule: module, from: context)
+            if module === sema.builtin, let type = sema.builtinType(types.text(name), []) { return chain(typeNode(type, range), e) }
+            let found = module === sema.builtin ? sema.builtinFunction(name).map { [$0] } ?? [] : sema.lookup(name, inModule: module, from: context)
             if found.isEmpty { return error(e, "module '\(types.text(module.name))' has no member named '\(types.text(name))'") }
             return named(name, found, span(token), nil)
         }
