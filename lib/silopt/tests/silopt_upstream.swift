@@ -13,10 +13,10 @@
 //   SILOPT_NAMES=1       with SILOPT_ORACLE: prints lines for upstream-names.txt
 
 /// The module as `sil-opt` prints it.
-private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool, _ names: [String: StUpstreamName] = [:]) -> [UInt8] {
+private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool, debugInfo: Bool = false, _ names: [String: StUpstreamName] = [:]) -> [UInt8] {
     let p = SldPrinter(l)
     p.printsTypes = types
-    let text = p.text(declarations: items.filter { i in
+    let text = p.text(debugInfo: debugInfo, declarations: items.filter { i in
         switch i { case .declaration, .imports: return true; default: return false }
     })
     // What upstream has and our printer leaves out: the names of functions as comments
@@ -76,12 +76,16 @@ struct StUpstreamRun {
     var passes: [String] = []
     var options = SoptOptions()
     var check: StFileCheck.Options? = nil
-    var printsTypes = false
+    var printsTypes = false, printsDebugInfo = false
+    /// `-parse-incomplete-ossa`: the passes have to complete the lifetimes.
+    var incompleteLifetimes = false
     var opaqueValues = false, wholeModule = false
     var features: [BridgedFeature] = []
     /// The file says that its SIL is not valid before the passes.
     var moduleName = "main"
     var verifiesInput = true
+    /// `-verify`: the diagnostics are those that the file expects.
+    var verifiesDiagnostics = false
     /// The words after sil-opt.
     var arguments: [String] = []
     /// Why it can't be run here; the group in the report.
@@ -135,6 +139,8 @@ struct StUpstreamRun {
         let all = StUpstreamRun.words(command)
         var parts: [[String]] = [[]]
         for w in all { if w == "|" { parts.append([]) } else { parts[parts.count - 1].append(w) } }
+        // `env NAME=value`: about the tool's own libraries.
+        if parts[0].first == "env" { parts[0] = Array(parts[0].dropFirst().drop { !$0.hasPrefix("%") }) }
         guard let tool = parts[0].first, tool == "%target-sil-opt" || tool == "%sil-opt" else {
             reason = "not a plain sil-opt command: " + (parts[0].first ?? "nothing")
             return
@@ -147,7 +153,7 @@ struct StUpstreamRun {
         while i < args.count {
             var a = args[i]
             i += 1
-            if !a.hasPrefix("-") { if a != "%s" && a != "%/s" && a != "2>&1" && a != "/dev/null" { reason = "input " + a }; continue }
+            if !a.hasPrefix("-") { if a != "%s" && a != "%/s" && a != "2>&1" && a != "/dev/null" && a != "<" { reason = "input " + a }; continue }
             while a.hasPrefix("-") { a = String(a.dropFirst()) }
             if a.isEmpty { continue }
             if known.contains(a) || a == "test-runner" { passes.append(a); continue }
@@ -168,22 +174,27 @@ struct StUpstreamRun {
             if a == "sil-partial-specialization" { continue }
             switch a {
             case "wmo": wholeModule = true
-            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize", "Onone": continue
+            case "enable-sil-verify-all", "sil-verify-all", "O", "Osize": continue
+            case "Onone": options.preservesDebugInfo = true
             case "module-name": if i < args.count { moduleName = args[i] }; i += 1; continue
             case "I", "enable-upcoming-feature": i += 1; continue
             case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
             case "sil-disable-input-verify": verifiesInput = false; continue
             case "enforce-exclusivity=none", "enforce-exclusivity=checked", "enforce-exclusivity=unchecked": continue    // about passes in C++
             case "disable-availability-checking", "enable-objc-interop", "disable-objc-interop": continue
-            case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=none", "opt-mode=speed": continue
+            case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=speed", "opt-mode=size": continue
             case "sil-print-types": printsTypes = true
+            case "sil-print-debuginfo": printsDebugInfo = true
+            case "parse-incomplete-ossa": incompleteLifetimes = true; verifiesInput = false
+            case "opt-mode": if i < args.count { options.preservesDebugInfo = args[i] == "none" }; i += 1
             case "enable-sil-opaque-values": opaqueValues = true
+            case "opt-mode=none": options.preservesDebugInfo = true
             case "remove-runtime-asserts": options.removeRuntimeAsserts = true
             case "mergeable-traps": options.enableMergeableTraps = true
             case "disable-aggressive-reg2mem": options.useAggressiveReg2MemForCodeSize = false
             case let x where x.hasPrefix("module-name="): moduleName = String(x.dropFirst("module-name=".utf8.count))
             case let x where x.hasPrefix("enable-experimental-feature="): feature(String(x.dropFirst("enable-experimental-feature=".utf8.count)))
-            case "verify": reason = "expects diagnostics (-verify)"
+            case "verify": verifiesDiagnostics = true
             default: others.append(a)
             }
         }
@@ -260,7 +271,7 @@ struct StUpstreamRun {
 /// What lit's features mean here: SIL is the same on all of these.
 private func stProvides(_ f: String) -> Bool {
     f.hasPrefix("swift_feature_") || f == "PTRSIZE=64" || f == "concurrency" || f == "asserts" || f == "swift_in_compiler"
-        || f == "OS=macosx" || f == "objc_interop" || f == "synchronization" || f == "CPU=x86_64" || f == "CPU=arm64" || f == "||"
+        || f == "OS=macosx" || f == "objc_interop" || f == "synchronization" || f == "no_asan" || f == "objc_codegen" || f == "CPU=x86_64" || f == "CPU=arm64" || f == "||"
 }
 
 struct StUpstreamResults {
@@ -389,6 +400,7 @@ private func stComparable(_ text: [UInt8]) -> String {
 }
 private func stFind(_ s: String, in l: [UInt8]) -> Int? {
     let w = Array(s.utf8)
+    if w.isEmpty { return 0 }
     if w.count > l.count { return nil }
     for i in 0 ... l.count - w.count where l[i...].starts(with: w) { return i }
     return nil
@@ -401,7 +413,7 @@ private func stIsWord(_ c: UInt8) -> Bool {
 @inline(never)
 func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String, names: [String: [String]], comments: [String: String]) {
     var command = "'\(tool)'"
-    for a in run.arguments where a != "2>&1" && !a.hasPrefix("-save-optimization-record") { command += " '" + (a == "%s" || a == "%/s" ? path : a) + "'" }
+    for a in run.arguments where a != "2>&1" && a != "<" && !a.hasPrefix("-save-optimization-record") { command += " '" + (a == "%s" || a == "%/s" ? path : a) + "'" }
     // Types and ownership of all values: a wrong one can hide in the plain text.
     for a in ["-sil-print-types", "-sil-print-ownership"] where !run.arguments.contains(a) { command += " " + a }
     if let sdk = getenv("SDKROOT") { command += " -sdk '\(String(cString: sdk))'" }
@@ -434,6 +446,46 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
     return (r.bodies, problem, r.names, comments)
 }
 
+/// Compares the diagnostics with the file's `expected-error {{text}}` comments, as
+/// lib/Frontend/DiagnosticVerifier.cpp does: `@+1`, `@-1` and `@7` are other lines, a number
+/// or `+` or `*` before the braces is how often. Fix-its and columns aren't compared.
+func stCheckDiagnostics(_ text: [UInt8], _ diagnosed: [NsilDiagnostic]) -> String? {
+    struct Expected { var severity: NsilDiagID.Severity, line: Int, message: [UInt8], count: ClosedRange<Int> }
+    var expected: [Expected] = []
+    let kinds: [(String, NsilDiagID.Severity)] = [("expected-error", .error), ("expected-warning", .warning), ("expected-note", .note), ("expected-remark", .remark)]
+    for (n, l) in text.split(separator: 10, omittingEmptySubsequences: false).enumerated() {
+        var rest = Array(l)
+        while let (at, name, severity) = kinds.compactMap({ k in stFind(k.0, in: rest).map { ($0, k.0, k.1) } }).min(by: { $0.0 < $1.0 }) {
+            rest.removeSubrange(..<(at + name.utf8.count))
+            guard let open = stFind("{{", in: rest), let close = stFind("}}", in: Array(rest[(open + 2)...])) else { break }
+            var line = n + 1, count = 1 ... 1
+            for w in rest[..<open].split(separator: 32) {
+                var s = String(decoding: w, as: UTF8.self)
+                if s.hasPrefix("@") {
+                    s = String(s.dropFirst().prefix { $0 != ":" })
+                    let v = Int(s) ?? 0
+                    line = s.hasPrefix("+") || s.hasPrefix("-") ? line + v : v
+                } else if s == "+" { count = 1 ... Int.max } else if s == "*" { count = 0 ... Int.max } else if let v = Int(s) { count = v ... v }
+                else { return "line \(n + 1): can't read \(s)" }
+            }
+            expected.append(Expected(severity: severity, line: line, message: Array(rest[(open + 2) ..< (open + 2 + close)]), count: count))
+            rest.removeSubrange(..<(open + 2 + close))
+        }
+    }
+    var left = diagnosed
+    for e in expected {
+        var found = 0
+        while found < e.count.upperBound, let i = left.firstIndex(where: {
+            $0.id.severity == e.severity && Int($0.location.position) == e.line && stFind(String(decoding: e.message, as: UTF8.self), in: Array($0.message.utf8)) != nil
+        }) { left.remove(at: i); found += 1 }
+        if !e.count.contains(found) {
+            let here = left.first { Int($0.location.position) == e.line }.map { ", but: " + $0.message } ?? ""
+            return "line \(e.line): expected '\(String(decoding: e.message, as: UTF8.self))'" + here
+        }
+    }
+    return left.first.map { "line \($0.location.position): unexpected '\($0.message)'" }
+}
+
 /// Files with SIL that isn't valid upstream either: borrowed-from instructions are missing or
 /// incomplete, and `sil-opt -enable-sil-verify-all` without a pass stops at them with the
 /// same message as we do. Upstream's tests don't notice, because sil-opt verifies only after
@@ -453,11 +505,15 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         let m = SoptPassManager(l.module, options)
         if run.verifiesInput && !stInvalidInputs.contains(where: { path.hasSuffix("/" + $0) }) && !m.verifyModule() { result = "input: " + (m.errors.first.map { "\($0.message) in \($0.function)" } ?? ""); return }
         if verbose { m.willRun = { n, f in print("    \(n) \(f?.name.string ?? "")") } }
+        if run.incompleteLifetimes { for f in l.module.functions where f.hasOwnership { f.bridged.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true } }
+        var diagnosed: [NsilDiagnostic] = []
+        l.module.ast.diagnosticHandler = { diagnosed.append($0) }
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
         s.clock += Int(clock() - start)
         if verbose && getenv("SILOPT_PRINT") != nil { print(String(decoding: stPrint(l, items, types: run.printsTypes), as: UTF8.self)) }
         if let e = m.errors.first { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
+        if run.verifiesDiagnostics, let e = stCheckDiagnostics(text, diagnosed) { result = "-verify: " + e; return }
         s.clean += 1
         if let tool = getenv("SILOPT_ORACLE") {
             let theirs = stOracle(String(cString: tool), path, run, library, input), (ours, newNames) = stBodiesAndNames(l, input)
@@ -480,7 +536,7 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         }
         if let options = run.check {
             s.compared += 1
-            if let e = StFileCheck(text, options).run(stPrint(l, items, types: run.printsTypes, names)) { result = "FileCheck: " + e; return }
+            if let e = StFileCheck(text, options).run(stPrint(l, items, types: run.printsTypes, debugInfo: run.printsDebugInfo, names)) { result = "FileCheck: " + e; return }
             s.matched += 1
         }
     }
@@ -529,6 +585,7 @@ func stTestUpstream(_ t: Tests) {
             host_guard_label("silopt: \(name):\(run.line)")
             var items: [StxItem] = [], what = ""
             let reader = StxReader(types.ctx, text, mode: .source)
+            reader.recordsLines = true
             do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
             if what.isEmpty { what = stRunUpstream(types, items, run, text, p, &r, only != nil, names) }
             if !what.isEmpty { r.failures.append(("\(name):\(run.line)", what)) }

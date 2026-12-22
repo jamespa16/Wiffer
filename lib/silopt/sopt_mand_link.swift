@@ -1,0 +1,96 @@
+// "mandatory-linker" (lib/SILOptimizer/UtilityPasses/Link.cpp, lib/SIL/IR/Linker.cpp): bodies
+// from other modules that this one needs a copy of. With SoptOptions.isEmbedded those are all
+// that can be reached, and the runtime's functions.
+
+/// SILModule::linkFunction in the mode LinkNormal.
+private struct SoptLinker {
+  let manager: SoptPassManager
+  var seen: Set<SwiftObject> = [], tablesSeen: Set<UnsafeMutableRawPointer> = [], work: [SwiftObject] = []
+  var isEmbedded: Bool { manager.options.isEmbedded }
+
+  init(_ m: SoptPassManager) { manager = m }
+
+  mutating func link(_ f: Function) {
+    add(f)
+    while let p = work.popLast() {
+      for i in p.getAs(Function.self).instructions { visit(i) }
+    }
+  }
+
+  private mutating func add(_ f: Function) {
+    if !seen.insert(SwiftObject(f)).inserted { return }
+    if !f.isDefinition {
+      let l = f.bridged.getLinkage()
+      if !isEmbedded && l != .Shared && l != .HiddenExternal { return }
+      _ = manager.load(f.name.string, recursively: false)
+    }
+    if f.isDefinition { work.append(SwiftObject(f)) }
+  }
+
+  private mutating func visit(_ i: Instruction) {
+    switch i {
+    case let r as FunctionRefBaseInst: add(r.referencedFunction)
+    case is InitExistentialAddrInst, is InitExistentialRefInst, is AllocExistentialBoxInst, is InitExistentialMetatypeInst:
+      if isEmbedded { for c in i.bridged.node.detail?.conformances ?? [] { link(c) } }
+    case let b as BuiltinInst where isEmbedded:
+      switch b.id {
+      case .BuildOrdinaryTaskExecutorRef, .BuildOrdinarySerialExecutorRef, .BuildComplexEqualitySerialExecutorRef:
+        if let c = b.bridged.node.detail?.substitutions.conformances.first { link(c) }
+      default: break
+      }
+    case let g as GlobalAddrInst where isEmbedded:
+      // The importing module has its own definition.
+      let n = g.global.bridged.node
+      n.nsilLinkage = n.nsilLinkage.withoutExternal
+    default: break
+    }
+  }
+
+  /// The tables of what goes into an existential, and those that they refer to.
+  private mutating func link(_ c: BridgedConformance) {
+    var tables = [c], next = 0
+    while next < tables.count {
+      let c = tables[next]
+      next += 1
+      guard c.isConcrete(), let key = c.opaqueValue, tablesSeen.insert(key).inserted else { continue }
+      // Another module's table for a generic type stands for all of its types.
+      let root = c.isSpecializedConformance() && manager.module.witnessTable(of: c) == nil ? c.getGenericConformance() : c
+      guard let t = manager.module.witnessTable(of: root), !t.isDeclaration else { continue }
+      if t.linkage != t.linkage.withoutExternal && c.node.proto.requiresClass { t.linkage = .Hidden }
+      for e in t.entries {
+        switch e.getKind() {
+        case .method: if let f = e.getMethodWitness().function { add(f) }
+        case .baseProtocol: tables.append(e.getBaseProtocolWitness())
+        case .associatedConformance: tables.append(e.getAssociatedConformanceWitness())
+        default: break
+        }
+      }
+    }
+  }
+}
+
+extension BridgedLinkage {
+  /// stripExternalFromLinkage
+  var withoutExternal: BridgedLinkage {
+    switch self {
+    case .PublicExternal: return .Public
+    case .PackageExternal: return .Package
+    case .HiddenExternal: return .Hidden
+    default: return self
+    }
+  }
+}
+
+let soptMandatoryLinker = ModulePass(name: "mandatory-linker") { (c: ModulePassContext) in
+  let manager = c.bridgedPassContext.manager
+  var linker = SoptLinker(manager)
+  for f in Array(c.functions) { linker.link(f) }
+  if !manager.options.isEmbedded { return }
+  for name in manager.options.linkedFunctions {
+    let known = manager.module.function(named: name)
+    guard let f = known.flatMap({ $0.isDefinition ? $0 : nil }) ?? manager.load(name, recursively: false) else { continue }
+    linker.link(f)
+    // Nothing in SIL refers to it, so it has to look used.
+    if f.isDefinition && known?.isDefinition != true { f.bridged.setLinkage(.Public) }
+  }
+}
