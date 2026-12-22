@@ -404,6 +404,19 @@ extension SwlExprChecker {
     /// `base.member`, whose base is done.
     func member(_ id: Int32, _ o: SwlOverload, _ given: Int32, isApplied: Bool) -> Int32 {
         var base = given
+        if o.choice.kind == .typeValue {
+            base = rvalue(node: base)
+            let instance = types.typeOperand(type(base), 0)
+            let value = make(.typeValue, [], intType, at: id)
+            body[value].start = body[id].end
+            body[value].subs = sema.contextSubstitution(of: decl(instance), for: instance).args[Int(o.choice.decl)]
+            body[id].kind = .dotSyntaxBaseIgnored
+            body[id].type = intType
+            body[id].decl = -1
+            body[id].value = -1
+            body.setChildren(id, [base, value])
+            return id
+        }
         if o.choice.kind == .tupleElement {
             // Of a `let` that gets its value later, the element is loaded, not the whole.
             let isInitializable = body[base].kind == .load && body[body[base].first].kind == .declRef && isLet(body[body[base].first].decl)

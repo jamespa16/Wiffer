@@ -55,7 +55,9 @@ struct Counted<let count: Int, E> {
     static var n: Int { count }
     var isEmpty: Bool { count == 0 }
     var range: Range<Int> { 0..<count }
+    func own() -> Int { let f = { () -> Int in if Self.count > 1 { return 1 }; return Self.count }; return f() + Counted<3, Int>.count }
 }
+func countOf<let n: Int, T>(_ x: Counted<n, T>) -> Int { type(of: x).count + Counted<n, T>.count }
 let hex: InlineArray<4, UInt8> = [1, 2, 3, 4]
 let counted: InlineArray<_, UInt8> = [1, 2, 3]
 func inline() -> UInt8 { let a: InlineArray<_, UInt8> = [5, 6]; return a[0] + hex[1] }

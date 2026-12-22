@@ -99,9 +99,9 @@ enum SwlRestriction: UInt8 {
 }
 
 struct SwlChoice {
-    enum Kind: UInt8 { case decl, tupleElement, restriction, type, result, direction, function }
+    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function }
     var kind = Kind.decl
-    /// A declaration; which tuple element.
+    /// A declaration; which tuple element; `n` of `S<let n: Int>`, which of its parameters.
     var decl: Int32 = -1
     /// What it is a member of; none for others. For `type` (what a `T!` is) and `result`
     /// (what an `if` gives), that type.

@@ -147,6 +147,11 @@ extension SwlExprChecker {
             c.isDisfavored = sema.usability(of: d).contains(.disfavored)
             out.append(c)
         }
+        // `S<3>.n` of `struct S<let n: Int>`.
+        if out.isEmpty, isMeta, !isImplicit, types.kind(instance) == .nominal {
+            let params = sema.contextParams(of: decl(instance))
+            if let i = params.firstIndex(where: { $0.name == name && $0.modifiers.contains(.value) }) { return [SwlChoice(kind: .typeValue, decl: Int32(i), base: base)] }
+        }
         // `.some` member of what an optional holds.
         if isImplicit, isMeta, let inner = object(instance) {
             let inner = resolved(inner)
@@ -254,6 +259,11 @@ extension SwlExprChecker {
             overload.type = t
             add(overload)
             require(.bind, type, t, loc)
+            return
+        case .typeValue:
+            overload.type = intType
+            add(overload)
+            require(.bind, type, intType, loc)
             return
         case .decl: break
         default: failed = true; return
