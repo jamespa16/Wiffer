@@ -225,6 +225,22 @@ func ntTestApplies(_ t: Tests, _ w: NtWorld) {
 }
 extension Instruction { var mayCallFunction0: Bool { mayCallFunction } }
 
+/// What sil-combine needs.
+func ntTestCombining(_ t: Tests, _ w: NtWorld) {
+    t.section("select_enum")
+    let f = w.function("combining", [(w.optC, .Direct_Guaranteed), (w.i64, .Direct_Unowned), (w.c, .Direct_Guaranteed)])
+    let e = f.args(0).bridged, x = f.args(1).bridged
+    let all = f.b.bridged.createSelectEnum(e, w.i64.bridged, [(index: 0, value: x), (index: 1, value: x)], OptionalBridgedValue(obj: nil))
+    let one = f.b.bridged.createSelectEnum(e, w.i64.bridged, [(index: 1, value: x)], OptionalBridgedValue(obj: x.obj))
+    t.check(all.SelectEnumInst_cases() == [0, 1] && !all.SelectEnumInst_hasDefault() && all.instruction.operands.count == 3, "all cases")
+    t.check(one.SelectEnumInst_cases() == [1] && one.SelectEnumInst_hasDefault() && one.SelectEnumInst_getUniqueCaseForDefault() == 0, "one and a default")
+    t.check(one.instruction.operands[2].value == f.args(1), "the default is the last operand")
+    let raw = f.b.bridged.createRefToRawPointer(f.args(2).bridged, BridgedType(w.ast.builtinType(.builtinRawPointer)))
+    t.check(raw.instruction is RefToRawPointerInst && raw.instruction.operands[0].value == f.args(2), "ref_to_raw_pointer")
+    f.ret()
+    t.equal(f.verify(), "", "verifies")
+}
+
 /// Small rules that upstream's test files brought up.
 func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     t.section("rules as upstream's")

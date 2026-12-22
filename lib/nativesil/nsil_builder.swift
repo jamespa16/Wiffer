@@ -254,6 +254,7 @@ public struct BridgedBuilder {
   public func createUncheckedAddrCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedAddrCastInst, v, t) }
   public func createUncheckedValueCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedValueCastInst, v, t) }
   public func createUncheckedTrivialBitCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedTrivialBitCastInst, v, t) }
+  public func createRefToRawPointer(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.refToRawPointerInst, v, t) }
   public func createUncheckedBitwiseCast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.uncheckedBitwiseCastInst, v, t) }
   public func createUpcast(_ v: BridgedValue, _ t: BridgedType) -> Inst { cast(.upcastInst, v, t) }
   public func createCheckedCastAddrBranch(_ source: BridgedValue, _ sourceType: BridgedCanType, _ dest: OptionalBridgedValue,
@@ -585,6 +586,15 @@ public struct BridgedBuilder {
   }
   public func createSwitchEnumAddrInst(_ v: BridgedValue, _ def: OptionalBridgedBasicBlock, _ cases: UnsafeRawPointer?, _ n: Int) -> Inst {
     switchEnum(.switchEnumAddrInst, v, def, cases, n)
+  }
+
+  /// A value for each case, the one for all other cases last. The enum may be in memory.
+  public func createSelectEnum(_ v: BridgedValue, _ t: BridgedType, _ cases: [(index: Int, value: BridgedValue)], _ def: OptionalBridgedValue) -> Inst {
+    let d = NsilDetailExtra()
+    d.indices = cases.map { $0.index }
+    var operands = [v.obj] + cases.map { $0.value.obj }
+    if let x = def.obj { operands.append(x) }
+    return make(v.getType().isAddress() ? .selectEnumAddrInst : .selectEnumInst, operands, t, extra: d, flag(NsilBit.hasDefault, def.obj != nil))
   }
 
   /// Destroys what a partial_apply captured with an owned or guaranteed convention

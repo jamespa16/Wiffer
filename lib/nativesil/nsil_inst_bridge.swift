@@ -493,6 +493,7 @@ public struct BridgedInstruction {
   public func RefElementAddr_getDecl() -> OptionalBridgedDeclObj { operand(0).getType().getUserFacingFieldDecl(field) }
   public func RefElementAddrInst_isImmutable() -> Bool { flags[NsilBit.immutable] }
   public func RefElementAddrInst_setImmutable(_ b: Bool) { node.flags[NsilBit.immutable] = b }
+  public func RefTailAddrInst_setImmutable(_ b: Bool) { node.flags[NsilBit.immutable] = b }
   public func RefTailAddrInst_isImmutable() -> Bool { flags[NsilBit.immutable] }
 
   // MARK: Existentials
@@ -642,6 +643,10 @@ public struct BridgedInstruction {
     OptionalBridgedBasicBlock(obj: flags[NsilBit.hasDefault] ? successor(caseIndices.count).obj : nil)
   }
   public func SwitchEnumInst_getNumCases() -> Int { caseIndices.count }
+  /// The operands are the enum, a value for each of these cases, and perhaps the default.
+  public func SelectEnumInst_cases() -> [Int] { caseIndices }
+  public func SelectEnumInst_hasDefault() -> Bool { flags[NsilBit.hasDefault] }
+  public func SelectEnumInst_getUniqueCaseForDefault() -> Int { uniqueCaseForDefault }
   public func SwitchEnumInst_getCaseIndex(_ i: Int) -> Int { caseIndices[i] }
   public func SwitchEnumInst_getUniqueCaseForDefault() -> Int { uniqueCaseForDefault }
   public func SwitchEnumInst_getSuccessorForDefault() -> OptionalBridgedBasicBlock { defaultSuccessor }
