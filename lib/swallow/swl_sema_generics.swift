@@ -447,10 +447,10 @@ extension SwlSema {
             let me = types.param(0, 0)
             let system = makeSystem([.conforms(me, proto)])
             let written = writtenRequirements(of: proto)
-            let list = canonicalRequirements(written, system) { i in
-                var others = written
-                others.remove(at: i)
-                return (self.protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }, proto)
+            let list = canonicalRequirements(written, system) {
+                (self.protocolSystem(for: group, on: base) { p in
+                    p === proto ? written.filter { $0.kind != .sameType }.map { self.byName($0) } : self.writtenRequirements(of: p)
+                }, proto)
             }
             var kept = list
             // The largest first: what is left is what the smaller ones can't say.
@@ -543,10 +543,8 @@ extension SwlSema {
             }
             if system.gaveUp { report("the generic requirements are too complicated", decl) }
         }
-        let canonical = canonicalRequirements(requirements, system) { i in
-            var others = requirements
-            others.remove(at: i)
-            return (self.makeSystem(others.map { self.byName($0) }), nil)
+        let canonical = canonicalRequirements(requirements, system) {
+            (self.makeSystem(requirements.filter { $0.kind != .sameType }.map { self.byName($0) }), nil)
         }
         let minimal = minimized(canonical)
         let minimalKey = SwlSignatureKey(params: params, requirements: minimal)
@@ -566,9 +564,10 @@ extension SwlSema {
     }
 
     /// The requirements with canonical subjects, one for each fact, not all needed.
-    /// `without` makes a system that lacks the requirement at an index.
+    /// `plainSystem` makes one that lacks the same-type requirements.
     private func canonicalRequirements(_ list: [SwlRequirement], _ system: SwlRewriteSystem,
-                                       _ without: (Int) -> (system: SwlRewriteSystem, root: SwlDecl?)) -> [SwlRequirement] {
+                                       _ plainSystem: () -> (system: SwlRewriteSystem, root: SwlDecl?)) -> [SwlRequirement] {
+        let (plain, root) = list.contains { $0.kind == .sameType } ? plainSystem() : (system, nil)
         var out: [SwlRequirement] = []
         var seen: Set<SwlRequirement> = []
         func add(_ r: SwlRequirement) { if seen.insert(r).inserted { out.append(r) } }
@@ -587,12 +586,14 @@ extension SwlSema {
                 if !properties(of: system.reduce(term(for: subject)), in: system).concrete.isNone { continue }
                 add(r.with(subject, r.type.isNone ? r.type : reduce(r.type, in: system)))
             case .sameType:
-                // A side is what the other requirements make of it.
-                let (others, root) = without(i)
+                // A side with everything done to it that no same-type requirement does
+                // to the whole: `T.Iterator.Element` is `T.Element` anyway.
                 for side in [r.subject, r.type] where types.isTypeParameter(side) {
-                    var member = others.gaveUp ? .error : reduce(side, in: others, root: root, keepParameter: true)
-                    // It can be a member only by this requirement.
-                    if types.contains(member, { self.types.kind($0) == .nameMember }) || member.isError { member = reducePrefix(side, in: system) }
+                    var member = reducePrefix(side, in: system)
+                    if types.isTypeParameter(member), !plain.gaveUp {
+                        let shorter = reduce(member, in: plain, root: root, keepParameter: true)
+                        if !shorter.isError, !types.flags(shorter).contains(.hasNameMember) { member = shorter }
+                    }
                     if types.isTypeParameter(member) { join(member, reduce(side, in: system, keepParameter: true)) }
                 }
             }

@@ -116,7 +116,11 @@ public struct SwlParamFlags: OptionSet, Hashable {
     static let unwrapped = SwlParamFlags(rawValue: 2048)
     /// The part that is in a function's type.
     static let typeMask: Int32 = 127
-    var inType: SwlParamFlags { SwlParamFlags(rawValue: rawValue & SwlParamFlags.typeMask) }
+    /// `borrowing` is what a parameter is anyway: only `__shared` makes another type.
+    var inType: SwlParamFlags {
+        let kept = SwlParamFlags(rawValue: rawValue & SwlParamFlags.typeMask)
+        return contains([.shared, .noImplicitCopy]) ? kept.subtracting(.shared) : kept
+    }
 }
 
 public struct SwlExistentialFlags: OptionSet {

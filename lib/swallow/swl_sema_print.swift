@@ -74,7 +74,7 @@ extension SwlSema {
     private func nominalText(_ type: SwlType) -> String {
         let decl = decls[Int(types.payload(type))]
         let args = (0..<types.operandCount(type)).map { types.typeOperand(type, $0) }
-        if decl.parent === swift {
+        if decl.parent === swift, shortParamNames == nil {
             if args.count == 1, decl === known("Array") { return "[" + text(args[0]) + "]" }
             if args.count == 1, decl === known("Optional") { return wrapped(args[0]) + "?" }
             if args.count == 2, decl === known("Dictionary") { return "[" + text(args[0]) + " : " + text(args[1]) + "]" }
@@ -85,7 +85,7 @@ extension SwlSema {
         var at: SwlDecl? = decl
         while let next = at {
             if next.kind == .extension { at = next.extended; continue }
-            if next.kind == .module { parts.append(types.text(next.name)); break }
+            if next.kind == .module { if shortParamNames == nil { parts.append(types.text(next.name)) }; break }
             let own = next.kind == .protocol ? 0 : genericParams(of: next).count
             var part = next.kind.isNominal ? types.text(next.name) : fullName(next)
             if own > 0, own <= end { part += "<" + text(Array(args[(end - own)..<end])) + ">"; end -= own }

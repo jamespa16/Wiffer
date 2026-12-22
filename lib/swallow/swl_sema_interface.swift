@@ -21,6 +21,12 @@ extension SwlSema {
         guard decl.typeState == .none else { return }
         decl.typeState = .running
         enter(decl, ()) { self.makeInterface(decl) }
+        // `Self` is a concrete type in `extension SIMDMask where Storage == SIMD2<Int8>`.
+        if let signature = signature(of: decl) {
+            decl.type = signature.reduce(decl.type)
+            for i in decl.params.indices { decl.params[i].type = signature.reduce(decl.params[i].type) }
+            if !decl.thrownType.isNone { decl.thrownType = signature.reduce(decl.thrownType) }
+        }
         decl.typeState = .done
     }
 
@@ -190,11 +196,16 @@ extension SwlSema {
         }
         decl.typeState = .running
         decl.type = enter(decl, .error) { self.makeVariableType(decl) }
+        if let signature = signature(of: decl) { decl.type = signature.reduce(decl.type) }
         decl.typeState = .done
         return decl.type
     }
 
     private func makeVariableType(_ decl: SwlDecl) -> SwlType {
+        if let syntax = decl.typeSyntax, let generic = syntax.as(IdentifierTypeSyntax.self)?.genericArgumentClause,
+           generic.arguments.contains(where: { if case .type(let t) = $0.argument { return t.as(IdentifierTypeSyntax.self)?.name.tokenKind == .wildcard }; return false }) {
+            return inferred(decl, "its type has a placeholder")
+        }
         if let syntax = decl.typeSyntax {
             var scope = SwlTypeScope(decl: decl, allowsUnbound: true)
             scope.opaqueOwner = decl
@@ -222,7 +233,19 @@ extension SwlSema {
             report("type annotation missing for '\(types.text(decl.name))'", decl)
             return .error
         }
-        var type = inferInitializerType(value, SwlTypeScope(decl: decl, isSilent: true))
+        let scope = SwlTypeScope(decl: decl, isSilent: true)
+        if let syntax = decl.typeSyntax?.as(IdentifierTypeSyntax.self) {
+            // `InlineArray<_, UInt32> = [1, 2]` has as many as are written.
+            let name = types.text(name(syntax.name))
+            if let list = value.as(ArrayExprSyntax.self), name == "InlineArray" || name == "_InlineArray", let found = known(name), let args = syntax.genericArgumentClause?.arguments, args.count == 2,
+               case .type(let element) = args.last!.argument, element.as(IdentifierTypeSyntax.self)?.name.tokenKind != .wildcard {
+                let element = resolve(element, SwlTypeScope(decl: decl))
+                return element.isError ? .error : types.nominal(found, [types.integer(list.elements.count), element])
+            }
+            needsExpressionChecker.append(decl)
+            return .error
+        }
+        var type = inferInitializerType(value, scope)
         for i in decl.patternPath {
             guard let whole = type, types.kind(whole) == .tuple, i < types.operandCount(whole) / 2 else { type = nil; break }
             type = types.typeOperand(whole, i * 2)
@@ -588,6 +611,14 @@ extension SwlSema {
         return syntax.is(OptionalTypeSyntax.self) || syntax.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
     }
 
+    /// `@available(*, unavailable)`
+    func isUnavailable(_ decl: SwlDecl) -> Bool {
+        decl.attributes.contains {
+            guard types.text($0.name) == "available", case .availability(let list)? = $0.syntax.arguments, let first = list.first, first.argument.trimmedDescription == "*" else { return false }
+            return list.contains { $0.argument.trimmedDescription == "unavailable" }
+        }
+    }
+
     /// A struct's memberwise initialiser, `init()` where everything has a value, and
     /// a class's inherited initialisers.
     func synthesizeInitializers(of nominal: SwlDecl) {
@@ -620,20 +651,24 @@ extension SwlSema {
             }
             return
         }
-        guard ready else { return }
         guard let base = superclassDecl(of: nominal) else {
-            if !written { makeImplicit(.initializer, names.`init`, in: nominal, [], me).access = .internal }
+            if !written, ready { makeImplicit(.initializer, names.`init`, in: nominal, [], me).access = .internal }
             return
         }
-        // With no designated initialiser of its own it has its superclass's.
-        if nominal.members.contains(where: { $0.kind == .initializer && !$0.modifiers.contains(.convenience) }) { return }
+        // With no designated initialiser of its own it has its superclass's. Otherwise
+        // it has them too, for the vtable, but calling one is a mistake.
+        let inherits = ready && !nominal.members.contains { $0.kind == .initializer && !$0.modifiers.contains(.convenience) }
         let (params, args) = contextSubstitution(of: base, for: superclass(of: nominal))
-        for other in members(named: names.`init`, of: base) where !other.modifiers.contains(.convenience) && other.parent?.kind == .class {
+        for other in members(named: names.`init`, of: base) where !other.modifiers.contains(.convenience) && other.parent?.kind == .class && !isUnavailable(other) {
             if nominal.members.contains(where: { $0.kind == .initializer && $0.labels == other.labels }) { continue }
             let list = self.params(of: other).map { p in var p = p; p.type = substitute(p.type, params, args); return p }
             let decl = makeImplicit(.initializer, names.`init`, in: nominal, list, other.modifiers.contains(.failable) ? optional(me) : me,
                                     other.modifiers.intersection([.failable, .throwing, .required]).union(.override))
             decl.thrownType = other.thrownType
+            if !inherits {
+                decl.isStub = true
+                nominal.memberTable[names.`init`]?.removeAll { $0 === decl }
+            }
             decl.access = min(self.access(of: other), max(self.access(of: nominal), .internal))
             decl.overridden = other
             decl.overriddenState = .done

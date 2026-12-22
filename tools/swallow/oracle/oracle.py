@@ -77,6 +77,14 @@ def arrow(s, n):
             n -= 1; start = i + 4
     return ''
 
+def split(s):
+    out, depth, start = [], 0, 0
+    for i, c in enumerate(s):
+        if c in '(<[': depth += 1
+        elif c in ')]' or (c == '>' and s[i - 1:i] != '-'): depth -= 1
+        elif c == ',' and depth == 0: out.append(s[start:i]); start = i + 2
+    return out + [s[start:]] if s else out
+
 MEMBER = re.compile(r'(?<![\w.])((?:[A-Z]\d*|Self))((?:\.\w+)+)')
 
 def normal(s, modules=('Swift',)):
@@ -172,7 +180,7 @@ class AST:
         while '<' in s: i = s.index('<'); s = s[:i] + s[balanced(s, i):]
         return s
 
-    def param(self, p):
+    def param(self, p, type=None):
         out = ''
         if p.get('inout'): out += 'inout '
         if p.get('consuming'): out += 'consuming '
@@ -181,12 +189,18 @@ class AST:
         elif p.get('__shared') or p.get('shared'): out += '__shared '
         if p.get('autoclosure'): out += '@autoclosure '
         if p.get('nonEphemeral'): out += '@_nonEphemeral '
-        type = self.t.type(p.get('interface_type'))
         # A variadic parameter's own type is the array.
-        if p.get('variadic'): type = (type[1:-1] if type.startswith('[') else type) + '...'
+        if type is None: type = self.t.type(p.get('interface_type'))
+        if p.get('variadic') and not type.endswith('...'): type = (type[1:-1] if type.startswith('[') else type) + '...'
         return (p.get('apiName') or '_') + ': ' + out + type + (' = ' if 'default_arg' in p else '')
 
-    def params(self, d): return '(' + ', '.join(self.param(p) for p in d.get('params', {}).get('params', [])) + ')'
+    def params(self, d):
+        """A parameter's own type isn't canonical: the one in the function's type is."""
+        list = d.get('params', {}).get('params', [])
+        part = arrow(self.t.type(d.get('interface_type')) + ' -> ', 1 if 'implicit_self_decl' in d else 0)
+        types = split(part[1:balanced(part, 0) - 1]) if '(' in part else []
+        return '(' + ', '.join(self.param(p, re.sub(r'^((inout|__owned|__shared|@autoclosure|sending|isolated) )+', '', types[i][len(p.get('apiName') or '') + 2:] if types[i].startswith((p.get('apiName') or '-') + ': ') else types[i]) if len(types) == len(list) else None)
+                               for i, p in enumerate(list)) + ')'
 
     def decl(self, d, path):
         kind = KINDS.get(d.get('_kind'))
@@ -209,7 +223,7 @@ class AST:
             fact('access', d.get('access', ''))
         if kind == 'extension': fact('extends', self.nominal(self.t.type(d['extended_type'])))
         g = d.get('generic_signature')
-        if g and kind != 'protocol':
+        if g and kind not in ('protocol', 'extension'):
             reqs = [self.requirement(r) for r in g['generic_reqs']]
             fact('signature', '<' + ', '.join(self.t.type(p) for p in g['generic_params']) + (' where ' + ', '.join(reqs) if reqs else '') + '>')
         inherits = d.get('inherits', {})
@@ -260,12 +274,15 @@ class AST:
         if kind == 'accessor' and g:
             reqs = [self.requirement(r) for r in g['generic_reqs']]
             fact('signature', '<' + ', '.join(self.t.type(p) for p in g['generic_params']) + (' where ' + ', '.join(reqs) if reqs else '') + '>')
-        fact('params', self.params(d))
+        # A coroutine's type has what it yields instead.
+        if not d.get('_read') and not d.get('_modify'): fact('params', self.params(d))
         # `throws` without a type is only in the function type.
         thrown = self.t.type(d.get('thrown_type'))
         if not thrown and THROWS.search(arrow(self.t.type(d.get('interface_type')), 1 if 'implicit_self_decl' in d else 0)): thrown = 'Swift.Error'
         if kind == 'func':
-            fact('result', self.t.type(d.get('result')))
+            # `result` isn't canonical, the function's type is.
+            whole, member = self.t.type(d.get('interface_type')), 'implicit_self_decl' in d
+            fact('result', arrow(whole + ' -> ', 2 if member else 1))
         if any(a['_kind'] == 'rethrows_attr' for a in d.get('attrs', [])): fact('throws', 'rethrows')
         else: fact('throws', thrown)
         out = [f for f in ('static', 'failable') if d.get(f)]
@@ -280,6 +297,25 @@ class AST:
 
 CONTEXT = re.compile(r'0x[0-9a-f]+ (Struct|Class|Enum|Extension|Protocol)Decl line=(\d+) (?:name|base)=(\S+)')
 
+def desugar(s):
+    """`[A]`, `[A : B]` and `A?` in full: this output has some types one way, some the other."""
+    while m := re.search(r'\[([^\[\]]*)\]', s):
+        inner = m.group(1)
+        cut = next((i for i in range(len(inner)) if inner.startswith(' : ', i) and balance(inner[:i]) == 0), None)
+        s = s[:m.start()] + ('Array<%s>' % inner if cut is None else 'Dictionary<%s, %s>' % (inner[:cut], inner[cut + 3:])) + s[m.end():]
+    while (i := s.find('?')) >= 0:
+        start, depth = i, 0
+        while start > 0:
+            c = s[start - 1]
+            if c in ')>' : depth += 1
+            elif c in '(<':
+                if depth == 0: break
+                depth -= 1
+            elif depth == 0 and c in ', ': break
+            start -= 1
+        s = s[:start] + 'Optional<%s>' % s[start:i] + s[i + 1:]
+    return s
+
 def conformances(text, keys, emit):
     """The normal conformances that -debug-generic-signatures prints, each after the
     context it was declared in: associated types and which declaration witnesses what."""
@@ -293,7 +329,7 @@ def conformances(text, keys, emit):
             proto = m.group(1).split('.')[-1] if m and context in keys else None
         elif proto and line.startswith('  ('):
             m = re.match(r'  \(assoc_type req="([^"]*)" type="([^"]*)"', line)
-            if m: emit('%s\ttype %s.%s\t%s' % (keys[context], proto, m.group(1), m.group(2)))
+            if m: emit('%s\ttype %s.%s\t%s' % (keys[context], proto, m.group(1), desugar(m.group(2))))
             m = re.match(r'  \(value req="([^"]*)" witness="([^"]*)"', line)
             if m:
                 place = m.group(2).rsplit('@', 1)

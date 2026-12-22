@@ -385,6 +385,13 @@ extension SwlSema {
 
     /// The class a class inherits from, as a type of the subclass's parameters.
     func superclass(of decl: SwlDecl) -> SwlType {
+        let type = writtenSuperclass(of: decl)
+        // Named before the class's own signature was known: `Box<Base.Element>`.
+        guard !type.isNone, types.flags(type).contains(.hasNameMember), decl.signatureState != .running, let signature = signature(of: decl) else { return type }
+        decl.superclass = signature.reduce(type)
+        return decl.superclass
+    }
+    private func writtenSuperclass(of decl: SwlDecl) -> SwlType {
         guard decl.kind == .class else { return .none }
         if decl.superclassState == .none {
             decl.superclassState = .running
@@ -404,14 +411,14 @@ extension SwlSema {
                     decl.superclass = .none
                     break
                 }
-                at = next.superclassState == .running ? .none : superclass(of: next)
+                at = next.superclassState == .running ? .none : writtenSuperclass(of: next)
                 steps += 1
             }
         }
         return decl.superclass
     }
     func superclassDecl(of decl: SwlDecl) -> SwlDecl? {
-        let type = superclass(of: decl)
+        let type = writtenSuperclass(of: decl)
         return type.isNone ? nil : decls[Int(types.payload(type))]
     }
 }

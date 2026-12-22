@@ -8,7 +8,7 @@
 
 import Swift
 
-public struct _SwiftArrayBodyStorage {
+@frozen public struct _SwiftArrayBodyStorage {
     public var count: Int
     public var _capacityAndFlags: UInt
     public init() { count = 0; _capacityAndFlags = 0 }
@@ -18,7 +18,7 @@ public struct _SwiftArrayBodyStorage {
     }
 }
 
-public struct _SwiftHashingParameters {
+@frozen public struct _SwiftHashingParameters {
     public var seed0: UInt64
     public var seed1: UInt64
     public var deterministic: Bool
@@ -30,13 +30,13 @@ public struct _SwiftHashingParameters {
     }
 }
 
-public struct _SwiftStdlibVersion {
+@frozen public struct _SwiftStdlibVersion {
     public var _value: UInt32
     public init() { _value = 0 }
     public init(_value: UInt32) { self._value = _value }
 }
 
-public struct HeapObject {
+@frozen public struct HeapObject {
     public var metadata: UnsafeRawPointer
     public var embeddedRefcount: UInt
 }

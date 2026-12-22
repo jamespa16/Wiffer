@@ -65,46 +65,85 @@ extension SwlSema {
         if let table = nominal.conformances { return table }
         let table = SwlConformanceTable()
         nominal.conformances = table
-        func add(_ new: SwlConformance) {
-            guard let old = table.entries[new.proto.id] else { table.entries[new.proto.id] = new; return }
-            if new.source == .explicit, old.source == .explicit, !isInvertible(new.proto) {
-                report("redundant conformance of '\(types.text(nominal.name))' to protocol '\(types.text(new.proto.name))'", new.context)
-            }
-            if comesBefore(new, old) { table.entries[new.proto.id] = new }
-        }
-        func state(_ proto: SwlDecl, in context: SwlDecl, _ source: SwlConformance.Source, unchecked: Bool) {
-            add(SwlConformance(nominal, proto, context, stated: proto, source, unchecked: unchecked))
-            for p in allInheritedProtocols(of: proto) where !isInvertible(p) {
-                add(SwlConformance(nominal, p, context, stated: proto, .implied, unchecked: unchecked))
-            }
-        }
-        if nominal.kind != .protocol {
-            for context in [nominal] + nominal.extensions {
-                for entry in inherited(by: context) where types.kind(entry.type) == .existential {
-                    for id in types.existentialProtocols(entry.type) { state(decls[Int(id)], in: context, .explicit, unchecked: entry.isUnchecked) }
+        if nominal.kind == .protocol { return table }
+        // The steps are ConformanceLookupTable.cpp's, because which statements are seen
+        // when decides which one counts: everything explicit, then what a superclass
+        // has, then what each context's protocols imply, in order.
+        var all: [Int32: [SwlConformance]] = [:]
+        var order: [Int32] = []
+        let contexts = [nominal] + nominal.extensions
+        var stated: [[SwlConformance]] = contexts.map { _ in [] }
+        func add(_ new: SwlConformance, to i: Int) {
+            if all[new.proto.id] == nil { order.append(new.proto.id) }
+            if new.source == .implied || new.source == .synthesized {
+                for old in all[new.proto.id] ?? [] {
+                    if old.source == .explicit || old.source == .inherited || (old.source == .implied && old.context === new.context) { return }
                 }
             }
-            if nominal.kind == .enum {
+            all[new.proto.id, default: []].append(new)
+            stated[i].append(new)
+        }
+        for (i, context) in contexts.enumerated() {
+            for entry in inherited(by: context) where types.kind(entry.type) == .existential {
+                for id in types.existentialProtocols(entry.type) {
+                    let proto = decls[Int(id)]
+                    add(SwlConformance(nominal, proto, context, stated: proto, .explicit, unchecked: entry.isUnchecked), to: i)
+                }
+            }
+            if context.kind == .enum {
+                func synthesize(_ name: String) {
+                    if let p = known(name) { add(SwlConformance(nominal, p, nominal, stated: p, .synthesized, unchecked: false), to: i) }
+                }
                 let elements = nominal.members.filter { $0.kind == .enumElement }
-                if !rawType(of: nominal).isNone, let p = known("RawRepresentable") { state(p, in: nominal, .synthesized, unchecked: false) }
+                if !rawType(of: nominal).isNone { synthesize("RawRepresentable") }
                 if !elements.isEmpty, elements.allSatisfy({ !hasPayload($0) }), suppressed(by: nominal).isEmpty {
-                    if let p = known("Equatable") { state(p, in: nominal, .synthesized, unchecked: false) }
-                    if let p = known("Hashable") { state(p, in: nominal, .synthesized, unchecked: false) }
+                    synthesize("Equatable")
+                    synthesize("Hashable")
                 }
             }
-            if let base = superclassDecl(of: nominal), base !== nominal {
-                for c in conformances(of: base).list {
-                    add(SwlConformance(nominal, c.proto, c.context, stated: c.stated, .inherited, unchecked: c.isUnchecked))
+        }
+        if let base = superclassDecl(of: nominal), base !== nominal {
+            for c in conformances(of: base).list {
+                add(SwlConformance(nominal, c.proto, c.context, stated: c.stated, .inherited, unchecked: c.isUnchecked), to: 0)
+            }
+        }
+        for i in contexts.indices {
+            var next = 0
+            while next < stated[i].count {
+                let from = stated[i][next]
+                next += 1
+                if from.source == .inherited { continue }
+                for p in inheritedProtocols(of: from.proto) where !isInvertible(p) {
+                    add(SwlConformance(nominal, p, contexts[i], stated: from.stated, .implied, unchecked: from.isUnchecked), to: i)
                 }
             }
+        }
+        for id in order {
+            var entries = all[id]!
+            var i = 0
+            while i < entries.count {
+                var j = 0
+                var isLost = false
+                while j < entries.count {
+                    if i == j { j += 1; continue }
+                    let a = entries[i], b = entries[j]
+                    if a.source == .explicit, b.source == .explicit { reportRedundant(b) }
+                    if comesBefore(a, b) { entries.remove(at: j); if j < i { i -= 1 } } else { isLost = true; break }
+                }
+                if isLost { entries.remove(at: i) } else { i += 1 }
+            }
+            table.entries[id] = entries[0]
         }
         table.list = table.entries.values.sorted { a, b in a.context.id != b.context.id ? a.context.id < b.context.id : compareTypeDecls(a.proto, b.proto) < 0 }
         return table
     }
+    private func reportRedundant(_ c: SwlConformance) {
+        report("redundant conformance of '\(types.text(c.nominal.name))' to protocol '\(types.text(c.proto.name))'", c.context)
+    }
 
     /// Which of two statements of the same conformance counts.
     private func comesBefore(_ a: SwlConformance, _ b: SwlConformance) -> Bool {
-        if a.source != .implied || b.source != .implied { return a.source.rawValue < b.source.rawValue }
+        if a.source != .implied || b.source != .implied { return a.source.rawValue <= b.source.rawValue }
         if a.stated !== b.stated {
             if inherits(b.stated, from: a.stated) { return true }
             if inherits(a.stated, from: b.stated) { return false }

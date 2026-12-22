@@ -64,7 +64,7 @@ extension SwlSema {
             }, ", ") + ")")
         }
         func conformanceFacts(_ nominal: SwlDecl) {
-            for c in conformances(of: nominal).list where c.context === decl && !isInvertible(c.proto) {
+            for c in conformances(of: nominal).list where c.context === decl {
                 let source: String
                 switch c.source {
                 case .explicit: source = "explicit"
@@ -81,6 +81,9 @@ extension SwlSema {
                 for w in c.witnesses { fact("witness " + proto + "." + fullName(w.requirement), w.decl.map { place($0) } ?? "missing") }
             }
         }
+        if decl.kind == .struct || decl.kind == .enum, let bitwise = known(names.BitwiseCopyable), conformances(of: decl).entries[bitwise.id] == nil, isBitwiseCopyable(decl) {
+            fact("conforms Swift.BitwiseCopyable", "synthesized")
+        }
         if decl.kind != .extension { fact("access", access(of: decl).text) }
         switch decl.kind {
         case .struct, .class, .enum:
@@ -92,15 +95,14 @@ extension SwlSema {
             if !raw.isNone { fact("raw", text(raw)) }
             conformanceFacts(decl)
             synthesizeInitializers(of: decl)
-            for made in decl.synthesized where made.kind == .initializer {
+            for made in decl.synthesized where made.kind == .initializer && made.derivedFor == nil {
                 emit(start + "init" + "\t(" + swlJoined(made.params.map { types.text($0.label) + ": " + text($0.type) + ($0.hasDefault ? " = " : "") }, ", ") + ") " + access(of: made).text)
             }
         case .protocol:
             fact("name", fullName(decl))
             ensureRules(for: decl)
             fact("requirements", swlJoined(decl.requirementSignature.map { text($0) }, ", "))
-        case .extension:
-            signatureFact()
+        case .extension:  // its members have its signature
             if let nominal = decl.extended { fact("extends", qualifiedName(nominal)); conformanceFacts(nominal) }
         case .typealias:
             fact("name", fullName(decl))
@@ -113,7 +115,7 @@ extension SwlSema {
         case .function, .initializer, .deinitializer, .accessor:
             fact("name", decl.kind == .accessor ? decl.storage.map { fullName($0) } ?? "" : fullName(decl))
             signatureFact()
-            paramsFact(params(of: decl))
+            if decl.accessorKind != .read && decl.accessorKind != .modify { paramsFact(params(of: decl)) }
             if decl.kind == .function { fact("result", text(resultType(of: decl))) }
             fact("throws", decl.modifiers.contains(.`rethrows`) ? "rethrows" : decl.modifiers.contains(.throwing) ? decl.thrownType.isNone ? "Swift.Error" : text(decl.thrownType) : "")
             fact("flags", flagsText(decl))
