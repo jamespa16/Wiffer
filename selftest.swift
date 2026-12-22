@@ -85,6 +85,7 @@ func runSelfTests() -> Never {
 
     // Phase D: SSE, Float, Dictionary, Set, String ==.
     sseTests(&t)
+    memoryTests(&t)
 
     // Phase G: terminal, line editor, command table.
     shellTests(&t)
@@ -520,4 +521,46 @@ func sseTests(_ t: inout SelfTest) {
     t.check("xmm preserved when the IRQ handler clobbers SSE", survived)
     t.check("MXCSR preserved when the IRQ handler changes it", mxcsrAfter == mxcsr)
     t.check("Float maths correct under SSE-clobbering IRQs", floatsAfter)
+}
+
+/// boot.swift's memmove, memcpy, memset and memcmp against byte loops: every size to 80
+/// (past two rounds of the widest loop), at each offset into a word.
+func memoryTests(_ t: inout SelfTest) {
+    let room = 288, at = 96
+    let a = UnsafeMutablePointer<UInt8>.allocate(capacity: room), b = UnsafeMutablePointer<UInt8>.allocate(capacity: room)
+    defer { a.deallocate(); b.deallocate() }
+    func fill() { for i in 0 ..< room { a[i] = UInt8(truncatingIfNeeded: i &* 7 &+ 3); b[i] = a[i] } }
+    func same() -> Bool {
+        for i in 0 ..< room where a[i] != b[i] { return false }
+        return true
+    }
+    var moves = true, copies = true, sets = true, compares = true
+    for n in 0 ... 80 {
+        for offset in 0 ..< 8 {
+            // The source starts before, at and after the target, overlapping and not.
+            for distance in [-88, -33, -32, -31, -9, -8, -7, -1, 0, 1, 7, 8, 9, 31, 32, 33, 80] {
+                fill()
+                let to = at + offset, from = to + distance
+                for i in 0 ..< n { b[to + i] = UInt8(truncatingIfNeeded: (from + i) &* 7 &+ 3) }
+                moves = wifferMemmove(a + to, a + from, n) == UnsafeMutableRawPointer(a + to) && same() && moves
+            }
+            fill()
+            for i in 0 ..< n { b[at + i] = a[offset + i] }
+            copies = wifferMemcpy(a + at, a + offset, n) == UnsafeMutableRawPointer(a + at) && same() && copies
+            compares = wifferMemcmp(a + at, b + at, n) == 0 && compares
+            if n > 0 {
+                b[at + n - 1] &+= 1
+                let less = a[at + n - 1] < b[at + n - 1]
+                compares = wifferMemcmp(a + at, b + at, n) == (less ? -1 : 1) && wifferMemcmp(b + at, a + at, n) == (less ? 1 : -1)
+                    && wifferMemcmp(a + at, b + at, n - 1) == 0 && compares
+            }
+            fill()
+            for i in 0 ..< n { b[at + offset + i] = 0xA5 }
+            sets = wifferMemset(a + at + offset, 0x7A5, n) == UnsafeMutableRawPointer(a + at + offset) && same() && sets
+        }
+    }
+    t.check("memmove equals a byte loop (sizes, offsets, overlaps)", moves)
+    t.check("memcpy equals a byte loop", copies)
+    t.check("memset equals a byte loop", sets)
+    t.check("memcmp finds the first difference", compares)
 }

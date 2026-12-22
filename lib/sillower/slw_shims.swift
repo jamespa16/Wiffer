@@ -79,7 +79,7 @@ extension SlwModule {
             f.ret()
         case "_swift_embedded_error_store_destroy":
             try parameters(1); try results([])
-            f.store(f.symaddr(try runtime("_swift_embedded_error_box_destroy")), f.arg(0))
+            f.store(f.symaddr(helper(.destroyError)), f.arg(0))
             f.ret()
         case "_swift_stdlib_memcmp":
             try parameters(3); try results([.i32])

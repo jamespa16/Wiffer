@@ -222,6 +222,12 @@ class Test:
             code, _, err = run(args + silence + ['-emit-module', '-o', path], cwd=self.t)
             if code:
                 raise Other('swiftc: ' + first_error(err))
+        if emits_module and (not compile_ or '-emit-empty-object-file' in w):
+            decls = os.path.splitext(path)[0] + '.decls.sil'
+            code, _, err = run(args + silence + ['-emit-sil', '-o', decls], cwd=self.t)
+            if code:
+                raise Other('swiftc -emit-sil: ' + first_error(err))
+            self.modules.append(decls)
         if not compile_:
             return
         name = os.path.splitext(outs[0])[0]
@@ -235,7 +241,8 @@ class Test:
         code, _, err = run(args + silence + whole + ['-emit-sil', '-o', name + '.sil'], cwd=self.t)
         if code:
             raise Other('swiftc -emit-sil: ' + first_error(err))
-        code, log, err = run([self.tools['silroute'], 'object', DECLS, name + '.sil', name + '.our.o'] + [x for m in self.modules for x in ('--decls', m)])
+        code, log, err = run([self.tools['silroute'], 'object', DECLS, name + '.sil', name + '.our.o'] + [x for m in self.modules for x in ('--decls', m)] +
+                           (['--separate'] if self.modules or emits_module else []))
         if emits_module:
             self.modules.append(name + '.sil')
         if code:

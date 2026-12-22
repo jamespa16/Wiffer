@@ -13,7 +13,7 @@ extension SlwFunctionLowering {
         if let t = i as? TermInst { try terminator(t); return }
         switch i.nsilKind {
         // Nothing to do.
-        case .debugValueInst, .debugStepInst, .deallocStackInst, .allocGlobalInst, .endAccessInst, .fixLifetimeInst, .endLifetimeInst,
+        case .debugValueInst, .debugStepInst, .allocGlobalInst, .endAccessInst, .fixLifetimeInst, .endLifetimeInst,
              .extendLifetimeInst, .ignoredUseInst, .deallocStackRefInst:
             break
 
@@ -38,7 +38,7 @@ extension SlwFunctionLowering {
             let x = try operand(i, 0), t = v.type.bridged.ast.node.children[0]
             if try layout(v.type).size == 0 { try define(i, value([])) } else if x.type.bridged.ast.getClassOrBoundClass() != nil {
                 try define(i, f.load(.i64, x.type.isAddress ? f.load(.i64, try scalar(i, 0)) : try scalar(i, 0)))
-            } else { try define(i, try metatype(t)) }
+            } else if x.type.bridged.ast.node.kind == .archetype, !x.type.isAddress { try define(i, f.load(.i64, try scalar(i, 0))) } else { try define(i, try metatype(t)) }
 
         // The same scalars under another type.
         case .addressToPointerInst, .beginAccessInst, .uncheckedAddrCastInst, .markDependenceInst, .copyableToMoveOnlyWrapperAddrInst,
@@ -51,10 +51,6 @@ extension SlwFunctionLowering {
         case .beginDeallocRefInst: try beginDealloc(i)
         case .bridgeObjectToRefInst: try define(i, f.bin(.and, try scalar(i, 0), f.iconst(.i64, 0x0FFF_FFFF_FFFF_FFF8)))
         case .uncheckedRefCastInst: try bitCast(i)
-        case .initExistentialRefInst:
-            guard let x = i as? InitExistentialRefInst else { throw SlwError("no type") }
-            if try layouts.witnessTableCount(x.type.bridged.ast) > 0 { throw SlwError("a witness table for " + slwName(x.type.bridged.ast)) }
-            try define(i, try value(i, 0))
 
         // Reference counts.
         case .strongRetainInst, .retainValueInst, .unmanagedRetainValueInst, .strongReleaseInst, .releaseValueInst, .unmanagedReleaseValueInst, .destroyValueInst:
@@ -155,9 +151,10 @@ extension SlwFunctionLowering {
             try define(i, a)
 
         // Memory.
+        case .deallocStackInst: _ = try endDynamicStorage(i)
         case .allocStackInst:
             guard let v = i as? AllocStackInst else { throw SlwError("no type") }
-            if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType))) }
+            if v.type.bridged.ast.node.kind == .archetype, try layouts.layout(v.type.objectType.bridged).isDynamic { try dynamicStorage(i, v.type.bridged.ast) } else if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType))) }
         case .loadInst:
             guard let v = i as? LoadInst else { throw SlwError("no type") }
             let l = try layout(v.type)
@@ -175,9 +172,15 @@ extension SlwFunctionLowering {
             } else { try store(try value(of: v), l, to) }
         case .copyAddrInst:
             guard let c = i as? CopyAddrInst else { throw SlwError("no type") }
+            if try layouts.layout(c.source.type.objectType.bridged).isDynamic {
+                try copyDynamic(c.source.type.bridged.ast, from: try address(i, 0), to: try address(i, 1), take: c.isTakeOfSource, initialize: c.isInitializationOfDestination)
+                break
+            }
             try copyAddress(try layout(c.source.type.objectType), from: try address(i, 0), to: try address(i, 1),
                             take: c.isTakeOfSource, initialize: c.isInitializationOfDestination)
         case .destroyAddrInst:
+            let t = try operand(i, 0).type.objectType
+            if try layouts.layout(t.bridged).isDynamic { try destroyDynamic(t.bridged.ast, try address(i, 0)); break }
             try count(.destroy, try layout(try operand(i, 0).type.objectType), at: try address(i, 0))
         case .indexAddrInst:
             let l = try layout(try operand(i, 0).type.objectType)
@@ -194,7 +197,43 @@ extension SlwFunctionLowering {
             guard let b = i as? BuiltinInst else { throw SlwError("no name") }
             let name = b.name.string
             do throws(SlwError) { try define(i, try builtin(b, name)) } catch { throw SlwError(name + ": " + error.message) }
-        default: throw SlwError("not supported")
+        case .unconditionalCheckedCastAddrInst:
+            guard let c = i as? UnconditionalCheckedCastAddrInst else { throw SlwError("no types") }
+            // It doesn't come back without a value.
+            _ = try castAddress(i, c.isCopy ? 1 : 3)
+        case .unconditionalCheckedCastInst: try castOrTrap(i)
+        case .storeWeakInst:
+            let isInit = i.flags[NsilBit.initialize], v = try value(i, 0)
+            guard let x = scalars(v).first else { throw SlwError("not a reference") }
+            _ = try runtimeCall(isInit ? "swift_weakInit" : "swift_weakAssign", [try address(i, 1), x], returns: [.i64])
+        case .loadWeakInst:
+            let take = i.flags[NsilBit.take]
+            try define(i, try runtimeCall(take ? "swift_weakTakeStrong" : "swift_weakLoadStrong", [try address(i, 0)], returns: [.i64]))
+        case .loadUnownedInst:
+            let l = try layout(try operand(i, 0).type.objectType), v = try load(l, try address(i, 0))
+            guard let x = scalars(v).first else { throw SlwError("not a reference") }
+            _ = try runtimeCall("swift_unownedRetainStrong", [x], returns: [.i64])
+            if i.flags[NsilBit.take] { try count(.destroy, .unowned, x) }
+            try define(i, v)
+        case .storeUnownedInst:
+            let l = try layout(try operand(i, 1).type.objectType), v = try value(i, 0), to = try address(i, 1)
+            guard let x = scalars(v).first else { throw SlwError("not a reference") }
+            try count(.copy, .unowned, x)
+            let old: SlwValue? = i.flags[NsilBit.initialize] ? nil : try load(l, to)
+            try store(v, l, to)
+            if let old { try count(.destroy, l, old) }
+        case .strongCopyUnownedValueInst:
+            let v = try value(i, 0)
+            guard let x = scalars(v).first else { throw SlwError("not a reference") }
+            _ = try runtimeCall("swift_unownedRetainStrong", [x], returns: [.i64])
+            try define(i, v)
+        case .unownedRetainInst, .unownedReleaseInst:
+            guard let x = scalars(try value(i, 0)).first else { throw SlwError("not a reference") }
+            try count(i.nsilKind == .unownedRetainInst ? .copy : .destroy, .unowned, x)
+        case .strongRetainUnownedInst:
+            guard let x = scalars(try value(i, 0)).first else { throw SlwError("not a reference") }
+            _ = try runtimeCall("swift_unownedRetainStrong", [x], returns: [.i64])
+        default: if !(try existential(i)) { throw SlwError("not supported") }
         }
     }
 
@@ -213,6 +252,7 @@ extension SlwFunctionLowering {
             guard let me = function?.entryBlock.arguments.last, try layout(me.type).size > 0 else { return try metatype(t.node.children[0]) }
             return me.type.isMetatype ? try scalar(try value(of: me)) : f.load(.i64, try scalar(try value(of: me)))
         }
+        if t.node.kind == .archetype { return try fullMetadata(t) }
         if t.node.decl.decl is ClassDecl { return try metadataAddress(t) }
         return f.symaddr(try m.typeSymbol(t), 8)
     }
@@ -447,6 +487,10 @@ extension SlwFunctionLowering {
             }
             return
         }
+        if l.isCopiedInPlace && !isTake {
+            try loop(n) { (k) throws(SlwError) in try copyInPlace(l, from: f.ptradd(from, k, scale: Int64(l.stride)), to: f.ptradd(to, k, scale: Int64(l.stride))) }
+            return
+        }
         if !l.isTrivial && !isTake {
             try loop(n) { (k) throws(SlwError) in try count(.copy, l, at: f.ptradd(from, k, scale: Int64(l.stride))) }
         }
@@ -461,18 +505,6 @@ extension SlwFunctionLowering {
         let size = f.bin(.mul, n, f.iconst(.i64, Int64(l.stride)))
         let overlaps = name.hasSuffix("BackToFront") || name.hasSuffix("FrontToBack")
         try cg { () throws(CgError) in try f.libcall(overlaps ? "memmove" : "memcpy", [to, from, size]) }
-    }
-}
-
-extension SlwModule {
-    /// Eight bytes before an address that stands for the type.
-    func typeSymbol(_ t: BridgedASTType) throws(SlwError) -> Int32 {
-        let k = UInt(bitPattern: t.type)
-        if let s = typeMetadata[k] { return s }
-        let s = module.symbol(".Lslw.type.\(typeMetadata.count)", .internal)
-        typeMetadata[k] = s
-        try cg { () throws(CgError) in try self.module.define(CgData(symbol: s, size: 16, writable: false)) }
-        return s
     }
 }
 

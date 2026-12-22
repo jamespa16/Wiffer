@@ -82,6 +82,9 @@ final class SlwLayout {
     var isLoadable = true
     /// The noncopyable type whose `deinit` destroys values.
     var deinitOf: NominalTypeDecl? = nil
+    enum Special { case none, weak, existential }
+    /// What an opaque layout is.
+    var special = Special.none
     private var cachedLeaves: [SlwLeaf]?? = .none
 
     /// swift::ValueWitnessFlags::MaxNumExtraInhabitants
@@ -346,7 +349,7 @@ final class SlwLayouts {
         case .genericParam, .dependentMember: return .dynamic()
         case .weakStorage:
             let l = SlwLayout(.opaque, size: 8, align: 8, spare: SlwBits(count: 64))
-            l.isTrivial = false; l.isLoadable = false
+            l.isTrivial = false; l.isLoadable = false; l.special = .weak
             return l
         case .unownedStorage, .unmanagedStorage: return try referenceStorage(n)
         case .moveOnlyWrapped: return try layout(n.children[0])
@@ -440,7 +443,7 @@ final class SlwLayouts {
         }
         let size = 32 + 8 * tables
         let l = SlwLayout(.opaque, size: size, align: 8, spare: SlwBits(count: size * 8), xiCount: SlwLayouts.leastValidPointer, .pointer(offset: 24, bias: 0))
-        l.isTrivial = false; l.isLoadable = false
+        l.isTrivial = false; l.isLoadable = false; l.special = .existential
         return l
     }
 

@@ -138,9 +138,9 @@ extension SldLoader {
             guard let p = try nominalDecl(ctx.internType(.name, name: t.protocol), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
             proto = p
         } else {
-            guard t.conformance.steps.isEmpty else { throw unsupported("specialized witness tables") }
             c = try conformance(t.conformance)
-            s = try scope(t.conformance.signature)
+            // A specialized table is about the arguments, not about parameters.
+            if t.conformance.steps.isEmpty { s = try scope(t.conformance.signature) }
             proto = c.node.proto
         }
         var entries: [BridgedWitnessTableEntry] = [], conditional: [(type: BridgedASTType, conformance: BridgedConformance)] = []
@@ -179,7 +179,8 @@ extension SldLoader {
             module.makeDefaultWitnessTable(proto, linkage: try linkage(t.linkage, isDeclaration: false), entries: entries).attributes = texts(t.attributes)
             return
         }
-        let r = module.makeWitnessTable(c, linkage: try linkage(t.linkage, isDeclaration: t.isDeclaration), isDeclaration: t.isDeclaration, entries: entries)
+        let r = module.makeWitnessTable(c, linkage: try linkage(t.linkage, isDeclaration: t.isDeclaration), isDeclaration: t.isDeclaration,
+                                         isSpecialized: !t.conformance.steps.isEmpty, entries: entries)
         r.conditionalConformances = conditional
         r.attributes = texts(t.attributes)
     }

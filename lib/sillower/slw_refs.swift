@@ -12,6 +12,10 @@ enum SlwHelper {
     case count(SlwCount, SlwLayout, inMemory: Bool)
     /// The destroyer of a box or closure context: these fields, then the memory.
     case destroyer(SlwLayout)
+    /// Copies an enum to another address, if that isn't only counting.
+    case placeCopier(SlwLayout)
+    case valueWitness(SlwValueWitness, SlwLayout)
+    case existential(SlwExistentialHelper)
     /// A closure's entry: `SlwForwarder` has the callee and what was captured.
     case forwarder(SlwForwarder)
 }
@@ -30,6 +34,15 @@ extension SlwModule {
         let s = module.symbol((op == .copy ? ".Lslw.copy." : ".Lslw.destroy.") + "\(counters.count)", .internal)
         counters[key] = s
         helpers.append((s, .count(op, l, inMemory: inMemory)))
+        return s
+    }
+    /// The function that makes a copy of an enum in memory.
+    func placeCopier(_ l: SlwLayout) -> Int32 {
+        let key = SlwCountKey(layout: ObjectIdentifier(l), op: .copy, inMemory: true)
+        if let s = counters[key] { return s }
+        let s = module.symbol(".Lslw.copy.\(counters.count)", .internal)
+        counters[key] = s
+        helpers.append((s, .placeCopier(l)))
         return s
     }
     func counterSignature(_ l: SlwLayout, inMemory: Bool) throws(SlwError) -> Int32 {
@@ -135,6 +148,7 @@ extension SlwFunctionLowering {
                 try loop(f.iconst(.i64, Int64(n))) { (i) throws(SlwError) in try count(op, e, at: f.ptradd(address, i, scale: Int64(e.stride), Int64(offset))) }
             }
         case .enumeration: f.call(m.counter(op, l, inMemory: true), try m.counterSignature(l, inMemory: true), [f.ptradd(address, Int64(offset))])
+        case .opaque where op == .destroy: try destroySpecial(l, at: f.ptradd(address, Int64(offset)))
         default: throw SlwError("copying or destroying this type")
         }
     }
@@ -163,6 +177,12 @@ extension SlwFunctionLowering {
     /// copy_addr in all four forms.
     func copyAddress(_ l: SlwLayout, from: Int32, to: Int32, take: Bool, initialize: Bool) throws(SlwError) {
         if l.isTrivial || (take && initialize) { try copy(l, from: from, to: to); return }
+        if l.isCopiedInPlace && !take {
+            let old: SlwValue? = initialize ? nil : try load(l, to)
+            try copyInPlace(l, from: from, to: to)
+            if let old { try count(.destroy, l, old) }
+            return
+        }
         if !take { try count(.copy, l, at: from) }
         if initialize { try copy(l, from: from, to: to); return }
         // The old value goes last: its deinit may look at the new one.
@@ -199,6 +219,9 @@ extension SlwFunctionLowering {
             _ = try runtimeCall("swift_deallocObject", [f.arg(0), f.iconst(.i64, Int64(l.size)), f.iconst(.i64, Int64(l.align - 1))])
             f.ret()
         case .forwarder(let x): try forward(x, symbol)
+        case .placeCopier(let l): try runPlaceCopier(l, symbol)
+        case .valueWitness(let w, let l): try run(w, l, symbol)
+        case .existential(let h): try run(h, symbol)
         }
     }
 }
