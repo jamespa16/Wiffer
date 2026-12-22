@@ -5,7 +5,7 @@
 //   cgVerify      checks a function; cgDump prints it
 //   select.swift    IR -> x86-64 instructions on virtual registers
 //   regalloc.swift  linear scan; checker.swift checks its result
-//   emit.swift      moves, frames, bytes (through lib/asm's AsmEmitter)
+//   cgemit.swift    moves, frames, bytes (through lib/asm's AsmEmitter)
 //
 // # The IR
 //
@@ -279,8 +279,11 @@ final class CgFunction {
     /// Where to put it; nil: .text.<name>.
     var section: String? = nil
     var align = 16
+    /// @used: --gc-sections keeps it.
+    var retain = false
 
     private(set) var current: CgBlockID = -1
+    let verifierBlockOf = CgVec<Int32>()
 
     init(_ module: CgModule) { self.module = module }
 
@@ -289,8 +292,8 @@ final class CgFunction {
     func begin(symbol: Int32, sig: Int32) {
         self.symbol = symbol
         self.sig = sig
-        insts.removeAll(); blocks.removeAll(); values.removeAll(); pool.removeAll(); cases.removeAll(); slots.removeAll()
-        noSSE = false; section = nil; align = 16
+        insts.removeAll(); blocks.removeAll(); values.removeAll(); pool.removeAll(); cases.removeAll(); slots.removeAll(); verifierBlockOf.removeAll()
+        noSSE = false; section = nil; align = 16; retain = false
         current = -1
         let s = module.signatures[Int(sig)]
         let entry = block()
@@ -408,6 +411,7 @@ final class CgFunction {
     }
     func un(_ op: CgOp, _ a: Int32) -> Int32 {
         let t = values[a].type
+        if op == .ctpop { return popcount(a) }
         return appendInst(CgInst(op: op, type: t, a: a), 1, t)
     }
     /// saddo and the others: returns the value; the overflow bit is the next.
@@ -417,7 +421,9 @@ final class CgFunction {
         return (r, r + 1)
     }
     func conv(_ op: CgOp, _ a: Int32, to t: CgType) -> Int32 {
-        appendInst(CgInst(op: op, type: t, aux: values[a].type.rawValue, a: a), 1, t)
+        if op == .uitofp && values[a].type == .i64 { return uitofp64(a, to: t) }
+        if op == .fptoui && t == .i64 { return fptoui64(a) }
+        return appendInst(CgInst(op: op, type: t, aux: values[a].type.rawValue, a: a), 1, t)
     }
     func icmp(_ cc: CgCC, _ a: Int32, _ b: Int32) -> Int32 {
         appendInst(CgInst(op: .icmp, type: values[a].type, aux: cc.rawValue, a: a, b: b), 1, .i1)

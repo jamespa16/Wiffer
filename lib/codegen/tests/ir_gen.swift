@@ -1,0 +1,481 @@
+// Random IR programs, always valid and deterministic: addresses never reach
+// results, NaNs are canonicalised before their bits can be seen, and loops
+// are bounded.
+
+struct GenOptions {
+    var functions = 5
+    var statements = 10           // per region
+    var depth = 3                 // nesting
+    var coroutines = true
+    var throwsErrors = true
+    var allocas = true
+    var stackArgs = true
+    var vectors = true
+}
+
+final class Gen {
+    let m: CgModule
+    var f: CgFunction
+    var rng: TestRandom
+    let opt: GenOptions
+    /// Values in scope, by type (indexed by CgType.rawValue).
+    var pool = [[Int32]](repeating: [], count: 9)
+    var arena: Int32 = -1
+    var budget = 0
+
+    struct Callee { var sym: Int32; var sig: Int32; var arenaParam: Int; var noSSE: Bool }
+    var callees: [Callee] = [], coroutines: [Callee] = []
+    var functions: [Int32: CgFunction] = [:]
+    var global: Int32 = -1
+    var globalBytes: [UInt8] = []
+    static let arenaSize = 1024
+
+    init(_ m: CgModule, seed: UInt64, _ opt: GenOptions) {
+        self.m = m; f = CgFunction(m); rng = TestRandom(seed: seed); self.opt = opt
+    }
+
+    func chance(_ percent: Int) -> Bool { rng.below(100) < percent }
+    func add(_ v: Int32) { pool[Int(f.type(v).rawValue)].append(v) }
+    func add(_ r: Int32, count: Int) { for k in 0..<count { add(r + Int32(k)) } }
+
+    static let ints: [CgType] = [.i8, .i16, .i32, .i64, .i32, .i64, .i64, .i1]
+    func anyType() -> CgType {
+        if f.noSSE { return Gen.ints[rng.below(Gen.ints.count)] }
+        switch rng.below(12) {
+        case 0: return .f32
+        case 1, 2: return .f64
+        case 3: return opt.vectors ? .v128 : .f64
+        default: return Gen.ints[rng.below(Gen.ints.count)]
+        }
+    }
+    func anyInt() -> CgType { Gen.ints[rng.below(7)] }
+
+    func interesting(_ t: CgType) -> Int64 {
+        switch rng.below(10) {
+        case 0: return 0
+        case 1: return 1
+        case 2: return -1
+        case 3: return Int64(1) << Int64(rng.below(t.bits))
+        case 4: return (Int64(1) << Int64(rng.below(t.bits))) &- 1
+        case 5: return Int64(bitPattern: rng.next())
+        case 6: return Int64(Int32(truncatingIfNeeded: rng.next()))
+        default: return Int64(rng.below(300)) - 100
+        }
+    }
+    func const(_ t: CgType) -> Int32 {
+        switch t {
+        case .f32: return f.fconst([Float(0), 1, -1.5, 3.25e10, 1e-20, Float(rng.below(1000))][rng.below(6)])
+        case .f64: return f.fconst([0.0, 1, -2.5, 1e100, 1e-300, Double(rng.below(100000)) / 8][rng.below(6)])
+        case .v128: return f.vzero()
+        default: return f.iconst(t, interesting(t))
+        }
+    }
+    func pick(_ t: CgType) -> Int32 {
+        let p = pool[Int(t.rawValue)]
+        if p.isEmpty || chance(12) { return const(t) }
+        // Mostly recent values, sometimes old ones: both kinds of live range.
+        if chance(60) { return p[p.count - 1 - rng.below(min(p.count, 6))] }
+        return p[rng.below(p.count)]
+    }
+
+    // MARK: Memory
+
+    /// An address with at least 16 valid bytes, and an offset to use with it.
+    func address() -> (Int32, Int64) {
+        var b = arena
+        if chance(25) { b = f.symaddr(global, Int64(rng.below(8) * 8)) }
+        var off = Int64(rng.below(Gen.arenaSize / 4))
+        if chance(50) {
+            let idx = f.bin(.and, pick(.i64), f.iconst(.i64, 63))
+            let scale: Int64 = [1, 2, 4, 8, 3][rng.below(5)]
+            if chance(50) { b = f.ptradd(b, idx, scale: scale, off); off = Int64(rng.below(32)) }
+            else {
+                let s = f.bin(.shl, idx, f.iconst(.i64, Int64(rng.below(4))))
+                b = f.bin(.add, chance(50) ? f.ptradd(b, 8) : b, s)
+            }
+        }
+        return (b, off)
+    }
+    /// NaN bits differ between machines: replace them.
+    func canonical(_ v: Int32) -> Int32 {
+        let t = f.type(v)
+        if !t.isFloat { return v }
+        return f.select(f.fcmp(.uno, v, v), t == .f32 ? f.fconst(Float(77)) : f.fconst(77.0), v)
+    }
+    func store(_ v: Int32, _ a: Int32, _ off: Int64) { f.store(canonical(v), a, off) }
+    func loadValue(_ t: CgType, _ a: Int32, _ off: Int64) {
+        if t == .i1 {
+            // Memory has any byte: make it a bool first.
+            add(f.icmp(.slt, f.load(.i8, a, off), f.iconst(.i8, 40)))
+        } else { add(f.load(t, a, off, volatile: chance(5))) }
+    }
+
+    // MARK: One operation
+
+    func op() {
+        budget -= 1
+        switch rng.below(38) {
+        case 0...5:
+            let t = anyInt(), o: [CgOp] = [.add, .sub, .mul, .and, .or, .xor]
+            add(f.bin(o[rng.below(6)], pick(t), pick(t)))
+        case 6, 7:
+            let t = anyInt(), o: [CgOp] = [.shl, .lshr, .ashr]
+            var c = pick(t)
+            if t.size < 4 { c = f.bin(.and, c, f.iconst(t, Int64(t.bits - 1))) }
+            add(f.bin(o[rng.below(3)], pick(t), c))
+        case 8:
+            let t = anyInt(), signed = chance(50), rem = chance(50)
+            var d = f.bin(.or, pick(t), f.iconst(t, 1)), n = pick(t)
+            if signed {
+                n = f.bin(.lshr, n, f.iconst(t, 1))
+                if chance(50) { n = f.un(.neg, n) }
+            }
+            if chance(40) { d = f.iconst(t, [3, 7, 10, 100, 641, 8, 1024, -5, 60][rng.below(t == .i8 ? 3 : 9)]) }
+            add(f.divide(signed ? (rem ? .srem : .sdiv) : (rem ? .urem : .udiv), n, d))
+        case 9:
+            let t: CgType = chance(50) ? .i32 : .i64
+            switch rng.below(4) {
+            case 0: add(f.bin(.umulhi, pick(t), pick(t)))
+            case 1: add(f.bin(.smulhi, pick(t), pick(t)))
+            case 2: add(f.bin(.rotl, pick(t), pick(t)))
+            default: add(f.funnel(chance(50) ? .fshl : .fshr, pick(t), pick(t), pick(t)))
+            }
+        case 10, 11:
+            let t = anyInt(), o: [CgOp] = [.saddo, .uaddo, .ssubo, .usubo, .smulo, .umulo]
+            let (v, c) = f.checked(o[rng.below(6)], pick(t), pick(t))
+            add(v); add(c)
+        case 12:
+            // The usual shape: checked arithmetic that traps, on small values.
+            let t: CgType = chance(50) ? .i32 : .i64, k = f.iconst(t, 0xffff)
+            let a = f.bin(.and, pick(t), k), b = f.bin(.and, pick(t), k)
+            let (v, c) = f.checked(chance(50) ? .saddo : .smulo, a, chance(40) ? f.iconst(t, Int64(rng.below(9000))) : b)
+            if chance(50) { add(v) }
+            f.trapif(c)
+            add(v)
+        case 13:
+            let a = f.wide(pick(.i64), pick(.i64)), b = f.wide(pick(.i64), pick(.i64))
+            switch rng.below(5) {
+            case 0: let r = f.addWide(a, b); add(r.lo); add(r.hi)
+            case 1: let r = f.subWide(a, b); add(r.lo); add(r.hi)
+            case 2: let r = f.mulWide(a, b); add(r.lo); add(r.hi)
+            case 3:
+                let o: [CgOp] = [.uadd128o, .usub128o, .sadd128o, .ssub128o]
+                let r = f.checkedWide(o[rng.below(4)], a, b)
+                add(r.value.lo); add(r.value.hi); add(r.overflow)
+            default: add(f.icmpWide([.eq, .ne, .ult, .sge, .sgt, .ule][rng.below(6)], a, b))
+            }
+        case 14:
+            let t = anyInt(), o: [CgOp] = [.neg, .not, .bswap, .ctlz, .cttz, .ctpop]
+            let k = rng.below(t == .i8 ? 2 : 6)
+            add(f.un(o[k], pick(t)))
+        case 15, 16:
+            let from = anyInt(), to = anyInt()
+            if from.size < to.size { add(f.conv(chance(50) ? .zext : .sext, pick(from), to: to)) }
+            else if from.size > to.size { add(f.conv(.trunc, pick(from), to: to)) }
+            else if chance(50) { add(f.conv(.trunc, pick(from), to: .i1)) }
+            else { add(f.conv(chance(50) ? .zext : .sext, pick(.i1), to: to)) }
+        case 17...20:
+            let t = anyInt()
+            add(f.icmp([.eq, .ne, .ult, .uge, .ule, .ugt, .slt, .sge, .sle, .sgt][rng.below(10)], pick(t), pick(t)))
+        case 21:
+            let o: [CgOp] = [.and, .or, .xor]
+            add(f.bin(o[rng.below(3)], pick(.i1), pick(.i1)))
+        case 22, 23:
+            let t = anyType()
+            add(f.select(pick(.i1), pick(t), pick(t)))
+        case 24...26:
+            let (a, off) = address()
+            loadValue(anyType(), a, off)
+        case 27, 28:
+            let (a, off) = address()
+            store(pick(anyType()), a, off)
+        case 29:
+            // read-modify-write
+            let (a, off) = address(), t = anyInt(), o: [CgOp] = [.add, .sub, .and, .or, .xor]
+            f.store(f.bin(o[rng.below(5)], f.load(t, a, off), pick(t)), a, off)
+        case 30: atomic()
+        case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
+        default: if f.noSSE { op() } else { floatOp() }
+        }
+    }
+    func atomic() {
+        let t = anyInt()
+        // Aligned: base + 8k.
+        let a = f.ptradd(arena, f.bin(.and, pick(.i64), f.iconst(.i64, 31)), scale: 8, 0)
+        switch rng.below(5) {
+        case 0: add(f.atomicLoad(t, a, .seqcst))
+        case 1: f.atomicStore(pick(t), a, chance(50) ? .seqcst : .release)
+        case 2:
+            let r = f.cmpxchg(a, expected: chance(60) ? f.load(t, a) : pick(t), new: pick(t))
+            if chance(50) { add(r.old) }
+            add(r.ok)
+        default:
+            let r = f.atomicRMW(CgRMW(rawValue: UInt8(rng.below(11)))!, a, pick(t))
+            if chance(60) { add(r) }
+        }
+    }
+    func floatOp() {
+        let t: CgType = chance(70) ? .f64 : .f32
+        switch rng.below(12) {
+        case 0...3: add(f.bin([.fadd, .fsub, .fmul, .fdiv][rng.below(4)], pick(t), pick(t)))
+        case 4: add(f.un([.fneg, .fabs, .fsqrt][rng.below(3)], pick(t)))
+        case 5: add(f.bin(.fcopysign, canonical(pick(t)), canonical(pick(t))))
+        case 6, 7: add(f.fcmp(CgFCC(rawValue: UInt8(rng.below(14)))!, pick(t), pick(t)))
+        case 8: add(t == .f64 ? f.conv(.fpext, pick(.f32), to: .f64) : f.conv(.fptrunc, pick(.f64), to: .f32))
+        case 9: add(f.conv(chance(60) ? .sitofp : .uitofp, pick(anyInt()), to: t))
+        case 10:
+            // Only values in range: the rest is unspecified.
+            let v = pick(t), limit = t == .f64 ? f.fconst(1e4) : f.fconst(Float(1e4)), zero = t == .f64 ? f.fconst(0.0) : f.fconst(Float(0))
+            let ok = f.fcmp(.olt, f.un(.fabs, v), limit)
+            let x = f.select(ok, chance(50) ? f.un(.fabs, v) : v, zero)
+            let u = f.select(f.fcmp(.oge, x, zero), x, zero)
+            if chance(50) { add(f.conv(.fptosi, x, to: chance(50) ? .i32 : .i64)) } else { add(f.conv(.fptoui, u, to: chance(50) ? .i32 : .i64)) }
+        default: add(f.conv(.bitcast, canonical(pick(t)), to: t == .f64 ? .i64 : .i32))
+        }
+    }
+
+    // MARK: Control flow
+
+    func scoped(_ body: () -> Void) {
+        let counts = pool.map { $0.count }
+        body()
+        for k in 0..<9 { pool[k].removeLast(pool[k].count - counts[k]) }
+    }
+    func types(_ n: Int) -> [CgType] { (0..<n).map { _ in anyType() } }
+
+    func region(_ depth: Int) {
+        for _ in 0..<(1 + rng.below(opt.statements)) {
+            if budget <= 0 { return }
+            switch rng.below(24) {
+            case 0 where depth > 0, 1 where depth > 0: ifElse(depth)
+            case 2 where depth > 0: loop(depth)
+            case 3 where depth > 0: switcher(depth)
+            case 4, 5: call()
+            case 6 where depth > 0 && opt.coroutines && !f.noSSE: coroutine(depth)
+            case 7 where depth > 0 && opt.allocas: alloca(depth)
+            case 8: slot()
+            case 9:
+                // Rarely true.
+                f.trapif(f.icmp(.eq, pick(.i64), f.iconst(.i64, 12345)))
+            default: op()
+            }
+        }
+    }
+    func ifElse(_ depth: Int) {
+        let ts = types(rng.below(4)), a = f.block(), b = f.block(cold: chance(20)), j = f.block()
+        let direct = chance(30)
+        let ps = ts.map { f.param(j, $0) }
+        if direct { f.br(pick(.i1), a, [], j, ts.map { pick($0) }) } else { f.br(pick(.i1), a, [], b, []) }
+        f.start(a)
+        scoped { region(depth - 1); f.jump(j, ts.map { pick($0) }) }
+        if !direct {
+            f.start(b)
+            scoped { region(depth - 1); f.jump(j, ts.map { pick($0) }) }
+        } else {
+            f.start(b); f.trap()      // unreachable
+        }
+        f.start(j)
+        for p in ps { add(p) }
+    }
+    func loop(_ depth: Int) {
+        let ts = types(rng.below(5)), head = f.block(), exit = f.block()
+        let i = f.param(head, .i32), ps = ts.map { f.param(head, $0) }
+        let outTypes = types(rng.below(3)), outs = outTypes.map { f.param(exit, $0) }
+        let n = Int64(1 + rng.below(5))
+        budget -= 4
+        f.jump(head, [f.iconst(.i32, 0)] + ts.map { pick($0) })
+        f.start(head)
+        scoped {
+            add(i)
+            for p in ps { add(p) }
+            region(depth - 1)
+            if chance(30) {
+                let go = f.block()
+                f.br(pick(.i1), exit, outTypes.map { pick($0) }, go, [])
+                f.start(go)
+                region(depth - 1)
+            }
+            let next = f.bin(.add, i, f.iconst(.i32, 1))
+            // Permuting the parameters makes cycles of moves.
+            let args = chance(40) && ts.count > 1 ? ts.indices.map { k -> Int32 in
+                let other = (k + 1) % ts.count
+                return ts[other] == ts[k] ? ps[other] : pick(ts[k])
+            } : ts.map { pick($0) }
+            f.br(f.icmp(.slt, next, f.iconst(.i32, n)), head, [next] + args, exit, outTypes.map { pick($0) })
+        }
+        f.start(exit)
+        for p in outs { add(p) }
+    }
+    func switcher(_ depth: Int) {
+        let t: CgType = [.i8, .i32, .i64][rng.below(3)], n = 1 + rng.below(9)
+        let ts = types(rng.below(3)), j = f.block()
+        let ps = ts.map { f.param(j, $0) }
+        var blocks: [Int32] = [], list: [(Int64, CgBlockID)] = []
+        for _ in 0..<(1 + rng.below(4)) { blocks.append(f.block()) }
+        let sparse = chance(40)
+        for k in 0..<n {
+            let c = sparse ? Int64(k * k * 1000003) &* (t == .i64 ? 4096 : 1) : Int64(k + 3)
+            if t == .i8 && sparse && k > 0 { continue }
+            list.append((c, blocks[rng.below(blocks.count)]))
+        }
+        var v = pick(t)
+        if !sparse { v = f.bin(.and, v, f.iconst(t, 15)) } else if chance(50) && !list.isEmpty {
+            v = f.select(pick(.i1), v, f.iconst(t, list[rng.below(list.count)].0))
+        }
+        f.switch_(v, list, default: blocks[0])
+        for b in blocks {
+            f.start(b)
+            scoped { region(depth - 1); f.jump(j, ts.map { pick($0) }) }
+        }
+        f.start(j)
+        for p in ps { add(p) }
+    }
+    func slot() {
+        let align = [1, 8, 16, 32, 64][rng.below(5)], size = 32 + rng.below(5) * 16
+        let s = f.slot(size: size, align: align)
+        let a = f.slotaddr(s)
+        // Every byte is written before it is read.
+        for k in 0..<(size / 8) { f.store(pick(.i64), a, Int64(8 * k)) }
+        if align > 1 { add(f.icmp(.eq, f.bin(.and, a, f.iconst(.i64, Int64(align - 1))), f.iconst(.i64, 0))) }
+        for _ in 0..<(1 + rng.below(4)) {
+            let i = f.bin(.and, pick(.i64), f.iconst(.i64, size > 16 ? 1 : 0))
+            if chance(50) { store(pick(anyType()), f.ptradd(a, i, scale: 8), 0) } else { loadValue(anyType(), chance(50) ? a : f.slotaddr(s, 8), 0) }
+        }
+        if chance(40) { f.store(f.load(.i64, a), arena, 512) }
+    }
+    func alloca(_ depth: Int) {
+        let save = f.stacksave()
+        let n = chance(50) ? f.iconst(.i64, 64) : f.ptradd(f.bin(.and, pick(.i64), f.iconst(.i64, 255)), 32)
+        let a = f.alloca(n, align: chance(80) ? 16 : 64)
+        f.store(pick(.i64), a); f.store(pick(.i64), a, 8); f.store(pick(.i64), a, 16); f.store(pick(.i64), a, 24)
+        scoped { region(depth - 1) }
+        let v = f.load(.i64, a, 8)
+        f.stackrestore(save)
+        add(v)
+    }
+
+    // MARK: Calls
+
+    func arguments(_ c: Callee) -> [Int32] {
+        m.signatures[Int(c.sig)].params.enumerated().map { $0.offset == c.arenaParam ? arena : pick($0.element.type) }
+    }
+    func call() {
+        let usable = f.noSSE ? callees.filter { $0.noSSE } : callees
+        if usable.isEmpty { return }
+        budget -= 5
+        let c = usable[rng.below(usable.count)], sig = m.signatures[Int(c.sig)]
+        let args = arguments(c)
+        let r = chance(75) ? f.call(c.sym, c.sig, args) : f.call(indirect: f.symaddr(c.sym), c.sig, args)
+        let keep = chance(85)
+        if keep { add(r, count: sig.results.count) }
+        if sig.canThrow {
+            let t = r + Int32(sig.results.count)
+            if chance(70) {
+                let bad = f.block(cold: true), good = f.block()
+                f.br(t, bad, [], good, [])
+                f.start(bad)
+                scoped { op(); f.store(f.conv(.zext, t, to: .i64), arena, 40); f.jump(good) }
+                f.start(good)
+            } else { add(t) }
+        }
+    }
+    func coroutine(_ depth: Int) {
+        if coroutines.isEmpty { return }
+        budget -= 8
+        let c = coroutines[rng.below(coroutines.count)], sig = m.signatures[Int(c.sig)]
+        let args = arguments(c)
+        let r = chance(75) ? f.beginCoroutine(c.sym, c.sig, args) : f.beginCoroutine(indirect: f.symaddr(c.sym), c.sig, args)
+        let n = Int32(sig.results.count)
+        scoped { add(r, count: Int(n)); region(depth - 1) }
+        f.endCoroutine(r + n, r + n + 1, c.sig, unwind: chance(30))
+    }
+
+    // MARK: Functions
+
+    func symbolAndSignature(_ name: String, coroutine: Bool, noSSE: Bool) -> Callee {
+        let sse = f.noSSE
+        f.noSSE = noSSE
+        defer { f.noSSE = sse }
+        let c = !coroutine && !noSSE && chance(20)
+        var params = types(rng.below(opt.stackArgs ? 14 : 5)).map { CgParam($0) }
+        var results = types(rng.below(c ? 2 : 6)), at = rng.below(params.count + 1)
+        if c { results = results.filter { $0 != .v128 }; params = params.filter { $0.type != .v128 }; at = min(at, params.count) }
+        params.insert(CgParam(.i64, c || chance(50) ? .plain : .selfContext), at: at)
+        while !CgSignature.fits(results, c ? .c : .swallow) { results.removeLast() }
+        let s = CgSignature(c ? .c : .swallow, params, results, canThrow: !c && !coroutine && opt.throwsErrors && chance(35), isCoroutine: coroutine)
+        let sig = try! m.signature(s)
+        return Callee(sym: m.symbol(name, chance(50) ? .internal : .hidden), sig: sig, arenaParam: at, noSSE: noSSE)
+    }
+    private func open(_ c: Callee) {
+        let g = CgFunction(m)
+        f = g
+        g.begin(symbol: c.sym, sig: c.sig)
+        g.noSSE = c.noSSE
+        for k in 0..<9 { pool[k].removeAll() }
+        arena = g.arg(c.arenaParam)
+        for (k, _) in m.signatures[Int(c.sig)].params.enumerated() where k != c.arenaParam { add(g.arg(k)) }
+        // An i1 argument is exact, narrow ones are not: nothing to do here.
+        budget = 30 + rng.below(opt.statements * 12)
+    }
+    func body(_ c: Callee) {
+        open(c)
+        region(opt.depth)
+        let sig = m.signatures[Int(c.sig)]
+        if !sig.isCoroutine, chance(25), let d = callees.first(where: { $0.noSSE == c.noSSE && same(m.signatures[Int($0.sig)], sig) }) {
+            if chance(70) { f.tailcall(d.sym, d.sig, arguments(d)) } else { f.tailcall(indirect: f.symaddr(d.sym), d.sig, arguments(d)) }
+        } else if sig.isCoroutine {
+            let resume = f.block(), unwind = f.block()
+            f.yield(sig.results.map { pick($0) }, resume: resume, unwind: unwind)
+            for b in [resume, unwind] {
+                f.start(b)
+                scoped { region(1); store(pick(.i64), arena, b == resume ? 48 : 56); f.ret() }
+            }
+        } else {
+            f.ret(sig.results.map { pick($0) }, threw: sig.canThrow ? pick(.i1) : -1)
+        }
+    }
+    private func same(_ a: CgSignature, _ b: CgSignature) -> Bool {
+        a.results == b.results && a.canThrow == b.canThrow && a.conv == b.conv && !a.isCoroutine
+    }
+
+    /// i64 (arena, i64, i64, f64), C convention: mixes everything it knows
+    /// into one number.
+    func top(_ name: String) -> Callee {
+        let sig = try! m.signature(CgSignature(.c, [CgParam(.i64), CgParam(.i64), CgParam(.i64), CgParam(.f64)], [.i64]))
+        let c = Callee(sym: m.symbol(name), sig: sig, arenaParam: 0, noSSE: false)
+        open(c)
+        budget = 60 + rng.below(opt.statements * 25)
+        region(opt.depth)
+        var h = f.iconst(.i64, 0x1234_5678)
+        for t in [CgType.i1, .i8, .i16, .i32, .i64, .f32, .f64] {
+            for v in pool[Int(t.rawValue)].suffix(8) {
+                var x = v
+                if t.isFloat { x = f.conv(.bitcast, canonical(v), to: t == .f64 ? .i64 : .i32) }
+                if f.type(x) != .i64 { x = f.conv(.zext, x, to: .i64) }
+                h = f.bin(.add, f.bin(.mul, h, f.iconst(.i64, 0x100_0000_01b3)), x)
+            }
+        }
+        for v in pool[Int(CgType.v128.rawValue)].suffix(3) { f.store(v, arena, 960) }
+        f.ret([h])
+        return c
+    }
+
+    /// Everything a program needs, compiled; returns its entry point.
+    func program(_ prefix: String, keep: (CgFunction) -> Void) throws(CgError) -> Callee {
+        global = m.symbol("\(prefix)_data", .internal)
+        globalBytes = (0..<(Gen.arenaSize + 64)).map { _ in UInt8(truncatingIfNeeded: rng.next()) }
+        try m.define(CgData(symbol: global, bytes: globalBytes, align: 16))
+        for k in 0..<opt.functions {
+            let co = opt.coroutines && k % 3 == 1, noSSE = !co && chance(15)
+            let c = symbolAndSignature("\(prefix)_f\(k)", coroutine: co, noSSE: noSSE)
+            body(c)
+            try m.compile(f)
+            keep(f)
+            if co { coroutines.append(c) } else { callees.append(c) }
+        }
+        let c = top("\(prefix)_top")
+        try m.compile(f)
+        keep(f)
+        return c
+    }
+}
