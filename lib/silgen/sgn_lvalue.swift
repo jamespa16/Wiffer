@@ -382,7 +382,7 @@ extension SgnFunction {
                 case .unsafeAddress, .unsafeMutableAddress:
                     let p = try single(try call(c, me.map { .value($0) }, u.indices, pointerType(k, u.type), .none))
                     return try address(ofPointer: p, me?.values.first?.value, u.type, l.kind)
-                case .borrow, .mutate: throw unsupported("`borrow` and `mutate` accessors")
+                case .borrow, .mutate: return try callPlace(c, me.map { .value($0) }, u.indices)
                 default:
                     let (yields, end) = try callCoroutine(c, me.map { .value($0) }, u.indices)
                     accesses.append(SgnAccess(cleanup: end))
@@ -460,8 +460,12 @@ extension SgnFunction {
         }
         if a.selfFlags.contains(.owned) { return SgnRValue(u.baseType, base) }
         let b = isSet && !isIndirect ? SgnValue(v) : try borrowed(base)
-        if !isIndirect || isTrivial(v) { return SgnRValue(u.baseType, b) }
+        if !isIndirect { return SgnRValue(u.baseType, b) }
         let t = try temporary(v.bridged.getType())
+        if isTrivial(v) {
+            try store(b.value!, t)
+            return SgnRValue(u.baseType, SgnValue(t))
+        }
         let lent = try single(builder().createStoreBorrow(b.value!.bridged, t.bridged))
         access(.endBorrow(lent))
         return SgnRValue(u.baseType, SgnValue(lent))

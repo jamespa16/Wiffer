@@ -888,7 +888,11 @@ extension SgnFunction {
 
     private func pointer(_ id: Int32) throws(SgnError) -> SgnValue {
         let node = body[id], c = body.child(id, 0), t = type(id)
-        switch node.kind {
+        var kind = node.kind
+        // `&array` for a pointer to elements.
+        if kind == .inoutToPointer, let array = sema.known("Array"), types.kind(objectType(type(c))) == .nominal, types.payload(objectType(type(c))) == array.id,
+           types.operandCount(t) == 0 || types.typeOperand(t, 0) != objectType(type(c)) { kind = .arrayToPointer }
+        switch kind {
         case .pointerToPointer:
             let v = try emit(c, .none)
             return try single(try callLibrary("_convertPointerToPointerArgument", [type(c), t], v.values, [type(c)], t))
@@ -899,8 +903,8 @@ extension SgnFunction {
             if !isTrivial(a.type) { access(.custom { (s, _) throws(SgnError) in try s.ends(.fixLifetimeInst, [a.value!]) }) }
             return try single(try callLibrary("_convertInOutToPointerArgument", [t], [SgnValue(raw)], [types.builtin(.rawPointer)], t))
         default:
-            let from = objectType(type(c)), isString = node.kind == .stringToPointer
-            let isMutable = !isString && types.kind(body[c].type) == .lvalue
+            let from = objectType(type(c)), isString = kind == .stringToPointer
+            let isMutable = !isString && (node.kind == .inoutToPointer || types.kind(body[c].type) == .lvalue)
             var v: SgnValue
             if isMutable { v = try addressOf(try lvalue(c, .readWrite)) } else { v = try single(try emit(c, .none)) }
             v.isLValue = isMutable

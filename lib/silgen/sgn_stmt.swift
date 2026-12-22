@@ -260,6 +260,7 @@ extension SgnFunction {
     func emitReturn(expression id: Int32) throws(SgnError) {
         guard let d = returnDest else { throw error("internal error: `return` from nowhere", id) }
         let t = type(id), i = info.type.node.function!
+        if info.shape.place != .none { throw unsupported("the body of a `borrow` or `mutate` accessor", id) }
         var direct: [Value] = []
         try scope { () throws(SgnError) in
             if returnAddresses.isEmpty {

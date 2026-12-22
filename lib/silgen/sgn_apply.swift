@@ -258,7 +258,7 @@ extension SgnFunction {
 
     /// The call itself: the results that are returned directly. `values` in the order of
     /// the parameters.
-    private func raw(_ f: Value, _ c: SgnCallee, _ t: BridgedASTType, _ indirect: [Value], _ values: [SgnValue], _ isCoroutine: Bool = false) throws(SgnError) -> [Value] {
+    private func raw(_ f: Value, _ c: SgnCallee, _ t: BridgedASTType, _ indirect: [Value], _ values: [SgnValue], _ isCoroutine: Bool = false, isNoThrow: Bool = false) throws(SgnError) -> [Value] {
         let info = t.node.function!
         var operands = [f] + indirect
         for (i, v) in values.enumerated() {
@@ -269,7 +269,7 @@ extension SgnFunction {
         if info.errorResult != nil {
             s.kind = .tryApplyInst
             s.operands = operands
-            let normal = makeBlock(), failure = try errorBlock(info, t)
+            let normal = makeBlock(), failure = try errorBlock(info, t, isNoThrow)
             s.successors = [normal, failure]
             try add(s)
             block = normal
@@ -282,7 +282,7 @@ extension SgnFunction {
         return [try value(s)]
     }
 
-    func call(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg], _ result: SwlType, _ want: SgnWant, functionFirst: Bool = false) throws(SgnError) -> SgnRValue {
+    func call(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg], _ result: SwlType, _ want: SgnWant, functionFirst: Bool = false, isNoThrow: Bool = false) throws(SgnError) -> SgnRValue {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
         return try evaluation { () throws(SgnError) -> SgnRValue in
             let known = functionFirst ? try function(c, nil) : nil
@@ -295,7 +295,7 @@ extension SgnFunction {
             if let known { f = known } else { f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count]) }
             var indirect = out.compactMap { $0.address }
             if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
-            let made = try raw(f, c, t, indirect, values)
+            let made = try raw(f, c, t, indirect, values, isNoThrow: isNoThrow)
             try endAccesses(to: access)
             try popCleanups(to: depth)
             // The direct results in one piece or in parts.
@@ -367,6 +367,17 @@ extension SgnFunction {
         return (out, end)
     }
 
+    /// The place that a `borrow` or `mutate` accessor gives (applyBorrowMutateAccessor).
+    func callPlace(_ c: SgnCallee, _ me: SgnArg?, _ args: [SgnArg]) throws(SgnError) -> SgnValue {
+        let t = c.type.nsilSubstGenericArgs(c.substitutions), isMutable = t.node.function!.results.first?.convention == .Inout
+        let values = try arguments(c, t, me, args)
+        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup)) }
+        let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
+        guard let v = try raw(f, c, t, [], values).first else { throw error("internal error: an accessor without a result") }
+        if !v.bridged.getType().isAddress() { return v.bridged.getType().isMoveOnly() ? try formal(managed(try markUnresolved(try copy(v), 2))) : SgnValue(v) }
+        return SgnValue(v.bridged.getType().isMoveOnly() ? try markUnresolved(v, isMutable ? 3 : 2) : v, isLValue: true)
+    }
+
     // MARK: Errors
 
     /// Memory for an error that is thrown indirectly; it isn't a part of the arguments.
@@ -376,7 +387,8 @@ extension SgnFunction {
     }
 
     /// Where a call goes that throws (getTryApplyErrorDest).
-    private func errorBlock(_ info: NsilFunctionInfo, _ t: BridgedASTType) throws(SgnError) -> BasicBlock {
+    /// `isNoThrow`: one that could throw by its type but doesn't here.
+    private func errorBlock(_ info: NsilFunctionInfo, _ t: BridgedASTType, _ isNoThrow: Bool) throws(SgnError) -> BasicBlock {
         let b = makeBlock(postmatter: true), r = info.errorResult!
         let et = BridgedType(r.type.getRawType().substLowered(info.patternSubstitutions))
         let isIndirect = r.convention == .Indirect
@@ -385,7 +397,7 @@ extension SgnFunction {
         if isIndirect { address = indirectErrorInUse }
         try at(b, postmatter: true) { () throws(SgnError) in
             let v: SgnValue? = isIndirect ? nil : SgnValue(self.argument(b, et))
-            guard !isNever, self.throwDest != nil else { return try self.unreachable() }
+            guard !isNever, !isNoThrow, self.throwDest != nil else { return try self.unreachable() }
             if let v { try self.rethrow(v.value!, isAddress: false) } else if let address { try self.rethrow(address, isAddress: true) } else { try self.unreachable() }
         }
         return b
@@ -430,11 +442,11 @@ extension SgnFunction {
 
     /// Calls what the node `function` stands for.
     private func apply(_ function: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant, _ id: Int32) throws(SgnError) -> SgnRValue {
-        let fn = stripped(function), node = body[fn]
+        let fn = stripped(function), node = body[fn], isNoThrow = body[id].thrown.isNone
         switch node.kind {
         case .declRef where sema.decls[Int(node.decl)].kind != .variable:
             let d = sema.decls[Int(node.decl)]
-            if d.kind == .function { return try call(plain(d, arguments(fn)), nil, args, t, want) }
+            if d.kind == .function { return try call(plain(d, arguments(fn)), nil, args, t, want, isNoThrow: isNoThrow) }
         case .dotSyntaxCall, .constructorRefCall:
             let parts = body.children(fn), r = stripped(parts[0]), base = parts[1]
             let ref = body[r]
@@ -447,7 +459,7 @@ extension SgnFunction {
             if d.kind == .function || d.kind == .initializer {
                 // `super.f()`: the object as itself.
                 let isSuper = ref.kind == .otherConstructorRef || ref.flags.contains(.viaSuper) || body[stripped(base)].kind == .superRef
-                return try method(d, arguments(r), base, args, t, want, isSuper: isSuper, isDelegating: ref.kind == .otherConstructorRef)
+                return try method(d, arguments(r), base, args, t, want, isSuper: isSuper, isDelegating: ref.kind == .otherConstructorRef, isNoThrow: isNoThrow)
             }
         case .dotSyntaxBaseIgnored:
             let parts = body.children(fn)
@@ -457,14 +469,14 @@ extension SgnFunction {
             // Called where it is written: its captures are only lent.
             let k = try closure(fn, lowered(type(fn)))
             let c = callee(.constant(k), k, e.identity(owner))
-            return try call(c, nil, args, t, want)
+            return try call(c, nil, args, t, want, isNoThrow: isNoThrow)
         default: break
         }
         let ft = type(fn)
         guard types.kind(ft) == .function else { throw error("internal error: a call of a value that isn't a function", id) }
         return try evaluation { () throws(SgnError) in
             let f = try single(try emit(function, .none))
-            return try call(callee(f, ft), nil, args, t, want)
+            return try call(callee(f, ft), nil, args, t, want, isNoThrow: isNoThrow)
         }
     }
 
@@ -487,29 +499,29 @@ extension SgnFunction {
     }
 
     private func method(_ d: SwlDecl, _ subs: [SwlType], _ base: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant,
-                        isSuper: Bool, isDelegating: Bool) throws(SgnError) -> SgnRValue {
+                        isSuper: Bool, isDelegating: Bool, isNoThrow: Bool) throws(SgnError) -> SgnRValue {
         let owner = d.parent?.selfNominal
         if d.kind == .initializer {
             if owner?.kind == .protocol, d.parent?.kind == .protocol {
                 let k = e.constant(.allocator, d)
-                return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want)
+                return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow)
             }
-            if isDelegating, owner?.kind == .class { return try delegate(d, subs, base, args, t, want) }
+            if isDelegating, owner?.kind == .class { return try delegate(d, subs, base, args, t, want, isNoThrow: isNoThrow) }
             let k = e.constant(.allocator, d)
             if isDelegating {
                 // `self.init` of a value type makes a new one.
                 guard let own = allocatorMetatype else { throw error("internal error: `self.init` without a type", base) }
                 let m = SgnRValue(types.metatype(sema.substitute(sema.selfType(of: owner!), sema.contextParams(of: d), subs)), SgnValue(own))
-                return try call(callee(.constant(k), k, subs), .value(m), args, t, want)
+                return try call(callee(.constant(k), k, subs), .value(m), args, t, want, isNoThrow: isNoThrow)
             }
             let isDynamic = owner?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base) && isDispatched(d)
-            return try call(callee(isDynamic ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want)
+            return try call(callee(isDynamic ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow)
         }
         let k = e.constant(.function, d)
-        if d.parent?.kind == .protocol { return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want) }
+        if d.parent?.kind == .protocol { return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow) }
         // `super` is an object of its own for the call.
-        if isSuper { return try call(callee(.constant(k), k, subs), .value(try emit(base, .none)), args, t, want) }
-        return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want)
+        if isSuper { return try call(callee(.constant(k), k, subs), .value(try emit(base, .none)), args, t, want, isNoThrow: isNoThrow) }
+        return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow)
     }
     private func isStaticMetatype(_ id: Int32) -> Bool { body[stripped(id)].kind == .typeRef }
 

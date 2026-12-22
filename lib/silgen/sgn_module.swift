@@ -267,9 +267,9 @@ extension SgnEmitter {
         if let g = globals[d.id] { return g }
         guard isGlobal(d) else { return nil }
         let name = names.mangle(d) { $0.entity(d) }
-        let isOurs = d.module === mainModule, isPrivate = sema.access(of: d) <= .fileprivate
+        let isOurs = d.module === mainModule
         let made = module.makeGlobal(name, BridgedType(lowered(sema.referenceType(of: d), BridgedGenericSignature())),
-                                     linkage: isOurs ? isPrivate ? .Private : .Public : .PublicExternal, isLet: d.modifiers.contains(.let))
+                                     linkage: isOurs ? .Public : .PublicExternal, isLet: d.modifiers.contains(.let))
         globals[d.id] = made
         return made
     }

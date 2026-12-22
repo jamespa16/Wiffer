@@ -396,12 +396,12 @@ extension SgnFunction {
     }
 
     /// `super.init(…)`, and `self.init(…)` in a class.
-    func delegate(_ d: SwlDecl, _ subs: [SwlType], _ base: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+    func delegate(_ d: SwlDecl, _ subs: [SwlType], _ base: Int32, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant, isNoThrow: Bool) throws(SgnError) -> SgnRValue {
         if !isSuper(base) {
             guard let m = allocatorMetatype else { throw error("internal error: `self.init` without a type", base) }
             let k = e.constant(.allocator, d)
             let me = SgnRValue(types.metatype(type(base)), SgnValue(m))
-            return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .value(me), args, t, want)
+            return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .value(me), args, t, want, isNoThrow: isNoThrow)
         }
         guard let me = selfDecl, let at = variables[me.id], at.value.bridged.getType().isAddress() else { throw error("internal error: `super.init` without `self`", base) }
         let k = e.constant(.initializer, d), a = at.value, up = type(base)
@@ -413,7 +413,7 @@ extension SgnFunction {
             try s.store(try s.simple(.uncheckedRefCastInst, [v], a.bridged.getType().getObjectType()), a)
         })
         delegatedSelf = SgnValue(v)
-        return try call(callee(.constant(k), k, subs), .value(SgnRValue(up, SgnValue(v, back))), args, t, want)
+        return try call(callee(.constant(k), k, subs), .value(SgnRValue(up, SgnValue(v, back))), args, t, want, isNoThrow: isNoThrow)
     }
 
     // MARK: Deinitialisers

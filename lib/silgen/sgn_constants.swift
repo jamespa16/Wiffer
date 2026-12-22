@@ -75,6 +75,9 @@ struct SgnShape {
     /// 1: `yield_once`. What it yields, `inout` for a `modify`.
     var coroutine: UInt8 = 0
     var yields: [SwlParam] = []
+    /// Of a `borrow` or `mutate` accessor: the result is a place, not a value.
+    enum Place: UInt8 { case none, borrowed, mutable }
+    var place = Place.none
     var captures: [SgnCapture] = []
     var signature: SwlSignature?
     var isEscaping = true
@@ -330,6 +333,8 @@ extension SgnEmitter {
             guard d.kind == .accessor, let storage = d.storage else { break }
             switch d.accessorKind {
             case .set: s.style = .setter
+            case .borrow: s.place = .borrowed; s.result = reduced(sema.valueType(of: storage))
+            case .mutate: s.place = .mutable; s.result = reduced(sema.valueType(of: storage))
             case .didSet: if s.params.isEmpty, usesOldValue(d) { s.params = [SwlParam(type: reduced(sema.valueType(of: storage)))] }
             case .read, .modify, .yieldingBorrow, .yieldingMutate:
                 s.coroutine = 1
@@ -436,7 +441,10 @@ extension SgnEmitter {
         info.coroutineKind = s.coroutine
         for p in s.params { info.parameters += parameters(p, s.style, isSelf: false, sig) }
         if let me = s.me {
-            info.parameters += parameters(me, s.style, isSelf: true, sig)
+            var own = parameters(me, s.style, isSelf: true, sig)
+            // What it lends may point into `self` itself.
+            if s.place == .borrowed, own.count == 1, !nsilIsIndirect(own[0].convention, true), properties(lowered(me.type, sig), sig).contains(.addressableForDeps) { own[0] = BridgedParameterInfo(own[0].type, .Indirect_In_Guaranteed) }
+            info.parameters += own
             info.hasSelf = true
         }
         for c in s.captures { info.parameters.append(parameter(c, sig)) }
@@ -446,6 +454,10 @@ extension SgnEmitter {
             else { info.yields += leaves(l).map { BridgedParameterInfo($0.canonical, convention(properties($0, sig), [], .normal, isSelf: false)) } }
         }
         info.results = results(s.result, sig)
+        if s.place != .none {
+            let l = lowered(s.result, sig), p = properties(l, sig)
+            info.results = [BridgedResultInfo(l.canonical, s.place == .mutable ? .Inout : p.contains(.addressOnly) || p.contains(.addressableForDeps) ? .GuaranteedAddress : .Guaranteed)]
+        }
         if !s.thrown.isNone {
             let e = lowered(s.thrown, sig)
             info.errorResult = BridgedResultInfo(e.canonical, properties(e, sig).contains(.addressOnly) ? .Indirect : .Owned)
