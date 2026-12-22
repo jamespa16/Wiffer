@@ -1,10 +1,10 @@
-// Whole files through the loader and the vendored verifier.
+// Whole files through the loader and the verifier.
 
 struct LoadStats {
     var files = 0, clean = 0, functions = 0, bodies = 0, loaded = 0, instructions = 0, verified = 0
     var unknownTypes: [String: Int] = [:]
     var printed = PrintStats()
-    /// `file function` of the bodies that the vendored verifier rejects.
+    /// `file function` of the bodies that the verifier rejects.
     var rejected: [String] = []
     /// The same of functions that don't load; of other items, the file and the cause.
     var notLoaded: [String] = []
@@ -71,7 +71,7 @@ extension SldLoader {
     }
 }
 
-/// Loads everything in the file; `verify`: and runs the vendored verifier on each function.
+/// Loads everything in the file; `verify`: and runs the verifier on each function.
 func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true, print shouldPrint: Bool = false, isOpaque: Bool = false) {
     stats.files += 1
     let reader = StxReader(library.ctx, text, mode: mode)
@@ -125,13 +125,12 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
                 compare(withoutBareError(l.ctx, f, itemText(l.ctx, withoutSugar(.function(f), types))), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
             }
             if !verify { continue }
-            let n = l.module.verifierErrors.count
             if getenv("SILLOAD_TRACE") != nil { print("  @" + l.ctx.string(f.name)) }
             context.function = r
-            nsilVerify(r, context)
-            if l.module.verifierErrors.count == n { s.verified += 1 }
-            if l.module.verifierErrors.count > n { s.rejected.append("\(name) \(l.ctx.string(f.name))") }
-            for e in l.module.verifierErrors[n...] { s.reject(generalized(e.message), "\(name) @\(l.ctx.string(f.name)): \(e.location)") }
+            let found = sldVerify(r, context, lifetimes: mode == .printed && l.module.stage == .Raw ? .incomplete : .complete)
+            if found.isEmpty { s.verified += 1 } else { s.rejected.append("\(name) \(l.ctx.string(f.name))") }
+            if getenv("SILLOAD_REJECTS") != nil { print("BODY\t\(name)\t\(l.ctx.string(f.name))"); for e in found { print("REJECT\t\(name)\t\(l.ctx.string(f.name))\t\(e.step.name)\t\(e.place)\t\(e.message.replacing(10, by: 32))") } }
+            for e in found { s.reject(e.step.name + ": " + generalized(e.message), "\(name) @\(l.ctx.string(f.name)): \(e.place)") }
         }
         // Scopes are numbered as they are met, so with a body missing the rest differ.
         if shouldPrint && !(hasScopes && !missing.isEmpty) {

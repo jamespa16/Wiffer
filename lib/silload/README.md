@@ -8,6 +8,7 @@ DEPS: `siltext` (the text), `nativesil` (the module). Host and Wiffer. Names `Sl
     for e in l.load(items) { ... }                        // [SldError]; the rest is loaded
     SldPrinter(l).text()                                  // the module
     SldPrinter(l).text(function)                          // one function, as upstream prints it
+    for e in sldVerify(function, context) { e.text }      // whoever made it; [] if it is valid
 
 - **Order.** `load(items)` goes by `SldLoader.phase`: stage and imports, functions without
   bodies, globals and scopes and properties, tables, then bodies. So the module's functions
@@ -17,7 +18,8 @@ DEPS: `siltext` (the text), `nativesil` (the module). Host and Wiffer. Names `Sl
   again; its function stays a declaration. Nothing is dropped silently: what NativeSIL has no
   place for is an error ("NativeSIL has no ...") or an attribute kept as text.
 - **Lifetime.** The loader owns module and contexts and must outlive every reference into them
-  (nativesil's README.md).
+  (nativesil's README.md). That includes `Function`s: a dictionary of them that is destroyed
+  after the loader writes to freed memory.
 - **Checks while loading:** types of operands against what the text says, arguments against the
   callee, block arguments, definitions before uses, numbers of results.
 - `module.hasLoweredAddresses = false` before loading a file for `-enable-sil-opaque-values`.
@@ -44,6 +46,31 @@ opened types, names of pack parameters) and what upstream prints in comments (`n
 - In the witnesses of Error's conformance to itself (`...TS`) upstream's own output has `$*Error`,
   a protocol as a type. We print `any Error`, which is also what sil-opt makes of it.
 
+## The verifier
+
+`sldVerify(f, context, lifetimes:, limit:)` tells whether a function is valid SIL, for SILGen and
+the passes as well as for what was loaded. It never traps, as long as every pointer in the
+function points to a live node of the module and every instruction has the payload class of its
+kind. The steps are in `sld_verify.swift`; the first one that finds errors is the last to run:
+
+1. **structure**: lists, use lists, edges, numbers of operands and targets, no critical edges, one
+   return, throw and unwind at most; 2. **dominance**; 3. **types** of operands, results, arguments,
+   fields, payloads, calls and casts, and what is allowed only in raw SIL or only (or never) with
+   ownership; 4. **flow**: stack discipline, accesses, coroutines, continuations; 5. **ownership**:
+   what each operand accepts, and every value consumed once on every way; 6. the **vendored**
+   verifier: borrowed-from, writes while a `load_borrow` lasts, infinite loops. It traps on
+   functions that the others reject, so it isn't for direct use.
+
+`lifetimes: .incomplete` is for what SILGen makes: a value may be forgotten on the way to an
+`unreachable`. Passes complete the lifetimes later. An error has the place (`bb2 #3 load`: the
+fourth instruction of the third block) and the step.
+
+Not checked, though upstream does: lifetimes of what is in memory (MemoryLifetimeVerifier), the type
+of `class_method` against the method's, which classes `unchecked_ref_cast` can cast between, the
+class that `alloc_existential_box` puts its value in, that formal accesses are to known kinds of
+storage, debug variables, and the initial values of globals. Upstream doesn't check the value of a
+`return_borrow`; we do.
+
 ## What doesn't load
 
 None of it is in Wiffer's programs.
@@ -62,7 +89,7 @@ None of it is in Wiffer's programs.
 ## Tests
 
 `./run.sh --hosttest silload`: fixtures, hand-written modules, one error case per message, all of
-`vendor/swift-tests/SILOptimizer` through the vendored verifier, mutants, and round trips.
+`vendor/swift-tests/SILOptimizer` through the verifier, mutants, and round trips.
 `fixtures/module.sil` is a whole program (`module.swift`), `fixtures/printing.sil` what sil-opt
 makes of hand-written functions, `fixtures/lowering.sil` how upstream lowers functions that are
 stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had,
@@ -89,9 +116,17 @@ one that prints differently.
 `fixtures/not-loaded.txt` names every item of the test files that doesn't load, with the error, under
 the reason. The test compares it exactly, both ways.
 
-The 32 functions that the vendored verifier rejects are in `upstreamRejects`; sil-opt rejects them
-for the same reasons.
+The verifier rejects 131 of upstream's 10,416 functions. sil-opt rejects 121 of these as well
+(`upstreamRejects`); `onlyOursRejects` has the others with their reasons. The other way round there
+is one, `devirtualize_coroutine_accessors.sil @utilize_begin_apply`, for its `class_method`.
+
+`fixtures/invalid.sil` has a function per kind of error, with the first error that we find in the line
+before it. sil-opt accepts none of them. `brokenGraphs` does the same with changes to the graph that
+no text can say. `graphMutants` changes loaded functions at random, 40 times each, and expects no trap
+and the function to be valid when it's changed back; `SILLOAD_MUTANTS=1000` for more, `SILLOAD_TRACE=1`
+prints what was changed.
 
 `SILLOAD_FILES=<files or directories>` with `SILLOAD_LIB=build/silcorpus/Stdlib/Swift.decls` loads
 other files; `SILLOAD_PRINTED=1` for what a compiler printed, `SILLOAD_PRINT=1` to print it back and
-compare, `SILLOAD_WITH=types` or `=ownership` if it was printed with these, `SILLOAD_NOVERIFY=1` to leave out the verifier.
+compare, `SILLOAD_WITH=types` or `=ownership` if it was printed with these, `SILLOAD_NOVERIFY=1` to leave out the verifier,
+`SILLOAD_REJECTS=1` for a line per body and per error, to compare with another verifier.

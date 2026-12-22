@@ -12,6 +12,10 @@ func libTests(_ t: Tests) {
     finishRules(t, "module.sil and lowering.sil", bodies: 176, instructions: 3_230)
     loadCases(t, library)
     errorCases(t, library)
+    declarationCases(t, library)
+    invalidFunctions(t, library)
+    brokenGraphs(t, library)
+    graphMutants(t, library)
     upstreamTests(t, text)
     finishRules(t, "upstream's tests", bodies: 8_723, instructions: 84_364, except: differentRules)
     fuzz(t, text)
@@ -140,7 +144,7 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
     bb1(%7 : $Int):
       %8 = function_ref @callee : $@convention(thin) (Int) -> Int
       %9 = apply %8(%7) : $@convention(thin) (Int) -> Int
-      return %9 : $Int
+      br bb5(%9)
     bb2:
       cond_br undef, bb3, bb4
     bb3:
@@ -148,7 +152,9 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
     bb4:
       %14 = global_addr @limit : $*Int
       %15 = load %14 : $*Int
-      return %15 : $Int
+      br bb5(%15)
+    bb5(%17 : $Int):
+      return %17 : $Int
     }
     """
     load(library, sil) { l, errors in
@@ -158,10 +164,10 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
         for e in errors + l.problems { t.check(false, "loads", "\(l.ctx.string(e.item)) %\(e.instruction): \(e.message)") }
         t.equal(l.unknownTypes.count, 0, "every type is known")
         guard let f = l.module.function(named: "fields" as String), let g = l.module.function(named: "phis" as String) else { t.check(false, "functions"); return }
-        t.equal(Array(f.blocks).count, 5, "blocks")
+        t.equal(Array(f.blocks).count, 6, "blocks")
         do {      // nothing may hold the instructions when the body goes
             let insts = Array(f.instructions)
-            t.equal(insts.count, 13, "instructions")
+            t.equal(insts.count, 14, "instructions")
             if let r = insts.first as? RefElementAddrInst {
                 t.equal(r.fieldIndex, 2, "a superclass's fields come first")
                 t.equal(nsilDescribe(r.type.bridged), "$*Kind", "its type")
@@ -176,8 +182,7 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
         let written = Array(g.blocks)[3].arguments[1]
         t.check(Phi(written)?.isReborrow == true && written.ownership == .guaranteed, "@reborrow without @guaranteed")
         let context = NsilContext(l.module)
-        for h in [f, g] { context.function = h; nsilVerify(h, context) }
-        t.equal(l.module.verifierErrors.count, 0, "the vendored verifier")
+        for h in [f, g] { for e in sldVerify(h, context) { t.check(false, "valid", e.text) } }
         l.module.eraseBody(f)
         t.check(f.blocks.isEmpty, "a body can go again")
     }
@@ -218,20 +223,51 @@ func errorCases(_ t: Tests, _ library: StxTypeTable) {
     }
 }
 
-/// Bodies that upstream's own sil-opt rejects as well, for the same reason: tests of passes
-/// that repair them, run with -sil-disable-input-verify, or older than the check.
+/// Bodies that upstream's own sil-opt rejects as well: tests of passes that repair them, run
+/// with -sil-disable-input-verify, or older than the check. Many forget a value or a stack
+/// allocation on purpose.
 let upstreamRejects: [(file: String, functions: [String])] = [
     ("accesspath_uses_ossa.sil", ["testRootPhiCycle"]),
+    ("address_lowering_preprocessed.sil", ["destroy_before_copy_in_use_list"]),
     ("borrowed_from_updater.sil", ["introducer_identity", "introducer_trivial", "introducer_revisit_reborrow", "introducer_multiple_borrow", "testSelfIntroducer", "testEnclosingRevisitReborrow", "testLoadBorrow", "testTwoLevels", "testTwoLevelsWithPair", "testTwoLevelReborrow", "test_borrow_accessor", "forwarding_phi1"]),
     ("break_infinite_loops_unit.sil", ["simple_infinite_loop", "loop_with_phi", "more_complex_cfg", "two_infinite_loops", "nested_infinite_loop"]),
     ("copy-sinking.sil", ["sink_copies_of_guaranteed_phi"]),
     ("cse_ossa.sil", ["cse_open_existential_ref_blockarg_implicit_borrow"]),
+    ("cyclic_entry.sil", ["patatino"]),
     ("dead_code_elimination_nontrivial_ossa.sil", ["dce_dead_guaranteedphi"]),
-    ("silgen_cleanup_complete_ossa.sil", ["unreachable_def", "unreachable_def_2"]),
+    ("lifetime_resolution_block_order.sil", ["storage_laid_out_after_load"]),
+    ("lifetime_resolution_resolve_markdep.sil", ["test_markdep_escaping_interior_consume"]),
+    ("lifetime_resolution_resolve_unit_xfail.sil", ["test_two_consumes_one_instruction"]),
+    ("lifetime_resolution_resolve_unit.sil", ["test_copy_before_interior_consume", "test_copy_before_interior_consume_noncopyable", "test_use_before_final_consume", "test_hoist_destroy_across_branch", "test_copy_and_hoist_across_branch", "test_hoist_into_dead_end", "test_consume_inside_loop", "test_copy_before_assign", "test_hoist_destroy_across_assign_branch", "test_deinit_barrier_forces_boundary_consume_copy", "test_lexical_hoist_across_branch_with_barrier", "test_lexical_hoist_join_point_barrier", "test_use_before_branch_consume", "test_interior_destroy", "test_borrow_scope_then_consume", "test_consume_one_path_no_use", "test_lexical_barrier_below_consume", "test_lexical_barrier_below_consume_branch"]),
+    ("lifetime-completion-unit.sil", ["lexicalOwnedArg", "enumTest_no_destroy", "argTest", "testLexicalLifetimeCompletion", "testPartialApplyStack1", "project_box_deadend", "project_box_owned", "alloc_box", "begin_apply", "test_borrowed_from", "test_borrowed_from2", "test_borrowed_from3", "load_borrow_of_store_borrow_1", "load_borrow_1", "load_borrow_of_begin_access", "testInteriorMarkDepNonEscAddressValue", "testOwnedMarkDepNonEscAddressValue", "test_borrow_accessor1", "test_borrow_accessor2", "unchecked_ownership_conversion", "unchecked_ownership_conversion_with_ends"]),
+    ("ossa_lifetime_completion.sil", ["eagerConsumeOwnedArg", "lexicalOwnedArg", "enumTest", "enumTest_no_destroy", "argTest", "testLexicalLifetimeCompletion", "testPartialApplyStack1", "availability_boundary_1", "availability_boundary_2_after_loop", "availability_boundary_3_after_loop", "project_box_owned", "alloc_box", "begin_apply", "load_borrow_of_store_borrow_1", "load_borrow_1", "load_borrow_of_begin_access", "testOwnedMarkDepNonEscAddressValue", "test_borrow_accessor2"]),
+    ("predictable_memopt.sil", ["diamond_test_6"]),
+    ("sil_verify_all_triggers_verifier_without_asserts.sil", ["leaky_code"]),
+    ("silgen_cleanup_complete_ossa.sil", ["testCompleteOSSALifetimes", "store_borrow", "unreachable_def", "unreachable_def_2"]),
     ("simplify_cfg_args_ossa.sil", ["simplify_switch_dont_include_args_nested", "simplify_switch_wrong_args"]),
-    ("simplify_cfg_ossa.sil", ["test_dead_block", "elim_trampoline_loop", "dead_loop", "dont_thread_throw_block", "dont_hang"]),
     ("simplify_cfg_ossa_switch_enum.sil", ["test_simplify_switch_enum_unreachable4"]),
+    ("simplify_cfg_ossa.sil", ["test_dead_block", "elim_trampoline_loop", "dead_loop", "dont_thread_throw_block", "dont_hang"]),
     ("simplify_cfg_stress_ossa.sil", ["testit"]),
+    ("ssa-updater.sil", ["reuse_phi_arg1", "reuse_phi_arg2"]),
+    ("stack-nesting-lowered.sil", ["test_mark_alloc_pack_metadata_non_nested"]),
+    ("stack-nesting.sil", ["test_simple", "test_flow", "test_simple_dead", "test_flow_dead", "test_flow_dead_2", "test_merge_alloc", "test_merge_dealloc", "test_merge_alloc_dead_end_loop", "test_simple_non_nested", "test_async_let_non_nested", "test_two_async_lets", "test_cancellation_non_nested", "test_priority_non_nested", "test_mark_partial_apply_non_nested", "test_mark_alloc_ref_non_nested", "test_mark_alloc_ref_dynamic_non_nested", "test_task_local_non_nested", "test_deadline_non_nested", "test_pending_async_let"]),
+    ("stack_nesting.sil", ["begin_apply_fixup"]),
+]
+
+/// Bodies that only we reject.
+let onlyOursRejects: [(file: String, function: String, why: String)] = [
+    // sil-opt doesn't read these two files at all.
+    ("address_lowering_borrowed_switch_enum.sil", "resilient_switch_opaque_payload", "library evolution: there may be a case that the switch doesn't name"),
+    ("address_lowering_borrowed_switch_enum.sil", "resilient_switch_in_loop", "the same"),
+    ("address_lowering_borrowed_switch_enum.sil", "resilient_switch_noncopyable", "the same"),
+    ("resilience_and_stack_promotion.sil", "promote_non_resilient", "a class of another module"),
+    ("resilience_and_stack_promotion.sil", "dont_promote_resilient", "the same"),
+    // sil-opt accepts these.
+    ("cse_ossa_nontrivial.sil", "test_rauwfailsandthensucceeds", "the macOS library's array buffer has other fields than ours"),
+    ("escape_effects_objc.sil", "array_adopt_storage", "the same"),
+    ("global_property_opt_objc.sil", "test_unknown_init", "the same"),
+    ("escape_effects.sil", "borrow_accessor2", "returns a Wrapper for a Klass; upstream doesn't check return_borrow"),
+    ("raw_sil_inst_lowering.sil", "test_delegating_init", "the property wrapper's stored property is not in the text"),
 ]
 
 func upstreamTests(_ t: Tests, _ text: [UInt8]) {
@@ -251,9 +287,9 @@ func upstreamTests(_ t: Tests, _ text: [UInt8]) {
     t.equal(s.clean, 691, "files without errors")
     t.equal(s.loaded, 10_416, "bodies loaded")
     checkNotLoaded(t, s) { $0.hasSuffix(".sil") }
-    let expected = Set(upstreamRejects.flatMap { x in x.functions.map { "\(x.file) \($0)" } })
-    for r in s.rejected where !expected.contains(r) { t.check(false, "the vendored verifier accepts \(r)") }
-    t.equal(s.rejected.count, expected.count, "bodies that the vendored verifier rejects")
+    let expected = Set(upstreamRejects.flatMap { x in x.functions.map { "\(x.file) \($0)" } } + onlyOursRejects.map { "\($0.file) \($0.function)" })
+    for r in s.rejected where !expected.contains(r) { t.check(false, "the verifier accepts \(r)") }
+    for r in expected.subtracting(s.rejected).sorted() { t.check(false, "the verifier rejects \(r)") }
     t.equal(s.verified + s.rejected.count, s.loaded, "verified")
 }
 
