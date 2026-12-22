@@ -109,6 +109,8 @@ func stTestCorpus(_ t: Tests, _ files: String) {
         // `form-program.sil`, or with something after another `-`.
         let words = path.split(separator: "/").last!.split(whereSeparator: { $0 == "-" || $0 == "." })
         run.moduleName = String(words[words.count > 2 ? 1 : 0])
+        // The layouts of types that are declared in functions, which the text doesn't have.
+        if let local = hostReadFile("tools/swallow/silcorpus/local/\(run.moduleName).decls") { library.add(local) }
         let start = clock()
         var problems = 0, loaded = 0, instructions = 0, wrong = 0, first = ""
         stLoadAll(library, items, run) { l, errors in
