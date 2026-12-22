@@ -160,7 +160,7 @@ extension BridgedPassContext {
         let call = apply as! BeginApplyInst
         for (o, v) in zip(y.operands, call.yieldedValues) {
           var w = o.value
-          if caller.hasOwnership && w.ownership == .owned && !o.endsLifetime {
+          if caller.hasOwnership && w.ownership == .owned && v.ownership != .owned {
             w = at.createBeginBorrow(of: w)
             yielded.append(w)
           }
