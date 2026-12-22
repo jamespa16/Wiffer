@@ -13,7 +13,7 @@ func swlExprTests(_ t: Tests) {
     t.section("checker: hostile bodies")
     swlTestHostileBodies(t, stdlib)
     t.section("checker: fuzz of bodies")
-    swlTestExprFuzz(t)
+    swlTestExprFuzz(t, stdlib)
 }
 
 /// A file of small functions, node by node.
@@ -84,35 +84,41 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
     }
 }
 
-/// Mutants of the cases, with the small stdlib: never a trap, nor a long wait.
+/// Mutants of the cases, some modules at a time next to the real stdlib: never a trap,
+/// nor a long wait.
 ///
 ///   WIFFER_SWALLOW_EXPR_FUZZ=20000 WIFFER_HOSTTEST_MAX_SECS=7200 ./run.sh --hosttest swallow
 ///
-/// runs that many, and keeps the one it is at in build/hosttest/swallow-expr.swift.
-private func swlTestExprFuzz(_ t: Tests) {
+/// runs that many, and keeps those it is at in build/hosttest/swallow-expr-<n>.swift.
+private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
-    let count = long ?? 300
-    let mini = swlMini()
+    let count = long ?? 300, batch = 25
     let seeds = ["calls", "statements", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
     t.equal(seeds.count, 3, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     var slowest = 0, errors = 0, facts = 0
     swlOnStack(1 << 20) {
-        for i in 0..<count {
-            var m = seeds[random.below(seeds.count)]
-            for _ in 0..<(1 + random.below(4)) { swlMutate(&m, seeds, &random) }
-            if long != nil { _ = hostWriteFile("build/hosttest/swallow-expr.swift", m) }
-            let start = hostMillis()
-            let sema = swlMiniSema(m, stdlib: mini)
-            for module in sema.modules { sema.expressionFacts(of: module, { _ in facts += 1 }) }
+        for first in stride(from: 0, to: count, by: batch) {
+            let mutants = (0..<batch).map { i -> SwlSource in
+                var m = seeds[random.below(seeds.count)]
+                for _ in 0..<(1 + random.below(4)) { swlMutate(&m, seeds, &random) }
+                if long != nil { _ = hostWriteFile("build/hosttest/swallow-expr-\(i).swift", m) }
+                return SwlSource(path: "m\(first + i).swift", bytes: m)
+            }
+            let sema = swlSema(stdlib, mutants)
+            for module in sema.modules.dropFirst(2) {
+                let start = hostMillis()
+                sema.checkAll(module)
+                sema.expressionFacts(of: module, { _ in facts += 1 })
+                let time = hostMillis() - start
+                if time > 10000 { t.check(false, sema.types.text(module.name), "took \(time) ms") }
+                slowest = max(slowest, time)
+            }
             for d in sema.diagnostics {
                 _ = sema.front.format(d)
-                if d.range.start < 0 || d.range.end < d.range.start || d.range.end > sema.front.files[d.file].source.count { t.check(false, "mutant \(i)", "range of \(d.message)") }
+                if d.range.start < 0 || d.range.end < d.range.start || d.range.end > sema.front.files[d.file].source.count { t.check(false, "mutant", "range of \(sema.front.format(d))") }
             }
-            let time = hostMillis() - start
-            if time > 5000 { t.check(false, "mutant \(i)", "took \(time) ms") }
-            slowest = max(slowest, time)
             errors += sema.diagnostics.count
         }
     }

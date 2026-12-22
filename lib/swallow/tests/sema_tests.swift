@@ -19,14 +19,16 @@ func swlSemaTests(_ t: Tests) {
 }
 
 /// A program with the real standard library, as it is compiled for Wiffer.
-func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema {
+func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema { swlSema(stdlib, main.map { [$0] } ?? []) }
+/// The first is module `main`; others are named after their files.
+func swlSema(_ stdlib: [SwlSource], _ programs: [SwlSource]) -> SwlSema {
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
     let front = SwlFrontEnd(configuration: configuration)
     let shims = "lib/swallow/shims/SwiftShims.swift"
     _ = front.addModule("SwiftShims", [SwlSource(path: shims, bytes: hostReadFile(shims) ?? [])])
     _ = front.addModule("Swift", stdlib)
-    if let main { _ = front.addModule("main", [main]) }
+    for (i, p) in programs.enumerated() { _ = front.addModule(i == 0 ? "main" : String(p.path.prefix { $0 != "." }), [p]) }
     return SwlSema(front)
 }
 
@@ -98,9 +100,9 @@ func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource], _ path: String = swlSemaCa
     t.check(sema.diagnostics.count > 50, "messages")
 }
 
-func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift.txt") ?? []) }
+private func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift.txt") ?? []) }
 
-func swlMiniSema(_ source: [UInt8], stdlib: SwlSource) -> SwlSema {
+private func swlMiniSema(_ source: [UInt8], stdlib: SwlSource) -> SwlSema {
     let front = SwlFrontEnd()
     _ = front.addModule("Swift", [stdlib])
     _ = front.addModule("main", [SwlSource(path: "t.swift", bytes: source)])
