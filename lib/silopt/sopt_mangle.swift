@@ -69,8 +69,8 @@ private struct SoptMangler {
 
   func mangled(_ ending: String? = nil) -> BridgedOwnedString {
     let name = function.name.string
-    let isMangled = name.utf8.starts(with: "$s".utf8)
-    var r = isMangled ? name : "$s" + String(name.utf8.count) + name
+    let isMangled = name.utf8.starts(with: "$s".utf8) || name.utf8.starts(with: "$e".utf8)
+    var r = isMangled ? name : (function.bridged.node.module.ast.features.contains(.Embedded) ? "$e" : "$s") + String(name.utf8.count) + name
     r += operands + "Tf" + (ending ?? "")
     if function.isAnySerialized && pass != .embeddedWitness { r += "q" }
     if removesAsync { r += "a" }

@@ -244,10 +244,32 @@ private func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] 
             out += isNew ? Array("@new".utf8) : Array(text[i ..< j])
             i = j
         }
-        let body = String(decoding: out, as: UTF8.self)
+        let body = stComparable(out)
         r[input.contains(name) ? name : "new: " + body] = body
     }
     return r
+}
+/// Without what the two runs may differ in: the comment with the function's name at the
+/// end, `[opaque]`, which follows from an option, and an alloc_stack's own type, which
+/// reading upstream's output drops.
+private func stComparable(_ text: [UInt8]) -> String {
+    var r: [UInt8] = []
+    for line in text.split(separator: 10, omittingEmptySubsequences: false) {
+        let l = Array(line)
+        if l.starts(with: "} //".utf8) { r += Array("}\n".utf8); continue }
+        if stFind("= alloc_stack ", in: l) != nil, let t = stFind(", type $", in: l), stFind(String(decoding: l[(t + 7)...], as: UTF8.self) + ",", in: l) != nil {
+            r += l[..<t]
+        } else if l.starts(with: "sil ".utf8), let o = stFind(" [opaque]", in: l) { r += l[..<o]; r += l[(o + 9)...] }
+        else { r += l }
+        r.append(10)
+    }
+    return String(decoding: r, as: UTF8.self)
+}
+private func stFind(_ s: String, in l: [UInt8]) -> Int? {
+    let w = Array(s.utf8)
+    if w.count > l.count { return nil }
+    for i in 0 ... l.count - w.count where l[i...].starts(with: w) { return i }
+    return nil
 }
 private func stIsWord(_ c: UInt8) -> Bool {
     c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a || c >= 0x61 && c <= 0x7a || c == UInt8(ascii: "_") || c >= 0x80

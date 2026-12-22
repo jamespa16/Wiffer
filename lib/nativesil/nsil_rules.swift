@@ -298,9 +298,9 @@ func nsilArgumentConvention(_ f: NsilFunctionInfo, _ i: Int, _ loweredAddresses:
 
 // MARK: - Memory
 
-/// doesCastPreserveOwnershipForTypes (lib/SIL/Utils/DynamicCasts.cpp): between class
-/// references, except from AnyObject, which may wrap a value. Everything else is
-/// treated as possibly making a new object.
+/// doesCastPreserveOwnershipForTypes (lib/SIL/Utils/DynamicCasts.cpp), as for a target
+/// without Objective-C: whether the result has the references of the source. AnyObject may
+/// be or make a box around a value.
 func nsilCastPreservesOwnership(_ i: BridgedInstruction) -> Bool {
   guard let d = i.node.detail, d.types.count >= 2 else { return false }
   func object(_ t: BridgedASTType) -> BridgedASTType {
@@ -308,14 +308,33 @@ func nsilCastPreservesOwnership(_ i: BridgedInstruction) -> Bool {
     while t.isOptional() { t = t.node.children[0] }
     return t
   }
-  func isAnyObject(_ t: BridgedASTType) -> Bool {
-    t.isExistential() && t.isClassExistential() && t.node.protocols.isEmpty && t.getClassOrBoundClass() == nil
+  func mayBeAnyObject(_ t: BridgedASTType) -> Bool {
+    let t = object(t)
+    if t.isArchetype() {
+      return !t.node.signature.requirements.contains { r in
+        if case .conformance(let s, let p) = r { return s.type == t.node.children[0].type && !(p.nsilNominal?.isMarker ?? false) }
+        if case .superclass(let s, _) = r { return s.type == t.node.children[0].type }
+        return false
+      }
+    }
+    return t.isExistential() && t.isClassExistential() && t.node.protocols.isEmpty && t.getClassOrBoundClass() == nil
   }
   func isClass(_ t: BridgedASTType) -> Bool {
-    t.getClassOrBoundClass() != nil || t.isClassExistential() || t.archetypeRequiresClass()
+    switch t.node.kind {
+    case .builtinNativeObject, .builtinBridgeObject, .dynamicSelf: return true
+    default: return t.getClassOrBoundClass() != nil || t.isClassExistential() || t.archetypeRequiresClass()
+    }
   }
-  let source = object(d.types[0]), target = object(d.types[1])
-  return isClass(source) && isClass(target) && !isAnyObject(source)
+  func isMetatype(_ t: BridgedASTType) -> Bool { t.node.kind == .metatype || t.node.kind == .existentialMetatype }
+  let source = d.types[0], target = d.types[1]
+  let from = source.isOptional() ? source.node.children[0] : source
+  if target.isArchetype() {
+    if !isClass(from) || !target.archetypeRequiresClass() { return false }
+  } else if !(isClass(from) || isMetatype(from)) || !isClass(target) {
+    if !isMetatype(from) || !isMetatype(target) { return false }
+  }
+  if mayBeAnyObject(source) { return false }
+  return !mayBeAnyObject(target) || source.getClassOrBoundClass() != nil || source.isClassExistential()
 }
 
 func nsilMemoryBehavior(_ i: BridgedInstruction) -> BridgedMemoryBehavior {

@@ -415,6 +415,8 @@ extension SldLoader {
             let t = try stated(0, &b)
             one(t)
             if s.words.count == 1 { s.payload = Int(bitPattern: s.words[0]); s.words = [] } else { s.payload = x.ints.first ?? Int(bitPattern: s.words[0]) }
+            // Held sign-extended from the type's width: `Int1, 1` is -1.
+            if t.ast.isBuiltinFixedWidthInteger(1) && s.words.isEmpty { s.payload = -(s.payload & 1) }
         case .float_literal:
             one(try stated(0, &b))
             if s.words.count == 1 { s.payload = Int(bitPattern: s.words[0]); s.words = [] }
