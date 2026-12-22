@@ -186,7 +186,11 @@ class NsilTypeMapper {
   func map(_ c: BridgedConformance) -> BridgedConformance { c }
   func map(_ s: BridgedSubstitutionMap) -> BridgedSubstitutionMap { s }
   final func map(_ t: BridgedType) -> BridgedType {
-    t.isNull() ? t : BridgedType(map(t.ast), isAddress: t.isAddress())
+    if t.isNull() { return t }
+    let r = map(t.ast)
+    // As BridgedASTType.substLowered: a value's type is lowered.
+    let isFormal = r.type != t.ast.type && r.node.contents.contains(.formal)
+    return BridgedType(isFormal ? r.node.context.lower(r, pattern: t.ast) : r, isAddress: t.isAddress())
   }
 }
 

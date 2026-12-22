@@ -13,6 +13,18 @@ extension SldLoader {
     /// `#A.B.c`: the type A.B and the name c.
     private func split(_ d: StxDeclRef, isWholeType: Bool) throws(SldError) -> (owner: Decl, name: StxName) {
         var path = ctx.path(d)
+        // `#<abstract function>S.x`: S is declared in a function.
+        if path.count > 1, ctx.bytes(path[0]).first == 0x3c, case let es = ctx.elems(d), es[es.startIndex + 1].flags & StxElemFlags.joined != 0 {
+            path.removeFirst()
+            var t = ctx.internType(.name, name: path[0]), outer = table.index(table.path(table.canonical(t)))
+            guard outer >= 0, table.decls[outer].kind != .protocol else { throw SldError("the layout of the local type in " + ctx.text(d) + " is not known") }
+            try nominal(outer).nsilFlags.insert(.isLocal)
+            let name = isWholeType ? StxName.none : path.removeLast()
+            for p in path.dropFirst() { t = ctx.internType(.member, name: p, [StxTypeElem(t)]) }
+            outer = table.index(table.path(table.canonical(t)))
+            guard outer >= 0 else { throw SldError("unknown type in " + ctx.text(d)) }
+            return (try nominal(outer), name)
+        }
         guard !path.isEmpty else { throw SldError("empty declaration reference") }
         let name = isWholeType ? StxName.none : path.removeLast()
         if path.isEmpty { return (main, name) }

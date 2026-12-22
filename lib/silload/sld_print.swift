@@ -91,6 +91,7 @@ final class SldPrinter {
         for d in module.deinits {
             var x = StxMoveOnlyDeinit()
             x.typeName = name(d.decl.nsilName)
+            if d.isSerialized { x.attributes = [bracketed(Array("serialized".utf8))] }
             x.function = name(BridgedFunction(obj: d.function).getName())
             body(.moveOnlyDeinit(x))
         }
@@ -283,7 +284,7 @@ final class SldPrinter {
     func vtable(_ t: NsilVTable) -> StxVTable {
         let out = StxVTable()
         out.attributes = t.attributes.map { inBrackets($0) }
-        if let s = t.specializedType { out.classType = type(s) } else { out.className = qualifiedName(t.classDecl) }
+        if let s = t.specializedType { out.classType = type(s) } else { out.className = name(t.classDecl.nsilName) }
         for c in t.conformances { out.conformances.append(StxVTable.Conformance(conformance: c.conformance.map { conformance($0) }, protocol: name(c.proto.nsilName))) }
         for e in t.entries {
             let hasType: Bool
@@ -297,12 +298,6 @@ final class SldPrinter {
             out.entries.append(x)
         }
         return out
-    }
-
-    /// `Outer.Inner`
-    private func qualifiedName(_ d: Decl) -> StxName {
-        guard let p = d.nsilParent?.getAs(Decl.self) as? NominalTypeDecl else { return name(d.nsilName) }
-        return ctx.intern(Array(ctx.bytes(qualifiedName(p))) + [0x2e] + Array(ctx.bytes(name(d.nsilName))))
     }
 
     func witnessTable(_ t: NsilWitnessTable) -> StxWitnessTable {

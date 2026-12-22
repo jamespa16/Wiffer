@@ -4,6 +4,8 @@ struct PrintStats {
     var items = 0, equal = 0, lines = 0, differing = 0
     /// By kind of line, with an example of both.
     var causes: [String: (count: Int, example: String)] = [:]
+    /// The functions among the items that differ.
+    var different: [String] = []
 }
 
 /// The first word that says what a line is.
@@ -20,6 +22,7 @@ func compare(_ want: [UInt8], _ have: [UInt8], _ name: String, _ s: inout PrintS
     let a = want.split(separator: 10, omittingEmptySubsequences: false), b = have.split(separator: 10, omittingEmptySubsequences: false)
     s.lines += a.count
     if want == have { s.equal += 1; return }
+    s.different.append(name)
     var n = 0
     if a.count != b.count { s.causes["number of lines", default: (0, "\(name): \(a.count), not \(b.count)")].count += 1 }
     for i in 0 ..< min(a.count, b.count) where a[i] != b[i] {
@@ -43,7 +46,7 @@ func withoutSugar(_ t: StxType, _ table: StxTypeTable, keepsParens: Bool = false
         switch n.kind {
         case .optional, .implicitlyUnwrapped, .array, .dictionary, .inlineArray, .name, .member: return true
         case .tuple: return n.count == 1 && ctx.elem(t, 0).label.isEmpty && !keepsParens
-        case .attributed: let s = ctx.string(n.name); return s == "escaping" || s == "autoclosure"
+        case .attributed: let s = ctx.string(n.name); return s == "autoclosure"
         default: return false
         }
     }
@@ -58,7 +61,10 @@ func withoutSugar(_ t: StxType, _ table: StxTypeTable, keepsParens: Bool = false
     for i in es.indices where !es[i].type.isNone {
         if n.kind == .function && ctx[es[i].type].kind == .tuple && (i == 0 || i == es.count - 2 && n.flags & StxTypeFlags.yields != 0) {
             // A list of parameters.
-            es[i].type = ctx.internType(.tuple, ctx.elems(es[i].type).map { StxTypeElem(withoutSugar($0.type, table)) }[...])
+            es[i].type = ctx.internType(.tuple, ctx.elems(es[i].type).map { e in
+                // `Int...` is an array.
+                StxTypeElem(withoutSugar(e.flags & StxElemFlags.variadic != 0 ? ctx.internType(.array, [StxTypeElem(e.type)]) : e.type, table))
+            }[...])
         } else { es[i].type = withoutSugar(es[i].type, table, keepsParens: n.kind == .metatype || n.kind == .member) }
     }
     return ctx.internType(n.kind, flags: n.flags, name: n.name, es[...])
@@ -68,6 +74,12 @@ func withoutSugar(_ t: StxType, _ table: StxTypeTable, keepsParens: Bool = false
 /// in the interface types of members.
 func withoutSugar(_ item: StxItem, _ table: StxTypeTable) -> StxItem {
     func desugared(_ t: StxType) -> StxType { withoutSugar(t, table) }
+    func desugared(_ c: StxConformance) -> StxConformance {
+        var c = c
+        for i in c.steps.indices { c.steps[i].type = desugared(c.steps[i].type) }
+        c.type = desugared(c.type)
+        return c
+    }
     switch item {
     case .function(let f):
         guard let b = f.body else { break }
@@ -80,7 +92,13 @@ func withoutSugar(_ item: StxItem, _ table: StxTypeTable) -> StxItem {
         }
     case .vtable(let t): for i in t.entries.indices where !t.entries[i].type.isNone { t.entries[i].type = desugared(t.entries[i].type) }
     case .witnessTable(let t):
-        for i in t.entries.indices { if case .method(let d, let u, let f) = t.entries[i], !u.isNone { t.entries[i] = .method(d, desugared(u), f) } }
+        for i in t.entries.indices {
+            switch t.entries[i] {
+            case .method(let d, let u, let f) where !u.isNone: t.entries[i] = .method(d, desugared(u), f)
+            case .associatedConformance(let path, let p, let c?, let u): t.entries[i] = .associatedConformance(path, p, desugared(c), u)
+            default: break
+            }
+        }
     default: break
     }
     return item
@@ -105,9 +123,26 @@ func compareItems(_ want: [[UInt8]], _ have: [[UInt8]], _ name: String, _ s: ino
         compare(a, have[j], name, &s)
     }
     for (h, l) in places where !l.isEmpty {
-        s.differing += l.count
+        s.items += l.count; s.differing += l.count
         s.causes["item not in the original", default: (0, "\(name): " + String(decoding: h.prefix(300), as: UTF8.self))].count += l.count
     }
+}
+
+/// In the witnesses of Error's conformance to itself, `...TS`, upstream has the protocol as a
+/// type of its own. Its reader makes `any Error` of it as well.
+func withoutBareError(_ ctx: StxContext, _ f: StxFunction, _ text: [UInt8]) -> [UInt8] {
+    if !ctx.bytes(f.name).suffix(2).elementsEqual("TS".utf8) { return text }
+    var out: [UInt8] = []
+    for l in text.split(separator: 10, omittingEmptySubsequences: false) {
+        if !out.isEmpty { out.append(10) }
+        for (k, w) in l.split(separator: 0x20, omittingEmptySubsequences: false).enumerated() {
+            if k > 0 { out.append(0x20) }
+            if w.starts(with: "$*Error".utf8) { out += "$*any Error".utf8; out += w.dropFirst(7) }
+            else if w.elementsEqual("Error)".utf8), out.suffix(15).elementsEqual("@in_guaranteed ".utf8) { out += "any Error)".utf8 }
+            else { out += w }
+        }
+    }
+    return out
 }
 
 func itemText(_ ctx: StxContext, _ i: StxItem) -> [UInt8] {
