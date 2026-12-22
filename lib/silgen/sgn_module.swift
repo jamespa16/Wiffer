@@ -63,10 +63,20 @@ extension SgnEmitter {
     }
 
     private func write(_ c: SgnConstant, _ f: Function, _ given: SwlBody?) throws(SgnError) {
+        var last: SgnFunction?
+        try write(c, f, given, &last)
+        // finalizeEmission: swiftc does it for these only.
+        switch c.kind {
+        case .function, .defaultArgument, .initialValue: if !c.isForeign { last?.mergeCleanupBlocks() }
+        default: break
+        }
+    }
+    private func write(_ c: SgnConstant, _ f: Function, _ given: SwlBody?, _ last: inout SgnFunction?) throws(SgnError) {
         let i = info(c), d = decl(c)
         func make(_ body: SwlBody, _ names: SgnBodyNames) throws(SgnError) -> SgnFunction {
             if body.hasErrors { throw SgnError("the source has errors") }
             let s = SgnFunction(self, f, i, body, owner: d)
+            last = s
             s.bodyNames = names
             s.locate(body.root >= 0 ? body.root : -1)
             s.declareLocalFunctions()

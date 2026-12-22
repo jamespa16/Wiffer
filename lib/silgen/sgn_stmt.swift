@@ -190,7 +190,7 @@ extension SgnFunction {
     /// Where `return` and `throw` go.
     func prepareEpilog(hasResult: Bool = true) throws(SgnError) {
         let i = info.type.node.function!
-        let b = makeBlock(postmatter: true)
+        let b = makeBlock()
         mustReturn = hasResult && !i.results.isEmpty && info.shape.result != .void
         if hasResult { for t in directResultTypes() { _ = argument(b, t) } }
         returnDest = SgnJumpDest(block: b, depth: cleanups.count)
@@ -227,12 +227,11 @@ extension SgnFunction {
             block = p
         } else {
             values = Array(d.block.arguments)
-            moveToEnd(d.block)
+            moveToEnd(d.block, isOrdinary: true)
             block = d.block
         }
         return values
     }
-    private func moveToEnd(_ b: BasicBlock) {}
 
     func emitReturn(_ values: [Value]) throws(SgnError) { try emitReturn(value: try returnValue(values)) }
     func returnValue(_ values: [Value]) throws(SgnError) -> Value {
@@ -255,23 +254,38 @@ extension SgnFunction {
     func emitOtherWaysOut() throws(SgnError) {
         if let t = throwDest {
             throwDest = nil
-            if hasPredecessors(t.block) {
-                block = t.block
+            if let v = try enterWayOut(t.block) {
                 try emitCleanups(to: 0, isUnwind: true)
-                if let v = t.block.arguments.first { try ends(.throwInst, [v]) } else { try ends(.throwAddrInst, []) }
+                if let v = v.first { try ends(.throwInst, [v]) } else { try ends(.throwAddrInst, []) }
                 block = nil
-            } else { erase(t.block) }
+            }
         }
         if let u = unwindDest {
             unwindDest = nil
-            if hasPredecessors(u.block) {
-                block = u.block
+            if try enterWayOut(u.block) != nil {
                 try emitCleanups(to: 0, isUnwind: true)
                 try ends(.unwindInst, [])
                 block = nil
-            } else { erase(u.block) }
+            }
         }
         cleanups = []
+    }
+    /// Continues there, or in the only block that jumps there; what it is given.
+    /// Nil if nothing does. prepareExtraEpilog
+    private func enterWayOut(_ b: BasicBlock) throws(SgnError) -> [Value]? {
+        guard let p = b.predecessors.first else { erase(b); return nil }
+        var values = Array(b.arguments) as [Value], count = 0
+        for _ in b.predecessors { count += 1 }
+        if count == 1, let br = p.terminator as? BranchInst {
+            values = br.operands.map { $0.value }
+            module.eraseInst(SwiftObject(br))
+            erase(b)
+            block = p
+        } else {
+            moveToEnd(b)
+            block = b
+        }
+        return values
     }
 
     /// emitReturnExpr
@@ -466,10 +480,7 @@ extension SgnFunction {
             if self.block != nil { try self.unreachable() }
         }
         try emitConditions(Array(children[0..<n]), no)
-        if !hasPredecessors(no.block) { removeBody(no.block) }
     }
-    /// Blocks that nothing leads to; those after them stay, like swiftc's.
-    private func removeBody(_ b: BasicBlock) {}
 
     private func emitWhile(_ id: Int32) throws(SgnError) {
         let children = body.children(id), n = Int(body[id].value)
@@ -498,7 +509,7 @@ extension SgnFunction {
         try join(condition.block)
         if block != nil {
             let c = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(children[1], .none))) }, 0)
-            let yes = makeBlock(), no = makeBlock()
+            let no = makeBlock(), yes = makeBlock()
             try condBranch(c, yes, no)
             block = yes
             try branch(loop)
@@ -557,7 +568,7 @@ extension SgnFunction {
         try scope { () throws(SgnError) in
             let place = SgnLValue(parts: [.value(SgnValue(self.variables[g.id]!.value, isLValue: true), enforcement: 0, isRValue: false)], kind: .readWrite, type: iterator)
             let v = try self.single(try self.callMethod(nextDecl, self.e.arguments(self.mapped(l.nextSubs)), .place(place), [], optional, .none))
-            let yes = self.makeBlock(), no = self.makeBlock()
+            let next = self.makeBlock(), yes = self.makeBlock(), no = self.makeBlock()
             let hadCleanup = v.hasCleanup, isAddress = v.isAddress
             let value = try self.forward(v)
             try self.switchEnum(value, [(self.someIndex, yes), (self.noneIndex, no)])
@@ -572,6 +583,8 @@ extension SgnFunction {
             } else { p = self.managed(self.forwardingArgument(yes, value.bridged.getType().getEnumCasePayload(self.someIndex, self.fb), .owned)) }
             p = try self.natural(p, element)
             try bound.store(self, p, isInit: true)
+            try self.branch(next)
+            self.block = next
         }
         try bound.finish(self)
         // `for case` is an `if case` around the body, with the condition.
@@ -689,7 +702,15 @@ extension SgnFunction {
     /// A coroutine that this one uses is aborted by a thunk; other code ends it.
     func yield(_ values: [Value], _ u: SgnJumpDest, isThunk: Bool = false) throws(SgnError) {
         var s = NsilInstSpec(.yieldInst)
-        let resume = makeBlock(), unwind = makeBlock(postmatter: true)
+        let resume = makeBlock()
+        if isThunk, !hasActiveCleanups(above: u.depth) {
+            s.operands = values
+            s.successors = [resume, u.block]
+            try add(s)
+            block = resume
+            return
+        }
+        let unwind = makeBlock(postmatter: true)
         s.operands = values
         s.successors = [resume, unwind]
         try add(s)

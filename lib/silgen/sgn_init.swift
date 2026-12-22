@@ -135,11 +135,8 @@ extension SgnFunction {
     private func leave(_ value: Value?, _ exit: BasicBlock?) throws(SgnError) {
         try emitCleanups(to: 0)
         if let exit { try branch(exit, value.map { [$0] } ?? []) } else { try emitReturn(value.map { [$0] } ?? []) }
-        if let f = failDest, !hasPredecessors(f.block) { try removeFailure(f.block, exit) }
         try emitOtherWaysOut()
     }
-    /// Nothing gives nil after all.
-    private func removeFailure(_ b: BasicBlock, _ exit: BasicBlock?) throws(SgnError) {}
 
     /// emitValueConstructor
     func emitValueInitializer(_ d: SwlDecl) throws(SgnError) {
@@ -377,8 +374,18 @@ extension SgnFunction {
             }
         }
         if body.root >= 0 { try emitStatement(body.root) }
-        guard try finishEpilog() != nil else { return try emitOtherWaysOut() }
-        if hasSuper, !isConvenience, !calls.up { try emitImplicitSuperInit(d, nominal, up, box!.to) }
+        let isImplied = hasSuper && !isConvenience && !calls.up
+        if isImplied, body.root < 0 { try emitImplicitSuperInit(d, nominal, up, box!.to) }
+        if isImplied, body.root >= 0 {
+            // It goes into the block where all returns meet, whether they do or not.
+            guard let end = returnDest else { throw error("internal error: no epilogue") }
+            returnDest = nil
+            if block != nil { try branchThroughCleanups(end) }
+            block = end.block
+            try emitImplicitSuperInit(d, nominal, up, box!.to)
+        } else {
+            guard try finishEpilog() != nil else { return try emitOtherWaysOut() }
+        }
         var v: Value
         if let box { v = try load(box.to) } else { v = try copy(object!.value!) }
         if exit != nil { v = try enumValue(directResultTypes()[0], someIndex, v) }
@@ -575,8 +582,10 @@ extension SgnFunction {
         } else {
             let next = makeBlock()
             var cases: [(Int, BasicBlock)] = []
+            var last = block!
             for (i, x) in sema.enumElements(of: nominal).enumerated() {
-                let b = makeBlock(postmatter: false)
+                let b = makeBlock(after: last)
+                last = b
                 try self.at(b) { () throws(SgnError) in
                     if self.sema.hasPayload(x.decl) { _ = try self.builder().createDestroyAddr(try self.enumPayload(.uncheckedTakeEnumDataAddrInst, at, i).bridged) }
                     try self.branch(next)

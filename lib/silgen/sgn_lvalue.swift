@@ -214,10 +214,8 @@ extension SgnFunction {
             var s = NsilInstSpec(.selectEnumAddrInst)
             s.operands = [a, yes, no]; s.types = [one]; s.indices = [someIndex]; s.flags = 1 << UInt32(NsilBit.hasDefault)
             let has = try value(s)
-            let some = makeBlock(), none = makeBlock()
-            try condBranch(has, some, none)
-            block = none
-            try branchThroughCleanups(failure)
+            let some = makeBlock()
+            try condBranch(has, some, try block(for: failure))
             block = some
             let payload = try enumPayload(.uncheckedInPlaceEnumDataAddrInst, a, someIndex)
             return SgnLValue(parts: [.value(SgnValue(payload, isLValue: true), enforcement: -1, isRValue: false)], kind: kind, type: objectType(type(id)))

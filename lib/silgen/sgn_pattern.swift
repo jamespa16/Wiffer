@@ -146,6 +146,12 @@ final class SgnRefutableInit: SgnInit {
         }
     }
     private func payload(_ s: SgnFunction, _ v: SgnValue, _ index: Int, _ t: SwlType) throws(SgnError) {
+        let next = s.makeBlock()
+        try matched(s, v, index, t)
+        try s.branch(next)
+        s.block = next
+    }
+    private func matched(_ s: SgnFunction, _ v: SgnValue, _ index: Int, _ t: SwlType) throws(SgnError) {
         let et = v.type, count = s.caseCount(et)
         let some = s.makeBlock(), other = s.makeBlock()
         let isAddress = v.isAddress, hadCleanup = v.hasCleanup
@@ -219,9 +225,8 @@ extension SgnFunction {
         return try value(s)
     }
     func caseCount(_ t: BridgedType) -> Int { t.sgnCaseCount }
-    /// The destination, or a block that runs the cleanups before it.
+    /// A block that runs the cleanups and goes there. emitBlockForCleanups
     func block(for d: SgnJumpDest) throws(SgnError) -> BasicBlock {
-        if !hasActiveCleanups(above: d.depth) { return d.block }
         let b = makeBlock()
         try at(b) { () throws(SgnError) in try self.branchThroughCleanups(d) }
         return b
@@ -298,10 +303,8 @@ extension SgnFunction {
             if node.kind == .availableCondition { test = try integerLiteral(ast.builtinInteger(width: 1), 1) } else {
                 test = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c, .none))), 0) }
             }
-            let out = makeBlock(), next = makeBlock()
+            let out = try block(for: failure), next = makeBlock()
             try condBranch(test, next, out)
-            block = out
-            try branchThroughCleanups(failure)
             block = next
         }
     }
@@ -562,7 +565,8 @@ final class SgnMatch {
     func emitShared() throws(SgnError) {
         for c in cases {
             guard let b = c.shared else { continue }
-            if !s.hasPredecessors(b) { s.erase(b); continue }
+            guard let p = b.predecessors.first else { s.erase(b); continue }
+            s.move(b, after: p)
             s.block = b
             let depth = s.cleanups.count, access = s.accesses.count
             var next = 0
@@ -711,7 +715,7 @@ final class SgnMatch {
             v = src.value.value!
         }
         let t = v.bridged.getType()
-        var out: [Case] = []
+        var out: [Case] = [], last = s.block!
         for (row, p) in list {
             let n = s.body[p]
             guard let i = n.kind == .somePattern ? s.someIndex : s.e.caseIndex(s.sema.decls[Int(n.decl)]) else { throw s.error("internal error: no such case", p) }
@@ -719,9 +723,12 @@ final class SgnMatch {
             if let k = out.firstIndex(where: { $0.index == i }) {
                 out[k].rows.append((row, [sub]))
                 if isFinalRow(row, p) { out[k].isIrrefutable = true }
-            } else { out.append(Case(index: i, rows: [(row, [sub])], block: s.makeBlock(), isIrrefutable: isFinalRow(row, p), pattern: p)) }
+            } else {
+                last = s.makeBlock(after: last)
+                out.append(Case(index: i, rows: [(row, [sub])], block: last, isIrrefutable: isFinalRow(row, p), pattern: p))
+            }
         }
-        let other = out.count < s.caseCount(t) ? s.makeBlock() : nil
+        let other = out.count < s.caseCount(t) ? s.makeBlock(after: last) : nil
         if t.isAddress(), src.how == .takeOnSuccess, out.contains(where: { !$0.isIrrefutable }) { src = SgnMatched(value: SgnValue(v), how: .copyOnSuccess) }
         let isOwned = src.value.hasCleanup
         if !t.isAddress(), isOwned { try s.forward(src.value.cleanup) }
@@ -783,15 +790,15 @@ final class SgnMatch {
     }
 
     private func bools(_ list: [(row: Int, pattern: Int32)], _ given: SgnMatched, _ inner: Inner, _ failure: @escaping Failure) throws(SgnError) {
-        var out: [(isTrue: Bool, rows: [(row: Int, patterns: [Int32])], block: BasicBlock, literal: Value)] = []
+        var out: [(isTrue: Bool, rows: [(row: Int, patterns: [Int32])], block: BasicBlock, literal: Value)] = [], last = s.block!
         for (row, p) in list {
             let isTrue = s.body[p].value == 1
             if let k = out.firstIndex(where: { $0.isTrue == isTrue }) { out[k].rows.append((row, [-1])) } else {
-                let b = s.makeBlock()
-                out.append((isTrue, [(row, [-1])], b, try s.integerLiteral(s.ast.builtinInteger(width: 1), isTrue ? 1 : 0)))
+                last = s.makeBlock(after: last)
+                out.append((isTrue, [(row, [-1])], last, try s.integerLiteral(s.ast.builtinInteger(width: 1), isTrue ? 1 : 0)))
             }
         }
-        let other = out.count < 2 ? s.makeBlock() : nil
+        let other = out.count < 2 ? s.makeBlock(after: last) : nil
         var i = NsilInstSpec(.switchValueInst)
         i.operands = [try s.structExtract(given.value.value!, 0)] + out.map(\.literal)
         i.successors = out.map(\.block) + (other.map { [$0] } ?? [])

@@ -4,9 +4,7 @@
   compare.py ours.sil theirs.sil [-v NAME] [--list] [--limit N]
 
 Both texts lose what isn't instructions: comments, the numbers of values and blocks (new
-ones are given in the order in which control reaches them), and one more thing: a block with
-one predecessor that ends in an unconditional `br` to it is joined to that one, because
-upstream leaves such blocks where it guessed wrong about needing them. The formal types
+ones are given in the order of the text, so the order of the blocks counts). The formal types
 that members are named with (in tables, `class_method` and `witness_method`) lose their
 sugar: `[X]` is `Array<X>`, `X?` is `Optional<X>`; and a generic table's parameters are
 called by their numbers. Everything else counts.
@@ -160,51 +158,16 @@ def successors(ins):
 
 
 def flat(f):
-    """The function's lines in a normal form."""
-    if not f.blocks:
-        return []
-    preds = collections.Counter()
-    for b in f.order:
-        for s in successors(f.blocks[b][-1]) if f.blocks[b] else []:
-            preds[s] += 1
-    names, lines = {}, []
+    """The function's lines with its values and blocks numbered in the order of the text."""
+    names, where, lines = {}, {b: 'bb%d' % i for i, b in enumerate(f.order)}, []
 
     def value(m):
         return names.setdefault(m.group(0), '%' + str(len(names)))
-    seen, queue, where = set(), [f.order[0]], {f.order[0]: 0}
-    alias = {}
-    while queue:
-        b = queue.pop(0)
-        if b in seen:
-            continue
-        seen.add(b)
-        head = True
-        while True:
-            args = f.args[b]
-            if head:
-                lines.append(('bb%d(' % where[b]) + ', '.join(VALUE.sub(value, a) + ' : ' + t for a, t in args) + '):')
-            stop = True
-            for ins in f.blocks[b]:
-                m = re.match(r'^br (bb\d+)(?:\((.*)\))?$', ins)
-                if m and preds[m.group(1)] == 1 and m.group(1) not in seen:
-                    for (a, _), v in zip(f.args[m.group(1)], re.findall(r'(%\d+) : ', m.group(2) or '') or re.findall(r'%\d+', m.group(2) or '')):
-                        alias[a] = alias.get(v, v)
-                    b, stop, head = m.group(1), False, False
-                    seen.add(b)
-                    break
-                ins = VALUE.sub(lambda m: alias.get(m.group(0), m.group(0)), ins)
-                ins = VALUE.sub(value, ins)
-
-                def target(m):
-                    t = m.group(0)
-                    if t not in where:
-                        where[t] = len(where)
-                        queue.append(t)
-                    return 'bb%d' % where[t]
-                ins = re.sub(r'\bbb\d+\b', target, ins)
-                lines.append(member(ins) if '_method ' in ins else ins)
-            if stop:
-                break
+    for b in f.order:
+        lines.append(where[b] + '(' + ', '.join(VALUE.sub(value, a) + ' : ' + t for a, t in f.args[b]) + '):')
+        for ins in f.blocks[b]:
+            ins = re.sub(r'\bbb\d+\b', lambda m: where[m.group(0)], VALUE.sub(value, ins))
+            lines.append(member(ins) if '_method ' in ins else ins)
     return lines
 
 

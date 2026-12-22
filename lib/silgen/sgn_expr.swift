@@ -445,7 +445,7 @@ extension SgnFunction {
         var room: Value?
         if !isLoaded { room = try place(for: lt, want) }
         let condition = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(c[0], .none))) }, 0)
-        let yes = makeBlock(), no = makeBlock(), next = makeBlock()
+        let next = makeBlock(), no = makeBlock(), yes = makeBlock()
         let arg = isLoaded ? argument(next, lt) : nil
         try condBranch(condition, yes, no)
         for (b, x) in [(yes, c[1]), (no, c[2])] {
@@ -833,7 +833,7 @@ extension SgnFunction {
     /// CheckedCastEmitter::emitConditional. `into`: where the result goes if it is in memory.
     /// Both ways have to leave the block.
     func castBranch(_ v: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
-        let lf = v.value.type.getObjectType(), lt = lowered(to), good = makeBlock(), bad = makeBlock(), isScalar = isScalarCast(from, to)
+        let lf = v.value.type.getObjectType(), lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to)
         var buffer: Value?, isInPlace = false
         if isScalar {
             var s = NsilInstSpec(.checkedCastBranchInst)

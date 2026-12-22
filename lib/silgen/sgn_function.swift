@@ -194,6 +194,13 @@ final class SgnFunction {
 
     // MARK: Blocks
 
+    /// Right after another one.
+    func makeBlock(after b: BasicBlock) -> BasicBlock {
+        let made = module.makeBlock()
+        module.insertBlock(made, in: SwiftObject(f), after: SwiftObject(b))
+        return made.getAs(BasicBlock.self)
+    }
+    /// After the current block; at the end of its part of the function if there is none.
     func makeBlock(postmatter: Bool? = nil) -> BasicBlock {
         let made = module.makeBlock(), fp = SwiftObject(f)
         let isLast = postmatter ?? (block == nil && isInPostmatter)
@@ -211,6 +218,51 @@ final class SgnFunction {
         module.eraseBlock(SwiftObject(b))
     }
     func hasPredecessors(_ b: BasicBlock) -> Bool { b.predecessors.first != nil }
+    /// To the end of the function, or of its ordinary part.
+    func moveToEnd(_ b: BasicBlock, isOrdinary: Bool = false) {
+        let p = SwiftObject(b), fp = SwiftObject(f)
+        if let q = firstPostmatter, q === b { firstPostmatter = nsilBlock(p).nsilNext.map { $0.getAs(BasicBlock.self) } }
+        module.removeBlock(p)
+        var after = fp.getAs(NsilFunctionNode.self).lastBlock
+        if isOrdinary, let q = firstPostmatter { after = nsilBlock(SwiftObject(q)).nsilPrevious }
+        module.insertBlock(p, in: fp, after: after)
+    }
+    func move(_ b: BasicBlock, after q: BasicBlock) {
+        if b === q { return }
+        if let p = firstPostmatter, p === b { firstPostmatter = nsilBlock(SwiftObject(b)).nsilNext.map { $0.getAs(BasicBlock.self) } }
+        module.removeBlock(SwiftObject(b))
+        module.insertBlock(SwiftObject(b), in: SwiftObject(f), after: SwiftObject(q))
+    }
+    /// Joins a block that ends in `br` to one that nothing else goes to; it takes that
+    /// one's place. SILGenFunction::mergeCleanupBlocks
+    func mergeCleanupBlocks() {
+        let fp = SwiftObject(f)
+        var at = fp.getAs(NsilFunctionNode.self).firstBlock
+        while let p = at {
+            at = nsilBlock(p).nsilNext
+            let pred = p.getAs(BasicBlock.self)
+            guard let br = nsilBlock(p).last?.getAs(Instruction.self) as? BranchInst else { continue }
+            let next = br.targetBlock, n = SwiftObject(next)
+            var others = 0
+            for _ in next.predecessors { others += 1 }
+            guard others == 1, next !== pred else { continue }
+            var beforeNext = nsilBlock(n).nsilPrevious
+            var beforePred = nsilBlock(p).nsilPrevious
+            if beforePred == n { beforePred = nsilBlock(n).nsilPrevious }
+            if beforeNext == p { beforeNext = nil }
+            let values = Array(br.operands.map { $0.value })
+            for (a, v) in zip(Array(next.arguments), values) { for u in Array(a.uses) { u.instruction.bridged.setOperand(u.index, v.bridged) } }
+            module.eraseInst(SwiftObject(br))
+            next.bridged.moveAllInstructionsToEnd(pred.bridged)
+            module.eraseBlock(n)
+            // The entry stays where it is.
+            if beforePred != nil, let after = beforeNext {
+                module.removeBlock(p)
+                module.insertBlock(p, in: fp, after: after)
+            }
+            at = beforePred.map { nsilBlock($0).nsilNext } ?? fp.getAs(NsilFunctionNode.self).firstBlock
+        }
+    }
     func argument(_ b: BasicBlock, _ t: BridgedType, _ o: BridgedValue.Ownership = .Owned) -> Value {
         let own: BridgedValue.Ownership = t.isAddress() || isTrivial(t) ? .None : o
         return b.bridged.addBlockArgument(t, own).argument
