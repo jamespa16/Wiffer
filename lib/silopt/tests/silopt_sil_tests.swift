@@ -154,6 +154,89 @@ func stTestSil(_ t: Tests) {
         t.check(stCount(f["plain"], "move_value") == 0 && stCount(f["plain"], "destroy_value") == 1, "a move that says nothing", f["plain"] ?? "")
         t.check(stCount(f["variable"], "move_value [lexical]") == 1, "a variable's lifetime stays apart", f["variable"] ?? "")
     }
+    t.section("copies that meet in phis")
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    class C {}
+    struct Pair { var a: C; var b: C }
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+    sil @take : $@convention(thin) (@owned C) -> ()
+    sil @more : $@convention(thin) () -> Builtin.Int1
+    sil [ossa] @loop : $@convention(thin) (@guaranteed Pair) -> () {
+    bb0(%0 : @guaranteed $Pair):
+      %1 = struct_extract %0 : $Pair, #Pair.a
+      %2 = struct_extract %0 : $Pair, #Pair.b
+      %3 = copy_value %1 : $C
+      br bb1(%3 : $C)
+    bb1(%5 : @owned $C):
+      %6 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %7 = apply %6(%5) : $@convention(thin) (@guaranteed C) -> ()
+      %8 = function_ref @more : $@convention(thin) () -> Builtin.Int1
+      %9 = apply %8() : $@convention(thin) () -> Builtin.Int1
+      cond_br %9, bb2, bb3
+    bb2:
+      %11 = apply %8() : $@convention(thin) () -> Builtin.Int1
+      cond_br %11, bb4, bb5
+    bb3:
+      destroy_value %5 : $C
+      %14 = tuple ()
+      return %14 : $()
+    bb4:
+      destroy_value %5 : $C
+      %17 = copy_value %2 : $C
+      br bb6(%17 : $C)
+    bb5:
+      br bb6(%5 : $C)
+    bb6(%20 : @owned $C):
+      br bb1(%20 : $C)
+    }
+    sil [ossa] @parts : $@convention(thin) (@guaranteed Pair) -> () {
+    bb0(%0 : @guaranteed $Pair):
+      %1 = struct_extract %0 : $Pair, #Pair.a
+      %2 = struct_extract %0 : $Pair, #Pair.b
+      %3 = copy_value %1 : $C
+      %4 = copy_value %2 : $C
+      %5 = struct $Pair (%4 : $C, %3 : $C)
+      (%6, %7) = destructure_struct %5 : $Pair
+      %8 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %9 = apply %8(%6) : $@convention(thin) (@guaranteed C) -> ()
+      destroy_value %6 : $C
+      destroy_value %7 : $C
+      %12 = tuple ()
+      return %12 : $()
+    }
+    sil [ossa] @taken : $@convention(thin) (@guaranteed C, @owned C, Builtin.Int1) -> () {
+    bb0(%0 : @guaranteed $C, %1 : @owned $C, %2 : $Builtin.Int1):
+      cond_br %2, bb1, bb2
+    bb1:
+      %4 = copy_value %0 : $C
+      br bb3(%4 : $C)
+    bb2:
+      %6 = copy_value %0 : $C
+      br bb3(%6 : $C)
+    bb3(%8 : @owned $C):
+      %9 = function_ref @take : $@convention(thin) (@owned C) -> ()
+      %10 = apply %9(%8) : $@convention(thin) (@owned C) -> ()
+      cond_br %2, bb4, bb5
+    bb4:
+      %12 = copy_value %0 : $C
+      destroy_value %1 : $C
+      br bb6(%12 : $C)
+    bb5:
+      br bb6(%1 : $C)
+    bb6(%16 : @owned $C):
+      destroy_value %16 : $C
+      %18 = tuple ()
+      return %18 : $()
+    }
+    """, ["semantic-arc-opts"]) { f in
+        for n in ["loop", "parts"] {
+            t.check(stCount(f[n], "copy_value") == 0 && stCount(f[n], "destroy_value") == 0, "\(n): borrowed all the time", f[n] ?? "")
+        }
+        t.check(stCount(f["loop"], "borrowed ") == 2, "with a borrowed-from for each phi", f["loop"] ?? "")
+        t.check(stCount(f["taken"], "copy_value") == 3 && stCount(f["taken"], "destroy_value") == 2, "consumed, or owned from elsewhere: as it was", f["taken"] ?? "")
+    }
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin

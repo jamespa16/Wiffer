@@ -25,6 +25,8 @@
 #   -override     calls a method that overrides one by its own name: Swift's SIL names the overridden one
 #   -partial      devirtualizes a partial_apply; only calls are
 #   -scopes       needs copy-propagation to shorten borrow scopes
+#   -division     removes copies that our copy-propagation and copy-to-borrow-optimization are for
+#   -enums        sil-combine doesn't see that an enum made from a switch's payload is the switch's operand
 alias-crash.sil:1 ok
 allocbox_to_stack_lifetime.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
@@ -91,6 +93,7 @@ dead_func_init_method.sil:1 ok
 dead_store_elim.sil:1 ok
 dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
+debug_value_outside_lifetime.sil:7 ok
 destroy-hoisting.sil:1 ok
 devirt_access.sil:1 -access
 devirt_access_ownership.sil:1 -access
@@ -176,6 +179,7 @@ objectoutliner_ossa.sil:1 ok
 onone_simplifications_trivial_enum.sil:1 ok
 opened_archetype_operands_tracking.sil:2 ok
 optimize_cond_fails.sil:1 ok
+ossa_rauw_tests.sil:1 -enums
 ownership_model_eliminator.sil:1 ok
 pack_inliner_crash.sil:1 ok
 pack_specialization.sil:1 -loader
@@ -184,6 +188,7 @@ performance_inliner_ownership.sil:1 ok
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
 predictable_memopt_ownership.sil:1 ok
+rdar146142041.sil:1 ok
 read_only_global_vars.sil:1 ok
 redundant_load_and_dead_store_elim.sil:1 ok
 redundant_load_elim.sil:1 ok
@@ -201,6 +206,10 @@ retain_release_code_motion.sil:1 ok
 retain_release_code_motion.sil:2 ok
 retain_release_code_motion.sil:3 ok
 return_borrow_inlining.sil:1 ok
+semantic-arc-opt-owned-to-guaranteed-phi.sil:1 ok
+semantic-arc-opts-canonical.sil:1 -division
+semantic-arc-opts.sil:1 -division
+semanticarc_and_inlining.sil:1 ok
 shrink_borrow_scope.sil:1 -scopes
 side_effects.sil:1 ok
 sil_cloner_no_substitution_map.sil:1 ok
