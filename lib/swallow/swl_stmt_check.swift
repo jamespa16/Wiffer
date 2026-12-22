@@ -597,7 +597,13 @@ extension SwlExprChecker {
             if failed { return }
             if v.isError { failed = true; return }
             if !t.wanted.isNone { require(.conversion, v, t.wanted, loc) }
+            // `let (a, b) = c ? x : y`: each branch can lose its labels, not the result.
+            else if t.purpose == .initialization, t.pattern >= 0, body[t.pattern].kind == .tuplePattern, strippedKind(t.node) == .ternary { require(.conversion, v, open(t.pattern), loc) }
         }
+    }
+    private func open(_ pattern: Int32) -> SwlType {
+        guard body[pattern].kind == .tuplePattern else { return fresh(SwlLoc(node: pattern, part: .pattern), .noescape) }
+        return types.tuple(body.children(pattern).map { (open($0), body[$0].label) })
     }
 
     /// The type that a target's pattern is matched with, once it is solved.

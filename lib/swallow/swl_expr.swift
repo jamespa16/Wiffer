@@ -194,7 +194,7 @@ final class SwlExprChecker {
     var conformCache: [Int64: Bool] = [:]
     var requirementCache: [Int32: [SwlRequirement]] = [:]
 
-    static let maxWork = 3_000_000
+    static let maxWork = 1_000_000
     static let maxVariables = 100_000
 
     init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile, _ body: SwlBody? = nil) {

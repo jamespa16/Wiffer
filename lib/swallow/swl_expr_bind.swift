@@ -495,7 +495,8 @@ extension SwlExprChecker {
         let nilDecl = proto("ExpressibleByNilLiteral")
         func adjusted(_ b: SwlBinding) -> SwlBinding {
             guard out.canBeNil, let nilDecl else { return b }
-            if b.kind == .supertypes && !conforms(rvalue(b.type), nilDecl) || b.kind == .fallback && b.type == types.existential([]) {
+            let kind = types.kind(rvalue(b.type))
+            if b.kind == .supertypes && (kind == .tuple || kind == .function || !conforms(rvalue(b.type), nilDecl)) || b.kind == .fallback && b.type == types.existential([]) {
                 var b = b
                 b.type = optional(b.type)
                 return b

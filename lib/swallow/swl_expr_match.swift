@@ -245,7 +245,7 @@ extension SwlExprChecker {
                 case .array where to == 0 || to == 2: if fits { list.append(.arrayToPointer) }
                 case .string where to == 0 || to == 2: if fits { list.append(.stringToPointer) }
                 // Mutable to immutable, typed to raw; also `UnsafePointer<T>` while `T` isn't known.
-                case .pointer where fits && kind == .argument && simplify(from) != simplify(inner):
+                case .pointer where fits && kind == .argument && from != inner:
                     switch (pointerKind(from)!, to) {
                     case (1, _), (3, 2):
                         if pointerKind(from)! != to { score.add(.valueToPointer) }
