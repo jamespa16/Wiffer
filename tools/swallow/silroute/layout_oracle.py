@@ -13,7 +13,7 @@ Every type that couldn't be asked about is counted. Exit status 1 on any differe
 import collections, re, subprocess, sys
 
 
-def vtables(header, sil, more):
+def vtables(header, sil, more, unnamed, moved):
     """A vtable without methods for every class that the program declares: IRGen wants one."""
     out, nest = [], []
     for l in header.splitlines():
@@ -21,10 +21,12 @@ def vtables(header, sil, more):
         if not m: continue
         depth = len(m[1]) // 2
         nest = nest[:depth] + [m[3]]
-        if m[2] == 'class' and '<' not in l.split(m[3], 1)[1][:1]: out.append('.'.join(nest))
+        if m[2] == 'class' and '<' not in l.split(m[3], 1)[1][:1]:
+            out.append('.'.join(nest))
     for l in open(sil, encoding='utf-8'):       # and for every instance of a generic one
         if l.startswith('sil_vtable $'): out.append(l[11:].rstrip(' {\n'))
-    out += more
+    for n in moved: out = [re.sub(rf'(?<![\w.]){re.escape(n)}\b', n.rsplit('.', 1)[1], c) for c in out]
+    out = [c for c in out + more if not any(re.search(rf'\b{u}\b', c) for u in unnamed)]
     member = lambda c: re.sub(r'<.*>', '', c.lstrip('$'))
     return ''.join(f'sil @dealloc{i} : $@convention(method) (@owned {c.lstrip("$")}) -> ()\n'
                    f'sil_vtable {c} {{\n  #{member(c)}.deinit!deallocator: @dealloc{i}\n}}\n' for i, c in enumerate(dict.fromkeys(out)))
@@ -47,6 +49,34 @@ def header(path):
             l = l.replace('@_hasStorage ', '').replace('@_hasInitialValue ', '').replace('static let', 'static var')
         out.append(l.replace(' = super', ''))
     return ''.join(out)
+
+
+def hoist(header, questions):
+    """Nested classes moved to the top level: swiftc's SIL parser has no way to write the vtable
+    of one. Where a class is declared doesn't matter to its layout."""
+    lines, moved, names = header.splitlines(), [], []
+    nest, i = [], 0
+    while i < len(lines):
+        m = re.match(r'( *)((?:@\w+(?:\(.*?\))? |(?:public|private|fileprivate|internal|open|final|indirect|package) )*)(class|struct|enum|extension|actor|protocol) ([\w.]+)', lines[i])
+        if m:
+            nest = nest[:len(m[1]) // 2] + [m[4]]
+            if m[3] == 'class' and m[1] and lines[i].endswith('{'):
+                j = i
+                while lines[j] != m[1] + '}': j += 1
+                if len(re.findall(rf'\b(?:class|struct|enum|protocol|typealias) {m[4]}\b', header)) != 1:
+                    raise SystemExit(f'{".".join(nest)}: cannot be moved, the name is there twice')
+                moved += [l[len(m[1]):] for l in lines[i:j + 1]]
+                names.append('.'.join(nest))
+                del lines[i:j + 1]
+                nest.pop()
+                continue
+        i += 1
+    header = '\n'.join(lines + moved) + '\n'
+    for n in names:
+        print('moved to the top level:', n)
+        short = n.rsplit('.', 1)[1]
+        header, questions = (re.sub(rf'(?<![\w.]){re.escape(n)}\b', short, t) for t in (header, questions))
+    return header, questions, names
 
 
 class Unknown(Exception):
@@ -186,15 +216,22 @@ def main():
     query = f'{out}.oracle.sil'
     h = header(sil)
     questions = open(f'{out}.query.sil', encoding='utf-8').read()
+    h, questions, moved = hoist(h, questions)
     # Classes that nothing in the file mentions, found by what swiftc misses.
     more = ['$' + m for m in re.findall(r'^// class (.*)', questions, re.M)]
+    unnamed = []        # types that are local to a function: no declaration, so no class of them
     for _ in range(60):
         with open(query, 'w', encoding='utf-8') as f:
-            f.write(h + '\n' + vtables(h, sil, more) + questions)
+            f.write(h + '\n' + vtables(h, sil, more, unnamed, moved) + questions)
         r = subprocess.run(['swiftc', '-frontend', '-emit-ir', '-O', '-target', 'x86_64-unknown-none-elf',
                             '-enable-experimental-feature', 'Embedded', '-enable-experimental-feature', 'Extern', '-parse-as-library',
                             '-module-name', name, *flags, query, '-o', f'{out}.ll'], capture_output=True, text=True)
         m = re.search(r"emitting lazy specialized class metadata for type '(.*)'", r.stderr)
+        local = sorted(set(re.findall(r"error: cannot find type '(\w+)' in scope", r.stderr)) - set(unnamed))
+        if local:
+            print('classes of these types left out, swiftc cannot name them:', *local)
+            unnamed += local
+            continue
         if not m: break
         more.append('$' + m[1])
     errors = [l for l in r.stderr.splitlines() if 'error:' in l]
