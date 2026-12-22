@@ -428,6 +428,9 @@ extension SgnMangler {
         let sig = names.signature(of: decl)
         switch decl.kind {
         case .variable:
+            let own = sgnObject(sema.valueType(of: decl), types)
+            // A variable that is a function has a place for labels as well.
+            if types.kind(own) == .function, !types.functionParams(own).isEmpty { op("y") }
             type(sgnObject(sema.valueType(of: decl), types), names.signature(of: decl.parent), decl)
         default:
             let params = sema.params(of: decl)
@@ -453,6 +456,8 @@ extension SgnMangler {
     private mutating func function(_ decl: SwlDecl, _ params: [SwlParamDecl], _ sig: SwlSignature?) {
         let result = sema.resultType(of: decl)
         if result == .void { op("y") } else { type(result, sig, decl) }
+        // Nobody wrote how a memberwise initialiser takes its parameters.
+        let isMemberwise = decl.kind == .initializer && decl.modifiers.contains(.implicit) && decl.overridden == nil
         let isConsumingByDefault = decl.kind == .initializer || decl.kind == .accessor && (decl.accessorKind == .set || decl.accessorKind == .modify)
         parameters(params.map { p in
             var flags = p.flags
@@ -461,6 +466,7 @@ extension SgnMangler {
             flags.remove(.sending)
             if flags.contains(.noImplicitCopy), flags.contains(isConsumingByDefault ? .owned : .shared) { flags.subtract([.owned, .shared]) }
             if isSending, !isConsumingByDefault, flags.contains(.shared) { flags.remove(.shared) }
+            if isMemberwise { flags.subtract([.owned, .shared]) }
             return SwlParam(type: p.type, flags: flags, label: p.label)
         }, sig)
         if decl.modifiers.contains(.async) { op("Ya") }

@@ -61,13 +61,13 @@ extension SgnFunction {
     private func entity(_ node: Int32, _ s: SgnClosureEntity) -> SgnConstant {
         e.closures.append(s)
         let k = SgnConstant(kind: .closure, decl: Int32(e.closures.count - 1))
-        closureIndices[node] = k
+        closureIndices[ObjectIdentifier(body), default: [:]][node] = k
         return k
     }
 
     /// `expected`: what it should be as a value, which decides how its parameters come.
     func closure(_ node: Int32, _ expected: BridgedType) throws(SgnError) -> SgnConstant {
-        if let k = closureIndices[node] { return k }
+        if let k = closureIndices[ObjectIdentifier(body)]?[node] { return k }
         guard let name = bodyNames.closures[node] else { throw error("internal error: a closure without a number", node) }
         let n = body[node], t = type(node)
         guard types.kind(t) == .function else { throw error("internal error: a closure that isn't a function", node) }
@@ -108,7 +108,7 @@ extension SgnFunction {
 
     /// The function of a `defer`.
     func deferred(_ node: Int32) throws(SgnError) -> SgnConstant {
-        if let k = closureIndices[node] { return k }
+        if let k = closureIndices[ObjectIdentifier(body)]?[node] { return k }
         guard case .deferred(let i, let context)? = bodyNames.defers[node] else { throw error("internal error: a `defer` without a number", node) }
         var s = SgnClosureEntity(name: names.mangle(owner) { $0.deferred(i, context) }, body: body, node: node, context: .deferred(i, context),
                                  type: types.function([], .void, throwing: types.never, []), owner: owner)
@@ -201,8 +201,8 @@ extension SgnFunction {
         let expected = want ?? lowered(t)
         // Its captures decide its type.
         let g = e.function(c), i = e.info(c), f = i.type.node.function!
-        if isTopLevel { try markGlobals(e.globalUses(of: c)) }
         let fn = try functionRef(g)
+        if isTopLevel { try markGlobals(e.globalUses(of: c)) }
         let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
         var v = SgnValue(fn)
         if !i.shape.captures.isEmpty || !map.isEmpty() {

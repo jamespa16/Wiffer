@@ -467,7 +467,11 @@ extension SgnEmitter {
             change(i)
             return ast.functionType(parameters: list, result: result, i)
         }
-        let own = made(s.params, type(s.result)) { i in
+        var params = s.params
+        // `borrowing` isn't `__shared` here.
+        let declared = d.kind == .function || d.kind == .initializer ? sema.params(of: d) : []
+        if declared.count == params.count { for i in params.indices { params[i].flags = declared[i].flags } }
+        let own = made(params, type(s.result)) { i in
             i.isThrowing = !s.thrown.isNone
             if !s.thrown.isNone, s.thrown != self.types.anyError { i.errorResult = BridgedResultInfo(self.type(s.thrown).canonical, .Owned) }
             i.coroutineKind = s.coroutine

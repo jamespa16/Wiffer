@@ -587,15 +587,12 @@ extension SgnFunction {
     }
 
     private func emitDefer(_ id: Int32) throws(SgnError) {
-        let k = try deferred(id)
-        let node = id, b = body
-        let captures = e.info(k).shape.captures
+        let k = try deferred(id), b = body
+        if isTopLevel { try markGlobals(e.globalUses(of: k)) }
         push(.custom { (s, _) throws(SgnError) in
             let saved = s.body
             s.body = b
             defer { s.body = saved }
-            _ = node
-            _ = captures
             try s.scope { () throws(SgnError) in _ = try s.call(s.callee(.constant(k), k, s.e.identity(s.owner)), nil, [], .void, .none) }
         })
     }

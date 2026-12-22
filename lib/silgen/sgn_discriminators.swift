@@ -70,7 +70,7 @@ extension SgnNames {
                 scopes.append((place, counters.count - 1))
                 inner = scopes.count - 1
             case .localDecl, .namedPattern:
-                if node.decl >= 0 { local(sema.decls[Int(node.decl)], c) }
+                if node.decl >= 0, sema.decls[Int(node.decl)].isLocal { local(sema.decls[Int(node.decl)], c) }
             default: break
             }
             for child in body.children(id).reversed() { stack.append((child, inner)) }

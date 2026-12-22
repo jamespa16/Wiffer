@@ -126,7 +126,7 @@ def desugar(t):
 
 def member(line):
     """A table's entry or an instruction with a member's type in it."""
-    m = re.match(r'^((?:%\d+ = (?:class_method|super_method|witness_method) .*?|method )?#\S+ : |method #.*?: )(.*?)( : @.*|, \$@.*| : \$@.*)$', line)
+    m = re.match(r'^((?:%\d+ = (?:class_method|super_method|witness_method) .*?|method )?#\S+?: |method #.*?: )(.*?)( : @.*|, \$@.*| : \$@.*)$', line)
     return m.group(1) + desugar(m.group(2)) + m.group(3) if m else line
 
 

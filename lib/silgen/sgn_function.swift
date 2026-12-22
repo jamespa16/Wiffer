@@ -118,7 +118,8 @@ final class SgnFunction {
     var jumps: [(node: Int32, breakDest: SgnJumpDest, continueDest: SgnJumpDest?)] = []
     var optionalDests: [SgnJumpDest] = []
     var bodyNames = SgnBodyNames()
-    var closureIndices: [Int32: SgnConstant] = [:]
+    /// By body and node: the main function and initial values go from one body to another.
+    var closureIndices: [ObjectIdentifier: [Int32: SgnConstant]] = [:]
     var localFunctions: [Int32: SgnConstant] = [:]
     /// Values of `if` and `switch` expressions under way.
     var branchResults: [SgnInit?] = []

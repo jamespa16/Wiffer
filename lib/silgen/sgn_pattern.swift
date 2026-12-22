@@ -292,7 +292,7 @@ extension SgnFunction {
             }
             let test: Value
             if node.kind == .availableCondition { test = try integerLiteral(ast.builtinInteger(width: 1), 1) } else {
-                test = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(c, .none))) }, 0)
+                test = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c, .none))), 0) }
             }
             let out = makeBlock(), next = makeBlock()
             try condBranch(test, next, out)
