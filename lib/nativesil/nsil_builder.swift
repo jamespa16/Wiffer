@@ -633,8 +633,9 @@ extension NsilModule {
       types.append(t)
       ownership.append(f.map { BridgedValueOwnership_init($0, t, y.convention) } ?? .None)
     }
+    // The token stands for the borrow scope of the arguments: end_apply ends its lifetime.
     types.append(BridgedType(ast.builtinType(.builtinSILToken)))
-    ownership.append(.None)
+    ownership.append(.Guaranteed)
     if info.coroutineKind == 3 {
       types.append(BridgedType(ast.builtinType(.builtinSILToken), isAddress: true))
       ownership.append(.None)

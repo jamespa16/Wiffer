@@ -185,7 +185,7 @@ public struct BridgedType: Equatable, Hashable {
     let n = isWrapped ? node.children[0].node : node
     return n.kind == .nominal ? n.decl.decl as? NominalTypeDecl : nil
   }
-  /// `@moveOnly T`. Its parts are those of T, wrapped too.
+  /// `@moveOnly T`. Its fields and payloads are those of T, wrapped too.
   private var isWrapped: Bool { node.kind == .moveOnlyWrapped }
   private func wrapped(_ t: BridgedType) -> BridgedType {
     if t.opaqueValue == nil || !isWrapped || t.node.kind == .moveOnlyWrapped { return t }
@@ -369,7 +369,8 @@ public struct BridgedType: Equatable, Hashable {
   // MARK: Structural types
 
   public func getNumTupleElements() -> Int { tuple?.children.count ?? 0 }
-  public func getTupleElementType(_ i: Int) -> BridgedType { wrapped(same(tuple!.children[i])) }
+  /// Of a `@moveOnly (T, U)` the elements are T and U, unlike fields and payloads.
+  public func getTupleElementType(_ i: Int) -> BridgedType { same(tuple!.children[i]) }
   private var tuple: NsilTypeNode? {
     let n = isWrapped ? node.children[0].node : node
     return n.kind == .tuple ? n : nil
