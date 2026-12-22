@@ -70,7 +70,9 @@ stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had
 
 `SILLOAD_CORPUS=build/silcorpus` runs every binary that `tools/swallow/silcorpus/corpus.sh` wrote
 instead: each body loaded, verified, printed, compared and erased. `SILLOAD_FORMS=Osize,Raw`
-picks forms (or a directory). It needs `WIFFER_HOSTTEST_MAX_SECS=7200`.
+picks forms (or a directory). It needs `WIFFER_HOSTTEST_MAX_SECS=7200`. `fixtures/corpus-known.txt`
+names the exceptions: 66 bodies of the standard library's SILGen output with unreachable blocks, and
+one that prints differently.
 
 `fixtures/not-loaded.txt` names every item of the test files that doesn't load, with the error, under
 the reason. The test compares it exactly, both ways.

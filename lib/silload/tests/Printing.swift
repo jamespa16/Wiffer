@@ -4,6 +4,8 @@ struct PrintStats {
     var items = 0, equal = 0, lines = 0, differing = 0
     /// By kind of line, with an example of both.
     var causes: [String: (count: Int, example: String)] = [:]
+    /// The functions among the items that differ.
+    var different: [String] = []
 }
 
 /// The first word that says what a line is.
@@ -20,6 +22,7 @@ func compare(_ want: [UInt8], _ have: [UInt8], _ name: String, _ s: inout PrintS
     let a = want.split(separator: 10, omittingEmptySubsequences: false), b = have.split(separator: 10, omittingEmptySubsequences: false)
     s.lines += a.count
     if want == have { s.equal += 1; return }
+    s.different.append(name)
     var n = 0
     if a.count != b.count { s.causes["number of lines", default: (0, "\(name): \(a.count), not \(b.count)")].count += 1 }
     for i in 0 ..< min(a.count, b.count) where a[i] != b[i] {
@@ -120,7 +123,7 @@ func compareItems(_ want: [[UInt8]], _ have: [[UInt8]], _ name: String, _ s: ino
         compare(a, have[j], name, &s)
     }
     for (h, l) in places where !l.isEmpty {
-        s.differing += l.count
+        s.items += l.count; s.differing += l.count
         s.causes["item not in the original", default: (0, "\(name): " + String(decoding: h.prefix(300), as: UTF8.self))].count += l.count
     }
 }

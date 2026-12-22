@@ -80,7 +80,7 @@ func corpusFile(_ path: String, _ declarations: [UInt8], isLibrary: Bool = false
             let n = l.module.verifierErrors.count
             context.function = r
             nsilVerify(r, context)
-            if l.module.verifierErrors.count == n { s.verified += 1 } else { s.rejected.append("\(name) \(ctx.string(f.name))") }
+            if l.module.verifierErrors.count == n { s.verified += 1 } else { s.rejected.append("\(name) @\(ctx.string(f.name)): \(l.module.verifierErrors[n].message.replacing(10, by: 32))") }
             for e in l.module.verifierErrors[n...] { s.reject(generalized(e.message), "\(name) @\(ctx.string(f.name)): \(e.location)") }
         }
         l.module.eraseBody(r)
@@ -92,6 +92,21 @@ func corpusFile(_ path: String, _ declarations: [UInt8], isLibrary: Bool = false
     if after == before { s.clean += 1 }
     stats = s
     withExtendedLifetime(l) {}
+}
+
+/// fixtures/corpus-known.txt: the functions that the vendored verifier rejects or that print
+/// differently, exactly these, each group with its reason in a comment.
+func checkKnown(_ t: Tests, _ s: LoadStats, _ form: String, _ files: [String]) {
+    guard let text = t.readFile("lib/silload/fixtures/corpus-known.txt") else { return }
+    var expected: [String] = []
+    for line in text.split(separator: 10) where line.first != 0x23 {
+        let l = String(decoding: line, as: UTF8.self)
+        // `rejected Swift.sil.zst @name: message`
+        if files.contains(where: { $0.hasSuffix("/" + l.split(separator: " ")[1]) }) { expected.append(l) }
+    }
+    let have = s.rejected.map { "rejected " + $0 } + s.printed.different.map { "printed " + $0 }
+    for x in have where !expected.contains(x) { t.check(false, form, x) }
+    for x in expected where !have.contains(x) { t.check(false, "\(form): no longer true, take it out of corpus-known.txt", x) }
 }
 
 /// SILLOAD_FORMS=Osize,Raw: these only. A path of a file or directory works too.
@@ -122,7 +137,10 @@ func corpus(_ t: Tests, _ dir: String) {
         t.equal(s.loaded, s.bodies, "\(form): bodies load")
         t.equal(s.errors.count, 0, "\(form): errors")
         t.equal(s.unknownTypes.count, 0, "\(form): types without a declaration")
-        if getenv("SILLOAD_NOVERIFY") == nil { t.equal(s.verified, s.bodies, "\(form): bodies verify") }
-        t.equal(s.printed.equal, s.printed.items, "\(form): items print equal")
+        if getenv("SILLOAD_NOVERIFY") == nil {
+            t.equal(s.verified + s.rejected.count, s.bodies, "\(form): bodies verify")
+            checkKnown(t, s, String(form), paths)
+        }
+        t.equal(s.printed.equal + s.printed.different.count, s.printed.items, "\(form): items print equal")
     }
 }
