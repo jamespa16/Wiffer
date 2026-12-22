@@ -324,7 +324,7 @@ extension SgnEmitter {
             takeParams()
             s.result = sema.resultType(of: d)
             s.me = selfParam(d)
-            if s.me != nil { s.representation = .Method }
+            if s.me != nil { s.representation = isRequirement(d) ? .WitnessMethod : .Method }
             if d.isLocal { s.captures = localCaptures[d.id] ?? [] }
             guard d.kind == .accessor, let storage = d.storage else { break }
             switch d.accessorKind {
@@ -341,7 +341,7 @@ extension SgnEmitter {
             takeParams()
             s.result = sema.resultType(of: d)
             s.style = .allocator
-            s.representation = .Method
+            s.representation = isRequirement(d) ? .WitnessMethod : .Method
             if let me = selfParam(d) { s.me = SwlParam(type: types.metatype(me.type)) }
         case .initializer:
             takeParams()
@@ -423,9 +423,14 @@ extension SgnEmitter {
         }
     }
 
-    func lower(_ s: SgnShape) -> BridgedASTType {
+    private func isRequirement(_ d: SwlDecl) -> Bool { d.parent?.kind == .protocol }
+
+    func lower(_ s: SgnShape, of proto: SwlDecl? = nil) -> BridgedASTType {
         let sig = signature(s.signature), info = NsilFunctionInfo()
         info.representation = s.representation
+        if s.representation == .WitnessMethod, let p = proto.flatMap({ nominal($0) as? ProtocolDecl }) {
+            info.witnessConformance = ast.abstractConformance(ast.genericParam(depth: 0, index: 0), p)
+        }
         info.coroutineKind = s.coroutine
         for p in s.params { info.parameters += parameters(p, s.style, isSelf: false, sig) }
         if let me = s.me {
@@ -481,7 +486,7 @@ extension SgnEmitter {
         var s = shape(c)
         if c.isForeign { s.representation = .CFunctionPointer }
         let t: BridgedASTType
-        if c.kind == .entryPoint { t = entryPointType() } else if c.kind == .closure, let own = closures[Int(c.decl)].lowered { t = closureType(own, s) } else { t = lower(s) }
+        if c.kind == .entryPoint { t = entryPointType() } else if c.kind == .closure, let own = closures[Int(c.decl)].lowered { t = closureType(own, s) } else { t = lower(s, of: decl(c).parent) }
         let made = SgnConstantInfo(c, name(c), s, t, signature(s.signature))
         constants[c] = made
         return made
@@ -519,7 +524,7 @@ extension SgnEmitter {
         if let same = module.function(named: i.name) { made = same } else {
             made = module.makeFunction(i.name, i.type, linkage: linkage(c, isDefinition: isDefinition), hasOwnership: isDefinition)!
             attributes(c, made)
-            made.nsilParameterNames = i.type.node.function!.invocationSignature.isNull ? [] : parameterNames(decl(c))
+            if isDefinition { made.nsilParameterNames = i.type.node.function!.invocationSignature.isNull ? [] : parameterNames(decl(c)) }
         }
         functions[c] = made
         if isDefinition, queued.insert(c).inserted { if isInner(c) { inner.append(c) } else { queue.append(c) } }
@@ -575,7 +580,7 @@ extension SgnEmitter {
         inlining(sources, f)
         let isGeneric = !(info(c).signature.isNull || info(c).signature.areAllParamsConcrete())
         // Decl::getEffectiveCodeGenerationModel.
-        if isTransparent(d) && c.kind != .initialValue || isGeneric || sources.contains(where: { isExportImplementation($0) || has($0, "_alwaysEmitIntoClient") }) {
+        if isTransparent(d) && c.kind != .initialValue || isGeneric && !isInlinable(d) || sources.contains(where: { isExportImplementation($0) || has($0, "_alwaysEmitIntoClient") }) {
             f.nsilOtherAttributes.append(ast.string("[export_implementation]"))
         } else if sources.contains(where: { attribute($0, "export").map { argument($0) == "interface" } ?? false || has($0, "_neverEmitIntoClient") }), c.kind != .defaultArgument {
             f.nsilOtherAttributes.append(ast.string("[export_interface]"))

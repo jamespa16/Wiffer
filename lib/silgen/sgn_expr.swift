@@ -328,42 +328,41 @@ extension SgnFunction {
 
     /// `[a, b]`; an element of a dictionary is a pair of nodes.
     private func array(_ list: [[Int32]], _ element: SwlType, _ t: SwlType) throws(SgnError) -> SgnValue {
-        try preserving { () throws(SgnError) in
-            let n = try self.integerLiteral(self.formal(self.types.builtin(.word)), list.count)
-            let pair = self.types.tuple([(t, ""), (self.types.builtin(.rawPointer), "")].map { ($0.0, self.types.name($0.1)) })
-            let made = try self.callLibrary("_allocateUninitializedArray", [element], [SgnValue(n)], [self.types.builtin(.word)], pair)
-            let whole = made.values[0]
-            if whole.hasCleanup { try self.set(whole.cleanup, .dormant) }
-            let value = whole.value!
-            let abort = self.push(.custom { (s, _) throws(SgnError) in
-                _ = try s.callLibrary("_deallocateUninitializedArray", [element], [SgnValue(value)], [t], .void)
-            })
-            let b = try self.beginBorrow(value), end = self.push(.endBorrow(b))
-            let buffer = try self.structExtract(try self.structExtract(b, 0), 0)
-            // The elements are held like a generic parameter's.
-            let et = BridgedType(self.environment(self.ast.lower(self.e.type(element), opaquePattern: true)))
-            let base = try self.simple(.refTailAddrInst, [buffer], et.getAddressType())
-            var cleanups: [SgnCleanupHandle] = []
-            for (i, x) in list.enumerated() {
-                let index = try self.integerLiteral(self.formal(self.types.builtin(.word)), i)
-                let a = try self.simple(.indexAddrInst, [base, index], et.getAddressType(), 1 << UInt32(NsilBit.projection))
-                var c = SgnCleanupHandle.none
-                if !self.isTrivial(et) { c = self.push(.destroy(a), .dormant); cleanups.append(c) }
-                if x.count == 1 { try self.emit(.node(x[0]), original: a) } else {
-                    var parts: [Value] = []
-                    for k in x.indices { parts.append(try self.tupleElementAddr(a, k)) }
-                    for (n, p) in zip(x, parts) { try self.emit(.node(n), original: p) }
-                }
-                if c.index >= 0 { try self.set(c, .active) }
+        // What an element borrows is lent until the end of the expression around.
+        let n = try self.integerLiteral(self.formal(self.types.builtin(.word)), list.count)
+        let pair = self.types.tuple([(t, ""), (self.types.builtin(.rawPointer), "")].map { ($0.0, self.types.name($0.1)) })
+        let made = try self.callLibrary("_allocateUninitializedArray", [element], [SgnValue(n)], [self.types.builtin(.word)], pair)
+        let whole = made.values[0]
+        if whole.hasCleanup { try self.set(whole.cleanup, .dormant) }
+        let value = whole.value!
+        let abort = self.push(.custom { (s, _) throws(SgnError) in
+            _ = try s.callLibrary("_deallocateUninitializedArray", [element], [SgnValue(value)], [t], .void)
+        })
+        let b = try self.beginBorrow(value), end = self.push(.endBorrow(b))
+        let buffer = try self.structExtract(try self.structExtract(b, 0), 0)
+        // The elements are held like a generic parameter's.
+        let et = BridgedType(self.environment(self.ast.lower(self.e.type(element), opaquePattern: true)))
+        let base = try self.simple(.refTailAddrInst, [buffer], et.getAddressType())
+        var cleanups: [SgnCleanupHandle] = []
+        for (i, x) in list.enumerated() {
+            let index = try self.integerLiteral(self.formal(self.types.builtin(.word)), i)
+            let a = try self.simple(.indexAddrInst, [base, index], et.getAddressType(), 1 << UInt32(NsilBit.projection))
+            var c = SgnCleanupHandle.none
+            if !self.isTrivial(et) { c = self.push(.destroy(a), .dormant); cleanups.append(c) }
+            if x.count == 1 { try self.emit(.node(x[0]), original: a) } else {
+                var parts: [Value] = []
+                for k in x.indices { parts.append(try self.tupleElementAddr(a, k)) }
+                for (n, p) in zip(x, parts) { try self.emit(.node(n), original: p) }
             }
-            for c in cleanups { try self.set(c, .dead) }
-            try self.set(abort, .dead)
-            if whole.hasCleanup { try self.set(whole.cleanup, .active) }
-            try self.set(end, .dead)
-            try self.ends(.endBorrowInst, [b])
-            if list.isEmpty { return whole }
-            return try self.callLibrary("_finalizeUninitializedArray", [element], [whole], [t], t).values[0]
+            if c.index >= 0 { try self.set(c, .active) }
         }
+        for c in cleanups { try self.set(c, .dead) }
+        try self.set(abort, .dead)
+        if whole.hasCleanup { try self.set(whole.cleanup, .active) }
+        try self.set(end, .dead)
+        try self.ends(.endBorrowInst, [b])
+        if list.isEmpty { return whole }
+        return try self.callLibrary("_finalizeUninitializedArray", [element], [whole], [t], t).values[0]
     }
     private func dictionary(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let t = type(id), children = body.children(id)

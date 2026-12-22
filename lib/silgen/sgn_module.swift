@@ -625,6 +625,35 @@ extension SgnEmitter {
         }
     }
 
+    /// A coroutine that stands for another one has its types as abstract as they are there:
+    /// `@substituted <τ_0_0, τ_0_1> (@inout τ_0_0) -> @yields @inout τ_0_1 for <S, Int>`.
+    func abstractPattern(_ t: NsilFunctionInfo, _ abstract: NsilFunctionInfo, _ map: BridgedSubstitutionMap) {
+        var params: [BridgedASTType] = [], args: [BridgedASTType] = [], requirements: [NsilRequirement] = [], isGood = true
+        func opened(_ u: BridgedASTType, _ depth: Int) -> BridgedASTType {
+            let n = u.node
+            if !u.contains(.typeParameter) { return u }
+            guard depth < 100 else { isGood = false; return u }
+            switch n.kind {
+            case .genericParam, .dependentMember:
+                let p = ast.genericParam(depth: 0, index: params.count)
+                params.append(p)
+                args.append(u.substLowered(map))
+                if abstract.invocationSignature.mapTypeIntoEnvironment(u).archetypeRequiresClass() { requirements.append(.layout(p, name: swift.Identifier(), isClass: true)) }
+                return p
+            case .nominal: return ast.nominalType(n.decl.decl as! NominalTypeDecl, n.children.map { opened($0, depth + 1) })
+            case .tuple: return ast.tupleType(n.children.map { opened($0, depth + 1) }, labels: n.labels, keepsOne: true)
+            default: isGood = false; return u
+            }
+        }
+        let parameters = abstract.parameters.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
+        let yields = abstract.yields.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
+        guard isGood, !params.isEmpty else { return }
+        t.parameters = parameters
+        t.yields = yields
+        t.patternSignature = ast.genericSignature(params, requirements)
+        t.patternSubstitutions = ast.substitutionMap(t.patternSignature, args)
+    }
+
     private func entry(_ r: SwlDecl, _ kind: SwlAccessorKind?, _ w: SwlWitness, _ c: SwlConformance, _ made: BridgedConformance) throws(SgnError) -> BridgedWitnessTableEntry {
         let k = constant(r.kind == .initializer ? .allocator : .function, r)
         guard let d = w.decl else { throw SgnError("nothing witnesses \(sema.fullName(w.requirement))") }
@@ -649,6 +678,7 @@ extension SgnEmitter {
         let t = abstract.nsilSubstGenericArgs(map).node.function!.copy()
         t.representation = .WitnessMethod
         t.witnessConformance = made
+        if t.coroutineKind != 0 { abstractPattern(t, abstract.node.function!, map) }
         t.invocationSubstitutions = BridgedSubstitutionMap()
         t.invocationSignature = sig.isNull || sig.areAllParamsConcrete() ? BridgedGenericSignature() : sig
         let lowered = ast.silFunctionType(t)

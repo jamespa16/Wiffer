@@ -15,25 +15,34 @@ private struct SgnCounters {
     var autoclosures = 0
     var names: [Int32: Int] = [:]
     var defers = 0
+    /// Top-level code goes on where the statement before stopped.
+    var first = 0
+    init(_ first: Int = 0) { closures = first; autoclosures = first; defers = first; self.first = first }
+    var highest: Int { names.values.reduce(max(closures, autoclosures, defers)) { max($0, $1) } }
 }
 
 extension SgnNames {
     /// Numbers everything in a body and sets the numbers of its local declarations.
     func number(_ body: SwlBody, _ context: SgnContext) -> SgnBodyNames {
-        var out = SgnBodyNames()
-        guard body.root >= 0 else { return out }
+        var out = SgnBodyNames(), next = 0
+        number(body, context, body.root, &next, &out)
+        return out
+    }
+    /// One statement of a file, say. `next`: the number to begin with, and the next one's.
+    func number(_ body: SwlBody, _ context: SgnContext, _ root: Int32, _ next: inout Int, _ out: inout SgnBodyNames) {
+        guard root >= 0 else { return }
         // Contexts and their counters; a closure's own start at 0.
         var scopes: [(context: SgnContext, counters: Int)] = [(context, 0)]
-        var counters = [SgnCounters()]
+        var counters = [SgnCounters(next)]
         func local(_ d: SwlDecl, _ c: Int) {
-            let n = counters[c].names[d.name.id] ?? 0
+            let n = counters[c].names[d.name.id] ?? counters[c].first
             counters[c].names[d.name.id] = n + 1
             localIndex[d.id] = n
         }
         if case .decl(let d) = context, d.kind.isFunction {
             for p in sema.params(of: d) where !p.name.isEmpty { counters[0].names[p.name.id] = 1 }
         }
-        var stack: [(node: Int32, scope: Int)] = [(body.root, 0)]
+        var stack: [(node: Int32, scope: Int)] = [(root, 0)]
         while let (id, scope) = stack.popLast() {
             let node = body[id]
             let c = scopes[scope].counters
@@ -66,6 +75,6 @@ extension SgnNames {
             }
             for child in body.children(id).reversed() { stack.append((child, inner)) }
         }
-        return out
+        next = counters[0].highest
     }
 }

@@ -120,8 +120,10 @@ extension SgnFunction {
         return e.constant(.function, d)
     }
     /// Makes the functions inside a body known, with what they capture.
-    func declareLocalFunctions() {
+    /// `root`: only those in this statement.
+    func declareLocalFunctions(for root: Int32 = -1) {
         for b in body.nested where e.localBodies[b.owner.id] == nil {
+            if root >= 0, b.owner.offset < body[root].start || b.owner.offset >= body[root].end { continue }
             e.localBodies[b.owner.id] = b
             e.localNames[b.owner.id] = bodyNames
             // The kinds follow when the variables are there.

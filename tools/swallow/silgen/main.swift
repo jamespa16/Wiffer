@@ -74,7 +74,12 @@ func megabytes() -> Int {
         let sema = SwlSema(front)
         let list = sema.modules.filter { wanted.isEmpty || wanted.contains(sema.types.text($0.name)) }
         if mode == "--symbols" { symbols(sema, list) }
-        if mode == "--sil" { sil(sema, modules.last!.name, output, isLibrary) }
+        if mode == "--sil" {
+            for m in sema.modules where sema.types.text(m.name) == modules.last!.name { sema.checkAll(m) }
+            lap("declarations")
+            sil(sema, modules.last!.name, output, isLibrary)
+            lap("SIL")
+        }
         for d in sema.diagnostics.prefix(20) { fputs(front.format(d) + "\n", stderr) }
         lap("done, \(sema.diagnostics.count) errors")
     }

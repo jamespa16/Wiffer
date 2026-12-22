@@ -161,7 +161,7 @@ extension SgnFunction {
         }
         try emitCleanups(to: 0)
         cleanups = []
-        if direct == 0, made.count == 1, count == 0 { try ends(.returnInst, [made[0]]); block = nil } else { try emitReturn(out.compactMap { $0 }) }
+        try emitReturn(out.compactMap { $0 })
         returnDest.map { erase($0.block) }
         returnDest = nil
         try emitOtherWaysOut()
@@ -249,6 +249,7 @@ extension SgnFunction {
         for (v, p) in zip(values, y) where nsilIsIndirect(p.convention, true) != v.isAddress { throw unsupported("a witness that yields in another form") }
         try yield(values.map { $0.value! }, u)
         try emitCleanups(to: 0)
+        cleanups = []
         try emitReturn([])
         returnDest.map { erase($0.block) }
         returnDest = nil

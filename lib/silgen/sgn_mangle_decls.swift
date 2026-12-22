@@ -269,7 +269,7 @@ extension SgnMangler {
         base.isExtension = true
         let parts = gather(sig, names.signature(of: decl), &base)
         nominal(decl)
-        if ext.module === decl.module, parts.requirements.isEmpty, parts.missing.isEmpty { return }
+        if ext.module === decl.module, decl.kind != .protocol, parts.requirements.isEmpty, parts.missing.isEmpty { return }
         if let module = ext.module { self.module(module) }
         if !parts.isEmpty, let sig { write(parts, sig) }
         op("E")

@@ -619,32 +619,12 @@ extension SgnFunction {
         }
     }
 
-    /// emitAssignLValueToLValue.
+    /// emitAssignLValueToLValue: a write always might be in the way of the read.
     func copy(_ from: SgnLValue, _ to: SgnLValue) throws(SgnError) {
-        let isSimple = from.parts.allSatisfy { $0.isPhysical } && to.parts.allSatisfy { $0.isPhysical } && !mayConflict(from, to)
-        if !isSimple {
-            var from = from
-            from.kind = .ownedObject
-            return try assign(.value(try load(from, .none)), to)
-        }
-        let a = try addressOf(from), b = try addressOf(to)
-        try copyAddr(a.value!, b.value!, take: false, initialize: false)
+        var from = from
+        from.kind = .ownedObject
+        try assign(.value(try load(from, .none)), to)
     }
-    /// LValue::isObviouslyNonConflicting, the other way round.
-    private func mayConflict(_ a: SgnLValue, _ b: SgnLValue) -> Bool {
-        guard case .value(let x, _, _) = a.parts[0], case .value(let y, _, _) = b.parts[0], let x = x.value, let y = y.value else { return true }
-        for l in [a, b] { for p in l.parts { if case .accessor = p { return true } } }
-        for (p, q) in zip(a.parts.dropFirst(), b.parts.dropFirst()) {
-            switch (p, q) {
-            case (.structField(let c), .structField(let d)): if c !== d { return false }
-            case (.classField(let c), .classField(let d)): if c !== d { return false }
-            case (.tupleElement(let c), .tupleElement(let d)): if c != d { return false }
-            default: return true
-            }
-        }
-        return x === y || !(x is ProjectBoxInst && y is ProjectBoxInst)
-    }
-
     // MARK: Accessors
 
     func accessorCallee(_ a: SwlDecl, _ u: SgnAccessorUse, isDirect: Bool, _ me: SgnRValue?) throws(SgnError) -> SgnCallee {

@@ -55,7 +55,7 @@ extension SgnFunction {
         try prepareEpilog()
         if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
             try result(of: root)
-        } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
+        } else if body[root].kind == .closure { for x in body.children(root) { try emitStatement(x) } } else if body[root].kind == .deferStmt { try emitStatement(body.child(root, 0)) } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
         try emitEpilog()
     }
     private func isStatement(_ id: Int32) -> Bool { id >= 0 && body[id].kind.isStatement }
@@ -457,7 +457,7 @@ extension SgnFunction {
         if out.bridged.getType() != native { out = try simple(.uncheckedRefCastInst, [out], native) }
         if out.bridged.getOwnership() != .Owned {
             var s = NsilInstSpec(.uncheckedOwnershipConversionInst)
-            s.operands = [out]; s.types = [native]; s.resultOwnership = [.owned]
+            s.operands = [out]; s.types = [native]; s.resultOwnership = [.owned]; s.forwardingOwnership = .owned
             out = try value(s)
         }
         try emitReturn([out])
@@ -588,12 +588,49 @@ extension SgnFunction {
     }
 
     /// The statements of the main file (emitEntryPoint).
+    /// The file's statements, and its variables between them as if they were some.
+    private func mainParts() throws(SgnError) -> [(offset: Int32, body: SwlBody?, node: Int32, variable: SwlDecl?, names: SgnBodyNames)] {
+        var parts: [(offset: Int32, body: SwlBody?, node: Int32, variable: SwlDecl?, names: SgnBodyNames)] = []
+        if body.root >= 0 { for c in body.children(body.root) { parts.append((body[c].start, body, c, nil, SgnBodyNames())) } }
+        var seen: Set<Int32> = []
+        for d in e.mainModule.members where d.kind == .variable && d.file == e.mainFile && sema.isStored(d) && !seen.contains(d.id) {
+            let all = sema.siblings(of: d)
+            for x in all { seen.insert(x.id) }
+            if let own = sema.checkInitializer(of: all.first ?? d) {
+                if own.hasErrors { throw SgnError("the source has errors") }
+                parts.append((d.offset, own, own.root, nil, SgnBodyNames()))
+            } else { for x in all { parts.append((x.offset, nil, -1, x, SgnBodyNames())) } }
+        }
+        parts.sort { $0.offset < $1.offset }
+        // swiftc numbers a `defer` when it is first called, which is at the end.
+        var next = 0
+        for last in [false, true] {
+            for i in parts.indices {
+                guard let b = parts[i].body, (b[parts[i].node].kind == .deferStmt) == last else { continue }
+                e.names.number(b, .decl(owner), parts[i].node, &next, &parts[i].names)
+            }
+        }
+        for p in parts { if let b = p.body { (body, bodyNames) = (b, p.names); declareLocalFunctions(for: p.node) } }
+        return parts
+    }
+
     func emitMain() throws(SgnError) {
         try makeEntry()
         _ = try nextParameter()
         _ = try nextParameter()
         isTopLevel = true
-        if body.root >= 0 { for c in body.children(body.root) { try emitStatement(c) } }
+        for p in try mainParts() {
+            guard block != nil else { break }
+            guard let own = p.body else {
+                let i = try SgnGlobalInit(self, p.variable!, isUninitialized: true)
+                try i.finish(self)
+                continue
+            }
+            (body, bodyNames) = (own, p.names)
+            scopeOfFunction.map { _ in locate(p.node) }
+            try emitStatement(p.node)
+            opaqueValues = [:]
+        }
         if block != nil {
             try endAccesses(to: 0)
             try popCleanups(to: 0)
