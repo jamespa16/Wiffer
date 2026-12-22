@@ -312,7 +312,14 @@ extension SgnFunction {
                 v = try natural(v, s.type)
                 leaves += try rvalue(s.type, v).values
             }
-            return isInContext ? .inContext : SgnRValue(result, leaves)
+            if isInContext { return .inContext }
+            // One value goes where it is wanted before the accesses around the call end.
+            if let i = want.initialization, out.count == 1, leaves.count == 1, types.kind(result) != .tuple {
+                try i.store(self, leaves[0], isInit: true)
+                try i.finish(self)
+                return .inContext
+            }
+            return SgnRValue(result, leaves)
         }
     }
     func isNever(_ t: SwlType) -> Bool { t == types.never }

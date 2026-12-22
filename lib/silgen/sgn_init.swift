@@ -131,7 +131,7 @@ extension SgnFunction {
             me.typeState = .done
         }
         selfDecl = me
-        let isDelegating = delegation().own
+        let isDelegating = delegation().own || nominal.kind == .enum
         let box = try SgnBoxInit(self, me, isDelegating ? .delegatingSelf : .rootSelf)
         try box.finish(self)
         try bindParameters(info.shape.params, sema.params(of: d).map { $0.name })

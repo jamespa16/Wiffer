@@ -6,7 +6,10 @@
 Both texts lose what isn't instructions: comments, the numbers of values and blocks (new
 ones are given in the order in which control reaches them), and one more thing: a block with
 one predecessor that ends in an unconditional `br` to it is joined to that one, because
-upstream leaves such blocks where it guessed wrong about needing them. Everything else counts.
+upstream leaves such blocks where it guessed wrong about needing them. The formal types
+that members are named with (in tables, `class_method` and `witness_method`) lose their
+sugar: `[X]` is `Array<X>`, `X?` is `Optional<X>`; and a generic table's parameters are
+called by their numbers. Everything else counts.
 A function is `equal`, or its first difference is put under a cause: the opcodes on both
 sides. Functions of only one side are counted too."""
 
@@ -74,7 +77,69 @@ def read(path):
             tables[m.group(1) + ' ' + m.group(2)] = []
             if m.group(3):
                 table = m.group(1) + ' ' + m.group(2)
-    return functions, tables
+    return functions, numbered(tables)
+
+
+def desugar(t):
+    """`[X]`, `[K: V]` and `X?` written out."""
+    out, atom, i = '', 0, 0
+    while i < len(t):
+        c = t[i]
+        if c in '[(<':
+            depth, j = 0, i
+            while j < len(t):
+                if t[j] in '[(<':
+                    depth += 1
+                elif t[j] in '])' or t[j] == '>' and t[j - 1] != '-':
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            inner = desugar(t[i + 1:j])
+            if c == '[':
+                atom = len(out)
+                parts, depth = [''], 0
+                for k, x in enumerate(inner):
+                    depth += (x in '(<') - (x == ')' or x == '>' and inner[k - 1] != '-')
+                    if x == ':' and depth == 0 and len(parts) == 1:
+                        parts.append('')
+                    else:
+                        parts[-1] += x
+                out += 'Dictionary<%s, %s>' % (parts[0], parts[1].strip()) if len(parts) == 2 else 'Array<%s>' % inner
+            else:
+                if c == '(':
+                    atom = len(out)
+                out += c + inner + t[j:j + 1]
+            i = j + 1
+            continue
+        if c == '?':
+            out = out[:atom] + 'Optional<' + out[atom:] + '>'
+        else:
+            if not (c.isalnum() or c in '_.$'):
+                out += c
+                atom = len(out)
+            else:
+                out += c
+        i += 1
+    return out
+
+
+def member(line):
+    """A table's entry or an instruction with a member's type in it."""
+    m = re.match(r'^((?:%\d+ = (?:class_method|super_method|witness_method) .*?|method )?#\S+ : |method #.*?: )(.*?)( : @.*|, \$@.*| : \$@.*)$', line)
+    return m.group(1) + desugar(m.group(2)) + m.group(3) if m else line
+
+
+def numbered(tables):
+    out = {}
+    for title, lines in tables.items():
+        m = re.match(r'^sil_witness_table (?:\w+ )*<([\w, ]+?)(?: where .*?)?> ', title)
+        names = {n.strip(): 'τ_0_%d' % i for i, n in enumerate(m.group(1).split(','))} if m else {}
+        if names and not title.count('τ_'):
+            change = lambda s: re.sub(r'(?<![\w.#$@"])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], s)
+            title, lines = change(title), [l if l.startswith(('method', 'base_protocol')) else change(l) for l in lines]
+        out[title] = [member(l) for l in lines]
+    return out
 
 
 def successors(ins):
@@ -123,7 +188,8 @@ def flat(f):
                         where[t] = len(where)
                         queue.append(t)
                     return 'bb%d' % where[t]
-                lines.append(re.sub(r'\bbb\d+\b', target, ins))
+                ins = re.sub(r'\bbb\d+\b', target, ins)
+                lines.append(member(ins) if '_method ' in ins else ins)
             if stop:
                 break
     return lines

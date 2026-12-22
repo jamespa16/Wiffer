@@ -159,9 +159,10 @@ extension SgnFunction {
                 if let a = l.address { try initialize(a, v, isInit: true) } else { out[l.index] = try forward(v.isAddress ? managed(try load(try forward(v), take: true)) : v) }
             }
         }
+        let v = try returnValue(out.compactMap { $0 })
         try emitCleanups(to: 0)
         cleanups = []
-        try emitReturn(out.compactMap { $0 })
+        try emitReturn(value: v)
         returnDest.map { erase($0.block) }
         returnDest = nil
         try emitOtherWaysOut()
@@ -247,7 +248,7 @@ extension SgnFunction {
         let y = info.type.node.function!.yields
         guard y.count == values.count else { throw unsupported("a witness that yields in another number") }
         for (v, p) in zip(values, y) where nsilIsIndirect(p.convention, true) != v.isAddress { throw unsupported("a witness that yields in another form") }
-        try yield(values.map { $0.value! }, u)
+        try yield(values.map { $0.value! }, u, isThunk: true)
         try emitCleanups(to: 0)
         cleanups = []
         try emitReturn([])

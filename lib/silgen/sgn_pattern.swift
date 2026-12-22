@@ -47,7 +47,7 @@ final class SgnLetInit: SgnInit {
         }
         s.variables[decl.id] = SgnVarLoc(value: value, box: nil)
         s.cleanups[Int(cleanup.index)].action = .endLet(value)
-        if hasDebugValue, !decl.name.isEmpty { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
+        if hasDebugValue, !decl.name.isEmpty, !s.isDerivedEquality { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
@@ -69,7 +69,7 @@ final class SgnBoxInit: SgnAddressInit {
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
         var a = NsilInstSpec(.allocBoxInst)
         a.types = [BridgedType(boxType)]
-        if isDescribed { a.variable = s.debugVariable(s.types.text(d.name), isLet: isLet, argument: argument) }
+        if isDescribed, !s.isDerived { a.variable = s.debugVariable(s.types.text(d.name), isLet: isLet, argument: argument) }
         if t.isMoveOnly() { a.flags |= 1 << UInt32(NsilBit.moveable) }
         var b = try s.value(a)
         if let mark { b = try s.markUninitialized(b, mark) }
@@ -108,7 +108,7 @@ final class SgnGlobalInit: SgnAddressInit {
         var p = try s.single(s.builder().createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil)))
         if isUninitialized { p = try s.markUninitialized(p, .variable) }
         super.init(p)
-        s.variables[d.id] = SgnVarLoc(value: p, box: nil)
+        s.variables[d.id] = SgnVarLoc(value: p, box: nil, enforcement: p.bridged.getType().isMoveOnly() ? 3 : -1)
     }
 }
 
@@ -266,7 +266,7 @@ extension SgnFunction {
         let lt = x.bridged.getType()
         let moved = try single(builder().createMoveValue(try forward(value).bridged, isLexical(lt), false, true))
         push(.endLet(moved))
-        try debugValue(moved, "$match", isLet: true)
+        if isInit { try debugValue(moved, "$match", isLet: true) }
         matchValue = SgnValue(moved)
         _ = t
     }
@@ -292,7 +292,7 @@ extension SgnFunction {
             }
             let test: Value
             if node.kind == .availableCondition { test = try integerLiteral(ast.builtinInteger(width: 1), 1) } else {
-                test = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c, .none))), 0) }
+                test = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(c, .none))) }, 0)
             }
             let out = makeBlock(), next = makeBlock()
             try condBranch(test, next, out)

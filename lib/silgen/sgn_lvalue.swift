@@ -274,7 +274,7 @@ extension SgnFunction {
                 if at.value.bridged.getType().ast.node.kind.isReference { out.parts.append(.ownership(t)) } else { out.parts.append(.borrow) }
                 return out
             }
-            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) ? at.enforcement : -1, isRValue: false)]
+            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
         } else {
             guard d.parent?.kind == .module || d.isStatic else { throw error("internal error: \(types.text(d.name)) isn't known here") }
             out.parts = [.value(SgnValue(try globalAddress(d), isLValue: true), enforcement: isMutable(d) && isMoveOnly(t) ? 3 : -1, isRValue: false)]
@@ -424,14 +424,24 @@ extension SgnFunction {
             return SgnValue(to)
         }
         let kept = base
-        access(isTrivial(t) ? .nothing : .destroyAddr(to)) { (s) throws(SgnError) in
+        let release = isTrivial(t) ? SgnCleanupHandle.none : access(.destroyAddr(to))
+        // On the way out of a coroutine or because of an error it is written back too.
+        func back(_ s: SgnFunction, isFinal: Bool) throws(SgnError) {
             let depth = s.cleanups.count, access = s.accesses.count
-            let written = try s.load(to, take: true)
-            let value = s.isLoadable(t) ? s.managed(written) : SgnValue(to)
+            let value: SgnValue
+            if s.isLoadable(t) {
+                if isFinal { try s.forward(release) }
+                value = s.managed(try s.load(to, take: isFinal))
+            } else if isFinal { value = SgnValue(to, release) } else {
+                let copy = try s.temporary(t)
+                try s.copyAddr(to, copy, take: false, initialize: true)
+                value = SgnValue(copy, s.push(.destroy(copy)))
+            }
             try s.set(p, .value(try s.rvalue(l.type, value)), kept)
             try s.endAccesses(to: access)
             try s.popCleanups(to: depth)
         }
+        access(.custom { (s, _) throws(SgnError) in try back(s, isFinal: false) }) { (s) throws(SgnError) in try back(s, isFinal: true) }
         return SgnValue(to, isLValue: true)
     }
 

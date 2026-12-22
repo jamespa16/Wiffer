@@ -463,7 +463,7 @@ extension SgnEmitter {
             let i = NsilFunctionInfo()
             i.representation = .Thick
             let list = params.map { type(full($0.type, $0.flags)) }
-            if params.contains(where: { written($0.flags) != .Direct_Unowned }) { i.parameters = zip(params, list).map { BridgedParameterInfo($1.canonical, written($0.flags)) } }
+            if params.contains(where: { written($0.flags) != .Direct_Unowned || $0.flags.contains(.noImplicitCopy) }) { i.parameters = zip(params, list).map { writtenParameter($1, $0.flags) } }
             change(i)
             return ast.functionType(parameters: list, result: result, i)
         }
@@ -601,7 +601,6 @@ extension SgnEmitter {
         guard let made = own.nsilConformances.first(where: { $0.node.proto === p }) else { throw SgnError("internal error: a conformance that isn't declared") }
         let sig = sema.signature(of: c.context) ?? sema.signature(of: c.nominal)
         made.node.signature = signature(sig)
-        made.node.moduleName = ast.identifier(types.text(mainModule.name))
         var entries: [BridgedWitnessTableEntry] = []
         let me = types.param(0, 0), type = sema.selfType(of: c.nominal)
         sema.ensureRules(for: c.proto)
@@ -682,9 +681,31 @@ extension SgnEmitter {
         let name = names.witness(r, c)
         if let f = module.function(named: name) { return f }
         // The requirement's type for this conformance; its own parameters come after the type's.
-        let own = sema.genericParams(of: w.requirement), levels = sema.genericLevels(of: c.nominal)
-        let theirs = own.isEmpty ? sema.signature(of: c.context) ?? sema.signature(of: c.nominal) : sema.environment(w.requirement, c).signature
-        let abstract = info(k).type, sig = own.isEmpty ? made.node.signature : signature(theirs), me = type(sema.selfType(of: c.nominal))
+        let own = sema.genericParams(of: w.requirement)
+        var levels = sema.genericLevels(of: c.nominal), self_ = sema.selfType(of: c.nominal), arguments = w.substitutions
+        var theirs = own.isEmpty ? sema.signature(of: c.context) ?? sema.signature(of: c.nominal) : sema.environment(w.requirement, c).signature
+        var sig = own.isEmpty ? made.node.signature : signature(theirs)
+        if arguments.isEmpty { arguments = contextArguments(of: decl(target), for: self_) }
+        if c.nominal.kind == .class, !c.nominal.modifiers.contains(.final), decl(target).parent?.selfNominal?.kind == .protocol {
+            // A protocol extension's member sees the subclass: `Self` is a parameter, before the class's own.
+            let first = types.param(0, 0), object = self_
+            func shifted(_ t: SwlType) -> SwlType {
+                sema.substitute(t) { p in
+                    guard self.types.kind(p) == .param else { return nil }
+                    let payload = self.types.payload(p)
+                    return self.types.make(.param, payload + 1 << 16, [])
+                }
+            }
+            var requirements = [SwlRequirement.superclass(first, shifted(object))]
+            for x in [names.copyable, names.escapable] { if let x { requirements.append(.conforms(first, x)) } }
+            for r in theirs?.requirements ?? [] { requirements.append(r.with(shifted(r.subject), r.type.isNone ? r.type : shifted(r.type))) }
+            arguments = arguments.map { $0 == object ? first : shifted($0) }
+            theirs = sema.signature([first] + (theirs?.params ?? []).map(shifted), requirements)
+            sig = signature(theirs)
+            self_ = first
+            levels += 1
+        }
+        let abstract = info(k).type, me = type(self_)
         let map = ast.substitutionMap(abstract.node.function!.invocationSignature, [me] + own.indices.map { type(types.param(levels, $0, own[$0].modifiers)) })
         let t = abstract.nsilSubstGenericArgs(map).node.function!.copy()
         t.representation = .WitnessMethod
@@ -702,8 +723,6 @@ extension SgnEmitter {
         shape.signature = theirs
         let i = SgnConstantInfo(k, name, shape, lowered, sig)
         let s = SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context)
-        var arguments = w.substitutions
-        if arguments.isEmpty { arguments = contextArguments(of: decl(target), for: sema.selfType(of: c.nominal)) }
         do throws(SgnError) { try s.emitWitness(target, arguments) } catch {
             module.eraseBody(f)
             f.nsilLinkage = .PublicExternal

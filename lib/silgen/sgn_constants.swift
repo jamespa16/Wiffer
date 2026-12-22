@@ -186,7 +186,7 @@ extension SgnEmitter {
         case .enumElement: return effectiveAccess(d) >= .public
         default: break
         }
-        if c.isForeign, d.parent?.kind == .module { return cName(d)?.isDefined ?? false }
+        if c.isForeign, d.parent?.kind == .module { return false }
         if d.isLocal { return isInlinable(d) }
         if effectiveAccess(d) < .public { return false }
         if c.kind == .allocator, let n = d.parent?.selfNominal, n.kind == .class, !d.modifiers.contains(.convenience) { return true }
@@ -577,6 +577,7 @@ extension SgnEmitter {
             f.nsilSemanticsAttrs.append(ast.string("lazy_getter"))
             f.nsilInlineStrategy = .NoInline
         }
+        if d.derivedFor != nil, d.parent?.selfNominal?.kind == .enum, types.text(d.name) == "==" { f.nsilSemanticsAttrs.append(ast.string("derived_enum_equals")) }
         if c.kind != .defaultArgument, c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
         let sources = d.kind == .accessor ? [d, d.storage ?? d] : [d]
         inlining(sources, f)

@@ -33,6 +33,13 @@ extension SgnFunction {
         case .load:
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(child(), .ownedObject), want.afterSideEffects) }
         case .tupleElement:
+            if let i = want.initialization {
+                // The other elements are ignored one by one.
+                let n = types.tupleElements(type(child())).count
+                guard node.value >= 0, Int(node.value) < n else { throw error("internal error: no such element", id) }
+                try emit(child(), into: SgnTupleInit((0..<n).map { $0 == Int(node.value) ? i : SgnIgnored() }))
+                return .inContext
+            }
             let v = try emit(child(), want.ofProjection)
             let list = elements(v)
             guard node.value >= 0, Int(node.value) < list.count else { throw error("internal error: no such element", id) }
@@ -43,7 +50,7 @@ extension SgnFunction {
             return try emit(child(1), want)
         case .dotSyntaxCall, .constructorRefCall: return try unapplied(id, want)
         case .rebindSelf: return try rebindSelf(id)
-        case .superRef: return try reference(id, want)
+        case .superRef: return SgnRValue(t, try upcast(try single(try reference(id, want)), lowered(t)))
         case .typeRef: return try metatypeValue(t)
         case .tuple: return try tuple(id, want)
         case .array:
@@ -388,7 +395,7 @@ extension SgnFunction {
         let isLoaded = isLoadable(lt)
         var room: Value?
         if !isLoaded { room = try place(for: lt, want) }
-        let condition = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c[0], .none))), 0) }
+        let condition = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(c[0], .none))) }, 0)
         let yes = makeBlock(), no = makeBlock(), next = makeBlock()
         let arg = isLoaded ? argument(next, lt) : nil
         try condBranch(condition, yes, no)
@@ -598,7 +605,10 @@ extension SgnFunction {
 
     private func assignment(_ id: Int32) throws(SgnError) {
         let to = body.child(id, 0), from = body.child(id, 1), k = body[stripped(to)].kind
-        if k == .discardAssignment { return try ignored(from) }
+        if k == .discardAssignment {
+            guard body[from].kind == .load else { return try ignored(from) }
+            return try scope { () throws(SgnError) in _ = try self.load(try self.lvalue(self.body.child(from, 0), .ignoredRead), .none) }
+        }
         if k == .tuple {
             try scope { () throws(SgnError) in
                 var places: [(SgnLValue?, Int)] = []
@@ -615,8 +625,8 @@ extension SgnFunction {
         }
         try scope { () throws(SgnError) in
             if self.body[from].kind == .load {
-                let l = try self.lvalue(self.body.child(from, 0), .ownedAddress)
-                return try self.copy(l, try self.lvalue(to, .write))
+                let place = try self.lvalue(to, .write)
+                return try self.copy(try self.lvalue(self.body.child(from, 0), .ownedAddress), place)
             }
             let l = try self.lvalue(to, .write)
             try self.assign(.node(from), l)

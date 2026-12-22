@@ -305,7 +305,10 @@ extension SgnMangler {
     /// The name, and what tells it from others of its name.
     mutating func name(of decl: SwlDecl) {
         let text = types.text(decl.name)
-        if sema.isOperatorName(decl.name), let letters = SgnMangler.operatorName(text) {
+        if decl.derivedFor != nil, text == "==", let owner = decl.parent?.selfNominal {
+            // A name that nobody finds.
+            identifier(owner.kind == .enum ? "__derived_enum_equals" : "__derived_struct_equals")
+        } else if sema.isOperatorName(decl.name), let letters = SgnMangler.operatorName(text) {
             identifier(letters)
             if decl.modifiers.contains(.prefix) { op("op") } else if decl.modifiers.contains(.postfix) { op("oP") } else { op("oi") }
         } else { identifier(text.isEmpty ? "_" : text) }

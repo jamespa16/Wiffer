@@ -150,6 +150,10 @@ final class SgnFunction {
     /// The statements of the main file.
     var isTopLevel = false
     var scopeOfFunction: NsilDebugScope?
+    /// Written by the compiler: nothing for the debugger.
+    /// The `==` that the compiler writes: neither accesses for reading nor `let`s to see.
+    var isDerivedEquality: Bool { isDerived && types.text(owner.name) == "==" }
+    var isDerived: Bool { (owner.storage ?? owner).derivedFor != nil }
     /// `$error` has been made known to the debugger.
     var isErrorDescribed = false
     /// The end of the body can't be reached without a value.

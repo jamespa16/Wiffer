@@ -216,11 +216,13 @@ extension SgnFunction {
     }
     private func moveToEnd(_ b: BasicBlock) {}
 
-    func emitReturn(_ values: [Value]) throws(SgnError) {
-        let v: Value
-        if values.isEmpty { v = try emptyTuple() } else if values.count == 1 { v = values[0] } else {
-            v = try tuple(values, BridgedType(ast.tupleType(values.map { $0.bridged.getType().ast })))
-        }
+    func emitReturn(_ values: [Value]) throws(SgnError) { try emitReturn(value: try returnValue(values)) }
+    func returnValue(_ values: [Value]) throws(SgnError) -> Value {
+        if values.isEmpty { return try emptyTuple() }
+        if values.count == 1 { return values[0] }
+        return try tuple(values, BridgedType(ast.tupleType(values.map { $0.bridged.getType().ast })))
+    }
+    func emitReturn(value v: Value) throws(SgnError) {
         try ends(.returnInst, [v])
         block = nil
     }
@@ -454,7 +456,7 @@ extension SgnFunction {
         jumps.removeLast()
         try join(condition.block)
         if block != nil {
-            let c = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(children[1], .none))), 0) }
+            let c = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(children[1], .none))) }, 0)
             let yes = makeBlock()
             try condBranch(c, yes, end.block)
             block = yes
@@ -618,7 +620,8 @@ extension SgnFunction {
             _ = depth
         }
     }
-    func yield(_ values: [Value], _ u: SgnJumpDest) throws(SgnError) {
+    /// A coroutine that this one uses is aborted by a thunk; other code ends it.
+    func yield(_ values: [Value], _ u: SgnJumpDest, isThunk: Bool = false) throws(SgnError) {
         var s = NsilInstSpec(.yieldInst)
         let resume = makeBlock(), unwind = makeBlock(postmatter: true)
         s.operands = values
@@ -627,7 +630,7 @@ extension SgnFunction {
         block = nil
         try at(unwind, postmatter: true) { () throws(SgnError) in
             // What the yielded value needed ends here too.
-            try self.branchThroughCleanups(u, [], isUnwind: true)
+            try self.branchThroughCleanups(u, [], isUnwind: isThunk)
         }
         block = resume
     }

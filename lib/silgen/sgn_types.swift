@@ -199,6 +199,14 @@ final class SgnEmitter {
         flags.contains(.inout) ? .Indirect_Inout : flags.contains(.owned) ? .Direct_Owned : flags.contains(.shared) ? .Direct_Guaranteed : .Direct_Unowned
     }
 
+    /// The same for a formal function type, where `borrowing` isn't `__shared`.
+    func writtenParameter(_ t: BridgedASTType, _ flags: SwlParamFlags) -> BridgedParameterInfo {
+        let isNew = flags.contains(.noImplicitCopy)
+        var c = written(flags)
+        if isNew, c == .Direct_Unowned { c = .Direct_Guaranteed }
+        return BridgedParameterInfo(t.canonical, c, isNew && (c == .Direct_Owned || c == .Direct_Guaranteed) ? 32 : 0)
+    }
+
     /// A parameter's type with `T...` as an array.
     func full(_ type: SwlType, _ flags: SwlParamFlags) -> SwlType {
         guard flags.contains(.variadic), let array = sema.known("Array") else { return type }
@@ -220,7 +228,7 @@ final class SgnEmitter {
         for p in types.functionParams(t) {
             let u = type(full(p.type, p.flags))
             params.append(u)
-            info.parameters.append(BridgedParameterInfo(u.canonical, written(p.flags)))
+            info.parameters.append(writtenParameter(u, p.flags))
         }
         if info.parameters.allSatisfy({ $0.convention == .Direct_Unowned }) { info.parameters = [] }
         return ast.functionType(parameters: params, result: type(types.typeOperand(t, 0)), info)
@@ -287,7 +295,9 @@ final class SgnEmitter {
         let me = sema.selfType(of: decl)
         for c in sema.conformances(of: decl).list {
             guard let p = nominal(c.proto) as? ProtocolDecl, !made.nsilConformances.contains(where: { $0.node.proto === p }) else { continue }
-            conditions.append((ast.declareConformance(made, p), SwlConformanceRef(type: me, proto: c.proto, normal: c)))
+            let one = ast.declareConformance(made, p)
+            one.node.moduleName = ast.identifier(types.text((c.context.module ?? mainModule).name))
+            conditions.append((one, SwlConformanceRef(type: me, proto: c.proto, normal: c)))
         }
         for (made, ref) in conditions {
             made.node.conditionalRequirements = sema.conditionalRequirements(of: ref).filter { r in
