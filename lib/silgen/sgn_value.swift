@@ -200,6 +200,15 @@ extension SgnFunction {
         for r in try add(s).results { out.append(isOwned ? managed(r) : SgnValue(r)) }
         return out
     }
+    /// One element of a tuple in memory that is only lent.
+    func element(_ tuple: Value, _ i: Int) throws(SgnError) -> SgnValue {
+        let a = try tupleElementAddr(tuple, i), et = a.bridged.getType()
+        guard isLoadable(et), et.ast.node.kind != .tuple else { return SgnValue(a) }
+        if isTrivial(et) { return managed(try load(a)) }
+        let b = try loadBorrow(a)
+        push(.endBorrow(b))
+        return SgnValue(b)
+    }
     /// An rvalue of the formal type from a value in one piece.
     func rvalue(_ type: SwlType, _ v: SgnValue) throws(SgnError) -> SgnRValue {
         if v.isInContext { return .inContext }

@@ -523,10 +523,11 @@ extension SgnFunction {
         let plain = BridgedType(ast.silFunctionType(to.ast.node.function!.sgnUnsubstituted()))
         if v.type != from { v = try convertFunction(v, from) }
         let g = try e.reabstractionThunk(from.ast, plain.ast, info.shape.signature, names: f.nsilParameterNames)
+        v = try plusOne(v)
         let fn = try functionRef(g), f = g.bridged.getLoweredFunctionType().getRawType()
         var s = NsilInstSpec(.partialApplyInst)
-        s.operands = [fn, try forward(try plusOne(v))]
-        s.substitutions = f.node.function!.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.node.function!.invocationSignature, e.identity(owner).map { formal($0) })
+        s.operands = [fn, try forward(v)]
+        s.substitutions = f.node.function!.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.node.function!.invocationSignature, (owner.kind == .module ? info.shape.signature?.params ?? [] : e.identity(owner)).map { formal($0) })
         s.types = [BridgedType(nsilPartialApplyType(f.nsilSubstGenericArgs(s.substitutions), 1, .Direct_Guaranteed, isOnStack: false, erasedIsolation: false, nil))]
         s.flags = 1 << UInt32(NsilBit.unknownIsolation)
         let made = managed(try value(s))

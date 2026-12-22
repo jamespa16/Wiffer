@@ -162,6 +162,13 @@ extension SgnMangler {
         if !pattern.isEmpty() {
             let g = pattern.map == nil ? BridgedGenericSignature() : pattern.signature
             guard !g.isNull, g.node.requirements.isEmpty else { isGood = false; return }
+            // They aren't known to be Copyable, Deinitable or Escapable.
+            for p in g.node.params {
+                for bit in [0, 2, 1] {
+                    op("Ri", index: bit)
+                    parameterIndex("", p.node.a, p.node.b)
+                }
+            }
             if g.node.params.count == 1 { op("l") } else { op("r"); index(g.node.params.count - 1); op("l") }
             op("y")
             for t in pattern.replacements { lowered(t, sig, e, &isGood, depth + 1) }

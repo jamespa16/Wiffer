@@ -740,7 +740,7 @@ extension SgnFunction {
         guard Int(node.value) < p.count else { throw error("internal error: no such parameter", id) }
         let k = e.defaultArgument(d, Int(node.value))
         let escaping = types.sgnEscaping(t)
-        let v = try call(callee(.constant(k), k, k.kind == .initialValue ? e.contextArguments(of: d, for: t) : subs), nil, [], escaping, escaping == t ? want : .none)
+        let v = try call(callee(.constant(k), k, k.kind == .initialValue ? e.contextArguments(of: d, for: t) : subs), nil, [], escaping, escaping == t ? want : .none, functionFirst: true)
         return escaping == t ? v : SgnRValue(t, try converted(try single(v), want.function ?? lowered(t)))
     }
 

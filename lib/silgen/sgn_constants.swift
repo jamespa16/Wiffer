@@ -159,7 +159,7 @@ extension SgnEmitter {
         // A member is no better known than its type.
         var up = d.kind == .accessor ? d.storage?.parent : d.parent
         while let x = up, a > .private, x.kind != .module {
-            if let n = x.selfNominal { a = min(a, sema.access(of: n)) }
+            if let n = x.selfNominal, !has(n, "usableFromInline") { a = min(a, sema.access(of: n)) }
             up = x.parent
         }
         if a >= .public { return .public }

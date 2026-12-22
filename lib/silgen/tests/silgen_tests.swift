@@ -9,7 +9,7 @@ func libTests(_ t: Tests) {
     let cases = ["structs", "calls", "initializers", "classes", "observers", "witnesses", "toplevel", "delegation", "convenience", "inlinearrays", "programs",
                  "noreturn", "loops", "places", "literals", "public", "statics", "errors", "closures", "patterns", "optionals", "rethrowing", "names",
                  "thunks", "weakself", "walks", "devices", "chains", "conformances", "collections", "hashing", "functionnames", "cases", "captures", "numbering",
-                 "drivers", "documents", "engine", "tasks"]
+                 "drivers", "documents", "engine", "tasks", "mainlocals", "scripts", "columns", "methodvalues"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")

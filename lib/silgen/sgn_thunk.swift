@@ -72,6 +72,13 @@ private struct SgnResultLeaf {
     /// Which of the values returned directly.
     var index = 0
 }
+/// An argument of a thunk, or what is left of a tuple in memory from its element `next` on.
+private struct SgnGiven {
+    var value: SgnValue
+    var next = -1
+    /// Of what comes next, as a value.
+    var type: BridgedType { next < 0 ? value.type.getObjectType() : value.type.getTupleElementType(next).getObjectType() }
+}
 /// What becomes of a result of the function called.
 private struct SgnResultStep {
     /// Memory for it alone, or nil: it is returned directly, or already in its place.
@@ -115,8 +122,11 @@ extension SgnFunction {
     func emitThrough(_ c: SgnCallee, _ given: [SgnValue]) throws(SgnError) {
         let target = c.type.nsilSubstGenericArgs(c.substitutions), theirs = target.node.function!
         let wanted = nsilArgumentTypes(target, module.hasLoweredAddresses).suffix(theirs.parameters.count)
-        var queue = given, args: [SgnValue] = []
-        for (t, p) in zip(wanted, theirs.parameters) { args.append(try translated(&queue, t, p.convention, 0)) }
+        var queue = given.map { SgnGiven(value: $0) }, args: [SgnValue] = []
+        for (t, p) in zip(wanted, theirs.parameters) {
+            let v = try translated(&queue, t, p.convention, 0)
+            args.append(p.convention == .Direct_Guaranteed ? try scopeBorrowed(v) : v)
+        }
         guard queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
         if theirs.coroutineKind != 0 { return try yielding(c, args) }
 
@@ -212,14 +222,27 @@ extension SgnFunction {
     }
 
     /// The next argument, or a tuple of the next ones.
-    private func translated(_ queue: inout [SgnValue], _ t: BridgedType, _ c: BridgedArgumentConvention, _ depth: Int) throws(SgnError) -> SgnValue {
+    /// The next argument; the elements of a tuple in memory are only read when they are needed.
+    private func pop(_ queue: inout [SgnGiven]) throws(SgnError) -> SgnValue {
+        let g = queue[0]
+        guard g.next >= 0, let v = g.value.value else {
+            queue.removeFirst()
+            return g.value
+        }
+        if g.next + 1 == v.bridged.getType().getNumTupleElements() { queue.removeFirst() } else { queue[0].next += 1 }
+        return try element(v, g.next)
+    }
+    private func split(_ v: SgnValue, _ queue: inout [SgnGiven]) throws(SgnError) {
+        if v.isAddress, !v.hasCleanup, v.type.getNumTupleElements() > 0 { queue.insert(SgnGiven(value: v, next: 0), at: 0) } else {
+            queue.insert(contentsOf: try elements(v).map { SgnGiven(value: $0) }, at: 0)
+        }
+    }
+
+    private func translated(_ queue: inout [SgnGiven], _ t: BridgedType, _ c: BridgedArgumentConvention, _ depth: Int) throws(SgnError) -> SgnValue {
         guard depth < 50 else { throw unsupported("tuples in tuples") }
         let want = t.getObjectType()
-        if want.sgnIsTuple, queue.first?.type.getObjectType() != want {
-            if let v = queue.first, v.type.getObjectType().sgnIsTuple, !v.isLValue {
-                queue.removeFirst()
-                queue.insert(contentsOf: try elements(v), at: 0)
-            }
+        if want.sgnIsTuple, queue.first?.type != want {
+            if let g = queue.first, g.type.sgnIsTuple, !g.value.isLValue { try split(try pop(&queue), &queue) }
             let to = try temporary(want), depthOfCleanups = cleanups.count
             for i in 0..<want.getNumTupleElements() {
                 let at = try tupleElementAddr(to, i)
@@ -229,11 +252,11 @@ extension SgnFunction {
             let whole = SgnValue(to, isTrivial(to) ? .none : push(.destroy(to)))
             return try adjusted(whole, t, c)
         }
-        guard let v = queue.first else { throw unsupported("a function whose arguments come in another number") }
-        queue.removeFirst()
+        guard !queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
+        let v = try pop(&queue)
         if v.isLValue { return v }
         if v.type.getObjectType().sgnIsTuple, !want.sgnIsTuple {
-            queue.insert(contentsOf: try elements(v), at: 0)
+            try split(v, &queue)
             return try translated(&queue, t, c, depth + 1)
         }
         // Another function has to be a value.
