@@ -41,6 +41,8 @@ CFLAGS = TARGET + ['-O1', '-ffreestanding', '-fno-stack-protector', '-mno-red-zo
 CAUSES = {
     'linkage/weak_linkage_bug': 'vtable slots come from the class declaration upstream, and the SIL text of the module has only the sil_vtable',
     'sensitive': '@sensitive is not honoured: the stack is not cleared',
+    'weak-basic': "the order of two releases: LLVM's Swift ARC passes move them upstream; swiftc with -disable-swift-specific-llvm-optzns releases as we do",
+    'weak-box-ops': "the order of two releases: LLVM's Swift ARC passes move them upstream; swiftc with -disable-swift-specific-llvm-optzns releases as we do",
 }
 
 
