@@ -10,7 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 /// An operand of an instruction.
 public struct Operand : CustomStringConvertible, NoReflectionChildren, Equatable {
@@ -27,7 +27,7 @@ public struct Operand : CustomStringConvertible, NoReflectionChildren, Equatable
 
   public var value: Value { bridged.getValue().value }
 
-  public func set(to value: Value, _ context: some MutatingContext) {
+  public func set(to value: Value, _ context: any MutatingContext) {
     instruction.setOperand(at: index, to: value, context)
   }
 
@@ -49,7 +49,7 @@ public struct Operand : CustomStringConvertible, NoReflectionChildren, Equatable
 
   public func canAccept(ownership: Ownership) -> Bool { bridged.canAcceptOwnership(ownership._bridged) }
 
-  public func changeOwnership(from: Ownership, to: Ownership, _ context: some MutatingContext) {
+  public func changeOwnership(from: Ownership, to: Ownership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.changeOwnership(from._bridged, to._bridged)
     context.notifyInstructionChanged(instruction)
@@ -58,7 +58,7 @@ public struct Operand : CustomStringConvertible, NoReflectionChildren, Equatable
   public var description: String { "operand #\(index) of \(instruction)" }
 }
 
-public struct OperandArray : RandomAccessCollection, CustomReflectable {
+public struct OperandArray : RandomAccessCollection {
   private let base: OptionalBridgedOperand
   public let count: Int
   
@@ -88,11 +88,6 @@ public struct OperandArray : RandomAccessCollection, CustomReflectable {
     let idx = base.distanceTo(operand.bridged)
     assert(self[idx].bridged.op == operand.bridged.op)
     return idx
-  }
-  
-  public var customMirror: Mirror {
-    let c: [Mirror.Child] = map { (label: nil, value: $0.value) }
-    return Mirror(self, children: c)
   }
   
   /// Returns a sub-array defined by `bounds`.
@@ -191,7 +186,7 @@ extension Sequence where Element == Operand {
     self.lazy.filter{ $0.instruction is I }.lazy.map { $0.instruction as! I }
   }
 
-  public func replaceAll(with replacement: Value, _ context: some MutatingContext) {
+  public func replaceAll(with replacement: Value, _ context: any MutatingContext) {
     for use in self {
       use.set(to: replacement, context)
     }
@@ -216,12 +211,14 @@ extension Operand {
       return false
     }
     switch instruction {
-    case is StoringInstruction:
+    case NsilProtocolPattern.StoringInstruction:
       return true
-    case let srcDestInst as SourceDestAddrInstruction
-           where srcDestInst.destinationOperand == self:
+    case let srcDestInst_ where srcDestInst_.nsilAsSourceDestAddrInstruction != nil
+           && (srcDestInst_.nsilAsSourceDestAddrInstruction!.destinationOperand == self):
+      let srcDestInst = srcDestInst_.nsilAsSourceDestAddrInstruction!
       return true
-    case let apply as FullApplySite:
+    case let apply_ where apply_.nsilAsFullApplySite != nil:
+      let apply = apply_.nsilAsFullApplySite!
       return apply.isIndirectResult(operand: self)
     default:
       return false

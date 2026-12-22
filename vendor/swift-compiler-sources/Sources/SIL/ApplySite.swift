@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 /// Argument conventions indexed on an apply's operand.
 ///
@@ -476,7 +476,7 @@ let addressableTest = Test("addressable_arguments") {
   function, arguments, context in
 
   let operand = arguments.takeOperand()
-  guard let apply = operand.instruction as? ApplySite, let argIdx = apply.calleeArgumentIndex(of: operand) else {
+  guard let apply = operand.instruction.nsilAsApplySite, let argIdx = apply.calleeArgumentIndex(of: operand) else {
     fatalError("tested operand must be an apply argument")
   }
   let isAddressable = apply.isAddressable(operand: operand)

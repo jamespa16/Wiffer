@@ -36,7 +36,7 @@ public final class PostOrderBlockIterator : IteratorProtocol {
   /// The current path of the depth-first walk, with the index of the next successor to visit.
   private var path: Stack<(block: BasicBlock, nextSuccessor: Int)>
 
-  init(_ function: Function, _ context: some Context) {
+  init(_ function: Function, _ context: any Context) {
     self.visited = BasicBlockSet(context)
     self.path = Stack(context)
     if let entryBlock = function.blocks.first {

@@ -10,11 +10,11 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
-final public class GlobalVariable : CustomStringConvertible, HasShortDescription, Hashable {
+final public class GlobalVariable : NsilGlobalNode, CustomStringConvertible, HasShortDescription, Hashable {
   public var varDecl: VarDecl? {
     bridged.getDecl().getAs(VarDecl.self)
   }

@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 extension TypeProperties {
   // Lowers the AST type to a SIL type - in a specific function.
@@ -111,7 +111,7 @@ extension DiagnosticEngine {
   }
 }
 
-extension Diagnostic where SourceLocation == Location {
+extension SILDiagnostic where SourceLocation == Location {
   public init(_ id: DiagID, _ arguments: DiagnosticArgument..., at location: Location) {
     self.init(id, arguments, at: location)
   }

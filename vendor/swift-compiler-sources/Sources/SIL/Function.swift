@@ -10,12 +10,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-import Basic
-import AST
-import SILBridging
+// import Basic
+// import AST
+// import SILBridging
 
 @_semantics("arc.immortal")
-final public class Function : CustomStringConvertible, HasShortDescription, Hashable {
+final public class Function : NsilFunctionNode, CustomStringConvertible, HasShortDescription, Hashable {
   public private(set) var effects = FunctionEffects()
 
   public var name: StringRef {
@@ -66,7 +66,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
   public var hasOwnershipForTrivialValues: Bool {
     bridged.hasOwnership()
   }
-  public func set(hasOwnershipForTrivialValues: Bool, _ context: some MutatingContext) {
+  public func set(hasOwnershipForTrivialValues: Bool, _ context: any MutatingContext) {
     bridged.setOwnershipForTrivialValues(hasOwnershipForTrivialValues)
   }
 
@@ -80,7 +80,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
   ///
   /// This is false for functions which are de-serialized from another module - e.g. from the
   /// standard library - and for specializations of such functions.
-  public func isInCurrentModule(_ context: some Context) -> Bool {
+  public func isInCurrentModule(_ context: any Context) -> Bool {
     parentModule == context.currentModuleContext
   }
 
@@ -137,8 +137,8 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
     SubstitutionMap(bridged: bridged.getForwardingSubstitutionMap())
   }
 
-  public func mapTypeIntoEnvironment(_ type: AST.`Type`) -> AST.`Type` {
-    return AST.`Type`(bridged: bridged.mapTypeIntoEnvironment(type.bridged))
+  public func mapTypeIntoEnvironment(_ type: ASTType) -> ASTType {
+    return ASTType(bridged: bridged.mapTypeIntoEnvironment(type.bridged))
   }
 
   public func mapTypeIntoEnvironment(_ type: Type) -> Type {
@@ -154,7 +154,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
 
   public var entryBlock: BasicBlock { blocks.first! }
 
-  public func appendNewBlock(_ context: some MutatingContext) -> BasicBlock {
+  public func appendNewBlock(_ context: any MutatingContext) -> BasicBlock {
     context.notifyBranchesChanged()
     return context._bridged.appendBlock(bridged).block
   }
@@ -188,7 +188,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
   
   public var returnInstruction: ReturnInstruction? {
     for block in blocks.reversed() {
-      if let retInst = block.terminator as? ReturnInstruction { return retInst }
+      if let retInst = block.terminator.nsilAsReturnInstruction { return retInst }
     }
     return nil
   }
@@ -331,7 +331,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
       fatalError()
     }
   }
-  public func set(thunkKind: ThunkKind, _ context: some MutatingContext) {
+  public func set(thunkKind: ThunkKind, _ context: any MutatingContext) {
     context.notifyEffectsChanged()
     switch thunkKind {
     case .noThunk:                 bridged.setThunk(.IsNotThunk)
@@ -378,7 +378,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
   public var needsStackProtection: Bool {
     bridged.needsStackProtection()
   }
-  public func set(needStackProtection: Bool, _ context: some MutatingContext) {
+  public func set(needStackProtection: Bool, _ context: any MutatingContext) {
     context.notifyEffectsChanged()
     bridged.setNeedStackProtection(needStackProtection)
   }
@@ -412,7 +412,7 @@ final public class Function : CustomStringConvertible, HasShortDescription, Hash
       default: fatalError("unknown performance constraint")
     }
   }
-  public func set(isPerformanceConstraint: Bool, _ context: some MutatingContext) {
+  public func set(isPerformanceConstraint: Bool, _ context: any MutatingContext) {
     context.notifyEffectsChanged()
     bridged.setIsPerformanceConstraint(isPerformanceConstraint)
   }
@@ -611,7 +611,7 @@ extension Function {
     }
   }
 
-  public func modifyEffects(_ context: some MutatingContext, _ body: (inout FunctionEffects) -> ()) {
+  public func modifyEffects(_ context: any MutatingContext, _ body: (inout FunctionEffects) -> ()) {
     context.notifyEffectsChanged()
     body(&effects)
   }
@@ -624,15 +624,12 @@ extension Function {
     BridgedFunction(obj: SwiftObject(self))
   }
 
-  static func register() {
+  /// Upstream registers these with C++; see NsilEffectFunctions.
+  static func nsilEffectFunctions() -> NsilEffectFunctions {
     func checkLayout(_ p: UnsafeMutablePointer<FunctionEffects>,
-                     data: UnsafeMutableRawPointer, size: Int) {
-      assert(MemoryLayout<FunctionEffects>.size <= size, "wrong FunctionInfo size")
-      assert(UnsafeMutableRawPointer(p) == data, "wrong FunctionInfo layout")
-    }
+                     data: UnsafeMutableRawPointer, size: Int) {}
 
-    let metatype = unsafeBitCast(Function.self, to: SwiftMetatype.self)
-    BridgedFunction.registerBridging(metatype,
+    return NsilEffectFunctions(
       // initFn
       { (f: BridgedFunction, data: UnsafeMutableRawPointer, size: Int) in
         checkLayout(&f.function.effects, data: data, size: size)
@@ -748,7 +745,7 @@ extension Function {
       { (f: BridgedFunction, bridgedArgOp: BridgedOperand, bridgedAddr: BridgedValue) -> Bool in
         let argOp = Operand(bridged: bridgedArgOp)
         let addr = bridgedAddr.value
-        let applySite = argOp.instruction as! FullApplySite
+        let applySite = argOp.instruction.nsilAsFullApplySite!
         let addrPath = addr.accessPath
         let calleeArgIdx = applySite.calleeArgumentIndex(of: argOp)!
         let convention = applySite.convention(of: argOp)!
@@ -765,7 +762,7 @@ extension Function {
       { (f: BridgedFunction, bridgedArgOp: BridgedOperand, bridgedAddr: BridgedValue) -> Bool in
         let argOp = Operand(bridged: bridgedArgOp)
         let addr = bridgedAddr.value
-        let applySite = argOp.instruction as! FullApplySite
+        let applySite = argOp.instruction.nsilAsFullApplySite!
         let addrPath = addr.accessPath
         let calleeArgIdx = applySite.calleeArgumentIndex(of: argOp)!
         let convention = applySite.convention(of: argOp)!

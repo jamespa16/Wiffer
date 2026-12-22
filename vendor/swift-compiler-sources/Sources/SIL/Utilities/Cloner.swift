@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
-import AST
+// import SILBridging
+// import AST
 
 /// Clones the initializer value of a GlobalVariable.
 ///

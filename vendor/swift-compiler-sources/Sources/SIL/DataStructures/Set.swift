@@ -10,12 +10,12 @@
 //
 //===----------------------------------------------------------------------===//
 
-import SILBridging
+// import SILBridging
 
 public protocol IntrusiveSet : CustomStringConvertible, NoReflectionChildren {
   associatedtype Element
 
-  init(_ context: some Context)
+  init(_ context: any Context)
   mutating func insert(_ element: Element) -> Bool
   mutating func erase(_ element: Element)
   func contains(_ element: Element) -> Bool
@@ -35,7 +35,7 @@ public struct BasicBlockSet : IntrusiveSet {
   private let context: BridgedContext
   private let bridged: BridgedBasicBlockSet
     
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.context = context._bridged
     self.bridged = self.context.allocBasicBlockSet()
   }
@@ -80,7 +80,7 @@ public struct ValueSet : IntrusiveSet {
   private let context: BridgedContext
   private let bridged: BridgedNodeSet
     
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.context = context._bridged
     self.bridged = self.context.allocNodeSet()
   }
@@ -139,7 +139,7 @@ public struct SpecificInstructionSet<InstType: Instruction> : IntrusiveSet {
   private let context: BridgedContext
   private let bridged: BridgedNodeSet
     
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.context = context._bridged
     self.bridged = self.context.allocNodeSet()
   }
@@ -181,7 +181,7 @@ public struct SpecificInstructionSetWithCount<InstType: Instruction> : Intrusive
   public private(set) var count = 0
   private var underlyingSet: SpecificInstructionSet<InstType>
 
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.underlyingSet = SpecificInstructionSet(context)
   }
 
@@ -228,7 +228,7 @@ public struct OperandSet : IntrusiveSet {
   private let context: BridgedContext
   private let bridged: BridgedOperandSet
 
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.context = context._bridged
     self.bridged = self.context.allocOperandSet()
   }
@@ -282,7 +282,7 @@ extension IntrusiveSet {
     }
   }
 
-  public init(insertContentsOf source: some Sequence<Element>, _ context: some Context) {
+  public init(insertContentsOf source: some Sequence<Element>, _ context: any Context) {
     self.init(context)
     insert(contentsOf: source)
   }
@@ -301,7 +301,7 @@ public struct IterableSet<Set: IntrusiveSet> : CollectionLikeSequence {
   // Elements which are in `list. This is different from `set` if elements get erased.
   private var inList: Set
 
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.set = Set(context)
     self.list = Stack(context)
     self.inList = Set(context)

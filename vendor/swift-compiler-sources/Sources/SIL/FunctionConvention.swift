@@ -10,8 +10,8 @@
 //
 //===----------------------------------------------------------------------===//
 
-import AST
-import SILBridging
+// import AST
+// import SILBridging
 
 /// SIL function parameter and result conventions based on the AST
 /// function type and SIL stage.
