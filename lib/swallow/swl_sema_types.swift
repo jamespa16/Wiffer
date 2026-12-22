@@ -282,8 +282,9 @@ public final class SwlTypes {
 
     // MARK: Reading types
 
-    @inline(__always) func kind(_ t: SwlType) -> SwlTypeKind { nodes[Int(t.id)].kind }
-    @inline(__always) func flags(_ t: SwlType) -> SwlTypeFlags { nodes[Int(t.id)].flags }
+    /// `none` is as good as an error.
+    @inline(__always) func kind(_ t: SwlType) -> SwlTypeKind { t.id < 0 ? .error : nodes[Int(t.id)].kind }
+    @inline(__always) func flags(_ t: SwlType) -> SwlTypeFlags { t.id < 0 ? .hasError : nodes[Int(t.id)].flags }
     @inline(__always) func payload(_ t: SwlType) -> Int32 { nodes[Int(t.id)].a }
     @inline(__always) func operandCount(_ t: SwlType) -> Int { Int(nodes[Int(t.id)].count) }
     @inline(__always) func operand(_ t: SwlType, _ i: Int) -> Int32 { operands[Int(nodes[Int(t.id)].first) + i] }

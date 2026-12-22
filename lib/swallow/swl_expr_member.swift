@@ -17,7 +17,16 @@ extension SwlExprChecker {
         var out: [SwlDecl] = []
         func add(_ list: [SwlDecl]) { for d in list where !out.contains(where: { $0 === d }) { out.append(d) } }
         switch types.kind(type) {
-        case .nominal: out = sema.lookupMembers(name, of: decl(type), from: context)
+        case .nominal:
+            let owner = decl(type), all = sema.lookupMembers(name, of: owner, from: context)
+            if owner.kind == .protocol { out = all; break }
+            // A requirement is what the type meets it with.
+            var me = SwlType.none
+            for d in all {
+                guard let proto = d.parent, proto.kind == .protocol else { add([d]); continue }
+                if me.isNone { me = sema.selfType(of: owner) }
+                if let ref = sema.conformance(of: me, to: proto), let found = sema.witness(for: d, in: ref) { add([found]) }
+            }
         case .param, .member, .opaque:
             if let signature, types.isTypeParameter(type) {
                 for p in signature.protocols(of: type) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }

@@ -349,6 +349,11 @@ extension SwlExprChecker {
         func one(_ v: Int) { if !seen.contains(v) { seen.append(v); f(v) } }
         variables(in: c.a, one)
         if !c.b.isNone { variables(in: c.b, one) }
+        // What the overloads are members of.
+        if c.kind == .disjunction {
+            var last = SwlType.none
+            for choice in choices[Int(c.extra)] where !choice.base.isNone && choice.base != last { last = choice.base; variables(in: last, one) }
+        }
     }
     func retire(_ id: Int32) {
         trail.append(SwlTrail(op: .state, index: id, a: Int32(states[Int(id)].rawValue)))
