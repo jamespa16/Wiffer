@@ -147,10 +147,14 @@ final class CgChecker {
             default: break
             }
         }
-        if x.readsFlags && !(i > 0 && (m.insts[i - 1].readsFlags || setsFlags(m.insts[i - 1]))) { problem = "reads flags nobody set"; return }
+        if x.readsFlags && !(i > 0 && (m.insts[i - 1].readsFlags || setsFlags(i - 1))) { problem = "reads flags nobody set"; return }
     }
-    private func setsFlags(_ x: CgMInst) -> Bool {
+    private func setsFlags(_ i: Int) -> Bool {
+        let x = m.insts[i]
         switch x.op {
+        // A comparison with 0 that forward.swift took out
+        case .head: return x.keepFlags && i > 0 && setsFlags(i - 1)
+        case .shiftRI, .unary: return x.keepFlags
         case .cmpRR, .cmpRI, .cmpRM, .cmpMR, .cmpMI, .testRR, .testRI, .btRI, .ucomis, .ucomisM, .cmpxchg, .bitscan: return true
         case .aluRR, .aluRI, .aluRM, .aluSelf, .imulRR, .imulRM, .imulRI, .imulSelf, .mulWide, .call, .callR, .callM, .adjustSP: return x.keepFlags
         default: return false

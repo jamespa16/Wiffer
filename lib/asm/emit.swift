@@ -480,7 +480,8 @@ final class AsmEmitter {
         form(size: size, prefix: prefix, map: 1, opcode, reg: dst, src)
     }
     func bt(_ size: Int, _ rm: AsmRM, _ bit: Int) { form(size: size, map: 1, 0xa3, reg: bit, rm) }
-    func btImm(_ size: Int, _ rm: AsmRM, _ bit: UInt8) { form(size: size, map: 1, 0xba, reg: 4, rm, tail: 1); byte(bit) }
+    /// bt; `digit` 5: bts, 6: btr, 7: btc.
+    func btImm(_ size: Int, _ rm: AsmRM, _ bit: UInt8, digit: Int = 4) { form(size: size, map: 1, 0xba, reg: digit, rm, tail: 1); byte(bit) }
     func setcc(_ cc: UInt8, _ rm: AsmRM) { form(size: 4, map: 1, 0x90 + cc, reg: 0, rm, rmIsByte: true) }
     func cmov(_ cc: UInt8, _ size: Int, _ dst: Int, _ src: AsmRM) { form(size: size, map: 1, 0x40 + cc, reg: dst, src) }
     /// cdq (4) or cqo (8).

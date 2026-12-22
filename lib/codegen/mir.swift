@@ -60,6 +60,7 @@ enum CgMOp: UInt8 {
     case testRR       // useAny, use
     case testRI       // useAny; imm
     case btRI         // useAny; imm
+    case bitRI        // defReuse, useGap; imm; sub 5 bts, 6 btr, 7 btc
     case unary        // defReuse, useGap; sub: 2 not, 3 neg, 8 bswap, 9 rol16 by 8
     case imulRR       // defReuse, useGap, useAny
     case imulRM

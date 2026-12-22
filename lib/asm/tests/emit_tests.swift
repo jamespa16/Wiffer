@@ -87,6 +87,7 @@ func asmEmitterTests(_ t: Tests) {
                 same("lzcnt\(s) \(x), \(y)") { e.bitScan(0xbd, prefix: 0xf3, size, b, .reg(a)) }
                 same("bt\(s) \(x), \(y)") { e.bt(size, .reg(b), a) }
                 same("bt\(s) $\(a), \(y)") { e.btImm(size, .reg(b), UInt8(a)) }
+                same("\(["bts", "btr", "btc"][a % 3])\(s) $\(a), \(y)") { e.btImm(size, .reg(b), UInt8(a), digit: 5 + a % 3) }
                 same("shld\(s) $3, \(x), \(y)") { e.shiftDouble(left: true, size, .reg(b), a, imm: 3) }
                 same("shrd\(s) %cl, \(x), \(y)") { e.shiftDouble(left: false, size, .reg(b), a, imm: nil) }
             }

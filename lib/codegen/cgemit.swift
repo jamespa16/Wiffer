@@ -109,7 +109,7 @@ final class CgCodeEmitter {
             while i < end {
                 let x = m.insts[i]
                 e.mark()
-                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags); e.mark() }
+                if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags || (x.op == .head && x.keepFlags)); e.mark() }
                 if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == Int32(follower) {
                     // The taken side comes next: test the opposite.
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
@@ -423,6 +423,7 @@ final class CgCodeEmitter {
         case .testRR: e.test(size, rm(x, 0), r(x, 1))
         case .testRI: e.testImm(size, rm(x, 0), imm)
         case .btRI: e.btImm(size, rm(x, 0), UInt8(truncatingIfNeeded: x.imm))
+        case .bitRI: e.btImm(size, .reg(r(x, 0)), UInt8(truncatingIfNeeded: x.imm), digit: Int(sub))
         case .unary:
             switch sub {
             case 8: e.bswap(size, r(x, 0))

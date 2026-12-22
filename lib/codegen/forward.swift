@@ -44,6 +44,7 @@ final class CgForwarder {
             for i in blk.first..<(blk.first + blk.count) {
                 (mv, kept) = gap(moves, mv, kept, 2 * i)
                 inst(m.insts[i])
+                if i > blk.first { flags(i, moves, kept) }
                 (mv, kept) = gap(moves, mv, kept, 2 * i + 1)
             }
             for r in 0..<32 { out[b * 32 + r] = holds[r] }
@@ -122,6 +123,44 @@ final class CgForwarder {
             for r in 0..<32 where holds[r] == o.vreg { holds[r] = -1 }
         }
         for k in from..<to where m.operands[k].cons.isDef && m.operands[k].loc < 32 { holds[Int(m.operands[k].loc)] = m.operands[k].vreg }
+    }
+
+    /// A comparison of a register with 0 right after the instruction that made what is in
+    /// it: the flags are there. The moves before `to` in
+    /// the two gaps come between them.
+    private func flags(_ i: Int32, _ moves: CgVec<CgMove>, _ to: Int) {
+        let x = m.insts[i], a = m.insts[i - 1]
+        guard (x.op == .cmpRI && x.imm == 0) || x.op == .testRR else { return }
+        let r = m.operands[x.opStart].loc
+        if r >= 32 || (x.op == .testRR && m.operands[x.opStart + 1].loc != r) { return }
+        // Whether the carry and overflow flags are clear, as after a comparison with 0
+        var clear = false
+        switch a.op {
+        case .aluRR, .aluRI, .aluRM, .aluSelf:
+            if a.sub == 2 || a.sub == 3 || a.sub == 7 { return }
+            clear = a.sub == 1 || a.sub == 4 || a.sub == 6
+        case .shiftRI: if a.imm & (a.size == 8 ? 63 : 31) == 0 || a.sub < 4 { return }
+        case .unary: if a.sub != 3 { return }
+        default: return
+        }
+        if a.keepFlags || a.size != x.size || a.size < 4 || m.operands[a.opStart].loc != r { return }
+        var k = to - 1
+        while k >= 0 && moves[k].gap >= 2 * i - 1 { if moves[k].dst == r { return }; k -= 1 }
+        // Who reads them?
+        var j = i + 1
+        while j < Int32(m.insts.count) && m.insts[j].readsFlags {
+            let y = m.insts[j]
+            switch y.op {
+            case .setcc, .cmov, .fcmov, .jcc, .trapcc: if !clear && !(y.cc == 4 || y.cc == 5 || y.cc == 8 || y.cc == 9 || y.cc == 12 || y.cc == 13) { return }
+            default: return
+            }
+            j += 1
+        }
+        if j == i + 1 { return }
+        // Less than 0 is the sign.
+        if !clear { for k in (i + 1)..<j { if m.insts[k].cc == 12 { m.insts[k].cc = 8 } else if m.insts[k].cc == 13 { m.insts[k].cc = 9 } } }
+        m.insts[i - 1].keepFlags = true
+        m.insts[i].op = .head; m.insts[i].opCount = 0; m.insts[i].keepFlags = true
     }
 
     /// Stores to slots that nothing reads; and slots that nothing uses.

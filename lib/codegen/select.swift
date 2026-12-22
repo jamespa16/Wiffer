@@ -559,6 +559,10 @@ final class CgSelector {
         var a = x.a, b = x.b
         if commutes && imm32(a) != nil && imm32(b) == nil { swap(&a, &b) }
         if let c = imm32(b) { aluRI(digit, size, d, reg(a), c); return }
+        if size == 8, commutes, digit != 0, let k = f.constant(b), let bit = CgSelector.oneBit(digit == 4 ? ~k : k) {
+            begin(CgMInst(.bitRI, size: 8, sub: digit == 1 ? 5 : digit == 4 ? 6 : 7, imm: Int64(bit))); o(.defReuse, d); o(.useGap, reg(a)); end()
+            return
+        }
         if exact {
             if commutes && sinkableLoad(b, size: size) == nil && sinkableLoad(a, size: size) != nil { swap(&a, &b) }
             if let l = sinkableLoad(b, size: size) {
@@ -570,6 +574,8 @@ final class CgSelector {
         if commutes && isWanted(a) && !isWanted(b) { swap(&a, &b) }
         aluRR(digit, size, d, reg(a), reg(b))
     }
+
+    private static func oneBit(_ k: Int64) -> Int? { k != 0 && k & (k &- 1) == 0 ? k.trailingZeroBitCount : nil }
 
     private func lowerAdd(_ x: CgInst) {
         let d = dst(x), size = x.type == .i64 ? 8 : 4
@@ -621,6 +627,8 @@ final class CgSelector {
             aluRI(4, 4, d, reg(a), Int32(truncatingIfNeeded: k))
         } else if let n = x.type == .i64 ? Int32(exactly: k) : Int32(truncatingIfNeeded: k) {
             aluRI(4, x.type == .i64 ? 8 : 4, d, reg(a), n)
+        } else if let bit = CgSelector.oneBit(~k) {
+            begin(CgMInst(.bitRI, size: 8, sub: 6, imm: Int64(bit))); o(.defReuse, d); o(.useGap, reg(a)); end()
         } else {
             aluRR(4, 8, d, reg(a), constReg(k))
         }
