@@ -31,6 +31,12 @@ final class TProgram {
     }
     func link() -> String? {
         do throws(CgError) {
+            if m.usesWideDivision {
+                let (sym, sig) = try m.wideDivision(), f = CgFunction(m)
+                f.begin(symbol: sym, sig: sig)
+                cgBuildWideDivision(f)
+                know(f)
+            }
             let obj = try m.finish()
             do throws(WLDError) {
                 linked = try wldLink([WLDInput(name: "t.o", bytes: obj)], WLDOptions())
@@ -141,7 +147,11 @@ func ttOneSeed(_ seed: UInt64, _ opt: GenOptions, _ options: CgOptions, runs: In
 
 func libTests(_ t: Tests) {
     smokeTests(t)
-    if getenv("CG_SEED") == nil { scaleTests(t) }
+    if getenv("CG_SEED") == nil {
+        builtinTests(t)
+        expansionTests(t)
+        scaleTests(t)
+    }
     randomTests(t)
 }
 

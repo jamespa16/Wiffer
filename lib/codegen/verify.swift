@@ -61,14 +61,20 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
                 try need(t.isInt && t != .i1 && shape.0 == t && shape.1 == t, "operand types")
             case .add128, .sub128, .uadd128o, .usub128o, .sadd128o, .ssub128o:
                 try need(shape.0 == .i64 && shape.1 == .i64 && shape.2 == .i64 && ty(x.d) == .i64, "operand types")
+            case .udivwide: try need(t == .i64 && shape.0 == t && shape.1 == t && shape.2 == t, "operand types")
             case .umulwide, .smulwide: try need(t == .i64 && shape.0 == t && shape.1 == t, "operand types")
-            case .neg, .not, .ctlz, .cttz, .ctpop: try need(t.isInt && t != .i1 && shape.0 == t, "operand types")
+            case .neg, .not, .ctlz, .cttz: try need(t.isInt && t != .i1 && shape.0 == t, "operand types")
+            case .ctpop: try need((t == .i32 || t == .i64) && shape.0 == t && f.module.options.features.popcnt, "ctpop: use un()")
             case .bswap: try need((t == .i16 || t == .i32 || t == .i64) && shape.0 == t, "operand types")
             case .zext, .sext: try need(t.isInt && shape.0.isInt && shape.0.bits < t.bits, "conversion types")
             case .trunc: try need(t.isInt && shape.0.isInt && shape.0.bits > t.bits, "conversion types")
             case .bitcast: try need(shape.0.size == t.size && t != .v128 && shape.0.isFloat != t.isFloat, "conversion types")
-            case .sitofp, .uitofp: try need(t.isFloat && shape.0.isInt && shape.0 != .i1, "conversion types")
-            case .fptosi, .fptoui: try need(t.isInt && t != .i1 && shape.0.isFloat, "conversion types")
+            case .sitofp, .uitofp:
+                try need(t.isFloat && shape.0.isInt && shape.0 != .i1, "conversion types")
+                try need(x.op == .sitofp || shape.0 != .i64, "uitofp from i64: use conv()")
+            case .fptosi, .fptoui:
+                try need(t.isInt && t != .i1 && shape.0.isFloat, "conversion types")
+                try need(x.op == .fptosi || t != .i64, "fptoui to i64: use conv()")
             case .fpext: try need(t == .f64 && shape.0 == .f32, "conversion types")
             case .fptrunc: try need(t == .f32 && shape.0 == .f64, "conversion types")
             case .icmp: try need(t.isInt && shape.0 == t && shape.1 == t && CgCC(rawValue: x.aux) != nil, "operand types")
@@ -249,6 +255,7 @@ func cgOpName(_ op: CgOp) -> String {
     case .sadd128o: return "sadd128o"
     case .ssub128o: return "ssub128o"
     case .umulwide: return "umulwide"
+    case .udivwide: return "udivwide"
     case .smulwide: return "smulwide"
     case .neg: return "neg"
     case .not: return "not"

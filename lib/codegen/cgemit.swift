@@ -413,7 +413,7 @@ final class CgCodeEmitter {
         case .imulSelf: e.imul(size, r(x, 0), .reg(r(x, 0)))
         case .mulWide: e.unary(sub, size, rm(x, Int(x.opCount) - 1))
         case .div:
-            if sub == 7 { e.signExtendAcc(size) } else { e.alu(6, 4, .reg(2), 2) }
+            if x.cc == 1 {} else if sub == 7 { e.signExtendAcc(size) } else { e.alu(6, 4, .reg(2), 2) }
             e.unary(sub, size, rm(x, 3))
         case .shiftRI: e.shiftImm(sub, size, .reg(r(x, 0)), UInt8(truncatingIfNeeded: x.imm))
         case .shiftRC: e.shiftCL(sub, size, .reg(r(x, 0)))

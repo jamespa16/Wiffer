@@ -92,6 +92,7 @@ enum CgOp: UInt8 {
     // (lo, hi, lo, hi) -> (lo, hi [, overflow])
     case add128, sub128, uadd128o, usub128o, sadd128o, ssub128o
     case umulwide, smulwide   // (a, b) -> (lo, hi)
+    case udivwide    // (lo, hi, d) -> (quotient, remainder); hi < d, or it traps
     // Unary
     case neg, not, bswap, ctlz, cttz, ctpop
     // Conversions; `aux` is the source type

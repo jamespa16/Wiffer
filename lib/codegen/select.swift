@@ -1399,6 +1399,11 @@ final class CgSelector {
             }
         case .sdiv, .udiv, .srem, .urem: lowerDiv(x)
         case .umulhi, .smulhi: mulWide(x, lo: newVReg(x.type), hi: dst(x), size: x.type.size, signed: x.op == .smulhi)
+        case .udivwide:
+            let q = dst(x, 0), r = dst(x, 1), lo = reg(x.a), hi = reg(x.b), d = reg(x.c)
+            begin(CgMInst(.div, size: 8, sub: 6, cc: 1))
+            o(.defFixed, q, 0); o(.defFixed, r, 2); o(.useFixed, lo, 0); o(.useAnyLate, d); o(.useFixed, hi, 2)
+            end()
         case .umulwide, .smulwide: mulWide(x, lo: dst(x, 0), hi: dst(x, 1), size: 8, signed: x.op == .smulwide)
         case .saddo, .uaddo, .ssubo, .usubo, .smulo, .umulo:
             let cc = lowerChecked(x)

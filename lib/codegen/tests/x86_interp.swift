@@ -437,7 +437,13 @@ final class XMachine {
             if den == -1 && num == signExtend(1 << UInt64(8 * n - 1), n) { stop = .trapped; return }
             setReg(0, n, UInt64(bitPattern: num / den), rex: true); setReg(2, n, UInt64(bitPattern: num % den), rex: true)
         } else {
-            if hi != 0 { fail("div with rdx != 0"); return }
+            if hi >= d { stop = .trapped; return }
+            if hi != 0 {
+                if n != 8 { fail("div with edx != 0"); return }
+                let r = d.dividingFullWidth((hi, lo))
+                setReg(0, n, r.quotient, rex: true); setReg(2, n, r.remainder, rex: true)
+                return
+            }
             setReg(0, n, lo / d, rex: true); setReg(2, n, lo % d, rex: true)
         }
     }

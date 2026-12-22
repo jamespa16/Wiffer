@@ -160,6 +160,10 @@ final class Evaluator {
             case .smulhi: set(t == .i64 ? UInt64(bitPattern: sx(i.a).multipliedFullWidth(by: sx(i.b)).high) : UInt64(bitPattern: (sx(i.a) * sx(i.b)) >> Int64(bits)))
             case .umulwide: let p = v(i.a).multipliedFullWidth(by: v(i.b)); set(p.low); set(p.high, 1)
             case .smulwide: let p = sx(i.a).multipliedFullWidth(by: sx(i.b)); set(p.low); set(UInt64(bitPattern: p.high), 1)
+            case .udivwide:
+                if v(i.b) >= v(i.c) { stop = .trap; break }
+                let r = v(i.c).dividingFullWidth((v(i.b), v(i.a)))
+                set(r.quotient); set(r.remainder, 1)
             case .rotl: let c = v(i.b) % bits; set(c == 0 ? v(i.a) : v(i.a) << c | v(i.a) >> (bits - c))
             case .fshl: let c = v(i.c) % bits; set(c == 0 ? v(i.a) : v(i.a) << c | v(i.b) >> (bits - c))
             case .fshr: let c = v(i.c) % bits; set(c == 0 ? v(i.b) : v(i.b) >> c | v(i.a) << (bits - c))

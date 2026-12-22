@@ -67,7 +67,8 @@ enum CgMOp: UInt8 {
     case imulRI       // def, useAny; imm
     case imulSelf
     case mulWide      // defFixed rax [, defFixed rdx], useFixed rax, useAny; sub 4 mul, 5 imul
-    case div          // defFixed rax, defFixedEarly rdx, useFixed rax, useAnyLate; sub 6 div, 7 idiv
+    case div          // defFixed rax, defFixedEarly rdx, useFixed rax, useAnyLate; sub 6 div, 7 idiv.
+                      // cc 1: the high half is given, as a useFixed rdx at the end
     case shiftRI      // defReuse, useGap; imm
     case shiftRC      // defReuse, useGap, useFixed rcx
     case shldRI       // defReuse, useGap, use; imm; sub 1 left

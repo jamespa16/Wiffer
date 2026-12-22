@@ -19,6 +19,7 @@ struct CgOptions {
     var separateTraps = false
     /// Run cgVerify on every function, and the allocation checker.
     var check = false
+    init(check: Bool = false) { self.check = check }
 }
 
 enum CgLinkage: UInt8 { case external, hidden, `internal`, weak, weakHidden }
@@ -100,6 +101,18 @@ final class CgModule {
         return s
     }
     private var libcalls: [Int32] = []
+
+    /// The 128-bit division routine and its signature; finish() adds it.
+    func wideDivision() throws(CgError) -> (Int32, Int32) {
+        if divider.symbol < 0 {
+            let four = [CgType](repeating: .i64, count: 4)
+            divider.sig = try signature(CgSignature(.swallow, four.map { CgParam($0) }, four))
+            divider.symbol = symbol("cg.udivmod128", .internal)
+        }
+        return (divider.symbol, divider.sig)
+    }
+    var usesWideDivision: Bool { divider.symbol >= 0 }
+    private var divider: (symbol: Int32, sig: Int32) = (-1, -1)
 
     /// The symbol with this name; created undefined the first time.
     func symbol(_ name: String, _ linkage: CgLinkage = .external) -> Int32 {
@@ -188,6 +201,13 @@ final class CgModule {
 
     /// The object file (ELF64 relocatable, for wld or lld).
     func finish() throws(CgError) -> [UInt8] {
+        if divider.symbol >= 0 && !symbols[Int(divider.symbol)].defined {
+            let f = CgFunction(self)
+            f.begin(symbol: divider.symbol, sig: divider.sig)
+            f.noSSE = true
+            cgBuildWideDivision(f)
+            try compile(f)
+        }
         for (k, s) in constants {
             var b: [UInt8] = []
             for i in 0..<min(k.size, 8) { b.append(UInt8(truncatingIfNeeded: k.lo >> UInt64(8 * i))) }
