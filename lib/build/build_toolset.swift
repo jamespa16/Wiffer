@@ -8,7 +8,7 @@ struct BuildModes {
     var swallowAsm = false
     var noLTO = false
     var wld = false
-    /// Programs go from swiftc's SIL through lib/sillower; the linker is wld then.
+    /// Kernel and programs go from swiftc's SIL through lib/sillower; the linker is wld then.
     var silRoute = false {
         didSet { if silRoute { wld = true } }
     }
@@ -118,7 +118,7 @@ struct BuildUpstreamTools {
                     "-Xfrontend", "-disable-stack-protector", "-Xfrontend", "-disable-swift-specific-llvm-optzns",
                     "-import-objc-header", "bridge.h"]
         for f in kernelFlags { compile += ["-Xcc", f] }
-        compile += ["-emit-ir"] + sources + ["-o", "build/kernel.raw.ll"]
+        compile += [modes.silRoute ? "-emit-sil" : "-emit-ir"] + sources + ["-o", modes.silRoute ? "build/kernel.sil" : "build/kernel.raw.ll"]
 
         // See build.sh step 2: String literals and static objects are reached
         // through the kernel image's lower-half alias.
@@ -139,13 +139,16 @@ struct BuildUpstreamTools {
                     "-z", "max-page-size=0x1000", "--build-id=none", "--lto-O2"]
         }
         link += ["build/kernel.o", "build/cpu.o", "build/font.o", paths.unicodeTables, "-o", "build/kernel.elf"]
-        return [
-            .run(compile),
+        return [.run(compile)] + (modes.silRoute ? [
+            .run(["build/tools/silroute", "object", buildStdlibDecls, "build/kernel.sil", "build/kernel.o", "kernel"]),
+            .run(["rm", "build/kernel.sil"]),
+        ] : [
             .run(rewrite, stdout: "build/kernel.ll"),
             .refuseMatch(["grep", "-qE", "ptrtoint \(literal), i64 (32|9223372036854775776)\\)", "build/kernel.ll"],
                          "String literal reference not rewritten to the lower-half alias"),
             .run(["clang"] + target + (modes.plainObjects ? plainCodegen + kernelFlags : ["-flto"])
                  + ["-Wno-override-module", "-c", "build/kernel.ll", "-o", "build/kernel.o"]),
+        ]) + [
             assemble(kernelFlags + ["-c", "cpu.S", "-o", "build/cpu.o"]),
             assemble(kernelFlags + ["-c", "font.S", "-o", "build/font.o"]),
             .run(link),

@@ -44,9 +44,9 @@ TOOLCHAIN=""
 # SH3 (SELF_HOST_ROADMAP.md): WIFFER_NOLTO=1 compiles plain objects instead of
 # LTO bitcode; WIFFER_LINKER=wld (implies NOLTO) links them with lib/wld's
 # host driver, build/tools/wld (tools/wld/build-wld.sh). Default: LTO + ld.lld.
-# SH6: WIFFER_COMPILER=sil-route (implies wld) takes the programs' optimized SIL from
+# SH6: WIFFER_COMPILER=sil-route (implies wld) takes the optimized SIL from
 # swiftc and makes objects of it with lib/sillower and lib/codegen, through the host
-# tool build/tools/silroute. The kernel is still upstream's.
+# tool build/tools/silroute.
 COMPILER="${WIFFER_COMPILER:-upstream}"
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
@@ -159,6 +159,8 @@ if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
   echo "CACHED: build/kernel.elf"
 else
 unstamp build/cache/kernel
+KEMIT=(-emit-ir) KMID=build/kernel.raw.ll
+[[ "$COMPILER" == sil-route ]] && KEMIT=(-emit-sil) KMID=build/kernel.sil
 run swiftc \
   -target x86_64-unknown-none-elf \
   -enable-experimental-feature Embedded -enable-experimental-feature SymbolLinkageMarkers -enable-experimental-feature Extern \
@@ -167,7 +169,13 @@ run swiftc \
   -Xfrontend -disable-swift-specific-llvm-optzns \
   -import-objc-header bridge.h \
   "${XCC[@]}" \
-  -emit-ir *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o build/kernel.raw.ll
+  "${KEMIT[@]}" *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o "$KMID"
+
+if [[ "$COMPILER" == sil-route ]]; then
+# 2, 3. silroute does what steps 2 and 3 do for upstream's IR (SlwOptions.kernel).
+run build/tools/silroute object "$STDLIB_DECLS" build/kernel.sil build/kernel.o kernel
+run rm build/kernel.sil
+else
 
 # 2. Drop @llvm.used, which pins embedded runtime stubs
 #    (swift_isClassType, _swift_fatalError, ...) so they survive DCE.
@@ -206,6 +214,7 @@ fi
 if [[ "$NOLTO" == 1 ]]; then KLTO=("${NOLTO_CG[@]}" "${KFLAGS[@]}"); else KLTO=(-flto); fi
 run clang -target x86_64-unknown-none-elf "${KLTO[@]}" -Wno-override-module \
   -c build/kernel.ll -o build/kernel.o
+fi
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
 assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
 #    The console font (.incbin of fonts/spleen-8x16.psfu).
