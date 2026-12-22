@@ -474,12 +474,18 @@ extension SlwFunctionLowering {
             return value([try runtimeCall("swift_allocObject", x, returns: [.i64])])
         case "stackAlloc", "unprotectedStackAlloc":
             // (size, stride, alignment)
-            guard x.count == 3, let a = f.constant(x[2]), a > 0, a <= 4096, a & (a - 1) == 0 else { throw SlwError("an alignment that isn't known") }
+            // The standard library asks for more than 16 only with a constant.
+            try need(3)
+            let a = f.constant(x[2]) ?? 16
+            guard a > 0, a <= 4096, a & (a - 1) == 0 else { throw SlwError("no alignment") }
             let old = f.stacksave(), align = max(Int(a), 16)
             let size = f.bin(.and, f.ptradd(f.bin(.mul, x[0], x[1]), 15), f.iconst(.i64, -16)), p = f.alloca(size, align: align)
             stackAllocs.append((p, old))
             open.append(SwiftObject(i))
             return value([p])
+        case "addressOfRawLayout":
+            try need(1)
+            return value([x[0]])
         case "stackDealloc":
             try need(1)
             guard let k = stackAllocs.lastIndex(where: { $0.address == x[0] }), let last = open.last,

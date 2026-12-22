@@ -242,7 +242,7 @@ class Test:
         code, _, err = run(args + silence + whole + ['-emit-sil', '-o', name + '.sil'], cwd=self.t)
         if code:
             raise Other('swiftc -emit-sil: ' + first_error(err))
-        libs = [self.tools['sync']] if 'import Synchronization' in self.text else []
+        libs = [f for n, f in self.tools['modules'].items() if 'import ' + n in self.text]
         code, log, err = run([self.tools['silroute'], 'object', DECLS, name + '.sil', name + '.our.o', '--verify'] + [x for m in libs + self.modules for x in ('--decls', m)] +
                            (['--separate'] if self.modules or emits_module else []))
         if emits_module:
@@ -343,13 +343,14 @@ def main():
     tools['onone'] = onone
     info = run(['swiftc', '-print-target-info', *TARGET])[1]
     tools['table'] = re.search(r'"runtimeResourcePath": "(.*?)"', info)[1] + '/embedded/x86_64-unknown-none-elf/libswiftUnicodeDataTables.a'
-    # The declarations of module Synchronization, as `--decls` wants them.
-    tools['sync'] = os.path.join(work, 'Synchronization.sil')
-    if not os.path.exists(tools['sync']):
-        module = re.search(r'"runtimeResourcePath": "(.*?)"', info)[1] + '/embedded/Synchronization.swiftmodule/x86_64-unknown-none-elf.swiftmodule'
-        code, _, err = run(['swiftc', '-frontend', *TARGET, '-enable-experimental-feature', 'Embedded', '-parse-stdlib', '-module-name', 'Synchronization', '-emit-sil', module, '-o', tools['sync']])
-        if code:
-            sys.exit(err)
+    # The declarations of the toolchain's other modules, as `--decls` wants them.
+    tools['modules'] = {n: os.path.join(work, n + '.sil') for n in ('Synchronization', '_Volatile')}
+    for n, out in tools['modules'].items():
+        if not os.path.exists(out):
+            module = re.search(r'"runtimeResourcePath": "(.*?)"', info)[1] + '/embedded/%s.swiftmodule/x86_64-unknown-none-elf.swiftmodule' % n
+            code, _, err = run(['swiftc', '-frontend', *TARGET, '-enable-experimental-feature', 'Embedded', '-parse-stdlib', '-module-name', n, '-emit-sil', module, '-o', out])
+            if code:
+                sys.exit(err)
     tools['rt'] = [os.path.join(work, 'start.o'), os.path.join(work, 'rt.o')]
     for s, o in (('start.S', 'start.o'), ('rt.c', 'rt.o')):
         code, _, err = run(['clang'] + CFLAGS + ['-fPIC', '-c', os.path.join(HERE, 'rt', s), '-o', os.path.join(work, o)])

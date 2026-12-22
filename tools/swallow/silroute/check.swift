@@ -70,11 +70,14 @@ private func name(_ l: Line, at k: Int) -> String {
 }
 
 private func scan(_ path: String) -> Text? {
-    var t = Text(), current: Int32 = -1, uses: [Int32] = [], does = false, inTable = false
+    var t = Text(), current: Int32 = -1, uses: [Int32] = [], does = false, inTable = false, inDebug = false
     let ok = eachLine(path) { l in
         guard let c = l.first else { return }
         if current >= 0 {
             if c == 0x7d { t.uses[Int(current)] = uses; t.does[Int(current)] = does; current = -1; return }     // }
+            // The expression of a debug_value has a body of its own, which nobody runs.
+            if inDebug { inDebug = !has(l, "  }", at: 0); return }
+            if has(l, "debug_value ", at: 2) { inDebug = l[l.count - 1] == 0x7b; return }
             // The comment after the instruction says who uses it.
             guard c == 0x20, l.count > 4, l[2] == 0x25 || has(l, "return ", at: 2) || has(l, "throw", at: 2) else { return }
             if l[2] != 0x25 { does = true; return }

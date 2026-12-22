@@ -16252,14 +16252,14 @@ sil_moveonlydeinit Pair {
 
 /* externally visible decls:
 Shape.grow
-Body.anonname=0x74f71fd390
+Body.anonname=0x7c151fd390
 Body.area
-Named.anonname=0x74f71f45d8
+Named.anonname=0x7c151f45d8
 Shape.area
 Shape.twice
 Store.first
 Store.inner
 Watcher.seen
-Counter.anonname=0x74f6d291d8
+Counter.anonname=0x7c14d291d8
 */
 
