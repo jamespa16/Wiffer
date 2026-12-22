@@ -1,0 +1,353 @@
+// Members of types whose variables may not all be known, references to declarations,
+// and opening generic ones. After performMemberLookup in lib/Sema's CSSimplify.cpp and
+// TypeOfReference.cpp (swl_expr.swift).
+
+extension SwlExprChecker {
+    // MARK: Lookup
+
+    /// Everything of a name that a type has, whether or not it can be used there.
+    func members(_ name: SwlName, of type: SwlType) -> [SwlDecl] {
+        var key = type
+        switch types.kind(type) {
+        case .nominal: key = types.nominal(decl(type))
+        case .dynamicSelf: return members(name, of: types.typeOperand(type, 0))
+        default: break
+        }
+        if let known = memberCache[SwlMemberKey(type: key, name: name)] { return known }
+        var out: [SwlDecl] = []
+        func add(_ list: [SwlDecl]) { for d in list where !out.contains(where: { $0 === d }) { out.append(d) } }
+        switch types.kind(type) {
+        case .nominal: out = sema.lookupMembers(name, of: decl(type), from: context)
+        case .param, .member, .opaque:
+            if let signature, types.isTypeParameter(type) {
+                for p in signature.protocols(of: type) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
+                let up = signature.superclass(of: type)
+                if !up.isNone { add(members(name, of: up)) }
+            }
+            // A requirement that another one overrides is only listed once.
+            let hidden = out.compactMap { sema.overridden(by: $0)?.id }
+            out.removeAll { d in hidden.contains(d.id) || out.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
+        case .existential:
+            for id in types.existentialProtocols(type) { add(sema.lookupMembers(name, of: sema.decls[Int(id)], from: context)) }
+            let up = SwlType(id: types.operand(type, 0))
+            if !up.isNone { add(members(name, of: up)) }
+        default: break
+        }
+        out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator }
+        memberCache[SwlMemberKey(type: key, name: name)] = out
+        return out
+    }
+
+    /// Whether calling or changing it changes the value it is a member of.
+    func isMutating(_ d: SwlDecl) -> Bool {
+        if d.kind == .function { return sema.params(of: d).isEmpty || true ? d.modifiers.contains(.mutating) : false }
+        return false
+    }
+    func hasMutatingGetter(_ d: SwlDecl) -> Bool {
+        if d.nominalParent?.kind == .class { return false }
+        return d.modifiers.contains(.lazy) || d.accessors.contains { [.get, .read, .yieldingBorrow, .unsafeAddress, .borrow].contains($0.accessorKind) && $0.modifiers.contains(.mutating) }
+    }
+    func hasMutatingSetter(_ d: SwlDecl) -> Bool {
+        guard d.isInTypeContext, !d.isStatic, let nominal = d.nominalParent, nominal.kind != .class else { return false }
+        if nominal.kind == .protocol, let parent = d.parent, let s = sema.signature(of: parent), s.isClass(types.param(0, 0)) { return false }
+        let setters = d.accessors.filter { [.set, .modify, .yieldingMutate, .unsafeMutableAddress, .mutate].contains($0.accessorKind) }
+        return setters.isEmpty || !setters.allSatisfy { $0.modifiers.contains(.nonmutating) }
+    }
+
+    /// Whether a variable or subscript can be changed, reached like this from here.
+    func isSettable(_ d: SwlDecl, _ base: SwlType, _ node: Int32) -> Bool {
+        if d.kind == .variable, d.modifiers.contains(.let) {
+            // In an initialiser, once.
+            guard d.isInTypeContext, isAssigned(node), d.binding?.initializer == nil || true else { return !d.isInTypeContext && isAssigned(node) && d.binding?.initializer == nil && d.binding != nil }
+            var at = Optional(context)
+            while let f = at, !f.kind.isFunction { at = f.parent }
+            guard let f = at, f.kind == .initializer, f.nominalParent === d.nominalParent || d.isStatic else { return false }
+            let object = body[node].first
+            return object >= 0 && body[object].kind == .declRef && body[object].decl == selfDecl?.id
+        }
+        guard sema.storage(of: d).write != .immutable else { return false }
+        if d.file != context.file, sema.setterAccess(of: d) < sema.access(of: d) || sema.setterAccess(of: d) < .internal {
+            let access = sema.setterAccess(of: d)
+            if access < .internal { return false }
+            if access < .public, d.module !== context.module, !(sema.has(d, sema.names.usableFromInline)) { return false }
+        }
+        if base.isNone { return true }
+        return isLValue(base) || !hasMutatingGetter(d) && !hasMutatingSetter(d)
+    }
+    /// Whether a node is what an assignment assigns to.
+    private func isAssigned(_ node: Int32) -> Bool { body[node].flags.contains(.assigned) }
+
+    // MARK: Which of them can be used
+
+    /// The overloads of a member of `base`, which may be an lvalue or a metatype.
+    func viableMembers(_ name: SwlName, of base: SwlType, node: Int32, isImplicit: Bool) -> [SwlChoice] {
+        let value = rvalue(base)
+        let isMeta = types.kind(value) == .metatype || types.kind(value) == .existentialMetatype
+        let instance = isMeta ? resolved(types.typeOperand(value, 0)) : value
+        var out: [SwlChoice] = []
+        if types.kind(instance) == .tuple, !isMeta {
+            let elements = types.tupleElements(instance)
+            if let i = elements.firstIndex(where: { $0.label == name && !name.isEmpty }) ?? Int(types.text(name)), i >= 0, i < elements.count {
+                return [SwlChoice(kind: .tupleElement, decl: Int32(i), base: base)]
+            }
+            return []
+        }
+        let isInit = name == sema.names.`init`
+        var labels: [SwlName]?
+        if body[node].flags.contains(.compound), !body[node].subs.isNone { labels = types.tupleElements(body[node].subs).map(\.label) }
+        let isSelfInit = isInit && !isMeta && isDelegation(node)
+        for d in members(name, of: instance) {
+            if let labels, d.labels != labels { continue }
+            if d.kind.isType || d.kind == .associatedType { continue }
+            if isMeta || isSelfInit {
+                if isInit != (d.kind == .initializer) { continue }
+                // A variable of an instance; a method is a function of the instance.
+                if d.kind.isStorage, !d.isStatic { continue }
+                if types.kind(instance) == .existential, !isImplicit, d.kind == .initializer || d.isStatic { continue }
+                if types.kind(value) == .metatype, types.isTypeParameter(instance) == false, d.parent?.kind == .protocol, sema.conformance(of: instance, to: d.parent!) == nil, types.kind(instance) != .existential { continue }
+            } else {
+                if d.isStatic || d.kind == .enumElement || d.kind == .initializer { continue }
+                if !isLValue(base), !sema.isClassType(instance) {
+                    if d.kind == .function, d.modifiers.contains(.mutating) { continue }
+                    if d.kind.isStorage, hasMutatingGetter(d) { continue }
+                }
+                if types.kind(instance) == .existential, !isUsable(d, onExistential: instance) { continue }
+            }
+            var c = SwlChoice(decl: d.id, base: base)
+            c.isUnavailable = sema.isUnavailable(d)
+            c.isDisfavored = !d.attributes.isEmpty && d.attributes.contains { types.text($0.name) == "_disfavoredOverload" }
+            out.append(c)
+        }
+        // `.some` member of what an optional holds.
+        if isImplicit, isMeta, let inner = object(instance) {
+            let inner = resolved(inner)
+            if isVariableOrMember(inner) { return out }
+            for var c in viableMembers(name, of: types.metatype(inner), node: node, isImplicit: true) {
+                c.isUnwrapped = true
+                out.append(c)
+            }
+        }
+        return out
+    }
+    /// `self.init` or `super.init` in an initialiser.
+    func isDelegation(_ node: Int32) -> Bool {
+        let base = body[node].first
+        guard base >= 0, body[node].value == sema.names.`init`.id else { return false }
+        return body[base].kind == .superRef || body[base].kind == .declRef && selfDecl != nil && body[base].decl == selfDecl!.id && context.kind == .initializer
+    }
+    /// Not with `Self` where a value of it would have to be passed.
+    private func isUsable(_ d: SwlDecl, onExistential type: SwlType) -> Bool {
+        guard d.nominalParent?.kind == .protocol else { return true }
+        let me = types.param(0, 0)
+        func mentions(_ t: SwlType) -> Bool { types.flags(t).contains(.hasParam) && types.contains(t) { $0 == me } }
+        return !sema.params(of: d).contains { mentions($0.type) }
+    }
+
+    func simplifyMember(_ c: SwlConstraint) -> SwlMatchResult {
+        let base = resolved(c.a)
+        let value = rvalue(base)
+        var instance = resolved(value)
+        if types.kind(instance) == .metatype { instance = resolved(types.typeOperand(instance, 0)) }
+        if isVariableOrMember(instance) { return .unsolved }
+        if types.isTypeParameter(instance) { instance = reduce(instance) }
+        let node = c.loc.node
+        var list = viableMembers(c.name, of: simplify(base), node: node, isImplicit: c.kind == .implicitMember)
+        // Functions of the module that a member of the same name would otherwise hide.
+        if c.extra >= 0 { for d in body.alternatives[Int(c.extra)] { list.append(SwlChoice(decl: d.id)) } }
+        if list.isEmpty { return .failed }
+        return chooseAmong(list, c.b, c.loc)
+    }
+
+    /// One of these is meant: at once if there is only one.
+    func chooseAmong(_ list: [SwlChoice], _ type: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
+        if list.count == 1 {
+            resolve(list[0], type, loc)
+            return failed ? .failed : .solved
+        }
+        choices.append(list)
+        add(SwlConstraint(kind: .disjunction, a: type, b: .none, loc: loc, extra: Int32(choices.count - 1)), active: true)
+        return .solved
+    }
+
+    // MARK: References
+
+    /// Requirements of a declaration that its type's own don't include.
+    private func ownRequirements(_ d: SwlDecl) -> [SwlRequirement] {
+        if let known = requirementCache[d.id] { return known }
+        var out: [SwlRequirement] = []
+        if let mine = sema.signature(of: d) {
+            var outer: SwlSignature?
+            if let nominal = d.nominalParent { outer = sema.signature(of: nominal) } else if let parent = d.parent, parent.kind != .module { outer = sema.signature(of: parent) }
+            if let outer { out = mine === outer ? [] : mine.requirements.filter { !sema.implies(outer.rules, $0) } } else { out = mine.requirements }
+        }
+        requirementCache[d.id] = out
+        return out
+    }
+
+    /// Chooses an overload: the variable `type` is a reference to it.
+    func resolve(_ choice: SwlChoice, _ type: SwlType, _ loc: SwlLoc) {
+        var overload = SwlOverload(loc: loc, choice: choice, type: .error)
+        switch choice.kind {
+        case .tupleElement:
+            let elements = types.tupleElements(resolved(rvalue(choice.base)))
+            var t = elements[Int(choice.decl)].type
+            if isLValue(choice.base) { t = lvalue(t) }
+            overload.type = t
+            add(overload)
+            require(.bind, type, t, loc)
+            return
+        case .decl: break
+        default: failed = true; return
+        }
+        let d = sema.decls[Int(choice.decl)]
+        // The base's instance type with what the declaration's context calls its parameters.
+        var params: [SwlDecl] = [], args: [SwlType] = []
+        var instance = SwlType.none
+        var isMeta = false
+        if !choice.base.isNone {
+            let value = resolved(rvalue(choice.base))
+            isMeta = types.kind(value) == .metatype || types.kind(value) == .existentialMetatype
+            instance = isMeta ? resolved(types.typeOperand(value, 0)) : value
+            var base = instance
+            if types.kind(base) == .existential, let me = d.parent.flatMap({ $0.kind == .extension && d.isStatic ? sema.signature(of: $0) : nil }) {
+                // `.member` declared in `extension P where Self == S`.
+                let concrete = me.reduce(types.param(0, 0))
+                if !types.isTypeParameter(concrete) { base = concrete }
+            }
+            if d.isInTypeContext {
+                if d.nominalParent?.kind != .protocol, types.isTypeParameter(base) || types.kind(base) == .existential { base = superclass(base) }
+                (params, args) = sema.contextSubstitution(of: d.parent!, for: base)
+                instance = base
+            }
+            overload.base = instance
+        } else if d.parent?.kind != .module, !d.isInTypeContext {
+            // Local: the parameters of the functions around it are themselves.
+            if let parent = d.parent, !d.kind.isStorage { params = sema.contextParams(of: parent); args = params.map { sema.type(of: $0) } }
+        } else if d.isInTypeContext {
+            // An operator in a type: any type that is like that.
+            params = sema.contextParams(of: d.parent!)
+            for (i, p) in params.enumerated() {
+                let v = fresh(loc.with(.parameter, -1 - i), .noescape)
+                vars[index(v)].param = p.id
+                args.append(v)
+            }
+            instance = d.nominalParent!.kind == .protocol ? args[0] : types.nominal(d.nominalParent!, args)
+            overload.base = instance
+            if let nominal = d.nominalParent {
+                if nominal.kind == .protocol { requireConformance(args[0], nominal, loc) }
+                else if let s = sema.signature(of: nominal) { for r in s.requirements { require(r, params, args, loc) } }
+            }
+        }
+        if !d.kind.isStorage || d.kind == .subscript {
+            let own = sema.genericParams(of: d)
+            for (i, p) in own.enumerated() {
+                let v = fresh(loc.with(.parameter, i), .noescape)
+                vars[index(v)].param = p.id
+                vars[index(v)].options = p.modifiers.contains(.pack) ? [.noescape, .pack] : []
+                overload.args.append(v)
+            }
+            params += own
+            args += overload.args
+        }
+        var t: SwlType
+        var isUnwrapped = false
+        switch d.kind {
+        case .variable:
+            if let local = localTypes[d.id] {
+                t = local
+                if isInout(t) { t = lvalue(types.typeOperand(t, 0)) }
+                else if !d.modifiers.contains(.let) { t = lvalue(t) }
+                else if types.kind(t) == .variable, options(t).contains(.lvalue), false { t = rvalue(t) }
+            } else {
+                t = sema.variableType(of: d)
+                if d.modifiers.contains(.weak), object(t) == nil { t = optional(t) }
+                if d.isLocal || !d.isInTypeContext {
+                    if isSettable(d, .none, loc.node) { t = lvalue(t) }
+                } else {
+                    t = sema.substitute(t, params, args)
+                    if isSettable(d, isMeta ? .none : choice.base, loc.node) { t = lvalue(t) }
+                }
+            }
+            isUnwrapped = d.isUnwrapped
+        default:
+            t = sema.interfaceType(of: d)
+            if t.isError { failed = true; return }
+            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement, types.kind(t) == .function, !body[loc.node].flags.contains(.compound) {
+                // With the labels a call has to have.
+                var list = types.functionParams(t)
+                for i in list.indices where i < d.labels.count { list[i].label = d.labels[i] }
+                t = types.function(list, result(t), throwing: throwsOperand(t), functionFlags(t))
+            }
+            t = sema.substitute(t, params, args)
+            if d.kind == .subscript, isSettable(d, isMeta ? .none : choice.base, loc.node) {
+                t = types.function(types.functionParams(t), lvalue(result(t)), throwing: throwsOperand(t), functionFlags(t))
+            }
+            if d.isUnwrapped || d.modifiers.contains(.failableIUO) { isUnwrapped = true }
+            if d.nominalParent?.kind == .protocol, d.kind == .initializer, !instance.isNone, types.kind(t) == .function, result(t) != instance, object(result(t)) == nil, !types.isTypeParameter(instance), types.kind(instance) != .existential, sema.isClassType(instance) {
+                t = types.function(types.functionParams(t), instance, throwing: throwsOperand(t), functionFlags(t))
+            }
+        }
+        // `Self` in a class: what the member was asked of.
+        if types.flags(t).contains(.hasDynamicSelf) {
+            let object = choice.base.isNone ? instance : { () -> SwlType in
+                let v = resolved(rvalue(choice.base))
+                return isMeta ? resolved(types.typeOperand(v, 0)) : v
+            }()
+            if !object.isNone { t = types.transform(t, only: .hasDynamicSelf) { types.kind($0) == .dynamicSelf ? object : nil } }
+        }
+        if d.kind == .initializer, let nominal = d.nominalParent, nominal.kind == .class, !instance.isNone, types.kind(t) == .function {
+            let value = resolved(rvalue(choice.base))
+            let made = isMeta ? resolved(types.typeOperand(value, 0)) : value
+            t = types.function(types.functionParams(t), object(result(t)) != nil ? optional(made) : made, throwing: throwsOperand(t), functionFlags(t))
+        }
+        if t.isError || types.flags(t).contains(.hasError) { failed = true; return }
+        // A method of an instance, asked of the type: a function of the instance first.
+        if isMeta, !d.isStatic, d.kind == .function {
+            t = types.function([SwlParam(type: instance, flags: d.modifiers.contains(.mutating) ? .inout : [])], t, .escaping)
+        }
+        for r in ownRequirements(d) {
+            if r.kind == .conformance, sema.isSendable(r.proto!) { continue }
+            require(r, params, args, loc)
+            if failed { return }
+        }
+        overload.type = t
+        if choice.isUnavailable { score.add(.unavailable) }
+        if choice.isDisfavored { score.add(.disfavored) }
+        if choice.isUnwrapped { score.add(.viaOptional) }
+        if !d.kind.isStorage, d.kind != .enumElement, body[loc.node].flags.isDisjoint(with: [.applied, .compound]), loc.part != .constructor { score.add(.unapplied) }
+        add(overload)
+        // `T!`: a `T?`, or the value in it.
+        if isUnwrapped {
+            if d.kind == .variable {
+                let whole = rvalue(t)
+                if let inner = object(resolved(whole)) {
+                    choices.append([SwlChoice(kind: .type, base: t, isFavored: true), SwlChoice(kind: .type, base: isLValue(t) ? lvalue(inner) : inner)])
+                    add(SwlConstraint(kind: .disjunction, a: type, b: .none, loc: loc.with(.optionalPayload), extra: Int32(choices.count - 1)))
+                    return
+                }
+            } else if types.kind(t) == .function {
+                let v = fresh(loc.with(.optionalPayload), [.lvalue, .noescape])
+                let whole = result(t)
+                let bare = isLValue(whole) ? types.typeOperand(whole, 0) : whole
+                if let inner = object(resolved(bare)) {
+                    choices.append([SwlChoice(kind: .type, base: whole, isFavored: true), SwlChoice(kind: .type, base: isLValue(whole) ? lvalue(inner) : inner)])
+                    add(SwlConstraint(kind: .disjunction, a: v, b: .none, loc: loc.with(.optionalPayload), extra: Int32(choices.count - 1)))
+                    t = types.function(types.functionParams(t), v, throwing: throwsOperand(t), functionFlags(t))
+                }
+            }
+        }
+        require(.bind, type, t, loc)
+    }
+    func throwsOperand(_ f: SwlType) -> SwlType { SwlType(id: types.operand(f, 1)) }
+
+    /// `f<Int>`: the arguments are those of the overload chosen for `f`.
+    func simplifyArguments(_ c: SwlConstraint) -> SwlMatchResult {
+        guard let chosen = overload(at: c.loc.node) else {
+            return isVariableOrMember(resolved(c.a)) ? .unsolved : .failed
+        }
+        let count = types.operandCount(c.b)
+        guard count <= chosen.args.count else { return .failed }
+        for i in 0..<count { require(.bind, chosen.args[i], types.typeOperand(c.b, i), c.loc) }
+        return failed ? .failed : .solved
+    }
+}

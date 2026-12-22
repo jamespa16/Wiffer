@@ -1,0 +1,226 @@
+// The expression checker (SELF_HOST_ROADMAP.md SH8): types, overloads and conversions of
+// everything inside bodies. On top of the declaration checker (swl_sema.swift).
+//
+//   if let body = sema.checkBody(of: function) { ... body.nodes ... }   // swl_expr_tree.swift
+//
+// One SwlExprChecker does one body: a function's, an accessor's, or a variable's initial
+// value or default argument. It goes through the statements in order
+// (swl_stmt_check.swift); each expression that Swift checks as a unit becomes a system of
+// constraints, is solved, and its nodes are rewritten with the answer before the next one
+// is looked at. The solver's state is dropped with the checker, and the variables' numbers
+// are used again for each expression, so the table of types doesn't grow with them.
+//
+// # The solver
+//
+// It is a port of the behaviour of Swift's own constraint solver, lib/Sema of
+// github.com/swiftlang/swift at 2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d (Apache 2.0 with
+// the Runtime Library Exception), which was read for it: which overload wins is defined
+// by nothing else. Where each part comes from:
+//
+//   swl_expr_make.swift      PreCheckTarget: names, literals, types written as expressions
+//   swl_expr_gen.swift       CSGen: constraints from expressions
+//   swl_expr_system.swift    ConstraintSystem, CSTrail: variables, scopes, undoing
+//   swl_expr_match.swift     CSSimplify: how two types relate; conversions
+//   swl_expr_call.swift      CSSimplify: matching arguments, applying functions
+//   swl_expr_member.swift    CSSimplify, TypeOfReference: members, opening generics
+//   swl_expr_bind.swift      CSBindings, BindingProducer, Subtyping: what a variable can be
+//   swl_expr_choose.swift    CSOptimizer: which overload set to try first
+//   swl_expr_solve.swift     CSStep, CSSolver: the search
+//   swl_expr_rank.swift      CSRanking: which solution is best
+//   swl_expr_apply.swift     CSApply: the typed tree
+//   swl_stmt_*.swift         TypeCheckStmt, TypeCheckPattern, TypeCheckEffects, ...
+//
+// Differences from it: there are no archetypes (the parameters of the function around an
+// expression are types like any other, what is known of them is in `signature`); members of
+// a known type take its arguments directly instead of opening the type's parameters; no
+// `fixes`: an expression that has no solution is solved for its parts to find the smallest
+// one that is wrong.
+//
+// # Limits
+//
+// `maxWork` constraint simplifications for one expression, `maxVariables`, and the front
+// end's limit on the height of a tree, which bounds every recursion over nodes; types
+// have a limit of their own. Going over one is reported as "too complex".
+
+public struct SwlLoc: Hashable {
+    /// What about the node a type variable or constraint is for.
+    enum Part: UInt8 {
+        case node, function, argument, result, member, memberBase, chainResult, constructor, applyArgs
+        case parameter        // of a generic declaration: index is its place
+        case closureParam, closureResult, closureBody, thrownError
+        case contextual, element, dictionaryKey, dictionaryValue, optionalPayload, instance, lvalueObject
+        case ternary, pattern, sequence, condition, literal, autoclosure, genericArgument, coercion
+    }
+    var node: Int32
+    var part: Part = .node
+    var index: Int32 = 0
+    /// Inside a function type that is being matched with another.
+    var inFunction = false
+    func with(_ part: Part, _ index: Int = 0) -> SwlLoc { SwlLoc(node: node, part: part, index: Int32(index), inFunction: inFunction) }
+    func function() -> SwlLoc { SwlLoc(node: node, part: part, index: index, inFunction: true) }
+}
+
+final class SwlExprChecker {
+    unowned(unsafe) let sema: SwlSema
+    unowned(unsafe) let types: SwlTypes
+    let file: SwlFile
+    let body: SwlBody
+    /// The declaration whose body this is; local declarations are inside it.
+    var context: SwlDecl
+    let signature: SwlSignature?
+
+    // MARK: Names (swl_expr_make.swift)
+    var scopes: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
+    var selfDecl: SwlDecl?
+    /// The closure being made or checked, or -1.
+    var closure: Int32 = -1
+    /// Which closure a local variable was declared in.
+    var home: [Int32: Int32] = [:]
+    /// Labels of the statements around: `outer: for`.
+    var hasErrors = false
+
+    // MARK: What a statement needs (swl_stmt_check.swift)
+    var resultType = SwlType.none
+    var isUnwrappedResult = false
+
+    // MARK: The solver (swl_expr_system.swift)
+    var vars: [SwlVar] = []
+    var constraints: [SwlConstraint] = []
+    var states: [SwlConstraintState] = []
+    var varLists: [[Int32]] = []
+    var trail: [SwlTrail] = []
+    var worklist: [Int32] = []
+    var score = SwlScore()
+    var bestScore: SwlScore?
+    var failed = false
+    var work = 0
+    var isTooComplex = false
+    /// The variables and constraints of the component being solved.
+    var scopeVars: [Int32] = []
+    var scopeConstraints: [Int32] = []
+    /// The sets of overloads and conversions that disjunctions choose from.
+    var choices: [[SwlChoice]] = []
+    /// Chosen so far; and the one for each node.
+    var overloads: [SwlOverload] = []
+    var overloadIndex: [Int32: Int32] = [:]
+    var typed: [(node: Int32, type: SwlType)] = []
+    var matches: [SwlMatch] = []
+    var openings: [SwlOpening] = []
+    var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
+    /// Variables that got a type only because nothing else was known.
+    var defaulted: [Int32] = []
+    /// Expressions in closures' bodies, to be rewritten once all is solved.
+    var targets: [SwlTarget] = []
+    /// Types of closures' parameters and of what is declared in them, while they are open.
+    var localTypes: [Int32: SwlType] = [:]
+    /// The function types of closures.
+    var closureInfo: [Int32: SwlType] = [:]
+    /// Overloads ruled out by the arguments' labels.
+    var disabled: Set<Int64> = []
+    /// Set while a closure's body is being solved inside an expression.
+    var isNested = false
+    var depth = 0
+
+    // MARK: Answers kept between expressions
+    var literalDefaults: [Int32: SwlType] = [:]
+    var transitiveProtocols: [Int32: Bool] = [:]
+    var memberCache: [SwlMemberKey: [SwlDecl]] = [:]
+    var conformCache: [Int64: Bool] = [:]
+    var requirementCache: [Int32: [SwlRequirement]] = [:]
+
+    static let maxWork = 3_000_000
+    static let maxVariables = 100_000
+
+    init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile) {
+        self.sema = sema
+        types = sema.types
+        self.file = file
+        self.context = context
+        body = SwlBody(owner: context, file: Int32(file.index))
+        signature = sema.signature(of: context)
+    }
+
+    // MARK: Messages
+
+    func fail(_ node: Int32, _ message: String, id: String = "expr") {
+        hasErrors = true
+        sema.report(message, file: Int32(file.index), SwlRange(Int(body[node].start), Int(body[node].end)), "expr")
+    }
+    func fail(_ range: SwlRange, _ message: String) {
+        hasErrors = true
+        sema.report(message, file: Int32(file.index), range, "expr")
+    }
+
+    // MARK: Known types
+
+    func known(_ name: String) -> SwlType { sema.known(name).map { types.nominal($0) } ?? .error }
+    lazy var intType = known("Int")
+    lazy var doubleType = known("Double")
+    lazy var boolType = known("Bool")
+    lazy var stringType = known("String")
+    lazy var characterType = known("Character")
+    lazy var optionalDecl: SwlDecl? = sema.known("Optional")
+    lazy var arrayDecl: SwlDecl? = sema.known("Array")
+    lazy var dictionaryDecl: SwlDecl? = sema.known("Dictionary")
+    lazy var setDecl: SwlDecl? = sema.known("Set")
+    lazy var anyHashableDecl: SwlDecl? = sema.known("AnyHashable")
+    lazy var pointerDecls: [SwlDecl?] = [sema.known("UnsafePointer"), sema.known("UnsafeMutablePointer"),
+                                         sema.known("UnsafeRawPointer"), sema.known("UnsafeMutableRawPointer")]
+
+    @inline(__always) func decl(_ t: SwlType) -> SwlDecl { sema.decls[Int(types.payload(t))] }
+    func nominal(_ t: SwlType) -> SwlDecl? { types.kind(t) == .nominal ? decl(t) : nil }
+    func object(_ t: SwlType) -> SwlType? {
+        types.kind(t) == .nominal && optionalDecl != nil && types.payload(t) == optionalDecl!.id && types.operandCount(t) == 1 ? types.typeOperand(t, 0) : nil
+    }
+    func withoutOptionals(_ t: SwlType) -> SwlType {
+        var t = t
+        while let next = object(t) { t = next }
+        return t
+    }
+    func optional(_ t: SwlType) -> SwlType { sema.optional(t) }
+    func lvalue(_ t: SwlType) -> SwlType { t.isError ? .error : types.make(.lvalue, 0, [t.id]) }
+    func inout_(_ t: SwlType) -> SwlType { t.isError ? .error : types.make(.lvalue, 1, [t.id]) }
+    func isLValue(_ t: SwlType) -> Bool { types.kind(t) == .lvalue && types.payload(t) == 0 }
+    func isInout(_ t: SwlType) -> Bool { types.kind(t) == .lvalue && types.payload(t) == 1 }
+    func rvalue(_ t: SwlType) -> SwlType { types.kind(t) == .lvalue ? types.typeOperand(t, 0) : t }
+    func isVariable(_ t: SwlType) -> Bool { types.kind(t) == .variable }
+    func hasVariables(_ t: SwlType) -> Bool { types.flags(t).contains(.hasVariable) }
+    /// A variable, or an associated type of one.
+    func isVariableOrMember(_ t: SwlType) -> Bool {
+        guard hasVariables(t) else { return false }
+        var t = t
+        while types.kind(t) == .member || types.kind(t) == .nameMember { t = types.typeOperand(t, 0) }
+        return types.kind(t) == .variable
+    }
+    func isNominal(_ t: SwlType, _ d: SwlDecl?) -> Bool { d != nil && types.kind(t) == .nominal && types.payload(t) == d!.id }
+    func isNever(_ t: SwlType) -> Bool { t == types.never }
+    /// 0: UnsafePointer, 1: UnsafeMutablePointer, 2: UnsafeRawPointer, 3: UnsafeMutableRawPointer.
+    func pointerKind(_ t: SwlType) -> Int? {
+        guard types.kind(t) == .nominal else { return nil }
+        for (i, d) in pointerDecls.enumerated() where isNominal(t, d) { return i }
+        return nil
+    }
+    func pointee(_ t: SwlType) -> SwlType { types.operandCount(t) == 1 ? types.typeOperand(t, 0) : .void }
+    func argument(_ t: SwlType, _ i: Int) -> SwlType { types.typeOperand(t, i) }
+    func throwsType(_ function: SwlType) -> SwlType {
+        let flags = SwlFunctionFlags(rawValue: types.payload(function))
+        if types.operand(function, 1) >= 0 { return SwlType(id: types.operand(function, 1)) }
+        return flags.contains(.throwing) ? types.anyError : .none
+    }
+    func functionFlags(_ t: SwlType) -> SwlFunctionFlags { SwlFunctionFlags(rawValue: types.payload(t)) }
+    func result(_ function: SwlType) -> SwlType { types.typeOperand(function, 0) }
+
+    /// Whether a type without variables conforms, given what is known here.
+    func conforms(_ type: SwlType, _ proto: SwlDecl) -> Bool {
+        let key = Int64(type.id) << 32 | Int64(proto.id)
+        if let known = conformCache[key] { return known }
+        let answer = sema.satisfies(type, proto, signature)
+        if !hasVariables(type) { conformCache[key] = answer }
+        return answer
+    }
+    /// The canonical spelling of a type here.
+    func reduce(_ type: SwlType) -> SwlType {
+        guard let signature, !types.flags(type).isDisjoint(with: [.hasParam]) else { return type }
+        return signature.reduce(type)
+    }
+}
