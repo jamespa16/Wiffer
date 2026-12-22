@@ -134,7 +134,7 @@ final class SgnRefutableInit: SgnInit {
         case .exprPattern:
             try s.scope { () throws(SgnError) in
                 try s.bindMatch(pattern, v, isInit: true)
-                let c = try s.scope { () throws(SgnError) in try s.structExtract(try s.single(try s.emit(s.body.child(pattern, 1), .none)).value!, 0) }
+                let c = try s.scope { () throws(SgnError) in try s.structExtract(try s.single(try s.emit(s.body.child(pattern, 0), .none)).value!, 0) }
                 let next = s.makeBlock(), out = try s.block(for: failure)
                 try s.condBranch(c, next, out)
                 s.block = next
@@ -496,7 +496,7 @@ final class SgnMatch {
             try s.scope { () throws(SgnError) in
                 let outerValue = s.matchValue
                 try s.bindMatch(q, SgnValue(a.value.value!), isInit: false)
-                try branch(on: s.body.child(q, 1), failure)
+                try branch(on: s.body.child(q, 0), failure)
                 s.matchValue = outerValue
             }
         }

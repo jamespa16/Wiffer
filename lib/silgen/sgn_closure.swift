@@ -19,7 +19,8 @@ extension SgnFunction {
         while let id = work.popLast() {
             let n = body[id]
             switch n.kind {
-            case .declRef, .superRef:
+            case .superRef: if let d = body.selfDecl { add(d) }
+            case .declRef:
                 if n.decl >= 0 {
                     let d = sema.decls[Int(n.decl)]
                     if d.kind == .variable { add(d) } else if d.kind == .function, d.isLocal { for x in e.localCaptures[d.id] ?? [] { add(x.decl) } }
@@ -72,7 +73,8 @@ extension SgnFunction {
         guard types.kind(t) == .function else { throw error("internal error: a closure that isn't a function", node) }
         let isNoEscape = !SwlFunctionFlags(rawValue: types.payload(t)).contains(.escaping)
         var s = SgnClosureEntity(name: names.mangle(owner) { $0.closure(name) }, body: body, node: node, context: .closure(name), type: t, owner: owner)
-        s.isAuto = n.kind == .autoclosure
+        // One with parameters stands for a function.
+        s.isAuto = n.kind == .autoclosure && n.value < 0
         s.isNoEscape = isNoEscape
         s.names = bodyNames
         var used: [SwlDecl]
@@ -82,7 +84,10 @@ extension SgnFunction {
             // What the capture list makes is a variable of this function.
             for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
             used = c.captures
-        } else { used = self.used(in: node) }
+        } else {
+            if n.value >= 0 { s.params = body.closures[Int(n.value)].params }
+            used = self.used(in: node)
+        }
         used = used.filter { variables[$0.id] != nil || !e.isGlobal($0) }
         s.captures = used.map { capture($0, isNoEscape: isNoEscape) }
         s.lowered = expected.ast

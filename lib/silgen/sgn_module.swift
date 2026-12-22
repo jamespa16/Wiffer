@@ -242,6 +242,7 @@ extension SgnEmitter {
         a.modifiers = d.modifiers.intersection([.static, .class, .final]).union(.implicit)
         accessorTable[key] = a
         sema.resolveInterface(a)
+        if kind == .get, d.modifiers.contains(.lazy), !d.isStatic, d.parent?.selfNominal?.kind != .class { a.selfFlags = .inout }
         return a
     }
 
@@ -501,7 +502,7 @@ extension SgnEmitter {
             if !isInit && isFinal(x) || !(x.kind == .accessor ? x.storage! : x).genericParams.isEmpty { return }
             out.append(Entry(method: c, implementation: c, kind: .Normal))
         }
-        for m in d.members {
+        for m in d.members + d.synthesized {
             switch m.kind {
             case .function: add(constant(.function, m), sema.overridden(by: m).map { constant(.function, $0) })
             case .initializer:

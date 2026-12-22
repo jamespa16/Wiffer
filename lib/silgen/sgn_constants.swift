@@ -232,6 +232,7 @@ extension SgnEmitter {
         if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = max(a, .internal) }
         if d.kind == .accessor, let s = d.storage {
             switch d.accessorKind {
+            case .willSet, .didSet: return hidden
             case .set, .modify, .yieldingMutate, .mutate, .unsafeMutableAddress:
                 a = min(effectiveAccess(s), max(a, sema.setterAccess(of: s)))
                 if d.accessorKind == .set, effectiveAccess(s) >= .internal { a = max(a, .internal) }
@@ -328,7 +329,8 @@ extension SgnEmitter {
             if d.isLocal { s.captures = localCaptures[d.id] ?? [] }
             guard d.kind == .accessor, let storage = d.storage else { break }
             switch d.accessorKind {
-            case .set, .willSet, .didSet: s.style = d.accessorKind == .set ? .setter : .normal
+            case .set: s.style = .setter
+            case .didSet: if s.params.isEmpty, usesOldValue(d) { s.params = [SwlParam(type: reduced(sema.valueType(of: storage)))] }
             case .read, .modify, .yieldingBorrow, .yieldingMutate:
                 s.coroutine = 1
                 s.yields = [SwlParam(type: reduced(sema.valueType(of: storage)), flags: d.accessorKind == .modify || d.accessorKind == .yieldingMutate ? .inout : [])]
@@ -578,12 +580,10 @@ extension SgnEmitter {
         if c.kind != .defaultArgument, c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
         let sources = d.kind == .accessor ? [d, d.storage ?? d] : [d]
         inlining(sources, f)
-        let isGeneric = !(info(c).signature.isNull || info(c).signature.areAllParamsConcrete())
-        // Decl::getEffectiveCodeGenerationModel.
-        if isTransparent(d) && c.kind != .initialValue || isGeneric && !isInlinable(d) || sources.contains(where: { isExportImplementation($0) || has($0, "_alwaysEmitIntoClient") }) {
-            f.nsilOtherAttributes.append(ast.string("[export_implementation]"))
-        } else if sources.contains(where: { attribute($0, "export").map { argument($0) == "interface" } ?? false || has($0, "_neverEmitIntoClient") }), c.kind != .defaultArgument {
-            f.nsilOtherAttributes.append(ast.string("[export_interface]"))
+        switch codeModel(d, sources, info(c).signature) {
+        case .implementation: f.nsilOtherAttributes.append(ast.string("[export_implementation]"))
+        case .interface: f.nsilOtherAttributes.append(ast.string(c.kind == .defaultArgument ? "[export_implementation]" : "[export_interface]"))
+        case .inlinable: break
         }
         for x in sources {
             for a in x.attributes {
@@ -595,7 +595,7 @@ extension SgnEmitter {
                     case "readonly": f.nsilEffectAttribute = .ReadOnly
                     case "releasenone": f.nsilEffectAttribute = .ReleaseNone
                     case "readwrite": f.nsilEffectAttribute = .ReadWrite
-                    default: break
+                    default: escapes(argument(a), d, f)
                     }
                 case "_used", "used": f.nsilFlags.insert(.markedAsUsed)
                 case "_noLocks": f.nsilPerformanceConstraints = .NoLocks
@@ -610,6 +610,29 @@ extension SgnEmitter {
             if e.isDefined { f.nsilThunkKind = .IsThunk }
             f.nsilOtherAttributes.append(ast.string("[asmname \"" + e.name + "\"]"))
         }
+    }
+
+    /// `@_effects(notEscaping self.value**)`: about a function's arguments, by their names.
+    private func escapes(_ text: String, _ d: SwlDecl, _ f: Function) {
+        let list = (sema.params(of: d).map { types.text($0.name) } + (selfParam(d) == nil ? [] : ["self"])).map { ast.string($0) }
+        list.withUnsafeBufferPointer { b in
+            _ = Function.nsilEffectFunctions().parse(f.bridged, ast.string(text), .argumentEffectsFromSource, 0, BridgedArrayRef(data: UnsafeRawPointer(b.baseAddress), count: b.count))
+        }
+    }
+
+    private enum CodeModel { case inlinable, implementation, interface }
+    /// Decl::getExplicitCodeGenerationModel and getEffectiveCodeGenerationModel.
+    private func codeModel(_ d: SwlDecl, _ sources: [SwlDecl], _ sig: BridgedGenericSignature) -> CodeModel {
+        for x in sources {
+            if let a = attribute(x, "export") { return argument(a) == "interface" ? .interface : .implementation }
+            if has(x, "_alwaysEmitIntoClient") { return .implementation }
+            if has(x, "_neverEmitIntoClient") { return .interface }
+            if has(x, "inlinable") { return .inlinable }
+            if let a = attribute(x, "inline"), argument(a) == "always", sema.access(of: x) >= .package { return .inlinable }
+        }
+        if isTransparent(d) || !(sig.isNull || sig.areAllParamsConcrete()) { return .implementation }
+        // The library is built so that its users make what they need of it.
+        return d.module.map { types.text($0.name) == "Swift" } == true ? .implementation : .inlinable
     }
 
     func inlining(_ sources: [SwlDecl], _ f: Function) {

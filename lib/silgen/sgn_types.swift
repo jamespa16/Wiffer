@@ -302,7 +302,11 @@ final class SgnEmitter {
         var traits = NsilDeclTraits()
         func lacks(_ name: String, _ always: NsilDeclTraits, _ byArguments: NsilDeclTraits) {
             guard let p = sema.known(name), sema.lacks(decl, p) else { return }
-            traits.insert(decl.conditionalInvertibles?.contains(p.id) == true ? byArguments : always)
+            // `lacks` doesn't look for `extension S: Copyable where ...` if `~Copyable` is there.
+            let isConditional = decl.extensions.contains { x in
+                x.inheritance?.inheritedTypes.contains { $0.type.lastToken(viewMode: .sourceAccurate)?.text == name && sema.invertible($0.type, from: x) === p } ?? false
+            }
+            traits.insert(isConditional ? byArguments : always)
         }
         lacks("Copyable", .moveOnly, .copyableIfArguments)
         lacks("Escapable", .nonEscapable, .escapableIfArguments)

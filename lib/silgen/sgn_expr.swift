@@ -245,7 +245,14 @@ extension SgnFunction {
         let children = body.children(id), d = sema.decls[Int(body[id].decl)], t = type(id)
         let v = try preserving { () throws(SgnError) in
             let i = try SgnBoxInit(self, d, nil, isDescribed: false)
-            try self.emit(children[0], into: i)
+            // The two counts are there before the type that is made of them.
+            let made = self.stripped(children[0]), parts = self.body.children(made), ref = parts.isEmpty ? -1 : self.stripped(parts[0])
+            if self.body[made].kind == .call, self.body[ref].kind == .constructorRefCall, self.body[self.stripped(self.body[ref].first)].decl >= 0 {
+                let of = self.type(made)
+                var counts: [SgnRValue] = []
+                for x in parts.dropFirst() { counts.append(try self.emit(x, .none)) }
+                try self.into(try self.initialize(with: self.sema.decls[Int(self.body[self.stripped(self.body[ref].first)].decl)], of, counts, of, .none), i)
+            } else { try self.emit(children[0], into: i) }
             for c in children.dropFirst() { try self.ignored(c) }
             return try self.single(try self.load(self.variables[d.id]!.value, .none, t))
         }
@@ -273,8 +280,7 @@ extension SgnFunction {
 
     private func reference(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let node = body[id], t = type(id)
-        guard node.decl >= 0 else { throw error("internal error: a reference to nothing", id) }
-        let d = sema.decls[Int(node.decl)]
+        guard let d = node.kind == .superRef ? body.selfDecl : node.decl >= 0 ? sema.decls[Int(node.decl)] : nil else { throw error("internal error: a reference to nothing", id) }
         if d.kind == .function {
             let c = try plain(d, arguments(id))
             guard case .constant(let k) = c.target else { throw error("internal error: a function without a name", id) }
@@ -437,7 +443,7 @@ extension SgnFunction {
         let place = body[id]
         try at(b, postmatter: true) { () throws(SgnError) in
             let c = try self.plain(try self.library("_unexpectedError"), [])
-            _ = try self.call(c, nil, [.value(SgnRValue(self.types.anyError, SgnValue(b.arguments[0])))] + (try self.sourceLocation(place.start)), .void, .none)
+            _ = try self.call(c, nil, [.value(SgnRValue(self.types.anyError, self.managed(b.arguments[0])))] + (try self.sourceLocation(place.start + 3)), .void, .none)
             if self.block != nil { try self.unreachable() }
         }
         return v
