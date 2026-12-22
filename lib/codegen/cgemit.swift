@@ -64,8 +64,10 @@ final class CgCodeEmitter {
     private let m: CgMIR
     private let e = AsmEmitter()
     private let resolver = CgMoveResolver()
+    private let placer: CgPlacer
     private let slotOffset = CgVec<Int32>(), spillOffset = CgVec<Int32>()
-    private let thread = CgVec<Int32>(), moveAt = CgVec<Int32>()
+    /// Per block: where jumps to it go, its first move, and whether it has any.
+    private let thread = CgVec<Int32>(), moveAt = CgVec<Int32>(), hasMoves = CgVec<Bool>()
     private var frameSize: Int32 = 0        // what the prologue subtracts from rsp
     private var pushed: Int32 = 0           // bytes of pushes, with rbp
     private var saved: [Int] = []
@@ -75,7 +77,7 @@ final class CgCodeEmitter {
     private var traps: [(label: Int32, inst: Int32)] = []
     private var moves: CgVec<CgMove>
 
-    init(_ module: CgModule, _ m: CgMIR) { self.module = module; self.m = m; moves = CgVec<CgMove>() }
+    init(_ module: CgModule, _ m: CgMIR) { self.module = module; self.m = m; moves = CgVec<CgMove>(); placer = CgPlacer(m) }
 
     // MARK: The function
 
@@ -89,28 +91,20 @@ final class CgCodeEmitter {
         e.newLabels(nb)
         threadJumps()
 
-        var mv = 0, i: Int32 = 0
-        var next = [Int32](repeating: -1, count: 0)
-        next.removeAll()
+        placer.run(thread)
+
         prologue()
-        for b in 0..<nb {
-            let blk = m.blocks[b]
-            if thread[b] != Int32(b) {
-                // Empty: everyone jumps past it. Nothing falls into it either,
-                // since every block ends in a jump.
-                continue
-            }
-            e.bind(Int32(b))
-            var follower = b + 1
-            while follower < nb && thread[follower] != Int32(follower) { follower += 1 }
+        for k in 0..<placer.sequence.count {
+            let b = placer.sequence[k], blk = m.blocks[b]
+            e.bind(b)
+            let follower = k + 1 < placer.sequence.count ? placer.sequence[k + 1] : -1
             let end = blk.first + blk.count
-            i = blk.first
-            while mv < moves.count && moves[mv].gap < 2 * i { mv += 1 }
+            var i = blk.first, mv = Int(moveAt[b])
             while i < end {
                 let x = m.insts[i]
                 e.mark()
                 if mv < moves.count && moves[mv].gap == 2 * i { mv = gap(mv, flags: x.readsFlags || (x.op == .head && x.keepFlags)); e.mark() }
-                if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == Int32(follower) {
+                if x.op == .jcc && i + 2 == end && thread[Int32(x.imm)] == follower {
                     // The taken side comes next: test the opposite.
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
                     break
@@ -118,7 +112,7 @@ final class CgCodeEmitter {
                 switch x.op {
                 case .jmp where i + 1 == end:
                     let to = thread[Int32(x.imm)]
-                    e.endWithJump(to, isNext: to == Int32(follower))
+                    e.endWithJump(to, isNext: to == follower)
                 case .ret, .tail, .tailR, .trap: inst(x); e.end()
                 default: inst(x)
                 }
@@ -171,19 +165,19 @@ final class CgCodeEmitter {
     private func threadJumps() {
         let nb = m.blocks.count
         thread.fill(-1, nb)
-        moveAt.fill(0, nb)
+        moveAt.fill(0, nb); hasMoves.fill(false, nb)
         var mv = 0
         for b in 0..<nb {
             let x = m.blocks[b], end = 2 * (x.first + x.count)
             let from = mv
             while mv < moves.count && moves[mv].gap < end { mv += 1 }
-            moveAt[b] = Int32(mv - from)
+            moveAt[b] = Int32(from); hasMoves[b] = mv > from
         }
         for b in 0..<nb where thread[b] < 0 {
             var at = Int32(b), steps = 0
             while true {
                 let x = m.blocks[at]
-                let empty = at != 0 && x.count == 2 && moveAt[at] == 0 && m.insts[x.first + 1].op == .jmp
+                let empty = at != 0 && x.count == 2 && !hasMoves[at] && m.insts[x.first + 1].op == .jmp
                 if !empty || steps > 16 { break }
                 at = Int32(m.insts[x.first + 1].imm)
                 steps += 1

@@ -401,6 +401,7 @@ final class CgOptimizer {
                 x = CgInst(op: .xor, type: .i1, a: x.a, b: const(.i1, 1)); changes += 1
                 return simplify1(x)
             }
+            if t.isInt, t != .i1, let y = constant(x.b), let n = constant(x.c) { return chosen(&x, y, n) }
         case .lea:
             if x.b >= 0, let c = constant(x.b) {
                 x.imm = x.imm &+ Int64(bitPattern: c) &* Int64(x.aux); x.b = -1; x.aux = 1; changes += 1
@@ -431,6 +432,31 @@ final class CgOptimizer {
             return comparison(&x)
         }
         return nil
+    }
+    /// c ? y : n with constants whose difference is 1, or of which one is 0 and the other a
+    /// far bit: arithmetic with the condition.
+    private func chosen(_ x: inout CgInst, _ y: UInt64, _ n: UInt64) -> Int32? {
+        let t = x.type, d = (y &- n) & CgOptimizer.mask(t)
+        let isOne = d == 1 || d == CgOptimizer.mask(t), bit = y | n
+        if !isOne && !((y == 0 || n == 0) && bit > 0xffff_ffff && bit & (bit - 1) == 0) { return nil }
+        let isInverted = isOne ? d != 1 : y == 0
+        var c = x.a
+        if isInverted {
+            if let i = def(c), i.op == .icmp { c = here(CgInst(op: .icmp, type: i.type, aux: i.aux ^ 1, a: find(i.a), b: find(i.b)), .i1) }
+            else { c = here(CgInst(op: .xor, type: .i1, a: c, b: const(.i1, 1)), .i1) }
+        }
+        changes += 1
+        let z = here(CgInst(op: .zext, type: t, aux: CgType.i1.rawValue, a: c), t)
+        if !isOne { x = CgInst(op: .shl, type: t, a: z, b: const(t, UInt64(bit.trailingZeroBitCount))); return nil }
+        let base = isInverted ? y : n
+        if base == 0 { return z }
+        x = CgInst(op: .add, type: t, a: z, b: const(t, base))
+        return nil
+    }
+    /// A new instruction before the one that is looked at.
+    private func here(_ i: CgInst, _ t: CgType) -> Int32 {
+        list.append(Int32(f.insts.count))
+        return newValue(i, t)
     }
     /// `simplify` once more for what it made, without going on from there.
     private func simplify1(_ x: CgInst) -> Int32? {

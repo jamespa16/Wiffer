@@ -182,6 +182,8 @@ struct CgMBlock {
     var depth: Int32 = 0
     /// Last block (in layout order) of the loop this block heads, or -1.
     var loopEnd: Int32 = -1
+    /// Error paths, placed at the end.
+    var cold = false
     /// IR block, or -1 for a block made for an edge.
     var ir: Int32 = -1
 }

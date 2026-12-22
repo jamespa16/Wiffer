@@ -202,7 +202,7 @@ final class CgSelector {
             let id = layout[k], t = temp[id]
             var x = CgMBlock()
             x.first = Int32(m.insts.count)
-            x.depth = t.depth
+            x.depth = t.depth; x.cold = t.cold
             x.ir = Int(id) < f.blocks.count ? id : -1
             m.paramStart.append(Int32(m.params.count))
             if x.ir > 0 {

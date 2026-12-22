@@ -181,6 +181,13 @@ final class Gen {
             let o: [CgOp] = [.and, .or, .xor]
             add(f.bin(o[rng.below(3)], pick(.i1), pick(.i1)))
         case 22, 23:
+            if chance(30) {
+                let t = anyInt(), k = interesting(t), one = f.iconst(t, k), far = f.iconst(t, 1 << Int64(t.bits - 1 - rng.below(3)))
+                let other = chance(60) ? f.iconst(t, k &+ (chance(50) ? 1 : -1)) : f.iconst(t, 0)
+                let pair = chance(70) ? (one, other) : (far, f.iconst(t, 0))
+                add(chance(50) ? f.select(pick(.i1), pair.0, pair.1) : f.select(pick(.i1), pair.1, pair.0))
+                break
+            }
             let t = anyType()
             add(f.select(pick(.i1), pick(t), pick(t)))
         case 24...26:
