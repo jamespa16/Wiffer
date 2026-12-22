@@ -1,0 +1,206 @@
+101 protocol	access	internal
+101 protocol	name	Shape
+101 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.Name: Swift.Copyable, A.Name: Swift.Escapable, A.Name: Swift.Hashable, A.Part: main.Shape
+118 associatedtype	access	internal
+118 associatedtype	name	Part
+146 associatedtype	access	internal
+146 associatedtype	name	Name
+178 protocol	access	internal
+178 protocol	name	Named
+178 protocol	requirements	A: main.Shape, A.Label: Swift.Copyable, A.Label: Swift.Escapable, A.Name == Swift.String
+223 associatedtype	access	internal
+223 associatedtype	name	Label
+246 protocol	access	internal
+246 protocol	name	Twice
+246 protocol	requirements	A: main.Shape, A == A.Part.Part
+295 class	access	internal
+295 class	name	Base
+295 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+295 class	init	() internal
+311 func	access	internal
+311 func	name	same(_:)
+311 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+311 func	params	(_: A)
+311 func	result	()
+311 func	throws	
+311 func	flags	
+332 struct	access	internal
+332 struct	name	Table
+332 struct	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Copyable, B: Swift.Escapable>
+332 struct	init	(keys: [A] = ) internal
+332 struct	init	() internal
+373 var	access	internal
+373 var	name	keys
+373 var	type	[A]
+373 var	storage	stored stored
+373 var	flags	
+393 func	access	internal
+393 func	name	redundant(_:)
+393 func	signature	<A where A: Swift.Comparable, A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable>
+393 func	params	(_: A)
+393 func	result	()
+393 func	throws	
+393 func	flags	
+474 func	access	internal
+474 func	name	implied(_:_:)
+474 func	signature	<A, B where A: Swift.Collection, B: Swift.Sequence, A.Element: Swift.Hashable, A.Element == B.Element>
+474 func	params	(_: A, _: B)
+474 func	result	()
+474 func	throws	
+474 func	flags	
+611 func	access	internal
+611 func	name	chain(_:_:_:)
+611 func	signature	<A, B, C where A: Swift.Sequence, B: Swift.Sequence, C: Swift.Sequence, A.Element == B.Element, B.Element == C.Element>
+611 func	params	(_: A, _: B, _: C)
+611 func	result	()
+611 func	throws	
+611 func	flags	
+759 func	access	internal
+759 func	name	concrete(_:_:)
+759 func	signature	<A, B where A: Swift.Sequence, B: Swift.Sequence, A.Element == Swift.UInt8, B.Element == Swift.UInt8>
+759 func	params	(_: A, _: B)
+759 func	result	()
+759 func	throws	
+759 func	flags	
+863 func	access	internal
+863 func	name	byType(_:)
+863 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B: Swift.Copyable, B: Swift.Escapable>
+863 func	params	(_: main.Table<A, B>)
+863 func	result	[A : B]?
+863 func	throws	
+863 func	flags	
+916 func	access	internal
+916 func	name	members(_:_:_:_:)
+916 func	signature	<A where A: main.Named>
+916 func	params	(_: A, _: Swift.String, _: A.Part.Name, _: A.Label)
+916 func	result	()
+916 func	throws	
+916 func	flags	
+987 func	access	internal
+987 func	name	round(_:_:)
+987 func	signature	<A where A: main.Twice>
+987 func	params	(_: A, _: A.Part.Name)
+987 func	result	()
+987 func	throws	
+987 func	flags	
+1043 func	access	internal
+1043 func	name	inherits(_:_:)
+1043 func	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, B: main.Base<A>>
+1043 func	params	(_: A, _: B)
+1043 func	result	()
+1043 func	throws	
+1043 func	flags	
+1087 func	access	internal
+1087 func	name	layout(_:_:)
+1087 func	signature	<A, B where A: AnyObject, A: Swift.Copyable, A: Swift.Escapable, B: main.Base<Swift.Int>, B: main.Shape>
+1087 func	params	(_: A, _: B)
+1087 func	result	()
+1087 func	throws	
+1087 func	flags	
+1150 func	access	internal
+1150 func	name	pinned(_:)
+1150 func	signature	<A where A: Swift.Collection, A.SubSequence == Swift.ArraySlice<A.Element>>
+1150 func	params	(_: A)
+1150 func	result	()
+1150 func	throws	
+1150 func	flags	
+1250 func	access	internal
+1250 func	name	noncopyable(_:_:)
+1250 func	signature	<A, B where A: Swift.Deinitable, B: Swift.Deinitable, B: Swift.Escapable>
+1250 func	params	(_: borrowing A, _: consuming B)
+1250 func	result	()
+1250 func	throws	
+1250 func	flags	
+1343 func	access	internal
+1343 func	name	some(_:_:)
+1343 func	signature	<A, B, C where A: Swift.Collection, B: Swift.Sequence, C: Swift.Hashable, C == B.Element, A.Element == Swift.Int>
+1343 func	params	(_: A, _: B)
+1343 func	result	()
+1343 func	throws	
+1343 func	flags	
+1418 func	access	internal
+1418 func	name	fails(_:)
+1418 func	signature	<A, B where A: Swift.Error, B: Swift.Copyable, B: Swift.Escapable>
+1418 func	params	(_: () throws(A) -> B)
+1418 func	result	B
+1418 func	throws	A
+1418 func	flags	
+1493 func	access	internal
+1493 func	name	failing(_:)
+1493 func	signature	<A, B where A: Swift.Error, B: Swift.Copyable, B: Swift.Escapable>
+1493 func	params	(_: (B) throws(A) -> ())
+1493 func	result	()
+1493 func	throws	
+1493 func	flags	
+1543 func	access	internal
+1543 func	name	counted(_:)
+1543 func	signature	<A, B where B: Swift.Copyable, B: Swift.Escapable>
+1543 func	params	(_: Swift.InlineArray<A, B>)
+1543 func	result	()
+1543 func	throws	
+1543 func	flags	
+1597 extension	extends	main.Table
+1635 func	access	internal
+1635 func	name	named()
+1635 func	signature	<A, B where A == Swift.String, B: Swift.Copyable, B: Swift.Escapable>
+1635 func	params	()
+1635 func	result	()
+1635 func	throws	
+1635 func	flags	
+1653 extension	extends	main.Table
+1709 func	access	internal
+1709 func	name	shaped(_:)
+1709 func	signature	<A, B, A1 where A == B.Name, B: main.Shape, A1 == B.Part>
+1709 func	params	(_: A1)
+1709 func	result	()
+1709 func	throws	
+1709 func	flags	
+1757 extension	extends	main.Shape
+1798 var	access	internal
+1798 var	name	itself
+1798 var	type	A
+1798 var	storage	getter
+1798 var	flags	
+1811 get	access	internal
+1811 get	name	itself
+1811 get	signature	<A where A: main.Shape, A == A.Part>
+1811 get	params	()
+1811 get	throws	
+1811 get	flags	
+1822 extension	extends	main.Named
+1885 var	access	internal
+1885 var	name	labels
+1885 var	type	[A.Element]
+1885 var	storage	getter
+1885 var	flags	
+1901 get	access	internal
+1901 get	name	labels
+1901 get	signature	<A where A: Swift.Collection, A: main.Named, A.Element == A.Label>
+1901 get	params	()
+1901 get	throws	
+1901 get	flags	
+1910 extension	extends	Swift.Dictionary
+1954 subscript	access	internal
+1954 subscript	name	subscript(all:)
+1954 subscript	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B == [A]>
+1954 subscript	type	(all: A) -> [A]
+1954 subscript	storage	getter
+1954 subscript	flags	
+1987 get	access	internal
+1987 get	name	subscript(all:)
+1987 get	signature	<A, B where A: Swift.Copyable, A: Swift.Escapable, A: Swift.Hashable, B == [A]>
+1987 get	params	(all: A)
+1987 get	throws	
+1987 get	flags	
+1996 typealias	access	internal
+1996 typealias	name	Bytes
+1996 typealias	signature	<A where A: Swift.Collection, A.Element == Swift.UInt8>
+1996 typealias	type	Swift.Slice<A>
+2063 extension	extends	Swift.Slice
+2081 func	access	internal
+2081 func	name	checksum()
+2081 func	signature	<A where A: Swift.Collection, A.Element == Swift.UInt8>
+2081 func	params	()
+2081 func	result	Swift.UInt8
+2081 func	throws	
+2081 func	flags	

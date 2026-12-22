@@ -1,0 +1,187 @@
+// The declaration checker (swl_sema*.swift). What it should find comes from swiftc:
+// tests/sema/*.facts and stdlib.digest are written by tools/swallow/oracle/oracle.py
+// `fixture`, which refuses while there is a difference from the pinned toolchain.
+
+private let swlSemaCases = "lib/swallow/tests/sema/"
+
+func swlSemaTests(_ t: Tests) {
+    t.section("checker: the stdlib")
+    let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
+    swlTestStdlibFacts(t, stdlib)
+    t.section("checker: facts")
+    for name in ["signatures", "conformances", "members", "lookup"] { swlTestFacts(t, stdlib, name) }
+    t.section("checker: errors")
+    swlTestErrors(t, stdlib)
+    t.section("checker: hostile code")
+    swlTestHostile(t)
+    t.section("checker: fuzz")
+    swlTestSemaFuzz(t)
+}
+
+/// A program with the real standard library, as it is compiled for Wiffer.
+private func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema {
+    var configuration = SwlBuildConfiguration()
+    configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
+    let front = SwlFrontEnd(configuration: configuration)
+    let shims = "lib/swallow/shims/SwiftShims.swift"
+    _ = front.addModule("SwiftShims", [SwlSource(path: shims, bytes: hostReadFile(shims) ?? [])])
+    _ = front.addModule("Swift", stdlib)
+    if let main { _ = front.addModule("main", [main]) }
+    return SwlSema(front)
+}
+
+private func swlErrors(_ sema: SwlSema) -> String {
+    sema.diagnostics.prefix(20).map { sema.front.format($0) }.joined(separator: "\n")
+}
+
+/// Every declaration of the vendored stdlib: a count and a hash of its facts, by file.
+private func swlTestStdlibFacts(_ t: Tests, _ stdlib: [SwlSource]) {
+    let start = hostMillis()
+    let sema = swlSema(stdlib, nil)
+    let parsed = hostMillis()
+    sema.checkAll(sema.modules[1])
+    let checked = hostMillis()
+    t.equal(swlErrors(sema), "", "no errors")
+    t.equal(sema.needsExpressionChecker.count, 1, "variables whose type the expression checker has to find")
+    var files: [String: (count: Int, sum: UInt64)] = [:]
+    var facts = 0
+    sema.facts(of: sema.modules[1]) { line in
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in line.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+        let path = String(line.prefix { $0 != ":" })
+        let old = files[path] ?? (0, 0)
+        files[path] = (old.count + 1, old.sum &+ hash)
+        facts += 1
+    }
+    var expected = 0
+    for line in String(decoding: t.readFile(swlSemaCases + "stdlib.digest") ?? [], as: UTF8.self).split(separator: "\n") {
+        let parts = line.split(separator: " ")
+        guard parts.count == 3 else { continue }
+        expected += 1
+        let path = String(parts[0]), found = files[path] ?? (0, 0)
+        let digits = String(found.sum, radix: 16)
+        t.equal("\(found.count) " + String(repeating: "0", count: 16 - digits.count) + digits, "\(parts[1]) \(parts[2])", path)
+    }
+    t.equal(files.count, expected, "files with facts")
+    print("checker: stdlib, \(facts) facts, \(sema.decls.count) declarations, \(sema.types.count) types; parse \(parsed - start) ms, check \(checked - parsed) ms, requests \(sema.deepestRequest) deep")
+}
+
+/// A file of small cases, fact by fact.
+private func swlTestFacts(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
+    let path = swlSemaCases + name + ".swift"
+    let sema = swlSema(stdlib, SwlSource(path: path, bytes: t.readFile(path) ?? []))
+    sema.checkAll(sema.modules[2])
+    t.equal(swlErrors(sema), "", name + ": no errors")
+    var got: [String] = []
+    sema.facts(of: sema.modules[2]) { got.append(String($0.dropFirst(path.count + 1))) }
+    let want = String(decoding: t.readFile(swlSemaCases + name + ".facts") ?? [], as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: true).map { String($0) }
+    t.check(want.count > 200, name + ": fixture read")
+    t.equal(got.count, want.count, name + ": facts")
+    for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
+}
+
+/// errors.swift has the messages for each line in a comment at its end.
+private func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource]) {
+    let path = swlSemaCases + "errors.swift"
+    let bytes = t.readFile(path) ?? []
+    let sema = swlSema(stdlib, SwlSource(path: path, bytes: bytes))
+    sema.checkAll(sema.modules[2])
+    let file = sema.front.modules[2].files[0]
+    var got: [Int: [String]] = [:]
+    for d in sema.diagnostics { got[file.location(d.range.start).line, default: []].append(d.message) }
+    for (i, line) in bytes.split(separator: 10, omittingEmptySubsequences: false).enumerated() where i > 2 {
+        let mark = Array("// ! ".utf8)
+        var want = ""
+        if let at = line.indices.first(where: { line[$0...].starts(with: mark) }) { want = String(decoding: line[(at + mark.count)...], as: UTF8.self) }
+        t.equal((got[i + 1] ?? []).sorted().joined(separator: " | "), want, "line \(i + 1)")
+    }
+    t.check(sema.diagnostics.count > 50, "messages")
+}
+
+private func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift.txt") ?? []) }
+
+private func swlMiniSema(_ source: [UInt8], stdlib: SwlSource) -> SwlSema {
+    let front = SwlFrontEnd()
+    _ = front.addModule("Swift", [stdlib])
+    _ = front.addModule("main", [SwlSource(path: "t.swift", bytes: source)])
+    let sema = SwlSema(front)
+    for module in sema.modules { sema.checkAll(module) }
+    return sema
+}
+
+/// Programs that ask for a lot: each ends, soon, on a stack as Wiffer has it.
+private func swlTestHostile(_ t: Tests) {
+    let mini = swlMini()
+    func lines(_ n: Int, _ line: (Int) -> String) -> String { (0..<n).map(line).joined(separator: "\n") }
+    let programs: [(name: String, source: String, isWrong: Bool)] = [
+        ("nothing", "", false),
+        ("a long chain of aliases", lines(3000) { "typealias A\($0) = A\($0 + 1)" } + "\ntypealias A3000 = Int", true),
+        ("a long ring of aliases", lines(3000) { "typealias A\($0) = A\(($0 + 1) % 3000)" }, true),
+        ("a long chain of classes", "class C0 {}\n" + lines(2000) { "class C\($0 + 1): C\($0) {}" }, false),
+        ("a long chain of protocols", "protocol P0 {}\n" + lines(200) { "protocol P\($0 + 1): P\($0) {}" }, true),
+        ("a chain of nested values", "struct S0 {}\n" + lines(2000) { "struct S\($0 + 1) { var a: S\($0) }" }, false),
+        ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", true),
+        ("deep generic arguments", "var a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100), false),
+        ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),
+        ("a generic type that grows", "struct G<T> { var next: [G<G<T>>] }\nprotocol P { associatedtype A: P }\nstruct H<T>: P { typealias A = H<H<T>> }", false),
+        ("a conformance that needs itself", "protocol P {}\nstruct B<T> {}\nextension B: P where T: P, B<B<T>>: P {}\nstruct U<T: P> {}\nvar a: U<B<Int>>", true),
+        ("protocols that need each other", lines(60) { "protocol Q\($0) { associatedtype A: Q\(($0 + 1) % 60); associatedtype B: Q\(($0 + 7) % 60) where B.A == A }" }, true),
+        ("rules without an end", "protocol W { associatedtype A: W; associatedtype B: W where A.B.A == B.A.B, B.B.A == A.A.B.B }\nfunc f<T: W>(_: T) where T.A.A.A == T.B.B {}", true),
+        ("many parameters", "func f<" + (0..<100).map { "T\($0): Sequence" }.joined(separator: ", ") + ">(" + (0..<100).map { "_: T\($0)" }.joined(separator: ", ") + ") {}", false),
+        ("many overloads", "protocol O { associatedtype A; associatedtype B; func f(_: A) -> B; func g(_: B) -> A }\nstruct S: O {\n" + lines(60) { "struct T\($0) {}; func f(_: T\($0)) -> T\($0) { }; func g(_: T\($0)) -> T\(($0 + 1) % 60) { }" } + "\n}", true),
+    ]
+    var slowest = (0, "")
+    for program in programs {
+        var errors = "", took = 0
+        let used = swlOnStack(1 << 20) {
+            let start = hostMillis()
+            let sema = swlMiniSema(Array(program.source.utf8), stdlib: mini)
+            errors = swlErrors(sema)
+            took = hostMillis() - start
+        }
+        t.check(used > 0, program.name + ": ran")
+        t.check(errors.isEmpty != program.isWrong, program.name, program.isWrong ? "no error" : errors)
+        t.check(took < 5000, program.name + ": time", "\(took) ms")
+        if took > slowest.0 { slowest = (took, program.name) }
+        print("checker: \(program.name): \(took) ms, \(used >> 10) KB of stack")
+    }
+}
+
+/// Mutants of the cases and of the small stdlib: never a trap, nor a long wait.
+///
+///   WIFFER_SWALLOW_SEMA_FUZZ=20000 WIFFER_HOSTTEST_MAX_SECS=7200 ./run.sh --hosttest swallow
+///
+/// runs that many, and keeps the one it is at in build/hosttest/swallow-sema.swift.
+private func swlTestSemaFuzz(_ t: Tests) {
+    func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
+    let long = number("WIFFER_SWALLOW_SEMA_FUZZ")
+    let count = long ?? 400
+    let mini = swlMini()
+    let seeds = ["signatures", "conformances", "members", "lookup", "errors"].compactMap { hostReadFile(swlSemaCases + $0 + ".swift") }
+    t.equal(seeds.count, 5, "seeds")
+    var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e3a))
+    var slowest = 0, withErrors = 0, errors = 0, deepest = 0
+    swlOnStack(1 << 20) {
+        for i in 0..<count {
+            let inStdlib = i % 5 == 4
+            var m = inStdlib ? mini.bytes : seeds[random.below(seeds.count)]
+            for _ in 0..<(1 + random.below(4)) { swlMutate(&m, seeds, &random) }
+            if long != nil { _ = hostWriteFile("build/hosttest/swallow-sema.swift", m) }
+            let start = hostMillis()
+            let sema = inStdlib ? swlMiniSema(seeds[i / 5 % seeds.count], stdlib: SwlSource(path: "mini.swift", bytes: m)) : swlMiniSema(m, stdlib: mini)
+            for module in sema.modules { sema.facts(of: module) { _ in } }
+            for d in sema.diagnostics {
+                _ = sema.front.format(d)
+                if d.range.start < 0 || d.range.end < d.range.start || d.range.end > sema.front.files[d.file].source.count { t.check(false, "mutant \(i)", "range of \(d.message)") }
+            }
+            let time = hostMillis() - start
+            if time > 5000 { t.check(false, "mutant \(i)", "took \(time) ms") }
+            slowest = max(slowest, time)
+            deepest = max(deepest, sema.deepestRequest)
+            errors += sema.diagnostics.count
+            if !sema.diagnostics.isEmpty { withErrors += 1 }
+        }
+    }
+    t.check(withErrors > count / 4, "mutants with errors")
+    print("checker: \(count) mutants, \(withErrors) with \(errors) errors, slowest \(slowest) ms, requests \(deepest) deep")
+}

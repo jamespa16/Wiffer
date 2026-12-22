@@ -1,0 +1,353 @@
+# What silload doesn't load of the test files, each with the error, compared exactly: a new
+# failure, another error and a line that is no longer true all fail the test.
+# SILLOAD_VERBOSE=1 prints these lines as "not loaded: ...".
+
+# Upstream's tests (vendor/swift-tests/SILOptimizer), by reason.
+
+# Objective-C blocks. NativeSIL has none, nor has Embedded Swift.
+access_sink.sil testSinkAfterEscapingClosureCheck: init_block_storage_header: NativeSIL has no blocks
+closure-lifetime-fixup.sil ssaupdater_no_single_destroy_some_in_exit_block: init_block_storage_header: NativeSIL has no blocks
+closure-lifetime-fixup.sil test1: init_block_storage_header: NativeSIL has no blocks
+closure-lifetime-fixup.sil test_lifetime_extension_until_function_exit: init_block_storage_header: NativeSIL has no blocks
+closure-lifetime-fixup.sil test_lifetime_extension_until_unreachable: init_block_storage_header: NativeSIL has no blocks
+exclusivity_static_diagnostics.sil inProgressConflictWithNoEscapeClosureWithBlockStorage: init_block_storage_header: NativeSIL has no blocks
+exclusivity_static_diagnostics.sil inProgressConflictWithNoEscapeClosureWithOptionalBlockStorage: init_block_storage_header: NativeSIL has no blocks
+exclusivity_static_diagnostics.sil noEscapeClosureWithConditionalBlockStorage: init_block_storage_header: NativeSIL has no blocks
+exclusivity_static_diagnostics.sil testWithoutActuallyEscapingBlockVerify: init_block_storage_header: NativeSIL has no blocks
+
+# `@_opaqueReturnTypeOf("mangled name", 0)`: what a `some P` result stands for is only in the
+# module of the function, which is not in the text.
+address_lowering.sil f076_opaqueResult: NativeSIL has no type attribute @_opaqueReturnTypeOf
+pack_specialization.sil call_pack_opaque: NativeSIL has no type attribute @_opaqueReturnTypeOf
+pack_specialization.sil call_pack_opaque_result: NativeSIL has no type attribute @_opaqueReturnTypeOf
+pack_specialization.sil pack_opaque: NativeSIL has no type attribute @_opaqueReturnTypeOf
+pack_specialization.sil pack_opaque_result: NativeSIL has no type attribute @_opaqueReturnTypeOf
+specialize_opaque_result_types.sil test: apply: argument 0 is $*Optional<Int64>, not $*Optional<Test.Element>
+specialize_opaque_result_types2.sil $foobar: NativeSIL has no type attribute @_opaqueReturnTypeOf
+specialize_opaque_result_types2.sil specializePartialApplies: NativeSIL has no type attribute @_opaqueReturnTypeOf
+specialize_opaque_result_types_ossa.sil test: apply: argument 0 is $*Optional<Int64>, not $*Optional<Test.Element>
+
+# The arrays of the macOS library (_ArrayBuffer over a BridgeObject). Embedded Swift has
+# _ContiguousArrayBuffer, and the header is Embedded Swift's.
+access_storage_analysis_array.sil release_safe_array: struct_element_addr: %2 is $*_ContiguousArrayBuffer<UInt8>, not $*_ArrayBuffer<UInt8>
+access_storage_analysis_array.sil release_unsafe_array: struct_element_addr: %2 is $*_ContiguousArrayBuffer<UnsafeThing>, not $*_ArrayBuffer<UnsafeThing>
+array_property_opt.sil test_array_prop_opt: struct_extract: %14 is $_ContiguousArrayBuffer<Klass>, not $_ArrayBuffer<Klass>
+dead_array_elim.sil dead_array_in_single_cycle_loop: struct_extract: %8 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+dead_array_elim.sil deadarray: struct_extract: %11 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+dead_array_elim.sil deadarrayWithAdoptStorage: struct_extract: %11 is $_ContiguousArrayBuffer<Int>, not $_ArrayBuffer<Int>
+dead_array_elim.sil malformed_deadarray: struct_extract: %7 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+dead_array_elim.sil multiple_tuple_extracts: struct_extract: %12 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+dead_array_elim.sil not_all_paths_release_the_dead_array: struct_extract: %6 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+dead_array_elim.sil release_dead_array_on_two_branches: struct_extract: %8 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+dead_array_elim.sil tuple_extract_in_different_block: struct_extract: %10 is $_ContiguousArrayBuffer<TrivialDestructor>, not $_ArrayBuffer<TrivialDestructor>
+escape_info_objc_unit.sil store_to_adopt_storage_result: struct_extract: %14 is $_ContiguousArrayBuffer<X>, not $_ArrayBuffer<X>
+global_property_opt_objc.sil test_buffer_overwritten: store: %5 is $*_ContiguousArrayBuffer<X>, not $*_ArrayBuffer<X>
+licm_multiend.sil multi_end_licm: struct_element_addr: %2 is $*_ContiguousArrayBuffer<Int>, not $*_ArrayBuffer<Int>
+licm_multiend.sil multi_end_licm_loop_exit: struct_element_addr: %2 is $*_ContiguousArrayBuffer<Int>, not $*_ArrayBuffer<Int>
+sil_combine_objc.sil dead_array: struct_extract: no field #_HeapBuffer._storage in $_HeapBuffer<C, Int>
+sil_combine_objc.sil dead_array_closure: struct_element_addr: no field #_HeapBuffer._storage in $*_HeapBuffer<C, Int>
+sil_combine_objc.sil test_dead_array: struct_extract: %8 is $_ContiguousArrayBuffer<ZZZ>, not $_ArrayBuffer<ZZZ>
+sil_combine_objc_ossa.sil dead_array: struct_extract: no field #_HeapBuffer._storage in $_HeapBuffer<C, Int>
+sil_combine_objc_ossa.sil dead_array_closure: struct_element_addr: no field #_HeapBuffer._storage in $*_HeapBuffer<C, Int>
+sil_combine_objc_ossa.sil test_dead_array: destroy_value: %4 is $Array<ZZZ>, not $Builtin.BridgeObject
+
+# Fields of C++ types, and of Foundation's Decimal, a C struct: from headers that aren't there.
+dont_broaden_cxx_address_only.sil test_bar: struct_element_addr: no field #HasMemberWithUserProvidedDestructor.y in $*HasMemberWithUserProvidedDestructor
+dont_broaden_cxx_address_only.sil test_foo: struct_element_addr: no field #HasUserProvidedDestructor.x in $*HasUserProvidedDestructor
+licm_unreferenceablestorage.sil struct_extract_from_decimal: struct_extract: no field #Decimal._mantissa in $Decimal
+
+# A tuple with a pack expansion as a value (-enable-sil-opaque-values, off by default).
+address_lowering.sil test_tuple_pack_extract: argument 0 is $*(repeat τ_0_0), not $(repeat τ_0_0)
+forwarding_utils.sil tuplePackExtractTest: argument 0 is $*(repeat τ_0_0), not $(repeat τ_0_0)
+
+# The thunk instruction with generic yields: its result should be @substituted.
+thunk_lowering.sil generic_thunk_lowering_yield_test_2: begin_apply: the callee is $@yield_once @callee_guaranteed () -> (@yields Klass, @yields τ_0_0, @yields Klass, @yields τ_0_0), not $@yield_once @callee_guaranteed () -> (@yields Klass, @yields τ_0_0, @yields Klass, @yields τ_0_0) for <τ_0_0>
+thunk_lowering.sil generic_thunk_lowering_yield_test_mixed: begin_apply: the callee is $@yield_once @callee_guaranteed () -> (@yields Klass, @yields τ_0_0, @yields Klass, @yields τ_0_0, @owned Klass, @out τ_0_0, @owned Klass), not $@yield_once @callee_guaranteed () -> (@yields Klass, @yields τ_0_0, @yields Klass, @yields τ_0_0, @owned Klass, @out τ_0_0, @owned Klass) for <τ_0_0>
+
+# The two ends of a function_ref differ in @lifetime. sil-opt doesn't compare that; we do.
+verify_diagnostics.sil testTrivialStackInit: function_ref: @getTrivialNE has type @convention(thin) (@in_guaranteed TrivialHolder) -> @owned NE, not @convention(thin) (@in_guaranteed TrivialHolder) -> @owned NE
+
+# The file declares it twice.
+address_lowering_borrowed_switch_enum.sil useOpaque: two functions with this name
+
+# Swift 2's `Foo -> () -> ()`, without parentheses. sil-opt rejects the line too.
+constant_propagation_castopt_analysis_invalidation.sil: siltext: line 205: expected ','
+
+# siltext's fixtures are single items out of whole files: what is missing is in the file
+# that they are from, or two items of different files have one name. Besides those NativeSIL
+# has no @isolated parameters, @error_unowned, differentiability witnesses or coverage maps.
+
+siltext/onone: unknown function @$es23_ContiguousArrayStorageC16_doNotCallMeBaseAByxGyt_tcfC
+siltext/onone: unknown function @$exSgSQsSQRzlSQ2eeoiySbx_xtFZTW
+siltext/onone: unknown function @$eSNyxGSXsSX8relative2toSny5BoundQzGqd___tSlRd__5IndexQyd__AERSlFTW
+siltext/onone: unknown function @$eSayxGSMsSMy7ElementQz5IndexQzcisTW
+siltext/onone: not a class: VKPhysicalDevice<VenusWifferTransport>
+siltext/onone: unknown function @$e6vktest12VkQueueFlagsVs25ExpressibleByArrayLiteralAAsADP05arrayH0x0gH7ElementQzd_tcfCTW
+siltext/onone: unknown function @$e6vktest12VKObjectKindOs12CaseIterableAAsADP8allCases03AllG0QzvgZTW
+siltext/onone $e2wc4HeapV8pushFreeyySi_SutF: struct_element_addr: no field #Heap.freeLists in $*Heap
+siltext/onone $e5fetch9URLRecordV13effectivePorts6UInt16VSgvg: struct_extract: no field #URLRecord.port in $URLRecord
+siltext/onone $es32_swift_stdlib_Hashing_parameters_WZ: alloc_global: unknown global @$es32_swift_stdlib_Hashing_parametersSo06_SwiftC10ParametersVvp
+siltext/onone $e7wintest9ContainerC6render4intoAA4RectVAA7SurfaceC_tFyyXEfU_: ref_element_addr: no field #Container.theme in $Container
+siltext/onone $e7wintest6ButtonC5clickyyF: ref_element_addr: no field #Button.onClick in $Button
+siltext/onone $e7wintest3AppC5title5width6height5hiDPIACSgSS_S2iSbtcfc: ref_element_addr: no field #App.onPaint in $App
+siltext/onone $e6vktest12VkClearValueO21__derived_enum_equalsySbAC_ACtFZ: switch_enum: not a case of $VkClearValue: #VkClearValue.color!enumelt
+siltext/onone $e6vktest29VkPhysicalDeviceFeatures2NextO15venusDecodeBody_4typeAcA12VenusDecoderVz_s5Int32VtAA0K5ErrorOYKFZ: enum: not a case of $VenusError: #VenusError.unknownStructType!enumelt
+siltext/onone $e6vktest11SPVFunctionC8newLabels6UInt32VyF: ref_element_addr: no field #SPVFunction.module in $SPVFunction
+siltext/osize: unknown function @$es28__ContiguousArrayStorageBaseCABycfC
+siltext/osize: unknown function @$exSgSQsSQRzlSQ2eeoiySbx_xtFZTW
+siltext/osize: unknown function @$eSNyxGSXsSX8relative2toSny5BoundQzGqd___tSlRd__5IndexQyd__AERSlFTW
+siltext/osize: unknown function @$eSayxGSMsSMy7ElementQz5IndexQzcisTW
+siltext/osize: not a class: VKPhysicalDevice<VenusWifferTransport>
+siltext/osize: unknown function @$e6vktest12VkQueueFlagsVs25ExpressibleByArrayLiteralAAsADP05arrayH0x0gH7ElementQzd_tcfCTW
+siltext/osize: unknown function @$e6vktest12VKObjectKindOs12CaseIterableAAsADP8allCases03AllG0QzvgZTW
+siltext/osize $e2wc4HeapV8pushFreeyySi_SutF: struct_element_addr: no field #Heap.freeLists in $*Heap
+siltext/osize $es32_swift_stdlib_Hashing_parameters_WZ: alloc_global: unknown global @$es32_swift_stdlib_Hashing_parametersSo06_SwiftC10ParametersVvp
+siltext/osize $e7wintest9ContainerC8setFocusyyAA6WidgetCSgF: ref_element_addr: no field #Container.focused in $Container
+siltext/osize $e7wintest9ContainerC6render4intoAA4RectVAA7SurfaceC_tFyyXEfU_: ref_element_addr: no field #Container.theme in $Container
+siltext/osize $e7wintest3AppC5title5width6height5hiDPIACSgSS_S2iSbtcfc: ref_element_addr: no field #App.onPaint in $App
+siltext/osize $e6vktest29VkPhysicalDeviceFeatures2NextO15venusDecodeBody_4typeAcA12VenusDecoderVz_s5Int32VtAA0K5ErrorOYKFZ: enum: not a case of $VenusError: #VenusError.unknownStructType!enumelt
+siltext/osize $e6vktest8VKDeviceC7contextAA12VenusContextCyxGvgAA0D15WifferTransportC_Tg5: ref_element_addr: no field #VKDevice.physicalDevice in $VKDevice<VenusWifferTransport>
+siltext/osize $e6vktest10SPVStorageO8rawValues6UInt32Vvg: select_enum: not a case of $SPVStorage: #SPVStorage.uniformConstant!enumelt
+siltext/osize $e6vktest9SPVModuleC9typeFloatys6UInt32VAFF: enum: not a case of $SPVOp: #SPVOp.typeFloat!enumelt
+siltext/raw: not a class: TLSClient
+siltext/raw: unknown function @$e5fetch7TLSHashOSHAASH9hashValueSivgTW
+siltext/raw: unknown function @$e5fetch19HTTPIdentityDecoderVAA08HTTPBodyC0A2aDP6decode_5final4intoSbSays5UInt8VG_SbAKztFTW
+siltext/raw $e2wc6WaitFDV4file6eventsAcA4FileV_s5Int16VtcfC: struct_extract: no field #File.fd in $File
+siltext/raw $e2wc10wifferArgv_WZ: alloc_global: unknown global @$e2wc10wifferArgvSPys6UInt64VGSgvp
+siltext/raw $e2wc4HeapV8pushFreeyySi_SutF: struct_element_addr: no field #Heap.freeLists in $*Heap
+siltext/raw $e5fetch16CryptoMontgomeryV8fromMontySays6UInt64VGAGF: struct_extract: no field #CryptoMontgomery.limbs in $CryptoMontgomery
+siltext/raw $e5fetch11ChaCha20KeyV5wordsACSays6UInt32VG_tcfC: struct_element_addr: no field #ChaCha20Key.k in $*ChaCha20Key
+siltext/raw $e5fetch7TLSHashO4hash4intoys6HasherVz_tF: switch_enum: not a case of $TLSHash: #TLSHash.sha256!enumelt
+siltext/raw $e5fetch12HTTPBodySinkV6finishSbyF: struct_element_addr: no field #HTTPBodySink.failed in $*HTTPBodySink<τ_0_0>
+siltext/upstream witness_thunk: not a generic type: C<τ_1_0, τ_1_1>
+siltext/upstream unmanaged_rr_callee: @unmanaged_rr_callee has type @convention(thin) (@guaranteed Klass) -> (), not @convention(thin) (@guaranteed Builtin.NativeObject) -> ()
+siltext/upstream throwError_unowned: NativeSIL has no type attribute @error_unowned
+siltext/upstream foo: @foo has type @convention(thin) (@owned C) -> @autoreleased C, not @convention(thin) () -> ()
+siltext/upstream form_closure: NativeSIL has no parameter attribute @isolated
+siltext/upstream extract_closure_isolation: NativeSIL has no parameter attribute @isolated
+siltext/upstream foo: @foo has type @convention(thin) (@owned C) -> @autoreleased C, not @convention(thin) (@owned Klass) -> @owned Klass
+siltext/upstream general_test: two functions with this name
+siltext/upstream: NativeSIL has no coverage maps
+siltext/upstream: NativeSIL has no differentiability witnesses
+siltext/upstream: unknown function @CFieldModify
+siltext/upstream: not a class: private_derived
+siltext/upstream: not a class: internal_derived
+siltext/upstream: not a class: public_derived
+siltext/upstream: unknown function @witnessS2
+siltext/upstream: unknown function @e_deinit
+siltext/upstream: unknown function @defaultA
+siltext/upstream: unknown function @operator_plus_static_non_generic_witness
+siltext/upstream: unknown function @_TTWC16devirt_try_apply3CP1S_1PS_FS1_3foouRq_S1__fq_FzT_Vs5Int32
+siltext/upstream: unknown function @_TZFC4metaP33_7026FC13D35FB9700BACF693F51A99011B3foofMS0_FT_Si
+siltext/upstream: not a class: B
+siltext/upstream: unknown function @ConcreteClass_doSomething_witness
+siltext/upstream: unknown function @_TTWC4nix23XXXS_3PPPS_FS1_3foofT_T_
+siltext/upstream: unknown function @witness
+siltext/upstream: unknown function @witness
+siltext/upstream: unknown function @S_foo_thunk
+siltext/upstream: not a class: X
+siltext/upstream: unknown function @callThrowing
+siltext/upstream: unknown function @$s4View18predefinedGradientTW
+siltext/upstream: unknown function @$s3Bar18predefinedGradientTW
+siltext/upstream: not a conformance
+siltext/upstream: no associated type T
+siltext/upstream: unknown function @$greet_witness_A
+siltext/upstream: not a class: SubscriptAsFunction
+siltext/upstream: no associated type Assoc
+siltext/upstream: unknown function @A_foo
+siltext/upstream: no associated type Assoc
+siltext/upstream: unknown function @$s4test1CCfD
+siltext/upstream: not a class: D
+siltext/upstream: unknown function @_TTWV14witness_tables15ConformingAssocS_9AssocReqtS_FS1_14requiredMethodU_fRQPS1_FT_T_
+siltext/upstream test_strong_copy_weak_value: argument 0 is $WeakBox<τ_0_0>, not $*WeakBox<τ_0_0>
+siltext/upstream test_weak_copy_value_1: the entry block has 1 arguments, the type 2
+siltext/upstream test_strong_copy_unowned_value: argument 0 is $UnownedBox<τ_0_0>, not $*UnownedBox<τ_0_0>
+siltext/upstream test_unowned_copy_value: the entry block has 1 arguments, the type 2
+siltext/upstream introducer_trivial: enum: not a case of $FakeOptional<C>: #FakeOptional.none!enumelt
+siltext/upstream dont_remove_signed_accesses: ref_element_addr: no field #MyClass.x in $MyClass
+siltext/upstream not_escaping_argument: ref_element_addr: no field #Z.y in $Z
+siltext/upstream unchecked_ownership_conversion: ref_element_addr: no field #F.y in $F
+siltext/upstream run: struct_element_addr: no field #Agg.foo in $*Agg
+siltext/upstream borrow_data1: struct_element_addr: no field #S.x in $*S
+siltext/upstream globalinit_with_undef: alloc_global: unknown global @empty_global
+siltext/upstream globalinit_nested_struct: alloc_global: unknown global @go
+siltext/upstream globalinit_no_load: alloc_global: unknown global @gint
+siltext/upstream no_globalinit_empty_inline_array: alloc_global: unknown global @empty_inline_array
+siltext/upstream no_globalinit_inline_array_empty_elements: alloc_global: unknown global @inline_array_empty_elements
+siltext/upstream globalinit_raw_layout: alloc_global: unknown global @graw
+siltext/upstream test_release_of_class_with_let: ref_element_addr: no field #CL.x in $CL
+siltext/upstream init_gobj: alloc_global: unknown global @gobj
+siltext/upstream init_gobj_var: alloc_global: unknown global @gobj_var
+siltext/upstream init_with_side_effect: alloc_global: unknown global @g
+siltext/upstream test_unknown_class: struct_extract: no field #MyArray.o in $MyArray
+siltext/upstream init_gb: alloc_global: unknown global @gb
+siltext/upstream init_global_pointer: alloc_global: unknown global @global_pointer
+siltext/upstream testUnpaired: ref_element_addr: no field #A.property in $A
+siltext/upstream test_access: ref_element_addr: no field #A.property in $A
+siltext/upstream test_invocation: alloc_global: unknown global @invocation
+siltext/upstream project_boxed_existential: struct_element_addr: no field #SomeError._code in $*SomeError
+siltext/upstream test_transpose_witnesses: differentiability_witness_function: NativeSIL has no reader for this instruction yet
+siltext/upstream test_derivative_witnesses: differentiability_witness_function: NativeSIL has no reader for this instruction yet
+siltext/upstream make_differentiable_function: differentiable_function: NativeSIL has no reader for this instruction yet
+siltext/upstream singleton_switch_indirect: switch_enum_addr: not a case of $*Singleton: #Singleton.value!enumelt
+siltext/upstream invariant_load: struct_element_addr: no field #X.y in $*X
+siltext/upstream make_linear_func: function_ref: @foo has type @convention(thin) (@owned C) -> @autoreleased C, not @convention(thin) (Float, Float, Float) -> Float
+siltext/upstream initDeinitExistentialValue: argument 0 is $τ_0_0, not $*τ_0_0
+siltext/upstream openExistentialBoxValue: argument 0 is $any Error, not $*any Error
+siltext/upstream openExistentialValue: argument 0 is $any Foo, not $*any Foo
+siltext/upstream testOffsetOfEmptyType: struct_element_addr: no field #S.e in $*S
+siltext/upstream switch_enum_test: switch_enum: not a case of $E: #E.Case!enumelt
+siltext/upstream-loc unmanaged_rr_callee: @unmanaged_rr_callee has type @convention(thin) (@guaranteed Klass) -> (), not @convention(thin) (@guaranteed Builtin.NativeObject) -> ()
+siltext/upstream-loc form_closure: NativeSIL has no parameter attribute @isolated
+siltext/upstream-loc extract_closure_isolation: NativeSIL has no parameter attribute @isolated
+siltext/upstream-loc general_test: two functions with this name
+siltext/upstream-loc: unknown scope 7
+siltext/upstream-loc: @foo has type @convention(thin) (@owned Klass) -> @owned Klass, not @convention(thin) (@owned Optional<C>) -> @autoreleased Optional<C>
+siltext/upstream-loc: NativeSIL has no type attribute @error_unowned
+siltext/upstream-loc: two scopes with the number 4
+siltext/upstream-loc: NativeSIL has no coverage maps
+siltext/upstream-loc: NativeSIL has no differentiability witnesses
+siltext/upstream-loc: unknown function @CFieldModify
+siltext/upstream-loc: not a class: private_derived
+siltext/upstream-loc: not a class: internal_derived
+siltext/upstream-loc: not a class: public_derived
+siltext/upstream-loc: unknown function @witnessS2
+siltext/upstream-loc: unknown function @e_deinit
+siltext/upstream-loc: unknown function @defaultA
+siltext/upstream-loc: unknown function @operator_plus_static_non_generic_witness
+siltext/upstream-loc: unknown function @_TTWC16devirt_try_apply3CP1S_1PS_FS1_3foouRq_S1__fq_FzT_Vs5Int32
+siltext/upstream-loc: unknown function @_TZFC4metaP33_7026FC13D35FB9700BACF693F51A99011B3foofMS0_FT_Si
+siltext/upstream-loc: not a class: B
+siltext/upstream-loc: unknown function @ConcreteClass_doSomething_witness
+siltext/upstream-loc: unknown function @_TTWC4nix23XXXS_3PPPS_FS1_3foofT_T_
+siltext/upstream-loc: unknown function @witness
+siltext/upstream-loc: unknown function @witness
+siltext/upstream-loc: unknown function @S_foo_thunk
+siltext/upstream-loc: not a class: X
+siltext/upstream-loc: unknown function @callThrowing
+siltext/upstream-loc: unknown function @$s4View18predefinedGradientTW
+siltext/upstream-loc: unknown function @$s3Bar18predefinedGradientTW
+siltext/upstream-loc: not a conformance
+siltext/upstream-loc: no associated type T
+siltext/upstream-loc: unknown function @$greet_witness_A
+siltext/upstream-loc: not a class: SubscriptAsFunction
+siltext/upstream-loc: no associated type Assoc
+siltext/upstream-loc: unknown function @A_foo
+siltext/upstream-loc: no associated type Assoc
+siltext/upstream-loc: unknown function @$s4test1CCfD
+siltext/upstream-loc: not a class: D
+siltext/upstream-loc: unknown function @_TTWV14witness_tables15ConformingAssocS_9AssocReqtS_FS1_14requiredMethodU_fRQPS1_FT_T_
+siltext/upstream-loc arrayinit: unreachable: unknown scope 29
+siltext/upstream-loc vectors: specify_test: unknown scope 23
+siltext/upstream-loc test_strong_copy_weak_value: argument 0 is $WeakBox<τ_0_0>, not $*WeakBox<τ_0_0>
+siltext/upstream-loc test_weak_copy_value_1: the entry block has 1 arguments, the type 2
+siltext/upstream-loc test_strong_copy_unowned_value: argument 0 is $UnownedBox<τ_0_0>, not $*UnownedBox<τ_0_0>
+siltext/upstream-loc test_unowned_copy_value: the entry block has 1 arguments, the type 2
+siltext/upstream-loc keep_dead_end: alloc_box: unknown scope 3
+siltext/upstream-loc dont_hoist_with_has_symbol_checks: has_symbol: unknown scope 9
+siltext/upstream-loc testLoadBorrow: specify_test: unknown scope 7
+siltext/upstream-loc interpretStringLiteral: string_literal: unknown scope 47
+siltext/upstream-loc interpretCoverageInstrumentationSkip: integer_literal: unknown scope 96
+siltext/upstream-loc foldFPToInt64: float_literal: unknown scope 9
+siltext/upstream-loc isConcrete_true: builtin: unknown scope 67
+siltext/upstream-loc _TFC4test3BarCfMS0_FT_S0_: alloc_ref: unknown scope 3
+siltext/upstream-loc _TFC4test3BarD: debug_value: unknown scope 6
+siltext/upstream-loc dont_remove_signed_accesses: alloc_ref: unknown scope 20
+siltext/upstream-loc no_real_uses: alloc_stack: unknown scope 44
+siltext/upstream-loc empty_tuple_di1: mark_uninitialized: unknown scope 5
+siltext/upstream-loc test_delegating_box_release: alloc_box: unknown scope 3
+siltext/upstream-loc test_self_uninit_use_in_delegating_init: alloc_stack: unknown scope 9
+siltext/upstream-loc test_derived_release: alloc_stack: unknown scope 3
+siltext/upstream-loc enclosing_def_trivial: enum: not a case of $FakeOptional<C>: #FakeOptional.none!enumelt
+siltext/upstream-loc not_escaping_argument: ref_element_addr: unknown scope 7
+siltext/upstream-loc borrow_accessor2: load_borrow: unknown scope 28
+siltext/upstream-loc run: begin_access: unknown scope 84
+siltext/upstream-loc owned_to_guaranteed_with_nothrow_caller: function_ref: unknown scope 31
+siltext/upstream-loc $s14init_accessors4TestV1vACSi_tcfC: alloc_box: unknown scope 3
+siltext/upstream-loc doStuff: function_ref: unknown scope 9
+siltext/upstream-loc callee_guaranteed_lexical: tuple: unknown scope 18
+siltext/upstream-loc diagnose_unknown_storage: function_ref: unknown scope 6
+siltext/upstream-loc extract_then_hop: extract_executor: unknown scope 9
+siltext/upstream-loc tuple_addr_constructor_mixed_init: alloc_stack: unknown scope 3
+siltext/upstream-loc begin_apply_caller_2: copy_value: unknown scope 22
+siltext/upstream-loc inline_begin_apply: function_ref: unknown scope 13
+siltext/upstream-loc partial_apply: partial_apply: unknown scope 27
+siltext/upstream-loc testDeinitAccess: specify_test: unknown scope 34
+siltext/upstream-loc testInitAccess: specify_test: unknown scope 35
+siltext/upstream-loc test_release_of_class_with_let: specify_test: unknown scope 92
+siltext/upstream-loc stackedMarksDebugValueOnInnerMark: cond_br: unknown scope 3
+siltext/upstream-loc assign_through_mutate_under_inout_arg: mark_unresolved_non_copyable_value: unknown scope 38
+siltext/upstream-loc existential_box: copyable_to_moveonlywrapper: unknown scope 16
+siltext/upstream-loc simpleMandatoryHop: hop_to_executor: unknown scope 14
+siltext/upstream-loc unchecked_ownership_conversion_test: unchecked_ownership_conversion: unknown scope 10
+siltext/upstream-loc lower_unchecked_value_cast_to_unchecked_bitwise_cast: unchecked_value_cast: unknown scope 17
+siltext/upstream-loc non_box_assign_reinit: assign: unknown scope 5
+siltext/upstream-loc test_end_init_let_ref_rcid: end_init_let_ref: unknown scope 6
+siltext/upstream-loc tbaa_rebind_memory: pointer_to_address: unknown scope 49
+siltext/upstream-loc alivePrivateFunc: alloc_global: unknown global @privateGlobal
+siltext/upstream-loc destroy_not_escaped_closure_test: destroy_not_escaped_closure: unknown scope 79
+siltext/upstream-loc yield1: yield: unknown scope 52
+siltext/upstream-loc simplify_copy_take_init: explicit_copy_addr: unknown scope 270
+siltext/upstream-loc simplify_explicit_copy_value: explicit_copy_value: unknown scope 272
+siltext/upstream-loc optimize_arc_with_value_to_bridge_object: struct: unknown scope 195
+siltext/upstream-loc objc_init_partial_dealloc: value_metatype: unknown scope 204
+siltext/upstream-loc test_type_value_concrete: type_value: unknown scope 218
+siltext/upstream-loc test_dereference_borrow: make_borrow: unknown scope 220
+siltext/upstream-loc test_dereference_addr_borrow: make_addr_borrow: unknown scope 221
+siltext/upstream-loc dont_replace_pointer_escape: begin_borrow: unknown scope 9
+siltext/upstream-loc identical_switch_value_dests: integer_literal: unknown scope 28
+siltext/upstream-loc unknown_result: checked_cast_addr_br: unknown scope 7
+siltext/upstream-loc test_unknown_class: struct_extract: no field #MyArray.o in $MyArray
+siltext/upstream-loc test_undef: end_lifetime: unknown scope 19
+siltext/upstream-loc load_trivial_from_store_borrow: alloc_stack: unknown scope 32
+siltext/upstream-loc load_empty_nc: load: unknown scope 36
+siltext/upstream-loc remove_vardecl_flag: move_value: unknown scope 3
+siltext/upstream-loc zero_alignemnt: integer_literal: unknown scope 15
+siltext/upstream-loc forward_var_decl_borrow: begin_borrow: unknown scope 13
+siltext/upstream-loc indirect_error: copy_addr: unknown scope 8
+siltext/upstream-loc index_addr_with_only_loads: alloc_stack: unknown scope 8
+siltext/upstream-loc thunk_lowering_noparam_oneresult: function_ref: unknown scope 5
+siltext/upstream-loc copyable_to_moveonlywrapper_addr_test: specify_test: unknown scope 7
+siltext/upstream-loc tuple_pack_element: dynamic_pack_index: unknown scope 7
+siltext/upstream-loc testUnpairedExternal: ref_element_addr: no field #A.property in $A
+siltext/upstream-loc asyncCallee2: function_ref: unknown scope 3
+siltext/upstream-loc asyncCallee4: function_ref: unknown scope 5
+siltext/upstream-loc async_continuation_throws: get_async_continuation: unknown scope 3
+siltext/upstream-loc async_continuation_throws_addr: alloc_stack: unknown scope 5
+siltext/upstream-loc test_unsafe_nonescapable: tuple: unknown scope 5
+siltext/upstream-loc end_formal_scope: integer_literal: unknown scope 3
+siltext/upstream-loc strong_copy_unmanaged_value_test: strong_copy_unmanaged_value: unknown scope 5
+siltext/upstream-loc test_access: alloc_stack: unknown scope 6
+siltext/upstream-loc test_lazy_getter: tuple: unknown scope 11
+siltext/upstream-loc test_debug_value_alloc_stack_moved: debug_value: unknown scope 9
+siltext/upstream-loc test_dereference_borrow_addr: dereference_borrow_addr: unknown scope 12
+siltext/upstream-loc test_mark_dependence: mark_dependence: unknown scope 19
+siltext/upstream-loc test_mark_dependence_addr: mark_dependence_addr: unknown scope 20
+siltext/upstream-loc test_moveonlywrapper_to_copyable_box: alloc_box: unknown scope 22
+siltext/upstream-loc alloc_dealloc_box_with_concrete_type: alloc_existential_box: unknown scope 5
+siltext/upstream-loc project_boxed_existential: project_existential_box: unknown scope 6
+siltext/upstream-loc produce_called_at_most_once_directly: function_ref: unknown scope 3
+siltext/upstream-loc callee_specify_test: specify_test: unknown scope 13
+siltext/upstream-loc callee_alloc_box: alloc_box: unknown scope 5
+siltext/upstream-loc begin_apply_unresolved: function_ref: unknown scope 3
+siltext/upstream-loc $s20debug_fragment_merge4test4cond8externalySi_AA8External_ptYaF: open_existential_addr: unknown scope 5
+siltext/upstream-loc test_zero_operand_deref: debug_value: unknown scope 3
+siltext/upstream-loc test_transpose_witnesses: differentiability_witness_function: NativeSIL has no reader for this instruction yet
+siltext/upstream-loc test_derivative_witnesses: differentiability_witness_function: NativeSIL has no reader for this instruction yet
+siltext/upstream-loc make_differentiable_function: differentiable_function: NativeSIL has no reader for this instruction yet
+siltext/upstream-loc function3: tuple: unknown scope 3
+siltext/upstream-loc force_lexical_function: tuple: unknown scope 3
+siltext/upstream-loc invariant_load: struct_element_addr: no field #X.y in $*X
+siltext/upstream-loc identity: keypath: unknown scope 13
+siltext/upstream-loc make_linear_func: function_ref: @foo has type @convention(thin) (@owned Klass) -> @owned Klass, not @convention(thin) (Float, Float, Float) -> Float
+siltext/upstream-loc test_nonatomic_rr_value: alloc_ref: unknown scope 3
+siltext/upstream-loc produce_called_exactly_once: function_ref: unknown scope 3
+siltext/upstream-loc initDeinitExistentialValue: argument 0 is $τ_0_0, not $*τ_0_0
+siltext/upstream-loc openExistentialBoxValue: argument 0 is $any Error, not $*any Error
+siltext/upstream-loc openExistentialValue: argument 0 is $any Foo, not $*any Foo
+siltext/upstream-loc testOffsetOfEmptyType: struct_element_addr: no field #S.e in $*S
+siltext/upstream-loc project_tail_index_generic_struct: pointer_to_address: unknown scope 13
+siltext/upstream-loc throw_test: throw: unknown scope 3
+siltext/upstream-loc dynamic_method_br_test: dynamic_method_br: unknown scope 8
+siltext/upstream-loc try_apply_test: try_apply: unknown scope 11
+siltext/upstream-loc test_pack_pack_index_end: integer_literal: unknown scope 7

@@ -68,6 +68,9 @@ final class StxTypeTable {
           @_hasStorage var seed1: UInt64
           @_hasStorage var deterministic: Bool
         }
+        struct _SwiftStdlibVersion {
+          @_hasStorage var _value: UInt32
+        }
 
         """
         add(Array(UnsafeBufferPointer(start: text.utf8Start, count: text.utf8CodeUnitCount)))
@@ -102,6 +105,18 @@ final class StxTypeTable {
         var out = names.removeLast()
         while let n = names.popLast() { out = qualified(out, n) }
         return out
+    }
+
+    /// `extension Shorthand` for `typealias Shorthand<T> = Generic<T> where ...` is one of
+    /// Generic, in terms of Generic's own parameters.
+    func extended(_ t: StxType) -> StxType {
+        var t = t
+        for _ in 0 ..< 8 {
+            let p = path(t)
+            guard !p.isEmpty, byPath[p] == nil, let a = aliases[p], !path(a.type).isEmpty else { break }
+            t = ctx[a.type].kind == .name ? ctx.internType(.name, name: ctx[a.type].name, []) : a.type
+        }
+        return t
     }
 
     // MARK: types

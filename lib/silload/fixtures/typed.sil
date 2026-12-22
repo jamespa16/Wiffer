@@ -1,0 +1,141 @@
+sil_stage raw
+
+import Builtin
+import Swift
+import SwiftShims
+
+class Klass {
+  @_hasStorage var count: Int { get set }
+  deinit
+}
+
+struct Inner {
+  @_hasStorage var klass: Klass { get set }
+  @_hasStorage var number: Int { get set }
+  init(klass: Klass, number: Int)
+}
+
+struct Outer {
+  @_hasStorage var inner: Inner { get set }
+  @_hasStorage var pair: (Klass, Int) { get set }
+  init(inner: Inner, pair: (Klass, Int))
+}
+
+enum Choice {
+  case one(Klass), two(Inner, Int), three
+}
+
+// parts
+// Isolation: unspecified
+sil [ossa] @parts : $@convention(thin) (@owned Outer, @guaranteed Outer) -> @owned Klass {
+// %0                                             // user: %2
+bb0(%0 : @noImplicitCopy @_eagerMove @owned $Outer, %1 : @guaranteed $Outer):
+  %2 = copyable_to_moveonlywrapper [owned] %0 : $Outer // user: %3
+  %3 = mark_unresolved_non_copyable_value [consumable_and_assignable] %2 : $@moveOnly Outer // users: %12, %4
+  %4 = begin_borrow [lexical] %3 : $@moveOnly Outer // users: %11, %8, %5
+  %5 = struct_extract %4 : $@moveOnly Outer, #Outer.inner // user: %6
+  %6 = struct_extract %5 : $@moveOnly Inner, #Inner.number // user: %7
+  %7 = moveonlywrapper_to_copyable [guaranteed] %6 : $@moveOnly Int
+  %8 = struct_extract %4 : $@moveOnly Outer, #Outer.pair // user: %9
+  %9 = tuple_extract %8 : $@moveOnly (Klass, Int), 0 // user: %10
+  %10 = copy_value %9 : $Klass                    // user: %18
+  end_borrow %4 : $@moveOnly Outer                // id: %11
+  (%12, %13) = destructure_struct %3 : $@moveOnly Outer // users: %16, %14
+  (%14, %15) = destructure_tuple %13 : $@moveOnly (Klass, Int) // user: %17
+  destroy_value %12 : $@moveOnly Inner            // id: %16
+  destroy_value %14 : $Klass                      // id: %17
+  return %10 : $Klass                             // id: %18
+} // end sil function 'parts'
+
+// addresses
+// Isolation: unspecified
+sil [ossa] @addresses : $@convention(thin) (@owned Outer) -> Int {
+// %0                                             // user: %2
+bb0(%0 : @owned $Outer):
+  %1 = alloc_stack $@moveOnly Outer               // users: %14, %13, %7, %4, %3
+  %2 = copyable_to_moveonlywrapper [owned] %0 : $Outer // user: %3
+  store %2 to [init] %1 : $*@moveOnly Outer       // id: %3
+  %4 = struct_element_addr %1 : $*@moveOnly Outer, #Outer.pair // user: %5
+  %5 = tuple_element_addr %4 : $*@moveOnly (Klass, Int), 1 // user: %6
+  %6 = load [trivial] %5 : $*Int                  // user: %15
+  %7 = struct_element_addr %1 : $*@moveOnly Outer, #Outer.inner // user: %8
+  %8 = struct_element_addr %7 : $*@moveOnly Inner, #Inner.klass // user: %9
+  %9 = load_borrow %8 : $*@moveOnly Klass         // users: %12, %10
+  %10 = ref_element_addr %9 : $@moveOnly Klass, #Klass.count // user: %11
+  %11 = load [trivial] %10 : $*Int
+  end_borrow %9 : $@moveOnly Klass                // id: %12
+  destroy_addr %1 : $*@moveOnly Outer             // id: %13
+  dealloc_stack %1 : $*@moveOnly Outer            // id: %14
+  return %6 : $Int                                // id: %15
+} // end sil function 'addresses'
+
+// payloads
+// Isolation: unspecified
+sil [ossa] @payloads : $@convention(thin) (@owned Choice) -> () {
+// %0                                             // user: %1
+bb0(%0 : @owned $Choice):
+  %1 = copyable_to_moveonlywrapper [owned] %0 : $Choice // user: %2
+  switch_enum %1 : $@moveOnly Choice, case #Choice.one!enumelt: bb1, case #Choice.two!enumelt: bb2, case #Choice.three!enumelt: bb3 // id: %2
+
+// %3                                             // user: %4
+bb1(%3 : @owned $@moveOnly Klass):                // Preds: bb0
+  destroy_value %3 : $@moveOnly Klass             // id: %4
+  br bb4                                          // id: %5
+
+// %6                                             // user: %7
+bb2(%6 : @owned $@moveOnly (Inner, Int)):         // Preds: bb0
+  destroy_value %6 : $@moveOnly (Inner, Int)      // id: %7
+  br bb4                                          // id: %8
+
+bb3:                                              // Preds: bb0
+  br bb4                                          // id: %9
+
+bb4:                                              // Preds: bb3 bb2 bb1
+  %10 = tuple ()                                  // user: %11
+  return %10 : $()                                // id: %11
+} // end sil function 'payloads'
+
+// payload_addresses
+// Isolation: unspecified
+sil [ossa] @payload_addresses : $@convention(thin) (@in Choice) -> () {
+// %0                                             // user: %1
+bb0(%0 : $*Choice):
+  %1 = copyable_to_moveonlywrapper_addr %0 : $*Choice // user: %2
+  %2 = unchecked_take_enum_data_addr %1 : $*@moveOnly Choice, #Choice.one!enumelt // user: %3
+  destroy_addr %2 : $*@moveOnly Klass             // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4 : $()                                 // id: %5
+} // end sil function 'payload_addresses'
+
+// accessor
+// Isolation: unspecified
+sil @accessor : $@yield_once @convention(method) (@inout Outer) -> @yields @inout Inner
+
+// kinds
+// Isolation: unspecified
+sil [ossa] @kinds : $@convention(thin) (@owned Klass, @guaranteed Klass, @inout Outer) -> @owned (Klass, Klass) {
+// %0                                             // users: %18, %11
+// %1                                             // user: %10
+// %2                                             // user: %4
+bb0(%0 : @owned $Klass, %1 : @guaranteed $Klass, %2 : $*Outer):
+  // function_ref accessor
+  %3 = function_ref @accessor : $@yield_once @convention(method) (@inout Outer) -> @yields @inout Inner // user: %4
+  (%4, %5) = begin_apply %3(%2) : $@yield_once @convention(method) (@inout Outer) -> @yields @inout Inner // users: %6, %8
+  %6 = struct_element_addr %4 : $*Inner, #Inner.klass // user: %7
+  %7 = load [copy] %6 : $*Klass                   // user: %9
+  %8 = end_apply %5 as $()
+  destroy_value %7 : $Klass                       // id: %9
+  %10 = copy_value %1 : $Klass                    // user: %18
+  %11 = begin_borrow %0 : $Klass                  // users: %14, %12
+  %12 = unchecked_ownership_conversion %11 : $Klass, @guaranteed to @unowned // user: %13
+  %13 = copy_value %12 : $Klass                   // user: %15
+  end_borrow %11 : $Klass                         // id: %14
+  destroy_value %13 : $Klass                      // id: %15
+  %16 = enum $Optional<Klass>, #Optional.none!enumelt // user: %17; ownership: none
+  destroy_value %16 : $Optional<Klass>            // id: %17
+  %18 = tuple (%0 : $Klass, %10 : $Klass)         // user: %19
+  return %18 : $(Klass, Klass)                    // id: %19
+} // end sil function 'kinds'
+
+
+

@@ -111,6 +111,9 @@ func functionTypes(_ t: Tests) {
             "method||yield_once|guaranteed C|inout Int||", "coroutine")
     t.equal(describe("@convention(witness_method: P) <T where T : P> (@in_guaranteed T) -> Bool"),
             "witness_method|||in_guaranteed T|| Bool|", "witness method")
+    t.equal(describe("@convention(thin) () -> (a: Int, b: Bool)"), "thin||||| (a: Int, b: Bool)|", "one result with labels")
+    t.equal(describe("@convention(thin) (@in C) -> @lifetime(copy 0) (@out T, @error_indirect E)"), "thin|||in C||out T|error_indirect E", "a lifetime in front of all results")
+    t.equal(describe("@yield_once @convention(thin) () -> @yields (Int, Bool)"), "thin||yield_once|| (Int, Bool)||", "one yield that is a tuple")
     let s = functionTypeOf(ctx, "@callee_guaranteed @substituted <A> (@in_guaranteed A) -> @out A for <Int>")
     t.equal(s?.substitutions.map { ctx.text($0) }.joined(separator: ",") ?? "", "Int", "substitutions")
     t.check(s.map { !$0.substitutedSignature.isNone && $0.signature.isNone } ?? false, "substituted signature")
@@ -172,6 +175,14 @@ func typeTableCases(_ t: Tests) {
       }
     }
 
+    typealias OrderedPair<T> = Pair<T, T> where T : Comparable
+
+    extension OrderedPair {
+      struct Range {
+        @_hasStorage let low: A { get }
+      }
+    }
+
     """
     table.add(bytes(header))
     func type(_ s: String) -> StxType {
@@ -191,6 +202,7 @@ func typeTableCases(_ t: Tests) {
     t.equal(show("Int?"), "none; some Int", "sugar")
     t.equal(show("Flat"), "a; b Int; c (x: Int, y: Int)", "cases")
     t.equal(show("Pair<Int, Int>.Other"), "only", "nested in an extension")
+    t.equal(show("Pair<Int, Int>.Range"), "low: Int", "nested in an extension of a typealias")
     for (s, want) in [("Int", StxTriviality.trivial), ("Pair<Int, Int>", .trivial), ("Pair<Int, Node>", .nontrivial), ("Node", .nontrivial),
                       ("Raw", .trivial), ("Tree", .nontrivial), ("Flat", .trivial), ("Handle", .nontrivial), ("(Int, Node?)", .nontrivial),
                       ("@convention(thin) (Node) -> ()", .trivial), ("@callee_guaranteed () -> ()", .nontrivial),

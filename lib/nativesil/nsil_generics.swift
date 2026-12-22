@@ -20,6 +20,21 @@ public enum NsilRequirement {
     case .layout(let t, let n, let c): h.add(4); h.add(t.type); h.add(Int(bitPattern: n.raw)); h.add(c ? 1 : 0)
     }
   }
+  /// Nil if it no longer says anything about a type parameter.
+  func subst(_ subs: BridgedSubstitutionMap, _ context: NsilASTContext) -> NsilRequirement? {
+    func own(_ t: BridgedASTType) -> BridgedASTType? {
+      let u = t.subst(subs)
+      return u.isKind(.genericParam) || u.isKind(.dependentMember) ? u : nil
+    }
+    switch self {
+    case .conformance(let t, let p): return own(t).map { .conformance($0, p) }
+    case .superclass(let t, let u): return own(t).map { .superclass($0, u.subst(subs)) }
+    case .sameType(let t, let u):
+      if let a = own(t) { return .sameType(a, u.subst(subs)) }
+      return own(u).map { .sameType($0, t.subst(subs)) }
+    case .layout(let t, let n, let c): return own(t).map { .layout($0, name: n, isClass: c) }
+    }
+  }
   func isSame(_ o: NsilRequirement) -> Bool {
     switch (self, o) {
     case (.conformance(let t, let p), .conformance(let u, let q)): return t.type == u.type && p === q
@@ -99,11 +114,22 @@ public struct BridgedGenericSignature {
 
   /// What a requirement of the signature, or of a protocol that some base of `x` conforms
   /// to, makes equal to `x`, if that is smaller.
-  private func smaller(_ x: BridgedASTType) -> BridgedASTType? {
+  /// `isBase`: only look at the rules themselves, not through the bases of what they say.
+  private func smaller(_ x: BridgedASTType, isBase: Bool = false) -> BridgedASTType? {
     var best = x
+    func consider(_ t: BridgedASTType) {
+      if Self.precedes(t, best) { best = t; return }
+      // Collection has `Index == Indices.Element`, and `Indices` may be concrete here.
+      if isBase || t.node.kind != .dependentMember || !best.hasTypeParameter() { return }
+      let base = t.node.children[0]
+      if let c = smaller(base, isBase: true), !c.hasTypeParameter() {
+        let m = node.context.memberType(c, t.node.name, t.node.decl.decl as? ProtocolDecl, BridgedSubstitutionMap())
+        if !m.hasTypeParameter() { best = m }
+      }
+    }
     func same(_ a: BridgedASTType, _ b: BridgedASTType) {
-      if a.type == x.type && Self.precedes(b, best) { best = b }
-      if b.type == x.type && Self.precedes(a, best) { best = a }
+      if a.type == x.type { consider(b) }
+      if b.type == x.type { consider(a) }
     }
     for r in node.requirements { if case .sameType(let a, let b) = r { same(a, b) } }
     var base = x, length = 0
@@ -294,6 +320,8 @@ extension NsilASTContext {
       guard n.kind == .genericParam || n.kind == .dependentMember else { return nil }
       let r = sig.reduce(x)
       if !r.hasTypeParameter() { return r }
+      // `S.Element == (Key, Value)`
+      if r.node.kind != .genericParam && r.node.kind != .dependentMember { return mapIntoEnvironment(r, sig) }
       let isPack = r.node.kind == .genericParam && r.node.c == Int(swift.GenericTypeParamKind.pack.rawValue)
       return archetype(isPack ? .pack : .primary, r, sig, name: r.node.name)
     }
@@ -503,10 +531,16 @@ extension NsilASTContext {
         t = s; decl = sd
       }
       if isInvertible(proto) && conformsToInvertible(type, proto) { return conformance(.builtin, type, proto) }
+    case .existential where isStdlibDecl(proto, "Error") && n.protocols.contains(where: { $0 === proto }) && n.children.count == 1:
+      return selfConformance(proto)
     default:
       if isInvertible(proto) && conformsToInvertible(type, proto) { return conformance(.builtin, type, proto) }
     }
     return BridgedConformance()
+  }
+  /// `any Error` conforms to Error.
+  public func selfConformance(_ proto: ProtocolDecl) -> BridgedConformance {
+    conformance(.normal, existentialType([nominalType(proto)]), proto)
   }
 
   private func isInvertible(_ p: ProtocolDecl) -> Bool {

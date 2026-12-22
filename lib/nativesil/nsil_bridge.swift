@@ -616,7 +616,7 @@ func nsilNumIndirectResults(_ f: NsilFunctionInfo, _ loweredAddresses: Bool) -> 
 /// The types of the arguments: indirect results, the indirect error, parameters.
 func nsilArgumentTypes(_ t: BridgedASTType, _ loweredAddresses: Bool) -> [BridgedType] {
   let f = t.node.function!
-  func subst(_ x: BridgedCanType) -> BridgedASTType { x.getRawType().subst(f.patternSubstitutions) }
+  func subst(_ x: BridgedCanType) -> BridgedASTType { x.getRawType().substLowered(f.patternSubstitutions) }
   var r: [BridgedType] = []
   for x in f.results where x.convention == .Pack || (loweredAddresses && x.convention == .Indirect) {
     r.append(BridgedType(subst(x.type), isAddress: true))
@@ -644,7 +644,7 @@ func nsilResultType(_ t: BridgedASTType, _ loweredAddresses: Bool) -> BridgedTyp
   var direct: [BridgedASTType] = []
   var isAddress = false
   for r in f.results where r.convention != .Pack && !(loweredAddresses && r.convention == .Indirect) {
-    direct.append(r.type.getRawType().subst(f.patternSubstitutions))
+    direct.append(r.type.getRawType().substLowered(f.patternSubstitutions))
     if r.convention == .Inout || (r.convention == .GuaranteedAddress && loweredAddresses) { isAddress = true }
   }
   if direct.count == 1 { return BridgedType(direct[0], isAddress: isAddress) }
@@ -659,7 +659,7 @@ extension BridgedASTType {
     if subs.isEmpty() || f.invocationSignature.isNull { return self }
     let c: NsilFunctionInfo
     if f.patternSignature.isNull {
-      c = f.mapTypes { $0.subst(subs) }
+      c = f.mapTypes { $0.substLowered(subs) }
     } else {
       c = f.copy()
       c.patternSubstitutions = f.patternSubstitutions.subst(subs)

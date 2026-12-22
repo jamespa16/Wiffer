@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Compares Swallow's declaration checker with the pinned swiftc over real code.
+#
+#   tools/swallow/oracle/compare.sh [stdlib] [cases] [reached] [fixtures] [swallow] [kernel] [<program>...] [all]
+#
+# stdlib, a program, kernel, swallow (lib/swallow itself): every fact about every
+# declaration of that module. cases: vendor/swift-tests/embedded, one file at a time.
+# reached: the witness tables of reached.txt. fixtures: writes the files that the host
+# tests compare with (lib/swallow/tests/sema), if there is no difference.
+#
+# The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
+# $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
+# compared, since swiftc's side is kept. The first run builds the front end (minutes,
+# about 4 GB).
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+O=build/oracle; T=tools/swallow/oracle; CMD="${SILCORPUS:-build/silcorpus}/cmd"
+CONDITIONS=(-D SWIFT_USE_EMBEDDED_SWIFT_PLATFORM -D SWIFT_STDLIB_HAS_STDIN)
+SWIFT=swiftc
+mkdir -p $O/src $O/cases
+
+# The front end as a library of its own, optimised, then the checker, not.
+if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-syntax/Sources -name '*.swift' ! -name 'swl_sema*' -newer $O/libSwlFront.a | head -1)" ]]; then
+  echo "building the front end"
+  rm -f $O/src/*
+  # shellcheck disable=SC2046
+  for f in $(ls lib/swallow/*.swift | grep -v swl_sema) $(cat lib/swallow/SRCS); do
+    sed 's/#if !hasFeature(Embedded)/#if false/; s/#if hasFeature(Embedded)/#if true/' "$f" > "$O/src/$(basename "$f")"
+  done
+  "$SWIFT" -O -Xfrontend -sil-verify-none -Xllvm -sil-disable-pass=copy-propagation -wmo -parse-as-library -enable-testing \
+    -module-name SwlFront -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" -emit-module \
+    -emit-module-path $O/SwlFront.swiftmodule -emit-library -static -o $O/libSwlFront.a $O/src/*.swift 2> $O/front.log
+fi
+rm -rf $O/src $O/swallow-facts; mkdir -p $O/src
+for f in lib/swallow/swl_sema*.swift $T/facts_main.swift; do { printf '@testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
+"$SWIFT" -Onone -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
+  -I $O $O/src/*.swift $O/libSwlFront.a -o $O/swallow-facts 2> $O/facts.log || { grep error: $O/facts.log; exit 1; }
+
+git ls-files 'vendor/swift-stdlib/*.swift' > $O/Swift.list
+status=0
+# facts MODULE LIST OUT, diff NAME
+facts() { $O/swallow-facts "${CONDITIONS[@]}" --facts "$1" --module SwiftShims lib/swallow/shims/SwiftShims.swift --module Swift "@$O/Swift.list" ${2:+--module "$1" "$2"} > "$3.facts" 2> "$3.diag"; }
+differences() {
+  tail -1 "$O/$1.diag"
+  python3 $T/oracle.py diff "$O/$1.oracle" "$O/$1.facts" --show "${SHOW:-5}" --allow $T/allow.txt | grep -v ' 0 different$' || true
+  if ! python3 $T/oracle.py diff "$O/$1.oracle" "$O/$1.facts" --show 0 --allow $T/allow.txt > /dev/null || ! grep -q '^0 errors' "$O/$1.diag"; then status=1; fi
+}
+oracle() { local out="$O/$1.oracle"; shift; [[ -f "$out" ]] || python3 $T/oracle.py facts "$out" "$@"; }
+
+program() {
+  local n="$1" module="$1" flags=()
+  case "$n" in
+  kernel) module=main; flags=(--flag=-import-objc-header --flag=bridge.h --flag=-parse-as-library) ;;
+  swallow)
+    flags=(--flag=-parse-as-library --flag=-package-name --flag=swallow)
+    # shellcheck disable=SC2046
+    ls lib/swallow/*.swift $(cat lib/swallow/SRCS) > $O/swallow.list ;;
+  esac
+  [[ "$n" == swallow ]] || grep '\.swift$' "$CMD/$n" > "$O/$n.list"
+  echo "=== $n"
+  oracle "$n" --module "$module" ${flags[@]+"${flags[@]}"} "@$O/$n.list"
+  facts "$module" "@$O/$n.list" "$O/$n"
+  differences "$n"
+}
+stdlib() { echo "=== stdlib"; oracle Swift --stdlib "@$O/Swift.list"; facts Swift "" "$O/Swift"; differences Swift; }
+
+[[ $# -gt 0 ]] || set -- stdlib cases
+[[ "$1" != all ]] || set -- stdlib cases swallow $(ls "$CMD") reached
+for what in "$@"; do
+  case "$what" in
+  stdlib) stdlib ;;
+  cases) echo "=== cases"; python3 $T/cases.py $O/swallow-facts $O/Swift.list $O/cases || status=1 ;;
+  reached)
+    echo "=== reached"; mkdir -p $O/lists; cp $O/Swift.list $O/lists/
+    for n in $(ls "$CMD"); do grep '\.swift$' "$CMD/$n" > "$O/lists/$n.list"; done
+    $T/reached.sh $O/swallow-facts $O/lists ;;
+  fixtures)
+    echo "=== fixtures"; F=lib/swallow/tests/sema
+    stdlib
+    python3 $T/oracle.py fixture $O/Swift.oracle $O/Swift.facts $F/stdlib.digest --digest | tail -1
+    for n in signatures conformances members lookup; do
+      python3 $T/oracle.py facts "$O/$n.oracle" --module main --flag=-parse-as-library "$F/$n.swift"
+      facts main "$F/$n.swift" "$O/$n"
+      python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
+    done ;;
+  *) program "$what" ;;
+  esac
+done
+exit $status
