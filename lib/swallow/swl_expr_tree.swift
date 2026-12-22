@@ -265,6 +265,8 @@ public struct SwlClosure {
     /// `[weak x = y]`: the variable and its initial value.
     public internal(set) var captureList: [(decl: SwlDecl, value: Int32)] = []
     var paramTypes: [SwlType] = []
+    /// `consuming` and the like, where a type is written.
+    var paramFlags: [SwlParamFlags] = []
     var resultType = SwlType.none
     var throwsClause = SwlType.none
     /// Contains `throw` or `try` that nothing inside catches, or says `throws`.

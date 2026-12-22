@@ -461,7 +461,7 @@ extension SwlExprChecker {
             if written.isError { return bad(id, "the closure's parameter has no valid type") }
             if written.isNone { params.append(SwlParam(type: fresh(place, [.inout, .noescape]))) }
             else if isInout(written) { params.append(SwlParam(type: openUnbounds(in: argument(written, 0), place), flags: .inout)) }
-            else { params.append(SwlParam(type: openUnbounds(in: written, place))) }
+            else { params.append(SwlParam(type: openUnbounds(in: written, place), flags: closure.paramFlags[i].inType)) }
         }
         var flags: SwlFunctionFlags = .escaping
         var thrown = SwlType.none

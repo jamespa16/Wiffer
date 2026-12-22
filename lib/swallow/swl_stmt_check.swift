@@ -232,6 +232,9 @@ func swlWrittenType(_ b: PatternBindingSyntax) -> TypeSyntax? {
     return nil
 }
 
+/// `inout` and `consuming`, not `__owned`: the function can change its parameter.
+func swlIsChangeable(_ flags: SwlParamFlags) -> Bool { flags.contains(.inout) || flags.contains([.owned, .noImplicitCopy]) }
+
 extension SwlExprChecker {
     /// The value of `var a: Int?`, which has none written: `nil`; of a tuple of such, one of them.
     func implicitNil(_ b: PatternBindingSyntax, _ d: VariableDeclSyntax) -> Int32? {
@@ -282,7 +285,7 @@ extension SwlExprChecker {
     }
 
     func declareParameter(_ p: SwlParamDecl) {
-        let decl = makeLocal(p.name, p.syntax.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? Int(context.offset), isLet: !p.flags.contains(.inout))
+        let decl = makeLocal(p.name, p.syntax.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? Int(context.offset), isLet: !swlIsChangeable(p.flags))
         decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
         decl.isUnwrapped = p.flags.contains(.unwrapped)
         decl.isParameter = true
@@ -301,11 +304,11 @@ extension SwlExprChecker {
         var isLet = true
         if nominal.kind == .class {
             if usesDynamicSelf(function) { type = types.make(.dynamicSelf, 0, [type.id]) }
-        } else if function.kind == .initializer || function.modifiers.contains(.mutating) { isLet = false }
+        } else if function.kind == .initializer || function.modifiers.contains(.mutating) || function.modifiers.contains(.consuming) { isLet = false }
         else if function.kind == .accessor, let storage = function.storage, !storage.isStatic {
             switch function.accessorKind {
             case .set, .modify, .yieldingMutate, .unsafeMutableAddress, .mutate, .`init`, .willSet, .didSet: isLet = function.modifiers.contains(.nonmutating)
-            default: isLet = !function.modifiers.contains(.mutating)
+            default: isLet = !function.modifiers.contains(.mutating) && !function.modifiers.contains(.consuming)
             }
         }
         if function.isStatic || function.kind == .accessor && function.storage?.isStatic == true { type = types.metatype(type); isLet = true }

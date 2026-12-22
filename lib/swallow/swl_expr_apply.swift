@@ -334,7 +334,7 @@ extension SwlExprChecker {
         else if d.nominalParent?.kind != .class {
             if d.modifiers.contains(.mutating) { flags = .inout }
             else if d.modifiers.contains(.consuming) || d.modifiers.contains(.legacyConsuming) { flags = .owned }
-            else if d.modifiers.contains(.borrowing) { flags = .shared }
+            // Upstream's type says nothing of `borrowing`.
         }
         return types.function([SwlParam(type: me, flags: flags)], types.kind(t) == .function ? unlabelled(function: t) : t, .escaping)
     }
@@ -598,7 +598,7 @@ extension SwlExprChecker {
                 }
                 let wanted = p.flags.contains(.inout) ? inout_(p.type) : p.type
                 if type(given) == wanted { new = given }
-                else if p.flags.contains(.autoclosure), !(strippedIsAutoclosure(given)) {
+                else if p.flags.contains(.autoclosure) {
                     let value = coerce(given, result(p.type))
                     new = make(.autoclosure, [value], p.type, at: value)
                 } else { new = coerce(given, wanted) }
@@ -608,8 +608,6 @@ extension SwlExprChecker {
         }
         return out
     }
-    /// A parameter that is an autoclosure itself is passed on as it is.
-    private func strippedIsAutoclosure(_ id: Int32) -> Bool { false }
 
     private func call(_ id: Int32, _ function: Int32, _ args: [Int32]) -> Int32 {
         var function = function
@@ -831,7 +829,7 @@ extension SwlExprChecker {
             set(list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
         case .inoutRef: set(list)
-        case .dotSelf, .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .consume || node.kind == .copy || node.kind == .borrow ? $0 : rvalue(node: $0) })
+        case .dotSelf, .consume, .copy, .borrow, .dynamicType: set(list.map { node.kind == .borrow ? $0 : rvalue(node: $0) })
         case .ifExpr, .switchExpr: break
         default: set(list)
         }

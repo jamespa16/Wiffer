@@ -833,13 +833,15 @@ extension SwlExprChecker {
                 var params: [SwlDecl] = []
                 func param(_ token: TokenSyntax, _ type: TypeSyntax?) {
                     let decl = makeLocal(token.tokenKind == .wildcard ? .empty : sema.name(token), offset(token.positionAfterSkippingLeadingTrivia), isLet: true)
-                    var written = SwlType.none
+                    var written = SwlType.none, ownership: SwlParamFlags = []
                     if let type {
                         let (resolved, flags) = sema.resolveParameter(type, typeScope)
                         written = flags.contains(.inout) ? inout_(resolved) : resolved
                         if resolved.isError { hasErrors = true }
-                        if flags.contains(.inout) { decl.modifiers.remove(.let) }
+                        if swlIsChangeable(flags) { decl.modifiers.remove(.let) }
+                        ownership = flags.intersection([.owned, .shared, .noImplicitCopy])
                     }
+                    body.closures[Int(index)].paramFlags.append(ownership)
                     params.append(decl)
                     body.closures[Int(index)].paramTypes.append(written)
                     declare(decl)
@@ -878,6 +880,7 @@ extension SwlExprChecker {
         body.closures[Int(index)].captureList = captured
         if body.closures[Int(index)].paramTypes.count < body.closures[Int(index)].params.count {
             body.closures[Int(index)].paramTypes = body.closures[Int(index)].params.map { _ in .none }
+            body.closures[Int(index)].paramFlags = body.closures[Int(index)].params.map { _ in [] }
         }
         return id
     }
