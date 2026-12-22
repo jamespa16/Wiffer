@@ -456,7 +456,7 @@ extension SwlExprChecker {
     private func isOwnInitializer(_ d: SwlDecl, _ base: Int32) -> Bool {
         var at = base
         while body[at].kind == .load || body[at].kind == .paren || body[at].kind == .inoutRef { at = body[at].first }
-        guard body[at].kind == .declRef, body[at].decl == selfDecl?.id else { return false }
+        guard body[at].kind == .declRef, body[at].decl == selfDecl?.id, !nested.contains(at) else { return false }
         var up = Optional(context)
         while let f = up, !f.kind.isFunction { up = f.parent }
         return up?.kind == .initializer && up?.nominalParent === d.nominalParent

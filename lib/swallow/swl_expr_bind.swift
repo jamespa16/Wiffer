@@ -174,7 +174,7 @@ extension SwlExprChecker {
             if kind == .supertypes, isInout(type) { type = lvalue(types.typeOperand(type, 0)) }
             kind = .exact
         }
-        if kind == .subtypes, type == .void, isImplied(c.loc) { kind = .fallback }
+        if kind == .subtypes, type == .void, isImplied(c.loc) || isClosureResult(out.variable) { kind = .fallback }
         potential.append(SwlBinding(type: type, kind: kind, source: id))
     }
     /// Whether a constraint says something of a variable that is only part of one of its
@@ -207,6 +207,8 @@ extension SwlExprChecker {
         default: return types.contains(t) { $0 == me }
         }
     }
+    /// Whether a variable, or one merged into it, is what a closure gives.
+    private func isClosureResult(_ v: Int) -> Bool { vars.indices.contains { vars[$0].loc.part == .closureResult && find($0) == v } }
     /// The value of a closure's only expression, or of an `if` expression's branch.
     func isImplied(_ loc: SwlLoc) -> Bool { loc.part == .contextual && body[loc.node].flags.contains(.impliedResult) }
 

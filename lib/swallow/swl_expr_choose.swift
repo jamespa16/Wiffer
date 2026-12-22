@@ -149,7 +149,7 @@ extension SwlExprChecker {
                 if param.flags.contains(.inout) { type = inout_(type) }
                 if !couldConvert(arguments[Int(found[k][0])], type, signature) { isBad = true; break }
             }
-            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), wanted, signature, isResult: true) { isBad = true }
+            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), rvalue(wanted), signature, isResult: true) { isBad = true }
             #if SWL_TRACE
             if isBad { trace("  can't be " + sema.key(d) + " " + sema.describe(d)) }
             #endif

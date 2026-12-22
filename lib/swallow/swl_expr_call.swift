@@ -126,7 +126,8 @@ extension SwlExprChecker {
         var labels: [SwlName] = [], trailing: Int?
         var at = body[body[node].first].next
         while at >= 0 {
-            if trailing == nil, body[at].flags.contains(.trailing) { trailing = labels.count }
+            // On a call the flag says that it has a trailing closure, not that it is one.
+            if trailing == nil, body[at].flags.contains(.trailing), body[at].kind != .call, body[at].kind != .subscriptRef { trailing = labels.count }
             labels.append(body[at].label)
             at = body[at].next
         }
