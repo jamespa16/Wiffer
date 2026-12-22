@@ -177,7 +177,8 @@ extension SwlExprChecker {
             if functionFlags(from).contains(.escaping), !functionFlags(to).contains(.escaping) || functionFlags(to).contains(.sendable) != functionFlags(from).contains(.sendable) {
                 // A closure simply is of the type that is wanted.
                 var flags = functionFlags(from)
-                if !functionFlags(to).contains(.escaping) { flags.remove(.escaping) }
+                // A default argument is made as an escaping one.
+                if !functionFlags(to).contains(.escaping), body.parameter < 0 { flags.remove(.escaping) }
                 if functionFlags(to).contains(.sendable) { flags.insert(.sendable) }
                 let new = types.function(types.functionParams(from), result(from), throwing: throwsOperand(from), flags)
                 if retype(closure: id, new) { from = new; if from == to { return id } }
@@ -319,6 +320,7 @@ extension SwlExprChecker {
         }
         return forced(id, o.loc.node)
     }
+    private func isLet(_ decl: Int32) -> Bool { decl >= 0 && sema.decls[Int(decl)].kind == .variable && sema.decls[Int(decl)].modifiers.contains(.let) }
     private func isInitializable(_ d: SwlDecl, _ id: Int32) -> Bool {
         guard let binding = d.binding, binding.initializer == nil, !body[id].flags.contains(.assigned), !nested.contains(id) else { return false }
         if d.isLocal { return home[d.id] != nil && uninitialized.contains(d.id) }
@@ -330,14 +332,16 @@ extension SwlExprChecker {
     func member(_ id: Int32, _ o: SwlOverload, _ given: Int32, isApplied: Bool) -> Int32 {
         var base = given
         if o.choice.kind == .tupleElement {
-            if !isLValue(type(base)) { base = rvalue(node: base) }
+            // Of a `let` that gets its value later, the element is loaded, not the whole.
+            let isInitializable = body[base].kind == .load && body[body[base].first].kind == .declRef && isLet(body[body[base].first].decl)
+            if isInitializable { base = body[base].first } else if !isLValue(type(base)) { base = rvalue(node: base) }
             body[id].kind = .tupleElement
             body[id].value = o.choice.decl
             body[id].decl = -1
             let t = types.tupleElements(rvalue(type(base)))[Int(o.choice.decl)].type
             body[id].type = isLValue(type(base)) ? lvalue(t) : t
             body.setChildren(id, [base])
-            return id
+            return isInitializable ? load(id) : id
         }
         let d = sema.decls[Int(o.choice.decl)]
         if o.choice.base.isNone, !d.isInTypeContext { return reference(id, o) }

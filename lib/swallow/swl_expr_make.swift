@@ -207,8 +207,11 @@ extension SwlExprChecker {
                 return error(syntax, "static member '\(types.text(name))' cannot be used on instance of type '\(types.text(base.selfNominal!.name))'")
             }
             target = unresolved(.unresolvedDot, name, range, [target], labels == nil ? [] : .compound)
-            body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function && sema.isUsable($0, from: context) })
-            body[target].decl = Int32(body.alternatives.count - 1)
+            // Only `min` and `max`, and then only if every member is there on conditions.
+            if ["min", "max"].contains(types.text(name)) {
+                body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function && sema.isUsable($0, from: context) })
+                body[target].decl = Int32(body.alternatives.count - 1)
+            }
             return target
         }
         return named(name, found, range, labels)
@@ -689,7 +692,7 @@ extension SwlExprChecker {
         body[function].flags.insert(.applied)
         let id = body.add(.call, span(e), [function] + args, trailing)
         // Where arguments that aren't written are.
-        body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? span(e).end)
+        body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? args.first.map { Int(body[$0].start) } ?? span(e).end)
         return chain(id, e)
     }
 
@@ -725,7 +728,7 @@ extension SwlExprChecker {
         for (i, segment) in segments.enumerated() {
             switch segment {
             case .stringSegment(let s):
-                if !hasText { text = ""; hasText = true; start = offset(s.content.positionAfterSkippingLeadingTrivia) }
+                if !hasText { text = ""; hasText = true; start = i == 0 ? offset(e.openingQuote.endPositionBeforeTrailingTrivia) : offset(s.content.positionAfterSkippingLeadingTrivia) }
                 s.appendUnescapedLiteralValue(stringLiteralKind: e.stringLiteralKind ?? .singleLine, delimiterLength: e.delimiterLength, to: &text)
                 if i + 1 < segments.count, case .stringSegment = segments[i + 1] { continue }
                 hasText = false

@@ -293,8 +293,11 @@ public final class SwlBody {
     /// What an unresolved name can be.
     var alternatives: [[SwlDecl]] = []
     public internal(set) var root: Int32 = -1
-    /// Bodies of local functions, and of the members of local types.
+    /// Bodies of local functions, of their default arguments, and of the members of local
+    /// types.
     public internal(set) var nested: [SwlBody] = []
+    /// Of a default argument: which parameter of `owner` it is for.
+    public internal(set) var parameter: Int32 = -1
     /// Where the name of a member with labels starts, `init(side:)`.
     var nameStarts: [Int32: Int32] = [:]
     /// A local function's: what it uses of the functions around it.

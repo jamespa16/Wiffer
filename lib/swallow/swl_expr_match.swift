@@ -297,6 +297,13 @@ extension SwlExprChecker {
     func simplify(restriction r: SwlRestriction, _ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         func note() { restrictions.append((a, b, r)) }
         func wraps() -> Int { max(0, optionalDepth(b) - optionalDepth(a)) }
+        // Better inside of a closure than around it.
+        if loc.inFunction {
+            switch r {
+            case .none, .deepEquality, .pointerToPointer, .arrayUpcast, .setUpcast, .dictionaryUpcast: break
+            default: score.add(.functionConversion)
+            }
+        }
         switch r {
         case .none: return .failed
         case .deepEquality: return structure(a, b, .bind, loc)

@@ -166,9 +166,19 @@ extension SwlExprChecker {
         let node = c.loc.node
         var list = viableMembers(c.name, of: simplify(base), node: node, isImplicit: c.kind == .implicitMember)
         // Functions of the module that a member of the same name would otherwise hide.
-        if c.extra >= 0 { for d in body.alternatives[Int(c.extra)] { list.append(SwlChoice(decl: d.id)) } }
+        if c.extra >= 0, list.allSatisfy({ isConditional($0, instance) }) { for d in body.alternatives[Int(c.extra)] { list.append(SwlChoice(decl: d.id)) } }
         if list.isEmpty { return .failed }
         return chooseAmong(list, c.b, c.loc)
+    }
+
+    /// A member that not every instance of its type has.
+    private func isConditional(_ c: SwlChoice, _ type: SwlType) -> Bool {
+        guard c.kind == .decl, types.kind(type) == .nominal else { return false }
+        let d = sema.decls[Int(c.decl)]
+        guard let parent = d.parent, let nominal = d.nominalParent else { return false }
+        if parent.kind == .extension, let mine = sema.signature(of: parent), mine !== sema.signature(of: nominal) { return true }
+        guard nominal.kind == .protocol, let ref = sema.conformance(of: type, to: nominal) else { return false }
+        return !sema.conditionalRequirements(of: ref).isEmpty
     }
 
     /// One of these is meant: at once if there is only one.

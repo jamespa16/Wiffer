@@ -81,7 +81,9 @@ extension SwlSema {
     }
 
     /// The typed default argument of a parameter; nil if it has none.
-    public func checkDefaultArgument(of d: SwlDecl, _ index: Int) -> SwlBody? {
+    public func checkDefaultArgument(of d: SwlDecl, _ index: Int) -> SwlBody? { checkDefaultArgument(of: d, index, []) }
+    /// A local function's can use what is around it.
+    func checkDefaultArgument(of d: SwlDecl, _ index: Int, _ scopes: [(name: SwlName, decl: SwlDecl)]) -> SwlBody? {
         let params = params(of: d)
         guard d.file >= 0, index < params.count, params[index].hasDefault else { return nil }
         let value: ExprSyntax?
@@ -89,6 +91,9 @@ extension SwlSema {
         else { value = params[index].syntax?.as(EnumCaseParameterSyntax.self)?.defaultValue?.value }
         guard let value else { return nil }
         let c = SwlExprChecker(self, d, file(of: d))
+        c.body.parameter = Int32(index)
+        c.scopes = scopes.map { ($0.name, $0.decl, -1) }
+        c.outer = Set(scopes.map(\.decl.id))
         c.checkValue(value, params[index].type)
         return finished(c)
     }
@@ -452,6 +457,13 @@ extension SwlExprChecker {
         var stack = [d]
         while let d = stack.popLast() {
             sema.check(d)
+            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement {
+                for i in sema.params(of: d).indices {
+                    guard let value = sema.checkDefaultArgument(of: d, i, scopes.map { ($0.name, $0.decl) }) else { continue }
+                    body.nested.append(value)
+                    hasErrors = hasErrors || value.hasErrors
+                }
+            }
             if d.kind.isStorage {
                 if let value = d.binding, sema.hasInitialValue(d) {
                     let c = SwlExprChecker(sema, d, file)
