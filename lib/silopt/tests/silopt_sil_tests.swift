@@ -63,6 +63,31 @@ func stTestSil(_ t: Tests) {
     """, ["sil-combine"]) { f in
         t.check(stCount(f["twice"], "strong_re") == 0 && stCount(f["twice"], "struct") == 0, "nothing counts it", f["twice"] ?? "")
     }
+    t.section("an argument in parts")
+    stRun(t, library, """
+    import Builtin
+    class D { @_hasStorage var a: D; @_hasStorage var b: D }
+    struct Two { let a: D; let b: D }
+    sil @use2 : $@convention(thin) (@guaranteed Two) -> ()
+    sil @parts : $@convention(thin) (Builtin.Int1, @owned Two, @owned Two) -> () {
+    bb0(%0 : $Builtin.Int1, %1 : $Two, %2 : $Two):
+      %3 = function_ref @use2 : $@convention(thin) (@guaranteed Two) -> ()
+      cond_br %0, bb1, bb2
+    bb1:
+      %5 = apply %3(%1) : $@convention(thin) (@guaranteed Two) -> ()
+      br bb3(%1 : $Two)
+    bb2:
+      %7 = apply %3(%2) : $@convention(thin) (@guaranteed Two) -> ()
+      br bb3(%2 : $Two)
+    bb3(%9 : $Two):
+      %10 = apply %3(%9) : $@convention(thin) (@guaranteed Two) -> ()
+      release_value %9 : $Two
+      %12 = tuple ()
+      return %12 : $()
+    }
+    """, ["simplify-cfg"]) { f in
+        t.check(stCount(f["parts"], "struct_extract") == 4 && !stHas(f["parts"], "#D."), "a struct has parts, a class has none", f["parts"] ?? "")
+    }
     t.section("a switch on a truth value")
     stRun(t, library, """
     import Builtin

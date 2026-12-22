@@ -678,7 +678,8 @@ final class SoptCFG {
       let b = a.parentBlock, isTuple = a.type.isTuple
       let fields: [Type]
       if isTuple { fields = Array(a.type.tupleElements) } else {
-        guard let x = a.type.getNominalFields(in: function) else { continue }
+        // A part that is queued below can be anything.
+        guard a.type.isStruct, let x = a.type.getNominalFields(in: function) else { continue }
         fields = Array(x)
       }
       if fields.count < 2 || fields.filter({ !$0.isTrivial(in: function) }).count < 2 { continue }
