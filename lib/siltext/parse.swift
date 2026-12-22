@@ -52,7 +52,8 @@ extension StxParser {
     private func rawName() throws(StxError) -> UInt32 {
         var i = pos
         var v: UInt32 = 0
-        while i < end && Self.isDigit(p[i]) && i &- pos < 9 { v = v &* 10 &+ UInt32(p[i] &- 0x30); i &+= 1 }
+        // (`%00` is a name, not `%0`.)
+        while i < end && Self.isDigit(p[i]) && !(v == 0 && i != pos) && i &- pos < 9 { v = v &* 10 &+ UInt32(p[i] &- 0x30); i &+= 1 }
         if i > pos && !(i < end && Self.isIdent(p[i])) && v < Self.nameBit { pos = i; return v }
         let n = try word("expected a value's name")
         if n.id >= Self.nameBit { throw error("too many names") }
@@ -331,6 +332,9 @@ extension StxParser {
                         case .type: here = c == 0x24
                         case .string: here = c == 0x22
                         case .symbol: here = c == 0x40
+                        // `#A.f : (A) -> () -> (), $T`; hand-written SIL may
+                        // go straight to the `$T`.
+                        case .astType: here = c != 0x24
                         default: here = true
                         }
                         if here { i += 1; continue }
@@ -363,9 +367,10 @@ extension StxParser {
         if negative { pos &+= 1 }
         if c == 0x30 && (at(1) == 0x78 || at(1) == 0x58) { // 0x..., as people write it
             pos &+= 2
-            var v: UInt64 = 0, n = 0
-            while let d = Self.hexDigit(c) { if v >> 60 != 0 { throw error("number too large", at: start) }; v = v << 4 | UInt64(d); n += 1; pos &+= 1 }
+            var v: UInt64 = 0, n = 0, big = false
+            while let d = Self.hexDigit(c) { if v >> 60 != 0 { big = true }; v = v << 4 | UInt64(d); n += 1; pos &+= 1 }
             if n == 0 { throw error("expected a number") }
+            if big { body.args.append(StxArg(.bigInt, try name(start, pos).id)); return }
             let s = Int64(bitPattern: v)
             body.args.append(StxArg(int: negative ? 0 &- s : s))
             return
@@ -387,8 +392,7 @@ extension StxParser {
 
     private func hexFloat(_ body: StxBody) throws(StxError) {
         gap()
-        guard c == 0x30, at(1) == 0x78 else { throw error("expected a float's bits (0x...)") }
-        pos &+= 2
+        if c == 0x30 && at(1) == 0x78 { pos &+= 2 } else if printed { throw error("expected a float's bits (0x...)") }
         var lo: UInt64 = 0, hi: UInt16 = 0, n = 0
         while let d = Self.hexDigit(c) {
             if hi >> 12 != 0 { throw error("float literal too long") }
@@ -755,13 +759,19 @@ extension StxParser {
             if pos >= end { throw error("unterminated body") }
             if body.blocks.count >= limits.blocks { throw error("too many blocks") }
             let number = UInt32(body.blocks.count)
-            let raw = try blockName()
-            if raw != number { scratch.remapBlocks = true }
-            scratch.blockDefs.append(raw)
             var block = StxBlock()
             block.debugName = debugName
             block.firstInst = body.insts.count
-            try blockHeader(body, &block)
+            if number == 0 && !printed && !atLabel {
+                // The entry block's label may be left out.
+                scratch.blockDefs.append(StxArg.undef)
+                scratch.remapBlocks = true
+            } else {
+                let raw = try blockName()
+                if raw != number { scratch.remapBlocks = true }
+                scratch.blockDefs.append(raw)
+                try blockHeader(body, &block)
+            }
             if printed { try predecessorComment(number) }
             while true {
                 if printed { newlines(); blanks() } else { space() }
@@ -822,7 +832,7 @@ extension StxParser {
         var blockIndex: [UInt32: UInt32] = [:]
         if scratch.remapBlocks {
             for (i, raw) in scratch.blockDefs.enumerated() {
-                if blockIndex[raw] != nil { throw error("a block is defined twice", at: 0) }
+                if blockIndex[raw] != nil { throw error("a block is defined twice in the body that ends here") }
                 blockIndex[raw] = UInt32(i)
             }
         }
@@ -840,7 +850,7 @@ extension StxParser {
     private func defineNames() throws(StxError) {
         for (i, raw) in scratch.defs.enumerated() where raw != Self.noResult {
             // StxName as a key type: the raw name's 31 bits.
-            if scratch.definitions.updateValue(UInt32(i), forKey: StxName(id: raw)) != nil { throw error("a value is defined twice", at: 0) }
+            if scratch.definitions.updateValue(UInt32(i), forKey: StxName(id: raw)) != nil { throw error("a value is defined twice in the body that ends here") }
         }
     }
 
@@ -989,8 +999,21 @@ extension StxParser {
                 extra.defaultCase = try declRef()
                 used = true
             } else {
-                // A float's value (recomputed), or something unknown.
-                while pos < end && p[pos] != 10 && p[pos] != 0x3b && !(p[pos] == 0x2f && at(1) == 0x2f) { pos &+= 1 }
+                // A float's value (recomputed), or something unknown. The
+                // float's comes before the location.
+                let from = pos
+                while pos < end && p[pos] != 10 && p[pos] != 0x3b && !(p[pos] == 0x2f && at(1) == 0x2f) {
+                    if p[pos] == 0x2c && transform == 0 && body.insts[index].op == .float_literal && looking(at: ", loc ") { break }
+                    pos &+= 1
+                }
+                if c == 0x2c && pos > from {
+                    pos &+= 5
+                    var loc = StxLocation()
+                    try location(&loc)
+                    if accept(0x2c) { try expect(word: "scope", "expected 'scope'"); loc.scope = try self.index() + 1 }
+                    while body.locations.count < index { body.locations.append(StxLocation()) }
+                    body.locations.append(loc)
+                }
             }
             blanks()
         }

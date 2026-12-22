@@ -12,9 +12,10 @@ struct StxUses {
 
     func users(of v: Int) -> ArraySlice<UInt32> { users[Int(starts[v])..<Int(starts[v + 1])] }
 
-    mutating func compute(_ insts: ArraySlice<StxInst>, _ body: StxBody, numbers: Int) {
+    mutating func compute(_ insts: ArraySlice<StxInst>, _ body: StxBody, _ ctx: StxContext, numbers: Int) {
         starts.removeAll(keepingCapacity: true)
         for _ in 0...numbers { starts.append(0) }
+        var opened: [UInt32: UInt32] = [:], haveOpened = false
         body.args.withUnsafeBufferPointer { args in
             /// Every use of an instruction, in order.
             func each(_ inst: StxInst, _ use: (Int) -> Void) {
@@ -25,6 +26,18 @@ struct StxUses {
                     where args[k].kind == .value && args[k].a != StxArg.undef { use(Int(args[k].a)) }
                 }
                 for k in types where Int(body.words[k]) < numbers { use(Int(body.words[k])) }
+                // These use the value that opened their element's type too, but
+                // upstream leaves the `type-defs` comment out.
+                switch inst.op {
+                case .pack_element_get, .tuple_pack_element_addr, .tuple_pack_extract:
+                    if !haveOpened { haveOpened = true; opened = body.openedElements(insts, ctx) }
+                    for a in body.args(inst) where a.kind == .type {
+                        for id in ctx.openedIDs(StxSILType(bits: a.a).type) {
+                            if let v = opened[id], Int(v) < numbers { use(Int(v)) }
+                        }
+                    }
+                default: break
+                }
             }
             for inst in insts { each(inst) { starts[$0] += 1 } }
             // Ends first; filling moves each back to its start, last user first.
@@ -51,7 +64,43 @@ struct StxUses {
     }
 }
 
+extension StxContext {
+    /// The ids of the opened types in a type, `@pack_element(3) T` and
+    /// `@opened(3, any P) Self`: each once, in the order of the text.
+    func openedIDs(_ t: StxType) -> [UInt32] {
+        var out: [UInt32] = [], seen: Set<UInt32> = [], work = [t]
+        while let t = work.popLast() {
+            if !seen.insert(t.id).inserted { continue }
+            let n = self[t]
+            if n.kind == .attributed && n.count > 1 && (n.name == words.opened || n.name == words.pack_element) {
+                var v: UInt32 = 0
+                for ch in bytes(elem(t, 1).label) where StxParser.isDigit(ch) { v = v &* 10 &+ UInt32(ch - 0x30) }
+                if !out.contains(v) { out.append(v) }
+            }
+            for e in elems(t).reversed() where !e.type.isNone { work.append(e.type) }
+        }
+        return out
+    }
+}
+
 extension StxBody {
+    /// The values that open pack elements and existentials, by the id in
+    /// `@pack_element(3)` and `@opened(3, any P)`.
+    func openedElements(_ insts: ArraySlice<StxInst>, _ ctx: StxContext) -> [UInt32: UInt32] {
+        var out: [UInt32: UInt32] = [:]
+        for i in insts {
+            switch i.op {
+            case .open_pack_element:
+                if let a = arg(i, .int) { out[a.a] = i.number }
+            case .open_existential_addr, .open_existential_ref, .open_existential_metatype, .open_existential_box,
+                 .open_existential_box_value, .open_existential_value:
+                if let a = arg(i, .type), let id = ctx.openedIDs(StxSILType(bits: a.a).type).first { out[id] = i.number }
+            default: break
+            }
+        }
+        return out
+    }
+
     /// Per block, its predecessors in the usual order (the last one first).
     func predecessors() -> [[UInt32]] {
         var out = [[UInt32]](repeating: [], count: blocks.count)
@@ -97,7 +146,7 @@ extension StxParser {
     func checkComments(_ body: StxBody) {
         let lists = scratch.lists
         // Uses. The function's own comments, then each transform's.
-        scratch.uses.compute(body.insts[...], body, numbers: Int(body.numberCount))
+        scratch.uses.compute(body.insts[...], body, ctx, numbers: Int(body.numberCount))
         var transform: UInt32 = 0
         var later: [StxListComment] = []
         for n in scratch.useComments {
@@ -108,7 +157,7 @@ extension StxParser {
             if n.transform != transform {
                 transform = n.transform
                 let t = body.transforms[Int(transform) - 1]
-                scratch.uses.compute(body.transformInsts[t.insts], body, numbers: transformNumbers(body, t))
+                scratch.uses.compute(body.transformInsts[t.insts], body, ctx, numbers: transformNumbers(body, t))
             }
             compareUses(n, body, lists)
         }

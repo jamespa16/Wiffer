@@ -5,6 +5,9 @@ struct RoundTripStats {
     var bytes = 0, items = 0, functions = 0, bodies = 0, blocks = 0, instructions = 0
     var differentItems = 0
     var customUseOrders = 0, customPredecessorOrders = 0, loopHeadersDiffer = 0
+    var opcodes = [Int](repeating: 0, count: StxGrammar.rows.count)
+    /// Swift declarations of the header: the one thing kept as text.
+    var declarations = 0, declarationBytes = 0
     var error: StxError?
     /// The first few differences: line, expected and printed line.
     var differences: [(line: Int, want: String, got: String)] = []
@@ -14,6 +17,8 @@ struct RoundTripStats {
         blocks += o.blocks; instructions += o.instructions; differentItems += o.differentItems
         customUseOrders += o.customUseOrders; customPredecessorOrders += o.customPredecessorOrders
         loopHeadersDiffer += o.loopHeadersDiffer
+        declarations += o.declarations; declarationBytes += o.declarationBytes
+        for i in opcodes.indices { opcodes[i] += o.opcodes[i] }
     }
 }
 
@@ -37,9 +42,13 @@ func roundTrip(_ ctx: StxContext, keep: Int = 5, visit: ((StxItem) -> Void)? = n
         } catch { stats.error = error; return stats }
         visit?(item)
         stats.items += 1
-        if case .function(let f) = item {
+        switch item {
+        case .function(let f):
             stats.functions += 1
             if let b = f.body { count(b, &stats) }
+        case .global(let g): if let b = g.initializer { count(b, &stats) }
+        case .declaration(let text): stats.declarations += 1; stats.declarationBytes += text.count
+        default: break
         }
         // What was read since the last item, and what is printed now. The blank
         // lines after an item are read with the next one, so printed text is
@@ -91,10 +100,12 @@ func roundTrip(_ ctx: StxContext, keep: Int = 5, visit: ((StxItem) -> Void)? = n
     return stats
 }
 
-private func count(_ b: StxBody, _ stats: inout RoundTripStats) {
+func count(_ b: StxBody, _ stats: inout RoundTripStats) {
     stats.bodies += 1
     stats.blocks += b.blocks.count
     stats.instructions += b.insts.count
+    for i in b.insts { stats.opcodes[Int(i.op.rawValue)] += 1 }
+    for i in b.transformInsts { stats.opcodes[Int(i.op.rawValue)] += 1 }
     stats.customUseOrders += b.useOrders.count
     stats.customPredecessorOrders += b.predecessorOrders.count
     for x in b.blocks where x.loopHeaderDiffers { stats.loopHeadersDiffer += 1 }

@@ -129,6 +129,14 @@ final class StxReader {
             }
             break
         }
+        // `class X`, `{` on the next line: not upstream's style, but the text
+        // of a declaration is kept as it was written.
+        if from + i >= to { _ = try fill() }
+        if byte(i) == 0x7b {
+            last = i
+            i = try lineEnd()
+            lines += 1
+        }
         var t = i - 1
         while t > last && (byte(t) == 10 || byte(t) == 0x20) { t -= 1 }
         guard byte(t) == 0x7b else {

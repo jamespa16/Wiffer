@@ -220,6 +220,15 @@ final class StxParser {
         gap()
         let start = pos
         guard c == 0x22 else { throw error("expected a string") }
+        if !printed && looking(at: "\"\"\"") {
+            // Several lines, as they are.
+            pos += 3
+            let from = pos
+            while pos < end && !looking(at: "\"\"\"") { pos += 1 }
+            if pos >= end { throw error("unterminated string", at: start) }
+            pos += 3
+            return try name(from, pos - 3)
+        }
         pos += 1
         let from = pos
         while pos < end && p[pos] != 0x22 && p[pos] != 0x5c && p[pos] != 10 { pos &+= 1 }

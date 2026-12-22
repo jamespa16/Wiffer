@@ -473,14 +473,26 @@ extension StxParser {
     /// `@name`, `@name(...)`: pushes the frame that waits for its type.
     private func attribute() throws(StxError) {
         pos &+= 1
+        if !printed { space() }
         let start = pos
         while pos < end && (Self.isIdent(p[pos]) || p[pos] == 0x2e) { pos &+= 1 }
         if pos == start { throw error("expected an attribute name") }
         let n = try name(start, pos)
         try push(StxTypeFrame(kind: .attribute, name: n, start: elemStack.count))
         elemStack.append(StxTypeElem(.none))
-        // `@attr(...)`; `@escaping (Int) -> ()` has a space first.
-        if c == 0x28 { pos &+= 1; try attributeWords(comma: false) }
+        // `@attr(...)`; `@escaping (Int) -> ()` has a space first. People also
+        // write `@convention (thin)` and `@callee_guaranteed()`.
+        if n == ctx.words.convention && !printed { space() }
+        if c == 0x28 && (printed || takesArguments(n)) { pos &+= 1; try attributeWords(comma: false) }
+    }
+
+    /// In hand-written SIL `@owned(C, C)` is an attribute of a tuple.
+    private func takesArguments(_ n: StxName) -> Bool {
+        let list: [StaticString] = ["convention", "opened", "pack_element", "differentiable", "execution", "isolated",
+            "callable", "_opaqueReturnTypeOf", "lifetime", "_lifetime"]
+        let b = ctx.bytes(n)
+        for s in list where b.elementsEqual(UnsafeBufferPointer(start: s.utf8Start, count: s.utf8CodeUnitCount)) { return true }
+        return false
     }
 
     /// Inside an attribute's parentheses: words, numbers and strings up to the
@@ -508,6 +520,7 @@ extension StxParser {
                 while pos < end && (Self.isIdent(p[pos]) || p[pos] == 0x26 || p[pos] == 0x2e || p[pos] == 0x2d || p[pos] == 0x2a) { pos &+= 1 }
                 if pos == s { throw error("expected an attribute argument") }
                 e.label = try name(s, pos)
+                if !printed { space() }
                 if c == 0x3a {
                     pos &+= 1
                     e.flags |= StxElemFlags.colon

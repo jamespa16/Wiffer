@@ -15,7 +15,8 @@ enum StxArgKind: UInt8 {
     case symbol, string, word
     /// a, b: the low and high half.
     case int
-    /// a: StxName of the digits, for what doesn't fit in 64 bits.
+    /// a: StxName of the digits, decimal or `0x...`, for what doesn't fit in
+    /// 64 bits.
     case bigInt
     /// a, b: the low and high half; flags: bits 64-79.
     case hex

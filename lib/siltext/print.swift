@@ -185,7 +185,9 @@ final class StxPrinter {
                 case .allocate: out.put("allocate")
                 case .deinitBarrier: out.put("deinit_barrier")
                 }
-                if !e.path.isEmpty { out.put(" "); path(e.path) }
+                // Upstream prints `read ` with its path even if that is empty.
+                let always = g.argument >= 0 && e.kind != .noescape && e.kind != .escape
+                if always || !e.path.isEmpty { out.put(" "); path(e.path) }
                 if e.kind == .escape {
                     out.put(e.isExclusive ? " => " : " -> ")
                     if e.toArgument < 0 { out.put("%r") } else { out.put("%"); out.put(UInt32(e.toArgument)) }
@@ -322,7 +324,7 @@ final class StxPrinter {
 
     private func prepare(_ b: StxBody) {
         guard comments else { return }
-        uses.compute(b.insts[...], b, numbers: Int(b.numberCount))
+        uses.compute(b.insts[...], b, ctx, numbers: Int(b.numberCount))
         uses.apply(b.useOrders.prefix { $0.transform == 0 }, b)
     }
 
@@ -481,7 +483,7 @@ final class StxPrinter {
         out.put(", transform {"); out.newline()
         let t = b.transforms[Int(id)]
         if comments {
-            transformUses.compute(b.transformInsts[t.insts], b, numbers: b.numbers(ofTransform: t))
+            transformUses.compute(b.transformInsts[t.insts], b, ctx, numbers: b.numbers(ofTransform: t))
             if !b.useOrders.isEmpty { transformUses.apply(orders(b, id + 1), b) }
             argumentComments(b, t, transformUses)
         }
@@ -601,7 +603,7 @@ final class StxPrinter {
                 case .value, .bareValue: kind = .value
                 case .type: kind = .type
                 case .string: kind = .string
-                case .signature: kind = .astType
+                case .signature, .astType: kind = .astType
                 case .block: kind = .block
                 default: kind = .word
                 }
