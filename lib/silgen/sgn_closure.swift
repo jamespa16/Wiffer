@@ -539,14 +539,6 @@ extension SgnFunction {
         }
         return v.type == to ? v : try convertFunction(v, to)
     }
-    /// convert_escape_to_noescape also adds that a function may throw.
-    private func isEqualButThrows(_ a: BridgedType, _ b: BridgedType) -> Bool {
-        if a == b { return true }
-        let f = a.ast.node.function!, g = b.ast.node.function!.copy()
-        guard f.errorResult == nil, g.errorResult != nil else { return false }
-        g.errorResult = nil
-        return BridgedType(ast.silFunctionType(g)) == a
-    }
     private func convertFunction(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
         if v.hasCleanup { return managed(try single(builder().createConvertFunction(try forward(v).bridged, to, 0))) }
         return SgnValue(try single(builder().createConvertFunction(v.value!.bridged, to, 0)))
