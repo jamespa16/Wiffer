@@ -179,7 +179,11 @@ extension SgnFunction {
         case .ownedObject, .ownedAddress, .ignoredRead, .write: break
         default: throw unsupported("lending or changing what a key path leads to", id)
         }
-        var l = try base(from, kind.isRead || k == 4 ? .borrowedAddress : .readWrite)
+        // A value is held until the end, not lent.
+        var l: SgnLValue
+        if types.kind(type(from)) == .lvalue || body[from].kind == .inoutRef { l = try lvalue(from, kind.isRead || k == 4 ? .borrowedAddress : .readWrite) } else {
+            l = SgnLValue(parts: [.value(try single(try emit(from, .none)), enforcement: -1, isRValue: true)], kind: kind, type: type(from))
+        }
         let v = try single(try emit(path, .none))
         l.parts.append(.path(SgnPathUse(path: v, type: pt, root: types.typeOperand(pt, 0), value: types.typeOperand(pt, 1), kind: k)))
         l.kind = kind; l.type = t
@@ -207,6 +211,13 @@ extension SgnFunction {
         let c = try plain(library(isReference ? "_setAtReferenceWritableKeyPath" : "_setAtWritableKeyPath"), [u.root, u.value])
         let me = isReference ? SgnArg.value(SgnRValue(u.root, try room(base)))
             : .place(SgnLValue(parts: [.value(base, enforcement: -1, isRValue: false)], kind: .readWrite, type: u.root))
-        _ = try call(c, nil, [me, .value(SgnRValue(u.type, u.path)), value], .void, .none, functionFirst: true)
+        let inside = BridgedType(environment(ast.lower(e.type(u.value), opaquePattern: true)))
+        let to = try temporaryInit(inside)
+        if case .node = value { try emit(value, original: to) } else {
+            let v = try argument(value, inside, .Indirect_In)
+            if v.isAddress { try copyAddr(v.hasCleanup ? try forward(v) : v.value!, to.to, take: v.hasCleanup, initialize: true) } else { try store(try forward(try plusOne(v)), to.to) }
+            try to.finish(self)
+        }
+        _ = try call(c, nil, [me, .value(SgnRValue(u.type, u.path)), .value(SgnRValue(u.value, to.managed))], .void, .none, functionFirst: true)
     }
 }

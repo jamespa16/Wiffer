@@ -263,7 +263,7 @@ extension SgnFunction {
         if types.kind(t) == .lvalue || node.kind == .inoutRef { return try lvalue(id, kind) }
         let s = stripped(id), n = body[s]
         // Of a tuple that got its value late only the part is loaded.
-        if n.kind == .load, types.kind(t) == .tuple, isLateLet(s) { return try lvalue(body.child(s, 0), kind) }
+        if n.kind == .load, types.kind(t) == .tuple || isField && body[stripped(body.child(s, 0))].kind == .tupleElement, isLateLet(s) { return try lvalue(body.child(s, 0), kind) }
         if isField, n.kind == .tupleElement, isLateLet(body.child(s, 0)) { return try lvalue(s, kind) }
         if isMoveOnly(t) || returnPlace != 0 {
             // Noncopyable values stay where they are.

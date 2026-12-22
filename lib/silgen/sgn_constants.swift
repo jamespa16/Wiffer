@@ -52,6 +52,8 @@ struct SgnClosureEntity {
     var type: SwlType
     var captures: [SgnCapture] = []
     var isAuto = false
+    /// `\A.b` as a function.
+    var isTransparent = false
     var isDefer = false
     var isNoEscape = false
     /// The declaration whose generic parameters are in scope.
@@ -710,7 +712,7 @@ extension SgnEmitter {
         case .entryPoint: return
         case .closure:
             let e = closures[Int(c.decl)]
-            if e.isAuto { f.nsilFlags.insert(.isTransparent) }
+            if e.isAuto || e.isTransparent { f.nsilFlags.insert(.isTransparent) }
             if c.isForeign { f.nsilThunkKind = .IsThunk }
             // Only the wish to be inlined holds for what is inside.
             if e.isDefer {

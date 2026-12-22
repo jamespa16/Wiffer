@@ -195,6 +195,7 @@ extension SgnFunction {
         var s = SgnClosureEntity(name: names.mangle(owner) { $0.closure(name) }, body: body, node: node, context: .closure(name), type: t, owner: owner)
         // One with parameters stands for a function.
         s.isAuto = n.kind == .autoclosure && n.value < 0
+        if !s.isAuto, n.kind == .autoclosure, let first = body.closures[Int(n.value)].captureList.first { s.isTransparent = types.text(first.decl.name) == "$kp$" }
         s.isNoEscape = isNoEscape
         s.names = bodyNames
         var used: [SwlDecl]

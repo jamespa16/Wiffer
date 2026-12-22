@@ -618,6 +618,19 @@ extension SgnFunction {
         guard try finishEpilog() != nil else { return }
         try emitCleanups(to: 0)
         cleanups = []
+        try destroyParts(nominal, at)
+        try ends(.deallocStackInst, [room])
+        try emitReturn([])
+    }
+    /// `discard self`: what is in it goes, but its deinit doesn't run.
+    func emitDiscard(_ id: Int32) throws(SgnError) {
+        let v = try forward(try single(try emit(body.child(id, 0), .none)))
+        guard let nominal = body.selfDecl.flatMap({ $0.type }).flatMap({ types.kind($0) == .nominal ? sema.decls[Int(types.payload($0))] : nil }) ?? owner.parent?.selfNominal else { throw error("internal error: `discard self` outside of a type", id) }
+        let at = try single(builder().createDropDeinit(v.bridged))
+        if at.bridged.getType().isAddress() { try destroyParts(nominal, at) } else { try destroy(at) }
+    }
+    /// emitMoveOnlyMemberDestruction
+    private func destroyParts(_ nominal: SwlDecl, _ at: Value) throws(SgnError) {
         if nominal.kind == .struct {
             for (i, _) in fields(nominal).enumerated() where !isTrivial(at.bridged.getType().getFieldType(i, fb, false)) {
                 let x = try beginAccess(try structElementAddr(at, i), 3, 1)
@@ -640,8 +653,6 @@ extension SgnFunction {
             try switchEnum(at, cases)
             block = next
         }
-        try ends(.deallocStackInst, [room])
-        try emitReturn([])
     }
 
     // MARK: Values

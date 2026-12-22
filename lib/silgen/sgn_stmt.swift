@@ -434,7 +434,7 @@ extension SgnFunction {
             try branchThroughCleanups(c)
         case .fallthroughStmt: try emitFallthrough(id)
         case .yieldStmt: try emitYield(id)
-        case .discardStmt: throw unsupported("`discard self`", id)
+        case .discardStmt: try evaluation { () throws(SgnError) in try self.emitDiscard(id) }
         case .ifStmt: try emitIf(id)
         case .guardStmt: try emitGuard(id)
         case .whileStmt: try emitWhile(id)
