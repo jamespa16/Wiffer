@@ -751,9 +751,21 @@ public struct BridgedDeclRef {
   public init(_ d: Decl, _ kind: Kind) { object = SwiftObject(d); self.kind = kind }
   var decl: Decl { object.getAs(Decl.self) }
 
+  /// Two references to different declarations also count as equal if only one of them has a
+  /// full name and nothing else tells them apart: the other one comes from SIL text. Several
+  /// overloads may be equal to that one.
   public func isEqualTo(_ o: BridgedDeclRef) -> Bool {
-    object == o.object && kind == o.kind && isForeign == o.isForeign && defaultArgIndex == o.defaultArgIndex
-      && suffix.isSame(o.suffix)
+    kind == o.kind && (object == o.object || isSameButForLabels(o)) && isForeign == o.isForeign
+      && defaultArgIndex == o.defaultArgIndex && suffix.isSame(o.suffix)
+  }
+  /// The same declaration, known by its full name.
+  public func isExactly(_ o: BridgedDeclRef) -> Bool { object == o.object && !decl.nsilFullName.isEmpty && isEqualTo(o) }
+
+  private func isSameButForLabels(_ o: BridgedDeclRef) -> Bool {
+    let a = decl, b = o.decl
+    return a.nsilFullName.isEmpty != b.nsilFullName.isEmpty && a.nsilNameIdentifier == b.nsilNameIdentifier
+      && a.nsilParent == b.nsilParent && a.nsilInterfaceType.type == b.nsilInterfaceType.type
+      && a.nsilAccessorKind.isSame(b.nsilAccessorKind)
   }
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
   public func getLocation() -> BridgedLocation { BridgedLocation(decl.nsilLoc) }

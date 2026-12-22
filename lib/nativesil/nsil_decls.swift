@@ -307,6 +307,9 @@ public class NsilDeclNode: NsilObject {
   /// which accessor this is, as in `#C.x!getter`.
   public final var nsilParameterNames: [swift.Identifier] = []
   public final var nsilAccessorKind = BridgedStringRef()
+  /// Of a function or subscript: with argument labels, as in `init(truncatingIfNeeded:)` or
+  /// `prefix -(_:)`. Empty if unknown: SIL text doesn't have them.
+  public final var nsilFullName = swift.Identifier()
 
   final var nsilAST: NsilASTContext { nsilContext.takeUnretainedValue() }
   public final var nsilName: BridgedStringRef { nsilNameIdentifier.str() }

@@ -127,7 +127,9 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - SIL text prints a requirement without its argument labels, so `init(_:)`,
   `init(clamping:)` and `init(truncatingIfNeeded:)` of `BinaryInteger` look the same. A call of a
   witness or class method that fits two different implementations stays as it is; picking
-  one made inlining endless. A module that doesn't come from text has no such calls.
+  one made inlining endless. If the call's declaration has its labels (`Decl.nsilFullName`, which a
+  client that makes SIL in memory sets), a witness from text is chosen by the labels in its
+  mangled name.
 - Specialisations that the standard library already contains are not reused: they are found by
   their mangled names. Ours are made again from the generic body.
 - Names of specialised functions spell identifiers out and use a type's printed form where

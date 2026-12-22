@@ -233,4 +233,39 @@ func stTestMandatory(_ t: Tests) {
         let stacks = l.module.function(named: "variables")!.instructions.compactMap { $0 as? AllocStackInst }
         t.equal(stacks.map { $0.isLexical }, [true, false, false], "lexical variables after inlining")
     }
+
+    t.section("overloads by their labels")
+    func ids(_ s: StaticString) -> [String] { soptMangledIdentifiers(BridgedStringRef(s)).map { String(decoding: $0, as: UTF8.self) } }
+    t.equal(ids("$e4main1CV12firstOfWords0bC5Thing0D0"), ["main", "C", "firstOfWords", "firstOfThing", "Words"], "words that stand for earlier ones")
+    t.equal(ids("$e4main99x"), ["main"], "a length beyond the end")
+    t.equal(ids("$e0z"), [], "a word that isn't there")
+    let conforms = """
+    import Builtin
+    import Swift
+    protocol P { init<T>(_: T); init<T>(clamping: T); init<T>(truncatingIfNeeded: T) }
+    struct S : P {}
+    sil @$e4main1SVAA1PA2aDPyxqd__clufCTW : $@convention(witness_method: P) <T> (@in T, @thick S.Type) -> @out S
+    sil @$e4main1SVAA1PA2aDP8clampingxqd___tclufCTW : $@convention(witness_method: P) <T> (@in T, @thick S.Type) -> @out S
+    sil @$e4main1SVAA1PA2aDP18truncatingIfNeededxqd___tclufCTW : $@convention(witness_method: P) <T> (@in T, @thick S.Type) -> @out S
+    sil_witness_table hidden S: P module main {
+      method #P.init!allocator: <Self where Self : P><T> (Self.Type) -> (T) -> Self : @$e4main1SVAA1PA2aDPyxqd__clufCTW
+      method #P.init!allocator: <Self where Self : P><T> (Self.Type) -> (T) -> Self : @$e4main1SVAA1PA2aDP8clampingxqd___tclufCTW
+      method #P.init!allocator: <Self where Self : P><T> (Self.Type) -> (T) -> Self : @$e4main1SVAA1PA2aDP18truncatingIfNeededxqd___tclufCTW
+    }
+    """
+    stMandatory(t, library, conforms, []) { l in
+        guard let table = l.module.witnessTables.first, case .method(let r, _)? = table.entries.first?.storage else { t.check(false, "witness table"); return }
+        func chosen(_ name: String) -> String {
+            let d = l.ast.makeConstructor(in: r.decl.nsilParent!.getAs(Decl.self))
+            d.nsilInterfaceType = r.decl.nsilInterfaceType
+            d.nsilFullName = l.ast.identifier(name)
+            let f = soptWitness(l.module, table.conformance, BridgedDeclRef(d, .allocator))
+            return f.map { soptMangledIdentifiers($0.getName()).last { $0.count > 2 && $0.first != 0x6d }.map { String(decoding: $0, as: UTF8.self) } ?? "_" } ?? "none"
+        }
+        t.equal(chosen(""), "none", "text against text")
+        t.equal(chosen("init(_:)"), "_", "no label")
+        t.equal(chosen("init(clamping:)"), "clamping", "one word")
+        t.equal(chosen("init(truncatingIfNeeded:)"), "truncatingIfNeeded", "several words")
+        t.equal(chosen("init(exactly:)"), "none", "a label that no witness has")
+    }
 }
