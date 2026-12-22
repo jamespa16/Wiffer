@@ -1,7 +1,10 @@
 // swallow-facts: runs lib/swallow's declaration checker over source files and
 // prints what it found (swl_sema_facts.swift), for oracle.py to compare with swiftc.
 //
-//   swallow-facts [-D name] [--facts module] [--time] --module Swift @list --module m <files>
+//   swallow-facts [-D name] [--facts module] [--time] [--conformances] --module Swift @list --module m <files>
+//
+// --conformances lists `Type: Protocol (module m)` instead, as tools/swallow/reached.txt
+// has the witness tables.
 //
 // A development tool for the host: it isn't Embedded, unlike everything it calls.
 
@@ -41,7 +44,7 @@ func megabytes() -> Int {
         var modules: [(name: String, paths: [String])] = []
         var conditions: Set<String> = []
         var wanted: Set<String> = []
-        var time = false, quiet = false
+        var time = false, quiet = false, tables = false
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
             let a = args.removeFirst()
@@ -49,6 +52,7 @@ func megabytes() -> Int {
             case "-D": conditions.insert(args.removeFirst())
             case "--facts": wanted.insert(args.removeFirst())
             case "--time": time = true
+            case "--conformances": tables = true
             case "--quiet": quiet = true
             case "--module": modules.append((args.removeFirst(), []))
             default:
@@ -76,7 +80,9 @@ func megabytes() -> Int {
             lap("check \(sema.types.text(module.name))")
         }
         if !quiet {
-            for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) { sema.facts(of: module) { print($0) } }
+            for module in sema.modules where wanted.isEmpty || wanted.contains(sema.types.text(module.name)) {
+                if tables { sema.conformanceList(of: module) { print($0) } } else { sema.facts(of: module) { print($0) } }
+            }
         }
         for d in sema.diagnostics { fputs(front.format(d) + "\n", stderr) }
         for d in sema.needsExpressionChecker { fputs("needs-SH8 \(sema.key(d)) \(sema.describe(d))\n", stderr) }

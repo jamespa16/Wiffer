@@ -15,6 +15,25 @@ extension SwlSema {
         }
     }
 
+    /// `Type: Protocol (module m)` for each conformance that a module states or implies.
+    public func conformanceList(of module: SwlDecl, _ emit: (String) -> Void) {
+        for decl in decls where decl.kind == .struct || decl.kind == .enum || decl.kind == .class {
+            for c in conformances(of: decl).list where c.source != .inherited && c.context.module === module {
+                emit(path(of: decl) + ": " + path(of: c.proto) + " (module " + types.text(module.name) + ")")
+            }
+        }
+    }
+    /// `Unicode.Scalar`
+    private func path(of nominal: SwlDecl) -> String {
+        var out = types.text(nominal.name)
+        var at = nominal.parent?.selfNominal
+        while let next = at {
+            out = types.text(next.name) + "." + out
+            at = next.parent?.selfNominal
+        }
+        return out
+    }
+
     private func kindText(_ decl: SwlDecl) -> String {
         switch decl.kind {
         case .struct: return "struct"
