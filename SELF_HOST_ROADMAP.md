@@ -905,6 +905,24 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
+**Upper half so far: `lib/sillower` (2026-12-21).**
+
+- **Type layout** equals upstream's for every type compared: `hello` (249 field offsets,
+  5,579 enum cases, 1,656 sizes) and the kernel (3,161, 40,331 and 11,907), against
+  `swiftc` by `layout_oracle.py`. Of the kernel's types, 564 with type parameters are left
+  out, 371 that can't be type arguments have no check of their extra inhabitants, and
+  10 can't be written in SIL source. `browse` and the other programs aren't compared yet.
+- **Code:** all of `hello` and trivial types in general. `hello` and four test programs give
+  `swiftc`'s answers at -Onone and -Osize, in the x86 interpreter; nothing has run under
+  QEMU or in Wiffer yet. Classes, closures with contexts and coroutines are next; 2,593 of
+  the kernel's 6,132 functions lower now.
+- **Decided:** a non-throwing function can be converted to a throwing type, and a throw
+  is the carry flag. So every non-throwing function whose address is used other than
+  by calling it directly returns with carry clear (one byte, `clc`); no thunks.
+- At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
+  `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
+  ours needs only the first.
+
 ---
 
 ## Phase SH7: declarations, types, generics

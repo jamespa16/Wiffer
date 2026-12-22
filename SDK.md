@@ -1749,6 +1749,25 @@ SldPrinter(l).text(); SldPrinter(l).text(function)   // the module; one function
 The loader owns the module and must outlive every reference into it. For one body
 at a time: `declare`, `loadBody`, `module.eraseBody`.
 
+### sillower
+
+NativeSIL to machine code through `codegen` (SELF_HOST_ROADMAP.md SH6, in progress).
+DEPS `nativesil codegen`, I/O-free. What it can't lower is an error that names the
+instruction; then there is no object.
+
+```swift
+let layouts = SlwLayouts(ast)                  // set declInfo: alignment, C types
+try layouts.layout(type)                       // SlwLayout: size stride align spare xiCount leaves; classInstance(type)
+let m = SlwModule(silModule, layouts, SlwOptions())
+m.lower(roots: silModule.functions.filter(SlwModule.isRoot)); m.problems
+let elf = try m.finish()                       // throws(SlwError)
+```
+
+The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit.
+Host tools in `tools/swallow/silroute/`: `silroute layouts|object|missing`
+(`build-silroute.sh`), `layout_oracle.py` (layouts against `swiftc`), `answers.sh`
+(programs built both ways, run in the x86 interpreter).
+
 ### codegen
 
 Swallow's machine-code back end (SELF_HOST_ROADMAP.md SH6): a machine-level SSA
