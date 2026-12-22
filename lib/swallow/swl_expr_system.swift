@@ -58,6 +58,8 @@ enum SwlConstraintKind: UInt8 {
     case dynamicType
     /// The body of closure `extra`, whose type is `a`; the same for a string's tap.
     case closureBody, tapBody
+    /// The branches of the `if` or `switch` expression `extra`, whose value is `a`.
+    case statementBody
     /// `a` is a class.
     case classLayout
     /// `b` is what iterating over `a` gives.
@@ -188,7 +190,7 @@ struct SwlMemberKey: Hashable {
 
 struct SwlMark {
     var trail: Int, vars: Int, constraints: Int, choices: Int, overloads: Int, typed: Int, matches: Int
-    var openings: Int, defaulted: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
+    var openings: Int, forcedNodes: Int, targets: Int, restrictions: Int, scopeVars: Int, scopeConstraints: Int
     var score: SwlScore
 }
 
@@ -323,7 +325,7 @@ extension SwlExprChecker {
     }
     private func noteList(_ id: Int) { trail.append(SwlTrail(op: .list, index: Int32(id), a: Int32(varLists[id].count))) }
     private func activate(_ id: Int) {
-        for c in varLists[id] where states[Int(c)] == .waiting {
+        for c in varLists[id] where states[Int(c)] == .waiting && c >= floor {
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
             states[Int(c)] = .active
             worklist.append(c)
@@ -430,7 +432,7 @@ extension SwlExprChecker {
             let type = types.kind(b) == .existential ? types.make(.existentialMetatype, 0, [b.id]) : types.metatype(b)
             require(.bind, c.a, type, c.loc)
             return failed ? .failed : .solved
-        case .closureBody, .tapBody: return .unsolved
+        case .closureBody, .tapBody, .statementBody: return .unsolved
         case .classLayout:
             let a = resolvedValue(c.a)
             if isVariableOrMember(a) { return .unsolved }
@@ -450,7 +452,7 @@ extension SwlExprChecker {
 
     func mark() -> SwlMark {
         SwlMark(trail: trail.count, vars: vars.count, constraints: constraints.count, choices: choices.count, overloads: overloads.count, typed: typed.count,
-                matches: matches.count, openings: openings.count, defaulted: defaulted.count, targets: targets.count, restrictions: restrictions.count,
+                matches: matches.count, openings: openings.count, forcedNodes: forcedNodes.count, targets: targets.count, restrictions: restrictions.count,
                 scopeVars: scopeVars.count, scopeConstraints: scopeConstraints.count, score: score)
     }
     func undo(to m: SwlMark) {
@@ -480,7 +482,7 @@ extension SwlExprChecker {
         typed.removeLast(typed.count - m.typed)
         matches.removeLast(matches.count - m.matches)
         openings.removeLast(openings.count - m.openings)
-        defaulted.removeLast(defaulted.count - m.defaulted)
+        forcedNodes.removeLast(forcedNodes.count - m.forcedNodes)
         targets.removeLast(targets.count - m.targets)
         restrictions.removeLast(restrictions.count - m.restrictions)
         scopeVars.removeLast(max(0, scopeVars.count - m.scopeVars))
@@ -515,10 +517,10 @@ extension SwlExprChecker {
         vars.removeAll(keepingCapacity: true); varLists.removeAll(keepingCapacity: true)
         constraints.removeAll(keepingCapacity: true); states.removeAll(keepingCapacity: true)
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
-        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); targets.removeAll(); restrictions.removeAll()
+        matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
-        localTypes.removeAll(); overloadIndex.removeAll(); closureInfo.removeAll(); disabled.removeAll()
+        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll()
         score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

@@ -109,6 +109,8 @@ final class SwlExprChecker {
     var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
     /// Variables that got a type only because nothing else was known.
     var defaulted: [Int32] = []
+    /// Nodes whose reference or result, a `T!`, is unwrapped.
+    var forcedNodes: [Int32] = []
     /// Expressions in closures' bodies, to be rewritten once all is solved.
     var targets: [SwlTarget] = []
     /// Types of closures' parameters and of what is declared in them, while they are open.
@@ -119,7 +121,26 @@ final class SwlExprChecker {
     var disabled: Set<Int64> = []
     /// Set while a closure's body is being solved inside an expression.
     var isNested = false
+    /// Constraints before this one are of the expressions around, and rest.
+    var floor: Int32 = 0
+    /// The type that `.a` is looked up in, for each such node.
+    var chainBases: [Int32: SwlType] = [:]
+    /// The node that each node is in, where that has been needed.
+    var parents: [Int32] = []
+    /// The value a pattern is compared with.
+    var matchType = SwlType.none
+    /// Whatever failed has been reported.
+    var isReported = false
+    /// Variables may be left over: only whether there is a contradiction matters.
+    var allowsFree = false
+    var totalWork = 0
+    var mostWork = 0
     var depth = 0
+
+    /// What followed a node before it was rewritten (swl_expr_apply.swift).
+    var saved: [Int32: Int32] = [:]
+    /// `let x: T` without a value.
+    var uninitialized: Set<Int32> = []
 
     // MARK: Answers kept between expressions
     var literalDefaults: [Int32: SwlType] = [:]

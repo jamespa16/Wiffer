@@ -155,6 +155,8 @@ public enum SwlNodeKind: UInt8 {
 
     // MARK: Statements
     case brace
+    /// The value of a branch of an `if` or `switch` expression.
+    case thenStmt
     case returnStmt, throwStmt, breakStmt, continueStmt, fallthroughStmt, yieldStmt, discardStmt
     /// Conditions, body, else. `value`: how many conditions.
     case ifStmt, guardStmt, whileStmt
@@ -214,6 +216,10 @@ public struct SwlNodeFlags: OptionSet {
     static let applied2 = SwlNodeFlags(rawValue: 2048)
     /// An `&x` that was written.
     static let explicit = SwlNodeFlags(rawValue: 4096)
+    /// What a closure or a branch with one expression gives, without a `return`.
+    static let impliedResult = SwlNodeFlags(rawValue: 8192)
+    /// What an assignment changes.
+    static let assigned = SwlNodeFlags(rawValue: 16384)
 }
 
 /// How a cast can be done, for SILGen.

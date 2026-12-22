@@ -80,7 +80,7 @@ extension SwlExprChecker {
         let options = vars[v].options
         var potential: [SwlBinding] = []
         var seen: Set<Int32> = []
-        for id in varLists[v] where states[Int(id)] != .retired && seen.insert(id).inserted {
+        for id in varLists[v] where id >= floor && states[Int(id)] != .retired && seen.insert(id).inserted {
             let c = constraints[Int(id)]
             switch c.kind {
             case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
@@ -105,7 +105,7 @@ extension SwlExprChecker {
                 if rvalue(resolved(c.b)) == me { out.isDelayed = true; out.mayBeLValue = true }
             case .dynamicType:
                 if resolved(c.a) == me { out.isDelayed = true }
-            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .classLayout, .forEach, .arguments: break
+            case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .classLayout, .forEach, .arguments: break
             }
         }
         if !options.contains(.lvalue) { out.mayBeLValue = false }

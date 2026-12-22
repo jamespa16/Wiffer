@@ -1,0 +1,515 @@
+// Which set of overloads to go through first, and which of them to prefer. After
+// lib/Sema's CSOptimizer.cpp and CSDisjunction.cpp (swl_expr.swift). It matters twice:
+// for time, and for the answer, since the search stops at the first group of overloads
+// in which one works.
+
+extension SwlExprChecker {
+    struct Info {
+        var score: Int?
+        var favored: [Int] = []
+        var isSpeculative = false
+    }
+    private struct Options: OptionSet {
+        let rawValue: UInt8
+        static let onParam = Options(rawValue: 1)
+        static let literal = Options(rawValue: 2)
+        static let exactOnly = Options(rawValue: 4)
+        static let interpolation = Options(rawValue: 8)
+    }
+    private struct Candidate {
+        var type: SwlType
+        var isLiteral = false
+    }
+
+    func overloadDecl(_ c: SwlChoice) -> SwlDecl? { c.kind == .decl ? sema.decls[Int(c.decl)] : nil }
+    func isOperator(_ d: SwlDecl) -> Bool { d.kind == .function && sema.isOperatorName(d.name) }
+    private func isOperatorSet(_ id: Int32) -> Bool {
+        guard let first = choices[Int(constraints[Int(id)].extra)].first, let d = overloadDecl(first) else { return false }
+        return isOperator(d)
+    }
+    private func activeCount(_ id: Int32) -> Int {
+        let set = constraints[Int(id)].extra
+        return choices[Int(set)].indices.reduce(0) { $0 + (isDisabled(set, $1) ? 0 : 1) }
+    }
+    private func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
+
+    /// The disjunction to try next.
+    func selectDisjunction() -> (id: Int32, favored: [Int])? {
+        var list: [Int32] = []
+        for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
+        if list.isEmpty { return nil }
+        var infos: [Info] = []
+        for id in list { infos.append(info(id)); if failed { return nil } }
+        var best = 0
+        for i in list.indices.dropFirst() where isBefore(list[i], infos[i], list[best], infos[best]) { best = i }
+        return (list[best], infos[best].favored)
+    }
+    private func isBefore(_ a: Int32, _ x: Info, _ b: Int32, _ y: Info) -> Bool {
+        let na = activeCount(a), nb = activeCount(b)
+        if na <= 1 || nb <= 1 { return na < nb }
+        var sa = x.score, sb = y.score
+        let oa = isOperatorSet(a), ob = isOperatorSet(b)
+        if oa != ob {
+            if oa, x.isSpeculative { sa = 0 }
+            if ob, y.isSpeculative { sb = 0 }
+        }
+        if let sa, let sb, sa != sb { return sa > sb }
+        var fa = (sa ?? 0) != 0 ? x.favored.count : 0, fb = (sb ?? 0) != 0 ? y.favored.count : 0
+        if fa == fb, na != nb { return na < nb }
+        fa = fa != 0 ? fa : na
+        fb = fb != 0 ? fb : nb
+        return fa < fb
+    }
+
+    /// The call that a set's choice is applied in.
+    func application(of id: Int32) -> SwlConstraint? {
+        let v = resolved(constraints[Int(id)].a)
+        guard isVariable(v) else { return nil }
+        var found: SwlConstraint?
+        for c in varLists[index(v)] where c >= floor && states[Int(c)] != .retired && constraints[Int(c)].kind == .applicable && resolved(constraints[Int(c)].b) == v {
+            if found != nil { return nil }
+            found = constraints[Int(c)]
+        }
+        return found
+    }
+
+    private func shape(_ choice: SwlChoice, _ d: SwlDecl, _ isCompound: Bool) -> Parameters? {
+        guard !d.kind.isStorage || d.kind == .subscript, d.kind != .enumElement || sema.hasPayload(d) else { return nil }
+        if !choice.base.isNone, d.isInTypeContext, !d.isStatic, d.kind == .function || d.kind == .subscript {
+            let value = resolved(rvalue(choice.base))
+            // Of a type parameter there is no type that could be asked about.
+            if types.kind(value) == .metatype || types.kind(value) != .nominal { return nil }
+        }
+        let isOp = isOperator(d)
+        let params = sema.params(of: d)
+        var p = Parameters(params: params.enumerated().map { k, q in SwlParam(type: q.type, flags: q.flags, label: isOp || isCompound ? .empty : k < d.labels.count ? d.labels[k] : q.label) },
+                           hasDefault: params.map(\.hasDefault), takesClosure: [])
+        p.takesClosure = parameters(p.params, SwlOverload(loc: SwlLoc(node: 0), choice: choice, type: .none)).takesClosure
+        return p
+    }
+
+    private func info(_ id: Int32) -> Info {
+        let c = constraints[Int(id)]
+        let set = c.extra
+        let list = choices[Int(set)]
+        if list.contains(where: \.isFavored) {
+            return Info(score: 200, favored: list.indices.filter { list[$0].isFavored && !isDisabled(set, $0) })
+        }
+        guard list.contains(where: { $0.kind == .decl }) else { return Info() }
+        guard let call = application(of: id) else {
+            var up = parent(c.loc.node)
+            if up >= 0, body[up].kind == .optionalEvaluation { up = parent(up) }
+            guard up >= 0, [.binary, .prefixUnary, .postfixUnary, .unresolvedDot].contains(body[up].kind) else { return Info() }
+            return Info(score: 100, favored: list.indices.filter { i in overloadDecl(list[i]).map { $0.kind == .variable || $0.kind == .enumElement && !sema.hasPayload($0) } ?? false })
+        }
+        work += list.count
+        let node = call.loc.node
+        let isOp = body[node].kind == .binary || body[node].kind == .prefixUnary || body[node].kind == .postfixUnary
+        let (labels, trailing) = written(node)
+        let names = isOp ? [SwlName](repeating: .empty, count: labels.count) : labels
+        let last = isOp ? nil : trailing
+        let isCompound = body[c.loc.node].flags.contains(.compound)
+        let arguments = types.functionParams(call.a).map { simplify($0.type) }
+        let wanted = simplify(result(call.a))
+        func bindings(_ p: Parameters) -> [[Int32]]? {
+            if let last {
+                return matchArguments(names, p, trailing: last, forward: true) ?? matchArguments(names, p, trailing: last, forward: false)
+            }
+            return matchArguments(names, p, trailing: nil, forward: true)
+        }
+
+        // Rule out what can't take these arguments.
+        for (i, choice) in list.enumerated() where !isDisabled(set, i) {
+            guard let d = overloadDecl(choice), let p = shape(choice, d, isCompound), let found = bindings(p) else { continue }
+            let signature = sema.signature(of: d)
+            var isBad = false
+            for (k, param) in p.params.enumerated() where found[k].count == 1 && !param.flags.contains(.variadic) {
+                var type = param.type
+                if param.flags.contains(.autoclosure), types.kind(type) == .function { type = result(type) }
+                if param.flags.contains(.inout) { type = inout_(type) }
+                if !couldConvert(arguments[Int(found[k][0])], type, signature) { isBad = true; break }
+            }
+            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), wanted, signature) { isBad = true }
+            if isBad { disable(set, i) }
+        }
+        let active = list.indices.filter { !isDisabled(set, $0) }
+        if active.isEmpty { failed = true; return Info() }
+        if active.count == 1 { return Info(score: 0) }
+
+        // The only one with as many parameters as there are arguments.
+        if body[c.loc.node].kind == .unresolvedName, c.loc.part == .node {
+            let all = body.alternatives[Int(body[c.loc.node].decl)]
+            if all.reduce(0, { $0 + (!$1.kind.isStorage && sema.params(of: $1).count == labels.count ? 1 : 0) }) <= 1 {
+                var favored: [Int] = [], isVariadic = false
+                for i in active where !list[i].isUnavailable && !list[i].isDisfavored {
+                    guard let d = overloadDecl(list[i]), !d.kind.isStorage else { continue }
+                    if sema.genericParams(of: d).contains(where: { $0.modifiers.contains(.pack) }) { isVariadic = true; continue }
+                    let params = sema.params(of: d)
+                    if params.count == labels.count || params.reduce(0, { $0 + ($1.hasDefault ? 0 : 1) }) == labels.count { favored.append(i) }
+                }
+                if !isVariadic, !favored.isEmpty { return Info(score: 1, favored: favored) }
+            }
+        }
+        if let one = unaryInfo(id, node, list, active, isOp) { return one }
+        guard isSupported(list, active) else { return Info() }
+
+        // What the arguments and the result could be.
+        var candidates: [[Candidate]] = []
+        var hasCandidates = false, hasFirm = false
+        for (i, argument) in arguments.enumerated() {
+            var levels = 0, type = argument, found: [Candidate] = []
+            if hasVariables(type) {
+                var inner = type, n = 0
+                while let next = object(inner) { inner = resolved(next); n += 1 }
+                if isVariable(inner) { type = inner; levels = n }
+            }
+            func wrapped(_ t: SwlType) -> SwlType { var t = t; for _ in 0..<levels { t = optional(t) }; return t }
+            if isVariable(type) {
+                let v = vars[index(type)]
+                if v.param >= 0 || v.loc.part == .ternary { candidates.append([]); continue }
+                let b = self.bindings(of: index(type))
+                for x in b.bindings { found.append(Candidate(type: wrapped(x.type))) }
+                for l in b.literals where !l.type.isNone { found.append(Candidate(type: wrapped(l.type), isLiteral: true)) }
+                if v.loc.part == .result { let chain = chainType(v.loc.node); if !chain.isNone { found.append(Candidate(type: chain, isLiteral: true)) } }
+            } else { found.append(Candidate(type: type)) }
+            _ = i
+            hasCandidates = hasCandidates || !found.isEmpty
+            hasFirm = hasFirm || found.contains { !$0.isLiteral }
+            candidates.append(found)
+        }
+        var results: [SwlType] = []
+        let name = types.text(overloadDecl(list[0])?.name ?? .empty)
+        if isVariable(wanted) {
+            let b = self.bindings(of: index(wanted))
+            if !b.isViable, name == "??" {
+                for x in varLists[index(wanted)] where x >= floor && states[Int(x)] != .retired && constraints[Int(x)].kind == .optionalObject && resolved(constraints[Int(x)].a) == wanted { return Info() }
+            }
+            for x in b.bindings { results.append(x.type) }
+            for (other, _) in b.subtypeOf where vars[other].loc.part == .ternary && body[vars[other].loc.node].kind == .ternary {
+                for x in self.bindings(of: other).bindings { results.append(x.type) }
+            }
+        } else { results.append(wanted) }
+        let onlyGuesses = hasCandidates && !hasFirm
+        let isOpSet = overloadDecl(list[0]).map { isOperator($0) } ?? false
+        let usesResult = isOpSet && !["==", "!=", "<", "<=", ">", ">="].contains(name)
+
+        var best = 0
+        var favored: [(index: Int, score: Int)] = []
+        next: for i in active where !list[i].isUnavailable {
+            guard let d = overloadDecl(list[i]), let p = shape(list[i], d, isCompound), let found = bindings(p) else { continue }
+            let signature = sema.signature(of: d)
+            let exact = onlyGuesses && (!usesResult || results.isEmpty)
+            var score = 0, defaulted = 0
+            for (k, param) in p.params.enumerated() {
+                if found[k].isEmpty { defaulted += 1; continue }
+                if found[k].count > 1 { continue next }
+                let a = Int(found[k][0])
+                if candidates[a].isEmpty || param.flags.contains(.variadic) { continue }
+                var type = param.type
+                if param.flags.contains(.autoclosure), types.kind(type) == .function { type = result(type) }
+                if types.kind(withoutOptionals(type)) == .function { continue }
+                var top = 0, misses = 0
+                for candidate in candidates[a] {
+                    if top == 100 { break }
+                    if param.flags.contains(.inout), types.kind(candidate.type) != .lvalue { misses += 1; continue }
+                    var options: Options = .onParam
+                    if candidate.isLiteral { options.insert(.literal) }
+                    if exact { options.insert(.exactOnly) }
+                    if strippedKind(argumentNode(node, a)) == .interpolatedString { options.insert(.interpolation) }
+                    let s = match(signature, d, rvalue(candidate.type), type, options)
+                    if s > 0 { top = max(top, s); continue }
+                    if !hasVariables(candidate.type) { misses += 1 }
+                }
+                if misses == candidates[a].count { continue next }
+                score += top
+            }
+            if defaulted == p.params.count { continue }
+            score /= p.params.count - defaulted
+            let out = sema.resultType(of: d)
+            if usesResult, score > 0 || !hasCandidates, results.contains(where: { match(signature, d, out, $0, []) > 0 }) { score += 100 }
+            if score > 0 {
+                if p.params.count == 2, isOperator(d), ["+", "-", "*", "/", "%", "&+", "&-", "&*"].contains(types.text(d.name)), !types.flags(out).contains(.hasParam), p.params.allSatisfy({ $0.type == out }) { score += 1 }
+                favored.append((i, score))
+                best = max(best, score)
+            }
+        }
+        let isGuess = onlyGuesses && (!usesResult || !results.contains { $0 != doubleType })
+        return Info(score: best, favored: favored.filter { $0.score == best }.map(\.index), isSpeculative: isGuess)
+    }
+
+    /// Whether a type can become a parameter's, whatever its type parameters stand for.
+    private func couldConvert(_ a: SwlType, _ b: SwlType, _ s: SwlSignature?) -> Bool {
+        let open = types.flags(a).union(types.flags(b))
+        if open.contains(.hasError) { return true }
+        if types.kind(a) == .lvalue, isLValue(a), isInout(b) { return true }
+        if types.flags(b).contains(.hasParam) || types.flags(b).contains(.hasDynamicSelf) || types.flags(a).contains(.hasParam) && signature == nil {
+            // Only its outermost part.
+            let x = rvalue(a), y = withoutOptionals(b)
+            guard types.kind(y) == .nominal, types.kind(x) == .nominal, object(x) == nil else { return true }
+            let kx = behavior(x), ky = behavior(y)
+            if kx == .none, ky == .none || ky == .array || ky == .dictionary || ky == .set { return types.payload(x) == types.payload(y) }
+            return true
+        }
+        return canConvert(a, b)
+    }
+
+    /// `f(x)` where only the argument's type can tell: an exact match settles it.
+    private func unaryInfo(_ id: Int32, _ call: Int32, _ list: [SwlChoice], _ active: [Int], _ isOp: Bool) -> Info? {
+        let children = body.children(call)
+        guard body[call].kind != .subscriptRef, children.count == 2, body[children[1]].label.isEmpty else { return nil }
+        if list.contains(where: { c in
+            guard let d = overloadDecl(c) else { return false }
+            return d.parent?.kind == .protocol || !c.isDisfavored && sema.genericParams(of: d).contains { $0.modifiers.contains(.pack) }
+        }) { return nil }
+        let node = constraints[Int(id)].loc.node
+        if body[node].kind == .unresolvedName, constraints[Int(id)].loc.part == .node {
+            if body.alternatives[Int(body[node].decl)].reduce(0, { $0 + (!$1.kind.isStorage && sema.params(of: $1).count == 1 ? 1 : 0) }) >= 2 { return nil }
+        }
+        var argument = children[1]
+        while body[argument].kind == .paren { argument = body[argument].first }
+        var type = types.functionParams(application(of: id)!.a)[0].type
+        type = simplify(rvalue(simplify(type)))
+        let kind = body[argument].kind
+        var isLiteral = false
+        switch kind {
+        case .declRef, .call, .prefixUnary, .postfixUnary, .subscriptRef: break
+        case .binary: type = chainType(argument); if type.isNone { return Info() }
+        case .integerLiteral, .floatLiteral, .booleanLiteral, .stringLiteral, .interpolatedString, .magicLiteral, .nilLiteral:
+            isLiteral = true
+            type = literalType(argument)
+            if type.isNone { return Info() }
+        case .unresolvedDot: if hasVariables(type) { return Info() }
+        default: return Info()
+        }
+        if hasVariables(type) { return Info() }
+        let favored = active.filter { i in
+            guard !list[i].isDisfavored, !list[i].isUnavailable, let d = overloadDecl(list[i]), !d.kind.isStorage || d.kind == .subscript else { return false }
+            let params = sema.params(of: d)
+            guard params.count == 1 else { return false }
+            if params[0].flags.rawValue != 0, isLiteral || kind == .binary { return false }
+            return params[0].type == type
+        }
+        return Info(score: favored.isEmpty ? 0 : 100, favored: favored)
+    }
+    private func literalType(_ node: Int32) -> SwlType {
+        let name: String
+        switch body[node].kind {
+        case .integerLiteral: name = "ExpressibleByIntegerLiteral"
+        case .floatLiteral: name = "ExpressibleByFloatLiteral"
+        case .booleanLiteral: name = "ExpressibleByBooleanLiteral"
+        case .stringLiteral: name = stringProtocol(node)
+        case .interpolatedString: name = "ExpressibleByStringInterpolation"
+        case .magicLiteral: name = body[node].decl == 1 ? "ExpressibleByIntegerLiteral" : "ExpressibleByStringLiteral"
+        default: return .none
+        }
+        return proto(name).map { defaultType(ofLiteral: $0.id) } ?? .none
+    }
+
+    /// The one type that every part of `a + b * 2` has, or none.
+    private func chainType(_ node: Int32) -> SwlType {
+        var found: [(type: SwlType, isLiteral: Bool)] = []
+        var stack = [node]
+        while let id = stack.popLast() {
+            work += 1
+            let n = body[id]
+            switch n.kind {
+            case .binary, .prefixUnary, .postfixUnary:
+                let function = n.first
+                let op: SwlDecl? = body[function].kind == .unresolvedName ? body.alternatives[Int(body[function].decl)].first : body[function].kind == .declRef ? sema.decls[Int(body[function].decl)] : nil
+                guard let op, ["+", "-", "*", "/", "%"].contains(types.text(op.name)), body[function].kind == .unresolvedName else { return .none }
+                stack += body.children(id).dropFirst()
+            case .paren: stack.append(n.first)
+            case .integerLiteral, .floatLiteral, .stringLiteral, .booleanLiteral, .interpolatedString, .magicLiteral:
+                let type = literalType(id)
+                if type == intType { if found.contains(where: { $0.type == doubleType || $0.type == known("Float") }) { continue } }
+                else if type == doubleType { found.removeAll { $0.type == intType && $0.isLiteral } }
+                if !found.contains(where: { $0.type == type && $0.isLiteral }) { found.append((type, true)) }
+            case .unresolvedDot, .declRef:
+                guard let type = nodeType(id), !hasVariables(type) else { return .none }
+                if !found.contains(where: { $0.type == type && !$0.isLiteral }) { found.append((type, false)) }
+            default: return .none
+            }
+        }
+        return found.count == 1 ? found[0].type : .none
+    }
+    /// The type that was generated for a node of the expression being solved.
+    func nodeType(_ id: Int32) -> SwlType? {
+        for t in typed.reversed() where t.node == id { return simplify(t.type) }
+        return nil
+    }
+
+    private func isSupported(_ list: [SwlChoice], _ active: [Int]) -> Bool {
+        guard let first = overloadDecl(list[0]) else { return false }
+        if isOperator(first) {
+            switch types.text(first.name) {
+            case "+", "-", "*", "/", "%", "&+", "&-", "&*", "==", "!=", "<", "<=", ">", ">=", "&", "|", "^", "~", "<<", ">>", "&<<", "&>>", "??", "&&", "||": return true
+            default:
+                return list.contains { c in
+                    let name = overloadDecl(c)?.nominalParent.map { types.text($0.name) } ?? ""
+                    return name.utf8.starts(with: "SIMD".utf8)
+                }
+            }
+        }
+        if first.kind == .initializer, let nominal = first.nominalParent {
+            switch types.text(nominal.name) {
+            case "Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "Float", "Double", "Float80": if nominal.module === sema.swift { return true }
+            default: break
+            }
+        }
+        for i in active {
+            guard let d = overloadDecl(list[i]), !d.isUnwrapped, d.kind != .variable, d.kind != .enumElement || sema.hasPayload(d) else { return false }
+            if !isGeneric(d) { continue }
+            for r in sema.signature(of: d)?.requirements ?? [] where r.kind == .sameType { return false }
+            for p in sema.params(of: d) where types.kind(p.type) != .param && types.flags(p.type).contains(.hasParam) { return false }
+        }
+        return true
+    }
+
+    /// How well a type goes with a parameter's, from 0 to 100.
+    private func match(_ s: SwlSignature?, _ d: SwlDecl, _ candidate: SwlType, _ param: SwlType, _ options: Options) -> Int {
+        if options.contains(.exactOnly) {
+            if options.contains(.literal), isUnbound(candidate) { return types.kind(param) == .nominal && types.payload(param) == types.payload(candidate) ? 30 : 0 }
+            return candidate != param ? 0 : options.contains(.literal) ? 30 : 100
+        }
+        if candidate == param { return options.contains(.literal) ? 30 : 100 }
+        let isOp = isOperator(d)
+        if options.contains(.literal) {
+            if types.flags(param).contains(.hasParam) || types.kind(param) == .existential {
+                if match(s, d, candidate, param, options.subtracting(.literal)) == 0 { return 0 }
+                return isOp && object(param) != nil ? 20 : 30
+            }
+            func takes(_ name: String) -> Bool { proto(name).map { conforms(param, $0) } ?? false }
+            if candidate == intType, takes("ExpressibleByIntegerLiteral") { return 30 }
+            if candidate == doubleType, takes("ExpressibleByFloatLiteral") { return 30 }
+            if candidate == boolType, takes("ExpressibleByBooleanLiteral") { return 30 }
+            if candidate == stringType, takes(options.contains(.interpolation) ? "ExpressibleByStringInterpolation" : "ExpressibleByStringLiteral") { return 30 }
+            if isNominal(candidate, arrayDecl), !isUnbound(candidate), takes("ExpressibleByArrayLiteral") { return 30 }
+            if isNominal(candidate, dictionaryDecl), !isUnbound(candidate), takes("ExpressibleByDictionaryLiteral") { return 30 }
+            return 0
+        }
+        var a = candidate, b = param, na = 0, nb = 0
+        while let next = object(a) { a = next; na += 1 }
+        while let next = object(b) { b = next; nb += 1 }
+        if na > 0 || nb > 0 {
+            guard nb == 0 && types.kind(b) == .param || nb >= na else { return 0 }
+            let score = match(s, d, a, b, options)
+            return score > 0 && isOp && nb > na ? score - 10 : score
+        }
+        if types.kind(param) == .existential, types.flags(param).isDisjoint(with: .hasParam), !hasVariables(candidate), fits(candidate, existential: param) { return isOp ? 90 : 100 }
+        if behavior(param) == .class, isSubclass(candidate, param) { return 100 }
+        if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param).map({ $0 < 2 }) == true { return 100 }
+        if types.kind(candidate) == .tuple, types.kind(param) == .tuple, types.operandCount(candidate) == types.operandCount(param) { return 100 }
+        if types.kind(param) == .existentialMetatype, types.kind(candidate) == .metatype, fits(argument(candidate, 0), existential: argument(param, 0)) { return isOp ? 90 : 100 }
+        if options.contains(.onParam), types.kind(rvalue(candidate)) == .existential, types.kind(param) == .param { return isOp ? 90 : 100 }
+        if types.isTypeParameter(param) {
+            guard let s else { return 0 }
+            func byProtocols() -> Int { s.protocols(of: param).allSatisfy { conforms(candidate, $0) } ? 70 : 0 }
+            if hasVariables(candidate) || isUnbound(candidate) || types.kind(param) != .param { return byProtocols() }
+            var mine: [SwlRequirement] = [], isMixed = false
+            for r in s.requirements {
+                var roots: [SwlType] = []
+                func note(_ t: SwlType) { _ = types.contains(t) { x in if self.types.kind(x) == .param, !roots.contains(x) { roots.append(x) }; return false } }
+                note(r.subject)
+                if r.kind == .superclass || r.kind == .sameType { note(r.type) }
+                if roots.contains(param) { mine.append(r); if roots.count > 1 { isMixed = true } }
+            }
+            if mine.isEmpty { return 70 }
+            if isMixed { return byProtocols() }
+            for r in mine {
+                func put(_ t: SwlType) -> SwlType { sema.substitute(t) { $0 == param ? candidate : nil } }
+                var q = r.with(put(r.subject), r.type.isNone ? r.type : put(r.type))
+                q.subject = reduce(q.subject)
+                if !q.type.isNone { q.type = reduce(q.type) }
+                if q.subject.isError || !sema.isSatisfied(q, signature) { return 0 }
+            }
+            return isOp ? 90 : 100
+        }
+        if types.flags(param).contains(.hasParam), types.kind(candidate) == .nominal, types.kind(param) == .nominal, types.payload(candidate) == types.payload(param) {
+            return hasVariables(candidate) ? 80 : isOp ? 90 : 100
+        }
+        return 0
+    }
+
+    // MARK: Trying them
+
+    /// Goes through the overloads: the favoured ones, the rest, then unavailable ones;
+    /// each solution goes to `out`.
+    func tryDisjunction(_ id: Int32, _ favored: [Int], _ out: inout [SwlSolution], _ base: SwlMark) {
+        let c = constraints[Int(id)]
+        let list = choices[Int(c.extra)]
+        retire(id)
+        var parts: [[Int]] = [[], [], []]
+        var late: [Int] = []
+        for i in list.indices where !isDisabled(c.extra, i) {
+            if favored.contains(i) { parts[0].append(i) }
+            else if list[i].isUnavailable { parts[2].append(i) }
+            else if list[i].isDisfavored { late.append(i) }
+            else { parts[1].append(i) }
+        }
+        parts[1] += late
+        var last: (choice: Int, score: SwlScore)?
+        var bestPlain: SwlScore?
+        let before = score
+        for part in parts {
+            if let last, last.score[.unavailable] == before[.unavailable] { break }
+            for i in part {
+                if isTooComplex { return }
+                let choice = list[i]
+                // `T?` to `T?` that worked needs no `T` to `T?`.
+                if let last, choice.kind == .restriction {
+                    if choice.restriction == .optionalToOptional { return }
+                    if list[last.choice].restriction == .arrayToPointer, choice.restriction == .inoutToPointer { return }
+                }
+                if choice.isUnavailable { continue }
+                if choice.isDisfavored, let last, last.score[.hole] == 0, last.score[.unavailable] == 0, last.score[.forwardTrailing] == 0, last.score[.disfavored] == 0 { continue }
+                let d = overloadDecl(choice)
+                let isOp = d.map { isOperator($0) } ?? false
+                let generic = isOp && isGeneric(d!)
+                if generic, let bestPlain, ![.forceUnchecked, .unavailable, .userConversion, .functionConversion].contains(where: { (k: SwlScore.Kind) in bestPlain[k] > 0 }) {
+                    if !(bestPlain[.valueConversion] > 0 && sema.params(of: d!).count == 1) { continue }
+                }
+                let m = mark()
+                let count = out.count
+                attempt(choice, i, c)
+                if !failed { solve(&out, base) }
+                undo(to: m)
+                if out.count > count {
+                    var top = out[count].score
+                    for s in out[count...] where s.score < top { top = s.score }
+                    last = (i, top)
+                    if !generic, isOp {
+                        let params = sema.params(of: d!)
+                        if params.count != 2 || params[0].type == params[1].type, bestPlain == nil || top < bestPlain! { bestPlain = top }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes one of a disjunction's choices.
+    func attempt(_ choice: SwlChoice, _ i: Int, _ c: SwlConstraint) {
+        switch choice.kind {
+        case .decl, .tupleElement, .function: resolve(choice, c.a, c.loc)
+        case .type:
+            if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
+            require(.bind, c.a, choice.base, c.loc)
+        case .direction:
+            var call = c
+            call.kind = .applicable
+            call.extra = -1
+            call.trailing = choice.decl == 1 ? .forward : .backward
+            if simplifyApplicable(call) == .failed { failed = true }
+        case .restriction:
+            switch simplify(restriction: choice.restriction, resolved(c.a), resolved(c.b), c.relation, c.loc) {
+            case .failed: failed = true
+            case .solved: break
+            case .unsolved:
+                var one = c
+                one.kind = c.relation
+                one.restriction = choice.restriction
+                one.extra = -1
+                add(one)
+            }
+        }
+    }
+}

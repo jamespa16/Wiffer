@@ -1,0 +1,276 @@
+// Which of several solutions is meant. After lib/Sema's CSRanking.cpp (swl_expr.swift).
+
+extension SwlExprChecker {
+    private enum Order { case better, worse, same, unknown }
+
+    /// Leaves the best solution, if there is one; otherwise with `minimize` those with
+    /// the best score.
+    func filter(_ list: inout [SwlSolution], minimize: Bool) {
+        guard list.count > 1 else { return }
+        var best = 0
+        var bestScore = list[0].score
+        for i in 1..<list.count {
+            work += 1
+            if list[i].score < bestScore { bestScore = list[i].score }
+            if compare(list, i, best) == .better { best = i }
+        }
+        var isAmbiguous = false
+        for i in list.indices where i != best {
+            work += 1
+            switch compare(list, best, i) {
+            case .same, .better: continue
+            case .worse, .unknown: isAmbiguous = true
+            }
+            if isAmbiguous { break }
+        }
+        if !isAmbiguous { list = [list[best]]; return }
+        if minimize { list.removeAll { bestScore < $0.score } }
+    }
+
+    private func weight(_ node: Int32) -> Int {
+        var at = parent(node), n = 1
+        while at >= 0 { at = parent(at); n += 1 }
+        return n
+    }
+
+    private func compare(_ list: [SwlSolution], _ i: Int, _ j: Int) -> Order {
+        let a = list[i], b = list[j]
+        if a.score != b.score { return a.score < b.score ? .better : .worse }
+        var x = 0, y = 0
+        var isSame = true
+        var refinesA = false, refinesB = false
+        var flattensA = false, flattensB = false
+        var others: [SwlLoc: Int] = [:]
+        for (k, o) in b.overloads.enumerated() { others[SwlLoc(node: o.loc.node, part: o.loc.part)] = k }
+        for o in a.overloads {
+            guard let k = others[SwlLoc(node: o.loc.node, part: o.loc.part)] else { continue }
+            let p = b.overloads[k]
+            if o.choice.kind == p.choice.kind, o.choice.decl == p.choice.decl { continue }
+            if o.choice.kind != .decl || p.choice.kind != .decl { return .unknown }
+            // Only what all solutions have an overload for.
+            if !list.allSatisfy({ $0.overloads.contains { $0.loc.node == o.loc.node && $0.loc.part == o.loc.part } }) { continue }
+            let w = weight(o.loc.node)
+            let da = sema.decls[Int(o.choice.decl)], db = sema.decls[Int(p.choice.decl)]
+            isSame = false
+            var underA = false, underB = false
+            if da.parent?.kind == .protocol, db.parent?.kind == .protocol, da.parent !== db.parent {
+                isSame = true
+                underA = sema.inherits(da.parent!, from: db.parent!)
+                underB = sema.inherits(db.parent!, from: da.parent!)
+            }
+            if o.choice.isUnwrapped != p.choice.isUnwrapped {
+                isSame = false
+                if o.choice.isUnwrapped { y += w } else { x += w }
+                continue
+            }
+            let sa = sema.isAsSpecializedOverload(da, db), sb = sema.isAsSpecializedOverload(db, da)
+            if sa { x += w }
+            if sb { y += w }
+            if sa, sb, da.kind == .initializer, db.kind == .initializer {
+                let ca = da.modifiers.contains(.convenience), cb = db.modifiers.contains(.convenience)
+                if ca != cb { if cb { x += w } else { y += w } }
+            }
+            func isInstance(_ d: SwlDecl) -> Bool { d.isInTypeContext && !d.isStatic && d.kind != .initializer && d.kind != .enumElement }
+            if !isInstance(da), isInstance(db) { x += w }
+            else if !isInstance(db), isInstance(da) { y += w }
+            else if da.kind == .variable, db.kind == .function { x += w }
+            else if db.kind == .variable, da.kind == .function { y += w }
+            if !(refinesA && refinesB) {
+                if isMoreConstrained(da, db) { refinesA = true }
+                if isMoreConstrained(db, da) { refinesB = true }
+            }
+            if !(refinesA && refinesB), isSame, underA != underB { refinesA = underA; refinesB = underB }
+            if types.text(da.name) == "??" {
+                flattensA = da.module === sema.swift && object(sema.resultType(of: da)) != nil
+                flattensB = db.module === sema.swift && object(sema.resultType(of: db)) != nil
+            }
+        }
+        // Types of literals, joins and short initialisers.
+        for (loc, ta) in a.preferred {
+            guard let tb = b.preferred.first(where: { $0.loc == loc })?.type, ta != tb else { continue }
+            var ta = ta, tb = tb
+            if loc.part == .constructor {
+                ta = withoutOptionals(ta); tb = withoutOptionals(tb)
+                guard types.kind(ta) == .function, types.kind(tb) == .function else { continue }
+                let pa = types.functionParams(ta), pb = types.functionParams(tb)
+                guard pa.count == pb.count, zip(pa, pb).allSatisfy({ $0.flags.contains(.variadic) == $1.flags.contains(.variadic) }) else { continue }
+                ta = types.tuple(pa.map { ($0.type, $0.label) })
+                tb = types.tuple(pb.map { ($0.type, $0.label) })
+                if ta == tb { continue }
+            }
+            if hasVariables(ta) || hasVariables(tb) { isSame = false; continue }
+            let la = isSubtype(ta, tb), lb = isSubtype(tb, ta)
+            if la || lb {
+                if la { x += 1 }
+                if lb { y += 1 }
+                let na = unlabelled(ta), nb = unlabelled(tb)
+                if na == nb {
+                    if ta == na { x += 1; continue }
+                    if tb == nb { y += 1; continue }
+                }
+                isSame = false
+                continue
+            }
+            isSame = false
+            let ga = types.isTypeParameter(ta), gb = types.isTypeParameter(tb)
+            if ga != gb { if ga { y += 1 } else { x += 1 }; continue }
+            if x == 0, y == 0 {
+                if nominal(tb).map({ types.text($0.name) == "_OptionalNilComparisonType" }) == true { y += 1 }
+                if nominal(ta).map({ types.text($0.name) == "_OptionalNilComparisonType" }) == true { x += 1 }
+            }
+        }
+        if x == y {
+            if refinesA { x += 1 }
+            if refinesB { y += 1 }
+        }
+        if x == y {
+            if flattensA { y += 1 }
+            if flattensB { x += 1 }
+        }
+        if x != y { return x > y ? .better : .worse }
+        return isSame ? .same : .unknown
+    }
+    private func isSubtype(_ a: SwlType, _ b: SwlType) -> Bool {
+        if a == b { return true }
+        // Tuples of parameters: with the same labels.
+        if types.kind(a) == .tuple, types.kind(b) == .tuple {
+            let x = types.tupleElements(a), y = types.tupleElements(b)
+            return x.count == y.count && zip(x, y).allSatisfy { ($0.label == $1.label || $0.label.isEmpty) && isSubtype($0.type, $1.type) }
+        }
+        if behavior(a) == .array, pointerKind(b) != nil { return false }
+        return canConvert(a, b)
+    }
+    private func unlabelled(_ t: SwlType) -> SwlType {
+        types.transform(t) { types.kind($0) == .tuple ? types.tuple(types.tupleElements($0).map { (unlabelled($0.type), .empty) }) : nil }
+    }
+
+    /// Whether a function's type parameters have to conform to more.
+    private func isMoreConstrained(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        guard a.kind == b.kind, a.kind == .function || a.kind == .subscript else { return false }
+        let pa = sema.genericParams(of: a), pb = sema.genericParams(of: b)
+        guard !pa.isEmpty, pa.count == pb.count, let sa = sema.signature(of: a), let sb = sema.signature(of: b) else { return false }
+        for (p, q) in zip(pa, pb) {
+            let na = sa.protocols(of: sema.type(of: p)).filter { !sema.isInvertible($0) }.count
+            let nb = sb.protocols(of: sema.type(of: q)).filter { !sema.isInvertible($0) }.count
+            if na != nb { return na > nb }
+        }
+        return false
+    }
+
+    // MARK: Declarations
+
+    /// Whether what this checker's declaration takes can be given to `b` too. The checker
+    /// is one of its own, for the declaration `a`.
+    func isAsSpecialized(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        let loc = SwlLoc(node: body.add(.none, SwlRange(0, 0)))
+        allowsFree = true
+        let context = b.isInTypeContext ? sema.contextParams(of: b.parent!) : []
+        let all = context + (b.kind == .variable ? [] : sema.genericParams(of: b))
+        var args: [SwlType] = []
+        for p in all {
+            let v = fresh(loc, .noescape)
+            vars[index(v)].param = p.id
+            args.append(v)
+        }
+        func open(_ t: SwlType) -> SwlType { sema.substitute(t, all, args) }
+        for r in sema.signature(of: b)?.requirements ?? [] {
+            if r.kind == .conformance, sema.isSendable(r.proto!) { continue }
+            require(r, all, args, loc)
+        }
+        // The types they are in.
+        if a.isInTypeContext, b.isInTypeContext, !(isOperator(a) && isOperator(b)), let na = a.nominalParent, let nb = b.nominalParent {
+            let sa = sema.selfType(of: na), sb = open(sema.selfType(of: nb))
+            if na === nb { require(.bind, sa, sb, loc) }
+            else if na.kind == .class, nb.kind == .class {
+                if isSubclass(sa, sb) { require(.subtype, sa, sb, loc) } else if isSubclass(sema.selfType(of: nb), sema.selfType(of: na)) { require(.subtype, sb, sa, loc) }
+            } else if nb.kind == .protocol, b.parent === nb, na.kind != .protocol { if sema.conformance(of: sa, to: nb) != nil { requireConformance(sa, nb, loc) } }
+        }
+        var fewer = false, isWrong = false
+        if a.kind == .variable {
+            require(.subtype, sema.variableType(of: a), open(sema.variableType(of: b)), loc)
+        } else {
+            if a.kind == .function || a.kind == .initializer {
+                let ta = sema.thrownType(of: a), tb = sema.thrownType(of: b)
+                if !ta.isNone, !tb.isNone { require(.subtype, open(tb), ta, loc) }
+            }
+            let pa = sema.params(of: a), pb = sema.params(of: b)
+            func isInstance(_ d: SwlDecl) -> Bool { d.isInTypeContext && !d.isStatic }
+            if isInstance(a) != isInstance(b), a.kind == .function, b.kind == .function {
+                let me = sema.selfType(of: isInstance(a) ? b.nominalParent ?? a.nominalParent! : a.nominalParent ?? b.nominalParent!)
+                let list = isInstance(a) ? pb : pa
+                if list.count == 1, list[0].type == me { return !isInstance(a) }
+            }
+            if pa.count > pb.count { return false }
+            func plain(_ p: SwlParamDecl) -> SwlType {
+                let t = p.flags.contains(.autoclosure) && types.kind(p.type) == .function ? result(p.type) : p.type
+                return p.flags.contains(.inout) ? inout_(t) : t
+            }
+            func add(_ p: SwlParamDecl, _ q: SwlParamDecl) -> Bool {
+                if p.flags.contains(.variadic) != q.flags.contains(.variadic) {
+                    if p.flags.contains(.variadic) { return false }
+                    fewer = true
+                }
+                require(.subtype, plain(p), open(plain(q)), loc)
+                return true
+            }
+            let trailing = !pa.isEmpty && !pb.isEmpty && types.kind(pa.last!.type) == .function && types.kind(pb.last!.type) == .function
+            let na = trailing ? pa.count - 1 : pa.count, nb = trailing ? pb.count - 1 : pb.count
+            var at = 0
+            for i in 0..<nb {
+                if at == na {
+                    if !pb[i].hasDefault, !pb[i].flags.contains(.variadic) { return false }
+                    fewer = true
+                    continue
+                }
+                if na - at < nb - i, pb[i].hasDefault { fewer = true; continue }
+                if pb[i].flags.contains(.unwrapped), !pa[at].flags.contains(.unwrapped) { return false }
+                if !add(pa[at], pb[i]) { return false }
+                at += 1
+            }
+            if at < na { return false }
+            if trailing, !add(pa.last!, pb.last!) { isWrong = true }
+        }
+        if !isWrong, !failed {
+            var solutions: [SwlSolution] = []
+            let m = mark()
+            solve(&solutions, m)
+            if solutions.contains(where: { $0.score[.valueToOptional] == 0 }) { return true }
+        }
+        return fewer
+    }
+}
+
+extension SwlSema {
+    /// Whether an overload is at least as specialised as another: whatever can be passed
+    /// to `a` can be passed to `b`.
+    func isAsSpecializedOverload(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        let key = Int64(a.id) << 32 | Int64(b.id)
+        if let known = specializedCache[key] { return known }
+        let answer = compareOverloads(a, b)
+        specializedCache[key] = answer
+        return answer
+    }
+    private func compareOverloads(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
+        if a.kind != b.kind || a.kind.isType { return false }
+        func isGeneric(_ d: SwlDecl) -> Bool {
+            let own = genericParams(of: d)
+            if own.count == 1, d.kind != .subscript, !thrownType(of: d).isNone, d.thrownType == type(of: own[0]) { return false }
+            return !own.isEmpty
+        }
+        if a.kind != .variable {
+            let ga = isGeneric(a), gb = isGeneric(b)
+            if ga != gb { return gb }
+        }
+        let ea = a.parent?.kind == .extension && a.nominalParent?.kind == .protocol ? a.parent : nil
+        let eb = b.parent?.kind == .extension && b.nominalParent?.kind == .protocol ? b.parent : nil
+        if let ea, let eb {
+            let x = isAsSpecialized(extension: ea, eb), y = isAsSpecialized(extension: eb, ea)
+            if x != y { return x }
+        } else if ea != nil || eb != nil { return eb != nil }
+        let pa = a.parent?.kind == .protocol, pb = b.parent?.kind == .protocol
+        if pa != pb { return pb }
+        guard a.file >= 0 || b.file >= 0 else { return false }
+        let checker = SwlExprChecker(self, a, front.files[Int(max(a.file, b.file, 0))])
+        return checker.isAsSpecialized(a, b)
+    }
+}
