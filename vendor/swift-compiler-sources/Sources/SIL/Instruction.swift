@@ -63,7 +63,7 @@ public class Instruction : NsilInstNode, CustomStringConvertible, Hashable {
     return allOperands[(allOperands.count - typeOperands.count) ..< allOperands.count]
   }
 
-  public final func setOperand(at index : Int, to value: Value, _ context: some MutatingContext) {
+  public final func setOperand(at index : Int, to value: Value, _ context: any MutatingContext) {
     if let apply = self.nsilAsFullApplySite, apply.isCallee(operand: operands[index]) {
       context.notifyCallsChanged()
     }
@@ -97,17 +97,17 @@ public class Instruction : NsilInstNode, CustomStringConvertible, Hashable {
     return Location(bridged: bridged.getLocation())
   }
 
-  final public func set(location: Location, _ context: some MutatingContext) {
+  final public func set(location: Location, _ context: any MutatingContext) {
     bridged.setLocation(location.bridged)
     context.notifyInstructionsChanged()
   }
 
-  public final func move(before otherInstruction: Instruction, _ context: some MutatingContext) {
+  public final func move(before otherInstruction: Instruction, _ context: any MutatingContext) {
     BridgedContext.moveInstructionBefore(bridged, otherInstruction.bridged)
     context.notifyInstructionsChanged()
   }
 
-  public final func copy(before otherInstruction: Instruction, _ context: some MutatingContext) {
+  public final func copy(before otherInstruction: Instruction, _ context: any MutatingContext) {
     BridgedContext.copyInstructionBefore(bridged, otherInstruction.bridged)
     context.notifyInstructionsChanged()
   }
@@ -363,7 +363,7 @@ public class SingleValueInstruction : Instruction, Value {
   public var isLexical: Bool { false }
 
   /// Replaces all uses with `replacement` and then erases the instruction.
-  public final func replace(with replacement: Value, _ context: some MutatingContext) {
+  public final func replace(with replacement: Value, _ context: any MutatingContext) {
     uses.replaceAll(with: replacement, context)
     context.erase(instruction: self)
   }
@@ -410,7 +410,7 @@ public class MultipleValueInstruction : Instruction {
   }
 
   /// Replaces all uses with the result of `replacement` and then erases the instruction.
-  public final func replace(with replacement: MultipleValueInstruction, _ context: some MutatingContext) {
+  public final func replace(with replacement: MultipleValueInstruction, _ context: any MutatingContext) {
     for (origResult, newResult) in zip(self.results, replacement.results) {
       origResult.uses.replaceAll(with: newResult, context)
     }
@@ -465,7 +465,7 @@ final public class StoreInst : Instruction, StoringInstruction {
   public var storeOwnership: StoreOwnership {
     StoreOwnership(rawValue: bridged.StoreInst_getStoreOwnership())!
   }
-  public func set(ownership: StoreOwnership, _ context: some MutatingContext) {
+  public func set(ownership: StoreOwnership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.StoreInst_setStoreOwnership(ownership.rawValue)
     context.notifyInstructionChanged(self)
@@ -486,7 +486,7 @@ final public class AssignInst : Instruction, StoringInstruction {
   public var assignOwnership: AssignOwnership {
     AssignOwnership(rawValue: bridged.AssignInst_getAssignOwnership())!
   }
-  public func set(ownership: AssignOwnership, _ context: some MutatingContext) {
+  public func set(ownership: AssignOwnership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.AssignInst_setAssignOwnership(ownership.rawValue)
     context.notifyInstructionChanged(self)
@@ -524,7 +524,7 @@ final public class CopyAddrInst : Instruction, SourceDestAddrInstruction {
   public var isTakeOfSource: Bool {
     bridged.CopyAddrInst_isTakeOfSrc()
   }
-  public func set(isTakeOfSource: Bool, _ context: some MutatingContext) {
+  public func set(isTakeOfSource: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.CopyAddrInst_setIsTakeOfSrc(isTakeOfSource)
     context.notifyInstructionChanged(self)
@@ -533,7 +533,7 @@ final public class CopyAddrInst : Instruction, SourceDestAddrInstruction {
   public var isInitializationOfDestination: Bool {
     bridged.CopyAddrInst_isInitializationOfDest()
   }
-  public func set(isInitializationOfDestination: Bool, _ context: some MutatingContext) {
+  public func set(isInitializationOfDestination: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.CopyAddrInst_setIsInitializationOfDest(isInitializationOfDestination)
     context.notifyInstructionChanged(self)
@@ -804,7 +804,7 @@ final public class RebindMemoryInst : SingleValueInstruction {}
 public class RefCountingInst : Instruction, UnaryInstruction {
   public var isAtomic: Bool { bridged.RefCountingInst_getIsAtomic() }
 
-  public final func setAtomicity(isAtomic: Bool, _ context: some MutatingContext) {
+  public final func setAtomicity(isAtomic: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.RefCountingInst_setIsAtomic(isAtomic)
     context.notifyInstructionChanged(self)
@@ -934,7 +934,7 @@ final public class LoadInst : SingleValueInstruction, LoadInstruction {
   public var loadOwnership: LoadOwnership {
     LoadOwnership(rawValue: bridged.LoadInst_getLoadOwnership())!
   }
-  public func set(ownership: LoadInst.LoadOwnership, _ context: some MutatingContext) {
+  public func set(ownership: LoadInst.LoadOwnership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.LoadInst_setOwnership(ownership.rawValue)
     context.notifyInstructionChanged(self)
@@ -1019,7 +1019,7 @@ class RawPointerToRefInst : SingleValueInstruction, UnaryInstruction {
   /// retained or released.
   public var isImmortal: Bool { bridged.RawPointerToRefInst_isImmortal() }
 
-  public func set(isImmortal: Bool, _ context: some MutatingContext) {
+  public func set(isImmortal: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.RawPointerToRefInst_setIsImmortal(isImmortal)
     context.notifyInstructionChanged(self)
@@ -1048,7 +1048,7 @@ class PointerToAddressInst : SingleValueInstruction, UnaryInstruction {
     }
     return Int(exactly: maybeAlign)
   }
-  public func set(alignment: Int?, _ context: some MutatingContext) {
+  public func set(alignment: Int?, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.PointerToAddressInst_setAlignment(UInt64(alignment ?? 0))
     context.notifyInstructionChanged(self)
@@ -1254,7 +1254,7 @@ final public class GlobalAddrInst : GlobalAccessInstruction, VarDeclInstruction 
     operands.count == 1 ? operands[0].value : nil
   }
 
-  public func clearToken(_ context: some MutatingContext) {
+  public func clearToken(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.GlobalAddrInst_clearToken()
     context.notifyInstructionChanged(self)
@@ -1264,7 +1264,7 @@ final public class GlobalAddrInst : GlobalAccessInstruction, VarDeclInstruction 
 final public class GlobalValueInst : GlobalAccessInstruction {
   public var isBare: Bool { bridged.GlobalValueInst_isBare() }
 
-  public func setIsBare(_ context: some MutatingContext) {
+  public func setIsBare(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.GlobalValueInst_setIsBare()
     context.notifyInstructionChanged(self)
@@ -1341,7 +1341,7 @@ final public class TupleAddrConstructorInst : Instruction {
   public var isInitializationOfDestination: Bool {
     bridged.TupleAddrConstructorInst_isInitializationOfDest()
   }
-  public func set(isInitializationOfDestination: Bool, _ context: some MutatingContext) {
+  public func set(isInitializationOfDestination: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.TupleAddrConstructorInst_setIsInitializationOfDest(isInitializationOfDestination)
     context.notifyInstructionChanged(self)
@@ -1414,7 +1414,7 @@ final public class RefElementAddrInst : SingleValueInstruction, UnaryInstruction
 
   public var isImmutable: Bool { bridged.RefElementAddrInst_isImmutable() }
 
-  public func set(isImmutable: Bool, _ context: some MutatingContext) {
+  public func set(isImmutable: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.RefElementAddrInst_setImmutable(isImmutable)
     context.notifyInstructionChanged(self)
@@ -1573,12 +1573,12 @@ extension MarkDependenceInstruction {
   public var baseOperand: Operand { operands[1] }
   public var base: Value { baseOperand.value }
 
-  public func resolveToNonEscaping(_ context: some MutatingContext) {
+  public func resolveToNonEscaping(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.MarkDependenceInstruction_resolveToNonEscaping()
     context.notifyInstructionChanged(self)
   }
-  public func settleToEscaping(_ context: some MutatingContext) {
+  public func settleToEscaping(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.MarkDependenceInstruction_settleToEscaping()
     context.notifyInstructionChanged(self)
@@ -1674,7 +1674,7 @@ final public class EndCOWMutationInst : SingleValueInstruction, UnaryInstruction
   public var instance: Value { operand.value }
   public var doKeepUnique: Bool { bridged.EndCOWMutationInst_doKeepUnique() }
 
-  public func set(keepUnique: Bool, _ context: some MutatingContext) {
+  public func set(keepUnique: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.EndCOWMutationInst_setKeepUnique(keepUnique)
     context.notifyInstructionChanged(self)
@@ -1740,7 +1740,7 @@ final public class PartialApplyInst : SingleValueInstruction, ApplySite {
   /// with respect to other stack operations, similar to `alloc_stack`/`dealloc_stack` pairs.
   public var isNested: Bool { bridged.PartialApplyInst_isStackAllocationNested() }
 
-  public func set(isNested: Bool, _ context: some MutatingContext) {
+  public func set(isNested: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.PartialApplyInst_setStackAllocationIsNested(isNested)
   }
@@ -1902,7 +1902,7 @@ public protocol Allocation : SingleValueInstruction { }
 final public class AllocStackInst : SingleValueInstruction, Allocation, DebugVariableInstruction, MetaInstruction {
   public var hasDynamicLifetime: Bool { bridged.AllocStackInst_hasDynamicLifetime() }
 
-  public func setDynamicLifetime(_ context: some MutatingContext) {
+  public func setDynamicLifetime(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.AllocStackInst_setDynamicLifetime()
     context.notifyInstructionChanged(self)
@@ -1931,7 +1931,7 @@ public class AllocRefInstBase : SingleValueInstruction, Allocation {
     bridged.AllocRefInstBase_canAllocOnStack()
   }
 
-  public final func setIsStackAllocatable(_ context: some MutatingContext) {
+  public final func setIsStackAllocatable(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.AllocRefInstBase_setIsStackAllocatable()
     context.notifyInstructionChanged(self)
@@ -1942,7 +1942,7 @@ public class AllocRefInstBase : SingleValueInstruction, Allocation {
   }
 
   public final func setStackAllocationNested(_ isNested: Bool,
-                                             _ context: some MutatingContext) {
+                                             _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.AllocRefInstBase_setStackAllocationIsNested(isNested)
     context.notifyInstructionChanged(self)
@@ -1961,7 +1961,7 @@ public class AllocRefInstBase : SingleValueInstruction, Allocation {
 final public class AllocRefInst : AllocRefInstBase {
   public var isBare: Bool { bridged.AllocRefInst_isBare() }
 
-  public func setIsBare(_ context: some MutatingContext) {
+  public func setIsBare(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.AllocRefInst_setIsBare()
     context.notifyInstructionChanged(self)
@@ -1991,7 +1991,7 @@ final public class AllocBoxInst : SingleValueInstruction, Allocation, DebugVaria
 
   public var hasDynamicLifetime: Bool { bridged.AllocBoxInst_hasDynamicLifetime() }
 
-  public func setDynamicLifetime(_ context: some MutatingContext) {
+  public func setDynamicLifetime(_ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.AllocBoxInst_setDynamicLifetime()
     context.notifyInstructionChanged(self)
@@ -2105,7 +2105,7 @@ final public class BeginAccessInst : SingleValueInstruction, UnaryInstruction {
   public var accessKind: AccessKind {
     AccessKind(rawValue: bridged.BeginAccessInst_getAccessKind())!
   }
-  public func set(accessKind: AccessKind, context: some MutatingContext) {
+  public func set(accessKind: AccessKind, context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.BeginAccess_setAccessKind(accessKind.rawValue)
     context.notifyInstructionChanged(self)
@@ -2132,7 +2132,7 @@ final public class BeginAccessInst : SingleValueInstruction, UnaryInstruction {
   public var enforcement: Enforcement {
     Enforcement(rawValue: bridged.BeginAccessInst_getEnforcement())!
   }
-  public func set(enforcement: Enforcement, context: some MutatingContext) {
+  public func set(enforcement: Enforcement, context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.BeginAccess_setEnforcement(enforcement.rawValue)
     context.notifyInstructionChanged(self)
@@ -2398,7 +2398,7 @@ public class TermInst : Instruction {
 
   public var isFunctionExiting: Bool { false }
 
-  public final func replaceBranchTarget(from fromBlock: BasicBlock, to toBlock: BasicBlock, _ context: some MutatingContext) {
+  public final func replaceBranchTarget(from fromBlock: BasicBlock, to toBlock: BasicBlock, _ context: any MutatingContext) {
     context.notifyBranchesChanged()
     bridged.TermInst_replaceBranchTarget(fromBlock.bridged, toBlock.bridged)
   }

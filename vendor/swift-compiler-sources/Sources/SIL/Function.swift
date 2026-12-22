@@ -66,7 +66,7 @@ final public class Function : NsilFunctionNode, CustomStringConvertible, HasShor
   public var hasOwnershipForTrivialValues: Bool {
     bridged.hasOwnership()
   }
-  public func set(hasOwnershipForTrivialValues: Bool, _ context: some MutatingContext) {
+  public func set(hasOwnershipForTrivialValues: Bool, _ context: any MutatingContext) {
     bridged.setOwnershipForTrivialValues(hasOwnershipForTrivialValues)
   }
 
@@ -80,7 +80,7 @@ final public class Function : NsilFunctionNode, CustomStringConvertible, HasShor
   ///
   /// This is false for functions which are de-serialized from another module - e.g. from the
   /// standard library - and for specializations of such functions.
-  public func isInCurrentModule(_ context: some Context) -> Bool {
+  public func isInCurrentModule(_ context: any Context) -> Bool {
     parentModule == context.currentModuleContext
   }
 
@@ -154,7 +154,7 @@ final public class Function : NsilFunctionNode, CustomStringConvertible, HasShor
 
   public var entryBlock: BasicBlock { blocks.first! }
 
-  public func appendNewBlock(_ context: some MutatingContext) -> BasicBlock {
+  public func appendNewBlock(_ context: any MutatingContext) -> BasicBlock {
     context.notifyBranchesChanged()
     return context._bridged.appendBlock(bridged).block
   }
@@ -331,7 +331,7 @@ final public class Function : NsilFunctionNode, CustomStringConvertible, HasShor
       fatalError()
     }
   }
-  public func set(thunkKind: ThunkKind, _ context: some MutatingContext) {
+  public func set(thunkKind: ThunkKind, _ context: any MutatingContext) {
     context.notifyEffectsChanged()
     switch thunkKind {
     case .noThunk:                 bridged.setThunk(.IsNotThunk)
@@ -378,7 +378,7 @@ final public class Function : NsilFunctionNode, CustomStringConvertible, HasShor
   public var needsStackProtection: Bool {
     bridged.needsStackProtection()
   }
-  public func set(needStackProtection: Bool, _ context: some MutatingContext) {
+  public func set(needStackProtection: Bool, _ context: any MutatingContext) {
     context.notifyEffectsChanged()
     bridged.setNeedStackProtection(needStackProtection)
   }
@@ -412,7 +412,7 @@ final public class Function : NsilFunctionNode, CustomStringConvertible, HasShor
       default: fatalError("unknown performance constraint")
     }
   }
-  public func set(isPerformanceConstraint: Bool, _ context: some MutatingContext) {
+  public func set(isPerformanceConstraint: Bool, _ context: any MutatingContext) {
     context.notifyEffectsChanged()
     bridged.setIsPerformanceConstraint(isPerformanceConstraint)
   }
@@ -611,7 +611,7 @@ extension Function {
     }
   }
 
-  public func modifyEffects(_ context: some MutatingContext, _ body: (inout FunctionEffects) -> ()) {
+  public func modifyEffects(_ context: any MutatingContext, _ body: (inout FunctionEffects) -> ()) {
     context.notifyEffectsChanged()
     body(&effects)
   }

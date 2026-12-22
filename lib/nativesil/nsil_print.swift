@@ -297,10 +297,10 @@ private final class Names {
     for k in 0 ..< Int(n.numOperands - n.numTypeDependent) { operands.append(n.nsilOperands![k].value) }
     if !operands.isEmpty {
       r += " " + joined(operands) { v in
-        self.value(v) + (v.map { " : " + nsilDescribe($0.getAs(NsilValueNode.self).valueType) } ?? "")
+        self.value(v) + (v.map { " : " + nsilDescribe($0.getAs(NsilValueNode.self).nsilValueType) } ?? "")
       }
     }
-    if n.nsilKind.category == .single { r += " : " + nsilDescribe(n.valueType) }
+    if n.nsilKind.category == .single { r += " : " + nsilDescribe(n.nsilValueType) }
     if n.nsilKind.category == .term {
       let t = i.successorTargets, cases = n.detail?.indices ?? []
       var parts: [String] = []
@@ -325,7 +325,7 @@ private final class Names {
         case .Unowned: o = "@unowned "
         case .None: break
         }
-        return self.value(a) + " : " + o + nsilDescribe(v.valueType)
+        return self.value(a) + " : " + o + nsilDescribe(v.nsilValueType)
       } + ")"
     }
     r += ":\n"
@@ -336,7 +336,7 @@ private final class Names {
 }
 
 func nsilDescribe(_ v: BridgedValue) -> String {
-  let n = v.node, type = nsilDescribe(n.valueType)
+  let n = v.node, type = nsilDescribe(n.nsilValueType)
   switch n.nodeKind {
   case .instruction, .singleValueInstruction: return nsilDescribe(BridgedInstruction(v.obj))
   case .undef: return "undef : " + type

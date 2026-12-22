@@ -32,12 +32,12 @@ public class Argument : NsilOwnedValueNode, Value, Hashable {
 
   public var isReborrow: Bool { bridged.isReborrow() }
 
-  public func set(reborrow: Bool, _ context: some MutatingContext) {
+  public func set(reborrow: Bool, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.setReborrow(reborrow)
   }
 
-  public func set(ownership: Ownership, _ context: some MutatingContext) {
+  public func set(ownership: Ownership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.setOwnership(ownership._bridged)
   }
@@ -99,7 +99,7 @@ final public class FunctionArgument : Argument {
   /// 2. lifetimeAnnotation
   /// 3. closureCapture
   /// 4. parameterPack
-  public func copyFlags(from arg: FunctionArgument, _ context: some MutatingContext) {
+  public func copyFlags(from arg: FunctionArgument, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.copyFlags(arg.bridged)
   }

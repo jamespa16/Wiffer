@@ -74,10 +74,12 @@ public enum swift {
   /// A position in a source file. 0 is invalid; clients choose what the number means
   /// (lib/nativesil only stores it).
   public struct SourceLoc: Equatable {
-    public let raw: UInt64
-    public init() { raw = 0 }
-    public init(raw: UInt64) { self.raw = raw }
-    public func isValid() -> Bool { raw != 0 }
+    public let position: UInt64
+    public init() { position = 0 }
+    public init(position: UInt64) { self.position = position }
+    public func isValid() -> Bool { position != 0 }
+    /// Passes compare this; nobody may read through it.
+    public var raw: UnsafeRawPointer? { UnsafeRawPointer(bitPattern: UInt(truncatingIfNeeded: position)) }
   }
 
   public struct SourceRange {

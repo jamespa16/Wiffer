@@ -303,7 +303,7 @@ public final class Undef : NsilOwnedValueNode, Value {
 
   public var isLexical: Bool { false }
 
-  public static func get(type: Type, _ context: some MutatingContext) -> Undef {
+  public static func get(type: Type, _ context: any MutatingContext) -> Undef {
     context._bridged.getSILUndef(type.bridged).value as! Undef
   }
 }

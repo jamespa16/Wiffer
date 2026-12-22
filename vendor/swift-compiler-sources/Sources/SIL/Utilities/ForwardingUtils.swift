@@ -175,7 +175,7 @@ private struct VisitLifetimeIntroducers : ForwardingUseDefWalker {
   
   init(_ context: Context, visitor: @escaping (Value) -> WalkResult) {
     self.visitor = visitor
-    self.visitedValues = ValueSet(NsilAnyContext(context))
+    self.visitedValues = ValueSet(context)
   }
   
   mutating func deinitialize() { visitedValues.deinitialize() }
@@ -316,7 +316,7 @@ private struct VisitForwardedUses : ForwardingDefUseWalker {
   
   init(visitor: @escaping (ForwardingUseResult) -> WalkResult,
     _ context: Context) {
-    self.visitedValues = ValueSet(NsilAnyContext(context))
+    self.visitedValues = ValueSet(context)
     self.visitor = visitor
   }
 
@@ -351,8 +351,8 @@ public struct NonEscapingClosureDefUseWalker {
   /// `visitor` takes an operand whose instruction is always a FullApplySite.
   public init(_ context: Context) {
     self.context = context
-    self.visitedValues = ValueSet(NsilAnyContext(context))
-    self.applyOperandStack = Stack(NsilAnyContext(context))
+    self.visitedValues = ValueSet(context)
+    self.applyOperandStack = Stack(context)
   }
 
   public mutating func deinitialize() {

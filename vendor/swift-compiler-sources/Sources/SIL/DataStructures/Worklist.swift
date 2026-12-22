@@ -23,7 +23,7 @@ public struct Worklist<Set: IntrusiveSet> : CustomStringConvertible, NoReflectio
   private var worklist: Stack<Element>
   private var pushedElements: Set
 
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.worklist = Stack(context)
     self.pushedElements = Set(context)
   }
@@ -76,7 +76,7 @@ public struct WorklistWithPayload<Set: IntrusiveSet, Payload> : CustomStringConv
   private var worklist: Stack<(Element, Payload)>
   private var pushedElements: Set
 
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.worklist = Stack(context)
     self.pushedElements = Set(context)
   }

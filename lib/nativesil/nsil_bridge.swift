@@ -22,7 +22,7 @@ public struct BridgedValue {
   }
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
   public func getFirstUse() -> OptionalBridgedOperand { OptionalBridgedOperand(op: node.firstUse) }
-  public func getType() -> BridgedType { node.valueType }
+  public func getType() -> BridgedType { node.nsilValueType }
   public func getOwnership() -> Ownership { nsilOwnership(of: self) }
   public func SILUndef_getParentFunction() -> BridgedFunction {
     BridgedFunction(obj: obj.getAs(NsilOwnedValueNode.self).owner!)
@@ -183,7 +183,7 @@ public struct BridgedLocation {
   /// `loc`: the client's encoding, of which 56 bits are kept.
   public init(_ loc: swift.SourceLoc, scope: NsilDebugScope? = nil) {
     location = NsilLocation()
-    location.source = loc.raw
+    location.source = loc.position
     location.scope = scope.map { nsilHeader($0) }
   }
   public init() { location = NsilLocation() }
@@ -211,7 +211,7 @@ public struct BridgedLocation {
   public func isReturnOrThrowStatement() -> Bool { location.kind == .return }
   public func isInlined() -> Bool { getScope().scope.map { BridgedDebugScope(scope: $0).native.inlinedCallSite != nil } ?? false }
   public func isEqualTo(_ o: BridgedLocation) -> Bool { location == o.location }
-  public func getSourceLocation() -> swift.SourceLoc { swift.SourceLoc(raw: location.isFileName ? 0 : location.source) }
+  public func getSourceLocation() -> swift.SourceLoc { swift.SourceLoc(position: location.isFileName ? 0 : location.source) }
   public func getStartSourceLocation() -> swift.SourceLoc { getSourceLocation() }
   public func isFilenameAndLocation() -> Bool { location.isFileName }
   public func getFilenameAndLocation() -> FilenameAndLocation {
@@ -269,7 +269,7 @@ public struct BridgedArgument {
     if n.flags[BridgedArgument.lexicalKnownBit] { return n.flags[BridgedArgument.lexicalBit] }
     // Lifetimes of non-trivial arguments are lexical unless marked otherwise.
     guard let f = BridgedValue(obj: obj).function else { return false }
-    return !n.valueType.isTrivial(BridgedFunction(obj: f))
+    return !n.nsilValueType.isTrivial(BridgedFunction(obj: f))
   }
   /// `@noImplicitCopy`, `[_eagerMove]`, `[_lexical]`: overrides the default.
   public func nsilSetLexical(_ b: Bool) {
@@ -894,15 +894,17 @@ extension DefaultStringInterpolation {
   public mutating func appendInterpolation(_ v: any Value) { appendLiteral(v.description) }
   public mutating func appendInterpolation(_ a: any ApplySite) { appendLiteral(a.description) }
   public mutating func appendInterpolation(_ a: any FullApplySite) { appendLiteral(a.description) }
+  // These two are values and apply sites.
+  public mutating func appendInterpolation(_ a: ApplyInst) { appendLiteral(a.description) }
+  public mutating func appendInterpolation(_ a: PartialApplyInst) { appendLiteral(a.description) }
 }
 
-/// Any context, for code that has an `any Context`.
-public struct NsilAnyContext: Context {
-  public let _bridged: BridgedContext
-  public init(_ c: any Context) { _bridged = c._bridged }
+extension MutatingContext {
+  /// The protocol requires this form too: a requirement can't have a default argument.
+  public func erase(instruction: Instruction) { erase(instruction: instruction, salvageDebugInfo: true) }
 }
 
-/// `value.getBorrowIntroducers(context)`
-public func nsilBorrowIntroducers<C: Context>(_ v: any Value, _ context: C) -> LazyMapSequence<BorrowIntroducers<C>, BeginBorrowValue> {
-  BorrowIntroducers(initialValue: v, context: context).lazy.map { BeginBorrowValue($0)! }
+extension ObjectIdentifier {
+  /// Values are class instances, but `any Value` isn't a class type to the compiler.
+  @_disfavoredOverload public init(_ v: any Value) { self = v.nsilIdentity }
 }

@@ -269,6 +269,25 @@ func ntTestTables(_ t: Tests, _ w: NtWorld) {
 }
 extension BridgedFunction { var optionalForTest: OptionalBridgedFunction { OptionalBridgedFunction(obj: obj) } }
 
+func ntTestOrders(_ t: Tests, _ w: NtWorld) {
+    t.section("orders")
+    let f = w.function("orders", [(w.i64, .Direct_Unowned), (w.i1, .Direct_Unowned)])
+    let a = f.block(), j = f.block()
+    var users: [Operand] = []
+    for _ in 0 ..< 3 { users.append(f.b.createStruct(type: w.int, elements: [f.args(0)]).operands[0]) }
+    _ = f.b.createCondBranch(condition: f.args(1), trueBlock: a, falseBlock: j)
+    _ = f.at(a).createCondBranch(condition: f.args(1), trueBlock: j, falseBlock: j)
+    f.ret(j)
+    t.check(Array(f.args(0).uses).first == users[2], "a new use comes first")
+    let order = [users[1], users[2], users[0]]
+    t.check(w.module.setUseOrder(of: f.args(0), order) && Array(f.args(0).uses) == order, "order of uses")
+    t.check(!w.module.setUseOrder(of: f.args(0), [users[0], users[1]]) && !w.module.setUseOrder(of: f.args(0), [users[0], users[1], users[1]])
+            && Array(f.args(0).uses) == order, "a wrong list changes nothing")
+    t.check(w.module.setPredecessorOrder(of: j, [a, f.entry, a]) && Array(j.predecessors) == [a, f.entry, a], "order of predecessors")
+    t.check(!w.module.setPredecessorOrder(of: j, [a, f.entry]) && !w.module.setPredecessorOrder(of: j, [a, f.entry, f.entry]), "wrong predecessors")
+    t.equal(f.verify(), "", "verifies")
+}
+
 // MARK: - Size
 
 func ntTestLarge(_ t: Tests, _ w: NtWorld) {

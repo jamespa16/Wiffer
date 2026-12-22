@@ -13,19 +13,19 @@
 // import SILBridging
 
 /// Updates the reborrow flags and the borrowed-from instructions for all guaranteed phis in `function`.
-public func updateGuaranteedPhis(in function: Function, _ context: some MutatingContext) {
+public func updateGuaranteedPhis(in function: Function, _ context: any MutatingContext) {
   updateReborrowFlags(in: function, context)
   updateBorrowedFrom(in: function, context)
 }
 
 /// Updates the reborrow flags and the borrowed-from instructions for all `phis`.
-public func updateGuaranteedPhis(phis: some Sequence<Phi>, _ context: some MutatingContext) {
+public func updateGuaranteedPhis(phis: some Sequence<Phi>, _ context: any MutatingContext) {
   updateReborrowFlags(for: phis, context)
   updateBorrowedFrom(for: phis, context)
 }
 
 /// Update all borrowed-from instructions in the `function`
-public func updateBorrowedFrom(in function: Function, _ context: some MutatingContext) {
+public func updateBorrowedFrom(in function: Function, _ context: any MutatingContext) {
   if !function.hasOwnership {
     return
   }
@@ -43,7 +43,7 @@ public func updateBorrowedFrom(in function: Function, _ context: some MutatingCo
 }
 
 /// Update borrowed-from instructions for a set of phi arguments.
-public func updateBorrowedFrom(for phis: some Sequence<Phi>, _ context: some MutatingContext) {
+public func updateBorrowedFrom(for phis: some Sequence<Phi>, _ context: any MutatingContext) {
   for phi in phis {
     if !phi.value.parentFunction.hasOwnership {
       return
@@ -66,7 +66,7 @@ public func updateBorrowedFrom(for phis: some Sequence<Phi>, _ context: some Mut
 }
 
 /// Updates the reborrow flags for all guaranteed phis in `function`.
-public func updateReborrowFlags(in function: Function, _ context: some MutatingContext) {
+public func updateReborrowFlags(in function: Function, _ context: any MutatingContext) {
   if !function.hasOwnership {
     return
   }
@@ -89,7 +89,7 @@ public func updateReborrowFlags(in function: Function, _ context: some MutatingC
 /// by cutting off the control flow before an `end_borrow`, the re-borrow flags still have to remain
 /// without the possibility to re-calculate them from the (now missing) `end_borrow`.
 ///
-public func updateReborrowFlags(for phis: some Sequence<Phi>, _ context: some MutatingContext) {
+public func updateReborrowFlags(for phis: some Sequence<Phi>, _ context: any MutatingContext) {
   if let phi = phis.first(where: { phi in true }), !phi.value.parentFunction.hasOwnership {
     return
   }
@@ -107,7 +107,7 @@ public func updateReborrowFlags(for phis: some Sequence<Phi>, _ context: some Mu
   } while changed
 }
 
-private func updateBorrowedFrom(for phi: Phi, _ context: some MutatingContext) -> Bool {
+private func updateBorrowedFrom(for phi: Phi, _ context: any MutatingContext) -> Bool {
   var computedEVs = Stack<Value>(context)
   defer { computedEVs.deinitialize() }
   gatherEnclosingValuesFromPredecessors(for: phi, in: &computedEVs, context)
@@ -128,7 +128,7 @@ private func updateBorrowedFrom(for phi: Phi, _ context: some MutatingContext) -
   return true
 }
 
-private func createEmptyBorrowedFrom(for phi: Phi, _ context: some MutatingContext) {
+private func createEmptyBorrowedFrom(for phi: Phi, _ context: any MutatingContext) {
   if let existingBfi = phi.borrowedFrom {
     if existingBfi.enclosingValues.isEmpty {
       return
@@ -159,7 +159,7 @@ private func createEmptyBorrowedFrom(for phi: Phi, _ context: some MutatingConte
 ///     use(%1)
 /// ```
 ///
-public func replacePhiWithIncomingValue(phi: Phi, _ context: some MutatingContext) -> Bool {
+public func replacePhiWithIncomingValue(phi: Phi, _ context: any MutatingContext) -> Bool {
   if phi.predecessors.isEmpty {
     return false
   }
@@ -205,7 +205,7 @@ public func replacePhiWithIncomingValue(phi: Phi, _ context: some MutatingContex
 /// are erased, too. Those instructions must not have any uses beside the branch operands.
 ///
 public func erasePhiArgument(phi: Phi, erasingIncomingInstructions: Bool = false,
-                             _ context: some MutatingContext) {
+                             _ context: any MutatingContext) {
   let block = phi.value.parentBlock
   for incomingOp in phi.incomingOperands {
     let incomingInst = erasingIncomingInstructions ? incomingOp.value.definingInstruction : nil
@@ -229,7 +229,7 @@ private extension BranchInst {
   }
 }
 
-private func getUniqueIncomingValue(of phi: Phi, _ context: some MutatingContext) -> Value? {
+private func getUniqueIncomingValue(of phi: Phi, _ context: any MutatingContext) -> Value? {
   var uniqueIncomingValue: Value? = nil
 
   for incomingValue in phi.incomingValues {
@@ -262,7 +262,7 @@ private func getUniqueIncomingValue(of phi: Phi, _ context: some MutatingContext
 ///
 /// It's not needed to run this utility if SSAUpdater is used to create a _new_ OSSA liverange.
 ///
-public func replacePhisWithIncomingValues(phis: [Phi], _ context: some MutatingContext) {
+public func replacePhisWithIncomingValues(phis: [Phi], _ context: any MutatingContext) {
   var currentPhis = phis
   // Do this in a loop because replacing one phi might open up the opportunity for another phi
   // and the order of phis in the array can be arbitrary.

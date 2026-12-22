@@ -18,7 +18,7 @@ public class NsilValueNode: NsilObject {
   final var nsilKind = NsilInstKind.unreachableInst
   final var flags = NsilNodeFlags()
   final var firstUse: UnsafeMutablePointer<NsilOperand>? = nil
-  final var valueType = BridgedType()
+  final var nsilValueType = BridgedType()
   // SILNode::customBits and lastInitializedBitfieldID: nsil_sets.swift.
   final var setBits: UInt32 = 0
   final var setID: UInt32 = 0
@@ -192,7 +192,7 @@ extension NsilModule {
     let n = nsilInst(p)
     n.nsilKind = kind
     n.nsilLocation = loc
-    n.valueType = type
+    n.nsilValueType = type
     n.extra = extra
     if kind.category == .single { n.nodeKind = .singleValueInstruction }
     if kind.category == .term { n.extra = extra ?? NsilInstExtra() }
@@ -220,7 +220,7 @@ extension NsilModule {
       r.nodeKind = .multiValueResult
       r.owner = p
       r.nsilIndex = i
-      r.valueType = t
+      r.nsilValueType = t
       return SwiftObject(r)
     }
   }
@@ -443,7 +443,7 @@ extension NsilModule {
     let a = isFunctionArgument ? FunctionArgument() : Argument()
     a.nodeKind = isFunctionArgument ? .functionArgument : .argument
     a.owner = block
-    a.valueType = type
+    a.nsilValueType = type
     a.storedOwnership = ownership
     a.nsilDecl = decl
     let p = SwiftObject(a)

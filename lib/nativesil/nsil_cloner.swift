@@ -58,7 +58,7 @@ final class NsilInstCloner {
   func mapped(_ v: SwiftObject) -> SwiftObject {
     if let m = values[v] { return m }
     let n = v.getAs(NsilValueNode.self)
-    if n.nodeKind == .undef, let f = function { return nsilUndef(f, types.map(n.valueType)) }
+    if n.nodeKind == .undef, let f = function { return nsilUndef(f, types.map(n.nsilValueType)) }
     return v
   }
 
@@ -95,7 +95,7 @@ final class NsilInstCloner {
       types.rename(e, environment!)
     }
     let mapper: NsilTypeMapper? = types.isIdentity ? nil : types
-    let type = mapper?.map(n.valueType) ?? n.valueType
+    let type = mapper?.map(n.nsilValueType) ?? n.nsilValueType
 
     var operands: [SwiftObject] = [], dependent: [SwiftObject] = []
     let plain = Int(n.numOperands - n.numTypeDependent)
@@ -126,7 +126,7 @@ final class NsilInstCloner {
     if kind.category == .multiple {
       let old = n.extra!.results
       module.setResults(c, old.map { r in
-        let t = r.getAs(NsilValueNode.self).valueType
+        let t = r.getAs(NsilValueNode.self).nsilValueType
         return mapper?.map(t) ?? t
       })
       for (a, b) in zip(old, m.extra!.results) {
@@ -157,7 +157,7 @@ final class NsilInstCloner {
     nsilBlock(b).isDebugReconstruction = true
     nsilBlock(b).parent = function.map { SwiftObject($0) } ?? nsilBlock(block).parent
     for a in nsilBlock(block).nsilArguments {
-      let t = a.getAs(NsilValueNode.self).valueType
+      let t = a.getAs(NsilValueNode.self).nsilValueType
       c.values[a] = module.addArgument(b, at: .max, types.isIdentity ? t : types.map(t), .None, isFunctionArgument: false)
     }
     var i = nsilBlock(block).first
@@ -213,7 +213,7 @@ final class NsilInstCloner {
   private func clonePhis(_ b: SwiftObject) {
     for a in nsilBlock(b).nsilArguments {
       let o = a.getAs(NsilOwnedValueNode.self)
-      let new = module.addArgument(blocks[b]!, at: .max, types.map(o.valueType), o.storedOwnership, isFunctionArgument: false, decl: o.nsilDecl)
+      let new = module.addArgument(blocks[b]!, at: .max, types.map(o.nsilValueType), o.storedOwnership, isFunctionArgument: false, decl: o.nsilDecl)
       new.getAs(NsilValueNode.self).flags = o.flags
       values[a] = new
     }
@@ -229,7 +229,7 @@ final class NsilInstCloner {
       module.insertBlock(b, in: f, after: nil)
       for a in nsilBlock(entry).nsilArguments {
         let o = a.getAs(NsilOwnedValueNode.self)
-        let new = module.addArgument(b, at: .max, types.map(o.valueType), o.storedOwnership, isFunctionArgument: true, decl: o.nsilDecl)
+        let new = module.addArgument(b, at: .max, types.map(o.nsilValueType), o.storedOwnership, isFunctionArgument: true, decl: o.nsilDecl)
         BridgedArgument(obj: new).copyFlags(BridgedArgument(obj: a))
         values[a] = new
       }

@@ -239,7 +239,7 @@ func nsilUndef(_ f: NsilFunctionNode, _ t: BridgedType) -> SwiftObject {
   let u = Undef()
   u.nodeKind = .undef
   u.owner = SwiftObject(f)
-  u.valueType = t
+  u.nsilValueType = t
   let p = SwiftObject(u)
   f.undefs[t] = p
   return p

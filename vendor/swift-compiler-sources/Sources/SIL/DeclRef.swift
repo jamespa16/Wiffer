@@ -33,7 +33,7 @@ public struct DeclRef: CustomStringConvertible, NoReflectionChildren {
 
   /// Do we have enough information to determine all callees that could
   /// be reached by calling the function represented by Decl?
-  public func calleesAreStaticallyKnowable(_ context: some Context) -> Bool {
+  public func calleesAreStaticallyKnowable(_ context: any Context) -> Bool {
     context._bridged.calleesAreStaticallyKnowable(bridged)
   }
 

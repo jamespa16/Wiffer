@@ -55,7 +55,7 @@ extension ForwardingInstruction {
     Ownership(bridged: bridged.ForwardingInst_forwardingOwnership())
   }
 
-  public func setForwardingOwnership(to ownership: Ownership, _ context: some MutatingContext) {
+  public func setForwardingOwnership(to ownership: Ownership, _ context: any MutatingContext) {
     context.notifyInstructionsChanged()
     bridged.ForwardingInst_setForwardingOwnership(ownership._bridged)
   }

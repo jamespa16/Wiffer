@@ -64,7 +64,7 @@ public struct BasicBlockRange : CustomStringConvertible, NoReflectionChildren {
   private var inExclusiveRange: BasicBlockSet
   private var worklist: BasicBlockWorklist
   
-  public init(begin: BasicBlock, _ context: some Context) {
+  public init(begin: BasicBlock, _ context: any Context) {
     self.begin = begin
     self.inclusiveRange = Stack(context)
     self.inserted = Stack(context)

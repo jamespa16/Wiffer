@@ -158,6 +158,64 @@ public func nsilRunTest(_ name: String, _ function: Function, _ arguments: NsilT
 
 ''', 1),
     ],
+    'SIL/Context.swift': [
+        ('context-requirements', 'public protocol Context {\n  var _bridged: BridgedContext { get }\n}\n',
+         '''public protocol Context {
+  var _bridged: BridgedContext { get }
+  var stageFloor: SILStage { get }
+  var currentModuleContext: ModuleDecl { get }
+  var moduleIsSerialized: Bool { get }
+  var usesOpaqueValues: Bool { get }
+  func lookupDeinit(ofNominal: NominalTypeDecl) -> Function?
+  func lookupSpecializedDeinit(ofType type: Type) -> Function?
+  func addSpecializedDeinit(ofType type: Type, _ deinitFunc: Function)
+  func getBuiltinIntegerType(bitWidth: Int) -> Type
+  func getBuiltinWordType() -> Type
+  func getTupleType(elements: [Type]) -> ASTType
+  func getTupleType(elements: [ASTType]) -> ASTType
+  func getTupleType(elements: [(label: ASTIdentifier, type: ASTType)]) -> ASTType
+  var swiftArrayDecl: NominalTypeDecl { get }
+  var swiftIntDecl: NominalTypeDecl { get }
+  var swiftInt64Decl: NominalTypeDecl { get }
+  var swiftInt32Decl: NominalTypeDecl { get }
+  var swiftInt16Decl: NominalTypeDecl { get }
+  var swiftInt8Decl: NominalTypeDecl { get }
+  var swiftUIntDecl: NominalTypeDecl { get }
+  var swiftUInt64Decl: NominalTypeDecl { get }
+  var swiftUInt32Decl: NominalTypeDecl { get }
+  var swiftUInt16Decl: NominalTypeDecl { get }
+  var swiftUInt8Decl: NominalTypeDecl { get }
+  var swiftStringDecl: NominalTypeDecl { get }
+  var swiftMutableSpan: NominalTypeDecl { get }
+  func lookupFunction(name: String) -> Function?
+  func lookupWitnessTable(for conformance: Conformance) -> WitnessTable?
+  func substituteOpaqueTypes(in conformance: Conformance) -> Conformance
+  func lookupVTable(for classDecl: NominalTypeDecl) -> VTable?
+  func lookupSpecializedVTable(for classType: Type) -> VTable?
+  func lookupStdlibFunction(name: StaticString) -> Function?
+}
+''', 1),
+        ('context-requirements', '  var notifyInstructionChanged: (Instruction) -> () { get }\n}\n',
+         '''  var notifyInstructionChanged: (Instruction) -> () { get }
+  func verifyIsTransforming(function: Function)
+  func verifyModifying(instruction: Instruction)
+  func notifyInstructionsChanged()
+  func notifyCallsChanged()
+  func notifyBranchesChanged()
+  func notifyEffectsChanged()
+  func hasChanged(_ kind: BridgedContext.NotificationKind) -> Bool
+  func createGlobalVariable(name: String, type: Type, linkage: Linkage, isLet: Bool, markedAsUsed: Bool) -> GlobalVariable
+  func splitBlock(before inst: Instruction) -> BasicBlock
+  func splitBlock(after inst: Instruction) -> BasicBlock
+  func createBlock(after block: BasicBlock) -> BasicBlock
+  func erase(instruction: Instruction, salvageDebugInfo: Bool)
+  func erase(instruction: Instruction)
+  func erase(instructionIncludingAllUsers inst: Instruction)
+  func erase(block: BasicBlock)
+  func salvageDebugInfo(of instruction: Instruction)
+}
+''', 1),
+    ],
     'SIL/Utilities/Verifier.swift': [
         ('registration', 'private protocol VerifiableInstruction', 'protocol VerifiableInstruction', 1),
         ('registration', Cut('func registerVerifier() {', None),
@@ -167,21 +225,16 @@ public func nsilVerify(_ function: Function, _ context: NsilContext) {
 }
 ''', 1),
     ],
-    'SIL/Utilities/ForwardingUtils.swift': [
-        ('open-existential', '= ValueSet(context)', '= ValueSet(NsilAnyContext(context))', 3),
-        ('open-existential', '= Stack(context)', '= Stack(NsilAnyContext(context))', 1),
-    ],
     'SIL/Utilities/BorrowUtils.swift': [
         ('print', '    print(bi)\n', '    print("\\(bi)")\n', 1),
         ('print', '    print(ev)\n', '    print("\\(ev)")\n', 1),
-        ('open-existential', 'incomingOperand.value.getEnclosingValues(context)',
-         'EnclosingValues(initialValue: incomingOperand.value, context: context)', 1),
-        ('open-existential', 'incomingOperand.value.getBorrowIntroducers(context)',
-         'nsilBorrowIntroducers(incomingOperand.value, context)', 1),
-        ('open-existential', 'value.lookThroughBorrowedFromUser.getEnclosingValues(context)',
-         'EnclosingValues(initialValue: value.lookThroughBorrowedFromUser, context: context)', 1),
-        ('open-existential', 'value.lookThroughBorrowedFromUser.getBorrowIntroducers(context)',
-         'nsilBorrowIntroducers(value.lookThroughBorrowedFromUser, context)', 1),
+        ('any-context', 'public struct BorrowIntroducers<Ctxt: Context> :', 'public struct BorrowIntroducers :', 1),
+        ('any-context', 'public struct EnclosingValues<Ctxt: Context> :', 'public struct EnclosingValues :', 1),
+        ('any-context', '  let context: Ctxt\n', '  let context: any Context\n', 2),
+        ('any-context', 'getBorrowIntroducers<Ctxt: Context>(\n    _ context: Ctxt\n  ) -> LazyMapSequence<BorrowIntroducers<Ctxt>,',
+         'getBorrowIntroducers(\n    _ context: any Context\n  ) -> LazyMapSequence<BorrowIntroducers,', 1),
+        ('any-context', 'getEnclosingValues<Ctxt: Context>(_ context: Ctxt) -> EnclosingValues<Ctxt> {',
+         'getEnclosingValues(_ context: any Context) -> EnclosingValues {', 1),
     ],
     'SIL/DataStructures/Worklist.swift': [
         ('object-identifier', 'ObjectIdentifier(value)', 'value.nsilIdentity', 2),

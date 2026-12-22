@@ -29,7 +29,8 @@ SourceDestAddrInstruction VarDeclInstruction DebugVariableInstruction MetaInstru
 Deallocation LoadInstruction IndexingInstruction InitExistentialInstruction EnumInstruction
 MarkDependenceInstruction CopyingInstruction Allocation ScopedInstruction
 BeginBorrowInstruction AnyPackIndexInst ReturnInstruction MakeBorrowInstruction
-Simplifiable OnoneSimplifiable LateOnoneSimplifiable'''.split()
+Simplifiable OnoneSimplifiable LateOnoneSimplifiable
+SingleValueForwardingInstruction'''.split()
 PROTO = '(?:any )?(' + '|'.join(sorted(CAST_PROTOCOLS, key=len, reverse=True)) + r')\b'
 
 
@@ -100,7 +101,12 @@ def mechanical(text, module):
         c = re.sub(r'(?<![.\w])SourceRange\b', 'ASTSourceRange', c)
         return re.sub(r'(?<![.\w])Diagnostic(?=\W)(?!:)', 'SILDiagnostic', c)
     text = code_lines(text, names)
+    # [any-context] Embedded Swift can't call a generic function with, or on, an
+    # existential, and the sources do both all the time. A context fits into an
+    # existential without boxing.
+    text = code_lines(text, lambda c: re.sub(r'\bsome (Mutating)?Context\b', r'any \1Context', c))
     # [protocol-casts]
+    text = re.sub(r'\bas(\??) \(SingleValueInstruction & ForwardingInstruction\)', r'as\1 SingleValueForwardingInstruction', text)
     text = rewrite_case_let(text)
     def casts(c):
         c = re.sub(r'\s+as\? ' + PROTO, r'.nsilAs\1', c)

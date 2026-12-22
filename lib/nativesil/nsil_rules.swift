@@ -68,7 +68,7 @@ func nsilOwnership(of v: BridgedValue) -> NsilOwnership {
   if !f.hasOwnership() { return .None }
   if isResult { return n.storedOwnership }
 
-  let type = n.valueType
+  let type = n.nsilValueType
   var isTrivial: Bool { type.isAddress() || type.isTrivial(f) }
   func apply(_ r: NsilResultRule) -> NsilOwnership {
     switch r {
@@ -554,7 +554,7 @@ extension BridgedValue {
 private func nsilAddressEscapes(_ address: SwiftObject) -> Bool {
   var work = [address], seen: Set<SwiftObject> = [address]
   while let p = work.popLast() {
-    if !p.getAs(NsilValueNode.self).valueType.isAddress() { continue }
+    if !p.getAs(NsilValueNode.self).nsilValueType.isAddress() { continue }
     var u = p.getAs(NsilValueNode.self).firstUse
     while let q = u {
       let use = BridgedOperand(op: q), user = use.getUser()

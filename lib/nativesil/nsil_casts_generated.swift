@@ -506,9 +506,55 @@ extension Instruction {
     default: return nil
     }
   }
+
+  /// `as? (SingleValueInstruction & ForwardingInstruction)`
+  public final var nsilAsSingleValueForwardingInstruction: (SingleValueInstruction & ForwardingInstruction)? {
+    switch nsilKind {
+    case .upcastInst: return unsafeDowncast(self, to: UpcastInst.self)
+    case .uncheckedRefCastInst: return unsafeDowncast(self, to: UncheckedRefCastInst.self)
+    case .uncheckedValueCastInst: return unsafeDowncast(self, to: UncheckedValueCastInst.self)
+    case .convertFunctionInst: return unsafeDowncast(self, to: ConvertFunctionInst.self)
+    case .refToBridgeObjectInst: return unsafeDowncast(self, to: RefToBridgeObjectInst.self)
+    case .bridgeObjectToRefInst: return unsafeDowncast(self, to: BridgeObjectToRefInst.self)
+    case .thinToThickFunctionInst: return unsafeDowncast(self, to: ThinToThickFunctionInst.self)
+    case .implicitActorToOpaqueIsolationCastInst: return unsafeDowncast(self, to: ImplicitActorToOpaqueIsolationCastInst.self)
+    case .unconditionalCheckedCastInst: return unsafeDowncast(self, to: UnconditionalCheckedCastInst.self)
+    case .markDependenceInst: return unsafeDowncast(self, to: MarkDependenceInst.self)
+    case .dropDeinitInst: return unsafeDowncast(self, to: DropDeinitInst.self)
+    case .markUnresolvedNonCopyableValueInst: return unsafeDowncast(self, to: MarkUnresolvedNonCopyableValueInst.self)
+    case .markUnresolvedReferenceBindingInst: return unsafeDowncast(self, to: MarkUnresolvedReferenceBindingInst.self)
+    case .copyableToMoveOnlyWrapperValueInst: return unsafeDowncast(self, to: CopyableToMoveOnlyWrapperValueInst.self)
+    case .moveOnlyWrapperToCopyableValueInst: return unsafeDowncast(self, to: MoveOnlyWrapperToCopyableValueInst.self)
+    case .moveOnlyWrapperToCopyableBoxInst: return unsafeDowncast(self, to: MoveOnlyWrapperToCopyableBoxInst.self)
+    case .uncheckedOwnershipInst: return unsafeDowncast(self, to: UncheckedOwnershipInst.self)
+    case .borrowedFromInst: return unsafeDowncast(self, to: BorrowedFromInst.self)
+    case .markUninitializedInst: return unsafeDowncast(self, to: MarkUninitializedInst.self)
+    case .functionExtractIsolationInst: return unsafeDowncast(self, to: FunctionExtractIsolationInst.self)
+    case .tupleInst: return unsafeDowncast(self, to: TupleInst.self)
+    case .tupleExtractInst: return unsafeDowncast(self, to: TupleExtractInst.self)
+    case .tuplePackExtractInst: return unsafeDowncast(self, to: TuplePackExtractInst.self)
+    case .structInst: return unsafeDowncast(self, to: StructInst.self)
+    case .structExtractInst: return unsafeDowncast(self, to: StructExtractInst.self)
+    case .enumInst: return unsafeDowncast(self, to: EnumInst.self)
+    case .uncheckedEnumDataInst: return unsafeDowncast(self, to: UncheckedEnumDataInst.self)
+    case .initExistentialRefInst: return unsafeDowncast(self, to: InitExistentialRefInst.self)
+    case .openExistentialRefInst: return unsafeDowncast(self, to: OpenExistentialRefInst.self)
+    case .openCOMExistentialInst: return unsafeDowncast(self, to: OpenCOMExistentialInst.self)
+    case .openExistentialValueInst: return unsafeDowncast(self, to: OpenExistentialValueInst.self)
+    case .openExistentialBoxValueInst: return unsafeDowncast(self, to: OpenExistentialBoxValueInst.self)
+    case .differentiableFunctionInst: return unsafeDowncast(self, to: DifferentiableFunctionInst.self)
+    case .linearFunctionInst: return unsafeDowncast(self, to: LinearFunctionInst.self)
+    case .differentiableFunctionExtractInst: return unsafeDowncast(self, to: DifferentiableFunctionExtractInst.self)
+    case .linearFunctionExtractInst: return unsafeDowncast(self, to: LinearFunctionExtractInst.self)
+    default: return nil
+    }
+  }
 }
 
 extension Value {
+  public var nsilAsSingleValueForwardingInstruction: (SingleValueInstruction & ForwardingInstruction)? {
+    nsilInstruction?.nsilAsSingleValueForwardingInstruction
+  }
   public var nsilAsForwardingInstruction: ForwardingInstruction? { nsilInstruction?.nsilAsForwardingInstruction }
   public var nsilAsConversionInstruction: ConversionInstruction? { nsilInstruction?.nsilAsConversionInstruction }
   public var nsilAsOwnershipTransitionInstruction: OwnershipTransitionInstruction? { nsilInstruction?.nsilAsOwnershipTransitionInstruction }

@@ -220,6 +220,7 @@ public struct BridgedMultiValueResult {
 
 public struct OptionalBridgedInstruction {
   public var obj: OptionalSwiftObject
+  public init() { self.init(nil) }
   public init(_ obj: OptionalSwiftObject) { self.obj = obj }
 }
 
@@ -299,8 +300,8 @@ public struct BridgedInstruction {
   }
   var resultTypes: [BridgedType] {
     switch kind.category {
-    case .single: return [node.valueType]
-    case .multiple: return node.extra!.results.map { $0.getAs(NsilValueNode.self).valueType }
+    case .single: return [node.nsilValueType]
+    case .multiple: return node.extra!.results.map { $0.getAs(NsilValueNode.self).nsilValueType }
     default: return []
     }
   }
@@ -564,7 +565,7 @@ public struct BridgedInstruction {
     ApplySite_getSubstitutedCalleeType().node.function!.coroutineKind == 3
   }
   public func PartialApplyInst_getExecutionSemantics() -> BridgedOptionalExecutionSemantics {
-    BridgedOptionalExecutionSemantics(node.valueType.ast.node.function?.executionSemantics)
+    BridgedOptionalExecutionSemantics(node.nsilValueType.ast.node.function?.executionSemantics)
   }
   public func PartialApplyInst_isOnStack() -> Bool { flags[NsilBit.onStack] }
   public func PartialApplyInst_hasUnknownResultIsolation() -> Bool { flags[NsilBit.unknownIsolation] }
@@ -687,7 +688,7 @@ public struct BridgedInstruction {
   }
   public func KeyPathInst_getStaticInstanceClassType() -> BridgedType { node.detail?.loweredTypes.first ?? BridgedType() }
   public func TypeValueInst_getParamType() -> BridgedCanType { detailType(0) }
-  public func AllocPackInst_getPackType() -> BridgedCanType { node.valueType.getCanType() }
+  public func AllocPackInst_getPackType() -> BridgedCanType { node.nsilValueType.getCanType() }
   public func PackLengthInst_getPackType() -> BridgedCanType { detailType(0) }
   public func AnyPackIndexInst_getIndexedPackType() -> BridgedCanType { detailType(0) }
   public func ScalarPackIndexInst_getComponentIndex() -> Int { field }

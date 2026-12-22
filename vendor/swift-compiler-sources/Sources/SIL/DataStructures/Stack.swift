@@ -71,7 +71,7 @@ public struct Stack<Element> : CollectionLikeSequence {
     }
   }
   
-  public init(_ context: some Context) { self.bridgedContext = context._bridged }
+  public init(_ context: any Context) { self.bridgedContext = context._bridged }
 
   public func makeIterator() -> Iterator {
     return Iterator(slab: firstSlab, index: 0, lastSlab: lastSlab, endIndex: endIndex)
@@ -240,7 +240,7 @@ public struct StackWithCount<Element> : CollectionLikeSequence {
   
   public typealias Iterator = Stack<Element>.Iterator
   
-  public init(_ context: some Context) {
+  public init(_ context: any Context) {
     self.underlyingStack = Stack<Element>(context)
   }
   

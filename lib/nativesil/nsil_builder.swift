@@ -392,7 +392,7 @@ public struct BridgedBuilder {
     let f = function
     for r in i.node.extra!.results {
       let n = r.getAs(NsilValueNode.self)
-      n.storedOwnership = f == nil || n.valueType.isTrivial(f!) ? .None : i.node.storedOwnership
+      n.storedOwnership = f == nil || n.nsilValueType.isTrivial(f!) ? .None : i.node.storedOwnership
     }
     return i
   }
@@ -678,6 +678,9 @@ public struct NsilInstSpec {
   public var environment: BridgedGenericEnvironment? = nil
   public var variable: BridgedSILDebugVariable? = nil
   public var keyPathFunctions: [[Function]]? = nil
+  /// The values that define the opened types that the instruction mentions, if the client
+  /// knows them. Otherwise they are looked up among the registered archetypes.
+  public var typeDependentOperands: [Value]? = nil
   /// Instead of the ownership that follows from the operands.
   public var forwardingOwnership: Ownership? = nil
   /// What the text says and nothing here represents, to be printed again.
@@ -733,7 +736,8 @@ extension NsilModule {
 
     let mentioned = s.formalTypes + s.loweredTypes.map { $0.ast } + s.substitutions.replacements
       + (s.kind.category == .single ? [s.types[0].ast] : [])
-    let dependent = typeDependentOperands(mentioned).filter { !operands.contains($0) }
+    let dependent = s.typeDependentOperands?.map { $0.bridged.obj }
+      ?? typeDependentOperands(mentioned).filter { !operands.contains($0) }
     let p = makeInst(s.kind, s.location.location, operands: operands, typeDependent: dependent,
                      type: category == .single ? s.types[0] : BridgedType(), extra: extra)
     let n = nsilInst(p)
@@ -761,7 +765,7 @@ extension NsilModule {
           let v = r.getAs(NsilValueNode.self)
           if let o = s.resultOwnership, k < o.count { v.storedOwnership = o[k]._bridged } else if let f {
             // begin_cow_mutation returns an owned buffer.
-            v.storedOwnership = v.valueType.isTrivial(f) ? .None : s.kind == .beginCOWMutationInst ? .Owned : n.storedOwnership
+            v.storedOwnership = v.nsilValueType.isTrivial(f) ? .None : s.kind == .beginCOWMutationInst ? .Owned : n.storedOwnership
           }
         }
       }
@@ -771,4 +775,46 @@ extension NsilModule {
     insert(p, in: b.obj, before: nil)
     return p.getAs(Instruction.self)
   }
+}
+
+// MARK: - The order of uses and predecessors
+
+extension NsilModule {
+  /// New uses and predecessors go to the front of their list, as upstream's do. A pass that
+  /// walks a list sees its order, so a client that reads SIL can restore the original one.
+  /// False if `uses` is not exactly what uses the value now; nothing is changed then.
+  public func setUseOrder(of value: Value, _ uses: [Operand]) -> Bool {
+    let v = value.bridged.obj
+    if !nsilIsPermutation(uses.map { $0.bridged.op }, first: v.getAs(NsilValueNode.self).firstUse, next: { $0.pointee.nextUse }) { return false }
+    for u in uses { u.bridged.op.unlink() }
+    for u in uses.reversed() { u.bridged.op.link(to: v) }
+    return true
+  }
+  /// The predecessors with an edge each: a block with two edges to `block` is there twice.
+  public func setPredecessorOrder(of block: BasicBlock, _ predecessors: [BasicBlock]) -> Bool {
+    let b = block.bridged.obj
+    var edges: [UnsafeMutablePointer<NsilSuccessor>] = []
+    var s = nsilBlock(b).firstPred
+    while let e = s { edges.append(e); s = e.pointee.next }
+    if edges.count != predecessors.count { return false }
+    var order: [UnsafeMutablePointer<NsilSuccessor>] = []
+    var byBlock: [SwiftObject: [UnsafeMutablePointer<NsilSuccessor>]] = [:]
+    for e in edges.reversed() { byBlock[e.pointee.terminator.getAs(NsilInstNode.self).parent!, default: []].append(e) }
+    for p in predecessors {
+      guard let e = byBlock[p.bridged.obj]?.popLast() else { return false }
+      order.append(e)
+    }
+    for e in edges { e.unlink() }
+    for e in order.reversed() { e.link(to: b) }
+    return true
+  }
+}
+
+private func nsilIsPermutation<T>(_ list: [UnsafeMutablePointer<T>], first: UnsafeMutablePointer<T>?,
+                                  next: (UnsafeMutablePointer<T>) -> UnsafeMutablePointer<T>?) -> Bool {
+  var left = Set(list)
+  if left.count != list.count { return false }
+  var p = first
+  while let q = p { if left.remove(q) == nil { return false }; p = next(q) }
+  return left.isEmpty
 }

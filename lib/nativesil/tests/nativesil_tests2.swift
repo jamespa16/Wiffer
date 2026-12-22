@@ -94,6 +94,20 @@ func ntTestTypes(_ t: Tests, _ w: NtWorld) {
     // An answer changes when a declaration does.
     _ = mystery.nsilSetFields([("v", w.i64.rawType.bridged, false)])
     t.check(m.isTrivial(in: f), "a later declaration counts")
+    // Modules keep their own declarations: a program's type may have a stdlib type's name.
+    let other = w.ast.makeStruct("Int", in: w.main)
+    _ = other.nsilSetFields([("object", w.c.rawType.bridged, false)])
+    let shadow = BridgedType(w.ast.nominalType(other)).type
+    t.check(shadow != w.int && !shadow.isTrivial(in: f) && w.int.isTrivial(in: f), "types of the same name")
+    // A generic class: the fields of the superclass get the arguments of the extends clause.
+    let p0 = w.ast.genericParam(depth: 0, index: 0)
+    let box = w.ast.makeClass("Box", in: w.main, w.ast.genericSignature([p0]))
+    _ = box.nsilSetFields([("value", p0, false)])
+    let sub = w.ast.makeClass("IntBox", in: w.main, superclass: w.ast.nominalType(box, [w.i64.rawType.bridged]))
+    _ = sub.nsilSetFields([("more", w.ast.nominalType(box, [w.c.rawType.bridged]), false)])
+    let ib = BridgedType(w.ast.nominalType(sub)).type.getNominalFields(in: f)
+    t.check(ib?.count == 2 && ib?[0].objectType == w.i64, "inherited generic field")
+    t.check(ib?[1].objectType.getNominalFields(in: f)?[0].objectType == w.c, "generic field")
     // Move-only and recursive types.
     let mo = w.ast.makeStruct("File", in: w.main)
     _ = mo.nsilSetFields([("fd", w.i64.rawType.bridged, false)])
@@ -255,7 +269,7 @@ func ntTestWalkers(_ t: Tests, _ w: NtWorld) {
     _ = stack
     t.check(loaded.uses.endingLifetime.singleElement?.instruction is DestroyValueInst, "lifetime-ending use")
     var intro = ""
-    for v in nsilBorrowIntroducers(x.instance, f.context) { intro += String(BridgedStringRef(v.value.definingInstruction!.bridged.kind.name)) }
+    for v in (x.instance as any Value).getBorrowIntroducers(f.context) { intro += String(BridgedStringRef(v.value.definingInstruction!.bridged.kind.name)) }
     t.equal(intro, "begin_borrow", "borrow introducers")
     t.check(!findPointerEscapingUse(of: loaded) && f.native.isCleared, "no pointer escape")
 }
