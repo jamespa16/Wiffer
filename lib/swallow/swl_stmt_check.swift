@@ -95,7 +95,7 @@ extension SwlSema {
         return answer
     }
     func lookup(_ name: SwlName, inModule module: SwlDecl, from context: SwlDecl) -> [SwlDecl] {
-        (module.memberTable[name] ?? []).filter { isVisible($0, from: context) }
+        (module.memberTable[name] ?? []).filter { isUsable($0, from: context) }
     }
 }
 

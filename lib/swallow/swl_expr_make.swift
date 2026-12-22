@@ -143,7 +143,7 @@ extension SwlExprChecker {
                 return error(syntax, "static member '\(types.text(name))' cannot be used on instance of type '\(types.text(base.selfNominal!.name))'")
             }
             target = unresolved(.unresolvedDot, name, range, [target], labels == nil ? [] : .compound)
-            body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function })
+            body.alternatives.append(sema.lookupInModules(name, from: context).filter { $0.kind == .function && sema.isUsable($0, from: context) })
             body[target].decl = Int32(body.alternatives.count - 1)
             return target
         }
@@ -174,12 +174,12 @@ extension SwlExprChecker {
     /// that has it, or the module.
     func lookup(_ name: SwlName) -> (found: [SwlDecl], base: SwlDecl?) {
         let (found, base) = sema.lookupUnqualified(name, from: context)
-        return (found.filter { $0.kind != .macro && $0.kind != .extension && !$0.kind.isOperator && $0.kind != .precedenceGroup }, base)
+        return (found.filter { $0.kind != .macro && $0.kind != .extension && !$0.kind.isOperator && $0.kind != .precedenceGroup && sema.isUsable($0, from: context) }, base)
     }
 
     /// An operator's functions, wherever they are declared: at the top level and in
     /// types, whether or not they are seen from here.
-    func operators(_ name: SwlName) -> [SwlDecl] { sema.operatorFunctions(name).filter { sema.isVisible($0, from: context) } }
+    func operators(_ name: SwlName) -> [SwlDecl] { sema.operatorFunctions(name).filter { sema.isUsable($0, from: context) } }
 
     /// `$0`
     private func anonymous(_ text: String, _ syntax: DeclReferenceExprSyntax) -> Int32 {

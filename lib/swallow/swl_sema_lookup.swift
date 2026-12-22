@@ -142,6 +142,14 @@ extension SwlSema {
         case .public, .open: return true
         }
     }
+    /// Whether code in `context` can name it: not what only the stdlib's own inlined code can.
+    func isUsable(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
+        guard isVisible(decl, from: context) else { return false }
+        let module = context.kind == .module ? context : context.module
+        if decl.module === module || decl.kind == .module || decl.module?.name == names.SwiftShims || module?.name == names.SwiftShims { return true }
+        if access(of: decl) < .public { return false }
+        return decl.attributes.isEmpty || !decl.attributes.contains { types.text($0.name) == "_spi" }
+    }
     private func isStdlibPair(_ a: SwlDecl, _ b: SwlDecl?) -> Bool {
         a.module?.name == names.SwiftShims || a.module === swift && has(a, names.usableFromInline)
             || a.module === swift && b?.name == names.SwiftShims

@@ -14,6 +14,12 @@
 // variables it mentions, and what is found is put into the state for good
 // (swl_stmt_check.swift).
 
+#if SWL_TRACE
+/// A place in the source: what is in it is traced.
+nonisolated(unsafe) var swlTracedPlace = -1
+nonisolated(unsafe) var swlTraces = false
+#endif
+
 /// One way to give every variable in scope a type.
 struct SwlSolution {
     /// What it adds to the score.
@@ -63,6 +69,11 @@ extension SwlExprChecker {
             let parts = components()
             if parts.count > 1 { solve(parts: parts, &out, base); return }
             let best = bestBindings()
+            #if SWL_TRACE
+            trace("state")
+            for id in scopeConstraints where states[Int(id)] != .retired { trace("  " + text(constraints[Int(id)])) }
+            if let best { trace("  best $\(best.variable): " + best.bindings.map { sema.text(simplify($0.type)) }.joined(separator: ", ") + " exact \(best.exactCount)") }
+            #endif
             if let best, best.exactCount == 1 {
                 if best.bindings.count == 1, best.defaults.isEmpty, !best.literals.contains(where: \.isViable) {
                     bind(best.variable, best.bindings[0])
@@ -90,11 +101,27 @@ extension SwlExprChecker {
             }
             if out.count >= SwlExprChecker.maxSolutions { isTooComplex = true; failed = true; return }
             out.append(solution(base))
+            #if SWL_TRACE
+            trace("SOLUTION \(score.w0) \(score.w1) \(score.w2) \(score.w3) \(score.w4)")
+            #endif
             if bestScore == nil || score < bestScore! { bestScore = score }
             return
         }
     }
     private func isDelayedKeyPath(_ s: SwlBindingSet) -> Bool { false }
+
+    #if SWL_TRACE
+    // For tools/swallow/oracle: SWL_TRACE is never defined for Wiffer.
+    func trace(_ line: String) { if swlTraces { print(String(repeating: " ", count: min(depth, 40)) + line) } }
+    func text(_ c: SwlConstraint) -> String {
+        var out = "\(c.kind) " + sema.text(simplify(c.a))
+        if !c.b.isNone { out += " -> " + sema.text(simplify(c.b)) }
+        if c.proto >= 0 { out += " : " + types.text(sema.decls[Int(c.proto)].name) }
+        if !c.name.isEmpty { out += " ." + types.text(c.name) }
+        if c.kind == .disjunction { out += " of \(choices[Int(c.extra)].count)" }
+        return out + " @\(body[c.loc.node].start)"
+    }
+    #endif
 
     // MARK: Components
 
@@ -326,6 +353,9 @@ extension SwlExprChecker {
             return !failed
         }
         reset()
+        #if SWL_TRACE
+        swlTraces = Int(body[target.node].start) <= swlTracedPlace && swlTracedPlace <= Int(body[target.node].end)
+        #endif
         generate(&target)
         var solutions: [SwlSolution] = []
         if !failed {

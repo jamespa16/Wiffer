@@ -471,6 +471,9 @@ extension SwlExprChecker {
                 let m = mark()
                 let count = out.count
                 attempt(choice, i, c)
+                #if SWL_TRACE
+                trace("try @\(body[c.loc.node].start) \(choice.kind) " + (d.map { sema.key($0) + " " + sema.describe($0) } ?? "\(choice.restriction) \(sema.text(choice.base))") + (favored.contains(i) ? " favoured" : "") + (failed ? " FAILED" : ""))
+                #endif
                 if !failed { solve(&out, base) }
                 undo(to: m)
                 if out.count > count {

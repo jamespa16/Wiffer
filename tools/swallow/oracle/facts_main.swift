@@ -1,11 +1,12 @@
 // swallow-facts: runs lib/swallow's declaration checker over source files and
 // prints what it found (swl_sema_facts.swift), for oracle.py to compare with swiftc.
 //
-//   swallow-facts [-D name] [--facts module] [--time] [--conformances | --expressions] --module Swift @list --module m <files>
+//   swallow-facts [-D name] [--facts module] [--time] [--conformances | --expressions [--trace offset]] --module Swift @list --module m <files>
 //
 // --conformances lists `Type: Protocol (module m)` instead, as tools/swallow/reached.txt
 // has the witness tables. --expressions prints the typed tree of every body
-// (swl_expr_facts.swift), for expressions.py.
+// (swl_expr_facts.swift), for expressions.py; with --trace also how the solver
+// went about the expression at that place.
 //
 // A development tool for the host: it isn't Embedded, unlike everything it calls.
 
@@ -55,6 +56,7 @@ func megabytes() -> Int {
             case "--time": time = true
             case "--conformances": tables = true
             case "--expressions": expressions = true
+            case "--trace": swlTracedPlace = Int(args.removeFirst()) ?? -1
             case "--quiet": quiet = true
             case "--module": modules.append((args.removeFirst(), []))
             default:

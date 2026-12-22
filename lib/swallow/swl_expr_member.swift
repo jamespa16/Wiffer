@@ -34,15 +34,14 @@ extension SwlExprChecker {
             if !up.isNone { add(members(name, of: up)) }
         default: break
         }
-        out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator }
+        out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator || !sema.isUsable($0, from: context) }
         memberCache[SwlMemberKey(type: key, name: name)] = out
         return out
     }
 
     /// Whether calling or changing it changes the value it is a member of.
     func isMutating(_ d: SwlDecl) -> Bool {
-        if d.kind == .function { return sema.params(of: d).isEmpty || true ? d.modifiers.contains(.mutating) : false }
-        return false
+        d.kind == .function && d.modifiers.contains(.mutating)
     }
     func hasMutatingGetter(_ d: SwlDecl) -> Bool {
         if d.nominalParent?.kind == .class { return false }
@@ -59,7 +58,7 @@ extension SwlExprChecker {
     func isSettable(_ d: SwlDecl, _ base: SwlType, _ node: Int32) -> Bool {
         if d.kind == .variable, d.modifiers.contains(.let) {
             // In an initialiser, once.
-            guard d.isInTypeContext, isAssigned(node), d.binding?.initializer == nil || true else { return !d.isInTypeContext && isAssigned(node) && d.binding?.initializer == nil && d.binding != nil }
+            guard d.isInTypeContext, isAssigned(node) else { return !d.isInTypeContext && isAssigned(node) && d.binding?.initializer == nil && d.binding != nil }
             var at = Optional(context)
             while let f = at, !f.kind.isFunction { at = f.parent }
             guard let f = at, f.kind == .initializer, f.nominalParent === d.nominalParent || d.isStatic else { return false }
@@ -258,7 +257,6 @@ extension SwlExprChecker {
                 t = local
                 if isInout(t) { t = lvalue(types.typeOperand(t, 0)) }
                 else if !d.modifiers.contains(.let) { t = lvalue(t) }
-                else if types.kind(t) == .variable, options(t).contains(.lvalue), false { t = rvalue(t) }
             } else {
                 t = sema.variableType(of: d)
                 if d.modifiers.contains(.weak), object(t) == nil { t = optional(t) }

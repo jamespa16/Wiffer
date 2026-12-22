@@ -38,7 +38,7 @@ fi
 if [[ ! -f $O/swallow-facts || -n "$(find $O/libSwlFront.a $T/facts_main.swift lib/swallow/swl_sema*.swift lib/swallow/swl_expr*.swift lib/swallow/swl_stmt*.swift -newer $O/swallow-facts | head -1)" ]]; then
 rm -rf $O/src $O/swallow-facts; mkdir -p $O/src
 for f in $(ls lib/swallow/*.swift | grep 'swl_\(sema\|expr\|stmt\)') $T/facts_main.swift; do { printf '@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) @testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
-"$SWIFT" -Onone -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
+"$SWIFT" -Onone -D SWL_TRACE -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
   -I $O $O/src/*.swift $O/libSwlFront.a -o $O/swallow-facts 2> $O/facts.log || { grep error: $O/facts.log; exit 1; }
 fi
 

@@ -783,7 +783,13 @@ extension SwlSema {
     /// `@available(*, unavailable)`
     func isUnavailable(_ decl: SwlDecl) -> Bool {
         decl.attributes.contains {
-            guard types.text($0.name) == "available", case .availability(let list)? = $0.syntax.arguments, let first = list.first, first.argument.trimmedDescription == "*" else { return false }
+            guard types.text($0.name) == "available", case .availability(let list)? = $0.syntax.arguments, let first = list.first else { return false }
+            if first.argument.trimmedDescription == "swift" {
+                // The language is Swift 5.
+                for part in list { if case .availabilityLabeledArgument(let a) = part.argument, a.label.text == "obsoleted", case .version(let v) = a.value, let major = Int(v.major.text), major <= 5 { return true } }
+                return false
+            }
+            if first.argument.trimmedDescription != "*" { return false }
             return list.contains { $0.argument.trimmedDescription == "unavailable" }
         }
     }
