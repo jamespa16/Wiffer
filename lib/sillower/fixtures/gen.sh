@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 W="$1" F=lib/sillower/fixtures
 # classes.swift needs all of libwiffer: only answers.sh runs it.
-for n in ${PROGRAMS:-flow layouts numbers objects values}; do
+for n in ${PROGRAMS:-flow layouts numbers objects values existentials}; do
   p=tools/swallow/silroute/answers/$n.swift
   mkdir -p "$W/fix-$n"; cp "$p" "$W/fix-$n/main.swift"
   for o in ${OPTS:-Onone Osize}; do
@@ -14,7 +14,8 @@ for n in ${PROGRAMS:-flow layouts numbers objects values}; do
     ${H[@]+"${H[@]}"} swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -wmo \
       -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
       "-$o" -module-name "$n" -emit-sil "$W/fix-$n/main.swift" $F/prelude.swift -o "$W/fix-$n/$o.sil"
-    python3 $F/trim.py < "$W/fix-$n/$o.sil" > "$F/$n.$o.sil"
+    T=(); [[ $n == existentials ]] && T=(--tables)
+    python3 $F/trim.py ${T[@]+"${T[@]}"} < "$W/fix-$n/$o.sil" > "$F/$n.$o.sil"
     grep -v '^\[' "$W/$n/$o.up.out" > "$W/fix-$n/$o.txt"
   done
   # Upstream's levels must agree with each other too.

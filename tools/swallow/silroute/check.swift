@@ -109,8 +109,15 @@ private func scan(_ path: String) -> Text? {
     return ok ? t : nil
 }
 
-/// The functions in an ELF file's symbol table, with their sizes.
-private func symbols(_ elf: [UInt8]) -> [String: UInt64]? {
+private struct Symbols {
+    /// Functions, and whether their code is more than a trap.
+    var functions: [String: Bool] = [:]
+    /// Defined without a type: assembly.
+    var others: Set<String> = []
+}
+
+/// What an ELF file's symbol table has of functions.
+private func symbols(_ elf: [UInt8]) -> Symbols? {
     func u(_ at: Int, _ n: Int) -> Int {
         guard at >= 0, at + n <= elf.count else { return 0 }
         var v: UInt64 = 0
@@ -122,12 +129,24 @@ private func symbols(_ elf: [UInt8]) -> [String: UInt64]? {
     for k in 0 ..< count where u(sections + 64 * k + 4, 4) == 2 {
         let s = sections + 64 * k, at = u(s + 24, 8), n = u(s + 32, 8) / 24
         let strings = u(sections + 64 * u(s + 40, 4) + 24, 8)
-        var out: [String: UInt64] = [:]
+        var out = Symbols()
+        /// Is the instruction at this address there, and not `ud2`?
+        func works(_ address: Int, _ size: Int) -> Bool {
+            let segments = u(32, 8)
+            for k in 0 ..< u(56, 2) where u(segments + 56 * k, 4) == 1 {
+                let p = segments + 56 * k, start = u(p + 16, 8)
+                if address >= start && address - start < u(p + 32, 8) { return size > 0 && u(u(p + 8, 8) + address - start, 2) != 0x0b0f }
+            }
+            return false
+        }
         guard at + 24 * n <= elf.count else { return nil }
-        for i in 0 ..< n where u(at + 24 * i + 4, 1) & 15 == 2 && u(at + 24 * i + 6, 2) != 0 {
+        for i in 0 ..< n where u(at + 24 * i + 6, 2) != 0 {
+            let type = u(at + 24 * i + 4, 1) & 15
+            guard type == 2 || type == 0 else { continue }
             var from = strings + u(at + 24 * i, 4), name: [UInt8] = []
             while from < elf.count && elf[from] != 0 { name.append(elf[from]); from += 1 }
-            out[String(decoding: name, as: UTF8.self)] = UInt64(u(at + 24 * i + 16, 8))
+            let n = String(decoding: name, as: UTF8.self)
+            if type == 0 { out.others.insert(n) } else { out.functions[n] = works(u(at + 24 * i + 8, 8), u(at + 24 * i + 16, 8)) }
         }
         return out
     }
@@ -136,7 +155,8 @@ private func symbols(_ elf: [UInt8]) -> [String: UInt64]? {
 
 func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     guard let t = scan(sil) else { print("can't read \(sil)"); return false }
-    guard let bytes = hostReadFile(elf), let inside = symbols(bytes) else { print("no symbols in \(elf)"); return false }
+    guard let bytes = hostReadFile(elf), let table = symbols(bytes) else { print("no symbols in \(elf)"); return false }
+    let inside = table.functions
     var problems = SlrTally(), present = 0, references = 0, instructions = 0
     func symbol(_ k: Int32) -> String { t.symbols[k] ?? t.names[Int(k)] }
     if inside[entry] == nil { problems.add("the entry isn't there", "@" + entry) }
@@ -145,13 +165,13 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
     for k in t.names.indices {
         let s = symbol(Int32(k))
         known.insert(s)
-        guard let size = inside[s], let uses = t.uses[k] else { continue }
+        guard let works = inside[s], let uses = t.uses[k] else { continue }
         present += 1
-        if t.does[k] && size < 4 { problems.add("no more than a trap", "@" + s) }
+        if t.does[k] && !works { problems.add("no more than a trap", "@" + s) }
         for u in uses {
             references += 1
             let target = symbol(u)
-            if inside[target] != nil { continue }
+            if inside[target] != nil || table.others.contains(target) { continue }
             if t.shims.contains(u) && target.hasPrefix("wm_") { instructions += 1; continue }
             problems.add(t.uses[Int(u)] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
         }

@@ -64,3 +64,11 @@ public func preludeDeallocate(_ p: UnsafeMutableRawPointer, _ alignment: UInt, _
     var i = 0
     while i < Int(size) { p.storeBytes(of: 0xDD, toByteOffset: i, as: UInt8.self); i += 1 }
 }
+@_cdecl("_swift_typedDeallocate")
+public func preludeTypedDeallocate(_ p: UnsafeMutableRawPointer, _ alignment: UInt, _ size: UInt, _ flags: UInt64, _ type: UInt64) { preludeDeallocate(p, alignment, size, flags) }
+@_cdecl("_swift_writeToStandardOutput")
+public func preludeWrite(_ p: UnsafePointer<UInt8>?, _ n: Int) -> Int32 { 0 }
+@_cdecl("_swift_lockStandardOutput")
+public func preludeLock() {}
+@_cdecl("_swift_unlockStandardOutput")
+public func preludeUnlock() {}
