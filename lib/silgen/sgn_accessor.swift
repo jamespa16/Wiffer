@@ -8,7 +8,7 @@ extension SgnEmitter {
     func accessorBody(_ a: SwlDecl) throws(SgnError) -> SwlBody {
         guard let d = a.storage else { throw SgnError("internal error: an accessor of nothing") }
         let kind = a.accessorKind, t = sema.valueType(of: d), storage = sema.storage(of: d)
-        let isLazy = d.modifiers.contains(.lazy), isInherited = storage.read == .inherited
+        let isLazy = d.modifiers.contains(.lazy), isInheriting = storage.read == .inherited
         // A lazy one's getter has its first value in it, whose tree this goes on with.
         let b: SwlBody, at = SwlRange(Int(a.offset), Int(a.offset))
         if isLazy, kind == .get {
@@ -40,6 +40,9 @@ extension SgnEmitter {
             v.selfFlags = a.selfFlags
             b.selfDecl = v
         }
+        let isObserved = storage.write == .storedWithObservers || storage.write == .inheritedWithObservers
+        // Observers that need the old value come with this one's own getter and setter.
+        let isInherited = isInheriting && !(kind == .modify || kind == .yieldingMutate) || isInheriting && (!isObserved || hasSimpleDidSet(d))
         /// The property itself (`isDirect`), or what its own accessors say; an overridden one's.
         func place(_ value: SwlType, isDirect: Bool, asValue: Bool = false) throws(SgnError) -> Int32 {
             guard nominal != nil else { return ref(d, value) }
@@ -76,7 +79,6 @@ extension SgnEmitter {
             }
         }
         let stored = isLazy ? sema.optional(t) : t
-        let isObserved = storage.write == .storedWithObservers || storage.write == .inheritedWithObservers
         switch kind {
         case .get where isLazy:
             /// `let name = value`

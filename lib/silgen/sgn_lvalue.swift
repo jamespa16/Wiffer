@@ -262,6 +262,7 @@ extension SgnFunction {
                 return l
             case .memberRef, .subscriptRef: return try lvalue(s, .borrowedObject)
             case .declRef where sema.decls[Int(n.decl)].kind == .variable:
+                if isMutable(sema.decls[Int(n.decl)]) { return try lvalue(s, .borrowedAddress) }
                 // Lent until the end of the scope around (emitImmediateBaseValue).
                 let l = try lvalue(s, .borrowedObject)
                 let v = try project(l.parts[0], nil, l)
@@ -318,6 +319,7 @@ extension SgnFunction {
         return types.kind(t) == .function
     }
     func isMutable(_ d: SwlDecl) -> Bool {
+        if d.isParameter || d === selfDecl, let at = variables[d.id], at.box != nil, at.value.bridged.getType().isMoveOnly() { return at.enforcement >= 0 }
         if d.modifiers.contains(.let) { return false }
         return !d.isParameter || !(variables[d.id].map { $0.box == nil && $0.enforcement == 0 && !d.selfFlags.contains(.inout) && !isInOut(d) } ?? true)
     }
@@ -633,6 +635,11 @@ extension SgnFunction {
     func borrowedValue(_ l: SgnLValue) throws(SgnError) -> SgnValue {
         let base = try drill(l)
         let v = try project(l.parts[l.parts.count - 1], base, l)
+        if let x = v.value, !v.isAddress, x.bridged.getType().isMoveOnly(), x.bridged.getOwnership() == .Owned, !v.hasCleanup {
+            let b = try beginBorrow(x)
+            access(.endBorrow(b))
+            return SgnValue(b)
+        }
         return v.hasCleanup ? try borrowed(v) : v
     }
 

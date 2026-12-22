@@ -354,7 +354,7 @@ extension SgnFunction {
         }
         if let at = variables[d.id], !(at.value.bridged.getType().ast.node.kind.isReference) {
             if !at.value.bridged.getType().isAddress() { return try rvalue(t, try readLet(at.value, want)) }
-            if !isMutable(d) { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
+            if !isMutable(d), !at.value.bridged.getType().isMoveOnly() { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
         }
         return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects) }
     }

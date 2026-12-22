@@ -293,7 +293,7 @@ extension SgnEmitter {
     func isGlobal(_ d: SwlDecl) -> Bool { d.kind == .variable && !d.isLocal && !d.isParameter && (d.parent?.kind == .module || d.isStatic) }
     /// Whether it gets its value when it is first used, not from the statements of the
     /// main file.
-    func isLazyGlobal(_ d: SwlDecl) -> Bool { isGlobal(d) && (d.isStatic || d.file != mainFile || d.module !== mainModule) }
+    func isLazyGlobal(_ d: SwlDecl) -> Bool { isGlobal(d) && (d.isStatic || d.file != mainFile || d.module !== mainModule || has(d, "section") || has(d, "_section")) }
     func global(_ d: SwlDecl) -> GlobalVariable? {
         if let g = globals[d.id] { return g }
         guard isGlobal(d) else { return nil }
@@ -302,6 +302,13 @@ extension SgnEmitter {
         let made = module.makeGlobal(name, BridgedType(lowered(sema.referenceType(of: d), BridgedGenericSignature())),
                                      linkage: isOurs ? .Public : .PublicExternal, isLet: d.modifiers.contains(.let))
         globals[d.id] = made
+        if let made {
+            let g = SwiftObject(made).getAs(NsilGlobalNode.self)
+            g.nsilMarkedAsUsed = has(d, "used") || has(d, "_used")
+            for a in d.attributes where ["section", "_section"].contains(types.text(a.name)) {
+                if let q = quoted(a) { g.nsilOtherAttributes.append(ast.string("[section \"" + q + "\"]")) }
+            }
+        }
         return made
     }
     /// Whether a global's initial value has been made.

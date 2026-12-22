@@ -50,8 +50,7 @@ extension SgnFunction {
     private func wholeParameter(_ t: SwlType, isInOut: Bool, isLoaded: Bool = true) throws(SgnError) -> SgnValue {
         let a = try nextParameter(), convention = conventionOfLast()
         if isInOut {
-            let v = a.bridged.getType().isMoveOnly() ? try markUnresolved(a, 3) : a
-            return SgnValue(v, isLValue: true)
+            return SgnValue(a, isLValue: true)
         }
         let isOwned = convention == .Direct_Owned || convention == .Indirect_In
         var v = isOwned && !isTrivial(a) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)
@@ -71,7 +70,7 @@ extension SgnFunction {
     func bind(_ d: SwlDecl, _ p: SwlParam) throws(SgnError) {
         argumentCount += 1
         let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
-        let isMutable = isInOut || d.selfFlags.contains(.noImplicitCopy) && p.flags.contains(.owned) || isConsuming(d)
+        let isMutable = isInOut || p.flags.contains([.owned, .noImplicitCopy]) || isConsuming(d)
         let v = isWhole(t) ? try wholeParameter(t, isInOut: isInOut) : try single(try parameterValue(t, isInOut: isInOut))
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let name = types.text(d.name), st = value.bridged.getType()
@@ -81,15 +80,15 @@ extension SgnFunction {
             return
         }
         if isMutable, !isInOut {
-            let i = try SgnBoxInit(self, d, nil, argument: n)
+            let i = try SgnBoxInit(self, d, nil, argument: st.isMoveOnly() ? 0 : n, isVar: true)
             try i.store(self, try plusOne(v), isInit: true)
             return try i.finish(self)
         }
         if isInOut {
-            let shown = (value as? MarkUnresolvedNonCopyableValueInst)?.operand.value ?? value
-            try debugValue(shown, name, isLet: false, argument: n)
-            variables[d.id] = SgnVarLoc(value: value, box: nil, enforcement: st.isMoveOnly() || true ? staticEnforcement : 0)
-            push(.endFormalScope(value))
+            try debugValue(value, name, isLet: false, argument: n)
+            let held = st.isMoveOnly() ? try markUnresolved(value, 1) : value
+            variables[d.id] = SgnVarLoc(value: held, box: nil, enforcement: st.isMoveOnly() || true ? staticEnforcement : 0)
+            push(.endFormalScope(held))
             return
         }
         var held = value, isCopy = false
@@ -98,9 +97,17 @@ extension SgnFunction {
                 held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
                 try debugValue(value, name, isLet: true, argument: n)
             } else if v.hasCleanup {
-                let i = try SgnBoxInit(self, d, nil, argument: n)
-                try i.store(self, v, isInit: true)
-                return try i.finish(self)
+                let mine = e.lowered(e.captureType(SgnCapture(decl: d, kind: .box)), sig)
+                var a = NsilInstSpec(.allocBoxInst)
+                a.types = [BridgedType(environment(e.box(mine, sig, isMutable: false)))]
+                a.variable = debugVariable(name, isLet: true, argument: n)
+                a.flags |= 1 << UInt32(NsilBit.moveable)
+                let box = try self.value(a), to = try projectBox(box)
+                try store(try forward(v), to)
+                push(.destroy(box))
+                variables[d.id] = SgnVarLoc(value: to, box: box, enforcement: -1)
+                push(.endFormalScope(value))
+                return
             } else {
                 let c = managed(try copy(value))
                 held = try markUnresolved(try forward(c), 2)
@@ -177,6 +184,7 @@ extension SgnFunction {
             }
             at.value = v
             variables[d.id] = at
+            if let x = c.from { variables[x.id] = at }
             push(.endFormalScope(v))
             try debugValue(v, name, isLet: isLet, argument: argumentCount)
         }

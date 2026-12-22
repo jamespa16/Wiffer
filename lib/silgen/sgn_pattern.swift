@@ -65,9 +65,9 @@ final class SgnBoxInit: SgnAddressInit {
     private let uninitialized: SgnCleanupHandle
     private let release: SgnCleanupHandle
 
-    init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true) throws(SgnError) {
+    init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true, isVar: Bool = false) throws(SgnError) {
         decl = d
-        let formal = s.e.captureType(SgnCapture(decl: d, kind: .box)), isLet = d.modifiers.contains(.let)
+        let formal = s.e.captureType(SgnCapture(decl: d, kind: .box)), isLet = d.modifiers.contains(.let) && !isVar
         let l = s.e.lowered(formal, s.sig), t = BridgedType(s.environment(l))
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
         var a = NsilInstSpec(.allocBoxInst)

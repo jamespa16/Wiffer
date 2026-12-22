@@ -9,9 +9,13 @@ extension SgnFunction {
 
     /// The parameters as the body names them; one without a name gets a declaration here.
     private func bindParameters(_ list: [SwlParam], _ names: [SwlName]) throws(SgnError) {
-        var next = body.params.makeIterator()
+        var next = body.params.makeIterator(), nameless = 0
         for (i, p) in list.enumerated() {
-            let name = i < names.count ? names[i] : .empty
+            var name = i < names.count ? names[i] : .empty
+            if name.isEmpty, owner.kind == .initializer, owner.modifiers.contains(.implicit), owner.overridden != nil {
+                nameless += 1
+                name = types.name("__argument\(nameless)")
+            }
             if !name.isEmpty, let d = next.next() { try bind(d, p); boundParameters.append(d); continue }
             let d = sema.makeDecl(.variable, name, in: owner)
             d.type = p.type; d.typeState = .done
@@ -422,7 +426,9 @@ extension SgnFunction {
             let v = try self.simple(.upcastInst, [try self.load(a, take: true)], self.lowered(up))
             if isInherited {
                 for (x, p) in zip(self.boundParameters, self.info.shape.params) {
-                    args.append(.value(SgnRValue(self.mapped(p.type), SgnValue(self.variables[x.id]!.value))))
+                    // One without a name isn't known by it.
+                    guard let at = self.variables[x.id] else { throw self.unsupported("an inherited initialiser with a parameter that has no name") }
+                    args.append(.value(SgnRValue(self.mapped(p.type), SgnValue(at.value))))
                 }
             } else {
                 let subs = self.e.contextArguments(of: to, for: up), names = sema.contextParams(of: to)
@@ -695,7 +701,7 @@ extension SgnFunction {
         var parts: [(offset: Int32, body: SwlBody?, node: Int32, variable: SwlDecl?, names: SgnBodyNames)] = []
         if body.root >= 0 { for c in body.children(body.root) { parts.append((body[c].start, body, c, nil, SgnBodyNames())) } }
         var seen: Set<Int32> = []
-        for d in e.mainModule.members where d.kind == .variable && d.file == e.mainFile && sema.isStored(d) && !seen.contains(d.id) {
+        for d in e.mainModule.members where d.kind == .variable && d.file == e.mainFile && sema.isStored(d) && !e.isLazyGlobal(d) && !seen.contains(d.id) {
             let all = sema.siblings(of: d)
             for x in all { seen.insert(x.id) }
             if let own = sema.checkInitializer(of: all.first ?? d), own.root >= 0 {

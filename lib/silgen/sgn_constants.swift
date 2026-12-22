@@ -40,6 +40,8 @@ enum SgnCaptureKind: UInt8 { case constant, box, immutableBox, address, immutabl
 struct SgnCapture {
     var decl: SwlDecl
     var kind: SgnCaptureKind
+    /// The variable that has it here, if a capture list made one.
+    var from: SwlDecl? = nil
 }
 
 /// A closure, autoclosure, `defer` or local function while the function around it is made.
@@ -147,7 +149,7 @@ extension SgnEmitter {
         switch sema.storage(of: storage).write {
         // What others do in terms of it isn't more than two calls.
         case _ where d.accessorKind == .modify || d.accessorKind == .yieldingMutate: return !(hasSimpleDidSet(storage) && sema.storage(of: storage).write != .setter)
-        case .storedWithObservers: return d.accessorKind == .get && !hasSimpleDidSet(storage)
+        case .storedWithObservers, .inheritedWithObservers: return d.accessorKind == .get && !hasSimpleDidSet(storage)
         case .stored, .immutable: return sema.isStored(storage)
         default: return false
         }

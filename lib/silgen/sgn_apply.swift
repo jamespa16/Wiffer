@@ -97,7 +97,7 @@ extension SgnFunction {
             case .injectIntoOptional:
                 let inner = body[stripped(body.child(stripped(id), 0))].kind
                 return inner == .inoutToPointer || inner == .arrayToPointer || inner == .stringToPointer
-            default: return isBorrowedPlace(id) && !flags.contains(.owned)
+            default: return isBorrowedPlace(id) && (!flags.contains(.owned) || isConsumedPlace(id))
             }
         }
         func one(_ a: SgnArg, _ k: Int, _ pattern: SwlType, _ flags: SwlParamFlags) throws(SgnError) {
@@ -162,7 +162,17 @@ extension SgnFunction {
         return n.kind == .borrow || isMoveOnly(type(s))
     }
 
+    /// A noncopyable variable that is given up (tryEmitConsumedMoveOnly).
+    private func isConsumedPlace(_ id: Int32) -> Bool {
+        let n = body[stripped(id)]
+        return n.kind == .load && isMoveOnly(type(stripped(id)))
+    }
+
     private func delayedArgument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention) throws(SgnError) -> SgnValue {
+        if case .node(let id) = a, isConsumed(c), isConsumedPlace(id) {
+            let v = try addressOf(try lvalue(stripped(id), .addressConsume))
+            return t.isAddress() ? v : managed(try load(v.value!, take: true))
+        }
         if case .place(let l) = a {
             let v = try addressOf(l)
             guard v.type.getObjectType() == t.getObjectType() else { throw unsupported("`inout` with another abstraction") }
@@ -170,6 +180,8 @@ extension SgnFunction {
         }
         if case .node(let id) = a, isBorrowedPlace(id) {
             let v = try borrowedValue(try lvalue(stripped(id), t.isAddress() ? .borrowedAddress : .borrowedObject))
+            // The move checker turns the copy into a borrow.
+            if v.isAddress, !t.isAddress(), body[stripped(id)].kind == .load { return try formal(managed(try load(v.value!))) }
             return try adjusted(v, t, c)
         }
         // A pointer's access lasts until the call is over.
