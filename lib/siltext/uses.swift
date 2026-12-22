@@ -16,14 +16,17 @@ struct StxUses {
         starts.removeAll(keepingCapacity: true)
         for _ in 0...numbers { starts.append(0) }
         body.args.withUnsafeBufferPointer { args in
-            for inst in insts {
-                for k in Int(inst.firstArg)..<Int(inst.firstArg) + Int(inst.argCount) where args[k].kind == .value && args[k].a != StxArg.undef {
-                    starts[Int(args[k].a)] += 1
+            /// Every use of an instruction, in order.
+            func each(_ inst: StxInst, _ use: (Int) -> Void) {
+                let types = inst.extra == 0 ? 0..<0 : body.extras[Int(inst.extra) - 1].typeDefs
+                // The value a witness_method names is its type-def, not another use.
+                if inst.op != .witness_method || types.isEmpty {
+                    for k in Int(inst.firstArg)..<Int(inst.firstArg) + Int(inst.argCount)
+                    where args[k].kind == .value && args[k].a != StxArg.undef { use(Int(args[k].a)) }
                 }
-                if inst.extra != 0 {
-                    for k in body.extras[Int(inst.extra) - 1].typeDefs where Int(body.words[k]) < numbers { starts[Int(body.words[k])] += 1 }
-                }
+                for k in types where Int(body.words[k]) < numbers { use(Int(body.words[k])) }
             }
+            for inst in insts { each(inst) { starts[$0] += 1 } }
             // Ends first; filling moves each back to its start, last user first.
             var sum: UInt32 = 0
             for i in 0...numbers { sum += starts[i]; starts[i] = sum }
@@ -31,17 +34,9 @@ struct StxUses {
             users.reserveCapacity(Int(sum))
             for _ in 0..<sum { users.append(0) }
             for inst in insts {
-                for k in Int(inst.firstArg)..<Int(inst.firstArg) + Int(inst.argCount) where args[k].kind == .value && args[k].a != StxArg.undef {
-                    let v = Int(args[k].a)
+                each(inst) { v in
                     starts[v] -= 1
                     users[Int(starts[v])] = inst.number
-                }
-                if inst.extra != 0 {
-                    for k in body.extras[Int(inst.extra) - 1].typeDefs where Int(body.words[k]) < numbers {
-                        let v = Int(body.words[k])
-                        starts[v] -= 1
-                        users[Int(starts[v])] = inst.number
-                    }
                 }
             }
         }

@@ -420,12 +420,14 @@ final class StxPrinter {
         let args = b.args(inst)
         if comments, inst.op == .function_ref || inst.op == .dynamic_function_ref || inst.op == .prev_dynamic_function_ref,
            let s = args.first, let d = ctx.demangled[StxName(id: s.a)] {
-            out.put(inst.op == .function_ref ? "  // function_ref " : inst.op == .dynamic_function_ref
-                ? "  // dynamic_function_ref " : "  // prev_dynamic_function_ref ")
+            out.put(transform == 0 ? "  // " : "    // ")
+            put(ctx.grammar.opNames[Int(inst.op.rawValue)])
+            out.put(" ")
             put(d)
             out.newline()
-        }
-        out.put(transform == 0 ? "  " : "    ")
+            // Upstream indents the comment instead of the instruction.
+            out.put("  ")
+        } else { out.put(transform == 0 ? "  " : "    ") }
         if inst.resultCount == 1 {
             if isInitializerValue { out.put("%initval = ") } else { out.put("%"); out.put(inst.number); out.put(" = ") }
         } else if inst.resultCount > 1 {

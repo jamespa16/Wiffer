@@ -61,7 +61,8 @@ extension StxParser {
 
     @inline(__always) var atValue: Bool { c == 0x25 || c == 0x75 && looking(atWord: "undef") }
 
-    /// Reads a value; `typed`: also ` : $T` if it is there.
+    /// Reads a value; `typed`: also ` : $T` if it is there. Only an undef must
+    /// have one, unless the instruction gives it (`tuple $(A, B) (undef, %1)`).
     func value(_ body: StxBody, typed: Bool) throws(StxError) {
         gap()
         let v = try valueName()
@@ -76,7 +77,6 @@ extension StxParser {
                 t = try silType()
             } else { pos = save }
         }
-        if v == StxArg.undef && t.isNone { throw error("undef needs a type") }
         body.args.append(StxArg(.value, v, t.bits))
     }
 
@@ -244,7 +244,10 @@ extension StxParser {
             i &+= 1
             switch op.code {
             case .text: if !match(g.texts[op.a]) { throw unexpected(g.texts[op.a]) }
-            case .value: try value(body, typed: true)
+            case .value:
+                try value(body, typed: true)
+                let v = body.args[body.args.count - 1]
+                if v.a == StxArg.undef && v.b == 0 { throw error("undef needs a type") }
             case .bareValue: try value(body, typed: false)
             case .values: try values(body, typed: true)
             case .bareValues: try values(body, typed: false)
@@ -656,7 +659,7 @@ extension StxParser {
             if printed { newlines(); blanks() } else { space() }
             if c == 0x7d { pos &+= 1; break }
             if pos >= end { throw error("unterminated transform") }
-            if printed && c == 0x2f { line(); continue }
+            if printed && c == 0x2f { try referenceComment(); continue }
             try instruction(body, transform: id + 1)
         }
         block.instCount = body.transformInsts.count - block.firstInst

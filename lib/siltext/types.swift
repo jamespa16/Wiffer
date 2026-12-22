@@ -54,11 +54,20 @@ extension StxParser {
         return try run(floor: 0)
     }
 
-    /// `<A, B where ...>`
+    /// `<A, B where ...>`. With several depths, `<A><B>`, a .generic of the
+    /// first and the rest.
     func genericSignature() throws(StxError) -> StxType {
         gap()
         guard c == 0x3c else { throw error("expected a generic signature") }
-        return try runTypes(signature: true)
+        var list = [try runTypes(signature: true)]
+        while c == 0x3c { list.append(try runTypes(signature: true)) }
+        var out = list.removeLast()
+        while let outer = list.popLast() {
+            elemStack.append(StxTypeElem(outer))
+            elemStack.append(StxTypeElem(out))
+            out = try make(.generic, from: elemStack.count - 2)
+        }
+        return out
     }
 
     // MARK: the machine
@@ -390,8 +399,10 @@ extension StxParser {
             frames.removeLast()
             elemStack.append(StxTypeElem(have))
             let t = try make(.generic, from: frame.start)
-            // `<T> { var T } <Int>`
-            if ctx[have].kind == .box {
+            // `<T><U> { var T } <Int, Bool>`
+            var inner = have
+            while ctx[inner].kind == .generic { inner = ctx.elem(inner, 1).type }
+            if ctx[inner].kind == .box, frames.count == floor || frames[frames.count - 1].kind != .generic {
                 gap()
                 if c == 0x3c {
                     pos &+= 1
@@ -804,7 +815,7 @@ extension StxContext {
         case .integer: w.append(StxTypeOp(name: n.name))
         case .generic: // `<A><B where ...> (B) -> A`: one list per depth
             w.append(StxTypeOp(child(0)))
-            if self[child(1)].kind != .generic { w.append(StxTypeOp(" ")) }
+            if self[child(1)].kind != .generic && self[child(1)].kind != .genericSignature { w.append(StxTypeOp(" ")) }
             w.append(StxTypeOp(child(1)))
         case .substituted: w.append(StxTypeOp(child(0))); list(1, " for <", ">")
         case .genericSignature:
