@@ -75,7 +75,7 @@ extension BridgedPassContext {
       var v = v
       if caller.hasOwnership {
         if v.type.isAddress {
-          if i >= callee.argumentConventions.firstParameterIndex, !a.convention.isInout, callee.isDeinitBarrier,
+          if i >= callee.argumentConventions.firstParameterIndex, a.convention != .indirectInout, callee.isDeinitBarrier,
              let s = v.accessBase.nsilAllocStack { s.bridged.node.flags[NsilBit.lexical] = true }
         } else if a.convention.isGuaranteed {
           let s = soptScope(v, a, callee, owned: false)
