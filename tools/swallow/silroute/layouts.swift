@@ -93,10 +93,10 @@ func slrLayouts(library: String, sil: String, out: String) -> Bool {
     }
     var texts: Set<String> = []
     for t in set.list where t.node.kind != .integer {
+        let l: SlwLayout
+        do throws(SlwError) { l = try layouts.layout(t) } catch { failed.add(error.message, slwName(t)); continue }
         guard let text = slrText(t, formal: false) else { skipped.add("can't be written", slwName(t)); continue }
         if !texts.insert(text).inserted { continue }
-        let l: SlwLayout
-        do throws(SlwError) { l = try layouts.layout(t) } catch { failed.add(error.message, text); continue }
         id += 1
         let formal = slrText(t, formal: true)
         if formal == nil { sizes("t\(id)", text, l) } else {

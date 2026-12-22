@@ -16,6 +16,8 @@ func slrText(_ t: BridgedASTType, formal: Bool) -> String? {
     switch n.kind {
     case .nominal:
         guard let d = n.decl.decl as? NominalTypeDecl else { return nil }
+        // A type that is local to a function has no declaration in the file, and no name there.
+        guard d.nsilLayoutIsKnown || d.nsilTraits.contains(.unreferenceableStorage) else { return nil }
         var chain: [NominalTypeDecl] = [d]
         while let p = chain.last!.nsilParent?.getAs(Decl.self) as? NominalTypeDecl, chain.count < 100 { chain.append(p) }
         var r = "", used = 0
