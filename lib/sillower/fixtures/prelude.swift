@@ -22,6 +22,13 @@ public func preludeCopy(_ to: UnsafeMutableRawPointer, _ from: UnsafeRawPointer,
     while i < n { to.storeBytes(of: from.load(fromByteOffset: i, as: UInt8.self), toByteOffset: i, as: UInt8.self); i += 1 }
     return to
 }
+@_cdecl("memmove")
+public func preludeMove(_ to: UnsafeMutableRawPointer, _ from: UnsafeRawPointer, _ n: Int) -> UnsafeMutableRawPointer {
+    if UInt(bitPattern: to) <= UInt(bitPattern: from) { return preludeCopy(to, from, n) }
+    var i = n
+    while i > 0 { i -= 1; to.storeBytes(of: from.load(fromByteOffset: i, as: UInt8.self), toByteOffset: i, as: UInt8.self) }
+    return to
+}
 @_cdecl("memset")
 public func preludeFill(_ to: UnsafeMutableRawPointer, _ v: Int32, _ n: Int) -> UnsafeMutableRawPointer {
     var i = 0
@@ -41,4 +48,19 @@ public func preludeOnce(_ token: UnsafeMutablePointer<Int>, _ f: @convention(c) 
     if token.pointee == -1 { return }
     f(context)
     token.pointee = -1
+}
+struct PreludeHeap { var liveCount = 0, next: UInt = 0x1_0100_0000 }
+var heap = PreludeHeap()
+/// Freed memory is overwritten and not used again: whoever comes too late finds that.
+@_cdecl("_swift_allocate")
+public func preludeAllocate(_ alignment: UInt, _ size: UInt, _ flags: UInt64) -> UnsafeMutableRawPointer? {
+    let at = (heap.next + 15) & ~15
+    heap.next = at + size; heap.liveCount += 1
+    return UnsafeMutableRawPointer(bitPattern: at)
+}
+@_cdecl("_swift_deallocate")
+public func preludeDeallocate(_ p: UnsafeMutableRawPointer, _ alignment: UInt, _ size: UInt, _ flags: UInt64) {
+    heap.liveCount -= 1
+    var i = 0
+    while i < Int(size) { p.storeBytes(of: 0xDD, toByteOffset: i, as: UInt8.self); i += 1 }
 }

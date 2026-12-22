@@ -289,6 +289,9 @@ final class CgFunction {
     var align = 16
     /// @used: --gc-sections keeps it.
     var retain = false
+    /// For a `.swallow` function that doesn't throw: return with carry clear all the same,
+    /// so that its address can be used as that of one that does.
+    var clearsCarry = false
 
     private(set) var current: CgBlockID = -1
     let verifierBlockOf = CgVec<Int32>()
@@ -301,7 +304,7 @@ final class CgFunction {
         self.symbol = symbol
         self.sig = sig
         insts.removeAll(); blocks.removeAll(); values.removeAll(); pool.removeAll(); cases.removeAll(); slots.removeAll(); verifierBlockOf.removeAll()
-        noSSE = false; section = nil; align = 16; retain = false
+        noSSE = false; section = nil; align = 16; retain = false; clearsCarry = false
         current = -1
         let s = module.signatures[Int(sig)]
         let entry = block()

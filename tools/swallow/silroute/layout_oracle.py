@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compares lib/sillower's type layouts with those of swiftc, over the types of a real program.
 
-    layout_oracle.py <silroute> <stdlib.decls> <file.sil> <workdir> [swiftc flags...]
+    layout_oracle.py <silroute> <stdlib.decls> <file.sil[.zst]> <workdir> [swiftc flags...]
 
 `silroute layouts` writes what it thinks (.expect) and the same questions in SIL (.query.sil):
 size, stride, alignment and triviality of every type, offsets of all stored fields, and the
@@ -10,7 +10,17 @@ show its spare bits and extra inhabitants. swiftc compiles the program's own typ
 with those questions to LLVM IR; this evaluates the functions there and compares every answer.
 Every type that couldn't be asked about is counted. Exit status 1 on any difference.
 """
-import collections, re, subprocess, sys
+import collections, os, re, subprocess, sys
+
+
+def lines(path):
+    """Of a .sil file, or a .sil.zst."""
+    if not path.endswith('.zst'):
+        yield from open(path, encoding='utf-8')
+        return
+    p = subprocess.Popen(['zstd', '-dcq', path], stdout=subprocess.PIPE, encoding='utf-8')
+    yield from p.stdout
+    p.wait()
 
 
 def vtables(header, sil, more, unnamed, moved):
@@ -23,7 +33,7 @@ def vtables(header, sil, more, unnamed, moved):
         nest = nest[:depth] + [m[3]]
         if m[2] == 'class' and '<' not in l.split(m[3], 1)[1][:1]:
             out.append('.'.join(nest))
-    for l in open(sil, encoding='utf-8'):       # and for every instance of a generic one
+    for l in lines(sil):       # and for every instance of a generic one
         if l.startswith('sil_vtable $'): out.append(l[11:].rstrip(' {\n'))
     for n in moved: out = [re.sub(rf'(?<![\w.]){re.escape(n)}\b', n.rsplit('.', 1)[1], c) for c in out]
     out = [c for c in out + more if not any(re.search(rf'\b{u}\b', c) for u in unnamed)]
@@ -36,7 +46,7 @@ def header(path):
     """The declarations of a printed SIL file, with what the printer writes wrongly repaired."""
     out = []
     drop = False
-    for n, l in enumerate(open(path, encoding='utf-8')):
+    for n, l in enumerate(lines(path)):
         if n > 6 and re.match(r'// [A-Za-z$_]|sil |sil_', l):
             break
         if drop:            # the accessors of a subscript that no parser takes
@@ -48,6 +58,9 @@ def header(path):
         if re.search(r'\bstatic (let|var)\b', l) and '@_hasStorage' in l:
             l = l.replace('@_hasStorage ', '').replace('@_hasInitialValue ', '').replace('static let', 'static var')
         out.append(l.replace(' = super', ''))
+    # What the program declares inside functions, and the printer leaves out.
+    local = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../silcorpus/local', os.path.basename(path).split('.')[0] + '.decls')
+    if os.path.exists(local): out += ['\n'] + open(local, encoding='utf-8').readlines()
     return ''.join(out)
 
 

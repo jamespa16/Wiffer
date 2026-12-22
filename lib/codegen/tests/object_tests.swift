@@ -188,6 +188,14 @@ func goldenTests(_ t: Tests) {
     golden("throwing", .swallow, [i64], [.i64], canThrow: true, "movq %rdi, %rax\nstc\nret") { _, f in
         f.ret([f.arg(0)], threw: f.iconst(.i1, 1))
     }
+    golden("carry that doesn't throw", .swallow, [i64, i64], [.i64], "movq %rdi, %rax\naddq %rsi, %rax\nclc\nret") { _, f in
+        f.clearsCarry = true
+        f.ret([f.bin(.add, f.arg(0), f.arg(1))])
+    }
+    golden("a C function's carry means nothing", .c, [i64], [.i64], "movq %rdi, %rax\nnegq %rax\nret") { _, f in
+        f.clearsCarry = true
+        f.ret([f.bin(.sub, f.iconst(.i64, 0), f.arg(0))])
+    }
     golden("tail call", .swallow, [i64, i64], [.i64], "jmp ext") { m, f in
         f.tailcall(m.symbol("ext"), f.sig, [f.arg(0), f.arg(1)])
     }

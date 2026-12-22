@@ -38,6 +38,9 @@ final class SlwSignature {
     /// The last parameter is a closure's context, which isn't in `arguments`.
     let hasContext: Bool
     let isC: Bool
+    /// What a coroutine yields, instead of results; nil: an address.
+    var isCoroutine = false
+    var yields: [SlwLayout?] = []
 
     init(sig: Int32, arguments: [SlwArgument], result: SlwLayout, resultInMemory: Bool, resultPieces: [CgCPiece]?, returned: [CgType],
          canThrow: Bool, error: SlwLayout?, hasContext: Bool, isC: Bool) {
@@ -67,7 +70,7 @@ extension SlwModule {
 
     private func makeSignature(_ t: BridgedASTType, _ f: NsilFunctionInfo) throws(SlwError) -> SlwSignature {
         if f.isAsync { throw SlwError("async functions") }
-        if f.coroutineKind != 0 { throw SlwError("coroutines") }
+        if f.coroutineKind > 1 { throw SlwError("coroutines that aren't yield_once") }
         var isC = false, isMethod = false
         switch f.representation {
         case .Thick, .Thin, .Closure: break
@@ -106,6 +109,18 @@ extension SlwModule {
             default: throw SlwError("a parameter convention of " + slwName(t))
             }
         }
+        if f.coroutineKind != 0 && (f.errorResult != nil || !results.isEmpty || f.representation == .CFunctionPointer) { throw SlwError("a coroutine that throws or returns something") }
+        var yields: [SlwLayout?] = [], yielded: [CgType] = []
+        for y in f.yields {
+            switch y.convention {
+            case .Indirect_In, .Indirect_In_Guaranteed, .Indirect_Inout, .Indirect_InoutAliasable: yields.append(nil); yielded.append(.i64)
+            default:
+                let l = try layout(y.type)
+                guard let x = l.leaves else { throw SlwError("a coroutine that yields too much") }
+                yields.append(l); yielded += x.map { $0.type }
+            }
+        }
+        if !CgSignature.fits(yielded) { throw SlwError("a coroutine that yields too much") }
         let result: SlwLayout
         if results.count == 1 { result = results[0] } else {
             var b = SlwRecordBuilder()
@@ -143,9 +158,13 @@ extension SlwModule {
         let hasContext = f.representation == .Thick
         if hasContext { params.append(CgParam(.i64, .selfContext)) }
         let throwing = f.errorResult != nil
-        let sig = try cg { () throws(CgError) in try self.module.signature(CgSignature(isC ? .c : .swallow, params, returned, canThrow: throwing)) }
-        return SlwSignature(sig: sig, arguments: arguments, result: result, resultInMemory: inMemory, resultPieces: resultPieces, returned: returned,
+        let isCoroutine = f.coroutineKind != 0
+        if isCoroutine { returned = yielded }
+        let sig = try cg { () throws(CgError) in try self.module.signature(CgSignature(isC ? .c : .swallow, params, returned, canThrow: throwing, isCoroutine: isCoroutine)) }
+        let s = SlwSignature(sig: sig, arguments: arguments, result: result, resultInMemory: inMemory, resultPieces: resultPieces, returned: returned,
                             canThrow: throwing, error: error, hasContext: hasContext, isC: isC)
+        s.isCoroutine = isCoroutine; s.yields = yields
+        return s
     }
 
     private func isSigned(_ t: BridgedASTType) -> Bool {

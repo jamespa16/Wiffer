@@ -60,7 +60,16 @@ func slwRunMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer
     for n in unknown { say("[system call \(n) is not known here]") }
     if let ended { say("[exit \(Int64(bitPattern: ended))]"); return 0 }
     switch s {
-    case .trapped: say("[trap]")
+    case .trapped:
+        say("[trap]")
+        // Where, and what called it: words on the stack that can be return addresses.
+        var where_ = "trap at " + hex64(m.rip) + ", stack:", sp = m.r[4], n = 0
+        while sp < imageBase + UInt64(memorySize) - 8192 && n < 12 {
+            let w = m.read(sp, 8); sp += 8
+            if w > imageBase && w < imageBase + 16 << 20 { where_ += " " + hex64(w); n += 1 }
+        }
+        var b = Array(where_.utf8); b.append(10)
+        _ = b.withUnsafeBytes { fwrite($0.baseAddress, 1, b.count, slwStderr()) }
     case .stepLimit: say("[too long]"); return 1
     case .error(let e): say("[error: \(e)]"); return 1
     default: say("[stopped]"); return 1

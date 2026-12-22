@@ -26,7 +26,7 @@ final class Library {
     }
 }
 
-@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false) -> Lowered {
+@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false, _ options: SlwOptions = SlwOptions()) -> Lowered {
     var r = Lowered()
     let reader = StxReader(library.ctx, text, mode: mode)
     var items: [StxItem] = []
@@ -36,8 +36,8 @@ final class Library {
     let l = SldLoader(types)
     r.errors = l.load(items)
     do {
-        let m = SlwModule(l.module, SlwLayouts(l.ast))
-        m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : SlwModule.isRoot($0) })
+        let m = SlwModule(l.module, SlwLayouts(l.ast), options)
+        m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : m.isRoot($0) })
         r.problems = m.problems
         r.functions = m.functionCount
         do throws(SlwError) { r.object = try m.finish() } catch { r.failure = error.message }
@@ -68,12 +68,14 @@ func runProgram(_ object: [UInt8]) -> (String, XStop) {
 
 func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
-    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("values", .returned)] {
+    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
-        for level in ["Onone", "Osize"] {
-            let what = name + " -" + level
+        for (level, words) in [("Onone", false), ("Osize", false), ("Osize", true)] {
+            let what = name + " -" + level + (words ? ", copying words" : "")
             guard let sil = t.readFile("lib/sillower/fixtures/\(name).\(level).sil") else { continue }
-            let r = lowerText(library, sil, .printed)
+            var options = SlwOptions()
+            options.copiesWords = words
+            let r = lowerText(library, sil, .printed, options)
             t.check(r.errors.isEmpty, what + ": loads", r.errors.first?.message ?? "")
             guard let object = r.object else { t.check(false, what + ": lowers", r.failure); continue }
             let (out, stop) = runProgram(object)
@@ -103,8 +105,8 @@ func errorTests(_ t: Tests, _ library: Library) {
     let cases: [(String, String)] = [
         (f("  %0 = tuple ()\n  return %0"), ""),
         (f("  unreachable"), ""),
-        (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), "f: strong_retain: not supported"),
-        (f("  %0 = alloc_ref $C\n  %1 = tuple ()\n  return %1"), "f: alloc_ref: not supported"),
+        (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), ""),
+        (f("  %0 = alloc_ref $C\n  %1 = tuple ()\n  return %1"), "f: alloc_ref: no sil_vtable for C"),
         (f("  %1 = builtin \"nonsense\"(%0) : $Builtin.Int64\n  %2 = tuple ()\n  return %2", "(Builtin.Int64) -> ()", "%0 : $Builtin.Int64"), "f: builtin: nonsense: not supported"),
     ]
     for (sil, want) in cases {
@@ -113,6 +115,59 @@ func errorTests(_ t: Tests, _ library: Library) {
         t.equal(r.failure, want, "error")
         t.check((r.object != nil) == want.isEmpty, "an object only without errors")
     }
+}
+
+/// The functions of bridge.h: an instruction where they are called (memmove is two of
+/// them a byte), a function only if there are branches in them or it is a value.
+func machineTests(_ t: Tests, _ library: Library) {
+    t.section("bridge.h")
+    func program(read type: String, _ body: String) -> String {
+        """
+        sil_stage canonical
+        import Builtin
+        import Swift
+        import SwiftShims
+        sil shared [asmname "wm_mmio_read8"] [clang wm_mmio_read8] @r : $@convention(c) (Optional<UnsafeRawPointer>) -> \(type)
+        sil shared [asmname "wm_mmio_write8"] [clang wm_mmio_write8] @w : $@convention(c) (Optional<UnsafeMutableRawPointer>, \(type)) -> ()
+        sil shared [asmname "wm_rdseed"] [clang wm_rdseed] @s : $@convention(c) (Optional<UnsafeMutablePointer<UInt64>>) -> Int32
+        sil @f : $@convention(thin) (Optional<UnsafeRawPointer>, Optional<UnsafeMutableRawPointer>, Optional<UnsafeMutablePointer<UInt64>>) -> () {
+        bb0(%0 : $Optional<UnsafeRawPointer>, %1 : $Optional<UnsafeMutableRawPointer>, %2 : $Optional<UnsafeMutablePointer<UInt64>>):
+        \(body)
+          %9 = tuple ()
+          return %9
+        }
+
+        """
+    }
+    let copy = """
+          %3 = function_ref @r : $@convention(c) (Optional<UnsafeRawPointer>) -> TYPE
+          %4 = apply %3(%0) : $@convention(c) (Optional<UnsafeRawPointer>) -> TYPE
+          %5 = function_ref @w : $@convention(c) (Optional<UnsafeMutableRawPointer>, TYPE) -> ()
+          %6 = apply %5(%1, %4) : $@convention(c) (Optional<UnsafeMutableRawPointer>, TYPE) -> ()
+        """
+    let seed = """
+          %3 = function_ref @s : $@convention(c) (Optional<UnsafeMutablePointer<UInt64>>) -> Int32
+          %4 = apply %3(%2) : $@convention(c) (Optional<UnsafeMutablePointer<UInt64>>) -> Int32
+        """
+    func typed(_ s: String, _ type: String) -> String {
+        s.split(separator: "\n").map { l in
+            guard let r = l.utf8.firstIndex(of: UInt8(ascii: "T")), l[r...].utf8.starts(with: "TYPE".utf8) else { return String(l) }
+            return String(l[..<r]) + type + String(l[l.utf8.index(r, offsetBy: 4)...])
+        }.joined(separator: "\n")
+    }
+    func has(_ object: [UInt8]?, _ name: String) -> Bool {
+        guard let o = object else { return false }
+        let n = Array(name.utf8)
+        return o.count >= n.count && (0 ... o.count - n.count).contains { o[$0] == n[0] && o[$0 ..< $0 + n.count].elementsEqual(n) }
+    }
+    let r = lowerText(library, Array(program(read: "UInt8", typed(copy, "UInt8")).utf8), .source, all: true)
+    t.equal(r.errors.first?.message ?? r.failure, "", "a byte copied")
+    t.check(r.object != nil && r.functions == 1 && !has(r.object, "wm_"), "no function and no call for an instruction")
+    let s = lowerText(library, Array(program(read: "UInt8", seed).utf8), .source, all: true)
+    t.equal(s.errors.first?.message ?? s.failure, "", "a random number")
+    t.check(s.functions == 2 && has(s.object, "wm_rdseed"), "a function where there are branches")
+    let w = lowerText(library, Array(program(read: "UInt16", typed(copy, "UInt16")).utf8), .source, all: true)
+    t.equal(w.failure, "f: apply: another declaration than bridge.h has", "another declaration")
 }
 
 /// One word in place of another of its kind: most of these load.
@@ -189,6 +244,7 @@ func libTests(_ t: Tests) {
     guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = Library(text)
     errorTests(t, library)
+    machineTests(t, library)
     programTests(t, library)
     mutants(t, text)
 }

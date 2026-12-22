@@ -81,7 +81,10 @@ extension SlwModule {
             try parameters(1); try results([])
             f.store(f.symaddr(try runtime("_swift_embedded_error_box_destroy")), f.arg(0))
             f.ret()
-        default: throw SlwError("no such function in EmbeddedShims.h")
+        case "_swift_stdlib_memcmp":
+            try parameters(3); try results([.i32])
+            f.tailcall(try runtime("memcmp"), s.sig, [f.arg(0), f.arg(1), f.arg(2)])
+        default: if !(try lowerMachine(name, s)) { throw SlwError("no such function in EmbeddedShims.h or bridge.h") }
         }
     }
 }
