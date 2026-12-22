@@ -26,7 +26,8 @@ extension SwlExprChecker {
             }
             // A requirement that another one overrides is only listed once.
             let hidden = out.compactMap { sema.overridden(by: $0)?.id }
-            out.removeAll { d in hidden.contains(d.id) || out.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
+            let all = out
+            out.removeAll { d in hidden.contains(d.id) || all.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
         case .existential:
             for id in types.existentialProtocols(type) { add(sema.lookupMembers(name, of: sema.decls[Int(id)], from: context)) }
             let up = SwlType(id: types.operand(type, 0))
