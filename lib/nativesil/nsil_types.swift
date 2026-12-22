@@ -353,11 +353,12 @@ extension NsilASTContext {
     return type(k)
   }
   /// Without labels, `labels` may be empty.
-  public func tupleType(_ elements: [BridgedASTType], labels: [swift.Identifier] = []) -> BridgedASTType {
+  /// One element without a label is that element, unless `keepsOne`: `tuple (%0)` makes a `(_: T)`.
+  public func tupleType(_ elements: [BridgedASTType], labels: [swift.Identifier] = [], keepsOne: Bool = false) -> BridgedASTType {
     var k = NsilTypeKey(.tuple)
     k.children = elements
     if labels.contains(where: { !$0.isEmpty }) { k.labels = labels }
-    if elements.count == 1 && k.labels.isEmpty && elements[0].node.kind != .packExpansion { return elements[0] }
+    if elements.count == 1 && !keepsOne && k.labels.isEmpty && elements[0].node.kind != .packExpansion { return elements[0] }
     return type(k)
   }
   /// A formal function type.

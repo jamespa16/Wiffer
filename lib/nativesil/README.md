@@ -126,7 +126,10 @@ do for them:
 - A tuple is passed and returned element by element. Optional holds a lowered value; other generic
   arguments stay formal.
 - `BridgedASTType.substLowered`: substitution in the type of a value. `T` replaced by a function is
-  the function with every parameter and result abstract. The cloner does this for `BridgedType`.
+  the function with every parameter and result abstract, unless it is thin; a metatype is thick.
+  The cloner does this for `BridgedType`.
+- The payload of `case early(offset: Int)` is a tuple of one element, `(offset: Int)`; that of
+  `case late(Int)` is an Int.
 - Packs in stored function types are not generalized.
 
 Checked against upstream by `lib/silload/fixtures/lowering.sil` and the corpus.
