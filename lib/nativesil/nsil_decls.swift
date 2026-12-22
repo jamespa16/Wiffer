@@ -204,7 +204,7 @@ public struct NsilDeclFlags: OptionSet {
   public static let isOverridden = NsilDeclFlags(rawValue: 1024)
   public static let isDistributedAdHocWitness = NsilDeclFlags(rawValue: 2048)
   /// A type that is declared in a function: `#<abstract function>S.x`.
-  public static let isLocal = NsilDeclFlags(rawValue: 4096)
+  public static let isLocal = NsilDeclFlags(rawValue: 65536)
   public static let isInheritable = NsilDeclFlags(rawValue: 4096)
   public static let isFailable = NsilDeclFlags(rawValue: 8192)
   public static let isIsolated = NsilDeclFlags(rawValue: 16384)

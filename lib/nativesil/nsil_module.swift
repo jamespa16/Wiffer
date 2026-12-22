@@ -34,7 +34,7 @@ public final class NsilModule {
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
   public var properties: [NsilProperty] = []
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
-  var deinits: [(decl: NominalTypeDecl, function: SwiftObject)] = []
+  var deinits: [(decl: NominalTypeDecl, function: SwiftObject, isSerialized: Bool)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
   private var scopes: [NsilDebugScope] = []
   var globalTypeFunction: SwiftObject? = nil    // nsil_builder.swift
@@ -181,9 +181,9 @@ public final class NsilModule {
     defaultWitnessTables.append(t)
     return t
   }
-  public func setDeinit(_ d: NominalTypeDecl, _ f: Function) {
+  public func setDeinit(_ d: NominalTypeDecl, _ f: Function, isSerialized: Bool = false) {
     f.refCount += 1
-    deinits.append((d, SwiftObject(f)))
+    deinits.append((d, SwiftObject(f), isSerialized))
     d.nsilSetDestructor()
   }
 

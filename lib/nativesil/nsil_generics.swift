@@ -114,11 +114,22 @@ public struct BridgedGenericSignature {
 
   /// What a requirement of the signature, or of a protocol that some base of `x` conforms
   /// to, makes equal to `x`, if that is smaller.
-  private func smaller(_ x: BridgedASTType) -> BridgedASTType? {
+  /// `isBase`: only look at the rules themselves, not through the bases of what they say.
+  private func smaller(_ x: BridgedASTType, isBase: Bool = false) -> BridgedASTType? {
     var best = x
+    func consider(_ t: BridgedASTType) {
+      if Self.precedes(t, best) { best = t; return }
+      // Collection has `Index == Indices.Element`, and `Indices` may be concrete here.
+      if isBase || t.node.kind != .dependentMember || !best.hasTypeParameter() { return }
+      let base = t.node.children[0]
+      if let c = smaller(base, isBase: true), !c.hasTypeParameter() {
+        let m = node.context.memberType(c, t.node.name, t.node.decl.decl as? ProtocolDecl, BridgedSubstitutionMap())
+        if !m.hasTypeParameter() { best = m }
+      }
+    }
     func same(_ a: BridgedASTType, _ b: BridgedASTType) {
-      if a.type == x.type && Self.precedes(b, best) { best = b }
-      if b.type == x.type && Self.precedes(a, best) { best = a }
+      if a.type == x.type { consider(b) }
+      if b.type == x.type { consider(a) }
     }
     for r in node.requirements { if case .sameType(let a, let b) = r { same(a, b) } }
     var base = x, length = 0
@@ -309,6 +320,8 @@ extension NsilASTContext {
       guard n.kind == .genericParam || n.kind == .dependentMember else { return nil }
       let r = sig.reduce(x)
       if !r.hasTypeParameter() { return r }
+      // `S.Element == (Key, Value)`
+      if r.node.kind != .genericParam && r.node.kind != .dependentMember { return mapIntoEnvironment(r, sig) }
       let isPack = r.node.kind == .genericParam && r.node.c == Int(swift.GenericTypeParamKind.pack.rawValue)
       return archetype(isPack ? .pack : .primary, r, sig, name: r.node.name)
     }

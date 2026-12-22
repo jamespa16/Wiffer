@@ -679,9 +679,10 @@ extension NsilASTContext {
 
   private func lowerFunction(_ t: BridgedASTType, pattern p: BridgedASTType, _ patternSignature: BridgedGenericSignature) -> BridgedASTType {
     let n = t.node, o = p.node, f = n.function!
-    // Only function values: thick or thin.
+    // Only function values: thick, or thin where the pattern is a function too. A thin function
+    // in place of a `T` stays what it is: nothing could hold what a thunk would need.
     if isGeneric(o), isTypeVariable(o) || o.children.count == n.children.count, !n.contents.contains(.packExpansion),
-       f.representation == .Thick || f.representation == .Thin {
+       f.representation == .Thick || f.representation == .Thin && !isTypeVariable(o) {
       var g = Generalized(signature: patternSignature)
       let new = generalizeFunction(t, pattern: p, &g)
       if !g.params.isEmpty {

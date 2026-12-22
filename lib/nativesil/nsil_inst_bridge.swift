@@ -189,7 +189,7 @@ class NsilTypeMapper {
     if t.isNull() { return t }
     let r = map(t.ast)
     // As BridgedASTType.substLowered: a value's type is lowered.
-    let isFormal = r.type != t.ast.type && r.node.contents.contains(.formalFunction)
+    let isFormal = r.type != t.ast.type && r.node.contents.contains(.formal)
     return BridgedType(isFormal ? r.node.context.lower(r, pattern: t.ast) : r, isAddress: t.isAddress())
   }
 }
