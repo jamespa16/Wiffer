@@ -149,9 +149,9 @@ extension SwlExprChecker {
             var solutions: [SwlSolution] = []
             scopeVars = part.vars
             scopeConstraints = part.constraints
-            let m = mark()
             score = SwlScore()
             bestScore = nil
+            let m = mark()
             solve(&solutions, m)
             undo(to: m)
             scopeVars = savedVars

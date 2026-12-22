@@ -38,7 +38,7 @@ extension SwlSema {
     private func patternFacts(of d: SwlDecl, _ emit: (String) -> Void) {
         guard let binding = d.binding, let list = binding.parent, let whole = list.parent?.as(VariableDeclSyntax.self) else { return }
         let file = file(of: d)
-        let start = file.path + ":\(offset(whole, file))\t"
+        let start = file.path + ":\(file.offset(of: whole.bindingSpecifier.positionAfterSkippingLeadingTrivia))\t"
         for s in siblings(of: d) {
             if d.typeSyntax != nil, s === d, binding.typeAnnotation != nil { emit(start + "pattern_typed\t" + text(variableType(of: s))) }
             emit(start + "pattern_named\t" + text(variableType(of: s)) + " | " + types.text(s.name))

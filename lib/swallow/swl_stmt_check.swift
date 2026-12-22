@@ -236,7 +236,8 @@ extension SwlExprChecker {
         var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }
         if let type = binding.typeAnnotation?.type { pattern = typed(pattern, type) }
         existingDecls = nil
-        let range = SwlRange(span(binding).start, span(binding).end)
+        let start = binding.parent?.parent?.as(VariableDeclSyntax.self)?.bindingSpecifier.positionAfterSkippingLeadingTrivia
+        let range = SwlRange(start.map { offset($0) } ?? span(binding).start, span(binding).end)
         body.root = body.add(.bindingDecl, range, [pattern, value])
         check(body.root)
         checkEffects()
