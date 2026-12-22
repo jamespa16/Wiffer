@@ -471,7 +471,7 @@ extension SwlExprChecker {
         let value = make(e)
         let place = SwlRange(range.start, range.start)
         let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, place, nil)
-        body[function].flags.insert(.implicit)
+        body[function].flags.formUnion([.implicit, .applied])
         let subject = body.add(.matchVariable, place, [], .implicit)
         let match = body.add(.binary, range, [function, value, subject], .implicit)
         return body.add(.exprPattern, range, [match])

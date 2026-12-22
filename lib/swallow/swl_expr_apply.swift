@@ -301,7 +301,7 @@ extension SwlExprChecker {
             // An operator.
             let me = container(o, d)
             let base = make(.typeRef, [], types.metatype(me), at: id)
-            return member(id, o, base, isApplied: true)
+            return member(id, o, base, isApplied: body[id].flags.contains(.applied))
         }
         body[id].kind = .declRef
         body[id].decl = d.id
@@ -366,6 +366,32 @@ extension SwlExprChecker {
         if isSuper { body[ref].flags.insert(.viaSuper) }
         body[id].decl = -1
         body[id].value = -1
+        let isValue = !isApplied && d.kind != .enumElement
+        if isValue, isSuper || !isInstance && !isLater, types.kind(whole) == .function {
+            // A function with the base in it.
+            body[ref].type = curried(whole, d, me)
+            if isSuper { return curry(ref, d, whole, base, at: id) }
+            let place = SwlRange(Int(body[id].start), Int(body[id].end))
+            let made = make(.dotSelf, [base], type(base), at: base)
+            return curry(ref, d, whole, made, at: body.add(.none, place))
+        }
+        if isValue, types.kind(whole) == .function {
+            // A function of `self` that gives such a function.
+            let outer = isLater ? whole : curried(whole, d, me)
+            body[ref].type = outer
+            let param = types.functionParams(outer)[0]
+            let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: !param.flags.contains(.inout))
+            selfParam.type = param.type
+            let made = thunk([selfParam], outer, at: ref) { args in
+                let inner = args[0]
+                body[inner].type = param.flags.contains(.inout) ? lvalue(param.type) : param.type
+                return curry(ref, d, result(outer), param.flags.contains(.inout) ? make(.inoutRef, [inner], inout_(param.type), at: ref) : inner, at: ref)
+            }
+            body[id].kind = isLater ? .dotSyntaxBaseIgnored : .dotSyntaxCall
+            body[id].type = whole
+            body.setChildren(id, isLater ? [base, made] : [made, base])
+            return id
+        }
         if isLater {
             // The method as a function of an instance.
             body[ref].type = whole
@@ -380,6 +406,43 @@ extension SwlExprChecker {
         body.setChildren(id, [ref, base])
         return id
     }
+    /// An autoclosure with parameters: what a method is as a value.
+    private func thunk(_ params: [SwlDecl], _ type: SwlType, at: Int32, _ make: ([Int32]) -> Int32) -> Int32 {
+        let index = Int32(body.closures.count)
+        body.closures.append(SwlClosure(params: params))
+        for p in params { home[p.id] = index }
+        let refs = params.map { p -> Int32 in
+            let r = body.add(.declRef, at: at, [], type: p.type)
+            body[r].decl = p.id
+            return r
+        }
+        let id = body.add(.autoclosure, at: at, [make(refs)], type: type)
+        body[id].value = index
+        body.closures[Int(index)].node = id
+        return id
+    }
+    /// `{ (a, b) in base.method(a, b) }`
+    private func curry(_ ref: Int32, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
+        let list = types.functionParams(function)
+        let declared = sema.params(of: d)
+        let params = list.enumerated().map { i, p -> SwlDecl in
+            let decl = makeLocal(i < declared.count ? declared[i].name : .empty, Int(body[at].start), isLet: !p.flags.contains(.inout))
+            decl.type = p.flags.contains(.variadic) ? arrayDecl.map { types.nominal($0, [p.type]) } ?? .error : p.type
+            return decl
+        }
+        return thunk(params, function, at: at) { refs in
+            let method = make(.dotSyntaxCall, [ref, base], unlabelled(function: function), at: at)
+            for (r, p) in zip(refs, list) where p.flags.contains(.inout) { body[r].type = lvalue(p.type) }
+            let args = zip(refs, list).map { r, p -> Int32 in
+                p.flags.contains(.inout) ? make(.inoutRef, [r], inout_(p.type), at: at) : p.flags.contains(.variadic) ? make(.varargs, [r], type(r), at: at) : r
+            }
+            let call = make(.call, [method] + args, result(function), at: at)
+            if !functionFlags(function).contains(.throwing) { return call }
+            body[call].thrown = throwsType(function)
+            return make(.tryExpr, [call], result(function), at: at)
+        }
+    }
+
     /// `let` properties can be given a value in the type's own initialisers.
     private func isOwnInitializer(_ d: SwlDecl, _ base: Int32) -> Bool {
         var at = base

@@ -450,6 +450,7 @@ extension SwlExprChecker {
         }
         if found.isEmpty { fail(range, "'\(token.text)' is not a \(fixity.isEmpty ? "binary" : fixity == .prefix ? "prefix unary" : "postfix unary") operator"); return body.add(.error, range) }
         let id = named(name, found, range, nil)
+        body[id].flags.insert(.applied)
         return id
     }
 

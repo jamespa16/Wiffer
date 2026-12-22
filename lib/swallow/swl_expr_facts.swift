@@ -193,7 +193,11 @@ extension SwlSema {
                 emit(path + ":\(n.start)-\(n.end)\tfor\t" + swlJoined(refs.sorted { swlLess($0, $1) }, " "))
             } else if let kind = factKind(n.kind) {
                 if n.kind.isPattern { emit(path + ":\(statement)\t" + kind + "\t" + text(n.type) + details(id)) }
-                else { emit(path + ":\(n.start)-\(n.end)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
+                else if n.kind == .varargs, n.first < 0 || body[n.first].kind != .declRef || body[n.first].type != n.type {
+                    // swiftc has an array inside.
+                    emit(path + ":\(n.start)-\(n.end)\tvararg_expansion\t" + text(n.type))
+                    emit(path + ":\(n.start)-\(n.end)\tarray\t" + text(n.type))
+                } else { emit(path + ":\(n.start)-\(n.end)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
             }
             if n.kind == .localDecl { continue }
             var children = body.children(id)
