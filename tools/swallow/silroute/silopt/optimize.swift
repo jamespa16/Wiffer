@@ -13,7 +13,7 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
     if let s = getenv("SILROUTE_DISABLE") { o.disabledPasses = String(cString: s).split(separator: ",").map { String($0) } }
     let layouts = p.layouts
     o.typeLayout = { t in
-        guard let l = try? layouts.layout(t), l.isFixed else { return nil }
+        guard let l = try? layouts.layout(t), !l.isDynamic else { return nil }
         return SoptOptions.Layout(size: l.size, alignment: l.align, stride: l.stride, isBitwiseTakable: true)
     }
     let m = SoptPassManager(module, o)
@@ -53,8 +53,8 @@ private func slrCount(_ title: String, _ m: NsilModule, _ start: UInt) {
         for i in f.instructions {
             if i is DebugValueInst { continue }
             instructions += 1
+            if i.nsilAsFullApplySite != nil { calls += 1; continue }
             switch i {
-            case is FullApplySite: calls += 1
             case is StrongRetainInst, is StrongReleaseInst, is RetainValueInst, is ReleaseValueInst, is CopyAddrInst, is DestroyAddrInst,
                  is CopyValueInst, is DestroyValueInst: counting += 1
             default: break
