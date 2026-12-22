@@ -32,6 +32,7 @@ public final class NsilModule {
   }
   public private(set) var witnessTables: [NsilWitnessTable] = []
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
+  public var properties: [NsilProperty] = []
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
   var deinits: [(decl: NominalTypeDecl, function: SwiftObject)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
@@ -326,6 +327,7 @@ public final class NsilVTable {
   public let specializedType: BridgedType?
   public fileprivate(set) var entries: [BridgedVTableEntry]
   public var conformances: [(proto: ProtocolDecl, conformance: BridgedConformance?)] = []
+  public var attributes: [BridgedStringRef] = []
   init(_ c: ClassDecl, _ s: BridgedType?, _ e: [BridgedVTableEntry], _ m: NsilModule) {
     classDecl = c; specializedType = s; entries = e
     for x in e { x.getImplementation().node.refCount += 1 }
@@ -337,6 +339,14 @@ public final class NsilVTable {
   }
 }
 
+/// sil_property: that other modules can make key paths to a property.
+public final class NsilProperty {
+  public let property: Decl
+  public let signature: BridgedGenericSignature
+  public var attributes: [BridgedStringRef] = []
+  public init(_ d: Decl, _ s: BridgedGenericSignature) { property = d; signature = s }
+}
+
 public final class NsilWitnessTable {
   /// Null for a default witness table, which has `defaultProtocol`.
   public let conformance: BridgedConformance
@@ -345,6 +355,10 @@ public final class NsilWitnessTable {
   public let isDeclaration: Bool
   public let isSpecialized: Bool
   public let linkage: BridgedLinkage
+  /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming
+  /// type's parameters, and what satisfies it.
+  public var conditionalConformances: [(type: BridgedASTType, conformance: BridgedConformance)] = []
+  public var attributes: [BridgedStringRef] = []
   init(_ c: BridgedConformance, _ p: ProtocolDecl?, _ e: [BridgedWitnessTableEntry], _ d: Bool, _ s: Bool, _ l: BridgedLinkage) {
     conformance = c; defaultProtocol = p; entries = e; isDeclaration = d; isSpecialized = s; linkage = l
     for x in e { x.getMethodWitness().obj?.getAs(NsilFunctionNode.self).refCount += 1 }
