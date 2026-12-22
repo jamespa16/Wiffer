@@ -2,13 +2,45 @@
 # Build a freestanding x86-64 kernel (no external runtime) and a bootable Limine ISO.
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p build
+# Globs in byte order on every machine: the order of the sources is part of the
+# cache keys and of the output, and wbuild uses the same.
+export LC_ALL=C
+# SH12 (SELF_HOST_ROADMAP.md): WIFFER_PRINT_COMMANDS=1 prints every command a
+# full build runs, one per line, shell-quoted, in order, and runs and writes
+# nothing (the cache is ignored). `./run.sh --hosttest build` compares that
+# with `wbuild --dry-run` (lib/build). So every build command goes through
+# run, run_to or run_quiet, or prints its own line. One thing differs from a
+# real run: ENTRY_SYMS, which is read from the linked kernel, is printed as
+# $ENTRY_SYMS.
+PRINT=0
+if [[ "${WIFFER_PRINT_COMMANDS:-0}" == 1 ]]; then PRINT=1; fi
+quoted() { # <args...>: them, shell-quoted, into $QUOTED
+  local a q="'\\''"
+  QUOTED=""
+  for a in "$@"; do
+    [[ "$a" =~ ^[A-Za-z0-9_@%+=:,./-]+$ ]] || a="'${a//\'/$q}'"
+    QUOTED+="${QUOTED:+ }$a"
+  done
+}
+print_cmd() { quoted "$@"; printf '%s\n' "$QUOTED"; }
+run() { if (( PRINT )); then print_cmd "$@"; else "$@"; fi; }
+run_quiet() { if (( PRINT )); then quoted "$@"; printf '%s\n' "$QUOTED 2>/dev/null"; else "$@" 2>/dev/null; fi; }
+run_to() { # <file> <command...>: its output to the file
+  local out="$1"; shift
+  if (( PRINT )); then quoted "$@"; printf '%s\n' "$QUOTED > $out"; else "$@" > "$out"; fi
+}
+say() { (( PRINT )) || echo "$@"; }
+unstamp() { (( PRINT )) || rm -f "$1"; } # forget a cached stage before rebuilding it
+stamp() { (( PRINT )) || printf '%s\n' "$2" > "$1"; }
+
+(( PRINT )) || mkdir -p build
 # WIFFER_JOBS bounds simultaneous whole-module Swift compilations (memory heavy).
 JOBS="${WIFFER_JOBS:-4}"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "invalid WIFFER_JOBS: $JOBS" >&2; exit 1; }
-mkdir -p build/cache
+(( PRINT )) || mkdir -p build/cache
 # Include tool versions/locations and this script in every compilation key.
-TOOLCHAIN="$(for tool in swiftc clang ld.lld; do command -v "$tool"; "$tool" --version; done)"
+TOOLCHAIN=""
+(( PRINT )) || TOOLCHAIN="$(for tool in swiftc clang ld.lld; do command -v "$tool"; "$tool" --version; done)"
 # SH3 (SELF_HOST_ROADMAP.md): WIFFER_NOLTO=1 compiles plain objects instead of
 # LTO bitcode; WIFFER_LINKER=wld (implies NOLTO) links them with lib/wld's
 # host driver, build/tools/wld (tools/wld/build-wld.sh). Default: LTO + ld.lld.
@@ -17,12 +49,13 @@ LINKER="${WIFFER_LINKER:-lld}"
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
 TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
 cache_key() {
+  (( PRINT )) && return 0
   { printf '%s\n' "$TOOLCHAIN"; python3 tools/build-key.py build.sh tools/build-key.py "$@"; } |
     python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
 cache_hit() { # <stamp> <key> <outputs...>
   local stamp="$1" key="$2" output; shift 2
-  [[ "${WIFFER_REBUILD:-0}" != 1 && -f "$stamp" && "$(cat "$stamp")" == "$key" ]] || return 1
+  [[ "$PRINT" == 0 && "${WIFFER_REBUILD:-0}" != 1 && -f "$stamp" && "$(cat "$stamp")" == "$key" ]] || return 1
   for output in "$@"; do [[ -f "$output" ]] || return 1; done
 }
 SWIFT_RESOURCES="$(swiftc -print-target-info -target x86_64-unknown-none-elf |
@@ -31,9 +64,9 @@ UNICODE_TABLES="$SWIFT_RESOURCES/embedded/x86_64-unknown-none-elf/libswiftUnicod
 if [[ "$LINKER" == wld ]]; then
   wld_key="$(cache_key lib/wld/*.swift tools/wld/main.swift tools/wld/wld_host.h tools/wld/build-wld.sh hosttest/runtime.swift)"
   if ! cache_hit build/cache/wld "$wld_key" build/tools/wld; then
-    rm -f build/cache/wld
-    tools/wld/build-wld.sh build/tools/wld
-    printf '%s\n' "$wld_key" > build/cache/wld
+    unstamp build/cache/wld
+    run tools/wld/build-wld.sh build/tools/wld
+    stamp build/cache/wld "$wld_key"
   fi
   TOOLCHAIN+=$'\n'"$wld_key"
 fi
@@ -54,30 +87,30 @@ XCC=(); for f in "${KFLAGS[@]}"; do XCC+=(-Xcc "$f"); done
 # of every cache key, so switching it rebuilds.
 ASM_MODE="${WIFFER_ASM:-clang}"
 case "$ASM_MODE" in
-  clang) assemble() { clang -target x86_64-unknown-none-elf "$@"; } ;;
+  clang) assemble() { run clang -target x86_64-unknown-none-elf "$@"; } ;;
   swallow)
-    mkdir -p build/tools
+    (( PRINT )) || mkdir -p build/tools
     asm_key="$(cache_key lib/asm/*.swift tools/asm/*.swift hosttest/host.h hosttest/runtime.swift)"
     if cache_hit build/cache/wiffer-as "$asm_key" build/tools/wiffer-as; then
       echo "CACHED: build/tools/wiffer-as"
     else
-      rm -f build/cache/wiffer-as
+      unstamp build/cache/wiffer-as
       HOST_RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
       HOST_TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
       case "$HOST_TRIPLE" in
         *apple*) HOST_EMB="$HOST_RES/embedded/$(echo "$HOST_TRIPLE" | sed 's/-apple-.*/-apple-macos/')" ;;
         *) HOST_EMB="$HOST_RES/embedded/$HOST_TRIPLE" ;;
       esac
-      swiftc -enable-experimental-feature Embedded -wmo -parse-as-library -Osize \
+      run swiftc -enable-experimental-feature Embedded -wmo -parse-as-library -Osize \
         -Xfrontend -disable-swift-specific-llvm-optzns -import-objc-header hosttest/host.h \
         lib/asm/*.swift tools/asm/*.swift hosttest/runtime.swift \
         "$HOST_EMB/libswiftUnicodeDataTables.a" "$HOST_EMB/libswiftEmbeddedPlatformPOSIX.a" \
         -o build/tools/wiffer-as
-      printf '%s\n' "$asm_key" > build/cache/wiffer-as
-      echo "OK: build/tools/wiffer-as"
+      stamp build/cache/wiffer-as "$asm_key"
+      say "OK: build/tools/wiffer-as"
     fi
     TOOLCHAIN+=$'\n'"asm=swallow $asm_key"
-    assemble() { build/tools/wiffer-as "$@"; } ;;
+    assemble() { run build/tools/wiffer-as "$@"; } ;;
   *) echo "invalid WIFFER_ASM: $ASM_MODE (clang or swallow)" >&2; exit 1 ;;
 esac
 
@@ -104,8 +137,8 @@ kernel_key="$(cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRY
 if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
   echo "CACHED: build/kernel.elf"
 else
-rm -f build/cache/kernel
-swiftc \
+unstamp build/cache/kernel
+run swiftc \
   -target x86_64-unknown-none-elf \
   -enable-experimental-feature Embedded -enable-experimental-feature SymbolLinkageMarkers -enable-experimental-feature Extern \
   -wmo -parse-as-library -Osize \
@@ -132,14 +165,17 @@ swiftc \
 #      through inttoptr(ptrtoint + 0x800000000000), which LLVM can't see through.
 ALIAS='inttoptr (i64 add (i64 ptrtoint (ptr \1 to i64), i64 140737488355328) to ptr)'
 STATIC_OBJ='@"(\$es[0-9]+_swiftEmpty[^"]*|\$es[0-9]+_empty[A-Za-z]*Storage[^"]*|[^"]*Tv_r?)"'
-sed -E -e '/^@llvm\.used = /d' \
+run_to build/kernel.ll sed -E -e '/^@llvm\.used = /d' \
   -e 's/sub \(i64 ptrtoint \(ptr (@\.str[^ ]*|@"\.str[^"]*") to i64\), i64 32\)/sub (i64 ptrtoint (ptr \1 to i64), i64 -140737488355296)/g' \
   -e 's/add \(i64 ptrtoint \(ptr (@\.str[^ ]*|@"\.str[^"]*") to i64\), i64 9223372036854775776\)/add (i64 ptrtoint (ptr \1 to i64), i64 -9223231299366420512)/g' \
   -e "s/ ($STATIC_OBJ)/ $ALIAS/g" \
-  build/kernel.raw.ll > build/kernel.ll
+  build/kernel.raw.ll
 #    Any String literal reference left in another form would point into the
 #    high kernel image and crash at run time, so refuse to build.
-if grep -qE 'ptrtoint \(ptr (@\.str[^ ]*|@"\.str[^"]*") to i64\), i64 (32|9223372036854775776)\)' build/kernel.ll; then
+UNREWRITTEN=(grep -qE 'ptrtoint \(ptr (@\.str[^ ]*|@"\.str[^"]*") to i64\), i64 (32|9223372036854775776)\)' build/kernel.ll)
+if (( PRINT )); then
+  quoted "${UNREWRITTEN[@]}"; printf '%s\n' "! $QUOTED"
+elif "${UNREWRITTEN[@]}"; then
   echo "error: String literal reference not rewritten to the lower-half alias" >&2; exit 1
 fi
 
@@ -147,7 +183,7 @@ fi
 #    runtime functions (e.g. swift_intToFloat32, which can't codegen without SSE)
 #    get internalized and deleted first.
 if [[ "$NOLTO" == 1 ]]; then KLTO=("${NOLTO_CG[@]}" "${KFLAGS[@]}"); else KLTO=(-flto); fi
-clang -target x86_64-unknown-none-elf "${KLTO[@]}" -Wno-override-module \
+run clang -target x86_64-unknown-none-elf "${KLTO[@]}" -Wno-override-module \
   -c build/kernel.ll -o build/kernel.o
 #    Interrupt stubs + GDT reload: plain assembly, so a real object (not LTO).
 assemble "${KFLAGS[@]}" -c cpu.S -o build/cpu.o
@@ -160,11 +196,11 @@ assemble "${KFLAGS[@]}" -c font.S -o build/font.o
 #    code uses only PC-relative relocations (fine in the top 2 GiB), no red zone.
 #    WIFFER_LINKER=wld also runs the entry-point SSE check below itself.
 if [[ "$LINKER" == wld ]]; then
-  build/tools/wld -T linker.ld --gc-sections -z max-page-size=0x1000 \
+  run build/tools/wld -T linker.ld --gc-sections -z max-page-size=0x1000 \
     '--no-simd=kernel_main,ap_entry,*kernelEntry*,*apEnterStack*' \
-    build/kernel.o build/boot.o build/cpu.o build/font.o "$UNICODE_TABLES" -o build/kernel.elf
+    build/kernel.o build/cpu.o build/font.o "$UNICODE_TABLES" -o build/kernel.elf
 else
-ld.lld -T linker.ld -nostdlib -static --gc-sections -z norelro -z max-page-size=0x1000 \
+run ld.lld -T linker.ld -nostdlib -static --gc-sections -z norelro -z max-page-size=0x1000 \
   --build-id=none --lto-O2 build/kernel.o build/cpu.o build/font.o \
   "$UNICODE_TABLES" -o build/kernel.elf
 fi
@@ -173,16 +209,23 @@ fi
 #    there is no external runtime), and no SSE in the entry point, which runs
 #    before SSE is enabled: kernel_main (the @_cdecl thunk) and the Swift
 #    kernelEntry it calls (see kernel.swift).
-if [[ -n "$(llvm-nm -u build/kernel.elf)" ]]; then
+if (( PRINT )); then
+  print_cmd llvm-nm -u build/kernel.elf
+elif [[ -n "$(llvm-nm -u build/kernel.elf)" ]]; then
   echo "error: undefined symbols:" >&2; llvm-nm -u build/kernel.elf >&2; exit 1
 fi
 #    The AP entry (Phase R) is the same: ap_entry and its Swift continuation.
+if (( PRINT )); then
+  print_cmd llvm-nm build/kernel.elf
+  print_cmd llvm-objdump -d '--disassemble-symbols=$ENTRY_SYMS' build/kernel.elf
+else
 ENTRY_SYMS="kernel_main,ap_entry$(llvm-nm build/kernel.elf | awk '$3 ~ /kernelEntry|apEnterStack/ { printf ",%s", $3 }')"
 if llvm-objdump -d --disassemble-symbols="$ENTRY_SYMS" build/kernel.elf | grep -qE '%[xy]mm'; then
   echo "error: SSE instructions in $ENTRY_SYMS (runs before SSE is enabled)" >&2; exit 1
 fi
-echo "OK: build/kernel.elf"
-printf '%s\n' "$kernel_key" > build/cache/kernel
+fi
+say "OK: build/kernel.elf"
+stamp build/cache/kernel "$kernel_key"
 fi
 
 # 5b. Phase 6C: user programs. Each user/<prog>/ (but libwiffer) is one
@@ -194,7 +237,7 @@ fi
 #     independent code (LTO with -relocation-model=pic) so it links at
 #     0x100_0000_0000 (user/user.ld). The programs go into rootfs /bin.
 #     Same -disable-swift-specific-llvm-optzns as the kernel (copy-on-write).
-mkdir -p build/user
+(( PRINT )) || mkdir -p build/user
 assemble -c user/libwiffer/start.S -o build/user/start.o
 assemble -c user/libwiffer/font.S -o build/user/font.o # Phase 6F: Spleen, for GUIs
 declare -a USER_LIB_ORDER=()
@@ -214,27 +257,29 @@ MANIFESTS=(lib/*/DEPS lib/*/SRCS lib/*/USERSRCS)
 build_user() {
   local prog="$1" key="$2"; shift 2
   local -a SRCS=("$@")
-  rm -f "build/cache/user-$prog"
-  swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
+  unstamp "build/cache/user-$prog"
+  run swiftc -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
     -Xfrontend -disable-stack-protector -Xfrontend -disable-swift-specific-llvm-optzns \
-    -module-name "$prog" \
+    ${LIB_FLAGS[@]+"${LIB_FLAGS[@]}"} -module-name "$prog" \
     -emit-ir "${SRCS[@]}" -o "build/user/$prog.ll"
   local -a ulto=(-flto); [[ "$NOLTO" == 1 ]] && ulto=("${NOLTO_CG[@]}")
-  clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
+  run clang -target x86_64-unknown-none-elf "${ulto[@]}" -fPIC -Wno-override-module \
     -c "build/user/$prog.ll" -o "build/user/$prog.o"
   if [[ "$LINKER" == wld ]]; then
-    build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
+    run build/tools/wld -T user/user.ld --gc-sections -z max-page-size=0x1000 \
       "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" -o "build/user/$prog"
   else
-  ld.lld -T user/user.ld -nostdlib -static --gc-sections -z max-page-size=0x1000 --build-id=none \
+  run ld.lld -T user/user.ld -nostdlib -static --gc-sections -z max-page-size=0x1000 --build-id=none \
     --lto-O2 -mllvm -relocation-model=pic "build/user/$prog.o" build/user/start.o build/user/font.o "$UNICODE_TABLES" \
     -o "build/user/$prog"
   fi
-  if [[ -n "$(llvm-nm -u "build/user/$prog")" ]]; then
+  if (( PRINT )); then
+    print_cmd llvm-nm -u "build/user/$prog"
+  elif [[ -n "$(llvm-nm -u "build/user/$prog")" ]]; then
     echo "error: undefined symbols in $prog:" >&2; llvm-nm -u "build/user/$prog" >&2; exit 1
   fi
-  printf '%s\n' "$key" > "build/cache/user-$prog"
-  echo "OK: user/$prog"
+  stamp "build/cache/user-$prog" "$key"
+  say "OK: user/$prog"
 }
 for dir in user/*/; do
   prog="$(basename "$dir")"
@@ -256,6 +301,14 @@ for dir in user/*/; do
       done
     done
   done
+  # lib/<n>/FLAGS: extra swiftc flags (lib/swallow's vendored parser needs some).
+  # The files join the key only for programs that use such a lib.
+  LIB_FLAGS=() FLAG_FILES=()
+  for l in "${USER_LIB_ORDER[@]+"${USER_LIB_ORDER[@]}"}"; do
+    [[ -f "lib/$l/FLAGS" ]] || continue
+    FLAG_FILES+=("lib/$l/FLAGS")
+    for f in $(cat "lib/$l/FLAGS"); do LIB_FLAGS+=("$f"); done
+  done
   # user/<prog>/SRCS: extra repo files of the program itself (T13: /bin/js
   # compiles lib/js/tests' test262 runner core for `js test262`).
   if [[ -f "$dir/SRCS" ]]; then
@@ -266,9 +319,11 @@ for dir in user/*/; do
   fi
   key="$(cache_key "${SRCS[@]}" "${MANIFESTS[@]}" "$dir/LIBS" "$dir/SRCS" \
     user/libwiffer/start.S user/libwiffer/font.S \
-    fonts user/user.ld "$UNICODE_TABLES")"
+    fonts user/user.ld "$UNICODE_TABLES" ${FLAG_FILES[@]+"${FLAG_FILES[@]}"})"
   if cache_hit "build/cache/user-$prog" "$key" "build/user/$prog"; then
     echo "CACHED: user/$prog"
+  elif (( PRINT )); then
+    build_user "$prog" "" "${SRCS[@]}" # not in the background: in order
   else
     build_user "$prog" "$key" "${SRCS[@]}" &
     PIDS+=("$!")
@@ -280,7 +335,7 @@ for dir in user/*/; do
   USER_PROGS+=("$prog")
 done
 for pid in ${PIDS[@]+"${PIDS[@]}"}; do wait "$pid"; done
-echo "OK: user programs: ${USER_PROGS[*]}"
+say "OK: user programs: ${USER_PROGS[*]}"
 
 # 6. Root filesystem (Phase M): rootfs/ as a ustar archive, loaded by Limine as
 #    a module (limine.conf module_path) and unpacked into the RAM fs by
@@ -300,11 +355,13 @@ if cache_hit build/cache/package "$package_key" build/rootfs.tar build/wiffer.is
   echo "CACHED: bootable ISOs"
   exit 0
 fi
-rm -f build/cache/package
-rm -rf build/rootfs && cp -R rootfs build/rootfs && mkdir -p build/rootfs/bin
-cp -R lib/js/fixtures/bench build/rootfs/js/bench  # Phase 9J: `js /js/bench/richards.js` under TCG
-for prog in "${USER_PROGS[@]+"${USER_PROGS[@]}"}"; do cp "build/user/$prog" build/rootfs/bin/; done
-COPYFILE_DISABLE=1 bsdtar --format ustar --no-mac-metadata --no-xattrs --no-fflags \
+unstamp build/cache/package
+run rm -rf build/rootfs
+run cp -R rootfs build/rootfs
+run mkdir -p build/rootfs/bin
+run cp -R lib/js/fixtures/bench build/rootfs/js/bench  # Phase 9J: `js /js/bench/richards.js` under TCG
+for prog in "${USER_PROGS[@]+"${USER_PROGS[@]}"}"; do run cp "build/user/$prog" build/rootfs/bin/; done
+run env COPYFILE_DISABLE=1 bsdtar --format ustar --no-mac-metadata --no-xattrs --no-fflags \
   --uid 0 --gid 0 --uname root --gname root -cf build/rootfs.tar -C build/rootfs .
 
 # 7. Bootable hybrid BIOS/UEFI ISOs. wiffer.iso boots limine.conf's first
@@ -314,22 +371,26 @@ COPYFILE_DISABLE=1 bsdtar --format ustar --no-mac-metadata --no-xattrs --no-ffla
 #    the `limine` binary's prefix (or set LIMINE_SHARE).
 make_iso() { # <iso path> <default entry>
   local root=build/iso_root
-  rm -rf "$root"
-  mkdir -p "$root/boot/limine" "$root/EFI/BOOT"
+  run rm -rf "$root"
+  run mkdir -p "$root/boot/limine" "$root/EFI/BOOT"
   # Phase Y: the host-written FAT32 fixture (tests/fat32.py), for fsMountTests.
-  cp build/kernel.elf build/rootfs.tar tests/fixtures/fat32-lfn.sparse "$root/boot/"
-  { echo "default_entry: $2"; cat limine.conf; } > "$root/boot/limine/limine.conf"
-  cp "$LIMINE_SHARE"/limine-bios.sys "$LIMINE_SHARE"/limine-bios-cd.bin \
+  run cp build/kernel.elf build/rootfs.tar tests/fixtures/fat32-lfn.sparse "$root/boot/"
+  if (( PRINT )); then
+    printf '%s\n' "{ echo 'default_entry: $2'; cat limine.conf; } > $root/boot/limine/limine.conf"
+  else
+    { echo "default_entry: $2"; cat limine.conf; } > "$root/boot/limine/limine.conf"
+  fi
+  run cp "$LIMINE_SHARE"/limine-bios.sys "$LIMINE_SHARE"/limine-bios-cd.bin \
      "$LIMINE_SHARE"/limine-uefi-cd.bin "$root/boot/limine/"
-  cp "$LIMINE_SHARE"/BOOTX64.EFI "$LIMINE_SHARE"/BOOTIA32.EFI "$root/EFI/BOOT/"
-  xorriso -as mkisofs -R -r -J -b boot/limine/limine-bios-cd.bin \
+  run cp "$LIMINE_SHARE"/BOOTX64.EFI "$LIMINE_SHARE"/BOOTIA32.EFI "$root/EFI/BOOT/"
+  run_quiet xorriso -as mkisofs -R -r -J -b boot/limine/limine-bios-cd.bin \
     -no-emul-boot -boot-load-size 4 -boot-info-table -hfsplus \
     -apm-block-size 2048 --efi-boot boot/limine/limine-uefi-cd.bin \
     -efi-boot-part --efi-boot-image --protective-msdos-label \
-    "$root" -o "$1" 2>/dev/null
-  limine bios-install "$1" 2>/dev/null
-  echo "OK: $1"
+    "$root" -o "$1"
+  run_quiet limine bios-install "$1"
+  say "OK: $1"
 }
 make_iso build/wiffer.iso 1
 make_iso build/wiffer-nodesktop.iso 2
-printf '%s\n' "$package_key" > build/cache/package
+stamp build/cache/package "$package_key"
