@@ -84,11 +84,15 @@ private struct SoptOwnershipLowering {
     // The memory of closures on the stack goes at the end of the closure's lifetime. Those
     // have to be found first, with the closure's uses as they were.
     var ends: [(PartialApplyInst, Instruction)] = []
+    // Operands only end lifetimes in a function with ownership.
+    if inlining { function.bridged.node.flags.insert(.hasOwnership) }
     for b in blocks {
       for i in b.instructions {
         if let p = i as? PartialApplyInst, p.isOnStack { for e in lifetimeEnds(p) { ends.append((p, e)) } }
       }
     }
+    if inlining { function.bridged.node.flags.remove(.hasOwnership) }
+    if inlining && !ends.isEmpty { context.notifyInvalidatedStackNesting() }
     for (p, e) in ends {
       if let t = e as? TermInst {
         for s in t.successors { Builder(before: s.instructions.first!, location: e.location, context).createDeallocStack(p) }

@@ -7,10 +7,9 @@
 #   -sizes        needs the size of a type, which IRGen knows
 #   -lowering     needs `@substituted` function types from type lowering
 #   -specialiser  needs the generic specialiser, a C++ pass
-#   -printer      only the printed form of a declaration differs
+#   -printer      only the printed form differs: declarations, a witness_method's formal type
 #   -rawlayout    needs what `@_rawLayout(like:)` says
 #   -isolation    needs the actor isolation of a conformance
-#   -verifier     the input is rejected by our verifier and not by upstream's
 #   -upstream     sil-opt of the pinned toolchain fails as well
 alias-crash.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
@@ -20,8 +19,8 @@ allocbox_to_stack_ownership_attrs.sil:1 ok
 allocboxtostack_after_closure_lifetime_fixup.sil:1 ok
 boolean-literal-folding.sil:1 ok
 capture_promotion_attr.sil:1 ok
-capture_promotion_attrs.sil:1 -loader
-capture_propagation.sil:1 -loader
+capture_promotion_attrs.sil:1 -names
+capture_propagation.sil:1 -names
 class_destroy_devirtualizer.sil:1 ok
 closure_specialization.sil:1 -names
 closure_specialization_attrs.sil:1 -names
@@ -35,18 +34,21 @@ closure_specialization_recurse2.sil:1 -names
 closure_specialization_recurse3.sil:1 -names
 closure_specialization_shared_dependence_base.sil:1 ok
 closure_specialization_simple.sil:1 -names
+common-subexpression-elimination.sil:1 ok
 conformance_check_optimization.sil:1 -printer
 constant_capture_propagation_odr.sil:1 -names
+copy-sinking.sil:1 ok
 copy-to-borrow-optimization.sil:1 ok
 cropoverflow.sil:1 ok
 cse_apply.sil:1 ok
 cse_apply_ossa.sil:1 ok
 cse_forwarding_ossa.sil:1 ok
 cse_objc_ossa.sil:1 ok
-cse_ossa.sil:1 -loader
+cse_ossa.sil:1 -printer
 cse_ossa_nontrivial.sil:1 ok
 cse_owned_apply_non_ossa.sil:1 ok
 dead-access-scope-elimination.sil:1 ok
+dead-object-elimination.sil:1 ok
 dead_debug_variable_elimination.sil:1 ok
 dead_store_elim.sil:1 ok
 dead_store_elim.sil:2 ok
@@ -110,14 +112,14 @@ sil_combine_init_borrow_addr.sil:1 ok
 sil_combine_inst_passes.sil:1 ok
 simplify_alloc_pack.sil:1 ok
 simplify_alloc_ref_dynamic.sil:1 ok
-simplify_alloc_stack.sil:1 -loader
-simplify_apply.sil:1 -loader
-simplify_apply.sil:2 -loader
+simplify_alloc_stack.sil:1 ok
+simplify_apply.sil:1 ok
+simplify_apply.sil:2 ok
 simplify_begin_apply.sil:1 ok
 simplify_begin_borrow.sil:1 ok
 simplify_begin_borrow.sil:2 ok
-simplify_begin_borrow_convert_escape_to_noescape.sil:1 -verifier
-simplify_begin_borrow_convert_escape_to_noescape.sil:2 -verifier
+simplify_begin_borrow_convert_escape_to_noescape.sil:1 ok
+simplify_begin_borrow_convert_escape_to_noescape.sil:2 ok
 simplify_begin_cow_mutation.sil:1 ok
 simplify_branch.sil:1 ok
 simplify_branch_crash.sil:1 ok
@@ -155,8 +157,8 @@ simplify_forwarding_instruction.sil:1 ok
 simplify_index_addr.sil:1 ok
 simplify_index_raw_pointer.sil:1 ok
 simplify_init_enum_data_addr.sil:1 ok
-simplify_keypath.sil:1 -loader
-simplify_keypath.sil:2 -loader
+simplify_keypath.sil:1 ok
+simplify_keypath.sil:2 ok
 simplify_load.sil:1 -sizes
 simplify_load.sil:2 -sizes
 simplify_load_borrow.sil:1 ok

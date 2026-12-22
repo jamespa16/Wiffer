@@ -191,11 +191,17 @@ private struct SoptVerifier {
         // The memory on the stack outlives the object.
         case is DebugValueInst, is DeallocStackRefInst: break
         case is BeginDeallocRefInst where u.index == 1: break
+        // Not a use upstream (raw SIL has them after the end).
+        case is EndFormalScopeInst: break
         default: uses.append((b, at, i))
         }
       }
     }
     if ends.isEmpty {
+      // As upstream's checkValueWithoutLifetimeEndingUses: a conversion from unowned (blocks)
+      // needs no end, and extend_lifetime stands for one that is left out.
+      if let c = v as? UncheckedOwnershipConversionInst, c.operand.value.ownership == .unowned { return }
+      if v.uses.contains(where: { $0.instruction is ExtendLifetimeInst }) { return }
       if !deadEnds.isDeadEnd(BridgedBasicBlock(blocks.blocks[home])) { fail(what + " is never consumed: " + describe()) }
       return
     }

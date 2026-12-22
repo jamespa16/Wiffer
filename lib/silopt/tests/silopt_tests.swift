@@ -3,6 +3,7 @@
 
 func libTests(_ t: Tests) {
     if getenv("SILOPT_ONLY") != nil { stTestUpstream(t); return }
+    if let p = getenv("SILOPT_CORPUS") { stTestCorpus(t, String(cString: p)); return }
     stTestGraphs(t)
     stTestLongGraphs(t)
     ntRun(t, stTestFunctions)

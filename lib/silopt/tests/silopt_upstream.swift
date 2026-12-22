@@ -225,21 +225,23 @@ struct StUpstreamResults {
 }
 
 @inline(never)
-private func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ body: (SldLoader, SldError?) -> ()) {
+func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ body: (SldLoader, SldError?) -> ()) {
+    stLoadAll(library, items, run) { body($0, $1.first) }
+}
+@inline(never) func stLoadAll(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ body: (SldLoader, [SldError]) -> ()) {
     let types = StxTypeTable(copying: library)
     for i in items { if case .declaration(let d) = i { types.add(d) } }
     let l = SldLoader(types, moduleName: run.moduleName)
     if run.opaqueValues { l.module.hasLoweredAddresses = false }
     l.module.ast.features = run.features
-    let e = l.load(items).first
-    body(l, e)
+    body(l, l.load(items))
     withExtendedLifetime(l) {}
 }
 
 /// The functions' bodies by name, as text. The names of new functions, which are not
 /// upstream's (sopt_mangle.swift), are left out of the text, and those functions are named
 /// by it.
-private func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] {
+func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] {
     var r: [String: String] = [:]
     let m = l.module, printer = SldPrinter(l)
     for f in m.functions where f.isDefinition {
@@ -295,7 +297,7 @@ private func stIsWord(_ c: UInt8) -> Bool {
 
 /// What upstream's sil-opt makes of the file with the same options.
 @inline(never)
-private func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String) {
+func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String) {
     var command = "'\(tool)'"
     for a in run.arguments where a != "2>&1" { command += " '" + (a == "%s" ? path : a) + "'" }
     guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it") }
@@ -317,6 +319,12 @@ private func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ li
     return (r, problem)
 }
 
+/// Files with SIL that isn't valid upstream either: borrowed-from instructions are missing or
+/// incomplete, and `sil-opt -enable-sil-verify-all` without a pass stops at them with the
+/// same message as we do. Upstream's tests don't notice, because sil-opt verifies only after
+/// a pass, and these passes repair it. Only the check of the input is left out.
+let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil"]
+
 /// Loads the file and runs one RUN line's passes. The errors.
 func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ text: [UInt8], _ path: String, _ r: inout StUpstreamResults, _ verbose: Bool) -> String {
     var result = "", s = r
@@ -326,7 +334,7 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         var input: Set<String> = []
         for f in l.module.functions { input.insert(f.name.string) }
         let m = SoptPassManager(l.module, run.options)
-        if run.verifiesInput && !m.verifyModule() { result = "input: " + (m.errors.first.map { "\($0.message) in \($0.function)" } ?? ""); return }
+        if run.verifiesInput && !stInvalidInputs.contains(where: { path.hasSuffix("/" + $0) }) && !m.verifyModule() { result = "input: " + (m.errors.first.map { "\($0.message) in \($0.function)" } ?? ""); return }
         if verbose { m.willRun = { n, f in print("    \(n) \(f?.name.string ?? "")") } }
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
