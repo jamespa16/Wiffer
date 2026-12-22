@@ -95,7 +95,7 @@ extension SwlExprChecker {
                 decl.binding = binding
                 if value == nil { uninitialized.insert(decl.id) }
             }
-            let range = SwlRange(span(d).start, span(binding).end)
+            let range = SwlRange(offset(swlStart(d)), span(binding).end)
             out.append(body.add(.bindingDecl, range, [pattern, value ?? body.add(.none, range)]))
             made += patternDecls
             // Seen from the next one on.
