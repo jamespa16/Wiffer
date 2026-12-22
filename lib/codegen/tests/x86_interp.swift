@@ -702,6 +702,35 @@ final class XMachine {
         case 0xfb: both { $0 &- $1 }
         case 0xfe: both { a, c in pair32(a, c) { $0 &+ $1 } }
         case 0xfa: both { a, c in pair32(a, c) { $0 &- $1 } }
+        case 0x76: both { a, c in pair32(a, c) { $0 == $1 ? ~0 : 0 } }
+        case 0x66: both { a, c in pair32(a, c) { Int32(bitPattern: $0) > Int32(bitPattern: $1) ? ~0 : 0 } }
+        case 0xe6 where rep == 0xf3:
+            let m = modrm(), v = m.isReg ? xl[m.reg] : read(m.addr, 8)
+            xl[regField] = Double(Int32(truncatingIfNeeded: v)).bitPattern; xh[regField] = Double(Int32(truncatingIfNeeded: v >> 32)).bitPattern
+        case 0xe6 where op16:
+            let m = modrm(), v = xget(m, 16)
+            xl[regField] = toInt(d(v.0), 4) | toInt(d(v.1), 4) << 32; xh[regField] = 0
+        case 0x5b where rep == 0xf3:
+            both { _, c in toInt(Double(s(c)), 4) | toInt(Double(s(c >> 32)), 4) << 32 }
+        case 0x50 where op16:
+            let m = modrm(); setReg(regField, 4, xl[m.reg] >> 63 | (xh[m.reg] >> 63) << 1, rex: true)
+        case 0xd7:
+            let m = modrm(); var k: UInt64 = 0
+            for i in 0..<UInt64(8) { k |= (xl[m.reg] >> (8 * i + 7) & 1) << i | (xh[m.reg] >> (8 * i + 7) & 1) << (i + 8) }
+            setReg(regField, 4, k, rex: true)
+        case 0x63, 0x6b:
+            // Signed numbers in half the bits, held at the limits: ours, then the other's
+            let m = modrm(), v = xget(m, 16), w: UInt64 = b == 0x63 ? 8 : 16
+            func half(_ p: (UInt64, UInt64)) -> UInt64 {
+                var o: UInt64 = 0
+                for i in 0..<(64 / w) {
+                    let part = i < 32 / w ? p.0 : p.1, x = Int64(bitPattern: part << (64 - 2 * w * (i % (32 / w) + 1))) >> Int64(64 - 2 * w)
+                    let top = Int64(1) << Int64(w - 1)
+                    o |= (UInt64(bitPattern: max(-top, min(top - 1, x))) & ((1 << w) - 1)) << (w * i)
+                }
+                return o
+            }
+            let lo = half((xl[regField], xh[regField])); xh[regField] = half(v); xl[regField] = lo
         case 0x62:
             let m = modrm(), v = xget(m, 16), a = xl[regField]
             xl[regField] = a & 0xffff_ffff | v.0 << 32; xh[regField] = a >> 32 | v.0 & ~0xffff_ffff
