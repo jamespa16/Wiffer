@@ -20,8 +20,13 @@ cp_tree() { # src dst  (no .docc, no CMake files, no hidden files)
 
 # --- swift-stdlib: the EMBEDDED list of stdlib/public/core, gyb expanded ----
 D=$V/swift-stdlib/core; rm -rf "$D"; mkdir -p "$D"
-awk '/^split_embedded_sources/,/^\)/' "$SW/stdlib/public/core/CMakeLists.txt" |
-  awk '$1=="EMBEDDED"{print $2}' > $V/swift-stdlib/EMBEDDED_SOURCES.txt
+# Upstream also appends files to the embedded list outside split_embedded_sources
+# (SIMDVector.swift, EmbeddedRuntime.swift, ...).
+{ awk '/^split_embedded_sources/,/^\)/' "$SW/stdlib/public/core/CMakeLists.txt" |
+    awk '$1=="EMBEDDED"{print $2}'
+  awk '/^ *list\(APPEND SWIFTLIB_EMBEDDED_SOURCES/,/\)/' "$SW/stdlib/public/core/CMakeLists.txt" |
+    grep -oE '[A-Za-z0-9_+]+\.swift'
+} > $V/swift-stdlib/EMBEDDED_SOURCES.txt
 while read -r f; do
   mkdir -p "$D/$(dirname "$f")"
   case "$f" in

@@ -30,6 +30,8 @@ extension Parser {
   }
 
   mutating func parseTypeScalar(misplacedSpecifiers: [RawTokenSyntax] = []) -> RawTypeSyntax {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     let specifiersAndAttributes = self.parseTypeAttributeList(misplacedSpecifiers: misplacedSpecifiers)
     var base = self.parseSimpleOrCompositionType()
     if self.withLookahead({ $0.canParseFunctionTypeArrow() }) {
@@ -969,6 +971,8 @@ extension Parser.Lookahead {
   }
 
   mutating func canParseTypeScalar() -> Bool {
+    defer { leaveRecursion() }
+    guard enterRecursion() else { return false }
     guard self.canParseTypeAttributeList() else {
       return false
     }
@@ -1097,15 +1101,26 @@ extension Parser.Lookahead {
 
   mutating func canParseCollectionTypeBody() -> Bool {
     // Check to see if we have an InlineArray sugar type.
-    do {
+    if self.at(.keyword(.repeat)) || withLookahead({ $0.canParseValueGenericArgument() }) {
       var lookahead = self.lookahead()
       if lookahead.canParseInlineArrayTypeBody() {
         self = lookahead
         return true
       }
-    }
-    guard self.canParseType() else {
-      return false
+      guard self.canParseType() else {
+        return false
+      }
+    } else {
+      // Both kinds start with a type: parse it once (PATCHES.md patch 15).
+      guard self.canParseTypeScalar() else {
+        return false
+      }
+      if self.consume(if: TokenSpec(.of, allowAtStartOfLine: false)) != nil {
+        return self.canParseGenericArgument() && self.consume(if: .rightSquare) != nil
+      }
+      if self.atContextualPunctuator("...") {
+        self.consumeAnyToken()
+      }
     }
     if self.consume(if: .colon) != nil {
       guard self.canParseType() else {

@@ -29,3 +29,9 @@ in the same checkout because they share output paths.
 lib/wld instead (SELF_HOST_ROADMAP.md SH3); it builds the host driver
 `build/tools/wld` first. Both are part of every cache key, so switching modes
 rebuilds.
+
+`./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
+swallow` (Swallow's front end with the vendored swift-syntax) does two
+whole-module compiles, about 10 minutes and 8 GB in all.
+`tools/swallow/driver/build-driver.sh` builds the host driver
+`build/tools/swallow`, about 4 minutes and 7 GB.

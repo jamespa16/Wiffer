@@ -14,6 +14,8 @@
 extension Parser {
   /// Parse a pattern.
   mutating func parsePattern() -> RawPatternSyntax {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     enum PatternOnlyExpectedTokens: TokenSpecSet {
       case leftParen
       case wildcard
@@ -213,6 +215,8 @@ extension Parser {
   /// Parse a pattern that appears immediately under syntax for conditionals like
   /// for-in loops and guard clauses.
   mutating func parseMatchingPattern(context: PatternContext) -> RawPatternSyntax {
+    self.enterRecursion()
+    defer { self.leaveRecursion() }
     // Parse productions that can only be patterns.
     switch self.at(anyIn: MatchingPatternStart.self) {
     case (.lhs(.is), let handle)?:
@@ -289,6 +293,8 @@ extension Parser.Lookahead {
   }
 
   mutating func canParsePattern() -> Bool {
+    defer { leaveRecursion() }
+    guard enterRecursion() else { return false }
     enum PurePatternStartTokens: TokenSpecSet {
       case identifier
       case wildcard

@@ -238,3 +238,8 @@ SIMDIntegerConcreteOperations.swift.gyb
 SIMDFloatConcreteOperations.swift.gyb
 SIMDMaskConcreteOperations.swift.gyb
 SIMDVectorTypes.swift.gyb
+SIMDVector.swift
+EmbeddedCasting.swift
+EmbeddedRuntime.swift
+EmbeddedStubs.swift
+EmbeddedPrint.swift

@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0, SH1, SH2 and SH3 done (see their "As built" notes); the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH5, SH11 and the first part of SH12 (`wbuild`) in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -398,7 +398,8 @@ beyond SwiftSyntax + SwiftParser in stage 0, and a clean (unloaded) timing run.
   (`248dea41`). That settles Open decision 3 for now: the snapshot, not a
   release. `tools/swallow/vendor.sh` reproduces `vendor/` from fresh checkouts
   (scratch dir, outside the repo), then `tools/swallow/patch_swift_syntax.py`.
-- **Stdlib.** 240 files (not 231: the pinned commit's EMBEDDED list), 193k
+- **Stdlib.** 240 files (not 231: the pinned commit's EMBEDDED list; five more
+  that this missed were added in SH4), 193k
   lines after expanding the 9 `.gyb` files with `-DCMAKE_SIZEOF_VOID_P=8`.
   Unpatched.
 - **swift-syntax.** SwiftSyntax, SwiftParser, SwiftOperators, SwiftDiagnostics,
@@ -690,6 +691,69 @@ and SHT_REL inputs.
 **Done when:** the whole tree and the vendored stdlib parse with no
 errors and round-trip byte for byte under `--hosttest swallow`, and the
 vendored parser tests pass.
+
+**As built (2026-12-21):**
+
+- **`lib/swallow`** (SDK.md "swallow") is all of SwiftSyntax, SwiftParser,
+  SwiftOperators, SwiftDiagnostics, SwiftBasicFormat, SwiftParserDiagnostics,
+  SwiftIfConfig and SwiftLexicalLookup except `TypeLookup/`, in one Embedded
+  module with no C, plus our own `swl_*.swift`. The vendored files reach it
+  through `SRCS`; imports are patched out in place, so nothing is stripped at
+  build time any more. The C shims are Swift (`swl_cshims.swift`).
+- **SwiftLexicalLookup is vendored and built** (Open decision 2, settled): one
+  patch section and a generated cast table (`swl_syntax_casts.swift`).
+  `TypeLookup/` stays out: upstream's is unfinished (eight
+  `fatalError("TODO")`s).
+- **19 patches** in all (`vendor/swift-syntax/PATCHES.md`), applied by
+  `patch_swift_syntax.py`. 15-19 are not about Embedded: they bound the parser
+  on hostile input (unchecked recursion in `- - x`, `try try`, `else if`,
+  `A<A<`; exponential lookahead; a trapping Fix-It; quadratic scans; a tree
+  exponential in its source). The fuzzer found 17-19.
+- **The two compiler workarounds are still needed** (`lib/swallow/FLAGS`):
+  all four combinations were tried; the table is in PATCHES.md.
+- **Front end** (`SwlFrontEnd`): modules of source files in, for each file the
+  tree as written, the tree with `#if` resolved and operators folded, and
+  diagnostics with byte ranges, notes and Fix-Its. Operators declared in
+  earlier modules are visible in later ones.
+- **`#if` configuration:** checked against 135 conditions recorded from
+  `swiftc` with build.sh's flags (`lib/swallow/fixtures/conditions.txt`).
+  Different on purpose: `os(Wiffer)` / `os(LinuxRaw)` are true, `canImport` is
+  true only for `Swift`. The language version is 5.10, the compiler 6.5.
+- **Limits**, for Wiffer's 1 MiB stack: nesting 96, 192 counted parser calls,
+  tree height 768, 64 MiB and 200 diagnostics per file. Real files need 48 of
+  the 96. The deepest stack measured is 552 KB on arm64; x86_64 is a static
+  estimate of about 710 KB, not a measurement. `SwlLimits(stack:)` scales them
+  for bigger stacks. The per-construct table is in `swl_frontend_limits.swift`.
+- **Host driver:** `tools/swallow/driver/build-driver.sh` builds
+  `build/tools/swallow` (`parse`, `check-syntax`). No `/bin/swallow` yet.
+- **Parser tests:** `tools/swallow/parsertests/generate.py` turns upstream's
+  test files into Embedded Swift at build time with a registry of every test.
+  2,737 tests: 2,736 pass, 1 is skipped (`testSwiftValidationTestsuite`: its
+  directory isn't vendored), with diagnostics, Fix-Its and formatting checked,
+  plus 58,479 mutated inputs, in about 4 s.
+  Twelve support files (FixItApplier, the syntax comparison, five
+  SwiftSyntaxBuilder files) are vendored under `Tests/Support`, for tests only.
+- **hosttest.sh** gained per-lib `FLAGS`, `SLOW` (runs only when named) and
+  `tests/prepare.sh`.
+- **SH0 gap found and fixed:** `vendor.sh` had missed five files upstream adds
+  to the embedded stdlib with `list(APPEND ...)`: `EmbeddedRuntime.swift`,
+  `EmbeddedCasting.swift`, `EmbeddedStubs.swift`, `EmbeddedPrint.swift` and
+  `SIMDVector.swift`. The stdlib is now 245 files.
+- **Verified on master:** `--hosttest swallow` 10,696 passed, 0 failed (965
+  files, 24.7 MB, parsed, folded and round-tripped in 1.84 s; the stdlib in
+  0.30 s); `--hosttest swallow-stage0` 745 files, 0 failures (203 s, 6.1 GB);
+  the default `--hosttest` all green. A 300,000-mutant fuzz run on a 1 MiB
+  stack found nothing after the fixes. `./run.sh --test` was not run: nothing
+  in SH4 is built into the kernel or a program.
+
+Learnt on the way: interpolating an enum or a type compiles in Embedded Swift
+and prints "(cannot print value in embedded Swift)"; Embedded now has key
+paths (not through existentials); generic code is only checked when used with
+concrete types; an `Identifier` doesn't keep its token's arena alive. Trees
+take about 26 times their source's memory, so SH7 has to plan for holding a
+whole program plus the stdlib. The stdlib's own conditions
+(`SWIFT_STDLIB_ENABLE_VECTOR_TYPES` and others) are false under build.sh's
+flags: SH7 decides which to pass.
 
 ---
 
@@ -1023,8 +1087,8 @@ Open:
 
 1. **The thresholds** for "too slow" (SH10): 1.5× runtime, 1.5× size, 2×
    build time are proposals.
-2. **SwiftLexicalLookup** (SH4): vendor it or write our own scopes,
-   depending on its patch cost.
+2. ~~**SwiftLexicalLookup** (SH4)~~: settled, vendored without `TypeLookup/`
+   (SH4 "As built").
 3. **The pin** (SH0): the snapshot's commit (`2b0c27d`) or a tagged Swift
    release. A release is easier to cite and to move from, but moving the
    host toolchain means re-checking the test262 floors and the harness.
