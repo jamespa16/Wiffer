@@ -108,6 +108,7 @@ extension SwlSema {
         case .covariantReturnConversion: return "covariant_return_conversion"
         case .covariantFunctionConversion: return "covariant_function_conversion"
         case .metatypeConversion: return "metatype_conversion"
+        case .bridgeToObjC: return "bridge_to_objc"
         case .erasure: return "erasure"
         case .derivedToBase: return "derived_to_base"
         case .archetypeToSuper: return "archetype_to_super"

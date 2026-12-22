@@ -49,7 +49,7 @@ extension SwlExprChecker {
             id = coerce(id, t.pattern < 0 ? rvalues(type(id)) : shape(t.pattern, rvalues(type(id))))
         } else if !t.wanted.isNone, !(simplify(t.wanted) == .void && (t.purpose == .closureResult || t.purpose == .branch)) {
             id = coerce(id, simplify(t.wanted))
-        } else if t.purpose == .subject, isLValue(type(id)) { id = loaded(id) }
+        } else if t.purpose == .subject || t.purpose == .sequence, isLValue(type(id)) { id = loaded(id) }
         else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
         put(id, for: t.node)
         if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
@@ -320,7 +320,7 @@ extension SwlExprChecker {
         if d.isInTypeContext, let parent = d.parent {
             if d.nominalParent?.kind == .protocol { args = [o.base] }
             else { args = sema.contextSubstitution(of: parent, for: o.base).args }
-        } else if let parent = d.parent, parent.kind != .module { args = sema.contextParams(of: parent).map { sema.type(of: $0) } }
+        } else if let parent = d.parent, parent.kind != .module { args = sema.contextParams(of: parent).map { reduce(sema.type(of: $0)) } }
         args += o.args
         return args.isEmpty ? .none : types.make(.pack, 0, args.map(\.id))
     }
@@ -347,7 +347,8 @@ extension SwlExprChecker {
         r == result(t) ? t : types.function(types.functionParams(t), r, throwing: throwsOperand(t), functionFlags(t))
     }
     private func covariant(_ id: Int32, _ to: SwlType) -> Int32 {
-        if type(id) == to { return id }
+        // Of an existential's value: `close` erases it.
+        if type(id) == to || types.hasOpened(type(id)) { return id }
         return make(types.kind(to) == .function && types.kind(type(id)) == .function ? .covariantFunctionConversion : .covariantReturnConversion, [id], to, at: id)
     }
     private func forced(_ id: Int32, _ node: Int32) -> Int32 {
@@ -830,7 +831,7 @@ extension SwlExprChecker {
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a member") }
             let d = sema.decls[Int(o.choice.decl)]
             let base = body.add(.typeRef, SwlRange(Int(node.start), Int(node.start)), [], .implicit)
-            body[base].type = types.metatype(o.choice.kind == .decl && d.isInTypeContext ? container(o, d) : .error)
+            body[base].type = types.metatype(o.choice.kind == .decl && d.isInTypeContext ? d.nominalParent?.kind == .class ? o.base : container(o, d) : .error)
             return member(id, o, base, isApplied: node.flags.contains(.applied))
         case .unresolvedChain: return coerce(parts[0], node.type)
         case .unresolvedSpecialize: return parts[0]
@@ -875,7 +876,9 @@ extension SwlExprChecker {
         case .assign:
             set([list[0], coerce(list[1], rvalues(type(list[0])))])
         case .optionalEvaluation: set([coerce(list[0], node.type)])
-        case .coerce: set([coerce(rvalue(node: list[0]), node.type)])
+        case .coerce:
+            let value = rvalue(node: list[0])
+            set([isBridged(type(value), node.type) ? make(.bridgeToObjC, [value], node.type, at: value) : coerce(value, node.type)])
         case .isCast, .forcedCast, .conditionalCast:
             list = [rvalue(node: list[0])]
             set(list)

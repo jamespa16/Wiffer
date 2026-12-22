@@ -118,6 +118,8 @@ public enum SwlNodeKind: UInt8 {
     /// The same for a method that gives `Self`, where it isn't called.
     case covariantFunctionConversion
     case metatypeConversion
+    /// Any value `as AnyObject`: only in what can't be used in Embedded Swift.
+    case bridgeToObjC
     case erasure
     case derivedToBase, archetypeToSuper
     case arrayToPointer, stringToPointer, inoutToPointer, pointerToPointer

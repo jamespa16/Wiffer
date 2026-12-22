@@ -110,7 +110,10 @@ extension SwlExprChecker {
         while body[at].kind == .paren { at = body[at].first }
         guard !t.wanted.isNone, !t.wanted.isError else {
             if body[at].kind == .nilLiteral { fail(at, "'nil' requires a contextual type"); return true }
-            return false
+            guard t.pattern >= 0, body[t.pattern].kind == .tuplePattern, let type, !type.isError else { return false }
+            guard types.kind(rvalue(type)) != .tuple || types.tupleElements(rvalue(type)).count != body.children(t.pattern).count else { return false }
+            fail(t.pattern, "tuple pattern has the wrong length for tuple type '\(shown(rvalue(type)))'")
+            return true
         }
         switch body[at].kind {
         case .unresolvedChain, .unresolvedMember:

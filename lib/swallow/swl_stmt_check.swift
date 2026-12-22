@@ -61,8 +61,8 @@ extension SwlSema {
         if let block = binding.accessorBlock {
             guard case .accessors(let list) = block.accessors, list.allSatisfy({ $0.accessorSpecifier.tokenKind == .keyword(.willSet) || $0.accessorSpecifier.tokenKind == .keyword(.didSet) }) else { return false }
         }
-        guard let type = swlWrittenType(binding) else { return false }
-        return !d.modifiers.contains(.let) && (type.is(OptionalTypeSyntax.self) || type.is(ImplicitlyUnwrappedOptionalTypeSyntax.self))
+        guard let type = swlWrittenType(binding), !d.attributes.contains(where: { types.text($0.name) == "_extern" }) else { return false }
+        return !d.modifiers.contains(.let) && startsAsNil(type)
     }
     /// The literals that an enum's elements stand for, in order, each of the raw type: the
     /// children of the root, a brace.
@@ -117,6 +117,7 @@ extension SwlSema {
     }
     private func topLevel(_ file: SwlFile, _ module: SwlDecl) -> SwlTopLevel {
         if let made = topLevels[file.index] { return made }
+        module.file = Int32(file.index)
         let top = SwlTopLevel(), c = SwlExprChecker(self, module, file)
         topLevels[file.index] = top
         c.makeTopLevel(top)

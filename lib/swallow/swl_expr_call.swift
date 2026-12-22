@@ -404,6 +404,8 @@ extension SwlExprChecker {
             let t = isOp ? nil : trailing
             // Parameters are open here: a trailing closure can be for any type parameter.
             if matchArguments(names, p, trailing: t, forward: true) == nil, t == nil || matchArguments(names, p, trailing: t, forward: false) == nil { disable(c.extra, i); continue }
+            // Of a subclass's, that is the subclass.
+            if d.kind == .initializer, d.nominalParent?.kind == .class { isCommon = false; continue }
             var r = sema.resultType(of: d)
             if d.kind == .subscript, isSettable(d, types.kind(resolved(rvalue(choice.base))) == .metatype ? .none : choice.base, c.loc.node) { r = lvalue(r) }
             if types.flags(r).isDisjoint(with: [.hasParam, .hasDynamicSelf]), !d.isUnwrapped { if common.isNone { common = r } else if common != r { isCommon = false } } else { isCommon = false }

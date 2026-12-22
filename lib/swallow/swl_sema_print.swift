@@ -31,7 +31,7 @@ extension SwlSema {
         case .opened: return text(types.typeOperand(type, 0))
         case .metatype:
             let base = types.typeOperand(type, 0)
-            return wrapped(base) + (types.kind(base) == .existential || types.kind(base) == .opened ? ".Protocol" : ".Type")
+            return wrapped(base) + ([.existential, .existentialMetatype, .opened].contains(types.kind(base)) ? ".Protocol" : ".Type")
         case .existentialMetatype: return wrapped(types.typeOperand(type, 0)) + ".Type"
         case .reference:
             let word: String

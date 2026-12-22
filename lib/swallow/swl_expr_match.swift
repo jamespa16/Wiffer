@@ -330,7 +330,7 @@ extension SwlExprChecker {
                 }
             }
             if failed || !fits(a, existential: b) { return .failed }
-            if types.existentialProtocols(b).isEmpty, types.operand(b, 0) < 0 { score.add(.emptyExistential) }
+            if r == .existential, kind.strength >= SwlConstraintKind.conversion.strength, types.existentialProtocols(b).isEmpty, types.operand(b, 0) < 0 { score.add(.emptyExistential) }
             note()
             return .solved
         case .valueToOptional:

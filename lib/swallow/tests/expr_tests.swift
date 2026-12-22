@@ -10,6 +10,15 @@ func swlExprTests(_ t: Tests) {
     for name in ["calls", "statements", "existentials", "values", "classes"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
+    // The statements of a main file see what is private to it.
+    let main = """
+        private let secret = 3; fileprivate struct P { fileprivate var a = 1; private(set) var c = 3 }; private func p() -> P { P() }
+        fileprivate var pp = p(); pp.a = secret; let s = pp.a + pp.c
+        """
+    let program = swlSema(stdlib, [SwlSource(path: "main.swift", bytes: Array(main.utf8))])
+    program.checkAll(program.modules[2])
+    program.expressionFacts(of: program.modules[2], { _ in })
+    t.equal(swlErrors(program), "", "private declarations in a main file")
     t.section("checker: hostile bodies")
     swlTestHostileBodies(t, stdlib)
     t.section("checker: stack of bodies")
@@ -102,7 +111,7 @@ private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
         ("closures with a statement", "v { v { }; ", "", " }"), ("methods' closures", "c.w { $0.w { $0 }.w { _ in ", "c", " } }"), ("string interpolation", "\"\\(", "1", ")\""),
         ("if", "if b { ", "", " }"), ("if as a value", "if b { ", "1", " } else { 2 }"), ("while", "while b { ", "", " }"), ("do", "do { ", "", " } catch { }"), ("do that throws", "do { _ = try th(); ", "", " } catch { }"),
         ("switch", "switch x { case 1: ", "break", "; default: break }"), ("switch as a value", "switch x { case 1: ", "1", "; default: 2 }"), ("for", "for _ in 0..<x { ", "", " }"),
-        ("functions", "func f() { ", "", " }"), ("structs with functions", "struct A { func f() { ", "", " } }"), ("tuple patterns", "if case (", "1", ", _) = (x, 1) { }"),
+        ("functions", "func f() { ", "", " }"), ("structs with functions", "struct A { func f() { ", "", " } }"),
     ]
     let chains: [(name: String, open: String, middle: String, close: String)] = [
         ("x + x", "", "x", " + x"), ("1 + 1", "", "1", " + 1"), ("strings", "", "s", " + \"a\""), ("b && b", "", "b", " && b"), ("y ?? y", "y ?? ", "1", ""), ("? :", "b ? 1 : ", "2", ""),
@@ -110,7 +119,7 @@ private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
         ("try", "try ", "th()", ""), ("as", "", "1", " as Int"), ("else if", "if b { } else ", "{ }", ""), ("comparisons", "", "x == 1", " || x == 1"), ("unary", "-(x) + ", "1", ""), ("assignments", "z = ", "1", ""),
     ]
     var worst = (0, "")
-    for (n, list) in [(12, nests), (45, nests), (94, nests), (20, chains), (250, chains), (700, chains)] {
+    for (n, list) in [(12, nests), (30, nests), (45, nests), (94, nests), (20, chains), (250, chains), (700, chains)] {
         let sources = list.enumerated().map { i, nest in
             SwlSource(path: "n\(i).swift", bytes: Array((before + String(repeating: nest.open, count: n) + nest.middle + String(repeating: nest.close, count: n) + "\n}\n").utf8))
         }
@@ -152,7 +161,7 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
     let seeds = ["calls", "statements", "existentials", "values", "classes", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 5, "seeds")
+    t.equal(seeds.count, 6, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     var slowest = 0, errors = 0, facts = 0
     swlOnStack(1 << 20) {

@@ -133,7 +133,7 @@ extension SwlSema {
 
     /// Whether access control lets `context` see a declaration.
     func isVisible(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
-        if decl.file == context.file || decl.file < 0 { return true }
+        if decl.file == context.file || decl.file < 0 || decl.kind == .module { return true }
         switch accessAsWritten(decl) {
         case .private, .fileprivate: return false
         case .internal, .package: 

@@ -98,7 +98,7 @@ extension SwlExprChecker {
         if d.file != context.file, sema.setterAccess(of: d) < sema.access(of: d) || sema.setterAccess(of: d) < .internal {
             let access = sema.setterAccess(of: d)
             if access < .internal { return false }
-            if access < .public, d.module !== context.module, !(sema.has(d, sema.names.usableFromInline)) { return false }
+            if access < .public, d.module !== (context.kind == .module ? context : context.module), !(sema.has(d, sema.names.usableFromInline)) { return false }
         }
         if base.isNone { return true }
         return isLValue(base) || !hasMutatingGetter(d) && !hasMutatingSetter(d)
@@ -187,7 +187,7 @@ extension SwlExprChecker {
         let node = c.loc.node
         var list = viableMembers(c.name, of: simplify(base), node: node, isImplicit: c.kind == .implicitMember)
         // Functions of the module that a member of the same name would otherwise hide.
-        if c.extra >= 0, list.allSatisfy({ isConditional($0, instance) }) { for d in body.alternatives[Int(c.extra)] { list.append(SwlChoice(decl: d.id)) } }
+        if c.extra >= 0, list.allSatisfy({ isConditional($0, instance) }) { for d in body.alternatives[Int(c.extra)] { list.append(choice(d)) } }
         if list.isEmpty { return .failed }
         return chooseAmong(list, c.b, c.loc)
     }

@@ -128,7 +128,7 @@ extension SwlExprChecker {
                 isReported = true
                 return .error
             }
-            return reference(SwlChoice(decl: node.decl), id)
+            return reference(choice(sema.decls[Int(node.decl)]), id)
         case .unresolvedName:
             let v = fresh(loc, [.lvalue, .noescape])
             return chooseAmong(body.alternatives[Int(node.decl)].map { choice($0) }, v, loc) == .failed ? .error : v
@@ -211,7 +211,7 @@ extension SwlExprChecker {
         case .coerce:
             let to = early[id]!
             if to.isError { return .error }
-            require(.conversion, part(id, 0), to, loc.with(.coercion))
+            if !isBridged(part(id, 0), to) { require(.conversion, part(id, 0), to, loc.with(.coercion)) }
             return to
         case .forcedCast, .conditionalCast:
             let to = early[id]!
@@ -263,6 +263,12 @@ extension SwlExprChecker {
         c.isUnavailable = sema.isUnavailable(d, from: context)
         c.isDisfavored = sema.usability(of: d).contains(.disfavored)
         return c
+    }
+    /// Whether `x as AnyObject` puts a value into an object.
+    func isBridged(_ from: SwlType, _ to: SwlType) -> Bool {
+        guard to == types.existential([], .anyObject), sema.isUnavailableThere(context) else { return false }
+        let from = resolvedValue(from)
+        return !isVariableOrMember(from) && !canConvert(from, to)
     }
     private func reference(_ c: SwlChoice, _ id: Int32) -> SwlType {
         let loc = SwlLoc(node: id)
