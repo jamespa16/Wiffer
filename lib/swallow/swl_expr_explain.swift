@@ -3,10 +3,20 @@
 // with the types that the parts in it have. The words are swiftc's where it is cheap.
 
 extension SwlExprChecker {
+    /// A type in a message, with `_` for what isn't known of it.
+    private func shown(_ t: SwlType) -> String {
+        let text = Array(sema.text(t).utf8), unknown = Array("<<error type>>".utf8)
+        var out: [UInt8] = [], i = 0
+        while i < text.count {
+            if text[i...].starts(with: unknown) { out.append(UInt8(ascii: "_")); i += unknown.count } else { out.append(text[i]); i += 1 }
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+
     func explain(_ id: Int32, _ known: [Int32: SwlType]) {
         let node = body[id]
         func type(_ i: Int) -> SwlType { known[body.child(id, i)].map { rvalue($0) } ?? .none }
-        func text(_ i: Int) -> String { type(i).isNone ? "_" : sema.text(type(i)) }
+        func text(_ i: Int) -> String { type(i).isNone ? "_" : shown(type(i)) }
         switch node.kind {
         case .unresolvedDot:
             let base = type(0)
@@ -20,20 +30,24 @@ extension SwlExprChecker {
                     return
                 }
                 if isType, found.contains(where: { !$0.isStatic && $0.kind != .initializer && $0.kind != .enumElement }) {
-                    fail(id, "instance member '\(types.text(name))' cannot be used on type '\(sema.text(instance))'")
+                    fail(id, "instance member '\(types.text(name))' cannot be used on type '\(shown(instance))'")
                     return
                 }
                 if !isType, found.contains(where: { $0.isStatic || $0.kind == .enumElement }) {
-                    fail(id, "static member '\(types.text(name))' cannot be used on instance of type '\(sema.text(instance))'")
+                    fail(id, "static member '\(types.text(name))' cannot be used on instance of type '\(shown(instance))'")
                     return
                 }
             }
-            fail(id, isType ? "type '\(sema.text(instance))' has no member '\(types.text(name))'" : "value of type '\(text(0))' has no member '\(types.text(name))'")
+            fail(id, isType ? "type '\(shown(instance))' has no member '\(types.text(name))'" : "value of type '\(text(0))' has no member '\(types.text(name))'")
         case .binary, .prefixUnary, .postfixUnary:
             let function = body[node.first]
             let name = function.kind == .declRef ? types.text(sema.decls[Int(function.decl)].name) : types.text(SwlName(id: function.value))
             if name.utf8.last == UInt8(ascii: "="), !["==", "!=", "<=", ">=", "===", "!==", "~="].contains(name), body.child(id, 1) >= 0, let why = whyImmutable(body.child(id, 1), known) {
                 fail(id, "left side of mutating operator isn't mutable: " + why)
+            } else if name == "~=", body.child(id, 2) >= 0, body[body.child(id, 2)].kind == .matchVariable {
+                let value = body[body.child(id, 2)].type
+                if explain(target: SwlGoal(node: body.child(id, 1), wanted: value), known[body.child(id, 1)]) { return }
+                fail(body.child(id, 1), "expression pattern of type '\(text(1))' cannot match values of type '\(shown(value))'")
             } else if node.kind == .binary {
                 fail(id, "operator '\(name)' cannot be applied to operands of type '\(text(1))' and '\(text(2))'")
             } else { fail(id, "operator '\(name)' cannot be applied to an operand of type '\(text(1))'") }
@@ -43,7 +57,7 @@ extension SwlExprChecker {
                 fail(id, "cannot call value of non-function type '\(text(0))'")
                 return
             }
-            fail(id, "no way to call this with arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { sema.text(rvalue($0)) } ?? "_" }, ", ")))")
+            fail(id, "no way to call this with arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { shown(rvalue($0)) } ?? "_" }, ", ")))")
         case .assign:
             let place = body.child(id, 0), value = body.child(id, 1)
             if value >= 0, body[value].kind == .inoutRef { fail(value, "'&' may only be used to pass an argument to an inout parameter") }
@@ -51,10 +65,10 @@ extension SwlExprChecker {
             else { fail(id, "cannot assign value of type '\(text(1))' to type '\(text(0))'") }
         case .inoutRef: fail(id, "cannot pass immutable value as inout argument" + (whyImmutable(node.first, known).map { ": " + $0 } ?? ""))
         case .forceValue, .bindOptional: fail(id, "cannot unwrap a value of non-optional type '\(text(0))'")
-        case .coerce: fail(id, "cannot convert value of type '\(text(0))' to type '\(sema.text(node.type))' in coercion")
+        case .coerce: fail(id, "cannot convert value of type '\(text(0))' to type '\(shown(node.type))' in coercion")
         case .ternary: fail(id, "result values in '? :' expression have mismatching types '\(text(1))' and '\(text(2))'")
         case .ifExpr, .switchExpr: fail(id, "branches have mismatching types")
-        case .subscriptRef: fail(id, "no subscript of '\(text(0))' takes arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { sema.text(rvalue($0)) } ?? "_" }, ", ")))")
+        case .subscriptRef: fail(id, "no subscript of '\(text(0))' takes arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { shown(rvalue($0)) } ?? "_" }, ", ")))")
         case .nilLiteral: fail(id, "'nil' requires a contextual type")
         default: fail(id, "this expression has no valid type")
         }
@@ -106,13 +120,13 @@ extension SwlExprChecker {
             }
             let name = SwlName(id: body[at].value)
             guard types.kind(t.wanted) == .nominal, members(name, of: t.wanted).isEmpty else { return false }
-            fail(at, "type '\(sema.text(t.wanted))' has no member '\(types.text(name))'")
+            fail(at, "type '\(shown(t.wanted))' has no member '\(types.text(name))'")
             return true
         case .closure:
             let wanted = withoutOptionals(t.wanted), closure = body.closures[Int(body[at].value)]
             guard types.kind(wanted) == .function, types.functionParams(wanted).count != closure.params.count else { return false }
             let n = types.functionParams(wanted).count
-            fail(at, "contextual closure type '\(sema.text(wanted))' expects \(n) argument\(n == 1 ? "" : "s"), but \(closure.params.count) \(closure.params.count == 1 ? "was" : "were") used in closure body")
+            fail(at, "contextual closure type '\(shown(wanted))' expects \(n) argument\(n == 1 ? "" : "s"), but \(closure.params.count) \(closure.params.count == 1 ? "was" : "were") used in closure body")
             return true
         default:
             guard let type, types.kind(rvalue(type)) == .function, types.kind(t.wanted) == .function else { return false }
