@@ -213,7 +213,7 @@ extension SlwFunctionLowering {
             guard let a = i as? ApplyInst else { throw SlwError("no callee") }
             let c = try call(a)
             // `apply [nothrow]` of a function that could throw.
-            try define(i, c.result)
+            try define(i, try result(c))
         case .builtinInst:
             guard let b = i as? BuiltinInst else { throw SlwError("no name") }
             let name = b.name.string
