@@ -320,6 +320,14 @@ public struct SoptOptions {
   public var assertConfiguration = BridgedPassContext.AssertConfiguration.Debug
   public var enableWMORequiredDiagnostics = true
   public var noAllocations = false
+  /// SILOptions::EmbeddedSwift: all code of other modules that is reached becomes part of this
+  /// one. (sil-opt leaves it off, whatever the language's features are.)
+  public var isEmbedded = false
+  /// With `isEmbedded`: what mandatory-linker brings from other modules although no SIL refers
+  /// to it: the runtime's functions, and functions that are @used.
+  public var linkedFunctions: [String] = []
+  /// -Onone: a debug_value counts as a use (SILOptions::OptMode).
+  public var preservesDebugInfo = false
   /// Mandatory passes also run on functions with @_optimize(none), and always.
   public var isMandatory = false
   /// Names of passes, or "simplify-" and an instruction's name.
