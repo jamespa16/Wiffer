@@ -30,6 +30,11 @@ struct StxTypeDecl {
     var path: StxName
     /// Its own parameters; those of the types around it are theirs.
     var parameters: [StxName] = []
+    /// The same as the header writes them, `<let N : Int, T>`, and the `where` clause.
+    var signature = StxType.none
+    var requirements = StxType.none
+    /// Of a protocol: `associatedtype A : P = X where Self.A.B : Q`.
+    var associatedTypes: [(name: StxName, inherited: [StxType], defaultType: StxType, requirements: StxType)] = []
     /// Superclass and protocols, `~Copyable` included.
     var inherited: [StxType] = []
     var fields: [StxField] = []
@@ -41,6 +46,17 @@ struct StxTypeDecl {
     /// Another type with the same path was declared before. Upstream doesn't
     /// tell private types of different files apart.
     var isDuplicate = false
+}
+
+/// `T : P` as a declaration of T or an extension states it.
+struct StxDeclConformance {
+    /// The type as written, without generic arguments.
+    var type: StxType
+    /// Index in StxTypeTable.decls, or -1 if no declaration was seen yet.
+    var decl: Int
+    /// A protocol, a class or `~Copyable`; not a composition, without attributes.
+    var `protocol`: StxType
+    var requirements = StxType.none
 }
 
 extension StxTypeTable {
@@ -134,6 +150,14 @@ extension StxTypeTable {
                 addAlias(qualified(outer, name), parameters, try q.type())
                 return
             }
+            if isWord("associatedtype") {
+                guard decl >= 0 else { return }
+                let name = try q.word()
+                let inherited = try inheritance(q)
+                let defaultType = q.accept(0x3d) ? try q.type() : StxType.none
+                decls[decl].associatedTypes.append((name, inherited, defaultType, try whereClause(q, close: 10)))
+                return
+            }
             let kind: StxTypeDecl.Kind
             if isWord("struct") { kind = .struct }
             else if isWord("enum") { kind = .enum }
@@ -146,9 +170,13 @@ extension StxTypeTable {
                 q.blanks()
                 let t = try q.type()
                 scopes.append((-1, path(t)))
-                scopes[scopes.count - 1].decl = index(scopes[scopes.count - 1].path)
+                let decl = index(scopes[scopes.count - 1].path)
+                scopes[scopes.count - 1].decl = decl
+                let inherited = try inheritance(q)
+                let requirements = try whereClause(q)
+                for p in inherited { conformances.append(StxDeclConformance(type: t, decl: decl, protocol: p, requirements: requirements)) }
                 return
-            } else if isWord("func") || isWord("init") || isWord("subscript") || isWord("associatedtype") || isWord("import")
+            } else if isWord("func") || isWord("init") || isWord("subscript") || isWord("import")
                         || isWord("operator") || isWord("precedencegroup") || isWord("macro") || isWord("get") || isWord("set") {
                 return
             } else { // a modifier, `private(set)`
@@ -158,16 +186,12 @@ extension StxTypeTable {
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.hasRawLayout = rawLayout
             q.blanks()
-            if q.c == 0x3c { d.parameters = names(try q.genericSignature()) }
-            if q.accept(0x3a) {
-                repeat {
-                    q.blanks()
-                    if q.looking(at: "~") { // ~Copyable
-                        if q.looking(at: "~Copyable") { d.isNoncopyable = true }
-                    }
-                    d.inherited.append(try q.type())
-                } while q.accept(0x2c)
+            if q.c == 0x3c { d.signature = try q.genericSignature(); d.parameters = names(d.signature) }
+            d.inherited = try inheritance(q)
+            for t in d.inherited where ctx[t].kind == .inverse {
+                if ctx.bytes(ctx[ctx.elem(t, 0).type].name).elementsEqual([0x43, 0x6f, 0x70, 0x79, 0x61, 0x62, 0x6c, 0x65]) { d.isNoncopyable = true }
             }
+            d.requirements = try whereClause(q)
             let i = declare(d)
             if kind == .enum && isIndirect { indirectEnums.insert(i) }
             // `where` clauses only constrain parameters.
@@ -178,6 +202,27 @@ extension StxTypeTable {
             if e == 0 || q.p[e - 1] != 0x7b { scopes.removeLast() }
             return
         }
+    }
+
+    /// `: A, @unchecked B & C`, or nothing.
+    private func inheritance(_ q: StxParser) throws(StxError) -> [StxType] {
+        var out: [StxType] = []
+        guard q.accept(0x3a) else { return out }
+        repeat {
+            q.blanks()
+            var t = try q.type()
+            while ctx[t].kind == .attributed { t = ctx.elem(t, 0).type }
+            if ctx[t].kind == .composition { out += ctx.elems(t).map { $0.type } } else { out.append(t) }
+        } while q.accept(0x2c)
+        return out
+    }
+
+    /// `where A : B` in front of a `{` or the end of the line, or nothing.
+    private func whereClause(_ q: StxParser, close: UInt8 = 0x7b) throws(StxError) -> StxType {
+        q.blanks()
+        guard q.looking(atWord: "where") else { return .none }
+        q.pos += 5
+        return try q.whereClause(close: close)
     }
 
     private func skipParentheses(_ q: StxParser) {

@@ -24,6 +24,7 @@ func libTests(_ t: Tests) {
     commentCases(t)
     functionTypes(t)
     typeTableCases(t)
+    declarationCases(t)
     shadowCases(t)
     upstreamTests(t)
     fuzz(t, texts)

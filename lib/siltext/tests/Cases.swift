@@ -198,6 +198,48 @@ func typeTableCases(_ t: Tests) {
     }
 }
 
+/// What a header says besides layouts: signatures, conformances, associated types.
+func declarationCases(_ t: Tests) {
+    t.section("declarations")
+    let ctx = StxContext(), table = StxTypeTable(ctx)
+    table.add(bytes("""
+    public protocol Seq<Element> {
+      associatedtype Element where Self.Element == Self.Iter.Element
+      associatedtype Iter : IterP, ~Copyable = Default<Self>
+    }
+
+    protocol Coll : Seq where Self.Sub : Coll, Self.Sub == Self.Sub.Sub {
+      associatedtype Sub : Seq = Slice<Self> where Self.Sub : Q
+    }
+
+    public class List<T, let N : Int> : Base<T>, @unchecked P & Q where T : Coll, T.Sub == Int {
+    }
+
+    struct Box<T> : ~Copyable where T : ~Copyable {
+    }
+
+    extension Box : Copyable where T : Copyable {
+    }
+
+    extension Later : P {
+    }
+
+    """))
+    func text(_ l: [StxType]) -> String { l.map { ctx.text($0) }.joined(separator: "; ") }
+    func clause(_ c: StxType) -> String { text(ctx.elems(c).map { $0.type }) }
+    func decl(_ n: String) -> StxTypeDecl { table.decls[table.index(ctx.intern(n))] }
+    t.equal(table.unread, 0, "every line read")
+    let seq = decl("Seq").associatedTypes, coll = decl("Coll"), list = decl("List")
+    t.equal(seq.map { ctx.string($0.name) + ": " + text($0.inherited) + " = " + ctx.text($0.defaultType) + " where " + clause($0.requirements) }.joined(separator: " | "),
+            "Element:  =  where Self.Element == Self.Iter.Element | Iter: IterP; ~Copyable = Default<Self> where ", "associated types")
+    t.equal(text(coll.inherited) + " where " + clause(coll.requirements), "Seq where Self.Sub : Coll; Self.Sub == Self.Sub.Sub", "a protocol's requirements")
+    t.equal(clause(coll.associatedTypes[0].requirements), "Self.Sub : Q", "of an associated type with a default")
+    t.equal(ctx.text(list.signature) + " " + text(list.inherited) + " where " + clause(list.requirements),
+            "<T, let N : Int> Base<T>; P; Q where T : Coll; T.Sub == Int", "a class")
+    t.equal(table.conformances.map { ctx.text($0.type) + "(\($0.decl < 0 ? "later" : "known")): " + ctx.text($0.protocol) + " where " + clause($0.requirements) }.joined(separator: " | "),
+            "Box(known): Copyable where T : Copyable | Later(later): P where ", "extensions")
+}
+
 func shadowCases(_ t: Tests) {
     t.section("names declared twice")
     let ctx = StxContext(), table = StxTypeTable(ctx)
