@@ -1,0 +1,43 @@
+// Forms that neither our programs nor any printed upstream test contains, as
+// people write them (source mode): the pinned swiftc can't print these without
+// lit's modules, or crashes on them. No oracle: the test checks that they parse,
+// and that what is printed reads back the same.
+sil_stage raw
+
+import Builtin
+import Swift
+
+class C { }
+enum E { case a(C), b }
+protocol IInterface { func method(_ value: Builtin.Int32) -> Builtin.Int32 }
+
+sil [ossa] @references : $@convention(thin) (@guaranteed C, @inout C, @guaranteed @callee_guaranteed () -> ()) -> () {
+bb0(%0 : @guaranteed $C, %1 : $*C, %2 : @guaranteed $@callee_guaranteed () -> ()):
+  %3 = copy_unowned_value %0 : $C
+  %4 = unchecked_ownership %0 : $C
+  %5 = mark_unresolved_reference_binding [inout] %1 : $*C
+  %6 = is_escaping_closure %2 : $@callee_guaranteed () -> ()
+  %7 = is_escaping_closure [objc] %2 : $@callee_guaranteed () -> ()
+  destroy_value %3 : $C
+  %9 = tuple ()
+  return %9 : $()
+}
+
+sil @borrow : $@convention(thin) (@in E) -> () {
+entry(%e : $*E):
+  %s = alloc_stack $E
+  %q = unchecked_borrow_enum_data_addr %e : $*E, #E.a!enumelt in %s : $*E
+  dealloc_stack %s : $*E
+  br exit
+exit:
+  %t = tuple ()
+  return %t : $()
+}
+
+sil [ossa] @com : $@convention(thin) (@guaranteed any IInterface, Builtin.Int32) -> Builtin.Int32 {
+bb0(%0 : @guaranteed $any IInterface, %1 : $Builtin.Int32):
+  %2 = open_com_existential %0 : $any IInterface to $@opened("01234567-89AB-CDEF-0123-000000000000", any IInterface) Self
+  %3 = com_method %2 : $@opened("01234567-89AB-CDEF-0123-000000000000", any IInterface) Self, #IInterface.method : <Self where Self : IInterface> (Self) -> (Builtin.Int32) -> Builtin.Int32, $@convention(com_method) (Builtin.Int32, @guaranteed @opened("01234567-89AB-CDEF-0123-000000000000", any IInterface) Self) -> Builtin.Int32
+  %4 = apply %3(%1, %2) : $@convention(com_method) (Builtin.Int32, @guaranteed @opened("01234567-89AB-CDEF-0123-000000000000", any IInterface) Self) -> Builtin.Int32
+  return %4 : $Builtin.Int32
+}
