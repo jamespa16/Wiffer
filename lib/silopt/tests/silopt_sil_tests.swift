@@ -38,6 +38,7 @@ func stTestSil(_ t: Tests) {
     stTestCombine(t, library)
     stTestProgram(t, library)
     stTestCFG(t, library)
+    stTestAggregates(t, library)
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin
@@ -485,5 +486,61 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     }
     stRun(t, library, sil, ["jumpthread-simplify-cfg"]) { f in
         t.check(stCount(f["twice"], "cond_br") == 1, "the same condition is asked once", f["twice"] ?? "")
+    }
+}
+
+private func stTestAggregates(_ t: Tests, _ library: StxTypeTable) {
+    let sil = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C {}
+    struct Pair { var c: C; var n: Builtin.Int64 }
+    sil [ossa] @split : $@convention(thin) (@owned C, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : @owned $C, %1 : $Builtin.Int64):
+      %2 = alloc_stack $Pair, var, name "p"
+      %3 = struct $Pair (%0 : $C, %1 : $Builtin.Int64)
+      store %3 to [init] %2 : $*Pair
+      %5 = struct_element_addr %2 : $*Pair, #Pair.n
+      %6 = load [trivial] %5 : $*Builtin.Int64
+      %7 = load [take] %2 : $*Pair
+      destroy_value %7 : $Pair
+      dealloc_stack %2 : $*Pair
+      return %6 : $Builtin.Int64
+    }
+    sil @counts : $@convention(thin) (@in_guaranteed Pair, @inout Pair) -> () {
+    bb0(%0 : $*Pair, %1 : $*Pair):
+      copy_addr %0 to %1 : $*Pair
+      %3 = tuple ()
+      return %3 : $()
+    }
+    sil [ossa] @nothing : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %3 = builtin "xor_Int64"(%1 : $Builtin.Int64, %1 : $Builtin.Int64) : $Builtin.Int64
+      br bb3(%3 : $Builtin.Int64)
+    bb2:
+      br bb3(%1 : $Builtin.Int64)
+    bb3(%6 : $Builtin.Int64):
+      br bb4(%6 : $Builtin.Int64)
+    bb4(%8 : $Builtin.Int64):
+      cond_br %0, bb5, bb6
+    bb5:
+      br bb4(%8 : $Builtin.Int64)
+    bb6:
+      return %1 : $Builtin.Int64
+    }
+    """
+    t.section("aggregates and dead code")
+    stRun(t, library, sil, ["sroa"]) { f in
+        t.check(!stHas(f["split"], "alloc_stack $Pair") && stCount(f["split"], "= alloc_stack") == 2, "one location per field", f["split"] ?? "")
+        t.check(stHas(f["split"], "op_fragment:#Pair.n"), "a variable in parts", f["split"] ?? "")
+    }
+    stRun(t, library, sil, ["lower-aggregate-instrs"]) { f in
+        t.check(!stHas(f["counts"], "copy_addr") && stCount(f["counts"], "strong_retain") == 1 && stCount(f["counts"], "strong_release") == 1, "a copy in parts", f["counts"] ?? "")
+    }
+    stRun(t, library, sil, ["dce"]) { f in
+        t.check(!stHas(f["nothing"], "xor") && !stHas(f["nothing"], "cond_br"), "a branch and a loop with nothing in them", f["nothing"] ?? "")
     }
 }

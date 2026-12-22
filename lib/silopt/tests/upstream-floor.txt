@@ -19,7 +19,9 @@
 #   -casts        needs jump threading through checked casts
 #   -simpler      our result is simpler than the one that the file expects
 #   -order        only the order of the blocks differs
+#   -field        needs @_eagerMove and @_noEagerMove on a field
 alias-crash.sil:1 ok
+allocbox_to_stack_lifetime.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
 allocbox_to_stack_ownership.sil:1 ok
 allocbox_to_stack_ownership.sil:2 ok
@@ -61,6 +63,9 @@ cse_ossa_nontrivial.sil:1 ok
 cse_owned_apply_non_ossa.sil:1 ok
 dead-access-scope-elimination.sil:1 ok
 dead-object-elimination.sil:1 ok
+dead_code_elimination.sil:1 ok
+dead_code_elimination_nontrivial_ossa.sil:1 ok
+dead_code_elimination_ossa.sil:1 ok
 dead_debug_variable_elimination.sil:1 ok
 dead_func_init_method.sil:1 ok
 dead_store_elim.sil:1 ok
@@ -82,8 +87,10 @@ escape_effects_objc.sil:1 ok
 globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
+ignore-always-inline.sil:1 ok
 immortal-arc-elimination.sil:1 -loader
 init_static_globals.sil:1 -rawlayout
+inline_lifetime.sil:1 -field
 inline_ossa_to_non_ossa.sil:1 ok
 inline_unreachable.sil:1 ok
 issue-47644.sil:1 ok
@@ -97,6 +104,10 @@ lifetime_dependence/dependence_insertion.sil:1 ok
 lifetime_dependence/lifetime_dependence_coroutine.sil:1 ok
 lifetime_dependence/scope_fixup.sil:1 ok
 lifetime_resolution_block_order.sil:1 ok
+loweraggregateinstrs.sil:1 ok
+loweraggregateinstrs_expandall.sil:1 ok
+loweraggregateinstrs_expandall_ossa.sil:1 ok
+loweraggregateinstrs_moveonly.sil:1 ok
 mandatory-dead-object-elimination.sil:1 ok
 mandatory-destroy-hoisting.sil:1 ok
 mandatory-redundant-load-elim.sil:1 ok
@@ -282,7 +293,10 @@ simplify_unconditional_check_cast.sil:1 -isolation
 simplify_value_to_bridge_object.sil:1 ok
 simplify_witness_method.sil:1 -printer
 specialize_cg_update_crash.sil:4 ok
+sroa.sil:1 ok
 sroa_bbargs.sil:1 ok
+sroa_lifetime.sil:1 ok
+sroa_ossa.sil:1 ok
 stack_promotion.sil:1 ok
 stack_protection.sil:1 ok
 stack_protection.sil:2 ok
@@ -297,6 +311,7 @@ trivial_ownership_elimination.sil:1 ok
 unconditional_checked_cast_addr_bridging.sil:1 ok
 unconditional_checked_cast_addr_copy.sil:1 -unused
 unconditional_checked_cast_addr_copy.sil:4 ok
+unexpected_error.sil:1 ok
 variadic_generics.sil:1 -packs
 witness-call-specialization.sil:1 ok
 witness-call-specialization.sil:2 ok

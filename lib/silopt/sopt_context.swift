@@ -272,6 +272,7 @@ public struct BridgedPassContext {
     return options.simplifyOnly.isEmpty || options.simplifyOnly.contains(name)
   }
   public func enableWMORequiredDiagnostics() -> Bool { options.enableWMORequiredDiagnostics }
+  func expandsAllAggregates() -> Bool { options.expandsAllAggregates }
   public func noAllocations() -> Bool { options.noAllocations }
 
   // MARK: Layout. These need code generation's type information; -1 and false mean unknown.
@@ -292,7 +293,7 @@ public struct BridgedPassContext {
   /// InstOptUtils.cpp, shouldExpand: splitting the value up is worth it.
   public func shouldExpand(_ type: BridgedType) -> Bool {
     let f = context.function.map { $0.bridged } ?? BridgedFunction(obj: module.functionList[0])
-    if !type.isLoadable(f) || (type.isMoveOnly() && type.mayHaveCustomDeinit(f)) { return false }
+    if !type.isLoadable(f) || type.type.isValueTypeWithDeinit { return false }
     var known: [Type: Int] = [:]
     return max(1, soptNumberOfFields(type.type, f.function, &known, depth: 0)) <= BridgedType.getMaxNumFieldsToExpand()
   }
@@ -326,6 +327,8 @@ public struct SoptOptions {
   public var assertConfiguration = BridgedPassContext.AssertConfiguration.Debug
   public var enableWMORequiredDiagnostics = true
   public var noAllocations = false
+  /// lower-aggregate-instrs takes everything apart: for tests.
+  public var expandsAllAggregates = false
   /// Mandatory passes also run on functions with @_optimize(none), and always.
   public var isMandatory = false
   /// Names of passes, or "simplify-" and an instruction's name.

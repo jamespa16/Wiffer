@@ -92,6 +92,10 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptSimplifyBlockArguments),
     SoptPass(soptSplitBlockArguments),
     SoptPass(soptMoveCondFails),
+    SoptPass(soptSROA),
+    SoptPass(soptEarlySROA),
+    SoptPass(soptLowerAggregates),
+    SoptPass(soptDCE),
   ]
 }
 

@@ -59,6 +59,9 @@ final class SoptDomTree {
     tree = SoptTree(count: n + 1, root: n, order: order, parent: idom)
   }
 
+  /// The nodes are those of `blocks`; a post-dominator tree has the function's end as one more.
+  var structure: SoptTree { tree }
+
   func dominates(_ a: BridgedBasicBlock, _ b: BridgedBasicBlock) -> Bool {
     if a.obj == b.obj { return true }
     guard let y = blocks.node(b), tree.isInTree[y] else { return true }

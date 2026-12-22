@@ -143,6 +143,8 @@ struct StUpstreamRun {
             case "sil-print-types": printsTypes = true
             case "enable-sil-opaque-values": opaqueValues = true
             case "remove-runtime-asserts": options.removeRuntimeAsserts = true
+            case "sil-lower-agg-instrs-expand-all": options.expandsAllAggregates = true
+            case "enable-expand-all", "enable-lexical-lifetimes": continue
             case "mergeable-traps": options.enableMergeableTraps = true
             case "disable-aggressive-reg2mem": options.useAggressiveReg2MemForCodeSize = false
             case let x where x.hasPrefix("module-name="): moduleName = String(x.dropFirst("module-name=".utf8.count))
@@ -333,6 +335,8 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
 /// same message as we do. Upstream's tests don't notice, because sil-opt verifies only after
 /// a pass, and these passes repair it. Only the check of the input is left out.
 let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil",
+    // A guaranteed phi is used after the reborrow of what it belongs to has ended.
+    "dead_code_elimination_nontrivial_ossa.sil",
     // Blocks that can't be reached, which simplify-cfg is there to remove.
     "simplify_cfg_args_ossa.sil", "simplify_cfg_stress_ossa.sil"]
 /// Single functions that aren't valid, before the passes or after them; the rest of their files
