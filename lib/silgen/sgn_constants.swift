@@ -497,7 +497,7 @@ extension SgnEmitter {
     /// A closure is made as the place that uses it wants it called.
     private func closureType(_ expected: BridgedASTType, _ s: SgnShape) -> BridgedASTType {
         let sig = signature(s.signature), own = expected.hasArchetype() ? expected.mapOutOfEnvironment() : expected
-        let i = own.node.function!.copy()
+        let i = sig.isNull || sig.areAllParamsConcrete() ? own.node.function!.copy() : own.node.function!.sgnUnsubstituted()
         i.representation = .Thin
         i.isNoEscape = false
         i.calleeConvention = .Direct_Unowned

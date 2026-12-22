@@ -118,8 +118,10 @@ extension SgnFunction {
 
     /// An error is a variable to the debugger.
     func describeError() throws(SgnError) {
-        guard let r = info.type.node.function!.errorResult, r.convention != .Indirect else { return }
+        guard !isErrorDescribed, let r = info.type.node.function!.errorResult, r.convention != .Indirect else { return }
+        isErrorDescribed = true
         let t = environment(BridgedType(r.type.getRawType().substLowered(info.type.node.function!.patternSubstitutions)))
+        if t == lowered(types.never) { return }
         argumentCount += 1
         try debugValue(undef(t), "$error", isLet: false, argument: argumentCount)
     }
@@ -171,6 +173,7 @@ extension SgnFunction {
     func prepareEpilog(hasResult: Bool = true) throws(SgnError) {
         let i = info.type.node.function!
         let b = makeBlock(postmatter: true)
+        mustReturn = hasResult && !i.results.isEmpty
         if hasResult { for t in directResultTypes() { _ = argument(b, t) } }
         returnDest = SgnJumpDest(block: b, depth: cleanups.count)
         if let r = i.errorResult {
@@ -193,7 +196,7 @@ extension SgnFunction {
         returnDest = nil
         let direct = d.block.arguments.count
         if block != nil {
-            if direct > 0 { try unreachable() } else { try branchThroughCleanups(d) }
+            if direct > 0 || mustReturn { try unreachable() } else { try branchThroughCleanups(d) }
         }
         var values: [Value]
         var predecessor: BasicBlock?, count = 0
@@ -313,7 +316,9 @@ extension SgnFunction {
             try popCleanups(to: depth)
         case .returnStmt:
             if node.first >= 0 {
-                if type(node.first) == types.never || isFunctionWithoutResult(node.first) {
+                // Nothing comes back: not a return.
+                if type(node.first) == types.never { return try ignored(node.first) }
+                if isFunctionWithoutResult(node.first) {
                     try ignored(node.first)
                     if block != nil, let d = returnDest { try branchThroughCleanups(d) }
                 } else { try emitReturn(expression: node.first) }
@@ -523,8 +528,15 @@ extension SgnFunction {
                 try self.into(try self.plusOne(try self.rvalue(element, v)), x)
             }
         }
-        if body[children[2]].kind != .none { try emitConditions([children[2]], again) }
-        try emitStatement(children[3])
+        if body[children[2]].kind != .none {
+            // `if condition { body }`
+            let rest = SgnJumpDest(block: makeBlock(), depth: cleanups.count), access = accesses.count
+            try emitConditions([children[2]], rest)
+            try emitStatement(children[3])
+            try endAccesses(to: access)
+            try popCleanups(to: rest.depth)
+            try join(rest.block)
+        } else { try emitStatement(children[3]) }
         try endAccesses(to: access)
         try popCleanups(to: depth)
         if block != nil { try branch(loop) }

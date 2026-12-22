@@ -47,7 +47,7 @@ final class SgnLetInit: SgnInit {
         }
         s.variables[decl.id] = SgnVarLoc(value: value, box: nil)
         s.cleanups[Int(cleanup.index)].action = .endLet(value)
-        if hasDebugValue { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
+        if hasDebugValue, !decl.name.isEmpty { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
@@ -227,7 +227,7 @@ extension SgnFunction {
     /// emitInitializationForVarDecl
     func initialization(_ d: SwlDecl, isLet: Bool, hasDebugValue: Bool = true, isUninitialized: Bool = false) throws(SgnError) -> SgnInit {
         if !sema.isStored(d) { return SgnIgnored() }
-        if d.parent?.kind == .module && !d.isLocal { return try SgnGlobalInit(self, d, isUninitialized: isUninitialized) }
+        if e.isGlobal(d) { return try SgnGlobalInit(self, d, isUninitialized: isUninitialized) }
         let isReference = sema.referenceType(of: d) != sema.valueType(of: d)
         if isLet, !isReference { return try SgnLetInit(self, d, isUninitialized: isUninitialized, hasDebugValue: hasDebugValue) }
         return try SgnBoxInit(self, d, isUninitialized ? .variable : nil)
@@ -294,8 +294,10 @@ extension SgnFunction {
             if node.kind == .availableCondition { test = try integerLiteral(ast.builtinInteger(width: 1), 1) } else {
                 test = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c, .none))), 0) }
             }
-            let out = try block(for: failure), next = makeBlock()
+            let out = makeBlock(), next = makeBlock()
             try condBranch(test, next, out)
+            block = out
+            try branchThroughCleanups(failure)
             block = next
         }
     }
@@ -741,7 +743,7 @@ final class SgnMatch {
         }
         if let other {
             s.block = other
-            if !t.isAddress() {
+            if !t.isAddress(), v.bridged.getOwnership() != .None {
                 // What none of them is.
                 let a = s.forwardingArgument(other, t, v.ownership)
                 if a.bridged.getOwnership() == .Owned { s.push(.destroy(a)) }

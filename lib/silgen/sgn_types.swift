@@ -374,6 +374,8 @@ final class SgnEmitter {
         guard sema.hasPayload(element) else { return nil }
         let params = sema.params(of: element)
         if params.count == 1, params[0].label.isEmpty { return params[0].type }
+        // `(z: Int)` stays a tuple here.
+        if params.count == 1 { return types.make(.tuple, 0, [params[0].type.id, params[0].label.id]) }
         return types.tuple(params.map { ($0.type, $0.label) })
     }
 

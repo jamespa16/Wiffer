@@ -298,10 +298,6 @@ extension SgnFunction {
                 s.types = (0..<direct).map { tt.getTupleElementType($0) }
                 parts = Array(try add(s).results)
             }
-            if isNever(result) {
-                try unreachable()
-                block = makeBlock()
-            }
             var leaves: [SgnValue] = [], next = 0, isInContext = false
             for s in out {
                 var v: SgnValue
@@ -494,7 +490,9 @@ extension SgnFunction {
         }
         let k = e.constant(.function, d)
         if d.parent?.kind == .protocol { return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want) }
-        return try call(callee(isDispatched(d) && !isSuper ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want)
+        // `super` is an object of its own for the call.
+        if isSuper { return try call(callee(.constant(k), k, subs), .value(try emit(base, .none)), args, t, want) }
+        return try call(callee(isDispatched(d) ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want)
     }
     private func isStaticMetatype(_ id: Int32) -> Bool { body[stripped(id)].kind == .typeRef }
 
@@ -554,14 +552,12 @@ extension SgnFunction {
     /// Into memory whose type may be more abstract than the value's own.
     func emit(_ a: SgnArg, original to: Value) throws(SgnError) {
         let t = to.bridged.getType()
-        try scope { () throws(SgnError) in
-            switch a {
-            case .node(let id):
-                if lowered(type(id)).getObjectType() == t.getObjectType() { return try emit(id, into: SgnAddressInit(to)) }
-                try initialize(to, try argument(a, t.getObjectType(), .Direct_Owned), isInit: true)
-            case .value(let r): try initialize(to, try converted(try single(r), t.getObjectType()), isInit: true)
-            case .place: throw error("internal error: a place as a value")
-            }
+        switch a {
+        case .node(let id):
+            if lowered(type(id)).getObjectType() == t.getObjectType() { return try emit(id, into: SgnAddressInit(to)) }
+            try initialize(to, try argument(a, t.getObjectType(), .Direct_Owned), isInit: true)
+        case .value(let r): try initialize(to, try converted(try single(r), t.getObjectType()), isInit: true)
+        case .place: throw error("internal error: a place as a value")
         }
     }
 

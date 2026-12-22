@@ -50,8 +50,8 @@ extension SgnFunction {
         if let me = s.me {
             if let d = body.selfDecl { selfDecl = d; try bind(d, selfFlags(d, me)) } else { _ = try nextParameter() }
         }
-        try bindCaptures(s.captures)
         try describeError()
+        try bindCaptures(s.captures)
         try prepareEpilog()
         if c.kind == .closure, !isStatement(body.child(root, 0)) || body[root].kind == .autoclosure {
             try result(of: root)
@@ -587,8 +587,7 @@ extension SgnFunction {
         try emitReturn([try address(try single(builder().createGlobalAddr(g.bridged, OptionalBridgedValue(obj: made.bridged.obj))))])
     }
 
-    /// The statements of the main file (emitEntryPoint).
-    /// The file's statements, and its variables between them as if they were some.
+    /// The statements of the main file, and its variables between them as if they were some.
     private func mainParts() throws(SgnError) -> [(offset: Int32, body: SwlBody?, node: Int32, variable: SwlDecl?, names: SgnBodyNames)] {
         var parts: [(offset: Int32, body: SwlBody?, node: Int32, variable: SwlDecl?, names: SgnBodyNames)] = []
         if body.root >= 0 { for c in body.children(body.root) { parts.append((body[c].start, body, c, nil, SgnBodyNames())) } }
@@ -596,10 +595,22 @@ extension SgnFunction {
         for d in e.mainModule.members where d.kind == .variable && d.file == e.mainFile && sema.isStored(d) && !seen.contains(d.id) {
             let all = sema.siblings(of: d)
             for x in all { seen.insert(x.id) }
-            if let own = sema.checkInitializer(of: all.first ?? d) {
+            if let own = sema.checkInitializer(of: all.first ?? d), own.root >= 0 {
                 if own.hasErrors { throw SgnError("the source has errors") }
                 parts.append((d.offset, own, own.root, nil, SgnBodyNames()))
             } else { for x in all { parts.append((x.offset, nil, -1, x, SgnBodyNames())) } }
+        }
+        // Functions that use such variables, where they are written.
+        if !seen.isEmpty {
+            var work = e.mainModule.members.filter { $0.file == e.mainFile }
+            while let d = work.popLast() {
+                switch d.kind {
+                case .function, .initializer, .deinitializer, .accessor: parts.append((d.offset, nil, -2, d, SgnBodyNames()))
+                case .variable, .subscript: work += d.accessors.filter { $0.syntax != nil }
+                case .struct, .enum, .class, .extension, .protocol: work += d.members
+                default: break
+                }
+            }
         }
         parts.sort { $0.offset < $1.offset }
         // swiftc numbers a `defer` when it is first called, which is at the end.
@@ -621,6 +632,10 @@ extension SgnFunction {
         isTopLevel = true
         for p in try mainParts() {
             guard block != nil else { break }
+            if p.node == -2 {
+                if let own = sema.checkBody(of: p.variable!) { try markGlobals(e.globalUses(in: own, own.root)) }
+                continue
+            }
             guard let own = p.body else {
                 let i = try SgnGlobalInit(self, p.variable!, isUninitialized: true)
                 try i.finish(self)

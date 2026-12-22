@@ -23,7 +23,7 @@ extension SgnFunction {
             case .declRef:
                 if n.decl >= 0 {
                     let d = sema.decls[Int(n.decl)]
-                    if d.kind == .variable { add(d) } else if d.kind == .function, d.isLocal { for x in e.localCaptures[d.id] ?? [] { add(x.decl) } }
+                    if d.kind == .variable { add(d) } else if d.kind == .function, d.isLocal { resolveCaptures(of: d); for x in e.localCaptures[d.id] ?? [] { add(x.decl) } }
                 }
             case .namedPattern: own.insert(n.decl)
             case .tap: own.insert(n.decl)
@@ -101,9 +101,9 @@ extension SgnFunction {
         let isStorage = d.modifiers.contains(.weak) || d.modifiers.contains(.unowned) || d.modifiers.contains(.unmanaged)
         if isStorage {
             let i = try SgnBoxInit(self, d, nil, isDescribed: false, isFromVarDecl: false)
-            return try emit(value, into: i)
+            return try scope { () throws(SgnError) in try self.emit(value, into: i) }
         }
-        try emit(value, into: try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: false))
+        try scope { () throws(SgnError) in try self.emit(value, into: try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: false)) }
     }
 
     /// The function of a `defer`.
@@ -122,6 +122,7 @@ extension SgnFunction {
     /// A local function that has been declared.
     func localFunction(_ d: SwlDecl) throws(SgnError) -> SgnConstant? {
         guard e.localBodies[d.id] != nil else { return nil }
+        resolveCaptures(of: d)
         return e.constant(.function, d)
     }
     /// Makes the functions inside a body known, with what they capture.
@@ -200,7 +201,7 @@ extension SgnFunction {
         let expected = want ?? lowered(t)
         // Its captures decide its type.
         let g = e.function(c), i = e.info(c), f = i.type.node.function!
-        if isTopLevel { try markGlobals(c) }
+        if isTopLevel { try markGlobals(e.globalUses(of: c)) }
         let fn = try functionRef(g)
         let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
         var v = SgnValue(fn)
@@ -218,9 +219,9 @@ extension SgnFunction {
     }
 
     /// Variables of the main file that a function uses may change whenever it is called.
-    private func markGlobals(_ c: SgnConstant) throws(SgnError) {
+    func markGlobals(_ uses: [SwlDecl]) throws(SgnError) {
         var list: [Value] = []
-        for d in e.globalUses(of: c) { if let at = variables[d.id], at.value.bridged.getType().isAddress() { list.append(at.value) } }
+        for d in uses { if let at = variables[d.id], at.value.bridged.getType().isAddress() { list.append(at.value) } }
         if !list.isEmpty { try ends(.markFunctionEscapeInst, list) }
     }
 

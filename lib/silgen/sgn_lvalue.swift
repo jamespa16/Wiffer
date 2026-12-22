@@ -292,7 +292,7 @@ extension SgnFunction {
         let t = objectType(type(id)), baseType = objectType(type(children[0]))
         let s = strategy(d, isDirect: node.flags.contains(.direct), kind), subs = arguments(id)
         if case .storage = s, d.isStatic {
-            try ignored(children[0])
+            try ignored(children[0], isMetatype: true)
             return try variable(d, subs, kind, t, isDirect: true)
         }
         let up = baseKind(d, s, kind, baseType, isBorrow: isMoveOnly(t) || isMoveOnly(baseType))
@@ -416,8 +416,7 @@ extension SgnFunction {
         var base = base
         if let b = base, b.hasCleanup { base = try borrowed(b) }
         let t = lowered(l.type)
-        let to = try allocStack(t)
-        access(.deallocStack(to))
+        let to = try temporary(t)
         let v = try get(p, base, l.type, SgnWant(SgnAddressInit(to)))
         if !v.isInContext { try into(try plusOne(v), SgnAddressInit(to)) }
         if l.kind.isRead {
@@ -437,7 +436,7 @@ extension SgnFunction {
     }
 
     /// `self` for an accessor, as its convention wants it (prepareAccessorBaseArgForFormalAccess).
-    private func accessorBase(_ base: SgnValue?, _ u: SgnAccessorUse, _ a: SwlDecl) throws(SgnError) -> SgnRValue? {
+    private func accessorBase(_ base: SgnValue?, _ u: SgnAccessorUse, _ a: SwlDecl, isSet: Bool = false) throws(SgnError) -> SgnRValue? {
         guard let base, let v = base.value else { return nil }
         _ = sema.params(of: a)
         if a.selfFlags.contains(.inout) || v.bridged.getType().ast.isMetatypeType() { return SgnRValue(u.baseType, base) }
@@ -450,10 +449,9 @@ extension SgnFunction {
             return SgnRValue(u.baseType, SgnValue(b))
         }
         if a.selfFlags.contains(.owned) { return SgnRValue(u.baseType, base) }
-        let b = try borrowed(base)
+        let b = isSet && !isIndirect ? SgnValue(v) : try borrowed(base)
         if !isIndirect || isTrivial(v) { return SgnRValue(u.baseType, b) }
-        let t = try allocStack(v.bridged.getType())
-        access(.deallocStack(t))
+        let t = try temporary(v.bridged.getType())
         let lent = try single(builder().createStoreBorrow(b.value!.bridged, t.bridged))
         access(.endBorrow(lent))
         return SgnRValue(u.baseType, SgnValue(lent))
@@ -468,9 +466,19 @@ extension SgnFunction {
             // Parts before a temporary are only read for reading.
             var inner = l
             if case .accessor = p { inner.type = partType(l, i) }
+            inner.kind = kind(l, i)
             at = try project(p, at, inner)
         }
         return at
+    }
+    /// What a part is used for: where a later one changes it, for reading and writing.
+    private func kind(_ l: SgnLValue, _ i: Int) -> SgnAccessKind {
+        var out = l.kind
+        for p in l.parts[(i + 1)...].reversed() {
+            guard case .accessor(let u) = p, !u.baseType.isNone else { continue }
+            if baseKind(u.storage, u.strategy, out, u.baseType, isBorrow: false) == .readWrite { out = .readWrite } else if !out.isRead { out = .ownedObject }
+        }
+        return out
     }
     private func partType(_ l: SgnLValue, _ i: Int) -> SwlType {
         if case .accessor(let u) = l.parts[i] { return u.type }
@@ -578,7 +586,9 @@ extension SgnFunction {
         let t = to.bridged.getType()
         switch t.ast.node.kind {
         case .weakStorage: try ends(.storeWeakInst, [v.value!, to], isInit ? 1 << UInt32(NsilBit.initialize) : 0)
-        case .unownedStorage: try ends(.storeUnownedInst, [v.value!, to], isInit ? 1 << UInt32(NsilBit.initialize) : 0)
+        case .unownedStorage:
+            let u = try copy(try simple(.refToUnownedInst, [v.value!], t.getObjectType()))
+            if isInit { try store(u, to) } else { _ = try builder().createAssign(u.bridged, to.bridged, 0) }
         default:
             let u = try simple(.refToUnmanagedInst, [v.value!], t.getObjectType())
             if isInit { try store(u, to) } else { _ = try builder().createAssign(u.bridged, to.bridged, 0) }
@@ -601,7 +611,7 @@ extension SgnFunction {
                         up.parts.removeLast(); up.kind = .readWrite; up.type = u.baseType
                         me = .place(up)
                     } else {
-                        let r = try accessorBase(try drill(l), u, a)
+                        let r = try accessorBase(try drill(l), u, a, isSet: true)
                         hint = r
                         me = r.map { .value($0) }
                     }

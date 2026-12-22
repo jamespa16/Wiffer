@@ -29,7 +29,10 @@ extension SgnEmitter {
         func statement(_ kind: SwlNodeKind, _ children: [Int32]) -> Int32 { b.add(kind, at, children, .implicit) }
         let nominal = d.isInTypeContext ? d.parent?.selfNominal : nil
         let isPlace = nominal != nil && nominal!.kind != .class && a.selfFlags.contains(.inout)
-        if let nominal, !d.isStatic, b.selfDecl == nil {
+        if let v = b.selfDecl {
+            v.selfFlags = a.selfFlags
+            if isPlace { v.modifiers.remove(.let) }
+        } else if let nominal, !d.isStatic {
             var own = sema.selfType(of: nominal)
             if let s = sema.signature(of: d) { own = s.reduce(own) }
             let v = variable("self", own, isPlace ? [] : .let)

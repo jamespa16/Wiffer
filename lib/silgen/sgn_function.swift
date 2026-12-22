@@ -150,6 +150,10 @@ final class SgnFunction {
     /// The statements of the main file.
     var isTopLevel = false
     var scopeOfFunction: NsilDebugScope?
+    /// `$error` has been made known to the debugger.
+    var isErrorDescribed = false
+    /// The end of the body can't be reached without a value.
+    var mustReturn = false
 
     init(_ e: SgnEmitter, _ f: Function, _ info: SgnConstantInfo, _ body: SwlBody, owner: SwlDecl) {
         self.e = e; sema = e.sema; types = e.types; ast = e.ast; module = e.module

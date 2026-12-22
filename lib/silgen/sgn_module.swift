@@ -284,11 +284,21 @@ extension SgnEmitter {
     }
     /// The variables of the main file that a closure uses.
     func globalUses(of c: SgnConstant) -> [SwlDecl] {
+        if let b = localBodies[c.decl], c.kind == .function { return globalUses(in: b, b.root) }
         guard c.kind == .closure else { return [] }
-        let s = closures[Int(c.decl)], b = s.body
-        var out: [SwlDecl] = [], seen: Set<Int32> = [], work = [s.node]
+        let s = closures[Int(c.decl)]
+        return globalUses(in: s.body, s.node)
+    }
+    func globalUses(in b: SwlBody, _ root: Int32) -> [SwlDecl] {
+        var out: [SwlDecl] = [], seen: Set<Int32> = [], work = [root]
         while let id = work.popLast() {
+            if id < 0 { continue }
             let n = b[id]
+            if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl }) {
+                // A function inside; the recursion goes with the source's nesting.
+                for d in globalUses(in: inner, inner.root) where seen.insert(d.id).inserted { out.append(d) }
+                continue
+            }
             if n.kind == .declRef, n.decl >= 0, seen.insert(n.decl).inserted {
                 let d = sema.decls[Int(n.decl)]
                 if isGlobal(d), !isLazyGlobal(d) { out.append(d) }
