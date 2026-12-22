@@ -134,7 +134,8 @@ extension SwlExprChecker {
         case .deferStmt(let s):
             let outer = (jumps, isInDefer)
             (jumps, isInDefer) = ([], true)
-            defer { (jumps, isInDefer) = outer }
+            defers += 1
+            defer { (jumps, isInDefer) = outer; defers -= 1 }
             return body.add(.deferStmt, range, [make(block: s.body)])
         case .guardStmt(let s):
             let id = body.add(.guardStmt, range)

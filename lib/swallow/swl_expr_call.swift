@@ -339,10 +339,11 @@ extension SwlExprChecker {
             let t = isOp ? nil : trailing
             // Parameters are open here: a trailing closure can be for any type parameter.
             if matchArguments(names, p, trailing: t, forward: true) == nil, t == nil || matchArguments(names, p, trailing: t, forward: false) == nil { disable(c.extra, i); continue }
-            let r = sema.resultType(of: d)
+            var r = sema.resultType(of: d)
+            if d.kind == .subscript, isSettable(d, types.kind(resolved(rvalue(choice.base))) == .metatype ? .none : choice.base, c.loc.node) { r = lvalue(r) }
             if types.flags(r).isDisjoint(with: [.hasParam, .hasDynamicSelf]), !d.isUnwrapped { if common.isNone { common = r } else if common != r { isCommon = false } } else { isCommon = false }
         }
-        if isCommon, !common.isNone { require(.bind, result(call.a), common, call.loc.with(.result)) }
+        if isCommon, !common.isNone { require(.equal, result(call.a), common, call.loc.with(.result)) }
     }
 
     // MARK: Closures

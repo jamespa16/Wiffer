@@ -319,7 +319,10 @@ extension SwlExprChecker {
         return forced(id, o.loc.node)
     }
     private func isInitializable(_ d: SwlDecl, _ id: Int32) -> Bool {
-        d.isLocal && d.binding != nil && d.binding!.initializer == nil && !body[id].flags.contains(.assigned) && home[d.id] != nil && uninitialized.contains(d.id)
+        guard let binding = d.binding, binding.initializer == nil, !body[id].flags.contains(.assigned), !nested.contains(id) else { return false }
+        if d.isLocal { return home[d.id] != nil && uninitialized.contains(d.id) }
+        // Of a main file: its statements are one function.
+        return Int(d.file) == file.index && binding.accessorBlock == nil && (context.kind == .module || context.kind == .variable && !context.isInTypeContext && !context.isLocal)
     }
 
     /// `base.member`, whose base is done.
@@ -463,10 +466,15 @@ extension SwlExprChecker {
         while [.load, .paren, .inoutRef].contains(body[at].kind) { at = body[at].first }
         return body[at].kind == .declRef && body[at].decl == selfDecl?.id || body[at].kind == .superRef
     }
+    private func isNested(_ base: Int32) -> Bool {
+        var at = base
+        while [.load, .paren, .inoutRef].contains(body[at].kind) { at = body[at].first }
+        return nested.contains(at)
+    }
     /// Whether storage is used without its accessors here.
     private func access(_ d: SwlDecl, _ base: Int32, _ isSuper: Bool) -> SwlNodeFlags {
         var out: SwlNodeFlags = isSuper ? .viaSuper : []
-        guard isSelf(base), d.isInTypeContext, !d.isStatic, sema.isStored(d) else { return out }
+        guard isSelf(base), !isNested(base), d.isInTypeContext, !d.isStatic, sema.isStored(d) else { return out }
         var up = Optional(context)
         while let f = up, !f.kind.isFunction { up = f.parent }
         guard let f = up else { return out }

@@ -84,6 +84,12 @@ final class SwlExprChecker {
     /// What `let` and `var` have declared in the block being made.
     var blockNames: [SwlName] = []
     var isInDefer = false
+    /// `defer`s around, and those around each variable.
+    var defers = 0
+    var deferHome: [Int32: Int] = [:]
+    /// References from a closure or a `defer` to what is from around it. These count as
+    /// functions of their own when it comes to who may initialise something.
+    var nested: Set<Int32> = []
     /// Of the pattern being made: `let` or `var`, once there is one; the variables so far;
     /// those of the case's first pattern; and those of a global or a property.
     var patternLet: Bool?

@@ -45,6 +45,7 @@ extension SwlExprChecker {
     func declare(_ decl: SwlDecl) {
         if context.kind == .module { decl.modifiers.insert(.inStatement) }
         home[decl.id] = closure
+        if defers > 0 { deferHome[decl.id] = defers }
         scopes.append((decl.name, decl, closure))
     }
     /// A variable of a `let`, `var` or `guard` statement: each name once in a block.
@@ -56,6 +57,7 @@ extension SwlExprChecker {
     func makeLocal(_ name: SwlName, _ position: Int, isLet: Bool) -> SwlDecl {
         let decl = sema.makeDecl(.variable, name, in: context, file: Int32(file.index), offset: Int32(position))
         if isLet { decl.modifiers.insert(.let) }
+        if context.kind == .module { decl.modifiers.insert(.inStatement) }
         decl.typeState = .done
         return decl
     }
@@ -69,7 +71,7 @@ extension SwlExprChecker {
             functionUses.append((decl, closure))
             return true
         }
-        if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, decl.file == context.file { use(decl, in: closure) }
+        if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, Int(decl.file) == file.index { use(decl, in: closure) }
         guard decl.kind == .variable || decl === selfDecl else { return false }
         guard outer.contains(decl.id) || home[decl.id] != nil else { return false }
         if !isSettling { use(decl, in: closure) }
@@ -126,6 +128,7 @@ extension SwlExprChecker {
         capture(decl)
         let id = body.add(.declRef, range, [], flags)
         body[id].decl = decl.id
+        if closure != home[decl.id] ?? -1 || defers != deferHome[decl.id] ?? 0 { nested.insert(id) }
         return id
     }
 

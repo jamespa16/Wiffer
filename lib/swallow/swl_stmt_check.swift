@@ -621,7 +621,7 @@ extension SwlExprChecker {
             let inner = body[t.pattern].first
             let written = body[inner].kind == .typedPattern ? body[inner].thrown : .none
             let v = generate(t.node)
-            let payload = written.isNone ? fresh(SwlLoc(node: t.pattern, part: .optionalPayload), .noescape) : openUnbounds(in: written, loc)
+            let payload = written.isNone ? body[inner].kind == .tuplePattern ? open(inner) : fresh(SwlLoc(node: t.pattern, part: .optionalPayload), .noescape) : openUnbounds(in: written, loc)
             t.wanted = optional(payload)
             require(.conversion, v, t.wanted, loc)
             return
@@ -662,6 +662,10 @@ extension SwlExprChecker {
     }
     /// A tuple pattern's own labels, `(a, b)`, are what its type has.
     func shape(_ pattern: Int32, _ type: SwlType) -> SwlType {
+        if body[pattern].kind == .somePattern, let inner = object(type) {
+            let new = shape(body[pattern].first, inner)
+            return new == inner ? type : optional(new)
+        }
         guard body[pattern].kind == .tuplePattern, types.kind(type) == .tuple else { return type }
         let parts = body.children(pattern), elements = types.tupleElements(type)
         guard parts.count == elements.count else { return type }

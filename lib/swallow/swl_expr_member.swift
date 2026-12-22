@@ -319,6 +319,8 @@ extension SwlExprChecker {
             t = types.function(types.functionParams(t), object(result(t)) != nil ? optional(made) : made, throwing: throwsOperand(t), functionFlags(t))
         }
         if t.isError || types.flags(t).contains(.hasError) { failed = true; return }
+        // `S.Index` where that is known to be `Int`.
+        if types.flags(t).contains(.hasMember) { t = reduce(t) }
         // A method of an instance, asked of the type: a function of the instance first.
         if isMeta, !d.isStatic, d.kind == .function {
             t = types.function([SwlParam(type: instance, flags: d.modifiers.contains(.mutating) ? .inout : [])], t, .escaping)
