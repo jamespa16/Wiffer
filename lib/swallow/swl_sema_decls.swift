@@ -41,6 +41,8 @@ public struct SwlModifiers: OptionSet {
     static let value = SwlModifiers(rawValue: 1 << 26)
     static let dynamic = SwlModifiers(rawValue: 1 << 27)
     static let infix = SwlModifiers(rawValue: 1 << 28)
+    /// Declared in a statement that is itself outside of declarations.
+    static let inStatement = SwlModifiers(rawValue: 1 << 29)
 }
 
 public enum SwlAccess: UInt8, Comparable {
@@ -203,6 +205,8 @@ public final class SwlDecl {
     var params: [SwlParamDecl] = []
     /// The type was written `T!`.
     var isUnwrapped = false
+    /// A parameter, as the body sees it.
+    var isParameter = false
     var hasSendingResult = false
     /// A function's or accessor's `self`, if it is a member.
     var selfFlags: SwlParamFlags = []
@@ -262,11 +266,12 @@ public final class SwlDecl {
         !modifiers.isDisjoint(with: [.static, .class])
     }
     var isInTypeContext: Bool { parent.map { $0.kind == .extension || $0.kind.isNominal } ?? false }
-    /// Whether it is inside a function, at any depth.
+    /// Whether it is inside a function or a statement, at any depth.
     var isLocal: Bool {
+        if modifiers.contains(.inStatement) { return true }
         var at = parent
         while let decl = at {
-            if decl.kind.isFunction || decl.kind.isStorage { return true }
+            if decl.kind.isFunction || decl.kind.isStorage || decl.modifiers.contains(.inStatement) { return true }
             at = decl.parent
         }
         return false
@@ -518,7 +523,7 @@ extension SwlSema {
         }
     }
 
-    private func addModifiers(_ list: DeclModifierListSyntax, to decl: SwlDecl) {
+    func addModifiers(_ list: DeclModifierListSyntax, to decl: SwlDecl) {
         for modifier in list { addModifier(modifier, to: decl) }
     }
 
