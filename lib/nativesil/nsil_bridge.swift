@@ -536,7 +536,12 @@ public struct BridgedFunction {
   public func getPerformanceConstraints() -> PerformanceConstraints { node.nsilPerformanceConstraints }
   public func setIsPerformanceConstraint(_ b: Bool) { node.flags.set(.isPerformanceConstraint, b) }
   public func getInlineStrategy() -> InlineStrategy { node.nsilInlineStrategy }
-  public func getSILFunctionLanguage() -> ABILanguage { node.nsilLanguage }
+  public func getSILFunctionLanguage() -> ABILanguage {
+    switch info.representation {
+    case .ObjCMethod, .CFunctionPointer, .Block, .COMMethod, .CXXMethod: return .C
+    default: return .Swift
+    }
+  }
   public func getSerializedKind() -> SerializedKind { node.nsilSerialized }
   public func setIsSerialized(_ b: Bool) { node.nsilSerialized = b ? .IsSerialized : .IsNotSerialized }
   /// lib/SIL/IR/SILFunction.cpp, canBeInlinedIntoCaller.

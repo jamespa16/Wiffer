@@ -287,12 +287,10 @@ extension SldLoader {
                 let n = nsilInst(p)
                 i = n.nsilNext
                 if let ops = n.nsilOperands {
-                    var k = Int(n.numOperands) - 1
-                    while k >= 0 { let v = (ops + k).pointee.value!; (ops + k).unlink(); (ops + k).link(to: v); k -= 1 }
+                    for k in 0 ..< Int(n.numOperands) { let v = (ops + k).pointee.value!; (ops + k).unlink(); (ops + k).link(to: v) }
                 }
                 if let e = n.extra, let s = e.successors {
-                    var k = e.numSuccessors - 1
-                    while k >= 0 { let t = (s + k).pointee.target!; (s + k).unlink(); (s + k).link(to: t); k -= 1 }
+                    for k in 0 ..< e.numSuccessors { let t = (s + k).pointee.target!; (s + k).unlink(); (s + k).link(to: t) }
                 }
             }
         }

@@ -258,7 +258,10 @@ extension SldLoader {
         if let e = d as? EnumDecl {
             var cases: [(name: String, payload: BridgedASTType?)] = []
             for c in t.cases { cases.append((ctx.string(c.name), c.payload.isNone ? nil : try payload(c, s))) }
-            e.nsilSetCases(cases)
+            // `enum E : String`: what is no protocol is the raw type.
+            var raw: BridgedASTType? = nil
+            if let x = t.inherited.first, ctx[x].kind == .name || ctx[x].kind == .member, try !isProtocol(x) { raw = try type(x, s, lowered: false) }
+            e.nsilSetCases(cases, rawType: raw)
         } else {
             var fields: [(name: String, type: BridgedASTType, isLet: Bool)] = []
             for f in t.fields where !f.isStatic {

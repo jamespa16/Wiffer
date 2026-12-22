@@ -208,8 +208,8 @@ extension NsilModule {
       n.nsilOperands = ops
       n.numOperands = Int32(count)
       n.numTypeDependent = Int32(typeDependent.count)
-      // In reverse order, so that the use list of a value used twice is in order.
-      for i in stride(from: count - 1, through: 0, by: -1) {
+      // In upstream's order: of a value used twice, the last operand is the first use.
+      for i in 0 ..< count {
         (ops + i).initialize(to: NsilOperand(value: nil, nextUse: nil, previousUse: nil, user: p))
         (ops + i).link(to: i < operands.count ? operands[i] : typeDependent[i - operands.count])
       }
@@ -237,7 +237,7 @@ extension NsilModule {
     let s = successorPool.allocate(targets.count)
     e.successors = s
     e.numSuccessors = targets.count
-    for i in stride(from: targets.count - 1, through: 0, by: -1) {
+    for i in 0 ..< targets.count {
       (s + i).initialize(to: NsilSuccessor(target: nil, next: nil, previous: nil, terminator: p))
       (s + i).link(to: targets[i])
     }
@@ -254,7 +254,7 @@ extension NsilModule {
     if count == 0 { return }
     let ops = operandPool.allocate(count)
     n.nsilOperands = ops
-    for i in stride(from: count - 1, through: 0, by: -1) {
+    for i in 0 ..< count {
       (ops + i).initialize(to: NsilOperand(value: nil, nextUse: nil, previousUse: nil, user: p))
       (ops + i).link(to: i < operands.count ? operands[i] : typeDependent[i - operands.count])
     }

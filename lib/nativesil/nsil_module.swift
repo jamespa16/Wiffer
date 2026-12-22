@@ -304,7 +304,6 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilEffectAttribute = BridgedFunction.EffectsKind.Unspecified
   public final var nsilPerformanceConstraints = BridgedFunction.PerformanceConstraints.None
   public final var nsilInlineStrategy = BridgedFunction.InlineStrategy.InlineDefault
-  public final var nsilLanguage = BridgedFunction.ABILanguage.Swift
   public final var nsilSerialized = BridgedFunction.SerializedKind.IsNotSerialized
   public final var nsilThunkKind = BridgedFunction.ThunkKind.IsNotThunk
   public final var nsilSemanticsAttrs: [BridgedStringRef] = []

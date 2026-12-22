@@ -294,8 +294,8 @@ extension NsilASTContext {
     if let f = key.function {
       // The type parameters of a generic function type are its own.
       if !f.invocationSignature.isNull || !f.patternSignature.isNull { contents.remove(.typeParameter) }
-      for t in f.patternSubstitutions.replacements { add(t) }
-      for t in f.invocationSubstitutions.replacements { add(t) }
+      // The pattern's substitutions are in terms of the invocation signature, if there is one.
+      for t in (f.invocationSignature.isNull ? f.patternSubstitutions : f.invocationSubstitutions).replacements { add(t) }
     }
     switch key.kind {
     case .error: contents.insert(.error)

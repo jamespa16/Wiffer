@@ -622,6 +622,7 @@ extension NsilASTContext {
       return metatype(of: n.children[0], isThin ? .Thin : .Thick)
     case .existentialMetatype where n.a == 0:
       return metatype(of: n.children[0], .Thick, existential: true)
+    case .dynamicSelf: return lower(n.children[0], opaquePattern: opaquePattern)
     case .tuple:
       if n.children.isEmpty { return t }
       var k = NsilTypeKey(.tuple)

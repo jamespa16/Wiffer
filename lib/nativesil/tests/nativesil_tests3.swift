@@ -229,6 +229,12 @@ extension Instruction { var mayCallFunction0: Bool { mayCallFunction } }
 func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     t.section("rules as upstream's")
     // A variable takes what it doesn't say from its instruction, and what it has in common is left out.
+    do {
+      let g = w.function("twice", [(w.i64, .Direct_Unowned)])
+      let pair = g.b.createTuple(type: w.pair, elements: [g.args(0), g.args(0)])
+      t.equal(g.args(0).uses.map { String($0.index) }.joined(separator: " "), "1 0", "a value used twice: the last operand is the first use")
+      _ = pair
+    }
     let f = w.function("vars", [(w.i64, .Direct_Unowned)])
     let scope = w.module.makeScope(loc: w.module.fileLocation("a.swift", line: 3, column: 7), parent: nil, function: f.f)
     let l = w.module.fileLocation("a.swift", line: 4, column: 1, scope: scope)
@@ -237,7 +243,7 @@ func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     v.name = w.ast.string("x")
     v.type = w.int.bridged
     let s = at.createAllocStack(w.int, debugVariable: v)
-    t.check(s.bridged.node.debugExtra!.variable!.type == nil, "the type of the memory is left out")
+    t.check(s.bridged.node.debugExtra!.variable!.type?.ast.type == w.int.canonicalType.bridged.getRawType().type, "the type of the memory is kept, as upstream prints it")
     let full = s.debugVariable!
     t.check(full.type?.type == w.int && full.location != nil && full.debugScope.scope != nil, "the whole variable")
     let d = at.createDebugValue(value: f.args(0), debugVariable: full)
@@ -277,12 +283,24 @@ func ntTestUpstreamRules(_ t: Tests, _ w: NtWorld) {
     t.check(gt.convention.parameters[0].type.hasTypeParameter && gt.argumentTypes[0].rawType.hasTypeParameter
             && gt.bridged.nsilTypeInEnvironment().getRawType().hasArchetype(), "types of a generic function")
 
+    // A witness of a protocol with associated types, in a generic extension: the pattern's
+    // substitutions name the parameters of the signature next to it.
+    let witness = w.functionType([(BridgedType(param).type, .Indirect_In_Guaranteed)], []) {
+        $0.invocationSignature = sig
+        $0.patternSignature = sig
+        $0.patternSubstitutions = w.ast.substitutionMap(sig, [param])
+    }
+    t.check(!witness.hasTypeParameter(), "a function type's own parameters are no parameters from outside")
+
     // The metadata of the dynamic Self.
     let own = BridgedType(w.ast.metatype(of: w.ast.dynamicSelfType(w.c.bridged.ast), .Thick)).type
     let plain = BridgedType(w.ast.metatype(of: w.c.bridged.ast, .Thick)).type
     let x = w.function("dynamic", [(w.int, .Direct_Unowned), (own, .Direct_Unowned)]), y = w.function("static", [(plain, .Direct_Unowned)])
     t.check(x.f.dynamicSelfMetadata.map { $0 == x.args(1) } ?? false && y.f.dynamicSelfMetadata == nil, "dynamic Self")
     x.ret(); y.ret()
+    t.check(w.ast.lower(w.ast.dynamicSelfType(w.c.bridged.ast), opaquePattern: false).type == w.c.bridged.ast.type, "values of the dynamic Self are values of the class")
+    let cf = w.module.makeFunction("cf", w.functionType([], []) { $0.representation = .CFunctionPointer })!
+    t.check(cf.abi == .C && y.f.abi == .Swift, "the language comes with the type")
 
     // What a pass has to repair after it.
     let n = f.f.bridged.node
