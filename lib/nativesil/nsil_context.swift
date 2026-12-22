@@ -19,7 +19,7 @@ public class NsilContext {
   }
   deinit { for p in freeSlabs { p.deallocate() } }
 
-  public final var bridged: BridgedContext { BridgedContext(raw: .passUnretained(self)) }
+  public final var bridged: BridgedContext { BridgedContext(native: self) }
 
   /// The bits of block and node sets are numbered per function, so they need one.
   final var setFunction: NsilFunctionNode {
@@ -85,8 +85,9 @@ public struct BridgedContext {
     case Instructions = 1, Calls = 2, Branches = 4, Effects = 8, FunctionTables = 16
   }
 
-  let raw: Unmanaged<NsilContext>
-  public var native: NsilContext { raw.takeUnretainedValue() }
+  /// A strong reference: a Builder holds a context, and may live longer than the variable
+  /// that the context came from.
+  public let native: NsilContext
   private var module: NsilModule { native.module }
   private var ast: NsilASTContext { native.module.ast }
 
@@ -436,4 +437,14 @@ public struct BridgedTestArguments {
   }
   public func takeBlock() -> BridgedBasicBlock { if case .block(let b) = take() { return b.bridged }; wrong() }
   public func takeFunction() -> BridgedFunction { if case .function(let f) = take() { return f.bridged }; wrong() }
+}
+
+/// A context for code that works on one function without a pass manager.
+public struct NsilPassContext: MutatingContext {
+  public let _bridged: BridgedContext
+  public let notifyInstructionChanged: (Instruction) -> ()
+  public init(_ c: NsilContext, notifyInstructionChanged: @escaping (Instruction) -> () = { _ in }) {
+    _bridged = c.bridged
+    self.notifyInstructionChanged = notifyInstructionChanged
+  }
 }

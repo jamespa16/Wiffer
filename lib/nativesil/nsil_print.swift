@@ -415,3 +415,8 @@ extension NsilModule {
   /// The module in the short form of nsil_print.swift.
   public var shortDescription: String { nsilDescribe(self) }
 }
+
+/// For the verifier's messages. Upstream relies on reflection here.
+extension Phi: CustomStringConvertible {
+  public var description: String { value.description }
+}

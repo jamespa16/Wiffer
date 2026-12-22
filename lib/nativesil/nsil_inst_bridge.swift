@@ -318,10 +318,25 @@ public struct BridgedInstruction {
   // Forwarding
   /// lib/SIL/IR/SILInstructions.cpp, ForwardingInstruction::isa, and the ownership that
   /// a clone would have: used to assert that a kind stores one.
+  /// ForwardingInstruction::isa in include/swift/SIL/SILInstruction.h.
   public func shouldBeForwarding() -> Bool {
-    if kind == .markDependenceInst || kind.resultRule == .forwarding || kind.operandRule == .forwarding
-      || kind.operandRule == .forwardingAny || kind.operandRule == .guaranteedForwarding { return true }
-    return kind == .enumInst
+    switch kind {
+    case .enumInst, .uncheckedEnumDataInst, .openExistentialRefInst, .openCOMExistentialInst,
+         .initExistentialRefInst, .markDependenceInst, .moveOnlyWrapperToCopyableValueInst,
+         .moveOnlyWrapperToCopyableBoxInst, .copyableToMoveOnlyWrapperValueInst, .markUninitializedInst,
+         .tupleExtractInst, .tuplePackExtractInst, .structExtractInst,
+         .differentiableFunctionExtractInst, .linearFunctionExtractInst, .openExistentialValueInst,
+         .openExistentialBoxValueInst, .structInst, .tupleInst, .linearFunctionInst,
+         .differentiableFunctionInst, .markUnresolvedNonCopyableValueInst,
+         .markUnresolvedReferenceBindingInst, .convertFunctionInst, .upcastInst, .uncheckedRefCastInst,
+         .uncheckedValueCastInst, .refToBridgeObjectInst, .bridgeObjectToRefInst,
+         .thinToThickFunctionInst, .unconditionalCheckedCastInst, .functionExtractIsolationInst,
+         .dropDeinitInst, .borrowedFromInst, .implicitActorToOpaqueIsolationCastInst,
+         .uncheckedOwnershipInst, .switchEnumInst, .checkedCastBranchInst, .destructureTupleInst,
+         .destructureStructInst:
+      return true
+    default: return false
+    }
   }
   public func ForwardingInst_forwardingOwnership() -> BridgedValue.Ownership { node.storedOwnership }
   public func ForwardingInst_setForwardingOwnership(_ o: BridgedValue.Ownership) {

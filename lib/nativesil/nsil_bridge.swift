@@ -163,7 +163,11 @@ public struct BridgedOperand {
 public struct OptionalBridgedOperand {
   let op: UnsafeMutablePointer<NsilOperand>?
   init(op: UnsafeMutablePointer<NsilOperand>?) { self.op = op }
-  public func advancedBy(_ i: Int) -> BridgedOperand { BridgedOperand(op: op! + i) }
+  /// An instruction without operands has no base, but vendored code takes the empty slice
+  /// `operands[0..<0]` of it, so the answer is then a pointer that nobody reads.
+  public func advancedBy(_ i: Int) -> BridgedOperand {
+    BridgedOperand(op: (op ?? UnsafeMutablePointer(bitPattern: MemoryLayout<NsilOperand>.alignment)!) + i)
+  }
   public func distanceTo(_ o: BridgedOperand) -> Int { o.op - op! }
 }
 public struct BridgedOperandArray {
