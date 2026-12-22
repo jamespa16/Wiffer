@@ -95,6 +95,7 @@ extension SwlExprChecker {
             let t = part(id, 0)
             return node.kind == .paren || node.kind == .unsafeExpr ? t : rvalue(resolved(t))
         case .tryExpr: return part(id, 0)
+        case .rebindSelf: return types.tuple([])
         case .forceTry:
             let v = fresh(loc, [.subtype, .noescape])
             require(.equal, v, part(id, 0), loc)

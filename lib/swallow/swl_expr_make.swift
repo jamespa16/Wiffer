@@ -290,6 +290,31 @@ extension SwlExprChecker {
     // MARK: Expressions
 
     func make(_ expr: ExprSyntax) -> Int32 {
+        let id = made(expr)
+        return context.kind == .initializer && isDelegation(expr) ? body.add(.rebindSelf, span(expr), [id]) : id
+    }
+    /// What may be around `self.init()`: `(...)`, `!` and `try`.
+    private func insideDelegation(_ expr: ExprSyntax) -> ExprSyntax? {
+        switch expr.as(ExprSyntaxEnum.self) {
+        case .tupleExpr(let e): return e.elements.count == 1 && e.elements.first?.label == nil ? e.elements.first?.expression : nil
+        case .forceUnwrapExpr(let e): return e.expression
+        case .tryExpr(let e): return e.expression
+        default: return nil
+        }
+    }
+    /// `self.init()` or `super.init()` with all that belongs to it. It changes `self`.
+    private func isDelegation(_ expr: ExprSyntax) -> Bool {
+        if !expr.is(FunctionCallExprSyntax.self), insideDelegation(expr) == nil { return false }
+        var up = expr.parent
+        if up?.is(LabeledExprSyntax.self) == true { up = up?.parent?.parent }
+        if let up = up?.as(ExprSyntax.self), insideDelegation(up)?.id == expr.id { return false }
+        var at = expr
+        while let inner = insideDelegation(at) { at = inner }
+        guard let member = at.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self),
+              member.declName.baseName.tokenKind == .keyword(.`init`), let base = member.base else { return false }
+        return base.is(SuperExprSyntax.self) || base.as(DeclReferenceExprSyntax.self)?.baseName.tokenKind == .keyword(.`self`)
+    }
+    private func made(_ expr: ExprSyntax) -> Int32 {
         if body.nodes.count > SwlBody.maxNodes { return body.add(.error, span(expr)) }
         // Only what can name a type: the search is over the names in it.
         switch expr.as(ExprSyntaxEnum.self) {
