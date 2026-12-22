@@ -19,6 +19,8 @@ extension SwlExprChecker {
 
     /// Gives a local variable its final type.
     func settle(_ d: SwlDecl, _ type: SwlType) {
+        // A property's or global's type is known, unless it is this that finds it.
+        if d.typeState == .done, !d.isLocal, !d.type.isNone { return }
         d.type = isInout(type) ? types.typeOperand(type, 0) : rvalue(type)
         d.typeState = .done
     }
@@ -423,7 +425,8 @@ extension SwlExprChecker {
             return args.count == params.count ? zip(args, params).map { coerce($0, $1.flags.contains(.inout) ? inout_($1.type) : $1.type) } : args
         }
         var out: [Int32] = []
-        let end = args.isEmpty ? SwlRange(Int(body[call].end), Int(body[call].end)) : SwlRange(Int(body[args[0]].start), Int(body[args[0]].start))
+        let place = body[call].kind == .call && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
+        let end = SwlRange(place, place)
         for (i, p) in params.enumerated() {
             var new: Int32
             if p.flags.contains(.variadic) {

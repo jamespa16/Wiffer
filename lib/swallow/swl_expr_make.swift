@@ -56,6 +56,7 @@ extension SwlExprChecker {
     /// A use of a local variable inside closures that it is outside of.
     func capture(_ decl: SwlDecl) {
         guard decl.kind == .variable || decl === selfDecl else { return }
+        guard outer.contains(decl.id) || home[decl.id] != nil else { return }
         if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl) }
         let from = home[decl.id] ?? -1
         var at = closure
@@ -532,7 +533,10 @@ extension SwlExprChecker {
         if body[function].kind == .declRef || body[function].kind == .unresolvedName, let ref = e.calledExpression.as(DeclReferenceExprSyntax.self), ref.baseName.text == "type",
            args.count == 1, types.text(body[args[0]].label) == "of" { return chain(body.add(.dynamicType, span(e), [args[0]]), e) }
         body[function].flags.insert(.applied)
-        return chain(body.add(.call, span(e), [function] + args, trailing), e)
+        let id = body.add(.call, span(e), [function] + args, trailing)
+        // Where arguments that aren't written are.
+        body[id].value = Int32(e.leftParen.map { offset($0.positionAfterSkippingLeadingTrivia) } ?? span(e).end)
+        return chain(id, e)
     }
 
     private func make(string e: StringLiteralExprSyntax) -> Int32 {
@@ -549,22 +553,27 @@ extension SwlExprChecker {
         declare(variable)
         var children: [Int32] = [-1]
         var literals = 0, interpolations = 0
+        var last = range.start
         for segment in e.segments {
             switch segment {
             case .stringSegment(let s):
                 var text = ""
                 s.appendUnescapedLiteralValue(stringLiteralKind: e.stringLiteralKind ?? .singleLine, delimiterLength: e.delimiterLength, to: &text)
-                if text.isEmpty { continue }
                 literals += text.utf8.count
-                let position = span(s).start
+                let start = offset(s.content.positionAfterSkippingLeadingTrivia)
+                let position = children.count == 1 ? range.start : start
+                last = position
                 let argument = body.add(.stringLiteral, SwlRange(position, position), [], .implicit)
                 body[argument].value = body.text(text)
-                children.append(append(variable, "appendLiteral", SwlRange(position, position), [argument], []))
+                children.append(append(variable, "appendLiteral", SwlRange(start, position), [argument], []))
             case .expressionSegment(let s):
                 interpolations += 1
                 let (args, trailing) = arguments(s.expressions, nil, [])
-                let position = span(s.expressions).start
-                children.append(append(variable, "appendInterpolation", SwlRange(position, span(s).end), args, trailing))
+                let start = offset(s.leftParen.positionAfterSkippingLeadingTrivia)
+                let call = append(variable, "appendInterpolation", SwlRange(start, offset(s.rightParen.positionAfterSkippingLeadingTrivia)), args, trailing)
+                body[body[call].first].end = Int32(start)
+                body[call].value = Int32(start)
+                children.append(call)
             }
         }
         _ = scopes.popLast()
@@ -578,13 +587,13 @@ extension SwlExprChecker {
             return id
         }
         children[0] = body.add(.call, range, [function, number(literals, "literalCapacity"), number(interpolations, "interpolationCount")], .implicit)
-        let tap = body.add(.tap, range, children, .implicit)
+        let tap = body.add(.tap, SwlRange(range.start, last), children, .implicit)
         body[tap].decl = variable.id
         return body.add(.interpolatedString, range, [tap])
     }
     private func append(_ variable: SwlDecl, _ name: String, _ range: SwlRange, _ args: [Int32], _ flags: SwlNodeFlags) -> Int32 {
         let base = declRef(variable, SwlRange(range.start, range.start), .implicit)
-        let member = unresolved(.unresolvedDot, types.name(name), SwlRange(range.start, range.start), [base], [.implicit, .applied])
+        let member = unresolved(.unresolvedDot, types.name(name), range, [base], [.implicit, .applied])
         return body.add(.call, range, [member] + args, flags.union(.implicit))
     }
 

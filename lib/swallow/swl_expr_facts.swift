@@ -1,0 +1,216 @@
+// The typed tree as text, a line for each node, for comparing with swiftc:
+// tools/swallow/oracle/expressions.py makes the same lines from its output.
+//
+//   <file>:<start>-<end>\t<kind>\t<type> | <what it refers to>
+//
+// The end is where the last token starts. Patterns are at the start of their statement.
+
+extension SwlSema {
+    /// The facts of every body of a module: functions, initial values, default
+    /// arguments, and the statements of its files.
+    public func expressionFacts(of module: SwlDecl, _ emit: (String) -> Void, body done: (SwlDecl, SwlBody) -> Void = { _, _ in }) {
+        func one(_ d: SwlDecl, _ body: SwlBody?) {
+            guard let body else { return }
+            facts(of: body, emit)
+            done(d, body)
+        }
+        var stack = Array(module.members.reversed())
+        while let d = stack.popLast() {
+            if d.modifiers.contains(.implicit) { continue }
+            switch d.kind {
+            case .function, .initializer, .deinitializer: one(d, checkBody(of: d))
+            case .variable:
+                if siblings(of: d).first === d {
+                    if d.binding?.initializer != nil { one(d, checkInitializer(of: d)) } else { patternFacts(of: d, emit) }
+                }
+            default: break
+            }
+            for a in d.accessors { one(a, checkBody(of: a)) }
+            if d.kind == .function || d.kind == .initializer || d.kind == .subscript || d.kind == .enumElement {
+                for i in params(of: d).indices { one(d, checkDefaultArgument(of: d, i)) }
+            }
+            stack += d.members.reversed()
+        }
+        for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] { one(module, checkTopLevel(file, in: module)) }
+    }
+
+    /// `var a: Int { ... }` has no value but a pattern.
+    private func patternFacts(of d: SwlDecl, _ emit: (String) -> Void) {
+        guard let binding = d.binding, let list = binding.parent, let whole = list.parent?.as(VariableDeclSyntax.self) else { return }
+        let file = file(of: d)
+        let start = file.path + ":\(offset(whole, file))\t"
+        for s in siblings(of: d) {
+            if d.typeSyntax != nil, s === d, binding.typeAnnotation != nil { emit(start + "pattern_typed\t" + text(variableType(of: s))) }
+            emit(start + "pattern_named\t" + text(variableType(of: s)) + " | " + types.text(s.name))
+        }
+    }
+
+    private func factKind(_ kind: SwlNodeKind) -> String? {
+        switch kind {
+        case .integerLiteral: return "integer_literal"
+        case .floatLiteral: return "float_literal"
+        case .booleanLiteral: return "boolean_literal"
+        case .nilLiteral: return "nil_literal"
+        case .stringLiteral: return "string_literal"
+        case .magicLiteral: return "magic_identifier_literal"
+        case .interpolatedString: return "interpolated_string_literal"
+        case .tap: return "tap"
+        case .declRef: return "declref"
+        case .memberRef: return "member_ref"
+        case .subscriptRef: return "subscript"
+        case .tupleElement: return "tuple_element"
+        case .call: return "call"
+        case .binary: return "binary"
+        case .prefixUnary: return "prefix_unary"
+        case .postfixUnary: return "postfix_unary"
+        case .dotSyntaxCall: return "dot_syntax_call"
+        case .constructorRefCall: return "constructor_ref_call"
+        case .otherConstructorRef: return "other_constructor_ref"
+        case .rebindSelf: return "rebind_self_in_constructor"
+        case .dotSyntaxBaseIgnored: return "dot_syntax_base_ignored"
+        case .superRef: return "super_ref"
+        case .typeRef: return "type"
+        case .tuple: return "tuple"
+        case .array: return "array"
+        case .dictionary: return "dictionary"
+        case .closure: return "closure"
+        case .autoclosure: return "autoclosure"
+        case .ternary: return "ternary"
+        case .assign: return "assign"
+        case .discardAssignment: return "discard_assignment"
+        case .tryExpr: return "try"
+        case .forceTry: return "force_try"
+        case .optionalTry: return "optional_try"
+        case .bindOptional: return "bind_optional"
+        case .optionalEvaluation: return "optional_evaluation"
+        case .forceValue: return "force_value"
+        case .coerce: return "coerce"
+        case .isCast: return "is_subtype"
+        case .forcedCast: return "forced_checked_cast"
+        case .conditionalCast: return "conditional_checked_cast"
+        case .dotSelf: return "dot_self"
+        case .dynamicType: return "metatype"
+        case .defaultArgument: return "default_argument"
+        case .varargs: return "vararg_expansion"
+        case .ifExpr, .switchExpr: return "single_value_stmt"
+        case .consume: return "consume"
+        case .copy: return "copy"
+        case .borrow: return "borrow"
+        case .unsafeExpr: return "unsafe"
+        case .makeTemporarilyEscapable: return "make_temporarily_escapable"
+        case .load: return "load"
+        case .inoutRef: return "inout"
+        case .injectIntoOptional: return "inject_into_optional"
+        case .functionConversion: return "function_conversion"
+        case .metatypeConversion: return "metatype_conversion"
+        case .erasure: return "erasure"
+        case .derivedToBase: return "derived_to_base"
+        case .archetypeToSuper: return "archetype_to_super"
+        case .arrayToPointer: return "array_to_pointer"
+        case .stringToPointer: return "string_to_pointer"
+        case .inoutToPointer: return "inout_to_pointer"
+        case .pointerToPointer: return "pointer_to_pointer"
+        case .destructureTuple: return "destructure_tuple"
+        case .collectionUpcast: return "collection_upcast"
+        case .anyHashableErasure: return "any_hashable_erasure"
+        case .openExistential: return "open_existential"
+        case .unreachable: return "unreachable"
+        case .namedPattern: return "pattern_named"
+        case .anyPattern: return "pattern_any"
+        case .tuplePattern: return "pattern_tuple"
+        case .typedPattern: return "pattern_typed"
+        case .enumPattern: return "pattern_enum_element"
+        case .somePattern: return "pattern_optional_some"
+        case .boolPattern: return "pattern_bool"
+        case .isPattern: return "pattern_is"
+        case .exprPattern: return "pattern_expr"
+        case .error: return "error"
+        default: return nil
+        }
+    }
+
+    /// As a dump names it: a local variable by its name, which is all it has.
+    private func refText(_ d: SwlDecl, _ subs: SwlType) -> String {
+        let name: String
+        if d.kind == .variable, d.isLocal { name = types.text(d.name) }
+        else if d.modifiers.contains(.implicit) || d.file < 0 {
+            var path = d.nominalParent.map { types.text($0.name) + "." } ?? ""
+            var at = d.nominalParent?.parent?.selfNominal
+            while let next = at { path = types.text(next.name) + "." + path; at = next.parent?.selfNominal }
+            name = "implicit " + path + (d.kind == .function || d.kind == .initializer ? fullName(d) : types.text(d.name))
+        } else { name = key(d) }
+        return name + subsText(subs)
+    }
+    private func subsText(_ subs: SwlType) -> String {
+        subs.isNone ? "" : "<" + swlJoined((0..<types.operandCount(subs)).map { text(types.typeOperand(subs, $0)) }, ", ") + ">"
+    }
+    private func packed(_ d: SwlDecl, _ type: SwlType) -> SwlType {
+        guard let parent = d.parent else { return .none }
+        let args = d.nominalParent?.kind == .protocol ? [type] : contextSubstitution(of: parent, for: type).args
+        return args.isEmpty ? .none : types.make(.pack, 0, args.map(\.id))
+    }
+
+    func facts(of body: SwlBody, _ emit: (String) -> Void) {
+        guard body.root >= 0 else { return }
+        let path = front.files[Int(body.file)].path
+        let c = SwlExprChecker(self, body.owner, front.files[Int(body.file)], body)
+        func rvalue(_ t: SwlType) -> SwlType {
+            if types.kind(t) == .lvalue, types.payload(t) == 0 { return types.typeOperand(t, 0) }
+            if types.kind(t) == .tuple { return c.rvalues(t) }
+            return t
+        }
+        func details(_ id: Int32) -> String {
+            let n = body[id]
+            var out: [String] = []
+            switch n.kind {
+            case .integerLiteral, .floatLiteral, .booleanLiteral, .nilLiteral, .stringLiteral, .magicLiteral, .array, .dictionary:
+                let list = c.literalInitializers(id)
+                if let d = list.builtin { out.append(refText(d, packed(d, list.builtinType))) }
+                if let d = list.initializer { out.append(refText(d, packed(d, n.type))) }
+            case .defaultArgument: out = [refText(decls[Int(n.decl)], .none), "#\(n.value)"]
+            case .tupleElement: out = [".\(n.value)"]
+            case .closure: out = ["captures(" + swlJoined(body.closures[Int(n.value)].captures.map { types.text($0.name) }.sorted { swlLess($0, $1) }, ", ") + ")"]
+            case .namedPattern: out = [types.text(decls[Int(n.decl)].name)]
+            case .enumPattern: out = [n.decl >= 0 ? types.text(decls[Int(n.decl)].name) : "?"]
+            case .tap, .interpolatedString: break
+            default: if n.decl >= 0 { out = [refText(decls[Int(n.decl)], n.subs)] }
+            }
+            if n.flags.contains(.direct) { out.append("direct") }
+            if n.flags.contains(.viaSuper) { out.append("super") }
+            if !n.thrown.isNone, n.kind == .call || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary { out.append("throws " + text(n.thrown)) }
+            return out.isEmpty ? "" : " | " + swlJoined(out, " | ")
+        }
+        var stack: [(id: Int32, statement: Int32)] = [(body.root, body[body.root].start)]
+        while let (id, statement) = stack.popLast() {
+            let n = body[id]
+            var here = statement
+            if n.kind.isStatement, n.kind != .caseItem, n.kind != .bindingCondition, n.kind != .none { here = n.start }
+            if n.kind == .forStmt {
+                let loop = body.loops[Int(n.value)]
+                var refs: [String] = []
+                if let d = loop.makeIterator { refs.append(refText(d, loop.makeSubs)) }
+                if let d = loop.next { refs.append(refText(d, loop.nextSubs)) }
+                emit(path + ":\(n.start)-\(n.end)\tfor\t" + swlJoined(refs.sorted { swlLess($0, $1) }, " "))
+            } else if let kind = factKind(n.kind) {
+                if n.kind.isPattern { emit(path + ":\(statement)\t" + kind + "\t" + text(n.type) + details(id)) }
+                else { emit(path + ":\(n.start)-\(n.end)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
+            }
+            if n.kind == .localDecl { continue }
+            var children = body.children(id)
+            if n.kind == .tap { children.removeFirst() }
+            if n.kind == .closure { for (_, value) in body.closures[Int(n.value)].captureList { stack.append((value, here)) } }
+            for c in children.reversed() { stack.append((c, here)) }
+        }
+        for inner in body.nested { facts(of: inner, emit) }
+    }
+}
+
+/// By bytes, as Python sorts what is ASCII.
+func swlLess(_ a: String, _ b: String) -> Bool {
+    var x = a.utf8.makeIterator(), y = b.utf8.makeIterator()
+    while let q = y.next() {
+        guard let p = x.next() else { return true }
+        if p != q { return p < q }
+    }
+    return false
+}

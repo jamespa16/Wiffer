@@ -184,12 +184,12 @@ final class SwlExprChecker {
     static let maxWork = 3_000_000
     static let maxVariables = 100_000
 
-    init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile) {
+    init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile, _ body: SwlBody? = nil) {
         self.sema = sema
         types = sema.types
         self.file = file
         self.context = context
-        body = SwlBody(owner: context, file: Int32(file.index))
+        self.body = body ?? SwlBody(owner: context, file: Int32(file.index))
         signature = sema.signature(of: context)
     }
 

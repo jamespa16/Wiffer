@@ -242,8 +242,7 @@ extension SwlSema {
                 let element = resolve(element, SwlTypeScope(decl: decl))
                 return element.isError ? .error : types.nominal(found, [types.integer(list.elements.count), element])
             }
-            needsExpressionChecker.append(decl)
-            return .error
+            return solvedType(decl)
         }
         var type = inferInitializerType(value, scope)
         for i in decl.patternPath {
@@ -251,8 +250,17 @@ extension SwlSema {
             type = types.typeOperand(whole, i * 2)
         }
         if let type, !type.isError { return settingEscaping(type, true) }
-        needsExpressionChecker.append(decl)
-        return .error
+        return solvedType(decl)
+    }
+    /// The type that the expression checker finds for a variable's initial value.
+    private func solvedType(_ decl: SwlDecl) -> SwlType {
+        guard let first = siblings(of: decl).first, let body = checkInitializer(of: first) else {
+            needsExpressionChecker.append(decl)
+            return .error
+        }
+        initializers[first.id] = body
+        if body.hasErrors { return .error }
+        return decl.type
     }
 
     /// The type of a variable's first value, for the forms that need no overload
