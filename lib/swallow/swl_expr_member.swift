@@ -78,6 +78,7 @@ extension SwlExprChecker {
             return object >= 0 && body[object].kind == .declRef && body[object].decl == selfDecl?.id
         }
         guard sema.storage(of: d).write != .immutable else { return false }
+        if let written = d.writtenSetterAccess, !sema.isInScope(d, written, from: context) { return false }
         if d.file != context.file, sema.setterAccess(of: d) < sema.access(of: d) || sema.setterAccess(of: d) < .internal {
             let access = sema.setterAccess(of: d)
             if access < .internal { return false }

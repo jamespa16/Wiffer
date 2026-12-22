@@ -470,7 +470,11 @@ extension SwlExprChecker {
         if options.contains(.onParam), types.kind(rvalue(candidate)) == .existential, types.kind(param) == .param { return isOp ? 90 : 100 }
         if types.isTypeParameter(param) {
             guard let s else { return 0 }
-            func byProtocols() -> Int { s.protocols(of: param).allSatisfy { conforms(candidate, $0) } ? 70 : 0 }
+            func byProtocols() -> Int {
+                // `Array` without its argument conforms to whatever some array does.
+                let open = isUnbound(candidate) ? nominal(candidate) : nil
+                return s.protocols(of: param).allSatisfy { p in open.map { sema.isInvertible(p) || sema.conformances(of: $0).entries[p.id] != nil } ?? conforms(candidate, p) } ? 70 : 0
+            }
             if hasVariables(candidate) || isUnbound(candidate) || types.kind(param) != .param { return byProtocols() }
             var mine: [SwlRequirement] = [], isMixed = false
             for r in s.requirements {

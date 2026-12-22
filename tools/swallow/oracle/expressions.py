@@ -77,6 +77,8 @@ class Walk:
         s = self.t.usr(usr)
         # `main.P.init(x: Swift.Int) -> main.P` as `P.init(x:)`; compiler-made ones have no place.
         s = re.sub(r'^static ', '', s)
+        # `x : Swift.Int in main.f(_:).Raw` for a member of a type in a function.
+        s, _, owner = s.partition(' in ') if any(s.endswith(' in ' + x) for x in oracle.LOCALS.values()) else (s, '', '')
         i = s.find('(')
         name, rest = (s, '') if i < 0 else (s[:i], s[i:])
         if rest and '->' in rest:
@@ -84,7 +86,7 @@ class Walk:
             rest = '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
         else: name, rest = re.split(r' : ', s)[0], ''
         name = re.sub(r'<[^<>]*>', '', name)
-        return 'implicit ' + name.split('.', 1)[-1] + rest
+        return 'implicit ' + (owner[owner.rfind(')') + 2:] + '.' + name if owner else name.split('.', 1)[-1]) + rest
 
     def ref(self, d): return self.decl(d) + self.subs(d.get('substitutions'))
 

@@ -144,7 +144,7 @@ extension SwlSema {
     }
     /// Whether code in `context` can name it: not what only the stdlib's own inlined code can.
     func isUsable(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
-        guard isVisible(decl, from: context) else { return false }
+        guard isVisible(decl, from: context), isInScope(decl, writtenAccess(orOf: decl), from: context) else { return false }
         let module = context.kind == .module ? context : context.module
         if decl.module === module || decl.kind == .module || decl.module?.name == names.SwiftShims || module?.name == names.SwiftShims { return true }
         if access(of: decl) < .public { return false }
@@ -156,6 +156,20 @@ extension SwlSema {
     }
 
     /// Without asking for other types' access.
+    private func writtenAccess(orOf decl: SwlDecl) -> SwlAccess {
+        decl.modifiers.contains(.implicit) && decl.kind == .initializer ? access(of: decl) : decl.writtenAccess ?? .internal
+    }
+    /// `private` members are for their type, and its extensions in the same file.
+    func isInScope(_ decl: SwlDecl, _ access: SwlAccess, from context: SwlDecl) -> Bool {
+        guard access == .private, let nominal = decl.nominalParent else { return true }
+        guard decl.file == context.file else { return false }
+        var at = Optional(context)
+        while let next = at {
+            if next.selfNominal === nominal { return true }
+            at = next.parent
+        }
+        return false
+    }
     private func accessAsWritten(_ decl: SwlDecl) -> SwlAccess {
         if let access = decl.writtenAccess { return access }
         if let parent = decl.parent {

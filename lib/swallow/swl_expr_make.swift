@@ -68,8 +68,10 @@ extension SwlExprChecker {
             functionUses.append((decl, closure))
             return true
         }
+        if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, sema.isStored(decl) { use(decl, in: closure) }
         guard decl.kind == .variable || decl === selfDecl else { return false }
         guard outer.contains(decl.id) || home[decl.id] != nil else { return false }
+        use(decl, in: closure)
         var isNew = false
         if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
         let from = home[decl.id] ?? -1
@@ -79,6 +81,16 @@ extension SwlExprChecker {
             at = body.closures[Int(at)].parent
         }
         return isNew
+    }
+    private func use(_ decl: SwlDecl, in closure: Int32) {
+        // The closure whose own it is; -1 for the body's, nil for something from around it.
+        let from = decl.kind == .function ? locals.first { $0.decl === decl }?.home : home[decl.id]
+        if from == nil, !body.uses.contains(where: { $0 === decl }) { body.uses.append(decl) }
+        var at = closure
+        while at >= 0, at != from {
+            if !body.closures[Int(at)].uses.contains(where: { $0 === decl }) { body.closures[Int(at)].uses.append(decl) }
+            at = body.closures[Int(at)].parent
+        }
     }
     /// What a local function captures is also captured by whatever has it or uses it. They
     /// can use each other, in any order.
@@ -92,6 +104,10 @@ extension SwlExprChecker {
                 if l.decl.kind == .function { functions[l.decl.id] = l.checker }
                 stack.append(l.checker)
             }
+        }
+        for c in all.reversed() {
+            for u in c.functionUses { c.use(u.decl, in: u.closure) }
+            for l in c.locals { for d in l.checker.body.uses { c.use(d, in: l.home) } }
         }
         var isChanged = true
         while isChanged {

@@ -172,7 +172,7 @@ extension SwlSema {
                 if let d = list.initializer { out.append(refText(d, packed(d, n.type))) }
             case .defaultArgument: out = [refText(decls[Int(n.decl)], n.subs), "#\(n.value)"]
             case .tupleElement: out = [".\(n.value)"]
-            case .closure: out = ["captures(" + swlJoined(body.closures[Int(n.value)].captures.map { types.text($0.name) }.sorted { swlLess($0, $1) }, ", ") + ")"]
+            case .closure: out = ["captures(" + swlJoined(body.closures[Int(n.value)].uses.map { $0.isLocal || $0.isInTypeContext ? types.text($0.name) : key($0) }.sorted { swlLess($0, $1) }, ", ") + ")"]
             case .namedPattern: out = [types.text(decls[Int(n.decl)].name)]
             case .enumPattern: out = [n.decl >= 0 ? types.text(decls[Int(n.decl)].name) : "?"]
             case .tap, .interpolatedString: break

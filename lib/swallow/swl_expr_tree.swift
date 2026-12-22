@@ -252,6 +252,9 @@ public struct SwlClosure {
     public internal(set) var params: [SwlDecl] = []
     /// Local variables and `self` of the functions around it that it uses.
     public internal(set) var captures: [SwlDecl] = []
+    /// The same as it is written: local functions, not what those capture, and variables
+    /// of files.
+    var uses: [SwlDecl] = []
     /// `[weak x = y]`: the variable and its initial value.
     public internal(set) var captureList: [(decl: SwlDecl, value: Int32)] = []
     var paramTypes: [SwlType] = []
@@ -296,6 +299,7 @@ public final class SwlBody {
     var nameStarts: [Int32: Int32] = [:]
     /// A local function's: what it uses of the functions around it.
     public internal(set) var captures: [SwlDecl] = []
+    var uses: [SwlDecl] = []
     public internal(set) var hasErrors = false
     /// A body with more nodes than this is an error.
     static let maxNodes = 4_000_000
