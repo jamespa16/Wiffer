@@ -196,7 +196,9 @@ extension SwlSema {
                 if let d = loop.next { refs.append(refText(d, loop.nextSubs)) }
                 emit(path + ":\(n.start)-\(n.end)\tfor\t" + swlJoined(refs.sorted { swlLess($0, $1) }, " "))
             } else if let kind = factKind(n.kind) {
-                if n.kind.isPattern, n.kind != .matchVariable { emit(path + ":\(statement)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
+                if n.kind == .tuplePattern, body.children(id).count == 1 {
+                    emit(path + ":\(statement)\tpattern_tuple\t(" + types.text(body[n.first].label) + ": " + text(rvalue(n.type)) + ")")
+                } else if n.kind.isPattern, n.kind != .matchVariable { emit(path + ":\(statement)\t" + kind + "\t" + text(rvalue(n.type)) + details(id)) }
                 else if n.kind == .varargs, n.first < 0 || body[n.first].kind != .declRef || body[n.first].type != n.type {
                     // swiftc has an array inside.
                     emit(path + ":\(n.start)-\(n.end)\tvararg_expansion\t" + text(n.type))

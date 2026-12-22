@@ -176,14 +176,15 @@ extension SwlExprChecker {
             body[place].subs = context.args.isEmpty ? .none : types.make(.pack, 0, context.args.map(\.id))
             if sub < 0, sema.hasPayload(element) {
                 let any = payload.map { p -> Int32 in let c = body.add(.anyPattern, at: place, [], type: p.type); return c }
-                sub = any.count == 1 ? any[0] : body.add(.tuplePattern, at: place, any, type: types.tuple(payload.map { ($0.type, $0.label) }))
+                if any.count == 1, !payload[0].label.isEmpty { body[any[0]].label = payload[0].label }
+                sub = any.count == 1 && payload[0].label.isEmpty ? any[0] : any.count == 1 ? body.add(.tuplePattern, at: place, any, type: payload[0].type) : body.add(.tuplePattern, at: place, any, type: types.tuple(payload.map { ($0.type, $0.label) }))
                 body.setChildren(place, [sub])
                 return
             }
         }
         guard sub >= 0 else { return }
         if payload.count == 1 {
-            if body[sub].kind == .tuplePattern, types.kind(payload[0].type) != .tuple || body.children(sub).count == 1 {
+            if body[sub].kind == .tuplePattern, types.kind(payload[0].type) != .tuple || body.children(sub).count == 1 || !payload[0].label.isEmpty {
                 // `.a(x: let y)`
                 let only = body.children(sub)
                 guard only.count == 1 else { failPattern(sub, "tuple pattern has the wrong length for enum element '\(types.text(name))'"); return }
@@ -191,6 +192,11 @@ extension SwlExprChecker {
                 if !isOpen { body[sub].type = payload[0].type }
                 bind(pattern: only[0], payload[0].type)
                 return
+            }
+            if !isOpen, !payload[0].label.isEmpty {
+                // `.a(let y)` of a `case a(x: Int)`: a tuple of one element, which has the label.
+                sub = body.wrap(sub, .tuplePattern, payload[0].type)
+                body[sub].label = payload[0].label
             }
             bind(pattern: sub, payload[0].type)
             return

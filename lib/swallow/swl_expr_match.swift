@@ -259,10 +259,7 @@ extension SwlExprChecker {
         }
         // A value of `T` is one of `T?`. Unless both have the same number of `?`, that is one way.
         if let inner = object(b) {
-            if object(a) != nil {
-                list.removeAll { $0 == .deepEquality }
-                list.append(.optionalToOptional)
-            }
+            if object(a) != nil { list.append(.optionalToOptional) }
             if !list.contains(.arrayToPointer), !list.contains(.stringToPointer), !list.contains(.pointerToPointer) {
                 let depthA = optionalDepth(a), depthB = optionalDepth(b)
                 if object(a) == nil || depthB > depthA || isVariableOrMember(withoutOptionals(resolvedInner(b))) || isVariableOrMember(withoutOptionals(resolvedInner(a))) { list.append(.valueToOptional) }

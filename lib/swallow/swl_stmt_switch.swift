@@ -39,7 +39,7 @@ extension SwlExprChecker {
             guard node.first >= 0, let inner = shape(node.first) else { return nil }
             switch inner {
             case .any: return .part(node.decl, [SwlShape](repeating: .any, count: count))
-            case .part(-2, let list) where list.count == count && (count > 1 || body.children(node.first).count == 1 && types.kind(body[node.first].type) != .tuple): return .part(node.decl, list)
+            case .part(-2, let list) where list.count == count && (count > 1 || body.children(node.first).count == 1): return .part(node.decl, list)
             default: return count == 1 ? .part(node.decl, [inner]) : nil
             }
         default: return nil
