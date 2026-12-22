@@ -85,7 +85,7 @@ final class CgStoreMerger {
     /// Whether an access at (root, offset) may touch what the group writes.
     private func touches(_ g: Group, _ v: Int32, _ p: (root: Int64, base: Int32, offset: Int64), _ size: Int) -> Bool {
         if p.root == g.root {
-            for i in g.items where p.offset < i.offset + Int64(i.size) && i.offset < p.offset + Int64(size) { return true }
+            for i in g.items where p.offset < i.offset + Int64(i.size) && i.offset < p.offset &+ Int64(size) { return true }
             return false
         }
         if g.root <= -2 {
@@ -154,7 +154,7 @@ final class CgStoreMerger {
         var last: Int32 = 0
         for i in list { last = max(last, i.inst) }
         func add(_ t: CgType, _ at: Int64, _ value: Int32) {
-            instead.append((last, instead.count, CgInst(op: .store, type: t, a: g.base, b: value, imm: at - g.start)))
+            instead.append((last, instead.count, CgInst(op: .store, type: t, a: g.base, b: value, imm: at &- g.start)))
         }
         func number(_ i: CgInst) -> Int32 {
             var x = i
