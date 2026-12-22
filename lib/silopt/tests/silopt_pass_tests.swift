@@ -397,6 +397,7 @@ func stTestPipelines(_ t: Tests, _ w: NtWorld) {
     t.equal(twice, "", "names are unique")
     for n in soptOwnershipPasses + soptLoweredPasses { t.check(seen.contains(String(BridgedStringRef(n))), "ownership of a pass that is here") }
     let f = w.function("f", [(w.c, .Direct_Guaranteed)], [(w.int, .Unowned)])
+    f.f.nsilLinkage = .Public
     do {
         let copy = f.b.createCopyValue(operand: f.args(0)), borrow = f.b.createBeginBorrow(of: copy)
         let v = f.b.createLoad(fromAddress: f.b.createRefElementAddrForTest(borrow, fieldIndex: 0, w), ownership: .trivial)
@@ -412,7 +413,7 @@ func stTestPipelines(_ t: Tests, _ w: NtWorld) {
     let missing = m.run(pipelines: SoptPipelines.diagnostic(optimizing: true)) + m.run(pipelines: SoptPipelines.performance())
         + m.run(pipelines: SoptPipelines.lowering())
     t.check(m.errors.isEmpty, "no errors", m.errors.first?.message ?? "")
-    t.check(missing.contains("sil-combine") && !missing.contains("ownership-model-eliminator") && !missing.contains("simplification"), "missing passes")
+    t.check(missing.contains("semantic-arc-opts") && !missing.contains("devirtualizer") && !missing.contains("sroa") && !missing.contains("dce") && !missing.contains("simplify-cfg") && !missing.contains("sil-combine") && !missing.contains("ownership-model-eliminator") && !missing.contains("simplification"), "missing passes")
     t.check(used.count > 40, "passes ran", "\(used.count)")
     stExpect(t, f.f, "CHECK-NOT: copy_value\nCHECK: ref_element_addr\nCHECK: load\nCHECK-NOT: destroy_value\nCHECK: return", "a copy is not needed")
 }

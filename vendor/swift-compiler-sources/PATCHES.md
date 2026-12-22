@@ -70,6 +70,8 @@ within a module.
 - **test-registry** (Test), **registration** (Verifier, PhiUpdater): the same for
   the in-IR tests, the verifier and the phi updater. The verifier's private
   protocol is internal, for the generated casts.
+- **unreachable-cycle** (SSAUpdater): a use in blocks that only reach each other
+  gets `Undef`, as one in a block without predecessors does. Upstream traps.
 
 ## Edits in Sources/Optimizer, by tag
 
@@ -94,4 +96,6 @@ within a module.
   tracing enums.
 - **diagnostic-arguments** (EmbeddedSwiftDiagnostics): a diagnostic's arguments as
   text, without a cast to `CustomStringConvertible`.
+- **user-twice** (SimplifyGlobalValue): a debug_value of an object and of its
+  upcast is one user found twice. Upstream erases it twice.
 - **reflection**, **short-description**, **print**, **test-registry**: as above.
