@@ -211,6 +211,8 @@ public final class SwlSema {
     var initializers: [Int32: SwlBody] = [:]
     var initializing: Set<Int32> = []
     public internal(set) var exprWork = 0
+    /// Pairs of operators' functions, by their ids: whether the first refines the second.
+    var refinements: [Int64: Bool] = [:]
     public internal(set) var mostExprWork = 0
     var genericUses: [SwlGenericUse] = []
     var knownUses: Set<SwlGenericUse.Key> = []

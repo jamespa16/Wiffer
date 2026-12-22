@@ -281,8 +281,15 @@ extension SwlExprChecker {
         if open.contains(.hasError) { return true }
         if types.kind(a) == .lvalue, isLValue(a), isInout(b) { return true }
         if types.flags(isResult ? a : b).contains(.hasParam) || types.flags(isResult ? a : b).contains(.hasDynamicSelf) {
-            // Only its outermost part.
-            let x = rvalue(a), y = withoutOptionals(b)
+            // Only its outermost part, and what a type parameter has to conform to.
+            var x = rvalue(a), y = b
+            if isResult {
+                if types.isTypeParameter(a), let s { return isVariableOrMember(b) || s.protocols(of: a).allSatisfy { couldSubtypeConform(b, $0) } }
+                y = withoutOptionals(b)
+            } else {
+                while let inner = object(y) { y = inner; if let next = object(x) { x = resolved(next) } }
+                if types.isTypeParameter(y), let s { return isVariableOrMember(x) || s.protocols(of: y).allSatisfy { couldSupertypeConform(x, $0) } }
+            }
             guard types.kind(y) == .nominal, types.kind(x) == .nominal, object(x) == nil else { return true }
             let kx = behavior(x), ky = behavior(y)
             if kx == .none, ky == .none || ky == .array || ky == .dictionary || ky == .set { return types.payload(x) == types.payload(y) }
@@ -502,13 +509,17 @@ extension SwlExprChecker {
         retire(id)
         var parts: [[Int]] = [[], [], []]
         var late: [Int] = []
+        var favored = favored
+        if favored.isEmpty, let one = moreSpecialized(id, c, list) { favored = [one] }
+        var plain: [Int] = []
         for i in list.indices where !isDisabled(c.extra, i) {
             if favored.contains(i) { parts[0].append(i) }
-            else if list[i].isUnavailable { parts[2].append(i) }
+            else if overloadDecl(list[i])?.kind == .variable { parts[1].append(i) }
             else if list[i].isDisfavored { late.append(i) }
-            else { parts[1].append(i) }
+            else if list[i].isUnavailable { parts[2].append(i) }
+            else { plain.append(i) }
         }
-        parts[1] += late
+        parts[1] += plain + late
         var last: (choice: Int, score: SwlScore)?
         var bestPlain: SwlScore?
         let before = score
@@ -527,6 +538,8 @@ extension SwlExprChecker {
                 let d = overloadDecl(choice)
                 let isOp = d.map { isOperator($0) } ?? false
                 let generic = isOp && isGeneric(d!)
+                // What takes the same and less.
+                if generic, let last, let d, let other = overloadDecl(list[last.choice]), last.score == before, isSpecific(other.name), sema.isRefinement(other, of: d) { continue }
                 if generic, let bestPlain, ![.forceUnchecked, .unavailable, .userConversion, .functionConversion].contains(where: { (k: SwlScore.Kind) in bestPlain[k] > 0 }) {
                     if !(bestPlain[.valueConversion] > 0 && sema.params(of: d!).count == 1) { continue }
                 }
@@ -549,6 +562,34 @@ extension SwlExprChecker {
                 }
             }
         }
+    }
+
+    /// Arithmetic, bitwise and shift operators.
+    private func isSpecific(_ name: SwlName) -> Bool {
+        ["+", "-", "*", "/", "%", "&+", "&-", "&*", "&", "|", "^", "~", "<<", ">>", "&<<", "&>>"].contains(types.text(name))
+    }
+    /// Of two generic functions that are left, the one that is more specialized: the other
+    /// is only tried if that doesn't work.
+    private func moreSpecialized(_ id: Int32, _ c: SwlConstraint, _ list: [SwlChoice]) -> Int? {
+        let bits = disabledBits(c.extra)
+        guard list.count - bits.reduce(0, { $0 + $1.nonzeroBitCount }) == 2 else { return nil }
+        let left = list.indices.filter { !isDisabled(c.extra, $0) }
+        guard let a = overloadDecl(list[left[0]]), let b = overloadDecl(list[left[1]]), !list[left[0]].isFavored, !list[left[1]].isFavored else { return nil }
+        if let call = application(of: id), types.functionParams(call.a).contains(where: { p in
+            let t = resolved(p.type)
+            guard isVariable(t) else { return false }
+            let kind = vars[index(t)].literal >= 0 ? body[vars[index(t)].loc.node].kind : .none
+            return kind == .integerLiteral || kind == .floatLiteral
+        }) { return nil }
+        let any = types.existential([])
+        for (d, i) in [(a, left[0]), (b, left[1])] {
+            guard d.kind == .function || d.kind == .initializer, !sema.genericParams(of: d).isEmpty, !list[i].isDisfavored else { return nil }
+            let own = sema.genericParams(of: d)
+            if own.count == 1, sema.thrownType(of: d) == sema.type(of: own[0]) { return nil }
+            if ([sema.resultType(of: d)] + sema.params(of: d).map(\.type)).contains(where: { t in types.contains(t) { $0 == any || self.object($0) != nil } }) || d.modifiers.contains(.failable) { return nil }
+        }
+        let x = sema.isAsSpecializedOverload(a, b), y = sema.isAsSpecializedOverload(b, a)
+        return x == y ? nil : x ? left[0] : left[1]
     }
 
     /// Takes one of a disjunction's choices.

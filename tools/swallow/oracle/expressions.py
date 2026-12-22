@@ -43,6 +43,27 @@ def mangled(x, texts):
                 else: stack.append(v)
         elif isinstance(x, list): stack += x
 
+def locals_of(x):
+    """The types declared in bodies."""
+    stack = [x]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            if x.get('_kind') in ('struct_decl', 'class_decl', 'enum_decl') and 'L_' in x.get('interface_type', ''): yield x
+            stack += x.values()
+        elif isinstance(x, list): stack += x
+
+def local_name(s):
+    """`Raw #1 in main.f(_: Swift.Int, x: Swift.Int) -> R` as `main.f(_:x:).Raw`."""
+    names = [re.sub(r' #\d+$', '', n) for n in s.split(' in ') if ' #' in n and not n.startswith('closure')]
+    where = s.split(' in ')[-1]
+    i = where.find('(')
+    if i >= 0:
+        args = oracle.split(where[i + 1:oracle.balanced(where, i) - 1])
+        where = where[:i] + '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
+    else: where = where.split(' : ')[0]
+    return where + '.' + '.'.join(reversed(names))
+
 class Walk:
     def __init__(self, texts, usrs, emit): self.t, self.usrs, self.emit = texts, usrs, emit
 
@@ -159,6 +180,7 @@ def places(o, trees):
         ast.module, ast.source = o['module'], open(p, 'rb').read()
         ast.t.type = lambda m: ''
         for item in t.get('items', []): ast.member(item, p)
+        for item in locals_of(t): ast.member(item, p)
         out.update(ast.usrs)
     return out
 
@@ -184,6 +206,10 @@ def facts(argv):
         texts = oracle.Texts(('Swift', o['module']))
         for i in range(len(o['files'])): mangled(load(i), texts)
         texts.finish()
+        for i in range(len(o['files'])):
+            for x in locals_of(load(i)):
+                s = (texts.done.get(x['interface_type']) or '').removesuffix('.Type')
+                if ' in ' in s: oracle.LOCALS[s] = local_name(s)
         n = [0]
         with open(out, 'w') as f:
             def emit(line): f.write(line + '\n'); n[0] += 1

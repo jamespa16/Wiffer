@@ -292,6 +292,8 @@ public final class SwlBody {
     public internal(set) var root: Int32 = -1
     /// Bodies of local functions, and of the members of local types.
     public internal(set) var nested: [SwlBody] = []
+    /// Where the name of a member with labels starts, `init(side:)`.
+    var nameStarts: [Int32: Int32] = [:]
     /// A local function's: what it uses of the functions around it.
     public internal(set) var captures: [SwlDecl] = []
     public internal(set) var hasErrors = false

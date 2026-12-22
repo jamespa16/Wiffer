@@ -243,6 +243,52 @@ extension SwlExprChecker {
 extension SwlSema {
     /// Whether an overload is at least as specialised as another: whatever can be passed
     /// to `a` can be passed to `b`.
+    /// Whether one generic function can be called wherever another can, with the same types:
+    /// the other's type parameters are types in the first's.
+    func isRefinement(_ a: SwlDecl, of b: SwlDecl) -> Bool {
+        let key = Int64(a.id) << 32 | Int64(b.id)
+        if let known = refinements[key] { return known }
+        var bound: [SwlType: SwlType] = [:]
+        func matches(_ x: SwlType, _ y: SwlType, _ depth: Int) -> Bool {
+            if types.kind(y) == .param {
+                if let known = bound[y] { return known == x }
+                bound[y] = x
+                return true
+            }
+            if x == y, !types.flags(y).contains(.hasParam) { return true }
+            guard depth < SwlTypes.maxDepth, types.kind(x) == types.kind(y), types.payload(x) == types.payload(y), types.operandCount(x) == types.operandCount(y) else { return false }
+            switch types.kind(x) {
+            case .nominal, .lvalue, .metatype, .tuple:
+                for i in 0..<types.operandCount(x) {
+                    if types.kind(x) == .tuple, i % 2 == 1 { if types.operand(x, i) != types.operand(y, i) { return false }; continue }
+                    if !matches(types.typeOperand(x, i), types.typeOperand(y, i), depth + 1) { return false }
+                }
+                return true
+            case .function:
+                let px = types.functionParams(x), py = types.functionParams(y)
+                guard px.count == py.count else { return false }
+                for (p, q) in zip(px, py) where p.flags != q.flags || !matches(p.type, q.type, depth + 1) { return false }
+                return matches(types.typeOperand(x, 0), types.typeOperand(y, 0), depth + 1)
+            default: return false
+            }
+        }
+        let pa = params(of: a), pb = params(of: b)
+        var answer = false
+        if let sa = signature(of: a), let sb = signature(of: b), pa.count == pb.count, a.isStatic == b.isStatic {
+            answer = zip(pa, pb).allSatisfy { $0.flags == $1.flags && matches($0.type, $1.type, 0) } && matches(resultType(of: a), resultType(of: b), 0)
+            if answer {
+                for r in sb.requirements {
+                    let put = { (t: SwlType) -> SwlType in self.substitute(t) { bound[$0] } }
+                    var q = r.with(put(r.subject), r.type.isNone ? r.type : put(r.type))
+                    q.subject = sa.reduce(q.subject)
+                    if !isSatisfied(q, sa) { answer = false; break }
+                }
+            }
+        }
+        refinements[key] = answer
+        return answer
+    }
+
     func isAsSpecializedOverload(_ a: SwlDecl, _ b: SwlDecl) -> Bool {
         let key = Int64(a.id) << 32 | Int64(b.id)
         if let known = specializedCache[key] { return known }

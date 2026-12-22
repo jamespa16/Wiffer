@@ -101,6 +101,17 @@ extension SwlSema {
         if operatorTable == nil {
             var table: [SwlName: [SwlDecl]] = [:]
             for d in decls where d.kind == .function && !d.isLocal && isOperatorName(d.name) { table[d.name, default: []].append(d) }
+            // A requirement is only listed once, not again with what an extension of its
+            // protocol implements it as.
+            for (name, list) in table {
+                table[name] = list.filter { d in
+                    guard let parent = d.parent, parent.kind == .extension, let proto = parent.extended, proto.kind == .protocol, signature(of: parent)?.requirements == signature(of: proto)?.requirements else { return true }
+                    return !list.contains { r in
+                        r.parent === proto && genericParams(of: r).count == genericParams(of: d).count && resultType(of: r) == resultType(of: d)
+                            && params(of: r).map(\.type) == params(of: d).map(\.type) && params(of: r).map(\.flags) == params(of: d).map(\.flags)
+                    }
+                }
+            }
             operatorTable = table
         }
         return operatorTable![name] ?? []

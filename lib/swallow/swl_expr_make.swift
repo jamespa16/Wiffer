@@ -566,7 +566,7 @@ extension SwlExprChecker {
         default: name = types.name(token.text)
         }
         let id = unresolved(.unresolvedDot, name, range, [inner], e.declName.argumentNames == nil ? [] : .compound)
-        if e.declName.argumentNames != nil { body[id].decl = Int32(offset(e.declName.positionAfterSkippingLeadingTrivia)) }
+        if e.declName.argumentNames != nil { body.nameStarts[id] = Int32(offset(e.declName.positionAfterSkippingLeadingTrivia)) }
         if let names = e.declName.argumentNames { body[id].subs = types.make(.tuple, 0, names.arguments.flatMap { [SwlType.void.id, sema.label($0.name).id] }) }
         return chain(id, e)
     }

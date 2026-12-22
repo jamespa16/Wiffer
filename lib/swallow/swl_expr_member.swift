@@ -272,7 +272,7 @@ extension SwlExprChecker {
             } else {
                 t = sema.variableType(of: d)
                 if d.modifiers.contains(.weak), object(t) == nil { t = optional(t) }
-                if d.isLocal || !d.isInTypeContext {
+                if !d.isInTypeContext {
                     if isSettable(d, .none, loc.node) { t = lvalue(t) }
                 } else {
                     t = sema.substitute(t, params, args)

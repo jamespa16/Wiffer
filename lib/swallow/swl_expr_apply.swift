@@ -20,7 +20,7 @@ extension SwlExprChecker {
     /// Gives a local variable its final type.
     func settle(_ d: SwlDecl, _ type: SwlType) {
         // A property's or global's type is known, unless it is this that finds it.
-        if d.typeState == .done, !d.isLocal, !d.type.isNone { return }
+        if d.typeState == .done, d.isInTypeContext || !d.isLocal, !d.type.isNone { return }
         d.type = hasVariables(type) ? .error : isInout(type) ? types.typeOperand(type, 0) : rvalue(type)
         d.typeState = .done
     }
@@ -364,7 +364,7 @@ extension SwlExprChecker {
             return forced(id, o.loc.node)
         }
         // `init(side:)` starts at its first word.
-        let start = body[id].kind == .unresolvedDot && body[id].flags.contains(.compound) && body[id].decl >= 0 ? body[id].decl : body[id].end
+        let start = body.nameStarts[id] ?? body[id].end
         let ref = body.add(.declRef, SwlRange(Int(start), Int(body[id].end)), [], body[id].flags.intersection(.implicit))
         body[ref].decl = d.id
         body[ref].subs = subs
