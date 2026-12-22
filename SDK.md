@@ -1713,6 +1713,21 @@ ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
 - Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
   also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
 
+### silload
+
+SIL text into NativeSIL and back (SELF_HOST_ROADMAP.md SH5), between `siltext`
+and `nativesil`. I/O-free. `lib/silload/README.md` is its reference, with what
+doesn't load and what printing loses.
+
+```swift
+let l = SldLoader(table)                    // a StxTypeTable with the module's declarations
+let errors = l.load(items)                  // [SldError]; everything else is loaded
+SldPrinter(l).text(); SldPrinter(l).text(function)   // the module; one function
+```
+
+The loader owns the module and must outlive every reference into it. For one body
+at a time: `declare`, `loadBody`, `module.eraseBody`.
+
 ### codegen
 
 Swallow's machine-code back end (SELF_HOST_ROADMAP.md SH6): a machine-level SSA

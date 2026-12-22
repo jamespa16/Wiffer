@@ -828,6 +828,18 @@ tests take about ten minutes.
   (`tools/swallow/check_optimizer.sh`, on a mechanically rewritten copy); the
   other 10 have 23 errors.
 
+*Loader and printer, working* (`lib/silload/README.md`); the corpus beyond `hello`,
+rule checks against upstream and our own verifier are still open:
+- `hello` in raw, -Onone and -Osize form: all 2,806 bodies load, pass upstream's
+  Swift verifier and print back equal, 182,873 lines.
+- `vendor/swift-tests/SILOptimizer`: 687 of 714 files load without errors, 10,412 of
+  10,463 bodies. The verifier rejects 32, and `sil-opt` rejects the same 32. Of the
+  printed forms, one line in 220,325 differs (`any AnyObject`).
+- Printing back found loader bugs that the verifier had accepted, such as a
+  dropped `transform` block.
+- The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
+  upstream's `sil-opt`, with assertions: the oracle for single passes.
+
 ---
 
 ## Phase SH6: the back end (upstream SIL → Wiffer boots)
