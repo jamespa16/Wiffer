@@ -609,8 +609,15 @@ func soptCanonicalizeArgument(_ a: FunctionArgument, _ c: FunctionPassContext) -
   return changed
 }
 
+/// OwnershipUtils.cpp, isRedundantMoveValue: both lifetimes have the same constraints.
+private func soptIsRedundantMove(_ m: MoveValueInst) -> Bool {
+  let v = m.operand.value
+  return v.ownership == .owned && m.isLexical == v.isLexical && findPointerEscapingUse(of: v) == findPointerEscapingUse(of: m)
+}
+
 /// "copy-propagation" (lib/SILOptimizer/Transforms/CopyPropagation.cpp): canonical lifetimes
-/// for all owned values and for the copies of borrowed arguments. Borrow scopes stay.
+/// for all owned values and for the copies of borrowed arguments. Moves that separate nothing go.
+/// Borrow scopes stay.
 let soptCopyPropagation = FunctionPass(name: "copy-propagation") { (f: Function, c: FunctionPassContext) in
   if !f.hasOwnership { return }
   let lifetimes = SoptOwnedLifetimes(f, c, pruneDebug: true)
@@ -629,12 +636,20 @@ let soptCopyPropagation = FunctionPass(name: "copy-propagation") { (f: Function,
     // A lexical value keeps its lifetime; that of its copies can still shrink.
     if r.isLexical { for u in r.uses { if let x = u.instruction as? CopyValueInst { owned.append(x) } } }
   }
+  var moves: [MoveValueInst] = []
   for i in f.instructions {
     count += 1
+    if let x = i as? MoveValueInst { moves.append(x) }
+  }
+  if count > 100_000 { return }
+  for x in moves where soptIsRedundantMove(x) {
+    x.uses.replaceAll(with: x.operand.value, c)
+    c.erase(instruction: x)
+  }
+  for i in f.instructions {
     if let x = i as? CopyValueInst { add(x) }
     if let x = i as? DestroyValueInst { add(x.destroyedValue) }
   }
-  if count > 100_000 { return }
   for a in f.arguments where a.ownership == .owned { _ = lifetimes.canonicalize(a) }
   for a in arguments { _ = soptCanonicalizeArgument(a, c) }
   defer { updateGuaranteedPhis(in: f, c) }

@@ -40,6 +40,38 @@ func stTestSil(_ t: Tests) {
     stTestCFG(t, library)
     stTestAggregates(t, library)
     stTestCounting(t, library)
+    t.section("moves that separate nothing")
+    stRun(t, library, """
+    import Builtin
+    class C {}
+    sil @make : $@convention(thin) () -> @owned C
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+    sil [ossa] @plain : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @make : $@convention(thin) () -> @owned C
+      %1 = apply %0() : $@convention(thin) () -> @owned C
+      %2 = move_value [var_decl] %1 : $C
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %4 = apply %3(%2) : $@convention(thin) (@guaranteed C) -> ()
+      destroy_value %2 : $C
+      %6 = tuple ()
+      return %6 : $()
+    }
+    sil [ossa] @variable : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @make : $@convention(thin) () -> @owned C
+      %1 = apply %0() : $@convention(thin) () -> @owned C
+      %2 = move_value [lexical] [var_decl] %1 : $C
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %4 = apply %3(%2) : $@convention(thin) (@guaranteed C) -> ()
+      destroy_value %2 : $C
+      %6 = tuple ()
+      return %6 : $()
+    }
+    """, ["copy-propagation"]) { f in
+        t.check(stCount(f["plain"], "move_value") == 0 && stCount(f["plain"], "destroy_value") == 1, "a move that says nothing", f["plain"] ?? "")
+        t.check(stCount(f["variable"], "move_value [lexical]") == 1, "a variable's lifetime stays apart", f["variable"] ?? "")
+    }
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin
