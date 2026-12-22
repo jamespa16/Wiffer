@@ -160,6 +160,8 @@ class Test:
         elif w[0] in ('@run', '@not-crash', '@crash', '@run-no-wasi-threads'):
             crash = w[0] in ('@not-crash', '@crash')
             w = [x for x in w if not x.startswith('@')]
+            if w[:2] == ['not', '--crash']:
+                crash, w = True, w[2:]
             self.program(w, rest, crash)
         else:
             raise Other('RUN: ' + w[0])
