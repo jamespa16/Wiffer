@@ -27,7 +27,7 @@ extension SwlExprChecker {
         case .tuple: return types.operandCount(t) == 0 ? .none : types.flags(t).contains(.hasPack) ? .unknown : .tuple
         case .function: return types.flags(t).contains(.hasPack) ? .unknown : .function
         case .existential: return .existential
-        case .builtin, .opaque, .reference, .integer: return .none
+        case .builtin, .opaque, .reference, .integer, .opened: return .none
         case .param: return .none
         case .member: return hasVariables(t) ? .unknown : .none
         default: return .unknown
@@ -66,6 +66,7 @@ extension SwlExprChecker {
         case .dynamicSelf: return types.typeOperand(t, 0)
         case .param, .member: return signature?.superclass(of: t) ?? .none
         case .existential: return SwlType(id: types.operand(t, 0))
+        case .opened: return superclass(types.typeOperand(t, 0))
         default: return .none
         }
     }

@@ -40,6 +40,7 @@ extension SwlExprChecker {
             let hidden = out.compactMap { sema.overridden(by: $0)?.id }
             let all = out
             out.removeAll { d in hidden.contains(d.id) || all.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
+        case .opened: return members(name, of: types.typeOperand(type, 0))
         case .existential:
             for id in types.existentialProtocols(type) { add(sema.lookupMembers(name, of: sema.decls[Int(id)], from: context)) }
             let up = SwlType(id: types.operand(type, 0))
@@ -207,6 +208,26 @@ extension SwlExprChecker {
         return out
     }
 
+    /// Functions of the standard library whose types Swift has no words for.
+    enum Special { case none, openExistential, withoutEscaping }
+    func special(_ d: SwlDecl) -> Special {
+        guard d.kind == .function, d.module === sema.swift, d.parent === sema.swift else { return .none }
+        switch types.text(d.name) {
+        case "_openExistential": return .openExistential
+        case "withoutActuallyEscaping": return .withoutEscaping
+        default: return .none
+        }
+    }
+    /// `(existential, do: (what is in it) throws(E) -> R) throws(E) -> R`, and the same for a
+    /// function and itself as an escaping one.
+    private func specialType(_ which: Special, _ loc: SwlLoc) -> SwlType {
+        let inner = fresh(loc.with(.argument, 0), .noescape), given = fresh(loc.with(.argument, 1), .noescape)
+        add(SwlConstraint(kind: which == .openExistential ? .openedOf : .escaping, a: inner, b: given, loc: loc), active: true)
+        let result = fresh(loc.with(.result), .noescape), thrown = fresh(loc.with(.thrownError), [])
+        let closure = types.function([SwlParam(type: inner)], result, throwing: thrown, .throwing)
+        return types.function([SwlParam(type: given), SwlParam(type: closure, label: types.name("do"))], result, throwing: thrown, [.throwing, .escaping])
+    }
+
     /// Chooses an overload: the variable `type` is a reference to it.
     func resolve(_ choice: SwlChoice, _ type: SwlType, _ loc: SwlLoc) {
         var overload = SwlOverload(loc: loc, choice: choice, type: .error)
@@ -223,6 +244,12 @@ extension SwlExprChecker {
         default: failed = true; return
         }
         let d = sema.decls[Int(choice.decl)]
+        if choice.base.isNone, special(d) != .none {
+            overload.type = specialType(special(d), loc)
+            add(overload)
+            require(.bind, type, overload.type, loc)
+            return
+        }
         // The base's instance type with what the declaration's context calls its parameters.
         var params: [SwlDecl] = [], args: [SwlType] = []
         var instance = SwlType.none
@@ -237,12 +264,15 @@ extension SwlExprChecker {
                 let concrete = me.reduce(types.param(0, 0))
                 if !types.isTypeParameter(concrete) { base = concrete }
             }
+            // The value in it is what has the member.
+            if types.kind(base) == .existential, types.kind(value) != .metatype, d.isInTypeContext { base = types.opened(base, opening(loc.node)) }
             if d.isInTypeContext {
-                if d.nominalParent?.kind != .protocol, types.isTypeParameter(base) || types.kind(base) == .existential { base = superclass(base) }
+                if d.nominalParent?.kind != .protocol, types.isTypeParameter(base) || types.kind(base) == .existential || types.kind(base) == .opened && d.nominalParent?.kind == .class { overload.opened = types.kind(base) == .opened ? base : .none; base = superclass(base) }
                 (params, args) = sema.contextSubstitution(of: d.parent!, for: base)
                 instance = base
             }
             overload.base = instance
+            if types.kind(instance) == .opened { overload.opened = instance }
         } else if d.parent?.kind != .module, !d.isInTypeContext {
             // Local: the parameters of the functions around it are themselves.
             if let parent = d.parent, !d.kind.isStorage { params = sema.contextParams(of: parent); args = params.map { sema.type(of: $0) } }
@@ -328,6 +358,8 @@ extension SwlExprChecker {
             let made = isMeta ? resolved(types.typeOperand(value, 0)) : value
             t = types.function(types.functionParams(t), object(result(t)) != nil ? optional(made) : made, throwing: throwsOperand(t), functionFlags(t))
         }
+        // Outside of the member's use it is closed again.
+        if !overload.opened.isNone { t = types.closed(t); instance = types.closed(instance) }
         if t.isError || types.flags(t).contains(.hasError) { failed = true; return }
         // `S.Index` where that is known to be `Int`.
         if types.flags(t).contains(.hasMember) { t = reduce(t) }

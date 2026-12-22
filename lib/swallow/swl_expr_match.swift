@@ -467,9 +467,7 @@ extension SwlExprChecker {
         guard let proto = sema.known("Sequence"), let element = sema.associatedType(types.name("Element"), in: proto) else { return .failed }
         var type = sequence
         if types.kind(type) == .existential {
-            // `for x in s` opens it.
-            let opened = fresh(c.loc.with(.parameter), .noescape)
-            openings.append(SwlOpening(loc: c.loc, variable: Int32(index(opened)), existential: type))
+            // `for x in s` would open it.
             return .failed
         }
         if types.kind(type) == .dynamicSelf { type = types.typeOperand(type, 0) }

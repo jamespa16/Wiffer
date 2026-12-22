@@ -100,7 +100,8 @@ public enum SwlNodeKind: UInt8 {
     case consume, copy, borrow
     /// `unsafe x`
     case unsafeExpr
-    /// `withoutActuallyEscaping(f) { ... }`: function, body closure's parameter, body.
+    /// `withoutActuallyEscaping(f) { ... }`: the function, then the call of the body, whose
+    /// argument is an openedValue that stands for the function as an escaping one.
     case makeTemporarilyEscapable
     /// `repeat e`, `each e`
     case packExpansion, packElement
@@ -120,8 +121,10 @@ public enum SwlNodeKind: UInt8 {
     /// `[T]` to `[U]` element by element.
     case collectionUpcast
     case anyHashableErasure
-    /// `value` 0: an opened existential's value, whose existential is the enclosing
-    /// openExistential's first child.
+    /// An existential, then the expression that it is open in. In that an openedValue stands
+    /// for what is in the existential of the innermost openExistential around it; its type,
+    /// `opened`, is its own for each place. It also stands for the first child of a
+    /// destructureTuple, element by element, and of a makeTemporarilyEscapable.
     case openExistential, openedValue
     case unreachable
 

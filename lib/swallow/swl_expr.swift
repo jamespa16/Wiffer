@@ -166,6 +166,9 @@ final class SwlExprChecker {
     var typed: [(node: Int32, type: SwlType)] = []
     var matches: [SwlMatch] = []
     var openings: [SwlOpening] = []
+    /// While an expression is rewritten: the existentials that are open for a call or a
+    /// member, with the type of what is in them, by the node of the function.
+    var opened: [Int32: [(existential: Int32, type: SwlType)]] = [:]
     var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
     /// Nodes that got a type only because nothing else was known: `[]` as `[Any]`.
     var defaulted: [Int32] = []

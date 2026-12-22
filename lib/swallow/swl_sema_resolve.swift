@@ -231,7 +231,7 @@ extension SwlSema {
                     return (params, (0..<params.count).map { types.typeOperand(base, $0) })
                 }
                 base = superclassType(of: base)
-            case .dynamicSelf: base = types.typeOperand(base, 0)
+            case .dynamicSelf, .opened: base = types.typeOperand(base, 0)
             case .existential: base = SwlType(id: types.operand(base, 0))
             default: return ([], [])
             }

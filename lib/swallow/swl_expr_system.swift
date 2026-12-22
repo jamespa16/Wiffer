@@ -64,6 +64,8 @@ enum SwlConstraintKind: UInt8 {
     case statementBody
     /// `a` is a class.
     case classLayout
+    /// `a` is what is in the existential `b`; `a` is the function `b`, escaping.
+    case openedOf, escaping
     /// `b` is what iterating over `a` gives.
     case forEach
     /// Generic arguments `b`, a Pack, for the overload chosen at the location.
@@ -164,6 +166,8 @@ struct SwlOverload {
     var type: SwlType
     /// The base's instance type with its arguments, or none.
     var base = SwlType.none
+    /// The type of what is in the base, if that is an existential.
+    var opened = SwlType.none
     /// What stands for the declaration's own generic parameters.
     var args: [SwlType] = []
     /// `T!` was unwrapped.
@@ -179,10 +183,10 @@ struct SwlMatch {
     var isForward = false
 }
 
+/// An argument that is an existential, opened for a generic parameter.
 struct SwlOpening {
     var loc: SwlLoc
-    /// The variable for the opened value's type, and the existential.
-    var variable: Int32
+    /// The opened type.
     var existential: SwlType
 }
 
@@ -444,6 +448,16 @@ extension SwlExprChecker {
             let type = types.kind(b) == .existential ? types.make(.existentialMetatype, 0, [b.id]) : types.metatype(b)
             require(.bind, c.a, type, c.loc)
             return failed ? .failed : .solved
+        case .openedOf:
+            let b = resolvedValue(c.b)
+            if isVariableOrMember(b) { return .unsolved }
+            guard types.kind(b) == .existential || types.kind(b) == .existentialMetatype else { return .failed }
+            return later(.bind, c.a, types.opened(b, opening(c.loc.node)), c.loc)
+        case .escaping:
+            let b = resolvedValue(c.b)
+            if isVariableOrMember(b) { return .unsolved }
+            guard types.kind(b) == .function else { return .failed }
+            return later(.bind, c.a, types.function(types.functionParams(b), result(b), throwing: throwsOperand(b), functionFlags(b).union(.escaping)), c.loc)
         case .closureBody, .tapBody, .statementBody: return .unsolved
         case .classLayout:
             let a = resolvedValue(c.a)
@@ -454,6 +468,8 @@ extension SwlExprChecker {
         case .arguments: return simplifyArguments(c)
         }
     }
+    /// The number of an opened existential: of an argument, or of the base of a member.
+    func opening(_ node: Int32, _ argument: Int = -1) -> Int32 { node &* 16 &+ Int32(min(argument, 14) + 1) }
     /// For a constraint that has turned into another.
     func later(_ kind: SwlConstraintKind, _ a: SwlType, _ b: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
         require(kind, a, b, loc)

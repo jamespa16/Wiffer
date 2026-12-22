@@ -103,7 +103,7 @@ extension SwlExprChecker {
                 }
             case .member, .implicitMember:
                 if rvalue(resolved(c.b)) == me { out.isDelayed = true; out.mayBeLValue = true }
-            case .dynamicType:
+            case .dynamicType, .openedOf, .escaping:
                 if resolved(c.a) == me { out.isDelayed = true }
             case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .classLayout, .forEach, .arguments: break
             }

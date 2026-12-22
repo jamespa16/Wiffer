@@ -28,9 +28,10 @@ extension SwlSema {
         case .nameMember: return text(types.typeOperand(type, 0)) + "." + types.text(SwlName(id: types.payload(type)))
         case .function: return functionText(type)
         case .existential: return existentialText(type)
+        case .opened: return text(types.typeOperand(type, 0))
         case .metatype:
             let base = types.typeOperand(type, 0)
-            return wrapped(base) + (types.kind(base) == .existential ? ".Protocol" : ".Type")
+            return wrapped(base) + (types.kind(base) == .existential || types.kind(base) == .opened ? ".Protocol" : ".Type")
         case .existentialMetatype: return wrapped(types.typeOperand(type, 0)) + ".Type"
         case .reference:
             let word: String

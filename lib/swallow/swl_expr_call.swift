@@ -195,6 +195,7 @@ extension SwlExprChecker {
         matches.append(SwlMatch(loc: c.loc, arguments: found, function: function, isForward: forward))
         let arguments = types.functionParams(c.a)
         let kind: SwlConstraintKind = isOp ? .operatorArgument : .argument
+        var opened: [(variable: SwlType, existential: SwlType)] = []
         for (i, param) in p.params.enumerated() {
             if types.kind(param.type) == .packExpansion { if !packArguments(found[i], arguments, param.type, c.loc) { return .failed }; continue }
             if found[i].isEmpty {
@@ -219,11 +220,73 @@ extension SwlExprChecker {
                     let bare = withoutOptionals(resolved(to))
                     if pointerKind(bare) == nil, !isVariableOrMember(bare) { return .failed }
                 }
-                require(kind, from, to, loc)
+                if let chosen, !isOp, !param.flags.contains(.variadic), let found = opening(chosen, i, to, from, written) {
+                    // The value in it is what is passed.
+                    let type = types.opened(found.existential, opening(node, Int(a)))
+                    openings.append(SwlOpening(loc: loc, existential: type))
+                    opened.append((found.variable, found.binding))
+                    require(kind, type, to, loc)
+                } else { require(kind, from, to, loc) }
                 if failed { return .failed }
             }
         }
-        return later(.bind, result(function), result(c.a), c.loc.with(.result))
+        var made = result(function)
+        if !opened.isEmpty {
+            // Outside of the call it is an existential again.
+            made = types.transform(made) { t in
+                switch types.kind(t) {
+                case .variable: return opened.first { $0.variable == resolved(t) }?.existential
+                case .metatype: return opened.first { $0.variable == resolved(types.typeOperand(t, 0)) }.map { types.make(.existentialMetatype, 0, [$0.existential.id]) }
+                case .member: return opened.contains { o in types.contains(t) { resolved($0) == o.variable } } ? .error : nil
+                default: return nil
+                }
+            }
+            if types.flags(made).contains(.hasError) { return .failed }
+        }
+        return later(.bind, made, result(c.a), c.loc.with(.result))
+    }
+    /// Whether an argument that is an existential is opened for a generic parameter, which
+    /// then stands for the type of what is in it: `canOpenExistentialCallArgument` upstream.
+    private func opening(_ chosen: SwlOverload, _ i: Int, _ to: SwlType, _ from: SwlType, _ written: Int32) -> (variable: SwlType, binding: SwlType, existential: SwlType)? {
+        guard chosen.choice.kind == .decl else { return nil }
+        let from = resolvedValue(from)
+        guard types.kind(from) == .existential || types.kind(from) == .existentialMetatype else { return nil }
+        let d = sema.decls[Int(chosen.choice.decl)]
+        guard d.kind.isFunction || d.kind == .subscript, special(d) == .none, let signature = sema.signature(of: d) else { return nil }
+        let params = sema.params(of: d)
+        guard i < params.count else { return nil }
+        // `x as any P` says that the existential is wanted.
+        if [.coerce, .forcedCast, .conditionalCast].contains(body[written].kind) { return nil }
+        var formal = params[i].type, given = resolved(to), binding = from
+        if let inner = object(formal) { formal = inner; given = object(given).map { resolved($0) } ?? given }
+        if types.kind(formal) == .metatype {
+            guard types.kind(given) == .metatype, types.kind(from) == .existentialMetatype else { return nil }
+            formal = types.typeOperand(formal, 0); given = resolved(types.typeOperand(given, 0)); binding = resolved(types.typeOperand(from, 0))
+        }
+        guard isVariable(given), let param = sema.genericParams(of: d).first(where: { sema.type(of: $0) == formal }) else { return nil }
+        let existential = types.kind(binding) == .existentialMetatype ? resolved(types.typeOperand(binding, 0)) : binding
+        guard types.kind(existential) == .existential else { return nil }
+        // One that conforms itself is passed as it is.
+        if signature.protocols(of: formal).allSatisfy({ sema.conformance(of: existential, to: $0) != nil }) { return nil }
+        let me = sema.type(of: param)
+        for (k, p) in params.enumerated() where k != i { if !isCovariant(me, p.type, -1) { return nil } }
+        guard isCovariant(me, types.kind(d.type) == .none ? .void : d.type, 1) else { return nil }
+        return (given, binding, from)
+    }
+    /// Whether a type is only where a value of it comes out, given that the whole is at a
+    /// place where it does (1) or where one goes in (-1).
+    private func isCovariant(_ me: SwlType, _ type: SwlType, _ position: Int) -> Bool {
+        if type.isNone || !types.contains(type, { $0 == me }) { return true }
+        if type == me { return position > 0 }
+        switch types.kind(type) {
+        case .function:
+            return types.functionParams(type).allSatisfy { isCovariant(me, $0.type, $0.flags.contains(.inout) ? 0 : -position) } && isCovariant(me, result(type), position)
+        case .tuple: return types.tupleElements(type).allSatisfy { isCovariant(me, $0.type, position) }
+        case .metatype: return isCovariant(me, types.typeOperand(type, 0), position)
+        case .nominal where object(type) != nil || [.array, .dictionary, .set].contains(behavior(type)):
+            return (0..<types.operandCount(type)).allSatisfy { isCovariant(me, types.typeOperand(type, $0), position) }
+        default: return false
+        }
     }
     func strippedKind(_ node: Int32) -> SwlNodeKind {
         var at = node
