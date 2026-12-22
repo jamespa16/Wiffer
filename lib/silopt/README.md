@@ -70,15 +70,18 @@ returns as missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
 
-| passes in C++ | cat | fetch |
-|---|---|---|
-| all | 44,195; 35,996 B | 226,468; 329,422 B |
-| none | 59,014; 37,726 B | 189,883; 298,822 B |
-| dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B |
-| these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B |
+| passes in C++ | cat | fetch | kernel |
+|---|---|---|---|
+| all | 44,195; 35,996 B | 226,468; 329,422 B | 973,395 |
+| none | 59,014; 37,726 B | 189,883; 298,822 B | doesn't compile |
+| dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B | swiftc aborts |
+| these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
 
-Without any, `fetch` has 2.2 times the calls and 1.6 times the reference counting. The other
-passes add nothing that shows in size. How fast the code is was not measured.
+For the kernel the last row also has `devirtualizer` and `serialize-sil`; without the latter
+swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, which is an error
+in Embedded Swift. Without any, `fetch` has 2.2 times the calls and 1.6 times the reference
+counting. The other passes add nothing that shows in size. How fast the code is was not measured.
+The option matches parts of names, so `devirtualizer` also turned off two passes that are here.
 
 ## Differences from upstream
 
