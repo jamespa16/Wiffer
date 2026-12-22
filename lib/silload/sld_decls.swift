@@ -182,7 +182,10 @@ extension SldLoader {
             }
             conformancesByDecl = all
         }
-        for t in table.decls[i].inherited where ctx[t].kind != .inverse { try addConformance(d, t, []) }
+        // What a type states itself comes before what follows from another conformance: `X :
+        // Sequence` is not conditional because `X : LazySequenceProtocol` is.
+        var stated: [(p: ProtocolDecl, conditions: [NsilRequirement])] = []
+        for t in table.decls[i].inherited where ctx[t].kind != .inverse { if let p = try stateable(t) { stated.append((p, [])) } }
         for c in conformancesByDecl![i] ?? [] where ctx[c.protocol].kind != .inverse {
             var conditions: [NsilRequirement] = []
             if !c.requirements.isNone {
@@ -194,16 +197,24 @@ extension SldLoader {
                     conditions.append(.conformance(try type(ctx.elem(r.type, 0).type, s, lowered: false), p))
                 }
             }
-            try addConformance(d, c.protocol, conditions)
+            if let p = try stateable(c.protocol) { stated.append((p, conditions)) }
+        }
+        for (p, conditions) in stated { declare(d, p, conditions) }
+        for wantsConditions in [false, true] {
+            for (p, conditions) in stated where conditions.isEmpty != wantsConditions {
+                for q in p.nsilInheritedProtocols { declare(d, q, conditions) }
+            }
         }
     }
 
-    private func addConformance(_ d: NominalTypeDecl, _ t: StxType, _ conditions: [NsilRequirement]) throws(SldError) {
-        guard ctx[t].kind == .name || ctx[t].kind == .member, ctx[t].name != words.anyObject,
-              let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl else { return }
-        for q in [p] + p.nsilInheritedProtocols where !d.nsilConformances.contains(where: { $0.node.proto === q }) {
-            ast.declareConformance(d, q).node.conditionalRequirements = conditions
-        }
+    private func stateable(_ t: StxType) throws(SldError) -> ProtocolDecl? {
+        guard ctx[t].kind == .name || ctx[t].kind == .member, ctx[t].name != words.anyObject else { return nil }
+        return try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl
+    }
+
+    private func declare(_ d: NominalTypeDecl, _ p: ProtocolDecl, _ conditions: [NsilRequirement]) {
+        if d.nsilConformances.contains(where: { $0.node.proto === p }) { return }
+        ast.declareConformance(d, p).node.conditionalRequirements = conditions
     }
 
     /// A type's own `typealias Element = Int`, nested type or parameter of that name.
@@ -280,9 +291,8 @@ extension SldLoader {
     }
 
     private func payload(_ c: StxCase, _ s: SldScope) throws(SldError) -> BridgedASTType {
-        // One value is the payload itself, whatever its label.
-        let one = ctx[c.payload].kind == .tuple && ctx[c.payload].count == 1
-        let t = try type(one ? ctx.elem(c.payload, 0).type : c.payload, s, lowered: false)
+        // `(offset: Int)` is a tuple of one element, `(Int)` isn't.
+        let t = try type(c.payload, s, lowered: false)
         if !c.isIndirect { return t }
         return ast.boxType(fields: [(ast.lower(t, opaquePattern: false), true)], arguments: s.params, signature: s.signature)
     }

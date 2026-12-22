@@ -1,0 +1,491 @@
+151 var	access	internal
+151 var	name	limit
+151 var	type	Swift.Int
+151 var	storage	stored
+151 var	flags	let
+162 var	access	internal
+162 var	name	half
+162 var	type	Swift.Int
+162 var	storage	stored
+162 var	flags	let
+180 var	access	internal
+180 var	name	name
+180 var	type	Swift.String
+180 var	storage	stored
+180 var	flags	let
+198 var	access	internal
+198 var	name	ratio
+198 var	type	Swift.Double
+198 var	storage	stored
+198 var	flags	let
+214 var	access	internal
+214 var	name	table
+214 var	type	[Swift.UInt8]
+214 var	storage	stored stored
+214 var	flags	
+263 var	access	internal
+263 var	name	low
+263 var	type	Swift.Int
+263 var	storage	stored
+263 var	flags	let
+268 var	access	internal
+268 var	name	high
+268 var	type	Swift.Bool
+268 var	storage	stored
+268 var	flags	let
+287 struct	access	internal
+287 struct	name	Counter
+287 struct	init	(seen: Swift.Int = , optional: Swift.Int? = , late: [Swift.Int]? = , watched: Swift.Bool = ) internal
+287 struct	init	(hidden: Swift.Int = , seen: Swift.Int = , optional: Swift.Int? = , late: [Swift.Int]? = , watched: Swift.Bool = ) private
+287 struct	init	() internal
+320 var	access	private
+320 var	name	hidden
+320 var	type	Swift.Int
+320 var	storage	stored stored
+320 var	flags	
+352 var	access	internal
+352 var	name	seen
+352 var	type	Swift.Int
+352 var	storage	stored stored
+352 var	flags	
+381 var	access	fileprivate
+381 var	name	fixed
+381 var	type	Swift.Int
+381 var	storage	stored
+381 var	flags	let
+404 var	access	internal
+404 var	name	optional
+404 var	type	Swift.Int?
+404 var	storage	stored stored
+404 var	flags	
+432 var	access	internal
+432 var	name	late
+432 var	type	[Swift.Int]
+432 var	storage	getter setter
+432 var	flags	
+457 var	access	internal
+457 var	name	watched
+457 var	type	Swift.Bool
+457 var	storage	stored stored_with_observers
+457 var	flags	
+481 didSet	access	private
+481 didSet	name	watched
+481 didSet	params	()
+481 didSet	throws	
+481 didSet	flags	inout-self
+508 var	access	internal
+508 var	name	shared
+508 var	type	main.Counter
+508 var	storage	stored stored
+508 var	flags	static
+542 var	access	internal
+542 var	name	most
+542 var	type	Swift.UInt16
+542 var	storage	stored
+542 var	flags	static let
+568 var	access	internal
+568 var	name	doubled
+568 var	type	Swift.Int
+568 var	storage	getter setter
+568 var	flags	
+583 get	access	internal
+583 get	name	doubled
+583 get	params	()
+583 get	throws	
+583 get	flags	
+612 set	access	internal
+612 set	name	doubled
+612 set	params	(_: Swift.Int)
+612 set	throws	
+612 set	flags	
+625 subscript	access	internal
+625 subscript	name	subscript(_:by:)
+625 subscript	type	(Swift.Int, by: Swift.Int) -> Swift.Int
+625 subscript	storage	read_coroutine modify_coroutine
+625 subscript	flags	
+670 _read	access	internal
+670 _read	name	subscript(_:by:)
+670 _read	throws	
+670 _read	flags	
+688 _modify	access	internal
+688 _modify	name	subscript(_:by:)
+688 _modify	throws	
+688 _modify	flags	inout-self
+726 subscript	access	internal
+726 subscript	name	subscript(as:)
+726 subscript	signature	<A where A: Swift.BinaryInteger>
+726 subscript	type	(as: A) -> A
+726 subscript	storage	getter
+726 subscript	flags	
+768 get	access	internal
+768 get	name	subscript(as:)
+768 get	signature	<A where A: Swift.BinaryInteger>
+768 get	params	(as: A)
+768 get	throws	
+768 get	flags	
+787 func	access	internal
+787 func	name	bump(_:by:_:)
+787 func	params	(_: inout Swift.Int, by: consuming [Swift.Int], _: Swift.Int...)
+787 func	result	main.Counter
+787 func	throws	
+787 func	flags	inout-self
+873 func	access	internal
+873 func	name	borrow(_:then:or:)
+873 func	params	(_: borrowing main.Counter, then: (Swift.Int) -> (), or: @autoclosure () -> Swift.Bool = )
+873 func	result	()
+873 func	throws	
+873 func	flags	
+994 func	access	internal
+994 func	name	+(_:_:)
+994 func	params	(_: main.Counter, _: main.Counter)
+994 func	result	main.Counter
+994 func	throws	
+994 func	flags	static
+1045 struct	access	internal
+1045 struct	name	Whole
+1045 struct	init	(a: Swift.Int, b: Swift.String, e: Swift.Int) private
+1045 struct	init	(a: Swift.Int, b: Swift.String, d: Swift.Int = , e: Swift.Int) private
+1064 var	access	internal
+1064 var	name	a
+1064 var	type	Swift.Int
+1064 var	storage	stored stored
+1064 var	flags	
+1076 var	access	internal
+1076 var	name	b
+1076 var	type	Swift.String
+1076 var	storage	stored
+1076 var	flags	let
+1091 var	access	internal
+1091 var	name	c
+1091 var	type	Swift.Int
+1091 var	storage	stored
+1091 var	flags	let
+1110 var	access	private
+1110 var	name	d
+1110 var	type	Swift.Int
+1110 var	storage	stored stored
+1110 var	flags	
+1129 var	access	private
+1129 var	name	e
+1129 var	type	Swift.Int
+1129 var	storage	stored
+1129 var	flags	let
+1138 struct	conforms Swift.BitwiseCopyable	synthesized
+1138 struct	access	internal
+1138 struct	name	Empty
+1138 struct	init	() internal
+1154 struct	conforms Swift.BitwiseCopyable	synthesized
+1154 struct	access	internal
+1154 struct	name	Own
+1171 var	access	internal
+1171 var	name	a
+1171 var	type	Swift.Int
+1171 var	storage	stored stored
+1171 var	flags	
+1178 init	access	internal
+1178 init	name	init(_:)
+1178 init	params	(_: Swift.Int)
+1178 init	throws	
+1178 init	flags	inout-self
+1209 init	access	internal
+1209 init	name	init(text:)
+1209 init	params	(text: Swift.String)
+1209 init	throws	
+1209 init	flags	failable inout-self
+1245 class	access	open
+1245 class	name	Node
+1245 class	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1276 var	access	public
+1276 var	name	value
+1276 var	type	A
+1276 var	storage	stored stored
+1276 var	flags	
+1298 var	access	internal
+1298 var	name	up
+1298 var	type	weak main.Node<A>?
+1298 var	storage	stored stored
+1298 var	flags	
+1352 var	access	public
+1352 var	name	root
+1352 var	type	unowned(unsafe) main.Node<A>
+1352 var	storage	stored stored
+1352 var	flags	
+1367 init	access	internal
+1367 init	name	init(_:)
+1367 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1367 init	params	(_: A)
+1367 init	throws	
+1367 init	flags	
+1440 init	access	public
+1440 init	name	init(from:)
+1440 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1440 init	params	(from: [A])
+1440 init	throws	
+1440 init	flags	failable
+1481 init	access	internal
+1481 init	name	init(two:)
+1481 init	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1481 init	params	(two: A)
+1481 init	throws	
+1481 init	flags	
+1522 func	access	open
+1522 func	name	visit(_:)
+1522 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1522 func	params	(_: (A) throws -> ())
+1522 func	result	()
+1522 func	throws	rethrows
+1522 func	flags	
+1580 func	access	internal
+1580 func	name	make(_:)
+1580 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1580 func	params	(_: A)
+1580 func	result	main.Node<A>
+1580 func	throws	
+1580 func	flags	static
+1629 var	access	internal
+1629 var	name	size
+1629 var	type	Swift.Int
+1629 var	storage	getter
+1629 var	flags	
+1639 get	access	internal
+1639 get	name	size
+1639 get	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1639 get	params	()
+1639 get	throws	
+1639 get	flags	
+1649 deinit	access	open
+1649 deinit	name	deinit
+1649 deinit	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+1649 deinit	params	()
+1649 deinit	throws	
+1649 deinit	flags	
+1661 class	access	internal
+1661 class	name	Leaf
+1661 class	superclass	main.Node<Swift.Int>
+1661 class	init	(_: Swift.Int) internal
+1661 class	init	(from: [Swift.Int]) internal
+1698 func	access	internal
+1698 func	name	visit(_:)
+1698 func	params	(_: (Swift.Int) throws -> ())
+1698 func	result	()
+1698 func	throws	rethrows
+1698 func	flags	
+1698 func	overrides	lib/swallow/tests/sema/members.swift:1522
+1767 func	access	internal
+1767 func	name	make(_:)
+1767 func	params	(_: Swift.Int)
+1767 func	result	main.Node<Swift.Int>
+1767 func	throws	
+1767 func	flags	static
+1767 func	overrides	lib/swallow/tests/sema/members.swift:1580
+1829 var	access	internal
+1829 var	name	size
+1829 var	type	Swift.Int
+1829 var	storage	getter
+1829 var	flags	
+1829 var	overrides	lib/swallow/tests/sema/members.swift:1629
+1841 get	access	internal
+1841 get	name	size
+1841 get	params	()
+1841 get	throws	
+1841 get	flags	
+1870 var	access	internal
+1870 var	name	value
+1870 var	type	Swift.Int
+1870 var	storage	inherited inherited_with_observers
+1870 var	flags	
+1870 var	overrides	lib/swallow/tests/sema/members.swift:1276
+1883 didSet	access	private
+1883 didSet	name	value
+1883 didSet	params	()
+1883 didSet	throws	
+1883 didSet	flags	
+1899 func	access	internal
+1899 func	name	own()
+1899 func	params	()
+1899 func	result	()
+1899 func	throws	
+1899 func	flags	
+1921 class	access	internal
+1921 class	name	Extra
+1921 class	superclass	main.Node<Swift.String>
+1921 class	init	(_: Swift.String) internal
+1953 var	access	internal
+1953 var	name	more
+1953 var	type	Swift.Int
+1953 var	storage	stored stored
+1953 var	flags	
+1964 init	access	internal
+1964 init	name	init(more:)
+1964 init	params	(more: Swift.Int)
+1964 init	throws	
+1964 init	flags	
+2034 init	access	public
+2034 init	name	init(from:)
+2034 init	params	(from: [Swift.String])
+2034 init	throws	
+2034 init	flags	failable
+2034 init	overrides	lib/swallow/tests/sema/members.swift:1440
+2066 class	access	internal
+2066 class	name	Bare
+2066 class	init	() internal
+2083 var	access	internal
+2083 var	name	a
+2083 var	type	Swift.Int
+2083 var	storage	stored stored
+2083 var	flags	
+2094 var	access	internal
+2094 var	name	b
+2094 var	type	[Swift.Int]
+2094 var	storage	stored
+2094 var	flags	let
+2118 struct	access	public
+2118 struct	name	Public
+2138 var	access	internal
+2138 var	name	a
+2138 var	type	Swift.Int
+2138 var	storage	stored stored
+2138 var	flags	
+2157 var	access	public
+2157 var	name	b
+2157 var	type	Swift.Int
+2157 var	storage	stored stored
+2157 var	flags	
+2172 init	access	public
+2172 init	name	init()
+2172 init	params	()
+2172 init	throws	
+2172 init	flags	inout-self
+2198 extension	extends	main.Public
+2217 func	access	internal
+2217 func	name	inside()
+2217 func	params	()
+2217 func	result	()
+2217 func	throws	
+2217 func	flags	
+2242 func	access	public
+2242 func	name	outside()
+2242 func	params	()
+2242 func	result	()
+2242 func	throws	
+2242 func	flags	
+2269 extension	extends	main.Public
+2288 func	access	public
+2288 func	name	open()
+2288 func	params	()
+2288 func	result	()
+2288 func	throws	
+2288 func	flags	
+2312 func	access	private
+2312 func	name	hidden()
+2312 func	params	()
+2312 func	result	()
+2312 func	throws	
+2312 func	flags	
+2343 struct	conforms Swift.BitwiseCopyable	synthesized
+2343 struct	access	fileprivate
+2343 struct	name	Local
+2343 struct	init	(x: Swift.Int) internal
+2362 var	access	internal
+2362 var	name	x
+2362 var	type	Swift.Int
+2362 var	storage	stored stored
+2362 var	flags	
+2370 func	access	internal
+2370 func	name	f()
+2370 func	params	()
+2370 func	result	()
+2370 func	throws	
+2370 func	flags	
+2384 extension	extends	main.Local
+2402 func	access	internal
+2402 func	name	g()
+2402 func	params	()
+2402 func	result	()
+2402 func	throws	
+2402 func	flags	
+2423 enum	access	public
+2423 enum	name	Level
+2423 enum	raw	Swift.Int
+2423 enum	conforms Swift.Equatable	synthesized
+2423 enum	witness Equatable.==(_:_:)	Swift: ==
+2423 enum	conforms Swift.Hashable	synthesized
+2423 enum	witness Hashable.hashValue	Swift: RawRepresentable.hashValue
+2423 enum	witness Hashable.hash(into:)	Swift: RawRepresentable.hash(into:)
+2423 enum	witness Hashable._rawHashValue(seed:)	Swift: RawRepresentable._rawHashValue(seed:)
+2423 enum	conforms Swift.RawRepresentable	synthesized
+2423 enum	type RawRepresentable.RawValue	Int
+2423 enum	witness RawRepresentable.init(rawValue:)	derived
+2423 enum	witness RawRepresentable.rawValue	derived
+2446 case	access	public
+2446 case	name	low
+2446 case	type	main.Level
+2451 case	access	public
+2451 case	name	high
+2451 case	type	main.Level
+2461 case	access	public
+2461 case	name	higher
+2461 case	type	main.Level
+2477 protocol	access	public
+2477 protocol	name	Visible
+2477 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable
+2500 var	access	public
+2500 var	name	a
+2500 var	type	Swift.Int
+2500 var	storage	getter setter
+2500 var	flags	
+2509 get	access	public
+2509 get	name	a
+2509 get	signature	<A where A: main.Visible>
+2509 get	params	()
+2509 get	throws	
+2509 get	flags	
+2513 set	access	public
+2513 set	name	a
+2513 set	signature	<A where A: main.Visible>
+2513 set	params	(_: Swift.Int)
+2513 set	throws	
+2513 set	flags	inout-self
+2527 func	access	public
+2527 func	name	make()
+2527 func	signature	<A where A: main.Visible>
+2527 func	params	()
+2527 func	result	A
+2527 func	throws	
+2527 func	flags	static
+2548 init	access	public
+2548 init	name	init(_:)
+2548 init	signature	<A where A: main.Visible>
+2548 init	params	(_: Swift.Int)
+2548 init	throws	
+2548 init	flags	inout-self
+2566 func	access	internal
+2566 func	name	operate(_:_:)
+2566 func	params	(_: @convention(c) (Swift.Int32) -> Swift.Int32, _: (inout [Swift.Int], Swift.Int) throws -> ())
+2566 func	result	()
+2566 func	throws	rethrows
+2566 func	flags	
+2678 func	access	internal
+2678 func	name	opaque(_:)
+2678 func	params	(_: Swift.Int)
+2678 func	result	<<opaque return type of main.opaque>>.0
+2678 func	throws	
+2678 func	flags	
+2732 func	access	internal
+2732 func	name	never()
+2732 func	params	()
+2732 func	result	Swift.Never
+2732 func	throws	
+2732 func	flags	
+2771 func	access	internal
+2771 func	name	exists(_:_:_:_:)
+2771 func	params	(_: Swift.AnyObject, _: Swift.AnyObject?, _: Swift.AnyObject.Type, _: Any)
+2771 func	result	()
+2771 func	throws	
+2771 func	flags	
+2860 func	access	internal
+2860 func	name	text(_:line:)
+2860 func	params	(_: Swift.StaticString = , line: Swift.Int = )
+2860 func	result	(Swift.Int, label: Swift.String)
+2860 func	throws	
+2860 func	flags	

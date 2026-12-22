@@ -187,8 +187,8 @@ simplify_tuple.sil:1 ok
 simplify_tuple.sil:2 ok
 simplify_tuple_extract.sil:1 ok
 simplify_tuple_pack_element_addr.sil:1 ok
-simplify_unchecked_addr_cast.sil:1 -lowering
-simplify_unchecked_addr_cast.sil:2 -lowering
+simplify_unchecked_addr_cast.sil:1 ok
+simplify_unchecked_addr_cast.sil:2 ok
 simplify_unchecked_enum_data.sil:1 ok
 simplify_unchecked_enum_data.sil:2 ok
 simplify_unchecked_ownership_conversion.sil:1 ok
@@ -203,9 +203,9 @@ stack_promotion.sil:1 ok
 stack_protection.sil:1 ok
 stack_protection.sil:2 ok
 strip_object_header.sil:1 ok
-temp_rvalue_opt.sil:1 -loader
-temp_rvalue_opt_ossa.sil:1 -loader
-temp_rvalue_opt_ossa.sil:2 -loader
+temp_rvalue_opt.sil:1 ok
+temp_rvalue_opt_ossa.sil:1 ok
+temp_rvalue_opt_ossa.sil:2 ok
 temp_rvalue_rle.sil:1 ok
 templvalueopt.sil:1 ok
 templvalueopt_ossa.sil:1 ok

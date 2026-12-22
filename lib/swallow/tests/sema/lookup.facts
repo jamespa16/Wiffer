@@ -1,0 +1,314 @@
+148 struct	conforms Swift.BitwiseCopyable	synthesized
+148 struct	access	internal
+148 struct	name	Int8
+148 struct	init	(a: Swift.Int8) internal
+162 struct	conforms Swift.BitwiseCopyable	synthesized
+162 struct	access	internal
+162 struct	name	Words
+162 struct	init	() internal
+183 var	access	internal
+183 var	name	a
+183 var	type	Swift.Int8
+183 var	storage	stored stored
+183 var	flags	
+199 enum	conforms Swift.BitwiseCopyable	synthesized
+199 enum	access	internal
+199 enum	name	Unicode
+214 struct	conforms Swift.BitwiseCopyable	synthesized
+214 struct	access	internal
+214 struct	name	Scalar
+214 struct	init	() internal
+233 typealias	access	internal
+233 typealias	name	Alias
+233 typealias	type	main.Outer.Inner
+263 struct	conforms Swift.BitwiseCopyable	synthesized
+263 struct	access	internal
+263 struct	name	Outer
+263 struct	init	(s: main.Unicode.Scalar, t: Swift.Unicode.Scalar, w: main.Int8.Words) internal
+282 typealias	access	internal
+282 typealias	name	Element
+282 typealias	type	Swift.String
+313 struct	access	internal
+313 struct	name	Inner
+313 struct	init	(e: Swift.String, i: main.Outer.Index) internal
+340 var	access	internal
+340 var	name	e
+340 var	type	Swift.String
+340 var	storage	stored stored
+340 var	flags	
+363 var	access	internal
+363 var	name	i
+363 var	type	main.Outer.Index
+363 var	storage	stored stored
+363 var	flags	
+380 struct	access	internal
+380 struct	name	Deep
+380 struct	init	(o: main.Outer, i: main.Outer.Inner, e: Swift.String) internal
+398 var	access	internal
+398 var	name	o
+398 var	type	main.Outer
+398 var	storage	stored stored
+398 var	flags	
+408 var	access	internal
+408 var	name	i
+408 var	type	main.Outer.Inner
+408 var	storage	stored stored
+408 var	flags	
+418 var	access	internal
+418 var	name	e
+418 var	type	Swift.String
+418 var	storage	stored stored
+418 var	flags	
+441 enum	conforms Swift.BitwiseCopyable	synthesized
+441 enum	access	internal
+441 enum	name	Index
+441 enum	conforms Swift.Equatable	synthesized
+441 enum	witness Equatable.==(_:_:)	derived
+441 enum	conforms Swift.Hashable	synthesized
+441 enum	witness Hashable.hashValue	derived
+441 enum	witness Hashable.hash(into:)	derived
+441 enum	witness Hashable._rawHashValue(seed:)	Swift: Hashable._rawHashValue(seed:)
+459 case	access	internal
+459 case	name	one
+459 case	type	main.Outer.Index
+473 var	access	internal
+473 var	name	s
+473 var	type	main.Unicode.Scalar
+473 var	storage	stored stored
+473 var	flags	
+492 var	access	internal
+492 var	name	t
+492 var	type	Swift.Unicode.Scalar
+492 var	storage	stored stored
+492 var	flags	
+517 var	access	internal
+517 var	name	w
+517 var	type	main.Int8.Words
+517 var	storage	stored stored
+517 var	flags	
+533 extension	extends	main.Outer.Inner
+557 struct	access	internal
+557 struct	name	More
+557 struct	init	(d: main.Outer.Inner.Deep) internal
+575 var	access	internal
+575 var	name	d
+575 var	type	main.Outer.Inner.Deep
+575 var	storage	stored stored
+575 var	flags	
+586 func	access	internal
+586 func	name	f(_:)
+586 func	params	(_: main.Outer.Inner.More)
+586 func	result	main.Outer.Index
+586 func	throws	
+586 func	flags	
+628 extension	extends	main.Outer.Inner
+650 var	access	internal
+650 var	name	aliased
+650 var	type	main.Outer.Inner.Deep?
+650 var	storage	getter
+650 var	flags	
+665 get	access	internal
+665 get	name	aliased
+665 get	params	()
+665 get	throws	
+665 get	flags	
+675 struct	conforms Swift.BitwiseCopyable	synthesized
+675 struct	access	internal
+675 struct	name	Shadow
+675 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+675 struct	init	() internal
+704 struct	access	internal
+704 struct	name	Element2
+704 struct	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+704 struct	init	(a: A) internal
+726 var	access	internal
+726 var	name	a
+726 var	type	A
+726 var	storage	stored stored
+726 var	flags	
+743 func	access	internal
+743 func	name	f(_:)
+743 func	signature	<A, A1 where A: Swift.Copyable, A: Swift.Escapable, A1: Swift.Copyable, A1: Swift.Escapable>
+743 func	params	(_: A1)
+743 func	result	[A1]
+743 func	throws	
+743 func	flags	
+795 func	access	internal
+795 func	name	g(_:)
+795 func	signature	<A where A: Swift.Copyable, A: Swift.Escapable>
+795 func	params	(_: A)
+795 func	result	main.Shadow<A>.Element2?
+795 func	throws	
+795 func	flags	
+837 struct	conforms Swift.BitwiseCopyable	synthesized
+837 struct	access	internal
+837 struct	name	List
+837 struct	conforms Swift.Collection	explicit
+837 struct	type Collection.Element	List.Item
+837 struct	type Collection.Index	Int
+837 struct	type Collection.Iterator	IndexingIterator<List>
+837 struct	type Collection.SubSequence	Slice<List>
+837 struct	type Collection.Indices	DefaultIndices<List>
+837 struct	witness Collection.startIndex	lib/swallow/tests/sema/lookup.swift:27:9
+837 struct	witness Collection.endIndex	lib/swallow/tests/sema/lookup.swift:28:9
+837 struct	witness Collection.makeIterator()	Swift: Collection.makeIterator()
+837 struct	witness Collection.subscript(_:)	lib/swallow/tests/sema/lookup.swift:30:5
+837 struct	witness Collection.subscript(_:)	Swift: Collection.subscript(_:)
+837 struct	witness Collection.indices	Swift: Collection.indices
+837 struct	witness Collection.isEmpty	Swift: Collection.isEmpty
+837 struct	witness Collection.count	Swift: Collection.count
+837 struct	witness Collection._customIndexOfEquatableElement(_:)	Swift: Collection._customIndexOfEquatableElement
+837 struct	witness Collection._customLastIndexOfEquatableElement(_:)	Swift: Collection._customLastIndexOfEquatableElement
+837 struct	witness Collection.index(_:offsetBy:)	Swift: Collection.index(_:offsetBy:)
+837 struct	witness Collection.index(_:offsetBy:limitedBy:)	Swift: Collection.index(_:offsetBy:limitedBy:)
+837 struct	witness Collection.distance(from:to:)	Swift: Collection.distance(from:to:)
+837 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+837 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+837 struct	witness Collection._failEarlyRangeCheck(_:bounds:)	Swift: Collection._failEarlyRangeCheck(_:bounds:)
+837 struct	witness Collection.index(after:)	lib/swallow/tests/sema/lookup.swift:29:10
+837 struct	witness Collection.formIndex(after:)	Swift: Collection.formIndex(after:)
+837 struct	conforms Swift.Sequence	implied
+837 struct	type Sequence.Element	List.Item
+837 struct	type Sequence.Iterator	IndexingIterator<List>
+837 struct	witness Sequence.makeIterator()	Swift: Collection.makeIterator()
+837 struct	witness Sequence.underestimatedCount	Swift: Collection.underestimatedCount
+837 struct	witness Sequence._customContainsEquatableElement(_:)	Swift: Sequence._customContainsEquatableElement
+837 struct	witness Sequence._copyToContiguousArray()	Swift: Collection._copyToContiguousArray()
+837 struct	witness Sequence._copyContents(initializing:)	Swift: Sequence._copyContents(initializing:)
+837 struct	witness Sequence.withContiguousStorageIfAvailable(_:)	Swift: Sequence.withContiguousStorageIfAvailable
+837 struct	init	() internal
+867 typealias	access	internal
+867 typealias	name	Index
+867 typealias	type	Swift.Int
+893 struct	conforms Swift.BitwiseCopyable	synthesized
+893 struct	access	internal
+893 struct	name	Item
+893 struct	init	(at: Swift.Int) internal
+911 var	access	internal
+911 var	name	at
+911 var	type	Swift.Int
+911 var	storage	stored stored
+911 var	flags	
+931 var	access	internal
+931 var	name	startIndex
+931 var	type	Swift.Int
+931 var	storage	getter
+931 var	flags	
+949 get	access	internal
+949 get	name	startIndex
+949 get	params	()
+949 get	throws	
+949 get	flags	
+963 var	access	internal
+963 var	name	endIndex
+963 var	type	Swift.Int
+963 var	storage	getter
+963 var	flags	
+979 get	access	internal
+979 get	name	endIndex
+979 get	params	()
+979 get	throws	
+979 get	flags	
+989 func	access	internal
+989 func	name	index(after:)
+989 func	params	(after: Swift.Int)
+989 func	result	Swift.Int
+989 func	throws	
+989 func	flags	
+1035 subscript	access	internal
+1035 subscript	name	subscript(_:)
+1035 subscript	type	(Swift.Int) -> main.List.Item
+1035 subscript	storage	getter
+1035 subscript	flags	
+1063 get	access	internal
+1063 get	name	subscript(_:)
+1063 get	params	(_: Swift.Int)
+1063 get	throws	
+1063 get	flags	
+1083 func	access	internal
+1083 func	name	first(_:_:_:)
+1083 func	params	(_: main.List.Item, _: Swift.Slice<main.List>, _: Swift.IndexingIterator<main.List>)
+1083 func	result	Swift.DefaultIndices<main.List>
+1083 func	throws	
+1083 func	flags	
+1160 protocol	access	internal
+1160 protocol	name	Has
+1160 protocol	requirements	A: Swift.Copyable, A: Swift.Escapable, A.Value: Swift.Copyable, A.Value: Swift.Escapable
+1175 associatedtype	access	internal
+1175 associatedtype	name	Value
+1197 typealias	access	internal
+1197 typealias	name	Values
+1197 typealias	signature	<A where A: main.Has>
+1197 typealias	type	[A.Value]
+1225 typealias	access	internal
+1225 typealias	name	Pair
+1225 typealias	signature	<A where A: main.Has>
+1225 typealias	type	(A.Value, A)
+1258 struct	access	internal
+1258 struct	name	With
+1258 struct	conforms main.Has	explicit
+1258 struct	type Has.Value	Bool
+1258 struct	init	(all: [Swift.Bool]) internal
+1277 typealias	access	internal
+1277 typealias	name	Value
+1277 typealias	type	Swift.Bool
+1305 var	access	internal
+1305 var	name	all
+1305 var	type	[Swift.Bool]
+1305 var	storage	stored stored
+1305 var	flags	
+1318 func	access	internal
+1318 func	name	f(_:)
+1318 func	params	(_: (Swift.Bool, main.With))
+1318 func	result	()
+1318 func	throws	
+1318 func	flags	
+1339 extension	extends	main.Has
+1355 func	access	internal
+1355 func	name	all(_:)
+1355 func	signature	<A where A: main.Has>
+1355 func	params	(_: [A.Value])
+1355 func	result	(A.Value, A)?
+1355 func	throws	
+1355 func	flags	
+1394 func	access	internal
+1394 func	name	through(_:_:)
+1394 func	signature	<A where A: main.Has>
+1394 func	params	(_: [A.Value], _: (A.Value, A))
+1394 func	result	()
+1394 func	throws	
+1394 func	flags	
+1442 class	access	internal
+1442 class	name	Up
+1442 class	init	() internal
+1453 struct	conforms Swift.BitwiseCopyable	synthesized
+1453 struct	access	internal
+1453 struct	name	Nested
+1453 struct	init	() internal
+1471 typealias	access	internal
+1471 typealias	name	Id
+1471 typealias	type	Swift.UInt32
+1495 class	access	internal
+1495 class	name	Down
+1495 class	superclass	main.Up
+1516 var	access	internal
+1516 var	name	n
+1516 var	type	main.Up.Nested
+1516 var	storage	stored stored
+1516 var	flags	
+1527 var	access	internal
+1527 var	name	id
+1527 var	type	Swift.UInt32
+1527 var	storage	stored stored
+1527 var	flags	
+1544 init	access	internal
+1544 init	name	init()
+1544 init	params	()
+1544 init	throws	
+1544 init	flags	
+1578 func	access	internal
+1578 func	name	outside(_:_:_:_:_:)
+1578 func	params	(_: main.Up.Nested, _: Swift.UInt32, _: Swift.Int, _: Swift.Dictionary<Swift.Int, main.Outer>.Index, _: Swift.Int?.Type)
+1578 func	result	()
+1578 func	throws	
+1578 func	flags	

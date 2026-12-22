@@ -643,12 +643,12 @@ extension NsilModule {
     let info = callee.node.function!
     var types: [BridgedType] = [], ownership: [BridgedValue.Ownership] = []
     for y in info.yields {
-      let t = BridgedType(y.type.getRawType().subst(info.patternSubstitutions), isAddress: nsilIsIndirect(y.convention, hasLoweredAddresses))
+      let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions), isAddress: nsilIsIndirect(y.convention, hasLoweredAddresses))
       types.append(t)
       ownership.append(f.map { BridgedValueOwnership_init($0, t, y.convention) } ?? .None)
     }
+    // The token stands for the borrow scope of the arguments: end_apply ends its lifetime.
     types.append(BridgedType(ast.builtinType(.builtinSILToken)))
-    // The token is the borrow scope of all call arguments: end_apply and abort_apply end it.
     ownership.append(.Guaranteed)
     if info.coroutineKind == 3 {
       types.append(BridgedType(ast.builtinType(.builtinSILToken), isAddress: true))

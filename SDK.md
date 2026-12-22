@@ -1677,6 +1677,27 @@ front.hasErrors; front.files; main.operators; front.parseOnly(source)
   `check-syntax [--target wiffer|linux-raw] [-D name] [--resolved] [--time]
   [--module name] <files|@list>`. Exit 1 on errors, 2 on bad usage.
 
+**Declarations (SH7).** `SwlSema` says what every declaration means; not yet what
+is inside function bodies (SH8). Design notes: the top of `swl_sema.swift`.
+
+```swift
+let front = SwlFrontEnd(configuration: c)      // modules: SwiftShims (lib/swallow/shims), Swift, then yours
+let sema = SwlSema(front)
+sema.checkAll(sema.modules[2])                 // or ask about single declarations, on demand
+sema.diagnostics; sema.needsExpressionChecker  // variables whose type needs SH8
+```
+
+- Names: `lookupUnqualified(_:from:)`, `lookupMembers(_:of:from:)`. Types (interned
+  numbers): `interfaceType(of:)`, `valueType(of:)`, `params(of:)`, `resultType(of:)`,
+  `thrownType(of:)`, `rawType(of:)`, `text(_:)`.
+- `signature(of:)`: a `SwlSignature` with `reduce`, `protocols(of:)`, `superclass(of:)`,
+  `isClass`, `conforms(_:to:)`. `conformances(of:)`, `requirements(of:)`, `witness(for:in:)`.
+- `storedProperties(of:)`, `enumElements(of:)`, `storage(of:)`, `isStored(_:)`, `access(of:)`,
+  `overridden(by:)`, `facts(of:_:)`.
+- `tools/swallow/oracle/compare.sh [stdlib|cases|kernel|swallow|<program>|all]` compares
+  every fact with the pinned `swiftc`; `allow.txt` lists the accepted differences.
+  It needs `build/silcorpus/cmd`; the first run takes about 4 GB.
+
 ### nativesil
 
 SIL as Swift objects: the API of `swiftc`'s Swift `SIL` module (`Function`,

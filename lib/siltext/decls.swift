@@ -233,7 +233,7 @@ extension StxTypeTable {
             } else if isWord("protocol") { kind = .protocol }
             else if isWord("extension") {
                 q.blanks()
-                let t = try q.type()
+                let t = extended(try q.type())
                 scopes.append((-1, path(t)))
                 let decl = index(scopes[scopes.count - 1].path)
                 scopes[scopes.count - 1].decl = decl

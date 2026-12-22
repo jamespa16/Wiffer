@@ -6,6 +6,8 @@ struct LoadStats {
     var printed = PrintStats()
     /// `file function` of the bodies that the vendored verifier rejects.
     var rejected: [String] = []
+    /// The same of functions that don't load; of other items, the file and the cause.
+    var notLoaded: [String] = []
     /// Causes, most frequent first, with one example each.
     var errors: [String: (count: Int, example: String)] = [:]
     var verifier: [String: (count: Int, example: String)] = [:]
@@ -17,7 +19,7 @@ struct LoadStats {
 /// The cause without the names in it.
 func generalized(_ message: String) -> String {
     var out: [UInt8] = [], inNumber = false
-    for c in message.utf8.prefix(160) {
+    for c in message.utf8.prefix(400) {
         if c >= 0x30 && c <= 0x39 { if !inNumber { out.append(0x4e) }; inNumber = true; continue }
         inNumber = false
         out.append(c)
@@ -57,6 +59,18 @@ func contains(_ text: [UInt8], _ s: StaticString) -> Bool {
     return false
 }
 
+/// SILLOAD_WITH=types,ownership: the files were printed with sil-opt's -sil-print-types and
+/// -sil-print-ownership. The names of fixtures say it: `typed.sil`, `owned.sil`.
+nonisolated(unsafe) var printedWith = getenv("SILLOAD_WITH").map { String(cString: $0) } ?? ""
+
+extension SldLoader {
+    func printer() -> SldPrinter {
+        let p = SldPrinter(self), with = printedWith.split(separator: ",")
+        p.printsTypes = with.contains("types"); p.printsOwnership = with.contains("ownership")
+        return p
+    }
+}
+
 /// Loads everything in the file; `verify`: and runs the vendored verifier on each function.
 func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name: String, _ stats: inout LoadStats, verify: Bool = true, print shouldPrint: Bool = false, isOpaque: Bool = false) {
     stats.files += 1
@@ -64,6 +78,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     var items: [StxItem] = []
     do { while let i = try reader.next() { items.append(i) } } catch {
         stats.fail("siltext: \(error.message)", name)
+        stats.notLoaded.append("\(name): siltext: line \(error.line): \(error.message)")
         return
     }
     var s = stats, before = 0
@@ -72,10 +87,12 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     let opaque = isOpaque || mode == .source && contains(text, "-enable-sil-opaque-values")
     withLoader(library, items) { l in
         if opaque { l.module.hasLoweredAddresses = false }
-        func tryLoad(_ what: () throws(SldError) -> Void) -> Bool {
+        /// `of`: the function's name, if it is one.
+        func tryLoad(_ of: StxName? = nil, _ what: () throws(SldError) -> Void) -> Bool {
             do throws(SldError) { try what(); return true } catch {
                 let at = error.item.isEmpty ? "" : " @\(l.ctx.string(error.item))" + (error.instruction >= 0 ? " %\(error.instruction)" : "")
                 s.fail(generalized(error.message), name + at)
+                s.notLoaded.append(name + (of.map { " " + l.ctx.string($0) } ?? "") + ": " + error.message.replacing(10, by: 32))
                 return false
             }
         }
@@ -85,7 +102,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
                 if case .function(let f) = i {
                     s.functions += 1
                     if f.body != nil { s.bodies += 1 }
-                    _ = tryLoad { () throws(SldError) in functions.append((f, try l.declare(f))) }
+                    _ = tryLoad(f.name) { () throws(SldError) in functions.append((f, try l.declare(f))) }
                 } else { _ = tryLoad { () throws(SldError) in try l.load(i) } }
             }
         }
@@ -95,14 +112,14 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
         var missing = Set<StxName>()      // bodies that don't load: counted there
         for (f, r) in functions where f.body != nil {
             missing.insert(f.name)
-            guard tryLoad({ () throws(SldError) in try l.loadBody(f, r) }) else { continue }
+            guard tryLoad(f.name, { () throws(SldError) in try l.loadBody(f, r) }) else { continue }
             missing.remove(f.name)
             s.loaded += 1
             s.instructions += f.body!.insts.count
             if shouldPrint && !hasScopes {
-                if printer == nil { printer = SldPrinter(l) }
+                if printer == nil { printer = l.printer() }
                 let item = StxItem.function(printer!.function(r, debugInfo: hasScopes))
-                compare(itemText(l.ctx, withoutSugar(.function(f), types)), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
+                compare(withoutBareError(l.ctx, f, itemText(l.ctx, withoutSugar(.function(f), types))), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
             }
             if !verify { continue }
             let n = l.module.verifierErrors.count
@@ -124,7 +141,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
                 return itemText(l.ctx, i)
             }
             var have: [[UInt8]] = []
-            (printer ?? SldPrinter(l)).each(debugInfo: hasScopes) { have.append(text($0)) }
+            (printer ?? l.printer()).each(debugInfo: hasScopes) { have.append(text($0)) }
             let want = items.filter(isCompared).map { text(withoutSugar($0, types)) }
             compareItems(want, have, name, &s.printed)
         }
@@ -137,9 +154,29 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     stats = s
 }
 
+extension String {
+    func replacing(_ a: UInt8, by b: UInt8) -> String { String(decoding: utf8.map { $0 == a ? b : $0 }, as: UTF8.self) }
+}
+
+/// fixtures/not-loaded.txt: what doesn't load of the files whose name `isAbout` accepts, with
+/// the error, and nothing else. Each group has its reason in a comment.
+func checkNotLoaded(_ t: Tests, _ s: LoadStats, _ isAbout: (Substring) -> Bool) {
+    guard let text = t.readFile("lib/silload/fixtures/not-loaded.txt") else { return }
+    var expected: [String] = []
+    for line in text.split(separator: 10) where line.first != 0x23 {
+        let l = String(decoding: line, as: UTF8.self)
+        if isAbout(l.prefix { $0 != " " && $0 != ":" }) { expected.append(l) }
+    }
+    let known = Set(expected), found = Set(s.notLoaded)
+    for x in s.notLoaded where !known.contains(x) { t.check(false, "loads", x) }
+    for x in expected.sorted() where !found.contains(x) { t.check(false, "still doesn't load (or for another reason): take it out of not-loaded.txt", x) }
+    t.equal(s.notLoaded.count, expected.count, "items that don't load, all of them known")
+}
+
 func report(_ s: LoadStats) {
     print("  \(s.files) files, \(s.clean) without errors; \(s.functions) functions, \(s.bodies) with bodies, \(s.loaded) loaded (\(s.instructions) instructions), \(s.verified) pass the verifier")
     printCauses("errors", s.errors)
+    if getenv("SILLOAD_VERBOSE") != nil { for x in s.notLoaded { print("    not loaded: \(x)") } }
     report(s.printed)
     printCauses("verifier", s.verifier)
     if !s.unknownTypes.isEmpty {

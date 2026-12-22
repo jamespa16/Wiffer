@@ -48,7 +48,8 @@ struct NsilTypeContents: OptionSet {
   static let dynamicSelf = NsilTypeContents(rawValue: 64)
   static let packExpansion = NsilTypeContents(rawValue: 128)
   static let noEscapeFunction = NsilTypeContents(rawValue: 256)
-  static let formalFunction = NsilTypeContents(rawValue: 512)
+  /// A function or metatype that is not lowered.
+  static let formal = NsilTypeContents(rawValue: 512)
 }
 
 /// What only function types have.
@@ -311,7 +312,8 @@ extension NsilASTContext {
     case .genericParam, .dependentMember: contents.insert(.typeParameter)
     case .dynamicSelf: contents.insert(.dynamicSelf)
     case .packExpansion: contents.insert(.packExpansion)
-    case .function: contents.insert(.formalFunction); fallthrough
+    case .metatype where key.a == 0, .existentialMetatype where key.a == 0: contents.insert(.formal)
+    case .function: contents.insert(.formal); fallthrough
     case .silFunction: if key.function?.isNoEscape == true { contents.insert(.noEscapeFunction) }
     default: break
     }
@@ -354,11 +356,12 @@ extension NsilASTContext {
     return type(k)
   }
   /// Without labels, `labels` may be empty.
-  public func tupleType(_ elements: [BridgedASTType], labels: [swift.Identifier] = []) -> BridgedASTType {
+  /// One element without a label is that element, unless `keepsOne`: `tuple (%0)` makes a `(_: T)`.
+  public func tupleType(_ elements: [BridgedASTType], labels: [swift.Identifier] = [], keepsOne: Bool = false) -> BridgedASTType {
     var k = NsilTypeKey(.tuple)
     k.children = elements
     if labels.contains(where: { !$0.isEmpty }) { k.labels = labels }
-    if elements.count == 1 && k.labels.isEmpty && elements[0].node.kind != .packExpansion { return elements[0] }
+    if elements.count == 1 && !keepsOne && k.labels.isEmpty && elements[0].node.kind != .packExpansion { return elements[0] }
     return type(k)
   }
   /// A formal function type.
@@ -699,6 +702,12 @@ public struct BridgedASTType {
   public func subst(_ map: BridgedSubstitutionMap) -> BridgedASTType {
     if map.map == nil || node.contents.isDisjoint(with: [.archetype, .typeParameter]) { return self }
     return node.context.substitute(self, map)
+  }
+  /// SILType::subst: `self` is the type of a value. A function that takes the place of a type
+  /// parameter is stored with all of its parameters and results abstract, a metatype is thick.
+  func substLowered(_ map: BridgedSubstitutionMap) -> BridgedASTType {
+    let r = subst(map)
+    return r.contains(.formal) && r.type != type ? node.context.lower(r, pattern: self, in: map.signature) : r
   }
   public func mapOutOfEnvironment() -> BridgedASTType {
     if !contains(.archetype) { return self }

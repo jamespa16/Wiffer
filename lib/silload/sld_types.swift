@@ -37,15 +37,21 @@ extension SldLoader {
             if es.count == 1, let e = es.first, e.label.isEmpty, e.flags & StxElemFlags.variadic == 0,
                ctx[e.type].kind != .prefixed || ctx[e.type].name != ctx.words.repeat { return try type(e.type, s, lowered: lowered) }
             var types: [BridgedASTType] = [], labels: [swift.Identifier] = []
+            // `_:` is no label; `(_: T)` is a tuple of one element, `(T)` isn't.
+            var isOne = false
             for e in es {
                 types.append(try element(e, s, lowered))
-                labels.append(identifier(e.label))
+                let isUnnamed = ctx.bytes(e.label).elementsEqual([0x5f])
+                labels.append(isUnnamed ? swift.Identifier() : identifier(e.label))
+                if isUnnamed && es.count == 1 { isOne = true }
             }
-            return ast.tupleType(types, labels: labels)
+            return ast.tupleType(types, labels: labels, keepsOne: isOne)
         case .metatype:
             let base = ctx.elem(t, 0).type, i = try type(base, s, lowered: false)
-            // `(any P).Type` is the type of the value `(any P).self`.
-            return ast.metatype(of: i, nil, existential: isExistentialOrMetatype(i) && ctx[base].kind != .tuple)
+            // `(any P).Type` is the type of the value `(any P).self`; not so `any (P & Q).Type`.
+            var isValue = false
+            if ctx[base].kind == .tuple, case let e = ctx[ctx.elem(base, 0).type] { isValue = e.kind != .composition && e.kind != .inverse }
+            return ast.metatype(of: i, nil, existential: isExistentialOrMetatype(i) && !isValue)
         case .protocolMetatype: return ast.metatype(of: try type(ctx.elem(t, 0).type, s, lowered: false), nil)
         case .prefixed:
             let base = ctx.elem(t, 0).type
@@ -65,14 +71,16 @@ extension SldLoader {
         case .inverse, .composition: return try existential(t, s)
         case .box: return try box(t, [], nil, s)
         case .boxArguments:
-            var base = ctx.elem(t, 0).type
-            var args: [BridgedASTType] = [], levels: [StxType] = []
+            var base = ctx.elem(t, 0).type, signature = StxType.none
+            var args: [BridgedASTType] = []
             for e in ctx.elems(t).dropFirst() { args.append(try type(e.type, s, lowered: true)) }
-            // `<A><B> { var B } <Int, Bool>`: each depth has its own list.
-            while ctx[base].kind == .generic { levels.append(ctx.elem(base, 0).type); base = ctx.elem(base, 1).type }
-            guard var sig = levels.popLast() else { return try box(base, args, nil, s) }
-            while let outer = levels.popLast() { sig = ctx.internType(.generic, [StxTypeElem(outer), StxTypeElem(sig)]) }
-            return try box(base, args, try scope(sig), s)
+            // `<τ_0_0><τ_1_0 where ...> { var τ_1_0 } <Element, S>`: a list for each depth.
+            while ctx[base].kind == .generic {
+                let g = ctx.elem(base, 0)
+                signature = signature.isNone ? g.type : ctx.internType(.generic, [StxTypeElem(signature), g])
+                base = ctx.elem(base, 1).type
+            }
+            return try box(base, args, signature.isNone ? nil : try scope(signature), s)
         case .pack:
             var types: [BridgedASTType] = []
             for e in ctx.elems(t) { types.append(try type(e.type, s, lowered: lowered)) }
@@ -364,15 +372,19 @@ extension SldLoader {
         if !f.signature.isNone { inner = try scope(f.signature); info.invocationSignature = inner.signature }
         info.representation = try representation(f.convention)
         try functionAttributes(t, info)
-        if !lowered { return try formalFunction(t, info, inner) }
+        // `@callee_guaranteed` is for lowered types, wherever they are.
+        if !lowered && f.callee.isEmpty {
+            try lifetime(t, f.parameters.count, info)
+            return try formalFunction(t, info, inner)
+        }
 
         if !f.substitutedSignature.isNone {
             let outer = inner
             inner = try scope(f.substitutedSignature)
             info.patternSignature = inner.signature
-            info.patternSubstitutions = try substitutions(inner.signature, f.substitutions, outer, lowered: true)
+            info.patternSubstitutions = try substitutions(inner.signature, f.substitutions, outer, lowered: false)
         } else if !f.substitutions.isEmpty {
-            info.invocationSubstitutions = try substitutions(info.invocationSignature, f.substitutions, s, lowered: true)
+            info.invocationSubstitutions = try substitutions(info.invocationSignature, f.substitutions, s, lowered: false)
         }
         if !f.callee.isEmpty {
             switch ctx.string(f.callee) {
@@ -461,6 +473,7 @@ extension SldLoader {
             case "callable":
                 guard ctx.string(ctx.elem(t, 1).label) == "once" else { throw unsupported("function type attribute @" + name) }
                 info.executionSemantics = .atMostOnce
+            case "lifetime", "_lifetime": break      // in front of a formal function type
             default: throw unsupported("function type attribute @" + name)
             }
             t = ctx.elem(t, 0).type
@@ -594,7 +607,8 @@ extension SldLoader {
                 else if w == ctx.words._const { o |= 16 } else { break }
                 p = ctx.elem(p, 0).type
             }
-            let x = p == e.type ? try element(e, s, false) : try type(p, s, lowered: false)
+            var x = p == e.type ? try element(e, s, false) : try type(p, s, lowered: false)
+            if x.node.kind == .function && !isEscaping(p) { x = notEscaping(x) }
             params.append(x)
             modified.append(BridgedParameterInfo(x.canonical, c, o))
             if p != e.type { isModified = true }
@@ -602,6 +616,21 @@ extension SldLoader {
         // What the types alone don't say.
         if isModified { info.parameters = modified }
         return ast.functionType(parameters: params, result: try type(es[es.count - 1].type, s, lowered: false), info)
+    }
+
+    /// A parameter that is a function doesn't escape unless it says `@escaping`.
+    private func isEscaping(_ t: StxType) -> Bool {
+        var t = t
+        while ctx[t].kind == .attributed {
+            if ctx[t].name == words.escaping { return true }
+            t = ctx.elem(t, 0).type
+        }
+        return false
+    }
+    private func notEscaping(_ t: BridgedASTType) -> BridgedASTType {
+        let c = t.node.function!.copy()
+        c.isNoEscape = true
+        return ast.functionType(parameters: Array(t.node.children.dropLast()), result: t.node.children[t.node.children.count - 1], c)
     }
 
     // MARK: substitutions

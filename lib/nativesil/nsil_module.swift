@@ -41,7 +41,7 @@ public final class NsilModule {
   public private(set) var defaultWitnessTables: [NsilWitnessTable] = []
   public var properties: [NsilProperty] = []
   /// Deinits of move-only types (sil_moveonlydeinit), by declaration and by type.
-  var deinits: [(decl: NominalTypeDecl, function: SwiftObject)] = []
+  var deinits: [(decl: NominalTypeDecl, function: SwiftObject, isSerialized: Bool)] = []
   var specializedDeinits: [(type: BridgedType, function: SwiftObject)] = []
   private var scopes: [NsilDebugScope] = []
   var globalTypeFunction: SwiftObject? = nil    // nsil_builder.swift
@@ -147,6 +147,14 @@ public final class NsilModule {
     globalsByName[id] = p
     return g
   }
+  /// For a reader that has met `g` in another global's initial value before its definition.
+  public func moveToEnd(_ g: GlobalVariable) {
+    let p = SwiftObject(g)
+    if globalList.last == p { return }
+    guard let i = globalList.lastIndex(of: p) else { return }
+    globalList.remove(at: i)
+    globalList.append(p)
+  }
   public func global(named name: String) -> GlobalVariable? {
     globalsByName[ast.identifier(name)]?.getAs(GlobalVariable.self)
   }
@@ -191,9 +199,9 @@ public final class NsilModule {
     defaultWitnessTables.append(t)
     return t
   }
-  public func setDeinit(_ d: NominalTypeDecl, _ f: Function) {
+  public func setDeinit(_ d: NominalTypeDecl, _ f: Function, isSerialized: Bool = false) {
     f.refCount += 1
-    deinits.append((d, SwiftObject(f)))
+    deinits.append((d, SwiftObject(f), isSerialized))
     d.nsilSetDestructor()
   }
 
