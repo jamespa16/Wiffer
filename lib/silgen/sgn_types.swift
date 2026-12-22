@@ -24,6 +24,12 @@ final class SgnEmitter {
 
     // MARK: Tables
     private var typeTable: [SwlType: BridgedASTType] = [:]
+    /// Types with something opened in them, of the body that is being made.
+    var openedTypes: [SwlType: BridgedASTType] = [:]
+    var openedBody: ObjectIdentifier?
+    var openedNumbers: [SgnOpening: Int] = [:]
+    var openedSignatures: [SwlType: BridgedGenericSignature] = [:]
+    var hasOpened = false
     /// The other way round.
     var typeOrigin: [UnsafeMutableRawPointer?: SwlType] = [:]
     private var nominals: [Int32: NominalTypeDecl] = [:]
@@ -99,11 +105,14 @@ final class SgnEmitter {
     /// The formal type: as the checker has it, in terms of type parameters.
     func type(_ t: SwlType) -> BridgedASTType {
         if let known = typeTable[t] { return known }
+        if let known = openedTypes[t] { hasOpened = true; return known }
         if typeDepth > 200 { return ast.errorType }
         typeDepth += 1
         defer { typeDepth -= 1 }
+        let outer = hasOpened
+        hasOpened = false
         let made = make(t)
-        typeTable[t] = made
+        if hasOpened { openedTypes[t] = made } else { typeTable[t] = made; hasOpened = outer }
         typeOrigin[made.type] = t
         return made
     }
@@ -130,7 +139,9 @@ final class SgnEmitter {
             let payload = Int(types.payload(t))
             let kind: swift.GenericTypeParamKind = payload & 3 == 1 ? .pack : payload & 3 == 2 ? .value : .type
             return ast.genericParam(depth: payload >> 16, index: (payload & 0xffff) >> 2, kind: kind)
+        case .opened: return openedType(t) ?? unsupported(t)
         case .member:
+            if types.hasOpened(t), let made = openedType(t) { return made }
             let assoc = sema.decls[Int(types.payload(t))]
             return ast.dependentMember(operand(0), identifier(assoc.name), in: assoc.parent.flatMap { nominal($0) as? ProtocolDecl })
         case .function: return function(t)

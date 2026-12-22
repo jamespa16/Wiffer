@@ -118,16 +118,24 @@ extension SgnFunction {
         case .destructureTuple:
             let v = elements(try emit(child(), .none))
             let made = child(1)
-            var open: [Int32] = []
-            opened(made, &open)
+            let open = openedNodes(made, inExistentials: false)
             // Each in one piece; taken apart again where it is used.
             for (n, x) in zip(open, v) { opaqueRValues[n] = isTuple(x.type) && !x.values.isEmpty ? SgnRValue(x.type, try single(x)) : x }
             defer { for n in open { opaqueRValues[n] = nil } }
             return try emit(made, want)
         case .openedValue:
             if let v = opaqueRValues[id] { return isTuple(v.type) && v.values.count == 1 ? try rvalue(v.type, v.values[0]) : v }
-            if let v = opaqueValues[id] { return SgnRValue(t, v) }
+            if let v = opaqueValues[id] {
+                // manageOpaqueValue
+                if isPlusOne(v) || isTrivial(v.type) || want.zero != .none { return SgnRValue(t, v) }
+                if let i = want.initialization { try i.store(self, v, isInit: false); try i.finish(self); return .inContext }
+                return SgnRValue(t, try plusOne(SgnValue(v.value!)))
+            }
+            if openedPlaces[id] != nil { return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects) } }
             throw error("internal error: an opened value without its source", id)
+        case .openExistential:
+            if isMoveOnly(t) { return try opening(id) { (x) throws(SgnError) in try self.emit(x, want) } }
+            return try evaluation { () throws(SgnError) in try self.opening(id) { (x) throws(SgnError) in try self.emit(x, want) } }
         case .matchVariable:
             guard let v = matchValue else { throw error("internal error: nothing is being matched", id) }
             if let x = v.value, !v.isAddress, !v.hasCleanup { return try rvalue(t, try readLet(x, want)) }
@@ -154,6 +162,23 @@ extension SgnFunction {
             block = makeBlock()
             return try rvalue(t, SgnValue(undef(isLoadable(lowered(t)) ? lowered(t) : lowered(t).getAddressType())))
         case .isCast, .forcedCast, .conditionalCast: return try cast(id, want)
+        case .enumIsCase: return try boolean(try isSome(try single(try emit(child(), .immediate)).value!))
+        case .typeValue:
+            guard let n = arguments(id).first else { throw error("internal error: a value of no parameter", id) }
+            var s = NsilInstSpec(.typeValueInst)
+            s.types = [lowered(t)]; s.formalTypes = [formal(n)]
+            return SgnRValue(t, SgnValue(try value(s)))
+        case .covariantReturnConversion:
+            let v = try single(try emit(child(), .none)), to = lowered(t)
+            if v.type == to { return try rvalue(t, v) }
+            return SgnRValue(t, managed(try simple(.uncheckedRefCastInst, [try forward(v)], to)))
+        case .covariantFunctionConversion:
+            let v = try single(try emit(child(), .none))
+            return SgnRValue(t, managed(try simple(.convertFunctionInst, [try forward(v)], lowered(t))))
+        case .keyPath: return try keyPath(id)
+        case .keyPathApplication: return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want) }
+        case .makeTemporarilyEscapable: throw unsupported("withoutActuallyEscaping", id)
+        case .bridgeToObjC, .collectionUpcast: throw unsupported("a conversion that Embedded Swift doesn't have", id)
         default: throw unsupported("this expression (\(node.kind.rawValue))", id)
         }
     }
@@ -822,16 +847,6 @@ extension SgnFunction {
             return try emit(child, want)
         }
         let from = type(child), lf = lowered(from), lt = lowered(to)
-        if node.kind == .isCast, object(from) != nil, object(to) == nil, node.value == SwlCastKind.value.rawValue, types.kind(to) != .existential, types.kind(to) != .param {
-            // `x as? T` and whether that gives something (visitIsExpr).
-            var at = child, steps = 0
-            while let inner = object(type(at)), steps < 1000 { at = body.add(.bindOptional, at: at, [at], type: inner); steps += 1 }
-            let whole = node.thrown.isNone ? sema.optional(to) : sema.optional(node.thrown)
-            let made = body.add(.conditionalCast, at: id, [at], type: whole)
-            body.nodes[Int(made)].value = node.value
-            let v = try single(try emit(body.add(.optionalEvaluation, at: id, [made], type: whole), .none))
-            return try boolean(try isSome(v.value!))
-        }
         if node.kind == .forcedCast {
             // The `!` of the cast, not one that nobody wrote.
             var at = child
@@ -1070,13 +1085,6 @@ extension SgnFunction {
         return SgnRValue(.void, [])
     }
 
-    private func opened(_ id: Int32, _ out: inout [Int32]) {
-        var work = [id]
-        while let n = work.popLast() {
-            if body[n].kind == .openedValue { out.append(n) }
-            work += body.children(n).reversed()
-        }
-    }
 }
 
 /// Memory that is made when something is ready to go into it.

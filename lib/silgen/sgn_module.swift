@@ -43,6 +43,7 @@ extension SgnEmitter {
         for d in local { visit(d); drain() }
         for i in closures.indices { closures[i].body = none }
         localBodies = [:]; localUses = [:]; localCaptures = [:]; captureListItems = []
+        openedNumbers = [:]; openedTypes = [:]; openedBody = nil
     }
     private var none: SwlBody { SwlBody(owner: mainModule, file: -1) }
 
@@ -450,6 +451,16 @@ extension SgnEmitter {
         return module.fileLocation(s.path, line: p.line, column: p.column, scope: scope)
     }
 
+    /// A class type as the class above it (or the same one) that is `up`.
+    func superclass(of t: SwlType, _ up: SwlDecl) -> SwlType? {
+        var over = t
+        while types.kind(over) == .nominal, types.payload(over) != up.id {
+            let cl = sema.decls[Int(types.payload(over))], (params, args) = sema.contextSubstitution(of: cl, for: over)
+            over = sema.substitute(sema.superclass(of: cl), params, args)
+        }
+        return types.kind(over) == .nominal ? over : nil
+    }
+
     // MARK: Declarations in tables and method instructions
 
     func member(_ c: SgnConstant) -> BridgedDeclRef {
@@ -638,12 +649,7 @@ extension SgnEmitter {
         if let f = module.function(named: name) { return f }
         guard let owner = d.parent?.selfNominal, let up = b.parent?.selfNominal, (b.kind == .accessor ? b.storage! : b).genericParams.isEmpty else { throw SgnError("not supported yet: an override with another type: \(info(derived).name)") }
         // The method's type for this class: its parameters are as abstract as before.
-        var over = sema.selfType(of: owner)
-        while types.kind(over) == .nominal, types.payload(over) != up.id {
-            let cl = sema.decls[Int(types.payload(over))], (params, args) = sema.contextSubstitution(of: cl, for: over)
-            over = sema.substitute(sema.superclass(of: cl), params, args)
-        }
-        guard types.kind(over) == .nominal else { throw SgnError("internal error: an override of nothing: \(name)") }
+        guard let over = superclass(of: sema.selfType(of: owner), up) else { throw SgnError("internal error: an override of nothing: \(name)") }
         let own = info(derived), abstract = info(base).type, theirs = abstract.node.function!.invocationSignature
         let args = sema.contextSubstitution(of: up, for: over).args
         let t = (theirs.isNull ? abstract : abstract.nsilSubstGenericArgs(ast.substitutionMap(theirs, args.map { type($0) }))).node.function!.copy()

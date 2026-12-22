@@ -246,7 +246,7 @@ extension SwlSema {
 
     /// What is known of `some P` and its associated types: a signature in which
     /// `Self` stands for the opaque type, and `type` in terms of it.
-    private func opaqueSignature(_ type: SwlType) -> (signature: SwlSignature, type: SwlType)? {
+    func opaqueSignature(_ type: SwlType) -> (signature: SwlSignature, type: SwlType)? {
         var root = type
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
         let me = types.param(0, 0)

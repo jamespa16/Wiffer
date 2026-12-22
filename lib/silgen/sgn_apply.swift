@@ -324,7 +324,6 @@ extension SgnFunction {
             return try value(s)
         case .witness(let k, let t):
             guard let proto = e.decl(k).parent else { throw error("internal error: not a requirement") }
-            if types.kind(t) == .existential { throw unsupported("a member of a value whose type is a protocol") }
             var s = NsilInstSpec(.witnessMethodInst)
             let lookup = formal(t)
             s.member = e.member(k); s.formalTypes = [lookup]; s.types = [BridgedType(c.type)]

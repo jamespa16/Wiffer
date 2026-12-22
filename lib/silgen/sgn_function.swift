@@ -134,7 +134,8 @@ final class SgnFunction {
     var matchValue: SgnValue?
     var tupleValue: [SgnValue] = []
     var tupleNext = 0
-    var openedExistentials: [Int32: SgnValue] = [:]
+    /// Opened values of existentials that are places: where those are.
+    var openedPlaces: [Int32: Int32] = [:]
     /// `self` of an initialiser: where it is, and for a class also whether it was handed on.
     var allocatorMetatype: Value?
     var selfDecl: SwlDecl?
@@ -189,9 +190,9 @@ final class SgnFunction {
     var fb: BridgedFunction { f.bridged }
     func environment(_ t: BridgedASTType) -> BridgedASTType { sig.isNull ? t : sig.mapTypeIntoEnvironment(t) }
     /// The formal type in the function's environment.
-    func formal(_ t: SwlType) -> BridgedASTType { environment(e.type(t)) }
+    func formal(_ t: SwlType) -> BridgedASTType { e.enter(body); return environment(e.type(t)) }
     /// How a value of the type is held by itself.
-    func lowered(_ t: SwlType) -> BridgedType { BridgedType(environment(e.lowered(t, sig))) }
+    func lowered(_ t: SwlType) -> BridgedType { e.enter(body); return BridgedType(environment(e.lowered(t, sig))) }
     func isTrivial(_ t: BridgedType) -> Bool { t.isTrivial(fb) }
     func isLoadable(_ t: BridgedType) -> Bool { t.isLoadable(fb) }
     func isLoadable(_ v: Value) -> Bool { isLoadable(v.bridged.getType()) }

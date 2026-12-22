@@ -44,14 +44,19 @@ enum SgnPart {
     case ownership(SwlType)
     /// A borrowed value from an address.
     case borrow
+    /// What is in an existential: its opened type.
+    case opened(SwlType, isObject: Bool)
+    /// What a key path leads to.
+    case path(SgnPathUse)
 
     var isPhysical: Bool {
         switch self {
         case .accessor(let u):
             if case .accessor(let k, _) = u.strategy { return k != .get && k != .set }
             return false
-        case .ownership: return false
+        case .ownership, .path: return false
         case .forceValue(let isObject, _): return !isObject
+        case .opened(_, let isObject): return !isObject
         default: return true
         }
     }
@@ -238,14 +243,22 @@ extension SgnFunction {
             try ignored(body.child(id, 0))
             return try lvalue(body.child(id, 1), kind)
         case .openedValue:
-            guard let v = opaqueValues[id] ?? openedExistentials[node.decl] else { throw error("internal error: an opened value without its existential", id) }
+            if let from = openedPlaces[id] {
+                var l = try lvalue(from, kind)
+                l.type = objectType(type(id)); l.kind = kind
+                l.parts.append(.opened(l.type, isObject: lowered(objectType(type(from))).ast.isClassExistential() || types.kind(l.type) == .metatype))
+                return l
+            }
+            guard let v = opaqueValues[id] else { throw error("internal error: an opened value without its existential", id) }
             return SgnLValue(parts: [.value(v, enforcement: -1, isRValue: !v.isLValue)], kind: kind, type: objectType(type(id)))
+        case .keyPathApplication: return try pathPlace(id, kind)
+        case .openExistential: return try opening(id) { (x) throws(SgnError) in try self.lvalue(x, kind) }
         default: throw unsupported("this expression as a place (\(node.kind.rawValue))", id)
         }
     }
 
     /// What a member is looked up in: a place, or a value that is evaluated now (visitRec).
-    private func base(_ id: Int32, _ kind: SgnAccessKind, isField: Bool = false) throws(SgnError) -> SgnLValue {
+    func base(_ id: Int32, _ kind: SgnAccessKind, isField: Bool = false) throws(SgnError) -> SgnLValue {
         let node = body[id], t = node.type
         if types.kind(t) == .lvalue || node.kind == .inoutRef { return try lvalue(id, kind) }
         let s = stripped(id), n = body[s]
@@ -457,7 +470,10 @@ extension SgnFunction {
                 }
             }
             return try materialized(p, base, l)
-        case .ownership: return try materialized(p, base, l)
+        case .ownership, .path: return try materialized(p, base, l)
+        case .opened(let t, let isObject):
+            guard let base else { throw error("internal error: an existential that is nowhere") }
+            return isObject ? try materialized(p, base, l) : try open(base, t, isRead: l.kind.isRead)
         }
     }
     private func pointerType(_ k: SwlAccessorKind, _ t: SwlType) -> SwlType { e.pointer(k == .unsafeAddress ? "UnsafePointer" : "UnsafeMutablePointer", to: t) }
@@ -572,6 +588,7 @@ extension SgnFunction {
     }
     private func partType(_ l: SgnLValue, _ i: Int) -> SwlType {
         if case .accessor(let u) = l.parts[i] { return u.type }
+        if case .opened(let t, _) = l.parts[i] { return t }
         return l.type
     }
 
@@ -601,10 +618,16 @@ extension SgnFunction {
             } else { made = try simple(k == .unownedStorage ? .strongCopyUnownedValueInst : .strongCopyUnmanagedValueInst, [v], to) }
             if made.bridged.getType() != to { made = v }
             return SgnRValue(t, managed(made))
+        case .path(let u):
+            guard let base else { throw error("internal error: a key path of nothing") }
+            return try get(u, base, want)
+        case .opened(let to, _):
+            guard let base else { throw error("internal error: an existential that is nowhere") }
+            return SgnRValue(to, try open(base, to, isRead: true))
         default: throw error("internal error: a part that has an address")
         }
     }
-    private func continuing(_ base: SgnValue?, _ u: SgnAccessorUse, _ s: SgnStrategy, _ kind: SgnAccessKind) -> SgnLValue {
+    func continuing(_ base: SgnValue?, _ u: SgnAccessorUse, _ s: SgnStrategy, _ kind: SgnAccessKind) -> SgnLValue {
         var l = SgnLValue(parts: base.map { [.value($0, enforcement: -1, isRValue: !$0.isLValue)] } ?? [], kind: kind, type: u.type)
         if case .storage = s {
             if base == nil || u.storage.isStatic, let at = try? variable(u.storage, u.subs, kind, u.type, isDirect: true) { return at }
@@ -672,6 +695,21 @@ extension SgnFunction {
         case .ownership:
             guard let to = base?.value, case .value(let r) = value else { throw error("internal error: no reference") }
             try storeReference(try single(r), to, isInit: false)
+        case .path(let u):
+            guard let base else { throw error("internal error: a key path of nothing") }
+            try set(u, value, base)
+        case .opened(let t, _):
+            guard let to = base?.value, case .value(let r) = value else { throw error("internal error: an existential that is nowhere") }
+            let lt = to.bridged.getType().getObjectType(), inside = formal(t), isMeta = types.kind(t) == .metatype
+            var s = NsilInstSpec(isMeta ? .initExistentialMetatypeInst : .initExistentialRefInst)
+            s.operands = [try forward(try single(r))]; s.types = [lt]
+            if !isMeta { s.formalTypes = [inside] }
+            let instance = isMeta ? inside.node.children[0] : inside
+            s.conformances = instance.node.signature.node.requirements.compactMap { q in
+                if case .conformance(let x, let p) = q, x == instance.node.children[0] { return self.ast.lookupConformance(instance, p) }
+                return nil
+            }
+            try assign(managed(try self.value(s)), to)
         default: throw error("internal error: a part that has an address")
         }
     }
