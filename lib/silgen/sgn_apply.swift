@@ -278,7 +278,7 @@ extension SgnFunction {
         if info.errorResult != nil {
             s.kind = .tryApplyInst
             s.operands = operands
-            let normal = makeBlock(), failure = try errorBlock(info, t, isNoThrow)
+            let normal = makeBlock(), failure = try errorBlock(info, t, isNoThrow, info.errorResult!.convention == .Indirect ? indirect.last : nil)
             s.successors = [normal, failure]
             try add(s)
             block = normal
@@ -304,9 +304,12 @@ extension SgnFunction {
             let depth = cleanups.count, access = accesses.count
             let values = try arguments(c, t, me, args, captured: held)
             let f: Value
+            // A function that is a value is lent after that.
+            var failed: Value?
+            if case .value = c.target, let r = info.errorResult, r.convention == .Indirect { failed = try errorAddress(all[addresses]) }
             if let known { f = known } else { f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count]) }
             var indirect = out.compactMap { $0.address }
-            if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
+            if let failed { indirect.append(failed) } else if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
             let made = try raw(f, c, t, indirect, values, isNoThrow: isNoThrow)
             try endAccesses(to: access)
             try popCleanups(to: depth)
@@ -397,18 +400,17 @@ extension SgnFunction {
     }
 
     /// Where a call goes that throws (getTryApplyErrorDest).
-    /// `isNoThrow`: one that could throw by its type but doesn't here.
-    private func errorBlock(_ info: NsilFunctionInfo, _ t: BridgedASTType, _ isNoThrow: Bool) throws(SgnError) -> BasicBlock {
+    /// `isNoThrow`: one that could throw by its type but doesn't here. `address`: where the
+    /// function leaves an error that is thrown indirectly.
+    private func errorBlock(_ info: NsilFunctionInfo, _ t: BridgedASTType, _ isNoThrow: Bool, _ address: Value?) throws(SgnError) -> BasicBlock {
         let b = makeBlock(postmatter: true), r = info.errorResult!
         let et = BridgedType(r.type.getRawType().substLowered(info.patternSubstitutions))
         let isIndirect = r.convention == .Indirect
         let isNever = et.ast.node.kind == .nominal && et.ast.node.decl.obj == e.type(types.never).node.decl.obj
-        var address: Value?
-        if isIndirect { address = indirectErrorInUse }
         try at(b, postmatter: true) { () throws(SgnError) in
             let v: SgnValue? = isIndirect ? nil : SgnValue(self.argument(b, et))
             guard !isNever, !isNoThrow, self.throwDest != nil else { return try self.unreachable() }
-            if let v { try self.rethrow(v.value!, isAddress: false) } else if let address { try self.rethrow(address, isAddress: true) } else { try self.unreachable() }
+            if let v { try self.rethrow(v.value!, isAddress: false) } else if let address { try self.rethrow(address, isAddress: true) } else { throw self.error("internal error: an error without a place") }
         }
         return b
     }

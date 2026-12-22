@@ -198,7 +198,8 @@ extension SgnFunction {
             let i = try SgnBoxInit(self, d, nil, isDescribed: false, isFromVarDecl: false)
             return try scope { () throws(SgnError) in try self.emit(value, into: i) }
         }
-        try scope { () throws(SgnError) in try self.emit(value, into: try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: false)) }
+        let i = try SgnLetInit(self, d, isUninitialized: false, hasDebugValue: false)
+        try scope { () throws(SgnError) in try self.emit(value, into: i) }
     }
 
     /// The function of a `defer`.

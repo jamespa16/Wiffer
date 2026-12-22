@@ -142,7 +142,6 @@ final class SgnFunction {
     /// The call for which a default argument is made.
     var callSite: (body: SwlBody, node: Int32)?
     var matches: [SgnMatch] = []
-    var indirectErrorInUse: Value?
     var parameterTypes: [BridgedType] = []
     var parameterNext = 0
     var returnAddresses: [Value] = []

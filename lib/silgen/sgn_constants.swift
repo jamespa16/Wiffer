@@ -676,7 +676,10 @@ extension SgnEmitter {
             let e = closures[Int(c.decl)]
             if e.isAuto { f.nsilFlags.insert(.isTransparent) }
             if c.isForeign { f.nsilThunkKind = .IsThunk }
+            // Only the wish to be inlined holds for what is inside.
+            if e.isDefer { return }
             inlining([d, d.storage ?? d], f)
+            if f.nsilInlineStrategy != .HeuristicAlwaysInline { f.nsilInlineStrategy = .InlineDefault }
             return
         case .onceFunction: f.nsilFlags.insert(.isGlobalInitOnce); return
         case .globalAccessor: f.nsilFlags.insert(.isGlobalInit)

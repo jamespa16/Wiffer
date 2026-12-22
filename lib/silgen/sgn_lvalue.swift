@@ -661,6 +661,13 @@ extension SgnFunction {
             guard last.isPhysical else { return try set(last, .value(v), base) }
             let to = try project(last, base, l)
             guard let a = to.value, to.isAddress else { throw error("internal error: no address to assign to") }
+            if isTuple(v.type), !v.values.isEmpty {
+                // Its elements at once (RValue::assignInto).
+                var s = NsilInstSpec(.tupleAddrConstructorInst)
+                s.operands = [a]
+                for x in try plusOne(v).values { s.operands.append(try forward(x)) }
+                return _ = try add(s)
+            }
             try assign(try single(v), a)
         }
     }

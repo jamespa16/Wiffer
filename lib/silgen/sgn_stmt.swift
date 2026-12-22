@@ -289,6 +289,11 @@ extension SgnFunction {
             }
             // `()` for a generic result: there is nothing to write, but a call may want the place.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t), leafCount(t) == 0 { return try emit(id, into: SgnAddressInit(returnAddresses[0])) }
+            // A tuple for a generic result.
+            if returnAddresses.count == 1, i.results.count == 1, isTuple(t) {
+                if lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0]) }
+                return try emit(id, into: SgnAddressInit(returnAddresses[0]))
+            }
             // One indirect result for all of it: made in place.
             if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
                 let list = returnAddresses.map { SgnAddressInit($0) as SgnInit }
