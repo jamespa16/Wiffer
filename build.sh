@@ -51,10 +51,12 @@ COMPILER="${WIFFER_COMPILER:-upstream}"
 [[ "$COMPILER" == upstream || "$COMPILER" == sil-route ]] || { echo "invalid WIFFER_COMPILER: $COMPILER" >&2; exit 1; }
 LINKER="${WIFFER_LINKER:-lld}"; [[ "$COMPILER" == sil-route ]] && LINKER=wld
 # SH5: WIFFER_SILOPT=1 with sil-route: swiftc stops before its performance pipeline, for
-# which lib/silopt's passes run in silroute. Only /bin's programs so far, not the kernel.
+# which lib/silopt's passes run in silroute. 1: /bin's programs, all: the kernel as well.
 SILOPT="${WIFFER_SILOPT:-0}"; [[ "$COMPILER" == sil-route ]] || SILOPT=0
-SIL_EARLY=() SIL_OPTIMIZE=() SIL_TOOL=()
-[[ "$SILOPT" == 1 ]] && SIL_EARLY=(-Xfrontend -disable-sil-perf-optzns) SIL_OPTIMIZE=(--optimize) SIL_TOOL=(--silopt)
+[[ "$SILOPT" == 0 || "$SILOPT" == 1 || "$SILOPT" == all ]] || { echo "invalid WIFFER_SILOPT: $SILOPT (0, 1 or all)" >&2; exit 1; }
+SIL_EARLY=() SIL_OPTIMIZE=() SIL_TOOL=() KERNEL_EARLY=() KERNEL_OPTIMIZE=()
+[[ "$SILOPT" != 0 ]] && SIL_EARLY=(-Xfrontend -disable-sil-perf-optzns) SIL_OPTIMIZE=(--optimize) SIL_TOOL=(--silopt)
+[[ "$SILOPT" == all ]] && KERNEL_EARLY=("${SIL_EARLY[@]}") KERNEL_OPTIMIZE=(--optimize)
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1
 TOOLCHAIN+=$'\n'"nolto=$NOLTO linker=$LINKER"
@@ -132,7 +134,7 @@ if [[ "$COMPILER" == sil-route ]]; then
     tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles tools/swallow/silroute/build-silroute.sh \
     tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
     vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift)"
-  [[ "$SILOPT" == 1 ]] && silroute_key+=" silopt $(cache_key lib/silopt/*.swift lib/silopt/SRCS tools/swallow/silroute/silopt/*.swift)"
+  [[ "$SILOPT" != 0 ]] && silroute_key+=" silopt $(cache_key lib/silopt/*.swift lib/silopt/SRCS tools/swallow/silroute/silopt/*.swift)"
   if ! cache_hit build/cache/silroute "$silroute_key" build/tools/silroute "$STDLIB_DECLS"; then
     unstamp build/cache/silroute
     run tools/swallow/silroute/build-silroute.sh ${SIL_TOOL[@]+"${SIL_TOOL[@]}"} build/tools/silroute
@@ -162,6 +164,7 @@ KERNEL_CRYPTO=(lib/crypto/common.swift lib/crypto/tables.swift lib/crypto/sha2.s
   lib/crypto/drbg.swift)
 kernel_key="$(cache_key *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" \
   bridge.h cpu.S font.S fonts linker.ld "$UNICODE_TABLES")"
+[[ "$SILOPT" == all ]] && kernel_key+=" silopt"
 if cache_hit build/cache/kernel "$kernel_key" build/kernel.elf; then
   echo "CACHED: build/kernel.elf"
 else
@@ -176,11 +179,11 @@ run swiftc \
   -Xfrontend -disable-swift-specific-llvm-optzns \
   -import-objc-header bridge.h \
   "${XCC[@]}" \
-  "${KEMIT[@]}" *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o "$KMID"
+  ${KERNEL_EARLY[@]+"${KERNEL_EARLY[@]}"} "${KEMIT[@]}" *.swift abi/*.swift lib/bytes/reader.swift "${KERNEL_CRYPTO[@]}" -o "$KMID"
 
 if [[ "$COMPILER" == sil-route ]]; then
 # 2, 3. silroute does what steps 2 and 3 do for upstream's IR (SlwOptions.kernel).
-run build/tools/silroute object "$STDLIB_DECLS" build/kernel.sil build/kernel.o kernel
+run build/tools/silroute object "$STDLIB_DECLS" build/kernel.sil build/kernel.o kernel ${KERNEL_OPTIMIZE[@]+"${KERNEL_OPTIMIZE[@]}"}
 run rm build/kernel.sil
 else
 
