@@ -35,6 +35,125 @@ func stTestSil(_ t: Tests) {
     stTestDebugVariables(t, library)
     stTestLibrary(t, library)
     stTestLikeUpstream(t, library)
+    stTestCombine(t, library)
+    stTestProgram(t, library)
+    stTestCFG(t, library)
+    stTestAggregates(t, library)
+    stTestCounting(t, library)
+    t.section("a variable made of one object twice")
+    stRun(t, library, """
+    import Builtin
+    class B { @_hasStorage var n: Builtin.Int64 }
+    class C : B {}
+    struct Two { let a: B; let b: C }
+    sil_global private @object : $C = {
+      %initval = object $C ()
+    }
+    sil @twice : $@convention(thin) () -> () {
+    bb0:
+      %0 = global_value @object : $C
+      strong_retain %0 : $C
+      %1 = upcast %0 : $C to $B
+      %2 = struct $Two (%1 : $B, %0 : $C)
+      debug_value %2 : $Two, let, name "two"
+      strong_release %0 : $C
+      %5 = tuple ()
+      return %5 : $()
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stCount(f["twice"], "strong_re") == 0 && stCount(f["twice"], "struct") == 0, "nothing counts it", f["twice"] ?? "")
+    }
+    t.section("an argument in parts")
+    stRun(t, library, """
+    import Builtin
+    class D { @_hasStorage var a: D; @_hasStorage var b: D }
+    struct Two { let a: D; let b: D }
+    sil @use2 : $@convention(thin) (@guaranteed Two) -> ()
+    sil @parts : $@convention(thin) (Builtin.Int1, @owned Two, @owned Two) -> () {
+    bb0(%0 : $Builtin.Int1, %1 : $Two, %2 : $Two):
+      %3 = function_ref @use2 : $@convention(thin) (@guaranteed Two) -> ()
+      cond_br %0, bb1, bb2
+    bb1:
+      %5 = apply %3(%1) : $@convention(thin) (@guaranteed Two) -> ()
+      br bb3(%1 : $Two)
+    bb2:
+      %7 = apply %3(%2) : $@convention(thin) (@guaranteed Two) -> ()
+      br bb3(%2 : $Two)
+    bb3(%9 : $Two):
+      %10 = apply %3(%9) : $@convention(thin) (@guaranteed Two) -> ()
+      release_value %9 : $Two
+      %12 = tuple ()
+      return %12 : $()
+    }
+    """, ["simplify-cfg"]) { f in
+        t.check(stCount(f["parts"], "struct_extract") == 4 && !stHas(f["parts"], "#D."), "a struct has parts, a class has none", f["parts"] ?? "")
+    }
+    t.section("a closure that throws only by its type")
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    sil @body : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+    sil @converted : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int64):
+      %1 = function_ref @body : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      %2 = partial_apply [callee_guaranteed] %1(%0) : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      %3 = convert_function %2 : $@callee_guaranteed () -> Builtin.Int64 to $@callee_guaranteed () -> (Builtin.Int64, @error any Error)
+      %4 = apply [nothrow] %3() : $@callee_guaranteed () -> (Builtin.Int64, @error any Error)
+      strong_release %3 : $@callee_guaranteed () -> (Builtin.Int64, @error any Error)
+      return %4 : $Builtin.Int64
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stHas(f["converted"], "apply %") && !stHas(f["converted"], "nothrow"), "is called directly", f["converted"] ?? "")
+    }
+    t.section("a switch on a truth value")
+    stRun(t, library, """
+    import Builtin
+    sil @truth : $@convention(thin) (Builtin.Int1, Builtin.Int64, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64, %2 : $Builtin.Int64):
+      %3 = integer_literal $Builtin.Int1, -1
+      switch_value %0 : $Builtin.Int1, case %3: bb1, default bb2
+    bb1:
+      br bb3(%1 : $Builtin.Int64)
+    bb2:
+      br bb3(%2 : $Builtin.Int64)
+    bb3(%8 : $Builtin.Int64):
+      return %8 : $Builtin.Int64
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stHas(f["truth"], "cond_br %0, bb1, bb2"), "is a branch", f["truth"] ?? "")
+    }
+    t.section("moves that separate nothing")
+    stRun(t, library, """
+    import Builtin
+    class C {}
+    sil @make : $@convention(thin) () -> @owned C
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+    sil [ossa] @plain : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @make : $@convention(thin) () -> @owned C
+      %1 = apply %0() : $@convention(thin) () -> @owned C
+      %2 = move_value [var_decl] %1 : $C
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %4 = apply %3(%2) : $@convention(thin) (@guaranteed C) -> ()
+      destroy_value %2 : $C
+      %6 = tuple ()
+      return %6 : $()
+    }
+    sil [ossa] @variable : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @make : $@convention(thin) () -> @owned C
+      %1 = apply %0() : $@convention(thin) () -> @owned C
+      %2 = move_value [lexical] [var_decl] %1 : $C
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %4 = apply %3(%2) : $@convention(thin) (@guaranteed C) -> ()
+      destroy_value %2 : $C
+      %6 = tuple ()
+      return %6 : $()
+    }
+    """, ["copy-propagation"]) { f in
+        t.check(stCount(f["plain"], "move_value") == 0 && stCount(f["plain"], "destroy_value") == 1, "a move that says nothing", f["plain"] ?? "")
+        t.check(stCount(f["variable"], "move_value [lexical]") == 1, "a variable's lifetime stays apart", f["variable"] ?? "")
+    }
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin
@@ -48,6 +167,137 @@ func stTestSil(_ t: Tests) {
     }
     """, ["ownership-model-eliminator"]) { f in
         t.check(stHas(f["f"], "store %0 to %1") && !stHas(f["f"], "debug_value"), "the variable is still in memory", f["f"] ?? "")
+    }
+}
+
+private func stCount(_ f: String?, _ s: String) -> Int {
+    guard let f else { return -1 }
+    var n = 0
+    for l in f.split(separator: "\n") where stHas(String(l), s) { n += 1 }
+    return n
+}
+
+/// sil-combine: what the vendored tests of upstream don't show.
+private func stTestCombine(_ t: Tests, _ library: StxTypeTable) {
+    t.section("sil-combine")
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    class C {}
+    struct Pair { var a: C; var n: Int }
+    enum Three { case none; case one(C); case two }
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+    sil @take : $@convention(thin) (@owned C) -> ()
+    sil [ossa] @parts : $@convention(thin) (@in_guaranteed Pair) -> Int {
+    bb0(%0 : $*Pair):
+      %1 = load [copy] %0 : $*Pair
+      %2 = begin_borrow %1 : $Pair
+      %3 = struct_extract %2 : $Pair, #Pair.n
+      end_borrow %2 : $Pair
+      destroy_value %1 : $Pair
+      return %3 : $Int
+    }
+    sil [ossa] @twice : $@convention(thin) (@guaranteed C, Builtin.Int1) -> () {
+    bb0(%0 : @guaranteed $C, %1 : $Builtin.Int1):
+      %2 = copy_value %0 : $C
+      %3 = copy_value %2 : $C
+      destroy_value %2 : $C
+      %5 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      cond_br %1, bb1, bb2
+    bb1:
+      %7 = apply %5(%3) : $@convention(thin) (@guaranteed C) -> ()
+      br bb3
+    bb2:
+      br bb3
+    bb3:
+      destroy_value %3 : $C
+      %11 = tuple ()
+      return %11 : $()
+    }
+    sil [ossa] @last : $@convention(thin) (@owned C) -> () {
+    bb0(%0 : @owned $C):
+      %1 = copy_value %0 : $C
+      %2 = function_ref @take : $@convention(thin) (@owned C) -> ()
+      %3 = apply %2(%1) : $@convention(thin) (@owned C) -> ()
+      destroy_value %0 : $C
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil [ossa] @branch : $@convention(thin) (@owned Three) -> Builtin.Int1 {
+    bb0(%0 : @owned $Three):
+      %1 = integer_literal $Builtin.Int1, -1
+      %2 = integer_literal $Builtin.Int1, 0
+      %3 = begin_borrow %0 : $Three
+      %4 = select_enum %3 : $Three, case #Three.none!enumelt: %1, default %2 : $Builtin.Int1
+      end_borrow %3 : $Three
+      cond_br %4, bb1, bb2
+    bb1:
+      br bb3(%1 : $Builtin.Int1)
+    bb2:
+      br bb3(%2 : $Builtin.Int1)
+    bb3(%10 : $Builtin.Int1):
+      destroy_value %0 : $Three
+      return %10 : $Builtin.Int1
+    }
+    sil [ossa] @unknown : $@convention(thin) (Builtin.RawPointer) -> Builtin.Int1 {
+    bb0(%0 : $Builtin.RawPointer):
+      %1 = builtin "ptrtoint_Int64"(%0 : $Builtin.RawPointer) : $Builtin.Int64
+      %2 = integer_literal $Builtin.Int64, 0
+      %3 = builtin "cmp_eq_Int64"(%1 : $Builtin.Int64, %2 : $Builtin.Int64) : $Builtin.Int1
+      return %3 : $Builtin.Int1
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stHas(f["parts"], "#Pair.n") && stCount(f["parts"], "load ") == 1 && !stHas(f["parts"], "[copy]"), "only the part is loaded", f["parts"] ?? "")
+        t.check(!stHas(f["twice"], "copy_value") && !stHas(f["twice"], "destroy_value"), "a guaranteed argument needs no copies", f["twice"] ?? "")
+        t.check(!stHas(f["last"], "copy_value") && !stHas(f["last"], "destroy_value"), "the last use consumes", f["last"] ?? "")
+        t.check(stHas(f["branch"], "switch_enum") && !stHas(f["branch"], "select_enum"), "a branch on a case", f["branch"] ?? "")
+        t.check(stHas(f["unknown"], "cmp_eq"), "a pointer that may be null", f["unknown"] ?? "")
+    }
+}
+
+/// Dead functions and the inliner's decisions.
+private func stTestProgram(_ t: Tests, _ library: StxTypeTable) {
+    let sil = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    sil hidden [noinline] [ossa] @leaf : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int64):
+      return %0 : $Builtin.Int64
+    }
+    sil hidden [ossa] @small : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int64):
+      %1 = function_ref @leaf : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      %2 = apply %1(%0) : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      return %2 : $Builtin.Int64
+    }
+    sil hidden [ossa] @ping : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @pong : $@convention(thin) () -> ()
+      %1 = apply %0() : $@convention(thin) () -> ()
+      return %1 : $()
+    }
+    sil hidden [ossa] @pong : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @ping : $@convention(thin) () -> ()
+      %1 = apply %0() : $@convention(thin) () -> ()
+      return %1 : $()
+    }
+    sil [ossa] @top : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int64):
+      %1 = function_ref @small : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      %2 = apply %1(%0) : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      return %2 : $Builtin.Int64
+    }
+    """
+    t.section("dead functions and inlining")
+    stRun(t, library, sil, ["sil-deadfuncelim"]) { f in
+        t.check(f["ping"] == nil && f["pong"] == nil, "functions that only call each other go")
+        t.check(f["top"] != nil && f["small"] != nil && f["leaf"] != nil, "what is called stays")
+    }
+    stRun(t, library, sil, ["inline", "sil-deadfuncelim"]) { f in
+        t.check(stCount(f["top"], "apply") == 1 && stHas(f["top"], "@leaf"), "a small function is inlined, [noinline] is not", f["top"] ?? "")
+        t.check(f["small"] == nil, "and then is dead")
     }
 }
 
@@ -264,5 +514,263 @@ private func stTestDebugVariables(_ t: Tests, _ library: StxTypeTable) {
     }
     """, ["dead-debug-variable-elimination"]) { f in
         t.check(stHas(f["f"], "debug_value %0"), "the variable stays", f["f"] ?? "")
+    }
+}
+
+private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
+    let sil = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C {}
+    sil [ossa] @use : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+    sil [ossa] @known : $@convention(thin) (Builtin.Int1, @guaranteed C, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : @guaranteed $C, %2 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %4 = copy_value %1 : $C
+      %5 = enum $Optional<C>, #Optional.some!enumelt, %4 : $C
+      br bb3(%5 : $Optional<C>)
+    bb2:
+      %7 = enum $Optional<C>, #Optional.none!enumelt
+      br bb3(%7 : $Optional<C>)
+    bb3(%9 : @owned $Optional<C>):
+      %10 = integer_literal $Builtin.Int64, 3
+      %11 = builtin "xor_Int64"(%2 : $Builtin.Int64, %10 : $Builtin.Int64) : $Builtin.Int64
+      switch_enum %9 : $Optional<C>, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb5
+    bb4(%13 : @owned $C):
+      %14 = function_ref @use : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      %15 = apply %14(%13, %11) : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      destroy_value %13 : $C
+      br bb6
+    bb5:
+      br bb6
+    bb6:
+      return %11 : $Builtin.Int64
+    }
+    sil [ossa] @loop : $@convention(thin) (Builtin.Int1) -> () {
+    bb0(%0 : $Builtin.Int1):
+      %1 = integer_literal $Builtin.Int1, -1
+      br bb1(%1 : $Builtin.Int1)
+    bb1(%3 : $Builtin.Int1):
+      cond_br %3, bb2, bb3
+    bb2:
+      br bb1(%0 : $Builtin.Int1)
+    bb3:
+      %6 = tuple ()
+      return %6 : $()
+    }
+    sil [ossa] @twice : $@convention(thin) (Builtin.Int1, Builtin.Int64, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64, %2 : $Builtin.Int64):
+      %3 = function_ref @use : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      cond_br %0, bb1, bb2
+    bb1:
+      %5 = alloc_ref $C
+      %6 = apply %3(%5, %1) : $@convention(thin) (@guaranteed C, Builtin.Int64) -> ()
+      destroy_value %5 : $C
+      br bb3
+    bb2:
+      br bb3
+    bb3:
+      cond_br %0, bb4, bb5
+    bb4:
+      br bb6(%1 : $Builtin.Int64)
+    bb5:
+      br bb6(%2 : $Builtin.Int64)
+    bb6(%13 : $Builtin.Int64):
+      return %13 : $Builtin.Int64
+    }
+    sil [ossa] @deadloop : $@convention(thin) (Builtin.Int1, Builtin.Int1) -> Builtin.Int1 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int1):
+      cond_br %0, bb1, bb2
+    bb1:
+      %3 = integer_literal $Builtin.Int1, -1
+      br bb3(%3 : $Builtin.Int1)
+    bb2:
+      br bb3(%1 : $Builtin.Int1)
+    bb3(%6 : $Builtin.Int1):
+      cond_br %6, bb4, bb5
+    bb4:
+      %8 = integer_literal $Builtin.Int1, 0
+      cond_br %8, bb6, bb9
+    bb5:
+      br bb10(%0 : $Builtin.Int1)
+    bb6:
+      br bb7
+    bb7:
+      cond_fail %6 : $Builtin.Int1, "in the loop"
+      cond_br %0, bb8, bb11
+    bb8:
+      br bb7
+    bb9:
+      br bb10(%6 : $Builtin.Int1)
+    bb11:
+      br bb10(%6 : $Builtin.Int1)
+    bb10(%20 : $Builtin.Int1):
+      return %20 : $Builtin.Int1
+    }
+    sil [ossa] @failure : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %3 = integer_literal $Builtin.Int1, -1
+      cond_fail %3 : $Builtin.Int1, "no"
+      unreachable
+    bb2:
+      return %1 : $Builtin.Int64
+    }
+    """
+    t.section("control flow")
+    stRun(t, library, sil, ["simplify-cfg"]) { f in
+        t.check(!stHas(f["known"], "switch_enum"), "a known enum is not switched on again", f["known"] ?? "")
+        t.check(stCount(f["known"], "return") == 1, "the return is not copied")
+        t.check(stHas(f["loop"], "cond_br") && stCount(f["loop"], "cond_br") == 1, "a loop stays as it is", f["loop"] ?? "")
+        t.check(stCount(f["twice"], "cond_br") == 2, "threading by dominance is for the other pass")
+        t.check(f["deadloop"] != nil && !stHas(f["deadloop"], "cond_fail"), "a loop that can't be reached", f["deadloop"] ?? "")
+        t.check(!stHas(f["failure"], "cond_br") && stHas(f["failure"], "cond_fail %0"), "a way that must fail", f["failure"] ?? "")
+    }
+    stRun(t, library, sil, ["jumpthread-simplify-cfg"]) { f in
+        t.check(stCount(f["twice"], "cond_br") == 1, "the same condition is asked once", f["twice"] ?? "")
+    }
+}
+
+private func stTestAggregates(_ t: Tests, _ library: StxTypeTable) {
+    let sil = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C {}
+    struct Pair { var c: C; var n: Builtin.Int64 }
+    sil [ossa] @split : $@convention(thin) (@owned C, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : @owned $C, %1 : $Builtin.Int64):
+      %2 = alloc_stack $Pair, var, name "p"
+      %3 = struct $Pair (%0 : $C, %1 : $Builtin.Int64)
+      store %3 to [init] %2 : $*Pair
+      %5 = struct_element_addr %2 : $*Pair, #Pair.n
+      %6 = load [trivial] %5 : $*Builtin.Int64
+      %7 = load [take] %2 : $*Pair
+      destroy_value %7 : $Pair
+      dealloc_stack %2 : $*Pair
+      return %6 : $Builtin.Int64
+    }
+    sil @counts : $@convention(thin) (@in_guaranteed Pair, @inout Pair) -> () {
+    bb0(%0 : $*Pair, %1 : $*Pair):
+      copy_addr %0 to %1 : $*Pair
+      %3 = tuple ()
+      return %3 : $()
+    }
+    sil [ossa] @nothing : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %3 = builtin "xor_Int64"(%1 : $Builtin.Int64, %1 : $Builtin.Int64) : $Builtin.Int64
+      br bb3(%3 : $Builtin.Int64)
+    bb2:
+      br bb3(%1 : $Builtin.Int64)
+    bb3(%6 : $Builtin.Int64):
+      br bb4(%6 : $Builtin.Int64)
+    bb4(%8 : $Builtin.Int64):
+      cond_br %0, bb5, bb6
+    bb5:
+      br bb4(%8 : $Builtin.Int64)
+    bb6:
+      return %1 : $Builtin.Int64
+    }
+    """
+    t.section("aggregates and dead code")
+    stRun(t, library, sil, ["sroa"]) { f in
+        t.check(!stHas(f["split"], "alloc_stack $Pair") && stCount(f["split"], "= alloc_stack") == 2, "one location per field", f["split"] ?? "")
+        t.check(stHas(f["split"], "op_fragment:#Pair.n"), "a variable in parts", f["split"] ?? "")
+    }
+    stRun(t, library, sil, ["lower-aggregate-instrs"]) { f in
+        t.check(!stHas(f["counts"], "copy_addr") && stCount(f["counts"], "strong_retain") == 1 && stCount(f["counts"], "strong_release") == 1, "a copy in parts", f["counts"] ?? "")
+    }
+    stRun(t, library, sil, ["dce"]) { f in
+        t.check(!stHas(f["nothing"], "xor") && !stHas(f["nothing"], "cond_br"), "a branch and a loop with nothing in them", f["nothing"] ?? "")
+    }
+}
+
+/// Retains and releases in pairs: what the vendored tests of upstream don't show.
+private func stTestCounting(_ t: Tests, _ library: StxTypeTable) {
+    t.section("retains and releases")
+    let sil = """
+    import Builtin
+    import Swift
+    class C {}
+    struct Pair { var c: C; var n: Int }
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+    sil @any : $@convention(thin) () -> ()
+    sil @aroundLoop : $@convention(thin) (@guaranteed Pair, Builtin.Int1) -> () {
+    bb0(%0 : $Pair, %1 : $Builtin.Int1):
+      %2 = struct_extract %0 : $Pair, #Pair.c
+      strong_retain %2 : $C
+      br bb1
+    bb1:
+      fix_lifetime %2 : $C
+      cond_br %1, bb2, bb3
+    bb2:
+      br bb1
+    bb3:
+      release_value %0 : $Pair
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil @needed : $@convention(thin) (@inout C, Builtin.Int1) -> () {
+    bb0(%0 : $*C, %1 : $Builtin.Int1):
+      %2 = load %0 : $*C
+      strong_retain %2 : $C
+      br bb1
+    bb1:
+      %5 = function_ref @any : $@convention(thin) () -> ()
+      %6 = apply %5() : $@convention(thin) () -> ()
+      cond_br %1, bb1a, bb2
+    bb1a:
+      br bb1
+    bb2:
+      %8 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %9 = apply %8(%2) : $@convention(thin) (@guaranteed C) -> ()
+      strong_release %2 : $C
+      %11 = tuple ()
+      return %11 : $()
+    }
+    sil @oneSide : $@convention(thin) (@inout C, Builtin.Int1) -> () {
+    bb0(%0 : $*C, %1 : $Builtin.Int1):
+      %2 = load %0 : $*C
+      strong_retain %2 : $C
+      cond_br %1, bb1, bb2
+    bb1:
+      strong_release %2 : $C
+      br bb3
+    bb2:
+      br bb3
+    bb3:
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil @twoEntries : $@convention(thin) (@guaranteed C, Builtin.Int1) -> () {
+    bb0(%0 : $C, %1 : $Builtin.Int1):
+      strong_retain %0 : $C
+      cond_br %1, bb1, bb2
+    bb1:
+      br bb3
+    bb2:
+      br bb4
+    bb3:
+      cond_br %1, bb4a, bb5
+    bb4a:
+      br bb4
+    bb4:
+      br bb3
+    bb5:
+      strong_release %0 : $C
+      %10 = tuple ()
+      return %10 : $()
+    }
+    """
+    stRun(t, library, sil, ["arc-sequence-opts"]) { f in
+        t.check(stCount(f["aroundLoop"], "retain") == 0 && stCount(f["aroundLoop"], "release") == 0, "a pair around a loop, one of the whole and one of a part", f["aroundLoop"] ?? "")
+        t.check(stCount(f["needed"], "strong_retain") == 1 && stCount(f["needed"], "strong_release") == 1, "a pair that a use after an unknown call needs", f["needed"] ?? "")
+        t.check(stCount(f["oneSide"], "strong_retain") == 1 && stCount(f["oneSide"], "strong_release") == 1, "a release on one side only", f["oneSide"] ?? "")
+        t.check(stCount(f["twoEntries"], "strong_retain") == 1, "a cycle that is no loop", f["twoEntries"] ?? "")
     }
 }

@@ -7,8 +7,10 @@
 }
 @inline(never) func text(_ s: String) { print(s) }
 
-var log = 0, made = 0, gone = 0
-@inline(never) func note(_ n: Int) { log = (log &* 31 &+ n) % 1_000_003 }
+/// `log` depends on the order. `destroyed` does not: at a scope's end the order in which its
+/// variables are destroyed is up to the optimizer.
+var log = 0, destroyed = 0, made = 0, gone = 0
+@inline(never) func note(_ n: Int) { log = (log &* 31 &+ n) % 1_000_003; destroyed &+= n &* n }
 
 class Shape {
     var name: String, id: Int
@@ -208,8 +210,8 @@ let primes = [2, 3, 5, 7, 11, 13, 17]
 }
 
 shapes(); trees(); things(); closures(); strings(); accessors()
-say("left", made - gone); say("log", log)
-log = 0; made = 0; gone = 0
+say("left", made - gone); say("destroyed", destroyed)
+log = 0; destroyed = 0; made = 0; gone = 0
 // Everything once more: whatever is allocated once is there by now.
 let before = heap.liveCount
 shapes(); trees(); things(); closures(); strings(); accessors()
