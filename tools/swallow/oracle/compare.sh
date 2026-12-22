@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Compares Swallow's declaration checker with the pinned swiftc over real code.
 #
-#   tools/swallow/oracle/compare.sh [stdlib] [cases] [reached] [fixtures] [swallow] [kernel] [<program>...] [all]
+#   tools/swallow/oracle/compare.sh [build] [stdlib] [cases] [reached] [fixtures] [swallow] [kernel] [<program>...] [all]
 #
-# stdlib, a program, kernel, swallow (lib/swallow itself): every fact about every
+# build: only the comparison's own program. stdlib, a program, kernel, swallow (lib/swallow itself): every fact about every
 # declaration of that module. cases: vendor/swift-tests/embedded, one file at a time.
 # reached: the witness tables of reached.txt. fixtures: writes the files that the host
 # tests compare with (lib/swallow/tests/sema), if there is no difference.
@@ -34,10 +34,13 @@ if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-synta
     -module-name SwlFront -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" -emit-module \
     -emit-module-path $O/SwlFront.swiftmodule -emit-library -static -o $O/libSwlFront.a $O/src/*.swift 2> $O/front.log
 fi
+# The checker is built again only if it changed.
+if [[ ! -f $O/swallow-facts || -n "$(find $O/libSwlFront.a $T/facts_main.swift lib/swallow/swl_sema*.swift lib/swallow/swl_expr*.swift lib/swallow/swl_stmt*.swift -newer $O/swallow-facts | head -1)" ]]; then
 rm -rf $O/src $O/swallow-facts; mkdir -p $O/src
-for f in $(ls lib/swallow/*.swift | grep 'swl_\(sema\|expr\|stmt\)') $T/facts_main.swift; do { printf '@testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
+for f in $(ls lib/swallow/*.swift | grep 'swl_\(sema\|expr\|stmt\)') $T/facts_main.swift; do { printf '@_spi(RawSyntax) @_spi(ExperimentalLanguageFeatures) @_spi(Compiler) @testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
 "$SWIFT" -Onone -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
   -I $O $O/src/*.swift $O/libSwlFront.a -o $O/swallow-facts 2> $O/facts.log || { grep error: $O/facts.log; exit 1; }
+fi
 
 git ls-files 'vendor/swift-stdlib/*.swift' > $O/Swift.list
 status=0
@@ -86,6 +89,7 @@ stdlib() { echo "=== stdlib"; oracle Swift --stdlib "@$O/Swift.list"; facts Swif
 [[ "$1" != all ]] || set -- stdlib cases swallow $(ls "$CMD") reached
 for what in "$@"; do
   case "$what" in
+  build) ;;
   stdlib) stdlib ;;
   cases) echo "=== cases"; python3 $T/cases.py $O/swallow-facts $O/Swift.list $O/cases || status=1 ;;
   reached)
