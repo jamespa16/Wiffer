@@ -68,7 +68,7 @@ func runProgram(_ object: [UInt8]) -> (String, XStop) {
 
 func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
-    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("values", .returned)] {
+    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
         for level in ["Onone", "Osize"] {
             let what = name + " -" + level
@@ -103,8 +103,8 @@ func errorTests(_ t: Tests, _ library: Library) {
     let cases: [(String, String)] = [
         (f("  %0 = tuple ()\n  return %0"), ""),
         (f("  unreachable"), ""),
-        (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), "f: strong_retain: not supported"),
-        (f("  %0 = alloc_ref $C\n  %1 = tuple ()\n  return %1"), "f: alloc_ref: not supported"),
+        (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), ""),
+        (f("  %0 = alloc_ref $C\n  %1 = tuple ()\n  return %1"), "f: alloc_ref: no sil_vtable for C"),
         (f("  %1 = builtin \"nonsense\"(%0) : $Builtin.Int64\n  %2 = tuple ()\n  return %2", "(Builtin.Int64) -> ()", "%0 : $Builtin.Int64"), "f: builtin: nonsense: not supported"),
     ]
     for (sil, want) in cases {
