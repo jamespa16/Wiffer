@@ -251,4 +251,49 @@ func stTestSpecialize(_ t: Tests) {
         t.check(stContains(f["user"], "(Int, Square<Int>) -> Int"), "the call", f["user"] ?? "")
         t.check(stContains(f["user"], "partial_apply") && stContains(f["user"], "(@in_guaranteed Int, @in_guaranteed Int) -> @out Int"), "the closure keeps its type", f["user"] ?? "")
     }
+    t.section("two requirements that look the same in text")
+    // `init(_:)` and `init(cut:)`. With the first one for both, as sil-opt has it, `S_init` and
+    // `P_init` are inlined into each other for ever.
+    stSpecialize(t, library, """
+    import Builtin
+    import Swift
+    protocol P { init(_ x: Int); init(cut x: Int) }
+    struct S : P { @_hasStorage var x: Int; init(_ x: Int); init(cut x: Int) }
+    sil [transparent] [ossa] @P_init : $@convention(method) <Self where Self : P> (Int, @thick Self.Type) -> @out Self {
+    bb0(%0 : $*Self, %1 : $Int, %2 : $@thick Self.Type):
+      %3 = witness_method $Self, #P.init!allocator : <Self where Self : P> (Self.Type) -> (Int) -> Self : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %4 = apply %3<Self>(%0, %1, %2) : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil shared [transparent] [ossa] @S_init : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S {
+    bb0(%0 : $*S, %1 : $Int, %2 : $@thick S.Type):
+      %3 = function_ref @P_init : $@convention(method) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %4 = apply %3<S>(%0, %1, %2) : $@convention(method) <τ_0_0 where τ_0_0 : P> (Int, @thick τ_0_0.Type) -> @out τ_0_0
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil shared [transparent] [ossa] @S_cut : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S {
+    bb0(%0 : $*S, %1 : $Int, %2 : $@thick S.Type):
+      %3 = struct $S (%1 : $Int)
+      store %3 to [trivial] %0 : $*S
+      %5 = tuple ()
+      return %5 : $()
+    }
+    sil_witness_table shared S: P module main {
+      method #P.init!allocator: <Self where Self : P> (Self.Type) -> (Int) -> Self : @S_init
+      method #P.init!allocator: <Self where Self : P> (Self.Type) -> (Int) -> Self : @S_cut
+    }
+    sil [ossa] @start : $@convention(thin) (Int, @thick S.Type) -> S {
+    bb0(%0 : $Int, %1 : $@thick S.Type):
+      %2 = alloc_stack $S
+      %3 = function_ref @S_init : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S
+      %4 = apply %3(%2, %0, %1) : $@convention(witness_method: P) (Int, @thick S.Type) -> @out S
+      %5 = load [trivial] %2 : $*S
+      dealloc_stack %2 : $*S
+      return %5 : $S
+    }
+    """, ["mandatory-performance-optimizations"], embedded: true) { f, _ in
+        t.check(stContains(f["start"], "witness_method $S, #P.init!allocator"), "the call stays", f["start"] ?? "")
+    }
 }
