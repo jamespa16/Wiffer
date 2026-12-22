@@ -365,6 +365,29 @@ extension SlwFunctionLowering {
         guard n == cases.count || n == cases.count + 1, n > 0 else { throw SlwError("as many values as cases were expected") }
         // Without a default the last case is what is left.
         var out = scalars(try value(i, n))
+        if n > 4 {
+            // Many cases that are constants (a raw value): a switch, which codegen makes
+            // arithmetic or a table.
+            var all: [[Int32]] = [], isConstant = out.count == list.count && !out.isEmpty
+            for x in out where f.constant(x) == nil { isConstant = false }
+            for k in 0 ..< n - 1 where isConstant {
+                let x = scalars(try value(i, k + 1))
+                if x.count != list.count { throw SlwError("a value of another type") }
+                for v in x where f.constant(v) == nil { isConstant = false }
+                all.append(x)
+            }
+            if isConstant {
+                let end = f.block(), params = list.map { f.param(end, $0.type) }, other = f.block()
+                var targets: [(Int, CgBlockID)] = []
+                for k in 0 ..< n - 1 { targets.append((cases[k], f.block())) }
+                try dispatch(l, &s, targets, other: other)
+                for (k, t) in targets.enumerated() { f.start(t.1); f.jump(end, all[k]) }
+                f.start(other); f.jump(end, out)
+                f.start(end)
+                try define(i, value(params))
+                return
+            }
+        }
         for (k, c) in cases.enumerated() where k + 1 < n {
             let test = try isCase(l, c, &s), x = scalars(try value(i, k + 1))
             guard x.count == list.count, out.count == list.count else { throw SlwError("a value of another type") }
