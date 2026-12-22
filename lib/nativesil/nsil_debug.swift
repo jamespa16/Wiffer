@@ -75,6 +75,8 @@ func nsilStripDeref(_ d: BridgedInstruction, _ i: Int) {
     u.unlink()
     u.link(to: undef)
   }
+  // Without a load nothing of the operand is left.
+  if loads.isEmpty { nsilKillOperand(d, i, BridgedType()); return }
   let new = replaceArgument(m, b, i, type.getObjectType())
   for l in loads {
     nsilReplaceUses(l, with: new)

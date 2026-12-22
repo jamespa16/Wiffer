@@ -89,7 +89,9 @@ final class SoptCallees {
       let table = module.vTables.first { $0.specializedType == t.getObjectType() } ?? module.vTable(of: d)
       if let e = table?.entries.first(where: { $0.method.kind == .deallocator }) { return .init(functions: [e.implementation]) }
       // Upstream asks for the function by its symbol, so SIL text without vtables has it too.
-      if let n = soptDeallocatorSymbol(c), let f = module.function(named: n) { return .init(functions: [f.bridged]) }
+      for prefix in ["$s", "$e"] {
+        if let n = soptDeallocatorSymbol(c, prefix: prefix), let f = module.function(named: n) { return .init(functions: [f.bridged]) }
+      }
       return .unknown
     }
     return deinits[d] ?? .unknown

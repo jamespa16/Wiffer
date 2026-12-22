@@ -574,7 +574,10 @@ public struct BridgedBuilder {
     return i
   }
   public func createSwitchEnumInst(_ v: BridgedValue, _ def: OptionalBridgedBasicBlock, _ cases: UnsafeRawPointer?, _ n: Int) -> Inst {
-    switchEnum(.switchEnumInst, v, def, cases, n)
+    let i = switchEnum(.switchEnumInst, v, def, cases, n)
+    // deriveForwardingOwnership in SILBuilder.cpp
+    if v.getOwnership() == .None, let f = function, !v.getType().isTrivial(f) { i.node.storedOwnership = .Owned }
+    return i
   }
   public func createSwitchEnumAddrInst(_ v: BridgedValue, _ def: OptionalBridgedBasicBlock, _ cases: UnsafeRawPointer?, _ n: Int) -> Inst {
     switchEnum(.switchEnumAddrInst, v, def, cases, n)

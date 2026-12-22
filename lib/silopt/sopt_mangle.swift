@@ -80,9 +80,9 @@ private struct SoptMangler {
   }
 }
 
-/// `$s4test1XCfD`, the symbol of a class's deallocating deinit. Repeated words, which the
+/// `$s4test1XCfD`, the symbol of a class's deallocating deinit; Embedded Swift's start with `$e`. Repeated words, which the
 /// mangling abbreviates, are not: such a name finds no function.
-func soptDeallocatorSymbol(_ c: ClassDecl) -> String? {
+func soptDeallocatorSymbol(_ c: ClassDecl, prefix: String) -> String? {
   var r = "", d: Decl = c, steps = 0
   while let n = d as? NominalTypeDecl, let parent = n.nsilParent, steps < 100 {
     let name = String(n.nsilName)
@@ -92,7 +92,7 @@ func soptDeallocatorSymbol(_ c: ClassDecl) -> String? {
   }
   guard d is ModuleDecl else { return nil }
   let module = String(d.nsilName)
-  return "$s" + (module == "Swift" ? "s" : String(module.utf8.count) + module) + r + "fD"
+  return prefix + (module == "Swift" ? "s" : String(module.utf8.count) + module) + r + "fD"
 }
 
 /// 128 bits of FNV-1a as hexadecimal digits.

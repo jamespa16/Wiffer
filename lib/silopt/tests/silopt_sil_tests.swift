@@ -34,6 +34,7 @@ func stTestSil(_ t: Tests) {
     stTestFieldCount(t, library)
     stTestDebugVariables(t, library)
     stTestLibrary(t, library)
+    stTestLikeUpstream(t, library)
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin
@@ -47,6 +48,71 @@ func stTestSil(_ t: Tests) {
     }
     """, ["ownership-model-eliminator"]) { f in
         t.check(stHas(f["f"], "store %0 to %1") && !stHas(f["f"], "debug_value"), "the variable is still in memory", f["f"] ?? "")
+    }
+}
+
+/// Details that whole programs showed; the expected text is what sil-opt prints.
+private func stTestLikeUpstream(_ t: Tests, _ library: StxTypeTable) {
+    t.section("as upstream")
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    struct Pair { var a, b: Int }
+    sil @f : $@convention(thin) (Pair) -> () {
+    bb0(%0 : $Pair):
+      %1 = alloc_stack $Pair
+      store %0 to %1 : $*Pair
+      debug_value %1 : $*Pair, let, name "a", transform {
+      bb0(%0 : $*Pair):
+        %1 = struct_element_addr %0 : $*Pair, #Pair.a
+        %2 = load %1 : $*Int
+        return %2 : $Int
+      }
+      dealloc_stack %1 : $*Pair
+      %5 = tuple ()
+      return %5 : $()
+    }
+    """, ["dead-store-elimination"]) { f in
+        t.check(stHas(f["f"], "debug_value undef : $*Pair, let") && stHas(f["f"], "struct_element_addr undef : $*Pair") && !stHas(f["f"], "store"),
+                "a variable that nothing loads any more", f["f"] ?? "")
+    }
+    stRun(t, library, """
+    import Swift
+    class X {}
+    sil @f : $@convention(thin) (@in_guaranteed Optional<X>) -> () {
+    bb0(%0 : $*Optional<X>):
+      switch_enum_addr %0 : $*Optional<X>, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2
+    bb1:
+      %2 = tuple ()
+      return %2 : $()
+    bb2:
+      unreachable
+    }
+    """, ["simplification"]) { f in
+        t.check(stHas(f["f"], "bb2, forwarding: @owned"), "a switch forwards as owned what has no ownership", f["f"] ?? "")
+    }
+    // Without a vtable the deinit is found by its symbol.
+    for prefix in ["$s", "$e"] {
+        stRun(t, library, """
+        import Swift
+        final class Box { init(); deinit }
+        sil @\(prefix)4main3BoxCfD : $@convention(method) (@owned Box) -> () {
+        bb0(%0 : $Box):
+          dealloc_ref %0 : $Box
+          %2 = tuple ()
+          return %2 : $()
+        }
+        sil @f : $@convention(thin) () -> () {
+        bb0:
+          %0 = alloc_ref [stack] $Box
+          strong_release %0 : $Box
+          dealloc_stack_ref %0 : $Box
+          %3 = tuple ()
+          return %3 : $()
+        }
+        """, ["release-devirtualizer"]) { f in
+            t.check(stHas(f["f"], "begin_dealloc_ref %0") && stHas(f["f"], "4main3BoxCfD") && !stHas(f["f"], "strong_release"), "devirtualized \(prefix)", f["f"] ?? "")
+        }
     }
 }
 
