@@ -8,6 +8,7 @@ let programBase: UInt64 = 0x1_0000_0000
 /// A SIL text through the loader and the lowering of `roots` (nil: what a program is linked from).
 struct Lowered {
     var errors: [SldError] = []
+    var invalid: [String] = []
     var problems: [SlwProblem] = []
     var object: [UInt8]? = nil
     var failure = ""
@@ -26,7 +27,7 @@ final class Library {
     }
 }
 
-@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false, _ options: SlwOptions = SlwOptions()) -> Lowered {
+@inline(never) func lowerText(_ library: Library, _ text: [UInt8], _ mode: StxMode, all: Bool = false, verify: Bool = true, _ options: SlwOptions = SlwOptions()) -> Lowered {
     var r = Lowered()
     let reader = StxReader(library.ctx, text, mode: mode)
     var items: [StxItem] = []
@@ -35,6 +36,12 @@ final class Library {
     for i in items { if case .declaration(let d) = i { types.add(d) } }
     let l = SldLoader(types)
     r.errors = l.load(items)
+    if verify {
+        let context = NsilContext(l.module)
+        for f in l.module.functions where slwHasBody(f) {
+            for e in sldVerify(f, context, limit: 3) { r.invalid.append(f.name.string + ": " + e.text) }
+        }
+    }
     do {
         let m = SlwModule(l.module, SlwLayouts(l.ast), options)
         m.lower(roots: l.module.functions.filter { all ? slwHasBody($0) : m.isRoot($0) })
@@ -68,7 +75,7 @@ func runProgram(_ object: [UInt8]) -> (String, XStop) {
 
 func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
-    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned)] {
+    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
         for (level, words) in [("Onone", false), ("Osize", false), ("Osize", true)] {
             let what = name + " -" + level + (words ? ", copying words" : "")
@@ -77,6 +84,7 @@ func programTests(_ t: Tests, _ library: Library) {
             options.copiesWords = words
             let r = lowerText(library, sil, .printed, options)
             t.check(r.errors.isEmpty, what + ": loads", r.errors.first?.message ?? "")
+            t.check(r.invalid.isEmpty, what + ": is valid SIL", r.invalid.first ?? "")
             guard let object = r.object else { t.check(false, what + ": lowers", r.failure); continue }
             let (out, stop) = runProgram(object)
             t.check(stop == end, what + ": how it ends", describe(stop))
@@ -231,7 +239,7 @@ func mutants(_ t: Tests, _ text: [UInt8]) {
                 let x = f.count > 200 ? swapped(f, 1 + rng.below(3), &rng) : f
                 if x != f && parses(x) { m += x; changed += 1 } else { m += f }
             }
-            let r = lowerText(library, m, .source, all: true)
+            let r = lowerText(library, m, .source, all: true, verify: false)
             lowered += r.functions; refused += r.problems.count; unloaded += r.errors.count
             for p in r.problems { causes[p.message, default: 0] += 1 }
         }

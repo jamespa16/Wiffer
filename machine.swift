@@ -237,4 +237,5 @@ enum Machine {
     @inline(__always) static func mmioWrite8(_ p: UnsafeMutableRawPointer, _ v: UInt8) { wm_mmio_write8(p, v) }
     @inline(__always) static func mmioWrite16(_ p: UnsafeMutableRawPointer, _ v: UInt16) { wm_mmio_write16(p, v) }
     @inline(__always) static func mmioWrite32(_ p: UnsafeMutableRawPointer, _ v: UInt32) { wm_mmio_write32(p, v) }
+    @inline(__always) static func mmioWrite64(_ p: UnsafeMutableRawPointer, _ v: UInt64) { wm_mmio_write64(p, v) }
 }
