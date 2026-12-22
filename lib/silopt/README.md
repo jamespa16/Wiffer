@@ -29,6 +29,10 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_specialize_clone.swift`, `sopt_specialize_casts.swift` | the body: arguments and results that become direct, casts of what is loadable now |
 | `sopt_specialize_calls.swift` | applies, partial applies and reabstraction thunks of a specialised function |
 | `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
+| `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
+| `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
+| `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
+| `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
 ## Using it
@@ -67,6 +71,20 @@ all the others work on both forms. The lowering itself, the module pass
 it the pass manager also lowers functions that are loaded later, and inlining a body with
 ownership into a function without lowers the clone.
 
+## From SILGen's output
+
+`sopt_mand_*.swift` are passes of the diagnostic pipeline that upstream has in C++: they make
+raw SIL into what everything else expects, and report errors through the module's
+`diagnosticHandler`. So far these are the ones in the table above; `definite-init` and what
+comes after it are missing, so swiftc's output of `-emit-silgen` doesn't get through yet.
+
+`mandatory-linker` brings the bodies of `shared` functions of other modules. With
+`SoptOptions.isEmbedded` it brings all that can be reached, and `linkedFunctions`: upstream
+asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for those that are
+`@used`, and here the client says which they are. `functionLoader` has to be set.
+
+`preservesDebugInfo` is -Onone: a `debug_value` counts as a use.
+
 ## Which C++ passes matter
 
 199 of the 321 runs in swiftc's performance pipeline are passes in C++, which `manager.run`
@@ -98,6 +116,10 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   `embedded_infinite_conformance_specialization`.
 - `@_semantics("optimize.sil.specialize.generic.size.never")` is not asked about, since the
   module doesn't say which functions are compiled for size. Embedded ignores it anyway.
+- `raw-sil-inst-lowering` reports an error for `assign_or_init` (`@storageRestrictions`), and
+  `closure-lifetime-fixup` for `copy_block_without_escaping` (Objective-C). With opaque values
+  the latter keeps copies that upstream elides.
+- Checked truncations whose sign bit is known are not simplified in the mandatory passes.
 - Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
   of references or addresses, and does no speculation on classes.
@@ -143,6 +165,8 @@ there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in
                                   and @lowering are what is here of a pipeline
     SILOPT_STDLIB=Swift.sil       bodies and tables of the library, on demand (`sil-opt
                                   -module-name Swift Swift.swiftmodule/x86_64-….swiftmodule`)
+    SILOPT_LINK=names             as the frontend links in Embedded Swift: with these functions,
+                                  one a line; prints which functions there are at the end
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
