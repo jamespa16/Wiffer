@@ -330,6 +330,14 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
 /// same message as we do. Upstream's tests don't notice, because sil-opt verifies only after
 /// a pass, and these passes repair it. Only the check of the input is left out.
 let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil"]
+/// Single functions that aren't valid, before the passes or after them; the rest of their files
+/// is checked. lib/silload's tests have the same ones.
+let stInvalidFunctions = [
+    // The macOS library's array buffer has other fields than ours.
+    ("cse_ossa_nontrivial.sil", "test_rauwfailsandthensucceeds"), ("escape_effects_objc.sil", "array_adopt_storage"),
+    // Returns a Wrapper for a Klass; upstream doesn't check return_borrow.
+    ("escape_effects.sil", "borrow_accessor2"),
+]
 
 /// Loads the file and runs one RUN line's passes. The errors.
 func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ text: [UInt8], _ path: String, _ r: inout StUpstreamResults, _ verbose: Bool) -> String {
@@ -340,13 +348,18 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         var input: Set<String> = []
         for f in l.module.functions { input.insert(f.name.string) }
         let m = SoptPassManager(l.module, run.options)
-        if run.verifiesInput && !stInvalidInputs.contains(where: { path.hasSuffix("/" + $0) }) && !m.verifyModule() { result = "input: " + (m.errors.first.map { "\($0.message) in \($0.function)" } ?? ""); return }
+        func isUnknown(_ e: SoptError) -> Bool { !stInvalidFunctions.contains { path.hasSuffix("/" + $0.0) && $0.1 == e.function } }
+        if run.verifiesInput && !stInvalidInputs.contains(where: { path.hasSuffix("/" + $0) }) {
+            m.verifyModule()
+            if let e = m.errors.first(where: isUnknown) { result = "input: \(e.message) in \(e.function)"; return }
+            m.clearErrors()
+        }
         if verbose { m.willRun = { n, f in print("    \(n) \(f?.name.string ?? "")") } }
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
         s.clock += Int(clock() - start)
         if verbose && getenv("SILOPT_PRINT") != nil { print(String(decoding: stPrint(l, items, types: run.printsTypes), as: UTF8.self)) }
-        if let e = m.errors.first { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
+        if let e = m.errors.first(where: isUnknown) { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
         s.clean += 1
         if let tool = getenv("SILOPT_ORACLE") {
             let theirs = stOracle(String(cString: tool), path, run, library, input), ours = stBodies(l, input)
