@@ -153,6 +153,38 @@ func optimizerTests(_ t: Tests) {
     chainTests(t)
     storeTests(t)
     sameTests(t)
+    unreachedTests(t)
+}
+
+/// CgModule.unreached: only what went away with a branch that was decided.
+private func unreachedTests(_ t: Tests) {
+    t.section("calls that are never reached")
+    func check(_ name: String, _ want: [String], _ build: (CgModule, CgFunction, Int32) throws(CgError) -> Void) {
+        let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
+        do throws(CgError) {
+            let sig = try m.signature(CgSignature(.c, [CgParam(.i64)], [.i64]))
+            f.begin(symbol: m.symbol("f"), sig: sig)
+            try build(m, f, sig)
+            try m.compile(f)
+            let got = m.unreached.map { m.symbols[Int($0.from)].name + " " + m.symbols[Int($0.to)].name }
+            t.check(got == want, name, "\(got), want \(want)")
+        } catch { t.check(false, name, error.message) }
+    }
+    /// if c { x() } else { y() }
+    func diamond(_ f: CgFunction, _ c: Int32, _ x: Int32, _ y: Int32, _ sig: Int32) {
+        let a = f.block(), b = f.block()
+        f.br(c, a, [], b, [])
+        f.start(a); f.ret([f.call(x, sig, [f.arg(0)])])
+        f.start(b); f.ret([f.call(y, sig, [f.arg(0)])])
+    }
+    check("a branch that is decided", ["f y"]) { m, f, sig in diamond(f, f.iconst(.i1, 1), m.symbol("x"), m.symbol("y"), sig) }
+    check("one that isn't", []) { m, f, sig in diamond(f, f.icmp(.eq, f.arg(0), f.iconst(.i64, 3)), m.symbol("x"), m.symbol("y"), sig) }
+    check("the other way calls it, too", []) { m, f, sig in diamond(f, f.iconst(.i1, 1), m.symbol("x"), m.symbol("x"), sig) }
+    check("after a trap", ["f x"]) { m, f, sig in f.trapif(f.iconst(.i1, 1)); f.ret([f.call(m.symbol("x"), sig, [f.arg(0)])]) }
+    check("a block that nothing leads to: lost before", []) { m, f, sig in
+        f.ret([f.arg(0)])
+        f.start(f.block()); f.ret([f.call(m.symbol("x"), sig, [f.arg(0)])])
+    }
 }
 
 /// cgemit.swift: functions that are the same are written once.

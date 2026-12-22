@@ -99,6 +99,8 @@ final class CgOptimizer {
     /// By value number: it isn't negative, in this block and below.
     private let signBlock = CgVec<Int32>()
     private let live = CgVec<Bool>(), visited = CgVec<Bool>()
+    /// The symbols that instructions refer to which are unreachable since this round.
+    private let cut = CgVec<Int32>()
     /// The instructions of each block after the pass, as indices.
     private let list = CgVec<Int32>(), listStart = CgVec<Int32>(), listCount = CgVec<Int32>()
     /// Constants, which all go to the start of the entry block.
@@ -697,11 +699,30 @@ final class CgOptimizer {
             let blk = f.blocks[cfg.order[k]]
             for i in blk.first..<(blk.first + blk.count) { f.forEachUse(f.insts[i]) { uses[$0] += 1 } }
         }
+        cut.removeAll()
         for k in 0..<cfg.order.count {
             let b = cfg.order[k]
             if live[b] { visit(b) }
         }
+        reportCut()
         rebuild()
+    }
+
+    /// What this round proved unreachable: blocks that a decided branch doesn't go to any
+    /// more, and what stands after a check that always traps. The functions that they refer
+    /// to, and what is left does not, go to `module.unreached`. (Not blocks that nothing
+    /// led to before: no branch was decided for them here, so losing their calls is not
+    /// explained by it.)
+    private func reportCut() {
+        for k in 0..<cfg.order.count where !visited[cfg.order[k]] {
+            let blk = f.blocks[cfg.order[k]]
+            for i in blk.first..<(blk.first + blk.count) where f.insts[i].sym >= 0 { cut.append(f.insts[i].sym) }
+        }
+        if cut.count == 0 { return }
+        var left: Set<Int32> = []
+        for k in 0..<list.count where f.insts[list[k]].sym >= 0 { left.insert(f.insts[list[k]].sym) }
+        for k in 0..<prelude.count where f.insts[prelude[k]].sym >= 0 { left.insert(f.insts[prelude[k]].sym) }
+        for k in 0..<cut.count where left.insert(cut[k]).inserted { f.module.unreached.append(CgReference(from: f.symbol, to: cut[k])) }
     }
 
     /// The edges from `p` to `b`: `body` gets where the arguments are in the pool, and which.
@@ -742,7 +763,10 @@ final class CgOptimizer {
             }
         }
         let blk = f.blocks[b]
-        for i in blk.first..<(blk.first + blk.count) where !instruction(i) { break }
+        for i in blk.first..<(blk.first + blk.count) where !instruction(i) {
+            for j in (i + 1)..<max(i + 1, blk.first + blk.count) where f.insts[j].sym >= 0 { cut.append(f.insts[j].sym) }
+            break
+        }
         listCount[b] = Int32(list.count) - listStart[b]
         visited[b] = true
         knownBlock = b

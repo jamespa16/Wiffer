@@ -278,6 +278,13 @@ final class SlwModule {
         return try cg { () throws(CgError) in try module.finish() }
     }
     /// After finish(): functions that are in the object only as parts of their callers.
+    /// References in code that the back end proved unreachable: caller, tab, what it referred to.
+    var unreached: [String] {
+        module.unreached.compactMap { r in
+            let to = module.symbols[Int(r.to)].name
+            return to.hasPrefix(".L") ? nil : module.symbols[Int(r.from)].name + "\t" + to
+        }
+    }
     var inlinedAway: [String] { module.inliner.dropped.map { module.symbols[Int($0)].name } }
 }
 

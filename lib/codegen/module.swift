@@ -36,6 +36,9 @@ struct CgOptions {
 
 enum CgLinkage: UInt8 { case external, hidden, `internal`, weak, weakHidden }
 
+/// The function `from` refers to the symbol `to`.
+struct CgReference { var from: Int32, to: Int32 }
+
 struct CgSymbol {
     var name: String
     var object: Int32
@@ -90,6 +93,9 @@ final class CgModule {
     private var constants: [(key: CgPoolKey, symbol: Int32)] = []
     private(set) lazy var compiler = CgCompiler(self)
     private(set) lazy var optimizer = CgOptimizer(self)
+    /// References that went away because the optimizer proved that the code with them is
+    /// never reached; whoever checks an object against its source needs them.
+    var unreached: [CgReference] = []
     private(set) lazy var inliner = CgInliner(self)
     private lazy var merger = CgStoreMerger()
 

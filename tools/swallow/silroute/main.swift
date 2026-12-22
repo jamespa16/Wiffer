@@ -10,7 +10,8 @@ private func usage() -> Int32 {
     print("       silroute missing <stdlib.decls> <file.sil>         what can't be lowered yet, over all functions")
     print("       silroute ops <stdlib.decls> <file.sil>             how often each instruction and builtin occurs")
     print("       silroute check <file.sil> <program> [entry]        whether all that the program uses is in it (entry: main);")
-    print("           what file.o.inlined names is looked for in its callers' code")
+    print("           what program.o.inlined names is looked for in its callers' code; program.o.unreached has a line")
+    print("           caller<tab>callee for each function whose uses in a caller were all proven unreachable")
     return 2
 }
 

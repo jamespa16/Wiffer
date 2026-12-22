@@ -67,5 +67,33 @@ if [[ $bad == 0 ]]; then
   done
   rm -f "$b".bad*
 fi
+# A function that is only used where the back end proved that nothing gets is no mistake
+# (program.o.unreached). It is one without that list, and it is one if a call is simply gone.
+lost() { # <what> <sil> <elf> <callee>
+  if "$W/silroute" check "$2" "$3" > "$c.lost.check" 2>&1; then echo "BAD  check: $1: nothing found"; bad=$((bad + 1))
+  elif grep -qF "a function is used and isn't there" "$c.lost.check" && grep -qF "@$4 in @" "$c.lost.check"; then echo "same check: $1: found"; same=$((same + 1))
+  else echo "BAD  check: $1: not what it found"; head -3 "$c.lost.check"; bad=$((bad + 1)); fi
+}
+c="$W/classes/Osize"
+if [[ $bad == 0 && -f "$c.our.elf" ]]; then
+  # The functions that went away, with the lists of them.
+  if "$W/silroute" check "$c.sil" "$c.our.elf" | grep -q '; [1-9][0-9]* uses in code that is never reached;'; then
+    cp "$c.our.elf" "$c.lost.elf"; : > "$c.lost.o.unreached"
+    gone="$(comm -23 <(cut -f2 "$c.our.o.unreached" | sort -u) <(llvm-nm --defined-only "$c.our.elf" | awk '{print $NF}' | sort -u) |
+      while IFS= read -r f; do grep -qF "sil shared @$f : " "$c.sil" || grep -qF "@$f : " "$c.sil" && echo "$f" && break; done)"
+    lost "no list of what is unreachable" "$c.sil" "$c.lost.elf" "$gone"
+  else echo "BAD  check: nothing in classes is unreachable any more: another example is needed"; bad=$((bad + 1)); fi
+  # One call taken out of the SIL, the only one of its function, which returns nothing.
+  f="$(perl -e '
+    while (<>) { while (/function_ref \@(\S+) :/g) { $n{$1}++ } $sil{$1} = 1 if /^sil .*?\@(\S+) : .*\{/; $in = /\@main / ? 1 : 0 if /^sil /;
+      $r{$1} = $2 if /^  (%\d+) = function_ref \@(\S+) :/; push @c, $r{$1} if /^  %\d+ = apply (%\d+)\(.*-> \(\)/ && $in }
+    for (@c) { if (defined $_ && $n{$_} == 1 && $sil{$_}) { print; last } }' "$c.sil")"
+  F="$f" perl -pe '$r = $1 if /^  (%\d+) = function_ref \@\Q$ENV{F}\E :/; $r = "" if /^\}/; s/^(  %\d+ = )apply \Q$r\E\(.*/$1tuple ()/ if $r;' "$c.sil" > "$c.lost.sil"
+  if [[ -n "$f" ]] && "$W/silroute" object "$DECLS" "$c.lost.sil" "$c.lost.o" > "$c.lost.log" 2>&1 &&
+     "$W/wld" "${LINK[@]}" "$c.lost.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$c.lost.elf" >> "$c.lost.log" 2>&1; then
+    lost "a call that is gone" "$c.sil" "$c.lost.elf" "$f"
+  else echo "BAD  check: no program without the call of '$f'"; tail -3 "$c.lost.log"; bad=$((bad + 1)); fi
+  rm -f "$c".lost*
+fi
 echo "$same the same, $bad bad"
 [[ $bad == 0 ]]
