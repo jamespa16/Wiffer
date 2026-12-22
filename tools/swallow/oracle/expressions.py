@@ -10,6 +10,8 @@
       lib/swallow/swl_expr_facts.swift. The end is where the last token starts.
   expressions.py diff ORACLE SWALLOW [--show N] [--allow FILE] [--by-file]
       Compares two such files node by node.
+  expressions.py fixture ORACLE SWALLOW OUT [--allow FILE]
+      Writes the second, for the host tests, if the two agree.
 
 Everything is read from `-dump-ast -dump-ast-format json`. A declaration of the
 stdlib is named by its place in vendor/swift-stdlib, through its USR, so a program can
@@ -213,7 +215,14 @@ def diff(argv):
     print('\n%d same, %d different' % (sum(same.values()), total))
     return 1 if total else 0
 
+def fixture(argv):
+    if diff(argv[:2] + argv[3:] + ['--show', '3']): return 1
+    lines = [l.rstrip('\n').split(':', 1)[1].encode() for l in open(argv[1])]
+    with open(argv[2], 'wb') as f: f.write(b'\n'.join(sorted(lines)) + b'\n')
+    print('%s: %d facts' % (argv[2], len(lines)))
+    return 0
+
 if __name__ == '__main__':
-    commands = {'usrs': usrs, 'facts': facts, 'diff': diff}
+    commands = {'usrs': usrs, 'facts': facts, 'diff': diff, 'fixture': fixture}
     if len(sys.argv) < 3 or sys.argv[1] not in commands: sys.exit(__doc__)
     sys.exit(commands[sys.argv[1]](sys.argv[2:]))

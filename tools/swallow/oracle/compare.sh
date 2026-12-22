@@ -8,8 +8,8 @@
 # reached: the witness tables of reached.txt. fixtures: writes the files that the host
 # tests compare with (lib/swallow/tests/sema), if there is no difference.
 #
-# x:<program>, x:lib/<library>: every expression, pattern and loop of the bodies of that
-# program or of one library by itself (expressions.py), with the time for each.
+# x:<program>, x:lib/<library>, x:<file>.swift: every expression, pattern and loop of the bodies of that
+# program, or of one library or file by itself (expressions.py), with the time for each.
 #
 # The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
 # $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
@@ -66,8 +66,9 @@ program() {
   differences "$n"
 }
 bodies() {
-  local what="$1" n flags=(); n="$(basename "$what")"
+  local what="$1" n flags=(); n="$(basename "$what" .swift)"
   case "$what" in
+  *.swift) flags=(--flag=-parse-as-library); echo "$what" > "$O/$n.list" ;;
   lib/*) flags=(--flag=-parse-as-library); ls "$what"/*.swift > "$O/$n.list" ;;
   *) grep '\.swift$' "$CMD/$n" > "$O/$n.list" ;;
   esac
@@ -99,6 +100,11 @@ for what in "$@"; do
       python3 $T/oracle.py facts "$O/$n.oracle" --module main --flag=-parse-as-library "$F/$n.swift"
       facts main "$F/$n.swift" "$O/$n"
       python3 $T/oracle.py fixture "$O/$n.oracle" "$O/$n.facts" "$F/$n.facts" | tail -1
+    done
+    F=lib/swallow/tests/expr
+    for n in calls statements; do
+      SHOW=0 bodies "$F/$n.swift"
+      python3 $T/expressions.py fixture "$O/$n.x" "$O/$n.y" "$F/$n.facts" --allow $T/allow-expressions.txt || status=1
     done ;;
   x:*) bodies "${what#x:}" ;;
   *) program "$what" ;;

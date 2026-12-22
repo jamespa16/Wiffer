@@ -2,7 +2,7 @@
 // tests/sema/*.facts and stdlib.digest are written by tools/swallow/oracle/oracle.py
 // `fixture`, which refuses while there is a difference from the pinned toolchain.
 
-private let swlSemaCases = "lib/swallow/tests/sema/"
+let swlSemaCases = "lib/swallow/tests/sema/"
 
 func swlSemaTests(_ t: Tests) {
     t.section("checker: the stdlib")
@@ -19,7 +19,7 @@ func swlSemaTests(_ t: Tests) {
 }
 
 /// A program with the real standard library, as it is compiled for Wiffer.
-private func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema {
+func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema {
     var configuration = SwlBuildConfiguration()
     configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
     let front = SwlFrontEnd(configuration: configuration)
@@ -30,7 +30,7 @@ private func swlSema(_ stdlib: [SwlSource], _ main: SwlSource?) -> SwlSema {
     return SwlSema(front)
 }
 
-private func swlErrors(_ sema: SwlSema) -> String {
+func swlErrors(_ sema: SwlSema) -> String {
     sema.diagnostics.prefix(20).map { sema.front.format($0) }.joined(separator: "\n")
 }
 
@@ -42,7 +42,7 @@ private func swlTestStdlibFacts(_ t: Tests, _ stdlib: [SwlSource]) {
     sema.checkAll(sema.modules[1])
     let checked = hostMillis()
     t.equal(swlErrors(sema), "", "no errors")
-    t.equal(sema.needsExpressionChecker.count, 1, "variables whose type the expression checker has to find")
+    t.equal(sema.needsExpressionChecker.count, 0, "variables whose type could not be found")
     var files: [String: (count: Int, sum: UInt64)] = [:]
     var facts = 0
     sema.facts(of: sema.modules[1]) { line in
@@ -81,11 +81,11 @@ private func swlTestFacts(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
 }
 
 /// errors.swift has the messages for each line in a comment at its end.
-private func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource]) {
-    let path = swlSemaCases + "errors.swift"
+func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource], _ path: String = swlSemaCases + "errors.swift", check: (SwlSema) -> Void = { _ in }) {
     let bytes = t.readFile(path) ?? []
     let sema = swlSema(stdlib, SwlSource(path: path, bytes: bytes))
     sema.checkAll(sema.modules[2])
+    check(sema)
     let file = sema.front.modules[2].files[0]
     var got: [Int: [String]] = [:]
     for d in sema.diagnostics { got[file.location(d.range.start).line, default: []].append(d.message) }
@@ -98,9 +98,9 @@ private func swlTestErrors(_ t: Tests, _ stdlib: [SwlSource]) {
     t.check(sema.diagnostics.count > 50, "messages")
 }
 
-private func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift.txt") ?? []) }
+func swlMini() -> SwlSource { SwlSource(path: "mini.swift", bytes: hostReadFile(swlSemaCases + "mini.swift.txt") ?? []) }
 
-private func swlMiniSema(_ source: [UInt8], stdlib: SwlSource) -> SwlSema {
+func swlMiniSema(_ source: [UInt8], stdlib: SwlSource) -> SwlSema {
     let front = SwlFrontEnd()
     _ = front.addModule("Swift", [stdlib])
     _ = front.addModule("main", [SwlSource(path: "t.swift", bytes: source)])
