@@ -155,7 +155,7 @@ extension SlwFunctionLowering {
         // Memory.
         case .allocStackInst:
             guard let v = i as? AllocStackInst else { throw SlwError("no type") }
-            try define(i, try storage(try layout(v.type.objectType)))
+            if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType))) }
         case .loadInst:
             guard let v = i as? LoadInst else { throw SlwError("no type") }
             let l = try layout(v.type)

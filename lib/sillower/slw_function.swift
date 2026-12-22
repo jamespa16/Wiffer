@@ -17,6 +17,8 @@ final class SlwFunctionLowering {
     /// Coroutines that were begun: their two tokens and their signature.
     var coroutines: [SwiftObject: (Int32, Int32, Int32)] = [:]
     var stackAllocs: [(address: Int32, old: Int32)] = []
+    /// Where alloc_stacks are in `stackSlot` (shareStack).
+    var stackOffsets: [SwiftObject: Int] = [:], stackSlot: Int32 = -1
     /// Those that haven't ended, the last one last; and how it is at the start of a block.
     var open: [SwiftObject] = []
     private var openAt: [SwiftObject: [SwiftObject]] = [:]
@@ -132,6 +134,7 @@ final class SlwFunctionLowering {
             }
             blocks[SwiftObject(b)] = x
         }
+        shareStack(order)
         try arguments(entry)
         for (n, b) in order.enumerated() {
             if n > 0, let x = blocks[SwiftObject(b)] {
@@ -152,6 +155,34 @@ final class SlwFunctionLowering {
                 }
             }
         }
+    }
+
+    /// One slot for all alloc_stacks, where those that never live at once share memory: what is
+    /// open is the same on every way to a block. If that isn't so, each has its own.
+    private func shareStack(_ order: [BasicBlock]) {
+        struct Item: Equatable { var object: SwiftObject, end: Int }
+        var openAt: [SwiftObject: [Item]] = [:], offsets: [SwiftObject: Int] = [:], size = 0, align = 1
+        for b in order {
+            var open = openAt[SwiftObject(b)] ?? []
+            for i in b.instructions {
+                if let a = i as? AllocStackInst {
+                    guard let l = try? layout(a.type.objectType), !l.isDynamic, l.size <= SlwFunctionLowering.maxSlot else { return }
+                    let start = (open.reduce(0) { max($0, $1.end) } + l.align - 1) & -l.align
+                    offsets[SwiftObject(a)] = start
+                    open.append(Item(object: SwiftObject(a), end: start + l.size))
+                    size = max(size, start + l.size); align = max(align, l.align)
+                } else if i.nsilKind == .deallocStackInst, let a = i.operands[0].value as? AllocStackInst {
+                    guard let k = open.lastIndex(where: { $0.object == SwiftObject(a) }) else { return }
+                    open.remove(at: k)
+                }
+            }
+            for t in b.successors {
+                if let o = openAt[SwiftObject(t)] { if o != open { return } } else { openAt[SwiftObject(t)] = open }
+            }
+        }
+        if offsets.count < 2 || size > SlwFunctionLowering.maxSlot { return }
+        stackOffsets = offsets
+        stackSlot = f.slot(size: size, align: align)
     }
 
     /// The blocks that can be reached, each after those that dominate it.
