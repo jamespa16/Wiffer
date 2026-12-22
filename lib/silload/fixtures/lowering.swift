@@ -88,3 +88,50 @@ public func all(_ i: Item, _ p: UnsafeMutablePointer<Int>) -> Bool {
 struct Words { var `repeat`: Int; let `default`: Bool; static let `class` = 1; func `in`() -> Int { self.repeat + Words.class } }
 func words(_ n: Int) -> Int { Words(repeat: n, default: true).in() }
 struct Listed { var list: [(id: Int, run: (Item) -> ())]; mutating func drop(_ i: Int) { list.removeAll { $0.id == i } } }
+
+// What the standard library had and our programs hadn't.
+
+enum Trouble: Error { case early(offset: Int), late(Int), none }
+
+func trouble(_ t: Trouble) -> Int {
+    switch t {
+    case .early(offset: let n): return n
+    case .late(let n): return n
+    case .none: return Trouble.early(offset: 1) == t ? 0 : 1
+    }
+}
+
+func == (a: Trouble, b: Trouble) -> Bool {
+    if case .early(let m) = a, case .early(let n) = b { return m == n }
+    return false
+}
+
+func identity<T>(_ x: T) -> T { x }
+func metatypes<T>(_ x: T) -> Bool {
+    _ = identity(T.self)
+    let kept: T.Type? = identity(Optional(T.self))
+    return kept != nil && identity(Int.self) == Int.self
+}
+
+struct Stack<Element> {
+    var items: [Element] = []
+    // A box with a list of parameters for each depth.
+    mutating func push<S: Sequence>(all s: S) where S.Element == Element {
+        var rest = s.makeIterator()
+        let next = { rest.next() }
+        while let x = next() { items.append(x) }
+    }
+    mutating func push(some s: some Sequence<Element>) {
+        var rest = s.makeIterator()
+        while let x = rest.next() { items.append(x) }
+    }
+}
+
+protocol Buffered: RandomAccessCollection where Indices == Range<Int> {}
+extension Buffered {
+    // `Index` is `Indices.Element`, so Int.
+    func fromStart(_ n: Int) -> Int { startIndex + n + identity(endIndex) }
+}
+
+func plain(_ n: Int) -> Int { n }
+func thinly() -> Int { identity(plain as @convention(thin) (Int) -> Int)(1) + identity(Optional(plain as @convention(thin) (Int) -> Int))!(2) }

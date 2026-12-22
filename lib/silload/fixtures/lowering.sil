@@ -152,6 +152,37 @@ struct Listed {
   init(list: [(id: Int, run: (Item) -> ())])
 }
 
+enum Trouble : Error {
+  case early(offset: Int), late(Int), none
+}
+
+func trouble(_ t: Trouble) -> Int
+
+func == (a: Trouble, b: Trouble) -> Bool
+
+func identity<T>(_ x: T) -> T
+
+func metatypes<T>(_ x: T) -> Bool
+
+struct Stack<Element> {
+  @_hasStorage var items: [Element] { get set }
+  mutating func push<S>(all s: S) where Element == S.Element, S : Sequence
+  mutating func push(some s: some Sequence<Element>)
+  init()
+  init(items: [Element] = [])
+}
+
+protocol Buffered : RandomAccessCollection where Self.Indices == Range<Int> {
+}
+
+extension Buffered {
+  func fromStart(_ n: Int) -> Int
+}
+
+func plain(_ n: Int) -> Int
+
+func thinly() -> Int
+
 // one-time initialization token for class
 sil_global private @$e8lowering5WordsV5class_Wz : $Builtin.Word
 
@@ -2772,6 +2803,572 @@ bb0(%0 : @guaranteed $Item, %1 : @guaranteed $@callee_guaranteed (@in_guaranteed
 // Isolation: unspecified
 sil [serialized] @$eSmsSMRzrlE9removeAll5whereySb7ElementSTQzKXE_tKF : $@convention(method) <τ_0_0 where τ_0_0 : MutableCollection, τ_0_0 : RangeReplaceableCollection> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> (@in_guaranteed τ_0_0) -> (Bool, @error any Error) for <τ_0_0.Element>, @inout τ_0_0) -> @error any Error
 
+// protocol witness for Error._domain.getter in conformance Trouble
+// Isolation: unspecified
+sil shared [transparent] [thunk] [ossa] @$e8lowering7TroubleOs5ErrorAAsADP7_domainSSvgTW : $@convention(witness_method: Error) (@in_guaranteed Trouble) -> @owned String {
+// %0                                             // user: %2
+bb0(%0 : $*Trouble):
+  // function_ref Error._domain.getter
+  %1 = function_ref @$es5ErrorPsE7_domainSSvg : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // user: %2
+  %2 = apply %1<Trouble>(%0) : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // user: %3
+  return %2                                       // id: %3
+} // end sil function '$e8lowering7TroubleOs5ErrorAAsADP7_domainSSvgTW'
+
+// protocol witness for Error._code.getter in conformance Trouble
+// Isolation: unspecified
+sil shared [transparent] [thunk] [ossa] @$e8lowering7TroubleOs5ErrorAAsADP5_codeSivgTW : $@convention(witness_method: Error) (@in_guaranteed Trouble) -> Int {
+// %0                                             // user: %2
+bb0(%0 : $*Trouble):
+  // function_ref Error._code.getter
+  %1 = function_ref @$es5ErrorPsE5_codeSivg : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // user: %2
+  %2 = apply %1<Trouble>(%0) : $@convention(method) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // user: %3
+  return %2                                       // id: %3
+} // end sil function '$e8lowering7TroubleOs5ErrorAAsADP5_codeSivgTW'
+
+// trouble(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8lowering7troubleySiAA7TroubleOF : $@convention(thin) (Trouble) -> Int {
+// %0 "t"                                         // users: %40, %24, %2, %1
+bb0(%0 : $Trouble):
+  debug_value %0, let, name "t", argno 1          // id: %1
+  switch_enum %0, case #Trouble.early!enumelt: bb1, case #Trouble.late!enumelt: bb2, case #Trouble.none!enumelt: bb3 // id: %2
+
+// %3                                             // user: %4
+bb1(%3 : $(offset: Int)):                         // Preds: bb0
+  %4 = destructure_tuple %3                       // user: %5
+  %5 = move_value [var_decl] %4                   // users: %9, %8, %7, %6
+  debug_value %5, let, name "n"                   // id: %6
+  end_formal_scope %5                             // id: %7
+  extend_lifetime %5                              // id: %8
+  br bb7(%5)                                      // id: %9
+
+// %10                                            // user: %11
+bb2(%10 : $Int):                                  // Preds: bb0
+  %11 = move_value [var_decl] %10                 // users: %15, %14, %13, %12
+  debug_value %11, let, name "n"                  // id: %12
+  end_formal_scope %11                            // id: %13
+  extend_lifetime %11                             // id: %14
+  br bb7(%11)                                     // id: %15
+
+bb3:                                              // Preds: bb0
+  %16 = metatype $@thin Trouble.Type
+  %17 = integer_literal $Builtin.IntLiteral, 1    // user: %20
+  %18 = metatype $@thin Int.Type                  // user: %20
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %19 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %20
+  %20 = apply %19(%17, %18) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %21
+  %21 = tuple $(offset: Int) (%20)                // user: %22
+  %22 = enum $Trouble, #Trouble.early!enumelt, %21 // user: %24
+  // function_ref == infix(_:_:)
+  %23 = function_ref @$e8lowering2eeoiySbAA7TroubleO_ADtF : $@convention(thin) (Trouble, Trouble) -> Bool // user: %24
+  %24 = apply %23(%22, %0) : $@convention(thin) (Trouble, Trouble) -> Bool // user: %25
+  %25 = struct_extract %24, #Bool._value          // user: %26
+  cond_br %25, bb4, bb5                           // id: %26
+
+bb4:                                              // Preds: bb3
+  %27 = integer_literal $Builtin.IntLiteral, 0    // user: %30
+  %28 = metatype $@thin Int.Type                  // user: %30
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %29 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %30
+  %30 = apply %29(%27, %28) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %31
+  br bb6(%30)                                     // id: %31
+
+bb5:                                              // Preds: bb3
+  %32 = integer_literal $Builtin.IntLiteral, 1    // user: %35
+  %33 = metatype $@thin Int.Type                  // user: %35
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %34 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %35
+  %35 = apply %34(%32, %33) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %36
+  br bb6(%35)                                     // id: %36
+
+// %37                                            // user: %38
+bb6(%37 : $Int):                                  // Preds: bb5 bb4
+  br bb7(%37)                                     // id: %38
+
+// %39                                            // user: %41
+bb7(%39 : $Int):                                  // Preds: bb6 bb2 bb1
+  end_formal_scope %0                             // id: %40
+  return %39                                      // id: %41
+} // end sil function '$e8lowering7troubleySiAA7TroubleOF'
+
+// == infix(_:_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8lowering2eeoiySbAA7TroubleO_ADtF : $@convention(thin) (Trouble, Trouble) -> Bool {
+// %0 "a"                                         // users: %35, %4, %2
+// %1 "b"                                         // users: %34, %11, %3
+bb0(%0 : $Trouble, %1 : $Trouble):
+  debug_value %0, let, name "a", argno 1          // id: %2
+  debug_value %1, let, name "b", argno 2          // id: %3
+  switch_enum %0, case #Trouble.early!enumelt: bb2, default bb1 // id: %4
+
+bb1(%5 : $Trouble):                               // Preds: bb0
+  br bb5                                          // id: %6
+
+// %7                                             // user: %8
+bb2(%7 : $(offset: Int)):                         // Preds: bb0
+  %8 = destructure_tuple %7                       // user: %9
+  %9 = move_value [var_decl] %8                   // users: %26, %25, %22, %14, %13, %10
+  debug_value %9, let, name "m"                   // id: %10
+  switch_enum %1, case #Trouble.early!enumelt: bb4, default bb3 // id: %11
+
+bb3(%12 : $Trouble):                              // Preds: bb2
+  end_formal_scope %9                             // id: %13
+  extend_lifetime %9                              // id: %14
+  br bb5                                          // id: %15
+
+// %16                                            // user: %17
+bb4(%16 : $(offset: Int)):                        // Preds: bb2
+  %17 = destructure_tuple %16                     // user: %18
+  %18 = move_value [var_decl] %17                 // users: %24, %23, %22, %19
+  debug_value %18, let, name "n"                  // id: %19
+  %20 = metatype $@thin Int.Type                  // user: %22
+  // function_ref static Int.== infix(_:_:)
+  %21 = function_ref @$eSi2eeoiySbSi_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %22
+  %22 = apply %21(%9, %18, %20) : $@convention(method) (Int, Int, @thin Int.Type) -> Bool // user: %27
+  end_formal_scope %18                            // id: %23
+  extend_lifetime %18                             // id: %24
+  end_formal_scope %9                             // id: %25
+  extend_lifetime %9                              // id: %26
+  br bb6(%22)                                     // id: %27
+
+bb5:                                              // Preds: bb3 bb1
+  %28 = integer_literal $Builtin.Int1, 0          // user: %31
+  %29 = metatype $@thin Bool.Type                 // user: %31
+  // function_ref Bool.init(_builtinBooleanLiteral:)
+  %30 = function_ref @$eSb22_builtinBooleanLiteralSbBi1__tcfC : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %31
+  %31 = apply %30(%28, %29) : $@convention(method) (Builtin.Int1, @thin Bool.Type) -> Bool // user: %32
+  br bb6(%31)                                     // id: %32
+
+// %33                                            // user: %36
+bb6(%33 : $Bool):                                 // Preds: bb5 bb4
+  end_formal_scope %1                             // id: %34
+  end_formal_scope %0                             // id: %35
+  return %33                                      // id: %36
+} // end sil function '$e8lowering2eeoiySbAA7TroubleO_ADtF'
+
+// identity<A>(_:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e8lowering8identityyxxlF : $@convention(thin) <T> (@in_guaranteed T) -> @out T {
+// %0 "$return_value"                             // user: %3
+// %1 "x"                                         // users: %4, %3, %2
+bb0(%0 : $*T, %1 : $*T):
+  debug_value %1, let, name "x", argno 1, expr op_deref // id: %2
+  copy_addr %1 to [init] %0                       // id: %3
+  end_formal_scope %1                             // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function '$e8lowering8identityyxxlF'
+
+// metatypes<A>(_:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e8lowering9metatypesySbxlF : $@convention(thin) <T> (@in_guaranteed T) -> Bool {
+// %0 "x"                                         // users: %49, %1
+bb0(%0 : $*T):
+  debug_value %0, let, name "x", argno 1, expr op_deref // id: %1
+  %2 = alloc_stack $@thick T.Type                 // users: %11, %9, %7
+  %3 = metatype $@thick T.Type                    // user: %5
+  %4 = alloc_stack $@thick T.Type                 // users: %8, %7, %5
+  store %3 to [trivial] %4                        // id: %5
+  // function_ref identity<A>(_:)
+  %6 = function_ref @$e8lowering8identityyxxlF : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0 // user: %7
+  %7 = apply %6<T.Type>(%2, %4) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+  dealloc_stack %4                                // id: %8
+  %9 = load [trivial] %2                          // user: %10
+  ignored_use %9                                  // id: %10
+  dealloc_stack %2                                // id: %11
+  %12 = alloc_stack $Optional<@thick T.Type>      // users: %31, %28, %25
+  %13 = alloc_stack $Optional<@thick T.Type>      // users: %27, %21, %19
+  %14 = metatype $@thin Optional<T.Type>.Type     // user: %19
+  %15 = metatype $@thick T.Type                   // user: %17
+  %16 = alloc_stack $@thick T.Type                // users: %20, %19, %17
+  store %15 to [trivial] %16                      // id: %17
+  // function_ref Optional.init(_:)
+  %18 = function_ref @$eSqyxSgxcfC : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in τ_0_0, @thin Optional<τ_0_0>.Type) -> @lifetime(copy 0) @out Optional<τ_0_0> // user: %19
+  %19 = apply %18<T.Type>(%13, %16, %14) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in τ_0_0, @thin Optional<τ_0_0>.Type) -> @lifetime(copy 0) @out Optional<τ_0_0>
+  dealloc_stack %16                               // id: %20
+  %21 = load [trivial] %13                        // user: %23
+  %22 = alloc_stack $Optional<@thick T.Type>      // users: %26, %25, %23
+  store %21 to [trivial] %22                      // id: %23
+  // function_ref identity<A>(_:)
+  %24 = function_ref @$e8lowering8identityyxxlF : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0 // user: %25
+  %25 = apply %24<Optional<T.Type>>(%12, %22) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+  dealloc_stack %22                               // id: %26
+  dealloc_stack %13                               // id: %27
+  %28 = load [trivial] %12                        // user: %29
+  %29 = move_value [var_decl] %28                 // users: %48, %47, %33, %30
+  debug_value %29, let, name "kept"               // id: %30
+  dealloc_stack %12                               // id: %31
+  %32 = metatype $@thin Bool.Type                 // user: %45
+  switch_enum %29, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb4 // id: %33
+
+// %34                                            // user: %35
+bb1(%34 : $@thick T.Type):                        // Preds: bb0
+  %35 = init_existential_metatype %34, $@thick any (~Copyable & ~Escapable).Type // user: %36
+  %36 = enum $Optional<@thick any (~Copyable & ~Escapable).Type>, #Optional.some!enumelt, %35 // user: %37
+  br bb2(%36)                                     // id: %37
+
+// %38                                            // user: %41
+bb2(%38 : $Optional<@thick any (~Copyable & ~Escapable).Type>): // Preds: bb4 bb1
+  %39 = enum $Optional<@thick any (~Copyable & ~Escapable).Type>, #Optional.none!enumelt // user: %41
+  // function_ref != infix(_:_:)
+  %40 = function_ref @$es2neoiySbypRi_s_Ri0_sXPXpSg_ABtF : $@convention(thin) (Optional<@thick any (~Copyable & ~Escapable).Type>, Optional<@thick any (~Copyable & ~Escapable).Type>) -> Bool // user: %41
+  %41 = apply %40(%38, %39) : $@convention(thin) (Optional<@thick any (~Copyable & ~Escapable).Type>, Optional<@thick any (~Copyable & ~Escapable).Type>) -> Bool // user: %45
+  // function_ref implicit closure #1 in metatypes<A>(_:)
+  %42 = function_ref @$e8lowering9metatypesySbxlFSbyKXEfu_ : $@convention(thin) () -> (Bool, @error any Error) // user: %43
+  %43 = thin_to_thick_function %42 to $@noescape @callee_guaranteed () -> (Bool, @error any Error) // user: %45; ownership: none
+  // function_ref static Bool.&& infix(_:_:)
+  %44 = function_ref @$eSb2aaoiyS2b_SbyKXKtKFZ : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error) // user: %45
+  try_apply %44(%41, %43, %32) : $@convention(method) (Bool, @guaranteed @noescape @callee_guaranteed () -> (Bool, @error any Error), @thin Bool.Type) -> (Bool, @error any Error), normal bb3, error bb5 // id: %45
+
+// %46                                            // user: %50
+bb3(%46 : $Bool):                                 // Preds: bb2
+  end_formal_scope %29                            // id: %47
+  extend_lifetime %29                             // id: %48
+  end_formal_scope %0                             // id: %49
+  return %46                                      // id: %50
+
+bb4:                                              // Preds: bb0
+  %51 = enum $Optional<@thick any (~Copyable & ~Escapable).Type>, #Optional.none!enumelt // user: %52
+  br bb2(%51)                                     // id: %52
+
+bb5(%53 : @owned $any Error):                     // Preds: bb2
+  unreachable                                     // id: %54
+} // end sil function '$e8lowering9metatypesySbxlF'
+
+// Optional.init(_:)
+// Isolation: unspecified
+sil [transparent] [serialized] [export_implementation] @$eSqyxSgxcfC : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in τ_0_0, @thin Optional<τ_0_0>.Type) -> @lifetime(copy 0) @out Optional<τ_0_0>
+
+// != infix(_:_:)
+// Isolation: unspecified
+sil hidden_external [transparent] [serialized] [export_implementation] @$es2neoiySbypRi_s_Ri0_sXPXpSg_ABtF : $@convention(thin) (Optional<@thick any (~Copyable & ~Escapable).Type>, Optional<@thick any (~Copyable & ~Escapable).Type>) -> Bool
+
+// implicit closure #1 in metatypes<A>(_:)
+// Isolation: nonisolated
+sil private [transparent] [ossa] @$e8lowering9metatypesySbxlFSbyKXEfu_ : $@convention(thin) () -> (Bool, @error any Error) {
+bb0:
+  debug_value undef : $any Error, var, name "$error", argno 1 // id: %0
+  %1 = alloc_stack $@thick Int.Type               // users: %20, %9, %7
+  %2 = alloc_stack $@thick Int.Type               // users: %8, %7, %5
+  %3 = metatype $@thin Int.Type
+  %4 = metatype $@thick Int.Type                  // user: %5
+  store %4 to [trivial] %2                        // id: %5
+  // function_ref identity<A>(_:)
+  %6 = function_ref @$e8lowering8identityyxxlF : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0 // user: %7
+  %7 = apply %6<Int.Type>(%1, %2) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+  dealloc_stack %2                                // id: %8
+  %9 = load [trivial] %1
+  %10 = metatype $@thin Int.Type
+  %11 = metatype $@thick Int.Type                 // user: %12
+  %12 = init_existential_metatype %11, $@thick any (~Copyable & ~Escapable).Type // user: %13
+  %13 = enum $Optional<@thick any (~Copyable & ~Escapable).Type>, #Optional.some!enumelt, %12 // user: %19
+  %14 = metatype $@thin Int.Type
+  %15 = metatype $@thick Int.Type                 // user: %16
+  %16 = init_existential_metatype %15, $@thick any (~Copyable & ~Escapable).Type // user: %17
+  %17 = enum $Optional<@thick any (~Copyable & ~Escapable).Type>, #Optional.some!enumelt, %16 // user: %19
+  // function_ref == infix(_:_:)
+  %18 = function_ref @$es2eeoiySbypRi_s_Ri0_sXPXpSg_ABtF : $@convention(thin) (Optional<@thick any (~Copyable & ~Escapable).Type>, Optional<@thick any (~Copyable & ~Escapable).Type>) -> Bool // user: %19
+  %19 = apply %18(%13, %17) : $@convention(thin) (Optional<@thick any (~Copyable & ~Escapable).Type>, Optional<@thick any (~Copyable & ~Escapable).Type>) -> Bool // user: %21
+  dealloc_stack %1                                // id: %20
+  return %19                                      // id: %21
+} // end sil function '$e8lowering9metatypesySbxlFSbyKXEfu_'
+
+// variable initialization expression of Stack.items
+// Isolation: unspecified
+sil hidden [transparent] [export_implementation] [ossa] @$e8lowering5StackV5itemsSayxGvpfi : $@convention(thin) <Element> () -> @owned Array<Element> {
+bb0:
+  %0 = integer_literal $Builtin.Word, 0           // user: %2
+  // function_ref _allocateUninitializedArray<A>(_:)
+  %1 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlF : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %2
+  %2 = apply %1<Element>(%0) : $@convention(thin) <τ_0_0> (Builtin.Word) -> (@owned Array<τ_0_0>, Builtin.RawPointer) // user: %3
+  (%3, %4) = destructure_tuple %2                 // users: %10, %5
+  %5 = begin_borrow %3                            // users: %9, %6
+  %6 = struct_extract %5, #Array._buffer          // user: %7
+  %7 = struct_extract %6, #_ContiguousArrayBuffer._storage // user: %8
+  %8 = ref_tail_addr %7, $Element
+  end_borrow %5                                   // id: %9
+  return %3                                       // id: %10
+} // end sil function '$e8lowering5StackV5itemsSayxGvpfi'
+
+// Stack.push<A>(all:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e8lowering5StackV4push3allyqd___t7ElementQyd__RszSTRd__lF : $@convention(method) <Element><S where Element == S.Element, S : Sequence> (@in_guaranteed S, @inout Stack<Element>) -> () {
+// %0 "s"                                         // users: %56, %8, %2
+// %1 "self"                                      // users: %55, %35, %3
+bb0(%0 : $*S, %1 : $*Stack<Element>):
+  debug_value %0, let, name "s", argno 1, expr op_deref // id: %2
+  debug_value %1, var, name "self", argno 2, expr op_deref // id: %3
+  %4 = alloc_box $<τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> { var τ_1_0.Iterator } <Element, S>, var, name "rest" // users: %54, %5
+  %5 = begin_borrow [lexical] [var_decl] %4       // users: %53, %13, %6
+  %6 = project_box %5, 0                          // users: %52, %14, %10
+  %7 = alloc_stack $S                             // users: %11, %10, %8
+  copy_addr %0 to [init] %7                       // id: %8
+  %9 = witness_method $S, #Sequence.makeIterator : <Self where Self : Sequence> (__owned Self) -> () -> Self.Iterator : $@convention(witness_method: Sequence) <τ_0_0 where τ_0_0 : Sequence> (@in τ_0_0) -> @out τ_0_0.Iterator // user: %10
+  %10 = apply %9<S>(%6, %7) : $@convention(witness_method: Sequence) <τ_0_0 where τ_0_0 : Sequence> (@in τ_0_0) -> @out τ_0_0.Iterator
+  dealloc_stack %7                                // id: %11
+  // function_ref closure #1 in Stack.push<A>(all:)
+  %12 = function_ref @$e8lowering5StackV4push3allyqd___t7ElementQyd__RszSTRd__lFxSgycfU_ : $@convention(thin) <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> (@guaranteed <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> { var τ_1_0.Iterator } <τ_0_0, τ_1_0>) -> @out Optional<τ_0_0> // user: %15
+  %13 = copy_value %5                             // user: %15
+  mark_function_escape %6                         // id: %14
+  %15 = partial_apply [callee_guaranteed] %12<Element, S>(%13) : $@convention(thin) <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> (@guaranteed <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> { var τ_1_0.Iterator } <τ_0_0, τ_1_0>) -> @out Optional<τ_0_0> // user: %16
+  %16 = convert_function %15 to $@callee_guaranteed @substituted <τ_0_0> () -> @out Optional<τ_0_0> for <Element> // user: %17
+  %17 = move_value [lexical] [var_decl] %16       // users: %51, %50, %21, %18
+  debug_value %17, let, name "next"               // id: %18
+  br bb1                                          // id: %19
+
+// Loop header
+bb1:                                              // Preds: bb2 bb0
+  %20 = alloc_stack [lexical] [var_decl] $Element, let, name "x" // users: %43, %42, %41, %34, %29, %49
+  %21 = begin_borrow %17                          // users: %32, %48, %22
+  %22 = copy_value %21                            // users: %31, %47, %24
+  %23 = alloc_stack $Optional<Element>            // users: %30, %28, %46, %45, %27, %25
+  %24 = begin_borrow %22                          // users: %26, %25
+  %25 = apply %24(%23) : $@callee_guaranteed @substituted <τ_0_0> () -> @out Optional<τ_0_0> for <Element>
+  end_borrow %24                                  // id: %26
+  switch_enum_addr %23, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb3 // id: %27
+
+bb2:                                              // Preds: bb1
+  %28 = unchecked_inplace_enum_data_addr %23, #Optional.some!enumelt // user: %29
+  copy_addr [take] %28 to [init] %20              // id: %29
+  dealloc_stack %23                               // id: %30
+  destroy_value %22                               // id: %31
+  end_borrow %21                                  // id: %32
+  %33 = alloc_stack $Element                      // users: %40, %38, %34
+  copy_addr %20 to [init] %33                     // id: %34
+  %35 = begin_access [modify] [unknown] %1        // users: %39, %36
+  %36 = struct_element_addr %35, #Stack.items     // user: %38
+  // function_ref Array.append(_:)
+  %37 = function_ref @$eSa6appendyyxnF : $@convention(method) <τ_0_0> (@in τ_0_0, @inout Array<τ_0_0>) -> () // user: %38
+  %38 = apply %37<Element>(%33, %36) : $@convention(method) <τ_0_0> (@in τ_0_0, @inout Array<τ_0_0>) -> ()
+  end_access %35                                  // id: %39
+  dealloc_stack %33                               // id: %40
+  end_formal_scope %20                            // id: %41
+  destroy_addr %20                                // id: %42
+  dealloc_stack %20                               // id: %43
+  br bb1                                          // id: %44
+
+bb3:                                              // Preds: bb1
+  destroy_addr %23                                // id: %45
+  dealloc_stack %23                               // id: %46
+  destroy_value %22                               // id: %47
+  end_borrow %21                                  // id: %48
+  dealloc_stack %20                               // id: %49
+  end_formal_scope %17                            // id: %50
+  destroy_value %17                               // id: %51
+  end_formal_scope %6                             // id: %52
+  end_borrow %5                                   // id: %53
+  destroy_value %4                                // id: %54
+  end_formal_scope %1                             // id: %55
+  end_formal_scope %0                             // id: %56
+  %57 = tuple ()                                  // user: %58
+  return %57                                      // id: %58
+} // end sil function '$e8lowering5StackV4push3allyqd___t7ElementQyd__RszSTRd__lF'
+
+// closure #1 in Stack.push<A>(all:)
+// Isolation: nonisolated
+sil private [ossa] @$e8lowering5StackV4push3allyqd___t7ElementQyd__RszSTRd__lFxSgycfU_ : $@convention(thin) <Element><S where Element == S.Element, S : Sequence> (@guaranteed <τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> { var τ_1_0.Iterator } <Element, S>) -> @out Optional<Element> {
+// %0 "$return_value"                             // user: %6
+// %1 "rest"                                      // user: %2
+bb0(%0 : $*Optional<Element>, %1 : @closureCapture @guaranteed $<τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> { var τ_1_0.Iterator } <Element, S>):
+  %2 = project_box %1, 0                          // users: %8, %4, %3
+  debug_value %2, var, name "rest", argno 1, expr op_deref // id: %3
+  %4 = begin_access [modify] [unknown] %2         // users: %7, %6
+  %5 = witness_method $S.Iterator, #IteratorProtocol.next : <Self where Self : IteratorProtocol> (inout Self) -> () -> Self.Element? : $@convention(witness_method: IteratorProtocol) <τ_0_0 where τ_0_0 : IteratorProtocol> (@inout τ_0_0) -> @out Optional<τ_0_0.Element> // user: %6
+  %6 = apply %5<S.Iterator>(%0, %4) : $@convention(witness_method: IteratorProtocol) <τ_0_0 where τ_0_0 : IteratorProtocol> (@inout τ_0_0) -> @out Optional<τ_0_0.Element>
+  end_access %4                                   // id: %7
+  end_formal_scope %2                             // id: %8
+  %9 = tuple ()                                   // user: %10
+  return %9                                       // id: %10
+} // end sil function '$e8lowering5StackV4push3allyqd___t7ElementQyd__RszSTRd__lFxSgycfU_'
+
+// Array.append(_:)
+// Isolation: unspecified
+sil [serialized] [_semantics "array.append_element"] @$eSa6appendyyxnF : $@convention(method) <τ_0_0> (@in τ_0_0, @inout Array<τ_0_0>) -> () {
+[%1: noescape! v**]
+} // end sil function '$eSa6appendyyxnF'
+
+// Stack.push<A>(some:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e8lowering5StackV4push4someyqd___t7ElementQyd__RszSTRd__lF : $@convention(method) <Element><τ_1_0 where Element == τ_1_0.Element, τ_1_0 : Sequence> (@in_guaranteed τ_1_0, @inout Stack<Element>) -> () {
+// %0 "s"                                         // users: %42, %8, %2
+// %1 "self"                                      // users: %41, %25, %3
+bb0(%0 : $*τ_1_0, %1 : $*Stack<Element>):
+  debug_value %0, let, name "s", argno 1, expr op_deref // id: %2
+  debug_value %1, var, name "self", argno 2, expr op_deref // id: %3
+  %4 = alloc_box $<τ_0_0><τ_1_0 where τ_0_0 == τ_1_0.Element, τ_1_0 : Sequence> { var τ_1_0.Iterator } <Element, τ_1_0>, var, name "rest" // users: %40, %5
+  %5 = begin_borrow [lexical] [var_decl] %4       // users: %39, %6
+  %6 = project_box %5, 0                          // users: %38, %15, %10
+  %7 = alloc_stack $τ_1_0                         // users: %11, %10, %8
+  copy_addr %0 to [init] %7                       // id: %8
+  %9 = witness_method $τ_1_0, #Sequence.makeIterator : <Self where Self : Sequence> (__owned Self) -> () -> Self.Iterator : $@convention(witness_method: Sequence) <τ_0_0 where τ_0_0 : Sequence> (@in τ_0_0) -> @out τ_0_0.Iterator // user: %10
+  %10 = apply %9<τ_1_0>(%6, %7) : $@convention(witness_method: Sequence) <τ_0_0 where τ_0_0 : Sequence> (@in τ_0_0) -> @out τ_0_0.Iterator
+  dealloc_stack %7                                // id: %11
+  br bb1                                          // id: %12
+
+// Loop header
+bb1:                                              // Preds: bb2 bb0
+  %13 = alloc_stack [lexical] [var_decl] $Element, let, name "x" // users: %33, %32, %31, %24, %21, %37
+  %14 = alloc_stack $Optional<Element>            // users: %22, %20, %36, %35, %19, %17
+  %15 = begin_access [modify] [unknown] %6        // users: %18, %17
+  %16 = witness_method $(τ_1_0).Iterator, #IteratorProtocol.next : <Self where Self : IteratorProtocol> (inout Self) -> () -> Self.Element? : $@convention(witness_method: IteratorProtocol) <τ_0_0 where τ_0_0 : IteratorProtocol> (@inout τ_0_0) -> @out Optional<τ_0_0.Element> // user: %17
+  %17 = apply %16<(τ_1_0).Iterator>(%14, %15) : $@convention(witness_method: IteratorProtocol) <τ_0_0 where τ_0_0 : IteratorProtocol> (@inout τ_0_0) -> @out Optional<τ_0_0.Element>
+  end_access %15                                  // id: %18
+  switch_enum_addr %14, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb3 // id: %19
+
+bb2:                                              // Preds: bb1
+  %20 = unchecked_inplace_enum_data_addr %14, #Optional.some!enumelt // user: %21
+  copy_addr [take] %20 to [init] %13              // id: %21
+  dealloc_stack %14                               // id: %22
+  %23 = alloc_stack $Element                      // users: %30, %28, %24
+  copy_addr %13 to [init] %23                     // id: %24
+  %25 = begin_access [modify] [unknown] %1        // users: %29, %26
+  %26 = struct_element_addr %25, #Stack.items     // user: %28
+  // function_ref Array.append(_:)
+  %27 = function_ref @$eSa6appendyyxnF : $@convention(method) <τ_0_0> (@in τ_0_0, @inout Array<τ_0_0>) -> () // user: %28
+  %28 = apply %27<Element>(%23, %26) : $@convention(method) <τ_0_0> (@in τ_0_0, @inout Array<τ_0_0>) -> ()
+  end_access %25                                  // id: %29
+  dealloc_stack %23                               // id: %30
+  end_formal_scope %13                            // id: %31
+  destroy_addr %13                                // id: %32
+  dealloc_stack %13                               // id: %33
+  br bb1                                          // id: %34
+
+bb3:                                              // Preds: bb1
+  destroy_addr %14                                // id: %35
+  dealloc_stack %14                               // id: %36
+  dealloc_stack %13                               // id: %37
+  end_formal_scope %6                             // id: %38
+  end_borrow %5                                   // id: %39
+  destroy_value %4                                // id: %40
+  end_formal_scope %1                             // id: %41
+  end_formal_scope %0                             // id: %42
+  %43 = tuple ()                                  // user: %44
+  return %43                                      // id: %44
+} // end sil function '$e8lowering5StackV4push4someyqd___t7ElementQyd__RszSTRd__lF'
+
+// Buffered.fromStart(_:)
+// Isolation: unspecified
+sil hidden [export_implementation] [ossa] @$e8lowering8BufferedPAAE9fromStartyS2iF : $@convention(method) <Self where Self : Buffered> (Int, @in_guaranteed Self) -> Int {
+// %0 "n"                                         // users: %29, %11, %2
+// %1 "self"                                      // users: %28, %16, %8, %3
+bb0(%0 : $Int, %1 : $*Self):
+  debug_value %0, let, name "n", argno 1          // id: %2
+  debug_value %1, let, name "self", argno 2, expr op_deref // id: %3
+  %4 = metatype $@thin Int.Type                   // user: %26
+  %5 = metatype $@thin Int.Type                   // user: %11
+  %6 = alloc_stack $Int                           // users: %12, %9, %8
+  %7 = witness_method $Self, #Collection.startIndex!getter : <Self where Self : Collection> (Self) -> () -> Self.Index : $@convention(witness_method: Collection) <τ_0_0 where τ_0_0 : Collection> (@in_guaranteed τ_0_0) -> @out τ_0_0.Index // user: %8
+  %8 = apply %7<Self>(%6, %1) : $@convention(witness_method: Collection) <τ_0_0 where τ_0_0 : Collection> (@in_guaranteed τ_0_0) -> @out τ_0_0.Index
+  %9 = load [trivial] %6                          // user: %11
+  // function_ref static Int.+ infix(_:_:)
+  %10 = function_ref @$eSi1poiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %11
+  %11 = apply %10(%9, %0, %5) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %26
+  dealloc_stack %6                                // id: %12
+  %13 = alloc_stack $Int                          // users: %27, %24, %21
+  %14 = alloc_stack $Int                          // users: %23, %17, %16
+  %15 = witness_method $Self, #Collection.endIndex!getter : <Self where Self : Collection> (Self) -> () -> Self.Index : $@convention(witness_method: Collection) <τ_0_0 where τ_0_0 : Collection> (@in_guaranteed τ_0_0) -> @out τ_0_0.Index // user: %16
+  %16 = apply %15<Self>(%14, %1) : $@convention(witness_method: Collection) <τ_0_0 where τ_0_0 : Collection> (@in_guaranteed τ_0_0) -> @out τ_0_0.Index
+  %17 = load [trivial] %14                        // user: %19
+  %18 = alloc_stack $Int                          // users: %22, %21, %19
+  store %17 to [trivial] %18                      // id: %19
+  // function_ref identity<A>(_:)
+  %20 = function_ref @$e8lowering8identityyxxlF : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0 // user: %21
+  %21 = apply %20<Int>(%13, %18) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+  dealloc_stack %18                               // id: %22
+  dealloc_stack %14                               // id: %23
+  %24 = load [trivial] %13                        // user: %26
+  // function_ref static Int.+ infix(_:_:)
+  %25 = function_ref @$eSi1poiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %26
+  %26 = apply %25(%11, %24, %4) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %30
+  dealloc_stack %13                               // id: %27
+  end_formal_scope %1                             // id: %28
+  end_formal_scope %0                             // id: %29
+  return %26                                      // id: %30
+} // end sil function '$e8lowering8BufferedPAAE9fromStartyS2iF'
+
+// plain(_:)
+// Isolation: unspecified
+sil hidden [ossa] @$e8lowering5plainyS2iF : $@convention(thin) (Int) -> Int {
+// %0 "n"                                         // users: %3, %2, %1
+bb0(%0 : $Int):
+  debug_value %0, let, name "n", argno 1          // id: %1
+  end_formal_scope %0                             // id: %2
+  return %0                                       // id: %3
+} // end sil function '$e8lowering5plainyS2iF'
+
+// thinly()
+// Isolation: unspecified
+sil hidden [ossa] @$e8lowering6thinlySiyF : $@convention(thin) () -> Int {
+bb0:
+  %0 = metatype $@thin Int.Type                   // user: %50
+  %1 = alloc_stack $@convention(thin) (Int) -> Int // users: %52, %9, %7
+  // function_ref plain(_:)
+  %2 = function_ref @$e8lowering5plainyS2iF : $@convention(thin) (Int) -> Int // users: %5, %3
+  %3 = thin_to_thick_function %2 to $@callee_guaranteed (Int) -> Int // ownership: none
+  %4 = alloc_stack $@convention(thin) (Int) -> Int // users: %8, %7, %5
+  store %2 to [trivial] %4                        // id: %5
+  // function_ref identity<A>(_:)
+  %6 = function_ref @$e8lowering8identityyxxlF : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0 // user: %7
+  %7 = apply %6<@convention(thin) (Int) -> Int>(%1, %4) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+  dealloc_stack %4                                // id: %8
+  %9 = load [trivial] %1                          // user: %14
+  %10 = integer_literal $Builtin.IntLiteral, 1    // user: %13
+  %11 = metatype $@thin Int.Type                  // user: %13
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %12 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %13
+  %13 = apply %12(%10, %11) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %14
+  %14 = apply %9(%13) : $@convention(thin) (Int) -> Int // user: %50
+  %15 = alloc_stack $Optional<@convention(thin) (Int) -> Int> // users: %51, %32, %29
+  %16 = alloc_stack $Optional<@convention(thin) (Int) -> Int> // users: %31, %25, %23
+  %17 = metatype $@thin Optional<@convention(thin) (Int) -> Int>.Type // user: %23
+  // function_ref plain(_:)
+  %18 = function_ref @$e8lowering5plainyS2iF : $@convention(thin) (Int) -> Int // users: %21, %19
+  %19 = thin_to_thick_function %18 to $@callee_guaranteed (Int) -> Int // ownership: none
+  %20 = alloc_stack $@convention(thin) (Int) -> Int // users: %24, %23, %21
+  store %18 to [trivial] %20                      // id: %21
+  // function_ref Optional.init(_:)
+  %22 = function_ref @$eSqyxSgxcfC : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in τ_0_0, @thin Optional<τ_0_0>.Type) -> @lifetime(copy 0) @out Optional<τ_0_0> // user: %23
+  %23 = apply %22<@convention(thin) (Int) -> Int>(%16, %20, %17) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in τ_0_0, @thin Optional<τ_0_0>.Type) -> @lifetime(copy 0) @out Optional<τ_0_0>
+  dealloc_stack %20                               // id: %24
+  %25 = load [trivial] %16                        // user: %27
+  %26 = alloc_stack $Optional<@convention(thin) (Int) -> Int> // users: %30, %29, %27
+  store %25 to [trivial] %26                      // id: %27
+  // function_ref identity<A>(_:)
+  %28 = function_ref @$e8lowering8identityyxxlF : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0 // user: %29
+  %29 = apply %28<Optional<@convention(thin) (Int) -> Int>>(%15, %26) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> @out τ_0_0
+  dealloc_stack %26                               // id: %30
+  dealloc_stack %16                               // id: %31
+  %32 = load [trivial] %15                        // user: %33
+  switch_enum %32, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb1 // id: %33
+
+bb1:                                              // Preds: bb0
+  %34 = string_literal utf8 "lowering/lowering.swift" // user: %41
+  %35 = integer_literal $Builtin.Word, 23         // user: %41
+  %36 = integer_literal $Builtin.Int1, -1         // user: %41
+  %37 = integer_literal $Builtin.Word, 137        // user: %41
+  %38 = integer_literal $Builtin.Word, 138
+  %39 = integer_literal $Builtin.Int1, 0          // user: %41
+  // function_ref _diagnoseUnexpectedNilOptional(_filenameStart:_filenameLength:_filenameIsASCII:_line:_isImplicitUnwrap:)
+  %40 = function_ref @$es30_diagnoseUnexpectedNilOptional14_filenameStart01_E6Length01_E7IsASCII5_line17_isImplicitUnwrapyBp_BwBi1_BwBi1_tF : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> () // user: %41
+  %41 = apply %40(%34, %35, %36, %37, %39) : $@convention(thin) (Builtin.RawPointer, Builtin.Word, Builtin.Int1, Builtin.Word, Builtin.Int1) -> ()
+  unreachable                                     // id: %42
+
+// %43                                            // user: %48
+bb2(%43 : $@convention(thin) (Int) -> Int):       // Preds: bb0
+  %44 = integer_literal $Builtin.IntLiteral, 2    // user: %47
+  %45 = metatype $@thin Int.Type                  // user: %47
+  // function_ref Int.init(_builtinIntegerLiteral:)
+  %46 = function_ref @$eSi22_builtinIntegerLiteralSiBI_tcfC : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %47
+  %47 = apply %46(%44, %45) : $@convention(method) (Builtin.IntLiteral, @thin Int.Type) -> Int // user: %48
+  %48 = apply %43(%47) : $@convention(thin) (Int) -> Int // user: %50
+  // function_ref static Int.+ infix(_:_:)
+  %49 = function_ref @$eSi1poiyS2i_SitFZ : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %50
+  %50 = apply %49(%14, %48, %0) : $@convention(method) (Int, Int, @thin Int.Type) -> Int // user: %53
+  dealloc_stack %15                               // id: %51
+  dealloc_stack %1                                // id: %52
+  return %50                                      // id: %53
+} // end sil function '$e8lowering6thinlySiyF'
+
 // protocol self-conformance witness for Error._domain.getter
 // Isolation: unspecified
 sil shared [transparent] [serialized] [thunk] [ossa] @$es5ErrorP7_domainSSvgTS : $@convention(witness_method: Error) (@in_guaranteed Error) -> @owned String {
@@ -2779,9 +3376,9 @@ sil shared [transparent] [serialized] [thunk] [ossa] @$es5ErrorP7_domainSSvgTS :
 bb0(%0 : $*Error):
   %1 = load [copy] %0                             // users: %7, %2
   %2 = begin_borrow %1                            // users: %6, %3
-  %3 = open_existential_box %2 to $*@opened(10, any Error) Self // users: %5, %5, %4
-  %4 = witness_method $@opened(10, any Error) Self, #Error._domain!getter : <Self where Self : Error> (Self) -> () -> String, %3 : $*@opened(10, any Error) Self : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // type-defs: %3; user: %5
-  %5 = apply %4<@opened(10, any Error) Self>(%3) : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // type-defs: %3; user: %8
+  %3 = open_existential_box %2 to $*@opened(13, any Error) Self // users: %5, %5, %4
+  %4 = witness_method $@opened(13, any Error) Self, #Error._domain!getter : <Self where Self : Error> (Self) -> () -> String, %3 : $*@opened(13, any Error) Self : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // type-defs: %3; user: %5
+  %5 = apply %4<@opened(13, any Error) Self>(%3) : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> @owned String // type-defs: %3; user: %8
   end_borrow %2                                   // id: %6
   destroy_value %1                                // id: %7
   return %5                                       // id: %8
@@ -2794,9 +3391,9 @@ sil shared [transparent] [serialized] [thunk] [ossa] @$es5ErrorP5_codeSivgTS : $
 bb0(%0 : $*Error):
   %1 = load [copy] %0                             // users: %7, %2
   %2 = begin_borrow %1                            // users: %6, %3
-  %3 = open_existential_box %2 to $*@opened(11, any Error) Self // users: %5, %5, %4
-  %4 = witness_method $@opened(11, any Error) Self, #Error._code!getter : <Self where Self : Error> (Self) -> () -> Int, %3 : $*@opened(11, any Error) Self : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // type-defs: %3; user: %5
-  %5 = apply %4<@opened(11, any Error) Self>(%3) : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // type-defs: %3; user: %8
+  %3 = open_existential_box %2 to $*@opened(14, any Error) Self // users: %5, %5, %4
+  %4 = witness_method $@opened(14, any Error) Self, #Error._code!getter : <Self where Self : Error> (Self) -> () -> Int, %3 : $*@opened(14, any Error) Self : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // type-defs: %3; user: %5
+  %5 = apply %4<@opened(14, any Error) Self>(%3) : $@convention(witness_method: Error) <τ_0_0 where τ_0_0 : Error> (@in_guaranteed τ_0_0) -> Int // type-defs: %3; user: %8
   end_borrow %2                                   // id: %6
   destroy_value %1                                // id: %7
   return %5                                       // id: %8
@@ -2819,6 +3416,11 @@ sil_witness_table shared Sq: Figure module lowering {
   associated_conformance (U: Equatable): Int: Equatable module Swift
   associated_type U: Int
   method #Figure.area: <Self where Self : Figure> (Self) -> () -> Self.U : @$e8lowering2SqVAA6FigureA2aDP4area1UQzyFTW	// protocol witness for Figure.area() in conformance Sq
+}
+
+sil_witness_table shared Trouble: Error module lowering {
+  method #Error._domain!getter: <Self where Self : Error> (Self) -> () -> String : @$e8lowering7TroubleOs5ErrorAAsADP7_domainSSvgTW	// protocol witness for Error._domain.getter in conformance Trouble
+  method #Error._code!getter: <Self where Self : Error> (Self) -> () -> Int : @$e8lowering7TroubleOs5ErrorAAsADP5_codeSivgTW	// protocol witness for Error._code.getter in conformance Trouble
 }
 
 sil_witness_table shared [serialized] any Error: Error module Swift {

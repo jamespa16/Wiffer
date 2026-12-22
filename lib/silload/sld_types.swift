@@ -67,11 +67,16 @@ extension SldLoader {
         case .inverse, .composition: return try existential(t, s)
         case .box: return try box(t, [], nil, s)
         case .boxArguments:
-            let base = ctx.elem(t, 0).type
+            var base = ctx.elem(t, 0).type, signature = StxType.none
             var args: [BridgedASTType] = []
             for e in ctx.elems(t).dropFirst() { args.append(try type(e.type, s, lowered: true)) }
-            guard ctx[base].kind == .generic else { return try box(base, args, nil, s) }
-            return try box(ctx.elem(base, 1).type, args, try scope(ctx.elem(base, 0).type), s)
+            // `<τ_0_0><τ_1_0 where ...> { var τ_1_0 } <Element, S>`: a list for each depth.
+            while ctx[base].kind == .generic {
+                let g = ctx.elem(base, 0)
+                signature = signature.isNone ? g.type : ctx.internType(.generic, [StxTypeElem(signature), g])
+                base = ctx.elem(base, 1).type
+            }
+            return try box(base, args, signature.isNone ? nil : try scope(signature), s)
         case .pack:
             var types: [BridgedASTType] = []
             for e in ctx.elems(t) { types.append(try type(e.type, s, lowered: lowered)) }
@@ -364,7 +369,10 @@ extension SldLoader {
         info.representation = try representation(f.convention)
         try functionAttributes(t, info)
         // `@callee_guaranteed` is for lowered types, wherever they are.
-        if !lowered && f.callee.isEmpty { return try formalFunction(t, info, inner) }
+        if !lowered && f.callee.isEmpty {
+            try lifetime(t, f.parameters.count, info)
+            return try formalFunction(t, info, inner)
+        }
 
         if !f.substitutedSignature.isNone {
             let outer = inner
@@ -461,6 +469,7 @@ extension SldLoader {
             case "callable":
                 guard ctx.string(ctx.elem(t, 1).label) == "once" else { throw unsupported("function type attribute @" + name) }
                 info.executionSemantics = .atMostOnce
+            case "lifetime", "_lifetime": break      // in front of a formal function type
             default: throw unsupported("function type attribute @" + name)
             }
             t = ctx.elem(t, 0).type

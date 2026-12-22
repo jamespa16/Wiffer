@@ -14,7 +14,8 @@ func eachItem(_ ctx: StxContext, _ path: String, _ s: inout LoadStats, _ body: (
     return true
 }
 
-func corpusFile(_ path: String, _ declarations: [UInt8], _ stats: inout LoadStats) {
+/// `isLibrary`: the standard library itself, whose declarations are `declarations`.
+func corpusFile(_ path: String, _ declarations: [UInt8], isLibrary: Bool = false, _ stats: inout LoadStats) {
     let ctx = StxContext(), types = stdlibTypes(ctx, declarations), name = String(path.split(separator: "/").last!)
     let verify = getenv("SILLOAD_NOVERIFY") == nil
     var s = stats, items: [StxItem] = [], hasBody = Set<StxName>(), hasScopes = false
@@ -24,7 +25,7 @@ func corpusFile(_ path: String, _ declarations: [UInt8], _ stats: inout LoadStat
     let ok = eachItem(ctx, path, &s) { i in
         if case .function(let f) = i, f.body != nil { f.body = StxBody(); hasBody.insert(f.name) }
         if case .scope = i { hasScopes = true }
-        if case .declaration(let d) = i { types.add(d) } else { items.append(i) }
+        if case .declaration(let d) = i { if !isLibrary { types.add(d) } } else { items.append(i) }
     }
     if hasBody.isEmpty { s.fail("no functions", path) }
     if !ok || hasBody.isEmpty { stats = s; return }
@@ -108,7 +109,7 @@ func corpus(_ t: Tests, _ dir: String) {
         for p in paths {
             host_guard_label("silload: \(p)")
             let from = hostMillis(), old = s
-            corpusFile(p, declarations, &s)
+            corpusFile(p, declarations, isLibrary: p.hasSuffix("/Swift.sil.zst"), &s)
             print("  \(p.split(separator: "/").suffix(2).joined(separator: "/")): \(s.loaded - old.loaded) of \(s.bodies - old.bodies) bodies, \(s.instructions - old.instructions) instructions, \(s.verified - old.verified) verified; \(s.printed.equal - old.printed.equal) of \(s.printed.items - old.printed.items) items equal, \(s.printed.differing - old.printed.differing) of \(s.printed.lines - old.printed.lines) lines differ; \(hostMillis() - from) ms, peak \(host_peak_rss_mb()) MiB")
             // A new cause, when it is found and not after an hour.
             for (k, v) in s.errors where old.errors[k] == nil { print("    error: \(k): \(v.example)") }

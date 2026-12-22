@@ -91,6 +91,7 @@ final class SldPrinter {
         for d in module.deinits {
             var x = StxMoveOnlyDeinit()
             x.typeName = name(d.decl.nsilName)
+            if d.isSerialized { x.attributes = [bracketed(Array("serialized".utf8))] }
             x.function = name(BridgedFunction(obj: d.function).getName())
             body(.moveOnlyDeinit(x))
         }

@@ -175,12 +175,18 @@ extension SldPrinter {
         }
     }
 
+    private func isUnnamed(_ t: StxType) -> Bool { ctx[t].kind == .name && ctx.bytes(ctx[t].name).starts(with: [0xcf, 0x84, 0x5f]) }     // τ_
+    /// Of the function that is being printed.
+    private var hasNamedParameter: Bool {
+        parameterNames[SldNaming.function.rawValue].values.contains { !ctx.bytes($0).starts(with: [0xcf, 0x84, 0x5f]) }
+    }
+
     /// In parentheses if the type is more than a name (TypeBase::hasSimpleTypeRepr).
     private func parenthesised(_ t: BridgedASTType, _ s: SldNaming) -> StxType {
         let r = type(t, s), n = t.node
         switch n.kind {
         case .function, .silFunction, .packExpansion: return parens(r)
-        case .existential: return ctx[r].kind == .prefixed ? parens(r) : r
+        case .existential, .existentialMetatype: return ctx[r].kind == .prefixed ? parens(r) : r
         case .archetype:
             // `(@opened(1, any P) Self).Type`
             let k = NsilArchetypeKind(rawValue: n.a)
@@ -239,7 +245,14 @@ extension SldPrinter {
             memo[SldNaming.declaration.rawValue] = kept
             return r
         case .opaque: return one(.prefixed, type(n.children[0], .function), name: ctx.intern("some"))
-        default: return type(n.children[0], .function)
+        default:
+            let r = type(n.children[0], .function)
+            // `(τ_0_1).Iterator`: a parameter without a name next to one with a name is `some P`.
+            // In signatures it has no parentheses.
+            var names: [StxName] = [], base = r
+            while ctx[base].kind == .member && ctx[base].count == 1 { names.append(ctx[base].name); base = ctx.elem(base, 0).type }
+            if names.isEmpty || !isUnnamed(base) || !hasNamedParameter { return r }
+            return names.reversed().reduce(parens(base)) { ctx.internType(.member, name: $1, [StxTypeElem($0)]) }
         }
     }
 
@@ -519,6 +532,8 @@ extension SldPrinter {
         t = convention(f, t, s)
         if f.coroutineKind != 0 { t = attributed(t, "yield_once") }
         t = semantics(f, t)
+        // #BorrowingIteratorProtocol.nextSpan : (inout Self) -> @lifetime(copy 1) (Int) -> Span<Self.Element>
+        if let d = f.lifetimes.first(where: { $0.targetIndex == count }) { t = lifetime(d, t) }
         if f.isSendable { t = attributed(t, "Sendable") }
         if f.isCallerIsolated { t = ctx.internType(.prefixed, name: ctx.intern("nonisolated"), [StxTypeElem(t), word("nonsending")]) }
         if f.hasErasedIsolation { t = attributed(t, "isolated", [StxTypeElem(label: words.any)]) }

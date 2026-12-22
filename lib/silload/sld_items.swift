@@ -213,7 +213,8 @@ extension SldLoader {
     func moveOnlyDeinit(_ d: StxMoveOnlyDeinit) throws(SldError) {
         let t = d.typeName.isEmpty ? table.canonical(d.type.type) : ctx.internType(.name, name: d.typeName)
         guard let n = try nominalDecl(t) else { throw SldError("unknown type " + ctx.text(t)) }
-        module.setDeinit(n, try function(named: d.function))
+        for a in d.attributes where ctx.text(a) != "[serialized]" { throw unsupported("deinit attribute " + ctx.text(a)) }
+        module.setDeinit(n, try function(named: d.function), isSerialized: !d.attributes.isEmpty)
     }
 
     // MARK: scopes

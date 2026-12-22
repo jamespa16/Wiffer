@@ -281,9 +281,8 @@ extension SldLoader {
     }
 
     private func payload(_ c: StxCase, _ s: SldScope) throws(SldError) -> BridgedASTType {
-        // One value is the payload itself, whatever its label.
-        let one = ctx[c.payload].kind == .tuple && ctx[c.payload].count == 1
-        let t = try type(one ? ctx.elem(c.payload, 0).type : c.payload, s, lowered: false)
+        // `(offset: Int)` is a tuple of one element, `(Int)` isn't.
+        let t = try type(c.payload, s, lowered: false)
         if !c.isIndirect { return t }
         return ast.boxType(fields: [(ast.lower(t, opaquePattern: false), true)], arguments: s.params, signature: s.signature)
     }

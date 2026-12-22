@@ -74,6 +74,9 @@ bb0(%0 : $UnsafeRawPointer, %1 : $Builtin.Word):
   return %4                                       // id: %5
 } // end sil function 'reordered'
 
+// twoResults
+sil hidden_external @twoResults : $@convention(method) <τ_0_0, τ_0_1 where τ_0_1 : Error, τ_0_0 : ~Copyable, τ_0_0 : ~Escapable> (@in Result<τ_0_0, τ_0_1>) -> @lifetime(copy 0) (@out τ_0_0, @error_indirect τ_0_1)
+
 // Outer.Conn.__deallocating_deinit
 sil @conn_deinit : $@convention(method) (@owned Outer.Conn) -> () {
 // %0                                             // users: %2, %1
