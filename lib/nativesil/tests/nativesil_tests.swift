@@ -17,6 +17,7 @@ func libTests(_ t: Tests) {
     ntRun(t, ntTestTables)
     ntRun(t, ntTestOrders)
     ntRun(t, ntTestClients)
+    ntRun(t, ntTestBuiltinNames)
     let start = ntHeapBytes()
     ntRun(t, ntTestLarge)
     let rest = ntHeapBytes() - start

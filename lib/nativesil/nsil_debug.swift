@@ -102,7 +102,8 @@ func nsilKillOperand(_ d: BridgedInstruction, _ i: Int, _ type: BridgedType) {
 // MARK: - Salvaging
 
 private func debugUse(of v: SwiftObject) -> UnsafeMutablePointer<NsilOperand>? {
-  var u = v.getAs(NsilValueNode.self).firstUse
+  let n = v.getAs(NsilValueNode.self)
+  var u = n.hadDebugUse ? n.firstUse : nil
   while let p = u {
     if nsilInst(p.pointee.user).nsilKind == .debugValueInst { return p }
     u = p.pointee.nextUse
@@ -207,7 +208,8 @@ func nsilSalvageDebugInfo(_ i: BridgedInstruction) {
     }
     var carriers: [SwiftObject] = []
     for v in i.kind == .storeInst ? [dest.obj] : [dest.obj, i.obj] {
-      var u = v.getAs(NsilValueNode.self).firstUse
+      let n = v.getAs(NsilValueNode.self)
+      var u = n.hadDebugUse ? n.firstUse : nil
       while let p = u {
         if nsilInst(p.pointee.user).nsilKind == .debugValueInst { carriers.append(p.pointee.user) }
         u = p.pointee.nextUse

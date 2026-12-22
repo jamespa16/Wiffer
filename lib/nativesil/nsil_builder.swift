@@ -637,17 +637,31 @@ extension NsilModule {
   }
 }
 
+/// The builtins by the hash of their name. No two have the same (nativesil_tests3.swift).
+private let nsilBuiltinNames: (kinds: [UInt64: UInt16], longest: Int) = {
+  var kinds: [UInt64: UInt16] = [:], longest = 0
+  for i in 1 ..< BridgedInstruction.BuiltinValueKind.nsilCount {
+    let b = BridgedStringRef(BridgedInstruction.BuiltinValueKind(rawValue: UInt16(i))!.baseName)
+    var h = NsilHash()
+    for j in 0 ..< b.count { h.add(Int(b.data![j])) }
+    kinds[h.value] = UInt16(i)
+    longest = max(longest, b.count)
+  }
+  return (kinds, longest)
+}()
+
 extension BridgedInstruction.BuiltinValueKind {
   /// `cmp_eq_Int64` is `cmp_eq` with a type suffix. LLVM intrinsics (`int_...`) and unknown
   /// names are `.None`. Upstream: getBuiltinValueKind in lib/AST/Builtins.cpp.
   static func nsilFind(_ name: BridgedStringRef) -> BridgedInstruction.BuiltinValueKind {
-    // The longest known name of which `name` is a continuation with "_".
-    var best = BridgedInstruction.BuiltinValueKind.None, length = 0
-    for i in 1 ..< nsilCount {
-      let k = BridgedInstruction.BuiltinValueKind(rawValue: UInt16(i))!, b = BridgedStringRef(k.baseName)
-      if b.count <= length || b.count > name.count { continue }
-      if b.count < name.count && name.data![b.count] != 95 { continue }
-      if BridgedStringRef(data: name.data, count: b.count).isSame(b) { best = k; length = b.count }
+    // The longest known name of which `name` is a continuation with "_". A name that is
+    // longer than all known ones can't be a known one, so there are few prefixes to try.
+    var h = NsilHash(), best = BridgedInstruction.BuiltinValueKind.None
+    for i in 0 ..< min(name.count, nsilBuiltinNames.longest) {
+      h.add(Int(name.data![i]))
+      if i + 1 < name.count && name.data![i + 1] != 95 { continue }
+      guard let k = nsilBuiltinNames.kinds[h.value].flatMap({ BridgedInstruction.BuiltinValueKind(rawValue: $0) }) else { continue }
+      if BridgedStringRef(data: name.data, count: i + 1).isSame(BridgedStringRef(k.baseName)) { best = k }
     }
     return best
   }

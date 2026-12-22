@@ -328,6 +328,23 @@ func ntTestLarge(_ t: Tests, _ w: NtWorld) {
 }
 func ntReport(_ s: String) { print(s) }
 
+/// Every builtin is found by its name, and with a type after it.
+func ntTestBuiltinNames(_ t: Tests, _ w: NtWorld) {
+    typealias K = BridgedInstruction.BuiltinValueKind
+    t.section("builtin names")
+    func find(_ s: String) -> K { s._withBridgedStringRef { K.nsilFind($0) } }
+    var wrong = 0
+    for i in 1 ..< K.nsilCount {
+        let k = K(rawValue: UInt16(i))!
+        let name = String(BridgedStringRef(k.baseName))
+        if find(name) != k || find(name + "_Int64") != k { wrong += 1 }
+    }
+    t.equal(wrong, 0, "all are found")
+    for (n, k) in [("", K.None), ("ad", .None), ("addx_Int64", .None), ("int_ctpop_Int64", .None), ("_", .None), ("generic_sdiv_Int64", .GenericSDiv)] {
+        t.check(find(n) == k, "the kind of " + n)
+    }
+}
+
 /// What a pass manager and an inliner (lib/silopt) need from the storage.
 func ntTestClients(_ t: Tests, _ w: NtWorld) {
     t.section("clients")

@@ -16,6 +16,8 @@ public class NsilValueNode: NsilObject {
   final var storedOwnership = BridgedValue.Ownership.None
   /// The instruction kind; meaningless in other nodes.
   final var nsilKind = NsilInstKind.unreachableInst
+  /// A debug_value has used it at some time: spares a search through all uses.
+  final var hadDebugUse = false
   final var flags = NsilNodeFlags()
   final var firstUse: UnsafeMutablePointer<NsilOperand>? = nil
   final var nsilValueType = BridgedType()
@@ -69,6 +71,7 @@ extension UnsafeMutablePointer where Pointee == NsilOperand {
     pointee.nextUse = v.firstUse
     v.firstUse?.pointee.previousUse = self
     v.firstUse = self
+    if nsilInst(pointee.user).nsilKind == .debugValueInst { v.hadDebugUse = true }
   }
   /// Removes it. `nextUse` stays, so that an iteration over the uses which stands at
   /// this operand can go on.
