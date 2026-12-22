@@ -16,6 +16,8 @@ final class SlwFunctionLowering {
     var signature: SlwSignature { ownSignature! }
     /// Coroutines that were begun: their two tokens and their signature.
     var coroutines: [SwiftObject: (Int32, Int32, Int32)] = [:]
+    /// By the number of the opened archetype.
+    var opened: [Int: SlwOpened] = [:]
     var stackAllocs: [(address: Int32, old: Int32)] = []
     /// Where alloc_stacks are in `stackSlot` (shareStack).
     var stackOffsets: [SwiftObject: Int] = [:], stackSlot: Int32 = -1
@@ -233,7 +235,7 @@ final class SlwFunctionLowering {
     // MARK: Calls
 
     /// Appends what the callee gets for an argument.
-    private func pass(_ v: SlwValue, _ a: SlwArgument, _ out: inout [Int32]) throws(SlwError) {
+    func pass(_ v: SlwValue, _ a: SlwArgument, _ out: inout [Int32]) throws(SlwError) {
         guard let l = a.layout else { out.append(try scalar(v)); return }
         switch a.pass {
         case .address, .byval: out.append(try inMemory(v, l))
@@ -398,7 +400,21 @@ final class SlwFunctionLowering {
             guard let c = i as? CheckedCastBranchInst else { throw SlwError("no type") }
             let yes = try block(i.successors[0]), no = try block(i.successors[1]), v = try value(i, 0)
             guard yes.layouts.count <= 1, no.layouts.count <= 1 else { throw SlwError("a block with other arguments") }
-            f.br(try checkedCast(c), yes.id, try prepare(yes, yes.layouts.isEmpty ? [] : [v]), no.id, try prepare(no, no.layouts.isEmpty ? [] : [v]))
+            // Without the witness tables, if there are any.
+            let r = value(Array(scalars(v).prefix(1)))
+            f.br(try checkedCast(c), yes.id, try prepare(yes, yes.layouts.isEmpty ? [] : [r]), no.id, try prepare(no, no.layouts.isEmpty ? [] : [v]))
+        case .checkedCastAddrBranchInst:
+            guard let c = i as? CheckedCastAddrBranchInst else { throw SlwError("no types") }
+            let yes = try block(i.successors[0]), no = try block(i.successors[1])
+            guard yes.layouts.isEmpty, no.layouts.isEmpty else { throw SlwError("a block with arguments") }
+            // Take the source if it succeeds, 2; destroy it if not, 4.
+            let flags: Int64
+            switch c.consumptionKind {
+            case .TakeAlways: flags = 6
+            case .TakeOnSuccess: flags = 2
+            default: flags = 0
+            }
+            f.br(try castAddress(i, flags, testOnly: c.consumptionKind == .TestOnly), yes.id, [], no.id, [])
         case .tryApplyInst: try tryApply(i)
         default: throw SlwError("not supported")
         }

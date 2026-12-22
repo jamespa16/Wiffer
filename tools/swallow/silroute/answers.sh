@@ -31,7 +31,7 @@ for p in "${PROGRAMS[@]}"; do
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    if ! "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" > "$b.our.log" 2>&1; then
+    if ! "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" --verify > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
@@ -40,6 +40,7 @@ for p in "${PROGRAMS[@]}"; do
       z=(); [[ $k == up ]] && z=(--foreign)
       "$W/slwrun" ${z[@]+"${z[@]}"} "$b.$k.elf" > "$b.$k.out" 2> "$b.$k.err"
     done
+    [[ $ok == 0 ]] || "$W/silroute" check "$b.sil" "$b.our.elf" > "$b.check" 2>&1 || { echo "BAD  $n -$o: check"; head -5 "$b.check"; ok=0; }
     if [[ $ok == 1 ]] && cmp -s "$b.up.out" "$b.our.out" && ! grep -q '^\[error\|^\[too long\|^\[system call' "$b.our.out"; then
       echo "same $n -$o: $(wc -l < "$b.our.out" | tr -d ' ') lines, $(tail -1 "$b.our.out")"; same=$((same + 1))
     else
@@ -47,5 +48,24 @@ for p in "${PROGRAMS[@]}"; do
     fi
   done
 done
+# And `check` must see what is wrong: the last program's SIL against a program in which one
+# function has another name, and one whose body became a trap.
+if [[ $bad == 0 ]]; then
+  # Not in a function that `main` inlines: one it refers to.
+  f="$(sed -n '/^sil .*@main /,/^}/s/.*function_ref @\([^ ]*\) .*/\1/p' "$b.sil" | head -1)"
+  F="$f" perl -pe 's/\@\Q$ENV{F}\E(?![\w\$])/\@$ENV{F}renamed/g' "$b.sil" > "$b.bad1.sil"
+  F="$f" perl -ne 'if ($in) { if (/^}/) { $in = 0; print "  unreachable\n}\n" } elsif (/^bb0/) { print } next } print; $in = 1 if /^sil .*\@\Q$ENV{F}\E :.*\{/' "$b.sil" > "$b.bad2.sil"
+  "$W/silroute" object "$DECLS" "$b.bad2.sil" "$b.bad2.o" > "$b.bad2.log" 2>&1 &&
+    "$W/wld" "${LINK[@]}" "$b.bad2.o" "$W/start.o" "$W/font.o" "$W/extra.o" "$TABLES" -o "$b.bad2.elf" 2>&1
+  for k in "$b.bad1.sil $b.our.elf and isn't there" "$b.sil $b.bad2.elf no more than a trap"; do
+    read -r x y z <<< "$k"
+    if [[ -f "$y" ]] && ! "$W/silroute" check "$x" "$y" > "$b.bad.check" 2>&1 && grep -q "$z.*@$f" "$b.bad.check"; then
+      echo "same check: $(grep -m1 "$z.*@$f" "$b.bad.check" | cut -c1-120)"; same=$((same + 1))
+    else
+      echo "BAD  check sees nothing wrong with $f in $y"; bad=$((bad + 1))
+    fi
+  done
+  rm -f "$b".bad*
+fi
 echo "$same the same, $bad bad"
 [[ $bad == 0 ]]

@@ -61,8 +61,15 @@ extension SlwModule {
 
     /// Where the method is in the metadata of `t` and all classes derived from it.
     func methodOffset(_ m: BridgedDeclRef, in t: BridgedASTType) throws(SlwError) -> Int64 {
-        Int64(SlwModule.methodOffset + 8 * methodSlots[try root(t), default: SlwSlots()].place(m))
+        if separate {
+            // The order of the sil_vtable, which all objects have: what a class inherits is first.
+            guard let k = SlwModule.methods(try vtable(t)).firstIndex(where: { $0.method.isEqualTo(m) }) else { throw SlwError("a method that isn't in the sil_vtable of " + slwName(t)) }
+            return Int64(SlwModule.methodOffset + 8 * k)
+        }
+        return Int64(SlwModule.methodOffset + 8 * methodSlots[try root(t), default: SlwSlots()].place(m))
     }
+
+    private static func methods(_ v: NsilVTable) -> [BridgedVTableEntry] { v.entries.filter { $0.method.kind != .deallocator && $0.method.kind != .ivarDestroyer } }
 
     func vtable(_ t: BridgedASTType) throws(SlwError) -> NsilVTable {
         if vtables == nil {
@@ -81,7 +88,11 @@ extension SlwModule {
     func metadata(_ t: BridgedASTType) throws(SlwError) -> Int32 {
         let k = UInt(bitPattern: t.type)
         if let s = classMetadata[k] { return s }
-        let v = try vtable(t), s = module.symbol(".Lslw.class.\(classMetadata.count)", .internal)
+        let v = try vtable(t), number = classMetadata.count
+        // Another object's metadata of the class is the same one.
+        var shared: String? = nil
+        if separate, let e = v.entries.first(where: { $0.method.kind == .deallocator }) { shared = "slw.class." + SlwModule.symbolName(e.implementation.function) }
+        let s = shared.map { module.symbol($0, .weakHidden) } ?? module.symbol(".Lslw.class.\(number)", .internal)
         classMetadata[k] = s
         var destroyer: Int32? = nil, fields: Int32? = nil
         for e in v.entries {
@@ -112,8 +123,13 @@ extension SlwModule {
     func requestMethods() throws(SlwError) -> Bool {
         var isNew = false
         for (k, x) in metadataList.enumerated() {
-            guard let slots = methodSlots[x.root] else { continue }
             while methodsDone.count <= k { methodsDone.append([]) }
+            if separate {
+                let all = SlwModule.methods(x.table)
+                if methodsDone[k].count < all.count { isNew = true; for e in all { methodsDone[k].append(try symbol(e.implementation.function)) } }
+                continue
+            }
+            guard let slots = methodSlots[x.root] else { continue }
             while methodsDone[k].count < slots.members.count {
                 let m = slots.members[methodsDone[k].count]
                 isNew = true
@@ -129,6 +145,7 @@ extension SlwModule {
         for (k, x) in metadataList.enumerated() {
             let list = k < methodsDone.count ? methodsDone[k] : []
             var d = CgData(symbol: x.symbol, size: 8 + SlwModule.methodOffset + 8 * list.count, writable: false)
+            if referenceWitnesses >= 0 { d.relocs.append(CgDataReloc(offset: 0, symbol: referenceWitnesses)) }
             if let s = x.superclass { d.relocs.append(CgDataReloc(offset: 8, symbol: s, addend: 8)) }
             d.relocs.append(CgDataReloc(offset: 16, symbol: x.destroyer))
             if let s = x.fields { d.relocs.append(CgDataReloc(offset: 24, symbol: s)) }
@@ -268,8 +285,19 @@ extension SlwFunctionLowering {
         try bind(i.instanceResult, v)
     }
 
+    /// unconditional_checked_cast to a class.
+    func castOrTrap(_ i: Instruction) throws(SlwError) {
+        guard let c = i as? UnconditionalCheckedCastInst else { throw SlwError("no types") }
+        let v = try value(i, 0), t = c.targetFormalType.bridged.getRawType(), zero = f.iconst(.i64, 0), line = f.iconst(.i32, 0)
+        guard try layout(try operand(i, 0).type).plainReferences()?.count == 1, let x = scalars(v).first, t.node.decl.decl is ClassDecl else { throw SlwError("a cast to " + slwName(t)) }
+        _ = try runtimeCall("swift_dynamicCastClassUnconditional", [x, try metadataAddress(t), zero, line, line], returns: [.i64])
+        try define(i, x)
+    }
+
     func checkedCast(_ i: CheckedCastBranchInst) throws(SlwError) -> Int32 {
-        let from = try layout(i.source.type), v = try scalar(try value(i, 0))
+        let from = try layout(i.source.type)
+        // Of a class existential the reference comes first.
+        guard let v = scalars(try value(i, 0)).first else { throw SlwError("not a reference") }
         let t = i.targetFormalType.bridged.getRawType()
         guard from.plainReferences()?.count == 1, t.node.decl.decl is ClassDecl else { throw SlwError("a cast to " + slwName(t)) }
         let to = try metadataAddress(t)
