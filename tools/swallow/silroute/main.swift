@@ -1,0 +1,18 @@
+// silroute: SIL text to objects through lib/siltext, lib/silload, lib/sillower and
+// lib/codegen (SELF_HOST_ROADMAP.md SH6). A host tool.
+
+private func usage() -> Int32 {
+    print("usage: silroute layouts <stdlib.decls> <file.sil> <out>    writes out.query.sil and out.expect (layout_oracle.py)")
+    return 2
+}
+
+@_cdecl("main")
+func slrMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
+    var args: [String] = []
+    for k in 0 ..< Int(argc) { if let p = argv[k] { args.append(String(cString: p)) } }
+    guard args.count > 1 else { return usage() }
+    switch args[1] {
+    case "layouts" where args.count == 5: return slrLayouts(library: args[2], sil: args[3], out: args[4]) ? 0 : 1
+    default: return usage()
+    }
+}

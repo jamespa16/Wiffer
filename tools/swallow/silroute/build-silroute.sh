@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Builds the host tool `silroute` (main.swift) as one Embedded Swift module.
+# Usage: build-silroute.sh [-Onone|-Osize] [out]
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+OPT=-Osize
+if [[ "${1:-}" == -O* ]]; then OPT="$1"; shift; fi
+OUT="${1:-build/tools/silroute}"
+mkdir -p "$(dirname "$OUT")"
+RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
+TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
+case "$TRIPLE" in
+  *apple*) EMB="$RES/embedded/$(echo "$TRIPLE" | sed 's/-apple-.*/-apple-macos/')" ;;
+  *) EMB="$RES/embedded/$TRIPLE" ;;
+esac
+SRCS=()
+for l in asm codegen nativesil siltext silload sillower; do
+  SRCS+=(lib/$l/*.swift)
+  # shellcheck disable=SC2206
+  if [[ -f lib/$l/SRCS ]]; then SRCS+=($(cat lib/$l/SRCS)); fi
+done
+swiftc -enable-experimental-feature Embedded -wmo -parse-as-library "$OPT" \
+  -Xfrontend -disable-swift-specific-llvm-optzns \
+  -module-name silroute -import-objc-header hosttest/host.h \
+  "${SRCS[@]}" tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles/*.swift hosttest/runtime.swift \
+  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" -o "$OUT"
