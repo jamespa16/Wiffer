@@ -12,9 +12,48 @@ let soptCombine = FunctionPass(name: "sil-combine") { (f: Function, c: FunctionP
 /// Loads are removed as well if they don't take, and an enum's payload if it consumed nothing.
 /// What makes something trivial of an owned value stays: it ends that value.
 func soptIsDead(_ i: Instruction) -> Bool {
+  if nsilInst(SwiftObject(i)).isUsedOrTerminator { return false }
   if let l = i as? LoadInst { return l.loadOwnership != .take && l.uses.ignoreDebugUses.isEmpty }
   if let e = i as? UncheckedEnumDataInst { return e.enum.ownership != .owned && e.uses.ignoreDebugUses.isEmpty }
   return i.isTriviallyDeadIgnoringDebugUses && !i.operands.contains { $0.endsLifetime }
+}
+
+extension NsilInstNode {
+  /// Something other than a debug_value uses a result, or it ends a block: a quick test for
+  /// most of what isn't dead.
+  var isUsedOrTerminator: Bool {
+    func isUsed(_ v: NsilValueNode) -> Bool {
+      var u = v.firstUse
+      while let o = u {
+        if nsilInst(o.pointee.user).nsilKind != .debugValueInst { return true }
+        u = o.pointee.nextUse
+      }
+      return false
+    }
+    switch nsilKind.category {
+    case .single: return isUsed(self)
+    case .term: return true
+    case .multiple:
+      for r in extra?.results ?? [] where isUsed(r.getAs(NsilValueNode.self)) { return true }
+      return false
+    default: return false
+    }
+  }
+}
+
+extension NsilInstKind {
+  /// Nothing here has a rule for it: neither `canonicalize`, `visit` nor a vendored
+  /// `simplify`. With ownership, what forwards a value has one.
+  var hasNoCombination: Bool {
+    switch self {
+    case .functionRefInst, .integerLiteralInst, .floatLiteralInst, .stringLiteralInst, .globalAddrInst, .debugValueInst,
+         .structElementAddrInst, .tupleElementAddrInst, .refElementAddrInst, .refTailAddrInst, .allocRefInst, .allocBoxInst, .projectBoxInst,
+         .classMethodInst, .branchInst, .returnInst, .unreachableInst, .throwInst, .deallocStackInst, .deallocStackRefInst,
+         .deallocRefInst, .copyAddrInst, .destroyAddrInst, .beginAccessInst, .endAccessInst, .isUniqueInst, .allocGlobalInst,
+         .endInitLetRefInst, .beginDeallocRefInst, .initEnumDataAddrInst: return true
+    default: return false
+    }
+  }
 }
 
 final class SoptCombiner {
@@ -53,16 +92,19 @@ final class SoptCombiner {
     })
     defer { worklist.deinitialize() }
     var rounds = 0
+    let isLimited = context.bridgedPassContext.manager.limitsSubpasses
     repeat {
       madeChange = false
       var count = 0
       for i in function.reversedInstructions {
-        if soptIsDead(i) { context.erase(instruction: i) } else { worklist.pushIfNotVisited(i); count += 1 }
+        if soptIsDead(i) { context.erase(instruction: i); continue }
+        count += 1
+        if !i.bridged.kind.hasNoCombination { worklist.pushIfNotVisited(i) }
       }
       if count > 100_000 { lifetimes = nil }
       while let i = worklist.popAndForget() {
-        if i.isDeleted || !context.options.enableSimplification(for: i) { continue }
-        if !context.continueWithNextSubpassRun(for: i) { return }
+        if i.isDeleted { continue }
+        if isLimited && (!context.options.enableSimplification(for: i) || !context.continueWithNextSubpassRun(for: i)) { continue }
         copies.removeAll(keepingCapacity: true)
         process(i)
         if i.isDeleted { madeChange = true }

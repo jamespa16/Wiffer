@@ -326,6 +326,11 @@ public final class SoptPassManager {
   /// The current function starts again with the first pass of the pipeline.
   func restartPipeline() { shouldRestart = true }
 
+  /// Whether somebody looks for the change that breaks something.
+  var limitsSubpasses: Bool {
+    options.maxPasses != Int.max || !options.simplifyOnly.isEmpty || !options.disabledPasses.isEmpty
+  }
+
   func continueWithNextSubpass() -> Bool {
     subpassesRun += 1
     if options.isMandatory || passesRun != options.maxPasses - 1 { return true }
