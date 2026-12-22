@@ -9,20 +9,24 @@ A GPT disk (sparse on the host):
   partition 1  EFI System Partition, FAT32, 512 MiB, at /boot in Wiffer:
                  /EFI/BOOT/BOOTX64.EFI          Limine, for UEFI
                  /limine/limine-bios.sys        Limine, for BIOS
-                 /limine/limine.conf            made from the repo's
+                 /limine/limine.conf            made from the repo's: `wiffer`
+                                                and `wiffer-previous`
                  /kernel.elf /rootfs.tar /fat32-lfn.sparse
+                 /kernel.elf.prev /rootfs.tar.prev   for `wiffer-previous`;
+                                                `wbuild install` keeps them
+                 /boot.manifest                 what was copied, below
   partition 2  Microsoft basic data, FAT32, the rest, at /disk in Wiffer:
                  /src/wiffer/...                the checkout's `git ls-files`
                  /src/wiffer.manifest           what was copied, below
   partition 3  BIOS boot, 1 MiB (physically first): Limine's second stage,
                which `limine bios-install` puts nowhere else on a GPT disk
 
-Run on an existing image it brings it up to date: boot files that differ are
-replaced, and so are source files that changed in the checkout since the
-last run (the manifest has "sha256 size path" per file); files gone from
-the checkout are removed. Everything else on /disk stays, including what the
-guest made or edited, so a file is only written when the checkout's copy
-changes. --fresh starts over. Nothing may have the image open meanwhile.
+Run on an existing image it brings it up to date: a file is copied when the
+host's copy changed since the last run (the manifests have "sha256 size path"
+per file) or is missing; files gone from the checkout are removed. Everything
+else stays, including what the guest made or edited: sources in /disk, and a
+kernel put into /boot by `wbuild install`, until the host builds another. The
+kernel and its rootfs count as one file. --fresh starts over. Nothing may have the image open meanwhile.
 
 Read results back with the same tool the harness uses:
 
@@ -51,6 +55,9 @@ BIOS_BOOT_TYPE = uuid.UUID("21686148-6449-6E6F-744E-656564454649")
 SRC = "/src/wiffer"
 MANIFEST = "/src/wiffer.manifest"
 MAX_MANIFEST = 16 * MiB
+BOOT_MANIFEST = "/boot.manifest"
+PAIR = ("/kernel.elf", "/rootfs.tar")
+MENU_SECONDS = 3
 
 
 def gpt_header(at, other, table, first, last, disk, count, esize, crc):
@@ -112,15 +119,24 @@ def limine_share():
 
 
 def limine_conf(cmdline):
-    """The repo's limine.conf for the ESP: its first entry, booting the
-    kernel at the root of the partition, with this command line."""
+    """The ESP's limine.conf: the first entry of the repo's as `wiffer` (the
+    default), booting the kernel at the root of the partition with this
+    command line, and as `wiffer-previous` with the .prev pair that `wbuild
+    install` keeps. The menu shows for a moment, on COM1 too (BIOS only)."""
     with open(os.path.join(ROOT, "limine.conf")) as f:
-        head, *entries = re.split(r"(?m)^(?=/)", f.read())
+        _, *entries = re.split(r"(?m)^(?=/)", f.read())
     entry = re.sub(r"(?m)^#.*\n", "", entries[0]).replace("boot():/boot/", "boot():/").rstrip() + "\n"
     entry = re.sub(r"(?m)^ *cmdline:.*\n", "", entry)
+    entry = re.sub(r"\A/.*\n", "", entry)
     if cmdline:
         entry += f"    cmdline: {cmdline}\n"
-    return (head + entry).encode()
+    previous = entry
+    for name in PAIR:
+        if entry.count(f"boot():{name}\n") != 1:
+            raise ValueError(f"limine.conf: the first entry doesn't boot {name}")
+        previous = previous.replace(f"boot():{name}\n", f"boot():{name}.prev\n")
+    return (f"timeout: {MENU_SECONDS}\nserial: yes\ndefault_entry: 1\n\n"
+            f"/wiffer\n{entry}\n/wiffer-previous\n{previous}").encode()
 
 
 def read(path):
@@ -138,22 +154,44 @@ def mkdirs(v, path):
 def sync_boot(img, cmdline, kernel_dir=None):
     """Bring the ESP's files up to date. Returns the names replaced."""
     share, build = limine_share(), kernel_dir or os.path.join(ROOT, "build")
-    files = {
-        "/EFI/BOOT/BOOTX64.EFI": read(os.path.join(share, "BOOTX64.EFI")),
-        "/limine/limine-bios.sys": read(os.path.join(share, "limine-bios.sys")),
-        "/limine/limine.conf": limine_conf(cmdline),
-        "/kernel.elf": read(os.path.join(build, "kernel.elf")),
-        "/rootfs.tar": read(os.path.join(build, "rootfs.tar")),
-        "/fat32-lfn.sparse": read(os.path.join(ROOT, "tests", "fixtures", "fat32-lfn.sparse")),
-    }
+    kernel, rootfs = PAIR
+    groups = [  # copied together or not at all
+        {"/EFI/BOOT/BOOTX64.EFI": read(os.path.join(share, "BOOTX64.EFI"))},
+        {"/limine/limine-bios.sys": read(os.path.join(share, "limine-bios.sys"))},
+        {"/limine/limine.conf": limine_conf(cmdline)},
+        {kernel: read(os.path.join(build, "kernel.elf")), rootfs: read(os.path.join(build, "rootfs.tar"))},
+        {"/fat32-lfn.sparse": read(os.path.join(ROOT, "tests", "fixtures", "fat32-lfn.sparse"))},
+    ]
     changed = []
     with fat32.Volume(img, part="esp") as v:
-        for path, data in files.items():
-            if v.exists(path) and v.stat(path).size == len(data) and v.read(path) == data:
-                continue
-            mkdirs(v, os.path.dirname(path))
-            v.write(path, data)
-            changed.append(path)
+        def same(path, data):
+            return v.exists(path) and v.stat(path).size == len(data) and v.read(path) == data
+
+        old = parse_manifest(v.read(BOOT_MANIFEST)) if v.exists(BOOT_MANIFEST) else {}
+        new = {p[1:]: (hashlib.sha256(data).hexdigest(), len(data)) for g in groups for p, data in g.items()}
+        stale = [g for g in groups if any(old.get(p[1:]) != new[p[1:]] or not v.exists(p) for p in g)]
+        if stale:
+            # What is being replaced counts as unknown until it's there.
+            v.write(BOOT_MANIFEST, format_manifest({p: e for p, e in old.items()
+                                                    if p in new and not any("/" + p in g for g in stale)}))
+        for g in stale:
+            if kernel in g and all(p[1:] in old for p in PAIR):
+                if not all(v.exists(p) for p in PAIR):
+                    print(f"{img}: /boot: half an installed pair (an install cut short?), replaced by the host's build")
+                elif any(hashlib.sha256(v.read(p)).hexdigest() != old[p[1:]][0] for p in PAIR):
+                    print(f"{img}: /boot: the host's new build replaces the pair installed in Wiffer")
+            for path, data in g.items():
+                if not same(path, data):
+                    mkdirs(v, os.path.dirname(path))
+                    v.write(path, data)
+                    changed.append(path)
+        # `wiffer-previous` boots from the start. Later it's `wbuild install`'s.
+        if not all(v.exists(p + ".prev") for p in PAIR):
+            for p in PAIR:
+                v.write(p + ".prev", v.read(p))
+                changed.append(p + ".prev")
+        if new != old:
+            v.write(BOOT_MANIFEST, format_manifest(new))
     return changed
 
 
