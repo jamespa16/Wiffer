@@ -36,7 +36,7 @@ func e17(_ e: E) { switch e { case .a: break; case .b: break } }  // ! switch mu
 func e18(_ e: E) -> Int { switch e { case .a: 1; case .b(let n): n } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
 func e19(_ n: Int) { switch n { case 0: break } }  // ! switch must be exhaustive: add missing case '_'
 func e20(_ b: Bool, _ c: Bool) { switch (b, c) { case (true, _): break; case (false, true): break } }  // ! switch must be exhaustive: add missing case '(false, false)'
-func e21(_ e: E) { if case .nope = e {} }  // ! operator '~=' cannot be applied to operands of type '<<error type>>' and '_'
+func e21(_ e: E) { if case .nope = e {} }  // ! type 'main.E' has no member 'nope'
 func e22(_ e: E) { if case .b(let a, let b) = e { _ = (a, b) } }  // ! tuple pattern has the wrong length for enum element 'b'
 func e23() -> Int { return "x" }  // ! cannot convert value of type 'Swift.String' to return type 'Swift.Int'
 func e24() -> Int { return }  // ! non-void function should return a value
@@ -62,7 +62,7 @@ func e43() { while true { continue nope } }  // ! cannot find label 'nope' in sc
 func e44() { throw 1 }  // ! cannot convert value of type 'Swift.Int' to thrown error type 'Swift.Error'
 func e45() throws(F) { _ = try throwing() }  // ! thrown expression type 'Swift.Error' cannot be converted to error type 'main.F'
 func e46() throws(F) { throw .nope }  // ! type 'main.F' has no member 'nope'
-func e47() { _ = [1, 2].map { $0.nope } }  // ! no way to call this with arguments of type ((<<error type>>) -> <<error type>>)
+func e47() { _ = [1, 2].map { $0.nope } }  // ! no way to call this with arguments of type ((_) -> _)
 func e48(_ q: some Q) { _ = q.q(1) }  // ! no way to call this with arguments of type (Swift.Int)
 func e49() { _ = K() }  // ! no way to call this with arguments of type ()
 func e50() { _ = E.b("x") }  // ! no way to call this with arguments of type (Swift.String)
@@ -96,7 +96,7 @@ struct T77 { func i() { s() }; static func s() {} }  // ! static member 's' cann
 var g78: Int = "x"  // ! cannot convert value of type 'Swift.String' to specified type 'Swift.Int'
 let g79 = nope  // ! cannot find 'nope' in scope
 func e80(a: Int = "x") {}  // ! cannot convert value of type 'Swift.String' to default argument type 'Swift.Int'
-func e81(_ a: Int) { switch a { case "x": break; default: break } }  // ! operator '~=' cannot be applied to operands of type 'Swift.String' and '_'
+func e81(_ a: Int) { switch a { case "x": break; default: break } }  // ! expression pattern of type 'Swift.String' cannot match values of type 'Swift.Int'
 func e82(_ a: Any) { switch a { case let s as String: _ = s } }  // ! switch must be exhaustive: add missing case '_'
 func e83() { let x = 1; x.nope() }  // ! value of type 'Swift.Int' has no member 'nope'
 func e84() { _ = Array<Int>(1, 2, 3) }  // ! no way to call this with arguments of type (Swift.Int, Swift.Int, Swift.Int)
