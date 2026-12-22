@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH5, SH11 and the first part of SH12 (`wbuild`) in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH11 and the first part of SH12 (`wbuild`) are done too; SH5, SH6 and SH7 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -992,6 +992,39 @@ recursion and a 5,000-argument spawn runs under `--selfhost`. A 1 GiB
 file on an 8 GiB volume reads without 8 GiB of RAM. The default
 `./run.sh --test` stays green.
 
+**As built (2026-12-21):**
+
+- **Storage.** `gpt.swift`: partitions are block devices (`vda1`, `vda2`), with
+  CRCs, the backup table, bounds and overlap checks. FAT32 reads data on demand
+  through a write-through cache (`blockcache.swift`): 64 KiB lines, 1/16 of
+  RAM, at most 256 MiB. Nothing in it is ever dirty, so the order of writes
+  (which crash safety depends on) is the FAT code's, as before. The directory
+  tree of a mounted volume is still held in RAM.
+- **Open files** keep their clusters when removed or replaced (`FATVolume.pin`).
+  A crash before the last close leaks them. Reads after an unmount give EIO.
+  The first write to a file opened for writing that isn't an append still
+  loads the whole file.
+- **Mounts:** `/boot` and `/disk` by partition type; an unpartitioned `vda` is
+  `/disk` as before.
+- **Image:** `tools/selfhost/mkimage.py`, 8 GiB sparse (about 120 MB on the host). The
+  first copy of the checkout takes 7 s, a re-sync 0.4 s; edits made in the
+  guest survive unless the host's copy of that file changes. Limine's BIOS
+  stage needs a third partition (BIOS boot, 1 MiB).
+- **Processes:** 32,768 arguments in 2 MiB, ELF files loaded in pieces, .bss on
+  demand, `PT_GNU_STACK` up to 256 MiB with a 64 KiB guard. `ld.lld` ignores
+  `-z stack-size` when the script has PHDRS, so `user/user.ld` has the header
+  with size 0 (the default 1 MiB); Swallow needs a per-program setting.
+- **Above 4 GiB** nothing needed fixing. The `highmem` kernel option hands out
+  that memory first, and the harness boots with it.
+- `./run.sh --selfhost` (8G, 4 CPUs, KVM if usable; `--mem`), and a `selfhost`
+  harness section (`--test --selfhost`, or `serial_session.py --selfhost-only`):
+  a 128 MiB .bss, 32 MiB of recursion, 5,000 and 30,000 arguments, and a 1 GiB
+  file on the 8 GiB volume read in about 32 s with 6 GiB and with 1 GiB of RAM
+  (TCG).
+- **Not tested:** KVM (no KVM host here), and speed against the old FAT32 code.
+- An Embedded Swift class whose failable `init?` returns nil leaks the object at
+  this snapshot; `ExecFile.open` is a static function for that reason.
+
 ---
 
 ## Phase SH12: `wbuild` and booting from disk
@@ -1015,6 +1048,30 @@ file on an 8 GiB volume reads without 8 GiB of RAM. The default
 **Done when:** `--hosttest build` passes, and a kernel installed from
 inside Wiffer boots after `reboot`, with `wiffer-previous` restoring the
 old one.
+
+**As built, part 1: `wbuild` (2026-12-21).** Booting from disk and
+`wbuild install` are part 2.
+
+- `lib/build` (SDK.md "build") is build.sh's logic without I/O: manifests, job
+  graph, a scheduler bounded by jobs and memory, cache keys, hash manifests, a
+  deterministic ustar writer. Drivers: `/bin/wbuild` and a host
+  `build/tools/wbuild`.
+- `WIFFER_PRINT_COMMANDS=1 ./build.sh` prints every command of a full build.
+  `--hosttest build` requires `wbuild --dry-run` to print the same for the whole
+  tree in every build mode. A command is therefore changed in two places,
+  `build.sh` and `lib/build/build_toolset.swift`.
+- `wbuild --force` on the host gives the same kernel and programs, by hash, as
+  build.sh, and they share `build/cache`.
+- In Wiffer, with stand-in tools: dry run and keys equal the host's, archives of
+  real files are byte-identical, four parallel jobs work, failures stop the
+  build (`wbuild` harness section, 24 checks).
+- **build.sh now sets `LC_ALL=C`.** Its globs used to follow the user's locale,
+  which decided the order of the sources, and so the keys and output.
+- **Fixed on the way:** `WIFFER_LINKER=wld` failed from a clean tree (it still
+  linked SH1's removed `boot.o`); build.sh ignored `lib/*/FLAGS`; the `build/`
+  ignore pattern also hid `lib/build`.
+- Swallow's command table is provisional. Killing `wbuild` leaves its running
+  jobs behind (no process groups).
 
 ---
 
