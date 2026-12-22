@@ -49,7 +49,7 @@ struct SwlNames {
     let Copyable, Escapable, Deinitable, BitwiseCopyable, Sendable, SendableMetatype, Error, AnyObject: SwlName
     let Swift, SwiftShims, Builtin: SwlName
     let rawValue, RawValue, allCases, AllCases, hashValue, hash, into, equals: SwlName
-    let usableFromInline, silgenName, implements, nonoverride, reparentable, marker, objc: SwlName
+    let usableFromInline, silgenName, implements, nonoverride, reparentable, borrowed, marker, objc: SwlName
     let unchecked, frozen, inlinable, transparent, nonEphemeral: SwlName
 
     init(_ t: SwlTypes) {
@@ -62,7 +62,7 @@ struct SwlNames {
         rawValue = t.name("rawValue"); RawValue = t.name("RawValue"); allCases = t.name("allCases"); AllCases = t.name("AllCases")
         hashValue = t.name("hashValue"); hash = t.name("hash"); into = t.name("into"); equals = t.name("==")
         usableFromInline = t.name("usableFromInline"); silgenName = t.name("_silgen_name"); implements = t.name("_implements")
-        nonoverride = t.name("_nonoverride"); reparentable = t.name("_reparentable"); marker = t.name("_marker"); objc = t.name("objc")
+        nonoverride = t.name("_nonoverride"); reparentable = t.name("reparentable"); borrowed = t.name("_borrowed"); marker = t.name("_marker"); objc = t.name("objc")
         unchecked = t.name("unchecked"); frozen = t.name("frozen"); inlinable = t.name("inlinable"); transparent = t.name("_transparent")
         nonEphemeral = t.name("_nonEphemeral")
     }
@@ -95,6 +95,9 @@ public final class SwlSema {
     var rewriteSymbols = SwlSymbolTable()
     var protocolRules: SwlRewriteSystem!
     var signatures: [SwlSignatureKey: SwlSignature] = [:]
+    /// Protocols whose rules are being made. A signature made meanwhile may lack some of
+    /// them, so it isn't kept.
+    var openProtocols = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
 

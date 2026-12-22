@@ -393,7 +393,7 @@ extension SwlSema {
         func has(_ kind: SwlAccessorKind) -> Bool { decl.accessors.contains { $0.accessorKind == kind } }
         let isRequirement = decl.parent?.kind == .protocol
         if isRequirement {
-            return SwlStorage(read: has(.read) ? .read : has(.borrow) ? .borrow : .getter,
+            return SwlStorage(read: has(.read) || self.has(decl, names.borrowed) ? .read : has(.borrow) ? .borrow : .getter,
                               write: has(.set) ? .setter : has(.modify) ? .modify : has(.mutate) ? .mutate : .immutable, hasModify: has(.set) || has(.modify))
         }
         let isStored = decl.kind == .variable && !decl.accessors.contains { $0.accessorKind != .willSet && $0.accessorKind != .didSet && $0.accessorKind != .`init` }
@@ -523,7 +523,7 @@ extension SwlSema {
     /// The requirements of inherited protocols that a protocol's requirement repeats:
     /// it has no entry of its own in a witness table then.
     public func overriddenRequirements(by decl: SwlDecl) -> [SwlDecl] {
-        guard let proto = decl.parent, proto.kind == .protocol, !has(decl, names.nonoverride) else { return [] }
+        guard let proto = decl.parent, proto.kind == .protocol, decl.kind != .initializer, !has(decl, names.nonoverride) else { return [] }
         var out: [SwlDecl] = []
         for p in allInheritedProtocols(of: proto) {
             for other in p.members where other.kind == decl.kind && other.name == decl.name && other.labels == decl.labels && other.isStatic == decl.isStatic {

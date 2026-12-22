@@ -66,8 +66,8 @@ def balanced(s, i):
 def balance(s): return sum(c in '(<[' for c in s) - sum(c in ')]' or (c == '>' and s[i - 1:i] != '-') for i, c in enumerate(s))
 
 THROWS = re.compile(r'\bthrows$')
-def arrow(s, n):
-    """What is before the nth `->` of a curried function type."""
+def arrow(s, n, rest=False):
+    """What is before the nth `->` of a curried function type, or all of the rest from there."""
     depth = start = 0
     for i, c in enumerate(s):
         if c in '(<[': depth += 1
@@ -75,6 +75,7 @@ def arrow(s, n):
         elif depth == 0 and s.startswith(' -> ', i):
             if n == 0: return s[start:i]
             n -= 1; start = i + 4
+            if rest and n == 0: return s[start:]
     return ''
 
 def split(s):
@@ -212,6 +213,8 @@ class AST:
         if 'usr' in d: self.usrs[d['usr']] = key.rsplit(' ', 1)[0]
         if kind in ('struct', 'class', 'enum', 'extension', 'protocol'):
             self.contexts[path, self.source.count(b'\n', 0, start) + 1, kind] = key
+            if kind in ('struct', 'class', 'enum'):
+                self.contexts[path, plain_name(re.sub(r'\.Type$', '', self.t.type(d.get('interface_type'))))] = key
         for o in d.get('override', []): self.overrides.append((key, o))
         def fact(field, value): self.emit('%s\t%s\t%s' % (key, field, value))
         base, args = full_name(d.get('name'))if d.get('name') else ('', None)
@@ -282,7 +285,7 @@ class AST:
         if kind == 'func':
             # `result` isn't canonical, the function's type is.
             whole, member = self.t.type(d.get('interface_type')), 'implicit_self_decl' in d
-            fact('result', arrow(whole + ' -> ', 2 if member else 1))
+            fact('result', arrow(whole, 2 if member else 1, rest=True))
         if any(a['_kind'] == 'rethrows_attr' for a in d.get('attrs', [])): fact('throws', 'rethrows')
         else: fact('throws', thrown)
         out = [f for f in ('static', 'failable') if d.get(f)]
@@ -316,6 +319,15 @@ def desugar(s):
         s = s[:start] + 'Optional<%s>' % s[start:i] + s[i + 1:]
     return s
 
+def plain_name(s):
+    """`Dictionary<A, B>.Keys` -> `Dictionary.Keys`, without the module."""
+    out, depth = '', 0
+    for c in s:
+        if c == '<': depth += 1
+        elif c == '>': depth -= 1
+        elif depth == 0: out += c
+    return re.sub(r'^Swift\.', '', out)
+
 def conformances(text, keys, emit):
     """The normal conformances that -debug-generic-signatures prints, each after the
     context it was declared in: associated types and which declaration witnesses what."""
@@ -323,10 +335,13 @@ def conformances(text, keys, emit):
     for line in text:
         if line.startswith('0x'): path = context = proto = None
         elif 'FileUnit file="' in line: path = line.split('file="')[1].split('"')[0]
+        elif path and re.search(r'0x[0-9a-f]+ (Struct|Class|Enum)Decl name=', line): context = (path, None)
         elif path and (m := CONTEXT.search(line)): context = (path, int(m.group(2)), m.group(1).lower())
         elif line.startswith('(') or line.startswith('Generic signature'):
-            m = re.match(r'\(normal_conformance type="[^"]*" protocol="([^"]*)"', line)
-            proto = m.group(1).split('.')[-1] if m and context in keys else None
+            m = re.match(r'\(normal_conformance type="([^"]*)" protocol="([^"]*)"', line)
+            # Some of the nominal types are printed without their line.
+            if m and context and context[1] is None: context = (path, plain_name(m.group(1)))
+            proto = m.group(2).split('.')[-1] if m and context in keys else None
         elif proto and line.startswith('  ('):
             m = re.match(r'  \(assoc_type req="([^"]*)" type="([^"]*)"', line)
             if m: emit('%s\ttype %s.%s\t%s' % (keys[context], proto, m.group(1), desugar(m.group(2))))

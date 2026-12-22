@@ -105,6 +105,10 @@ extension SwlSema {
         }
         decl.signatureState = .running
         decl.signature = enter(decl, nil) { self.makeSignature(of: decl) }
+        guard openProtocols == 0 else {
+            decl.signatureState = .none
+            return decl.signature
+        }
         decl.signatureState = .done
         return decl.signature
     }
@@ -547,6 +551,7 @@ extension SwlSema {
             (self.makeSystem(requirements.filter { $0.kind != .sameType }.map { self.byName($0) }), nil)
         }
         let minimal = minimized(canonical)
+        if openProtocols > 0 { return SwlSignature(self, params, minimal) }
         let minimalKey = SwlSignatureKey(params: params, requirements: minimal)
         let result = signatures[minimalKey] ?? SwlSignature(self, params, minimal, system: minimal == requirements ? system : nil)
         signatures[minimalKey] = result

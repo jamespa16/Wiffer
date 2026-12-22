@@ -563,6 +563,8 @@ extension SwlSema {
             pending.append(p)
             frames.append(Frame(proto: p, needs: dependencies(of: p), low: order.count - 1))
         }
+        openProtocols += 1
+        defer { openProtocols -= 1 }
         open(proto)
         while let top = frames.indices.last {
             if frames[top].next < frames[top].needs.count {
@@ -658,6 +660,11 @@ extension SwlSema {
         if term.count == 1, rewriteSymbols.entries[Int(term[0])].kind == .proto {
             let proto = decls[Int(rewriteSymbols.entries[Int(term[0])].a)]
             if !out.contains(where: { $0 === proto }) { out.append(proto) }
+        }
+        // While the rules of these protocols are being made, those for what they
+        // inherit can be missing.
+        for proto in out {
+            for p in allInheritedProtocols(of: proto) where !out.contains(where: { $0 === p }) { out.append(p) }
         }
         return out
     }

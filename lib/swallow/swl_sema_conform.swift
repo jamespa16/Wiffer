@@ -258,7 +258,7 @@ extension SwlSema {
         if nominal.isNotBitwise { return false }
         nominal.bitwiseState = .running
         defer { nominal.bitwiseState = .done }
-        guard suppressed(by: nominal).isEmpty, access(of: nominal) < .public || has(nominal, names.frozen) else { return false }
+        guard !suppressed(by: nominal).contains(where: { $0.name == names.Copyable }), access(of: nominal) < .public || has(nominal, names.frozen) else { return false }
         let signature = signature(of: nominal)
         func isTrivial(_ type: SwlType) -> Bool { satisfies(type, proto, signature) }
         nominal.isBitwise = nominal.kind == .struct ? storedProperties(of: nominal).allSatisfy { isTrivial($0.type) }
@@ -524,11 +524,13 @@ extension SwlSema {
         }
         if witness.kind != .initializer, !unify(settingEscaping(reduced(mine.result), true), settingEscaping(theirs.result, true), &bindings, &later) { return nil }
         if mine.throwing {
-            let thrown = mine.thrown.isNone ? types.anyError : mine.thrown
+            let thrown = mine.thrown.isNone ? types.anyError : reduced(mine.thrown)
             let allowed = !theirs.throwing ? types.never : theirs.thrown.isNone ? types.anyError : theirs.thrown
-            if types.flags(thrown).contains(.hasVariable) { if !unify(thrown, allowed, &bindings, &later) { return nil } }
+            // `throws(Failure)` with a Failure of Never doesn't throw.
+            if thrown == types.never {}
+            else if types.flags(thrown).contains(.hasVariable) { if !unify(thrown, allowed, &bindings, &later) { return nil } }
             else if allowed == types.never { return nil }
-            else if allowed != types.anyError, reduced(thrown) != allowed { return nil }
+            else if allowed != types.anyError, thrown != allowed { return nil }
         }
         func close(_ t: SwlType) -> SwlType {
             let t = self.substituteVariables(t, bindings)
