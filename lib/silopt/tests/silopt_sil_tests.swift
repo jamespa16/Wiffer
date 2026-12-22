@@ -40,6 +40,29 @@ func stTestSil(_ t: Tests) {
     stTestCFG(t, library)
     stTestAggregates(t, library)
     stTestCounting(t, library)
+    t.section("a variable made of one object twice")
+    stRun(t, library, """
+    import Builtin
+    class B { @_hasStorage var n: Builtin.Int64 }
+    class C : B {}
+    struct Two { let a: B; let b: C }
+    sil_global private @object : $C = {
+      %initval = object $C ()
+    }
+    sil @twice : $@convention(thin) () -> () {
+    bb0:
+      %0 = global_value @object : $C
+      strong_retain %0 : $C
+      %1 = upcast %0 : $C to $B
+      %2 = struct $Two (%1 : $B, %0 : $C)
+      debug_value %2 : $Two, let, name "two"
+      strong_release %0 : $C
+      %5 = tuple ()
+      return %5 : $()
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stCount(f["twice"], "strong_re") == 0 && stCount(f["twice"], "struct") == 0, "nothing counts it", f["twice"] ?? "")
+    }
     t.section("moves that separate nothing")
     stRun(t, library, """
     import Builtin

@@ -96,4 +96,6 @@ within a module.
   tracing enums.
 - **diagnostic-arguments** (EmbeddedSwiftDiagnostics): a diagnostic's arguments as
   text, without a cast to `CustomStringConvertible`.
+- **user-twice** (SimplifyGlobalValue): a debug_value of an object and of its
+  upcast is one user found twice. Upstream erases it twice.
 - **reflection**, **short-description**, **print**, **test-registry**: as above.

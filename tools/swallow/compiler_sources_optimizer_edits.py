@@ -73,6 +73,9 @@ OPTIMIZER_EDITS = {
         ('private-casts', 'let load = inst as! LoadingInstruction',
          'let load: LoadingInstruction = inst is LoadInst ? inst as! LoadInst : inst as! CopyAddrInst', 1),
     ],
+    'Optimizer/InstructionSimplification/SimplifyGlobalValue.swift': [
+        ('user-twice', '      for inst in users {\n', '      for inst in users where !inst.isDeleted {\n', 1),
+    ],
     'Optimizer/InstructionSimplification/SimplifyDestructure.swift': [
         ('private-casts', 'extension TupleInst: ConstructureInstruction {}\nextension StructInst: ConstructureInstruction {}\n',
          '''extension TupleInst: ConstructureInstruction {}

@@ -23,7 +23,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_verify.swift` | checks after a pass: blocks, dominance, stack nesting, lifetimes; `verify` also asks `sldVerify` (lib/silload) |
 | `sopt_inline.swift`, `sopt_devirtualize.swift`, `sopt_closures.swift` | inlining, method calls to direct calls, folding and deleting closures |
 | `sopt_constfold.swift`, `sopt_casts.swift`, `sopt_arrays.swift`, `sopt_stack_nesting.swift`, `sopt_values.swift` | builtins of literals, whether casts succeed, array semantics calls, stack order, lifetimes and names of values |
-| `sopt_deadfunctions.swift` | `sil-deadfuncelim`, `serialize-sil`: C++ passes, as all down to `sopt_arc_*` |
+| `sopt_deadfunctions.swift` | `sil-deadfuncelim`, `sil-diagnostic-dead-function-elim`, `serialize-sil`: C++ passes, as all down to `sopt_arc_*` |
 | `sopt_performance_inliner.swift`, `sopt_shortest_paths.swift` | the performance inliner with swiftc's cost model |
 | `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
 | `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
