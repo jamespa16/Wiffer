@@ -64,6 +64,9 @@ struct SgnLValue {
     var type: SwlType
     /// Where the source says what happens with it, if that is known.
     var position: Int32 = -1
+    /// Of a property that is a function: its lowered type in memory, which may be more
+    /// abstract than the value's own.
+    var stored: BridgedType?
 }
 
 extension SgnFunction {
@@ -106,12 +109,17 @@ extension SgnFunction {
         return d.kind != .initializer && !d.genericParams.isEmpty
     }
 
+    /// In an accessor that is there for a protocol alone, which calls the property's getter as
+    /// others do.
+    private func isReadForProtocol(_ d: SwlDecl) -> Bool {
+        info.constant.kind == .function && info.constant.decl >= 0 && e.isOnlyForProtocol(e.decl(info.constant)) && !sema.isStored(d)
+    }
     func strategy(_ d: SwlDecl, isDirect: Bool, _ kind: SgnAccessKind) -> SgnStrategy {
         let s = sema.storage(of: d)
         let isStored = s.read == .stored
         if isDirect, isStored || d.modifiers.contains(.lazy) { return .storage }
         if d.id == superStorage { return .accessor(kind.isRead ? .get : kind == .write ? .set : .modify, isDirect: true) }
-        if isPolymorphic(d), !isDirect, d.id != ownStorage { return opaque(d, s, kind) }
+        if isPolymorphic(d), !isDirect, d.id != ownStorage || isReadForProtocol(d) { return opaque(d, s, kind) }
         func read() -> SgnStrategy {
             switch s.read {
             case .stored: return .storage
@@ -237,20 +245,34 @@ extension SgnFunction {
     }
 
     /// What a member is looked up in: a place, or a value that is evaluated now (visitRec).
-    private func base(_ id: Int32, _ kind: SgnAccessKind) throws(SgnError) -> SgnLValue {
+    private func base(_ id: Int32, _ kind: SgnAccessKind, isField: Bool = false) throws(SgnError) -> SgnLValue {
         let node = body[id], t = node.type
         if types.kind(t) == .lvalue || node.kind == .inoutRef { return try lvalue(id, kind) }
         let s = stripped(id), n = body[s]
+        // Of a tuple that got its value late only the part is loaded.
+        if n.kind == .load, types.kind(t) == .tuple, isLateLet(s) { return try lvalue(body.child(s, 0), kind) }
+        if isField, n.kind == .tupleElement, isLateLet(body.child(s, 0)) { return try lvalue(s, kind) }
         if isMoveOnly(t) {
             // Noncopyable values stay where they are.
             switch n.kind {
             case .load:
-                var l = try lvalue(body.child(s, 0), kind == .borrowedObject ? .borrowedAddress : kind)
-                if kind == .borrowedObject { l.parts.append(.borrow) }
-                l.kind = kind
+                var l = try lvalue(body.child(s, 0), .borrowedAddress)
+                l.parts.append(.borrow)
+                l.kind = .borrowedObject
                 return l
-            case .memberRef, .subscriptRef: return try lvalue(s, kind)
-            case .declRef where sema.decls[Int(n.decl)].kind == .variable: return try lvalue(s, kind)
+            case .memberRef, .subscriptRef: return try lvalue(s, .borrowedObject)
+            case .declRef where sema.decls[Int(n.decl)].kind == .variable:
+                // Lent until the end of the scope around (emitImmediateBaseValue).
+                let l = try lvalue(s, .borrowedObject)
+                let v = try project(l.parts[0], nil, l)
+                guard let a = v.value else { return l }
+                let b: Value
+                if v.isAddress {
+                    if !isLoadable(a) { return l }
+                    b = try loadBorrow(a)
+                } else if a.bridged.getOwnership() == .Owned { b = try beginBorrow(a) } else { return l }
+                push(.endBorrow(b))
+                return SgnLValue(parts: [.value(SgnValue(b), enforcement: -1, isRValue: true)], kind: .borrowedObject, type: mapped(t))
             default: break
             }
         }
@@ -289,6 +311,12 @@ extension SgnFunction {
         if case .value(let v, _, _) = out.parts[0], v.type.ast.node.kind.isReference { out.parts.append(.ownership(t)) }
         return out
     }
+    /// Whether it is a function, maybe in an optional.
+    private func isFunction(_ t: SwlType) -> Bool {
+        var t = t, steps = 0
+        while let x = object(t), steps < 100 { t = x; steps += 1 }
+        return types.kind(t) == .function
+    }
     func isMutable(_ d: SwlDecl) -> Bool {
         if d.modifiers.contains(.let) { return false }
         return !d.isParameter || !(variables[d.id].map { $0.box == nil && $0.enforcement == 0 && !d.selfFlags.contains(.inout) && !isInOut(d) } ?? true)
@@ -303,19 +331,31 @@ extension SgnFunction {
             return try variable(d, subs, kind, t, isDirect: true)
         }
         let up = baseKind(d, s, kind, baseType, isBorrow: isMoveOnly(t) || isMoveOnly(baseType))
-        var l = try base(children[0], up)
+        var isField = d.parent?.selfNominal?.kind != .class
+        if case .accessor = s { isField = false }
+        if case .materialize = s { isField = false }
+        var l = try base(children[0], up, isField: isField)
         l.kind = kind; l.type = t
         switch s {
         case .storage:
             let isClass = d.parent?.selfNominal?.kind == .class
             l.parts.append(isClass ? .classField(d) : .structField(d))
+            if kind == .write, isFunction(t), let i = e.fieldIndex(d) { l.stored = lowered(baseType).getFieldType(i + (isClass ? inheritedFields(d) : 0), fb, false).getObjectType() }
             if sema.referenceType(of: d) != sema.valueType(of: d) { l.parts.append(.ownership(t)) }
         default:
             var indices: [SgnArg] = []
             for (i, c) in children.dropFirst().enumerated() { indices.append(try index(c, d, i, subs)) }
             l.parts.append(.accessor(SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: node.flags.contains(.viaSuper), indices: indices, baseType: baseType, type: t)))
+            if kind == .write, isFunction(t), case .accessor(let k, _) = s, k != .set { l.stored = yielded(d, t) }
         }
         return l
+    }
+    /// What a place has that an accessor yields: a generic parameter's is as abstract as can be.
+    private func yielded(_ d: SwlDecl, _ t: SwlType) -> BridgedType? {
+        var own = sema.valueType(of: d), steps = 0
+        while let x = object(own), steps < 100 { own = x; steps += 1 }
+        guard types.kind(own) == .param || types.kind(own) == .member else { return nil }
+        return BridgedType(environment(ast.lower(e.type(t), opaquePattern: true)))
     }
     /// A subscript's arguments are evaluated once, before the access.
     private func index(_ id: Int32, _ d: SwlDecl, _ i: Int, _ subs: [SwlType]) throws(SgnError) -> SgnArg {
@@ -660,8 +700,9 @@ extension SgnFunction {
                 _ = try call(try accessorCallee(a, u, isDirect: isDirect, hint), me, [value] + u.indices, .void, .none)
                 return
             }
-            let v: SgnRValue
+            var v: SgnRValue
             if case .node(let id) = value { v = try emit(id, .none) } else if case .value(let r) = value { v = r } else { throw error("internal error: an assignment of a place") }
+            if let to = l.stored { v = SgnRValue(v.type, try converted(try single(v), to)) }
             let base = try drill(l)
             guard last.isPhysical else { return try set(last, .value(v), base) }
             let to = try project(last, base, l)
@@ -680,16 +721,20 @@ extension SgnFunction {
     /// emitAssignLValueToLValue: a write always might be in the way of the read.
     func copy(_ from: SgnLValue, _ to: SgnLValue) throws(SgnError) {
         var from = from
-        if !from.parts[from.parts.count - 1].isPhysical { from.kind = .ownedObject }
+        if case .accessor(let u) = from.parts[from.parts.count - 1], case .accessor(let k, _) = u.strategy, k == .get { from.kind = .ownedObject }
         try assign(.value(try load(from, .none)), to)
     }
     // MARK: Accessors
 
     func accessorCallee(_ a: SwlDecl, _ u: SgnAccessorUse, isDirect: Bool, _ me: SgnRValue?) throws(SgnError) -> SgnCallee {
         let c = e.constant(.function, a)
+        if a.isLocal, !a.isInTypeContext {
+            resolveCaptures(of: a)
+            return callee(.constant(c), c, e.identity(owner))
+        }
         if !isDirect, a.parent?.kind == .protocol, let s = u.subs.first { return callee(.witness(c, s), c, u.subs) }
         if u.isSuper { return callee(.constant(c), c, u.subs) }
-        if !isDirect, a.parent?.kind == .class { return callee(.classMethod(c), c, u.subs) }
+        if !isDirect, a.parent?.kind == .class, !e.isOnlyForProtocol(a) { return callee(.classMethod(c), c, u.subs) }
         return callee(.constant(c), c, u.subs)
     }
 
@@ -702,11 +747,8 @@ extension SgnFunction {
             return try single(builder().createPointerToAddress(p.bridged, lowered(sema.referenceType(of: d)).getAddressType(), true, false, 0))
         }
         // Once, where the function starts.
-        guard let g = e.global(d), let entry = f.blocks.first else { throw error("internal error: a global without a place") }
-        let made: Value
-        if let first = entry.instructions.first {
-            made = try single(BridgedBuilder(insertAt: .beforeInst, insertionObj: SwiftObject(first), loc: BridgedLocation()).createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil)))
-        } else { made = try single(builder().createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil))) }
+        guard let g = e.global(d), !f.blocks.isEmpty else { throw error("internal error: a global without a place") }
+        let made = try single(BridgedBuilder(insertAt: .startOfFunction, insertionObj: SwiftObject(f), loc: BridgedLocation()).createGlobalAddr(g.bridged, OptionalBridgedValue(obj: nil)))
         variables[d.id] = SgnVarLoc(value: made, box: nil, enforcement: -1)
         return made
     }

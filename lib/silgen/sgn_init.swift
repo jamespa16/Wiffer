@@ -424,7 +424,17 @@ extension SgnFunction {
                 for (x, p) in zip(self.boundParameters, self.info.shape.params) {
                     args.append(.value(SgnRValue(self.mapped(p.type), SgnValue(self.variables[x.id]!.value))))
                 }
-            } else if !self.info.shape.params.isEmpty || !sema.params(of: to).isEmpty { throw self.unsupported("`super.init()` with default arguments") }
+            } else {
+                let subs = self.e.contextArguments(of: to, for: up), names = sema.contextParams(of: to)
+                let at = self.body.root >= 0 ? Int(self.body[self.body.root].start) : 0
+                for (i, p) in sema.params(of: to).enumerated() {
+                    let n = self.body.add(.defaultArgument, SwlRange(at, at), [], .implicit)
+                    self.body.nodes[Int(n)].decl = to.id; self.body.nodes[Int(n)].value = Int32(i)
+                    self.body.nodes[Int(n)].type = sema.substitute(p.type, names, subs)
+                    if !subs.isEmpty { self.body.nodes[Int(n)].subs = sema.types.make(.pack, 0, subs.map { $0.id }) }
+                    args.append(.node(n))
+                }
+            }
             let r = try self.single(try self.call(self.callee(.constant(k), k, self.e.contextArguments(of: to, for: up)), .value(SgnRValue(up, SgnValue(v, self.push(.destroy(v))))), args, self.mapped(up), .none))
             try self.store(try self.simple(.uncheckedRefCastInst, [try self.forward(r)], a.bridged.getType().getObjectType()), a)
         }
@@ -567,13 +577,13 @@ extension SgnFunction {
     /// emitDeallocatingMoveOnlyDestructor
     private func emitValueDeinit(_ nominal: SwlDecl) throws(SgnError) {
         let a = try nextParameter(), t = a.bridged.getType()
-        let room = try allocStack(t.getObjectType(), debugVariable("self", isLet: false, argument: 1))
+        let room = try allocStack(t.getObjectType(), debugVariable("self", isLet: true, argument: 1), isFromVarDecl: false)
         var at = try markUnresolved(room, 1)
         if t.isAddress() { try copyAddr(a, at, take: true, initialize: true) } else { try store(a, at) }
         at = try single(builder().createDropDeinit(at.bridged))
         if let d = body.selfDecl { selfDecl = d; variables[d.id] = SgnVarLoc(value: at, box: nil) }
         push(.endFormalScope(at))
-        try debugValue(at, "self", isLet: false, argument: 1)
+        try debugValue(at, "self", isLet: true, argument: 1)
         try prepareEpilog(hasResult: false)
         if body.root >= 0 { try emitStatement(body.root) }
         guard try finishEpilog() != nil else { return }

@@ -23,6 +23,9 @@ struct SgnWant {
     var function: BridgedType?
     /// A result of this lowered type isn't converted to the natural one.
     var kept: BridgedType?
+    /// It is made as a part of something else, which is told apart from `none` only by what
+    /// happens to the elements of a tuple that nobody asked for.
+    var isPart = false
     static let none = SgnWant()
     static let immediate = SgnWant(zero: .immediate)
     static let guaranteed = SgnWant(zero: .guaranteed)
@@ -267,11 +270,13 @@ extension SgnFunction {
     /// Puts it into `i` (RValue::forwardInto).
     func into(_ v: SgnRValue, _ i: SgnInit) throws(SgnError) {
         if v.isInContext { return }
-        if isTuple(v.type), let parts = try i.split(self, v.type) {
+        if isTuple(v.type), !(try isWhole(i, v.type)), let parts = try i.split(self, v.type) {
             for (x, p) in zip(elements(v), parts) { try into(x, p) }
         } else { try i.store(self, try single(v), isInit: true) }
         try i.finish(self)
     }
+    /// A trivial tuple goes into a global at once.
+    func isWhole(_ i: SgnInit, _ t: SwlType) throws(SgnError) -> Bool { try i.address(self) is GlobalAddrInst && isTrivial(lowered(t)) }
     func plusOne(_ v: SgnRValue) throws(SgnError) -> SgnRValue {
         var out = v
         for i in v.values.indices { out.values[i] = try plusOne(v.values[i]) }
@@ -305,12 +310,13 @@ extension SgnFunction {
         return try value(s)
     }
     /// `switch_enum`; every block gets its payload as an argument.
-    func switchEnum(_ v: Value, _ cases: [(Int, BasicBlock)], _ other: BasicBlock? = nil) throws(SgnError) {
+    func switchEnum(_ v: Value, _ cases: [(Int, BasicBlock)], _ other: BasicBlock? = nil, forwarding: Ownership? = nil) throws(SgnError) {
         var s = NsilInstSpec(v.bridged.getType().isAddress() ? .switchEnumAddrInst : .switchEnumInst)
         s.operands = [v]
         s.indices = cases.map { $0.0 }
         s.successors = cases.map { $0.1 } + (other.map { [$0] } ?? [])
         if other != nil { s.flags = 1 << UInt32(NsilBit.hasDefault) }
+        s.forwardingOwnership = forwarding
         try add(s)
         block = nil
     }
@@ -341,6 +347,8 @@ extension SgnFunction {
     /// Views an object as one of the class that has the field.
     func upcast(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
         if v.type.getObjectType() == to.getObjectType() { return v }
+        // Only from a class to one above it: a class in a value of a protocol type has to be opened.
+        if v.type.ast.node.kind == .existential || to.ast.node.kind == .existential { throw unsupported("a member of a value whose type is a protocol") }
         if v.hasCleanup { return managed(try simple(.upcastInst, [try forward(v)], to)) }
         return SgnValue(try simple(.upcastInst, [v.value!], to))
     }

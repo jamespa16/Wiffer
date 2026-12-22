@@ -653,6 +653,8 @@ extension SwlExprChecker {
             body[id].value = body.text(text)
             return id
         }
+        // The parser has no value for a segment that it found an error in.
+        for case .stringSegment(let s) in e.segments where s.hasError { return error(e, "invalid escape sequence in literal") }
         // A `tap`: the call that makes the interpolation, then its appending calls.
         let variable = makeLocal(types.name("$interpolation"), range.start, isLet: false)
         declare(variable)

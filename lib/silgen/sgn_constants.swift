@@ -147,7 +147,7 @@ extension SgnEmitter {
         switch sema.storage(of: storage).write {
         // What others do in terms of it isn't more than two calls.
         case _ where d.accessorKind == .modify || d.accessorKind == .yieldingMutate: return !(hasSimpleDidSet(storage) && sema.storage(of: storage).write != .setter)
-        case .storedWithObservers: return d.accessorKind == .get
+        case .storedWithObservers: return d.accessorKind == .get && !hasSimpleDidSet(storage)
         case .stored, .immutable: return sema.isStored(storage)
         default: return false
         }
@@ -190,11 +190,27 @@ extension SgnEmitter {
     }
     private func isExportImplementation(_ d: SwlDecl) -> Bool { attribute(d, "export").map { argument($0) == "implementation" } ?? false }
 
+    /// Made only because a protocol asks for one (hasForcedStaticDispatch).
+    func isOnlyForProtocol(_ d: SwlDecl) -> Bool {
+        guard d.kind == .accessor, d.syntax == nil, d.accessorKind == .read, let s = d.storage else { return false }
+        return !has(s, "_borrowed") && s.parent?.kind != .protocol
+    }
+
     func isSerialized(_ c: SgnConstant) -> Bool {
         let d = decl(c)
         switch c.kind {
         case .entryPoint, .onceFunction, .globalAccessor: return false
-        case .closure: return isInlinable(d)
+        case .closure:
+            var at = closures[Int(c.decl)].context
+            while true {
+                switch at {
+                case .closure(let x): at = x.context
+                case .deferred(_, let outer): at = outer
+                case .defaultArgument(let f, let i): return isSerialized(constant(.defaultArgument, f, i))
+                case .initialValue(let v) where v.parent?.selfNominal != nil: return isSerialized(constant(.initialValue, v))
+                case .initialValue, .decl: return isInlinable(d)
+                }
+            }
         case .defaultArgument: return isInlinable(d) || effectiveAccess(d) >= .public
         // One with a layout that may change says it in functions.
         case .initialValue: return d.parent?.selfNominal.map { effectiveAccess($0) >= .public && (has($0, "frozen") || has($0, "_fixed_layout")) } ?? false
@@ -205,6 +221,7 @@ extension SgnEmitter {
         if c.isForeign, d.parent?.kind == .module { return effectiveAccess(d) >= .public }
         if d.isLocal { return isInlinable(d) }
         if effectiveAccess(d) < .public { return false }
+        if isOnlyForProtocol(d) { return true }
         if c.kind == .allocator, let n = d.parent?.selfNominal, n.kind == .class, !d.modifiers.contains(.convenience) { return true }
         return isInlinable(d)
     }
@@ -244,10 +261,9 @@ extension SgnEmitter {
                 || isExportImplementation(d) || d.kind == .accessor && d.storage.map { isExportImplementation($0) } == true
         }
         if d.isLocal { return hidden }
-        // Made only because a protocol asks for one (hasForcedStaticDispatch).
-        if d.kind == .accessor, d.syntax == nil, d.accessorKind == .read, let s = d.storage, !has(s, "_borrowed"), s.parent?.kind != .protocol { return .Shared }
+        if isOnlyForProtocol(d) { return .Shared }
         var a = effectiveAccess(d)
-        if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = d.parent?.selfNominal.map { effectiveAccess($0) } ?? effectiveAccess(d) }
+        if c.kind == .destroyer || c.kind == .deallocator || c.kind == .ivarDestroyer { a = (d.kind == .deinitializer ? d.parent?.selfNominal : nil).map { effectiveAccess($0) } ?? effectiveAccess(d) }
         if d.kind == .accessor, let s = d.storage {
             switch d.accessorKind {
             case .willSet, .didSet: return hidden
@@ -262,6 +278,7 @@ extension SgnEmitter {
         case _ where c.isForeign && cName(decl(c)) == nil: return .Shared
         case .internal: return .Hidden
         case .package: return isEmitted && isShared ? .PackageNonABI : .Package
+        case .package where c.kind == .ivarDestroyer, .public where c.kind == .ivarDestroyer, .open where c.kind == .ivarDestroyer: return .Hidden
         case .public, .open: return isEmitted ? .PublicNonABI : .Public
         }
     }
@@ -320,8 +337,13 @@ extension SgnEmitter {
         while let (b, id) = work.popLast() {
             guard id >= 0 else { continue }
             let n = b[id]
-            for t in [n.type, n.subs] where !t.isNone { if types.contains(t, types.isTypeParameter) { return true } }
-            if n.kind == .declRef, n.decl >= 0, let local = localBodies[n.decl], seen.insert(n.decl).inserted { work.append((local, local.root)) }
+            // A cast has what it is to in `thrown`.
+            for t in [n.type, n.subs, n.kind == .isCast || n.kind == .isPattern ? n.thrown : .none] where !t.isNone { if types.contains(t, types.isTypeParameter) { return true } }
+            if n.kind == .declRef, n.decl >= 0 {
+                if let local = localBodies[n.decl], seen.insert(n.decl).inserted { work.append((local, local.root)) }
+                let d = sema.decls[Int(n.decl)]
+                if d.kind == .variable, d.isLocal { for a in d.accessors { if let local = localBodies[a.id], seen.insert(a.id).inserted { work.append((local, local.root)) } } }
+            }
             for c in b.children(id) { work.append((b, c)) }
         }
         return false
@@ -702,7 +724,8 @@ extension SgnEmitter {
         }
         if d.derivedFor != nil, d.parent?.selfNominal?.kind == .enum, types.text(d.name) == "==" { f.nsilSemanticsAttrs.append(ast.string("derived_enum_equals")) }
         if c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
-        let sources = d.kind == .accessor ? [d, d.storage ?? d] : [d]
+        // A deinit that nobody wrote has nothing of what the class says.
+        let sources = d.kind == .accessor ? [d, d.storage ?? d] : d.kind.isNominal ? [] : [d]
         inlining(sources, f)
         // What is inside a generic function counts as generic.
         let around = c.kind == .function && d.isLocal ? signature(sema.signature(of: d)) : info(c).signature

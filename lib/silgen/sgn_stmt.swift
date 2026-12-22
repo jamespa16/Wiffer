@@ -92,7 +92,7 @@ extension SgnFunction {
             push(.endFormalScope(value))
             return
         }
-        var held = value
+        var held = value, isCopy = false
         if st.isMoveOnly() {
             if st.isAddress() {
                 held = try markUnresolved(value, p.flags.contains(.owned) ? 1 : 2)
@@ -105,11 +105,12 @@ extension SgnFunction {
                 let c = managed(try copy(value))
                 held = try markUnresolved(try forward(c), 2)
                 push(.destroy(held))
+                isCopy = true
                 try debugValue(held, name, isLet: true, argument: n)
             }
         } else { try debugValue(value, name, isLet: true, argument: n) }
         variables[d.id] = SgnVarLoc(value: held, box: nil, enforcement: -1)
-        push(.endFormalScope(held))
+        push(.endFormalScope(isCopy ? value : held))
     }
     /// begin_access of an `inout` parameter: later passes find out that it is static.
     var staticEnforcement: Int { 0 }
@@ -435,7 +436,7 @@ extension SgnFunction {
     func emitThrow(_ v: SgnValue, _ t: SwlType) throws(SgnError) {
         guard throwDest != nil else { throw error("internal error: `throw` to nowhere") }
         guard var value = v.value else { return }
-        if value.bridged.getType() == BridgedType(ast.lower(e.anyErrorType, pattern: e.anyErrorType)) || value.bridged.getType().ast.isExistential() {
+        if value.bridged.getType().ast.isExistential() {
             value = try forward(v)
             _ = try builtin("willThrow", BridgedType(e.voidType), [value])
             return try rethrow(value, isAddress: false)
@@ -747,7 +748,9 @@ extension SgnFunction {
 
     /// The source of the instructions that follow.
     func locate(_ id: Int32) {
-        guard e.hasLocations, id >= 0 else { return }
+        guard id >= 0 else { return }
+        placed = (body.file, body[id].start)
+        guard e.hasLocations else { return }
         location = e.location(body.file, Int(body[id].start), &scopeOfFunction, f)
     }
 }

@@ -32,6 +32,8 @@ extension SgnFunction {
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }
         case .load:
             return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(child(), .ownedObject, at: self.position(child())), want.afterSideEffects) }
+        case .tupleElement where isLateLet(child()):
+            return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject, at: self.position(id)), want.afterSideEffects) }
         case .tupleElement:
             if let i = want.initialization {
                 // The other elements are ignored one by one.
@@ -40,9 +42,10 @@ extension SgnFunction {
                 try emit(child(), into: SgnTupleInit((0..<n).map { $0 == Int(node.value) ? i : SgnIgnored() }))
                 return .inContext
             }
-            let v = try emit(child(), want.ofProjection)
+            let v = try emit(child(), want.isPart ? .none : want.ofProjection)
             let list = elements(v)
             guard node.value >= 0, Int(node.value) < list.count else { throw error("internal error: no such element", id) }
+            if want.isPart { for (i, x) in list.enumerated() where i != Int(node.value) { for y in x.values { try SgnIgnored().store(self, y, isInit: true) } } }
             return list[Int(node.value)]
         case .call, .binary, .prefixUnary, .postfixUnary: return try emitCall(id, want)
         case .dotSyntaxBaseIgnored:
@@ -98,7 +101,7 @@ extension SgnFunction {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
             }
             if wanted.ast.node.function?.representation == .CFunctionPointer, body[inner].kind == .functionConversion { return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted)))) }
-            return SgnRValue(t, try converted(try single(try emit(child(), want.ofProjection)), lowered(t)))
+            return SgnRValue(t, try converted(try single(try emit(child(), .none)), lowered(t)))
         case .metatypeConversion:
             let v = try single(try emit(child(), .none)), to = lowered(t)
             // `Self` as the class, or a class as one above it.
@@ -156,9 +159,10 @@ extension SgnFunction {
 
     /// emitExprInto
     func emit(_ id: Int32, into i: SgnInit) throws(SgnError) {
-        if body[id].kind == .load {
+        if body[id].kind == .load || body[id].kind == .tupleElement && isLateLet(body.child(id, 0)) {
             return try evaluation { () throws(SgnError) in
-                let l = try self.lvalue(self.body.child(id, 0), .ownedAddress, at: self.position(self.body.child(id, 0)))
+                let from = self.body[id].kind == .load ? self.body.child(id, 0) : id
+                let l = try self.lvalue(from, .ownedAddress, at: self.position(from))
                 if l.parts.allSatisfy({ $0.isPhysical }), let to = try i.address(self) {
                     try self.copyAddr(try self.addressOf(l).value!, to, take: false, initialize: true)
                     return try i.finish(self)
@@ -381,10 +385,18 @@ extension SgnFunction {
 
     // MARK: Tuples and arrays
 
+    /// A `let` that gets its value later than its declaration is a place where it is known.
+    func isLateLet(_ id: Int32) -> Bool {
+        var at = stripped(id), steps = 0
+        while body[at].kind == .tupleElement || body[at].kind == .load, steps < 1000 { at = stripped(body.child(at, 0)); steps += 1 }
+        guard body[at].kind == .declRef, body[at].decl >= 0, let v = variables[body[at].decl]?.value else { return false }
+        return v is MarkUninitializedInst
+    }
+
     private func tuple(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let t = type(id), children = body.children(id)
         if children.isEmpty { return SgnRValue(t, []) }
-        if let i = want.initialization, let parts = try i.split(self, t), parts.count == children.count {
+        if let i = want.initialization, !(try isWhole(i, t)), let parts = try i.split(self, t), parts.count == children.count {
             for (c, p) in zip(children, parts) { try emit(c, into: p) }
             try i.finish(self)
             return .inContext
@@ -421,7 +433,12 @@ extension SgnFunction {
             let a = try self.simple(.indexAddrInst, [base, index], et.getAddressType(), 1 << UInt32(NsilBit.projection))
             var c = SgnCleanupHandle.none
             if !self.isTrivial(et) { c = self.push(.destroy(a), .dormant); cleanups.append(c) }
-            if x.count == 1 { try self.emit(.node(x[0]), original: a) } else {
+            if x.count == 1 { try self.emit(.node(x[0]), original: a, isElement: true) } else if self.lowered(element).getObjectType() != et.getObjectType() {
+                // The pair is made first, and then converted.
+                var values: [SgnValue] = []
+                for n in x { values += try self.emit(n, .none).values }
+                try self.emit(.value(SgnRValue(element, values)), original: a)
+            } else {
                 var parts: [Value] = []
                 for k in x.indices { parts.append(try self.tupleElementAddr(a, k)) }
                 for (n, p) in zip(x, parts) { try self.emit(.node(n), original: p) }
@@ -565,7 +582,7 @@ extension SgnFunction {
     /// emitOptionalSome
     private func some(_ t: SwlType, _ want: SgnWant, _ make: (SgnWant) throws(SgnError) -> SgnRValue) throws(SgnError) -> SgnRValue {
         // A closure is made as what is wanted, not as its own type says.
-        let lt = want.function.flatMap { $0.ast.isOptional() ? $0 : nil } ?? lowered(t), pt = lt.getEnumCasePayload(someIndex, fb)
+        let lt = (want.function ?? want.kept).flatMap { $0.ast.isOptional() ? $0 : nil } ?? lowered(t), pt = lt.getEnumCasePayload(someIndex, fb)
         if isLoadable(lt) {
             var w = SgnWant.none
             if pt.ast.isLoweredFunction() || want.function != nil { w.function = pt }
@@ -862,7 +879,8 @@ extension SgnFunction {
     /// computeCastStrategy: whether the cast is of references, not in memory.
     func isScalarCast(_ from: SwlType, _ to: SwlType) -> Bool {
         let a = lowered(from), b = lowered(to)
-        return isLoadable(a) && isLoadable(b) && a.ast.sgnIsReference && b.ast.sgnIsReference
+        func isReference(_ t: BridgedType) -> Bool { t.ast.sgnIsReference || t.ast.archetypeRequiresClass() }
+        return isLoadable(a) && isLoadable(b) && isReference(a) && isReference(b)
     }
     /// CheckedCastEmitter::emitConditional. `into`: where the result goes if it is in memory.
     /// Both ways have to leave the block.

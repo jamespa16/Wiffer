@@ -23,6 +23,7 @@ extension SgnEmitter {
     /// The checker's type for one of NativeSIL without lowered functions.
     func lifted(_ t: BridgedASTType, _ depth: Int = 0) -> SwlType? {
         if let known = typeOrigin[t.type] { return known }
+        if BridgedType(t) == BridgedType(type(types.anyError)) { return types.anyError }
         guard depth < 200 else { return nil }
         let n = t.node
         var children: [SwlType] = []

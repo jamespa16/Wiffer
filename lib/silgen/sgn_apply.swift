@@ -127,7 +127,7 @@ extension SgnFunction {
             }
             let v: SgnRValue
             switch a {
-            case .node(let id): v = try emit(id, flags.contains(.owned) ? .none : .guaranteed)
+            case .node(let id): v = try emit(id, .none)
             case .value(let r): v = r
             case .place: throw error("internal error: a place for a tuple")
             }
@@ -186,10 +186,17 @@ extension SgnFunction {
     }
 
     /// The value for one SIL parameter.
-    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false) throws(SgnError) -> SgnValue {
+    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false) throws(SgnError) -> SgnValue {
         let v: SgnValue
         switch a {
-        case .value(let r): v = try single(r)
+        case .value(let r):
+            let x = try single(r)
+            // An initialiser's own parameter that it passes on is lent for the call.
+            if let a = x.value as? FunctionArgument, !x.hasCleanup, a.bridged.getOwnership() == .Owned {
+                let b = try beginBorrow(a)
+                push(.endBorrow(b))
+                v = SgnValue(b)
+            } else { v = x }
         case .place(let l): return try addressOf(l)
         case .node(let id):
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
@@ -218,6 +225,12 @@ extension SgnFunction {
                 return SgnValue(to.to, to.cleanup)
             }
             want.function = functionInside(t)
+            want.isPart = isPart
+            // What a conversion needs ends with it, but not an element's of a literal.
+            if isConsumed(c), !isDelayed, !isElement, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
+                let r = want
+                return try preserving { () throws(SgnError) in try self.adjusted(try self.single(try self.emit(id, r)), t, c) }
+            }
             if isConsumed(c) || isDelayed { v = try single(try emit(id, want)) } else {
                 let r = want
                 v = try evaluation { () throws(SgnError) in try self.single(try self.emit(id, r)) }
@@ -296,6 +309,7 @@ extension SgnFunction {
             return try value(s)
         case .witness(let k, let t):
             guard let proto = e.decl(k).parent else { throw error("internal error: not a requirement") }
+            if types.kind(t) == .existential { throw unsupported("a member of a value whose type is a protocol") }
             var s = NsilInstSpec(.witnessMethodInst)
             let lookup = formal(t)
             s.member = e.member(k); s.formalTypes = [lookup]; s.types = [BridgedType(c.type)]
@@ -374,6 +388,15 @@ extension SgnFunction {
                     leaves = []
                 }
             }
+            // All of them are held before the first goes anywhere: that may be the way out.
+            var results: [SgnValue] = []
+            for s in out where s.address == nil {
+                guard next < parts.count else { throw error("internal error: a result is missing") }
+                let d = parts[next]
+                next += 1
+                results.append(s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d)))
+            }
+            next = 0
             try close(0)
             for (i, s) in out.enumerated() {
                 var v: SgnValue
@@ -381,9 +404,8 @@ extension SgnFunction {
                     if s.isInContext { try s.to?.finish(self); try close(i + 1); continue }
                     v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
                 } else {
-                    let d = parts[next]
+                    v = results[next]
                     next += 1
-                    v = s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d))
                 }
                 v = try natural(v, s.type, kept: want.kept)
                 // It goes where it is wanted before the accesses around the call end.
@@ -475,7 +497,11 @@ extension SgnFunction {
                 try copyAddr(value, to, take: true, initialize: true)
                 return try branchThroughCleanups(d, [], isUnwind: true)
             }
-            // A value is stored last.
+            // A thunk stores a value at once, other functions last.
+            if f.nsilThunkKind == .IsReabstractionThunk {
+                try store(value, to)
+                return try branchThroughCleanups(d, [], isUnwind: true)
+            }
             try emitCleanups(to: d.depth, isUnwind: true)
             try store(value, to)
             return try branch(d.block)
@@ -565,7 +591,7 @@ extension SgnFunction {
     }
 
     /// Whether calls go through the class's table (getMethodDispatch).
-    func isDispatched(_ d: SwlDecl) -> Bool { d.parent?.kind == .class && !isFinal(d) }
+    func isDispatched(_ d: SwlDecl) -> Bool { d.parent?.kind == .class && !isFinal(d) && !e.isOnlyForProtocol(d) }
 
     /// A method on something that is already at hand.
     func callMethod(_ d: SwlDecl, _ subs: [SwlType], _ base: SgnArg, _ args: [SgnArg], _ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
@@ -631,7 +657,7 @@ extension SgnFunction {
             var parts: [SgnValue] = []
             let isTupled = pt.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
             for (k, a) in args.enumerated() {
-                parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned))
+                parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned, isPart: true))
             }
             var v: Value
             if isTupled {
@@ -665,13 +691,15 @@ extension SgnFunction {
         for h in held where h.index >= 0 { try set(h, .dead) }
     }
     /// Into memory whose type may be more abstract than the value's own.
-    func emit(_ a: SgnArg, original to: Value) throws(SgnError) {
+    func emit(_ a: SgnArg, original to: Value, isElement: Bool = false) throws(SgnError) {
         let t = to.bridged.getType()
         switch a {
         case .node(let id):
             if lowered(type(id)).getObjectType() == t.getObjectType() { return try emit(id, into: SgnAddressInit(to)) }
-            try initialize(to, try argument(a, t.getObjectType(), .Direct_Owned), isInit: true)
-        case .value(let r): try initialize(to, try converted(try single(r), t.getObjectType()), isInit: true)
+            try initialize(to, try argument(a, t.getObjectType(), .Direct_Owned, isElement: isElement), isInit: true)
+        case .value(let r):
+            let v = try converted(try single(r), t.getObjectType())
+            if v.type.sgnIsTuple { try into(try rvalue(r.type, v), SgnAddressInit(to)) } else { try initialize(to, v, isInit: true) }
         case .place: throw error("internal error: a place as a value")
         }
     }

@@ -22,6 +22,17 @@ private struct SgnCounters {
 }
 
 extension SgnNames {
+    /// Whether a node is all of an expression.
+    private func isWhole(_ id: Int32, of root: Int32, _ body: SwlBody) -> Bool {
+        var at = root
+        while at >= 0, at != id {
+            switch body[at].kind {
+            case .paren, .functionConversion: at = body.child(at, 0)
+            default: return false
+            }
+        }
+        return at == id
+    }
     /// Numbers everything in a body and sets the numbers of its local declarations.
     func number(_ body: SwlBody, _ context: SgnContext) -> SgnBodyNames {
         var out = SgnBodyNames(), next = 0
@@ -59,6 +70,8 @@ extension SgnNames {
         if case .decl(let d) = context, d.kind.isFunction {
             for p in sema.params(of: d) where !p.name.isEmpty { counters[0].names[p.name.id] = 1 }
         }
+        func isForC(_ t: SwlType) -> Bool { sema.types.kind(t) == .function && SwlFunctionFlags(rawValue: sema.types.payload(t)).contains(.conventionC) }
+        var forC: Set<Int32> = []
         var stack: [(node: Int32, scope: Int)] = [(root, 0)]
         while let (id, scope) = stack.popLast() {
             let node = body[id]
@@ -66,7 +79,12 @@ extension SgnNames {
             var inner = scope
             switch node.kind {
             case .closure:
-                let name = SgnClosureName(type: sema.types.sgnForSwift(node.type), index: counters[c].closures, isAuto: false, context: scopes[scope].context)
+                var type = sema.types.sgnForSwift(node.type)
+                // A C function always escapes.
+                if isForC(node.type) || forC.contains(id) { type = sema.types.sgnEscaping(type) }
+                // The generator's result escapes, whatever the parameter is.
+                if case .defaultArgument = scopes[scope].context, isWhole(id, of: root, body) { type = sema.types.sgnEscaping(type) }
+                let name = SgnClosureName(type: type, index: counters[c].closures, isAuto: false, context: scopes[scope].context)
                 counters[c].closures += 1
                 out.closures[id] = name
                 counters.append(SgnCounters())
@@ -104,6 +122,10 @@ extension SgnNames {
                     work += body.children(p)
                 }
                 for n in names { count(n, 1, c) }
+            case .functionConversion where isForC(node.type):
+                var at = body.child(id, 0)
+                while at >= 0, body[at].kind == .paren || body[at].kind == .functionConversion { at = body.child(at, 0) }
+                if at >= 0 { forC.insert(at) }
             case .forStmt: count(-2, 1, c)
             case .tap: count(-3, 1, c)
             default: break

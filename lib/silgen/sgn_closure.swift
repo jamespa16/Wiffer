@@ -27,7 +27,26 @@ extension SgnFunction {
 
     /// What a local function captures, in the order of its first uses; what the local
     /// functions that it calls capture comes where they are named.
-    private func uses(of b: SwlBody) -> [SwlDecl] { ordered(b.captures + localsOfMain(in: b.root, except: b.captures, of: b), b.root, of: b) }
+    private func uses(of b: SwlBody) -> [SwlDecl] {
+        let own = throughAccessors(b.captures)
+        return ordered(own + localsOfMain(in: b.root, except: own, of: b), b.root, of: b)
+    }
+    /// The accessors of a local variable that has some: they capture like local functions.
+    private func localAccessors(_ d: SwlDecl) -> [SwlDecl] { d.kind == .variable && d.isLocal && !d.isInTypeContext ? d.accessors : [] }
+    private func isComputed(_ d: SwlDecl) -> Bool { !localAccessors(d).isEmpty && sema.storage(of: d).read != .stored }
+    /// The body of a local function or accessor, also of one that hasn't been declared yet.
+    private func inner(_ d: SwlDecl, _ b: SwlBody) -> SwlBody? { b.nested.first { $0.owner === d } ?? body.nested.first { $0.owner === d } ?? e.localBodies[d.id] }
+    /// A computed variable can't be captured itself: what its accessors capture is.
+    private func throughAccessors(_ list: [SwlDecl]) -> [SwlDecl] {
+        if !list.contains(where: { !localAccessors($0).isEmpty }) { return list }
+        var out: [SwlDecl] = [], seen: Set<Int32> = [], work = Array(list.reversed())
+        while let d = work.popLast() {
+            guard seen.insert(d.id).inserted else { continue }
+            if !isComputed(d) { out.append(d) }
+            for a in localAccessors(d).reversed() { if let b = inner(a, body) { work += b.captures.reversed() } }
+        }
+        return out
+    }
     /// `captures` of what is at `root` in that order.
     private func ordered(_ captures: [SwlDecl], _ root: Int32, of b: SwlBody? = nil) -> [SwlDecl] {
         if captures.count < 2 { return captures }
@@ -44,6 +63,7 @@ extension SgnFunction {
                     let d = sema.decls[Int(n.decl)]
                     if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
                     if d.kind == .function, d.isLocal, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
+                    for a in localAccessors(d) where depth < SgnFunction.maxDepth && entered.insert(a.id).inserted { if let inner = nested(a) { walk(inner, depth + 1) } }
                 case .localDecl where n.decl >= 0:
                     // What it captures counts where it is declared.
                     let d = sema.decls[Int(n.decl)]
@@ -54,7 +74,7 @@ extension SgnFunction {
                 if n.kind == .closure { for c in b.closures[Int(n.value)].captureList.reversed() { work.append(c.value) } }
             }
         }
-        func nested(_ d: SwlDecl) -> SwlBody? { b.nested.first { $0.owner === d } ?? body.nested.first { $0.owner === d } ?? e.localBodies[d.id] }
+        func nested(_ d: SwlDecl) -> SwlBody? { inner(d, b) }
         walk(b, 0)
         // What only the checker knows of.
         for d in captures where seen.insert(d.id).inserted { out.append(d) }
@@ -76,12 +96,15 @@ extension SgnFunction {
             case .declRef:
                 if n.decl >= 0 {
                     let d = sema.decls[Int(n.decl)]
-                    if d.kind == .variable { add(d) } else if d.kind == .function { for x in captures(ofFunction: d) { add(x.decl) } }
+                    if d.kind == .variable {
+                        add(d)
+                        for a in localAccessors(d) { for x in captures(ofFunction: a) { add(x.decl) } }
+                    } else if d.kind == .function { for x in captures(ofFunction: d) { add(x.decl) } }
                 }
             case .namedPattern: own.insert(n.decl)
             case .tap: own.insert(n.decl)
             case .closure:
-                for d in body.closures[Int(n.value)].captures { add(d) }
+                for d in throughAccessors(body.closures[Int(n.value)].captures) { add(d) }
                 for c in body.closures[Int(n.value)].captureList { work.append(c.value) }
                 continue
             case .doStmt:
@@ -106,6 +129,7 @@ extension SgnFunction {
                 let d = sema.decls[Int(n.decl)]
                 if keeps, d.kind == .variable { out.insert(d.id) }
                 if d.kind == .function { for x in captures(ofFunction: d) { out.insert(x.decl.id) } }
+                for a in localAccessors(d) { for x in captures(ofFunction: a) { out.insert(x.decl.id) } }
             case .closure, .autoclosure:
                 if id != root, types.kind(n.type) == .function, SwlFunctionFlags(rawValue: types.payload(n.type)).contains(.escaping) { keeps = true }
             default: break
@@ -133,7 +157,9 @@ extension SgnFunction {
 
     /// getDeclCaptureKind
     func capture(_ d: SwlDecl, isNoEscape: Bool) -> SgnCapture {
-        if isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
+        // An initialiser's `self` is a place that it fills.
+        let isMade = d.id == selfDecl?.id && d.parent?.kind == .initializer && d.parent?.parent?.selfNominal?.kind != .class
+        if isMade || isInOut(d) || d.selfFlags.contains(.inout) || variables[d.id].map({ $0.box == nil && $0.enforcement >= 0 && $0.value.bridged.getType().isAddress() && isMutableCapture(d) }) == true {
             return SgnCapture(decl: d, kind: .address)
         }
         let t = lowered(e.captureType(SgnCapture(decl: d, kind: .constant)))
@@ -177,7 +203,8 @@ extension SgnFunction {
             s.params = c.params
             // What the capture list makes is a variable of this function.
             for x in c.captureList where !captureLists.contains(x.decl.id) { try emitCaptureList(x.decl, x.value) }
-            used = ordered(c.captures + localsOfMain(in: node, except: c.captures), node)
+            let own = throughAccessors(c.captures)
+            used = ordered(own + localsOfMain(in: node, except: own), node)
         } else {
             if n.value >= 0 { s.params = body.closures[Int(n.value)].params }
             used = self.used(in: node)
@@ -431,7 +458,8 @@ extension SgnFunction {
         }
         if let e = v.value as? EnumInst, e.caseIndex == noneIndex { return SgnValue(try none(want)) }
         let next = makeBlock(), no = makeBlock(), yes = makeBlock(), x = try forward(try plusOne(v))
-        try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
+        // What is known to be a function without a context is passed on as if it had one.
+        try switchEnum(x, [(someIndex, yes), (noneIndex, no)], forwarding: x.bridged.getOwnership() == .None && !isTrivial(x) ? .owned : nil)
         block = yes
         let some = managed(forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), .owned))
         let made = try scope { () throws(SgnError) in try self.enumValue(want, self.someIndex, try self.forward(try self.plusOne(try self.converted(some, inner)))) }
@@ -492,7 +520,7 @@ extension SgnFunction {
         let have = v.type.ast.node.function!
         if g.isNoEscape, !have.isNoEscape {
             let escaping = withEscape(g, false)
-            if !isEqualButThrows(v.type, escaping) { v = try convertFunction(v, escaping) }
+            if v.type != escaping { v = try convertFunction(v, escaping) }
             return try noEscape(v, to)
         }
         return v.type == to ? v : try convertFunction(v, to)

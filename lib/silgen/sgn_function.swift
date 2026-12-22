@@ -124,6 +124,8 @@ final class SgnFunction {
     var jumps: [(node: Int32, breakDest: SgnJumpDest, continueDest: SgnJumpDest?)] = []
     var optionalDests: [SgnJumpDest] = []
     var bodyNames = SgnBodyNames()
+    /// What is being made now, for errors.
+    var placed: (file: Int32, offset: Int32) = (-1, -1)
     /// By body and node: the main function and initial values go from one body to another.
     var closureIndices: [ObjectIdentifier: [Int32: SgnConstant]] = [:]
     var localFunctions: [Int32: SgnConstant] = [:]
@@ -175,7 +177,7 @@ final class SgnFunction {
     func error(_ message: String, _ node: Int32 = -1) -> SgnError {
         var out = SgnError(message)
         out.file = body.file
-        if node >= 0, node < body.nodes.count { out.offset = body[node].start }
+        if node >= 0, node < body.nodes.count { out.offset = body[node].start } else if placed.offset >= 0 { (out.file, out.offset) = placed }
         return out
     }
     func unsupported(_ what: String, _ node: Int32 = -1) -> SgnError { error("not supported yet: " + what, node) }

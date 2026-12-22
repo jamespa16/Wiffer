@@ -103,7 +103,9 @@ extension SgnEmitter {
         case .get, .read, .yieldingBorrow:
             // What can be assigned to is read by a load.
             let isMutable = !d.modifiers.contains(.let) && (nominal?.kind == .class || d.isStatic || !d.isInTypeContext || a.selfFlags.contains(.inout))
-            var v = try place(isMutable ? lvalue(t) : t, isDirect: !isInherited)
+            // One for a protocol alone calls a computed property's getter as others do.
+            let isOutside = kind == .read && isOnlyForProtocol(a) && !sema.isStored(d)
+            var v = try place(isMutable ? lvalue(t) : t, isDirect: !isInherited && !isOutside)
             if isMutable { v = b.add(.load, at: v, [v], type: t) }
             b.root = statement(.brace, [statement(kind == .get ? .returnStmt : .yieldStmt, [v])])
         case .set:

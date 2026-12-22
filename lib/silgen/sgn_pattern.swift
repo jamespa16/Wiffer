@@ -12,7 +12,8 @@ final class SgnLetInit: SgnInit {
     let to: Value?
     let cleanup: SgnCleanupHandle
     let hasDebugValue: Bool
-    private var parts: [SgnAddressInit] = []
+    /// The same place, if its elements are initialised one by one.
+    private var whole: SgnAddressInit?
 
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool, hasDebugValue: Bool) throws(SgnError) {
         decl = d; self.hasDebugValue = hasDebugValue
@@ -32,6 +33,7 @@ final class SgnLetInit: SgnInit {
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? {
         guard let to else { return nil }
         let i = SgnAddressInit(to, cleanup)
+        whole = i
         return try i.split(s, type)
     }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) {
@@ -51,6 +53,7 @@ final class SgnLetInit: SgnInit {
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
+        if let whole { try whole.finish(s) }
         try s.set(cleanup, .active)
     }
 }
@@ -480,11 +483,8 @@ final class SgnMatch {
             if s.block != nil { throw s.error("internal error: a case that goes on", node) }
             try s.endAccesses(to: access)
             try s.popCleanups(to: depth)
-            if !s.hasPredecessors(exit.block) {
-                s.erase(exit.block)
-                // Whatever comes after can't be reached.
-                return
-            }
+            // What comes after a match of everything can't be reached, but is made.
+            if first == rows.count, !s.hasPredecessors(exit.block) { return s.erase(exit.block) }
             s.block = exit.block
         }
     }

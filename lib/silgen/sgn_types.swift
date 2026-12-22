@@ -74,8 +74,6 @@ final class SgnEmitter {
     var visited: Set<Int32> = []
 
     let voidType: BridgedASTType
-    let errorType: BridgedASTType
-    let anyErrorType: BridgedASTType
 
     init(_ sema: SwlSema, moduleName: String) {
         self.sema = sema
@@ -87,8 +85,6 @@ final class SgnEmitter {
         let swift = ast.makeModule("Swift")
         module = NsilModule(ast, swiftModule: moduleName == "Swift" ? swift : ast.makeModule(moduleName))
         voidType = ast.tupleType([])
-        errorType = ast.errorType
-        anyErrorType = ast.errorType
         ast.declProvider = { [unowned(unsafe) self] d in self.layOut(d) }
         ast.protocolRequirementsProvider = { [unowned(unsafe) self] p in self.requirements(ofProtocol: p) }
         ast.typeWitnessProvider = { [unowned(unsafe) self] c, name in self.typeWitness(c, name) }
@@ -277,6 +273,8 @@ final class SgnEmitter {
             let superclass = sema.superclass(of: decl)
             if !superclass.isNone, !superclass.isError { made.nsilSetSuperclass(type(superclass)) }
         }
+        // `protocol P where Self: C`
+        if decl.kind == .protocol, let up = sema.signature(of: decl)?.superclass(of: types.param(0, 0)), !up.isNone, !up.isError { made.nsilSetSuperclass(type(up)) }
         if decl.kind != .protocol { declareConformances(decl, made) }
         return made
     }

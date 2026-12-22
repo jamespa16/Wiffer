@@ -69,6 +69,7 @@ extension SgnEmitter {
         // finalizeEmission: swiftc does it for these only.
         switch c.kind {
         case .function, .defaultArgument, .initialValue: if !c.isForeign { last?.mergeCleanupBlocks() }
+        case .closure where closures[Int(c.decl)].isDefer: last?.mergeCleanupBlocks()
         default: break
         }
     }
@@ -764,6 +765,13 @@ extension SgnEmitter {
         return BridgedWitnessTableEntry.createMethod(member(k), OptionalBridgedFunction(obj: f.bridged.obj))
     }
 
+    /// Whether a requirement's type has an associated type in it: only then its thunk is for the class itself.
+    private func namesAssociatedType(_ r: SwlDecl) -> Bool {
+        let d = r.storage ?? r
+        let list = sema.params(of: d).map(\.type) + (d.kind.isStorage ? [sema.valueType(of: d)] : [sema.resultType(of: d), sema.thrownType(of: d)])
+        return list.contains { !$0.isNone && types.contains($0) { self.types.kind($0) == .member } }
+    }
+
     /// The function that a protocol's callers call: arguments as the requirement has
     /// them, the type's own function inside (emitProtocolWitness).
     private func witnessThunk(_ k: SgnConstant, _ r: SwlDecl, _ target: SgnConstant, _ w: SwlWitness, _ c: SwlConformance, _ made: BridgedConformance) throws(SgnError) -> Function {
@@ -775,7 +783,7 @@ extension SgnEmitter {
         var theirs = own.isEmpty ? sema.signature(of: c.context) ?? sema.signature(of: c.nominal) : sema.environment(w.requirement, c).signature
         var sig = own.isEmpty ? made.node.signature : signature(theirs)
         if arguments.isEmpty { arguments = contextArguments(of: decl(target), for: self_) }
-        if c.nominal.kind == .class, !c.nominal.modifiers.contains(.final), decl(target).parent?.selfNominal?.kind == .protocol {
+        if c.nominal.kind == .class, !c.nominal.modifiers.contains(.final), decl(target).parent?.selfNominal?.kind == .protocol, !namesAssociatedType(r) {
             // A protocol extension's member sees the subclass: `Self` is a parameter, before the class's own.
             let first = types.param(0, 0), object = self_
             func shifted(_ t: SwlType) -> SwlType {
@@ -874,7 +882,7 @@ extension SgnFunction {
         let d = e.decl(k)
         var given = try givenArguments()
         try prepareEpilog(hasResult: false)
-        let isDynamic = d.parent?.kind == .class && !isFinal(d) && !(k.kind == .allocator && !d.modifiers.contains(.required))
+        let isDynamic = d.parent?.kind == .class && !isFinal(d) && !e.isOnlyForProtocol(d) && !(k.kind == .allocator && !d.modifiers.contains(.required))
         let c = callee(isDynamic ? .classMethod(k) : .constant(k), k, arguments)
         // A function that isn't a member doesn't get the type.
         if !d.isInTypeContext { given.removeLast() }
