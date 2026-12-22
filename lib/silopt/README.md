@@ -90,8 +90,13 @@ machine code):
 | none | 59,014; 37,726 B | 189,883; 298,822 B | doesn't compile |
 | dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B | swiftc aborts |
 | these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
+| **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 40,263 | 180,496 | 764,876 |
 
-For the kernel the last row also has `devirtualizer` and `serialize-sil`; without the latter
+With lib/silopt, calls and reference counting come to 2760 and 622 in cat (swiftc: 2736 and
+631), 7093 and 4734 in fetch (6990 and 4866), 32,557 and 20,159 in the kernel (33,094 and
+22,953). The passes take 0.6 s, 5 s and 25 s (`browse`: 93 s for 2.1 million instructions).
+
+For the kernel the row above it also has `devirtualizer` and `serialize-sil`; without the latter
 swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, which is an error
 in Embedded Swift. Without any, `fetch` has 2.2 times the calls and 1.6 times the reference
 counting. The other passes add nothing that shows in size. How fast the code is was not measured.
