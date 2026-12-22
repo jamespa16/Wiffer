@@ -111,6 +111,7 @@ final class SlwFunctionLowering {
         // Its address may be used as that of a function that throws: `convert_function`
         // changes nothing then.
         f.clearsCarry = !signature.canThrow
+        f.noSSE = m.runsWithoutSIMD(SlwModule.symbolName(function))
         f.retain = function.nsilFlags.contains(.markedAsUsed)
         f.section = SlwModule.attribute("section", function.nsilOtherAttributes)
         guard let entry = function.blocks.first else { throw SlwError("no body") }

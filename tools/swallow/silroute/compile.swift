@@ -1,11 +1,11 @@
 // silroute object: a SIL file to an ELF object. silroute missing: every function with a
 // body lowered, not only what is linked, to count what can't be yet.
 
-func slrObject(library: String, sil: String, out: String?) -> Bool {
+func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions()) -> Bool {
     guard let p = SlrProgram(library: library, sil: sil) else { return false }
     // The loader must outlive every reference into its module: to the end of the process.
     _ = Unmanaged.passRetained(p)
-    let m = SlwModule(p.loader.module, p.layouts, defined: p.defined)
+    let m = SlwModule(p.loader.module, p.layouts, options, defined: p.defined)
     m.loadBody = { p.load($0) }
     m.dropBody = { p.drop($0) }
     // Generic functions are never called: everything has been specialized.
@@ -15,6 +15,7 @@ func slrObject(library: String, sil: String, out: String?) -> Bool {
     for x in m.problems { tally.add(x.message, "@" + x.item) }
     tally.report("not lowered")
     print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code")
+    print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
     guard let out else { return true }
     do throws(SlwError) {
         let bytes = try m.finish()

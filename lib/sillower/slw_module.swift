@@ -15,7 +15,18 @@ struct SlwOptions {
     /// are used through another mapping of its image, because Swift keeps tags in the high
     /// bits (build.sh, FrameAllocator.mapLowerHalf).
     var dataAlias: Int64 = 0
+    /// Symbols of functions that run before SSE is on, or without saving it: a name, or
+    /// `*part*` for all that have it in them. wld checks the same list (`--no-simd`).
+    var noSIMD: [String] = []
     init() { codegen.check = true }
+
+    /// What Wiffer's kernel needs. Its entry points are build.sh's.
+    static var kernel: SlwOptions {
+        var o = SlwOptions()
+        o.dataAlias = 0x8000_0000_0000
+        o.noSIMD = ["kernel_main", "ap_entry", "*kernelEntry*", "*apEnterStack*"]
+        return o
+    }
 }
 
 /// Something that couldn't be lowered, and in which function or global.
@@ -34,6 +45,9 @@ final class SlwModule {
     private(set) var helperCount = 0
     private(set) var functionCount = 0, globalCount = 0
     let dataAlias: Int64
+    private let noSIMD: [[UInt8]]
+    /// The largest stack frames, largest first.
+    private(set) var largestFrames: [(bytes: Int, item: String)] = []
 
     var signatures: [UnsafeMutableRawPointer: SlwSignature] = [:]
     /// By symbol: the function with a body behind it, if there is one.
@@ -68,6 +82,7 @@ final class SlwModule {
     init(_ sil: NsilModule, _ layouts: SlwLayouts, _ options: SlwOptions = SlwOptions(), defined: [Function]? = nil) {
         self.sil = sil; self.layouts = layouts
         dataAlias = options.dataAlias
+        noSIMD = options.noSIMD.map { Array($0.utf8) }
         module = CgModule(options.codegen)
         code = CgFunction(module)
         for f in defined ?? sil.functions.filter({ slwHasBody($0) }) { bodies[SlwModule.symbolName(f)] = f }
@@ -147,6 +162,27 @@ final class SlwModule {
 
     // MARK: Running
 
+    func runsWithoutSIMD(_ symbol: String) -> Bool {
+        if noSIMD.isEmpty { return false }
+        let s = Array(symbol.utf8)
+        return noSIMD.contains { p in
+            guard p.count > 2, p.first == 0x2a, p.last == 0x2a else { return p == s }
+            let part = p[1 ..< p.count - 1]
+            return s.count >= part.count && (0 ... s.count - part.count).contains { s[$0 ..< $0 + part.count].elementsEqual(part) }
+        }
+    }
+
+    private func compile() throws(SlwError) {
+        let before = module.stats.frameBytes
+        try cg { () throws(CgError) in try module.compile(code) }
+        let bytes = module.stats.frameBytes - before
+        if largestFrames.count < 12 || bytes > largestFrames.last!.bytes {
+            let k = largestFrames.firstIndex { $0.bytes < bytes } ?? largestFrames.count
+            largestFrames.insert((bytes, module.symbols[Int(code.symbol)].name), at: k)
+            if largestFrames.count > 12 { largestFrames.removeLast() }
+        }
+    }
+
     /// What a program is linked from: `main`, whatever has a C name, and what is `@used`.
     func isRoot(_ f: Function) -> Bool {
         bodies[SlwModule.symbolName(f)] === f && (SlwModule.isPublic(f) || f.nsilFlags.contains(.markedAsUsed))
@@ -164,19 +200,19 @@ final class SlwModule {
                     defer { dropBody?(f) }
                     let l = try SlwFunctionLowering(self, f)
                     try l.run()
-                    try cg { () throws(CgError) in try module.compile(code) }
+                    try compile()
                     functionCount += 1
                 }
             } else if let (name, f) = shims.popLast() {
                 attempt(name) { () throws(SlwError) in
                     try lowerShim(name, f)
-                    try cg { () throws(CgError) in try module.compile(code) }
+                    try compile()
                     functionCount += 1
                 }
             } else if let (s, h) = helpers.popLast() {
                 attempt(module.symbols[Int(s)].name) { () throws(SlwError) in
                     try SlwFunctionLowering(self).run(h, s)
-                    try cg { () throws(CgError) in try module.compile(code) }
+                    try compile()
                     helperCount += 1
                 }
             } else if let g = globalQueue.popLast() {
