@@ -230,7 +230,23 @@ func stTestSil(_ t: Tests) {
       %18 = tuple ()
       return %18 : $()
     }
+    enum Maybe { case some(C); case none }
+    sil [ossa] @nothing : $@convention(thin) (Builtin.Int1) -> () {
+    bb0(%0 : $Builtin.Int1):
+      cond_br %0, bb1, bb2
+    bb1:
+      %2 = enum $Maybe, #Maybe.none!enumelt
+      br bb3(%2 : $Maybe)
+    bb2:
+      %4 = enum $Maybe, #Maybe.none!enumelt
+      br bb3(%4 : $Maybe)
+    bb3(%6 : @owned $Maybe):
+      destroy_value %6 : $Maybe
+      %8 = tuple ()
+      return %8 : $()
+    }
     """, ["semantic-arc-opts"]) { f in
+        t.check(stHas(f["nothing"], "@owned $Maybe") && stCount(f["nothing"], "destroy_value") == 1, "only literals: stays owned", f["nothing"] ?? "")
         for n in ["loop", "parts"] {
             t.check(stCount(f[n], "copy_value") == 0 && stCount(f[n], "destroy_value") == 0, "\(n): borrowed all the time", f[n] ?? "")
         }

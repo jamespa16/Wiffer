@@ -82,7 +82,9 @@ private struct SoptOwnedWebs {
     for b in function.blocks {
       for a in b.arguments where a.ownership == .owned {
         guard let phi = Phi(a) else { continue }
-        add(a, phi.incomingOperands.filter { $0.value.ownership == .owned })
+        let owned = phi.incomingOperands.filter { $0.value.ownership == .owned }
+        // One that only gets literals has nothing to borrow from.
+        if !owned.isEmpty { add(a, Array(owned)) }
       }
       for i in b.instructions {
         if let x = i as? CopyValueInst {
