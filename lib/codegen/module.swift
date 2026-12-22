@@ -85,6 +85,7 @@ final class CgModule {
     private(set) lazy var compiler = CgCompiler(self)
     private(set) lazy var optimizer = CgOptimizer(self)
     private(set) lazy var inliner = CgInliner(self)
+    private lazy var merger = CgStoreMerger()
 
     init(_ options: CgOptions = CgOptions()) { self.options = options }
 
@@ -221,6 +222,7 @@ final class CgModule {
         if options.check { try cgVerify(f) }
         if !options.optimize { try emit(f); return }
         let g = try optimizer.run(f)
+        merger.run(g)
         if options.check { do throws(CgError) { try cgVerify(g) } catch { throw CgError("after the optimizer: " + error.message) } }
         if options.inline { inliner.add(g) } else { try emit(g) }
     }

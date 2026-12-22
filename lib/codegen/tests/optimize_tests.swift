@@ -120,6 +120,57 @@ func optimizerTests(_ t: Tests) {
         f.start(end); f.ret([p])
     }, [(.icmp, 1), (.switch_, 0), (.load, 0)])
     chainTests(t)
+    storeTests(t)
+}
+
+/// stores.swift: which stores of constants become one, and which must not.
+private func storeTests(_ t: Tests) {
+    t.section("stores of constants")
+    func check(_ name: String, _ want: [CgType], _ build: (CgModule, CgFunction) throws(CgError) -> Void) {
+        let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
+        do throws(CgError) {
+            f.begin(symbol: m.symbol("f"), sig: try m.signature(CgSignature(.c, [CgParam(.i64), CgParam(.i64)], [.i64])))
+            try build(m, f)
+            let g = try CgOptimizer(m).run(f)
+            CgStoreMerger().run(g)
+            try cgVerify(g)
+            var got: [CgType] = []
+            for i in 0..<g.insts.count where g.insts[i].op == .store { got.append(g.insts[i].type) }
+            t.check(got == want, name, cgDump(g))
+        } catch { t.check(false, name, error.message) }
+    }
+    func zero(_ f: CgFunction, _ t: CgType, _ at: Int64, _ v: Int64 = 0) { f.store(f.iconst(t, v), f.arg(0), at) }
+    check("fields of zeros", [.v128, .v128, .i16]) { _, f in
+        for k in 0..<4 { zero(f, .i64, Int64(8 * k)) }
+        zero(f, .i8, 33); zero(f, .i8, 32)
+        f.ret([f.arg(1)])
+    }
+    check("bytes that make a number", [.i32]) { _, f in
+        for k in 0..<4 { zero(f, .i8, Int64(k), Int64(k + 1)) }
+        f.ret([f.arg(1)])
+    }
+    check("a load of one between them", [.i64, .i64]) { _, f in
+        zero(f, .i64, 0)
+        let v = f.load(.i64, f.arg(1))
+        zero(f, .i64, 8)
+        f.ret([v])
+    }
+    check("a trap between them", [.i64, .i64]) { _, f in
+        zero(f, .i64, 0)
+        f.trapif(f.icmp(.eq, f.arg(1), f.iconst(.i64, 9)))
+        zero(f, .i64, 8)
+        f.ret([f.arg(1)])
+    }
+    check("a call between them", [.i64, .i64]) { (m, f) throws(CgError) in
+        zero(f, .i64, 0)
+        f.call(m.symbol("g"), try m.signature(CgSignature(.c, [], [])), [])
+        zero(f, .i64, 8)
+        f.ret([f.arg(1)])
+    }
+    check("a gap between them", [.i64, .i64]) { _, f in
+        zero(f, .i64, 0); zero(f, .i64, 16)
+        f.ret([f.arg(1)])
+    }
 }
 
 /// Random chains of comparisons and switches with one value, whose cases pass constants on

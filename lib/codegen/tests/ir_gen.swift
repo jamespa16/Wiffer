@@ -203,6 +203,7 @@ final class Gen {
         case 30: atomic()
         case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
         case 32, 33: bounds()
+        case 34: fields()
         default: if f.noSSE { op() } else { floatOp() }
         }
     }
@@ -222,6 +223,33 @@ final class Gen {
             add(f.icmp(.sge, i, k(8)))
         } else { add(c) }
         if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// Constants stored next to each other, in any order, with other accesses between them.
+    func fields() {
+        let inSlot = chance(50), size = 48
+        var a = arena, start = Int64(rng.below(64))
+        if inSlot {
+            a = f.slotaddr(f.slot(size: size, align: 8)); start = 0
+            for k in 0..<(size / 8) { f.store(pick(.i64), a, Int64(8 * k)) }
+        }
+        var list: [(CgType, Int64)] = [], at: Int64 = 0
+        while at < Int64(size) - 8 && list.count < 12 {
+            let t = !f.noSSE && chance(8) ? CgType.f64 : anyInt()
+            if chance(80) { at = (at + Int64(t.size) - 1) / Int64(t.size) * Int64(t.size) }
+            list.append((t, at)); at += Int64(t.size)
+            if chance(10) { at += 1 }
+        }
+        if chance(40) { for k in 0..<list.count { list.swapAt(k, rng.below(list.count)) } }
+        for (t, o) in list {
+            let p = chance(30) ? f.ptradd(a, start + o - 4) : a, off = p == a ? start + o : 4
+            if t == .f64 { f.store(f.fconst(chance(50) ? 0.0 : 1.5), p, off) }
+            else { f.store(f.iconst(t, chance(65) ? 0 : interesting(t)), p, off) }
+            if chance(12) { add(f.load(.i64, a, start + Int64(rng.below(size - 8)))) }
+            if chance(8) { f.store(pick(.i32), a, start + Int64(rng.below(size - 8))) }
+            if chance(8) { f.store(pick(.i32), f.ptradd(a, f.bin(.and, pick(.i64), f.iconst(.i64, 3)), scale: 8), start) }
+            if chance(4) { f.trapif(f.icmp(.eq, f.bin(.and, pick(.i64), f.iconst(.i64, 0xfff)), f.iconst(.i64, 78))) }
+        }
+        for k in 0..<(size / 8) where chance(50) || inSlot { add(f.load(.i64, a, start + Int64(8 * k))) }
     }
     /// A condition for a branch: often two comparisons.
     func condition() -> Int32 {
