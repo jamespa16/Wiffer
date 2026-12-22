@@ -71,6 +71,10 @@ OPTIMIZER_EDITS = {
         ('private-casts', '.load(md as! LoadLikeInstruction)',
          '.load(md is MarkDependenceInst ? md as! MarkDependenceInst : md as! MarkDependenceAddrInst)', 1),
     ],
+    'Optimizer/FunctionPasses/CommonSubexpressionElimination.swift': [
+        ('fast', '  calleeAnalysis: CalleeAnalysis? = nil\n) -> Int? {\n  // In OSSA',
+         '  calleeAnalysis: CalleeAnalysis? = nil\n) -> Int? {\n  switch inst.quickHash {\n  case .ineligible: return nil\n  case .hash(let h): return h\n  case .unknown: break\n  }\n  // In OSSA', 1),
+    ],
     'Optimizer/FunctionPasses/RedundantLoadElimination.swift': [
         ('fast', '(instruction: Instruction) -> ScanResult {\n    switch',
          '(instruction: Instruction) -> ScanResult {\n    if instruction.bridged.kind.hasNoEffectOnMemory { return .transparent }\n    switch', 1),

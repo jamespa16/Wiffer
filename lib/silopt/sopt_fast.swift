@@ -37,3 +37,35 @@ extension NsilInstKind {
     }
   }
 }
+
+/// For `getHash` in CommonSubexpressionElimination.swift.
+enum SoptQuickHash { case ineligible, hash(Int), unknown }
+
+extension Instruction {
+  /// The hash without a Hasher, for the usual kinds. Equal for instructions that
+  /// `nsilIsIdentical` says are the same.
+  var quickHash: SoptQuickHash {
+    let n = nsilInst(SwiftObject(self))
+    var h: UInt
+    switch n.nsilKind {
+    case .loadInst, .storeInst, .copyAddrInst, .destroyAddrInst, .debugValueInst, .allocStackInst, .deallocStackInst,
+         .allocRefInst, .allocBoxInst, .strongRetainInst, .strongReleaseInst, .retainValueInst, .releaseValueInst,
+         .copyValueInst, .destroyValueInst, .beginBorrowInst, .endBorrowInst, .beginAccessInst, .endAccessInst,
+         .branchInst, .condBranchInst, .switchEnumInst, .tryApplyInst, .returnInst, .unreachableInst:
+      return .ineligible
+    case .upcastInst, .uncheckedRefCastInst, .uncheckedAddrCastInst, .uncheckedTrivialBitCastInst, .uncheckedBitwiseCastInst,
+         .refToRawPointerInst, .rawPointerToRefInst, .addressToPointerInst, .refTailAddrInst, .projectBoxInst, .metatypeInst,
+         .structInst, .tupleInst, .condFailInst, .indexAddrInst, .indexRawPointerInst, .pointerToAddressInst: h = 0
+    case .structExtractInst, .structElementAddrInst, .tupleExtractInst, .tupleElementAddrInst, .refElementAddrInst, .enumInst,
+         .uncheckedEnumDataInst: h = UInt(truncatingIfNeeded: n.small)
+    case .integerLiteralInst, .functionRefInst, .globalAddrInst: h = UInt(bitPattern: n.nsilPayload)
+    default: return .unknown
+    }
+    if n.nodeKind == .singleValueInstruction && BridgedValue(obj: SwiftObject(self)).getOwnership() == .Owned { return .ineligible }
+    func add(_ x: UInt) { h = (h ^ x) &* 0x9E37_79B9_7F4A_7C15; h ^= h >> 29 }
+    add(UInt(n.nsilKind.rawValue))
+    add(UInt(bitPattern: n.nsilValueType.opaqueValue))
+    for k in 0 ..< Int(n.numOperands) { add(UInt(bitPattern: n.nsilOperands![k].value)) }
+    return .hash(Int(bitPattern: h))
+  }
+}
