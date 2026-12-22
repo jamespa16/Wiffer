@@ -9,7 +9,7 @@ extension SwlExprChecker {
     private var isOpen: Bool { isNested && !isFinishing }
 
     private func failPattern(_ id: Int32, _ message: String) {
-        if isOpen { failed = true; if failure == nil { failure = (id, message) } } else { fail(id, message); body[id].kind = .anyPattern; body[id].type = .error }
+        if isOpen { failed = true; if failure == nil { failure = (id, message) } } else { fail(id, message); poison(id); body[id].kind = .anyPattern; body[id].type = .error }
     }
 
     /// The rewriting at the end, once the type has no variables.

@@ -661,13 +661,14 @@ extension SwlExprChecker {
             if spent > budget * 4 + 200_000 { break }
         }
         body.nodes = kept
+        if explain(target: t, known[t.node]) { return }
         if !t.wanted.isNone, let type = known[t.node] {
             fail(t.node, t.isOptional ? "initializer for conditional binding must have Optional type, not '\(sema.text(type))'"
                  : "cannot convert value of type '\(sema.text(rvalue(type)))' to \(what(t.purpose)) type '\(sema.text(t.wanted))'")
         } else if t.purpose == .sequence, let type = known[t.node] { fail(t.node, "for-in loop requires '\(sema.text(rvalue(type)))' to conform to 'Sequence'") }
         else { fail(t.node, "failed to produce a type for this expression") }
     }
-    private func what(_ p: SwlGoal.Purpose) -> String {
+    func what(_ p: SwlGoal.Purpose) -> String {
         switch p {
         case .initialization: return "specified"
         case .returned: return "return"
@@ -676,25 +677,6 @@ extension SwlExprChecker {
         case .thrown: return "thrown error"
         case .argument: return "default argument"
         default: return "expected"
-        }
-    }
-    private func explain(_ id: Int32, _ known: [Int32: SwlType]) {
-        let node = body[id]
-        func text(_ i: Int) -> String { known[body.child(id, i)].map { sema.text(rvalue($0)) } ?? "_" }
-        switch node.kind {
-        case .unresolvedDot:
-            let base = known[node.first].map { rvalue($0) } ?? .none
-            let name = types.text(SwlName(id: node.value))
-            let isType = !base.isNone && types.kind(base) == .metatype
-            fail(id, isType ? "type '\(sema.text(types.typeOperand(base, 0)))' has no member '\(name)'" : "value of type '\(base.isNone ? "_" : sema.text(base))' has no member '\(name)'")
-        case .binary:
-            let name = body.nodes[Int(node.first)].kind == .declRef ? types.text(sema.decls[Int(body[node.first].decl)].name) : types.text(SwlName(id: body[node.first].value))
-            fail(id, "operator '\(name)' cannot be applied to operands of type '\(text(1))' and '\(text(2))'")
-        case .call: fail(id, "no way to call this with arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { sema.text(rvalue($0)) } ?? "_" }, ", ")))")
-        case .assign: fail(id, "cannot assign value of type '\(text(1))' to type '\(text(0))'")
-        case .inoutRef: fail(id, "cannot pass this as an inout argument: it is immutable")
-        case .forceValue, .bindOptional: fail(id, "cannot unwrap a value of non-optional type '\(text(0))'")
-        default: fail(id, "this expression has no valid type")
         }
     }
 }
