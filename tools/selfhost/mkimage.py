@@ -122,7 +122,7 @@ def limine_conf(cmdline):
     """The ESP's limine.conf: the first entry of the repo's as `wiffer` (the
     default), booting the kernel at the root of the partition with this
     command line, and as `wiffer-previous` with the .prev pair that `wbuild
-    install` keeps. The menu shows for a moment, on COM1 too (BIOS only)."""
+    install` keeps. The menu shows for a moment, on COM1 too."""
     with open(os.path.join(ROOT, "limine.conf")) as f:
         _, *entries = re.split(r"(?m)^(?=/)", f.read())
     entry = re.sub(r"(?m)^#.*\n", "", entries[0]).replace("boot():/boot/", "boot():/").rstrip() + "\n"

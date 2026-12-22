@@ -64,6 +64,12 @@ class Image:
             return {e.name for e in v.list("/")}
 
 
+def plain(text: bytes) -> bytes:
+    """Without escape sequences: UEFI's console moves the cursor before every
+    character it writes to COM1."""
+    return re.sub(rb"\x1b\[[0-9;=?]*[A-Za-z]", b"", text)
+
+
 def leaks_only(problem: str) -> bool:
     """A cut may leave clusters that nothing uses, and between the writes of
     the two FATs, a second FAT that doesn't know of them yet."""
@@ -88,11 +94,14 @@ class Machine:
             self.s = None
 
     def choose_previous(self):
-        """In Limine's menu, which COM1 shows too."""
-        got = self.s.read_until(MENU, self.timeout)
-        self.check(MENU in got, "Limine's menu has wiffer-previous", repr(got[-1000:]))
+        """In Limine's menu, which COM1 shows too. Returns what came before it."""
+        got, deadline = b"", time.time() + self.timeout
+        while MENU not in plain(got) and time.time() < deadline and self.s.p.poll() is None:
+            got += self.s.read_until(b"\0", 0.3)  # (never there: whatever comes in 0.3 s)
+        self.check(MENU in plain(got), "Limine's menu has wiffer-previous", repr(plain(got)[-1000:]))
         time.sleep(0.3)  # (drawn, and reading keys)
         self.s.sendkeys(["down", "ret"])
+        return plain(got).decode(errors="replace")
 
     def booted(self):
         """(old or new kernel, its path, old or new rootfs), at the prompt."""
@@ -161,6 +170,8 @@ def install_checks(start, path, root, uefi, timeout, check):
         m.on()
         if not m.expect("old", False, "boots the default entry"):
             return
+        got = m.run("/bin/iotest boot")
+        check("iotest: 3 checks, 0 failed" in got, "boot_info", got)
         if not uefi:
             power_cuts(m, image, check)
         m.run("cd /disk/next")
@@ -177,16 +188,17 @@ def install_checks(start, path, root, uefi, timeout, check):
         check("reboot: keyboard" not in m.last, "the first way to reset worked", m.last[:500])
 
         m.s.send("reboot kbd")
-        m.choose_previous()
-        m.expect("old", True, "`wiffer-previous` boots the old kernel, with its rootfs (reset by the keyboard controller)")
-        check("reboot: triple" not in m.last, "the keyboard controller's reset worked", m.last[:500])
+        got = m.choose_previous()
+        check("reboot: keyboard controller" in got and "reboot: triple" not in got, "`reboot kbd` resets with the keyboard controller", got[:500])
+        m.expect("old", True, "`wiffer-previous` boots the old kernel, with its rootfs")
 
         # The installed kernel isn't the running one, so it isn't kept.
         m.run("cd /disk/next")
         got = m.run("wbuild install --previous")
         check("install: `wiffer-previous` boots kernel" in got and "isn't known to boot" in got, "wbuild install --previous", got)
         m.s.send("reboot fault")
-        m.expect("old", False, "the old kernel is the default again (reset by a triple fault)")
+        m.expect("old", False, "the old kernel is the default again")
+        check("reboot: triple fault" in m.last, "`reboot fault` resets with a triple fault", m.last[:500])
         got = m.run("fsck /boot")
         check("fsck: /boot: clean" in got or not uefi and "fsck: lost clusters" in got, "fsck /boot in Wiffer", got)
         m.run("sync")

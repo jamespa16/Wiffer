@@ -118,8 +118,8 @@ checkout's tracked files are in `/disk/src/wiffer`. Partitions are block
 devices named after their disk (`vda1`, `vda2`; see `disks`). On the host,
 `tests/fat32.py --part data ls|cat|put|fsck build/selfhost.img ...` works on
 the data partition. It boots with UEFI if OVMF is found, else with BIOS
-(`--bios`, `--uefi`), through Limine's menu (3 seconds; on the terminal too
-with BIOS): `wiffer`, the default, and `wiffer-previous`. `/bin/wbuild
+(`--bios`, `--uefi`), through Limine's menu (3 seconds; on the terminal
+too): `wiffer`, the default, and `wiffer-previous`. `/bin/wbuild
 install` puts a new kernel and rootfs into `/boot` ("build" in section 7), and
 mkimage.py leaves them there until the host builds another kernel or rootfs.
 
