@@ -16,21 +16,21 @@ gone when the script ends, except the facts.
 import collections, json, os, re, shutil, subprocess, sys, tempfile
 
 TOOLCHAIN = os.path.expanduser('~/Library/Developer/Toolchains/swift-DEVELOPMENT-SNAPSHOT-2026-11-01-a.xctoolchain/usr/bin/')
-FEATURES = ['Embedded']
-STDLIB_FEATURES = '''Macros FreestandingMacros Extern BitwiseCopyable ValueGenerics AddressableParameters
+FEATURES = ['Embedded', 'Extern', 'SymbolLinkageMarkers']
+STDLIB_FEATURES = '''Macros FreestandingMacros BitwiseCopyable ValueGenerics AddressableParameters
 AddressableTypes AllowUnsafeAttribute SuppressedAssociatedTypesWithDefaults Reparenting Lifetimes
 BorrowAndMutateAccessors BorrowInout RawLayout'''.split()
 STDLIB_CONDITIONS = ['SWIFT_USE_EMBEDDED_SWIFT_PLATFORM', 'SWIFT_STDLIB_HAS_STDIN']
 
 # --- running swiftc ---------------------------------------------------------------
 
-def flags(module, stdlib, extra):
+def flags(module, stdlib, extra, paths):
     out = ['-target', 'x86_64-unknown-none-elf', '-module-name', module, '-swift-version', '5']
     for f in FEATURES + (STDLIB_FEATURES if stdlib else []): out += ['-enable-experimental-feature', f]
     if stdlib:
         out += ['-parse-stdlib', '-enable-builtin-module']
         for c in STDLIB_CONDITIONS: out += ['-D', c]
-    else: out += ['-parse-as-library']
+    if not any(p.endswith('main.swift') for p in paths): out += ['-parse-as-library']
     return out + extra
 
 def run(args, **kw):
@@ -214,7 +214,7 @@ class AST:
         if kind in ('struct', 'class', 'enum', 'extension', 'protocol'):
             self.contexts[path, self.source.count(b'\n', 0, start) + 1, kind] = key
             if kind in ('struct', 'class', 'enum'):
-                self.contexts[path, plain_name(re.sub(r'\.Type$', '', self.t.type(d.get('interface_type'))))] = key
+                self.contexts[path, plain_name(re.sub(r'\.Type$', '', self.t.type(d.get('interface_type'))), self.module)] = key
         for o in d.get('override', []): self.overrides.append((key, o))
         def fact(field, value): self.emit('%s\t%s\t%s' % (key, field, value))
         base, args = full_name(d.get('name'))if d.get('name') else ('', None)
@@ -319,16 +319,21 @@ def desugar(s):
         s = s[:start] + 'Optional<%s>' % s[start:i] + s[i + 1:]
     return s
 
-def plain_name(s):
+def plain_name(s, module):
     """`Dictionary<A, B>.Keys` -> `Dictionary.Keys`, without the module."""
     out, depth = '', 0
     for c in s:
         if c == '<': depth += 1
         elif c == '>': depth -= 1
         elif depth == 0: out += c
-    return re.sub(r'^Swift\.', '', out)
+    return re.sub(r'^%s\.' % module, '', out)
 
-def conformances(text, keys, emit):
+def elsewhere(name, module):
+    """A witness without a place is derived, or from a module that isn't source here."""
+    m = re.match(r'(\w+)\.(?:\(file\)\.)?(.*)', name)
+    return 'derived' if not m or m.group(1) == module else m.group(1) + ': ' + m.group(2).replace(' extension.', '.')
+
+def conformances(text, keys, emit, module):
     """The normal conformances that -debug-generic-signatures prints, each after the
     context it was declared in: associated types and which declaration witnesses what."""
     path = context = proto = None
@@ -340,7 +345,7 @@ def conformances(text, keys, emit):
         elif line.startswith('(') or line.startswith('Generic signature'):
             m = re.match(r'\(normal_conformance type="([^"]*)" protocol="([^"]*)"', line)
             # Some of the nominal types are printed without their line.
-            if m and context and context[1] is None: context = (path, plain_name(m.group(1)))
+            if m and context and context[1] is None: context = (path, plain_name(m.group(1), module))
             proto = m.group(2).split('.')[-1] if m and context in keys else None
         elif proto and line.startswith('  ('):
             m = re.match(r'  \(assoc_type req="([^"]*)" type="([^"]*)"', line)
@@ -348,7 +353,7 @@ def conformances(text, keys, emit):
             m = re.match(r'  \(value req="([^"]*)" witness="([^"]*)"', line)
             if m:
                 place = m.group(2).rsplit('@', 1)
-                emit('%s\twitness %s.%s\t%s' % (keys[context], proto, m.group(1), place[1] if len(place) == 2 else 'derived'))
+                emit('%s\twitness %s.%s\t%s' % (keys[context], proto, m.group(1), place[1] if len(place) == 2 else elsewhere(m.group(2), module)))
 
 # --- commands ---------------------------------------------------------------------
 
@@ -369,7 +374,7 @@ def facts(argv):
     d = tempfile.mkdtemp(prefix='oracle')
     try:
         list_path = d + '/out.list'
-        args = flags(module, stdlib, extra) + ['-dump-ast', '-dump-ast-format', 'json', '-experimental-skip-all-function-bodies', '-output-filelist', list_path]
+        args = flags(module, stdlib, extra, paths) + ['-dump-ast', '-dump-ast-format', 'json', '-experimental-skip-all-function-bodies', '-output-filelist', list_path]
         with open(list_path, 'w') as f:
             for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i)); args += ['-primary-file', p]
         r = run(args)
@@ -383,6 +388,7 @@ def facts(argv):
         texts.finish()
         with open(out, 'w') as f:
             ast = AST(texts, lambda line: f.write(line + '\n'))
+            ast.module = module
             for p, t in trees:
                 ast.source = open(p, 'rb').read()
                 for item in t.get('items', []):
@@ -394,8 +400,8 @@ def facts(argv):
                 for item in t.get('items', []): ast.member(item, p)
             for key, usr in ast.overrides:
                 if usr in ast.usrs: ast.emit('%s\toverrides\t%s' % (key, ast.usrs[usr]))
-            r = run(flags(module, stdlib, extra) + ['-typecheck', '-suppress-warnings', '-debug-generic-signatures'] + paths)
-            conformances(r.stderr.split('\n'), ast.contexts, ast.emit)
+            r = run(flags(module, stdlib, extra, paths) + ['-typecheck', '-suppress-warnings', '-debug-generic-signatures'] + paths)
+            conformances(r.stderr.split('\n'), ast.contexts, ast.emit, module)
         bad = sum(v is None for v in texts.done.values())
         print('%d files, %d mangled names, %d that swift-demangle can\'t read' % (len(paths), len(texts.names), bad))
     finally: shutil.rmtree(d)
@@ -413,7 +419,7 @@ def diff(argv):
     for a in it:
         if a == '--field': only = next(it)
         elif a == '--show': show = int(next(it))
-        elif a == '--allow': allow = [l.rstrip('\n').split('\t') for l in open(next(it)) if l.strip() and not l.startswith('#')]
+        elif a == '--allow': allow = [re.fullmatch(r'(\w+)\t(.*)\t([^\t]*)', l.rstrip('\n')).groups() for l in open(next(it)) if l.strip() and not l.startswith('#')]
         else: rest.append(a)
     oracle, mine = load(rest[0]), load(rest[1])
     same, bad, unread, allowed = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter()

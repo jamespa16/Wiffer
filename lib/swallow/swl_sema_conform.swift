@@ -260,7 +260,8 @@ extension SwlSema {
         defer { nominal.bitwiseState = .done }
         guard !suppressed(by: nominal).contains(where: { $0.name == names.Copyable }), access(of: nominal) < .public || has(nominal, names.frozen) else { return false }
         let signature = signature(of: nominal)
-        func isTrivial(_ type: SwlType) -> Bool { satisfies(type, proto, signature) }
+        // Not when a type isn't known: it is a promise.
+        func isTrivial(_ type: SwlType) -> Bool { !type.isError && satisfies(type, proto, signature) }
         nominal.isBitwise = nominal.kind == .struct ? storedProperties(of: nominal).allSatisfy { isTrivial($0.type) }
             : !nominal.modifiers.contains(.indirect) && enumElements(of: nominal).allSatisfy { e in !e.decl.modifiers.contains(.indirect) && e.payload.allSatisfy { isTrivial($0.type) } }
         return nominal.isBitwise

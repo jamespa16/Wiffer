@@ -256,8 +256,9 @@ extension SwlSema {
     }
 
     /// The type of a variable's first value, for the forms that need no overload
-    /// resolution: literals, `T(...)`, `T.member`, `[T]()`, `x as T`, and tuples,
-    /// arrays and arithmetic of these. Nil for the rest, which is SH8's.
+    /// resolution: literals, `T(...)`, `T.member`, `[T]()`, `x as T`, what has only one
+    /// declaration of its name, and tuples, arrays and arithmetic of these. Nil for
+    /// the rest, which is SH8's.
     func inferInitializerType(_ expr: ExprSyntax, _ scope: SwlTypeScope, _ depth: Int = 0) -> SwlType? {
         if depth > 32 { return nil }
         func known(_ name: String) -> SwlType? { self.known(name).map { types.nominal($0) } }
@@ -295,10 +296,14 @@ extension SwlSema {
             guard let key, let value else { return nil }
             return types.nominal(decl, [key, value])
         case .infixOperatorExpr(let e):
-            guard let op = e.operator.as(BinaryOperatorExprSyntax.self)?.operator.text, let left = infer(e.leftOperand), let right = infer(e.rightOperand) else { return nil }
+            guard let op = e.operator.as(BinaryOperatorExprSyntax.self)?.operator.text else { return nil }
+            if ["==", "!=", "<", ">", "<=", ">=", "===", "!==", "&&", "||"].contains(op) { return known("Bool") }
+            guard var left = infer(e.leftOperand), var right = infer(e.rightOperand) else { return nil }
             switch op {
             case "+", "-", "*", "/", "%", "&", "|", "^", "&+", "&-", "&*":
-                guard left == right, [known("Int"), known("Double")].contains(left) else { return nil }
+                // A literal is whatever the other side is.
+                if isInteger(e.leftOperand) { left = right } else if isInteger(e.rightOperand) { right = left }
+                guard left == right, isNumber(left) else { return nil }
                 return left
             case "<<", ">>", "&<<", "&>>": return left == known("Int") && right == left ? left : nil
             default: return nil
@@ -308,6 +313,7 @@ extension SwlSema {
         case .functionCallExpr(let e):
             // `T(...)` makes a T, unless an initialiser can fail: then it is optional.
             var callee = e.calledExpression
+            if let made = calledResult(callee, e, scope, infer) { return made }
             if let member = callee.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "init", let base = member.base { callee = base }
             guard let type = typeExpression(callee, scope), types.kind(type) == .nominal else { return nil }
             let decl = decls[Int(types.payload(type))]
@@ -316,13 +322,23 @@ extension SwlSema {
             var labels = e.arguments.map { label($0.label) }
             if e.trailingClosure != nil { labels.append(.empty) }
             if count != labels.count { count = labels.count }
-            let failable = (decl.memberTable[names.`init`] ?? []).contains { $0.modifiers.contains(.failable) && (e.trailingClosure != nil || couldTake($0, labels)) }
+            let failable = (decl.memberTable[names.`init`] ?? []).contains { $0.modifiers.contains(.failable) && couldTake($0, labels, closures: e.trailingClosure != nil) }
             return failable ? nil : type
+        case .declReferenceExpr(let e):
+            guard e.argumentNames == nil else { return nil }
+            let found = values(named: name(e.baseName), from: scope.decl)
+            return found.count == 1 ? valueType(found[0], of: nil) : nil
         case .memberAccessExpr(let e):
-            guard let base = e.base, let type = typeExpression(base, scope), types.kind(type) == .nominal else { return nil }
+            guard let base = e.base else { return nil }
+            guard let type = typeExpression(base, scope) else {
+                guard let value = infer(base), let found = members(e.declName, of: value, isStatic: false), found.count == 1 else { return nil }
+                return valueType(found[0], of: value)
+            }
+            guard types.kind(type) == .nominal else { return nil }
             if e.declName.baseName.text == "self" { return types.metatype(type) }
             let nominal = decls[Int(types.payload(type))]
             let found = (nominal.memberTable[name(e.declName.baseName)] ?? []).filter { !$0.kind.isType }
+            if found.isEmpty, hasOnlySelf(name(e.declName.baseName), nominal) { return type }
             guard found.count == 1 else { return nil }
             if found[0].kind == .enumElement { return found[0].labels.isEmpty && found[0].syntax?.as(EnumCaseElementSyntax.self)?.parameterClause == nil ? type : nil }
             guard found[0].kind == .variable, found[0].isStatic, found[0].typeState != .running, let context = found[0].parent else { return nil }
@@ -339,11 +355,121 @@ extension SwlSema {
 
     private func isLiteral(_ e: ExprSyntax) -> Bool { e.is(IntegerLiteralExprSyntax.self) || e.is(FloatLiteralExprSyntax.self) }
 
-    private func couldTake(_ decl: SwlDecl, _ labels: [SwlName]) -> Bool {
-        // Every argument has to be some parameter, in order.
+    private func isInteger(_ e: ExprSyntax) -> Bool {
+        if let e = e.as(InfixOperatorExprSyntax.self) { return isInteger(e.leftOperand) && isInteger(e.rightOperand) }
+        return e.is(IntegerLiteralExprSyntax.self)
+    }
+    private func isNumber(_ type: SwlType) -> Bool {
+        guard types.kind(type) == .nominal else { return false }
+        let decl = decls[Int(types.payload(type))]
+        guard decl.module === swift, decl.kind == .struct, let numeric = known("Numeric") else { return false }
+        return conformances(of: decl).entries[numeric.id] != nil
+    }
+
+    /// Whether a call with these arguments could mean this declaration: every argument
+    /// is some parameter, in order, and the other parameters can be left out.
+    private func couldTake(_ decl: SwlDecl, _ labels: [SwlName], closures: Bool = false) -> Bool {
+        if closures { return true }
+        guard let list = decl.syntax?.as(InitializerDeclSyntax.self)?.signature.parameterClause.parameters
+                ?? decl.syntax?.as(FunctionDeclSyntax.self)?.signature.parameterClause.parameters else { return true }
         var i = 0
-        for label in decl.labels where i < labels.count && labels[i] == label { i += 1 }
+        for (label, p) in zip(decl.labels, list) {
+            if i < labels.count, labels[i] == label {
+                i += 1
+                if p.ellipsis != nil { while i < labels.count, labels[i].isEmpty { i += 1 } }
+            } else if p.defaultValue == nil && p.ellipsis == nil { return false }
+        }
         return i == labels.count
+    }
+
+    /// What a name without a base means, in the nearest scope that has it.
+    private func values(named name: SwlName, from context: SwlDecl) -> [SwlDecl] {
+        var at = context.parent
+        while let scope = at {
+            if scope.kind == .module { break }
+            if let nominal = scope.selfNominal {
+                var up: SwlDecl? = nominal
+                while let next = up {
+                    let found = (next.memberTable[name] ?? []).filter { !$0.kind.isType }
+                    if !found.isEmpty { return found }
+                    up = superclassDecl(of: next)
+                }
+            }
+            at = scope.parent
+        }
+        return lookupInModules(name, from: context)
+    }
+
+    /// The members of a value's type by this name; nil if they aren't all known here.
+    private func members(_ ref: DeclReferenceExprSyntax, of type: SwlType, isStatic: Bool) -> [SwlDecl]? {
+        guard ref.argumentNames == nil, types.kind(type) == .nominal else { return nil }
+        var up: SwlDecl? = decls[Int(types.payload(type))]
+        while let next = up {
+            let found = (next.memberTable[name(ref.baseName)] ?? []).filter { !$0.kind.isType && $0.isStatic == isStatic }
+            if !found.isEmpty { return found }
+            up = superclassDecl(of: next)
+        }
+        return nil
+    }
+
+    /// The type of a variable used through a value or type of type `base`.
+    private func valueType(_ decl: SwlDecl, of base: SwlType?) -> SwlType? {
+        guard decl.kind == .variable, decl.typeState != .running else { return nil }
+        let type = variableType(of: decl)
+        if type.isError || base == nil { return type.isError ? nil : type }
+        guard let context = decl.parent else { return nil }
+        let (params, args) = contextSubstitution(of: context, for: base!)
+        return substitute(type, params, args)
+    }
+
+    /// `f(...)`, `x.f(...)` and `T.f(...)`, where whatever the arguments could mean has
+    /// the same type and isn't generic.
+    private func calledResult(_ callee: ExprSyntax, _ call: FunctionCallExprSyntax, _ scope: SwlTypeScope, _ infer: (ExprSyntax) -> SwlType?) -> SwlType? {
+        var candidates: [SwlDecl], base: SwlType?
+        if let e = callee.as(DeclReferenceExprSyntax.self) {
+            if e.argumentNames != nil { return nil }
+            candidates = values(named: name(e.baseName), from: scope.decl)
+        } else if let e = callee.as(MemberAccessExprSyntax.self), let left = e.base, e.declName.baseName.text != "init" {
+            if let type = typeExpression(left, scope) {
+                base = type
+                candidates = members(e.declName, of: type, isStatic: true) ?? []
+                if candidates.isEmpty, types.kind(type) == .nominal {
+                    candidates = (decls[Int(types.payload(type))].memberTable[name(e.declName.baseName)] ?? []).filter { $0.kind == .enumElement }
+                    if candidates.count == 1 { return type }
+                }
+            } else if let type = infer(left) {
+                base = type
+                candidates = members(e.declName, of: type, isStatic: false) ?? []
+            } else { return nil }
+        } else { return nil }
+        var result: SwlType?
+        let labels = call.arguments.map { label($0.label) }
+        for decl in candidates {
+            guard decl.kind == .function, decl.genericClause == nil, decl.typeState != .running else { return nil }
+            if !couldTake(decl, labels, closures: call.trailingClosure != nil) { continue }
+            var type = resultType(of: decl)
+            if type.isError || types.contains(type, { self.types.kind($0) == .opaque }) { return nil }
+            if let base, let context = decl.parent {
+                let (params, args) = contextSubstitution(of: context, for: base)
+                type = substitute(type, params, args)
+            }
+            if result != nil, result != type { return nil }
+            result = type
+        }
+        return result
+    }
+
+    /// `UInt64.max`: the type's protocols have the only members of that name, all of
+    /// them of type Self.
+    private func hasOnlySelf(_ name: SwlName, _ nominal: SwlDecl) -> Bool {
+        var some = false
+        for entry in conformances(of: nominal).list {
+            for decl in entry.proto.memberTable[name] ?? [] where !decl.kind.isType {
+                guard decl.kind == .variable, decl.isStatic, decl.typeSyntax?.as(IdentifierTypeSyntax.self)?.name.tokenKind == .keyword(.Self) else { return false }
+                some = true
+            }
+        }
+        return some
     }
 
     /// An expression that names a type: `Int`, `[UInt8]`, `Foo<Bar>.Baz`.
@@ -468,6 +594,8 @@ extension SwlSema {
             guard let storage = decl.storage else { return .internal }
             switch decl.accessorKind {
             case .get, .read, .borrow, .unsafeAddress: return access(of: storage)
+            // Only the setter calls them.
+            case .willSet, .didSet: return .private
             default: return setterAccess(of: storage)
             }
         case .deinitializer: return decl.nominalParent.map { max(access(of: $0), .internal) } ?? .internal
@@ -631,15 +759,20 @@ extension SwlSema {
         if nominal.kind == .struct {
             if written || nominal.file < 0 { return }
             if nominal.attributes.contains(where: { types.text($0.name) == "_rawLayout" }) { return }
-            var params: [SwlParamDecl] = []
-            var access = SwlAccess.internal
-            for decl in stored where !(decl.modifiers.contains(.let) && decl.binding?.initializer != nil) {
-                var type = variableType(of: decl)
-                if decl.modifiers.contains(.lazy) { type = optional(type) }
-                access = min(access, self.access(of: decl))
-                params.append(SwlParamDecl(name: decl.name, label: decl.name, type: type, flags: .owned, hasDefault: isInitialized(decl)))
-            }
-            if !params.isEmpty {
+            // One without the private properties that have a value, if there is something
+            // less private, and then one with everything (SE-0502).
+            let all = stored.filter { !($0.modifiers.contains(.let) && $0.binding?.initializer != nil) }
+            let widest = all.map { min(self.access(of: $0), .internal) }.max() ?? .internal
+            let some = all.filter { self.access(of: $0) >= widest || !isInitialized($0) }
+            for list in some.count == all.count ? [all] : [some, all] where !list.isEmpty {
+                var params: [SwlParamDecl] = []
+                var access = SwlAccess.internal
+                for decl in list {
+                    var type = variableType(of: decl)
+                    if decl.modifiers.contains(.lazy) { type = optional(type) }
+                    access = min(access, self.access(of: decl))
+                    params.append(SwlParamDecl(name: decl.name, label: decl.name, type: type, flags: .owned, hasDefault: isInitialized(decl)))
+                }
                 let decl = makeImplicit(.initializer, names.`init`, in: nominal, params, me)
                 decl.selfFlags = .inout
                 decl.access = access

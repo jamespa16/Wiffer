@@ -3,3 +3,6 @@ conforms	conforms Swift.Sendable(Metatype)?\n    swiftc:  synthesized	Sendable i
 type	SubSequence\n    swiftc:  .*Slice<(Swift.)?(LazyDropWhile|LazyPrefixWhile|Flatten)Collection<	upstream prints the typealias (LazyDropWhileCollection), we the type
 type	Indices\n    swiftc:  (Swift.)?Range<.*\.Index>\n    swallow: (Swift.)?Range<(Swift.)?Int>	upstream prints the typealias (X.Index), we the type
 type	EncodedScalar\n    swiftc:  (Swift.)?CollectionOfOne<(Swift.)?Unicode.ASCII.CodeUnit>	upstream prints the typealias (CodeUnit), we the type
+params	didSet	params\n    swiftc:  \(_: .*\)\n    swallow: \(\)$	whether a didSet uses oldValue is in its body, which swiftc skipped
+init	swallow: .*<<error type>>	a property's type comes from an initialiser that needs the expression checker (SH8)
+type	swallow: <<error type>>	a variable's type comes from an initialiser that needs the expression checker (SH8)

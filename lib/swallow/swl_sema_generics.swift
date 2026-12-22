@@ -210,12 +210,14 @@ extension SwlSema {
             if !types.flags(type).isDisjoint(with: [.hasParam, .hasNameMember]) { out.append(type) }
         }
         func thrown(_ syntax: TypeSyntax) {
-            guard let type = out.last, types.isTypeParameter(type) else { return }
+            let count = out.count
+            add(syntax)
+            guard out.count > count, let type = out.last, types.isTypeParameter(type) else { return }
             out.append(types.function([], .void, throwing: type, .throwing))
         }
         func add(_ signature: FunctionSignatureSyntax) {
             for p in signature.parameterClause.parameters { add(p.type) }
-            if let type = signature.effectSpecifiers?.throwsClause?.type { add(type); thrown(type) }
+            if let type = signature.effectSpecifiers?.throwsClause?.type { thrown(type) }
             if let type = signature.returnClause?.type, !hasOpaqueResult(type) { add(type) }
         }
         switch decl.kind {

@@ -41,8 +41,19 @@ extension SwlSema {
     }
 
     /// Where its name is, as `<file>:<line>:<column>`.
-    private func place(_ decl: SwlDecl) -> String {
+    private func place(_ decl: SwlDecl, from module: SwlDecl? = nil) -> String {
         if decl.modifiers.contains(.implicit) || decl.file < 0 { return "derived" }
+        if let module, decl.module !== module {
+            // The oracle has no places in a module that it only imports.
+            // It prints labels only where there is one.
+            var path = decl.kind == .initializer || decl.labels.isEmpty || decl.labels.contains { !$0.isEmpty } ? fullName(decl) : types.text(decl.name)
+            var at = decl.parent?.selfNominal
+            while let next = at {
+                path = types.text(next.name) + "." + path
+                at = next.parent?.selfNominal
+            }
+            return types.text(decl.module!.name) + ": " + path
+        }
         let file = front.files[Int(decl.file)]
         var offset = Int(decl.offset)
         if let f = decl.syntax?.as(FunctionDeclSyntax.self) { offset = file.offset(of: f.name.positionAfterSkippingLeadingTrivia) }
@@ -78,7 +89,7 @@ extension SwlSema {
                     fact("type " + proto + "." + types.text(assoc.name), shortText(typeWitness(assoc.name, c), in: decl))
                 }
                 checkWitnesses(c)
-                for w in c.witnesses { fact("witness " + proto + "." + fullName(w.requirement), w.decl.map { place($0) } ?? "missing") }
+                for w in c.witnesses { fact("witness " + proto + "." + fullName(w.requirement), w.decl.map { place($0, from: decl.module) } ?? "missing") }
             }
         }
         if decl.kind == .struct || decl.kind == .enum, let bitwise = known(names.BitwiseCopyable), conformances(of: decl).entries[bitwise.id] == nil, isBitwiseCopyable(decl) {
