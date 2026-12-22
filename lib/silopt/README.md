@@ -42,7 +42,9 @@ for e in manager.errors { ... }                     // with options.verifyEach
 - Analyses are computed when asked for and kept until a pass says that it changed what
   they depend on. `staleAnalyses` compares the kept ones with new ones, and `verify`
   does that, too: it finds passes that change branches without saying so.
-- `functionLoader` supplies bodies of functions that are only declared; `typeLayout` and
+- `functionLoader` supplies bodies of functions that are only declared, and the module's
+  `witnessTableLoader` witness tables (`tests/silopt_library.swift` is an example of both,
+  from the text of the whole standard library); `typeLayout` and
   the other closures in `SoptOptions` are questions for a code generator, with a safe
   answer if nobody sets them.
 - `maxPasses` and `maxSubpasses` stop early, to find the change that breaks something, and
@@ -63,6 +65,9 @@ ownership into a function without lowers the clone.
 
 - The generic specialiser, `specializeClassMethodInst` and its relatives, and key path
   projection answer "can't". So `mandatory-performance-optimizations` leaves generic code.
+  With a `functionLoader` that has the whole standard library it need not even end: upstream
+  makes one function of `Int.init<UInt>` before it inlines, and without that the transparent
+  generic initialisers of the integers are inlined into each other again and again.
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
   of references or addresses, and does no speculation on classes.
 - `classifyDynamicCast` says "may succeed" for bridged, imported and generic class types.
@@ -71,8 +76,36 @@ ownership into a function without lowers the clone.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.
 
+- With one file at a time, a witness of a private protocol is only known if the conforming type
+  is private, too; upstream asks for the witness's own access level, which the module lacks.
+
 ## Testing
 
-`./run.sh --hosttest silopt`: the analyses against naive algorithms on random graphs,
-passes on functions made by hand, the pass manager, the verifier, and the FileCheck that
-the tests use (`tests/silopt_filecheck.swift`).
+`./run.sh --hosttest silopt`: the analyses against naive algorithms on random graphs, passes
+on functions made by hand and on small modules in SIL text (`tests/silopt_sil_tests.swift`),
+the pass manager, the verifier, FileCheck (`tests/silopt_filecheck.swift`), and upstream's own
+tests.
+
+**Upstream's tests** (`tests/silopt_upstream.swift`): each RUN line of each `.sil` file in
+`vendor/swift-tests/SILOptimizer` that is plain sil-opt with passes that are here. The passes
+run on what `lib/silload` makes of the file, the verifiers look at the result, and FileCheck at
+what silload prints. `tests/upstream-floor.txt` has the outcome of every applicable case, with a
+reason for each that isn't `ok`; a case that gets worse fails, one that gets better asks for a
+new line. `SILOPT_ONLY=name` runs matching files and says what happens to each run,
+`SILOPT_PRINT=1` prints the module, too.
+
+**Whole programs** (`tests/silopt_corpus.swift`), only if asked for: every pass alone on a
+fresh copy, the verifiers after it, and how much it changed.
+
+    SILOPT_CORPUS=a.sil,b.sil     SIL that swiftc printed (build/silcorpus, uncompressed)
+    SILOPT_DECLS=Swift.decls      build/silcorpus/Stdlib/Swift.decls
+    SILOPT_PASSES=a,b+c           only these; b and c on the same copy
+    SILOPT_STDLIB=Swift.sil       bodies and witness tables of the library, on demand
+    SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
+
+**Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
+toolchain's sil-opt with the same passes and compares function by function, new functions by
+their bodies. (`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc
+prints for a whole module: static stored properties, `@lifetime`, globals named by `$e...vp`,
+some internal classes, and `argno` in functions with inlined code have to be edited out first,
+and a few bodies dropped.
