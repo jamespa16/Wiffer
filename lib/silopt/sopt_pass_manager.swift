@@ -16,7 +16,7 @@ public struct SoptPass {
 public func soptAllPasses() -> [SoptPass] {
   var r = soptFunctionPasses().map { SoptPass($0) }
   r += soptModulePasses().map { SoptPass($0) }
-  r += soptNativePasses().map { SoptPass($0) }
+  r += soptNativePasses()
   return r
 }
 
@@ -48,6 +48,8 @@ public final class SoptPassManager {
 
   private var worklist: [(function: SwiftObject, index: Int, restarts: Int)] = []
   private var isRunningFunctionPasses = false
+  /// Functions that are loaded from now on lose their ownership SSA, too.
+  var ownershipIsLowered = false
   private var passNumbers: [String: Int] = [:]
   private var currentPass = ""
   private var currentPassChanged = false
@@ -171,7 +173,15 @@ public final class SoptPassManager {
 
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
-    return functionLoader?(name, recursively) ?? module.function(named: name)
+    let f = functionLoader?(name, recursively) ?? module.function(named: name)
+    if ownershipIsLowered {
+      for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.hasOwnership && x.isDefinition {
+        let c = SoptContext(self, function: x)
+        soptLowerOwnership(x, FunctionPassContext(_bridged: c.bridged))
+        c.finish()
+      }
+    }
+    return f
   }
 
   /// SILModule::linkFunction. Without `all`, only functions that every module has to have

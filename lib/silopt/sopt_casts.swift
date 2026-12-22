@@ -78,8 +78,11 @@ private func soptClassify(_ from: BridgedASTType, _ to: BridgedASTType, exact: B
     if BridgedDeclObj(c).hasClangNode() || BridgedDeclObj(d).hasClangNode() { return .maySucceed }
     // Bridged pairs such as String and NSString, and the collections, which convert.
     if to.getClassOrBoundClass() != nil { return .maySucceed }
-    if c == d { return a.children.isEmpty ? .willSucceed : .maySucceed }
     let name = d.getAs(Decl.self) as? NominalTypeDecl, source = c.getAs(Decl.self) as? NominalTypeDecl
+    if c == d {
+      // The elements of a collection are cast, and an empty one can always be.
+      return a.children.isEmpty ? .willSucceed : soptIsNamed(name, "Array") || soptIsNamed(name, "Set") || soptIsNamed(name, "Dictionary") ? .maySucceed : .willFail
+    }
     if soptIsNamed(name, "AnyHashable") || soptIsNamed(source, "AnyHashable") { return .maySucceed }
     return .willFail
   }

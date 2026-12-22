@@ -127,6 +127,9 @@ extension BridgedPassContext {
       tail = end
     } else { m.eraseInst(call.obj) }
     let order = cloner.cloneBlocks(from: entry.bridged.obj, to: block.bridged.obj)
+    if callee.hasOwnership && !caller.hasOwnership {
+      soptLowerClonedOwnership(order.map { BridgedBasicBlock(cloner.blocks[$0]!).block }, in: caller, c)
+    }
 
     // Ways out.
     var yielded: [Value] = [], hasYield = false, enclosing: [Value] = []

@@ -186,7 +186,14 @@ private struct SoptVerifier {
       if u.endsLifetime {
         if ends[b] != nil { fail(what + " is consumed twice in a block, " + describe(), i); return }
         ends[b] = (at, i)
-      } else if !(u.instruction is DebugValueInst) { uses.append((b, at, i)) }
+      } else {
+        switch u.instruction {
+        // The memory on the stack outlives the object.
+        case is DebugValueInst, is DeallocStackRefInst: break
+        case is BeginDeallocRefInst where u.index == 1: break
+        default: uses.append((b, at, i))
+        }
+      }
     }
     if ends.isEmpty {
       if !deadEnds.isDeadEnd(BridgedBasicBlock(blocks.blocks[home])) { fail(what + " is never consumed: " + describe()) }

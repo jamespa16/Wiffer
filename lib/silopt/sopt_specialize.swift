@@ -15,5 +15,5 @@ extension BridgedPassContext {
   public func specializeAppliesInFunction(_ function: BridgedFunction, _ isMandatory: Bool) -> Bool { false }
 }
 
-/// Passes that upstream has in C++ and that tests need between those in Swift.
-func soptNativePasses() -> [FunctionPass] { [] }
+/// Passes that upstream has in C++ and that are here in Swift.
+func soptNativePasses() -> [SoptPass] { [SoptPass(soptOwnershipModelEliminator)] }

@@ -16,9 +16,9 @@ private func soptConsumedArguments(_ p: PartialApplyInst, trivialAddresses: Bool
   return r
 }
 
-/// The users that end the closure or a copy of it, copies after their users; nil if
-/// something else uses it.
-private func soptDestroys(_ c: SingleValueInstruction) -> [Instruction]? {
+/// The users that end the closure or a copy of it, copies after their users. `isDead`: nothing
+/// else uses it.
+private func soptDestroys(_ c: SingleValueInstruction) -> (users: [Instruction], isDead: Bool) {
   var r: [Instruction] = [], work: [SingleValueInstruction] = [c], isDead = true
   while let v = work.popLast() {
     for u in v.uses {
@@ -26,30 +26,30 @@ private func soptDestroys(_ c: SingleValueInstruction) -> [Instruction]? {
       case let i as CopyValueInst: r.append(i); work.append(i)
       case let i as MoveValueInst: r.append(i); work.append(i)
       case let i as BeginBorrowInst: r.append(i); work.append(i)
-      case let i as ConvertEscapeToNoEscapeInst where i.uses.ignoreDebugUses.isEmpty: r.append(i)
+      case let i as ConvertEscapeToNoEscapeInst: r.append(i); work.append(i)
+      case let i as MarkDependenceInst where u.index == 0: r.append(i); work.append(i)
       case let i where i is DestroyValueInst || i is EndBorrowInst || i is StrongReleaseInst || i is StrongRetainInst
-             || i is ReleaseValueInst || i is RetainValueInst || i is DeallocStackInst || i is FixLifetimeInst || i is DebugValueInst:
+             || i is ReleaseValueInst || i is RetainValueInst || i is DebugValueInst:
         r.append(i)
       default: isDead = false
       }
     }
   }
-  return isDead ? r.reversed() : nil
+  return (r.reversed(), isDead)
 }
 
 extension BridgedPassContext {
-  private func destroy(_ v: Value, _ b: Builder) {
-    if v.type.isAddress { b.createDestroyAddr(address: v) }
-    else if v.type.isTrivial(in: v.parentFunction) { return }
-    else if v.parentFunction.hasOwnership { b.createDestroyValue(operand: v) }
-    else { b.createReleaseValue(operand: v) }
+  private func destroy(_ v: Value, _ b: Builder, _ c: FunctionPassContext) {
+    if v.type.isAddress { soptEmitDestroy(address: v, b, c) }
+    else if v.parentFunction.hasOwnership { if !v.type.isTrivial(in: v.parentFunction) { b.createDestroyValue(operand: v) } }
+    else { soptEmitRelease(v, b, c) }
   }
 
   /// Destroys `v` where the closure's life ends. A temporary's memory goes, too.
   private func end(_ v: Value, _ ends: [Instruction], _ c: FunctionPassContext) {
     for i in ends {
       let b = Builder(before: i, c)
-      destroy(v, b)
+      destroy(v, b, c)
       if v is AllocStackInst { b.createDeallocStack(v) }
     }
     if v is AllocStackInst { c.notifyInvalidatedStackNesting() }
@@ -96,11 +96,13 @@ extension BridgedPassContext {
 
     // What the context owns lives as long as the closure: calls after the closure's end
     // need copies of their own.
-    let once = info.executionSemantics != nil
+    let once = closure.PartialApplyInst_getExecutionSemantics().hasValue
     var kept = p.isOnStack ? [] : soptConsumedArguments(p, trivialAddresses: true)
     if p.isOnStack && once {
       for o in p.argumentOperands {
-        if o.endsLifetime { kept.append(o) } else if o.value.type.isAddress && info.parameters[first + o.index - 1].convention == .Indirect_In { return false }
+        // Memory that the closure owns can't be copied to live longer.
+        if o.value.type.isAddress && info.parameters[first + o.index - 1].convention == .Indirect_In { return false }
+        if o.endsLifetime { kept.append(o) }
       }
     }
     for o in p.argumentOperands where o.value is StoreBorrowInst { kept.append(o) }
@@ -109,8 +111,8 @@ extension BridgedPassContext {
     var copies: [SwiftObject: Value] = [:]
     if !kept.isEmpty {
       var users: [Instruction] = calls.map { $0 as Instruction }
-      users += soptDestroys(p) ?? []
-      guard let ends = frontier(p, users, c) else { return false }
+      users += soptDestroys(p).users
+      guard let ends = frontier(p, users.filter { !($0 is DebugValueInst) }, c) else { return false }
       let b = Builder(before: p, c)
       for o in kept where copies[o.value.bridged.obj] == nil {
         let v = o.value, copy: Value
@@ -119,7 +121,7 @@ extension BridgedPassContext {
           b.createCopyAddr(from: v, to: s, takeSource: false, initializeDest: true)
           copy = s
         } else if ownership { copy = b.createCopyValue(operand: v) }
-        else { b.createRetainValue(operand: v); copy = v }
+        else { soptEmitRetain(v, b); copy = v }
         copies[v.bridged.obj] = copy
         end(copy, ends, c)
       }
@@ -140,18 +142,14 @@ extension BridgedPassContext {
             c.notifyInvalidatedStackNesting()
             v = s
           } else if ownership { if v.ownership != .none { v = b.createCopyValue(operand: v) } }
-          else if !v.type.isTrivial(in: p.parentFunction) { b.createRetainValue(operand: v) }
-        } else if ownership, convention == .Direct_Guaranteed, v.ownership == .owned {
-          let w = b.createBeginBorrow(of: v)
-          after.append { $0.createEndBorrow(of: w) }
-          v = w
+          else { soptEmitRetain(v, b) }
         }
         arguments.append(v)
       }
       if p.calleeConvention != .directGuaranteed, !p.isOnStack {
         // The call consumed the closure.
         let f = call.callee
-        after.append { self.destroy(f, $0) }
+        after.append { self.destroy(f, $0, c) }
       }
       func finish(_ i: Instruction) { let b = Builder(before: i, c); for f in after { f(b) } }
       let subs = p.substitutionMap
@@ -192,11 +190,11 @@ extension BridgedPassContext {
         }
       }
       let info = closure.ApplySite_getSubstitutedCalleeType().node.function!
-      if info.executionSemantics != nil {
+      if closure.PartialApplyInst_getExecutionSemantics().hasValue {
         let first = info.parameters.count - p.argumentOperands.count, b = Builder(before: p, c)
         for (k, o) in p.argumentOperands.enumerated()
           where o.endsLifetime || o.value.type.isAddress && info.parameters[first + k].convention == .Indirect_In {
-          destroy(o.value, b)
+          destroy(o.value, b, c)
         }
       }
       for d in dead.reversed() { c.erase(instruction: d) }
@@ -204,7 +202,8 @@ extension BridgedPassContext {
       return true
     }
     if !(i is PartialApplyInst) && !(i is ThinToThickFunctionInst) { return false }
-    guard let dead = soptDestroys(i) else { return false }
+    let (dead, isDead) = soptDestroys(i)
+    if !isDead { return false }
     if let p = i as? PartialApplyInst {
       let arguments = soptConsumedArguments(p, trivialAddresses: false)
       if needKeepArgsAlive && !arguments.isEmpty {
@@ -221,7 +220,7 @@ extension BridgedPassContext {
         }
       } else {
         let b = Builder(before: p, c)
-        for o in arguments { destroy(o.value, b) }
+        for o in arguments { destroy(o.value, b, c) }
       }
     }
     for d in dead where !(d is DebugValueInst) { c.erase(instruction: d) }

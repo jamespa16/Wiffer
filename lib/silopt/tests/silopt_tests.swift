@@ -2,6 +2,7 @@
 // and passes on functions built by hand (NtWorld, from lib/nativesil's tests).
 
 func libTests(_ t: Tests) {
+    if getenv("SILOPT_ONLY") != nil { stTestUpstream(t); return }
     stTestGraphs(t)
     stTestLongGraphs(t)
     ntRun(t, stTestFunctions)
@@ -11,12 +12,14 @@ func libTests(_ t: Tests) {
     ntRun(t, stTestCalls)
     ntRun(t, stTestDevirtualization)
     ntRun(t, stTestManager)
+    ntRun(t, stTestLowering)
     ntRun(t, stTestPipelines)
     ntRun(t, stTestClosures)
     ntRun(t, stTestSpecializedFunctions)
     ntRun(t, stTestCasts)
     ntRun(t, stTestArrayCalls)
     stTestLarge(t)
+    stTestUpstream(t)
 }
 
 /// A random graph: node 0 is the root. Few edges, so that parts can be unreachable, and

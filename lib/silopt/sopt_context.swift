@@ -16,8 +16,6 @@ final class SoptFunctionInfo {
   var completedPasses: Set<Int> = []
   /// How often the function was derived from another one in this run of passes.
   var derivationLevel = 0
-  var needBreakInfiniteLoops = false
-  var needCompleteLifetimes = false
 }
 
 /// The memory in which AliasAnalysis.swift keeps its cache.
@@ -126,7 +124,7 @@ final class SoptContext: NsilContext {
   func finish() {
     if needFixStackNesting { manager.report("stack nesting was not fixed", function) }
     if !isCleared { manager.report("a stack or a cloner was not given back", function) }
-    if let function, let i = manager.existingInfo(function) {
+    if let i = function?.bridged.obj.getAs(NsilFunctionNode.self) {
       if i.needBreakInfiniteLoops { manager.report("infinite loops were not broken", function) }
       if i.needCompleteLifetimes { manager.report("lifetimes were not completed", function) }
     }
@@ -236,10 +234,10 @@ public struct BridgedPassContext {
     if change == .blocks { context.notify(.Branches) }
     context.needFixStackNesting = false
   }
-  public func getNeedBreakInfiniteLoops() -> Bool { info.needBreakInfiniteLoops }
-  public func setNeedBreakInfiniteLoops(_ value: Bool) { info.needBreakInfiniteLoops = value }
-  public func getNeedCompleteLifetimes() -> Bool { info.needCompleteLifetimes }
-  public func setNeedCompleteLifetimes(_ value: Bool) { info.needCompleteLifetimes = value }
+  public func getNeedBreakInfiniteLoops() -> Bool { function.needBreakInfiniteLoops }
+  public func setNeedBreakInfiniteLoops(_ value: Bool) { function.needBreakInfiniteLoops = value }
+  public func getNeedCompleteLifetimes() -> Bool { function.needCompleteLifetimes }
+  public func setNeedCompleteLifetimes(_ value: Bool) { function.needCompleteLifetimes = value }
 
   public func continueWithNextSubpassRun(_ inst: OptionalBridgedInstruction) -> Bool { manager.continueWithNextSubpass() }
   public func continueWithNextSubpassRun(_ value: OptionalBridgedValue) -> Bool { manager.continueWithNextSubpass() }

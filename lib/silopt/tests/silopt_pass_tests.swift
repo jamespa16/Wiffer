@@ -187,6 +187,9 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
     t.equal(stPass(w, g.f) { f, c in
         for i in f.instructions { if let a = i as? BeginApplyInst { c.inlineFunction(apply: a, mandatoryInline: true); break } }
         _ = c.removeDeadBlocks(in: f)      // without an abort_apply nothing leads to the unwind block
+        t.check(c.needBreakInfiniteLoops && c.needCompleteLifetimes, "a pass that erases blocks has to look after loops")
+        breakInfiniteLoops(in: f, c)
+        completeLifetimes(in: f, c)
     }, "", "inlining a coroutine verifies")
     stExpect(t, g.f, "CHECK: ref_element_addr\nCHECK: [[V:%[0-9]+]] = load\nCHECK-NOT: yield\nCHECK: fix_lifetime %0\nCHECK-NOT: end_apply\nCHECK: return [[V]]", "a coroutine")
 
@@ -331,6 +334,57 @@ func stTestManager(_ t: Tests, _ w: NtWorld) {
     t.check(changed == .instructions && soptVerify(s, m).isEmpty, "stack nesting is fixed", soptVerify(s, m).joined(separator: "; "))
 }
 
+/// Ownership SSA to retains and releases.
+func stTestLowering(_ t: Tests, _ w: NtWorld) {
+    t.section("ownership lowering")
+    let f = w.function("lower", [(w.c, .Direct_Guaranteed), (w.c, .Indirect_Inout)], [(w.c, .Owned)])
+    do {
+        let copy = f.b.createCopyValue(operand: f.args(0)), borrow = f.b.createBeginBorrow(of: copy)
+        _ = f.b.createLoad(fromAddress: f.b.createRefElementAddrForTest(borrow, fieldIndex: 0, w), ownership: .trivial)
+        f.b.createEndBorrow(of: borrow)
+        let old = f.b.createLoad(fromAddress: f.args(1), ownership: .copy)
+        _ = f.b.createStore(source: copy, destination: f.args(1), ownership: .assign)
+        _ = f.b.createReturn(of: old)
+    }
+    // Something used and given back at once.
+    let g = w.function("short", [(w.pair, .Direct_Guaranteed)])
+    do {
+        let copy = g.b.createCopyValue(operand: g.args(0)), parts = g.b.createDestructureStruct(struct: copy)
+        g.b.createFixLifetime(operand: parts.results[0])
+        g.b.createDestroyValue(operand: parts.results[0])
+        g.ret()
+    }
+    let caller = w.function("lowered", [(w.pair, .Direct_Guaranteed)])
+    do { _ = caller.b.createApply(function: caller.b.createFunctionRef(g.f), SubstitutionMap(), arguments: [caller.args(0)]); caller.ret() }
+    t.equal(stRun(w, ["ownership-model-eliminator"]), "", "no errors")
+    t.check(!f.f.hasOwnership && !g.f.hasOwnership && !caller.f.hasOwnership, "no function has ownership")
+    stExpect(t, f.f, """
+        CHECK: strong_retain %0
+        CHECK-NOT: borrow
+        CHECK: [[OLD:%[0-9]+]] = load %1
+        CHECK-NEXT: strong_retain [[OLD]]
+        CHECK-NEXT: [[LAST:%[0-9]+]] = load %1
+        CHECK-NEXT: store %0 : $C, %1
+        CHECK-NEXT: strong_release [[LAST]]
+        CHECK-NEXT: return [[OLD]]
+        """, "copies, a borrow and an assignment")
+    stExpect(t, g.f, "CHECK: retain_value %0\nCHECK: [[A:%[0-9]+]] = struct_extract #0 %0\nCHECK: fix_lifetime [[A]]\nCHECK-NEXT: strong_release [[A]]", "destructure")
+
+    // A body with ownership that is inlined into a function without.
+    let h = w.function("callee", [(w.c, .Direct_Guaranteed)])
+    do {
+        let copy = h.b.createCopyValue(operand: h.args(0))
+        h.b.createFixLifetime(operand: copy); h.b.createDestroyValue(operand: copy); h.ret()
+    }
+    let into = w.function("into", [(w.c, .Direct_Guaranteed)])
+    do { _ = into.b.createApply(function: into.b.createFunctionRef(h.f), SubstitutionMap(), arguments: [into.args(0)]); into.ret() }
+    into.f.bridged.node.flags.remove(.hasOwnership)
+    t.equal(stPass(w, into.f) { f, c in
+        for i in f.instructions { if let a = i as? ApplyInst { c.inlineFunction(apply: a, mandatoryInline: true); return } }
+    }, "", "inlined")
+    stExpect(t, into.f, "CHECK: retain_value %0\nCHECK: fix_lifetime %0\nCHECK: release_value %0\nCHECK-NOT: apply", "a lowered body")
+}
+
 /// The pipelines name passes that exist here or are known to be C++ upstream.
 func stTestPipelines(_ t: Tests, _ w: NtWorld) {
     t.section("pipelines")
@@ -355,7 +409,7 @@ func stTestPipelines(_ t: Tests, _ w: NtWorld) {
     let missing = m.run(pipelines: SoptPipelines.diagnostic(optimizing: true)) + m.run(pipelines: SoptPipelines.performance())
         + m.run(pipelines: SoptPipelines.lowering())
     t.check(m.errors.isEmpty, "no errors", m.errors.first?.message ?? "")
-    t.check(missing.contains("sil-combine") && missing.contains("ownership-model-eliminator") && !missing.contains("simplification"), "missing passes")
+    t.check(missing.contains("sil-combine") && !missing.contains("ownership-model-eliminator") && !missing.contains("simplification"), "missing passes")
     t.check(used.count > 40, "passes ran", "\(used.count)")
     stExpect(t, f.f, "CHECK-NOT: copy_value\nCHECK: ref_element_addr\nCHECK: load\nCHECK-NOT: destroy_value\nCHECK: return", "a copy is not needed")
 }

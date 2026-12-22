@@ -1,0 +1,434 @@
+// Upstream's test/SILOptimizer (vendor/swift-tests): reads the RUN lines of the .sil files,
+// runs the passes that they name on what lib/silload makes of the file, checks the result
+// with the verifiers, and with FileCheck if there is a printer (`stPrinter`).
+//
+//   SILOPT_ROOT=dir      other files than vendor/swift-tests/SILOptimizer
+//   SILOPT_ONLY=name     only files whose name contains it; prints what happens to each run
+//   SILOPT_PRINT=1       and the functions afterwards (nsilDescribe)
+//   SILOPT_ORACLE=path   runs upstream's sil-opt with the same command, loads what it
+//                        prints, and compares the functions with ours (nsilDescribe)
+
+/// The module as `sil-opt` prints it; the argument: with types (-sil-print-types). Nil:
+/// there is no printer yet, and nothing is compared.
+typealias StPrinter = (SldLoader, [StxItem], Bool) -> [UInt8]
+var stPrinter: StPrinter? = nil
+
+/// One RUN line with sil-opt in it.
+struct StUpstreamRun {
+    var line = 0
+    var passes: [String] = []
+    var options = SoptOptions()
+    var check: StFileCheck.Options? = nil
+    var printsTypes = false
+    var opaqueValues = false
+    var features: [BridgedFeature] = []
+    /// The file says that its SIL is not valid before the passes.
+    var moduleName = "main"
+    var verifiesInput = true
+    /// The words after sil-opt.
+    var arguments: [String] = []
+    /// Why it can't be run here; the group in the report.
+    var reason: String? = nil
+
+    /// The words of a shell command; quotes are only removed.
+    static func words(_ s: String) -> [String] {
+        var r: [String] = [], word: [UInt8] = [], quote: UInt8 = 0, inWord = false
+        for c in s.utf8 {
+            if quote != 0 { if c == quote { quote = 0 } else { word.append(c) }; continue }
+            if c == UInt8(ascii: "'") || c == UInt8(ascii: "\"") { quote = c; inWord = true; continue }
+            if c == 32 || c == 9 {
+                if inWord { r.append(String(decoding: word, as: UTF8.self)) }
+                word = []; inWord = false
+                continue
+            }
+            if c == UInt8(ascii: "|") {
+                if inWord { r.append(String(decoding: word, as: UTF8.self)) }
+                r.append("|")
+                word = []; inWord = false
+                continue
+            }
+            word.append(c); inWord = true
+        }
+        if inWord { r.append(String(decoding: word, as: UTF8.self)) }
+        return r
+    }
+
+    /// Features that the passes and the types ask for.
+    private mutating func feature(_ name: String) {
+        switch name {
+        case "Embedded": features.append(.Embedded)
+        case "Lifetimes": features.append(.Lifetimes)
+        case "LifetimeDependence": features.append(.LifetimeDependence)
+        case "AddressableTypes": features.append(.AddressableTypes)
+        case "AddressableParameters": features.append(.AddressableParameters)
+        case "RawLayout": features.append(.RawLayout)
+        case "CoroutineAccessors": features.append(.CoroutineAccessors)
+        case "StaticExclusiveOnly": features.append(.StaticExclusiveOnly)
+        default: break
+        }
+    }
+    /// `name=value`, and whether it is this flag.
+    private static func value(_ flag: String, _ name: String) -> String? {
+        flag.hasPrefix(name + "=") ? String(flag.dropFirst(name.utf8.count + 1)) : nil
+    }
+
+    init(_ command: String, line: Int, _ known: Set<String>, _ features: String?) {
+        self.line = line
+        options.verifyEach = true
+        let all = StUpstreamRun.words(command)
+        var parts: [[String]] = [[]]
+        for w in all { if w == "|" { parts.append([]) } else { parts[parts.count - 1].append(w) } }
+        guard let tool = parts[0].first, tool == "%target-sil-opt" || tool == "%sil-opt" else {
+            reason = "not a plain sil-opt command: " + (parts[0].first ?? "nothing")
+            return
+        }
+        if let features { reason = "REQUIRES " + features; return }
+        if parts.count > 2 || all.contains("&&") || all.contains(">") || all.contains("2>") { reason = "more than one tool or output"; return }
+        var i = 1, others: [String] = []
+        let args = parts[0]
+        arguments = Array(args.dropFirst())
+        while i < args.count {
+            var a = args[i]
+            i += 1
+            if !a.hasPrefix("-") { if a != "%s" && a != "2>&1" && a != "/dev/null" { reason = "input " + a }; continue }
+            while a.hasPrefix("-") { a = String(a.dropFirst()) }
+            if a.isEmpty { continue }
+            if known.contains(a) || a == "test-runner" { passes.append(a); continue }
+            if let v = StUpstreamRun.value(a, "simplify-instruction") { options.simplifyOnly += v.split(separator: ",").map { String($0) }; continue }
+            if let v = StUpstreamRun.value(a, "sil-disable-pass") { options.disabledPasses.append(v); continue }
+            if let v = StUpstreamRun.value(a, "assert-conf-id"), let n = Int(v) {
+                options.assertConfiguration = BridgedPassContext.AssertConfiguration(rawValue: n) ?? .DisableReplacement
+                continue
+            }
+            if let v = StUpstreamRun.value(a, "sil-opt-pass-count") {
+                let n = v.split(separator: ".").map { Int($0) ?? 0 }
+                options.maxPasses = n.first ?? 0
+                if n.count > 1 { options.maxSubpasses = n[1] }
+                continue
+            }
+            switch a {
+            case "enable-sil-verify-all", "sil-verify-all", "wmo", "O", "Osize", "Onone": continue
+            case "module-name": if i < args.count { moduleName = args[i] }; i += 1; continue
+            case "I", "enable-upcoming-feature": i += 1; continue
+            case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
+            case "sil-disable-input-verify": verifiesInput = false; continue
+            case "enforce-exclusivity=none", "enforce-exclusivity=checked", "enforce-exclusivity=unchecked": continue    // about passes in C++
+            case "disable-availability-checking", "enable-objc-interop", "disable-objc-interop": continue
+            case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=none", "opt-mode=speed": continue
+            case "sil-print-types": printsTypes = true
+            case "enable-sil-opaque-values": opaqueValues = true
+            case "remove-runtime-asserts": options.removeRuntimeAsserts = true
+            case "mergeable-traps": options.enableMergeableTraps = true
+            case "disable-aggressive-reg2mem": options.useAggressiveReg2MemForCodeSize = false
+            case let x where x.hasPrefix("module-name="): moduleName = String(x.dropFirst("module-name=".utf8.count))
+            case let x where x.hasPrefix("enable-experimental-feature="): feature(String(x.dropFirst("enable-experimental-feature=".utf8.count)))
+            case "verify": reason = "expects diagnostics (-verify)"
+            default: others.append(a)
+            }
+        }
+        // The most telling reason: a pass that isn't here, then an option.
+        if let p = others.first(where: { stUpstreamPasses.contains($0) }) { reason = "a pass in C++: " + p; return }
+        if passes.contains("test-runner") { reason = "test-runner"; return }
+        if reason != nil { return }
+        if let o = others.first { reason = "option -" + o; return }
+        if passes.isEmpty { reason = "no pass"; return }
+        if parts.count == 2 { filecheck(parts[1]) }
+    }
+
+    private mutating func filecheck(_ words: [String]) {
+        guard let tool = words.first, tool == "%FileCheck" || tool == "FileCheck" else { reason = "more than one tool or output"; return }
+        var o = StFileCheck.Options(), prefixes: [String] = [], i = 1
+        while i < words.count {
+            var a = words[i]
+            i += 1
+            if !a.hasPrefix("-") { if a != "%s" { reason = "patterns from " + a }; continue }
+            while a.hasPrefix("-") { a = String(a.dropFirst()) }
+            var v = ""
+            if let e = a.utf8.firstIndex(of: UInt8(ascii: "=")) { v = String(a[a.utf8.index(after: e)...]); a = String(a[..<e]) }
+            else if a.hasSuffix("prefix") || a.hasSuffix("prefixes") || a == "implicit-check-not", i < words.count { v = words[i]; i += 1 }
+            switch a {
+            case "check-prefix", "check-prefixes": prefixes += v.split(separator: ",").map { String($0) }
+            case "implicit-check-not": o.implicitNot.append(v)
+            case "enable-var-scope": o.varScope = true
+            case "allow-empty": o.allowEmpty = true
+            case "match-full-lines": o.matchFullLines = true
+            case "strict-whitespace": o.strictWhitespace = true
+            default: reason = "FileCheck option -" + a
+            }
+        }
+        if !prefixes.isEmpty { o.prefixes = prefixes }
+        check = o
+    }
+
+    /// All runs of a file.
+    static func read(_ text: [UInt8], _ known: Set<String>) -> [StUpstreamRun] {
+        var commands: [(String, Int)] = [], open = "", openLine = 0, features: String? = nil
+        for (n, l) in text.split(separator: 10, omittingEmptySubsequences: false).enumerated() {
+            func rest(_ key: StaticString) -> String? {
+                let k = UnsafeBufferPointer(start: key.utf8Start, count: key.utf8CodeUnitCount)
+                if l.count < k.count { return nil }
+                for i in l.startIndex ... l.endIndex - k.count where l[i] == k[0] && l[i ..< i + k.count].elementsEqual(k) {
+                    return String(decoding: l[(i + k.count)...], as: UTF8.self)
+                }
+                return nil
+            }
+            if let r = rest("REQUIRES:") {
+                for w in r.split(whereSeparator: { $0 == " " || $0 == "," }) where !stProvides(String(w)) && features == nil { features = String(w) }
+            }
+            guard let r = rest("RUN:") else { continue }
+            if open.isEmpty { openLine = n + 1 }
+            if r.utf8.last == UInt8(ascii: "\\") { open += String(r.dropLast()) + " " } else {
+                commands.append((open + r, openLine))
+                open = ""
+            }
+        }
+        return commands.map { StUpstreamRun($0.0, line: $0.1, known, features) }
+    }
+}
+
+/// What lit's features mean here: SIL is the same on all of these.
+private func stProvides(_ f: String) -> Bool {
+    f.hasPrefix("swift_feature_") || f == "PTRSIZE=64" || f == "concurrency" || f == "asserts" || f == "swift_in_compiler"
+        || f == "OS=macosx" || f == "objc_interop" || f == "synchronization" || f == "CPU=x86_64" || f == "CPU=arm64" || f == "||"
+}
+
+struct StUpstreamResults {
+    var files = 0, runs = 0, applicable = 0, loaded = 0, clean = 0, compared = 0, matched = 0
+    /// Runs that aren't made, by reason; and what went wrong in the others.
+    var skipped: [String: Int] = [:]
+    var failures: [(run: String, what: String)] = []
+    var clock = 0
+    /// Functions that upstream's sil-opt leaves the same as we do, and the others.
+    var same = 0, different = 0
+}
+
+@inline(never)
+private func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ body: (SldLoader, SldError?) -> ()) {
+    let types = StxTypeTable(copying: library)
+    for i in items { if case .declaration(let d) = i { types.add(d) } }
+    let l = SldLoader(types, moduleName: run.moduleName)
+    if run.opaqueValues { l.module.hasLoweredAddresses = false }
+    l.module.ast.features = run.features
+    let e = l.load(items).first
+    // Only [ossa] functions have ownership.
+    for i in items {
+        guard case .function(let f) = i, !f.attributes.contains(where: { l.ctx.string(l.ctx[$0].name) == "ossa" }) else { continue }
+        l.module.function(named: l.ctx.string(f.name))?.bridged.node.flags.remove(.hasOwnership)
+    }
+    body(l, e)
+    withExtendedLifetime(l) {}
+}
+
+/// The functions' bodies by name, as text. The names of new functions, which are not
+/// upstream's (sopt_mangle.swift), are left out of the text, and those functions are named
+/// by it.
+private func stBodies(_ m: NsilModule, _ input: Set<String>) -> [String: String] {
+    var r: [String: String] = [:]
+    for f in m.functions where f.isDefinition {
+        let text = Array(nsilDescribe(f.bridged).utf8), name = f.name.string
+        var out: [UInt8] = [], i = 0, opened: [String] = []
+        while i < text.count {
+            guard text[i] == UInt8(ascii: "@") else { out.append(text[i]); i += 1; continue }
+            var j = i + 1
+            while j < text.count, stIsWord(text[j]) || text[j] == UInt8(ascii: "$") || text[j] == UInt8(ascii: ".") || text[j] == UInt8(ascii: "-") { j += 1 }
+            let word = String(decoding: text[(i + 1) ..< j], as: UTF8.self)
+            if word == "opened", let k = text[j...].firstIndex(of: UInt8(ascii: ")")) {
+                // Environments are numbered in the order of their appearance.
+                let id = String(decoding: text[j ... k], as: UTF8.self)
+                if !opened.contains(id) { opened.append(id) }
+                out += Array("@opened(\(opened.firstIndex(of: id)!))".utf8)
+                i = k + 1
+                continue
+            }
+            let isNew = !input.contains(word) && m.function(named: word) != nil
+            out += isNew ? Array("@new".utf8) : Array(text[i ..< j])
+            i = j
+        }
+        let body = String(decoding: out, as: UTF8.self)
+        r[input.contains(name) ? name : "new: " + body] = body
+    }
+    return r
+}
+private func stIsWord(_ c: UInt8) -> Bool {
+    c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a || c >= 0x61 && c <= 0x7a || c == UInt8(ascii: "_") || c >= 0x80
+}
+
+/// What upstream's sil-opt makes of the file with the same options.
+@inline(never)
+private func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String) {
+    var command = "'\(tool)'"
+    for a in run.arguments where a != "2>&1" { command += " '" + (a == "%s" ? path : a) + "'" }
+    guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it") }
+    var text: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = buffer.withUnsafeMutableBytes { fread($0.baseAddress, 1, 65536, f) }
+        if n <= 0 { break }
+        text.append(contentsOf: buffer[0 ..< n])
+    }
+    if host_pclose(f) != 0 { return ([:], "sil-opt fails") }
+    var items: [StxItem] = []
+    let reader = StxReader(library.ctx, text, mode: .source)
+    do { while let i = try reader.next() { items.append(i) } } catch { return ([:], "siltext: \(error.message)") }
+    var r: [String: String] = [:], problem = ""
+    stLoad(library, items, run) { l, e in
+        if let e { problem = "load: \(e.message)" }
+        r = stBodies(l.module, input)
+    }
+    return (r, problem)
+}
+
+/// Loads the file and runs one RUN line's passes. The errors.
+func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ text: [UInt8], _ path: String, _ r: inout StUpstreamResults, _ verbose: Bool) -> String {
+    var result = "", s = r
+    stLoad(library, items, run) { l, e in
+        if let e { result = "load: \(e.message) in \(l.ctx.string(e.item))"; return }
+        s.loaded += 1
+        var input: Set<String> = []
+        for f in l.module.functions { input.insert(f.name.string) }
+        let m = SoptPassManager(l.module, run.options)
+        if run.verifiesInput && !m.verifyModule() { result = "input: " + (m.errors.first.map { "\($0.message) in \($0.function)" } ?? ""); return }
+        if verbose { m.willRun = { n, f in print("    \(n) \(f?.name.string ?? "")") } }
+        let start = clock()
+        for u in m.run(named: run.passes) { result = "no pass " + u; return }
+        s.clock += Int(clock() - start)
+        if verbose && getenv("SILOPT_PRINT") != nil { for f in l.module.functions { print(nsilDescribe(f.bridged)) } }
+        if let e = m.errors.first { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
+        s.clean += 1
+        if let tool = getenv("SILOPT_ORACLE") {
+            let theirs = stOracle(String(cString: tool), path, run, library, input), ours = stBodies(l.module, input)
+            if theirs.functions.isEmpty { result = "oracle: " + theirs.problem }
+            for (name, text) in theirs.functions.sorted(by: { $0.key < $1.key }) {
+                if ours[name] == text { s.same += 1; continue }
+                s.different += 1
+                result = "differs from upstream: " + (name.hasPrefix("new: ") ? "a new function" : name)
+                if verbose { print("    different: \(name.hasPrefix("new: ") ? "a new function" : name)"); if getenv("SILOPT_PRINT") != nil { print("--- upstream\n\(text)\n--- ours\n\(ours[name] ?? "nothing")") } }
+            }
+            for (name, text) in ours where theirs.functions[name] == nil && !theirs.functions.isEmpty {
+                result = "differs from upstream: a function that is not there"
+                if verbose { print("    only here: \(input.contains(name) ? name : "a new function")"); if getenv("SILOPT_PRINT") != nil { print(text) } }
+            }
+        }
+        if let print = stPrinter, let options = run.check {
+            s.compared += 1
+            if let e = StFileCheck(text, options).run(print(l, items, run.printsTypes)) { result = "FileCheck: " + e; return }
+            s.matched += 1
+        }
+    }
+    r = s
+    return result
+}
+
+func stTestUpstream(_ t: Tests) {
+    t.section("vendor/swift-tests/SILOptimizer")
+    guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
+    let root = getenv("SILOPT_ROOT").map { String(cString: $0) } ?? "vendor/swift-tests/SILOptimizer"
+    let only = getenv("SILOPT_ONLY").map { String(cString: $0) }
+    var known: Set<String> = []
+    for p in soptAllPasses() { known.insert(p.name) }
+    func library() -> StxTypeTable {
+        let table = StxTypeTable(StxContext())
+        table.add(header)
+        table.addShims()
+        table.endLibrary()
+        return table
+    }
+    var r = StUpstreamResults(), types = library()
+    for (i, p) in stLines("find '\(root)' -name '*.sil' | sort").enumerated() {
+        let name = String(p.split(separator: "/").last!)
+        if let only, !ntHas(name, only) { continue }
+        if i % 100 == 99 { types = library() }
+        guard let text = t.readFile(p) else { continue }
+        r.files += 1
+        for run in StUpstreamRun.read(text, known) {
+            r.runs += 1
+            if let why = run.reason {
+                r.skipped[why, default: 0] += 1
+                if only != nil { print("  \(name):\(run.line): skipped: \(why)") }
+                continue
+            }
+            r.applicable += 1
+            host_guard_label("silopt: \(name):\(run.line)")
+            var items: [StxItem] = [], what = ""
+            let reader = StxReader(types.ctx, text, mode: .source)
+            do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
+            if what.isEmpty { what = stRunUpstream(types, items, run, text, p, &r, only != nil) }
+            if !what.isEmpty { r.failures.append(("\(name):\(run.line)", what)) }
+            if only != nil { print("  \(name):\(run.line): \(what.isEmpty ? "ok" : what)") }
+        }
+    }
+    print("  \(r.files) files, \(r.runs) runs, \(r.applicable) applicable, \(r.loaded) loaded, \(r.clean) verified, \(r.matched) of \(r.compared) compared match, \(r.same) functions as upstream's and \(r.different) not; passes \(r.clock / 1000) ms")
+    if only != nil { return }
+    for f in r.failures { print("  \(f.run): \(f.what)") }
+    for (k, n) in r.skipped.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) { print("  skipped \(n): \(k)") }
+}
+
+func stLines(_ command: String) -> [String] {
+    guard let f = host_popen(command) else { return [] }
+    defer { _ = host_pclose(f) }
+    var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = buffer.withUnsafeMutableBytes { fread($0.baseAddress, 1, 65536, f) }
+        if n <= 0 { break }
+        out.append(contentsOf: buffer[0 ..< n])
+    }
+    return out.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+}
+
+/// The names of all of upstream's passes (include/swift/SILOptimizer/PassManager/Passes.def).
+let stUpstreamPasses: Set<String> = {
+    var r: Set<String> = []
+    for n in stUpstreamPassNames { r.insert(String(BridgedStringRef(n))) }
+    return r
+}()
+private let stUpstreamPassNames: [StaticString] = [
+    "access-enforcement-dom", "access-enforcement-opts", "access-enforcement-release", "access-enforcement-selection",
+    "access-enforcement-wmo", "access-marker-elim", "access-path-verification", "access-storage-analysis-dump",
+    "access-storage-dump", "access-summary-dump", "address-lowering", "alloc-stack-hoisting", "allocbox-to-stack",
+    "arc-sequence-opts", "array-count-propagation", "array-property-opt", "assembly-vision-remark-generator", "async-demotion",
+    "autodiff-closure-specialization", "basic-callee-printer", "basic-instruction-property-dump", "bcopts",
+    "boolean-literal-folding", "bug-reducer-tester", "caller-analysis-printer", "capture-promotion", "check-sil-skipping",
+    "class-destroy-devirtualizer", "cleanup-debug-steps", "closure-lifetime-fixup", "closure-specialization", "cmo",
+    "code-sinking", "common-subexpression-elimination", "compute-dominance-info", "compute-escape-effects", "compute-loop-info",
+    "compute-side-effects", "cond-fail-optimization", "condition-forwarding", "conformance-check-optimization",
+    "constant-capture-propagation", "copy-propagation", "copy-sinking", "copy-to-borrow-optimization", "cow-opts",
+    "cowarray-opt", "dataflow-diagnostics", "dce", "dead-access-scope-elimination", "dead-arg-signature-opt",
+    "dead-debug-variable-elimination", "dead-object-elimination", "dead-store-elimination", "deadobject-elim", "definite-init",
+    "deinit-devirtualizer", "destroy-addr-hoisting", "destroy-hoisting", "devirtualizer", "diagnose-infinite-recursion",
+    "diagnose-invalid-escaping-captures", "diagnose-lifetime-issues", "diagnose-static-exclusivity",
+    "diagnose-unknown-const-values", "diagnose-unreachable", "diagnostic-constant-propagation",
+    "differentiability-witness-devirtualizer", "differentiation", "eager-specializer", "early-codemotion", "early-inline",
+    "early-redundant-load-elimination", "early-sroa", "embedded-exported-prespecializer", "embedded-swift-diagnostics",
+    "embedded-witness-call-specialization", "existential-specializer", "flow-isolation", "for-each-loop-unroll",
+    "function-order-printer", "function-signature-opts", "function-stack-protection", "generic-specializer",
+    "global-property-opt", "high-level-common-subexpression-elimination", "implicit-destroy-checker",
+    "initialize-static-globals", "inline", "inline-always-inlining", "inst-count", "irgen-prepare", "iv-info-printer",
+    "jumpthread-simplify-cfg", "kill-invalid-debug-values", "late-codemotion", "late-deadfuncelim", "late-onone-simplification",
+    "late-release-hoisting", "let-properties-opt", "let-property-lowering", "lifetime-dependence-diagnostics",
+    "lifetime-dependence-insertion", "lifetime-dependence-scope-fixup", "lifetime-resolution", "lifetime-resolution-diagnose",
+    "loadable-address", "loop-canonicalizer", "loop-info-printer", "loop-invariant-code-motion", "loop-region-view-text",
+    "loop-rotate", "loop-unroll", "lower-aggregate-instrs", "lower-hop-to-actor", "lower-tuple-addr-constructor",
+    "mandatory-allocbox-to-stack", "mandatory-arc-opts", "mandatory-copy-propagation", "mandatory-dead-object-elimination",
+    "mandatory-destroy-hoisting", "mandatory-inlining", "mandatory-linker", "mandatory-performance-optimizations",
+    "mandatory-redundant-load-elimination", "mandatory-temp-lvalue-elimination", "mandatory-temp-rvalue-elimination",
+    "mark-never-written-mutable-closure-boxes-as-immutable", "merge-borrow-scopes", "merge-cond_fails", "module-printer",
+    "move-cond-fail-to-preds", "named-return-value-optimization", "nested-semantic-function-check", "noreturn-folding",
+    "objc-bridging-opt", "object-outliner", "onone-prespecializer", "onone-simplification", "optimize-hop-to-executor",
+    "os-log-optimization", "outliner", "ownership-dumper", "ownership-model-eliminator",
+    "ownership-verifier-textual-error-dumper", "pack-metadata-marker-inserter", "pack-specialization", "pack-type-elimination",
+    "partial-apply-simplification", "performance-constant-propagation", "performance-diagnostics", "performance-linker",
+    "phi-expansion", "preserve-always-emit-conformance-metadata", "raw-sil-inst-lowering", "rc-id-dumper",
+    "read-only-global-variables", "redundant-load-elimination", "redundant-phi-elimination",
+    "region-analysis-invalidation-transform", "release-devirtualizer", "release-hoisting", "remove-redundant-overflow-checks",
+    "remove-silgen-lifetimes", "retain-sinking", "semantic-arc-opts", "send-non-sendable", "serialize-sil",
+    "sil-assume-single-threaded", "sil-combine", "sil-consume-operator-copyable-addresses-checker",
+    "sil-consume-operator-copyable-values-checker", "sil-deadfuncelim", "sil-debuginfo-gen",
+    "sil-diagnose-unnecessary-preconcurrency-imports", "sil-diagnostic-dead-function-elim", "sil-epilogue-arc-dumper",
+    "sil-epilogue-retain-release-dumper", "sil-lexical-lifetime-eliminator", "sil-move-only-address-checker",
+    "sil-move-only-borrow-to-destructure", "sil-move-only-checker", "sil-move-only-object-checker",
+    "sil-move-only-temp-allocation-from-let-tester", "sil-move-only-type-eliminator", "sil-moved-async-var-dbginfo-propagator",
+    "sil-reference-binding-transform", "sil-thunk-lowering", "silgen-cleanup", "simplification", "simplify-bb-args",
+    "simplify-cfg", "sroa", "sroa-bb-args", "stack-promotion", "stack-protection", "string-optimization",
+    "strip-object-headers", "temp-lvalue-elimination", "temp-rvalue-elimination", "test-constant-evaluable-subset",
+    "test-constant-evaluator", "test-function-uses", "test-runner", "trivial-ownership-elimination", "use-prespecialized",
+    "view-cfg", "yield-once-check",
+]

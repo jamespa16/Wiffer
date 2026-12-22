@@ -5,13 +5,10 @@
 
 public struct SoptPipeline {
   public let name: String
-  /// All passes on one function before the next function.
-  public let isFunctionPipeline: Bool
   public let passes: [String]
 
-  init(_ name: String, function: Bool = false, _ passes: [StaticString]...) {
+  init(_ name: String, _ passes: [StaticString]...) {
     self.name = name
-    isFunctionPipeline = function
     var r: [String] = []
     for p in passes { for n in p { r.append(String(BridgedStringRef(n))) } }
     self.passes = r
@@ -95,7 +92,7 @@ public enum SoptPipelines {
       SoptPipeline("PrepareOptimizationPasses", ["for-each-loop-unroll", "simplification", "access-marker-elim"]),
       SoptPipeline("EarlyModulePasses", ["sil-deadfuncelim", "temp-rvalue-elimination", "compute-side-effects"], arc,
         ["differentiability-witness-devirtualizer", "performance-linker", "temp-rvalue-elimination", "outliner"]),
-      SoptPipeline("HighLevel,Function+EarlyLoopOpt", function: true, ["objc-bridging-opt"], functionPasses(.high),
+      SoptPipeline("HighLevel,Function+EarlyLoopOpt", ["objc-bridging-opt"], functionPasses(.high),
         ["lower-aggregate-instrs", "sil-combine", "early-sroa", "dead-object-elimination", "dce", "sil-combine"], simplifyAndCombine,
         ["loop-rotate", "dce", "high-level-common-subexpression-elimination", "sil-combine", "simplify-cfg",
          "access-enforcement-release", "access-enforcement-opts", "loop-invariant-code-motion", "simplify-cfg",
@@ -105,15 +102,15 @@ public enum SoptPipelines {
       SoptPipeline("HighLevel,Module+StackPromote", ["sil-deadfuncelim", "performance-linker", "dead-object-elimination",
         "global-property-opt"], effects, ["stack-promotion", "let-properties-opt"], arc,
         ["cmo", "conformance-check-optimization", "serialize-sil"]),
-      SoptPipeline("MidLevel,Function", function: true, functionPasses(.mid),
+      SoptPipeline("MidLevel,Function", functionPasses(.mid),
         ["dead-arg-signature-opt", "loop-invariant-code-motion", "loop-invariant-code-motion", "loop-unroll"]),
       SoptPipeline("ClosureSpecialize", ["sil-deadfuncelim", "read-only-global-variables", "dead-store-elimination",
         "dead-object-elimination", "simplify-cfg", "sil-combine", "performance-constant-propagation", "simplify-cfg", "simplification",
         "initialize-static-globals"], effects, ["let-properties-opt", "constant-capture-propagation", "sil-combine",
         "closure-specialization", "dead-debug-variable-elimination", "stack-promotion"], simplifyAndCombine, effects,
         ["kill-invalid-debug-values", "ownership-model-eliminator"]),
-      SoptPipeline("LowLevelPrepare", function: true, ["redundant-load-elimination", "dead-store-elimination"]),
-      SoptPipeline("LowLevel,Function", function: true, ["class-destroy-devirtualizer", "release-devirtualizer"], functionPasses(.low),
+      SoptPipeline("LowLevelPrepare", ["redundant-load-elimination", "dead-store-elimination"]),
+      SoptPipeline("LowLevel,Function", ["class-destroy-devirtualizer", "release-devirtualizer"], functionPasses(.low),
         ["named-return-value-optimization", "deadobject-elim", "object-outliner", "dead-store-elimination", "dce", "simplification",
          "initialize-static-globals", "deadobject-elim", "function-signature-opts"], effects),
       SoptPipeline("LateLoopOpt", ["late-deadfuncelim", "code-sinking", "access-enforcement-release", "access-enforcement-opts",
@@ -157,7 +154,7 @@ extension SoptPassManager {
       for n in p.passes {
         if let x = all.first(where: { $0.name == n }) { passes.append(x) } else if !missing.contains(n) { missing.append(n) }
       }
-      if p.isFunctionPipeline { run(passes) } else { for x in passes { run([x]) } }
+      run(passes)
     }
     return missing
   }

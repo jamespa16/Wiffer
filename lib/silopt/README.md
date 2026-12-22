@@ -36,8 +36,7 @@ let missing = manager.run(pipelines: SoptPipelines.performance())
 for e in manager.errors { ... }                     // with options.verifyEach
 ```
 
-- Neighbouring function passes of a function pipeline run function by function, callees
-  first. A function that a pass makes gets the whole pipeline before the current function
+- Neighbouring function passes run function by function, callees first, as upstream. A function that a pass makes gets the whole pipeline before the current function
   goes on. A pass does not run again on a function that has not changed since it last did
   nothing there.
 - Analyses are computed when asked for and kept until a pass says that it changed what
@@ -55,8 +54,10 @@ for e in manager.errors { ... }                     // with options.verifyEach
 
 swiftc lowers ownership at the end of the "ClosureSpecialize" pipeline. The passes in
 `soptOwnershipPasses` do nothing after that; `release-devirtualizer` does nothing before it;
-all the others work on both forms. The lowering itself (`ownership-model-eliminator`) is
-C++ upstream and is not here.
+all the others work on both forms. The lowering itself, the module pass
+`ownership-model-eliminator`, is C++ upstream and Swift here (`sopt_ownership.swift`). After
+it the pass manager also lowers functions that are loaded later, and inlining a body with
+ownership into a function without lowers the clone.
 
 ## Differences from upstream
 
