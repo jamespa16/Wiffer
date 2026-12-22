@@ -11,6 +11,10 @@
 #   -printer      only the printed form differs: declarations, a witness_method's formal type
 #   -rawlayout    needs what `@_rawLayout(like:)` says
 #   -isolation    needs the actor isolation of a conformance
+#   -devirt       a class method named by an override, or whose result has to be converted
+#   -blocks       Objective-C blocks, which NativeSIL doesn't have
+#   -opaque       opaque values: upstream elides a copy more
+#   -deinitable   needs `~Deinitable` (experimental feature NondeinitableTypes)
 #   -upstream     sil-opt of the pinned toolchain fails as well
 alias-crash.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
@@ -21,8 +25,17 @@ allocboxtostack_after_closure_lifetime_fixup.sil:1 ok
 boolean-literal-folding.sil:1 ok
 capture_promotion_attr.sil:1 ok
 capture_promotion_attrs.sil:1 ok
+capture_promotion_ownership.sil:1 ok
+capture_promotion_reachability.sil:1 ok
+capture_promotion_typed_throws.sil:1 ok
 capture_propagation.sil:1 -names
 class_destroy_devirtualizer.sil:1 ok
+cleanup_debugstep.sil:1 ok
+closure-lifetime-fixup-opaque.sil:1 -opaque
+closure-lifetime-fixup-opaque.sil:2 ok
+closure-lifetime-fixup.sil:1 -blocks
+closure_lifetime_fixup_callable_once_attr_address_only.sil:1 ok
+closure_lifetime_fixup_once_attr_address_only.sil:1 ok
 closure_specialization.sil:1 -names
 closure_specialization_attrs.sil:1 ok
 closure_specialization_consolidated.sil:1 ok
@@ -56,6 +69,8 @@ dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
 destroy-hoisting.sil:1 ok
 devirt_release.sil:4 ok
+devirt_try_apply.sil:2 -devirt
+devirt_try_apply_ownership.sil:2 -devirt
 early-rle.sil:1 ok
 escape_analysis_dead_store.sil:1 ok
 escape_analysis_invalidate.sil:1 ok
@@ -64,7 +79,9 @@ escape_effects_objc.sil:1 ok
 globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
+implicit_destroy_checker.sil:1 -deinitable
 init_static_globals.sil:1 -rawlayout
+inline_begin_apply.sil:2 ok
 let-property-lowering.sil:1 ok
 licm.sil:1 ok
 licm_apply.sil:1 ok
@@ -74,11 +91,24 @@ licm_unreferenceablestorage.sil:1 -loader
 lifetime_dependence/dependence_insertion.sil:1 ok
 lifetime_dependence/scope_fixup.sil:1 ok
 lifetime_dependence/specialize.sil:1 ok
+lifetime_dependence/verify_diagnostics.sil:1 -loader
 lifetime_resolution_block_order.sil:1 ok
+lower_tuple_addr_constructor.sil:1 ok
 mandatory-dead-object-elimination.sil:1 ok
 mandatory-destroy-hoisting.sil:1 ok
 mandatory-redundant-load-elim.sil:1 ok
 mandatory_combiner.sil:1 ok
+mandatory_inlining.sil:1 -printer
+mandatory_inlining_circular.sil:1 ok
+mandatory_inlining_circular_inline_always.sil:1 ok
+mandatory_inlining_inline_always.sil:1 ok
+mandatory_inlining_open_existential.sil:1 ok
+mandatory_inlining_ossa_to_non_ossa.sil:1 ok
+mandatory_inlining_ossa_to_non_ossa_objc.sil:1 ok
+mandatory_inlining_ownership.sil:1 ok
+mandatory_inlining_ownership2.sil:1 -printer
+mandatory_inlining_resilience.sil:1 ok
+mandatory_inlining_without_actually_discarding.sil:1 ok
 mandatory_performance_optimizations.sil:1 ok
 mandatory_templvalueopt.sil:1 ok
 mandatory_templvalueopt.sil:2 ok
@@ -87,6 +117,8 @@ merge_cond_fail.sil:1 ok
 merge_cond_fail.sil:2 ok
 moveonly_deinit_devirtualization.sil:1 ok
 named_return_value_opt.sil:1 ok
+noreturn_folding.sil:1 ok
+noreturn_folding_ownership.sil:1 ok
 objc_bridging_opt.sil:1 ok
 objectoutliner.sil:1 ok
 objectoutliner_ossa.sil:1 ok
@@ -112,6 +144,10 @@ side_effects.sil:1 ok
 sil_cloner_no_substitution_map.sil:1 ok
 sil_combine_init_borrow_addr.sil:1 ok
 sil_combine_inst_passes.sil:1 ok
+silgen_cleanup.sil:1 ok
+silgen_cleanup.sil:2 ok
+silgen_cleanup_complete_ossa.sil:1 ok
+silgen_cleanup_debug.sil:1 ok
 simplify_alloc_pack.sil:1 ok
 simplify_alloc_ref_dynamic.sil:1 ok
 simplify_alloc_stack.sil:1 ok
@@ -124,6 +160,7 @@ simplify_begin_borrow_convert_escape_to_noescape.sil:1 ok
 simplify_begin_borrow_convert_escape_to_noescape.sil:2 ok
 simplify_begin_cow_mutation.sil:1 ok
 simplify_branch.sil:1 ok
+simplify_branch.sil:2 ok
 simplify_branch_crash.sil:1 ok
 simplify_builtin.sil:1 -sizes
 simplify_builtin.sil:2 -sizes
