@@ -1655,6 +1655,49 @@ ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
 - Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
   also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
 
+### codegen
+
+Swallow's machine-code back end (SELF_HOST_ROADMAP.md SH6): a machine-level SSA
+IR in, an ELF64 relocatable object out, through `lib/asm`. I/O-free. It knows
+nothing about SIL or Swift types.
+
+```swift
+let m = CgModule(CgOptions())         // features (popcnt lzcnt bmi sse41), framePointers, separateTraps, check
+let sig = try m.signature(CgSignature(.swallow, [CgParam], [CgType], canThrow: true))   // or .c (SysV); isCoroutine:
+let s = m.symbol("name", .hidden)     // .external .internal .weak .weakHidden; m.setLinkage(s, ...)
+try m.define(CgData(symbol:, bytes:, size:, align:, relocs:, writable:, section:, retain:))
+let f = CgFunction(m)                 // reusable for every function
+f.begin(symbol: s, sig: sig)          // then f.noSSE, f.section, f.align, f.retain
+f.block(cold:); f.param(block, type); f.start(block); f.arg(k); f.slot(size:align:)
+// ... builder calls, one terminator per block ...
+try m.compile(f); let elf = try m.finish()      // m.trapSites, m.stats; throws(CgError)
+```
+
+- **Types:** `i1 i8 i16 i32 i64 f32 f64 v128`; pointers are `i64`. No
+  aggregates: use scalars or slots. An `i1` is exactly 0 or 1; the bits of a
+  register above any other width are unspecified, in calls too.
+- **Builder:** `iconst fconst vzero symaddr symabs slotaddr`, `bin un checked conv
+  icmp fcmp select funnel`, `load store ptradd`, `atomicLoad atomicStore
+  atomicRMW cmpxchg fence barrier`, `alloca stacksave stackrestore`, `call`
+  (`indirect:` for a pointer), `beginCoroutine endCoroutine`, `machine syscall
+  trapif`. Terminators: `jump br switch_ ret yield tailcall trap`; `switch_`
+  and `yield` targets take no arguments.
+- **Expansions:** `divide`, `addWide subWide mulWide divWide shiftWide icmpWide
+  checkedWide umulWideChecked` (128 bits), `copyMemory`, `zeroMemory`,
+  `libcall`, `math`. `cgParseBuiltin(name)` and `f.builtin(b, operands)` do Swift's
+  `Builtin` operations; `cgLoweringBuiltins` lists those that need type layout.
+- **The `.swallow` convention:** self or a closure context in `%r13`, given back
+  unchanged; at most 7 integer and 8 float results (`CgSignature.fits`); a throw
+  is the carry flag, so `call; jc`. A coroutine's frame stays on the caller's
+  stack: begin and end must nest.
+- `cgVerify` checks IR, `cgDump` prints it, `cgClassifyC` is SysV's struct
+  classification. An independent checker (`check`, on in the tests) proves each
+  register allocation. No debug or unwind info, no IR optimisation.
+- `lib/asm`'s `AsmEmitter` and object writer (`emit.swift`, `objwriter.swift`) are
+  the binary encoder under it.
+- Tests: `CG_SEED CG_COUNT CG_SIZE CG_DUMP CG_TRACE CG_QEMU CG_DAMAGE`;
+  `fixtures/src/gen.sh` rebuilds the clang fixtures.
+
 ---
 
 ## 8. Writing and testing a library

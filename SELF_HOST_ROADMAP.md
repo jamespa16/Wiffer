@@ -860,6 +860,28 @@ tests take about ten minutes.
 `x86_64-linux-raw`, pass at a recorded floor. That proves the back end,
 the layouts and the runtime before Swallow type-checks anything.
 
+**As built, lower half: `lib/codegen` (2026-12-21).** The lowering from SIL
+(`lib/sillower`), layouts and the SIL route are the upper half, in progress.
+
+- Machine-level IR, selection, linear scan with splitting, frames, SysV and our own
+  convention, coroutines, noSSE functions, static data, `Machine` operations and
+  264 of the 286 `Builtin` operations in `reached.txt`; the other 22 need type
+  layout. SDK.md "codegen" has the interface.
+- **How it was checked:** random programs in an evaluator against an x86
+  interpreter (400 by default; 45,000 once), the interpreter against clang's
+  code, C calls both ways, and 150 programs plus the ring-0 operations under QEMU.
+  An allocation checker that shares nothing with the allocator runs on every
+  test function; damaging allocations on purpose found a hole in it (a dropped
+  move on a loop's back edge), now closed.
+- 100k IR instructions compile in 28 to 133 ms on the host and 15 to 39 MB.
+  Sharing spill slots by live range cut one frame from 20,680 to 408 bytes.
+- Typed throws cost a `jc` in the caller and a `clc` or `stc` in the callee.
+- Jump tables sit after the code in `.text`. `wld`'s SSE check can't follow them,
+  so noSSE functions use compare trees.
+- `hlt`, `sti; hlt`, `ltr` and `syscall` are checked against clang's bytes only.
+- `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
+  the repo yet.
+
 ---
 
 ## Phase SH7: declarations, types, generics
