@@ -186,7 +186,8 @@ func soptNativePasses() -> [SoptPass] {
   [SoptPass(soptOwnershipModelEliminator), SoptPass(soptGenericSpecializer),
    SoptPass(soptMandatoryInlining), SoptPass(soptInlineAlwaysInlining), SoptPass(soptMandatoryLinker),
    SoptPass(soptSILGenCleanup), SoptPass(soptRawSILLowering), SoptPass(soptLowerTupleAddrConstructor),
-   SoptPass(soptNoReturnFolding), SoptPass(soptCapturePromotion)]
+   SoptPass(soptNoReturnFolding), SoptPass(soptCapturePromotion),
+   SoptPass(soptClosureLifetimeFixup)]
 }
 
 let soptGenericSpecializer = FunctionPass(name: "generic-specializer") { (f: Function, c: FunctionPassContext) in

@@ -42,6 +42,8 @@ private struct SoptLinker {
       // The importing module has its own definition.
       let n = g.global.bridged.node
       n.nsilLinkage = n.nsilLinkage.withoutExternal
+      // With its initial value comes what that refers to.
+      for x in g.global.staticInitializerInstructions ?? InstructionList(first: nil) { if let r = x as? FunctionRefBaseInst { add(r.referencedFunction) } }
     default: break
     }
   }

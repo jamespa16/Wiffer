@@ -328,6 +328,8 @@ public struct SoptOptions {
   public var linkedFunctions: [String] = []
   /// -Onone: a debug_value counts as a use (SILOptions::OptMode).
   public var preservesDebugInfo = false
+  /// -sil-disable-copy-elimination-of-copyable-closure-capture
+  public var keepsClosureCopies = false
   /// Mandatory passes also run on functions with @_optimize(none), and always.
   public var isMandatory = false
   /// Names of passes, or "simplify-" and an instruction's name.
