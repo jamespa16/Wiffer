@@ -7,17 +7,28 @@ extension SwlExprChecker {
     /// the best score.
     func filter(_ list: inout [SwlSolution], minimize: Bool) {
         guard list.count > 1 else { return }
+        // Only what all solutions have an overload for is compared.
+        var counts: [SwlLoc: Int] = [:]
+        for i in list.indices {
+            for k in list[i].overloads.indices {
+                let loc = list[i].overloads[k].loc, key = SwlLoc(node: loc.node, part: loc.part)
+                if counts[key, default: 0] == i { counts[key] = i + 1 }
+            }
+            work += 1 + list[i].overloads.count / 16
+        }
+        let count = list.count
+        let common = counts.filter { $0.value == count }
         var best = 0
         var bestScore = list[0].score
         for i in 1..<list.count {
-            work += 1
+            work += 1 + list[i].overloads.count / 16
             if list[i].score < bestScore { bestScore = list[i].score }
-            if compare(list, i, best) == .better { best = i }
+            if compare(list, i, best, common) == .better { best = i }
         }
         var isAmbiguous = false
         for i in list.indices where i != best {
-            work += 1
-            switch compare(list, best, i) {
+            work += 1 + list[i].overloads.count / 16
+            switch compare(list, best, i, common) {
             case .same, .better: continue
             case .worse, .unknown: isAmbiguous = true
             }
@@ -33,7 +44,7 @@ extension SwlExprChecker {
         return n
     }
 
-    private func compare(_ list: [SwlSolution], _ i: Int, _ j: Int) -> Order {
+    private func compare(_ list: [SwlSolution], _ i: Int, _ j: Int, _ common: [SwlLoc: Int]) -> Order {
         let a = list[i], b = list[j]
         if a.score != b.score { return a.score < b.score ? .better : .worse }
         var x = 0, y = 0
@@ -47,8 +58,7 @@ extension SwlExprChecker {
             let p = b.overloads[k]
             if o.choice.kind == p.choice.kind, o.choice.decl == p.choice.decl { continue }
             if o.choice.kind != .decl || p.choice.kind != .decl { return .unknown }
-            // Only what all solutions have an overload for.
-            if !list.allSatisfy({ $0.overloads.contains { $0.loc.node == o.loc.node && $0.loc.part == o.loc.part } }) { continue }
+            if common[SwlLoc(node: o.loc.node, part: o.loc.part)] == nil { continue }
             let w = weight(o.loc.node)
             let da = sema.decls[Int(o.choice.decl)], db = sema.decls[Int(p.choice.decl)]
             isSame = false
