@@ -373,6 +373,14 @@ func stTestUpstream(_ t: Tests) {
         return table
     }
     var r = StUpstreamResults(), types = library()
+    // `path:run ok`, or `path:run -reason`; the reasons are explained in the file.
+    var floor: [String: String] = [:], isListed = only == nil && getenv("SILOPT_ROOT") == nil && getenv("SILOPT_ORACLE") == nil
+    if isListed, let f = t.readFile("lib/silopt/tests/upstream-floor.txt") {
+        for l in f.split(separator: 10) where l.first != UInt8(ascii: "#") {
+            let w = l.split(separator: 32).map { String(decoding: $0, as: UTF8.self) }
+            if w.count == 2 { floor[w[0]] = w[1] }
+        }
+    } else { isListed = false }
     for (i, p) in stLines("find '\(root)' -name '*.sil' | sort").enumerated() {
         let name = String(p.split(separator: "/").last!)
         if let only, !ntHas(name, only) { continue }
@@ -393,11 +401,18 @@ func stTestUpstream(_ t: Tests) {
             do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
             if what.isEmpty { what = stRunUpstream(types, items, run, text, p, &r, only != nil) }
             if !what.isEmpty { r.failures.append(("\(name):\(run.line)", what)) }
+            if isListed {
+                let id = String(p.dropFirst(root.utf8.count + 1)) + ":\(run.line)", listed = floor.removeValue(forKey: id)
+                if listed == nil { t.check(false, "upstream-floor.txt has no line \(id) \(what.isEmpty ? "ok" : "(\(what))")") }
+                else if listed == "ok" { t.check(what.isEmpty, "\(id): \(what)") }
+                else { t.check(!what.isEmpty, "\(id) is ok now: say so in upstream-floor.txt") }
+            }
             if only != nil { print("  \(name):\(run.line): \(what.isEmpty ? "ok" : what)") }
         }
     }
     print("  \(r.files) files, \(r.runs) runs, \(r.applicable) applicable, \(r.loaded) loaded, \(r.clean) verified, \(r.matched) of \(r.compared) compared match, \(r.same) functions as upstream's and \(r.different) not; passes \(r.clock / 1000) ms")
     if only != nil { return }
+    for k in floor.keys.sorted(by: { $0 < $1 }) { t.check(false, "\(k) in upstream-floor.txt is not run any more") }
     for f in r.failures { print("  \(f.run): \(f.what)") }
     for (k, n) in r.skipped.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) { print("  skipped \(n): \(k)") }
 }
