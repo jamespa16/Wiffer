@@ -47,7 +47,7 @@ extension SwlExprChecker {
         let set = constraints[Int(id)].extra
         return disabledBits(set).reduce(choices[Int(set)].count) { $0 - $1.nonzeroBitCount }
     }
-    private func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
+    fileprivate func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
 
     /// The disjunction to try next.
     func selectDisjunction() -> (id: Int32, favored: [Int])? {
@@ -506,9 +506,9 @@ extension SwlExprChecker {
 
     // MARK: Trying them
 
-    /// Goes through the overloads: the favoured ones, the rest, then unavailable ones;
-    /// each solution goes to `out`.
-    func tryDisjunction(_ id: Int32, _ favored: [Int], _ out: inout [SwlSolution], _ base: SwlMark) {
+    /// The step that goes through the overloads: the favoured ones, the rest, then
+    /// unavailable ones.
+    func choiceStep(_ id: Int32, _ favored: [Int]) -> SwlChoiceStep {
         let c = constraints[Int(id)]
         let list = choices[Int(c.extra)]
         retire(id)
@@ -525,48 +525,19 @@ extension SwlExprChecker {
             else { plain.append(i) }
         }
         parts[1] += plain + late
-        var last: (choice: Int, score: SwlScore)?
-        var bestPlain: SwlScore?
-        let before = score
-        for part in parts {
-            if let last, last.score[.unavailable] == before[.unavailable] { break }
-            for i in part {
-                if isTooComplex { return }
-                let choice = list[i]
-                // `T?` to `T?` that worked needs no `T` to `T?`.
-                if let last, choice.kind == .restriction {
-                    if choice.restriction == .optionalToOptional { return }
-                    if list[last.choice].restriction == .arrayToPointer, choice.restriction == .inoutToPointer { return }
-                }
-                if choice.isUnavailable { continue }
-                if choice.isDisfavored, let last, last.score[.hole] == 0, last.score[.unavailable] == 0, last.score[.forwardTrailing] == 0, last.score[.disfavored] == 0 { continue }
-                let d = overloadDecl(choice)
-                let isOp = d.map { isOperator($0) } ?? false
-                let generic = isOp && isGeneric(d!)
-                // What takes the same and less.
-                if generic, let last, let d, let other = overloadDecl(list[last.choice]), last.score == before, isSpecific(other.name), sema.isRefinement(other, of: d) { continue }
-                if generic, let bestPlain, ![.forceUnchecked, .unavailable, .userConversion, .functionConversion].contains(where: { (k: SwlScore.Kind) in bestPlain[k] > 0 }) {
-                    if !(bestPlain[.valueConversion] > 0 && sema.params(of: d!).count == 1) { continue }
-                }
-                let m = mark()
-                let count = out.count
-                attempt(choice, i, c)
-                #if SWL_TRACE
-                trace("try @\(body[c.loc.node].start) \(choice.kind) " + (d.map { sema.key($0) + " " + sema.describe($0) } ?? "\(choice.restriction) \(sema.text(choice.base))") + (favored.contains(i) ? " favoured" : "") + (failed ? " FAILED" : ""))
-                #endif
-                if !failed { solve(&out, base) }
-                undo(to: m)
-                if out.count > count {
-                    var top = out[count].score
-                    for s in out[count...] where s.score < top { top = s.score }
-                    last = (i, top)
-                    if !generic, isOp {
-                        let params = sema.params(of: d!)
-                        if params.count != 2 || params[0].type == params[1].type, bestPlain == nil || top < bestPlain! { bestPlain = top }
-                    }
-                }
-            }
+        return SwlChoiceStep(c, list, parts, score)
+    }
+    /// Whether a choice need not be tried after what `step` has found.
+    fileprivate func isNeedless(_ choice: SwlChoice, _ d: SwlDecl?, isGeneric: Bool, _ step: SwlChoiceStep) -> Bool {
+        if choice.isUnavailable { return true }
+        if choice.isDisfavored, let last = step.last, last.score[.hole] == 0, last.score[.unavailable] == 0, last.score[.forwardTrailing] == 0, last.score[.disfavored] == 0 { return true }
+        guard isGeneric, let d else { return false }
+        // What takes the same and less.
+        if let last = step.last, let other = overloadDecl(step.list[last.choice]), last.score == step.before, isSpecific(other.name), sema.isRefinement(other, of: d) { return true }
+        if let best = step.bestPlain, ![.forceUnchecked, .unavailable, .userConversion, .functionConversion].contains(where: { (k: SwlScore.Kind) in best[k] > 0 }) {
+            if !(best[.valueConversion] > 0 && sema.params(of: d).count == 1) { return true }
         }
+        return false
     }
 
     /// Arithmetic, bitwise and shift operators.
@@ -622,5 +593,67 @@ extension SwlExprChecker {
                 add(one)
             }
         }
+    }
+}
+
+/// One overload, or other choice, after the other.
+final class SwlChoiceStep: SwlStep {
+    let constraint: SwlConstraint
+    let list: [SwlChoice]
+    let parts: [[Int]]
+    var part = 0, at = 0
+    /// The last that worked, with the best score it led to.
+    var last: (choice: Int, score: SwlScore)?
+    var bestPlain: SwlScore?
+    let before: SwlScore
+    var tried: (mark: SwlMark, choice: Int, solutions: Int)?
+
+    init(_ constraint: SwlConstraint, _ list: [SwlChoice], _ parts: [[Int]], _ score: SwlScore) {
+        self.constraint = constraint
+        self.list = list
+        self.parts = parts
+        before = score
+    }
+    override func next(_ c: SwlExprChecker, _ goals: inout [SwlSearch]) -> Bool {
+        if let tried {
+            c.undo(to: tried.mark)
+            self.tried = nil
+            note(c, tried.choice, goals[goals.count - 1].solutions[tried.solutions...])
+        }
+        while part < parts.count {
+            if at == 0, let last, last.score[.unavailable] == before[.unavailable] { return false }
+            while at < parts[part].count {
+                let i = parts[part][at]
+                at += 1
+                if c.isTooComplex { return false }
+                let choice = list[i]
+                // `T?` to `T?` that worked needs no `T` to `T?`.
+                if let last, choice.kind == .restriction {
+                    if choice.restriction == .optionalToOptional { return false }
+                    if list[last.choice].restriction == .arrayToPointer, choice.restriction == .inoutToPointer { return false }
+                }
+                let d = c.overloadDecl(choice)
+                if c.isNeedless(choice, d, isGeneric: d.map { c.isOperator($0) && c.isGeneric($0) } ?? false, self) { continue }
+                let m = c.mark()
+                c.attempt(choice, i, constraint)
+                #if SWL_TRACE
+                c.trace("try @\(c.body[constraint.loc.node].start) \(choice.kind) " + (d.map { c.sema.key($0) + " " + c.sema.describe($0) } ?? "\(choice.restriction) \(c.sema.text(choice.base))") + (part == 0 ? " favoured" : "") + (c.failed ? " FAILED" : ""))
+                #endif
+                if !c.failed { tried = (m, i, goals[goals.count - 1].solutions.count); return true }
+                c.undo(to: m)
+            }
+            part += 1
+            at = 0
+        }
+        return false
+    }
+    /// What a choice led to.
+    private func note(_ c: SwlExprChecker, _ i: Int, _ solutions: ArraySlice<SwlSolution>) {
+        guard var top = solutions.first?.score else { return }
+        for s in solutions where s.score < top { top = s.score }
+        last = (i, top)
+        guard let d = c.overloadDecl(list[i]), c.isOperator(d), !c.isGeneric(d) else { return }
+        let params = c.sema.params(of: d)
+        if params.count != 2 || params[0].type == params[1].type, bestPlain == nil || top < bestPlain! { bestPlain = top }
     }
 }
