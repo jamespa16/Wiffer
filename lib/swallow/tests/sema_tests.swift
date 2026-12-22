@@ -124,7 +124,9 @@ private func swlTestHostile(_ t: Tests) {
         ("a chain of nested values", "struct S0 {}\n" + lines(2000) { "struct S\($0 + 1) { var a: S\($0) }" }, false),
         ("variables from each other", lines(2000) { "let v\($0) = v\($0 + 1)" } + "\nlet v2000 = 1", true),
         ("deep generic arguments", "var a: " + String(repeating: "Array<", count: 100) + "Int" + String(repeating: ">", count: 100), false),
-        ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),
+        // Over `SwlTypes.maxSize` an error, although swiftc's own types have no such limit.
+        ("a type that doubles", lines(40) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", true),
+        ("a type that doubles 14 times", lines(14) { "typealias D\($0 + 1) = (D\($0), D\($0))" } + "\ntypealias D0 = Int", false),
         ("a generic type that grows", "struct G<T> { var next: [G<G<T>>] }\nprotocol P { associatedtype A: P }\nstruct H<T>: P { typealias A = H<H<T>> }", false),
         ("a conformance that needs itself", "protocol P {}\nstruct B<T> {}\nextension B: P where T: P, B<B<T>>: P {}\nstruct U<T: P> {}\nvar a: U<B<Int>>", true),
         ("protocols that need each other", lines(60) { "protocol Q\($0) { associatedtype A: Q\(($0 + 1) % 60); associatedtype B: Q\(($0 + 7) % 60) where B.A == A }" }, true),

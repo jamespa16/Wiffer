@@ -62,6 +62,7 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("literals that could be anything", times(12, "\n") { "struct T\($0): ExpressibleByIntegerLiteral { init(integerLiteral: Int) {}; static func + (a: T\($0), b: T\(($0 + 1) % 12)) -> T\(($0 + 5) % 12) { T0() } }" } + "\nlet a: T3 = " + times(14, " + ") { "\($0)" }, true),
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
+        ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
         ("closures that need each other", "func f() { let a = { b() }; let b = { a() }; _ = (a, b) }", true),
     ]
     var slowest = (0, "")

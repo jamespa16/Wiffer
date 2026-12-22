@@ -146,7 +146,11 @@ extension SwlSema {
     func operatorFunctions(_ name: SwlName) -> [SwlDecl] {
         if operatorTable == nil {
             var table: [SwlName: [SwlDecl]] = [:]
-            for d in decls where d.kind == .function && !d.isLocal && isOperatorName(d.name) { table[d.name, default: []].append(d) }
+            for d in decls where d.kind == .function && !d.isLocal && isOperatorName(d.name) {
+                // One in an extension of an unknown type is nobody's.
+                if d.isInTypeContext, d.nominalParent == nil { continue }
+                table[d.name, default: []].append(d)
+            }
             // A requirement is only listed once, not again with what an extension of its
             // protocol implements it as.
             for (name, list) in table {
