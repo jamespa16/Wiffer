@@ -63,6 +63,14 @@ final class StxTypeTable {
           @_hasStorage var count: Int
           @_hasStorage var _capacityAndFlags: UInt
         }
+        struct HeapObject {
+          @_hasStorage var metadata: UnsafeRawPointer
+          @_hasStorage var refCounts: UInt
+        }
+        struct _SwiftEmptyArrayStorage {
+          @_hasStorage var header: HeapObject
+          @_hasStorage var body: _SwiftArrayBodyStorage
+        }
         struct _SwiftHashingParameters {
           @_hasStorage var seed0: UInt64
           @_hasStorage var seed1: UInt64
