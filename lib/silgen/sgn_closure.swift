@@ -293,6 +293,8 @@ extension SgnFunction {
             s.flags = 1 << UInt32(NsilBit.unknownIsolation)
             v = managed(try value(s))
         }
+        // A function with a name has its own type first.
+        if c.kind != .closure, want != nil, !isCompatible(v.type.ast, lowered(t).ast) { v = try converted(v, lowered(t)) }
         return try converted(v, expected)
     }
 
@@ -316,6 +318,16 @@ extension SgnFunction {
         if from.ast.isLoweredFunction(), want.ast.isLoweredFunction() { return try function(v, want) }
         if from.ast.isMetatypeType(), want.ast.isMetatypeType() { return SgnValue(try metatype(want)) }
         if !v.isAddress, want.ast.isOptional() { return try optional(v, want) }
+        if want.sgnIsTuple, from.sgnIsTuple, want.getNumTupleElements() == from.getNumTupleElements(), isLoadable(want) {
+            // Piece by piece (Transform::transformTuple).
+            var parts: [SgnValue] = []
+            for (i, x) in try elements(v).enumerated() { parts.append(try converted(x, want.getTupleElementType(i).getObjectType())) }
+            let isOwned = parts.contains { $0.hasCleanup }
+            var values: [Value] = []
+            for x in parts { values.append(isOwned ? try forward(x) : x.value!) }
+            let t = try tuple(values, want)
+            return isOwned ? managed(t) : SgnValue(t)
+        }
         if v.isAddress { throw unsupported("\(nsilDescribe(from)) in memory as \(nsilDescribe(want))") }
         if from.ast.sgnIsReference, want.ast.sgnIsReference { return try upcast(v, want) }
         throw unsupported("\(nsilDescribe(from)) as \(nsilDescribe(want))")
@@ -343,7 +355,7 @@ extension SgnFunction {
     }
 
     /// Whether a function of one type can be called as one of the other.
-    private func isCompatible(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
+    func isCompatible(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
         let f = a.node.function!, g = b.node.function!
         guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, f.coroutineKind == g.coroutineKind else { return false }
         if f.errorResult != nil, g.errorResult == nil { return false }

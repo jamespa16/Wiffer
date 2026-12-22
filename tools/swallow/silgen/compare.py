@@ -138,7 +138,8 @@ def numbered(tables):
         if names and not title.count('τ_'):
             change = lambda s: re.sub(r'(?<![\w.#$@"])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], s)
             title, lines = change(title), [l if l.startswith(('method', 'base_protocol')) else change(l) for l in lines]
-        out[title] = [member(l) for l in lines]
+        # NativeSIL has no variadic parameters: `Int...` is an array there.
+        out[title] = [re.sub(r'([\w.]+)\.\.\.', r'Array<\1>', member(l)) for l in lines]
     return out
 
 

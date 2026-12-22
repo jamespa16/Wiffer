@@ -13,6 +13,8 @@ final class SgnNames {
     /// The number that tells local declarations of one name apart, and closures; set
     /// when a function's body has been checked (sgn_discriminators.swift).
     var localIndex: [Int32: Int] = [:]
+    /// The closure or `defer` that a local declaration is in.
+    var localContext: [Int32: SgnContext] = [:]
     let standardModule: Int32
     let copyable: SwlDecl?, escapable: SwlDecl?
 
@@ -203,6 +205,7 @@ extension SgnMangler {
     // MARK: Contexts
 
     mutating func context(of decl: SwlDecl, _ base: inout SgnMangleBase) {
+        if let c = names.localContext[decl.id] { return context(c, &base) }
         guard let parent = decl.parent else { return }
         context(parent, &base)
     }

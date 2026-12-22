@@ -89,6 +89,11 @@ extension SgnFunction {
             if types.kind(type(inner)) == .function, types.functionParams(type(inner)).count != types.functionParams(t).count {
                 return SgnRValue(t, try converted(try single(try emit(child(), SgnWant(zero: want.zero))), wanted))
             }
+            if isFunctionReference(inner), !isCompatible(lowered(type(inner)).ast, wanted.ast) {
+                // By way of the type that the conversion is to.
+                let v = try single(try emit(inner, SgnWant(zero: want.zero)))
+                return SgnRValue(t, try converted(try converted(v, lowered(types.sgnEscaping(t))), wanted))
+            }
             if body[inner].kind == .closure || body[inner].kind == .autoclosure || isFunctionReference(inner) {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
             }

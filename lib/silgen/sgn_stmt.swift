@@ -37,23 +37,30 @@ extension SgnFunction {
 
     /// A parameter's value as its own type has it. Tuples come in pieces.
     func parameterValue(_ t: SwlType, isInOut: Bool, isLoaded: Bool = true) throws(SgnError) -> SgnRValue {
+        if isWhole(t) { return try rvalue(t, try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded)) }
         if !isInOut, isTuple(t) {
             var parts: [SgnValue] = []
             for x in types.tupleElements(t) { parts += try parameterValue(x.type, isInOut: false, isLoaded: isLoaded).values }
             return SgnRValue(t, parts)
         }
+        return SgnRValue(t, try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded))
+    }
+    /// A tuple for a type parameter doesn't come in pieces.
+    private func isWhole(_ t: SwlType) -> Bool { isTuple(t) && parameterNext < parameterTypes.count && parameterTypes[parameterNext].getObjectType().sgnIsTuple }
+    private func wholeParameter(_ t: SwlType, isInOut: Bool, isLoaded: Bool = true) throws(SgnError) -> SgnValue {
         let a = try nextParameter(), convention = conventionOfLast()
         if isInOut {
             let v = a.bridged.getType().isMoveOnly() ? try markUnresolved(a, 3) : a
-            return SgnRValue(t, SgnValue(v, isLValue: true))
+            return SgnValue(v, isLValue: true)
         }
         let isOwned = convention == .Direct_Owned || convention == .Indirect_In
         var v = isOwned && !isTrivial(a) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)
-        if !isLoaded { return SgnRValue(t, v) }
+        if !isLoaded { return v }
         if v.isAddress, isLoadable(v.type) {
             if isOwned { v = managed(try load(try forward(v), take: true)) } else { v = try load(a, .guaranteed, isGuaranteed: true) }
         }
-        return SgnRValue(t, try converted(v, lowered(t)))
+        if v.type.getObjectType().sgnIsTuple, v.type != lowered(t) { v = try plusOne(v) }
+        return try converted(v, lowered(t))
     }
     private func conventionOfLast() -> BridgedArgumentConvention {
         let i = info.type.node.function!, at = parameterNext - 1 - (parameterTypes.count - i.parameters.count)
@@ -65,7 +72,7 @@ extension SgnFunction {
         argumentCount += 1
         let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
         let isMutable = isInOut || d.selfFlags.contains(.noImplicitCopy) && p.flags.contains(.owned) || isConsuming(d)
-        let v = try single(try parameterValue(t, isInOut: isInOut))
+        let v = isWhole(t) ? try wholeParameter(t, isInOut: isInOut) : try single(try parameterValue(t, isInOut: isInOut))
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let name = types.text(d.name), st = value.bridged.getType()
         if name == "_" || name.isEmpty {
@@ -140,6 +147,16 @@ extension SgnFunction {
                 if a.bridged.getType().isMoveOnly() {
                     v = try markUnresolved(try copy(a), 2)
                     push(.destroy(v))
+                } else if !isLet || d.binding != nil && !d.isInTypeContext && !sema.hasInitialValue(d), !a.bridged.getType().isAddress() {
+                    // One that gets its value in a statement has a place.
+                    let to = try allocStack(a.bridged.getType(), debugVariable(name, isLet: isLet, argument: argumentCount), isFromVarDecl: false)
+                    push(.deallocStack(to))
+                    try store(try copy(a), to)
+                    if !isTrivial(to) { push(.destroy(to)) }
+                    at.value = to
+                    variables[d.id] = at
+                    push(.endFormalScope(to))
+                    continue
                 }
             case .box, .immutableBox:
                 v = try projectBox(a)

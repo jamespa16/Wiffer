@@ -138,6 +138,7 @@ extension SgnFunction {
             }
             steps.append(s)
         }
+        skipEmpty(&leaves)
         guard leaves.isEmpty else { throw unsupported("a function whose results come in another number") }
 
         var made = try apply(c, args, rooms)
@@ -187,9 +188,13 @@ extension SgnFunction {
         return out
     }
 
+    private func isEmpty(_ t: BridgedType) -> Bool { t.sgnIsTuple && t.getNumTupleElements() == 0 }
+    /// Nothing is written to memory for `()`.
+    private func skipEmpty(_ leaves: inout [SgnResultLeaf]) { while let l = leaves.last, isEmpty(l.type) { leaves.removeLast() } }
     /// The places for a result of type `t`.
     private func take(_ leaves: inout [SgnResultLeaf], _ t: BridgedType, _ out: inout [SgnResultLeaf], _ depth: Int) throws(SgnError) {
         guard depth < 50 else { throw unsupported("tuples in tuples") }
+        if !isEmpty(t) { skipEmpty(&leaves) }
         if let l = leaves.last, l.type == t || l.type.sgnIsTuple == t.sgnIsTuple && !t.sgnIsTuple { out.append(l); leaves.removeLast(); return }
         if t.sgnIsTuple {
             for i in 0..<t.getNumTupleElements() { try take(&leaves, t.getTupleElementType(i).getObjectType(), &out, depth + 1) }

@@ -191,10 +191,11 @@ final class SgnRefutableInit: SgnInit {
             p = s.isTrivial(held) ? SgnValue(held) : SgnValue(held, s.push(.destroy(held)))
             _ = boxed
         }
-        try s.into(try s.rvalue(t, try s.natural(p, t)), SgnNoFinish(inner))
+        try inner.store(s, try s.natural(p, t), isInit: true)
     }
     override func finish(_ s: SgnFunction) throws(SgnError) { try inner?.finish(s) }
 }
+
 /// The other one is finished later.
 final class SgnNoFinish: SgnInit {
     let inner: SgnInit

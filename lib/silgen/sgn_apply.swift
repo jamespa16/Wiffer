@@ -174,12 +174,15 @@ extension SgnFunction {
         case .place(let l): return try addressOf(l)
         case .node(let id):
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
-            if t.isAddress(), t.ast.isLoweredFunction(), t.getObjectType() != lowered(type(id)) {
+            if t.isAddress(), t.ast.isLoweredFunction() || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {
                 // Another abstraction: the memory comes first.
-                want = SgnWant(function: t.getObjectType())
+                want = SgnWant(function: t.ast.isLoweredFunction() ? t.getObjectType() : nil)
                 let to = try temporaryInit(t.getObjectType()), w = want
-                try store(try forward(try plusOne(try converted(try evaluation { () throws(SgnError) in try self.single(try self.emit(id, w)) }, t))), to.to)
-                try to.finish(self)
+                let v = try plusOne(try converted(try evaluation { () throws(SgnError) in try self.single(try self.emit(id, w)) }, t))
+                if v.type.sgnIsTuple { try into(try rvalue(type(id), v), to) } else {
+                    try store(try forward(v), to.to)
+                    try to.finish(self)
+                }
                 return SgnValue(to.to, to.cleanup)
             }
             if t.ast.isLoweredFunction() { want.function = t.getObjectType() }
@@ -317,7 +320,7 @@ extension SgnFunction {
                 s.types = (0..<direct).map { tt.getTupleElementType($0) }
                 parts = Array(try add(s).results)
             }
-            var leaves: [SgnValue] = [], next = 0, isInContext = false
+            var leaves: [SgnValue] = [], next = 0, isInContext = false, whole: SgnValue?
             for s in out {
                 var v: SgnValue
                 if let a = s.address {
@@ -329,13 +332,12 @@ extension SgnFunction {
                     v = s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d))
                 }
                 v = try natural(v, s.type)
-                leaves += try rvalue(s.type, v).values
+                if out.count == 1, s.type == result, want.initialization != nil { whole = v } else { leaves += try rvalue(s.type, v).values }
             }
             if isInContext { return .inContext }
             // One value goes where it is wanted before the accesses around the call end.
-            if let i = want.initialization, out.count == 1, leaves.count == 1, types.kind(result) != .tuple {
-                try i.store(self, leaves[0], isInit: true)
-                try i.finish(self)
+            if let i = want.initialization, whole != nil || leaves.count == leafCount(result), !isNever(result) {
+                if let whole { try i.store(self, whole, isInit: true); try i.finish(self) } else { try into(try plusOne(SgnRValue(result, leaves)), i) }
                 return .inContext
             }
             return SgnRValue(result, leaves)

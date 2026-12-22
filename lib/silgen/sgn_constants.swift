@@ -174,7 +174,7 @@ extension SgnEmitter {
         while let x = at {
             if x.kind.isFunction || x.kind.isStorage {
                 if effectiveAccess(x) >= .public || x.isLocal {
-                    if isTransparent(x) || has(x, "inlinable") || has(x, "_alwaysEmitIntoClient") || has(x, "backDeployed") || has(x, "export") && isExportImplementation(x) { return true }
+                    if isTransparent(x) || isRawConversion(x) || has(x, "inlinable") || has(x, "_alwaysEmitIntoClient") || has(x, "backDeployed") || has(x, "export") && isExportImplementation(x) { return true }
                     if x.kind == .accessor, let s = x.storage, has(s, "inlinable") || has(s, "_alwaysEmitIntoClient") || has(s, "export") && isExportImplementation(s) { return true }
                 }
                 if !x.isLocal { return false }
@@ -182,6 +182,11 @@ extension SgnEmitter {
             at = x.parent
         }
         return false
+    }
+    /// The compiler's own `rawValue` and `init(rawValue:)` can be inlined.
+    private func isRawConversion(_ d: SwlDecl) -> Bool {
+        guard let r = d.derivedFor ?? (d.kind == .accessor ? d.storage?.derivedFor : nil), let p = r.kind == .protocol ? r : r.parent else { return false }
+        return types.text(p.name) == "RawRepresentable"
     }
     private func isExportImplementation(_ d: SwlDecl) -> Bool { attribute(d, "export").map { argument($0) == "implementation" } ?? false }
 
@@ -191,7 +196,8 @@ extension SgnEmitter {
         case .entryPoint, .onceFunction, .globalAccessor: return false
         case .closure: return isInlinable(d)
         case .defaultArgument: return isInlinable(d) || effectiveAccess(d) >= .public
-        case .initialValue: return d.parent?.selfNominal.map { effectiveAccess($0) >= .public } ?? false
+        // One with a layout that may change says it in functions.
+        case .initialValue: return d.parent?.selfNominal.map { effectiveAccess($0) >= .public && (has($0, "frozen") || has($0, "_fixed_layout")) } ?? false
         case .enumElement: return effectiveAccess(d) >= .public
         default: break
         }
@@ -687,7 +693,9 @@ extension SgnEmitter {
         if c.kind != .initialValue, isTransparent(d) { f.nsilFlags.insert(.isTransparent) }
         let sources = d.kind == .accessor ? [d, d.storage ?? d] : [d]
         inlining(sources, f)
-        switch codeModel(d, sources, info(c).signature) {
+        // What is inside a generic function counts as generic.
+        let around = c.kind == .function && d.isLocal ? signature(sema.signature(of: d)) : info(c).signature
+        switch codeModel(d, sources, around) {
         case .implementation: f.nsilOtherAttributes.append(ast.string("[export_implementation]"))
         case .interface: f.nsilOtherAttributes.append(ast.string(c.kind == .defaultArgument ? "[export_implementation]" : "[export_interface]"))
         case .inlinable: break

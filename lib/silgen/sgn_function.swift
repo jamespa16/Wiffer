@@ -305,13 +305,13 @@ final class SgnFunction {
     func beginBorrow(_ v: Value, isLexical: Bool = false, fromVarDecl: Bool = false) throws(SgnError) -> Value {
         try single(builder().createBeginBorrow(v.bridged, isLexical, false, fromVarDecl))
     }
-    func allocStack(_ t: BridgedType, _ v: BridgedSILDebugVariable? = nil, lexical: Bool = false) throws(SgnError) -> Value {
+    func allocStack(_ t: BridgedType, _ v: BridgedSILDebugVariable? = nil, lexical: Bool = false, isFromVarDecl: Bool = true) throws(SgnError) -> Value {
         var s = NsilInstSpec(.allocStackInst)
         s.types = [t.getAddressType()]
         s.variable = v
         if t.isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
         if lexical { s.flags |= 1 << UInt32(NsilBit.lexical) }
-        if v != nil { s.flags |= 1 << UInt32(NsilBit.fromVarDecl) }
+        if v != nil, isFromVarDecl { s.flags |= 1 << UInt32(NsilBit.fromVarDecl) }
         return try value(s)
     }
     func structExtract(_ v: Value, _ i: Int) throws(SgnError) -> Value { try single(builder().createStructExtract(v.bridged, i)) }

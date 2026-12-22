@@ -153,6 +153,13 @@ extension SgnEmitter {
                 } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : d.binding?.initializer != nil || sema.hasInitialValue(d) { force(constant(.initialValue, d)) }
             }
             for a in d.accessors where a.syntax != nil { force(constant(.function, a)) }
+            if d.isInTypeContext, d.parent?.selfNominal?.kind != .protocol {
+                // Those that nobody wrote, for other modules.
+                for k in opaqueAccessors(d) {
+                    let c = constant(.function, accessor(d, k)), l = linkage(c, isDefinition: true)
+                    if l == .Public || l == .PublicNonABI || l == .Package { force(c) }
+                }
+            }
             if d.kind == .variable, d.modifiers.contains(.lazy), !d.isStatic { force(constant(.function, accessor(d, .get))) }
         case .struct, .enum, .class: visit(type: d)
         case .extension:
@@ -547,7 +554,8 @@ extension SgnEmitter {
             let i = destructor(.ivarDestroyer, d)
             list.append(BridgedVTableEntry.create(.Normal, false, member(i), function(i).bridged))
         }
-        _ = module.makeVTable(cl, entries: list)
+        let t = module.makeVTable(cl, entries: list)
+        if effectiveAccess(d) >= .public { t.attributes = [ast.string("[serialized]")] }
     }
     /// Whether the implementation can be called as the method, `self` aside.
     private func fits(_ a: SgnConstant, _ b: SgnConstant) -> Bool {
@@ -631,7 +639,8 @@ extension SgnEmitter {
             } else { entries.append(try entry(w.requirement, nil, w, c, made)) }
         }
         let isPublic = effectiveAccess(c.nominal) >= .public && effectiveAccess(c.proto) >= .public
-        let t = module.makeWitnessTable(made, linkage: isPublic ? .Public : .Shared, entries: entries)
+        let t = module.makeWitnessTable(made, linkage: .Shared, entries: entries)
+        if isPublic { t.attributes = [ast.string("[serialized]")] }
         t.conditionalConformances = made.node.conditionalRequirements.compactMap {
             if case .conformance(let s, let q) = $0 { return (s, ast.abstractConformance(s, q)) }
             return nil
@@ -718,7 +727,11 @@ extension SgnEmitter {
         t.invocationSignature = sig.isNull || sig.areAllParamsConcrete() ? BridgedGenericSignature() : sig
         let lowered = ast.silFunctionType(t)
         let isPublic = effectiveAccess(c.nominal) >= .public && effectiveAccess(c.proto) >= .public
-        guard let f = module.makeFunction(name, lowered, linkage: isPublic ? .Public : .Shared) else { throw SgnError("internal error: not a function type: \(name)") }
+        // Others can't inline a call of what they can't see (fixmeWitnessHasLinkageThatNeedsToBePublic).
+        let seen = linkage(target, isDefinition: true)
+        let isOwnBody = isPublic && seen != .Public && seen != .PublicNonABI && !(seen == .Shared && isSerialized(target))
+        guard let f = module.makeFunction(name, lowered, linkage: isOwnBody ? .Public : .Shared) else { throw SgnError("internal error: not a function type: \(name)") }
+        if isPublic, !isOwnBody { f.nsilSerialized = .IsSerialized }
         f.nsilFlags.insert(.isTransparent)
         f.nsilThunkKind = .IsThunk
         inlining([decl(target), decl(target).storage ?? decl(target)], f)
