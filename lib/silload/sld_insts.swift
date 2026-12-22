@@ -411,7 +411,10 @@ extension SldLoader {
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
             one(t)
-        case .pointer_to_address: one(try stated(0, &b).getAddressType())
+        case .pointer_to_address:
+            let t = try stated(0, &b)
+            guard t.isAddress() else { throw SldError("the result is not an address") }
+            one(t)
         case .integer_literal:
             let t = try stated(0, &b)
             one(t)
@@ -605,8 +608,9 @@ extension SldLoader {
             guard let p = m.decl.nsilParent?.getAs(Decl.self) as? ProtocolDecl else { throw SldError("not a requirement: " + ctx.text(x.decls[0])) }
             s.member = m
             s.formalTypes = [lookup]
-            // The value that opened the lookup type isn't an operand.
-            if !x.values.isEmpty { s.operands = []; s.typeDependentOperands = x.values }
+            // The value that opened the lookup type isn't an operand, and nothing at all if the
+            // type isn't an opened one.
+            if !x.values.isEmpty { s.operands = []; s.typeDependentOperands = lookup.hasLocalArchetype() ? x.values : [] }
             let c = ast.lookupConformance(lookup, p)
             guard c.isValid() else { throw SldError(nsilDescribe(lookup) + " doesn't conform to " + String(p.nsilName)) }
             s.conformances = [c]

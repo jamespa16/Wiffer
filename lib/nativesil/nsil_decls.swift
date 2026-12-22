@@ -238,6 +238,9 @@ public struct NsilDeclTraits: OptionSet {
   public static let nonExhaustive = NsilDeclTraits(rawValue: 256)
   /// `@_semantics("arc.immortal")`
   public static let immortal = NsilDeclTraits(rawValue: 512)
+  /// `extension S: Copyable where T: Copyable`
+  public static let copyableIfArguments = NsilDeclTraits(rawValue: 1024)
+  public static let escapableIfArguments = NsilDeclTraits(rawValue: 2048)
 }
 
 /// What nominal types have beyond other declarations.

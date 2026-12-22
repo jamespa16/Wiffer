@@ -14,6 +14,8 @@
 //                         model, and so as text
 //   sld_print_body.swift  blocks, instructions, their numbers and comments
 //   sld_print_types.swift types, signatures, `#C.m!getter`, conformances
+//   sld_verify.swift      sldVerify, for functions that anybody made; its steps are in
+//                         sld_verify_{types,flow,ownership}.swift
 //
 // The text can come from anywhere: whatever it says ends in a value or an SldError.
 
