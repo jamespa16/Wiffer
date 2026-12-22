@@ -60,7 +60,7 @@ class SgnAddressInit: SgnInit {
             let a = try s.tupleElementAddr(to, i)
             parts.append(SgnAddressInit(a, cleanup.index >= 0 && !s.isTrivial(a) ? s.push(.destroy(a), .dormant) : .none))
         }
-        return parts
+        return parts.map { $0 }
     }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try s.initialize(to, v, isInit: isInit) }
     override func finish(_ s: SgnFunction) throws(SgnError) {

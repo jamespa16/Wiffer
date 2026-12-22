@@ -826,7 +826,7 @@ extension SgnFunction {
             // `x as? T` and whether that gives something (visitIsExpr).
             var at = child, steps = 0
             while let inner = object(type(at)), steps < 1000 { at = body.add(.bindOptional, at: at, [at], type: inner); steps += 1 }
-            let whole = types.kind(node.thrown) == .none ? sema.optional(to) : sema.optional(node.thrown)
+            let whole = node.thrown.isNone ? sema.optional(to) : sema.optional(node.thrown)
             let made = body.add(.conditionalCast, at: id, [at], type: whole)
             body.nodes[Int(made)].value = node.value
             let v = try single(try emit(body.add(.optionalEvaluation, at: id, [made], type: whole), .none))

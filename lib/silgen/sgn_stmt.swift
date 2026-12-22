@@ -236,7 +236,8 @@ extension SgnFunction {
             erase(d.block)
             block = p
         } else {
-            values = Array(d.block.arguments)
+            // Not `[Argument]` as `[Value]`: that is a cast that Embedded Swift doesn't have.
+            values = d.block.arguments.map { $0 }
             moveToEnd(d.block, isOrdinary: true)
             block = d.block
         }
@@ -284,7 +285,7 @@ extension SgnFunction {
     /// Nil if nothing does. prepareExtraEpilog
     private func enterWayOut(_ b: BasicBlock) throws(SgnError) -> [Value]? {
         guard let p = b.predecessors.first else { erase(b); return nil }
-        var values = Array(b.arguments) as [Value], count = 0
+        var values: [Value] = b.arguments.map { $0 }, count = 0
         for _ in b.predecessors { count += 1 }
         if count == 1, let br = p.terminator as? BranchInst {
             values = br.operands.map { $0.value }
