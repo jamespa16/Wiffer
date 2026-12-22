@@ -87,6 +87,12 @@ struct SwlNames {
     }
 }
 
+/// Whether and how willingly a declaration is used.
+struct SwlUsability: OptionSet {
+    let rawValue: UInt8
+    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4)
+}
+
 public final class SwlSema {
     public let front: SwlFrontEnd
     public let types = SwlTypes()
@@ -129,6 +135,8 @@ public final class SwlSema {
     var mostMinimizing = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
+    /// The class of `protocol P: C`, or none.
+    var protocolSuperclasses: [Int32: SwlType] = [:]
 
     public init(_ front: SwlFrontEnd) {
         self.front = front
@@ -167,6 +175,11 @@ public final class SwlSema {
     }
 
     // MARK: Requests
+
+    /// Bodies being checked for what is around them: closures in closures, and initial
+    /// values that a variable's type comes from. Each takes about 3 KB of stack.
+    var openBodies = 0
+    static let maxOpenBodies = 120
 
     /// Runs one request, unless requests are nested too deeply.
     func enter<T>(_ decl: SwlDecl, _ fallback: T, _ body: () -> T) -> T {
@@ -212,6 +225,9 @@ public final class SwlSema {
     var initializing: Set<Int32> = []
     /// The statements outside of declarations, by file, once a name in them is asked for.
     var topLevels: [Int: SwlTopLevel] = [:]
+    /// By a declaration's id: whether it, or what it is in, can't be used in Embedded Swift.
+    var unavailableDecls: [Int32: Bool] = [:]
+    var usabilities: [Int32: SwlUsability] = [:]
     /// Whether a file has a `guard` outside of declarations.
     var hasTopLevelGuard: [Int: Bool] = [:]
     public internal(set) var exprWork = 0

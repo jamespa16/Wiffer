@@ -33,7 +33,9 @@ rebuilds.
 `WIFFER_COMPILER=sil-route ./build.sh` (implies `WIFFER_LINKER=wld`) takes only
 optimized SIL from `swiftc` and makes the machine code with `lib/sillower` and
 `lib/codegen`, through the host tool `build/tools/silroute`, which it builds first
-(about 3 GB of memory; needs `zstd`). SELF_HOST_ROADMAP.md SH6.
+(about 3 GB of memory; needs `zstd`). Each program is then checked for functions its SIL
+uses that aren't in it. `WIFFER_COMPILER=sil-route-verified` also runs the SIL verifier
+on every function. SELF_HOST_ROADMAP.md SH6.
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two

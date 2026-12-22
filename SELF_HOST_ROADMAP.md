@@ -931,8 +931,8 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
-**As built, upper half: `lib/sillower` (2026-12-22).** Open: `test/embedded` and the
-vendored passes in the route.
+**As built, upper half: `lib/sillower` (2026-12-22).** Open: the vendored passes in the
+route, size and speed.
 
 - **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
   kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
@@ -941,6 +941,8 @@ vendored passes in the route.
   host-only, as with upstream's build).
 - **Speed:** that test262 sample took 576 s against 239 s with upstream's build (QEMU
   TCG, one run each on a busy machine).
+  A later pair, after the copies by words, took 930 s and 342 s: the same tests pass, and
+  both builds were slower, probably from load; it was not run again on a quiet machine.
 - **Type layout** equals upstream's for every type compared, by `layout_oracle.py`:
   kernel, js and browse (119,269 enum cases there), hello, fetch and sysmon. Not
   compared: types with type parameters, and at most 11 per program that SIL source can't
@@ -957,6 +959,21 @@ vendored passes in the route.
 - At -Onone upstream's code needs `_swift_reportErrorAt`, `_swift_typedAllocate`,
   `_swift_typedDeallocate`, `__udivti3` and `__umodti3`, which libwiffer doesn't have;
   ours needs only the first.
+- **`test/embedded`: 134 of the 159 programs that can be compared pass** (210 tests; the
+  other 51 have nothing to compare, 25 of them because they are about concurrency).
+  `tools/swallow/embedded/floor.txt` has every test with its cause. The 25 that fail: key
+  paths (11), opaque types (3), the order of two releases (2, where `swiftc` with our
+  `-disable-swift-specific-llvm-optzns` does as we do), and nine more, among
+  them `simd`, `Atomic`'s raw layout and `CollectionDifference`.
+- **Checks in the build:** every program is searched for functions that were left out;
+  `WIFFER_COMPILER=sil-route-verified` verifies each of the 31,397 functions' SIL too.
+- **Copies by words** in boot.swift and libwiffer's `start.S`, for both compilers: under
+  TCG 4 KB takes about 0.8 ns a byte against 22 with a byte loop or `rep movsb`. Not
+  measured on a real CPU.
+- **Where the time goes in js:** `JSOp(rawValue:)` is a chain of compares, about 110
+  instructions per opcode and 38 % of richards; then uniqueness checks, which upstream
+  inlines, and `Heap.allocate`. **Where the size goes:** constants into registers, stack
+  loads and register moves are half of the difference.
 
 ---
 

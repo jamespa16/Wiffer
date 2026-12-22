@@ -231,8 +231,8 @@ extension SwlSema {
                     return (params, (0..<params.count).map { types.typeOperand(base, $0) })
                 }
                 base = superclassType(of: base)
-            case .dynamicSelf: base = types.typeOperand(base, 0)
-            case .existential: base = SwlType(id: types.operand(base, 0))
+            case .dynamicSelf, .opened: base = types.typeOperand(base, 0)
+            case .existential: base = superclass(ofExistential: base)
             default: return ([], [])
             }
         }
@@ -247,6 +247,21 @@ extension SwlSema {
         return false
     }
 
+    /// The class that a value in an existential has: written, or from `protocol P: C`.
+    func superclass(ofExistential t: SwlType) -> SwlType {
+        let written = SwlType(id: types.operand(t, 0))
+        if !written.isNone { return written }
+        for id in types.existentialProtocols(t) {
+            let up: SwlType
+            if let known = protocolSuperclasses[id] { up = known } else {
+                let found = signature(of: decls[Int(id)])?.superclass(of: types.param(0, 0)) ?? .none
+                up = types.kind(found) == .nominal ? found : .none
+                protocolSuperclasses[id] = up
+            }
+            if !up.isNone { return up }
+        }
+        return .none
+    }
     /// The superclass of a class type, with its arguments put in.
     func superclassType(of type: SwlType) -> SwlType {
         guard types.kind(type) == .nominal else { return .none }
@@ -388,9 +403,6 @@ extension SwlSema {
         case .packElementType(let t): return resolve(t.pack, scope)
         case .classRestrictionType: return types.existential([], .anyObject)
         case .namedOpaqueReturnType, .missingType:
-            fail("type is not supported", syntax, scope)
-            return .error
-        default:
             fail("type is not supported", syntax, scope)
             return .error
         }
@@ -561,6 +573,13 @@ extension SwlSema {
         if !ownArgs.isEmpty { note(decl, outer + ownArgs, syntax, scope) }
         if decl.kind == .typealias {
             let underlying = underlyingType(of: decl, silently: scope.isSilent)
+            if own.isEmpty, !scope.allowsUnbound, types.kind(underlying) == .nominal {
+                let target = decls[Int(types.payload(underlying))]
+                if types.operandCount(underlying) < contextParams(of: target).count {
+                    fail("reference to generic type '\(types.text(decl.name))' requires arguments in <...>", syntax, scope)
+                    return .error
+                }
+            }
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)
         }
         // Local types keep the parameters of the functions around them.
@@ -745,7 +764,8 @@ extension SwlSema {
     func settingEscaping(_ type: SwlType, _ escaping: Bool) -> SwlType {
         guard types.kind(type) == .function else { return type }
         var flags = SwlFunctionFlags(rawValue: types.payload(type))
-        if escaping { flags.insert(.escaping) } else { flags.remove(.escaping) }
+        // A C function has no context that could go away.
+        if escaping || !flags.isDisjoint(with: [.conventionC, .thin]) { flags.insert(.escaping) } else { flags.remove(.escaping) }
         return types.make(.function, flags.rawValue, types.allOperands(type))
     }
 
@@ -806,7 +826,14 @@ extension SwlSema {
         }
         guard let syntax = decl.typeSyntax else { return decl.type.isNone ? .error : decl.type }
         decl.typeState = .running
-        decl.type = enter(decl, .error) { self.resolve(syntax, SwlTypeScope(decl: decl)) }
+        decl.type = enter(decl, .error) { 
+            // `typealias A = Array` stands for the type without its arguments.
+            var scope = SwlTypeScope(decl: decl)
+            if decl.kind == .typealias, genericParams(of: decl).isEmpty {
+                scope.allowsUnbound = syntax.as(IdentifierTypeSyntax.self).map { $0.genericArgumentClause == nil } ?? syntax.as(MemberTypeSyntax.self).map { $0.genericArgumentClause == nil } ?? false
+            }
+            return self.resolve(syntax, scope)
+        }
         decl.typeState = .done
         return decl.type
     }

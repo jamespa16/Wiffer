@@ -214,7 +214,7 @@ extension SwlSema {
             let isSelf = proto.name == names.Error && proto.module === swift || has(proto, names.marker)
             for id in types.existentialProtocols(type) where isSelf && (id == proto.id || inherits(decls[Int(id)], from: proto)) { return builtin }
             return nil
-        case .opaque, .member:
+        case .opaque, .member, .opened:
             guard let signature = opaqueSignature(type) else { return nil }
             let word = signature.type
             return signature.signature.conforms(word, to: proto) ? builtin : nil
@@ -249,15 +249,20 @@ extension SwlSema {
     private func opaqueSignature(_ type: SwlType) -> (signature: SwlSignature, type: SwlType)? {
         var root = type
         while types.kind(root) == .member { root = types.typeOperand(root, 0) }
-        guard types.kind(root) == .opaque else { return nil }
-        let owner = decls[Int(types.payload(root))]
-        let index = Int(types.operand(root, 0))
-        guard index < owner.opaqueConstraints.count else { return nil }
         let me = types.param(0, 0)
-        let constraint = owner.opaqueConstraints[index]
+        let constraint: SwlType
+        if types.kind(root) == .opened { constraint = types.typeOperand(root, 0) } else {
+            guard types.kind(root) == .opaque else { return nil }
+            let owner = decls[Int(types.payload(root))]
+            let index = Int(types.operand(root, 0))
+            guard index < owner.opaqueConstraints.count else { return nil }
+            constraint = owner.opaqueConstraints[index]
+        }
         var requirements: [SwlRequirement] = []
         if types.kind(constraint) == .existential {
             for id in types.existentialProtocols(constraint) { requirements.append(.conforms(me, decls[Int(id)])) }
+            let up = SwlType(id: types.operand(constraint, 0))
+            if !up.isNone { requirements.append(.superclass(me, up)) }
             let flags = SwlExistentialFlags(rawValue: types.payload(constraint))
             if !flags.contains(.noncopyable), let p = known(names.Copyable) { requirements.append(.conforms(me, p)) }
             if !flags.contains(.nonescapable), let p = known(names.Escapable) { requirements.append(.conforms(me, p)) }
@@ -335,15 +340,23 @@ extension SwlSema {
         case .layout:
             let subject = reduced(r.subject)
             if types.isTypeParameter(subject) { return signature?.isClass(subject) ?? false }
-            return isClassType(subject)
+            return isClassArgument(subject)
         }
+    }
+    /// Whether it can stand for a `T: AnyObject`: not an existential with witness tables,
+    /// which is more than one reference.
+    func isClassArgument(_ type: SwlType) -> Bool {
+        guard types.kind(type) == .existential else { return isClassType(type) }
+        return isClassType(type) && types.existentialProtocols(type).allSatisfy { isSendable(decls[Int($0)]) || isInvertible(decls[Int($0)]) }
     }
     func isClassType(_ type: SwlType) -> Bool {
         switch types.kind(type) {
         case .nominal: return decls[Int(types.payload(type))].kind == .class
         case .dynamicSelf: return true
+        case .opened: return isClassType(types.typeOperand(type, 0))
         case .existential:
-            return SwlExistentialFlags(rawValue: types.payload(type)).contains(.anyObject) || types.operand(type, 0) >= 0
+            return SwlExistentialFlags(rawValue: types.payload(type)).contains(.anyObject) || types.operand(type, 0) >= 0 ||
+                types.existentialProtocols(type).contains { signature(of: decls[Int($0)])?.isClass(types.param(0, 0)) == true }
         case .builtin: return types.payload(type) == SwlBuiltinType.nativeObject.rawValue
         default: return false
         }

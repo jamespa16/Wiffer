@@ -138,9 +138,9 @@ extension SldLoader {
             guard let p = try nominalDecl(ctx.internType(.name, name: t.protocol), expectProtocol: true) as? ProtocolDecl else { throw SldError("not a protocol") }
             proto = p
         } else {
-            guard t.conformance.steps.isEmpty else { throw unsupported("specialized witness tables") }
             c = try conformance(t.conformance)
-            s = try scope(t.conformance.signature)
+            // A specialized table is about the arguments, not about parameters.
+            if t.conformance.steps.isEmpty { s = try scope(t.conformance.signature) }
             proto = c.node.proto
         }
         var entries: [BridgedWitnessTableEntry] = [], conditional: [(type: BridgedASTType, conformance: BridgedConformance)] = []
@@ -179,7 +179,8 @@ extension SldLoader {
             module.makeDefaultWitnessTable(proto, linkage: try linkage(t.linkage, isDeclaration: false), entries: entries).attributes = texts(t.attributes)
             return
         }
-        let r = module.makeWitnessTable(c, linkage: try linkage(t.linkage, isDeclaration: t.isDeclaration), isDeclaration: t.isDeclaration, entries: entries)
+        let r = module.makeWitnessTable(c, linkage: try linkage(t.linkage, isDeclaration: t.isDeclaration), isDeclaration: t.isDeclaration,
+                                         isSpecialized: !t.conformance.steps.isEmpty, entries: entries)
         r.conditionalConformances = conditional
         r.attributes = texts(t.attributes)
     }
@@ -214,7 +215,12 @@ extension SldLoader {
         let t = d.typeName.isEmpty ? table.canonical(d.type.type) : ctx.internType(.name, name: d.typeName)
         guard let n = try nominalDecl(t) else { throw SldError("unknown type " + ctx.text(t)) }
         for a in d.attributes where ctx.text(a) != "[serialized]" { throw unsupported("deinit attribute " + ctx.text(a)) }
-        module.setDeinit(n, try function(named: d.function), isSerialized: !d.attributes.isEmpty)
+        let f = try function(named: d.function)
+        if d.typeName.isEmpty, ctx[d.type.type].count > 0 {
+            // `$S<Int>`: only for this instance of the type.
+            module.addSpecializedDeinit(BridgedType(try type(d.type.type, root, lowered: true)), f)
+            n.nsilSetDestructor()
+        } else { module.setDeinit(n, f, isSerialized: !d.attributes.isEmpty) }
     }
 
     // MARK: scopes

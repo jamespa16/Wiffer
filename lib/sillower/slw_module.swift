@@ -21,6 +21,9 @@ struct SlwOptions {
     /// Elements that need no counting are copied by a loop over words, not by memmove: the
     /// kernel's copies a byte at a time.
     var copiesWords = false
+    /// The program has other objects with Swift code: what is public is lowered and can be
+    /// called from them, and what they may have a copy of is weak.
+    var separate = false
     init() { codegen.check = true }
 
     /// What Wiffer's kernel needs. Its entry points are build.sh's.
@@ -50,7 +53,7 @@ final class SlwModule {
     private(set) var functionCount = 0, globalCount = 0
     let dataAlias: Int64
     private let noSIMD: [[UInt8]]
-    let copiesWords: Bool
+    let copiesWords: Bool, separate: Bool
     /// The largest stack frames, largest first.
     private(set) var largestFrames: [(bytes: Int, item: String)] = []
 
@@ -70,7 +73,18 @@ final class SlwModule {
     var vtables: [UInt: NsilVTable]? = nil
     var classMetadata: [UInt: Int32] = [:]
     var boxMetadata: [SlwBoxKey: Int32] = [:]
-    var typeMetadata: [UInt: Int32] = [:]
+    /// Into `typeList`.
+    var typeMetadata: [UInt: Int] = [:]
+    var typeList: [SlwTypeMetadata] = []
+    var witnessesByLayout: [SlwBoxKey: Int32] = [:]
+    /// The value witnesses of a class instance, once some class's are wanted; -1.
+    var referenceWitnesses: Int32 = -1
+    /// By protocol; and the symbols by conformance.
+    var requirementLists: [UInt: [BridgedWitnessTableEntry]] = [:]
+    var wantedEntries: [UInt: Set<Int>] = [:]
+    var witnessSymbols: [UnsafeMutableRawPointer: Int32] = [:]
+    var witnessTables: [SlwWitnessTable] = []
+    var existentialHelpers: Set<Int32> = []
     var metadataList: [SlwMetadata] = []
     var methodSlots: [UInt: SlwSlots] = [:]
     /// Per class of `metadataList`: the code of each slot, -1 for a method it hasn't.
@@ -89,6 +103,7 @@ final class SlwModule {
         dataAlias = options.dataAlias
         noSIMD = options.noSIMD.map { Array($0.utf8) }
         copiesWords = options.copiesWords
+        separate = options.separate
         module = CgModule(options.codegen)
         code = CgFunction(module)
         for f in defined ?? sil.functions.filter({ slwHasBody($0) }) { bodies[SlwModule.symbolName(f)] = f }
@@ -125,12 +140,26 @@ final class SlwModule {
         attribute("asmname", f.nsilOtherAttributes) != nil || f.name.string == "main"
     }
 
+    /// Without `separate` only what has a C name can be seen from other objects.
+    private func linkage(_ l: Linkage, _ name: String, isPublic: Bool) -> CgLinkage {
+        if !separate { return isPublic ? .external : .internal }
+        // Each object has its own copy of what it uses of the standard library.
+        for p: StaticString in ["$es", "$eS", "swift_", "_swift_"] where name.utf8.starts(with: UnsafeBufferPointer(start: p.utf8Start, count: p.utf8CodeUnitCount)) { return .weak }
+        switch l {
+        // Also what the other object has specialized or deserialized as well.
+        case .public, .publicNonABI, .package, .packageNonABI: return isPublic ? .external : .weak
+        case .shared: return .weakHidden
+        case .publicExternal, .packageExternal, .hiddenExternal: return .weak
+        case .hidden, .private: return isPublic ? .external : .internal
+        }
+    }
+
     /// The symbol of a function that is going to be used.
     func symbol(_ f: Function) throws(SlwError) -> Int32 {
         let key = SwiftObject(f)
         if let s = functionSymbols[key] { return s }
         let name = SlwModule.symbolName(f), body = bodies[name]
-        let s = module.symbol(name, (body.map { SlwModule.isPublic($0) } ?? true) ? .external : .internal)
+        let s = module.symbol(name, body.map { linkage($0.linkage, name, isPublic: SlwModule.isPublic($0)) } ?? .external)
         functionSymbols[key] = s
         if let body {
             // A caller with a declaration of its own must agree on how to call it.
@@ -151,7 +180,7 @@ final class SlwModule {
         if let s = functionSymbols[key] { return s }
         let name = SlwModule.attribute("asmname", g.nsilOtherAttributes) ?? g.name.string
         let isPublic = SlwModule.attribute("asmname", g.nsilOtherAttributes) != nil || g.isDefinedExternally
-        let s = module.symbol(name, isPublic ? .external : .internal)
+        let s = module.symbol(name, linkage(g.linkage, name, isPublic: isPublic))
         functionSymbols[key] = s
         if wanted.insert(s).inserted { globalQueue.append(g) }
         return s
@@ -191,7 +220,7 @@ final class SlwModule {
 
     /// What a program is linked from: `main`, whatever has a C name, and what is `@used`.
     func isRoot(_ f: Function) -> Bool {
-        bodies[SlwModule.symbolName(f)] === f && (SlwModule.isPublic(f) || f.nsilFlags.contains(.markedAsUsed))
+        bodies[SlwModule.symbolName(f)] === f && (SlwModule.isPublic(f) || (separate && f.linkage == .public && !f.isGeneric) || f.nsilFlags.contains(.markedAsUsed))
     }
 
     /// Lowers the roots and all they lead to. A function that can't be lowered is in
@@ -226,10 +255,13 @@ final class SlwModule {
             } else {
                 var isNew = false
                 attempt("class metadata") { () throws(SlwError) in isNew = try requestMethods() }
+                attempt("witness tables") { () throws(SlwError) in if try requestWitnesses() { isNew = true } }
                 if !isNew { break }
             }
         }
         attempt("class metadata") { () throws(SlwError) in try writeMetadata() }
+        attempt("witness tables") { () throws(SlwError) in try writeWitnessTables() }
+        attempt("type metadata") { () throws(SlwError) in try writeTypeMetadata() }
     }
 
     private func attempt(_ item: String, _ body: () throws(SlwError) -> Void) {

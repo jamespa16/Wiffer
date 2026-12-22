@@ -38,6 +38,10 @@ extension SwlSema {
                 for m in types.existentialMembers(ref.type) where decls[Int(types.payload(m.member))].name == assoc.name { return m.type }
                 return .error
             }
+            if types.kind(ref.type) == .opened {
+                for m in types.existentialMembers(types.typeOperand(ref.type, 0)) where decls[Int(types.payload(m.member))].name == assoc.name { return m.type }
+                return member(ref.type, assoc)
+            }
             return types.kind(ref.type) == .opaque || types.kind(ref.type) == .member ? member(ref.type, assoc) : .error
         }
         if normal.proto !== proto {

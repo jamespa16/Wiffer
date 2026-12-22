@@ -64,10 +64,17 @@ enum SwlConstraintKind: UInt8 {
     case statementBody
     /// `a` is a class.
     case classLayout
+    /// `a` is what is in the existential `b`; `a` is the function `b`, escaping.
+    case openedOf, escaping
     /// `b` is what iterating over `a` gives.
     case forEach
     /// Generic arguments `b`, a Pack, for the overload chosen at the location.
     case arguments
+    /// `a` is the key path written at the location; `b` is a tuple of its root, its value
+    /// and what its components give.
+    case keyPath
+    /// The key path `a` applied; `b` is a tuple of what to and what that gives.
+    case keyPathApplication
 }
 
 struct SwlConstraint {
@@ -97,11 +104,12 @@ enum SwlRestriction: UInt8 {
 }
 
 struct SwlChoice {
-    enum Kind: UInt8 { case decl, tupleElement, restriction, type, direction, function }
+    enum Kind: UInt8 { case decl, tupleElement, typeValue, restriction, type, result, direction, function, keyPath }
     var kind = Kind.decl
-    /// A declaration; which tuple element.
+    /// A declaration; which tuple element; `n` of `S<let n: Int>`, which of its parameters.
     var decl: Int32 = -1
-    /// What it is a member of; none for others. For `type`, that type.
+    /// What it is a member of; none for others. For `type` (what a `T!` is) and `result`
+    /// (what an `if` gives), that type.
     var base = SwlType.none
     var restriction = SwlRestriction.none
     var isFavored = false
@@ -163,6 +171,8 @@ struct SwlOverload {
     var type: SwlType
     /// The base's instance type with its arguments, or none.
     var base = SwlType.none
+    /// The type of what is in the base, if that is an existential.
+    var opened = SwlType.none
     /// What stands for the declaration's own generic parameters.
     var args: [SwlType] = []
     /// `T!` was unwrapped.
@@ -178,10 +188,10 @@ struct SwlMatch {
     var isForward = false
 }
 
+/// An argument that is an existential, opened for a generic parameter.
 struct SwlOpening {
     var loc: SwlLoc
-    /// The variable for the opened value's type, and the existential.
-    var variable: Int32
+    /// The opened type.
     var existential: SwlType
 }
 
@@ -256,7 +266,10 @@ extension SwlExprChecker {
                 let old = self.types.typeOperand(v, 0)
                 let base = self.simplify(old)
                 if self.isVariableOrMember(base) { return base == old ? v : self.types.make(.member, self.types.payload(v), [base.id]) }
-                return self.reduce(self.sema.memberType(self.sema.decls[Int(self.types.payload(v))], of: self.memberBase(base)))
+                let assoc = self.sema.decls[Int(self.types.payload(v))], of = self.memberBase(base)
+                // It takes array literals without conforming to their protocol.
+                if self.isInlineArray(of), assoc.parent === self.proto("ExpressibleByArrayLiteral") { return self.types.typeOperand(of, 1) }
+                return self.reduce(self.sema.memberType(assoc, of: of))
             default: return nil
             }
         }
@@ -337,11 +350,23 @@ extension SwlExprChecker {
 
     // MARK: Constraints
 
+    /// The overloads of a function that is now called: looked at before, while there was
+    /// only one of its arguments, nothing was known of the call.
+    func reconsider(_ function: SwlType) {
+        let v = resolved(function)
+        guard isVariable(v) else { return }
+        for c in varLists[index(v)] where states[Int(c)] == .waiting && c >= floor && constraints[Int(c)].kind == .disjunction {
+            trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
+            states[Int(c)] = .active
+            worklist.append(c)
+        }
+    }
+
     @discardableResult
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
-        origins.append((c.a, c.b))
+        origins.append((c.a, c.b, isVariable(resolved(c.a)) && !c.b.isNone && isVariable(resolved(c.b))))
         states.append(active ? .active : .waiting)
         varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
         scopeConstraints.append(id)
@@ -443,16 +468,30 @@ extension SwlExprChecker {
             let type = types.kind(b) == .existential ? types.make(.existentialMetatype, 0, [b.id]) : types.metatype(b)
             require(.bind, c.a, type, c.loc)
             return failed ? .failed : .solved
+        case .openedOf:
+            let b = resolvedValue(c.b)
+            if isVariableOrMember(b) { return .unsolved }
+            guard types.kind(b) == .existential || types.kind(b) == .existentialMetatype else { return .failed }
+            return later(.bind, c.a, types.opened(b, opening(c.loc.node)), c.loc)
+        case .escaping:
+            let b = resolvedValue(c.b)
+            if isVariableOrMember(b) { return .unsolved }
+            guard types.kind(b) == .function else { return .failed }
+            return later(.bind, c.a, types.function(types.functionParams(b), result(b), throwing: throwsOperand(b), functionFlags(b).union(.escaping)), c.loc)
         case .closureBody, .tapBody, .statementBody: return .unsolved
         case .classLayout:
             let a = resolvedValue(c.a)
             if isVariableOrMember(a) { return .unsolved }
             if types.isTypeParameter(a) { return signature?.isClass(a) == true ? .solved : .failed }
-            return sema.isClassType(a) ? .solved : .failed
+            return sema.isClassArgument(a) ? .solved : .failed
         case .forEach: return simplifyForEach(c)
         case .arguments: return simplifyArguments(c)
+        case .keyPath: return simplifyKeyPath(c)
+        case .keyPathApplication: return simplifyKeyPathApplication(c)
         }
     }
+    /// The number of an opened existential: of an argument, or of the base of a member.
+    func opening(_ node: Int32, _ argument: Int = -1) -> Int32 { node &* 16 &+ Int32(min(argument, 14) + 1) }
     /// For a constraint that has turned into another.
     func later(_ kind: SwlConstraintKind, _ a: SwlType, _ b: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
         require(kind, a, b, loc)
@@ -543,7 +582,7 @@ extension SwlExprChecker {
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
-        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
+        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
         serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

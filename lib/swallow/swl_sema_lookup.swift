@@ -133,7 +133,7 @@ extension SwlSema {
 
     /// Whether access control lets `context` see a declaration.
     func isVisible(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
-        if decl.file == context.file || decl.file < 0 { return true }
+        if decl.file == context.file || decl.file < 0 || decl.kind == .module { return true }
         switch accessAsWritten(decl) {
         case .private, .fileprivate: return false
         case .internal, .package: 
@@ -172,6 +172,7 @@ extension SwlSema {
     }
     private func accessAsWritten(_ decl: SwlDecl) -> SwlAccess {
         if let access = decl.writtenAccess { return access }
+        if decl.derivedFor != nil, let access = decl.access { return access }
         if let parent = decl.parent {
             if parent.kind == .extension, let access = parent.writtenAccess { return access == .private ? .fileprivate : access }
             if parent.kind == .protocol || decl.kind == .enumElement { return accessAsWritten(parent) }

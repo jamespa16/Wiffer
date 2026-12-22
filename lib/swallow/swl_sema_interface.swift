@@ -19,6 +19,7 @@ extension SwlSema {
     /// accessor's parameters, result and `self`. `type` is the result.
     func resolveInterface(_ decl: SwlDecl) {
         guard decl.typeState == .none else { return }
+        if decl.kind == .variable { _ = variableType(of: decl); return }
         decl.typeState = .running
         enter(decl, ()) { self.makeInterface(decl) }
         // `Self` is a concrete type in `extension SIMDMask where Storage == SIMD2<Int8>`.
@@ -89,7 +90,7 @@ extension SwlSema {
             switch decl.accessorKind {
             case .set, .willSet, .didSet, .`init`:
                 decl.type = .void
-                if decl.accessorKind != .didSet || decl.syntax?.as(AccessorDeclSyntax.self)?.parameters != nil {
+                if decl.accessorKind != .didSet || decl.syntax?.as(AccessorDeclSyntax.self)?.parameters != nil || usesOldValue(decl) {
                     var name = types.name(decl.accessorKind == .didSet ? "oldValue" : "newValue")
                     if let given = decl.syntax?.as(AccessorDeclSyntax.self)?.parameters?.name { name = self.name(given) }
                     decl.params.insert(SwlParamDecl(name: name, label: .empty, type: value, flags: []), at: 0)
@@ -207,7 +208,7 @@ extension SwlSema {
             return inferred(decl, "its type has a placeholder")
         }
         if let syntax = decl.typeSyntax {
-            var scope = SwlTypeScope(decl: decl, allowsUnbound: true)
+            var scope = SwlTypeScope(decl: decl, allowsUnbound: decl.binding?.initializer != nil)
             scope.opaqueOwner = decl
             var type = resolveParameter(syntax, scope).type
             if syntax.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) { decl.isUnwrapped = true }
@@ -219,7 +220,7 @@ extension SwlSema {
                 }
                 type = types.typeOperand(type, i * 2)
             }
-            if types.kind(type) == .nominal, types.operandCount(type) != contextParams(of: decls[Int(types.payload(type))]).count {
+            if types.contains(type, { self.types.kind($0) == .nominal && self.types.operandCount($0) != self.contextParams(of: self.decls[Int(self.types.payload($0))]).count }) {
                 // `let a: Array = [1]`
                 return inferred(decl, "its type leaves out generic arguments")
             }
@@ -234,16 +235,7 @@ extension SwlSema {
             return .error
         }
         let scope = SwlTypeScope(decl: decl, isSilent: true)
-        if let syntax = decl.typeSyntax?.as(IdentifierTypeSyntax.self) {
-            // `InlineArray<_, UInt32> = [1, 2]` has as many as are written.
-            let name = types.text(name(syntax.name))
-            if let list = value.as(ArrayExprSyntax.self), name == "InlineArray" || name == "_InlineArray", let found = known(name), let args = syntax.genericArgumentClause?.arguments, args.count == 2,
-               case .type(let element) = args.last!.argument, element.as(IdentifierTypeSyntax.self)?.name.tokenKind != .wildcard {
-                let element = resolve(element, SwlTypeScope(decl: decl))
-                return element.isError ? .error : types.nominal(found, [types.integer(list.elements.count), element])
-            }
-            return solvedType(decl)
-        }
+        if let syntax = decl.typeSyntax { return countedArray(syntax, value, SwlTypeScope(decl: decl)) ?? solvedType(decl) }
         var type = inferInitializerType(value, scope)
         for i in decl.patternPath {
             guard let whole = type, types.kind(whole) == .tuple, i < types.operandCount(whole) / 2 else { type = nil; break }
@@ -251,6 +243,16 @@ extension SwlSema {
         }
         if let type, !type.isError { return settingEscaping(type, true) }
         return solvedType(decl)
+    }
+    /// `InlineArray<_, UInt32> = [1, 2]` has as many as are written.
+    func countedArray(_ type: TypeSyntax, _ value: ExprSyntax, _ scope: SwlTypeScope) -> SwlType? {
+        guard let list = value.as(ArrayExprSyntax.self), let syntax = type.as(IdentifierTypeSyntax.self), let args = syntax.genericArgumentClause?.arguments, args.count == 2,
+              case .type(let count) = args.first!.argument, count.as(IdentifierTypeSyntax.self)?.name.tokenKind == .wildcard,
+              case .type(let element) = args.last!.argument, element.as(IdentifierTypeSyntax.self)?.name.tokenKind != .wildcard else { return nil }
+        let name = types.text(name(syntax.name))
+        guard name == "InlineArray" || name == "_InlineArray", let found = known(name) else { return nil }
+        let made = resolve(element, scope)
+        return made.isError ? .error : types.nominal(found, [types.integer(list.elements.count), made])
     }
     /// The type that the expression checker finds for a variable's initial value.
     private func solvedType(_ decl: SwlDecl) -> SwlType {
@@ -768,7 +770,7 @@ extension SwlSema {
         // `var a: Int?`, written so, is nil.
         return decl.typeSyntax.map { startsAsNil($0) } ?? false
     }
-    private func startsAsNil(_ syntax: TypeSyntax) -> Bool {
+    func startsAsNil(_ syntax: TypeSyntax) -> Bool {
         if let tuple = syntax.as(TupleTypeSyntax.self) { return tuple.elements.allSatisfy { startsAsNil($0.type) } }
         return syntax.is(OptionalTypeSyntax.self) || syntax.is(ImplicitlyUnwrappedOptionalTypeSyntax.self)
     }
@@ -792,6 +794,41 @@ extension SwlSema {
             if first.argument.trimmedDescription != "*" { return false }
             return list.contains { $0.argument.trimmedDescription == "unavailable" }
         }
+    }
+
+    private func isUnavailableInEmbedded(_ decl: SwlDecl) -> Bool { decl.attributes.contains { types.text($0.name) == "_unavailableInEmbedded" } }
+    /// What the attributes of a declaration and its extension say of its uses.
+    func usability(of decl: SwlDecl) -> SwlUsability {
+        if let known = usabilities[decl.id] { return known }
+        let up = decl.kind == .accessor ? decl.storage?.parent : decl.parent
+        func has(_ test: (SwlDecl) -> Bool) -> Bool { test(decl) || up?.kind == .extension && test(up!) }
+        var out: SwlUsability = []
+        if has(isUnavailable) { out.insert(.unavailable) }
+        if has(isUnavailableInEmbedded) { out.insert(.unavailableInEmbedded) }
+        if decl.attributes.contains(where: { types.text($0.name) == "_disfavoredOverload" }) { out.insert(.disfavored) }
+        usabilities[decl.id] = out
+        return out
+    }
+    /// Whether a declaration can't be used in a place. What Embedded Swift doesn't have,
+    /// code may use that can't run there itself; `@available(*, unavailable)` says that
+    /// nothing may.
+    func isUnavailable(_ decl: SwlDecl, from context: SwlDecl) -> Bool {
+        let how = usability(of: decl)
+        return how.contains(.unavailable) || how.contains(.unavailableInEmbedded) && !isUnavailableThere(context)
+    }
+    /// Whether something is in an extension, type or function that can't be used.
+    func isUnavailableThere(_ decl: SwlDecl) -> Bool {
+        var chain: [SwlDecl] = [], next = Optional(decl), found = false
+        while let d = next {
+            if let known = unavailableDecls[d.id] { found = known; break }
+            chain.append(d)
+            next = d.kind == .accessor ? d.storage ?? d.parent : d.parent
+        }
+        for d in chain.reversed() {
+            found = found || isUnavailable(d) || isUnavailableInEmbedded(d)
+            unavailableDecls[d.id] = found
+        }
+        return found
     }
 
     /// A struct's memberwise initialiser, `init()` where everything has a value, and
@@ -840,7 +877,8 @@ extension SwlSema {
         let inherits = ready && !nominal.members.contains { $0.kind == .initializer && !$0.modifiers.contains(.convenience) }
         let (params, args) = contextSubstitution(of: base, for: superclass(of: nominal))
         for other in members(named: names.`init`, of: base) where !other.modifiers.contains(.convenience) && other.parent?.kind == .class && !isUnavailable(other) {
-            if nominal.members.contains(where: { $0.kind == .initializer && $0.labels == other.labels }) { continue }
+            // `init(_: Int8)` doesn't take the place of `init(_: String)`.
+            if nominal.members.contains(where: { $0.kind == .initializer && $0.labels == other.labels && overrides($0, other, params, args) }) { continue }
             let list = self.params(of: other).map { p in var p = p; p.type = substitute(p.type, params, args); return p }
             let decl = makeImplicit(.initializer, names.`init`, in: nominal, list, other.modifiers.contains(.failable) ? optional(me) : me,
                                     other.modifiers.intersection([.failable, .throwing, .required]).union(.override))

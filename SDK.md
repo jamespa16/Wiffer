@@ -1828,16 +1828,25 @@ instruction; then there is no object.
 ```swift
 let layouts = SlwLayouts(ast)                  // set declInfo: alignment, C types
 try layouts.layout(type)                       // SlwLayout: size stride align spare xiCount leaves; classInstance(type)
-let m = SlwModule(silModule, layouts, SlwOptions())   // .kernel .dataAlias .noSIMD .copiesWords; defined:
+let m = SlwModule(silModule, layouts, SlwOptions())   // .kernel .dataAlias .noSIMD .copiesWords .separate; defined:
 m.lower(roots: silModule.functions.filter { m.isRoot($0) }); m.problems; m.largestFrames
 let elf = try m.finish()                       // throws(SlwError)
 ```
 
 The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit.
 `loadBody` and `dropBody` let the caller keep one body in memory at a time.
-Host tools in `tools/swallow/silroute/`: `silroute layouts|object|missing|ops`
-(`build-silroute.sh`), `layout_oracle.py` (layouts against `swiftc`), `answers.sh`
-(programs built both ways, run in the x86 interpreter).
+`.separate` is for a program of several objects with Swift code: public functions are
+roots, and what other objects may have a copy of is weak.
+Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
+- `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
+  (`sldVerify` on every body), `--separate` and `--decls <module.sil>`. `check <sil>
+  <program> [entry]` looks for functions the program uses that aren't in it.
+- `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
+  in the x86 interpreter.
+- `layout_oracle.py` (layouts against `swiftc`), `answers.sh` (programs built both ways).
+
+`tools/swallow/embedded/run.py <workdir> [--update] [--onone] [name...]` does the same for
+the programs of `vendor/swift-tests/embedded`; `floor.txt` has each one's result.
 
 ### codegen
 

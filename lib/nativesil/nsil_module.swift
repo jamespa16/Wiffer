@@ -215,6 +215,12 @@ public final class NsilModule {
     d.nsilSetDestructor()
   }
 
+  /// `sil_moveonlydeinit $S<Int>`
+  public func addSpecializedDeinit(_ t: BridgedType, _ f: Function) {
+    f.refCount += 1
+    specializedDeinits.append((t.getObjectType(), SwiftObject(f)))
+  }
+
   // MARK: Debug information
 
   /// `sil_scope`: inside a function or another scope, possibly inlined at `inlinedAt`.

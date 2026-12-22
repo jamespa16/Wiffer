@@ -26,6 +26,9 @@ struct SlwDeclInfo {
     var alignment = 0
     /// Imported from C: size includes tail padding; enums are their raw type.
     var isC = false
+    /// `@_rawLayout(like: T)`, T the type's own parameter of this number; NativeSIL's own
+    /// `rawLayoutLike` goes first.
+    var rawLayoutParameter: Int? = nil
 }
 
 /// How copies and destroys treat a scalar.
@@ -81,7 +84,10 @@ final class SlwLayout {
     /// SIL has values of it, not only addresses.
     var isLoadable = true
     /// The noncopyable type whose `deinit` destroys values.
-    var deinitOf: NominalTypeDecl? = nil
+    var deinitOf: BridgedASTType? = nil
+    enum Special { case none, weak, existential }
+    /// What an opaque layout is.
+    var special = Special.none
     private var cachedLeaves: [SlwLeaf]?? = .none
 
     /// swift::ValueWitnessFlags::MaxNumExtraInhabitants
@@ -346,7 +352,7 @@ final class SlwLayouts {
         case .genericParam, .dependentMember: return .dynamic()
         case .weakStorage:
             let l = SlwLayout(.opaque, size: 8, align: 8, spare: SlwBits(count: 64))
-            l.isTrivial = false; l.isLoadable = false
+            l.isTrivial = false; l.isLoadable = false; l.special = .weak
             return l
         case .unownedStorage, .unmanagedStorage: return try referenceStorage(n)
         case .moveOnlyWrapped: return try layout(n.children[0])
@@ -440,7 +446,7 @@ final class SlwLayouts {
         }
         let size = 32 + 8 * tables
         let l = SlwLayout(.opaque, size: size, align: 8, spare: SlwBits(count: size * 8), xiCount: SlwLayouts.leastValidPointer, .pointer(offset: 24, bias: 0))
-        l.isTrivial = false; l.isLoadable = false
+        l.isTrivial = false; l.isLoadable = false; l.special = .existential
         return l
     }
 
@@ -488,6 +494,12 @@ final class SlwLayouts {
         let info = declInfo(d), traits = d.nsilTraits
         if traits.contains(.unreferenceableStorage) {
             let i = d.nsilResolve()
+            if i.rawLayoutLike.type == nil, let k = info.rawLayoutParameter, t.node.children.indices.contains(k) {
+                let like = try layout(ast.lower(t.node.children[k], opaquePattern: false))
+                let l = SlwLayout(.opaque, size: like.size, align: like.align, spare: SlwBits(count: like.size * 8))
+                l.isTrivial = false; l.isLoadable = false
+                return l
+            }
             guard i.rawLayoutLike.type != nil else { throw SlwError("the raw layout of " + slwName(t) + " is not known") }
             let subs = t.getContextSubstitutionMap()
             let like = try layout(ast.lower(i.rawLayoutLike.subst(subs), opaquePattern: false))
@@ -517,7 +529,7 @@ final class SlwLayouts {
             }
             l = finish(b, t)
         }
-        if d.nsilResolve().destructor != nil { l.isTrivial = false; l.deinitOf = d }
+        if d.nsilResolve().destructor != nil { l.isTrivial = false; l.deinitOf = t }
         return l
     }
 

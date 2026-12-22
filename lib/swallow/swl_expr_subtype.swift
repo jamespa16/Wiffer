@@ -27,7 +27,7 @@ extension SwlExprChecker {
         case .tuple: return types.operandCount(t) == 0 ? .none : types.flags(t).contains(.hasPack) ? .unknown : .tuple
         case .function: return types.flags(t).contains(.hasPack) ? .unknown : .function
         case .existential: return .existential
-        case .builtin, .opaque, .reference, .integer: return .none
+        case .builtin, .opaque, .reference, .integer, .opened: return .none
         case .param: return .none
         case .member: return hasVariables(t) ? .unknown : .none
         default: return .unknown
@@ -56,8 +56,17 @@ extension SwlExprChecker {
     /// Whether two types are the same, up to their arguments if there are variables in them; nil if that can't be said.
     func isLikelyExact(_ a: SwlType, _ b: SwlType) -> Bool? {
         if !hasVariables(a), !hasVariables(b) { return a == b }
-        if types.kind(a) == .nominal, !isVariableOrMember(b), !types.isTypeParameter(b) { return types.kind(b) == .nominal && types.payload(a) == types.payload(b) }
+        if types.kind(a) == .nominal, !isVariableOrMember(b) { return types.kind(b) == .nominal && types.payload(a) == types.payload(b) }
         return nil
+    }
+
+    /// The generic signature of a declaration that isn't opened yet, and which of the two
+    /// types is written with its parameters. They are not those of the function that is
+    /// being checked, though both may be called `T`.
+    struct SwlPattern {
+        var signature: SwlSignature?
+        var isSource: Bool
+        var flipped: SwlPattern { SwlPattern(signature: signature, isSource: !isSource) }
     }
 
     func superclass(_ t: SwlType) -> SwlType {
@@ -65,17 +74,23 @@ extension SwlExprChecker {
         case .nominal: return decl(t).kind == .class ? sema.superclassType(of: t) : .none
         case .dynamicSelf: return types.typeOperand(t, 0)
         case .param, .member: return signature?.superclass(of: t) ?? .none
-        case .existential: return SwlType(id: types.operand(t, 0))
+        case .existential: return sema.superclass(ofExistential: t)
+        case .opened: return superclass(types.typeOperand(t, 0))
         default: return .none
         }
     }
-    func isSubclass(_ a: SwlType, _ b: SwlType) -> Bool {
+    func isSubclass(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern? = nil) -> Bool {
         var at = a
         while !at.isNone {
-            if isLikelyExact(at, b) == true { return true }
+            if isLikelyExact(at, b, pattern) == true { return true }
             at = superclass(at)
         }
         return false
+    }
+    private func isLikelyExact(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern?) -> Bool? {
+        guard let pattern, types.flags(pattern.isSource ? a : b).contains(.hasParam) else { return isLikelyExact(a, b) }
+        if types.kind(a) == .nominal, !isVariableOrMember(b), pattern.isSource || !types.isTypeParameter(b) { return types.kind(b) == .nominal && types.payload(a) == types.payload(b) }
+        return nil
     }
 
     /// Whether a value of type `a` can be put into the existential `b`.
@@ -101,70 +116,96 @@ extension SwlExprChecker {
         types.isTypeParameter(t) ? signature?.isClass(t) == true : sema.isClassType(t)
     }
 
-    func canConvert(_ a: SwlType, _ b: SwlType) -> Bool {
-        if a == b { return true }
+    /// Whether there is anything that keeps `a` from converting to `b`, up to the arguments of
+    /// types. With a pattern one of them is the type of a parameter or result of an overload.
+    func canConvert(_ a: SwlType, _ b: SwlType, _ pattern: SwlPattern? = nil) -> Bool {
+        let isOpen = pattern != nil && types.flags(pattern!.isSource ? a : b).contains(.hasParam)
+        if a == b, !isOpen { return true }
+        let pattern = isOpen ? pattern : nil
+        let isParameterA = isOpen && pattern!.isSource && types.isTypeParameter(a)
+        let isParameterB = isOpen && !pattern!.isSource && types.isTypeParameter(b)
+        if isParameterA || isParameterB {
+            // What it has to conform to is all that says something.
+            guard let signature = pattern!.signature else { return true }
+            if isParameterB { return isVariableOrMember(a) || signature.protocols(of: b).allSatisfy { couldSupertypeConform(a, $0) } }
+            return isVariableOrMember(b) || signature.protocols(of: a).allSatisfy { couldSubtypeConform(b, $0) }
+        }
         let ka = behavior(a), kb = behavior(b)
         if ka == .unknown || kb == .unknown { return true }
         if ka == kb {
             switch ka {
-            case .none: return isLikelyExact(a, b) ?? true
-            case .class: return isSubclass(a, b)
-            case .array, .set, .optional: return canConvert(argument(a, 0), argument(b, 0))
-            case .dictionary: return canConvert(argument(a, 0), argument(b, 0)) && canConvert(argument(a, 1), argument(b, 1))
+            case .none: return isLikelyExact(a, b, pattern) ?? true
+            case .class: return isSubclass(a, b, pattern)
+            case .array, .set, .optional: return canConvert(argument(a, 0), argument(b, 0), pattern)
+            case .dictionary: return canConvert(argument(a, 0), argument(b, 0), pattern) && canConvert(argument(a, 1), argument(b, 1), pattern)
             case .metatype:
                 let x = argument(a, 0), y = argument(b, 0)
-                if behavior(x) == .class, behavior(y) == .class { return canConvert(x, y) }
-                return isLikelyExact(x, y) ?? true
+                if behavior(x) == .class, behavior(y) == .class { return canConvert(x, y, pattern) }
+                return isLikelyExact(x, y, pattern) ?? true
             case .function:
-                if !canConvert(result(a), result(b)) { return false }
+                if !canConvert(result(a), result(b), pattern) { return false }
                 let x = types.functionParams(a), y = types.functionParams(b)
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && isVariableOrMember(y[0].type) }
                 for (p, q) in zip(x, y) {
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
-                    if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type) == false { return false } }
-                    else if !canConvert(q.type, p.type) { return false }
+                    if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
+                    else if !canConvert(q.type, p.type, pattern?.flipped) { return false }
                 }
                 return true
-            case .inout, .lvalue: return isLikelyExact(argument(a, 0), argument(b, 0)) ?? true
+            case .inout, .lvalue: return isLikelyExact(argument(a, 0), argument(b, 0), pattern) ?? true
             case .tuple:
                 let x = types.tupleElements(a), y = types.tupleElements(b)
-                return x.count == y.count && zip(x, y).allSatisfy { canConvert($0.type, $1.type) }
+                return x.count == y.count && zip(x, y).allSatisfy { canConvert($0.type, $1.type, pattern) }
             case .existential: return fits(a, existential: b)
             default: return true
             }
         }
-        if ka == .lvalue { return kb == .inout ? isLikelyExact(argument(a, 0), argument(b, 0)) ?? true : canConvert(argument(a, 0), b) }
+        if ka == .lvalue { return kb == .inout ? isLikelyExact(argument(a, 0), argument(b, 0), pattern) ?? true : canConvert(argument(a, 0), b, pattern) }
         if ka == .inout { return kb == .pointer || kb == .optional || kb == .lvalue }
         switch kb {
-        case .class: return isSubclass(a, b)
+        case .class: return isSubclass(a, b, pattern)
         case .anyHashable: return true
         case .pointer: return ka == .array || ka == .string
-        case .optional: return canConvert(a, argument(b, 0))
-        case .existential: return fits(a, existential: b)
+        case .optional: return canConvert(a, argument(b, 0), pattern)
+        case .existential:
+            // Which conditions its parameters fulfil isn't known.
+            if isOpen, pattern!.isSource { return types.existentialProtocols(b).allSatisfy { sema.conformance(of: a, to: sema.decls[Int($0)]) != nil || conforms(a, sema.decls[Int($0)]) } }
+            return fits(a, existential: b)
         case .existentialMetatype: return ka == .metatype && fits(argument(a, 0), existential: argument(b, 0))
         default: return false
         }
     }
 
-    /// A type whose supertypes conform to this protocol does itself: neither optionals
-    /// nor AnyHashable conform to it.
-    func isTransitive(_ proto: SwlDecl) -> Bool {
-        if let known = transitiveProtocols[proto.id] { return known }
+    /// Whether a type has to conform to a protocol if one that it converts to does: not if
+    /// what every such type converts to, like its optional, conforms itself.
+    func isTransitive(_ proto: SwlDecl, _ kind: SwlBehavior = .none) -> Bool {
+        let key = Int64(proto.id) << 8 | Int64(kind.rawValue)
+        if let known = transitiveProtocols[key] { return known }
         var answer = !sema.isInvertible(proto) && !sema.isSendable(proto) && !sema.has(proto, sema.names.marker)
-        for d in [optionalDecl, anyHashableDecl] { if let d, sema.conformances(of: d).entries[proto.id] != nil { answer = false } }
-        transitiveProtocols[proto.id] = answer
+        var others: [SwlDecl?] = kind == .optional ? [anyHashableDecl] : [optionalDecl, anyHashableDecl]
+        switch kind {
+        case .none, .class, .dictionary, .set, .optional, .anyHashable, .tuple: break
+        case .string, .array: others += [sema.known("UnsafePointer"), sema.known("UnsafeRawPointer")]
+        case .pointer, .inout: others += ["UnsafePointer", "UnsafeRawPointer", "UnsafeMutablePointer", "UnsafeMutableRawPointer"].map { sema.known($0) }
+        case .function, .metatype, .existentialMetatype, .lvalue, .existential, .unknown: answer = false
+        }
+        if answer { for d in others { if let d, sema.conformances(of: d).entries[proto.id] != nil { answer = false } } }
+        transitiveProtocols[key] = answer
         return answer
     }
+    /// Whether it conforms if its arguments do.
+    private func isDeclaredToConform(_ t: SwlType, _ proto: SwlDecl) -> Bool { conforms(t, proto) || sema.conformance(of: t, to: proto) != nil }
+
     func couldSupertypeConform(_ t: SwlType, _ proto: SwlDecl) -> Bool {
-        if conforms(t, proto) || sema.names.Error == proto.name { return true }
-        let kind = behavior(t)
-        if kind == .none || kind == .function || kind == .tuple { return !isTransitive(proto) }
-        return true
+        let t = isLValue(t) ? argument(t, 0) : t
+        return !isTransitive(proto, behavior(t)) || isDeclaredToConform(rvalue(t), proto)
     }
     func couldSubtypeConform(_ t: SwlType, _ proto: SwlDecl) -> Bool {
-        let kind = behavior(t)
-        if kind == .none || kind == .string || kind == .array { return conforms(t, proto) }
-        return true
+        if sema.isSendable(proto) { return true }
+        switch behavior(t) {
+        case .none, .string, .array, .dictionary, .set, .tuple, .inout, .lvalue: return isDeclaredToConform(isInout(t) ? argument(t, 0) : rvalue(t), proto)
+        default: return true
+        }
     }
 
     /// The least type that both convert to; `any Any` with `isFar` if there is nothing better,

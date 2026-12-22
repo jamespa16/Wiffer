@@ -143,9 +143,10 @@ extension SwlExprChecker {
         guard x.count == y.count else { return .failed }
         for (p, q) in zip(x, y) {
             if p.label != q.label {
-                // Labels can be left out or added, not changed.
-                if kind.strength == 0 || !p.label.isEmpty && !q.label.isEmpty { return .failed }
-                if kind.strength == 1, !p.label.isEmpty { return .failed }
+                // Labels can be left out or added, not changed, except in subtypes.
+                if kind.strength == 0 { return .failed }
+                if kind.strength == 1 { if !q.label.isEmpty, x.contains(where: { $0.label == q.label }) { return .failed } }
+                else if !p.label.isEmpty, !q.label.isEmpty { return .failed }
             }
             require(kind.inner, p.type, q.type, loc)
             if failed { return .failed }
@@ -186,9 +187,14 @@ extension SwlExprChecker {
             guard kind.strength >= 3 || kind.strength == 2 else { return .failed }
             if y.count == 1, y[0].flags.rawValue == 0, x.count > 1 {
                 let whole = resolved(y[0].type)
-                if isVariable(whole) { return .unsolved }
-                guard types.kind(whole) == .tuple, types.operandCount(whole) / 2 == x.count else { return .failed }
-                y = types.tupleElements(whole).map { SwlParam(type: $0.type) }
+                if isVariableOrMember(whole) {
+                    // Whatever it will be, the parameters are its elements.
+                    if x.contains(where: { !$0.flags.isDisjoint(with: [.inout, .variadic]) }) { return .failed }
+                    x = [SwlParam(type: types.tuple(x.map { ($0.type, $0.label) }))]
+                } else {
+                    guard types.kind(whole) == .tuple, types.operandCount(whole) / 2 == x.count else { return .failed }
+                    y = types.tupleElements(whole).map { SwlParam(type: $0.type) }
+                }
                 score.add(.functionConversion)
             } else if x.count == 1, y.count == 0, resolved(x[0].type) == .void {
                 x = []
@@ -216,6 +222,10 @@ extension SwlExprChecker {
 
     private func convert(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let ka = types.kind(a), kb = types.kind(b)
+        // What a closure without `return` gives where nothing is wanted.
+        if loc.part == .contextual, body[loc.node].flags.contains(.impliedResult), kind.strength >= 2 {
+            if b == .void || a == types.never { score.add(.functionConversion); return .solved }
+        }
         var list: [SwlRestriction] = []
         if ka == kb {
             switch ka {
@@ -224,13 +234,14 @@ extension SwlExprChecker {
             case .metatype: return structure(a, b, kind, loc)
             case .nominal where types.payload(a) == types.payload(b): list.append(.deepEquality)
             case .existential, .existentialMetatype: break
+            case .builtin: return structure(a, b, .bind, loc)
             default: if a == b { return .solved }
             }
         }
         let ba = behavior(a), bb = behavior(b)
         if ba == .class || types.isTypeParameter(a) || ka == .existential, bb == .class, !superclass(a).isNone || ka == .dynamicSelf { if types.payload(a) != types.payload(b) || ka != kb { list.append(.superclass) } }
         if kb == .existential { list = ka == .existential && a == b ? [.deepEquality] : [.existential] }
-        if kb == .existentialMetatype { return ka == .metatype || ka == .existentialMetatype ? later(.subtype, argument(a, 0), argument(b, 0), loc) : .failed }
+        if kb == .existentialMetatype, ka == .metatype || ka == .existentialMetatype { return later(.subtype, argument(a, 0), argument(b, 0), loc) }
         if kind.strength >= 1, ba == bb {
             if ba == .array { list.append(.arrayUpcast) }
             if ba == .dictionary { list.append(.dictionaryUpcast) }
@@ -266,10 +277,6 @@ extension SwlExprChecker {
             }
             _ = inner
         }
-        // What a closure without `return` gives where nothing is wanted.
-        if loc.part == .contextual, body[loc.node].flags.contains(.impliedResult), kind.strength >= 2 {
-            if b == .void || a == types.never { score.add(.functionConversion); return .solved }
-        }
         if list.isEmpty { return a == types.never && loc.part == .ternary ? .failed : .failed }
         if list.count == 1 { return simplify(restriction: list[0], a, b, kind, loc) }
         var made: [SwlChoice] = []
@@ -297,6 +304,13 @@ extension SwlExprChecker {
     func simplify(restriction r: SwlRestriction, _ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         func note() { restrictions.append((a, b, r)) }
         func wraps() -> Int { max(0, optionalDepth(b) - optionalDepth(a)) }
+        // Better inside of a closure than around it.
+        if loc.inFunction {
+            switch r {
+            case .none, .deepEquality, .pointerToPointer, .arrayUpcast, .setUpcast, .dictionaryUpcast: break
+            default: score.add(.functionConversion)
+            }
+        }
         switch r {
         case .none: return .failed
         case .deepEquality: return structure(a, b, .bind, loc)
@@ -316,7 +330,7 @@ extension SwlExprChecker {
                 }
             }
             if failed || !fits(a, existential: b) { return .failed }
-            if types.existentialProtocols(b).isEmpty, types.operand(b, 0) < 0 { score.add(.emptyExistential) }
+            if r == .existential, kind.strength >= SwlConstraintKind.conversion.strength, types.existentialProtocols(b).isEmpty, types.operand(b, 0) < 0 { score.add(.emptyExistential) }
             note()
             return .solved
         case .valueToOptional:
@@ -379,14 +393,42 @@ extension SwlExprChecker {
     // MARK: Other relations
 
     func simplifyConformance(_ c: SwlConstraint) -> SwlMatchResult {
+        let out = simplify(conformance: c)
+        if case .solved = out, c.kind == .conforms || c.kind == .literal {
+            let type = rvalue(resolved(c.a)), proto = sema.decls[Int(c.proto)]
+            if isUnavailable(type, proto) { score.add(sema.isSendable(proto) ? .missingConformance : .unavailable) }
+        }
+        return out
+    }
+    /// Whether what says that a type conforms can't be used here.
+    func isUnavailable(_ type: SwlType, _ proto: SwlDecl) -> Bool {
+        guard let nominal = nominal(type), nominal.kind != .protocol, let entry = sema.conformances(of: nominal).entries[proto.id], entry.context.kind == .extension else { return false }
+        return sema.isUnavailable(entry.context, from: context)
+    }
+    private func simplify(conformance c: SwlConstraint) -> SwlMatchResult {
         let type = resolved(c.a)
         let proto = sema.decls[Int(c.proto)]
         if isVariableOrMember(type) { return .unsolved }
         let value = rvalue(type)
         if value.isError { return .failed }
         if c.kind == .transitivelyConforms {
-            if types.kind(value) == .lvalue || types.kind(value) == .function || types.kind(value) == .tuple { return isTransitive(proto) && types.kind(value) != .lvalue ? .failed : .solved }
-            return behavior(value) == .none && isTransitive(proto) && !conforms(value, proto) ? .failed : .solved
+            // A composition could stand for its class or one of its protocols, and of the
+            // pointers there are too many.
+            if types.contains(value, { self.types.kind($0) == .existential && self.types.existentialProtocols($0).count + (self.types.operand($0, 0) >= 0 ? 1 : 0) > 1 }) { return .solved }
+            if pointerKind(value) != nil { return .solved }
+            if conforms(value, proto) || sema.conformance(of: value, to: proto) != nil { return .solved }
+            // What it converts to would only make a worse solution.
+            if let bestScore, score == bestScore { return .failed }
+            var others = [object(value) == nil ? optionalDecl : nil, anyHashableDecl]
+            if value == stringType || behavior(value) == .array { others += [sema.known("UnsafePointer"), sema.known("UnsafeRawPointer")] }
+            if isInout(type) { others += ["UnsafePointer", "UnsafeRawPointer", "UnsafeMutablePointer", "UnsafeMutableRawPointer"].map { sema.known($0) } }
+            return others.contains { $0 != nil && sema.conformances(of: $0!).entries[proto.id] != nil } ? .solved : .failed
+        }
+        if c.kind == .literal, isInlineArray(value) {
+            // Of an array literal: with as many elements as are written.
+            guard body[c.loc.node].kind == .array else { return .failed }
+            let count = resolved(types.typeOperand(value, 0)), written = types.integer(body.children(c.loc.node).count)
+            return isVariable(count) ? later(.bind, count, written, c.loc) : count == written ? .solved : .failed
         }
         if c.kind == .literal, types.kind(value) == .nominal || types.kind(value) == .dynamicSelf || types.isTypeParameter(value) || types.kind(value) == .opaque {
             guard conforms(value, proto) else { return .failed }
@@ -410,11 +452,12 @@ extension SwlExprChecker {
     /// A requirement of a generic declaration, with what stands for its parameters.
     func require(_ r: SwlRequirement, _ params: [SwlDecl], _ args: [SwlType], _ loc: SwlLoc) {
         if failed { return }
-        let subject = sema.substitute(r.subject, params, args)
+        // As it is spelled here: `S.Element` can be another parameter's.
+        let subject = reduce(sema.substitute(r.subject, params, args))
         switch r.kind {
         case .conformance: requireConformance(subject, r.proto!, loc)
-        case .sameType: require(.bind, subject, sema.substitute(r.type, params, args), loc)
-        case .superclass: require(.subtype, subject, sema.substitute(r.type, params, args), loc)
+        case .sameType: require(.bind, subject, reduce(sema.substitute(r.type, params, args)), loc)
+        case .superclass: require(.subtype, subject, reduce(sema.substitute(r.type, params, args)), loc)
         case .layout:
             let c = SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc)
             add(c, active: true)
@@ -453,9 +496,7 @@ extension SwlExprChecker {
         guard let proto = sema.known("Sequence"), let element = sema.associatedType(types.name("Element"), in: proto) else { return .failed }
         var type = sequence
         if types.kind(type) == .existential {
-            // `for x in s` opens it.
-            let opened = fresh(c.loc.with(.parameter), .noescape)
-            openings.append(SwlOpening(loc: c.loc, variable: Int32(index(opened)), existential: type))
+            // `for x in s` would open it.
             return .failed
         }
         if types.kind(type) == .dynamicSelf { type = types.typeOperand(type, 0) }

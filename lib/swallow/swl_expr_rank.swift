@@ -131,6 +131,9 @@ extension SwlExprChecker {
                 if nominal(ta).map({ types.text($0.name) == "_OptionalNilComparisonType" }) == true { x += 1 }
             }
         }
+        #if SWL_TRACE
+        trace("compare \(i) \(j): \(x) \(y) refines \(refinesA) \(refinesB) preferred " + a.preferred.map { "\($0.serial) \(sema.text($0.type))" }.joined(separator: ", ") + " | " + b.preferred.map { "\($0.serial) \(sema.text($0.type))" }.joined(separator: ", "))
+        #endif
         if x == y {
             if refinesA { x += 1 }
             if refinesB { y += 1 }
@@ -242,7 +245,8 @@ extension SwlExprChecker {
             if at < na { return false }
             if trailing, !add(pa.last!, pb.last!) { isWrong = true }
         }
-        if !isWrong, !failed {
+        // Also those that adding the constraints has made already.
+        if !isWrong, !failed, score[.valueToOptional] == 0 {
             var solutions: [SwlSolution] = []
             let m = mark()
             solve(&solutions, m)

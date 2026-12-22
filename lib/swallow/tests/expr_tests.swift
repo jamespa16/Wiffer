@@ -7,11 +7,22 @@ private let swlExprCases = "lib/swallow/tests/expr/"
 func swlExprTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     t.section("checker: bodies")
-    for name in ["calls", "statements"] { swlTestBodies(t, stdlib, name) }
+    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
+    // The statements of a main file see what is private to it.
+    let main = """
+        private let secret = 3; fileprivate struct P { fileprivate var a = 1; private(set) var c = 3 }; private func p() -> P { P() }
+        fileprivate var pp = p(); pp.a = secret; let s = pp.a + pp.c
+        """
+    let program = swlSema(stdlib, [SwlSource(path: "main.swift", bytes: Array(main.utf8))])
+    program.checkAll(program.modules[2])
+    program.expressionFacts(of: program.modules[2], { _ in })
+    t.equal(swlErrors(program), "", "private declarations in a main file")
     t.section("checker: hostile bodies")
     swlTestHostileBodies(t, stdlib)
+    t.section("checker: stack of bodies")
+    swlTestBodyStack(t, stdlib)
     t.section("checker: fuzz of bodies")
     swlTestExprFuzz(t, stdlib)
 }
@@ -63,6 +74,8 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
+        ("a long key path", "final class K { var n: K { self } }\nlet a = \\K" + String(repeating: ".n", count: 300) + "\nfunc f(_ k: [K]) -> [K] { k.map(\\" + String(repeating: ".n", count: 300) + ") }", false),
+        ("a wrong escape between interpolations", "let a = 1\nlet b = \"\\(a) \\q \\(a)\"", true),
         ("closures that need each other", "func f() { let a = { b() }; let b = { a() }; _ = (a, b) }", true),
     ]
     var slowest = (0, "")
@@ -85,6 +98,60 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
     }
 }
 
+/// What the checker needs of a stack of 1 MB: at most half, whatever the front end lets
+/// through. Brackets nest up to 96 deep; chains without them are up to 768 long.
+private func swlTestBodyStack(_ t: Tests, _ stdlib: [SwlSource]) {
+    let before = """
+        func g<T>(_ a: T) -> T { a }; func h(_ f: () -> Int) -> Int { f() }; func v(_ f: () -> Void) {}; func th() throws -> Int { 1 }
+        final class C { var c: C; var o: C?; var n = 0; init(_ c: C) { self.c = c }; func m() -> C { self }; subscript(i: Int) -> C { self }; func w(_ f: (C) -> C) -> C { self } }
+        func body(_ c: C, _ b: Bool, _ x: Int, _ s: String, _ y: Int?, _ z: inout Int) throws { 
+        """
+    // In brackets, then chains.
+    let nests: [(name: String, open: String, middle: String, close: String)] = [
+        ("parentheses", "(", "1", ")"), ("parenthesised +", "(x + ", "1", ")"), ("calls", "g(", "1", ")"), ("tuples", "(1, ", "2", ")"), ("subscripts", "c[(", "1", ", 0).1]"),
+        ("array literals", "[", "1", "]"), ("dictionary literals", "[1: ", "2", "]"), ("closures", "{ ", "1", " }"), ("closures of two", "{ _ = 1; return ", "1", " }"), ("trailing closures", "h { ", "1", " }"),
+        ("closures with a statement", "v { v { }; ", "", " }"), ("methods' closures", "c.w { $0.w { $0 }.w { _ in ", "c", " } }"), ("string interpolation", "\"\\(", "1", ")\""),
+        ("if", "if b { ", "", " }"), ("if as a value", "if b { ", "1", " } else { 2 }"), ("while", "while b { ", "", " }"), ("do", "do { ", "", " } catch { }"), ("do that throws", "do { _ = try th(); ", "", " } catch { }"),
+        ("switch", "switch x { case 1: ", "break", "; default: break }"), ("switch as a value", "switch x { case 1: ", "1", "; default: 2 }"), ("for", "for _ in 0..<x { ", "", " }"),
+        ("functions", "func f() { ", "", " }"), ("structs with functions", "struct A { func f() { ", "", " } }"),
+    ]
+    let chains: [(name: String, open: String, middle: String, close: String)] = [
+        ("x + x", "", "x", " + x"), ("1 + 1", "", "1", " + 1"), ("strings", "", "s", " + \"a\""), ("b && b", "", "b", " && b"), ("y ?? y", "y ?? ", "1", ""), ("? :", "b ? 1 : ", "2", ""),
+        ("members", "", "c", ".c"), ("calls of members", "", "c", ".m()"), ("closures of members", "", "c", ".w { $0 }"), ("subscripts of members", "", "c", "[1]"), ("optional members", "", "c", ".o!"), ("optional chains", "", "c.o", "?.o"),
+        ("key paths", "", "\\C.c", ".c"), ("try", "try ", "th()", ""), ("as", "", "1", " as Int"), ("else if", "if b { } else ", "{ }", ""), ("comparisons", "", "x == 1", " || x == 1"), ("unary", "-(x) + ", "1", ""), ("assignments", "z = ", "1", ""),
+    ]
+    var worst = (0, "")
+    for (n, list) in [(12, nests), (30, nests), (45, nests), (94, nests), (20, chains), (250, chains), (700, chains)] {
+        let sources = list.enumerated().map { i, nest in
+            SwlSource(path: "n\(i).swift", bytes: Array((before + String(repeating: nest.open, count: n) + nest.middle + String(repeating: nest.close, count: n) + "\n}\n").utf8))
+        }
+        let sema = swlSema(stdlib, sources)
+        for (i, nest) in list.enumerated() {
+            let module = sema.modules[2 + i], start = hostMillis()
+            let used = swlOnStack(1 << 20) { sema.expressionFacts(of: module, { _ in }) }
+            let took = hostMillis() - start
+            t.check(used > 0 && used < 512 << 10, "stack: \(nest.name) x \(n)", "\(used >> 10) KB")
+            t.check(took < 10_000, "time: \(nest.name) x \(n)", "\(took) ms")
+            if used > worst.0 { worst = (used, "\(nest.name) x \(n)") }
+            if getenv("WIFFER_SWALLOW_STACK") != nil {
+                let message = sema.diagnostics.first { sema.front.files[$0.file].path == "n\(i).swift" }?.message ?? ""
+                print("checker: \(nest.name) x \(n): \(used >> 10) KB, \(took) ms \(message)")
+            }
+        }
+    }
+    // Initial values that need each other, each from as deep as it can be.
+    for (name, open, close, n) in [("variables", "", "", 200), ("variables in closures", "{ ", " }", 90), ("variables in calls", "g(", ")", 90), ("variables in trailing closures", "h { ", " }", 90)] {
+        let lines = (0..<200).map { "let v\($0) = " + String(repeating: open, count: open.isEmpty ? 0 : n) + "v\($0 + 1)" + String(repeating: close, count: close.isEmpty ? 0 : n) }
+        let source = before + "}\n" + lines.joined(separator: "\n") + "\nlet v200 = 1\n"
+        let sema = swlSema(stdlib, [SwlSource(path: "t.swift", bytes: Array(source.utf8))])
+        let used = swlOnStack(1 << 20) { sema.checkAll(sema.modules[2]); sema.expressionFacts(of: sema.modules[2], { _ in }) }
+        t.check(used > 0 && used < 512 << 10, "stack: " + name, "\(used >> 10) KB")
+        if used > worst.0 { worst = (used, name) }
+        print("checker: \(name): \(used >> 10) KB of stack")
+    }
+    print("checker: deepest stack use of a body \(worst.0 >> 10) KB (\(worst.1))")
+}
+
 /// Mutants of the cases, some modules at a time next to the real stdlib: never a trap,
 /// nor a long wait.
 ///
@@ -95,8 +162,8 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    let seeds = ["calls", "statements", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 3, "seeds")
+    let seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    t.equal(seeds.count, 9, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     var slowest = 0, errors = 0, facts = 0
     swlOnStack(1 << 20) {

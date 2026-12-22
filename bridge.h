@@ -143,3 +143,4 @@ static inline uint64_t wm_mmio_read64(const void *p) { return *(const volatile u
 static inline void wm_mmio_write8(void *p, uint8_t v) { *(volatile uint8_t *)p = v; }
 static inline void wm_mmio_write16(void *p, uint16_t v) { *(volatile uint16_t *)p = v; }
 static inline void wm_mmio_write32(void *p, uint32_t v) { *(volatile uint32_t *)p = v; }
+static inline void wm_mmio_write64(void *p, uint64_t v) { *(volatile uint64_t *)p = v; }

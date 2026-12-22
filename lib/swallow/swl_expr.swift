@@ -50,6 +50,7 @@ public struct SwlLoc: Hashable {
         case closureParam, closureResult, closureBody, thrownError
         case contextual, element, dictionaryKey, dictionaryValue, optionalPayload, instance, lvalueObject
         case ternary, pattern, sequence, condition, literal, autoclosure, genericArgument, coercion
+        case keyPathRoot, keyPathValue, keyPathType, keyPathIndex
     }
     var node: Int32
     var part: Part = .node
@@ -128,6 +129,16 @@ final class SwlExprChecker {
     var pendingSwitches: [Int32] = []
     /// Declarations of the functions around a local one.
     var outer: Set<Int32> = []
+    /// Nodes of expressions whose turn hasn't come (`make`), and the types that
+    /// expressions name; `none` is a value.
+    var premade: [SyntaxIdentifier: Int32] = [:]
+    var namedTypes: [SyntaxIdentifier: SwlType] = [:]
+    /// The `let n: Int` of a type or function that the last name looked at means, if it does.
+    var namedValue: SwlDecl?
+    /// What comes out of closures' bodies (swl_stmt_effects.swift).
+    var throwing: [Int32: SwlType] = [:]
+    /// The parameter of a `didSet` that has none written.
+    var oldValue: SwlDecl?
     /// Nodes that something has been reported about.
     var checked: Set<Int32> = []
 
@@ -136,8 +147,8 @@ final class SwlExprChecker {
     var constraints: [SwlConstraint] = []
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
-    /// The types that each constraint was made with.
-    var origins: [(a: SwlType, b: SwlType)] = []
+    /// The types that each constraint was made with, and whether both were unknown.
+    var origins: [(a: SwlType, b: SwlType, areOpen: Bool)] = []
     var trail: [SwlTrail] = []
     var worklist: [Int32] = []
     var score = SwlScore()
@@ -156,6 +167,9 @@ final class SwlExprChecker {
     var typed: [(node: Int32, type: SwlType)] = []
     var matches: [SwlMatch] = []
     var openings: [SwlOpening] = []
+    /// While an expression is rewritten: the existentials that are open for a call or a
+    /// member, with the type of what is in them, by the node of the function.
+    var opened: [Int32: [(existential: Int32, type: SwlType)]] = [:]
     var restrictions: [(from: SwlType, to: SwlType, how: SwlRestriction)] = []
     /// Nodes that got a type only because nothing else was known: `[]` as `[Any]`.
     var defaulted: [Int32] = []
@@ -165,6 +179,11 @@ final class SwlExprChecker {
     var targets: [SwlGoal] = []
     /// Types of closures' parameters and of what is declared in them, while they are open.
     var localTypes: [Int32: SwlType] = [:]
+    /// The local variables that a string with interpolations uses, by its `tap`.
+    var tapUses: [Int32: [Int32]] = [:]
+    var hasEscapingAutoclosure = false
+    /// The variables of capture lists.
+    var captureNames: Set<Int32> = []
     /// The function types of closures.
     var closureInfo: [Int32: SwlType] = [:]
     /// Overloads ruled out by the arguments' labels.
@@ -182,6 +201,8 @@ final class SwlExprChecker {
     var floor: Int32 = 0
     /// The type that `.a` is looked up in, for each such node.
     var chainBases: [Int32: SwlType] = [:]
+    /// The variables that a node has before its parts have a type.
+    var early: [Int32: SwlType] = [:]
     /// The node that each node is in, where that has been needed.
     var parents: [Int32] = []
     /// Whatever failed has been reported.
@@ -199,7 +220,7 @@ final class SwlExprChecker {
 
     // MARK: Answers kept between expressions
     var literalDefaults: [Int32: SwlType] = [:]
-    var transitiveProtocols: [Int32: Bool] = [:]
+    var transitiveProtocols: [Int64: Bool] = [:]
     var memberCache: [SwlMemberKey: [SwlDecl]] = [:]
     var conformCache: [Int64: Bool] = [:]
     var requirementCache: [Int32: [SwlRequirement]] = [:]
@@ -237,6 +258,7 @@ final class SwlExprChecker {
     lazy var characterType = known("Character")
     lazy var optionalDecl: SwlDecl? = sema.known("Optional")
     lazy var arrayDecl: SwlDecl? = sema.known("Array")
+    lazy var keyPathDecls: [SwlDecl?] = ["AnyKeyPath", "PartialKeyPath", "KeyPath", "WritableKeyPath", "ReferenceWritableKeyPath"].map { sema.known($0) }
     lazy var dictionaryDecl: SwlDecl? = sema.known("Dictionary")
     lazy var setDecl: SwlDecl? = sema.known("Set")
     lazy var anyHashableDecl: SwlDecl? = sema.known("AnyHashable")
@@ -270,6 +292,11 @@ final class SwlExprChecker {
     }
     func isNominal(_ t: SwlType, _ d: SwlDecl?) -> Bool { d != nil && types.kind(t) == .nominal && types.payload(t) == d!.id }
     func isNever(_ t: SwlType) -> Bool { t == types.never }
+    /// `InlineArray<n, T>`, by either of its names.
+    func isInlineArray(_ t: SwlType) -> Bool {
+        guard let d = nominal(t), types.operandCount(t) == 2, d.module === sema.swift else { return false }
+        return types.text(d.name) == "InlineArray" || types.text(d.name) == "_InlineArray"
+    }
     /// 0: UnsafePointer, 1: UnsafeMutablePointer, 2: UnsafeRawPointer, 3: UnsafeMutableRawPointer.
     func pointerKind(_ t: SwlType) -> Int? {
         guard types.kind(t) == .nominal else { return nil }
@@ -290,8 +317,12 @@ final class SwlExprChecker {
     func conforms(_ type: SwlType, _ proto: SwlDecl) -> Bool {
         let key = Int64(type.id) << 32 | Int64(proto.id)
         if let known = conformCache[key] { return known }
+        if hasVariables(type) {
+            // What it is made of may still make a conditional one hold.
+            return isVariableOrMember(type) || types.kind(type) != .nominal || sema.conformance(of: type, to: proto) != nil
+        }
         let answer = sema.satisfies(type, proto, signature)
-        if !hasVariables(type) { conformCache[key] = answer }
+        conformCache[key] = answer
         return answer
     }
     /// The canonical spelling of a type here.
