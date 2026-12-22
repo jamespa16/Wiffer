@@ -96,6 +96,7 @@ func typeTables(_ t: Tests, _ list: String, complete: Bool = false) {
             }
         }
         table.addShims()
+        table.endLibrary()
         let library = table.decls.count
         var types: Set<StxType> = []
         t.check(eachItem(ctx, path) { i in
@@ -107,6 +108,8 @@ func typeTables(_ t: Tests, _ list: String, complete: Bool = false) {
         print("  \(path): \(library) stdlib types, \(table.decls.count - library) of its own; \(table.duplicates) duplicates, \(table.unread) lines not read")
         print("    \(r.mentioned) types mentioned, \(r.all) reached: \(r.structs) structs, \(r.enums) enums, \(r.classes) classes, \(r.other) other; "
             + "\(r.trivial) trivial, \(r.nontrivial) not, \(r.unknown.count) unknown; \(r.unresolved.count) unresolved; \(hostMillis() - start) ms")
+        for d in table.decls where d.isDuplicate { print("      declared twice: \(ctx.string(d.path))") }
+        for n in table.shadowed { print("      also in the stdlib: \(ctx.string(n))") }
         if complete { t.check(r.unresolved.isEmpty && r.unknown.isEmpty && table.unread == 0 && r.structs > 50, "a complete type table for \(path)") }
         for x in r.unresolved.prefix(40) { print("      unresolved: \(x)") }
         for x in r.unknown.prefix(10) { print("      unknown: \(x)") }

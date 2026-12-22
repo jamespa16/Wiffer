@@ -2,7 +2,7 @@ func libTests(_ t: Tests) {
     if let p = getenv("SILTEXT_FILES") { files(t, String(cString: p)); return }
     if let p = getenv("SILTEXT_DECLS") { typeTables(t, String(cString: p)); return }
     let dir = "lib/siltext/fixtures/"
-    let printed = ["onone.sil", "osize.sil", "raw.sil", "upstream.sil", "upstream-loc.sil"]
+    let printed = ["onone.sil", "osize.sil", "raw.sil", "upstream.sil", "upstream-loc.sil", "width.sil"]
     var all = RoundTripStats(), texts: [[UInt8]] = []
 
     t.section("fixtures")
@@ -24,6 +24,7 @@ func libTests(_ t: Tests) {
     commentCases(t)
     functionTypes(t)
     typeTableCases(t)
+    shadowCases(t)
     upstreamTests(t)
     fuzz(t, texts)
     if let p = getenv("SILTEXT_CORPUS") { corpus(t, String(cString: p)) }

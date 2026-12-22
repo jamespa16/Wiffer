@@ -11,3 +11,5 @@ Text from the Swift project is Apache 2.0 with the Runtime Library Exception
 (vendor/swift-tests/LICENSE.txt).
 
 handwritten.sil is ours. Each printed file is a selection of items, not a valid module.
+
+width.sil is ours too, as the pinned swiftc prints it.

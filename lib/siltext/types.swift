@@ -651,19 +651,6 @@ struct StxOutput {
     }
 }
 
-/// Columns a character takes, as llvm::sys::unicode::columnWidthUTF8 counts
-/// (its table, reduced to the blocks: wide East Asian and emoji are 2,
-/// combining marks 0).
-func stxWidth(_ v: UInt32) -> Int {
-    switch v {
-    case 0x300...0x36f, 0x200b...0x200f, 0xfe00...0xfe0f, 0xfeff, 0x20d0...0x20f0: return 0
-    case 0x1100...0x115f, 0x2e80...0x303e, 0x3041...0x33ff, 0x3400...0x4dbf, 0x4e00...0x9fff, 0xa000...0xa4cf,
-         0xac00...0xd7a3, 0xf900...0xfaff, 0xfe30...0xfe6f, 0xff00...0xff60, 0xffe0...0xffe6,
-         0x1f300...0x1f64f, 0x1f900...0x1f9ff, 0x20000...0x3fffd: return 2
-    default: return 1
-    }
-}
-
 private struct StxTypeOp {
     enum Kind: UInt8 { case type, name, escapedName, byte, text, string }
     var kind: Kind

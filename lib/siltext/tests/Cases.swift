@@ -198,6 +198,21 @@ func typeTableCases(_ t: Tests) {
     }
 }
 
+func shadowCases(_ t: Tests) {
+    t.section("names declared twice")
+    let ctx = StxContext(), table = StxTypeTable(ctx)
+    let cell = ctx.internType(.name, name: ctx.intern("Cell"))
+    table.add(bytes("struct Cell {\n  @_hasStorage var object: Builtin.NativeObject { get }\n}\nstruct Other {\n}\n"))
+    table.endLibrary()
+    table.add(bytes("struct Cell {\n  @_hasStorage var glyph: Builtin.Int8 { get }\n}\n"))
+    t.equal(ctx.string(table.members(cell)?.fields.first?.name ?? .none), "glyph", "the program's type hides the library's")
+    t.check(table.triviality(cell) == .trivial && table.shadowed.count == 1 && table.duplicates == 0, "and it is reported")
+    table.add(bytes("typealias Other = Cell\n"))
+    t.check(table.canonical(ctx.internType(.name, name: ctx.intern("Other"))) == cell, "a program's typealias hides a library type")
+    table.add(bytes("struct Cell {\n}\n"))
+    t.equal(table.duplicates, 1, "two in one module are counted")
+}
+
 /// The file cut into items, as fuzzer seeds.
 func seeds(_ text: [UInt8]) -> [[UInt8]] {
     var out: [[UInt8]] = [], start = 0, i = 0

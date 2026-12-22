@@ -13,6 +13,7 @@
 //   uses.swift      value numbering, use lists, predecessors, loop headers
 //   print.swift     model -> text
 //   reader.swift    StxReader: a file as a stream of top-level items
+//   width.swift     columns of characters (generated)
 //   float.swift     the comment of a float_literal
 //   decls.swift     the Swift declarations in a file's header
 //   typetable.swift StxTypeTable: fields, cases and triviality of types, from them

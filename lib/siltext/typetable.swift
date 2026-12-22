@@ -6,11 +6,16 @@ final class StxTypeTable {
     var decls: [StxTypeDecl] = []
     /// Lines of the header that declare something and couldn't be read.
     var unread = 0
-    /// Decls with the path of an earlier one.
+    /// Decls with the path of an earlier one of the same module.
     var duplicates = 0
+    /// Paths of the library that the program declares too. Its own type is what
+    /// the name finds. SIL doesn't qualify the other, so if inlined library code
+    /// uses that one as well, the text alone can't tell them apart.
+    private(set) var shadowed: [StxName] = []
+    private var libraryCount = 0
     var indirectEnums: Set<Int> = []
     private var byPath: [StxName: Int] = [:]
-    private var aliases: [StxName: (parameters: [StxName], type: StxType)] = [:]
+    private var aliases: [StxName: (parameters: [StxName], type: StxType, isLibrary: Bool)] = [:]
     private var trivial: [StxType: StxTriviality] = [:]
     private let optional, array, dictionary, inlineArray, anyObject, anyType: StxName
 
@@ -30,7 +35,10 @@ final class StxTypeTable {
 
     func declare(_ d: StxTypeDecl) -> Int {
         var d = d
-        if byPath[d.path] != nil { d.isDuplicate = true; duplicates += 1 } else { byPath[d.path] = decls.count }
+        if let i = byPath[d.path], i >= libraryCount { d.isDuplicate = true; duplicates += 1 } else {
+            if byPath[d.path] != nil { shadowed.append(d.path) }
+            byPath[d.path] = decls.count
+        }
         decls.append(d)
         return decls.count - 1
     }
@@ -54,8 +62,19 @@ final class StxTypeTable {
         add(Array(UnsafeBufferPointer(start: text.utf8Start, count: text.utf8CodeUnitCount)))
     }
 
+    /// What was added so far is the library; the program's declarations follow.
+    func endLibrary() { libraryCount = decls.count; trivial = [:] }
+
     func addAlias(_ path: StxName, _ parameters: [StxName], _ type: StxType) {
-        if aliases[path] == nil { aliases[path] = (parameters, type) }
+        let isLibrary = libraryCount == 0
+        if let a = aliases[path], a.isLibrary == isLibrary { return }
+        // A program's alias hides a type or alias of the library.
+        if !isLibrary, let i = byPath[path] {
+            if i >= libraryCount { return }
+            byPath[path] = nil
+            shadowed.append(path)
+        }
+        aliases[path] = (parameters, type, isLibrary)
     }
 
     /// `Dictionary<Key, Value>._Variant` -> `Dictionary._Variant`; none if it
