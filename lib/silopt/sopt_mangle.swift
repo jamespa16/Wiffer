@@ -159,7 +159,7 @@ extension BridgedPassContext {
     let isPrivate = from.linkage == .private && !from.isAnySerialized
     guard let f = module.makeFunction(String(specializedName), module.ast.silFunctionType(t), linkage: isPrivate ? .Private : .Shared,
                                       signature: preserveGenericSignature ? original.node.signature : BridgedGenericSignature(),
-                                      hasOwnership: from.hasOwnership) else {
+                                      hasOwnership: from.hasOwnership, before: from) else {
       fatalError("silopt: there is a function of this name already")
     }
     let n = original.node

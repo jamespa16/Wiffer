@@ -1,17 +1,21 @@
 // Upstream's test/SILOptimizer (vendor/swift-tests): reads the RUN lines of the .sil files,
 // runs the passes that they name on what lib/silload makes of the file, checks the result
-// with the verifiers, and with FileCheck if there is a printer (`stPrinter`).
+// with the verifiers, and compares what lib/silload prints with the file's FileCheck lines.
 //
 //   SILOPT_ROOT=dir      other files than vendor/swift-tests/SILOptimizer
 //   SILOPT_ONLY=name     only files whose name contains it; prints what happens to each run
-//   SILOPT_PRINT=1       and the functions afterwards (nsilDescribe)
+//   SILOPT_PRINT=1       and the module afterwards
 //   SILOPT_ORACLE=path   runs upstream's sil-opt with the same command, loads what it
-//                        prints, and compares the functions with ours (nsilDescribe)
+//                        prints, and compares the functions with ours
 
-/// The module as `sil-opt` prints it; the argument: with types (-sil-print-types). Nil:
-/// there is no printer yet, and nothing is compared.
-typealias StPrinter = (SldLoader, [StxItem], Bool) -> [UInt8]
-var stPrinter: StPrinter? = nil
+/// The module as `sil-opt` prints it.
+private func stPrint(_ l: SldLoader, _ items: [StxItem], types: Bool) -> [UInt8] {
+    let p = SldPrinter(l)
+    p.printsTypes = types
+    return p.text(declarations: items.filter { i in
+        switch i { case .declaration, .imports: return true; default: return false }
+    })
+}
 
 /// One RUN line with sil-opt in it.
 struct StUpstreamRun {
@@ -210,11 +214,6 @@ private func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstre
     if run.opaqueValues { l.module.hasLoweredAddresses = false }
     l.module.ast.features = run.features
     let e = l.load(items).first
-    // Only [ossa] functions have ownership.
-    for i in items {
-        guard case .function(let f) = i, !f.attributes.contains(where: { l.ctx.string(l.ctx[$0].name) == "ossa" }) else { continue }
-        l.module.function(named: l.ctx.string(f.name))?.bridged.node.flags.remove(.hasOwnership)
-    }
     body(l, e)
     withExtendedLifetime(l) {}
 }
@@ -222,10 +221,11 @@ private func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstre
 /// The functions' bodies by name, as text. The names of new functions, which are not
 /// upstream's (sopt_mangle.swift), are left out of the text, and those functions are named
 /// by it.
-private func stBodies(_ m: NsilModule, _ input: Set<String>) -> [String: String] {
+private func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] {
     var r: [String: String] = [:]
+    let m = l.module, printer = SldPrinter(l)
     for f in m.functions where f.isDefinition {
-        let text = Array(nsilDescribe(f.bridged).utf8), name = f.name.string
+        let text = printer.text(f, comments: false), name = f.name.string
         var out: [UInt8] = [], i = 0, opened: [String] = []
         while i < text.count {
             guard text[i] == UInt8(ascii: "@") else { out.append(text[i]); i += 1; continue }
@@ -272,7 +272,7 @@ private func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ li
     var r: [String: String] = [:], problem = ""
     stLoad(library, items, run) { l, e in
         if let e { problem = "load: \(e.message)" }
-        r = stBodies(l.module, input)
+        r = stBodies(l, input)
     }
     return (r, problem)
 }
@@ -291,11 +291,11 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
         s.clock += Int(clock() - start)
-        if verbose && getenv("SILOPT_PRINT") != nil { for f in l.module.functions { print(nsilDescribe(f.bridged)) } }
+        if verbose && getenv("SILOPT_PRINT") != nil { print(String(decoding: stPrint(l, items, types: run.printsTypes), as: UTF8.self)) }
         if let e = m.errors.first { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
         s.clean += 1
         if let tool = getenv("SILOPT_ORACLE") {
-            let theirs = stOracle(String(cString: tool), path, run, library, input), ours = stBodies(l.module, input)
+            let theirs = stOracle(String(cString: tool), path, run, library, input), ours = stBodies(l, input)
             if theirs.functions.isEmpty { result = "oracle: " + theirs.problem }
             for (name, text) in theirs.functions.sorted(by: { $0.key < $1.key }) {
                 if ours[name] == text { s.same += 1; continue }
@@ -308,9 +308,9 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
                 if verbose { print("    only here: \(input.contains(name) ? name : "a new function")"); if getenv("SILOPT_PRINT") != nil { print(text) } }
             }
         }
-        if let print = stPrinter, let options = run.check {
+        if let options = run.check {
             s.compared += 1
-            if let e = StFileCheck(text, options).run(print(l, items, run.printsTypes)) { result = "FileCheck: " + e; return }
+            if let e = StFileCheck(text, options).run(stPrint(l, items, types: run.printsTypes)) { result = "FileCheck: " + e; return }
             s.matched += 1
         }
     }

@@ -49,6 +49,15 @@ public struct BridgedBuilder {
     }
   }
 
+  private var insertionFunction: NsilFunctionNode? {
+    switch insertAt {
+    case .beforeInst: let b = nsilBlock(nsilInst(insertionObj).parent!); return b.isInGlobal ? nil : b.parent?.getAs(NsilFunctionNode.self)
+    case .endOfBlock: let b = nsilBlock(insertionObj); return b.isInGlobal ? nil : b.parent?.getAs(NsilFunctionNode.self)
+    case .startOfFunction: return insertionObj.getAs(NsilFunctionNode.self)
+    case .intoGlobal: return nil
+    }
+  }
+
   private var regularLocation: NsilLocation {
     var l = loc.location
     if l.kind == .return || l.kind == .implicitReturn || l.kind == .artificialUnreachable { l.kind = .regular }
@@ -68,9 +77,9 @@ public struct BridgedBuilder {
                     _ configure: (NsilInstNode) -> ()) -> Inst {
     let m = module
     let p = m.makeInst(kind, location ?? regularLocation, operands: operands,
-                       typeDependent: mentions.isEmpty ? [] : m.typeDependentOperands(mentions), type: type, extra: extra)
+                       typeDependent: mentions.isEmpty ? [] : m.typeDependentOperands(mentions, in: insertionFunction), type: type, extra: extra)
     let n = nsilInst(p)
-    if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
+    if BridgedInstruction(p).shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands, of: n) }
     configure(n)
     n.retainReferencedFunctions()
     if kind == .structInst || kind == .enumInst { nsilForwardToInit(n, function) }
@@ -113,7 +122,7 @@ public struct BridgedBuilder {
     var d: NsilDetailExtra? = nil
     if !subs.isEmpty() { d = NsilDetailExtra(); d!.substitutions = subs }
     let id = ast.intern(name)
-    return make(.builtinInst, arguments.objects, type, mentions: subs.replacements, extra: d) {
+    return make(.builtinInst, arguments.objects, type, mentions: [type.ast] + subs.replacements, extra: d) {
       $0.setPayload(id.str())
       $0.flags[NsilBit.builtinID] = Int(BridgedInstruction.BuiltinValueKind.nsilFind(name).rawValue)
     }
@@ -491,13 +500,13 @@ public struct BridgedBuilder {
                           _ from: OptionalBridgedInstruction) -> Inst {
     let (e, t) = applyExtra(callee, subs, s, from, arguments.count)
     return make(.applyInst, [callee.obj] + arguments.objects, nsilResultType(t, module.hasLoweredAddresses),
-                mentions: subs.replacements, extra: e, configureApply(subs, isNonThrowing, isNonAsync))
+                mentions: [t] + subs.replacements, extra: e, configureApply(subs, isNonThrowing, isNonAsync))
   }
   public func createTryApply(_ callee: BridgedValue, _ subs: BridgedSubstitutionMap, _ arguments: BridgedValueArray,
                              _ normal: BridgedBasicBlock, _ error: BridgedBasicBlock, _ isNonAsync: Bool,
                              _ s: BridgedGenericSpecializationInformation, _ from: OptionalBridgedInstruction) -> Inst {
-    let (e, _) = applyExtra(callee, subs, s, from, arguments.count)
-    let i = make(.tryApplyInst, [callee.obj] + arguments.objects, mentions: subs.replacements, extra: e,
+    let (e, t) = applyExtra(callee, subs, s, from, arguments.count)
+    let i = make(.tryApplyInst, [callee.obj] + arguments.objects, mentions: [t] + subs.replacements, extra: e,
                  configureApply(subs, false, isNonAsync))
     module.setSuccessors(i.obj, [normal.obj, error.obj])
     return i
@@ -506,7 +515,7 @@ public struct BridgedBuilder {
                                _ isNonThrowing: Bool, _ isNonAsync: Bool, _ s: BridgedGenericSpecializationInformation,
                                _ from: OptionalBridgedInstruction) -> Inst {
     let (e, t) = applyExtra(callee, subs, s, from, arguments.count)
-    let i = make(.beginApplyInst, [callee.obj] + arguments.objects, mentions: subs.replacements, extra: e,
+    let i = make(.beginApplyInst, [callee.obj] + arguments.objects, mentions: [t] + subs.replacements, extra: e,
                  configureApply(subs, isNonThrowing, isNonAsync))
     module.setBeginApplyResults(i.obj, t, function)
     return i
@@ -523,7 +532,7 @@ public struct BridgedBuilder {
     let (e, t) = applyExtra(callee, subs, BridgedGenericSpecializationInformation(), from, captured.count)
     let result = nsilPartialApplyType(t, captured.count, convention, isOnStack: isOnStack, erasedIsolation: !hasUnknownIsolation,
                                       hasExecutionSemantics ? semantics : nil)
-    return make(.partialApplyInst, [callee.obj] + captured.objects, BridgedType(result), mentions: subs.replacements, extra: e) {
+    return make(.partialApplyInst, [callee.obj] + captured.objects, BridgedType(result), mentions: [t] + subs.replacements, extra: e) {
       $0.nsilPayload = Int(bitPattern: subs.map)
       $0.flags[NsilBit.onStack] = isOnStack
       $0.flags[NsilBit.notNested] = !isNested
@@ -723,6 +732,24 @@ public struct NsilInstSpec {
   public init(_ k: NsilInstKind) { kind = k }
 }
 
+extension NsilInstKind {
+  /// Whether upstream gives it operands for the opened types that it mentions
+  /// (`collectTypeDependentOperands`). Others take their types from their operands.
+  var hasTypeDependentOperands: Bool {
+    switch self {
+    case .allocStackInst, .allocPackInst, .allocRefInst, .allocRefDynamicInst, .allocBoxInst, .allocExistentialBoxInst, .bindMemoryInst,
+         .tailAddrInst, .applyInst, .beginApplyInst, .tryApplyInst, .partialApplyInst, .builtinInst, .metatypeInst, .witnessMethodInst,
+         .objCMethodInst, .initExistentialAddrInst, .initExistentialValueInst, .initExistentialRefInst, .initExistentialMetatypeInst,
+         .uncheckedRefCastInst, .uncheckedValueCastInst, .uncheckedAddrCastInst, .uncheckedTrivialBitCastInst, .uncheckedBitwiseCastInst,
+         .upcastInst, .convertFunctionInst, .convertEscapeToNoEscapeInst, .thinToThickFunctionInst, .unconditionalCheckedCastInst,
+         .unconditionalCheckedCastAddrInst, .uncheckedRefCastAddrInst, .checkedCastBranchInst, .checkedCastAddrBranchInst, .keyPathInst,
+         .packLengthInst, .dynamicPackIndexInst, .packPackIndexInst, .scalarPackIndexInst, .openPackElementInst, .packElementGetInst,
+         .tuplePackElementAddrInst, .tuplePackExtractInst, .typeValueInst, .thunkInst: return true
+    default: return false
+    }
+  }
+}
+
 extension NsilModule {
   /// Makes the instruction and adds it to the end of the block. The caller has checked
   /// the numbers of operands, types and successors against the kind; nil if one of them
@@ -769,10 +796,12 @@ extension NsilModule {
       extra!.attributes = s.attributes
     }
 
-    let mentioned = s.formalTypes + s.loweredTypes.map { $0.ast } + s.substitutions.replacements
-      + (s.kind.category == .single && nsilResultTypeIsDependence(s.kind) ? [s.types[0].ast] : [])
-    let dependent = s.typeDependentOperands?.map { $0.bridged.obj }
-      ?? typeDependentOperands(mentioned)
+    var dependent = s.typeDependentOperands?.map { $0.bridged.obj } ?? []
+    if s.typeDependentOperands == nil && s.kind.hasTypeDependentOperands {
+      let mentioned = (isApply ? [s.operands[0].bridged.getType().ast.nsilSubstGenericArgs(s.substitutions)] : [])
+        + s.formalTypes + s.loweredTypes.map { $0.ast } + s.substitutions.replacements + (s.kind.category == .single ? [s.types[0].ast] : [])
+      dependent = typeDependentOperands(mentioned, in: block.bridged.node.isInGlobal || block.bridged.node.parent == nil ? nil : block.bridged.getFunction().node)
+    }
     let p = makeInst(s.kind, s.location.location, operands: operands, typeDependent: dependent,
                      type: category == .single ? s.types[0] : BridgedType(), extra: extra)
     let n = nsilInst(p)
@@ -788,7 +817,7 @@ extension NsilModule {
     let i = BridgedInstruction(p)
     if let o = s.forwardingOwnership { n.storedOwnership = o._bridged } else if s.kind == .markDependenceInst {
       n.storedOwnership = s.operands[0].bridged.getOwnership()
-    } else if i.shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands) }
+    } else if i.shouldBeForwarding() { n.storedOwnership = nsilForwardedOwnership(operands, of: n) }
     n.retainReferencedFunctions()
 
     let b = block.bridged

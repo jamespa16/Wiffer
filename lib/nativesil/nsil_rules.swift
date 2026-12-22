@@ -16,26 +16,13 @@ func nsilMerge(_ a: NsilOwnership?, _ b: NsilOwnership) -> NsilOwnership? {
   return a == .None ? b : nil
 }
 
-/// The ownership that a forwarding instruction with these operands gets.
-func nsilForwardedOwnership(_ operands: [SwiftObject]) -> NsilOwnership {
+/// The ownership that a forwarding instruction with these operands gets. A noncopyable
+/// value made of nothing is owned, though nothing was consumed: destroying it runs its deinit.
+func nsilForwardedOwnership(_ operands: [SwiftObject], of inst: NsilInstNode? = nil) -> NsilOwnership {
+  if operands.isEmpty, let inst, inst.nsilValueType.isMoveOnly() { return .Owned }
   var o: NsilOwnership? = .None
   for p in operands { o = nsilMerge(o, BridgedValue(obj: p).getOwnership()) }
   return o ?? .None     // upstream asserts; the verifier reports it
-}
-
-/// Whether the instruction depends on the archetypes in its result's type: the subclasses of
-/// ...WithTypeDependentOperandsBase in SILInstruction.h. For others an operand has them, too.
-func nsilResultTypeIsDependence(_ k: NsilInstKind) -> Bool {
-  switch k {
-  case .allocBoxInst, .allocExistentialBoxInst, .allocPackInst, .allocPackMetadataInst, .allocRefInst, .allocRefDynamicInst,
-       .allocStackInst, .checkedCastBranchInst, .comMethodInst, .convertEscapeToNoEscapeInst, .convertFunctionInst,
-       .initExistentialAddrInst, .initExistentialMetatypeInst, .initExistentialRefInst, .initExistentialValueInst,
-       .metatypeInst, .objCMethodInst, .openPackElementInst, .packElementGetInst, .packLengthInst, .thinToThickFunctionInst,
-       .thunkInst, .tuplePackElementAddrInst, .typeValueInst, .uncheckedAddrCastInst, .uncheckedBitwiseCastInst,
-       .uncheckedRefCastInst, .uncheckedTrivialBitCastInst, .uncheckedValueCastInst, .unconditionalCheckedCastInst,
-       .upcastInst, .witnessMethodInst: return true
-  default: return false
-  }
 }
 
 /// ValueOwnershipKind::forwardToInit: making a move-only value from trivial ones makes an

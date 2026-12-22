@@ -2,11 +2,9 @@
 // SILGlobalVariable, SILVTable, SILWitnessTable.
 
 /// A SIL module. It owns its functions, globals and tables; the AST context, which
-/// can be shared, must outlive it.
+/// can be shared, lives at least as long.
 public final class NsilModule {
-  public let ast: NsilASTContext
-  /// It belongs to `ast`, which may go before this field is released.
-  unowned(unsafe) public let swiftModule: ModuleDecl
+  public let swiftModule: ModuleDecl
   public var stage = BridgedContext.SILStage.Raw
   /// False in modules with opaque values: `alloc_stack`-free SIL before AddressLowering.
   public var hasLoweredAddresses = true
@@ -46,6 +44,9 @@ public final class NsilModule {
   /// What the verifier found.
   public var verifierErrors: [NsilVerifierError] = []
   private var fileLocations: [NsilFileLocation] = []
+  /// The last one, because stored properties are released in order and everything above
+  /// may refer to the context's declarations.
+  public let ast: NsilASTContext
 
   public init(_ ast: NsilASTContext, swiftModule: ModuleDecl) {
     self.ast = ast
@@ -54,9 +55,10 @@ public final class NsilModule {
 
   deinit {
     for f in functionList { dropAll(f) }
-    for f in functionList { nsilFree(f) }
+    // Initialisers refer to functions.
     for g in globalList { freeGlobal(g) }
-    if let f = globalTypeFunction { nsilFree(f) }
+    for f in functionList { nsilFree(f) }
+    if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
     flushDeleted()
     operandPool.freeAll()
@@ -68,10 +70,11 @@ public final class NsilModule {
   public var functions: [Function] { functionList.map { $0.getAs(Function.self) } }
   public var globals: [GlobalVariable] { globalList.map { $0.getAs(GlobalVariable.self) } }
 
-  /// `type`: a lowered function type. Nil if the name is taken.
+  /// `type`: a lowered function type. Nil if the name is taken. The function goes to the end
+  /// of the module, or to where `before` is.
   public func makeFunction(_ name: String, _ type: BridgedASTType, linkage: BridgedLinkage = .Hidden,
                            signature: BridgedGenericSignature = BridgedGenericSignature(),
-                           hasOwnership: Bool = true) -> Function? {
+                           hasOwnership: Bool = true, before: Function? = nil) -> Function? {
     let id = ast.identifier(name)
     if functionsByName[id] != nil || !type.isLoweredFunction() { return nil }
     let f = Function()
@@ -82,8 +85,10 @@ public final class NsilModule {
     f.nsilLinkage = linkage
     f.flags.set(.hasOwnership, hasOwnership)
     let p = SwiftObject(f)
-    functionList.last?.getAs(NsilFunctionNode.self).nextInModule = p
-    functionList.append(p)
+    let i = before.flatMap { b in functionList.lastIndex(of: SwiftObject(b)) } ?? functionList.count
+    if i < functionList.count { f.nextInModule = functionList[i] }
+    if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = p }
+    functionList.insert(p, at: i)
     functionsByName[id] = p
     return f
   }
@@ -308,6 +313,15 @@ public class NsilFunctionNode: NsilObject {
   public final var nsilScope: NsilDebugScope? = nil
   /// Attributes that no pass asks about, as the text writes them: `[asmname "f"]`.
   public final var nsilOtherAttributes: [BridgedStringRef] = []
+  /// Only for printing. The source's names of the parameters of `signature`; empty: `τ_0_0`.
+  public final var nsilParameterNames: [swift.Identifier] = []
+  /// What upstream's comments say about the declaration: its actor isolation and C name.
+  public final var nsilIsolation = BridgedStringRef()
+  public final var nsilClangName = BridgedStringRef()
+  /// `!function_entry_count(n)`
+  public final var nsilEntryCount: UInt64? = nil
+  /// Only something like a debug scope refers to it; the module doesn't say what it is.
+  public final var nsilIsOnlyMentioned = false
 
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
@@ -325,6 +339,7 @@ public class NsilGlobalNode: NsilObject {
   public final var nsilIsConst = false
   public final var nsilMustBeStatic = false
   public final var nsilOtherAttributes: [BridgedStringRef] = []
+  public final var nsilClangName = BridgedStringRef()
   final var module: NsilModule { nsilModule.takeUnretainedValue() }
 }
 

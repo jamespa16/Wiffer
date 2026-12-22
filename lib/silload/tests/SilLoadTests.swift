@@ -80,16 +80,19 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
     bb0(%0 : @guaranteed $Leaf, %1 : $Builtin.Int1):
       %2 = upcast %0 : $Leaf to $Node
       %3 = begin_borrow %2 : $Node
+      %4 = begin_borrow %3 : $Node
       cond_br %1, bb1, bb2
     bb1:
-      br bb3(%3 : $Node)
+      br bb3(%3 : $Node, %4 : $Node)
     bb2:
-      br bb3(%3 : $Node)
-    bb3(%6 : @guaranteed $Node):
-      %7 = borrowed %6 : $Node from (%0 : $Leaf)
-      end_borrow %7 : $Node
-      %9 = tuple ()
-      return %9 : $()
+      br bb3(%3 : $Node, %4 : $Node)
+    bb3(%8 : @guaranteed $Node, %9 : @reborrow $Node):
+      %10 = borrowed %9 : $Node from (%8 : $Node)
+      %11 = borrowed %8 : $Node from (%0 : $Leaf)
+      end_borrow %10 : $Node
+      end_borrow %11 : $Node
+      %14 = tuple ()
+      return %14 : $()
     }
 
     sil @fields : $@convention(thin) (@guaranteed Leaf, @in_guaranteed Box<Kind>) -> Int {
@@ -129,6 +132,9 @@ func loadCases(_ t: Tests, _ library: StxTypeTable) {
         let phi = Array(g.blocks)[3].arguments[0]
         t.check(Phi(phi)?.isReborrow == true, "@reborrow is added")
         t.check(phi.ownership == .guaranteed, "ownership")
+        t.check(g.hasOwnership && !f.hasOwnership, "[ossa]")
+        let written = Array(g.blocks)[3].arguments[1]
+        t.check(Phi(written)?.isReborrow == true && written.ownership == .guaranteed, "@reborrow without @guaranteed")
         let context = NsilContext(l.module)
         for h in [f, g] { context.function = h; nsilVerify(h, context) }
         t.equal(l.module.verifierErrors.count, 0, "the vendored verifier")
@@ -172,8 +178,22 @@ func errorCases(_ t: Tests, _ library: StxTypeTable) {
     }
 }
 
-/// What NativeSIL or the loader can't do yet, by cause: every other error fails, and so does
-/// a cause that is not needed any more.
+/// Bodies that upstream's own sil-opt rejects as well, for the same reason: tests of passes
+/// that repair them, run with -sil-disable-input-verify, or older than the check.
+let upstreamRejects: [(file: String, functions: [String])] = [
+    ("accesspath_uses_ossa.sil", ["testRootPhiCycle"]),
+    ("borrowed_from_updater.sil", ["introducer_identity", "introducer_trivial", "introducer_revisit_reborrow", "introducer_multiple_borrow", "testSelfIntroducer", "testEnclosingRevisitReborrow", "testLoadBorrow", "testTwoLevels", "testTwoLevelsWithPair", "testTwoLevelReborrow", "test_borrow_accessor", "forwarding_phi1"]),
+    ("break_infinite_loops_unit.sil", ["simple_infinite_loop", "loop_with_phi", "more_complex_cfg", "two_infinite_loops", "nested_infinite_loop"]),
+    ("copy-sinking.sil", ["sink_copies_of_guaranteed_phi"]),
+    ("cse_ossa.sil", ["cse_open_existential_ref_blockarg_implicit_borrow"]),
+    ("dead_code_elimination_nontrivial_ossa.sil", ["dce_dead_guaranteedphi"]),
+    ("silgen_cleanup_complete_ossa.sil", ["unreachable_def", "unreachable_def_2"]),
+    ("simplify_cfg_args_ossa.sil", ["simplify_switch_dont_include_args_nested", "simplify_switch_wrong_args"]),
+    ("simplify_cfg_ossa.sil", ["test_dead_block", "elim_trampoline_loop", "dead_loop", "dont_thread_throw_block", "dont_hang"]),
+    ("simplify_cfg_ossa_switch_enum.sil", ["test_simplify_switch_enum_unreachable4"]),
+    ("simplify_cfg_stress_ossa.sil", ["testit"]),
+]
+
 func upstreamTests(_ t: Tests, _ text: [UInt8]) {
     t.section("vendor/swift-tests/SILOptimizer")
     var s = LoadStats()
@@ -190,7 +210,10 @@ func upstreamTests(_ t: Tests, _ text: [UInt8]) {
     t.check(s.files >= 714, "all 714 files are there", "\(s.files)")
     t.check(s.clean >= 647, "files without errors", "\(s.clean)")
     t.check(s.loaded >= 10_301, "bodies loaded", "\(s.loaded)")
-    t.check(s.verified >= 10_190, "bodies that the vendored verifier accepts", "\(s.verified)")
+    let expected = Set(upstreamRejects.flatMap { x in x.functions.map { "\(x.file) \($0)" } })
+    for r in s.rejected where !expected.contains(r) { t.check(false, "the vendored verifier accepts \(r)") }
+    t.equal(s.rejected.count, expected.count, "bodies that the vendored verifier rejects")
+    t.equal(s.verified + s.rejected.count, s.loaded, "verified")
 }
 
 /// Mutants: nothing in the text may trap the loader.

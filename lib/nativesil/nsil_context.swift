@@ -301,8 +301,12 @@ extension NsilModule {
 
   /// The type-dependent operands for the types an instruction mentions
   /// (lib/SIL/IR/SILInstructions.cpp, TypeDependentOperandCollector).
-  func typeDependentOperands(_ types: [BridgedASTType]) -> [SwiftObject] {
+  /// `f`: the function, whose last argument is the metadata that `@dynamic_self` types need.
+  func typeDependentOperands(_ types: [BridgedASTType], in f: NsilFunctionNode? = nil) -> [SwiftObject] {
     var r: [SwiftObject] = []
+    if let f, types.contains(where: { $0.type != nil && $0.hasDynamicSelf() }), let b = f.firstBlock, let last = nsilBlock(b).nsilArguments.last {
+      return typeDependentOperands(types) + [last]
+    }
     if archetypes.isEmpty { return r }
     for t in types where t.type != nil && t.hasLocalArchetype() {
       ast.forEachLeaf(t) { x in
