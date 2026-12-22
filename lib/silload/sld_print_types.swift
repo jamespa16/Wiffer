@@ -487,6 +487,7 @@ extension SldPrinter {
         var params: [StxTypeElem] = [], flags: UInt8 = 0
         for i in 0..<count {
             var t = type(n.children[i], s)
+            if let p = n.children[i].node.function, n.children[i].node.kind == .function, !p.isNoEscape { t = attributed(t, "escaping") }
             if i < f.parameters.count {
                 let p = f.parameters[i]
                 switch p.convention {
@@ -531,6 +532,10 @@ extension SldPrinter {
         if let p = d.nsilParent?.getAs(Decl.self) as? NominalTypeDecl { path(p, &es) }
         let n = name(d.nsilName), b = ctx.bytes(n)
         var flags = StxElemFlags.path
+        if d.nsilFlags.contains(.isLocal) {
+            es.append(StxTypeElem(label: ctx.intern("<abstract function>"), flags: StxElemFlags.path))
+            flags |= StxElemFlags.joined
+        }
         if let c = b.first, !StxParser.isIdent(c), c != 0x3c || b.count < 2 || !StxParser.isIdent(b[b.startIndex + 1]) { flags |= StxElemFlags.string }
         else if isKeyword(n), !(d is NominalTypeDecl), !(d is ConstructorDecl), !(d is DestructorDecl), !isSubscript(d, n) { flags |= StxElemFlags.labelEscaped }
         es.append(StxTypeElem(label: n, flags: flags))
@@ -546,9 +551,11 @@ extension SldPrinter {
     }
 
     /// `#S.x`: a field, a case, or a type.
-    func reference(_ d: Decl, suffix: StaticString? = nil) -> StxDeclRef {
+    /// `escapes`: a keyword as a name gets backticks.
+    func reference(_ d: Decl, suffix: StaticString? = nil, escapes: Bool = true) -> StxDeclRef {
         var es: [StxTypeElem] = []
         path(d, &es)
+        if !escapes { es[es.count - 1].flags &= ~StxElemFlags.labelEscaped }
         if let suffix { es.append(word(suffix, StxElemFlags.bang)) }
         return StxDeclRef(id: ctx.internType(.declRef, es[...]).id)
     }
@@ -601,7 +608,7 @@ extension SldPrinter {
         while let s = d.nsilSuperclass?.node.decl.decl as? NominalTypeDecl, chain.count < 1000 { chain.append(s); d = s }
         var i = i
         for c in chain.reversed() {
-            if i < c.nsilFields.count { return reference(c.nsilFields[i]) }
+            if i < c.nsilFields.count { return reference(c.nsilFields[i], escapes: false) }
             i -= c.nsilFields.count
         }
         return .none

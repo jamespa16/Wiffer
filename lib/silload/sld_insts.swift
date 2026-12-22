@@ -818,14 +818,15 @@ extension SldLoader {
             guard Int(x.number) + max(1, Int(x.resultCount)) <= b.values.count else { throw SldError("wrong numbers in a transform") }
             try load(x, k < b.body.transformLocations.count ? b.body.transformLocations[k] : nil, into: block, &b)
         }
+        try setUseOrders(&b, transform: i + 1)
     }
 
     // MARK: the order of uses
 
     /// Upstream prints use lists as they are; siltext keeps the ones that aren't in the
     /// usual order.
-    func setUseOrders(_ b: inout SldBody) throws(SldError) {
-        for o in b.body.useOrders where o.transform == 0 {
+    func setUseOrders(_ b: inout SldBody, transform: Int = 0) throws(SldError) {
+        for o in b.body.useOrders where Int(o.transform) == transform {
             guard Int(o.key) < b.values.count, let p = b.values[Int(o.key)] else { continue }
             // By the user's number; one that uses the value twice is there twice.
             var byUser: [SwiftObject: [UnsafeMutablePointer<NsilOperand>]] = [:], count = 0

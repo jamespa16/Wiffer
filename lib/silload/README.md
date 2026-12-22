@@ -34,14 +34,16 @@ opened types, names of pack parameters) and what upstream prints in comments (`n
 ### What printing loses
 
 - Sugar in the interface types of members (`class_method`, vtables, witness tables): `T?`, `[T]`,
-  typealiases, labels, `@escaping`, `T...`. The tests take it out of the original too.
+  typealiases, labels, `@autoclosure`, `T...`. The tests take it out of the original too.
 - The Swift declarations at the top, imports, the list of visible declarations, the map of file
   names. `text(declarations:)` takes them from the caller.
 - `any AnyObject` prints as `AnyObject` (once in upstream's tests).
+- In the witnesses of Error's conformance to itself (`...TS`) upstream's own output has `$*Error`,
+  a protocol as a type. We print `any Error`, which is also what sil-opt makes of it.
 
 ## What doesn't load
 
-None of it is in Wiffer's programs that were tried (hello at Onone, Osize and Raw).
+None of it is in Wiffer's programs.
 
 - ObjC blocks (`init_block_storage_header`), `@_opaqueReturnTypeOf`, differentiability witnesses
   and functions, coverage maps, default override tables, specialized witness tables, builtin
@@ -49,15 +51,23 @@ None of it is in Wiffer's programs that were tried (hello at Onone, Osize and Ra
 - `_ArrayBuffer._storage` and `_HeapBuffer`: upstream's tests are for the macOS standard library;
   ours has `_ContiguousArrayBuffer`.
 - Fields of C and C++ types.
-- A stored function whose type mentions the type's parameters (`let next: (inout State) -> T?`):
-  upstream lowers it as `@substituted <A, B> ...`, NativeSIL's `lower` doesn't.
+- Fields of types that are declared in a function, unless somebody declares them: upstream prints
+  `#<abstract function>Frame.kind`, but not the declaration. `StxTypeTable.add` takes one like any
+  other. Ours are in `tools/swallow/silcorpus/local/<binary>.decls`: a new one in a program needs an
+  entry there, or its functions fail with "the layout of the local type in ... is not known".
 
 ## Tests
 
 `./run.sh --hosttest silload`: fixtures, hand-written modules, one error case per message, all of
 `vendor/swift-tests/SILOptimizer` through the vendored verifier, mutants, and round trips.
 `fixtures/module.sil` is a whole program (`module.swift`), `fixtures/printing.sil` what sil-opt
-makes of hand-written functions, `fixtures/Swift.decls` the standard library's header, trimmed.
+makes of hand-written functions, `fixtures/lowering.sil` how upstream lowers functions that are
+stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had,
+`fixtures/Swift.decls` the standard library's header, trimmed.
+
+`SILLOAD_CORPUS=build/silcorpus` runs every binary that `tools/swallow/silcorpus/corpus.sh` wrote
+instead: each body loaded, verified, printed, compared and erased. `SILLOAD_FORMS=Osize,Raw`
+picks forms (or a directory). It needs `WIFFER_HOSTTEST_MAX_SECS=7200`.
 
 The 32 functions that the vendored verifier rejects are in `upstreamRejects`; sil-opt rejects them
 for the same reasons.

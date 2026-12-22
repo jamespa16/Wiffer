@@ -1,5 +1,6 @@
 func libTests(_ t: Tests) {
     if let p = getenv("SILLOAD_FILES") { loadFiles(t, String(cString: p)); return }
+    if let p = getenv("SILLOAD_CORPUS") { corpus(t, String(cString: p)); return }
     guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let ctx = StxContext(), library = stdlibTypes(ctx, text)
     if let p = getenv("SILLOAD_LIB"), let full = hostReadFile(String(cString: p)) { trimmedHeader(t, ctx, library, full) }
@@ -58,7 +59,11 @@ func fixtures(_ t: Tests, _ library: StxTypeTable) {
     // -module-name module -target x86_64-unknown-none-elf -enable-experimental-feature Embedded
     // printing.sil is what sil-opt makes of hand-written functions: an apply of a type with
     // `@dynamic_self`, opened types, `struct $NC ()`, debug variables with two transforms.
-    for name in ["module.sil", "printing.sil"] {
+    // lowering.sil, from lowering.swift as module.sil from module.swift: functions in stored
+    // properties and payloads, packs, `inout` and `consuming`, `partial_apply` of `@substituted`.
+    // shapes.sil is written by hand from what the corpus has: a global that refers to a later
+    // one, a result with labels, a type in a function, a use order inside a transform.
+    for name in ["module.sil", "printing.sil", "lowering.sil", "shapes.sil"] {
         guard let text = t.readFile("lib/silload/fixtures/" + name) else { continue }
         var s = LoadStats()
         loadFile(library, text, .printed, name, &s, print: true)

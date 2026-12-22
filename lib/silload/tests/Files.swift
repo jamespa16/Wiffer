@@ -6,6 +6,8 @@ struct LoadStats {
     var printed = PrintStats()
     /// `file function` of the bodies that the vendored verifier rejects.
     var rejected: [String] = []
+    /// The same of functions that don't load; of other items, the file and the cause.
+    var notLoaded: [String] = []
     /// Causes, most frequent first, with one example each.
     var errors: [String: (count: Int, example: String)] = [:]
     var verifier: [String: (count: Int, example: String)] = [:]
@@ -17,7 +19,7 @@ struct LoadStats {
 /// The cause without the names in it.
 func generalized(_ message: String) -> String {
     var out: [UInt8] = [], inNumber = false
-    for c in message.utf8.prefix(160) {
+    for c in message.utf8.prefix(400) {
         if c >= 0x30 && c <= 0x39 { if !inNumber { out.append(0x4e) }; inNumber = true; continue }
         inNumber = false
         out.append(c)
@@ -85,8 +87,11 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
                 if case .function(let f) = i {
                     s.functions += 1
                     if f.body != nil { s.bodies += 1 }
-                    _ = tryLoad { () throws(SldError) in functions.append((f, try l.declare(f))) }
-                } else { _ = tryLoad { () throws(SldError) in try l.load(i) } }
+                    if !tryLoad({ () throws(SldError) in functions.append((f, try l.declare(f))) }) { s.notLoaded.append("\(name) \(l.ctx.string(f.name))") }
+                } else {
+                    var cause = ""
+                    if !tryLoad({ () throws(SldError) in do throws(SldError) { try l.load(i) } catch { cause = error.message; throw error } }) { s.notLoaded.append("\(name): \(cause)") }
+                }
             }
         }
         let context = NsilContext(l.module), types = l.table
@@ -95,14 +100,14 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
         var missing = Set<StxName>()      // bodies that don't load: counted there
         for (f, r) in functions where f.body != nil {
             missing.insert(f.name)
-            guard tryLoad({ () throws(SldError) in try l.loadBody(f, r) }) else { continue }
+            guard tryLoad({ () throws(SldError) in try l.loadBody(f, r) }) else { s.notLoaded.append("\(name) \(l.ctx.string(f.name))"); continue }
             missing.remove(f.name)
             s.loaded += 1
             s.instructions += f.body!.insts.count
             if shouldPrint && !hasScopes {
                 if printer == nil { printer = SldPrinter(l) }
                 let item = StxItem.function(printer!.function(r, debugInfo: hasScopes))
-                compare(itemText(l.ctx, withoutSugar(.function(f), types)), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
+                compare(withoutBareError(l.ctx, f, itemText(l.ctx, withoutSugar(.function(f), types))), itemText(l.ctx, item), name + " @" + l.ctx.string(f.name), &s.printed)
             }
             if !verify { continue }
             let n = l.module.verifierErrors.count
@@ -140,6 +145,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
 func report(_ s: LoadStats) {
     print("  \(s.files) files, \(s.clean) without errors; \(s.functions) functions, \(s.bodies) with bodies, \(s.loaded) loaded (\(s.instructions) instructions), \(s.verified) pass the verifier")
     printCauses("errors", s.errors)
+    if getenv("SILLOAD_VERBOSE") != nil { for x in s.notLoaded { print("    not loaded: \(x)") } }
     report(s.printed)
     printCauses("verifier", s.verifier)
     if !s.unknownTypes.isEmpty {

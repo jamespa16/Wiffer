@@ -1,0 +1,90 @@
+sil_stage canonical
+
+import Builtin
+import Swift
+import SwiftShims
+
+struct Words {
+  @_hasStorage var `repeat`: Int { get set }
+  init(repeat: Int)
+}
+
+struct Frame {
+  @_hasStorage var n: Int { get set }
+}
+
+class Outer {
+  private final class Conn {
+    @_hasStorage final let id: Int { get }
+    @objc deinit
+  }
+  @objc deinit
+}
+
+// first
+sil_global hidden [let] @first : $UnsafeMutablePointer<Int> = {
+  %0 = global_addr @second : $*Int                // user: %1
+  %1 = address_to_pointer %0 to $Builtin.RawPointer // user: %2
+  %initval = struct $UnsafeMutablePointer<Int> (%1)
+}
+
+
+// between
+sil_global hidden @between : $Int
+
+
+// second
+sil_global hidden @second : $Int = {
+  %0 = integer_literal $Builtin.Int64, 2          // user: %1
+  %initval = struct $Int (%0)
+}
+
+
+// labelled
+sil @labelled : $@convention(thin) (Int, Words, Frame) -> (a: Int, b: Bool) {
+// %0                                             // user: %7
+// %1                                             // user: %3
+// %2                                             // user: %4
+bb0(%0 : $Int, %1 : $Words, %2 : $Frame):
+  %3 = struct_extract %1, #Words.repeat
+  %4 = struct_extract %2, #<abstract function>Frame.n
+  %5 = integer_literal $Builtin.Int1, 0           // user: %6
+  %6 = struct $Bool (%5)                          // user: %7
+  %7 = tuple $(a: Int, b: Bool) (%0, %6)          // user: %8
+  return %7                                       // id: %8
+} // end sil function 'labelled'
+
+// reordered
+sil @reordered : $@convention(thin) (UnsafeRawPointer, Builtin.Word) -> () {
+// %0                                             // user: %2
+// %1                                             // user: %3
+bb0(%0 : $UnsafeRawPointer, %1 : $Builtin.Word):
+  %2 = struct_extract %0, #UnsafeRawPointer._rawValue // user: %3
+  debug_value (%2, %1), let, name "bytes", argno 1, transform {
+// %0                                             // users: %2, %3
+// %1                                             // user: %3
+  bb0(%0 : $Builtin.RawPointer, %1 : $Builtin.Word):
+    %2 = struct $UnsafeRawPointer (%0)            // user: %5
+    %3 = index_raw_pointer %0, %1                 // user: %4
+    %4 = struct $UnsafeRawPointer (%3)            // user: %5
+    %5 = tuple (%2, %4)                           // user: %6
+    return %5                                     // id: %6
+  }                                               // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'reordered'
+
+// Outer.Conn.__deallocating_deinit
+sil @conn_deinit : $@convention(method) (@owned Outer.Conn) -> () {
+// %0                                             // users: %2, %1
+bb0(%0 : $Outer.Conn):
+  %1 = ref_element_addr [immutable] %0, #Outer.Conn.id
+  dealloc_ref %0                                  // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'conn_deinit'
+
+sil_vtable Conn {
+  #Outer.Conn.deinit!deallocator: @conn_deinit	// Outer.Conn.__deallocating_deinit
+}
+
