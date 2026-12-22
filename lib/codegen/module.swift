@@ -14,6 +14,9 @@ struct CgOptions {
     var features = CgFeatures()
     /// Keep rbp as a frame pointer everywhere (backtraces).
     var framePointers = false
+    /// Functions that use their frame more often than this address it from rbp, though that
+    /// leaves the allocator a register less.
+    var frameBaseUses = 60
     /// One ud2 per trapif instead of one per function, so that the address
     /// says which check failed. CgModule.trapSites lists them.
     var separateTraps = false

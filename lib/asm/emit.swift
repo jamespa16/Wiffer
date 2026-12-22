@@ -125,7 +125,7 @@ final class AsmEmitter {
     let branches = AsmVec<Branch>()
     let labels = AsmVec<Label>()
     let labelRefs = AsmVec<LabelRef>()
-    private let tables = AsmVec<Int32>()        // jump tables: [label, count, targets...]
+    let tables = AsmVec<Int32>()        // jump tables: [label, count, targets...]
     private let out = AsmVec<UInt8>(capacity: 4096)
 
     init() {}

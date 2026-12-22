@@ -40,8 +40,14 @@ final class CgCompiler {
         selector = s
         do throws(CgError) {
             try s.select(f)
-            let rbp = module.options.framePointers || mir.dynamicStack
+            var rbp = module.options.framePointers || mir.dynamicStack
             try alloc.run(noSSE: f.noSSE, framePointer: rbp)
+            if !rbp && module.options.optimize && alloc.usedCalleeSaved & (1 << 5) != 0 && frameUses() > module.options.frameBaseUses {
+                // Its frame is worth a register: once more without rbp, for the emitter.
+                try s.select(f)
+                rbp = true
+                try alloc.run(noSSE: f.noSSE, framePointer: true)
+            }
             if module.options.optimize { forwarder.run(alloc.moves, slots: alloc.slotSizes, place: { alloc.parameterLocation($0) }, home: { alloc.slot(of: $0) }) }
             inspect?(f, mir, alloc.moves)
             if module.options.check {
@@ -53,6 +59,15 @@ final class CgCompiler {
         } catch {
             throw CgError("\(module.symbols[Int(f.symbol)].name): \(error.message)")
         }
+    }
+
+    /// How many operands are in the frame.
+    private func frameUses() -> Int {
+        var n = 0
+        for i in 0..<mir.insts.count where mir.insts[i].memKind == .slot { n += 1 }
+        for k in 0..<mir.operands.count where mir.operands[k].loc >= cgSlotBase { n += 1 }
+        for k in 0..<alloc.moves.count { if alloc.moves[k].src >= cgSlotBase { n += 1 }; if alloc.moves[k].dst >= cgSlotBase { n += 1 } }
+        return n
     }
 
     /// Bytes of working storage, for the tests.
@@ -74,6 +89,7 @@ final class CgCodeEmitter {
     private var usesRBP = false, dynamic = false
     /// rbp is `bias` bytes above rsp and the frame is addressed from it.
     private var basedOnRBP = false, bias: Int32 = 0
+    private var carry = false
     private let slotUses = CgVec<Int32>()
     private var adjust: Int32 = 0           // bytes pushed at the moment
     private var trapLabel: Int32 = -1
@@ -112,6 +128,7 @@ final class CgCodeEmitter {
                     e.jcc(x.cc ^ 1, thread[Int32(m.insts[i + 1].imm)])
                     break
                 }
+                carry = (x.op == .aluRI) && readsCarry(after: i)
                 switch x.op {
                 case .jmp where i + 1 == end:
                     let to = thread[Int32(x.imm)]
@@ -130,7 +147,7 @@ final class CgCodeEmitter {
         for b in 0..<nb where thread[b] != Int32(b) { e.bind(Int32(b)) }
         if trapLabel >= 0 { e.bind(trapLabel); e.ud2() }
         for t in traps { e.bind(t.label); e.ud2() }
-        if module.options.mergeTails { e.mergeTails() }
+        if module.options.mergeTails { e.mergeTails(); e.threadJumps() }
         if !e.finish() { throw CgError("a label was never placed, or the function is over 1 GiB") }
         for t in traps { module.trapSites.append(CgTrapSite(symbol: f.symbol, offset: Int32(e.offset(of: t.label)), inst: t.inst)) }
         try write(f)
@@ -146,6 +163,20 @@ final class CgCodeEmitter {
         module.stats.moves += moves.count
         module.stats.rematerialised += alloc.remats
         module.stats.frameBytes += Int(frameSize + pushed)
+    }
+
+    /// inc and dec leave the carry flag as it was: whether somebody wants what `add` puts there.
+    private func readsCarry(after i: Int32) -> Bool {
+        var j = i + 1, some = false
+        let n = Int32(m.insts.count)
+        while j < n && m.insts[j].op == .head && m.insts[j].keepFlags { j += 1 }
+        while j < n && m.insts[j].readsFlags {
+            let y = m.insts[j]
+            some = true
+            if y.op == .aluRR || y.op == .aluRI || (y.cc & 15) >> 1 == 1 || (y.cc & 15) >> 1 == 3 { return true }
+            j += 1
+        }
+        return !some && m.insts[i].keepFlags
     }
 
     private func write(_ f: CgFunction) throws(CgError) {
@@ -438,11 +469,14 @@ final class CgCodeEmitter {
         case .aluRR:
             let s = rm(x, 2)
             if s.isReg { e.alu(sub, size, .reg(r(x, 0)), Int(s.base)) } else { e.aluLoad(sub, size, r(x, 0), s) }
-        case .aluRI: e.aluImm(sub, size, .reg(r(x, 0)), imm)
+        case .aluRI:
+            if imm == 1 || imm == -1, sub == 0 || sub == 5, !carry { e.incdec(dec: (sub == 5) == (imm == 1), size, .reg(r(x, 0))) }
+            else { e.aluImm(sub, size, .reg(r(x, 0)), imm) }
         case .aluRM: e.aluLoad(sub, size, r(x, 0), mem(x))
         case .aluSelf: e.alu(sub, size, .reg(r(x, 0)), r(x, 0))
         case .aluMR: e.alu(sub, size, mem(x), r(x, 0))
-        case .aluMI: e.aluImm(sub, size, mem(x), imm)
+        case .aluMI:
+            if imm == 1 || imm == -1, sub == 0 || sub == 5 { e.incdec(dec: (sub == 5) == (imm == 1), size, mem(x)) } else { e.aluImm(sub, size, mem(x), imm) }
         case .cmpRR: e.alu(7, size, rm(x, 0), r(x, 1))
         case .cmpRI:
             if imm == 0 && loc(x, 0) < 16 { e.test(size, .reg(r(x, 0)), r(x, 0)) } else { e.aluImm(7, size, rm(x, 0), imm) }

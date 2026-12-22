@@ -618,6 +618,10 @@ final class CgSelector {
             return
         }
         if x.type == .i64 || x.type == .i32 {
+            if k == 0xff || k == 0xffff || k == 0xffff_ffff, let l = sinkableLoad(a) {
+                loadInto(d, k == 0xff ? .i8 : k == 0xffff ? .i16 : .i32, address(l.a, l.imm))
+                return
+            }
             if k == 0xff { begin(CgMInst(.movzx, size: 1)); o(.def, d); o(.useAny, reg(a)); end(); return }
             if k == 0xffff { begin(CgMInst(.movzx, size: 2)); o(.def, d); o(.useAny, reg(a)); end(); return }
             if k == 0xffff_ffff { begin(CgMInst(.movzx, size: 4)); o(.def, d); o(.useAny, reg(a)); end(); return }
@@ -806,6 +810,16 @@ final class CgSelector {
         return true
     }
 
+    /// Whether a 64-bit value is less than 2^32.
+    private func isHalf(_ v: Int32) -> Bool {
+        guard let x = def(v) else { return false }
+        switch x.op {
+        case .zext: return true
+        case .and: if let k = f.constant(x.b) ?? f.constant(x.a) { return k >= 0 && k <= 0xffff_ffff }; return false
+        case .lshr: if let k = f.constant(x.b) { return k & 63 >= 32 }; return false
+        default: return false
+        }
+    }
     private func compare(_ x: CgInst, loads: Bool) -> CgCond {
         var a = x.a, b = x.b, cc = CgCC(rawValue: x.aux)!
         let size = x.type.size
@@ -820,6 +834,12 @@ final class CgSelector {
                         if cc == .eq || cc == .ne, x.type == .i64, k != 0, k & (k &- 1) == 0, k < 0 || k > 0x7fff_ffff {
                             begin(CgMInst(.btRI, size: 8, imm: Int64(k.trailingZeroBitCount))); o(.useAny, reg(p)); end()
                             return CgCond(cc: cc == .ne ? 2 : 3)
+                        }
+                        if x.type == .i64, cc == .eq || cc == .ne, k > 0x7fff_ffff, k <= 0xffff_ffff {
+                            // Only whether a bit is there counts, not the sign.
+                            if k == 0xffff_ffff { begin(CgMInst(.testRR, size: 4)); o(.useAny, reg(p)); o(.use, reg(p)); end() }
+                            else { begin(CgMInst(.testRI, size: 4, imm: Int64(Int32(truncatingIfNeeded: k)))); o(.useAny, reg(p)); end() }
+                            return CgCond(cc: cc.rawValue)
                         }
                         if x.type == .i64 ? (k >= 0 && k <= 0x7fff_ffff) || Int32(exactly: k) != nil : true {
                             let narrow = x.type == .i64 && k >= 0
@@ -838,6 +858,10 @@ final class CgSelector {
                 begin(CgMInst(.cmpRI, size: size, imm: Int64(c))); o(.useAny, reg(a)); end()
             }
             return CgCond(cc: cc.rawValue)
+        }
+        if size == 8, let c = f.constant(b), c >= 0, c <= 0xffff_ffff, isHalf(a) {
+            begin(CgMInst(.cmpRI, size: 4, imm: Int64(Int32(truncatingIfNeeded: c)))); o(.useAny, reg(a)); end()
+            return CgCond(cc: cc.unsigned.rawValue)
         }
         if loads, let l = sinkableLoad(b, size: size) {
             begin(CgMInst(.cmpRM, size: size)); o(.use, reg(a)); mem(address(l.a, l.imm)); end()
@@ -1073,8 +1097,10 @@ final class CgSelector {
         let d = dst(x)
         switch op {
         case .add, .sub, .xchg:
-            var s = reg(x.b)
-            if op == .sub {
+            var s: Int32
+            if op == .sub, let c = f.constant(x.b) { s = constReg(size == 8 ? 0 &- c : Int64(UInt32(truncatingIfNeeded: 0 &- c))) }
+            else { s = reg(x.b) }
+            if op == .sub && f.constant(x.b) == nil {
                 let n = newVReg(x.type)
                 begin(CgMInst(.unary, size: size == 8 ? 8 : 4, sub: 3)); o(.defReuse, n); o(.useGap, s); end()
                 s = n

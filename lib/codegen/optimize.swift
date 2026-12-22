@@ -345,6 +345,16 @@ final class CgOptimizer {
                 if x.op == .and || x.op == .or { return x.a }
             }
             if t == .i1, x.op == .or || x.op == .and, let r = range(&x) { return r }
+            if t != .i1, x.op == .sub || x.op == .add {
+                if x.op == .sub && constant(x.a) == 0 && constant(x.b) == nil { x = CgInst(op: .neg, type: t, a: x.b); changes += 1; return nil }
+                if let y = def(x.b), y.op == .neg { x.op = x.op == .add ? .sub : .add; x.b = find(y.a); changes += 1; return nil }
+                if let c = constant(x.b), let y = def(x.a) {
+                    // -a - 1 is ~a, ~a + 1 is -a
+                    let isDown = c == (x.op == .sub ? 1 : ones), isUp = c == (x.op == .add ? 1 : ones)
+                    if y.op == .neg && isDown { x = CgInst(op: .not, type: t, a: find(y.a)); changes += 1; return nil }
+                    if y.op == .not && isUp { x = CgInst(op: .neg, type: t, a: find(y.a)); changes += 1; return nil }
+                }
+            }
             guard let c = constant(x.b) else { return nil }
             if let k = constant(x.a) { return fold(x.op, t, k, c).map { const(t, $0) } }
             switch x.op {
@@ -371,7 +381,7 @@ final class CgOptimizer {
             }
             return nil
         case .not: if let c = constant(x.a) { return const(t, ~c) }; if let y = def(x.a), y.op == .not { return find(y.a) }
-        case .neg: if let c = constant(x.a) { return const(t, 0 &- c) }
+        case .neg: if let c = constant(x.a) { return const(t, 0 &- c) }; if let y = def(x.a), y.op == .neg { return find(y.a) }
         case .bswap:
             if let c = constant(x.a) { return const(t, c.byteSwapped >> UInt64(64 - t.bits)) }
             if let y = def(x.a), y.op == .bswap { return find(y.a) }

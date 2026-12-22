@@ -204,6 +204,7 @@ final class Gen {
         case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
         case 32, 33: bounds()
         case 34: fields()
+        case 35: halves()
         default: if f.noSSE { op() } else { floatOp() }
         }
     }
@@ -223,6 +224,22 @@ final class Gen {
             add(f.icmp(.sge, i, k(8)))
         } else { add(c) }
         if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// Numbers below 2^32 in 64 bits, compared with such numbers, and signs turned around.
+    func halves() {
+        let edge: [Int64] = [0xffff_ffff, 0x8000_0000, 0x7fff_ffff, 0x1_0000_0000, 0xffff_fffe]
+        func half() -> Int32 {
+            switch rng.below(4) {
+            case 0: return f.conv(.zext, pick(.i32), to: .i64)
+            case 1: return f.bin(.lshr, pick(.i64), f.iconst(.i64, 32 + Int64(rng.below(20))))
+            case 2: let (a, off) = address(); return f.bin(.and, f.load(.i64, a, off), f.iconst(.i64, [0xff, 0xffff, 0xffff_ffff][rng.below(3)]))
+            default: return f.bin(.and, pick(.i64), f.iconst(.i64, edge[rng.below(3)]))
+            }
+        }
+        add(f.icmp([.eq, .ne, .ult, .uge, .ule, .ugt, .slt, .sge, .sle, .sgt][rng.below(10)], half(), f.iconst(.i64, chance(70) ? edge[rng.below(5)] : 0)))
+        let t = anyInt(), one = f.iconst(t, chance(50) ? 1 : -1), a = f.bin(.sub, f.iconst(t, 0), pick(t))
+        add(f.bin(chance(50) ? .add : .sub, chance(50) ? a : f.un(.not, pick(t)), one))
+        add(chance(50) ? f.bin(chance(50) ? .add : .sub, pick(t), a) : f.un(.neg, a))
     }
     /// Constants stored next to each other, in any order, with other accesses between them.
     func fields() {

@@ -144,6 +144,16 @@ enum CgOp: UInt8 {
 enum CgCC: UInt8 {
     case ult = 2, uge = 3, eq = 4, ne = 5, ule = 6, ugt = 7, slt = 12, sge = 13, sle = 14, sgt = 15
     var inverted: CgCC { CgCC(rawValue: rawValue ^ 1)! }
+    /// The same for operands that aren't negative.
+    var unsigned: CgCC {
+        switch self {
+        case .slt: return .ult
+        case .sge: return .uge
+        case .sle: return .ule
+        case .sgt: return .ugt
+        default: return self
+        }
+    }
     /// The condition for swapped operands.
     var swapped: CgCC {
         switch self {
