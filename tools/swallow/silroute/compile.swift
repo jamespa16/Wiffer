@@ -2,13 +2,14 @@
 // body lowered, not only what is linked, to count what can't be yet.
 
 func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions(), modules: [String] = [], verify: Bool = false,
-               optimize: Bool = false) -> Bool {
+               optimize: Bool = false, outline: String? = nil) -> Bool {
     guard let p = SlrProgram(library: library, sil: sil, modules: modules) else { return false }
     // The loader must outlive every reference into its module: to the end of the process.
     _ = Unmanaged.passRetained(p)
     if optimize {
         #if SILOPT
-        if !slrOptimize(p, verify: verify) { return false }
+        if !slrOptimize(p) { return false }
+        if let outline, !slrWriteOutline(p.loader.module, to: outline) { print("can't write \(outline)"); return false }
         #else
         print("this silroute was built without --silopt")
         return false

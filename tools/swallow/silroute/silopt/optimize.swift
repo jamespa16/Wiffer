@@ -6,7 +6,7 @@
 // SILROUTE_DISABLE=<names> leaves some out. SILROUTE_FUNCTION=<symbol> prints that function
 // before the first pass and after each that changes it.
 
-func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
+func slrOptimize(_ p: SlrProgram) -> Bool {
     let module = p.loader.module
     var o = SoptOptions()
     o.assertConfiguration = .Release
