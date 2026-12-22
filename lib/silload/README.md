@@ -70,6 +70,16 @@ stored (`lowering.swift`), `fixtures/shapes.sil` small cases that the corpus had
 `-sil-print-ownership` of functions about `@moveOnly` types and kinds of ownership,
 `fixtures/Swift.decls` the standard library's header, trimmed.
 
+`fixtures/rules.txt` has upstream's answers about each instruction of upstream's test files, `module.sil`
+and `lowering.sil`: memory behaviour, whether the kind may release, the ownership that each operand
+accepts and whether it ends a lifetime, and the ownership of each result. The test asks NativeSIL
+(`nsil_rules.swift`) the same: 87,594 instructions in 8,899 functions, with two named exceptions.
+`tools/swallow/gen_silrules.py` makes the file with the pinned compiler, whose two dump passes also run
+on what SILGen makes from Swift source; `SILLOAD_RULES=<file>` compares other files with one made that
+way. Not in the dump, so compared by reading only: which of the uses that accept every ownership an
+operand is, and `mayRelease`'s and `maySuspend`'s exceptions for single instructions. Files that
+sil-opt rejects are missing, and so are upstream's rules for NSError and COM in casts.
+
 `SILLOAD_CORPUS=build/silcorpus` runs every binary that `tools/swallow/silcorpus/corpus.sh` wrote
 instead: each body loaded, verified, printed, compared and erased. `SILLOAD_FORMS=Osize,Raw`
 picks forms (or a directory). It needs `WIFFER_HOSTTEST_MAX_SECS=7200`. `fixtures/corpus-known.txt`

@@ -1,13 +1,19 @@
 func libTests(_ t: Tests) {
-    if let p = getenv("SILLOAD_FILES") { loadFiles(t, String(cString: p)); return }
-    if let p = getenv("SILLOAD_CORPUS") { corpus(t, String(cString: p)); return }
+    if let r = t.readFile(getenv("SILLOAD_RULES").map { String(cString: $0) } ?? "lib/silload/fixtures/rules.txt") {
+        ruleBook = RuleBook(r)
+        t.check(ruleBook != nil, "the rules can be read")
+    }
+    if let p = getenv("SILLOAD_FILES") { loadFiles(t, String(cString: p)); reportRules(); return }
+    if let p = getenv("SILLOAD_CORPUS") { corpus(t, String(cString: p)); reportRules(); return }
     guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let ctx = StxContext(), library = stdlibTypes(ctx, text)
     if let p = getenv("SILLOAD_LIB"), let full = hostReadFile(String(cString: p)) { trimmedHeader(t, ctx, library, full) }
     fixtures(t, library)
+    finishRules(t, "module.sil and lowering.sil", bodies: 176, instructions: 3_230)
     loadCases(t, library)
     errorCases(t, library)
     upstreamTests(t, text)
+    finishRules(t, "upstream's tests", bodies: 8_723, instructions: 84_364, except: differentRules)
     fuzz(t, text)
 }
 

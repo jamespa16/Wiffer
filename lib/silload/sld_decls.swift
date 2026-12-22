@@ -128,6 +128,8 @@ extension SldLoader {
             for t in d.inherited {
                 if ctx[t].kind == .name && ctx[t].name == words.anyObject { isClass = true; continue }
                 guard ctx[t].kind == .name || ctx[t].kind == .member else { continue }
+                // `protocol P: C`: a superclass. Its declaration may need this one.
+                if case let j = table.index(table.path(table.canonical(t))), j >= 0, table.decls[j].kind == .class { isClass = true; continue }
                 if let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl { inherits.append(p) }
             }
             out = ast.makeProtocol(name, in: parent, inherits: inherits, requiresClass: isClass, isMarker: isMarker(d.path))

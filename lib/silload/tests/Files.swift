@@ -87,6 +87,8 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
     let opaque = isOpaque || mode == .source && contains(text, "-enable-sil-opaque-values")
     withLoader(library, items) { l in
         if opaque { l.module.hasLoweredAddresses = false }
+        // Upstream's tests are for the Mac, where any class may be an NSError.
+        if mode == .source { l.module.usesObjCInterop = true }
         /// `of`: the function's name, if it is one.
         func tryLoad(_ of: StxName? = nil, _ what: () throws(SldError) -> Void) -> Bool {
             do throws(SldError) { try what(); return true } catch {
@@ -116,6 +118,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
             missing.remove(f.name)
             s.loaded += 1
             s.instructions += f.body!.insts.count
+            checkRules(r, name, l.ctx.string(f.name))
             if shouldPrint && !hasScopes {
                 if printer == nil { printer = l.printer() }
                 let item = StxItem.function(printer!.function(r, debugInfo: hasScopes))
