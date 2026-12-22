@@ -2,6 +2,17 @@
 // parts. After lib/Sema's CSGen.cpp (swl_expr.swift). Order matters: of two overload
 // sets that promise the same, the one that was made first is tried first.
 
+/// A node whose parts are being visited.
+struct SwlVisit {
+    let node: Int32
+    /// In the order of the visit, and how many of them it has come to.
+    let parts: [Int32]
+    var at = 0
+    /// What became of each, and all of them as the node has them (`apply`).
+    var made: [Int32] = [], kids: [Int32] = []
+    init(_ node: Int32, _ parts: [Int32]) { self.node = node; self.parts = parts }
+}
+
 extension SwlExprChecker {
     @discardableResult
     func set(_ node: Int32, _ type: SwlType) -> SwlType {
@@ -17,14 +28,73 @@ extension SwlExprChecker {
     func parent(_ node: Int32) -> Int32 { Int(node) < parents.count ? parents[Int(node)] : -1 }
 
     /// The type of an expression, with variables for what isn't known yet. `wanted` is what
-    /// is around it: a whole expression's contextual type.
+    /// is around it: a whole expression's contextual type. The parts of a node come before
+    /// it, from left to right, and what is open is in a list: chains of operators, members
+    /// and calls are as long as the source likes.
     @discardableResult
-    func generate(_ id: Int32, _ wanted: SwlType = .none) -> SwlType {
+    func generate(_ root: Int32, _ wanted: SwlType = .none) -> SwlType {
         if failed { return .error }
-        for c in body.children(id) { setParent(c, id) }
-        return set(id, generated(id, wanted))
+        var open = [SwlVisit(root, parts(root))]
+        while let visit = open.last {
+            let last = open.count - 1
+            if visit.at < visit.parts.count, visit.at == 0 || goesOn(visit) {
+                let next = visit.parts[visit.at]
+                open[last].at += 1
+                open.append(SwlVisit(next, parts(next)))
+                continue
+            }
+            if failed { return .error }
+            set(visit.node, generated(visit.node, last == 0 ? wanted : .none))
+            if failed { return .error }
+            open.removeLast()
+        }
+        return part(root)
     }
-    private func part(_ id: Int32, _ i: Int) -> SwlType { generate(body.child(id, i)) }
+    /// The type of a part, which there is already.
+    private func part(_ id: Int32) -> SwlType {
+        guard id >= 0, Int(id) < typedAt.count, typedAt[Int(id)] >= 0, Int(typedAt[Int(id)]) < typed.count, typed[Int(typedAt[Int(id)])].node == id else { return .error }
+        return typed[Int(typedAt[Int(id)])].type
+    }
+    private func part(_ id: Int32, _ i: Int) -> SwlType { part(body.child(id, i)) }
+
+    /// The parts of a node that have a type of their own, in the order in which they get
+    /// it. Variables that a node has before its parts are made here.
+    private func parts(_ id: Int32) -> [Int32] {
+        let children = body.children(id)
+        for c in children { setParent(c, id) }
+        let loc = SwlLoc(node: id)
+        switch body[id].kind {
+        case .interpolatedString, .closure, .ifExpr, .switchExpr, .tap: return []
+        case .binary: return [children[1], children[0], children[2]]
+        case .forceTry, .optionalTry, .optionalEvaluation: early[id] = fresh(loc, [.subtype, .noescape])
+        case .inoutRef: early[id] = fresh(loc, .noescape)
+        case .bindOptional: early[id] = fresh(loc, [.subtype, .lvalue, .noescape])
+        case .forceValue: early[id] = fresh(loc, body[children[0]].kind == .unresolvedDot ? [.lvalue, .noescape, .subtype] : [.lvalue, .noescape])
+        case .coerce, .forcedCast, .conditionalCast:
+            let to = openUnbounds(in: body[id].type, loc)
+            early[id] = to
+            if to.isError { return [] }
+            if body[id].kind == .coerce { body[id].thrown = to }
+        case .isCast:
+            let to = body[id].thrown.isError ? .error : openUnbounds(in: body[id].thrown, loc)
+            early[id] = to
+            if to.isError { return [] }
+        case .assign: markAssigned(children[0])
+        default: break
+        }
+        return children
+    }
+    /// Between two parts.
+    private func goesOn(_ visit: SwlVisit) -> Bool {
+        if failed { return false }
+        switch body[visit.node].kind {
+        case .ternary where visit.at == 1:
+            require(.conversion, part(visit.parts[0]), boolType, SwlLoc(node: visit.node).with(.condition))
+            return !failed
+        case .subscriptRef where visit.at == 1: return !part(visit.parts[0]).isError
+        default: return true
+        }
+    }
 
     private func generated(_ id: Int32, _ wanted: SwlType) -> SwlType {
         let node = body[id]
@@ -109,22 +179,21 @@ extension SwlExprChecker {
         case .tryExpr: return part(id, 0)
         case .rebindSelf: _ = part(id, 0); return .void
         case .forceTry:
-            let v = fresh(loc, [.subtype, .noescape])
+            let v = early[id]!
             require(.equal, v, part(id, 0), loc)
             return v
-        case .optionalTry:
-            let v = fresh(loc, [.subtype, .noescape])
-            let t = optional(v)
+        case .optionalTry, .optionalEvaluation:
+            let t = optional(early[id]!)
             require(.conversion, part(id, 0), t, loc)
             return t
         case .tuple:
-            return types.tuple(body.children(id).map { (generate($0), body[$0].label) })
+            return types.tuple(body.children(id).map { (part($0), body[$0].label) })
         case .subscriptRef: return subscripted(id)
         case .array: return array(id, wanted)
         case .dictionary: return dictionary(id, wanted)
         case .closure: return closure(id, wanted)
         case .inoutRef:
-            let v = fresh(loc, .noescape)
+            let v = early[id]!
             require(.conversion, part(id, 0), lvalue(v), loc)
             return inout_(v)
         case .call, .binary, .prefixUnary, .postfixUnary: return call(id)
@@ -136,44 +205,36 @@ extension SwlExprChecker {
         case .dotSelf:
             return rvalue(part(id, 0))
         case .ternary:
-            require(.conversion, part(id, 0), boolType, loc.with(.condition))
             let a = part(id, 1), b = part(id, 2)
             return join([(a, loc.with(.ternary, 0)), (b, loc.with(.ternary, 1))], loc)
         case .coerce:
-            let to = openUnbounds(in: node.type, loc)
+            let to = early[id]!
             if to.isError { return .error }
-            body[id].thrown = to
-            require(.conversion, generate(node.first, .none), to, loc.with(.coercion))
+            require(.conversion, part(id, 0), to, loc.with(.coercion))
             return to
         case .forcedCast, .conditionalCast:
-            let to = openUnbounds(in: node.type, loc)
+            let to = early[id]!
             if to.isError { return .error }
             add(SwlConstraint(kind: .checkedCast, a: part(id, 0), b: to, loc: loc), active: true)
             return node.kind == .forcedCast ? to : optional(to)
         case .isCast:
-            if node.thrown.isError { return .error }
-            let to = openUnbounds(in: node.thrown, loc)
+            let to = early[id]!
+            if to.isError { return .error }
             add(SwlConstraint(kind: .checkedCast, a: part(id, 0), b: to, loc: loc), active: true)
             return boolType
         case .discardAssignment: return lvalue(fresh(loc, .noescape))
         case .assign:
-            markAssigned(body.child(id, 0))
             let place = part(id, 0)
             let value = part(id, 1)
             let to = destination(body.child(id, 0), place)
             require(.conversion, value, to, loc)
             return .void
         case .bindOptional:
-            let v = fresh(loc, [.subtype, .lvalue, .noescape])
+            let v = early[id]!
             add(SwlConstraint(kind: .optionalObject, a: part(id, 0), b: v, loc: loc), active: true)
             return v
-        case .optionalEvaluation:
-            let v = fresh(loc, [.subtype, .noescape])
-            let t = optional(v)
-            require(.conversion, part(id, 0), t, loc)
-            return t
         case .forceValue:
-            let v = fresh(loc, body[node.first].kind == .unresolvedDot ? [.lvalue, .noescape, .subtype] : [.lvalue, .noescape])
+            let v = early[id]!
             add(SwlConstraint(kind: .optionalObject, a: part(id, 0), b: v, loc: loc), active: true)
             return v
         case .ifExpr, .switchExpr:
@@ -254,7 +315,7 @@ extension SwlExprChecker {
     private func array(_ id: Int32, _ wanted: SwlType) -> SwlType {
         let loc = SwlLoc(node: id)
         guard let p = proto("ExpressibleByArrayLiteral"), let assoc = sema.associatedType(types.name("ArrayLiteralElement"), in: p) else { return bad(id, "array literals need the standard library") }
-        let elements = body.children(id).enumerated().map { i, c in (type: generate(c), loc: loc.with(.element, i)) }
+        let elements = body.children(id).enumerated().map { i, c in (type: part(c), loc: loc.with(.element, i)) }
         if failed { return .error }
         if !wanted.isNone, behavior(wanted) == .array || (nominal(wanted).map { types.text($0.name) == "InlineArray" } ?? false) {
             add(SwlConstraint(kind: .literal, a: wanted, b: .none, loc: loc, proto: p.id), active: true)
@@ -273,7 +334,7 @@ extension SwlExprChecker {
     private func dictionary(_ id: Int32, _ wanted: SwlType) -> SwlType {
         let loc = SwlLoc(node: id)
         guard let p = proto("ExpressibleByDictionaryLiteral"), let keyType = sema.associatedType(types.name("Key"), in: p), let valueType = sema.associatedType(types.name("Value"), in: p) else { return bad(id, "dictionary literals need the standard library") }
-        let list = body.children(id).map { ($0, generate($0)) }
+        let list = body.children(id).map { ($0, part($0)) }
         if failed { return .error }
         var out = wanted
         if wanted.isNone || behavior(wanted) != .dictionary {
@@ -307,13 +368,13 @@ extension SwlExprChecker {
     }
 
     private func parameters(_ ids: ArraySlice<Int32>) -> [SwlParam] {
-        ids.map { SwlParam(type: generate($0), label: body[$0].label) }
+        ids.map { SwlParam(type: part($0), label: body[$0].label) }
     }
 
     private func subscripted(_ id: Int32) -> SwlType {
         let loc = SwlLoc(node: id)
         let children = body.children(id)
-        var base = generate(children[0])
+        var base = part(children[0])
         if base.isError || failed { return .error }
         let params = parameters(children[1...])
         if failed { return .error }
@@ -350,12 +411,10 @@ extension SwlExprChecker {
         let children = body.children(id)
         let function: SwlType, params: [SwlParam]
         if body[id].kind == .binary {
-            // From left to right.
-            let left = generate(children[1])
-            function = generate(children[0])
-            params = failed ? [] : [SwlParam(type: left), SwlParam(type: generate(children[2]))]
+            function = part(children[0])
+            params = [SwlParam(type: part(children[1])), SwlParam(type: part(children[2]))]
         } else {
-            function = generate(children[0])
+            function = part(children[0])
             params = parameters(children[1...])
         }
         if failed || function.isError { return .error }

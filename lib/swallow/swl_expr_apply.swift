@@ -94,35 +94,36 @@ extension SwlExprChecker {
     }
     /// Reads a place, inside of `!` and parentheses.
     private func load(_ id: Int32) -> Int32 {
-        let kind = body[id].kind
-        if kind == .paren || kind == .forceValue {
-            let inner = load(body[id].first)
-            body.setChildren(id, [inner])
-            body[id].type = kind == .paren ? type(inner) : object(type(inner)) ?? .error
-            return id
+        var at = id
+        while body[at].kind == .paren || body[at].kind == .forceValue { at = body[at].first }
+        return outward(from: at, to: id, body[at].kind == .load ? at : make(.load, [at], rvalue(type(at)), at: at))
+    }
+    /// The nodes around `inner` up to `end`, one in the other, get the type of what is in
+    /// them now, `new`.
+    private func outward(from inner: Int32, to end: Int32, _ new: Int32) -> Int32 {
+        var chain: [Int32] = [], at = end, new = new
+        while at != inner { chain.append(at); at = body[at].first }
+        for id in chain.reversed() {
+            body.setChildren(id, [new])
+            body[id].type = body[id].kind == .forceValue ? object(type(new)) ?? .error : type(new)
+            new = id
         }
-        if kind == .load { return id }
-        return make(.load, [id], rvalue(type(id)), at: id)
+        return new
     }
     /// The value of an expression that may be a place.
     func rvalue(node id: Int32) -> Int32 {
-        let t = type(id)
-        guard hasLValue(t) else { return id }
+        var at = id
+        while hasLValue(type(at)), [.forceValue, .paren, .dotSelf, .unsafeExpr, .tryExpr, .forceTry, .optionalTry].contains(body[at].kind) { at = body[at].first }
+        return outward(from: at, to: id, hasLValue(type(at)) ? rvalue(plain: at) : at)
+    }
+    private func rvalue(plain id: Int32) -> Int32 {
         switch body[id].kind {
-        case .forceValue, .paren, .dotSelf, .unsafeExpr, .tryExpr, .forceTry, .optionalTry:
-            let inner = rvalue(node: body[id].first)
-            body.setChildren(id, [inner])
-            switch body[id].kind {
-            case .forceValue: body[id].type = object(type(inner)) ?? .error
-            default: body[id].type = type(inner)
-            }
-            return id
         case .tuple:
             let list = body.children(id).map { c -> Int32 in let new = rvalue(node: c); if new != c { body[new].label = body[c].label }; return new }
             body.setChildren(id, list)
             body[id].type = types.tuple(list.map { (type($0), body[$0].label) })
             return id
-        default: return isLValue(t) ? load(id) : id
+        default: return isLValue(type(id)) ? load(id) : id
         }
     }
     private func fail(internal id: Int32, _ what: String) -> Int32 {
@@ -591,15 +592,46 @@ extension SwlExprChecker {
 
     // MARK: All kinds
 
-    func apply(_ id: Int32) -> Int32 {
-        let node = body[id]
+    /// Rewrites an expression, the parts of each node first; as `generate` a loop.
+    func apply(_ root: Int32) -> Int32 {
+        var open = [visit(root)]
+        while true {
+            let last = open.count - 1
+            if open[last].at < open[last].parts.count {
+                open.append(visit(open[last].parts[open[last].at]))
+                open[last].at += 1
+                continue
+            }
+            let done = open.removeLast()
+            var list = done.made
+            // In the order of the visit; `applied` takes them in that of the node.
+            if body[done.node].kind == .binary { list.swapAt(0, 1) } else if body[done.node].kind == .postfixUnary { list.reverse() }
+            let new = applied(done.node, done.kids, list)
+            if open.isEmpty { return new }
+            open[last - 1].made.append(new)
+        }
+    }
+    private func visit(_ id: Int32) -> SwlVisit {
         let kids = body.children(id)
         for c in kids { saved[c] = body[c].next }
-        if saved[id] == nil { saved[id] = node.next }
+        if saved[id] == nil { saved[id] = body[id].next }
+        var out: SwlVisit
+        switch body[id].kind {
+        // Statements: their expressions are targets of their own.
+        case .closure, .tap, .ifExpr, .switchExpr: out = SwlVisit(id, [])
+        // In the order of the source.
+        case .binary: out = SwlVisit(id, [kids[1], kids[0], kids[2]])
+        case .postfixUnary: out = SwlVisit(id, [kids[1], kids[0]])
+        default: out = SwlVisit(id, kids)
+        }
+        out.kids = kids
+        return out
+    }
+    /// What stands for a node, given what stands for its parts.
+    private func applied(_ id: Int32, _ kids: [Int32], _ parts: [Int32]) -> Int32 {
+        let node = body[id]
         switch node.kind {
-        case .closure, .tap, .ifExpr, .switchExpr:
-            // Statements: their expressions are targets of their own.
-            return id
+        case .closure, .tap, .ifExpr, .switchExpr: return id
         case .declRef, .unresolvedName:
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a name") }
             return reference(id, o)
@@ -607,7 +639,7 @@ extension SwlExprChecker {
             let label = node.label
             defer { body[id].label = label }
             guard let o = overload(at: id) else { return fail(internal: id, "nothing was chosen for a member") }
-            var base = apply(kids[0])
+            var base = parts[0]
             if o.loc.part == .constructor, types.kind(rvalue(type(base))) != .metatype {
                 // `self.init`
                 let d = sema.decls[Int(o.choice.decl)]
@@ -632,23 +664,13 @@ extension SwlExprChecker {
             let base = body.add(.typeRef, SwlRange(Int(node.start), Int(node.start)), [], .implicit)
             body[base].type = types.metatype(o.choice.kind == .decl && d.isInTypeContext ? container(o, d) : .error)
             return member(id, o, base, isApplied: node.flags.contains(.applied))
-        case .unresolvedChain: return coerce(apply(kids[0]), node.type)
-        case .unresolvedSpecialize: return apply(kids[0])
+        case .unresolvedChain: return coerce(parts[0], node.type)
+        case .unresolvedSpecialize: return parts[0]
         case .call, .binary, .prefixUnary, .postfixUnary:
-            // In the order of the source.
-            var list: [Int32]
-            if node.kind == .binary {
-                let left = apply(kids[1])
-                let function = apply(kids[0])
-                list = [function, left, apply(kids[2])]
-            } else if node.kind == .postfixUnary {
-                let operand = apply(kids[1])
-                list = [apply(kids[0]), operand]
-            } else { list = kids.map { apply($0) } }
-            return call(id, list[0], Array(list[1...]))
-        case .subscriptRef: return subscripted(id, kids.map { apply($0) })
+            return call(id, parts[0], Array(parts[1...]))
+        case .subscriptRef: return subscripted(id, parts)
         case .rebindSelf:
-            var value = apply(kids[0])
+            var value = parts[0]
             var f = Optional(context)
             while let at = f, !at.kind.isFunction { f = at.parent }
             if object(type(value)) != nil, f?.modifiers.contains(.failable) == false, f?.modifiers.contains(.failableIUO) == false {
@@ -658,7 +680,7 @@ extension SwlExprChecker {
             return id
         default: break
         }
-        var list = kids.map { apply($0) }
+        var list = parts
         for (new, old) in zip(list, kids) where new != old { body[new].label = body[old].label }
         func set(_ new: [Int32]) { body.setChildren(id, new) }
         if node.kind == .array || node.kind == .dictionary, defaulted.contains(id) {

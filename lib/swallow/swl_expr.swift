@@ -128,6 +128,10 @@ final class SwlExprChecker {
     var pendingSwitches: [Int32] = []
     /// Declarations of the functions around a local one.
     var outer: Set<Int32> = []
+    /// Nodes of expressions whose turn hasn't come (`make`), and the types that
+    /// expressions name; `none` is a value.
+    var premade: [SyntaxIdentifier: Int32] = [:]
+    var namedTypes: [SyntaxIdentifier: SwlType] = [:]
     /// Nodes that something has been reported about.
     var checked: Set<Int32> = []
 
@@ -182,6 +186,8 @@ final class SwlExprChecker {
     var floor: Int32 = 0
     /// The type that `.a` is looked up in, for each such node.
     var chainBases: [Int32: SwlType] = [:]
+    /// The variables that a node has before its parts have a type.
+    var early: [Int32: SwlType] = [:]
     /// The node that each node is in, where that has been needed.
     var parents: [Int32] = []
     /// Whatever failed has been reported.

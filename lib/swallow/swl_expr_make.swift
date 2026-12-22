@@ -292,8 +292,29 @@ extension SwlExprChecker {
         return result
     }
 
-    /// The type that an expression names, or nil if it is a value.
+    /// The type that an expression names, or nil if it is a value. `a.b.c` from its start.
     func type(of expr: ExprSyntax) -> SwlType? {
+        var chain: [ExprSyntax] = [], next = Optional(expr)
+        while let e = next, namedTypes[e.id] == nil {
+            chain.append(e)
+            next = typeBase(e)
+        }
+        for e in chain.reversed() { namedTypes[e.id] = findType(of: e) ?? .none }
+        let found = namedTypes[expr.id] ?? .none
+        return found.isNone ? nil : found
+    }
+    /// What has to name a type for the expression around it to name one.
+    private func typeBase(_ expr: ExprSyntax) -> ExprSyntax? {
+        switch expr.as(ExprSyntaxEnum.self) {
+        case .genericSpecializationExpr(let e): return e.expression.as(MemberAccessExprSyntax.self)?.base
+        case .memberAccessExpr(let e):
+            guard let base = e.base, e.declName.argumentNames == nil, e.declName.baseName.tokenKind != .keyword(.self), e.declName.baseName.tokenKind != .keyword(.`init`) else { return nil }
+            return moduleNamed(base) == nil ? base : nil
+        case .optionalChainingExpr(let e): return e.expression
+        default: return nil
+        }
+    }
+    private func findType(of expr: ExprSyntax) -> SwlType? {
         switch expr.as(ExprSyntaxEnum.self) {
         case .declReferenceExpr(let e): return typeNamed(e, nil)
         case .genericSpecializationExpr(let e):
@@ -353,7 +374,46 @@ extension SwlExprChecker {
 
     // MARK: Expressions
 
+    /// What is in the expression without brackets around it is made first, from left to
+    /// right, and waits in `premade` for what it belongs to: `a + b + c` and `a.b().c()`
+    /// are as deep as they are long. Brackets nest only as far as the front end allows.
     func make(_ expr: ExprSyntax) -> Int32 {
+        if let done = premade.removeValue(forKey: expr.id) { return done }
+        var order: [ExprSyntax] = [], stack = [expr]
+        while let e = stack.popLast() {
+            order.append(e)
+            stack += operands(e)
+        }
+        for e in order.reversed() where e.id != expr.id { premade[e.id] = makeOne(e) }
+        return makeOne(expr)
+    }
+    /// The parts of an expression that aren't in brackets.
+    private func operands(_ expr: ExprSyntax) -> [ExprSyntax] {
+        switch expr.as(ExprSyntaxEnum.self) {
+        case .memberAccessExpr(let e):
+            guard let base = e.base, type(of: expr) == nil else { return [] }
+            return e.declName.baseName.tokenKind != .keyword(.self) && moduleNamed(base) != nil ? [] : [base]
+        case .genericSpecializationExpr(let e): return type(of: expr) == nil ? [e.expression] : []
+        case .optionalChainingExpr(let e): return type(of: expr) == nil ? [e.expression] : []
+        case .functionCallExpr(let e): return type(of: e.calledExpression) == nil ? [e.calledExpression] : []
+        case .subscriptCallExpr(let e): return [e.calledExpression]
+        case .infixOperatorExpr(let e): return e.operator.is(AssignmentExprSyntax.self) || e.operator.is(BinaryOperatorExprSyntax.self) ? [e.leftOperand, e.rightOperand] : []
+        case .prefixOperatorExpr(let e): return [e.expression]
+        case .postfixOperatorExpr(let e): return [e.expression]
+        case .ternaryExpr(let e): return [e.condition, e.thenExpression, e.elseExpression]
+        case .inOutExpr(let e): return [e.expression]
+        case .forceUnwrapExpr(let e): return [e.expression]
+        case .tryExpr(let e): return [e.expression]
+        case .asExpr(let e): return [e.expression]
+        case .isExpr(let e): return [e.expression]
+        case .consumeExpr(let e): return [e.expression]
+        case .copyExpr(let e): return [e.expression]
+        case .borrowExpr(let e): return [e.expression]
+        case .unsafeExpr(let e): return [e.expression]
+        default: return []
+        }
+    }
+    private func makeOne(_ expr: ExprSyntax) -> Int32 {
         let id = made(expr)
         return context.kind == .initializer && isDelegation(expr) ? body.add(.rebindSelf, span(expr), [id]) : id
     }
