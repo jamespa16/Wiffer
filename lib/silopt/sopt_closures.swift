@@ -207,9 +207,11 @@ extension BridgedPassContext {
       }
       func finish(_ i: Instruction) { let b = Builder(before: i, c); for f in after { f(b) } }
       let subs = p.substitutionMap
+      // The closure may have been converted to a type that throws.
+      let throwing = p.callee.type.bridged.ast.node.function!.errorResult != nil
       switch call {
       case let a as ApplyInst:
-        let n = b.createApply(function: p.callee, subs, arguments: arguments, isNonThrowing: a.isNonThrowing, isNonAsync: a.isNonAsync)
+        let n = b.createApply(function: p.callee, subs, arguments: arguments, isNonThrowing: throwing && a.isNonThrowing, isNonAsync: a.isNonAsync)
         a.uses.replaceAll(with: n.type == a.type ? n : soptForwardingCast(n, to: a.type, b), c)
         finish(a)
       case let t as TryApplyInst:
@@ -217,7 +219,7 @@ extension BridgedPassContext {
                              isNonAsync: t.isNonAsync)
         for s in [t.normalBlock, t.errorBlock] { finish(s.instructions.first!) }
       case let a as BeginApplyInst:
-        let n = b.createBeginApply(function: p.callee, subs, arguments: arguments, isNonThrowing: a.isNonThrowing, isNonAsync: a.isNonAsync)
+        let n = b.createBeginApply(function: p.callee, subs, arguments: arguments, isNonThrowing: throwing && a.isNonThrowing, isNonAsync: a.isNonAsync)
         for (o, v) in zip(a.results, n.results) { o.uses.replaceAll(with: v, c) }
         for u in Array(n.token.uses.map { $0.instruction }) where !(u is MarkDependenceInst) { finish(u.next!) }
       default: continue

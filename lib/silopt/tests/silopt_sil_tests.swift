@@ -88,6 +88,23 @@ func stTestSil(_ t: Tests) {
     """, ["simplify-cfg"]) { f in
         t.check(stCount(f["parts"], "struct_extract") == 4 && !stHas(f["parts"], "#D."), "a struct has parts, a class has none", f["parts"] ?? "")
     }
+    t.section("a closure that throws only by its type")
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    sil @body : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+    sil @converted : $@convention(thin) (Builtin.Int64) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int64):
+      %1 = function_ref @body : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      %2 = partial_apply [callee_guaranteed] %1(%0) : $@convention(thin) (Builtin.Int64) -> Builtin.Int64
+      %3 = convert_function %2 : $@callee_guaranteed () -> Builtin.Int64 to $@callee_guaranteed () -> (Builtin.Int64, @error any Error)
+      %4 = apply [nothrow] %3() : $@callee_guaranteed () -> (Builtin.Int64, @error any Error)
+      strong_release %3 : $@callee_guaranteed () -> (Builtin.Int64, @error any Error)
+      return %4 : $Builtin.Int64
+    }
+    """, ["sil-combine"]) { f in
+        t.check(stHas(f["converted"], "apply %") && !stHas(f["converted"], "nothrow"), "is called directly", f["converted"] ?? "")
+    }
     t.section("a switch on a truth value")
     stRun(t, library, """
     import Builtin
