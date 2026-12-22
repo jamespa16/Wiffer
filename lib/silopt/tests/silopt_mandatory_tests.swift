@@ -183,4 +183,54 @@ func stTestMandatory(_ t: Tests) {
         t.equal(names(l), ["deeper", "in_table", "main", "public", "shared", "swift_runtime"], "all that can be reached, and the runtime")
         t.equal(l.module.function(named: "swift_runtime")?.linkage == .public, true, "nothing removes the runtime")
     }
+    // A variable whose address goes to a callee that is a barrier for deinits is lexical from
+    // then on, also what a closure captures (@inout_aliasable), but not what is modified (@inout).
+    // A callee whose effects say that it's none changes nothing.
+    let barriers = """
+    import Builtin
+    import Swift
+    sil @other : $@convention(thin) () -> ()
+    sil [transparent] [ossa] @captures : $@convention(thin) (@inout_aliasable Int) -> () {
+    bb0(%0 : $*Int):
+      %1 = function_ref @other : $@convention(thin) () -> ()
+      %2 = apply %1() : $@convention(thin) () -> ()
+      return %2
+    }
+    sil [transparent] [ossa] @modifies : $@convention(thin) (@inout Int) -> () {
+    bb0(%0 : $*Int):
+      %1 = function_ref @other : $@convention(thin) () -> ()
+      %2 = apply %1() : $@convention(thin) () -> ()
+      return %2
+    }
+    sil [transparent] [ossa] @reads : $@convention(thin) (@in_guaranteed Int) -> () {
+    [%0: read v**]
+    [global: ]
+    bb0(%0 : $*Int):
+      %1 = tuple ()
+      return %1
+    }
+    sil [ossa] @variables : $@convention(thin) (Int) -> () {
+    bb0(%0 : $Int):
+      %1 = alloc_stack $Int, var, name "a"
+      %2 = alloc_stack $Int, var, name "b"
+      %3 = alloc_stack $Int, var, name "c"
+      store %0 to [trivial] %1
+      store %0 to [trivial] %2
+      store %0 to [trivial] %3
+      %7 = function_ref @captures : $@convention(thin) (@inout_aliasable Int) -> ()
+      %8 = apply %7(%1) : $@convention(thin) (@inout_aliasable Int) -> ()
+      %9 = function_ref @modifies : $@convention(thin) (@inout Int) -> ()
+      %10 = apply %9(%2) : $@convention(thin) (@inout Int) -> ()
+      %11 = function_ref @reads : $@convention(thin) (@in_guaranteed Int) -> ()
+      %12 = apply %11(%3) : $@convention(thin) (@in_guaranteed Int) -> ()
+      dealloc_stack %3
+      dealloc_stack %2
+      dealloc_stack %1
+      return %12
+    }
+    """
+    stMandatory(t, library, barriers, ["mandatory-inlining"]) { l in
+        let stacks = l.module.function(named: "variables")!.instructions.compactMap { $0 as? AllocStackInst }
+        t.equal(stacks.map { $0.isLexical }, [true, false, false], "lexical variables after inlining")
+    }
 }

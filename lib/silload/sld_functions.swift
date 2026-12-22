@@ -184,7 +184,7 @@ extension SldLoader {
     }
 
     /// The vendored parser reads what upstream's prints, `%0: noescape **`.
-    private func effects(_ f: StxFunction, _ r: Function) throws(SldError) {
+    func effects(_ f: StxFunction, _ r: Function) throws(SldError) {
         for e in f.effects {
             let p = StxPrinter(ctx)
             p.effectList(e)

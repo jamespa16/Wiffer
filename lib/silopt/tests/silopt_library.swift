@@ -133,6 +133,8 @@ final class StLibrary {
                 f = k
                 for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .ossa { f.nsilFlags.insert(.hasOwnership) } }
                 if body {
+                    // The text that mentioned it doesn't say what it does.
+                    if f.effects.sideEffects == nil { try l.effects(i, f) }
                     f.bridged.node.nsilLinkage = try l.linkage(i.linkage, isDeclaration: i.body == nil)
                     for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .serialized { f.bridged.node.nsilSerialized = .IsSerialized } }
                 }
