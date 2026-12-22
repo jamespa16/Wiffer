@@ -106,6 +106,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptSemanticARC),
     SoptPass(soptCOW),
     SoptPass(soptLoopUnroll),
+    SoptPass(soptAccessMarkerElimination),
   ]
 }
 

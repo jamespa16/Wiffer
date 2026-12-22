@@ -322,6 +322,8 @@ public struct SoptOptions {
   public var useAggressiveReg2MemForCodeSize = true
   public var enableMergeableTraps = false
   public var removeRuntimeAsserts = false
+  /// SILOptions::EnforceExclusivityDynamic. Embedded has no runtime that could check it.
+  public var enforcesDynamicExclusivity = false
   /// Messages and function names (-cond-fail-config-file).
   public var condFailsToRemove: [BridgedStringRef] = []
   public var assertConfiguration = BridgedPassContext.AssertConfiguration.Debug

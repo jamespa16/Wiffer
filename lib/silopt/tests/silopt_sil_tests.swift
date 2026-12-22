@@ -39,6 +39,7 @@ func stTestSil(_ t: Tests) {
     stTestProgram(t, library)
     stTestCFG(t, library)
     stTestAggregates(t, library)
+    stTestLoops(t, library)
     stTestCounting(t, library)
     t.section("a variable made of one object twice")
     stRun(t, library, """
@@ -776,6 +777,78 @@ private func stTestCFG(_ t: Tests, _ library: StxTypeTable) {
     stRun(t, library, sil, ["jumpthread-simplify-cfg"]) { f in
         t.check(stCount(f["twice"], "cond_br") == 1, "the same condition is asked once", f["twice"] ?? "")
         t.check(f["onecase"] != nil && !stHas(f["onecase"], "switch_enum"), "a switch with one way out", f["onecase"] ?? "")
+    }
+}
+
+private func stTestLoops(_ t: Tests, _ library: StxTypeTable) {
+    func loop(_ name: String, _ from: Int, _ step: String, _ compare: String, _ to: Int, ends: Bool) -> String {
+        """
+        sil [ossa] @\(name) : $@convention(thin) () -> Builtin.Int64 {
+        bb0:
+          %0 = integer_literal $Builtin.Int64, \(from)
+          %1 = integer_literal $Builtin.Int64, 1
+          %2 = integer_literal $Builtin.Int64, \(to)
+          %3 = integer_literal $Builtin.Int1, -1
+          br bb1(%0 : $Builtin.Int64)
+        bb1(%5 : $Builtin.Int64):
+          %6 = function_ref @use : $@convention(thin) (Builtin.Int64) -> ()
+          %7 = apply %6(%5) : $@convention(thin) (Builtin.Int64) -> ()
+          %8 = builtin "\(step)_with_overflow_Int64"(%5 : $Builtin.Int64, %1 : $Builtin.Int64, %3 : $Builtin.Int1) : $(Builtin.Int64, Builtin.Int1)
+          %9 = tuple_extract %8 : $(Builtin.Int64, Builtin.Int1), 0
+          %10 = builtin "cmp_\(compare)_Int64"(%9 : $Builtin.Int64, %2 : $Builtin.Int64) : $Builtin.Int1
+          cond_br %10, \(ends ? "bb3, bb2" : "bb2, bb3")
+        bb2:
+          br bb1(%9 : $Builtin.Int64)
+        bb3:
+          return %9 : $Builtin.Int64
+        }
+
+        """
+    }
+    var sil = """
+    import Builtin
+    import Swift
+    import SwiftShims
+    class C {}
+    struct Pair { var c: C; var n: Builtin.Int64 }
+    sil @use : $@convention(thin) (Builtin.Int64) -> ()
+    sil [ossa] @marked : $@convention(thin) (@inout Pair, @inout_aliasable Pair) -> Builtin.Int64 {
+    bb0(%0 : $*Pair, %1 : $*Pair):
+      %2 = begin_access [modify] [static] %0 : $*Pair
+      %3 = struct_element_addr %2 : $*Pair, #Pair.n
+      %4 = begin_access [read] [unsafe] %3 : $*Builtin.Int64
+      %5 = load [trivial] %4 : $*Builtin.Int64
+      end_access %4 : $*Builtin.Int64
+      end_access %2 : $*Pair
+      %8 = begin_access [read] [dynamic] %1 : $*Pair
+      end_access %8 : $*Pair
+      return %5 : $Builtin.Int64
+    }
+
+    """
+    // Name, first, step, comparison, limit, whether true ends it; how often the body runs, 0: stays a loop.
+    let loops: [(String, Int, String, String, Int, Bool, Int)] = [
+        ("eq", 0, "sadd", "eq", 5, true, 5), ("ne", 2, "uadd", "ne", 5, false, 3), ("lt", 0, "sadd", "slt", 4, false, 4),
+        ("le", 0, "sadd", "sle", 4, false, 5), ("down", 6, "ssub", "sgt", 3, false, 3), ("downge", 6, "ssub", "sge", 3, false, 4),
+        ("negative", -2, "sadd", "eq", 1, true, 3), ("many", 0, "sadd", "eq", 33, true, 0), ("most", 0, "sadd", "eq", 32, true, 32),
+        ("wraps", 5, "sadd", "eq", 2, true, 0), ("same", 5, "sadd", "eq", 5, true, 0),
+        ("far", Int.min, "sadd", "eq", Int.max, true, 0),
+    ]
+    for (n, from, step, compare, to, ends, _) in loops { sil += loop(n, from, step, compare, to, ends: ends) }
+    stRun(t, library, sil, ["loop-unroll"]) { f in
+        for (n, _, _, _, _, _, rounds) in loops {
+            t.check(stCount(f[n], "apply") == max(rounds, 1), "unrolled \(rounds) times: \(n)", f[n] ?? "")
+            t.check(rounds == 0 || rounds == stCount(f[n], "cond_br") + 1, "the last round leaves: \(n)", f[n] ?? "")
+        }
+    }
+    // Once unrolled, the counter is known: nothing is left to ask.
+    stRun(t, library, sil, ["loop-unroll", "sil-combine", "simplify-cfg", "sil-combine"]) { f in
+        for (n, _, _, _, _, _, rounds) in loops where rounds > 0 {
+            t.check(stCount(f[n], "apply") == rounds && !stHas(f[n], "cond_br"), "folded after unrolling: \(n)", f[n] ?? "")
+        }
+    }
+    stRun(t, library, sil, ["access-marker-elim"]) { f in
+        t.check(f["marked"] != nil && !stHas(f["marked"], "_access") && stHas(f["marked"], "struct_element_addr %0"), "no markers are left", f["marked"] ?? "")
     }
 }
 

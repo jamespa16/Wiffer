@@ -53,6 +53,8 @@ public final class SoptPassManager {
   private var isRunningFunctionPasses = false
   /// Functions that are loaded from now on lose their ownership SSA, too.
   var ownershipIsLowered = false
+  /// And their access markers.
+  var accessMarkersAreErased = false
   private var passNumbers: [String: Int] = [:]
   private var currentPass = ""
   private var currentPassChanged = false
@@ -183,10 +185,11 @@ public final class SoptPassManager {
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
     let f = functionLoader?(name, recursively) ?? module.function(named: name)
-    if ownershipIsLowered {
+    if ownershipIsLowered || accessMarkersAreErased {
       for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.hasOwnership && x.isDefinition {
-        let c = SoptContext(self, function: x)
-        soptLowerOwnership(x, FunctionPassContext(_bridged: c.bridged))
+        let c = SoptContext(self, function: x), context = FunctionPassContext(_bridged: c.bridged)
+        if accessMarkersAreErased { soptEraseAccessMarkers(x, context, keepsDynamic: options.enforcesDynamicExclusivity) }
+        if ownershipIsLowered { soptLowerOwnership(x, context) }
         c.finish()
       }
     }

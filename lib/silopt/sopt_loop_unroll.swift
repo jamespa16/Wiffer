@@ -132,9 +132,8 @@ private struct SoptUnroller {
       }
     }
     switch i {
-    case let d as Deallocation:
-      if i is DeallocStackInst || i is DeallocStackRefInst { return d.operands[0].value.definingInstruction.map { isInLoop.contains($0.parentBlock) } ?? false }
-      return soptCanDuplicate(i)
+    case is DeallocStackInst, is DeallocStackRefInst:
+      return i.operands[0].value.definingInstruction.map { isInLoop.contains($0.parentBlock) } ?? false
     case is AllocStackInst, is OpenExistentialAddrInst, is OpenExistentialRefInst, is OpenExistentialMetatypeInst, is OpenExistentialValueInst,
          is OpenExistentialBoxInst, is OpenExistentialBoxValueInst, is BeginAccessInst: return staysInside()
     case let a as AllocRefInstBase where a.canAllocOnStack: return staysInside()
@@ -188,20 +187,25 @@ private struct SoptUnroller {
       Builder(before: br, context).createBranch(to: headers[k + 1], arguments: Array(br.operands.values))
       context.erase(instruction: br)
     }
+    // An exit has several predecessors now.
+    for b in leaving {
+      let c = b.terminator
+      for k in 0 ..< 2 where exits.contains(c.successors[k].bridged.obj) { _ = soptSplitEdge(b.bridged, k, nil) }
+    }
     let t = tests[rounds - 1]
     Builder(before: t, context).createBranch(to: isInLoop.contains(test.trueBlock) ? t.falseBlock : t.trueBlock)
     context.erase(instruction: t)
-    // An exit has several predecessors now.
-    for b in leaving {
-      guard let c = b.terminator as? CondBranchInst else { continue }
-      for k in 0 ..< 2 where exits.contains(c.successors[k].bridged.obj) { _ = soptSplitEdge(b.bridged, k, nil) }
-    }
     context.notifyBranchesChanged()
     for (v, copies) in live { join(v, copies) }
   }
 
   private func join(_ value: Value, _ copies: [Value]) {
     enum Use { case operand(Operand), argument(BasicBlock, Int) }
+    // The loop has consumed what only a debug_value mentions after it.
+    if value.ownership == .owned && !value.uses.ignoreDebugUses.contains(where: { !isInLoop.contains($0.instruction.parentBlock) }) {
+      for u in Array(value.uses) where !isInLoop.contains(u.instruction.parentBlock) { u.set(to: Undef.get(type: value.type, context), context) }
+      return
+    }
     var uses: [Use] = []
     for u in value.uses where !isInLoop.contains(u.instruction.parentBlock) {
       // The updater makes branches anew.
