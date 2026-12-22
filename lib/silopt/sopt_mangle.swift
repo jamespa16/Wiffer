@@ -9,6 +9,16 @@ private enum SoptSpecializer: Int {
   case pack = 8, embeddedWitness = 9
 }
 
+/// A type as an identifier, made of its printed form.
+func soptMangled(_ t: BridgedASTType) -> String {
+  var s = "T"
+  for c in nsilDescribe(t).utf8 {
+    let isPlain = c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122
+    if isPlain { s.append(Character(UnicodeScalar(c))) } else { s += "_" + String(c, radix: 16) }
+  }
+  return String(s.utf8.count) + s
+}
+
 private struct SoptMangler {
   let function: Function
   let pass: SoptSpecializer
@@ -27,14 +37,7 @@ private struct SoptMangler {
     let t = starts ? "_" + s : s
     operands += String(t.utf8.count) + t
   }
-  mutating func add(type: Type) {
-    var s = "T"
-    for c in nsilDescribe(type.bridged.ast).utf8 {
-      let isPlain = c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122
-      if isPlain { s.append(Character(UnicodeScalar(c))) } else { s += "_" + String(c, radix: 16) }
-    }
-    add(identifier: s)
-  }
+  mutating func add(type: Type) { operands += soptMangled(type.bridged.ast) }
   /// The letters for a constant, whose names and types go to the operands.
   mutating func constant(_ first: Value) -> String {
     var r = "p", work = [first]
@@ -177,20 +180,24 @@ extension BridgedPassContext {
                                       hasOwnership: from.hasOwnership, before: from) else {
       fatalError("silopt: there is a function of this name already")
     }
-    let n = original.node
-    for flag in [NsilFunctionFlags.isTransparent, .ownershipForTrivialValues, .needsStackProtection] where n.flags.contains(flag) {
-      f.flags.insert(flag)
-    }
-    f.nsilLocation = n.nsilLocation
-    f.nsilScope = n.nsilScope
-    f.nsilStage = n.nsilStage
-    if preserveGenericSignature { f.nsilParameterNames = n.nsilParameterNames }
-    f.nsilInlineStrategy = n.nsilInlineStrategy
-    f.nsilEffectAttribute = n.nsilEffectAttribute
-    f.nsilSerialized = n.nsilSerialized
-    f.nsilThunkKind = n.nsilThunkKind
-    f.nsilSemanticsAttrs = n.nsilSemanticsAttrs
-    f.nsilSpecializationLevel = n.nsilSpecializationLevel
+    if preserveGenericSignature { f.nsilParameterNames = original.node.nsilParameterNames }
+    soptCopyAttributes(original.node, to: f)
     return f.bridged
   }
+}
+
+/// What a specialised function takes over from the original.
+func soptCopyAttributes(_ n: NsilFunctionNode, to f: NsilFunctionNode) {
+  for flag in [NsilFunctionFlags.isTransparent, .ownershipForTrivialValues, .needsStackProtection] where n.flags.contains(flag) {
+    f.flags.insert(flag)
+  }
+  f.nsilLocation = n.nsilLocation
+  f.nsilScope = n.nsilScope
+  f.nsilStage = n.nsilStage
+  f.nsilInlineStrategy = n.nsilInlineStrategy
+  f.nsilEffectAttribute = n.nsilEffectAttribute
+  f.nsilSerialized = n.nsilSerialized
+  f.nsilThunkKind = n.nsilThunkKind
+  f.nsilSemanticsAttrs = n.nsilSemanticsAttrs
+  f.nsilSpecializationLevel = n.nsilSpecializationLevel
 }
