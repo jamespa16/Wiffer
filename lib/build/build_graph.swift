@@ -107,10 +107,13 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
                 keyTools: plan.keyTools.count - 1, memoryMB: 600))
         }
         if modes.silRoute {
+            var inputs = scripts
+            for l in buildSilRouteLibraries { inputs += try tree.files("lib/" + l + "/*.swift") }
+            inputs += ["lib/nativesil/SRCS"] + (try tree.files("tools/swallow/silroute/*.swift")) + buildSilRouteInputs
             toolJobs.append(plan.jobs.count)
             plan.keyTools.append((plan.jobs.count, "compiler=sil-route "))
             plan.jobs.append(BuildJob(
-                label: "build/tools/silroute", target: "silroute", stamp: "silroute", inputs: scripts + buildSilRouteInputs,
+                label: "build/tools/silroute", target: "silroute", stamp: "silroute", inputs: inputs,
                 outputs: ["build/tools/silroute", buildStdlibDecls], steps: up.silRouteTool(),
                 keyTools: plan.keyTools.count - 1, memoryMB: 3000))
         }

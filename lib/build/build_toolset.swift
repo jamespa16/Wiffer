@@ -79,9 +79,10 @@ let buildKernelLibSources = [
 ]
 
 /// What `silroute` is made from, and the declarations of the standard library.
+let buildSilRouteLibraries = ["asm", "codegen", "nativesil", "siltext", "silload", "sillower"]
 let buildSilRouteInputs = [
-    "lib/asm", "lib/codegen", "lib/nativesil", "lib/siltext", "lib/silload", "lib/sillower",
-    "tools/swallow/silroute", "tools/swallow/silcorpus/local", "tools/swallow/silcorpus/stdlib.sh",
+    "tools/swallow/silroute/hostfiles", "tools/swallow/silroute/build-silroute.sh",
+    "tools/swallow/silcorpus/local", "tools/swallow/silcorpus/stdlib.sh",
     "vendor/swift-compiler-sources", "vendor/swift-stdlib/core", "hosttest/host.h", "hosttest/runtime.swift",
 ]
 let buildStdlibDecls = "build/silcorpus/Stdlib/Swift.decls"

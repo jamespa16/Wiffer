@@ -123,8 +123,9 @@ esac
 # made once from vendor/swift-stdlib.
 STDLIB_DECLS=build/silcorpus/Stdlib/Swift.decls
 if [[ "$COMPILER" == sil-route ]]; then
-  silroute_key="$(cache_key lib/asm lib/codegen lib/nativesil lib/siltext lib/silload lib/sillower \
-    tools/swallow/silroute tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
+  silroute_key="$(cache_key lib/{asm,codegen,nativesil,siltext,silload,sillower}/*.swift lib/nativesil/SRCS \
+    tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles tools/swallow/silroute/build-silroute.sh \
+    tools/swallow/silcorpus/local tools/swallow/silcorpus/stdlib.sh \
     vendor/swift-compiler-sources vendor/swift-stdlib/core hosttest/host.h hosttest/runtime.swift)"
   if ! cache_hit build/cache/silroute "$silroute_key" build/tools/silroute "$STDLIB_DECLS"; then
     unstamp build/cache/silroute

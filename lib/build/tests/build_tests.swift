@@ -369,6 +369,7 @@ func buildKeyTests(_ t: Tests) {
               changing change: [(String, String?)] = []) -> [String: String] {
         let h = buildSmallTree()
         for f in ["cpu.S", "font.S", "linker.ld", "user/user.ld", "fonts/f", "lib/wld/w.swift", "lib/asm/a.swift", "tools/asm/m.swift", "lib/sillower/s.swift",
+                  "lib/codegen/s.swift", "lib/nativesil/s.swift", "lib/siltext/s.swift", "lib/silload/s.swift", "tools/swallow/silroute/m.swift",
                   "build.sh", "user/libwiffer/start.S"] { h.files[f] = [] }
         for (p, c) in change { h.files[p] = c.map { Array($0.utf8) } }
         var up = BuildUpstream()
