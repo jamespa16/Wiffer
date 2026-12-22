@@ -1,0 +1,65 @@
+// silroute object --optimize: lib/silopt's performance and lowering pipelines on what
+// swiftc prints before its own (-Osize -Xfrontend -disable-sil-perf-optzns -emit-sil).
+// SILROUTE_TIMES=1 prints the time of each pass, SILROUTE_VERIFY=1 checks after each,
+// SILROUTE_DUMP=<file> writes the SIL, SILROUTE_PASSES=<n> stops after n passes and
+// SILROUTE_DISABLE=<names> leaves some out.
+
+func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
+    let module = p.loader.module
+    var o = SoptOptions()
+    o.assertConfiguration = .Release
+    o.verifyEach = getenv("SILROUTE_VERIFY") != nil
+    if let s = getenv("SILROUTE_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
+    if let s = getenv("SILROUTE_DISABLE") { o.disabledPasses = String(cString: s).split(separator: ",").map { String($0) } }
+    let layouts = p.layouts
+    o.typeLayout = { t in
+        guard let l = try? layouts.layout(t), l.isFixed else { return nil }
+        return SoptOptions.Layout(size: l.size, alignment: l.align, stride: l.stride, isBitwiseTakable: true)
+    }
+    let m = SoptPassManager(module, o)
+    var start = clock()
+    m.loadReachable { p.load($0) }
+    slrCount("loaded", module, start)
+    var times: [String: (micros: Int, runs: Int)] = [:], t0 = 0
+    if getenv("SILROUTE_TIMES") != nil {
+        m.willRun = { _, _ in t0 = Int(clock()) }
+        m.didRun = { n, _, _ in
+            times[n, default: (0, 0)].micros += Int(clock()) - t0
+            times[n]!.runs += 1
+        }
+    }
+    start = clock()
+    let missing = m.run(pipelines: SoptPipelines.performance()) + m.run(pipelines: SoptPipelines.lowering())
+    slrCount("optimized", module, start)
+    if getenv("SILROUTE_TIMES") != nil {
+        print("not here: " + missing.joined(separator: " "))
+        for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(30) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n)") }
+    }
+    for e in m.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
+    if let path = getenv("SILROUTE_DUMP") {
+        // Without the Swift declarations: the input's first part.
+        _ = hostWriteFile(String(cString: path), SldPrinter(p.loader).text())
+    }
+    p.optimized = module.functions.filter { $0.isDefinition }
+    return m.errors.isEmpty
+}
+
+/// Instructions without debug_value, calls, and reference counting.
+private func slrCount(_ title: String, _ m: NsilModule, _ start: UInt) {
+    var functions = 0, instructions = 0, calls = 0, counting = 0
+    let micros = clock() - start
+    for f in m.functions where f.isDefinition {
+        functions += 1
+        for i in f.instructions {
+            if i is DebugValueInst { continue }
+            instructions += 1
+            switch i {
+            case is FullApplySite: calls += 1
+            case is StrongRetainInst, is StrongReleaseInst, is RetainValueInst, is ReleaseValueInst, is CopyAddrInst, is DestroyAddrInst,
+                 is CopyValueInst, is DestroyValueInst: counting += 1
+            default: break
+            }
+        }
+    }
+    print("\(title): \(functions) functions, \(instructions) instructions, \(calls) calls, \(counting) reference counting; \(micros / 1000) ms")
+}

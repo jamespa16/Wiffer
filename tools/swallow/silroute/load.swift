@@ -130,8 +130,10 @@ final class SlrProgram {
         }
     }
 
+    /// After optimizing: the definitions that are left, with their bodies.
+    var optimized: [Function]? = nil
     /// The functions with a body in the file.
-    var defined: [Function] { functions.compactMap { $0.text.body == nil ? nil : $0.function } }
+    var defined: [Function] { optimized ?? functions.compactMap { $0.text.body == nil ? nil : $0.function } }
 
     /// One body at a time: all of a large program's don't fit.
     func load(_ f: Function) -> Bool {
