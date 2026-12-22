@@ -11,7 +11,7 @@
 //   build_run.swift        runs the jobs
 //   build_ustar.swift      rootfs.tar
 //   build_verify.swift     manifests of output hashes
-//   build_install.swift    `wbuild install` (needs SH11's /boot)
+//   build_install.swift    `wbuild install`: the boot partition
 //   build_command.swift    the command line
 
 struct BuildError: Error {
@@ -65,9 +65,27 @@ protocol BuildHost: AnyObject {
     func errorOutput(_ bytes: [UInt8])
     /// Where the upstream toolchain is, or nil where it can't run (Wiffer).
     func upstream(versions: Bool) -> BuildUpstream?
+
+    // `wbuild install` only (none of it on the build host).
+    /// Where the boot partition is mounted; nil: this system doesn't install.
+    var bootDirectory: String? { get }
+    /// Rename a file within a directory; false if `to` exists.
+    func rename(_ from: String, _ to: String) -> Bool
+    /// Everything written so far is on the disk afterwards.
+    func sync() -> Bool
+    /// Bytes free on the volume of a directory.
+    func freeSpace(_ path: String) -> Int?
+    /// What the running system was booted from; nil: unknown.
+    func running() -> BuildBootPair?
 }
 
 extension BuildHost {
+    var bootDirectory: String? { nil }
+    func rename(_ from: String, _ to: String) -> Bool { false }
+    func sync() -> Bool { false }
+    func freeSpace(_ path: String) -> Int? { nil }
+    func running() -> BuildBootPair? { nil }
+
     func say(_ line: String) { output(Array((line + "\n").utf8)) }
     func complain(_ line: String) { errorOutput(Array((line + "\n").utf8)) }
 
