@@ -89,7 +89,7 @@ extension SwlExprChecker {
             let value = binding.initializer.map { make($0.value) } ?? implicitNil(binding, d)
             patternDecls = []
             var pattern = inPattern(isLet) { make(pattern: binding.pattern) }
-            if let type { pattern = typed(pattern, type) }
+            if let type { pattern = typed(pattern, type, binding.initializer?.value) }
             for decl in patternDecls {
                 sema.addModifiers(d.modifiers, to: decl)
                 decl.binding = binding
@@ -424,9 +424,9 @@ extension SwlExprChecker {
         defer { patternLet = outer }
         return make()
     }
-    func typed(_ pattern: Int32, _ type: TypeSyntax) -> Int32 {
+    func typed(_ pattern: Int32, _ type: TypeSyntax, _ value: ExprSyntax? = nil) -> Int32 {
         let id = body.add(.typedPattern, at: pattern, [pattern], [])
-        let resolved = sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
+        let resolved = value.flatMap { sema.countedArray(type, $0, typeScope) } ?? sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
         if resolved.isError { hasErrors = true }
         body[id].type = resolved
         body[id].thrown = resolved

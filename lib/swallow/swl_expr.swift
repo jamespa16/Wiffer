@@ -132,6 +132,8 @@ final class SwlExprChecker {
     /// expressions name; `none` is a value.
     var premade: [SyntaxIdentifier: Int32] = [:]
     var namedTypes: [SyntaxIdentifier: SwlType] = [:]
+    /// The `let n: Int` of a type or function that the last name looked at means, if it does.
+    var namedValue: SwlDecl?
     /// What comes out of closures' bodies (swl_stmt_effects.swift).
     var throwing: [Int32: SwlType] = [:]
     /// The parameter of a `didSet` that has none written.
@@ -280,6 +282,11 @@ final class SwlExprChecker {
     }
     func isNominal(_ t: SwlType, _ d: SwlDecl?) -> Bool { d != nil && types.kind(t) == .nominal && types.payload(t) == d!.id }
     func isNever(_ t: SwlType) -> Bool { t == types.never }
+    /// `InlineArray<n, T>`, by either of its names.
+    func isInlineArray(_ t: SwlType) -> Bool {
+        guard let d = nominal(t), types.operandCount(t) == 2, d.module === sema.swift else { return false }
+        return types.text(d.name) == "InlineArray" || types.text(d.name) == "_InlineArray"
+    }
     /// 0: UnsafePointer, 1: UnsafeMutablePointer, 2: UnsafeRawPointer, 3: UnsafeMutableRawPointer.
     func pointerKind(_ t: SwlType) -> Int? {
         guard types.kind(t) == .nominal else { return nil }

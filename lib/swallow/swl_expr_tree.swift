@@ -64,6 +64,9 @@ public enum SwlNodeKind: UInt8 {
     case superRef
     /// `type` is a metatype.
     case typeRef
+    /// The value of a generic parameter `let n: Int`; `subs`: the parameter, or the number
+    /// that it is known to be.
+    case typeValue
     case tuple
     /// Elements. `decl`: `init(arrayLiteral:)`.
     case array

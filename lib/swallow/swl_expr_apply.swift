@@ -693,7 +693,7 @@ extension SwlExprChecker {
         }
         switch node.kind {
         case .array:
-            let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")
+            let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : isInlineArray(node.type) ? types.typeOperand(node.type, 1) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")
             set(list.map { coerce($0, element) })
         case .dictionary:
             let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")

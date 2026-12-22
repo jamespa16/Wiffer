@@ -137,6 +137,7 @@ extension SwlExprChecker {
             let up = sema.superclassType(of: sema.selfType(of: nominal))
             if up.isNone || up.isError { return bad(id, "'super' members cannot be referenced in a root class") }
             return types.kind(me.type) == .metatype ? types.metatype(up) : up
+        case .typeValue: return node.type
         case .typeRef:
             let t = openUnbounds(in: node.type, loc)
             return t
@@ -323,7 +324,7 @@ extension SwlExprChecker {
         guard let p = proto("ExpressibleByArrayLiteral"), let assoc = sema.associatedType(types.name("ArrayLiteralElement"), in: p) else { return bad(id, "array literals need the standard library") }
         let elements = body.children(id).enumerated().map { i, c in (type: part(c), loc: loc.with(.element, i)) }
         if failed { return .error }
-        if !wanted.isNone, behavior(wanted) == .array || (nominal(wanted).map { types.text($0.name) == "InlineArray" } ?? false) {
+        if !wanted.isNone, behavior(wanted) == .array || isInlineArray(wanted) {
             add(SwlConstraint(kind: .literal, a: wanted, b: .none, loc: loc, proto: p.id), active: true)
             _ = join(elements, loc, types.typeOperand(wanted, types.operandCount(wanted) - 1))
             return wanted

@@ -102,7 +102,11 @@ extension SwlSema {
             let params = genericParams(of: scope).filter { $0.name == name }
             if !params.isEmpty { return (params, nil) }
             if let nominal = scope.selfNominal {
-                let found = lookupMembers(name, of: nominal, from: context)
+                var found = lookupMembers(name, of: nominal, from: context)
+                // `extension Collection where Self: BidirectionalCollection` has the members of both.
+                if nominal.kind == .protocol, scope.kind == .extension {
+                    for p in selfBounds(of: scope) { for d in lookupMembers(name, of: p, from: context) where !found.contains(where: { $0 === d }) { found.append(d) } }
+                }
                 if !found.isEmpty { return (found, scope) }
             }
             at = scope.parent

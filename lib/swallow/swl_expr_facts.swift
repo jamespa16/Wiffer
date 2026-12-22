@@ -72,6 +72,7 @@ extension SwlSema {
         case .dotSyntaxBaseIgnored: return "dot_syntax_base_ignored"
         case .superRef: return "super_ref"
         case .typeRef: return "type"
+        case .typeValue: return "type_value"
         case .tuple: return "tuple"
         case .array: return "array"
         case .dictionary: return "dictionary"

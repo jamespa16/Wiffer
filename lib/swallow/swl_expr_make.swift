@@ -134,7 +134,7 @@ extension SwlExprChecker {
 
     func typeNode(_ type: SwlType, _ range: SwlRange, _ flags: SwlNodeFlags = []) -> Int32 {
         let id = body.add(.typeRef, range, [], flags)
-        body[id].type = types.metatype(type)
+        body[id].type = types.metatype(reduce(type))
         return id
     }
 
@@ -181,6 +181,12 @@ extension SwlExprChecker {
             return declRef(entry.decl, range)
         }
         if let type = typeNamed(syntax, nil) { return typeNode(type, range) }
+        if let param = namedValue {
+            let id = body.add(.typeValue, range)
+            body[id].type = known("Int")
+            body[id].subs = reduce(sema.type(of: param))
+            return id
+        }
         let isOperator = sema.isOperatorName(name)
         if isOperator { return named(name, operators(name), range, nil) }
         var (found, base) = lookup(name)
@@ -203,7 +209,7 @@ extension SwlExprChecker {
                 guard let nominal = base.selfNominal else { return error(syntax, "cannot find '\(types.text(name))' in scope") }
                 target = typeNode(sema.selfType(of: nominal), SwlRange(range.start, range.start), .implicit)
             }
-            if found.allSatisfy({ $0.kind == .enumElement || $0.isStatic || $0.kind == .initializer }), let me = selfDecl, !context.isStatic, body[target].kind == .declRef, body[target].decl == me.id {
+            if found.allSatisfy({ $0.kind == .enumElement || $0.isStatic || $0.kind == .initializer }), let me = selfDecl, types.kind(me.type) != .metatype, body[target].kind == .declRef, body[target].decl == me.id {
                 return error(syntax, "static member '\(types.text(name))' cannot be used on instance of type '\(types.text(base.selfNominal!.name))'")
             }
             target = unresolved(.unresolvedDot, name, range, [target], labels == nil ? [] : .compound)
@@ -273,6 +279,7 @@ extension SwlExprChecker {
 
     /// The type that a plain name means, unless a value is found first.
     private func typeNamed(_ syntax: DeclReferenceExprSyntax, _ args: GenericArgumentClauseSyntax?) -> SwlType? {
+        namedValue = nil
         if syntax.argumentNames != nil { return nil }
         let token = syntax.baseName
         if token.tokenKind == .keyword(.Self) { return sema.contextSelf(typeScope).map { $0 } }
@@ -286,6 +293,7 @@ extension SwlExprChecker {
         let (found, _) = sema.lookupUnqualified(name, from: context)
         if let first = found.first, !first.kind.isType, !found.contains(where: { $0.kind.isType }) { return nil }
         guard let type = sema.lookupType(name, from: context) else { return nil }
+        if type.decl.kind == .genericParam, type.decl.modifiers.contains(.value) { namedValue = type.decl; return nil }
         var list: [SwlType]?
         if let args {
             list = sema.resolve(arguments: args, typeScope)
@@ -336,10 +344,17 @@ extension SwlExprChecker {
                 return sema.use(SwlSema.FoundType(decl: decl), nil, e, typeScope)
             }
             guard let type = type(of: base), !type.isError else { return nil }
+            if e.declName.baseName.tokenKind == .keyword(.Type), types.kind(type) == .existential { return types.make(.existentialMetatype, 0, [type.id]) }
+            if e.declName.baseName.tokenKind == .keyword(.Type) || e.declName.baseName.tokenKind == .keyword(.Protocol) && types.kind(type) == .existential { return types.metatype(type) }
             if types.isTypeParameter(type) { return sema.memberType(named: name, ofParameter: type, signature, from: context) }
             guard types.kind(type) == .nominal || types.kind(type) == .existential || types.kind(type) == .dynamicSelf else { return nil }
+            if types.kind(type) == .nominal, let found = sema.lookupMemberType(name, in: decl(type), from: context), found.decl.kind.isNominal, found.decl.kind != .protocol, isUnbound(type) || !sema.genericParams(of: found.decl).isEmpty {
+                // `Box.Inner(x)`: what isn't written is found by the solver.
+                guard found.decl.parent.map({ sema.contextParams(of: $0).count == sema.contextParams(of: decl(type)).count }) == true else { return nil }
+                return types.nominal(found.decl, (0..<types.operandCount(type)).map { types.typeOperand(type, $0) })
+            }
             // Without the arguments that `Array.Index` leaves out there is nothing to say.
-            if types.kind(type) == .nominal, types.operandCount(type) != sema.contextParams(of: decl(type)).count { return nil }
+            if isUnbound(type) { return nil }
             return sema.memberType(named: name, of: type, from: context)
         case .arrayExpr(let e):
             guard e.elements.count == 1, let only = e.elements.first, let element = type(of: only.expression), let decl = arrayDecl else { return nil }
@@ -445,7 +460,8 @@ extension SwlExprChecker {
         if body.nodes.count > SwlBody.maxNodes { return body.add(.error, span(expr)) }
         // Only what can name a type: the search is over the names in it.
         switch expr.as(ExprSyntaxEnum.self) {
-        case .genericSpecializationExpr, .memberAccessExpr, .typeExpr, .arrayExpr, .dictionaryExpr, .optionalChainingExpr:
+        case .genericSpecializationExpr, .memberAccessExpr, .typeExpr, .arrayExpr, .dictionaryExpr, .optionalChainingExpr, .tupleExpr:
+            if let e = expr.as(TupleExprSyntax.self), e.elements.count < 2 { break }
             if let type = type(of: expr) { return type.isError ? body.add(.error, span(expr)) : typeNode(type, span(expr)) }
         default: break
         }
@@ -511,13 +527,13 @@ extension SwlExprChecker {
             let id = body.add(kind, span(e), [make(e.expression)])
             let type = sema.resolve(e.type, typeScope)
             if type.isError { hasErrors = true }
-            body[id].type = sema.settingEscaping(type, true)
+            body[id].type = reduce(sema.settingEscaping(type, true))
             return id
         case .isExpr(let e):
             let id = body.add(.isCast, span(e), [make(e.expression)])
             let type = sema.resolve(e.type, typeScope)
             if type.isError { hasErrors = true }
-            body[id].thrown = type
+            body[id].thrown = reduce(type)
             return id
         case .closureExpr(let e): return make(closure: e)
         case .consumeExpr(let e): return body.add(.consume, span(e), [make(e.expression)])

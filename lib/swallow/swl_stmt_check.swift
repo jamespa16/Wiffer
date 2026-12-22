@@ -92,9 +92,15 @@ extension SwlSema {
         guard let value else { return nil }
         let c = SwlExprChecker(self, d, file(of: d))
         c.body.parameter = Int32(index)
+        let type = params[index].type
+        if params[index].flags.contains(.autoclosure), types.kind(type) == .function {
+            // Evaluated when the function calls it.
+            c.checkValue(value, types.typeOperand(type, 0), autoclosure: type)
+            return finished(c)
+        }
         c.scopes = scopes.map { ($0.name, $0.decl, -1) }
         c.outer = Set(scopes.map(\.decl.id))
-        c.checkValue(value, params[index].type)
+        c.checkValue(value, type)
         return finished(c)
     }
 
@@ -371,7 +377,7 @@ extension SwlExprChecker {
         existingDecls = variables
         patternDecls = []
         var pattern = inPattern(variables.first?.modifiers.contains(.let) ?? true) { make(pattern: binding.pattern) }
-        if let type = swlWrittenType(binding) { pattern = typed(pattern, type) }
+        if let type = swlWrittenType(binding) { pattern = typed(pattern, type, binding.initializer?.value) }
         existingDecls = nil
         let start = binding.parent?.parent?.as(VariableDeclSyntax.self).map { swlStart($0) }
         let range = SwlRange(start.map { offset($0) } ?? span(binding).start, span(binding).end)
@@ -380,10 +386,15 @@ extension SwlExprChecker {
         checkEffects()
     }
 
-    func checkValue(_ value: ExprSyntax, _ wanted: SwlType) {
+    func checkValue(_ value: ExprSyntax, _ wanted: SwlType, autoclosure: SwlType = .none) {
         let node = make(value)
         body.root = node
         run(SwlGoal(node: node, wanted: wanted, purpose: .argument))
+        if !autoclosure.isNone, !hasErrors {
+            let made = types.function([], wanted, throwing: throwsOperand(autoclosure), functionFlags(autoclosure).union(.escaping))
+            body.root = make(.autoclosure, [body.root], made, at: body.root)
+            if made != autoclosure { body.root = make(.functionConversion, [body.root], autoclosure, at: body.root) }
+        }
         checkEffects()
     }
 

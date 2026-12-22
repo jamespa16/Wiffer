@@ -230,7 +230,7 @@ extension SwlExprChecker {
         let ba = behavior(a), bb = behavior(b)
         if ba == .class || types.isTypeParameter(a) || ka == .existential, bb == .class, !superclass(a).isNone || ka == .dynamicSelf { if types.payload(a) != types.payload(b) || ka != kb { list.append(.superclass) } }
         if kb == .existential { list = ka == .existential && a == b ? [.deepEquality] : [.existential] }
-        if kb == .existentialMetatype { return ka == .metatype || ka == .existentialMetatype ? later(.subtype, argument(a, 0), argument(b, 0), loc) : .failed }
+        if kb == .existentialMetatype, ka == .metatype || ka == .existentialMetatype { return later(.subtype, argument(a, 0), argument(b, 0), loc) }
         if kind.strength >= 1, ba == bb {
             if ba == .array { list.append(.arrayUpcast) }
             if ba == .dictionary { list.append(.dictionaryUpcast) }
@@ -395,6 +395,12 @@ extension SwlExprChecker {
             if types.kind(value) == .lvalue || types.kind(value) == .function || types.kind(value) == .tuple { return isTransitive(proto) && types.kind(value) != .lvalue ? .failed : .solved }
             return behavior(value) == .none && isTransitive(proto) && !conforms(value, proto) ? .failed : .solved
         }
+        if c.kind == .literal, isInlineArray(value) {
+            // Of an array literal: with as many elements as are written.
+            guard body[c.loc.node].kind == .array else { return .failed }
+            let count = resolved(types.typeOperand(value, 0)), written = types.integer(body.children(c.loc.node).count)
+            return isVariable(count) ? later(.bind, count, written, c.loc) : count == written ? .solved : .failed
+        }
         if c.kind == .literal, types.kind(value) == .nominal || types.kind(value) == .dynamicSelf || types.isTypeParameter(value) || types.kind(value) == .opaque {
             guard conforms(value, proto) else { return .failed }
             return conditions(value, proto, c.loc)
@@ -417,11 +423,12 @@ extension SwlExprChecker {
     /// A requirement of a generic declaration, with what stands for its parameters.
     func require(_ r: SwlRequirement, _ params: [SwlDecl], _ args: [SwlType], _ loc: SwlLoc) {
         if failed { return }
-        let subject = sema.substitute(r.subject, params, args)
+        // As it is spelled here: `S.Element` can be another parameter's.
+        let subject = reduce(sema.substitute(r.subject, params, args))
         switch r.kind {
         case .conformance: requireConformance(subject, r.proto!, loc)
-        case .sameType: require(.bind, subject, sema.substitute(r.type, params, args), loc)
-        case .superclass: require(.subtype, subject, sema.substitute(r.type, params, args), loc)
+        case .sameType: require(.bind, subject, reduce(sema.substitute(r.type, params, args)), loc)
+        case .superclass: require(.subtype, subject, reduce(sema.substitute(r.type, params, args)), loc)
         case .layout:
             let c = SwlConstraint(kind: .classLayout, a: subject, b: .none, loc: loc)
             add(c, active: true)

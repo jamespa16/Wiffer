@@ -234,16 +234,7 @@ extension SwlSema {
             return .error
         }
         let scope = SwlTypeScope(decl: decl, isSilent: true)
-        if let syntax = decl.typeSyntax?.as(IdentifierTypeSyntax.self) {
-            // `InlineArray<_, UInt32> = [1, 2]` has as many as are written.
-            let name = types.text(name(syntax.name))
-            if let list = value.as(ArrayExprSyntax.self), name == "InlineArray" || name == "_InlineArray", let found = known(name), let args = syntax.genericArgumentClause?.arguments, args.count == 2,
-               case .type(let element) = args.last!.argument, element.as(IdentifierTypeSyntax.self)?.name.tokenKind != .wildcard {
-                let element = resolve(element, SwlTypeScope(decl: decl))
-                return element.isError ? .error : types.nominal(found, [types.integer(list.elements.count), element])
-            }
-            return solvedType(decl)
-        }
+        if let syntax = decl.typeSyntax, syntax.is(IdentifierTypeSyntax.self) { return countedArray(syntax, value, SwlTypeScope(decl: decl)) ?? solvedType(decl) }
         var type = inferInitializerType(value, scope)
         for i in decl.patternPath {
             guard let whole = type, types.kind(whole) == .tuple, i < types.operandCount(whole) / 2 else { type = nil; break }
@@ -251,6 +242,16 @@ extension SwlSema {
         }
         if let type, !type.isError { return settingEscaping(type, true) }
         return solvedType(decl)
+    }
+    /// `InlineArray<_, UInt32> = [1, 2]` has as many as are written.
+    func countedArray(_ type: TypeSyntax, _ value: ExprSyntax, _ scope: SwlTypeScope) -> SwlType? {
+        guard let list = value.as(ArrayExprSyntax.self), let syntax = type.as(IdentifierTypeSyntax.self), let args = syntax.genericArgumentClause?.arguments, args.count == 2,
+              case .type(let count) = args.first!.argument, count.as(IdentifierTypeSyntax.self)?.name.tokenKind == .wildcard,
+              case .type(let element) = args.last!.argument, element.as(IdentifierTypeSyntax.self)?.name.tokenKind != .wildcard else { return nil }
+        let name = types.text(name(syntax.name))
+        guard name == "InlineArray" || name == "_InlineArray", let found = known(name) else { return nil }
+        let made = resolve(element, scope)
+        return made.isError ? .error : types.nominal(found, [types.integer(list.elements.count), made])
     }
     /// The type that the expression checker finds for a variable's initial value.
     private func solvedType(_ decl: SwlDecl) -> SwlType {
