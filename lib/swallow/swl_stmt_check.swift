@@ -443,6 +443,8 @@ extension SwlExprChecker {
         }
         if context.kind == .initializer {
             guard body[value].kind == .nilLiteral, context.modifiers.contains(.failable) else { fail(id, "'nil' is the only return value permitted in an initializer"); return }
+            body[id].kind = .failStmt
+            body.setChildren(id, [])
             return
         }
         if !opaqueResult.isNone { run(SwlGoal(node: value, purpose: .initialization)); return }
@@ -586,6 +588,7 @@ extension SwlExprChecker {
     /// Whether a statement has a `return` with a value in it.
     private func returnsValue(_ id: Int32) -> Bool {
         switch body[id].kind {
+        case .failStmt: return true
         case .returnStmt: return body[id].first >= 0
         case .closure, .localDecl: return false
         default: return body[id].kind.isStatement && body.children(id).contains { returnsValue($0) }
@@ -638,7 +641,11 @@ extension SwlExprChecker {
             spent += work
             if isReported { return }
             if solutions.isEmpty, !isTooComplex { explain(id, known); body.nodes = kept; return }
-            if let s = solutions.first { known[id] = s.typed.last { $0.node == id }?.type ?? type }
+            if let s = solutions.first {
+                commit(s)
+                let type = simplify(type)
+                known[id] = types.transform(type) { self.types.kind($0) == .variable ? .error : nil }
+            }
             if spent > budget * 4 + 200_000 { break }
         }
         body.nodes = kept

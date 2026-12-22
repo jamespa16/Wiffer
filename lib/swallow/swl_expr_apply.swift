@@ -35,6 +35,9 @@ extension SwlExprChecker {
     }
 
     private func apply(_ t: SwlGoal) {
+        #if SWL_TRACE
+        trace("apply \(t.node) \(t.node < 0 ? .none : body[t.node].kind) @\(t.node < 0 ? 0 : body[t.node].start)")
+        #endif
         if t.node < 0 { finish(pattern: t.pattern, simplify(t.wanted)); return }
         var id = apply(t.node)
         if t.purpose == .initialization, t.wanted.isNone {
@@ -488,13 +491,13 @@ extension SwlExprChecker {
             return args.count == params.count ? zip(args, params).map { coerce($0, $1.flags.contains(.inout) ? inout_($1.type) : $1.type) } : args
         }
         var out: [Int32] = []
-        let place = body[call].kind == .call && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
+        let place = (body[call].kind == .call || body[call].kind == .subscriptRef) && body[call].value >= 0 ? Int(body[call].value) : Int(body[args.first ?? call].start)
         let end = SwlRange(place, place)
         for (i, p) in params.enumerated() {
             var new: Int32
             if p.flags.contains(.variadic) {
                 let list = match.arguments[i].map { coerce(args[Int($0)], p.type) }
-                let range = list.isEmpty ? end : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end))
+                let range = list.isEmpty ? SwlRange(Int(body[call].start), Int(body[call].end)) : SwlRange(Int(body[list[0]].start), Int(body[list.last!].end))
                 new = body.add(.varargs, range, list, .implicit)
                 body[new].type = arrayDecl.map { types.nominal($0, [p.type]) } ?? .error
             } else if match.arguments[i].isEmpty {
@@ -502,6 +505,7 @@ extension SwlExprChecker {
                 body[new].type = p.type
                 body[new].decl = chosen?.choice.decl ?? -1
                 body[new].value = Int32(i)
+                if let chosen, let d = overloadDecl(chosen.choice) { body[new].subs = substitutions(chosen, d) }
             } else {
                 let given = args[Int(match.arguments[i][0])]
                 let wanted = p.flags.contains(.inout) ? inout_(p.type) : p.type
@@ -569,6 +573,7 @@ extension SwlExprChecker {
         body[id].subs = substitutions(o, d)
         body[id].type = result(function)
         body[id].flags.formUnion(isSuper ? .viaSuper : [])
+        body[id].value = -1
         body.setChildren(id, [base] + list)
         return forced(id, id)
     }

@@ -26,7 +26,8 @@ extension SwlSema {
             default: break
             }
             for a in d.accessors { one(a, checkBody(of: a)) }
-            if d.kind == .function || d.kind == .initializer || d.kind == .subscript || d.kind == .enumElement {
+            // A dump doesn't have a subscript's.
+            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement {
                 for i in params(of: d).indices { one(d, checkDefaultArgument(of: d, i)) }
             }
             stack += d.members.reversed()
@@ -132,7 +133,7 @@ extension SwlSema {
     /// As a dump names it: a local variable by its name, which is all it has.
     private func refText(_ d: SwlDecl, _ subs: SwlType) -> String {
         let name: String
-        if d.kind == .variable, d.isLocal { name = types.text(d.name) }
+        if d.kind == .variable || d.kind == .function, d.isLocal, !d.isInTypeContext { name = types.text(d.name) }
         else if d.modifiers.contains(.implicit) || d.file < 0 {
             var path = d.nominalParent.map { types.text($0.name) + "." } ?? ""
             var at = d.nominalParent?.parent?.selfNominal
@@ -168,7 +169,7 @@ extension SwlSema {
                 let list = c.literalInitializers(id)
                 if let d = list.builtin { out.append(refText(d, packed(d, list.builtinType))) }
                 if let d = list.initializer { out.append(refText(d, packed(d, n.type))) }
-            case .defaultArgument: out = [refText(decls[Int(n.decl)], .none), "#\(n.value)"]
+            case .defaultArgument: out = [refText(decls[Int(n.decl)], n.subs), "#\(n.value)"]
             case .tupleElement: out = [".\(n.value)"]
             case .closure: out = ["captures(" + swlJoined(body.closures[Int(n.value)].captures.map { types.text($0.name) }.sorted { swlLess($0, $1) }, ", ") + ")"]
             case .namedPattern: out = [types.text(decls[Int(n.decl)].name)]
@@ -178,7 +179,7 @@ extension SwlSema {
             default: if n.decl >= 0 { out = [refText(decls[Int(n.decl)], n.subs)] }
             }
             if n.flags.contains(.direct) { out.append("direct") }
-            if n.flags.contains(.viaSuper) { out.append("super") }
+            if n.flags.contains(.viaSuper), n.kind != .declRef { out.append("super") }
             if !n.thrown.isNone, n.kind == .call || n.kind == .binary || n.kind == .prefixUnary || n.kind == .postfixUnary { out.append("throws " + text(n.thrown)) }
             return out.isEmpty ? "" : " | " + swlJoined(out, " | ")
         }
@@ -208,7 +209,18 @@ extension SwlSema {
             if n.kind == .localDecl { continue }
             var children = body.children(id)
             if n.kind == .tap { children.removeFirst() }
-            // The initial values of a closure's capture list aren't in swiftc's dump.
+            if n.kind == .closure {
+                for (d, value) in body.closures[Int(n.value)].captureList {
+                    emit(path + ":\(d.offset)\tpattern_named\t" + text(c.localTypes[d.id] ?? d.type) + " | " + types.text(d.name))
+                    stack.append((value, here))
+                }
+            }
+            if n.kind == .dictionary {
+                for i in stride(from: 0, to: children.count - 1, by: 2) {
+                    let k = body[children[i]], v = body[children[i + 1]]
+                    emit(path + ":\(k.start)-\(v.end)\ttuple\t" + text(types.tuple([(k.type, .empty), (v.type, .empty)])))
+                }
+            }
             for c in children.reversed() { stack.append((c, here)) }
         }
         for inner in body.nested { facts(of: inner, emit) }

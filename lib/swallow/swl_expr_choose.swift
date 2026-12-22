@@ -129,7 +129,10 @@ extension SwlExprChecker {
                 if param.flags.contains(.inout) { type = inout_(type) }
                 if !couldConvert(arguments[Int(found[k][0])], type, signature) { isBad = true; break }
             }
-            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), wanted, signature) { isBad = true }
+            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), wanted, signature, isResult: true) { isBad = true }
+            #if SWL_TRACE
+            if isBad { trace("  can't be " + sema.key(d) + " " + sema.describe(d)) }
+            #endif
             if isBad { disable(set, i) }
         }
         let active = list.indices.filter { !isDisabled(set, $0) }
@@ -237,12 +240,13 @@ extension SwlExprChecker {
         return Info(score: best, favored: favored.filter { $0.score == best }.map(\.index), isSpeculative: isGuess)
     }
 
-    /// Whether a type can become a parameter's, whatever its type parameters stand for.
-    private func couldConvert(_ a: SwlType, _ b: SwlType, _ s: SwlSignature?) -> Bool {
+    /// Whether a type can become a parameter's, whatever its type parameters stand for;
+    /// or an overload's result, with its type parameters, what is wanted.
+    private func couldConvert(_ a: SwlType, _ b: SwlType, _ s: SwlSignature?, isResult: Bool = false) -> Bool {
         let open = types.flags(a).union(types.flags(b))
         if open.contains(.hasError) { return true }
         if types.kind(a) == .lvalue, isLValue(a), isInout(b) { return true }
-        if types.flags(b).contains(.hasParam) || types.flags(b).contains(.hasDynamicSelf) || types.flags(a).contains(.hasParam) && signature == nil {
+        if types.flags(isResult ? a : b).contains(.hasParam) || types.flags(isResult ? a : b).contains(.hasDynamicSelf) {
             // Only its outermost part.
             let x = rvalue(a), y = withoutOptionals(b)
             guard types.kind(y) == .nominal, types.kind(x) == .nominal, object(x) == nil else { return true }
@@ -407,6 +411,8 @@ extension SwlExprChecker {
             if hasVariables(candidate) || isUnbound(candidate) || types.kind(param) != .param { return byProtocols() }
             var mine: [SwlRequirement] = [], isMixed = false
             for r in s.requirements {
+                // Upstream doesn't count it either.
+                if r.kind == .conformance, r.proto!.name == sema.names.Deinitable, r.proto!.module === sema.swift { continue }
                 var roots: [SwlType] = []
                 func note(_ t: SwlType) { _ = types.contains(t) { x in if self.types.kind(x) == .param, !roots.contains(x) { roots.append(x) }; return false } }
                 note(r.subject)

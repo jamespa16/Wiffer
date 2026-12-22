@@ -179,7 +179,7 @@ extension SwlExprChecker {
 
     /// An operator's functions, wherever they are declared: at the top level and in
     /// types, whether or not they are seen from here.
-    func operators(_ name: SwlName) -> [SwlDecl] { sema.operatorFunctions(name).filter { sema.isUsable($0, from: context) } }
+    func operators(_ name: SwlName) -> [SwlDecl] { sema.operatorFunctions(name).filter { !$0.modifiers.contains(.implicit) && sema.isUsable($0, from: context) } }
 
     /// `$0`
     private func anonymous(_ text: String, _ syntax: DeclReferenceExprSyntax) -> Int32 {
@@ -355,7 +355,9 @@ extension SwlExprChecker {
         case .subscriptCallExpr(let e):
             let base = make(e.calledExpression)
             let (args, trailing) = arguments(e.arguments, e.trailingClosure, e.additionalTrailingClosures)
-            return chain(body.add(.subscriptRef, span(e), [base] + args, trailing), e)
+            let id = body.add(.subscriptRef, span(e), [base] + args, trailing)
+            body[id].value = Int32(offset(e.leftSquare.positionAfterSkippingLeadingTrivia))
+            return chain(id, e)
         case .prefixOperatorExpr(let e):
             let name = e.operator.text
             if name == "-", isNumber(e.expression) {

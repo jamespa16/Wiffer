@@ -27,6 +27,8 @@ import oracle
 # Not expressions that mean anything after type checking, or the same as another key.
 SILENT = {'paren_expr', 'opaque_value_expr'}
 SKIP = {'desugared_loop', 'original_init', 'attrs', 'case_body_variables', 'captures', 'interface_type', 'inherits'}
+# Expressions that the dump doesn't call `_expr`.
+PLAIN = {'inject_into_optional', 'inout_to_pointer', 'array_to_pointer', 'string_to_pointer', 'pointer_to_pointer', 'unreachable', 'dot_syntax_base_ignored'}
 DECLS = {'func_decl', 'accessor_decl', 'constructor_decl', 'destructor_decl', 'var_decl', 'subscript_decl', 'struct_decl', 'class_decl', 'enum_decl'}
 
 def mangled(x, texts):
@@ -113,10 +115,10 @@ class Walk:
             elif k.startswith('pattern_') and k not in ('pattern_paren', 'pattern_binding', 'pattern_entry', 'pattern_binding_decl'):
                 d = self.detail(x)
                 self.emit('%s:%s\t%s\t%s' % (path, at[0], k, self.t.type(x.get('type')) + (' | ' + d if d else '')))
-            elif k == 'inject_into_optional': self.emit('%s\t%s\t%s' % (place, k, self.t.type(x['type'])))
+            elif k in PLAIN: self.emit('%s\t%s\t%s' % (place, k, self.t.type(x['type'])))
             elif k == 'for_each_stmt': self.emit('%s\tfor\t%s' % (place, self.loop(x)))
             for f, v in x.items():
-                if f in SKIP and not (f == 'original_init' and 'processed_init' not in x): continue
+                if f in SKIP and not (f == 'original_init' and 'processed_init' not in x) and k != 'capture_list': continue
                 if isinstance(v, (dict, list)) and f != 'range': stack.append((v, at))
 
 def options(argv):

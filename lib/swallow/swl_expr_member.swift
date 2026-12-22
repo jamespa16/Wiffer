@@ -25,7 +25,10 @@ extension SwlExprChecker {
             for d in all {
                 guard let proto = d.parent, proto.kind == .protocol else { add([d]); continue }
                 if me.isNone { me = sema.selfType(of: owner) }
-                if let ref = sema.conformance(of: me, to: proto), let found = sema.witness(for: d, in: ref) { add([found]) }
+                if let ref = sema.conformance(of: me, to: proto), let found = sema.witness(for: d, in: ref) {
+                    // swiftc's derived `==` has another name.
+                    add([found.modifiers.contains(.implicit) && isOperator(found) ? d : found])
+                }
             }
         case .param, .member, .opaque:
             if let signature, types.isTypeParameter(type) {

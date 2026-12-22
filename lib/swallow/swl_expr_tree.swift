@@ -157,6 +157,8 @@ public enum SwlNodeKind: UInt8 {
     case brace
     /// The value of a branch of an `if` or `switch` expression.
     case thenStmt
+    /// `return nil` in an initialiser.
+    case failStmt
     case returnStmt, throwStmt, breakStmt, continueStmt, fallthroughStmt, yieldStmt, discardStmt
     /// Conditions, body, else. `value`: how many conditions.
     case ifStmt, guardStmt, whileStmt

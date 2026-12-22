@@ -168,7 +168,7 @@ extension SwlExprChecker {
             inJump(id, label, isLoop: true) {
                 inScope {
                     patternDecls = []
-                    var pattern = inPattern(true) { make(pattern: s.pattern) }
+                    var pattern = inPattern(nil) { make(pattern: s.pattern) }
                     if s.caseKeyword != nil { body[id].flags.insert(.explicit) }
                     if let type = s.typeAnnotation?.type { pattern = typed(pattern, type) }
                     for decl in patternDecls { declare(decl) }
@@ -472,12 +472,27 @@ extension SwlExprChecker {
         patternLet = nil
         defer { patternLet = outer }
         let value = make(e)
-        let place = SwlRange(range.end, range.end)
-        let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, place, nil)
+        let place = SwlRange(range.end, range.end), location = self.location(e)
+        let function = named(types.name("~="), operators(types.name("~=")).filter { $0.labels.count == 2 }, SwlRange(location, location), nil)
         body[function].flags.formUnion([.implicit, .applied])
         let subject = body.add(.matchVariable, place, [], .implicit)
         let match = body.add(.binary, range, [function, value, subject], .implicit)
         return body.add(.exprPattern, range, [match])
+    }
+
+    /// Where swiftc says that an expression is before its operators are sorted out: at a
+    /// member's name, a call's function, the start of `a + b`.
+    private func location(_ e: ExprSyntax) -> Int {
+        var e = e
+        while true {
+            switch e.as(ExprSyntaxEnum.self) {
+            case .memberAccessExpr(let m): return offset(m.declName.baseName.positionAfterSkippingLeadingTrivia)
+            case .functionCallExpr(let c): e = c.calledExpression
+            case .subscriptCallExpr(let s): return offset(s.leftSquare.positionAfterSkippingLeadingTrivia)
+            case .forceUnwrapExpr(let f): return offset(f.exclamationMark.positionAfterSkippingLeadingTrivia)
+            default: return offset(e.positionAfterSkippingLeadingTrivia)
+            }
+        }
     }
 
     /// An expression that has the form of a pattern, or nil.
