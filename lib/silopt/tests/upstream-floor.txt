@@ -12,6 +12,10 @@
 #   -isolation    needs the actor isolation of a conformance
 #   -upstream     sil-opt of the pinned toolchain fails as well
 #   -packs        inlining does not adjust the index of a pack whose element becomes several
+#   -objc         needs the Objective-C runtime's types or bridging
+#   -existentials needs what sil-combine does with opened existentials
+#   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses
+#   -copies       needs an owned value back that something consumed: we don't add copies for that
 alias-crash.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
 allocbox_to_stack_ownership.sil:1 ok
@@ -26,6 +30,8 @@ capture_propagation.sil:1 -names
 class_destroy_devirtualizer.sil:1 ok
 closure_specialization.sil:1 -names
 closure_specialization_attrs.sil:1 -names
+closure_specialization_borrowed_noescape_conversion.sil:1 ok
+closure_specialization_borrowed_noescape_conversion.sil:2 ok
 closure_specialization_consolidated.sil:1 -names
 closure_specialization_in_guaranteed.sil:1 -names
 closure_specialization_multiple_captures.sil:1 ok
@@ -58,6 +64,9 @@ dead_store_elim.sil:2 ok
 dead_store_elim_c.sil:1 ok
 destroy-hoisting.sil:1 ok
 devirt_release.sil:4 ok
+disable_pass_flags.sil:1 ok
+disable_pass_flags.sil:2 ok
+disable_pass_flags.sil:5 ok
 drop_deinit_opt.sil:1 ok
 early-rle.sil:1 ok
 escape_analysis_dead_store.sil:1 ok
@@ -67,9 +76,11 @@ escape_effects_objc.sil:1 ok
 globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
+immortal-arc-elimination.sil:1 -loader
 init_static_globals.sil:1 -rawlayout
 inline_ossa_to_non_ossa.sil:1 ok
 inline_unreachable.sil:1 ok
+issue-47644.sil:1 ok
 let-property-lowering.sil:1 ok
 licm.sil:1 ok
 licm_apply.sil:1 ok
@@ -83,7 +94,9 @@ lifetime_resolution_block_order.sil:1 ok
 mandatory-dead-object-elimination.sil:1 ok
 mandatory-destroy-hoisting.sil:1 ok
 mandatory-redundant-load-elim.sil:1 ok
+mandatory_combine_canon.sil:1 ok
 mandatory_combiner.sil:1 ok
+mandatory_combiner_opt.sil:1 ok
 mandatory_performance_optimizations.sil:1 -specialiser
 mandatory_templvalueopt.sil:1 ok
 mandatory_templvalueopt.sil:2 ok
@@ -100,6 +113,7 @@ optimize_cond_fails.sil:1 ok
 ownership_model_eliminator.sil:1 ok
 pack_inliner_crash.sil:1 ok
 pack_specialization.sil:1 -loader
+performance_inliner.sil:1 ok
 performance_inliner_ownership.sil:1 ok
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
@@ -120,8 +134,38 @@ resilience_and_stack_promotion.sil:6 -upstream
 return_borrow_inlining.sil:1 ok
 side_effects.sil:1 ok
 sil_cloner_no_substitution_map.sil:1 ok
+sil_combine_bitops.sil:1 ok
+sil_combine_bitops_ossa.sil:1 ok
+sil_combine_cse_shared_open_existential_ref.sil:1 -existentials
+sil_combine_enums.sil:1 -unused
+sil_combine_enums_ossa.sil:1 -unused
 sil_combine_init_borrow_addr.sil:1 ok
 sil_combine_inst_passes.sil:1 ok
+sil_combine_memopts.sil:1 ok
+sil_combine_memopts_ossa.sil:1 ok
+sil_combine_moveonly.sil:1 ok
+sil_combine_objc.sil:1 -objc
+sil_combine_objc_bridge.sil:1 -objc
+sil_combine_objc_bridge_ossa.sil:1 -objc
+sil_combine_objc_ossa.sil:1 -objc
+sil_combine_opaque.sil:1 -loader
+sil_combine_pa_removal.sil:1 ok
+sil_combine_pa_removal_ossa.sil:1 ok
+sil_combine_peephole_thick_to_objc_metatype.sil:1 -objc
+sil_combine_peephole_thick_to_objc_metatype_ossa.sil:1 -objc
+sil_combine_pure_apply.sil:1 ok
+sil_combine_pure_apply_ossa.sil:1 ok
+sil_combine_same_ops.sil:1 ok
+sil_combine_same_ops_ossa.sil:1 ok
+sil_combine_simp_enum.sil:1 ok
+sil_combine_simp_enum_ossa.sil:1 ok
+sil_combine_thin_to_thick_function.sil:1 -names
+sil_combine_thin_to_thick_function.sil:2 -names
+sil_combine_uncheck.sil:1 -unused
+sil_combine_uncheck_ossa.sil:1 -unused
+sil_combine_without_actually_discarding.sil:1 ok
+sil_simplify_instrs.sil:1 ok
+sil_simplify_instrs_ossa.sil:1 -copies
 simplify_alloc_pack.sil:1 ok
 simplify_alloc_ref_dynamic.sil:1 ok
 simplify_alloc_stack.sil:1 ok
@@ -197,6 +241,7 @@ simplify_try_apply.sil:1 ok
 simplify_try_apply.sil:2 ok
 simplify_tuple.sil:1 ok
 simplify_tuple.sil:2 ok
+simplify_tuple.sil:3 ok
 simplify_tuple_extract.sil:1 ok
 simplify_tuple_pack_element_addr.sil:1 ok
 simplify_unchecked_addr_cast.sil:1 ok
@@ -223,6 +268,8 @@ temp_rvalue_rle.sil:1 ok
 templvalueopt.sil:1 ok
 templvalueopt_ossa.sil:1 ok
 trivial_ownership_elimination.sil:1 ok
+unconditional_checked_cast_addr_bridging.sil:1 ok
+unconditional_checked_cast_addr_copy.sil:1 -unused
 unconditional_checked_cast_addr_copy.sil:4 ok
 variadic_generics.sil:1 -packs
 witness-call-specialization.sil:1 ok

@@ -86,6 +86,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptSerializeSIL),
     SoptPass(soptEarlyInliner),
     SoptPass(soptInliner),
+    SoptPass(soptCombine),
   ]
 }
 

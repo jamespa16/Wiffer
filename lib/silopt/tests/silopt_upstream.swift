@@ -118,7 +118,7 @@ struct StUpstreamRun {
             if a.isEmpty { continue }
             if known.contains(a) || a == "test-runner" { passes.append(a); continue }
             if let v = StUpstreamRun.value(a, "simplify-instruction") { options.simplifyOnly += v.split(separator: ",").map { String($0) }; continue }
-            if let v = StUpstreamRun.value(a, "sil-disable-pass") { options.disabledPasses.append(v); continue }
+            if let v = StUpstreamRun.value(a, "sil-disable-pass") { options.disabledPasses.append(v == "SILCombine" ? "sil-combine" : v); continue }
             if let v = StUpstreamRun.value(a, "assert-conf-id"), let n = Int(v) {
                 options.assertConfiguration = BridgedPassContext.AssertConfiguration(rawValue: n) ?? .DisableReplacement
                 continue
