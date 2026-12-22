@@ -246,6 +246,8 @@ func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _
 func stBodies(_ l: SldLoader, _ input: Set<String>) -> [String: String] {
     var r: [String: String] = [:]
     let m = l.module, printer = SldPrinter(l)
+    printer.printsTypes = true
+    printer.printsOwnership = true
     for f in m.functions where f.isDefinition {
         let text = printer.text(f, comments: false), name = f.name.string
         var out: [UInt8] = [], i = 0, opened: [String] = []
@@ -302,6 +304,8 @@ private func stIsWord(_ c: UInt8) -> Bool {
 func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: StxTypeTable, _ input: Set<String>) -> (functions: [String: String], problem: String) {
     var command = "'\(tool)'"
     for a in run.arguments where a != "2>&1" { command += " '" + (a == "%s" ? path : a) + "'" }
+    // Types and ownership of all values: a wrong one can hide in the plain text.
+    for a in ["-sil-print-types", "-sil-print-ownership"] where !run.arguments.contains(a) { command += " " + a }
     guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it") }
     var text: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 65536)
     while true {

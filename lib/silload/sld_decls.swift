@@ -128,6 +128,9 @@ extension SldLoader {
             for t in d.inherited {
                 if ctx[t].kind == .name && ctx[t].name == words.anyObject { isClass = true; continue }
                 guard ctx[t].kind == .name || ctx[t].kind == .member else { continue }
+                // `protocol P : C`, C a class: only its subclasses conform.
+                let i = table.index(table.path(table.canonical(t)))
+                if i >= 0 && table.decls[i].kind == .class { isClass = true; continue }
                 if let p = try nominalDecl(table.canonical(t), expectProtocol: true) as? ProtocolDecl { inherits.append(p) }
             }
             out = ast.makeProtocol(name, in: parent, inherits: inherits, requiresClass: isClass, isMarker: isMarker(d.path))

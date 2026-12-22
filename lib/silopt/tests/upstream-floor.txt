@@ -139,8 +139,8 @@ simplify_copy_block.sil:1 ok
 simplify_copy_value.sil:1 ok
 simplify_debug_step.sil:1 ok
 simplify_debug_step.sil:2 ok
-simplify_destroy_value.sil:1 -loader
-simplify_destroy_value.sil:2 -loader
+simplify_destroy_value.sil:1 ok
+simplify_destroy_value.sil:2 ok
 simplify_destructure_struct.sil:1 ok
 simplify_destructure_struct.sil:2 ok
 simplify_destructure_tuple.sil:1 ok

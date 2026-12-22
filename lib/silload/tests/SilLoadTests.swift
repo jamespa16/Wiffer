@@ -49,7 +49,7 @@ func trimmedHeader(_ t: Tests, _ ctx: StxContext, _ trimmed: StxTypeTable, _ ful
 func fixtures(_ t: Tests, _ library: StxTypeTable) {
     t.section("fixtures")
     var all = LoadStats()
-    for (name, loaded, equal) in [("onone", 28, 71), ("osize", 21, 59), ("raw", 15, 50), ("upstream", 153, 379), ("upstream-loc", 64, 0)] {
+    for (name, loaded, equal) in [("onone", 28, 71), ("osize", 21, 59), ("raw", 15, 50), ("upstream", 153, 381), ("upstream-loc", 64, 0)] {
         guard let text = t.readFile("lib/siltext/fixtures/\(name).sil") else { continue }
         var s = LoadStats()
         loadFile(library, text, .printed, "siltext/" + name, &s, print: true)
@@ -186,6 +186,7 @@ func accessCases(_ t: Tests, _ library: StxTypeTable) {
     struct Outer { public struct Inner { var x: Int } }
     public struct Seen { private struct Hidden { var x: Int }; public struct Shown { var x: Int } }
     open class C { func m() }
+    protocol P : C {}
     sil @f : $@convention(thin) (Outer.Inner, Seen.Hidden, Seen.Shown, @guaranteed C) -> () {
     bb0(%0 : $Outer.Inner, %1 : $Seen.Hidden, %2 : $Seen.Shown, %3 : $C):
       %4 = class_method %3 : $C, #C.m : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()
@@ -199,6 +200,8 @@ func accessCases(_ t: Tests, _ library: StxTypeTable) {
         var got = f.arguments.map { "\($0.type.nominal!.nsilAccess.rawValue)" }.joined(separator: " ")
         for i in f.instructions { if let m = i as? ClassMethodInst { got += " \(m.member.decl.nsilAccess.rawValue)" } }
         t.equal(got, "2 1 4 5 5", "Outer.Inner, Seen.Hidden, Seen.Shown, C, C.m")
+        let p = try? l.nominalDecl(l.ctx.internType(.name, name: l.ctx.intern("P"))) as? ProtocolDecl
+        t.check(p?.requiresClass == true, "only subclasses of C conform to P")
         t.check(l.module.declares(f.arguments[0].type.nominal!), "declared here")
     }
 }
