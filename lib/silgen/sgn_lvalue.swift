@@ -147,7 +147,7 @@ extension SgnFunction {
             return .accessor(k, isDirect: true)
         }
         if isStored, s.write == .stored || s.write == .immutable { return .storage }
-        if s.write == .storedWithObservers, e.hasSimpleDidSet(d) { return .accessor(.modify, isDirect: true) }
+        if s.write == .storedWithObservers, e.hasSimpleDidSet(d), d.isInTypeContext { return .accessor(.modify, isDirect: true) }
         return .materialize(read: read(), write: write())
     }
     private func opaque(_ d: SwlDecl, _ s: SwlStorage, _ kind: SgnAccessKind) -> SgnStrategy {
@@ -597,7 +597,7 @@ extension SgnFunction {
     private func continuing(_ base: SgnValue?, _ u: SgnAccessorUse, _ s: SgnStrategy, _ kind: SgnAccessKind) -> SgnLValue {
         var l = SgnLValue(parts: base.map { [.value($0, enforcement: -1, isRValue: !$0.isLValue)] } ?? [], kind: kind, type: u.type)
         if case .storage = s {
-            if base == nil, let at = try? variable(u.storage, u.subs, kind, u.type, isDirect: true) { return at }
+            if base == nil || u.storage.isStatic, let at = try? variable(u.storage, u.subs, kind, u.type, isDirect: true) { return at }
             l.parts.append(u.storage.parent?.selfNominal?.kind == .class ? .classField(u.storage) : .structField(u.storage))
         } else {
             var v = u

@@ -143,6 +143,12 @@ extension SgnEmitter {
         has(d, "_transparent") || (d.kind == .accessor && d.storage.map { has($0, "_transparent") } == true)
             || (d.kind == .accessor && d.modifiers.contains(.implicit) && isTransparentAccessor(d))
     }
+    /// The type of the whole pattern that a property shares with others.
+    func patternType(of d: SwlDecl) -> SwlType? {
+        guard d.isInTypeContext, sema.siblings(of: d).count > 1 || !d.patternPath.isEmpty, let own = sema.checkInitializer(of: d), own.root >= 0 else { return nil }
+        let t = own[own.child(own.root, 1)].type
+        return types.kind(t) == .tuple ? t : nil
+    }
     /// The accessors that are made for a stored property are, if a struct's or a final one's.
     private func isTransparentAccessor(_ d: SwlDecl) -> Bool {
         guard let storage = d.storage, storage.parent?.selfNominal != nil else { return false }
@@ -434,7 +440,7 @@ extension SgnEmitter {
             let p = sema.params(of: d)[Int(c.index)]
             // What it returns outlives the call.
             s.result = types.sgnEscaping(p.type)
-        case .initialValue: s.result = reduced(sgnObject(sema.valueType(of: d), types)); if d.modifiers.contains(.lazy) { s.result = sema.optional(s.result) }
+        case .initialValue: s.result = reduced(sgnObject(patternType(of: d) ?? sema.valueType(of: d), types)); if d.modifiers.contains(.lazy) { s.result = sema.optional(s.result) }
         case .closure, .entryPoint: break
         }
         return s

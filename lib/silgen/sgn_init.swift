@@ -266,7 +266,27 @@ extension SgnFunction {
             let isLazy = d.modifiers.contains(.lazy)
             if !isLazy, !sema.hasInitialValue(d) || !done.insert(d.id).inserted { continue }
             let all = sema.siblings(of: d)
-            if all.count > 1 || !d.patternPath.isEmpty { throw unsupported("properties that share a pattern") }
+            if all.count > 1 || !d.patternPath.isEmpty {
+                guard let whole = e.patternType(of: d), !isLazy else { throw unsupported("properties that share a pattern") }
+                for x in all { done.insert(x.id) }
+                func place(_ t: SwlType, _ path: [Int]) throws(SgnError) -> SgnInit {
+                    if let x = all.first(where: { $0.patternPath == path }) {
+                        let v = try me()
+                        let a = nominal.kind == .class ? try refElementAddr(v.value!, x) : try structElementAddr(v.value!, e.fieldIndex(x)!)
+                        if a.bridged.getType().ast.node.kind.isReference { throw unsupported("`weak` or `unowned` in a pattern of properties") }
+                        return SgnAddressInit(a)
+                    }
+                    guard types.kind(t) == .tuple, path.count < 100, all.contains(where: { $0.patternPath.starts(with: path) }) else { return SgnIgnored() }
+                    var parts: [SgnInit] = []
+                    for (i, p) in types.tupleElements(t).enumerated() { parts.append(try place(p.type, path + [i])) }
+                    return SgnTupleInit(parts)
+                }
+                try scope { () throws(SgnError) in
+                    let to = try place(whole, []), k = self.e.constant(.initialValue, all[0])
+                    try self.into(try self.call(self.callee(.constant(k), k, self.e.identity(self.owner)), nil, [], self.mapped(whole), SgnWant(to), functionFirst: true), to)
+                }
+                continue
+            }
             try scope { () throws(SgnError) in
                 let v = try me()
                 let a = nominal.kind == .class ? try self.refElementAddr(v.value!, d) : try self.structElementAddr(v.value!, self.e.fieldIndex(d)!)
@@ -715,7 +735,10 @@ extension SgnFunction {
             while let d = work.popLast() {
                 switch d.kind {
                 case .function, .initializer, .deinitializer, .accessor: parts.append((d.offset, nil, -2, d, SgnBodyNames()))
-                case .variable, .subscript: work += d.accessors.filter { $0.syntax != nil }
+                case .variable, .subscript:
+                    work += d.accessors.filter { $0.syntax != nil }
+                    // The getter and the setter that come with observers use it, too.
+                    if e.isGlobal(d), !e.isLazyGlobal(d), sema.storage(of: d).write == .storedWithObservers { for _ in 0..<2 { parts.append((d.offset, nil, -3, d, SgnBodyNames())) } }
                 case .struct, .enum, .class, .extension, .protocol: work += d.members
                 default: break
                 }
@@ -746,6 +769,7 @@ extension SgnFunction {
         isTopLevel = true
         for p in try mainParts() {
             guard block != nil else { break }
+            if p.node == -3 { try markGlobals([p.variable!]); continue }
             if p.node == -2 {
                 if let own = sema.checkBody(of: p.variable!) { try markGlobals(e.ownUses(in: own, own.root)) }
                 continue

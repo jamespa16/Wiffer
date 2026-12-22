@@ -162,7 +162,7 @@ extension SgnEmitter {
                         if sema.siblings(of: d)[0] === d { force(constant(.onceFunction, d)) }
                         force(constant(.globalAccessor, d))
                     } else { _ = global(d) }
-                } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : d.binding?.initializer != nil || sema.hasInitialValue(d) { force(constant(.initialValue, d)) }
+                } else if d.modifiers.contains(.lazy) ? d.parent?.selfNominal?.kind == .class : sema.siblings(of: d)[0] === d && (d.binding?.initializer != nil || sema.hasInitialValue(d)) { force(constant(.initialValue, d)) }
             }
             for a in d.accessors where a.syntax != nil { force(constant(.function, a)) }
             if d.isInTypeContext, d.parent?.selfNominal?.kind != .protocol {

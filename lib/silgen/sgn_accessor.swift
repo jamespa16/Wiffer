@@ -45,10 +45,15 @@ extension SgnEmitter {
         let isInherited = isInheriting && !(kind == .modify || kind == .yieldingMutate) || isInheriting && (!isObserved || hasSimpleDidSet(d))
         /// The property itself (`isDirect`), or what its own accessors say; an overridden one's.
         func place(_ value: SwlType, isDirect: Bool, asValue: Bool = false) throws(SgnError) -> Int32 {
-            guard nominal != nil else { return ref(d, value) }
+            func itself() -> Int32 {
+                let n = ref(d, value)
+                if isDirect { b.nodes[Int(n)].flags.insert(.direct) }
+                return n
+            }
+            guard nominal != nil else { return itself() }
             var target = d, args = identity(d)
             let n: Int32
-            if d.isStatic { n = ref(d, value) } else {
+            if d.isStatic { n = itself() } else {
                 guard let v = b.selfDecl, let own = v.type else { throw SgnError("internal error: an accessor without self") }
                 var me = ref(v, isPlace ? lvalue(own) : own)
                 if isPlace, asValue { b.nodes[Int(me)].flags.insert(.direct); me = b.add(.load, at: me, [me], type: own) }
@@ -174,7 +179,6 @@ extension SgnFunction {
             body.nodes[Int(n)].decl = d.id; body.nodes[Int(n)].type = t
             return n
         }
-        guard !a.isStatic else { throw unsupported("observers of a static property") }
         var me: SgnArg?
         if let d = selfDecl {
             if a.selfFlags.contains(.inout) {
