@@ -158,6 +158,23 @@ extension SwlSema {
 
     // MARK: Looking up
 
+    /// Whether a type isn't Copyable or Escapable unless something says so: `~Copyable`,
+    /// or an extension that makes it so under a condition.
+    func lacks(_ nominal: SwlDecl, _ proto: SwlDecl) -> Bool {
+        if suppressed(by: nominal).contains(where: { $0 === proto }) { return true }
+        if nominal.conditionalInvertibles == nil {
+            var out: [Int32] = []
+            for ext in nominal.extensions {
+                for entry in ext.inheritance?.inheritedTypes ?? [] {
+                    guard let last = entry.type.lastToken(viewMode: .sourceAccurate)?.text, last == "Copyable" || last == "Escapable" else { continue }
+                    if let proto = invertible(entry.type, from: ext) { out.append(proto.id) }
+                }
+            }
+            nominal.conditionalInvertibles = out
+        }
+        return nominal.conditionalInvertibles!.contains(proto.id)
+    }
+
     /// How a type conforms to a protocol, or nil if it doesn't. Conditions that depend
     /// on its generic arguments are not checked: `conditionalRequirements` has them,
     /// `satisfies` checks everything.
@@ -169,7 +186,7 @@ extension SwlSema {
             let nominal = decls[Int(types.payload(type))]
             if nominal.kind == .protocol { return nil }
             if isInvertible(proto) {
-                if nominal.kind == .class || !suppressed(by: nominal).contains(where: { $0 === proto }) { return builtin }
+                if nominal.kind == .class || !lacks(nominal, proto) { return builtin }
                 guard let entry = conformances(of: nominal).entries[proto.id] else {
                     // Copyable implies Deinitable, wherever it comes from.
                     if proto.name == names.Deinitable, let copyable = known(names.Copyable) { return conformance(of: type, to: copyable) }
@@ -258,7 +275,7 @@ extension SwlSema {
         if nominal.isNotBitwise { return false }
         nominal.bitwiseState = .running
         defer { nominal.bitwiseState = .done }
-        guard !suppressed(by: nominal).contains(where: { $0.name == names.Copyable }), access(of: nominal) < .public || has(nominal, names.frozen) else { return false }
+        guard let copyable = known(names.Copyable), !lacks(nominal, copyable), access(of: nominal) < .public || has(nominal, names.frozen) else { return false }
         let signature = signature(of: nominal)
         // Not when a type isn't known: it is a promise.
         func isTrivial(_ type: SwlType) -> Bool { !type.isError && satisfies(type, proto, signature) }
@@ -284,9 +301,9 @@ extension SwlSema {
     /// In the parameters of the nominal type.
     private func conditions(_ c: SwlConformance) -> [SwlRequirement] {
         if let known = c.conditional { return known }
+        if c.context.signatureState == .running { return [] }
         guard c.context.kind == .extension, c.context.whereClause != nil || !contextParams(of: c.nominal).isEmpty,
               let mine = signature(of: c.context), let base = signature(of: c.nominal), mine !== base else { c.conditional = []; return [] }
-        if c.context.signatureState == .running { return [] }
         let out = mine.requirements.filter { !implies(base.rules, $0) }
         c.conditional = out
         return out

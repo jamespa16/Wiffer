@@ -155,6 +155,12 @@ extension SwlSema {
             return
         }
         for next in search.solutions.dropFirst() where isBetter(next, best, c) { best = next }
+        // Only between the type's own members; with extensions of protocols swiftc has
+        // more ways to prefer one.
+        func isOwn(_ s: Solution) -> Bool { s.witnesses.allSatisfy { $0 != nil && $0!.nominalParent?.kind != .protocol } }
+        if let name = unknown.first(where: { name in search.solutions.contains { isOwn($0) && isOwn(best) && !isBetter(best, $0, c) && $0.types[name] != best.types[name] } }) {
+            report("type '\(text(selfType(of: c.nominal)))' does not conform to protocol '\(types.text(c.proto.name))': '\(types.text(name))' could be more than one type", c.context, id: "associatedType")
+        }
         for name in unknown { record(name, best.types[name] ?? .error, c) }
     }
 
@@ -387,6 +393,7 @@ extension SwlSema {
     }
 
     private func match(_ r: SwlType, _ w: SwlType, _ c: SwlConformance, _ out: inout [Binding]) -> Bool {
+        if r.isNone || w.isNone { return r == w }
         if types.kind(r) == .nameMember || types.kind(r) == .member {
             if w.isError || types.payload(w) >= SwlSema.firstOwnVariable && types.kind(w) == .variable { return true }
             if types.contains(w, { self.types.kind($0) == .variable && self.types.payload($0) >= SwlSema.firstOwnVariable }) { return false }

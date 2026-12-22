@@ -121,7 +121,7 @@ func swlTestFuzz(_ t: Tests) {
 }
 
 /// One change to `m`: bytes, tokens, pieces of other files, or nesting.
-private func swlMutate(_ m: inout [UInt8], _ seeds: [[UInt8]], _ random: inout TestRandom) {
+func swlMutate(_ m: inout [UInt8], _ seeds: [[UInt8]], _ random: inout TestRandom) {
     /// The word, number, run of spaces or punctuation mark at a random place.
     func token() -> Range<Int> {
         guard !m.isEmpty else { return 0..<0 }

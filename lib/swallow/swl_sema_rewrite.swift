@@ -190,6 +190,11 @@ final class SwlRewriteSystem {
 
 extension SwlSema {
     static let maxRules = 6000
+    /// Of one completion, in rules looked at. The whole stdlib takes 5.4 million.
+    static let maxRuleWork = 50_000_000
+    /// Of all completions to find a declaration's minimal requirements;
+    /// the most in the stdlib is 1.4 million.
+    static let maxMinimizing = 100_000_000
     static let maxTermLength = 24
 
     // MARK: Words and types
@@ -380,7 +385,7 @@ extension SwlSema {
     func complete(_ system: SwlRewriteSystem, _ initial: [Work], isProtocol: Bool) {
         var queue = initial
         var next = 0
-        var steps = 0
+        let limit = ruleWork + SwlSema.maxRuleWork
         func root(_ term: SwlTerm) -> SwlDecl? { isProtocol ? decls[Int(rewriteSymbols.entries[Int(term[0])].a)] : nil }
 
         /// A type from the properties of `suffix`, written in the parameters of the
@@ -401,6 +406,7 @@ extension SwlSema {
             if x == y { return }
             let (left, right) = compare(term: x, y) < 0 ? (y, x) : (x, y)
             if left.count > SwlSema.maxTermLength { system.gaveUp = true; return }
+            ruleWork += 2 * system.rules.count + system.propertyTerms.count
             // Rules the new one makes reducible are taken out and added again.
             for (id, rule) in system.rules.enumerated() where !rule.isDeleted && rule.left.count >= left.count && swlContains(rule.left, left) {
                 system.delete(id)
@@ -455,6 +461,7 @@ extension SwlSema {
             change(&all)
             system.setProperties(term, all)
             guard isNew, isProtocol else { return }
+            ruleWork += system.rules.count
             for rule in system.rules where !rule.isDeleted && rule.left.count > 1 {
                 for start in 1..<rule.left.count where rule.left[start] == term[0] {
                     let suffix = rule.left[start...]
@@ -499,8 +506,8 @@ extension SwlSema {
             while next < queue.count {
                 let work = queue[next]
                 next += 1
-                steps += 1
-                if steps > 200_000 || system.rules.count > SwlSema.maxRules || system.gaveUp { system.gaveUp = true; break }
+                ruleWork += 1
+                if ruleWork > limit || system.rules.count > SwlSema.maxRules || system.gaveUp { system.gaveUp = true; break }
                 switch work {
                 case .equal(let a, let b): addRule(a, b)
                 case .anyObject(let term): addProperty(term) { $0.anyObject = true }
@@ -609,9 +616,11 @@ extension SwlSema {
         let before = protocolRules!
         protocolRules = before.copy()
         protocolRules.absorb(system, rewriteSymbols)
+        protocolRules.gaveUp = system.gaveUp
         protocolRules.isComplete = true
         for proto in group { proto.protocolState = .done }
         minimizeRequirements(of: group, on: before)
+        protocolRules.gaveUp = false
     }
 
     /// The rules of some protocols on top of those of all that they name.

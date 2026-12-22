@@ -86,7 +86,7 @@ func megabytes() -> Int {
         }
         for d in sema.diagnostics { fputs(front.format(d) + "\n", stderr) }
         for d in sema.needsExpressionChecker { fputs("needs-SH8 \(sema.key(d)) \(sema.describe(d))\n", stderr) }
-        fputs("\(sema.diagnostics.count) errors, \(sema.needsExpressionChecker.count) types need the expression checker, \(sema.types.count) types, \(sema.decls.count) declarations, \(sema.protocolRules.rules.count) protocol rules, request depth \(sema.deepestRequest)\n", stderr)
+        fputs("\(sema.diagnostics.count) errors, \(sema.needsExpressionChecker.count) types need the expression checker, \(sema.types.count) types, \(sema.decls.count) declarations, \(sema.protocolRules.rules.count) protocol rules, request depth \(sema.deepestRequest), rule work \(sema.ruleWork) (at most \(sema.mostMinimizing))\n", stderr)
         lap("facts")
     }
 }

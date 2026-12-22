@@ -7,8 +7,11 @@ extension SwlSema {
         var stack = Array(module.members.reversed())
         while let decl = stack.popLast() {
             check(decl)
+            checkRules(decl)
             stack += decl.members.reversed()
         }
+        checkRules(module)
+        checkGenericUses()
     }
 
     public func check(_ decl: SwlDecl) {
@@ -24,6 +27,8 @@ extension SwlSema {
             _ = allInheritedProtocols(of: decl)
         case .extension:
             _ = inherited(by: decl)
+            // Those that it adds to another module's type.
+            if let nominal = decl.extended, nominal.module !== decl.module { checkConformances(of: nominal, in: decl) }
         case .typealias: _ = underlyingType(of: decl)
         case .associatedType:
             if decl.typeSyntax != nil { _ = underlyingType(of: decl) }
@@ -39,8 +44,8 @@ extension SwlSema {
         }
     }
 
-    func checkConformances(of nominal: SwlDecl) {
-        for c in conformances(of: nominal).list where c.source != .inherited && !isInvertible(c.proto) {
+    func checkConformances(of nominal: SwlDecl, in context: SwlDecl? = nil) {
+        for c in conformances(of: nominal).list where c.source != .inherited && !isInvertible(c.proto) && (context == nil || c.context === context) {
             for assoc in c.proto.members where assoc.kind == .associatedType { _ = typeWitness(assoc.name, c) }
             checkWitnesses(c)
         }

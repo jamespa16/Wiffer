@@ -30,6 +30,26 @@
 // nest as deep as declarations depend on each other, so `enter` counts them and
 // gives up with an error at `maxRequestDepth`.
 //
+// Work that a program can make arbitrarily large has a limit, with an error where it is
+// reached: rules looked at for a signature (`maxRuleWork`, `maxMinimizing`), inherited
+// protocols (`maxInherited`), steps of `reduce` and of the associated type search.
+//
+// # What it reports
+//
+// Whatever makes an answer impossible is reported by the request that needed it: an
+// unknown type, a cycle, a missing witness. `checkAll` asks everything about a module,
+// and then the rules that are broken without that (swl_sema_rules.swift): arguments
+// that don't meet a generic type's requirements, repeated declarations, `override`,
+// noncopyable values in copyable types, inheritance clauses. Not reported: what needs
+// an expression's type, availability, concurrency, and a type less accessible than
+// the declaration that uses it.
+//
+// # Size
+//
+// Declarations, types and rules are small next to the syntax trees: the stdlib's
+// 17,000 declarations are 38 MB on 102 MB of trees, Swallow itself with the stdlib
+// needs 333 MB for everything.
+//
 // # Who uses it
 //
 // - SH8 asks `lookup…` for names, `interfaceType`, `signature(of:)` with its queries,
@@ -49,7 +69,7 @@ struct SwlNames {
     let Copyable, Escapable, Deinitable, BitwiseCopyable, Sendable, SendableMetatype, Error, AnyObject: SwlName
     let Swift, SwiftShims, Builtin: SwlName
     let rawValue, RawValue, allCases, AllCases, hashValue, hash, into, equals: SwlName
-    let usableFromInline, silgenName, implements, nonoverride, reparentable, borrowed, marker, objc: SwlName
+    let usableFromInline, silgenName, available, implements, nonoverride, reparentable, borrowed, marker, objc: SwlName
     let unchecked, frozen, inlinable, transparent, nonEphemeral: SwlName
 
     init(_ t: SwlTypes) {
@@ -61,7 +81,7 @@ struct SwlNames {
         Swift = t.name("Swift"); SwiftShims = t.name("SwiftShims"); Builtin = t.name("Builtin")
         rawValue = t.name("rawValue"); RawValue = t.name("RawValue"); allCases = t.name("allCases"); AllCases = t.name("AllCases")
         hashValue = t.name("hashValue"); hash = t.name("hash"); into = t.name("into"); equals = t.name("==")
-        usableFromInline = t.name("usableFromInline"); silgenName = t.name("_silgen_name"); implements = t.name("_implements")
+        usableFromInline = t.name("usableFromInline"); silgenName = t.name("_silgen_name"); available = t.name("available"); implements = t.name("_implements")
         nonoverride = t.name("_nonoverride"); reparentable = t.name("reparentable"); borrowed = t.name("_borrowed"); marker = t.name("_marker"); objc = t.name("objc")
         unchecked = t.name("unchecked"); frozen = t.name("frozen"); inlinable = t.name("inlinable"); transparent = t.name("_transparent")
         nonEphemeral = t.name("_nonEphemeral")
@@ -84,7 +104,10 @@ public final class SwlSema {
     public internal(set) var needsExpressionChecker: [SwlDecl] = []
 
     // Requests.
-    static let maxRequestDepth = 400
+    /// Of one protocol, directly or not: each is a rule for each that inherits it. No
+    /// protocol of the stdlib has a third as many.
+    static let maxInherited = 64
+    static let maxRequestDepth = 200
     private var requestDepth = 0
     private(set) var deepestRequest = 0
 
@@ -98,6 +121,13 @@ public final class SwlSema {
     /// Protocols whose rules are being made. A signature made meanwhile may lack some of
     /// them, so it isn't kept.
     var openProtocols = 0
+    /// Rules looked at while completing systems of rules, to stop where a program makes
+    /// that too much; and the most that one declaration's minimal requirements took.
+    var ruleWork = 0
+    /// The concrete types that `reduce` is working on, and how often it was asked.
+    var reducing: [(type: SwlType, system: SwlRewriteSystem)] = []
+    var reduceSteps = 0
+    var mostMinimizing = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
 
@@ -173,6 +203,8 @@ public final class SwlSema {
         }
     }
     private var reported: Set<String> = []
+    var genericUses: [SwlGenericUse] = []
+    var knownUses: Set<SwlGenericUse.Key> = []
 
     func file(of decl: SwlDecl) -> SwlFile { front.files[Int(decl.file)] }
 

@@ -419,7 +419,14 @@ extension SwlSema {
             if type.isError { return .error }
             out.append(type)
         }
+        note(decl, out, syntax, scope)
         return types.nominal(decl, out)
+    }
+    /// Its requirements are checked at the end: checkGenericUses.
+    private func note(_ decl: SwlDecl, _ args: [SwlType], _ syntax: some SyntaxProtocol, _ scope: SwlTypeScope) {
+        if scope.isSilent { return }
+        let use = SwlGenericUse(decl: decl, args: args, owner: scope.decl, syntax: Syntax(syntax))
+        if knownUses.insert(use.key).inserted { genericUses.append(use) }
     }
 
     /// A generic argument: a type, or an integer for a `let n: Int` parameter.
@@ -505,6 +512,7 @@ extension SwlSema {
         var base = SwlType.none
         if let nominal = found.scope?.selfNominal { base = selfType(of: nominal) }
         if decl.kind == .associatedType {
+            if base.isNone { return .error }  // outside a protocol: checkPlace reports it
             if types.isTypeParameter(base) { return reduce(member(base, decl), scope) }
             let type = memberType(decl, of: base)
             if type.isError { fail("type '\(text(base))' has no '\(types.text(decl.name))': its conformance to '\(types.text(decl.parent!.name))' is incomplete", syntax, scope) }
@@ -550,6 +558,7 @@ extension SwlSema {
             fail("reference to generic type '\(types.text(decl.name))' requires arguments in <...>", syntax, scope)
             return .error
         }
+        if !ownArgs.isEmpty { note(decl, outer + ownArgs, syntax, scope) }
         if decl.kind == .typealias {
             let underlying = underlyingType(of: decl, silently: scope.isSilent)
             return reduce(substitute(underlying, params + own, outer + ownArgs), scope)

@@ -32,7 +32,7 @@ def main():
         why = reason(text)
         if why: skipped[why] += 1; continue
         flags = []
-        for f in sorted(set(re.findall(r'-enable-experimental-feature (\w+)', text)) - {'Embedded', 'Extern'}): flags += ['--flag=-enable-experimental-feature', '--flag=' + f]
+        for f in sorted(set(re.findall(r'-enable-experimental-feature (\w+)', '\n'.join(l for l in text.split('\n') if 'RUN:' in l))) - {'Embedded', 'Extern'}): flags += ['--flag=-enable-experimental-feature', '--flag=' + f]
         if '-parse-as-library' in text or '@main' in text: flags.append('--flag=-parse-as-library')
         err = io.StringIO()
         want, got = '%s/%s.oracle' % (out, name), '%s/%s.facts' % (out, name)

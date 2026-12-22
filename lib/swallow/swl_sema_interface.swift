@@ -652,16 +652,22 @@ extension SwlSema {
         // Only `override` or a required initialiser can.
         guard decl.modifiers.contains(.override) || (decl.kind == .initializer && decl.modifiers.contains(.required))
                 || decl.modifiers.contains(.implicit) else { return nil }
+        if let found = inheritedMatch(decl) { decl.overridden = found; return found }
+        if decl.modifiers.contains(.override) { report("'\(fullName(decl))' does not override any member of its superclass", decl) }
+        return nil
+    }
+    /// A superclass's member that a class's one would override.
+    func inheritedMatch(_ decl: SwlDecl) -> SwlDecl? {
+        guard let nominal = decl.nominalParent else { return nil }
         var base = superclass(of: nominal)
         while !base.isNone {
             let parent = decls[Int(types.payload(base))]
             for other in members(named: decl.name, of: parent) where other.kind == decl.kind && other.labels == decl.labels && other.isStatic == decl.isStatic && other.parent?.kind == .class {
                 let (params, args) = contextSubstitution(of: parent, for: base)
-                if overrides(decl, other, params, args) { decl.overridden = other; return other }
+                if overrides(decl, other, params, args) { return other }
             }
             base = superclassType(of: base)
         }
-        if decl.modifiers.contains(.override) { report("'\(fullName(decl))' does not override any member of its superclass", decl) }
         return nil
     }
 

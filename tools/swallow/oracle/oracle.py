@@ -8,6 +8,9 @@
   oracle.py diff ORACLE SWALLOW [--field F] [--show N] [--allow FILE]
       Counts facts that agree and lists those that don't, by field. --allow names a
       file of `field<TAB>regex<TAB>reason`: such a mismatch is counted by reason.
+  oracle.py fixture ORACLE SWALLOW OUT [--digest]
+      What the host tests compare with (lib/swallow/tests/sema): SWALLOW's facts, only
+      written if they are swiftc's. --digest: a count and a hash for each file.
 
 Everything comes from two dumps: `-dump-ast -dump-ast-format json` for declarations
 and `-debug-generic-signatures` for conformances with their witnesses. Both are
@@ -328,7 +331,7 @@ def plain_name(s, module):
         if c == '<': depth += 1
         elif c == '>': depth -= 1
         elif depth == 0: out += c
-    return re.sub(r'^%s\.' % module, '', out)
+    return re.sub(r'^(%s|Swift)\.' % module, '', out)
 
 def elsewhere(name, module):
     """A witness without a place is derived, or from a module that isn't source here."""
@@ -445,6 +448,24 @@ def diff(argv):
     print('\n%d same, %d different' % (sum(same.values()), total))
     return 1 if total else 0
 
+def fixture(argv):
+    """What swallow says, once it is what swiftc says: whole for a small file, or a count
+    and a hash for each file (the sum of its lines' FNV-1a, so without an order)."""
+    oracle, mine, out = argv[:3]
+    if diff([oracle, mine, '--show', '20', '--allow', os.path.dirname(os.path.abspath(__file__)) + '/allow.txt']): return 'not written: they differ'
+    lines = open(mine).read().split('\n')[:-1]
+    if '--digest' in argv:
+        files = collections.OrderedDict()
+        for l in lines:
+            h = 0xcbf29ce484222325
+            for b in l.encode(): h = (h ^ b) * 0x100000001b3 & (1 << 64) - 1
+            f = files.setdefault(l.split(':')[0], [0, 0])
+            f[0] += 1; f[1] = f[1] + h & (1 << 64) - 1
+        lines = ['%s %d %016x' % (p, n, h) for p, (n, h) in files.items()]
+    else: lines = [l.split(':', 1)[1] for l in lines]
+    with open(out, 'w') as f: f.write('\n'.join(lines) + '\n')
+
 if __name__ == '__main__':
-    if len(sys.argv) < 3 or sys.argv[1] not in ('facts', 'diff'): sys.exit(__doc__)
-    sys.exit(facts(sys.argv[2:]) if sys.argv[1] == 'facts' else diff(sys.argv[2:]))
+    commands = {'facts': facts, 'diff': diff, 'fixture': fixture}
+    if len(sys.argv) < 3 or sys.argv[1] not in commands: sys.exit(__doc__)
+    sys.exit(commands[sys.argv[1]](sys.argv[2:]))

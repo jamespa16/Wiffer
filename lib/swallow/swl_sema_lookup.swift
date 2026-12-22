@@ -95,8 +95,21 @@ extension SwlSema {
     func known(_ name: SwlName) -> SwlDecl? {
         if let decl = knownDecls[name] { return decl }
         let decl = swift?.memberTable[name]?.first { $0.kind.isType }
-        if let decl { knownDecls[name] = decl }
+        guard let decl, isAsExpected(decl) else { return nil }
+        knownDecls[name] = decl
         return decl
+    }
+    /// A module `Swift` is only source code too, and could have an `Array<A, B, C>`.
+    private func isAsExpected(_ decl: SwlDecl) -> Bool {
+        let name = types.text(decl.name), params = decl.genericClause?.parameters.count ?? 0
+        switch name {
+        case "Array", "Optional": return decl.kind.isNominal && decl.kind != .protocol && params == 1
+        case "Dictionary", "InlineArray": return decl.kind.isNominal && decl.kind != .protocol && params == 2
+        case "Copyable", "Escapable", "Deinitable", "BitwiseCopyable", "Sendable", "SendableMetatype", "Error", "Numeric",
+             "Equatable", "Hashable", "Comparable", "RawRepresentable", "CaseIterable": return decl.kind == .protocol
+        case "Int", "Double", "Bool", "String", "Never", "Hasher": return decl.kind != .protocol && params == 0
+        default: return !name.utf8.starts(with: "ExpressibleBy".utf8) || decl.kind == .protocol
+        }
     }
 
     /// Declarations at the top level of a module, then of the ones it can see. A
@@ -370,6 +383,10 @@ extension SwlSema {
                 continue
             }
             guard seen.insert(p.id).inserted else { continue }
+            if out.count == SwlSema.maxInherited {
+                report("protocol '\(types.text(proto.name))' inherits from too many others", proto, id: "limit")
+                break
+            }
             out.append(p)
             queue += inheritedProtocols(of: p)
         }

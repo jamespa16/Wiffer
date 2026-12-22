@@ -167,6 +167,7 @@ public final class SwlDecl {
 
     /// Extensions of a nominal type, in the order of the files.
     var extensions: [SwlDecl] = []
+    var conditionalInvertibles: [Int32]?
     /// The type an extension extends, and the form it was written in.
     unowned(unsafe) var extended: SwlDecl?
     var extendedType = SwlType.none

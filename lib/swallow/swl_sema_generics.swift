@@ -449,7 +449,10 @@ extension SwlSema {
     /// Requirement signatures: what a protocol's witness table has beyond its members.
     /// `base` has the rules from before the group's were added.
     func minimizeRequirements(of group: [SwlDecl], on base: SwlRewriteSystem) {
+        let start = ruleWork
+        defer { mostMinimizing = max(mostMinimizing, ruleWork - start) }
         for proto in group {
+            if ruleWork - start > SwlSema.maxMinimizing || protocolRules.gaveUp { proto.requirementSignature = writtenRequirements(of: proto); continue }
             let me = types.param(0, 0)
             let system = makeSystem([.conforms(me, proto)])
             let written = writtenRequirements(of: proto)
@@ -467,11 +470,19 @@ extension SwlSema {
                     if others.contains(where: { $0.kind == .conformance && $0.subject == me && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
                     continue
                 }
+                if isTooMuch(start, proto) { break }
                 let without = protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
                 if implies(without, requirement, root: proto) { kept = others }
             }
             proto.requirementSignature = chained(kept).sorted { compareRequirements($0, $1) < 0 }
         }
+    }
+
+    /// Whether finding the minimal requirements has to stop: they are too complicated.
+    private func isTooMuch(_ start: Int, _ decl: SwlDecl?) -> Bool {
+        if ruleWork - start < SwlSema.maxMinimizing { return false }
+        if let decl { report("the generic requirements are too complicated", decl, id: "limit") }
+        return true
     }
 
     // MARK: Making a signature
@@ -552,7 +563,7 @@ extension SwlSema {
         let canonical = canonicalRequirements(requirements, system) {
             (self.makeSystem(requirements.filter { $0.kind != .sameType }.map { self.byName($0) }), nil)
         }
-        let minimal = minimized(canonical)
+        let minimal = minimized(canonical, decl)
         if openProtocols > 0 { return SwlSignature(self, params, minimal) }
         let minimalKey = SwlSignatureKey(params: params, requirements: minimal)
         let result = signatures[minimalKey] ?? SwlSignature(self, params, minimal, system: minimal == requirements ? system : nil)
@@ -635,8 +646,10 @@ extension SwlSema {
     }
 
     /// Takes out what the others imply, and chains equal types: `A == B, B == C`.
-    private func minimized(_ list: [SwlRequirement]) -> [SwlRequirement] {
+    private func minimized(_ list: [SwlRequirement], _ decl: SwlDecl?) -> [SwlRequirement] {
         var kept = list
+        let start = ruleWork
+        defer { mostMinimizing = max(mostMinimizing, ruleWork - start) }
         let isPlain = !list.contains { $0.kind != .conformance || types.kind($0.subject) != .param }
         for requirement in minimizationOrder(list) {
             let others = kept.filter { $0 != requirement }
@@ -646,6 +659,7 @@ extension SwlSema {
                 if others.contains(where: { $0.kind == .conformance && $0.subject == requirement.subject && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
                 continue
             }
+            if isTooMuch(start, decl) { break }
             if implies(makeSystem(others.map { byName($0) }), requirement) { kept = others }
         }
         return chained(kept).sorted { compareRequirements($0, $1) < 0 }
@@ -695,7 +709,9 @@ extension SwlSema {
 
     /// Replaces each type parameter in a type by its canonical form.
     func reduce(_ type: SwlType, in system: SwlRewriteSystem, root: SwlDecl? = nil, keepParameter: Bool = false, _ depth: Int = 0) -> SwlType {
-        if depth > 40 { return .error }
+        if depth == 0, reducing.isEmpty { reduceSteps = 0 }
+        reduceSteps += 1
+        if depth > 40 || reduceSteps > 10_000 { return .error }
         return types.transform(type, only: [.hasParam, .hasNameMember]) { t in
             guard self.types.isTypeParameter(t) else { return nil }
             let word = system.reduce(self.term(for: t, root: root))
@@ -704,7 +720,11 @@ extension SwlSema {
                 for count in 1...word.count {
                     let known = self.properties(of: Array(word[..<count]), in: system).concrete
                     if known.isNone { continue }
+                    // `T == [T]` has no end.
+                    if self.reducing.contains(where: { $0.type == known && $0.system === system }) { return .error }
+                    self.reducing.append((known, system))
                     var result = self.reduce(known, in: system, root: root, depth + 1)
+                    self.reducing.removeLast()
                     for symbol in word[count...] {
                         let entry = self.rewriteSymbols.entries[Int(symbol)]
                         let name = SwlName(id: entry.kind == .assoc ? entry.b : entry.a)
