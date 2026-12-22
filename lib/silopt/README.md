@@ -98,6 +98,9 @@ new line. `SILOPT_ONLY=name` runs matching files and says what happens to each r
 
 **Whole programs** (`tests/silopt_corpus.swift`), only if asked for: every pass alone on a
 fresh copy, the verifiers after it, and how much it changed.
+`remove-silgen-lifetimes` alone leaves a value consumed twice in some raw functions (243 of the
+kernel's). That is upstream's behaviour: sil-opt makes the same SIL and its verifier stops
+there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in upstream.
 
     SILOPT_CORPUS=a.sil,b.sil     SIL that swiftc printed (build/silcorpus, uncompressed)
     SILOPT_DECLS=Swift.decls      build/silcorpus/Stdlib/Swift.decls
