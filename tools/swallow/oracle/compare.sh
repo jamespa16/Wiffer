@@ -20,11 +20,11 @@ SWIFT=swiftc
 mkdir -p $O/src $O/cases
 
 # The front end as a library of its own, optimised, then the checker, not.
-if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-syntax/Sources -name '*.swift' ! -name 'swl_sema*' -newer $O/libSwlFront.a | head -1)" ]]; then
+if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-syntax/Sources -name '*.swift' ! -name 'swl_sema*' ! -name 'swl_expr*' ! -name 'swl_stmt*' -newer $O/libSwlFront.a | head -1)" ]]; then
   echo "building the front end"
   rm -f $O/src/*
   # shellcheck disable=SC2046
-  for f in $(ls lib/swallow/*.swift | grep -v swl_sema) $(cat lib/swallow/SRCS); do
+  for f in $(ls lib/swallow/*.swift | grep -v 'swl_\(sema\|expr\|stmt\)') $(cat lib/swallow/SRCS); do
     sed 's/#if !hasFeature(Embedded)/#if false/; s/#if hasFeature(Embedded)/#if true/' "$f" > "$O/src/$(basename "$f")"
   done
   "$SWIFT" -O -Xfrontend -sil-verify-none -Xllvm -sil-disable-pass=copy-propagation -wmo -parse-as-library -enable-testing \
@@ -32,7 +32,7 @@ if [[ ! -f $O/libSwlFront.a || -n "$(find lib/swallow/*.swift vendor/swift-synta
     -emit-module-path $O/SwlFront.swiftmodule -emit-library -static -o $O/libSwlFront.a $O/src/*.swift 2> $O/front.log
 fi
 rm -rf $O/src $O/swallow-facts; mkdir -p $O/src
-for f in lib/swallow/swl_sema*.swift $T/facts_main.swift; do { printf '@testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
+for f in $(ls lib/swallow/*.swift | grep 'swl_\(sema\|expr\|stmt\)') $T/facts_main.swift; do { printf '@testable import SwlFront; '; cat "$f"; } > "$O/src/$(basename "$f")"; done
 "$SWIFT" -Onone -wmo -parse-as-library -module-name SwlFacts -package-name swallow -swift-version 5 -sdk "$(xcrun --show-sdk-path)" \
   -I $O $O/src/*.swift $O/libSwlFront.a -o $O/swallow-facts 2> $O/facts.log || { grep error: $O/facts.log; exit 1; }
 

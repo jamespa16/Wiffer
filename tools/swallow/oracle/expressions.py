@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""What swiftc's type checker says about every expression (SELF_HOST_ROADMAP.md SH8).
+
+  expressions.py usrs OUT [--stdlib] [--module NAME] FILES|@LIST
+      The place of every declaration of a module, by USR: `usr<TAB>file:offset`.
+  expressions.py facts OUT --usrs FILE [--stdlib] [--module NAME] [--flag=F...] FILES|@LIST
+      One line for each expression, pattern and loop of every body, default argument
+      and initial value, in the checked AST, implicit conversions too:
+      `file:start-end<TAB>kind<TAB>type | what it refers to`. The format of
+      lib/swallow/swl_expr_facts.swift. The end is where the last token starts.
+  expressions.py diff ORACLE SWALLOW [--show N] [--allow FILE] [--by-file]
+      Compares two such files node by node.
+
+Everything is read from `-dump-ast -dump-ast-format json`. A declaration of the
+stdlib is named by its place in vendor/swift-stdlib, through its USR, so a program can
+be compared though swiftc uses its own binary of that module. Local variables have no
+USR there: they are compared by name and type. What the dump lacks is not compared:
+whether an expression is an lvalue (but every load is a node of its own), and which
+initial values a closure captures by reference.
+"""
+import collections, json, os, re, shutil, sys, tempfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import oracle
+
+# Not expressions that mean anything after type checking, or the same as another key.
+SILENT = {'paren_expr', 'opaque_value_expr'}
+SKIP = {'desugared_loop', 'original_init', 'attrs', 'case_body_variables', 'captures', 'interface_type', 'inherits'}
+DECLS = {'func_decl', 'accessor_decl', 'constructor_decl', 'destructor_decl', 'var_decl', 'subscript_decl', 'struct_decl', 'class_decl', 'enum_decl'}
+
+def mangled(x, texts):
+    stack = [x]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if isinstance(v, str):
+                    if v.startswith('$e'): texts.add(v)
+                    elif v.startswith('s:') and k in ('decl_usr', 'usr'): texts.add('$s' + v[2:])
+                else: stack.append(v)
+        elif isinstance(x, list): stack += x
+
+class Walk:
+    def __init__(self, texts, usrs, emit): self.t, self.usrs, self.emit = texts, usrs, emit
+
+    def subs(self, s):
+        return '' if not s else '<' + ', '.join(self.t.type(x['replacement_type']) for x in s.get('substitutions', [])) + '>'
+
+    def decl(self, d):
+        usr = d.get('decl_usr', '')
+        if not usr: return d.get('base_name', '') or '?'
+        if usr in self.usrs: return self.usrs[usr]
+        s = self.t.usr(usr)
+        # `main.P.init(x: Swift.Int) -> main.P` as `P.init(x:)`; compiler-made ones have no place.
+        s = re.sub(r'^static ', '', s)
+        i = s.find('(')
+        name, rest = (s, '') if i < 0 else (s[:i], s[i:])
+        if rest and '->' in rest:
+            args = oracle.split(rest[1:oracle.balanced(rest, 0) - 1])
+            rest = '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
+        else: name, rest = re.split(r' : ', s)[0], ''
+        name = re.sub(r'<[^<>]*>', '', name)
+        return 'implicit ' + name.split('.', 1)[-1] + rest
+
+    def ref(self, d): return self.decl(d) + self.subs(d.get('substitutions'))
+
+    def detail(self, n):
+        k = n['_kind']; out = []
+        for f in ('decl', 'default_args_owner', 'builtin_initializer', 'initializer', 'to_int_function'):
+            if isinstance(n.get(f), dict): out.append(self.ref(n[f]))
+        if 'param' in n and isinstance(n['param'], str): out.append('#' + n['param'])
+        if 'field #' in n: out.append('.' + n['field #'])
+        if n.get('direct_to_storage'): out.append('direct')
+        if n.get('super'): out.append('super')
+        if 'throws' in n:
+            t = n['throws']
+            out.append('throws ' + (self.t.type(t.get('thrown_type')) if isinstance(t, dict) else '?'))
+        if k == 'closure_expr': out.append('captures(' + ', '.join(sorted(self.decl(c['decl']) if 'decl' in c else '?' for c in n.get('captures', []))) + ')')
+        if k == 'pattern_enum_element': out.append(self.ref(n['element']) if n['element'].get('_kind') == 'decl_ref' else n['element'].get('base_name', {}).get('name', ''))
+        if k in ('pattern_named',): out.append(oracle.full_name(n['name'])[0])
+        return ' | '.join(o for o in out if o)
+
+    def loop(self, n):
+        """Which makeIterator and next a `for` uses."""
+        out, stack = [], [n.get('desugared_loop')]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                if x.get('_kind') == 'decl_ref' and x.get('base_name') in ('makeIterator', 'next', '_next'): out.append(self.ref(x))
+                if x.get('_kind') == 'brace_stmt' and x is not n.get('desugared_loop') and not x.get('implicit'): continue
+                stack += x.values()
+            elif isinstance(x, list): stack += x
+        return ' '.join(sorted(set(out)))
+
+    def walk(self, x, path):
+        stack = [(x, '?')]
+        while stack:
+            x, at = stack.pop()
+            if isinstance(x, list):
+                stack += [(v, at) for v in reversed(x)]
+                continue
+            if not isinstance(x, dict): continue
+            k = x.get('_kind', '')
+            if k in DECLS and x.get('implicit'): continue
+            r = x.get('range')
+            if isinstance(r, dict) and 'start' in r and k not in ('argument_list', 'parameter_list'): at = (r['start'], r['end'])
+            place = '%s:%s' % (path, '%d-%d' % at if at != '?' else at)
+            if k.endswith('_expr') and k not in SILENT and not k.startswith('pattern_'):
+                d = self.detail(x)
+                self.emit('%s\t%s\t%s' % (place, k[:-5], self.t.type(x.get('type')) + (' | ' + d if d else '')))
+            elif k.startswith('pattern_') and k not in ('pattern_paren', 'pattern_binding', 'pattern_entry', 'pattern_binding_decl'):
+                d = self.detail(x)
+                self.emit('%s:%s\t%s\t%s' % (path, at[0], k, self.t.type(x.get('type')) + (' | ' + d if d else '')))
+            elif k == 'inject_into_optional': self.emit('%s\t%s\t%s' % (place, k, self.t.type(x['type'])))
+            elif k == 'for_each_stmt': self.emit('%s\tfor\t%s' % (place, self.loop(x)))
+            for f, v in x.items():
+                if f in SKIP and not (f == 'original_init' and 'processed_init' not in x): continue
+                if isinstance(v, (dict, list)) and f != 'range': stack.append((v, at))
+
+def options(argv):
+    o = {'stdlib': False, 'module': 'main', 'flags': [], 'usrs': [], 'files': []}
+    it = iter(argv)
+    for a in it:
+        if a == '--stdlib': o['stdlib'], o['module'] = True, 'Swift'
+        elif a == '--module': o['module'] = next(it)
+        elif a == '--usrs': o['usrs'].append(next(it))
+        elif a.startswith('--flag='): o['flags'].append(a[7:])
+        else: o['files'].append(a)
+    o['files'] = oracle.files_of(o['files'])
+    return o
+
+def dump(o, d, bodies):
+    paths = o['files']
+    args = oracle.flags(o['module'], o['stdlib'], o['flags'], paths) + ['-dump-ast', '-dump-ast-format', 'json', '-suppress-warnings', '-output-filelist', d + '/out.list']
+    if not bodies: args.append('-experimental-skip-all-function-bodies')
+    with open(d + '/out.list', 'w') as f:
+        for i, p in enumerate(paths): f.write('%s/%d.json\n' % (d, i)); args += ['-primary-file', p]
+    r = oracle.run(args)
+    errors = [l for l in r.stderr.split('\n') if ' error: ' in l]
+    if errors or r.returncode: print('swiftc: %d errors, status %d\n%s' % (len(errors), r.returncode, '\n'.join(errors[:10])), file=sys.stderr)
+
+def places(o, trees):
+    """USR -> place, for what has one in the source."""
+    texts = oracle.Texts(('Swift', o['module'])); texts.done = {}
+    out = {}
+    for p, t in trees:
+        ast = oracle.AST(texts, lambda line: None)
+        ast.module, ast.source = o['module'], open(p, 'rb').read()
+        ast.t.type = lambda m: ''
+        for item in t.get('items', []): ast.member(item, p)
+        out.update(ast.usrs)
+    return out
+
+def usrs(argv):
+    out, o = argv[0], options(argv[1:])
+    d = tempfile.mkdtemp(prefix='oracle')
+    try:
+        dump(o, d, False)
+        found = places(o, ((p, json.load(open('%s/%d.json' % (d, i)))) for i, p in enumerate(o['files'])))
+        with open(out, 'w') as f: f.writelines('%s\t%s\n' % x for x in sorted(found.items()))
+        print('%d declarations' % len(found))
+    finally: shutil.rmtree(d)
+
+def facts(argv):
+    out, o = argv[0], options(argv[1:])
+    known = {}
+    for u in o['usrs']: known.update(l.rstrip('\n').split('\t') for l in open(u))
+    d = tempfile.mkdtemp(prefix='oracle')
+    try:
+        dump(o, d, True)
+        load = lambda i: json.load(open('%s/%d.json' % (d, i)))
+        known.update(places(o, ((p, load(i)) for i, p in enumerate(o['files']))))
+        texts = oracle.Texts(('Swift', o['module']))
+        for i in range(len(o['files'])): mangled(load(i), texts)
+        texts.finish()
+        n = [0]
+        with open(out, 'w') as f:
+            def emit(line): f.write(line + '\n'); n[0] += 1
+            for i, p in enumerate(o['files']): Walk(texts, known, emit).walk(load(i).get('items', []), p)
+        print('%d files, %d facts' % (len(o['files']), n[0]))
+    finally: shutil.rmtree(d)
+
+def diff(argv):
+    show, allow, rest, by_file = 8, [], [], False
+    it = iter(argv)
+    for a in it:
+        if a == '--show': show = int(next(it))
+        elif a == '--by-file': by_file = True
+        elif a == '--allow': allow = [re.fullmatch(r'(\w+)\t(.*)\t([^\t]*)', l.rstrip('\n')).groups() for l in open(next(it)) if l.strip() and not l.startswith('#')]
+        else: rest.append(a)
+    theirs, mine = oracle.load(rest[0]), oracle.load(rest[1])
+    same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
+    for k in list(theirs) + [k for k in mine if k not in theirs]:
+        a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))
+        file = files[k[0].split(':')[0]]
+        same[k[1]] += (a & b).total(); file[0] += (a & b).total()
+        x, y = sorted((a - b).elements()), sorted((b - a).elements())
+        if not x and not y: continue
+        if any('<?>' in v or v == '?' or v.startswith('? |') for v in x): unread[k[1]] += len(x); continue
+        line = '%s\t%s\n    swiftc:  %s\n    swallow: %s' % (k[0], k[1], ' || '.join(x) or '-', ' || '.join(y) or '-')
+        for f, pattern, reason in allow:
+            if f == k[1] and re.search(pattern, line): allowed[f + ': ' + reason] += 1; break
+        else: bad[k[1]].append(line); file[1] += max(len(x), len(y))
+    for f in sorted(set(same) | set(bad)):
+        print('%-28s %6d same %5d different%s' % (f, same[f], len(bad[f]), ' %5d unreadable' % unread[f] if unread[f] else ''))
+    for r, n in allowed.items(): print('allowed: %5d %s' % (n, r))
+    if by_file:
+        for f, (s, b) in files.items(): print('%-60s %6d same %5d different' % (f, s, b))
+    if show:
+        # In the order of the source, which has a cause before what follows from it.
+        def place(line): m = re.match(r'(.*?):(\d+)', line); return (m[1], int(m[2])) if m else (line, 0)
+        for line in sorted((l for v in bad.values() for l in v), key=place)[:show]: print(line)
+    total = sum(len(v) for v in bad.values())
+    print('\n%d same, %d different' % (sum(same.values()), total))
+    return 1 if total else 0
+
+if __name__ == '__main__':
+    commands = {'usrs': usrs, 'facts': facts, 'diff': diff}
+    if len(sys.argv) < 3 or sys.argv[1] not in commands: sys.exit(__doc__)
+    sys.exit(commands[sys.argv[1]](sys.argv[2:]))
