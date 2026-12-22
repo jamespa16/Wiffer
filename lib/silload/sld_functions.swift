@@ -99,6 +99,7 @@ extension SldLoader {
         guard defined.insert(SwiftObject(r)).inserted else { throw SldError("two functions with this name") }
         r.nsilLinkage = try linkage(f.linkage, isDeclaration: f.body == nil)
         r.nsilStage = module.stage == .Raw ? 0 : module.stage == .Canonical ? 1 : 2
+        r.nsilFlags.remove(.hasOwnership)
         for a in f.attributes { try attribute(a, r) }
         // `[%0: noescape **, read v**]`
         if !f.effects.isEmpty { try effects(f, r) }
@@ -213,7 +214,7 @@ extension SldLoader {
     private func argument(_ a: StxBlockArgument, _ type: BridgedType, _ n: BridgedBasicBlock, isEntry: Bool, _ r: Function) throws(SldError) -> BridgedArgument {
         var ownership = BridgedValue.Ownership.None
         switch a.ownership {
-        case .none: break
+        case .none: if a.flags & StxBlockArgument.Flags.reborrow != 0 { ownership = .Guaranteed }
         case ctx.words.owned: ownership = .Owned
         case ctx.words.guaranteed: ownership = .Guaranteed
         case ctx.words.unowned: ownership = .Unowned

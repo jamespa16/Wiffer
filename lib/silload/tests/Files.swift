@@ -3,6 +3,8 @@
 struct LoadStats {
     var files = 0, clean = 0, functions = 0, bodies = 0, loaded = 0, instructions = 0, verified = 0
     var unknownTypes: [String: Int] = [:]
+    /// `file function` of the bodies that the vendored verifier rejects.
+    var rejected: [String] = []
     /// Causes, most frequent first, with one example each.
     var errors: [String: (count: Int, example: String)] = [:]
     var verifier: [String: (count: Int, example: String)] = [:]
@@ -100,6 +102,7 @@ func loadFile(_ library: StxTypeTable, _ text: [UInt8], _ mode: StxMode, _ name:
             context.function = r
             nsilVerify(r, context)
             if l.module.verifierErrors.count == n { s.verified += 1 }
+            if l.module.verifierErrors.count > n { s.rejected.append("\(name) \(l.ctx.string(f.name))") }
             for e in l.module.verifierErrors[n...] { s.reject(generalized(e.message), "\(name) @\(l.ctx.string(f.name)): \(e.location)") }
         }
         for e in l.problems { s.fail("layout: " + generalized(e.message), "\(name) \(l.ctx.string(e.item))") }
