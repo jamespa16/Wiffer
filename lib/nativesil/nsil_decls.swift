@@ -23,6 +23,8 @@ public final class NsilASTContext {
   /// Asked once for what a protocol requires of its associated types, in terms of Self,
   /// the parameter with depth and index 0: `Self.Index : Comparable`.
   public var protocolRequirementsProvider: ((ProtocolDecl) -> [NsilRequirement])? = nil
+  /// Declares a type of the module `Swift` that nothing has named yet, or returns nil.
+  public var stdlibDeclProvider: ((swift.Identifier) -> NominalTypeDecl?)? = nil
   /// Asked for the associated type `name` of a normal conformance that has no witness for
   /// it yet. The answer, in terms of the conforming type's parameters, is kept.
   public var typeWitnessProvider: ((BridgedConformance, swift.Identifier) -> BridgedASTType?)? = nil
@@ -164,9 +166,11 @@ public final class NsilASTContext {
 
   /// A nominal type of the module named `Swift`.
   public func stdlibDecl(_ name: String) -> NominalTypeDecl? {
-    let id = identifier(name)
+    stdlibDecl(identifier(name))
+  }
+  private func stdlibDecl(_ id: swift.Identifier) -> NominalTypeDecl? {
     for d in stdlibDecls where d.name == id { return d.decl }
-    return nil
+    return stdlibDeclProvider?(id)
   }
   /// The same, but if the client has not declared it, a struct about which nothing is
   /// known. For API that has no way to say "none".
@@ -181,9 +185,7 @@ public final class NsilASTContext {
     return d
   }
   func stdlibDecl(_ name: StaticString) -> NominalTypeDecl? {
-    let id = intern(BridgedStringRef(name))
-    for d in stdlibDecls where d.name == id { return d.decl }
-    return nil
+    stdlibDecl(intern(BridgedStringRef(name)))
   }
   func isStdlibDecl(_ d: Decl, _ name: StaticString) -> Bool {
     if !d.nsilName.isSame(BridgedStringRef(name)) { return false }

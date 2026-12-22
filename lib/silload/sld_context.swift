@@ -141,10 +141,11 @@ final class SldLoader {
         unowned(unsafe) let me = self
         ast.declProvider = { me.provideLayout($0) }
         ast.typeWitnessProvider = { me.typeWitness($0, $1) }
+        ast.stdlibDeclProvider = { me.libraryDecl($0) }
         ast.protocolRequirementsProvider = { me.protocolRequirements($0) }
     }
 
-    deinit { ast.declProvider = nil; ast.typeWitnessProvider = nil; ast.protocolRequirementsProvider = nil }
+    deinit { ast.declProvider = nil; ast.stdlibDeclProvider = nil; ast.typeWitnessProvider = nil; ast.protocolRequirementsProvider = nil }
 
     func identifier(_ n: StxName) -> swift.Identifier { ast.intern(string(n)) }
 

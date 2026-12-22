@@ -78,6 +78,13 @@ extension SldLoader {
         return d
     }
 
+    /// A pass makes an `Optional` of its own, or an `Int`, although the text names none.
+    func libraryDecl(_ name: swift.Identifier) -> NominalTypeDecl? {
+        updateIndex()
+        guard let i = libraryIndex[ctx.intern(Array(String(name.str()).utf8))], !inProgress.contains(i) else { return nil }
+        do throws(SldError) { return try nominal(i) } catch { problems.append(error); return nil }
+    }
+
     // MARK: making them
 
     /// Generic parameters, those of the types around it included.
