@@ -64,7 +64,7 @@ public final class SoptPassManager {
   /// For analyses that have no pass.
   private var tableContext: NsilContext
   /// A pass has diagnosed an error.
-  public var hadError = false
+  public var hadError: Bool { module.ast.hadError }
 
   static var everything: UInt8 { 15 }
 

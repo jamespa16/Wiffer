@@ -315,6 +315,19 @@ extension SldLoader {
                 fields.append((ctx.string(f.name), type, f.isLet))
             }
             d.nsilSetFields(fields)
+            for (v, f) in zip(d.nsilFields, t.fields.filter { !$0.isStatic }) {
+                if f.hasInitialValue { v.nsilFlags.insert(.hasInitialValue) }
+                if !f.wrappedName.isEmpty { v.nsilWrappedName = ast.identifier(ctx.string(f.wrappedName)) }
+                if f.line == 0 { continue }
+                v.nsilLoc = swift.SourceLoc(position: UInt64(f.line))
+                if f.isLet { v.nsilLetLoc = v.nsilLoc }
+            }
+            var accessors: [(name: String, type: BridgedASTType, initializes: [String], accesses: [String], hasSetter: Bool)] = []
+            for a in t.initAccessors {
+                accessors.append((ctx.string(a.name), try type(a.type, s, lowered: false), a.initializes.map { ctx.string($0) },
+                                  a.accesses.map { ctx.string($0) }, a.hasSetter))
+            }
+            if !accessors.isEmpty { d.nsilSetInitAccessors(accessors) }
         }
     }
 

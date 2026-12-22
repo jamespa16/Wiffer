@@ -15,6 +15,19 @@ struct StxField {
     var isLet = false
     var isStatic = false
     var ownership = Ownership.strong
+    /// `= ...` or `@_hasInitialValue`
+    var hasInitialValue = false
+    /// Where it is in the text if `add` was told where that starts, or 0.
+    var line = 0
+    /// `x` if the field is the `_x` that `@Wrapper var x` stands for.
+    var wrappedName = StxName.none
+}
+
+/// `var x: Int { @storageRestrictions(initializes: _x, accesses: _y) init; set }`
+struct StxInitAccessor {
+    var name: StxName, type: StxType
+    var initializes: [StxName] = [], accesses: [StxName] = []
+    var hasSetter = false
 }
 
 struct StxCase {
@@ -50,6 +63,7 @@ struct StxTypeDecl {
     /// Superclass and protocols, `~Copyable` included.
     var inherited: [StxType] = []
     var fields: [StxField] = []
+    var initAccessors: [StxInitAccessor] = []
     var cases: [StxCase] = []
     var hasDeinit = false
     var isNoncopyable = false
@@ -85,7 +99,8 @@ struct StxDeclConformance {
 
 extension StxTypeTable {
     /// Reads declarations. Members it doesn't understand are skipped and counted.
-    func add(_ text: [UInt8]) {
+    /// `line`: of the start of the text, if the lines of the fields matter.
+    func add(_ text: [UInt8], line: Int = 0) {
         text.withUnsafeBufferPointer { b in
             let q = StxParser(ctx, b, mode: .printed)
             /// What each open brace belongs to: a declaration, a path that an
@@ -96,7 +111,7 @@ extension StxTypeTable {
                 if q.pos >= q.end { break }
                 if q.c == 0x7d { if !scopes.isEmpty { scopes.removeLast() }; q.pos += 1; continue }
                 let depth = scopes.count
-                do { try member(q, &scopes) } catch {
+                do { try member(q, &scopes, line) } catch {
                     unread += 1
                     if scopes.count > depth { scopes.removeLast() }
                 }
@@ -172,24 +187,31 @@ extension StxTypeTable {
 
     /// One member. Pushes a scope if it opens a type or an extension, and leaves the
     /// position after the brace.
-    private func member(_ q: StxParser, _ scopes: inout [(decl: Int, path: StxName)]) throws(StxError) {
+    private func member(_ q: StxParser, _ scopes: inout [(decl: Int, path: StxName)], _ firstLine: Int) throws(StxError) {
         let outer = scopes.last?.path ?? .none
         let decl = scopes.last?.decl ?? -1
         if !scopes.isEmpty && outer.isEmpty { return }
-        var stored = false, isStatic = false, isIndirect = false, rawLayout: StxRawLayout? = nil, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false, alignment = 0
+        var stored = false, isStatic = false, isIndirect = false, rawLayout: StxRawLayout? = nil, isObjC = false, eagerMove = false, lexical = false, final = false, addressable = false, alignment = 0, initialValue = false
+        var isWrapper = false, wrapper = StxName.none
         var ownership = StxField.Ownership.strong, access = StxTypeDecl.Access.internal, usableFromInline = false
         while true {
             q.blanks()
             if q.c == 0x40 { // an attribute
                 q.pos += 1
                 if q.looking(atWord: "_hasStorage") { stored = true }
+                if q.looking(atWord: "_hasInitialValue") { initialValue = true }
                 if q.looking(atWord: "objc") { isObjC = true }
                 if q.looking(atWord: "_eagerMove") { eagerMove = true }
                 if q.looking(atWord: "_lexical") { lexical = true }
                 if q.looking(atWord: "usableFromInline") { usableFromInline = true }
                 if q.looking(atWord: "_addressableForDependencies") { addressable = true }
-                let isAlignment = q.looking(atWord: "_alignment"), isRawLayout = q.looking(atWord: "_rawLayout")
+                if q.looking(atWord: "propertyWrapper") { isWrapper = true }
+                let name = q.pos, isAlignment = q.looking(atWord: "_alignment"), isRawLayout = q.looking(atWord: "_rawLayout")
                 while StxParser.isIdent(q.c) { q.pos += 1 }
+                if !propertyWrappers.isEmpty {
+                    let w = ctx.intern(Array(UnsafeBufferPointer(start: q.p + name, count: q.pos - name)))
+                    if propertyWrappers.contains(w) { wrapper = w }
+                }
                 if isRawLayout {
                     rawLayout = StxRawLayout()
                     if q.c == 0x28 { rawLayout = try self.rawLayout(q); continue }
@@ -225,6 +247,13 @@ extension StxTypeTable {
             if isWord("let") || isWord("var") {
                 guard decl >= 0 && decls[decl].kind != .protocol else { return }
                 let isLet = isWord("let")
+                let line = firstLine == 0 ? 0 : UnsafeBufferPointer(start: q.p, count: start).reduce(firstLine) { $0 + ($1 == 10 ? 1 : 0) }
+                func add(_ list: [StxName], _ type: StxType, hasInitialValue: Bool) {
+                    for name in list {
+                        decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership,
+                                                           hasInitialValue: hasInitialValue, line: line))
+                    }
+                }
                 repeat {
                     q.blanks()
                     var list = [try q.word()]
@@ -233,9 +262,7 @@ extension StxTypeTable {
                     if !stored && q.accept(0x3d) {
                         q.blanks()
                         guard let type = try initialType(q) else { return }
-                        for name in list {
-                            decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership))
-                        }
+                        add(list, type, hasInitialValue: true)
                         return
                     }
                     // Only a stored property matters; another's type may be anything.
@@ -244,10 +271,20 @@ extension StxTypeTable {
                     q.blanks()
                     let type = try q.type()
                     q.blanks()
-                    if !stored && q.c == 0x7b && !hasObservers(q) { return }
-                    for name in list {
-                        decls[decl].fields.append(StxField(name: name, type: type, isLet: isLet, isStatic: isStatic, ownership: ownership))
+                    if !stored && q.c == 0x7b && !hasObservers(q) {
+                        if !isStatic, let name = list.first, let a = initAccessor(q, name, type) { decls[decl].initAccessors.append(a) }
+                        return
                     }
+                    // `@Box var x: T` in a hand-written test; printed SIL has the fields themselves.
+                    if !wrapper.isEmpty && !stored && !isStatic {
+                        let storage = ctx.internType(.name, name: wrapper, [StxTypeElem(type)])
+                        for x in list {
+                            let name = ctx.intern([UInt8(ascii: "_")] + ctx.bytes(x))
+                            add([name], storage, hasInitialValue: false)
+                            decls[decl].fields[decls[decl].fields.count - 1].wrappedName = x
+                            decls[decl].initAccessors.append(StxInitAccessor(name: x, type: type, initializes: [name], hasSetter: !isLet))
+                        }
+                    } else { add(list, type, hasInitialValue: initialValue) }
                 } while q.accept(0x2c)
                 return
             }
@@ -317,6 +354,7 @@ extension StxTypeTable {
             }
             var d = StxTypeDecl(kind: kind, path: qualified(outer, try q.word()))
             d.rawLayout = rawLayout
+            if isWrapper { propertyWrappers.append(d.path) }
             d.isObjC = isObjC
             d.isEagerMove = eagerMove
             d.isLexical = lexical
@@ -366,6 +404,43 @@ extension StxTypeTable {
         q.pos += 1
         between(q)
         return q.looking(atWord: "willSet") || q.looking(atWord: "didSet")
+    }
+
+    /// What the accessors in the braces say about `init`. Leaves the position where it is.
+    private func initAccessor(_ q: StxParser, _ name: StxName, _ type: StxType) -> StxInitAccessor? {
+        let save = q.pos
+        defer { q.pos = save }
+        q.pos += 1
+        var a = StxInitAccessor(name: name, type: type), isInit = false
+        func list() -> [StxName] {
+            var out: [StxName] = []
+            guard q.accept(0x3a) else { return out }
+            repeat {
+                let at = q.pos
+                q.blanks()
+                guard let w = try? q.word() else { break }
+                if q.c == 0x3a { q.pos = at - 1; break }        // `, accesses:`
+                out.append(w)
+            } while q.accept(0x2c)
+            return out
+        }
+        while q.pos < q.end {
+            between(q)
+            if q.c == 0x7d { break }
+            if q.accept(word: "init") { isInit = true }
+            else if q.accept(word: "set") { a.hasSetter = true }
+            else if q.looking(at: "@storageRestrictions(") {
+                q.pos += "@storageRestrictions(".utf8.count
+                repeat {
+                    if q.accept(word: "initializes") { a.initializes = list() } else if q.accept(word: "accesses") { a.accesses = list() } else { break }
+                } while q.accept(0x2c)
+                if !q.accept(0x29) { return nil }
+                continue
+            } else if StxParser.isIdent(q.c) { while StxParser.isIdent(q.c) { q.pos += 1 } }
+            else if q.c == 0x7b { q.pos += 1; var depth = 1; while q.pos < q.end && depth > 0 { depth += q.c == 0x7b ? 1 : q.c == 0x7d ? -1 : 0; q.pos += 1 } }
+            else { q.pos += 1 }
+        }
+        return isInit ? a : nil
     }
 
     /// `: A, @unchecked B & C`, or nothing.

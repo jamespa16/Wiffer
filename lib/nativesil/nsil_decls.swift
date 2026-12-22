@@ -30,6 +30,12 @@ public final class NsilASTContext {
   public var typeWitnessProvider: ((BridgedConformance, swift.Identifier) -> BridgedASTType?)? = nil
   /// Receives what passes diagnose.
   public var diagnosticHandler: ((NsilDiagnostic) -> ())? = nil
+  /// There was an error. The SIL may not be right any more: memory has no value, for instance.
+  public private(set) var hadError = false
+  public func diagnose(_ d: NsilDiagnostic) {
+    if d.id.severity == .error { hadError = true }
+    diagnosticHandler?(d)
+  }
   /// Language features passes ask about.
   public var features: [BridgedFeature] = []
 
@@ -268,6 +274,13 @@ public struct NsilRawLayout {
   public init() {}
 }
 
+/// `@storageRestrictions(initializes: _x, accesses: _y) init(value)` of a computed property.
+public struct NsilInitAccessor {
+  /// Stored properties of the same type, in the order of the accessor's parameters.
+  public var initializes: [VarDecl], accesses: [VarDecl]
+  public var hasSetter: Bool
+}
+
 /// What nominal types have beyond other declarations.
 final class NsilNominalInfo {
   var layoutKnown = false        // fields or cases are complete
@@ -277,6 +290,7 @@ final class NsilNominalInfo {
   var alignment = 0
   var fields: [VarDecl] = []
   var cases: [EnumElementDecl] = []
+  var initAccessorProperties: [VarDecl] = []
   var superclass = BridgedASTType(type: nil)
   var rawType = BridgedASTType(type: nil)
   var rawLayout: NsilRawLayout? = nil
@@ -301,12 +315,18 @@ public class NsilDeclNode: NsilObject {
   final var nsilNominal: NsilNominalInfo? = nil
   final var nsilParameters: [ParamDecl] = []
   public final var nsilLoc = swift.SourceLoc()
+  /// Of a variable: the `let` that declares it and nothing else. Not set for parameters and
+  /// the variables of patterns, `for` and capture lists, where changing the word isn't enough.
+  public final var nsilLetLoc = swift.SourceLoc()
   public final var nsilFlags = NsilDeclFlags()
   public final var nsilAccess = swift.AccessLevel.Internal
   /// Only for printing: the names of the generic parameters in `nsilInterfaceType`, and
   /// which accessor this is, as in `#C.x!getter`.
   public final var nsilParameterNames: [swift.Identifier] = []
   public final var nsilAccessorKind = BridgedStringRef()
+  /// Of the stored property behind a property with a wrapper: that one's name.
+  public final var nsilWrappedName = swift.Identifier()
+  public final var nsilInitAccessor: NsilInitAccessor? = nil
   /// Of a function or subscript: with argument labels, as in `init(truncatingIfNeeded:)` or
   /// `prefix -(_:)`. Empty if unknown: SIL text doesn't have them.
   public final var nsilFullName = swift.Identifier()
@@ -386,6 +406,21 @@ extension NominalTypeDecl {
     i.layoutKnown = true
     changed()
     return i.fields
+  }
+  /// The computed properties with an `init` accessor, in order.
+  public var nsilInitAccessorProperties: [VarDecl] { nsilResolve().initAccessorProperties }
+  /// Declares them, after the fields; names of other fields than the type's own are ignored.
+  public func nsilSetInitAccessors(_ all: [(name: String, type: BridgedASTType, initializes: [String], accesses: [String], hasSetter: Bool)]) {
+    let i = nsilNominal!
+    func fields(_ names: [String]) -> [VarDecl] {
+      names.compactMap { n in let id = nsilAST.identifier(n); return i.fields.first { $0.nsilNameIdentifier == id } }
+    }
+    i.initAccessorProperties = all.map {
+      let v = nsilAST.makeVar($0.name, in: self, type: $0.type)
+      v.nsilInitAccessor = NsilInitAccessor(initializes: fields($0.initializes), accesses: fields($0.accesses), hasSetter: $0.hasSetter)
+      return v
+    }
+    changed()
   }
   /// The traits that also hold for types with known fields are added to those already
   /// set. If no fields or cases were declared, `traits` is all that is known.
@@ -528,8 +563,13 @@ public struct BridgedDeclObj {
   public func AbstractStorage_isConst() -> Bool { flag(.isConst) }
   public func Var_isLet() -> Bool { flag(.isLet) }
   public func Var_hasInitialValue() -> Bool { flag(.hasInitialValue) }
-  /// Upstream suggests changing `let` to `var` with a note; that needs the source.
-  public func Var_emitLetToVarNoteIfSimple() {}
+  /// Suggests changing `let` to `var`, if the client has said where the `let` is.
+  public func Var_emitLetToVarNoteIfSimple() {
+    let d = decl
+    if !Var_isLet() || !d.nsilLetLoc.isValid() { return }
+    d.nsilAST.diagnose(NsilDiagnostic(id: .convert_let_to_var, arguments: [], location: d.nsilLetLoc,
+                                                fixIts: [(d.nsilLetLoc, 3, "var")]))
+  }
   public func Param_getConsumingSpecifierLoc() -> swift.SourceLoc { swift.SourceLoc() }
 
   public func GenericType_isGenericAtAnyLevel() -> Bool { !decl.nsilSignature.isNull }
@@ -612,6 +652,9 @@ public struct NsilDiagnostic {
   public let arguments: [String]
   public let location: swift.SourceLoc
   public let fixIts: [(start: swift.SourceLoc, length: Int, text: String)]
+  /// Where it is if the location is a file's name, as in modules from SIL text, and not one
+  /// of the client's.
+  public var filePosition: BridgedLocation.FilenameAndLocation? = nil
 
   /// The message, with the arguments in it.
   public var message: String {
@@ -664,7 +707,7 @@ public struct BridgedDiagnosticEngine {
       arguments: arguments.withElements(ofType: BridgedDiagnosticArgument.self) { $0.map { $0.text } },
       location: loc,
       fixIts: fixIts.withElements(ofType: BridgedDiagnosticFixIt.self) { $0.map { ($0.start, Int($0.length), $0.text) } })
-    BridgedASTContext(raw: raw).native.diagnosticHandler?(d)
+    BridgedASTContext(raw: raw).native.diagnose(d)
   }
   /// Files are the client's; there is nothing to look a line number up in.
   public func getLocationFromExternalSource(path: BridgedStringRef, line: Int, column: Int) -> swift.SourceLoc {
