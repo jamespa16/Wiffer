@@ -190,7 +190,7 @@ extension SwlExprChecker {
         return types.kind(t) == .function && functionFlags(t).contains(.escaping)
     }
     private func checkSelfUses(_ isEscaping: Bool) {
-        guard body.root >= 0, isEscaping || !body.closures.isEmpty, let me = selfDecl, isClass(rvalue(me.type)) else { return }
+        guard body.root >= 0, isEscaping || hasEscapingAutoclosure || !body.closures.isEmpty, let me = selfDecl, isClass(rvalue(me.type)) else { return }
         // With the member that a node is the base of, through conversions of it.
         var stack: [(node: Int32, member: Int32, isIn: Bool)] = [(body.root, -1, isEscaping)]
         while let (id, member, isIn) = stack.popLast() {

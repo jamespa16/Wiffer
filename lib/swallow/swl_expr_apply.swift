@@ -20,6 +20,13 @@ extension SwlExprChecker {
             else if d.kind == .initializer, let made = d.nominalParent, sema.isUnavailable(made, from: context) { fail(o.loc.node, "'\(types.text(made.name))' is unavailable") }
         }
         for t in targets { apply(t) }
+        // `{ x }` that returns nothing doesn't return `x`: that is a statement.
+        for (closure, type) in closureInfo where result(simplify(type)) == .void {
+            let node = body.closures[Int(closure)].node
+            guard let value = singleValue(node), body[body[node].first].flags.contains(.implicit), self.type(value) != .void,
+                  body[value].kind != .ifExpr, body[value].kind != .switchExpr else { continue }
+            body.setChildren(node, [value])
+        }
     }
 
     /// Gives a local variable its final type.
@@ -658,6 +665,7 @@ extension SwlExprChecker {
                 else if p.flags.contains(.autoclosure) {
                     let value = coerce(given, result(p.type))
                     new = make(.autoclosure, [value], p.type, at: value)
+                    if functionFlags(p.type).contains(.escaping) { hasEscapingAutoclosure = true }
                 } else { new = coerce(given, wanted) }
             }
             body[new].label = p.label
