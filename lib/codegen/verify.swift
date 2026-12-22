@@ -30,7 +30,8 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
         let blk = f.blocks[b]
         for i in Int(blk.first)..<Int(blk.first + blk.count) {
             let x = f.insts[i], t = x.type
-            func ty(_ v: Int32) -> CgType { v < 0 ? .void : f.type(v) }
+            // Some operations keep a signature or a slot in a, b or c.
+            func ty(_ v: Int32) -> CgType { v < 0 || v >= nv ? .void : f.type(v) }
             func need(_ ok: Bool, _ why: String) throws(CgError) { if !ok { throw fail(b, i, why) } }
             func args(_ params: [CgType]) throws(CgError) {
                 try need(Int(x.poolCount) == params.count, "argument count")

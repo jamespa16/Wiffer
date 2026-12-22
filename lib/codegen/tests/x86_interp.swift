@@ -299,7 +299,7 @@ final class XMachine {
         rex = 0; hasRex = false; seg = 0
         var b = UInt8(fetch(1))
         while true {
-            if b == 0x66 { op16 = true } else if b == 0xf2 || b == 0xf3 { rep = b } else if b == 0xf0 {} else if b == 0x65 || b == 0x64 { seg = b } else { break }
+            if b == 0x66 { op16 = true } else if b == 0xf2 || b == 0xf3 { rep = b } else if b == 0xf0 || b == 0x2e {} else if b == 0x65 || b == 0x64 { seg = b } else { break }
             b = UInt8(fetch(1))
         }
         if b & 0xf0 == 0x40 { rex = b; hasRex = true; b = UInt8(fetch(1)) }
@@ -356,6 +356,15 @@ final class XMachine {
             setReg(0, size, c, rex: true); setReg(o, size, a, rex: true)
         case 0x98: setReg(0, size, UInt64(bitPattern: signExtend(r[0], size / 2)), rex: true)
         case 0x99: setReg(2, size, signExtend(r[0], size) < 0 ? ~0 : 0, rex: true)
+        case 0xa4, 0xa5, 0xaa, 0xab:
+            // movs and stos, forwards.
+            var left = rep != 0 ? r[1] : 1
+            while left > 0 && stop == .running {
+                write(r[7], n, b < 0xa8 ? read(r[6], n) : r[0])
+                r[7] &+= UInt64(n); left -= 1
+                if b < 0xa8 { r[6] &+= UInt64(n) }
+            }
+            if rep != 0 { r[1] = 0 }
         case 0xa8, 0xa9: let i = imm(n == 8 ? 4 : n); _ = logic(getReg(0, n, rex: true) & i, n)
         case 0xb0...0xb7: let v = fetch(1); setReg(Int(b & 7) | (rex & 1 != 0 ? 8 : 0), 1, v, rex: hasRex)
         case 0xb8...0xbf: let v = fetch(size); setReg(Int(b & 7) | (rex & 1 != 0 ? 8 : 0), size, v, rex: true)
@@ -429,7 +438,20 @@ final class XMachine {
     private func divide(_ d: UInt64, _ n: Int, signed: Bool) {
         undef = 31
         if d == 0 { stop = .trapped; return }
-        if n == 1 { fail("8-bit division"); return }
+        if n == 1 {
+            // ax by an 8-bit divisor: al the quotient, ah the remainder.
+            let ax = r[0] & 0xffff, q: UInt64, m: UInt64
+            if signed {
+                let num = signExtend(ax, 2), den = signExtend(d, 1), x = num / den
+                if x < -128 || x > 127 { stop = .trapped; return }
+                q = UInt64(bitPattern: x); m = UInt64(bitPattern: num % den)
+            } else {
+                q = ax / d; m = ax % d
+                if q > 255 { stop = .trapped; return }
+            }
+            setReg(0, 2, (m & 255) << 8 | q & 255, rex: true)
+            return
+        }
         let lo = getReg(0, n, rex: true), hi = getReg(2, n, rex: true)
         if signed {
             let num = signExtend(lo, n), den = signExtend(d, n)
@@ -461,12 +483,15 @@ final class XMachine {
             if condition(b & 15) { setReg(regField, size, v, rex: true) } else if size == 4 { r[regField] &= 0xffff_ffff }
         case 0x80...0x8f: let d = imm(4); if condition(b & 15) { rip = rip &+ d }
         case 0x90...0x9f: let m = modrm(); set(m, 1, condition(b & 15) ? 1 : 0)
-        case 0xa3, 0xba:
+        case 0xa3, 0xab, 0xb3, 0xbb, 0xba:
             let m = modrm(tail: b == 0xba ? 1 : 0)
-            if b == 0xba && regField & 7 != 4 { fail("bt group"); return }
+            let op = b == 0xba ? regField & 7 : Int(b >> 3 & 7)      // 4 bt, 5 bts, 6 btr, 7 btc
+            if op < 4 { fail("bt group"); return }
             let k = b == 0xba ? fetch(1) : getReg(regField, size, rex: true)
-            if b == 0xa3 && !m.isReg { fail("bt mem, reg"); return }
-            cf = get(m, size) >> (k & UInt64(size * 8 - 1)) & 1 != 0
+            if b != 0xba && !m.isReg { fail("bt mem, reg"); return }
+            let old = get(m, size), bit = UInt64(1) << (k & UInt64(size * 8 - 1))
+            cf = old & bit != 0
+            if op > 4 { set(m, size, op == 5 ? old | bit : op == 6 ? old & ~bit : old ^ bit) }
             undef = undef & 2 | 28
         case 0xa4, 0xa5, 0xac, 0xad:
             let left = b < 0xa8, byImm = b & 1 == 0
@@ -651,6 +676,25 @@ final class XMachine {
             func dw(_ i: UInt64) -> UInt64 { (i & 2 == 0 ? v.0 : v.1) >> (32 * (i & 1)) & 0xffff_ffff }
             xl[regField] = dw(k & 3) | dw(k >> 2 & 3) << 32
             xh[regField] = dw(k >> 4 & 3) | dw(k >> 6 & 3) << 32
+        case 0xc4:
+            let m = modrm(tail: 1), v = get(m, m.isReg ? 4 : 2) & 0xffff, k = fetch(1) & 7, sh = 16 * (k & 3)
+            if k < 4 { xl[regField] = xl[regField] & ~(0xffff << sh) | v << sh } else { xh[regField] = xh[regField] & ~(0xffff << sh) | v << sh }
+        case 0xc5:
+            let m = modrm(tail: 1), k = fetch(1) & 7
+            setReg(regField, 4, (k < 4 ? xl[m.reg] : xh[m.reg]) >> (16 * (k & 3)) & 0xffff, rex: true)
+        case 0xc2:
+            let m = modrm(tail: 1), v = xget(m, n), k = fetch(1) & 7, x = regField
+            func test(_ a: Double, _ c: Double) -> Bool {
+                let p = k & 3 == 0 ? a == c : k & 3 == 1 ? a < c : k & 3 == 2 ? a <= c : a.isNaN || c.isNaN
+                return p != (k > 3)
+            }
+            func two(_ a: UInt64, _ c: UInt64) -> UInt64 {
+                (test(Double(s(a)), Double(s(c))) ? 0xffff_ffff : 0) | (test(Double(s(a >> 32)), Double(s(c >> 32))) ? ~0xffff_ffff : 0)
+            }
+            if n == 8 || (n == 16 && op16) {
+                xl[x] = test(d(xl[x]), d(v.0)) ? ~0 : 0
+                if n == 16 { xh[x] = test(d(xh[x]), d(v.1)) ? ~0 : 0 }
+            } else if n == 4 { setLow(x, 4, two(xl[x], v.0)) } else { xl[x] = two(xl[x], v.0); xh[x] = two(xh[x], v.1) }
         case 0xc6:
             let m = modrm(tail: 1), v = xget(m, 16), k = fetch(1), x = regField
             if op16 {

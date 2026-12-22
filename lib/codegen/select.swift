@@ -1301,7 +1301,9 @@ final class CgSelector {
         let id = Int32(m.switches.count - 1)
         let v = extended(x.a, signed: false)
         let size = x.type == .i64 ? 8 : 4
-        if n >= 5 && span < UInt64(n) * 4 + 8 {
+        // Tables sit after the code, where wld's check for SIMD in functions
+        // that must have none (it walks the bytes) would trip over them.
+        if n >= 5 && span < UInt64(n) * 4 + 8 && !f.noSSE {
             begin(CgMInst(.switchTable, size: size)); cur.ref = id
             o(.useLate, v); o(.defEarly, newVReg(.i64)); o(.defEarly, newVReg(.i64))
         } else {

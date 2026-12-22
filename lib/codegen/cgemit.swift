@@ -44,7 +44,7 @@ final class CgCompiler {
             if module.options.check {
                 let c = CgChecker(mir)
                 for k in 0..<mir.params.count { c.paramLoc[mir.params[k]] = alloc.parameterLocation(mir.params[k]) }
-                try c.check(alloc.moves, slots: alloc.slotSizes, reserved: rbp ? 1 << 5 : 0)
+                try c.check(alloc.moves, slots: alloc.slotSizes, reserved: rbp ? 1 << 5 : 0, saved: alloc.usedCalleeSaved)
             }
             try emitter.emit(f, alloc)
         } catch {
@@ -217,7 +217,7 @@ final class CgCodeEmitter {
     private func prologue() {
         if usesRBP { e.push(5); e.mov(8, .reg(5), 4) }
         for r in saved { e.push(r) }
-        addSP(-frameSize, flags: false)
+        if frameSize == 8 { e.push(0) } else { addSP(-frameSize, flags: false) }
     }
     private func addSP(_ n: Int32, flags: Bool) {
         if n == 0 { return }
@@ -225,12 +225,15 @@ final class CgCodeEmitter {
     }
     /// Saved registers' offset from rbp in a dynamic frame.
     private func savedOffset(_ k: Int) -> Int32 { -8 * Int32(k + 1) }
-    private func epilogue() {
+    /// `r11`: it holds something (the target of a tail call, the threw flag).
+    /// Flags are set after this.
+    private func epilogue(r11: Bool) {
         if dynamic {
             for (k, r) in saved.enumerated() { e.movLoad(8, r, .mem(5, savedOffset(k))) }
             e.mov(8, .reg(4), 5)
         } else {
-            if frameSize != 0 { e.lea(8, 4, .mem(4, frameSize)) }
+            if frameSize == 8 && !r11 { e.pop(11) }
+            else if frameSize != 0 { e.aluImm(0, 8, .reg(4), frameSize) }
             for r in saved.reversed() { e.pop(r) }
         }
         if usesRBP { e.pop(5) }
@@ -257,7 +260,7 @@ final class CgCodeEmitter {
             let s = resolver.steps[k]
             let t = m.vregs[s.vreg].type
             switch s.kind {
-            case .move: move(s.dst, s.src, t)
+            case .move: move(s.dst, s.src, t, wide: m.vregs[s.vreg].wide)
             case .swap: e.xchg(8, .reg(Int(s.dst)), Int(s.src))
             case .save: push(s.src, t)
             case .restore: pop(s.dst, t)
@@ -266,11 +269,15 @@ final class CgCodeEmitter {
         }
         return to
     }
-    private func move(_ d: Int32, _ s: Int32, _ t: CgType) {
+    private func move(_ d: Int32, _ s: Int32, _ t: CgType, wide: Bool = false) {
+        // Up to 32 bits: 4-byte moves are shorter. The upper half, if anyone
+        // looks at it (CgVReg.wide), is zero, which a 4-byte move to a
+        // register keeps; one to a spill slot would not write it.
+        let n = t.size <= 4 && (d < 16 || !wide) ? 4 : 8
         if d < 16 {
-            if s < 16 { e.mov(8, .reg(Int(d)), Int(s)) } else { e.movLoad(8, Int(d), place(s)) }
+            if s < 16 { e.mov(n, .reg(Int(d)), Int(s)) } else { e.movLoad(n, Int(d), place(s)) }
         } else if s < 16 {
-            e.mov(8, place(d), Int(s))
+            e.mov(n, place(d), Int(s))
         } else if d < 32 {
             if s < 32 { e.sse(0, 0x28, Int(d) - 16, .reg(Int(s) - 16)) } else { fload(t.size, Int(d) - 16, spill(s)) }
         } else if s < 32 {
@@ -385,7 +392,9 @@ final class CgCodeEmitter {
         case .store: e.mov(size, mem(x), r(x, 0))
         case .storeImm: e.movImm(size, mem(x), imm)
         case .lea: e.lea(size, r(x, 0), mem(x))
-        case .aluRR: e.aluLoad(sub, size, r(x, 0), rm(x, 2))
+        case .aluRR:
+            let s = rm(x, 2)
+            if s.isReg { e.alu(sub, size, .reg(r(x, 0)), Int(s.base)) } else { e.aluLoad(sub, size, r(x, 0), s) }
         case .aluRI: e.aluImm(sub, size, .reg(r(x, 0)), imm)
         case .aluRM: e.aluLoad(sub, size, r(x, 0), mem(x))
         case .aluSelf: e.alu(sub, size, .reg(r(x, 0)), r(x, 0))
@@ -437,10 +446,10 @@ final class CgCodeEmitter {
         case .call: e.call(symbol: x.ref)
         case .callR: e.call(rm(x, 0))
         case .callM: e.call(mem(x))
-        case .tail: epilogue(); e.jmp(symbol: x.ref)
-        case .tailR: epilogue(); e.jmp(.reg(11))
+        case .tail: epilogue(r11: false); e.jmp(symbol: x.ref)
+        case .tailR: epilogue(r11: true); e.jmp(.reg(11))
         case .ret:
-            epilogue()
+            epilogue(r11: x.cc == 3)
             if x.cc == 1 { e.byte(0xf8) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) }
             e.ret()
         case .fload: fload(size, r(x, 0), mem(x))

@@ -121,7 +121,7 @@ func ttRandomProgram(_ seed: UInt64, _ opt: GenOptions, _ options: CgOptions) th
         m.compiler.inspect = { f, mir, moves in
             if m.symbols[Int(f.symbol)].name != want { return }
             print(cgDump(f)); print(cgDumpMIR(mir))
-            for k in 0..<moves.count { let x = moves[k]; print("move gap \(x.gap) (inst \(x.gap / 2)\(x.gap & 1 == 1 ? "+" : "")) \(x.src) -> \(x.dst) v\(x.vreg)") }
+            for k in 0..<moves.count { let x = moves[k]; print("move gap \(x.gap) (inst \(x.gap / 2)\(x.gap & 1 == 1 ? "+" : "")) \(x.src) -> \(x.dst) v\(x.vreg) \(mir.vregs[x.vreg].type.name)\(mir.vregs[x.vreg].wide ? " wide" : "")") }
         }
     }
     let c = try g.program("p") { p.know($0) }
@@ -148,6 +148,13 @@ func ttOneSeed(_ seed: UInt64, _ opt: GenOptions, _ options: CgOptions, runs: In
 func libTests(_ t: Tests) {
     smokeTests(t)
     if getenv("CG_SEED") == nil {
+        interpreterTests(t)
+        cInteropTests(t)
+        goldenTests(t)
+        objectTests(t)
+        verifierTests(t)
+        noSSETests(t)
+        mutationTests(t)
         builtinTests(t)
         expansionTests(t)
         scaleTests(t)
@@ -155,7 +162,7 @@ func libTests(_ t: Tests) {
     randomTests(t)
 }
 
-private func envInt(_ name: String) -> Int? {
+func envInt(_ name: String) -> Int? {
     guard let p = getenv(name) else { return nil }
     return Int(String(cString: p))
 }

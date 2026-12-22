@@ -4,8 +4,9 @@
 // pushed through every instruction and every resolved move until nothing
 // changes, keeping only what all predecessors agree on; then each operand
 // must find its value where the allocator said, definitions must respect
-// their constraints, and flags must survive between the instruction that
-// sets them and the one that reads them. It uses the instructions, the
+// their constraints, flags must survive between the instruction that sets
+// them and the one that reads them, and a callee-saved register may only be
+// written if the frame saves it. It uses the instructions, the
 // operands' locations and the moves, and none of the allocator's own data
 // (no liveness, no segments).
 
@@ -14,13 +15,17 @@ final class CgChecker {
     private let resolver = CgMoveResolver()
     private var state: [Int32] = []
     private var problem = ""
+    private var unsaved: UInt32 = 0
+    /// The states have settled: look for problems.
+    private var final = false
 
     init(_ m: CgMIR) { self.m = m }
 
-    func check(_ moves: CgVec<CgMove>, slots: CgVec<UInt8>, reserved: UInt32) throws(CgError) {
+    func check(_ moves: CgVec<CgMove>, slots: CgVec<UInt8>, reserved: UInt32, saved: UInt32) throws(CgError) {
         let nl = Int(cgSlotBase) + slots.count, nb = m.blocks.count
         resolver.prepare(slots: slots.count)
         problem = ""
+        unsaved = CgReg.calleeSaved & ~saved
         // Moves per gap.
         let at = CgVec<Int32>()
         at.fill(0, m.insts.count * 2 + 1)
@@ -35,14 +40,14 @@ final class CgChecker {
         var work: [Int] = [0], queued = [Bool](repeating: false, count: nb)
         queued[0] = true
         var visits = 0
-        var final = false
+        final = false
         func run(_ b: Int) {
             state = inState[b]!
             let blk = m.blocks[b]
             for i in Int(blk.first)..<Int(blk.first + blk.count) {
                 gap(moves, at, 2 * i, i)
                 if final { reads(i) }
-                writes(i, final, reserved)
+                writes(i, reserved)
                 gap(moves, at, 2 * i + 1, i)
                 if final && problem != "" { problem = "inst \(i) (op \(m.insts[i].op.rawValue)) in block \(b): " + problem; return }
             }
@@ -60,6 +65,11 @@ final class CgChecker {
                     // The jump's moves put each argument where its parameter
                     // lives; there it now goes by the parameter's name.
                     let given = next
+                    // What still goes by the parameter's name is its value from
+                    // the last time round, unless it is passed on as it is.
+                    for a in stride(from: blk.argStart, to: blk.argStart + blk.argCount, by: 2) where m.edgeArgs[a] != m.edgeArgs[a + 1] {
+                        for l in 0..<nl where given[l] == m.edgeArgs[a] { next[l] = -1 }
+                    }
                     for l in 0..<nl { for a in stride(from: blk.argStart, to: blk.argStart + blk.argCount, by: 2) where given[l] == m.edgeArgs[a + 1] { if paramAt(m.edgeArgs[a], l) { next[l] = m.edgeArgs[a] } } }
                 }
                 if let old = inState[s] {
@@ -90,6 +100,8 @@ final class CgChecker {
         var temp: Int32 = -1
         for k in 0..<resolver.steps.count {
             let s = resolver.steps[k]
+            if s.kind != .save { written(s.dst, s.kind == .remat || s.kind == .restore ? s.vreg : state[Int(s.src)]) }
+            if s.kind == .swap { written(s.src, state[Int(s.dst)]) }
             switch s.kind {
             case .move: state[Int(s.dst)] = state[Int(s.src)]
             case .swap: state.swapAt(Int(s.dst), Int(s.src))
@@ -99,6 +111,13 @@ final class CgChecker {
                 if m.vregs[s.vreg].remat < 0 { problem = "v\(s.vreg) made again but not a constant" }
                 state[Int(s.dst)] = s.vreg
             }
+        }
+    }
+
+    /// Location l gets value v. r13 may have self, which it came with.
+    private func written(_ l: Int32, _ v: Int32) {
+        if final && l < 32 && unsaved & (1 << UInt32(l)) != 0 && !(l == 13 && v == m.selfVReg && v >= 0) && problem == "" {
+            problem = "\(name(l)) is written but not saved"
         }
     }
 
@@ -130,7 +149,7 @@ final class CgChecker {
         }
     }
 
-    private func writes(_ i: Int, _ final: Bool, _ reserved: UInt32) {
+    private func writes(_ i: Int, _ reserved: UInt32) {
         let x = m.insts[i]
         let s = Int(x.opStart), n = Int(x.opCount)
         if final {
@@ -154,6 +173,9 @@ final class CgChecker {
                 if x.clobbers & (1 << UInt32(m.operands[j].loc)) != 0 { problem = "late operand \(j - s) is clobbered"; return }
             }
         }
+        // (.entry only names what the caller left there.)
+        if x.op != .entry { for k in s..<(s + n) where m.operands[k].cons.isDef && m.operands[k].loc >= 0 { written(m.operands[k].loc, m.operands[k].vreg) } }
+        if x.op != .yield && x.clobbers & unsaved != 0 && problem == "" { problem = "clobbers a register that is not saved" }
         var c = x.clobbers
         while c != 0 { let r = c.trailingZeroBitCount; c &= c - 1; state[r] = -1 }
         for k in s..<(s + n) {

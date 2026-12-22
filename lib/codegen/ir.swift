@@ -275,7 +275,8 @@ final class CgFunction {
     let cases = CgVec<Int64>()
     let slots = CgVec<CgSlot>()
 
-    /// No %xmm register anywhere: code that runs before SSE is on.
+    /// No %xmm register anywhere (code that runs before SSE is on), and no
+    /// jump tables, so that wld's SIMD check can walk the function.
     var noSSE = false
     /// Where to put it; nil: .text.<name>.
     var section: String? = nil
