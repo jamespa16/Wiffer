@@ -608,7 +608,9 @@ final class CgCodeEmitter {
         case .tailR: epilogue(r11: true); e.jmp(.reg(11))
         case .ret:
             epilogue(r11: x.cc == 3)
-            if x.cc == 1 { e.byte(0xf8) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) }
+            // The carry flag is cleared by `testl %eax, %eax`: for a clc alone QEMU works
+            // out all the other flags, on every return.
+            if x.cc == 1 { e.bytes(0x85, 0xc0) } else if x.cc == 2 { e.byte(0xf9) } else if x.cc == 3 { e.shiftImm(5, 4, .reg(11), 1) }
             e.ret()
         case .fload: fload(size, r(x, 0), mem(x))
         case .fstore: fstore(size, mem(x), r(x, 0))

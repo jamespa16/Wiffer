@@ -192,7 +192,7 @@ func goldenTests(_ t: Tests) {
     golden("throwing", .swallow, [i64], [.i64], canThrow: true, "movq %rdi, %rax\nstc\nret") { _, f in
         f.ret([f.arg(0)], threw: f.iconst(.i1, 1))
     }
-    golden("carry that doesn't throw", .swallow, [i64, i64], [.i64], "movq %rdi, %rax\naddq %rsi, %rax\nclc\nret") { _, f in
+    golden("carry that doesn't throw", .swallow, [i64, i64], [.i64], "movq %rdi, %rax\naddq %rsi, %rax\ntestl %eax, %eax\nret") { _, f in
         f.clearsCarry = true
         f.ret([f.bin(.add, f.arg(0), f.arg(1))])
     }
@@ -203,7 +203,7 @@ func goldenTests(_ t: Tests) {
     golden("tail call", .swallow, [i64, i64], [.i64], "jmp ext") { m, f in
         f.tailcall(m.symbol("ext"), f.sig, [f.arg(0), f.arg(1)])
     }
-    golden("a throwing call and its test", .swallow, [i64], [.i64], canThrow: true, "pushq %rax\ncall ext\njc 1f\nleaq 1(%rax), %rax\npopq %r11\nclc\nret\n1: popq %r11\nstc\nret") { m, f in
+    golden("a throwing call and its test", .swallow, [i64], [.i64], canThrow: true, "pushq %rax\ncall ext\njc 1f\nleaq 1(%rax), %rax\npopq %r11\ntestl %eax, %eax\nret\n1: popq %r11\nstc\nret") { m, f in
         let ok = f.block(), bad = f.block(cold: true)
         let r = f.call(m.symbol("ext"), f.sig, [f.arg(0)])
         f.br(r + 1, bad, [], ok, [])

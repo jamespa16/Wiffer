@@ -87,7 +87,7 @@ enum CgMOp: UInt8 {
     case callR        // useAny target
     case callM        // mem target
     case tail, tailR  // useFixed r11
-    case ret          // cc: 0, 1 clc, 2 stc, 3 from r11
+    case ret          // cc: 0, 1 no carry, 2 stc, 3 from r11
     case fload        // def, mem (4, 8, 16)
     case fstore       // use, mem
     case farith       // defReuse, useGap, useAny; sub: opcode

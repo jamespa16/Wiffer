@@ -899,6 +899,9 @@ final class CgSelector {
         if f.constant(a) != nil && f.constant(b) == nil { swap(&a, &b); cc = cc.swapped }
         if x.type == .i64, let c = f.constant(b), let r = compareHigh(a, cc, UInt64(bitPattern: c)) { return r }
         if let c = imm32(b) {
+            // Less than 0 is the sign alone: no processor minds, and an emulator needn't
+            // work out the overflow flag for it.
+            let code: UInt8 = c != 0 ? cc.rawValue : cc == .slt ? 8 : cc == .sge ? 9 : cc.rawValue
             if c == 0 {
                 if let y = def(a), y.op == .and, uses[a] == 1, vregOf[a] < 0 {
                     // test
@@ -913,17 +916,17 @@ final class CgSelector {
                             // Only whether a bit is there counts, not the sign.
                             if k == 0xffff_ffff { begin(CgMInst(.testRR, size: 4)); o(.useAny, reg(p)); o(.use, reg(p)); end() }
                             else { begin(CgMInst(.testRI, size: 4, imm: Int64(Int32(truncatingIfNeeded: k)))); o(.useAny, reg(p)); end() }
-                            return CgCond(cc: cc.rawValue)
+                            return CgCond(cc: code)
                         }
                         if x.type == .i64 ? (k >= 0 && k <= 0x7fff_ffff) || Int32(exactly: k) != nil : true {
                             let narrow = x.type == .i64 && k >= 0
                             begin(CgMInst(.testRI, size: narrow ? 4 : size, imm: Int64(Int32(truncatingIfNeeded: imm32(q) ?? 0))))
                             o(.useAny, reg(p)); end()
-                            return CgCond(cc: cc.rawValue)
+                            return CgCond(cc: code)
                         }
                     }
                     begin(CgMInst(.testRR, size: size)); o(.useAny, reg(p)); o(.use, reg(q)); end()
-                    return CgCond(cc: cc.rawValue)
+                    return CgCond(cc: code)
                 }
             }
             if loads, let l = sinkableLoad(a, size: size) {
@@ -931,7 +934,7 @@ final class CgSelector {
             } else {
                 begin(CgMInst(.cmpRI, size: size, imm: Int64(c))); o(.useAny, reg(a)); end()
             }
-            return CgCond(cc: cc.rawValue)
+            return CgCond(cc: code)
         }
         if size == 8, let c = f.constant(b), c >= 0, c <= 0xffff_ffff, isHalf(a) {
             begin(CgMInst(.cmpRI, size: 4, imm: Int64(Int32(truncatingIfNeeded: c)))); o(.useAny, reg(a)); end()
