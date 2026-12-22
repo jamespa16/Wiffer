@@ -39,10 +39,11 @@ extension SlwFunctionLowering {
         return x
     }
 
-    /// The address of new stack storage.
-    func storage(_ l: SlwLayout) throws(SlwError) -> Int32 {
+    /// The address of new stack storage. Of a value in memory it is a temporary, which has
+    /// nothing in it yet; `kept`: of a variable, whose address may be anywhere until its end.
+    func storage(_ l: SlwLayout, kept: Bool = false) throws(SlwError) -> Int32 {
         if l.size > SlwFunctionLowering.maxSlot { throw SlwError("a stack slot of \(l.size) bytes") }
-        return f.slotaddr(f.slot(size: l.size, align: l.align))
+        return f.slotaddr(f.slot(size: l.size, align: l.align, temporary: !kept))
     }
 
     // MARK: Memory

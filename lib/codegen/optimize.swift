@@ -98,6 +98,7 @@ final class CgOptimizer {
     private let factValue = CgVec<Int64>(), factBlock = CgVec<Int32>()
     /// By value number: it isn't negative, in this block and below.
     private let signBlock = CgVec<Int32>()
+    private let sharing = CgSlotSharing()
     private let live = CgVec<Bool>(), visited = CgVec<Bool>()
     /// The symbols that instructions refer to which are unreachable since this round.
     private let cut = CgVec<Int32>()
@@ -121,6 +122,7 @@ final class CgOptimizer {
     /// An optimized copy of `g`, which is valid until the next call.
     func run(_ g: CgFunction) throws(CgError) -> CgFunction {
         f.copy(g)
+        sharing.run(f)
         for round in 0..<4 {
             changes = 0
             pass()

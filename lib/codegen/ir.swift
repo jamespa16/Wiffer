@@ -267,7 +267,11 @@ struct CgBlock {
     var cold = false              // error paths: laid out after everything else
 }
 
-struct CgSlot { var size: Int32; var align: Int32 }
+struct CgSlot {
+    var size: Int32, align: Int32
+    /// It may share its memory (slots.swift).
+    var temporary = false
+}
 
 struct CgValue {
     var type: CgType
@@ -432,8 +436,10 @@ final class CgFunction {
         appendInst(CgInst(op: .symabs, type: .i64, sym: sym, imm: addend), 1, .i64)
     }
     /// A fixed stack slot (alloc_stack); align is a power of two.
-    func slot(size: Int, align: Int) -> Int32 {
-        slots.append(CgSlot(size: Int32(max(size, 1)), align: Int32(max(align, 1))))
+    /// `temporary`: what is in it means nothing until its slotaddr, there is only one, was
+    /// executed, each time that it is; and no call keeps the address.
+    func slot(size: Int, align: Int, temporary: Bool = false) -> Int32 {
+        slots.append(CgSlot(size: Int32(max(size, 1)), align: Int32(max(align, 1)), temporary: temporary))
         return Int32(slots.count - 1)
     }
     func slotaddr(_ slot: Int32, _ offset: Int64 = 0) -> Int32 {

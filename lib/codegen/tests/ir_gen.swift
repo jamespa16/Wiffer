@@ -410,7 +410,7 @@ final class Gen {
             case 4, 5: call()
             case 6 where depth > 0 && opt.coroutines && !f.noSSE: coroutine(depth)
             case 7 where depth > 0 && opt.allocas: alloca(depth)
-            case 8: slot()
+            case 8: if chance(50) { slot() } else { temporaries(depth) }
             case 9:
                 // Rarely true.
                 f.trapif(f.icmp(.eq, pick(.i64), f.iconst(.i64, 12345)))
@@ -499,6 +499,29 @@ final class Gen {
             if chance(50) { store(pick(anyType()), f.ptradd(a, i, scale: 8), 0) } else { loadValue(anyType(), chance(50) ? a : f.slotaddr(s, 8), 0) }
         }
         if chance(40) { f.store(f.load(.i64, a), arena, 512) }
+    }
+    /// Temporaries that may share memory: each is written after its slotaddr, and read, or
+    /// given to a call, while others come and go.
+    func temporaries(_ depth: Int) {
+        var open: [(at: Int32, words: Int)] = []
+        for _ in 0..<(2 + rng.below(7)) {
+            if open.count > 0 && chance(45) {
+                let k = rng.below(open.count), t = open[k]
+                for w in 0..<t.words where chance(60) || w == 0 { add(f.load(.i64, chance(50) ? t.at : f.ptradd(t.at, Int64(8 * w)), 0)) }
+                if chance(60) { open.remove(at: k) }
+            } else {
+                let words = 1 + rng.below(5), a = f.slotaddr(f.slot(size: words * 8, align: chance(80) ? 8 : 32, temporary: true))
+                let from = open.last
+                for w in 0..<words {
+                    // Some are copies of another one.
+                    let v = from != nil && w < from!.words && chance(50) ? f.load(.i64, from!.at, Int64(8 * w)) : pick(.i64)
+                    f.store(v, a, Int64(8 * w))
+                }
+                open.append((a, words))
+            }
+            if depth > 0 && budget > 0 && chance(25) { let kept = open; scoped { region(depth - 1) }; open = kept }
+        }
+        for t in open { add(f.load(.i64, t.at, Int64(8 * (t.words - 1)))) }
     }
     func alloca(_ depth: Int) {
         let save = f.stacksave()

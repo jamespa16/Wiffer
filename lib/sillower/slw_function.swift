@@ -362,7 +362,7 @@ final class SlwFunctionLowering {
         }
         // What is copied can be in a slot that is written here: everything is read first.
         for c in copies.indices {
-            let n = copies[c].size, t = f.slotaddr(f.slot(size: n, align: 16)), from = copies[c].from
+            let n = copies[c].size, t = f.slotaddr(f.slot(size: n, align: 16, temporary: true)), from = copies[c].from
             try cg { () throws(CgError) in try f.copyMemory(t, from, size: n) }
             copies[c].from = t
         }

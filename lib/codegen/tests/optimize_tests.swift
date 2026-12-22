@@ -154,6 +154,64 @@ func optimizerTests(_ t: Tests) {
     storeTests(t)
     sameTests(t)
     unreachedTests(t)
+    temporaryTests(t)
+}
+
+/// slots.swift: which temporaries share memory.
+private func temporaryTests(_ t: Tests) {
+    t.section("temporaries")
+    func check(_ name: String, _ want: Int, _ build: (CgFunction, (Int) -> Int32, (Int32) -> Int32) -> Void) {
+        let m = CgModule(CgOptions(check: true)), f = CgFunction(m), sharing = CgSlotSharing()
+        do throws(CgError) {
+            let sig = try m.signature(CgSignature(.c, [CgParam(.i64)], [.i64])), x = m.symbol("x")
+            f.begin(symbol: m.symbol("f"), sig: sig)
+            build(f, { let a = f.slotaddr(f.slot(size: $0, align: 8, temporary: true)); for k in 0..<($0 / 8) { f.store(f.arg(0), a, Int64(8 * k)) }; return a },
+                  { f.call(x, sig, [$0]) })
+            try cgVerify(f)
+            sharing.run(f)
+            try cgVerify(f)
+            var used: Set<Int32> = []
+            for i in 0..<f.insts.count where f.insts[i].op == .slotaddr { used.insert(f.insts[i].a) }
+            t.check(used.count == want, name, "\(used.count) slots, want \(want)")
+            try m.compile(f)
+        } catch { t.check(false, name, error.message) }
+    }
+    check("one after the other", 1) { f, new, call in
+        let a = new(64), x = call(a), b = new(80), y = call(b)
+        f.ret([f.bin(.add, x, y)])
+    }
+    check("both at once", 2) { f, new, call in
+        let a = new(64), b = new(64), x = call(a), y = call(b)
+        f.ret([f.bin(.add, x, y)])
+    }
+    check("a chain of copies", 2) { f, new, call in
+        var a = new(64)
+        for _ in 0..<5 { let b = new(64); f.store(f.load(.i64, a, 8), b); a = b }
+        f.ret([call(a)])
+    }
+    check("one whose address is stored", 2) { f, new, call in
+        let a = new(64); f.store(a, f.arg(0)); let x = call(a), b = new(64), y = call(b)
+        f.ret([f.bin(.add, x, y)])
+    }
+    check("one whose address a block gets", 2) { f, new, call in
+        let l = f.block(), p = f.param(l, .i64), a = new(64)
+        f.jump(l, [a]); f.start(l)
+        let b = new(64), y = call(b)
+        f.ret([f.bin(.add, f.load(.i64, p), y)])
+    }
+    check("one from before a loop, two in it", 2) { f, new, call in
+        let l = f.block(), e = f.block(), a = new(64)
+        f.jump(l, []); f.start(l)
+        let b = new(64), x = call(b), c = new(64), y = call(c), z = f.load(.i64, a, 16)
+        f.br(f.icmp(.eq, f.bin(.add, x, y), z), l, [], e, [])
+        f.start(e); f.ret([z])
+    }
+    check("one on each way", 1) { f, new, call in
+        let a = f.block(), b = f.block()
+        f.br(f.icmp(.eq, f.arg(0), f.iconst(.i64, 0)), a, [], b, [])
+        f.start(a); f.ret([call(new(64))])
+        f.start(b); f.ret([call(new(48))])
+    }
 }
 
 /// CgModule.unreached: only what went away with a branch that was decided.

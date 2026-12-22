@@ -174,7 +174,7 @@ extension SlwFunctionLowering {
         case .deallocStackInst: _ = try endDynamicStorage(i)
         case .allocStackInst:
             guard let v = i as? AllocStackInst else { throw SlwError("no type") }
-            if v.type.bridged.ast.node.kind == .archetype, try layouts.layout(v.type.objectType.bridged).isDynamic { try dynamicStorage(i, v.type.bridged.ast) } else if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType))) }
+            if v.type.bridged.ast.node.kind == .archetype, try layouts.layout(v.type.objectType.bridged).isDynamic { try dynamicStorage(i, v.type.bridged.ast) } else if let at = stackOffsets[SwiftObject(i)] { try define(i, f.slotaddr(stackSlot, Int64(at))) } else { try define(i, try storage(try layout(v.type.objectType), kept: true)) }
         case .loadInst:
             guard let v = i as? LoadInst else { throw SlwError("no type") }
             let l = try layout(v.type)
