@@ -1,11 +1,76 @@
 func libTests(_ t: Tests) {
     if let p = getenv("SILTEXT_FILES") { files(t, String(cString: p)); return }
+    if let p = getenv("SILTEXT_DECLS") { typeTables(t, String(cString: p)); return }
+    let dir = "lib/siltext/fixtures/"
+    let printed = ["onone.sil", "osize.sil", "raw.sil", "upstream.sil", "upstream-loc.sil"]
+    var all = RoundTripStats(), texts: [[UInt8]] = []
+
+    t.section("fixtures")
+    for name in printed {
+        guard let text = t.readFile(dir + name) else { continue }
+        texts.append(text)
+        let s = roundTrip(StxContext(), text)
+        all.add(s)
+        for d in s.differences { print("    \(name):\(d.line)\n      want \(d.want)\n      got  \(d.got)") }
+        t.check(s.error == nil && s.differentItems == 0, name, s.error.map { "\($0.line):\($0.column): \($0.message)" } ?? "\(s.differentItems) items differ")
+    }
+    let hand = upstream(t, [dir + "handwritten.sil"])
+    t.check(hand.stable == 1, "handwritten.sil", hand.failures.first.map { "\($0.cause): \($0.files)" } ?? "")
+    all.add(hand.stats)
+    print("  \(all.items) items, \(all.instructions) instructions; \(all.declarations) declarations kept as text (\(all.declarationBytes) bytes)")
+    t.equal(unseen(all), "", "every opcode occurs in a fixture")
+
+    errorCases(t)
+    commentCases(t)
+    functionTypes(t)
+    typeTableCases(t)
+    upstreamTests(t)
+    fuzz(t, texts)
+    if let p = getenv("SILTEXT_CORPUS") { corpus(t, String(cString: p)) }
+}
+
+/// Upstream's own tests that can't be read, and why. Anything else failing fails.
+let upstreamSkips: [(file: String, why: String)] = [
+    ("constant_propagation_castopt_analysis_invalidation.sil", "a function type without parentheses, which swiftc rejects too"),
+    ("keypath-folding-crash.sil", "a split-file bundle with a module map and a C header, not SIL"),
+]
+
+func upstreamTests(_ t: Tests) {
+    t.section("vendor/swift-tests/SILOptimizer")
     let files = hostLines("find vendor/swift-tests/SILOptimizer -name '*.sil' | sort")
     let r = upstream(t, files)
-    print("  upstream: \(r.files) files, \(r.parsed) parse, \(r.stable) stable; \(r.stats.items) items, \(r.stats.instructions) instructions; never seen: \(unseen(r.stats))")
+    print("  \(r.files) files, \(r.parsed) parse, \(r.stable) stable; \(r.stats.items) items, \(r.stats.instructions) instructions; \(upstreamSkips.count) skips:")
+    for s in upstreamSkips { print("    skip \(s.file): \(s.why)") }
+    t.check(r.files >= 714, "all 714 files are there", "\(r.files)")
+    var skipped = 0
     for f in r.failures {
-        print("    \(f.files.count) \(f.cause)")
-        for x in f.files.prefix(getenv("SILTEXT_ALL") != nil ? 1000 : 6) { print("        \(x)") }
+        for x in f.files {
+            if upstreamSkips.contains(where: { x.hasPrefix($0.file) }) { skipped += 1; continue }
+            t.check(false, x, f.cause)
+        }
+    }
+    t.equal(skipped, upstreamSkips.count, "skips still needed")
+    t.equal(r.stable + skipped, r.files, "stable")
+}
+
+/// SILTEXT_CORPUS=build/silcorpus: every file that corpus.sh and upstream.sh wrote.
+func corpus(_ t: Tests, _ dir: String) {
+    t.section("corpus")
+    for form in ["Onone", "Osize", "Raw", "Upstream", "UpstreamLoc", "Parser", "ParserLoc"] {
+        let paths = hostLines("find '\(dir)/\(form)' -name '*.sil.zst' 2>/dev/null | sort")
+        if paths.isEmpty { print("  \(form): no files"); continue }
+        var sum = RoundTripStats(), ms = 0
+        for path in paths {
+            host_guard_label("siltext: \(path)")
+            let start = hostMillis()
+            guard let s = roundTrip(StxContext(), path: path) else { t.check(false, "read \(path)"); continue }
+            let took = hostMillis() - start
+            ms += took; sum.add(s)
+            if form == "Onone" || form == "Osize" || form == "Raw" { print("  \(path.dropFirst(dir.utf8.count + 1)): \(describe(s, took))") }
+            for d in s.differences { print("    line \(d.line)\n      want \(d.want)\n      got  \(d.got)") }
+            t.check(s.error == nil && s.differentItems == 0 && s.items > 1, path, s.error.map { "\($0.line):\($0.column): \($0.message)" } ?? "\(s.differentItems) of \(s.items) items differ")
+        }
+        print("  \(form): \(paths.count) files, \(describe(sum, ms)); \(sum.declarations) declarations as text (\(sum.declarationBytes) bytes); peak \(host_peak_rss_mb()) MiB")
     }
 }
 

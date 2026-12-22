@@ -4,14 +4,18 @@
 //
 //   context.swift   StxContext: interned names, types and declaration references
 //   lexer.swift     StxParser's scanner, errors and limits
-//   types.swift     the type parser (no recursion), printer and function decoder
+//   types.swift     the type parser (no recursion) and printer
+//   function.swift  what a function type says: conventions, parameters, results
 //   insts.swift     the instruction table: one format string per opcode
 //   model.swift     items, functions, blocks, instructions
-//   parse*.swift    text -> model
+//   parse.swift     functions, blocks and instructions: text -> model
+//   items.swift     the other top-level items: text -> model
 //   uses.swift      value numbering, use lists, predecessors, loop headers
 //   print.swift     model -> text
 //   reader.swift    StxReader: a file as a stream of top-level items
-//   decls.swift     the Swift declarations in a file's header, as a type table
+//   float.swift     the comment of a float_literal
+//   decls.swift     the Swift declarations in a file's header
+//   typetable.swift StxTypeTable: fields, cases and triviality of types, from them
 
 /// An interned byte string: an identifier, a symbol, a string literal's bytes.
 /// 0 is the empty string.
@@ -164,6 +168,11 @@ final class StxContext {
     /// from the first mention; the printer writes every mention from here.
     var demangled: [StxName: StxName] = [:]
     let words: StxWords
+    /// StxConvention's names, and the other attributes of parameters.
+    private(set) var conventionNames: [StxName] = []
+    private(set) var parameterAttributes: [StxName] = []
+    /// `[name]` in front of a top-level item's name.
+    private(set) var itemAttributes: Set<StxName> = []
     let grammar: StxGrammar
 
     var nameCount: Int { nameEnds.count - 1 }
@@ -178,6 +187,25 @@ final class StxContext {
         for w in StxWords.all { _ = intern(w) }
         for i in 0..<StxGrammar.rows.count { grammar.opNames.append(intern(StxGrammar.rows[i].name)) }
         grammar.build(self)
+        conventionNames = StxConvention.names.map { intern($0) }
+        let others: [StaticString] = ["sil_isolated", "sil_sending", "sil_implicit_leading_param", "lifetime", "_lifetime",
+                                      "noDerivative", "const", "isolated"]
+        parameterAttributes = others.map { intern($0) }
+        // What upstream's parser takes (parseDeclSILOptional), and `let` of
+        // globals and the kinds of differentiability witnesses.
+        let known: [StaticString] = [
+            "_semantics", "_specialize", "always_inline", "asmname", "available", "back_deployed_thunk", "canonical", "clang",
+            "distributed", "distributed_proxy_adapter_thunk", "distributed_thunk", "dynamic_replacement_for", "dynamically_replacable",
+            "exact_self_class", "export_implementation", "export_interface", "global_init", "global_init_once_fn",
+            "heuristic_always_inline", "isolation", "lazy_getter", "lexical_lifetimes", "manual_ownership", "no_allocation",
+            "no_existentials", "no_locks", "no_objc_bridging", "no_onstack_pack_metadata", "no_runtime", "noinline",
+            "objc_replacement_for", "Onone", "opaque", "Osize", "Ospeed", "ossa", "ownership_for_trivial", "perf_constraint",
+            "reabstraction_thunk", "readnone", "readonly", "readwrite", "ref_adhoc_requirement_witness", "releasenone",
+            "runtime_accessible", "section", "serialized", "serialized_for_package", "signature_optimized_thunk", "specialized",
+            "stack_protection", "stage", "thunk", "transparent", "unsafe_nonescapable_result", "used", "weak_imported",
+            "without_actually_escaping", "let", "normal", "forward", "reverse", "linear", "parameters", "results",
+        ]
+        itemAttributes = Set(known.map { intern($0) })
     }
 
     // MARK: names

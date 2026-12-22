@@ -1,0 +1,13 @@
+Printed by the pinned swiftc (6.5-dev, 2b0c27dbdd76ed8b7b5b82bc52980f13bcb8a85d) and
+picked by tools/swallow/silcorpus/pick.py from what corpus.sh and upstream.sh emit:
+
+onone.sil osize.sil raw.sil   our own programs, with the parts of the standard library
+                              that the compiler puts into them
+upstream.sil upstream-loc.sil upstream's tests from the same commit: test/SILOptimizer
+                              (vendor/swift-tests), test/SIL, test/AutoDiff, test/IRGen;
+                              the second with -sil-print-debuginfo
+
+Text from the Swift project is Apache 2.0 with the Runtime Library Exception
+(vendor/swift-tests/LICENSE.txt).
+
+handwritten.sil is ours. Each printed file is a selection of items, not a valid module.

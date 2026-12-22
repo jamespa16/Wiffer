@@ -60,7 +60,11 @@ extension StxParser {
             if !comment.isEmpty { learn(g.name, comment) }
             return .global(g)
         }
-        if accept(word: "sil_stage") { return .stage(try word()) }
+        if accept(word: "sil_stage") {
+            blanks()
+            for s: StaticString in ["raw", "canonical", "lowered"] where looking(atWord: s) { return .stage(try word()) }
+            throw error("expected raw, canonical or lowered")
+        }
         if accept(word: "sil_vtable") { return .vtable(try vtable()) }
         if accept(word: "sil_witness_table") { return .witnessTable(try witnessTable(isDefault: false)) }
         if accept(word: "sil_default_witness_table") { return .witnessTable(try witnessTable(isDefault: true)) }
@@ -216,7 +220,9 @@ extension StxParser {
             gap()
             guard c == 0x5b else { return out }
             pos &+= 1
+            let start = pos
             let n = try word("expected an attribute")
+            if !ctx.itemAttributes.contains(n) { throw error("unknown attribute", at: start) }
             elemStack.removeAll(keepingCapacity: true)
             var flags: UInt8 = 0, comma = false
             if accept(0x3d) { flags = StxTypeFlags.assigned }

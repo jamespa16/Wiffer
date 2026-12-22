@@ -15,11 +15,11 @@ while getopts d:n: o; do case $o in d) DIR="$OPTARG" ;; n) NAME="$OPTARG" ;; *) 
 mkdir -p "$OUT/$NAME" "$OUT/${NAME}Loc"
 SDK="$(xcrun --show-sdk-path 2>/dev/null || true)"
 one() {
-  local f="$1" name flags form extra
+  local f="$1" name flags form extra why
   name="$(basename "$f" .sil)"
   # The test's own language features.
   flags="$(grep -m1 'RUN:.*%target-sil-opt\|RUN:.*%target-swift-frontend' "$f" |
-    grep -oE -- '-enable-(experimental|upcoming)-feature +[A-Za-z]+|-enable-experimental-[a-z-]+|-parse-stdlib|-swift-version +[0-9]+' | tr '\n' ' ')"
+    grep -oE -- '-enable-(experimental|upcoming)-feature +[A-Za-z]+|-enable-experimental-[a-z-]+|-enable-sil-opaque-values|-parse-stdlib|-swift-version +[0-9]+' | tr '\n' ' ')"
   for form in "$NAME" "${NAME}Loc"; do
     extra=""; [[ $form == *Loc ]] && extra="-Xllvm -sil-print-debuginfo"
     # shellcheck disable=SC2086
@@ -28,7 +28,8 @@ one() {
          $flags $extra -o "$OUT/$form/$name.sil" 2>"$OUT/$form/$name.err"; then
       zstd -q -f --rm "$OUT/$form/$name.sil"; rm -f "$OUT/$form/$name.err"
     else
-      echo "$name: $(grep -m1 'error:' "$OUT/$form/$name.err" | sed 's/.*error: //')"
+      why="$(grep -m1 "error:" "$OUT/$form/$name.err" | sed "s/.*error: //")"
+      echo "$name: ${why:-swiftc crashed: $(grep -m1 "Assertion failed" "$OUT/$form/$name.err" | cut -c1-120)}"
       rm -f "$OUT/$form/$name.sil" "$OUT/$form/$name.err"; return
     fi
   done

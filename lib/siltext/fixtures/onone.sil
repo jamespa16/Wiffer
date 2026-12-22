@@ -1,0 +1,2167 @@
+sil_stage canonical
+
+import Builtin
+import Swift
+import SwiftShims
+
+struct SysError : Error {
+  @_hasStorage let errno: Int { get }
+  var message: String { get }
+  init(errno: Int)
+}
+
+extension Time {
+  static var unixSeconds: Int { get }
+}
+
+func newline()
+
+enum WaitFlag {
+  @_hasStorage @_hasInitialValue static let noHang: UInt64 { get }
+}
+
+@_hasStorage @_hasInitialValue var i: Int { get set }
+
+@_hasStorage @_hasInitialValue let start: Int { get }
+
+protocol HTTPBodyDecoder {
+  mutating func decode(_ input: [UInt8], final: Bool, into out: inout [UInt8]) -> Bool
+}
+
+typealias VkQueueFlagBits = VkQueueFlags
+
+final class VKSampler<T> where T : VenusTransport {
+  @_hasStorage unowned(unsafe) final let device: @sil_unmanaged VKDevice<T> { get }
+  @_hasStorage final let handle: VkSampler { get }
+  @_hasStorage private(set) final var destroyed: Bool { get set }
+  init(device: VKDevice<T>, handle: VkSampler)
+  final func destroy()
+  deinit
+}
+
+// specialized InlineArray.init(repeating:)
+// Isolation: unspecified
+sil shared @$es11InlineArrayV9repeatingAByxq_Gq__tcfC$17__s5UInt8VTt1g5 : $@convention(thin) (UInt8) -> @out InlineArray<18, UInt8> {
+[%0: noescape **]
+[%1: escape v** -> %0.s0.b.i*.v**]
+// %0                                             // users: %6, %5
+// %1                                             // users: %131, %4, %3, %2
+bb0(%0 : $*InlineArray<18, UInt8>, %1 : $UInt8):
+  debug_value %1, let, name "repeatedValue", argno 1 // id: %2
+  debug_value %1, let, name "repeatedValue", argno 1 // id: %3
+  debug_value %1, let, name "value", argno 1      // id: %4
+  debug_value %0, var, name "self", expr op_deref // id: %5
+  %6 = struct_element_addr %0, #InlineArray._storage // users: %129, %21, %19, %18, %17, %16, %11, %8, %7
+  %7 = builtin "prepareInitialization"(%6) : $()
+  debug_value %6, let, name "$0", argno 1, transform {
+// %0                                             // user: %1
+  bb0(%0 : $*Builtin.FixedArray<18, UInt8>):
+    %1 = address_to_pointer [stack_protection] %0 to $Builtin.RawPointer // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %8
+  %9 = integer_literal $Builtin.Int64, 18         // users: %78, %15, %10
+  %10 = struct $Int (%9)                          // user: %12
+  debug_value %6, let, name "start", argno 1, transform {
+// %0                                             // user: %1
+  bb0(%0 : $*Builtin.FixedArray<18, UInt8>):
+    %1 = address_to_pointer [stack_protection] %0 to $Builtin.RawPointer // user: %2
+    %2 = struct $UnsafeMutablePointer<UInt8> (%1) // user: %3
+    %3 = enum $Optional<UnsafeMutablePointer<UInt8>>, #Optional.some!enumelt, %2 // user: %4
+    return %3                                     // id: %4
+  }                                               // id: %11
+  debug_value %10, let, name "count", argno 2     // id: %12
+  %13 = integer_literal $Builtin.Int8, 2          // users: %30, %26
+  debug_step                                      // id: %14
+  %15 = struct $Int (%9)                          // users: %38, %37, %35, %20, %18, %17, %16
+  debug_value (%15, %6), var, name "self", transform {
+// %0                                             // user: %5
+// %1                                             // user: %2
+  bb0(%0 : $Int, %1 : $*Builtin.FixedArray<18, UInt8>):
+    %2 = address_to_pointer [stack_protection] %1 to $Builtin.RawPointer // user: %3
+    %3 = struct $UnsafeMutablePointer<UInt8> (%2) // user: %4
+    %4 = enum $Optional<UnsafeMutablePointer<UInt8>>, #Optional.some!enumelt, %3 // user: %5
+    %5 = struct $UnsafeMutableBufferPointer<UInt8> (%4, %0) // user: %6
+    return %5                                     // id: %6
+  }                                               // id: %16
+  debug_value (%15, %6), let, name "buffer", transform {
+// %0                                             // user: %5
+// %1                                             // user: %2
+  bb0(%0 : $Int, %1 : $*Builtin.FixedArray<18, UInt8>):
+    %2 = address_to_pointer [stack_protection] %1 to $Builtin.RawPointer // user: %3
+    %3 = struct $UnsafeMutablePointer<UInt8> (%2) // user: %4
+    %4 = enum $Optional<UnsafeMutablePointer<UInt8>>, #Optional.some!enumelt, %3 // user: %5
+    %5 = struct $UnsafeMutableBufferPointer<UInt8> (%4, %0) // user: %6
+    return %5                                     // id: %6
+  }                                               // id: %17
+  debug_value (%15, %6), let, name "self", argno 2, transform {
+// %0                                             // user: %5
+// %1                                             // user: %2
+  bb0(%0 : $Int, %1 : $*Builtin.FixedArray<18, UInt8>):
+    %2 = address_to_pointer [stack_protection] %1 to $Builtin.RawPointer // user: %3
+    %3 = struct $UnsafeMutablePointer<UInt8> (%2) // user: %4
+    %4 = enum $Optional<UnsafeMutablePointer<UInt8>>, #Optional.some!enumelt, %3 // user: %5
+    %5 = struct $UnsafeMutableBufferPointer<UInt8> (%4, %0) // user: %6
+    return %5                                     // id: %6
+  }                                               // id: %18
+  debug_value %6, let, name "dstBase", transform {
+// %0                                             // user: %1
+  bb0(%0 : $*Builtin.FixedArray<18, UInt8>):
+    %1 = address_to_pointer [stack_protection] %0 to $Builtin.RawPointer // user: %2
+    %2 = struct $UnsafeMutablePointer<UInt8> (%1) // user: %3
+    return %2                                     // id: %3
+  }                                               // id: %19
+  debug_value %15, let, name "count", argno 2     // id: %20
+  debug_value %6, let, name "self", argno 3, transform {
+// %0                                             // user: %1
+  bb0(%0 : $*Builtin.FixedArray<18, UInt8>):
+    %1 = address_to_pointer [stack_protection] %0 to $Builtin.RawPointer // user: %2
+    %2 = struct $UnsafeMutablePointer<UInt8> (%1) // user: %3
+    return %2                                     // id: %3
+  }                                               // id: %21
+  %22 = integer_literal $Builtin.Int64, 0         // users: %76, %33
+  %23 = string_literal utf8 "Range requires lowerBound <= upperBound" // user: %25
+  %24 = integer_literal $Builtin.Word, 39         // user: %26
+  %25 = builtin "ptrtoint_Word"(%23) : $Builtin.Word // user: %26
+  %26 = struct $StaticString (%25, %24, %13)      // user: %134
+  %27 = string_literal utf8 "Swift/Range.swift"   // user: %29
+  %28 = integer_literal $Builtin.Word, 17         // user: %30
+  %29 = builtin "ptrtoint_Word"(%27) : $Builtin.Word // user: %30
+  %30 = struct $StaticString (%29, %28, %13)      // user: %134
+  %31 = integer_literal $Builtin.Int64, 761       // user: %32
+  %32 = struct $UInt (%31)                        // user: %134
+  %33 = struct $Int (%22)                         // users: %134, %38, %36, %34
+  debug_value %33, let, name "bounds", argno 1, type $(lower: Int, upper: Int), expr op_tuple_fragment:$(lower: Int, upper: Int):0 // id: %34
+  debug_value %15, let, name "bounds", argno 1, type $(lower: Int, upper: Int), expr op_tuple_fragment:$(lower: Int, upper: Int):1 // id: %35
+  debug_value %33, var, name "self", type $Range<Int>, expr op_fragment:#Range.lowerBound // id: %36
+  debug_value %15, var, name "self", type $Range<Int>, expr op_fragment:#Range.upperBound // id: %37
+  %38 = struct $Range<Int> (%33, %15)             // users: %40, %39, %45, %44, %43, %42, %41, %47, %114, %102, %99, %58
+  debug_value %38, let, name "_elements", argno 1 // id: %39
+  debug_value %38, let, name "self", argno 1      // id: %40
+  debug_value %38, let, name "self", argno 2      // id: %41
+  debug_value %38, let, name "self", argno 2      // id: %42
+  debug_value %38, var, name "self", argno 1, type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._elements // id: %43
+  debug_value %38, var, name "self", type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._elements // id: %44
+  debug_value %38, var, name "$offset$generator", type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._elements // id: %45
+  // function_ref specialized Range<>.startIndex.getter
+  %46 = function_ref @$eSnsSxRzSZ6StrideRpzrlE10startIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int // user: %47
+  %47 = apply %46(%38) : $@convention(method) (Range<Int>) -> Int // users: %54, %53, %52, %51, %50, %49, %48
+  %48 = struct_extract %47, #Int._value           // user: %55
+  debug_value %47, let, name "offset"             // id: %49
+  debug_value %47, let, name "$element"           // id: %50
+  debug_value %47, var, name "i", argno 1         // id: %51
+  debug_value %47, var, name "self", argno 1, type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._position // id: %52
+  debug_value %47, var, name "self", type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._position // id: %53
+  debug_value %47, var, name "$offset$generator", type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._position // id: %54
+  br bb1(%48)                                     // id: %55
+
+// %56                                            // users: %128, %78, %76, %117, %96, %60
+// Loop header
+bb1(%56 : $Builtin.Int64):                        // Preds: bb0 bb9
+  // function_ref specialized Range<>.endIndex.getter
+  %57 = function_ref @$eSnsSxRzSZ6StrideRpzrlE8endIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int // user: %58
+  %58 = apply %57(%38) : $@convention(method) (Range<Int>) -> Int // user: %59
+  %59 = struct_extract %58, #Int._value           // user: %60
+  %60 = builtin "cmp_eq_Int64"(%56, %59) : $Builtin.Int1 // user: %61
+  cond_br %60, bb2, bb3                           // id: %61
+
+bb2:                                              // Preds: bb1
+  %62 = tuple ()                                  // user: %63
+  return %62                                      // id: %63
+
+bb3:                                              // Preds: bb1
+  %64 = string_literal utf8 "Index out of range"  // user: %66
+  %65 = integer_literal $Builtin.Word, 18         // user: %68
+  %66 = builtin "ptrtoint_Word"(%64) : $Builtin.Word // user: %68
+  %67 = integer_literal $Builtin.Int8, 2          // users: %72, %68
+  %68 = struct $StaticString (%66, %65, %67)      // user: %87
+  %69 = string_literal utf8 "Swift/Range.swift"   // user: %71
+  %70 = integer_literal $Builtin.Word, 17         // user: %72
+  %71 = builtin "ptrtoint_Word"(%69) : $Builtin.Word // user: %72
+  %72 = struct $StaticString (%71, %70, %67)      // user: %87
+  %73 = integer_literal $Builtin.Int64, 310       // user: %74
+  %74 = struct $UInt (%73)                        // user: %87
+  debug_step                                      // id: %75
+  %76 = builtin "cmp_sge_Int64"(%56, %22) : $Builtin.Int1 // user: %77
+  cond_br %76, bb4, bb5                           // id: %77
+
+bb4:                                              // Preds: bb3
+  %78 = builtin "cmp_slt_Int64"(%56, %9) : $Builtin.Int1 // user: %80
+  %79 = integer_literal $Builtin.Int1, -1         // user: %80
+  %80 = builtin "int_expect_Int1"(%78, %79) : $Builtin.Int1 // user: %81
+  cond_br %80, bb8, bb6                           // id: %81
+
+bb5:                                              // Preds: bb3
+  br bb7                                          // id: %82
+
+bb6:                                              // Preds: bb4
+  br bb7                                          // id: %83
+
+bb7:                                              // Preds: bb5 bb6
+  %84 = integer_literal $Builtin.Int64, 0         // user: %85
+  %85 = struct $Int (%84)                         // user: %87
+  // function_ref _embeddedReportFatalErrorInFile(kind:message:file:line:)
+  %86 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () // user: %87
+  %87 = apply %86(%85, %68, %72, %74) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %88 = integer_literal $Builtin.Int1, -1         // user: %89
+  cond_fail %88, "Index out of range"             // id: %89
+  unreachable                                     // id: %90
+
+bb8:                                              // Preds: bb4
+  debug_step                                      // id: %91
+  debug_step                                      // id: %92
+  debug_value undef : $Int, let, name "element"   // id: %93
+  debug_step                                      // id: %94
+  debug_step                                      // id: %95
+  %96 = struct $Int (%56)                         // users: %97, %114
+  debug_value %96, let, name "i", argno 1         // id: %97
+  // function_ref specialized Range<>.startIndex.getter
+  %98 = function_ref @$eSnsSxRzSZ6StrideRpzrlE10startIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int // user: %99
+  %99 = apply %98(%38) : $@convention(method) (Range<Int>) -> Int // users: %100, %113, %110
+  %100 = struct_extract %99, #Int._value          // user: %105
+  // function_ref specialized Range<>.endIndex.getter
+  %101 = function_ref @$eSnsSxRzSZ6StrideRpzrlE8endIndexxvgSi_Tg5 : $@convention(method) (Range<Int>) -> Int // user: %102
+  %102 = apply %101(%38) : $@convention(method) (Range<Int>) -> Int // users: %103, %113, %111
+  %103 = struct_extract %102, #Int._value         // user: %105
+  debug_step                                      // id: %104
+  %105 = builtin "cmp_sge_Int64"(%103, %100) : $Builtin.Int1 // user: %107
+  %106 = integer_literal $Builtin.Int1, -1        // users: %135, %107
+  %107 = builtin "int_expect_Int1"(%105, %106) : $Builtin.Int1 // user: %108
+  cond_br %107, bb9, bb10                         // id: %108
+
+bb9:                                              // Preds: bb8
+  debug_step                                      // id: %109
+  debug_value %99, let, name "bounds", argno 1, type $(lower: Int, upper: Int), expr op_tuple_fragment:$(lower: Int, upper: Int):0 // id: %110
+  debug_value %102, let, name "bounds", argno 1, type $(lower: Int, upper: Int), expr op_tuple_fragment:$(lower: Int, upper: Int):1 // id: %111
+  // function_ref specialized Collection._failEarlyRangeCheck(_:bounds:)
+  %112 = function_ref @$eSlsE20_failEarlyRangeCheck_6boundsy5IndexQz_SnyADGtFSnySiG_Tg5 : $@convention(method) (Int, Range<Int>, Range<Int>) -> () // user: %114
+  %113 = struct $Range<Int> (%99, %102)           // user: %114
+  %114 = apply %112(%96, %113, %38) : $@convention(method) (Int, Range<Int>, Range<Int>) -> ()
+  %115 = integer_literal $Builtin.Int64, 1        // user: %117
+  %116 = integer_literal $Builtin.Int1, -1        // user: %117
+  %117 = builtin "sadd_with_overflow_Int64"(%56, %115, %116) : $(Builtin.Int64, Builtin.Int1) // users: %119, %118
+  %118 = tuple_extract %117, 0                    // users: %132, %121
+  %119 = tuple_extract %117, 1                    // user: %120
+  cond_fail %119, "arithmetic overflow"           // id: %120
+  %121 = struct $Int (%118)                       // users: %127, %126, %125, %124, %123, %122
+  debug_value %121, let, name "offset"            // id: %122
+  debug_value %121, let, name "$element"          // id: %123
+  debug_value %121, var, name "i", argno 1        // id: %124
+  debug_value %121, var, name "self", argno 1, type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._position // id: %125
+  debug_value %121, var, name "self", type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._position // id: %126
+  debug_value %121, var, name "$offset$generator", type $IndexingIterator<Range<Int>>, expr op_fragment:#IndexingIterator._position // id: %127
+  %128 = builtin "truncOrBitCast_Int64_Word"(%56) : $Builtin.Word // user: %130
+  %129 = vector_base_addr %6                      // user: %130
+  %130 = index_addr [stack_protection] [projection] %129, %128 // user: %131
+  store %1 to %130                                // id: %131
+  br bb1(%118)                                    // id: %132
+
+bb10:                                             // Preds: bb8
+  // function_ref _embeddedReportFatalErrorInFile(kind:message:file:line:)
+  %133 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () // user: %134
+  %134 = apply %133(%33, %26, %30, %32) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %106, "Range requires lowerBound <= upperBound" // id: %135
+  unreachable                                     // id: %136
+} // end sil function '$es11InlineArrayV9repeatingAByxq_Gq__tcfC$17__s5UInt8VTt1g5'
+
+// protocol witness for FixedWidthInteger.init(littleEndian:) in conformance Int
+// Isolation: unspecified
+sil shared [transparent] [thunk] @$eSis17FixedWidthIntegerssAAP12littleEndianxx_tcfCTW : $@convention(witness_method: FixedWidthInteger) (@in Int, @thick Int.Type) -> @out Int {
+[%0: write v**]
+[%1: read v**]
+[global: ]
+// %0                                             // user: %4
+// %1                                             // user: %3
+bb0(%0 : $*Int, %1 : $*Int, %2 : $@thick Int.Type):
+  %3 = load %1                                    // user: %4
+  store %3 to %0                                  // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function '$eSis17FixedWidthIntegerssAAP12littleEndianxx_tcfCTW'
+
+// static Strideable._step(after:from:by:)
+// Isolation: unspecified
+sil public_external @$eSxsE5_step5after4from2bySiSg5index_x5valuetAeF_xAGt_x6StrideQztFZ : $@convention(method) <Self where Self : Strideable> (Optional<Int>, @in_guaranteed Self, @in_guaranteed Self, @in_guaranteed Self.Stride, @thick Self.Type) -> (Optional<Int>, @out Self) {
+[%0: read v**, write v**, copy v**, destroy v**]
+[%2: read v**, copy v**]
+[%3: noescape **]
+[%4: read v**, write v**, copy v**, destroy v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+// %0                                             // user: %16
+// %1                                             // user: %9
+// %2                                             // user: %10
+// %3                                             // user: %11
+// %4                                             // users: %16, %12
+// %5                                             // user: %13
+bb0(%0 : $*Self, %1 : $Optional<Int>, %2 : $*Self, %3 : $*Self, %4 : $*Self.Stride, %5 : $@thick Self.Type):
+  %6 = alloc_stack [lexical] [var_decl] $(index: Optional<Int>, value: Self) // users: %18, %17, %8, %7
+  %7 = tuple_element_addr %6, 0                   // user: %9
+  %8 = tuple_element_addr %6, 1                   // users: %16, %10
+  store %1 to %7                                  // id: %9
+  copy_addr %2 to [init] %8                       // id: %10
+  debug_value %3, let, name "start", argno 2, expr op_deref // id: %11
+  debug_value %4, let, name "distance", argno 3, expr op_deref // id: %12
+  debug_value %5, let, name "self", argno 4       // id: %13
+  %14 = enum $Optional<Int>, #Optional.none!enumelt // user: %19
+  %15 = witness_method $Self, #Strideable.advanced : <Self where Self : Strideable> (Self) -> (Self.Stride) -> Self : $@convention(witness_method: Strideable) <τ_0_0 where τ_0_0 : Strideable> (@in_guaranteed τ_0_0.Stride, @in_guaranteed τ_0_0) -> @out τ_0_0 // user: %16
+  %16 = apply %15<Self>(%0, %4, %8) : $@convention(witness_method: Strideable) <τ_0_0 where τ_0_0 : Strideable> (@in_guaranteed τ_0_0.Stride, @in_guaranteed τ_0_0) -> @out τ_0_0
+  destroy_addr %6                                 // id: %17
+  dealloc_stack %6                                // id: %18
+  return %14                                      // id: %19
+} // end sil function '$eSxsE5_step5after4from2bySiSg5index_x5valuetAeF_xAGt_x6StrideQztFZ'
+
+// __StringStorage.asString.getter
+// Isolation: unspecified
+sil public_external [export_implementation] [heuristic_always_inline] [readonly] @$es15__StringStorageC02asA0SSvg : $@convention(method) (@guaranteed __StringStorage) -> @owned String {
+[%0: read c*.v**, copy c*.v**]
+[global: copy]
+// %0                                             // users: %28, %13, %8, %5, %4, %3, %2, %1
+bb0(%0 : $__StringStorage):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  debug_value %0, let, name "storage", argno 1    // id: %2
+  debug_value %0, let, name "storage", argno 1    // id: %3
+  %4 = unchecked_trivial_bit_cast %0 to $UInt64   // users: %16, %15
+  debug_value %0, let, name "castStorage", transform {
+// %0                                             // user: %1
+  bb0(%0 : $__StringStorage):
+    %1 = unchecked_ref_cast %0 to $Builtin.NativeObject // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %5
+  debug_value undef : $@thin _StringObject.Nibbles.Type, let, name "self", argno 1 // id: %6
+  %7 = integer_literal $Builtin.Int64, 0          // users: %20, %19, %14
+  %8 = ref_element_addr %0, #__StringStorage._countAndFlags // users: %12, %11, %9
+  %9 = struct_element_addr %8, #_StringObject.CountAndFlags._storage // user: %10
+  %10 = load %9                                   // users: %25, %26
+  debug_value %8, let, name "countAndFlags", argno 2, expr op_deref // id: %11
+  debug_value %8, let, name "countAndFlags", argno 3, expr op_deref // id: %12
+  debug_value %0, let, name "object", argno 1, transform {
+// %0                                             // user: %1
+  bb0(%0 : $__StringStorage):
+    %1 = unchecked_ref_cast %0 to $Builtin.NativeObject // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %13
+  debug_value %7, let, name "discriminator", argno 2, transform {
+// %0                                             // user: %1
+  bb0(%0 : $Builtin.Int64):
+    %1 = struct $UInt64 (%0)                      // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %14
+  debug_value %4, let, name "rawObject"           // id: %15
+  %16 = struct_extract %4, #UInt64._value         // users: %20, %18, %17
+  debug_value %16, let, name "maskedObject", transform {
+// %0                                             // user: %1
+  bb0(%0 : $Builtin.Int64):
+    %1 = struct $UInt64 (%0)                      // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %17
+  debug_value %16, let, name "builtinRawObject"   // id: %18
+  debug_value %7, let, name "builtinDiscrim"      // id: %19
+  %20 = builtin "stringObjectOr_Int64"(%16, %7) : $Builtin.Int64 // user: %21
+  %21 = unchecked_bitwise_cast %20 to $Builtin.BridgeObject // users: %23, %24, %26, %22
+  strong_retain %21                               // id: %22
+  debug_value %21, let, name "bridgeObject", argno 1 // id: %23
+  debug_value %21, var, name "self", type $_StringObject, expr op_fragment:#_StringObject._object // id: %24
+  debug_value %10, var, name "self", type $_StringObject, expr op_fragment:#_StringObject._countAndFlagsBits // id: %25
+  %26 = struct $_StringObject (%10, %21)          // users: %32, %31, %30, %29, %27
+  debug_value %26, var, name "self"               // id: %27
+  fix_lifetime %0                                 // id: %28
+  debug_value %26, var, name "self"               // id: %29
+  debug_value %26, let, name "object", argno 1    // id: %30
+  debug_value %26, var, name "self", type $_StringGuts, expr op_fragment:#_StringGuts._object // id: %31
+  %32 = struct $_StringGuts (%26)                 // users: %35, %34, %33
+  debug_value %32, var, name "self"               // id: %33
+  debug_value %32, let, name "_guts", argno 1     // id: %34
+  %35 = struct $String (%32)                      // user: %36
+  return %35                                      // id: %36
+} // end sil function '$es15__StringStorageC02asA0SSvg'
+
+// __StringStorage.__deallocating_deinit
+// Isolation: unspecified
+sil public_external [export_implementation] @$es15__StringStorageCfD : $@convention(method) (@owned __StringStorage) -> () {
+[%0: noescape **, read c*.v**, write c*.v**, copy c*.v**, destroy c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+// %0                                             // users: %2, %3, %4, %5, %17, %18, %19, %20, %21, %22, %40, %41, %55, %1
+bb0(%0 : $__StringStorage):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  debug_value %0, let, name "self", argno 1       // id: %2
+  debug_value %0, let, name "self", argno 1       // id: %3
+  debug_value %0, let, name "self", argno 1       // id: %4
+  %5 = ref_element_addr %0, #__StringStorage._capacityAndFlags // users: %43, %23, %9, %6
+  %6 = struct_element_addr %5, #_CapacityAndFlags._storage // user: %7
+  %7 = struct_element_addr %6, #UInt64._value     // users: %42, %8
+  %8 = load %7                                    // users: %12, %26
+  debug_value %5, let, name "self", argno 1, expr op_deref // id: %9
+  debug_value undef : $@thin _CapacityAndFlags.Type, let, name "self", argno 1 // id: %10
+  %11 = integer_literal $Builtin.Int64, -9223372036854775808 // user: %12
+  %12 = builtin "and_Int64"(%8, %11) : $Builtin.Int64 // user: %14
+  %13 = integer_literal $Builtin.Int64, 0         // users: %33, %14
+  %14 = builtin "cmp_ne_Int64"(%12, %13) : $Builtin.Int1 // user: %15
+  cond_br %14, bb2, bb1                           // id: %15
+
+bb1:                                              // Preds: bb0
+  br bb8                                          // id: %16
+
+bb2:                                              // Preds: bb0
+  debug_value %0, let, name "self", argno 1       // id: %17
+  debug_value %0, let, name "self", argno 1       // id: %18
+  debug_value %0, let, name "self", argno 1       // id: %19
+  debug_value %0, let, name "self", argno 1       // id: %20
+  debug_value %0, let, name "self", argno 1       // id: %21
+  %22 = ref_tail_addr %0, $UInt8                  // users: %46, %28
+  debug_value %5, let, name "self", argno 1, expr op_deref // id: %23
+  debug_value undef : $@thin _StringObject.CountAndFlags.Type, let, name "self", argno 1 // id: %24
+  %25 = integer_literal $Builtin.Int64, 281474976710655 // users: %44, %26
+  %26 = builtin "and_Int64"(%8, %25) : $Builtin.Int64 // user: %27
+  %27 = builtin "truncOrBitCast_Int64_Word"(%26) : $Builtin.Word // user: %28
+  %28 = tail_addr %22, %27, $Optional<_StringBreadcrumbs> // user: %29
+  %29 = address_to_pointer %28 to $Builtin.RawPointer // user: %30
+  %30 = builtin "atomicload_acquire_Word"(%29) : $Builtin.Word // user: %31
+  %31 = builtin "sextOrBitCast_Word_Int64"(%30) : $Builtin.Int64 // users: %37, %33, %32
+  debug_value %31, let, name "crumbValue", transform {
+// %0                                             // user: %1
+  bb0(%0 : $Builtin.Int64):
+    %1 = struct $Int (%0)                         // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %32
+  %33 = builtin "cmp_ne_Int64"(%31, %13) : $Builtin.Int1 // user: %34
+  cond_br %33, bb4, bb3                           // id: %34
+
+bb3:                                              // Preds: bb2
+  br bb6                                          // id: %35
+
+bb4:                                              // Preds: bb2
+  %36 = integer_literal $Builtin.Int64, 2147483647 // user: %37
+  %37 = builtin "cmp_sge_Int64"(%36, %31) : $Builtin.Int1 // user: %38
+  cond_br %37, bb7, bb5                           // id: %38
+
+bb5:                                              // Preds: bb4
+  br bb6                                          // id: %39
+
+bb6:                                              // Preds: bb5 bb3
+  debug_value %0, let, name "self", argno 1       // id: %40
+  debug_value %0, let, name "self", argno 1       // id: %41
+  %42 = load %7                                   // user: %44
+  debug_value %5, let, name "self", argno 1, expr op_deref // id: %43
+  %44 = builtin "and_Int64"(%42, %25) : $Builtin.Int64 // user: %45
+  %45 = builtin "truncOrBitCast_Int64_Word"(%44) : $Builtin.Word // user: %46
+  %46 = tail_addr %22, %45, $Optional<_StringBreadcrumbs> // user: %47
+  %47 = address_to_pointer %46 to $Builtin.RawPointer // users: %52, %49
+  debug_value (), let, name "count", argno 1, transform {
+  bb0:
+    %0 = integer_literal $Builtin.Int64, 1        // user: %1
+    %1 = struct $Int (%0)                         // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %48
+  debug_value %47, let, name "self", argno 2, transform {
+// %0                                             // user: %1
+  bb0(%0 : $Builtin.RawPointer):
+    %1 = struct $UnsafeMutablePointer<Optional<_StringBreadcrumbs>> (%0) // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %49
+  %50 = integer_literal $Builtin.Word, 1          // user: %52
+  %51 = metatype $@thin Optional<_StringBreadcrumbs>.Type // user: %52
+  %52 = builtin "destroyArray"<Optional<_StringBreadcrumbs>>(%51, %47, %50) : $()
+  br bb8                                          // id: %53
+
+bb7:                                              // Preds: bb4
+  br bb8                                          // id: %54
+
+bb8:                                              // Preds: bb7 bb6 bb1
+  dealloc_ref %0                                  // id: %55
+  %56 = tuple ()                                  // user: %57
+  return %56                                      // id: %57
+} // end sil function '$es15__StringStorageCfD'
+
+// _StringGuts.uniqueNativeCapacity.getter
+// Isolation: unspecified
+sil public_external [export_implementation] [noinline] [releasenone] @$es11_StringGutsV20uniqueNativeCapacitySiSgvg : $@convention(method) (@inout _StringGuts) -> Optional<Int> {
+[%0: read v**]
+[global: read,write,copy,allocate,deinit_barrier]
+// %0                                             // users: %40, %10, %3, %2, %1
+bb0(%0 : $*_StringGuts):
+  debug_value %0, var, name "self", argno 1, expr op_deref // id: %1
+  debug_value %0, var, name "self", argno 1, expr op_deref // id: %2
+  %3 = struct_element_addr %0, #_StringGuts._object // users: %49, %48, %47, %29, %9, %7, %4
+  %4 = struct_element_addr %3, #_StringObject._countAndFlagsBits // user: %5
+  %5 = struct_element_addr %4, #UInt64._value     // user: %6
+  %6 = load %5                                    // user: %20
+  %7 = struct_element_addr %3, #_StringObject._object // users: %46, %28, %8
+  %8 = load %7                                    // user: %11
+  debug_value %3, let, name "self", argno 1, expr op_deref // id: %9
+  debug_value %0, let, name "self", argno 1, expr op_deref // id: %10
+  %11 = unchecked_trivial_bit_cast %8 to $UInt64  // user: %13
+  %12 = integer_literal $Builtin.Int64, 0         // users: %54, %24, %15
+  %13 = struct_extract %11, #UInt64._value        // user: %15
+  %14 = integer_literal $Builtin.Int1, 0          // users: %78, %18, %15
+  %15 = builtin "usub_with_overflow_Int64"(%12, %13, %14) : $(Builtin.Int64, Builtin.Int1) // user: %16
+  %16 = tuple_extract %15, 0                      // user: %18
+  %17 = integer_literal $Builtin.Int64, 1         // users: %78, %18
+  %18 = builtin "usub_with_overflow_Int64"(%16, %17, %14) : $(Builtin.Int64, Builtin.Int1) // user: %19
+  %19 = tuple_extract %18, 0                      // user: %20
+  %20 = builtin "and_Int64"(%19, %6) : $Builtin.Int64 // users: %23, %21
+  debug_value %20, let, name "bits", transform {
+// %0                                             // user: %1
+  bb0(%0 : $Builtin.Int64):
+    %1 = struct $UInt64 (%0)                      // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %21
+  %22 = integer_literal $Builtin.Int64, 2305843009213693952 // user: %23
+  %23 = builtin "and_Int64"(%20, %22) : $Builtin.Int64 // user: %24
+  %24 = builtin "cmp_ne_Int64"(%23, %12) : $Builtin.Int1 // user: %25
+  cond_br %24, bb2, bb1                           // id: %25
+
+bb1:                                              // Preds: bb0
+  br bb4                                          // id: %26
+
+bb2:                                              // Preds: bb0
+  %27 = alloc_stack [var_decl] $UInt              // users: %36, %39, %37
+  %28 = load %7                                   // user: %30
+  debug_value %3, let, name "self", argno 1, expr op_deref // id: %29
+  %30 = unchecked_trivial_bit_cast %28 to $UInt64 // user: %33
+  debug_value undef : $@thin _StringObject.Nibbles.Type, let, name "self", argno 1 // id: %31
+  %32 = integer_literal $Builtin.Int64, 1152921504606846975 // users: %53, %34
+  %33 = struct_extract %30, #UInt64._value        // user: %34
+  %34 = builtin "and_Int64"(%33, %32) : $Builtin.Int64 // user: %35
+  %35 = struct $UInt (%34)                        // user: %36
+  store %35 to %27                                // id: %36
+  %37 = unchecked_addr_cast %27 to $*Builtin.NativeObject // user: %38
+  %38 = is_unique %37                             // user: %42
+  dealloc_stack %27                               // id: %39
+  %40 = load %0                                   // user: %41
+  fix_lifetime %40                                // id: %41
+  cond_br %38, bb5, bb3                           // id: %42
+
+bb3:                                              // Preds: bb2
+  br bb4                                          // id: %43
+
+bb4:                                              // Preds: bb3 bb1
+  %44 = enum $Optional<Int>, #Optional.none!enumelt // user: %45
+  br bb7(%44)                                     // id: %45
+
+bb5:                                              // Preds: bb2
+  %46 = load %7                                   // user: %51
+  debug_value %3, let, name "self", argno 2, expr op_deref // id: %47
+  debug_value %3, let, name "self", argno 1, expr op_deref // id: %48
+  debug_value %3, let, name "self", argno 1, expr op_deref // id: %49
+  debug_value (), let, name "body", argno 1, transform {
+  bb0:
+    %0 = thin_to_thick_function undef : $@convention(thin) @substituted <τ_0_0> (@guaranteed __StringStorage) -> @out τ_0_0 for <Int> to $@noescape @callee_guaranteed @substituted <τ_0_0> (@guaranteed __StringStorage) -> @out τ_0_0 for <Int> // user: %1
+    return %0                                     // id: %1
+  }                                               // id: %50
+  %51 = unchecked_trivial_bit_cast %46 to $UInt64 // user: %52
+  %52 = struct_extract %51, #UInt64._value        // user: %53
+  %53 = builtin "and_Int64"(%52, %32) : $Builtin.Int64 // users: %56, %54
+  %54 = builtin "cmp_eq_Int64"(%53, %12) : $Builtin.Int1 // user: %55
+  cond_br %54, bb8, bb6                           // id: %55
+
+bb6:                                              // Preds: bb5
+  %56 = builtin "truncOrBitCast_Int64_Word"(%53) : $Builtin.Word // user: %57
+  %57 = builtin "inttoptr_Word"(%56) : $Builtin.RawPointer // user: %58
+  %58 = struct $UnsafeRawPointer (%57)            // users: %60, %59
+  debug_value %58, let, name "self", argno 1, transform {
+// %0                                             // user: %1
+  bb0(%0 : $UnsafeRawPointer):
+    %1 = enum $Optional<UnsafeRawPointer>, #Optional.some!enumelt, %0 // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %59
+  %60 = unchecked_trivial_bit_cast %58 to $Unmanaged<__StringStorage> // users: %62, %61
+  debug_value %60, let, name "unmanaged"          // id: %61
+  %62 = struct_extract %60, #Unmanaged._value     // user: %63
+  %63 = unmanaged_to_ref %62 to $__StringStorage  // users: %64, %67, %68, %69
+  debug_value %63, let, name "$0", argno 1        // id: %64
+  debug_value undef : $any Error, var, name "$error", argno 2 // id: %65
+  debug_value (), let, name "body", argno 3, transform {
+  bb0:
+    %0 = thin_to_thick_function undef : $@convention(thin) @substituted <τ_0_0> (@guaranteed __StringStorage) -> @out τ_0_0 for <Int> to $@noescape @callee_guaranteed @substituted <τ_0_0> (@guaranteed __StringStorage) -> @out τ_0_0 for <Int> // user: %1
+    return %0                                     // id: %1
+  }                                               // id: %66
+  debug_value %63, let, name "$0", argno 1        // id: %67
+  debug_value %63, let, name "self", argno 1      // id: %68
+  %69 = ref_element_addr %63, #__StringStorage._capacityAndFlags // users: %74, %73, %70
+  %70 = struct_element_addr %69, #_CapacityAndFlags._storage // user: %71
+  %71 = struct_element_addr %70, #UInt64._value   // user: %72
+  %72 = load %71                                  // user: %77
+  debug_value %69, let, name "self", argno 1, expr op_deref // id: %73
+  debug_value %69, let, name "self", argno 1, expr op_deref // id: %74
+  debug_value undef : $@thin _StringObject.CountAndFlags.Type, let, name "self", argno 1 // id: %75
+  %76 = integer_literal $Builtin.Int64, 281474976710655 // user: %77
+  %77 = builtin "and_Int64"(%72, %76) : $Builtin.Int64 // user: %78
+  %78 = builtin "ssub_with_overflow_Int64"(%77, %17, %14) : $(Builtin.Int64, Builtin.Int1) // user: %79
+  %79 = tuple_extract %78, 0                      // user: %80
+  %80 = struct $Int (%79)                         // user: %81
+  %81 = enum $Optional<Int>, #Optional.some!enumelt, %80 // user: %82
+  br bb7(%81)                                     // id: %82
+
+// %83                                            // user: %84
+bb7(%83 : $Optional<Int>):                        // Preds: bb6 bb4
+  return %83                                      // id: %84
+
+bb8:                                              // Preds: bb5
+  debug_value (), let, name "self", argno 1, transform {
+  bb0:
+    %0 = enum $Optional<UnsafeRawPointer>, #Optional.none!enumelt // user: %1
+    return %0                                     // id: %1
+  }                                               // id: %85
+  unreachable                                     // id: %86
+} // end sil function '$es11_StringGutsV20uniqueNativeCapacitySiSgvg'
+
+// _withUnprotectedUnsafeBytes<A, B, C>(of:_:)
+// Isolation: unspecified
+sil public_external [export_implementation] @$es27_withUnprotectedUnsafeBytes2of_q0_xz_q0_SWq_YKXEtq_YKs5ErrorR_Ri_zRi0_zRi_0_r1_lF : $@convention(thin) <T, E, Result where E : Error, T : ~Copyable, T : ~Escapable, Result : ~Copyable> (@lifetime(copy 0) @inout T, @guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeRawBufferPointer) -> (@out τ_0_1, @error_indirect τ_0_0) for <E, Result>) -> (@out Result, @error_indirect E) {
+[%0: read v**, write v**, copy v**, destroy v**]
+[%1: noescape **, write v**]
+[%2: read v**, write v**, copy v**, destroy v**]
+[%3: noescape **, read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+// %0                                             // user: %50
+// %1                                             // user: %51
+// %2                                             // users: %6, %4
+// %3                                             // users: %50, %5
+bb0(%0 : $*Result, %1 : $*E, %2 : $*T, %3 : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeRawBufferPointer) -> (@out τ_0_1, @error_indirect τ_0_0) for <E, Result>):
+  debug_value %2, var, name "value", argno 1, expr op_deref // id: %4
+  debug_value %3, let, name "body", argno 2       // id: %5
+  %6 = address_to_pointer %2 to $Builtin.RawPointer // user: %7
+  %7 = struct $UnsafeRawPointer (%6)              // users: %9, %8
+  debug_value %7, let, name "p"                   // id: %8
+  %9 = enum $Optional<UnsafeRawPointer>, #Optional.some!enumelt, %7 // users: %37, %48
+  %10 = builtin "sizeof"<T>() : $Builtin.Word     // user: %11
+  %11 = builtin "sextOrBitCast_Word_Int64"(%10) : $Builtin.Int64 // users: %25, %12
+  %12 = struct $Int (%11)                         // user: %39
+  %13 = string_literal utf8 "UnsafeRawBufferPointer with negative count" // user: %15
+  %14 = integer_literal $Builtin.Word, 42         // user: %17
+  %15 = builtin "ptrtoint_Word"(%13) : $Builtin.Word // user: %17
+  %16 = integer_literal $Builtin.Int8, 2          // users: %21, %17
+  %17 = struct $StaticString (%15, %14, %16)      // user: %32
+  %18 = string_literal utf8 "Swift/UnsafeRawBufferPointer.swift" // user: %20
+  %19 = integer_literal $Builtin.Word, 34         // user: %21
+  %20 = builtin "ptrtoint_Word"(%18) : $Builtin.Word // user: %21
+  %21 = struct $StaticString (%20, %19, %16)      // user: %32
+  %22 = integer_literal $Builtin.Int64, 1468      // user: %23
+  %23 = struct $UInt (%22)                        // user: %32
+  %24 = integer_literal $Builtin.Int64, 0         // users: %30, %25
+  %25 = builtin "cmp_sge_Int64"(%11, %24) : $Builtin.Int1 // user: %27
+  %26 = integer_literal $Builtin.Int1, -1         // users: %33, %27
+  %27 = builtin "int_expect_Int1"(%25, %26) : $Builtin.Int1 // user: %28
+  cond_br %27, bb2, bb1                           // id: %28
+
+bb1:                                              // Preds: bb0
+  debug_value undef : $@thin Int.Type, let, name "self", argno 1 // id: %29
+  %30 = struct $Int (%24)                         // user: %32
+  // function_ref _embeddedReportFatalErrorInFile(kind:message:file:line:)
+  %31 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () // user: %32
+  %32 = apply %31(%30, %17, %21, %23) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %26, "UnsafeRawBufferPointer with negative count" // id: %33
+  unreachable                                     // id: %34
+
+bb2:                                              // Preds: bb0
+  %35 = alloc_stack $Optional<UnsafeRawPointer>   // users: %46, %47, %42
+  %36 = alloc_stack $Optional<UnsafeRawPointer>   // users: %37, %45, %42
+  store %9 to %36                                 // id: %37
+  // function_ref closure #1 in UnsafeRawBufferPointer.init(_uncheckedStart:count:)
+  %38 = function_ref @$eSW15_uncheckedStart5countSWSVSg_SitcfcS2VXEfU_ : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0, Int) -> (@out τ_0_2, @error_indirect τ_0_1) for <UnsafeRawPointer, Never, UnsafeRawPointer> // user: %39
+  %39 = partial_apply [callee_guaranteed] [on_stack] %38(%12) : $@convention(thin) @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0, Int) -> (@out τ_0_2, @error_indirect τ_0_1) for <UnsafeRawPointer, Never, UnsafeRawPointer> // users: %44, %42
+  // function_ref Optional.map<A, B>(_:)
+  %40 = function_ref @$eSq3mapyqd_0_Sgqd_0_xqd__YKXEqd__YKs5ErrorRd__Ri_d_0_r0_lF : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0) // user: %42
+  %41 = alloc_stack $Never                        // users: %43, %42
+  %42 = apply [nothrow] %40<UnsafeRawPointer, Never, UnsafeRawPointer>(%35, %41, %39, %36) : $@convention(method) <τ_0_0><τ_1_0, τ_1_1 where τ_1_0 : Error, τ_1_1 : ~Copyable> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0) -> (@out τ_0_2, @error_indirect τ_0_1) for <τ_0_0, τ_1_0, τ_1_1>, @in_guaranteed Optional<τ_0_0>) -> (@out Optional<τ_1_1>, @error_indirect τ_1_0)
+  dealloc_stack %41                               // id: %43
+  dealloc_stack %39                               // id: %44
+  dealloc_stack %36                               // id: %45
+  %46 = load %35                                  // user: %48
+  dealloc_stack %35                               // id: %47
+  %48 = struct $UnsafeRawBufferPointer (%9, %46)  // user: %50
+  %49 = alloc_stack $E                            // users: %55, %52, %51, %50
+  try_apply %3(%0, %49, %48) : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeRawBufferPointer) -> (@out τ_0_1, @error_indirect τ_0_0) for <E, Result>, normal bb4, error bb3 // id: %50
+
+bb3:                                              // Preds: bb2
+  copy_addr [take] %49 to [init] %1               // id: %51
+  dealloc_stack %49                               // id: %52
+  throw_addr                                      // id: %53
+
+bb4(%54 : $()):                                   // Preds: bb2
+  dealloc_stack %49                               // id: %55
+  %56 = tuple ()                                  // user: %57
+  return %56                                      // id: %57
+} // end sil function '$es27_withUnprotectedUnsafeBytes2of_q0_xz_q0_SWq_YKXEtq_YKs5ErrorR_Ri_zRi0_zRi_0_r1_lF'
+
+// __ContiguousArrayStorageBase.__allocating_init()
+// Isolation: unspecified
+sil public_external [exact_self_class] @$es28__ContiguousArrayStorageBaseCABycfC : $@convention(method) (@thick __ContiguousArrayStorageBase.Type) -> @owned __ContiguousArrayStorageBase {
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $@thick __ContiguousArrayStorageBase.Type):
+  debug_value undef : $__ContiguousArrayStorageBase, let, name "self", argno 1 // id: %1
+  %2 = builtin "int_trap"() : $Never
+  unreachable                                     // id: %3
+} // end sil function '$es28__ContiguousArrayStorageBaseCABycfC'
+
+// swift_isClassType
+// Isolation: unspecified
+sil [export_implementation] [used] @swift_isClassType : $@convention(thin) (UnsafeRawPointer) -> Bool {
+[%0: noescape **, read v**.c*.v**]
+[global: read,deinit_barrier]
+// %0                                             // users: %4, %1
+bb0(%0 : $UnsafeRawPointer):
+  debug_value %0, let, name "metadata", argno 1   // id: %1
+  %2 = metatype $@thin MetadataKind.Type          // user: %4
+  // function_ref MetadataKind.init(metadata:)
+  %3 = function_ref @$es12MetadataKindO8metadataABSgSV_tcfC : $@convention(method) (UnsafeRawPointer, @thin MetadataKind.Type) -> Optional<MetadataKind> // user: %4
+  %4 = apply %3(%0, %2) : $@convention(method) (UnsafeRawPointer, @thin MetadataKind.Type) -> Optional<MetadataKind> // user: %5
+  switch_enum %4, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb1 // id: %5
+
+bb1:                                              // Preds: bb0
+  %6 = integer_literal $Builtin.Int1, 0           // user: %7
+  br bb3(%6)                                      // id: %7
+
+// %8                                             // users: %15, %10, %9
+bb2(%8 : $MetadataKind):                          // Preds: bb0
+  debug_value %8, let, name "kind"                // id: %9
+  debug_value %8, let, name "a", argno 1          // id: %10
+  debug_value undef : $MetadataKind, let, name "b", argno 2 // id: %11
+  debug_value undef : $@thin MetadataKind.Type, let, name "self", argno 3 // id: %12
+  %13 = integer_literal $Builtin.Int1, -1         // user: %15
+  %14 = integer_literal $Builtin.Int1, 0          // user: %15
+  %15 = select_enum %8, case #MetadataKind.`class`!enumelt: %13, default %14 : $Builtin.Int1 // user: %16
+  br bb3(%15)                                     // id: %16
+
+// %17                                            // user: %18
+bb3(%17 : $Builtin.Int1):                         // Preds: bb2 bb1
+  %18 = struct $Bool (%17)                        // user: %19
+  return %18                                      // id: %19
+} // end sil function 'swift_isClassType'
+
+sil_vtable _ContiguousArrayStorage {
+  #__SwiftNativeNSArrayWithContiguousStorage.init!allocator: (__SwiftNativeNSArrayWithContiguousStorage.Type) -> () -> __SwiftNativeNSArrayWithContiguousStorage : @$es28__ContiguousArrayStorageBaseCABycfC [inherited]	// __ContiguousArrayStorageBase.__allocating_init()
+  #__ContiguousArrayStorageBase.init!allocator: (__ContiguousArrayStorageBase.Type) -> (()) -> __ContiguousArrayStorageBase : @$es23_ContiguousArrayStorageC16_doNotCallMeBaseAByxGyt_tcfC [override]	// _ContiguousArrayStorage.__allocating_init(_doNotCallMeBase:)
+  #__ContiguousArrayStorageBase.canStoreElements: (__ContiguousArrayStorageBase) -> (any Any.Type) -> Bool : @$es23_ContiguousArrayStorageC16canStoreElements13ofDynamicTypeSbypXp_tF [override]	// _ContiguousArrayStorage.canStoreElements(ofDynamicType:)
+  #_ContiguousArrayStorage.deinit!deallocator: @$es23_ContiguousArrayStorageCfD	// _ContiguousArrayStorage.__deallocating_deinit
+}
+
+// static GPUMapInfo.none
+sil_global [let] @$e2wc10GPUMapInfoO4nones6UInt32VvpZ : $UInt32 = {
+  %0 = integer_literal $Builtin.Int32, 0          // user: %1
+  %initval = struct $UInt32 (%0)
+}
+
+
+// frameSize.unsafeMutableAddressor
+// Isolation: unspecified
+sil [global_init] @$e2wc9frameSizeSivau : $@convention(thin) () -> Builtin.RawPointer {
+bb0:
+  %0 = global_addr @$e2wc9frameSizeSivp : $*Int   // user: %1
+  %1 = address_to_pointer %0 to $Builtin.RawPointer // user: %2
+  return %1                                       // id: %2
+} // end sil function '$e2wc9frameSizeSivau'
+
+// Heap.pushFree(_:_:)
+// Isolation: unspecified
+sil @$e2wc4HeapV8pushFreeyySi_SutF : $@convention(method) (Int, UInt, @inout Heap) -> () {
+// %0 "index"                                     // users: %32, %15, %17, %34, %3
+// %1 "block"                                     // users: %38, %10, %4
+// %2 "self"                                      // users: %28, %11, %6, %5
+bb0(%0 : $Int, %1 : $UInt, %2 : $*Heap):
+  debug_value %0, let, name "index", argno 1      // id: %3
+  debug_value %1, let, name "block", argno 2      // id: %4
+  debug_value %2, var, name "self", argno 3, expr op_deref // id: %5
+  %6 = begin_access [read] [static] %2            // users: %7, %8
+  %7 = load %6                                    // user: %10
+  end_access %6                                   // id: %8
+  // function_ref Heap.link(_:)
+  %9 = function_ref @$e2wc4HeapV4linkySpySuGSuF : $@convention(method) (UInt, Heap) -> UnsafeMutablePointer<UInt> // user: %10
+  %10 = apply %9(%1, %7) : $@convention(method) (UInt, Heap) -> UnsafeMutablePointer<UInt> // user: %23
+  %11 = begin_access [read] [static] %2           // users: %22, %12
+  %12 = struct_element_addr %11, #Heap.freeLists  // users: %14, %16
+  // function_ref specialized InlineArray<>._checkIndex(_:)
+  %13 = function_ref @$es11InlineArrayVsRi__rlE11_checkIndexyySiF$7__SuTg5 : $@convention(method) (Int, InlineArray<8, UInt>) -> () // user: %15
+  %14 = load %12                                  // user: %15
+  %15 = apply %13(%0, %14) : $@convention(method) (Int, InlineArray<8, UInt>) -> ()
+  %16 = struct_element_addr %12, #InlineArray._storage // user: %19
+  %17 = struct_extract %0, #Int._value            // user: %18
+  %18 = builtin "truncOrBitCast_Int64_Word"(%17) : $Builtin.Word // user: %20
+  %19 = vector_base_addr %16                      // user: %20
+  %20 = index_addr [projection] %19, %18          // user: %21
+  %21 = load %20                                  // user: %26
+  end_access %11                                  // id: %22
+  %23 = struct_extract %10, #UnsafeMutablePointer._rawValue // user: %24
+  %24 = pointer_to_address %23 to [strict] $*UInt // user: %25
+  %25 = begin_access [modify] [unsafe] %24        // users: %26, %27
+  store %21 to %25                                // id: %26
+  end_access %25                                  // id: %27
+  %28 = begin_access [modify] [static] %2         // users: %39, %29
+  %29 = struct_element_addr %28, #Heap.freeLists  // users: %31, %33
+  // function_ref specialized InlineArray<>._checkIndex(_:)
+  %30 = function_ref @$es11InlineArrayVsRi__rlE11_checkIndexyySiF$7__SuTg5 : $@convention(method) (Int, InlineArray<8, UInt>) -> () // user: %32
+  %31 = load %29                                  // user: %32
+  %32 = apply %30(%0, %31) : $@convention(method) (Int, InlineArray<8, UInt>) -> ()
+  %33 = struct_element_addr %29, #InlineArray._storage // user: %36
+  %34 = struct_extract %0, #Int._value            // user: %35
+  %35 = builtin "truncOrBitCast_Int64_Word"(%34) : $Builtin.Word // user: %37
+  %36 = vector_base_addr %33                      // user: %37
+  %37 = index_addr [projection] %36, %35          // user: %38
+  store %1 to %37                                 // id: %38
+  end_access %28                                  // id: %39
+  %40 = tuple ()                                  // user: %41
+  return %40                                      // id: %41
+} // end sil function '$e2wc4HeapV8pushFreeyySi_SutF'
+
+// _swift_stdlib_nfd_decompositions
+sil_global public_external [serialized] [export_implementation] [asmname "_swift_stdlib_nfd_decompositions"] @$es32_swift_stdlib_nfd_decompositionsSPys5UInt8VGSgvp : $Optional<UnsafePointer<UInt8>>
+
+// specialized CryptoHash.update(_:)
+// Isolation: unspecified
+sil shared @$e5fetch10CryptoHashPAAE6updateyySays5UInt8VGFAA6SHA384V_Tg5 : $@convention(method) (@guaranteed Array<UInt8>, @inout SHA384) -> () {
+// %0 "data"                                      // users: %10, %2
+// %1 "self"                                      // users: %6, %7, %3
+bb0(%0 : $Array<UInt8>, %1 : $*SHA384):
+  debug_value %0, let, name "data", argno 1       // id: %2
+  debug_value %1, var, name "self", argno 2, expr op_deref // id: %3
+  %4 = alloc_stack $()                            // users: %10, %13
+  // function_ref specialized closure #1 in CryptoHash.update(_:)
+  %5 = function_ref @$e5fetch10CryptoHashPAAE6updateyySays5UInt8VGFySWXEfU_AA6SHA384V_Tg5 : $@convention(thin) (UnsafeRawBufferPointer, @inout_aliasable SHA384) -> (@out (), @error any Error) // user: %6
+  %6 = partial_apply [callee_guaranteed] [on_stack] %5(%1) : $@convention(thin) (UnsafeRawBufferPointer, @inout_aliasable SHA384) -> (@out (), @error any Error) // users: %12, %17, %7
+  %7 = mark_dependence [nonescaping] %6 on %1     // user: %8
+  %8 = convert_function %7 to $@noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <()> // user: %10
+  // function_ref specialized Array.withUnsafeBytes<A>(_:)
+  %9 = function_ref @$eSa15withUnsafeBytesyqd__qd__SWKXEKlFs5UInt8V_ytTg5 : $@convention(method) (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <()>, @guaranteed Array<UInt8>) -> (@out (), @error any Error) // user: %10
+  try_apply %9(%4, %8, %0) : $@convention(method) (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeRawBufferPointer) -> (@out τ_0_0, @error any Error) for <()>, @guaranteed Array<UInt8>) -> (@out (), @error any Error), normal bb1, error bb2 // id: %10
+
+bb1(%11 : $()):                                   // Preds: bb0
+  dealloc_stack %6                                // id: %12
+  dealloc_stack %4                                // id: %13
+  %14 = tuple ()                                  // user: %15
+  return %14                                      // id: %15
+
+bb2(%16 : $any Error):                            // Preds: bb0
+  dealloc_stack %6                                // id: %17
+  unreachable                                     // id: %18
+} // end sil function '$e5fetch10CryptoHashPAAE6updateyySays5UInt8VGFAA6SHA384V_Tg5'
+
+// URLRecord.effectivePort.getter
+// Isolation: unspecified
+sil @$e5fetch9URLRecordV13effectivePorts6UInt16VSgvg : $@convention(method) (@guaranteed URLRecord) -> Optional<UInt16> {
+// %0 "self"                                      // users: %20, %13, %6, %3, %1
+bb0(%0 : $URLRecord):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  %2 = alloc_stack $Optional<UInt16>              // users: %22, %18, %11, %9, %23
+  %3 = struct_extract %0, #URLRecord.port         // user: %5
+  %4 = alloc_stack [lexical] $Optional<UInt16>    // users: %5, %19, %7, %26, %8, %21
+  store %3 to %4                                  // id: %5
+  retain_value %0                                 // id: %6
+  switch_enum_addr %4, case #Optional.some!enumelt: bb1, case #Optional.none!enumelt: bb2 // id: %7
+
+bb1:                                              // Preds: bb0
+  %8 = unchecked_inplace_enum_data_addr %4, #Optional.some!enumelt // user: %10
+  %9 = init_enum_data_addr %2, #Optional.some!enumelt // user: %10
+  copy_addr [take] %8 to [init] %9                // id: %10
+  inject_enum_addr %2, #Optional.some!enumelt     // id: %11
+  br bb3                                          // id: %12
+
+bb2:                                              // Preds: bb0
+  %13 = struct_extract %0, #URLRecord.scheme      // users: %17, %16, %14
+  retain_value %13                                // id: %14
+  // function_ref urlDefaultPort(_:)
+  %15 = function_ref @$e5fetch14urlDefaultPortys6UInt16VSgSays5UInt8VGF : $@convention(thin) (@guaranteed Array<UInt8>) -> Optional<UInt16> // user: %16
+  %16 = apply %15(%13) : $@convention(thin) (@guaranteed Array<UInt8>) -> Optional<UInt16> // user: %18
+  release_value %13                               // id: %17
+  store %16 to %2                                 // id: %18
+  switch_enum_addr %4, case #Optional.none!enumelt: bb4, case #Optional.some!enumelt: bb5 // id: %19
+
+bb3:                                              // Preds: bb5 bb4 bb1
+  release_value %0                                // id: %20
+  dealloc_stack %4                                // id: %21
+  %22 = load %2                                   // user: %24
+  dealloc_stack %2                                // id: %23
+  return %22                                      // id: %24
+
+bb4:                                              // Preds: bb2
+  br bb3                                          // id: %25
+
+bb5:                                              // Preds: bb2
+  %26 = unchecked_take_enum_data_addr %4, #Optional.some!enumelt // user: %27
+  destroy_addr %26                                // id: %27
+  br bb3                                          // id: %28
+} // end sil function '$e5fetch9URLRecordV13effectivePorts6UInt16VSgvg'
+
+// remainingStartsWith #1 (_:_:) in urlBasicParse(_:base:)
+// Isolation: nonisolated
+sil @$e5fetch13urlBasicParse33_BC5D65C19E519B16B08522BA02014117LL_4baseAA9URLRecordVSays5UInt8VG_AFSgtAA8URLErrorOYKF19remainingStartsWithL_ySbSi_AHtF : $@convention(thin) (Int, UInt8, Int, @guaranteed { var Array<UInt8> }) -> Bool {
+// %0 "p"                                         // users: %10, %20, %4
+// %1 "c"                                         // users: %33, %5
+// %2 "n"                                         // users: %16, %6
+// %3 "input"                                     // user: %7
+bb0(%0 : $Int, %1 : $UInt8, %2 : @closureCapture $Int, %3 : @closureCapture ${ var Array<UInt8> }):
+  debug_value %0, let, name "p", argno 1          // id: %4
+  debug_value %1, let, name "c", argno 2          // id: %5
+  debug_value %2, let, name "n", argno 3          // id: %6
+  %7 = project_box %3, 0                          // users: %27, %8
+  debug_value %7, var, name "input", argno 4, expr op_deref // id: %8
+  %9 = integer_literal $Builtin.Int64, 1          // user: %12
+  %10 = struct_extract %0, #Int._value            // user: %12
+  %11 = integer_literal $Builtin.Int1, -1         // user: %12
+  %12 = builtin "sadd_with_overflow_Int64"(%10, %9, %11) : $(Builtin.Int64, Builtin.Int1) // users: %14, %13
+  %13 = tuple_extract %12, 0                      // user: %17
+  %14 = tuple_extract %12, 1                      // user: %15
+  cond_fail %14, "arithmetic overflow"            // id: %15
+  %16 = struct_extract %2, #Int._value            // user: %17
+  %17 = builtin "cmp_slt_Int64"(%13, %16) : $Builtin.Int1 // user: %18
+  cond_br %17, bb1, bb2                           // id: %18
+
+bb1:                                              // Preds: bb0
+  %19 = integer_literal $Builtin.Int64, 1         // user: %22
+  %20 = struct_extract %0, #Int._value            // user: %22
+  %21 = integer_literal $Builtin.Int1, -1         // user: %22
+  %22 = builtin "sadd_with_overflow_Int64"(%20, %19, %21) : $(Builtin.Int64, Builtin.Int1) // users: %24, %23
+  %23 = tuple_extract %22, 0                      // user: %26
+  %24 = tuple_extract %22, 1                      // user: %25
+  cond_fail %24, "arithmetic overflow"            // id: %25
+  %26 = struct $Int (%23)                         // user: %30
+  %27 = begin_access [read] [dynamic] %7          // users: %28, %31
+  %28 = load %27                                  // user: %30
+  // function_ref specialized Array.subscript.getter
+  %29 = function_ref @$eSayxSicigs5UInt8V_Tg5 : $@convention(method) (Int, @guaranteed Array<UInt8>) -> UInt8 // user: %30
+  %30 = apply %29(%26, %28) : $@convention(method) (Int, @guaranteed Array<UInt8>) -> UInt8 // user: %32
+  end_access %27                                  // id: %31
+  %32 = struct_extract %30, #UInt8._value         // user: %34
+  %33 = struct_extract %1, #UInt8._value          // user: %34
+  %34 = builtin "cmp_eq_Int8"(%32, %33) : $Builtin.Int1 // user: %35
+  %35 = struct $Bool (%34)                        // user: %36
+  br bb3(%35)                                     // id: %36
+
+bb2:                                              // Preds: bb0
+  %37 = integer_literal $Builtin.Int1, 0          // user: %38
+  %38 = struct $Bool (%37)                        // user: %39
+  br bb3(%38)                                     // id: %39
+
+// %40                                            // user: %41
+bb3(%40 : $Bool):                                 // Preds: bb2 bb1
+  return %40                                      // id: %41
+} // end sil function '$e5fetch13urlBasicParse33_BC5D65C19E519B16B08522BA02014117LL_4baseAA9URLRecordVSays5UInt8VG_AFSgtAA8URLErrorOYKF19remainingStartsWithL_ySbSi_AHtF'
+
+// specialized Array._endMutation()
+// Isolation: unspecified
+sil shared [_semantics "array.end_mutation"] @$eSa12_endMutationyyFSb_Tg5 : $@convention(method) (@inout Array<Bool>) -> () {
+[%0: noescape! **]
+// %0                                             // users: %9, %2, %1
+bb0(%0 : $*Array<Bool>):
+  debug_value %0, var, name "self", argno 1, expr op_deref // id: %1
+  %2 = struct_element_addr %0, #Array._buffer     // users: %4, %3
+  debug_value %2, var, name "self", argno 1, expr op_deref // id: %3
+  %4 = struct_element_addr %2, #_ContiguousArrayBuffer._storage // user: %5
+  %5 = load %4                                    // user: %6
+  %6 = end_cow_mutation %5                        // user: %7
+  %7 = struct $_ContiguousArrayBuffer<Bool> (%6)  // user: %8
+  %8 = struct $Array<Bool> (%7)                   // user: %9
+  store %8 to %0                                  // id: %9
+  %10 = tuple ()                                  // user: %11
+  return %10                                      // id: %11
+} // end sil function '$eSa12_endMutationyyFSb_Tg5'
+
+// specialized UnsafeMutablePointer<>.initialize(to:)
+// Isolation: unspecified
+sil shared @$eSpsRi_zrlE10initialize2toyxn_tFs5UInt8V_Tg5 : $@convention(method) (UInt8, UnsafeMutablePointer<UInt8>) -> () {
+[%0: escape v** -> %1.s0.v**, escape v**.c*.v** -> %1.s0.v**]
+[%1: noescape **]
+// %0                                             // users: %6, %2
+// %1                                             // users: %4, %3
+bb0(%0 : $UInt8, %1 : $UnsafeMutablePointer<UInt8>):
+  debug_value %0, var, name "value"               // id: %2
+  debug_value %1, let, name "self", argno 2       // id: %3
+  %4 = struct_extract %1, #UnsafeMutablePointer._rawValue // user: %5
+  %5 = pointer_to_address %4 to [strict] $*UInt8  // user: %6
+  store %0 to %5                                  // id: %6
+  debug_value [moveable_value_debuginfo] undef : $*UInt8, var, name "value", expr op_deref // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function '$eSpsRi_zrlE10initialize2toyxn_tFs5UInt8V_Tg5'
+
+// specialized Array._makeMutableAndUnique()
+// Isolation: unspecified
+sil shared [_semantics "array.make_mutable"] @$eSa21_makeMutableAndUniqueyyFSi_Tg5 : $@convention(method) (@inout Array<Int>) -> () {
+[%0: noescape! **]
+// %0                                             // users: %17, %10, %2, %1
+bb0(%0 : $*Array<Int>):
+  debug_value %0, var, name "self", argno 1, expr op_deref // id: %1
+  %2 = struct_element_addr %0, #Array._buffer     // users: %13, %4, %3
+  debug_value %2, var, name "self", argno 1, expr op_deref // id: %3
+  %4 = struct_element_addr %2, #_ContiguousArrayBuffer._storage // user: %5
+  %5 = load %4                                    // user: %6
+  (%6, %7) = begin_cow_mutation %5                // users: %11, %8
+  %8 = struct $_ContiguousArrayBuffer<Int> (%7)   // user: %9
+  %9 = struct $Array<Int> (%8)                    // user: %10
+  store %9 to %0                                  // id: %10
+  cond_br %6, bb1, bb2                            // id: %11
+
+bb1:                                              // Preds: bb0
+  br bb3                                          // id: %12
+
+bb2:                                              // Preds: bb0
+  %13 = load %2                                   // user: %15
+  // function_ref specialized _ContiguousArrayBuffer._consumeAndCreateNew()
+  %14 = function_ref @$es22_ContiguousArrayBufferV20_consumeAndCreateNewAByxGyFSi_Tg5 : $@convention(method) (@owned _ContiguousArrayBuffer<Int>) -> @owned _ContiguousArrayBuffer<Int> // user: %15
+  %15 = apply %14(%13) : $@convention(method) (@owned _ContiguousArrayBuffer<Int>) -> @owned _ContiguousArrayBuffer<Int> // user: %16
+  %16 = struct $Array<Int> (%15)                  // user: %17
+  store %16 to %0                                 // id: %17
+  br bb3                                          // id: %18
+
+bb3:                                              // Preds: bb2 bb1
+  %19 = tuple ()                                  // user: %20
+  return %19                                      // id: %20
+} // end sil function '$eSa21_makeMutableAndUniqueyyFSi_Tg5'
+
+// one-time initialization function for _swift_stdlib_Hashing_parameters
+// Isolation: unspecified
+sil public_external [global_init_once_fn] @$es32_swift_stdlib_Hashing_parameters_WZ : $@convention(c) (Builtin.RawPointer) -> () {
+[%0: noescape **]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @$es32_swift_stdlib_Hashing_parametersSo06_SwiftC10ParametersVvp // id: %1
+  %2 = global_addr @$es32_swift_stdlib_Hashing_parametersSo06_SwiftC10ParametersVvp : $*_SwiftHashingParameters // user: %25
+  %3 = alloc_stack [var_decl] $UInt64             // users: %18, %6, %24, %11
+  %4 = integer_literal $Builtin.Int64, 0          // user: %5
+  %5 = struct $UInt64 (%4)                        // users: %8, %6
+  store %5 to %3                                  // id: %6
+  %7 = alloc_stack [var_decl] $UInt64             // users: %19, %8, %23, %15
+  store %5 to %7                                  // id: %8
+  %9 = integer_literal $Builtin.Int64, 8          // user: %10
+  %10 = struct $Int (%9)                          // users: %17, %14
+  %11 = address_to_pointer [stack_protection] %3 to $Builtin.RawPointer // user: %12
+  %12 = struct $UnsafeMutableRawPointer (%11)     // user: %14
+  // function_ref @objc _swift_generateRandomHashSeed(_:_:)
+  %13 = function_ref @$es29_swift_generateRandomHashSeedyySv_SitFTo : $@convention(c) (UnsafeMutableRawPointer, Int) -> () // users: %17, %14
+  %14 = apply %13(%12, %10) : $@convention(c) (UnsafeMutableRawPointer, Int) -> ()
+  %15 = address_to_pointer [stack_protection] %7 to $Builtin.RawPointer // user: %16
+  %16 = struct $UnsafeMutableRawPointer (%15)     // user: %17
+  %17 = apply %13(%16, %10) : $@convention(c) (UnsafeMutableRawPointer, Int) -> ()
+  %18 = load %3                                   // user: %22
+  %19 = load %7                                   // user: %22
+  %20 = integer_literal $Builtin.Int1, 0          // user: %21
+  %21 = struct $Bool (%20)                        // user: %22
+  %22 = struct $_SwiftHashingParameters (%18, %19, %21) // user: %25
+  dealloc_stack %7                                // id: %23
+  dealloc_stack %3                                // id: %24
+  store %22 to %2                                 // id: %25
+  %26 = tuple ()                                  // user: %27
+  return %26                                      // id: %27
+} // end sil function '$es32_swift_stdlib_Hashing_parameters_WZ'
+
+// specialized thunk for @callee_guaranteed (@unowned UnsafeBufferPointer<A>) -> (@out A1, @error @owned Error)
+// Isolation: unspecified
+sil shared [transparent] [thunk] @$eSRyxGqd__s5Error_pIgyrzo_AAqd__sAB_pIegyrzr_r__lTRs5UInt8V_ytTG5 : $@convention(thin) (UnsafeBufferPointer<UInt8>, @guaranteed @noescape @callee_guaranteed (UnsafeBufferPointer<UInt8>) -> (@out (), @error any Error)) -> (@out (), @error_indirect any Error) {
+// %0                                             // user: %4
+// %1                                             // user: %9
+// %2                                             // user: %4
+// %3                                             // user: %4
+bb0(%0 : $*(), %1 : $*any Error, %2 : $UnsafeBufferPointer<UInt8>, %3 : $@noescape @callee_guaranteed (UnsafeBufferPointer<UInt8>) -> (@out (), @error any Error)):
+  try_apply %3(%0, %2) : $@noescape @callee_guaranteed (UnsafeBufferPointer<UInt8>) -> (@out (), @error any Error), normal bb1, error bb2 // id: %4
+
+bb1(%5 : $()):                                    // Preds: bb0
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+
+// %8                                             // user: %9
+bb2(%8 : $any Error):                             // Preds: bb0
+  store %8 to %1                                  // id: %9
+  throw_addr                                      // id: %10
+} // end sil function '$eSRyxGqd__s5Error_pIgyrzo_AAqd__sAB_pIegyrzr_r__lTRs5UInt8V_ytTG5'
+
+// specialized Array._getElement(_:wasNativeTypeChecked:matchingSubscriptCheck:)
+// Isolation: unspecified
+sil shared [heuristic_always_inline] [_semantics "array.get_element"] @$eSa11_getElement_20wasNativeTypeChecked22matchingSubscriptCheckxSi_Sbs16_DependenceTokenVtFs6UInt32V_Tg5 : $@convention(method) (Int, Bool, _DependenceToken, @guaranteed Array<UInt32>) -> UInt32 {
+[%3: noescape! v**, escape! v**.c*.v** -> %r.v**, read s0.s0.ct.i*.v**]
+[global: ]
+// %0                                             // users: %15, %9, %4
+// %1                                             // user: %5
+// %2                                             // user: %6
+// %3                                             // users: %8, %7
+bb0(%0 : $Int, %1 : $Bool, %2 : $_DependenceToken, %3 : $Array<UInt32>):
+  debug_value %0, let, name "index", argno 1      // id: %4
+  debug_value %1, let, name "wasNativeTypeChecked", argno 2 // id: %5
+  debug_value %2, let, name "matchingSubscriptCheck", argno 3 // id: %6
+  debug_value %3, let, name "self", argno 4       // id: %7
+  %8 = struct_extract %3, #Array._buffer          // users: %12, %11, %10
+  debug_value %0, let, name "i", argno 1          // id: %9
+  debug_value %8, let, name "self", argno 2       // id: %10
+  debug_value %8, let, name "self", argno 1       // id: %11
+  %12 = struct_extract %8, #_ContiguousArrayBuffer._storage // user: %13
+  %13 = ref_tail_addr [immutable] %12, $UInt32    // users: %17, %14
+  debug_value %13, let, name "addr", transform {
+// %0                                             // user: %1
+  bb0(%0 : $*UInt32):
+    %1 = address_to_pointer %0 to $Builtin.RawPointer // user: %2
+    %2 = struct $UnsafePointer<UInt32> (%1)       // user: %3
+    return %2                                     // id: %3
+  }                                               // id: %14
+  %15 = struct_extract %0, #Int._value            // user: %16
+  %16 = builtin "truncOrBitCast_Int64_Word"(%15) : $Builtin.Word // user: %17
+  %17 = index_addr [stack_protection] [projection] %13, %16 // user: %18
+  %18 = load %17                                  // user: %19
+  return %18                                      // id: %19
+} // end sil function '$eSa11_getElement_20wasNativeTypeChecked22matchingSubscriptCheckxSi_Sbs16_DependenceTokenVtFs6UInt32V_Tg5'
+
+// protocol witness for MutableCollection.subscript.modify in conformance [A]
+// Isolation: unspecified
+sil shared [transparent] [thunk] @$eSayxGSMsSMy7ElementQz5IndexQzciMTW : $@yield_once @convention(witness_method: MutableCollection) <τ_0_0> @substituted <τ_0_0, τ_0_1, τ_0_2> (@in_guaranteed τ_0_0, @inout τ_0_1) -> @yields @inout τ_0_2 for <Int, Array<τ_0_0>, τ_0_0> {
+[%0: read v**]
+[%1: noescape v**, read v**, write v**, copy v**, destroy v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+// %0                                             // user: %2
+// %1                                             // user: %4
+bb0(%0 : $*Int, %1 : $*Array<τ_0_0>):
+  %2 = load %0                                    // user: %4
+  // function_ref Array.subscript.modify
+  %3 = function_ref @$eSayxSiciM : $@yield_once @convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> @yields @inout τ_0_0 // user: %4
+  (%4, %5) = begin_apply %3<τ_0_0>(%2, %1) : $@yield_once @convention(method) <τ_0_0> (Int, @inout Array<τ_0_0>) -> @yields @inout τ_0_0 // users: %6, %9, %7
+  yield %4, resume bb2, unwind bb1                // id: %6
+
+bb1:                                              // Preds: bb0
+  abort_apply %5                                  // id: %7
+  unwind                                          // id: %8
+
+bb2:                                              // Preds: bb0
+  %9 = end_apply %5 as $()
+  %10 = tuple ()                                  // user: %11
+  return %10                                      // id: %11
+} // end sil function '$eSayxGSMsSMy7ElementQz5IndexQzciMTW'
+
+sil_witness_table shared HTTPIdentityDecoder: HTTPBodyDecoder module fetch {
+  method #HTTPBodyDecoder.decode: <Self where Self : HTTPBodyDecoder> (inout Self) -> ([UInt8], Bool, inout [UInt8]) -> Bool : nil
+}
+
+sil_witness_table shared <Wrapped where Wrapped : Equatable> Optional<Wrapped>: Equatable module Swift {
+  method #Equatable."==": <Self where Self : Equatable, Self : ~Copyable, Self : ~Escapable> (Self.Type) -> (borrowing Self, borrowing Self) -> Bool : @$exSgSQsSQRzlSQ2eeoiySbx_xtFZTW	// protocol witness for static Equatable.== infix(_:_:) in conformance <A> A?
+  conditional_conformance (Wrapped: Equatable): dependent Wrapped
+}
+
+sil_witness_table shared <Bound where Bound : Comparable> ClosedRange<Bound>: RangeExpression module Swift {
+  associated_conformance (Bound: Comparable): dependent Bound
+  associated_type Bound: Bound
+  method #RangeExpression.relative: <Self where Self : RangeExpression><C where C : Collection, Self.Bound == C.Index> (Self) -> (C) -> Range<Self.Bound> : @$eSNyxGSXsSX8relative2toSny5BoundQzGqd___tSlRd__5IndexQyd__AERSlFTW	// protocol witness for RangeExpression.relative<A>(to:) in conformance ClosedRange<A>
+  method #RangeExpression.contains: <Self where Self : RangeExpression> (Self) -> (Self.Bound) -> Bool : @$eSNyxGSXsSX8containsySb5BoundQzFTW	// protocol witness for RangeExpression.contains(_:) in conformance ClosedRange<A>
+}
+
+sil_witness_table shared <Element> Array<Element>: MutableCollection module Swift {
+  base_protocol Collection: <Element> Array<Element>: Collection module Swift
+  associated_conformance (SubSequence: MutableCollection): <Element> ArraySlice<Element>: MutableCollection module Swift
+  method #MutableCollection.subscript!setter: <Self where Self : MutableCollection> (inout Self) -> (Self.Element, Self.Index) -> () : @$eSayxGSMsSMy7ElementQz5IndexQzcisTW	// protocol witness for MutableCollection.subscript.setter in conformance [A]
+  method #MutableCollection.subscript!modify: <Self where Self : MutableCollection> (inout Self) -> @yield_once (Self.Index) yields (inout Self.Element) -> () : @$eSayxGSMsSMy7ElementQz5IndexQzciMTW	// protocol witness for MutableCollection.subscript.modify in conformance [A]
+  method #MutableCollection.subscript!setter: <Self where Self : MutableCollection> (inout Self) -> (Self.SubSequence, Range<Self.Index>) -> () : @$eSayxGSMsSMy11SubSequenceQzSny5IndexQzGcisTW	// protocol witness for MutableCollection.subscript.setter in conformance [A]
+  method #MutableCollection.subscript!modify: <Self where Self : MutableCollection> (inout Self) -> @yield_once (Range<Self.Index>) yields (inout Self.SubSequence) -> () : @$eSayxGSMsSMy11SubSequenceQzSny5IndexQzGciMTW	// protocol witness for MutableCollection.subscript.modify in conformance [A]
+  method #MutableCollection.partition: <Self where Self : MutableCollection> (inout Self) -> ((Self.Element) throws -> Bool) throws -> Self.Index : @$eSayxGSMsSM9partition2by5IndexQzSb7ElementQzKXE_tKFTW	// protocol witness for MutableCollection.partition(by:) in conformance [A]
+  method #MutableCollection.swapAt: <Self where Self : MutableCollection> (inout Self) -> (Self.Index, Self.Index) -> () : @$eSayxGSMsSM6swapAtyy5IndexQz_ADtFTW	// protocol witness for MutableCollection.swapAt(_:_:) in conformance [A]
+  method #MutableCollection._withUnsafeMutableBufferPointerIfSupported: <Self where Self : MutableCollection><R> (inout Self) -> ((inout UnsafeMutableBufferPointer<Self.Element>) throws -> R) throws -> R? : @$eSayxGSMsSM42_withUnsafeMutableBufferPointerIfSupportedyqd__Sgqd__Sry7ElementQzGzKXEKlFTW	// protocol witness for MutableCollection._withUnsafeMutableBufferPointerIfSupported<A>(_:) in conformance [A]
+  method #MutableCollection.withContiguousMutableStorageIfAvailable: <Self where Self : MutableCollection><R> (inout Self) -> ((inout UnsafeMutableBufferPointer<Self.Element>) throws -> R) throws -> R? : @$eSayxGSMsSM39withContiguousMutableStorageIfAvailableyqd__Sgqd__Sry7ElementQzGzKXEKlFTW	// protocol witness for MutableCollection.withContiguousMutableStorageIfAvailable<A>(_:) in conformance [A]
+}
+
+// thunk for @escaping @callee_guaranteed () -> ()
+// Isolation: unspecified
+sil shared [transparent] [reabstraction_thunk] @$eIeg_ytIegr_TR : $@convention(thin) (@guaranteed @callee_guaranteed () -> ()) -> @out () {
+// %1                                             // user: %2
+bb0(%0 : $*(), %1 : $@callee_guaranteed () -> ()):
+  %2 = apply %1() : $@callee_guaranteed () -> ()
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function '$eIeg_ytIegr_TR'
+
+// === infix(_:_:)
+// Isolation: unspecified
+sil public_external @$es3eeeoiySbyXlSg_ABtF : $@convention(thin) (@guaranteed Optional<AnyObject>, @guaranteed Optional<AnyObject>) -> Bool {
+[global: ]
+// %0                                             // users: %4, %2
+// %1                                             // users: %11, %5, %3
+bb0(%0 : $Optional<AnyObject>, %1 : $Optional<AnyObject>):
+  debug_value %0, let, name "lhs", argno 1        // id: %2
+  debug_value %1, let, name "rhs", argno 2        // id: %3
+  switch_enum %0, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb1 // id: %4
+
+bb1:                                              // Preds: bb0
+  switch_enum %1, case #Optional.none!enumelt: bb3, case #Optional.some!enumelt: bb2 // id: %5
+
+bb2(%6 : $AnyObject):                             // Preds: bb1
+  br bb6                                          // id: %7
+
+bb3:                                              // Preds: bb1
+  %8 = integer_literal $Builtin.Int1, -1          // user: %9
+  br bb8(%8)                                      // id: %9
+
+// %10                                            // users: %18, %16
+bb4(%10 : $AnyObject):                            // Preds: bb0
+  switch_enum %1, case #Optional.some!enumelt: bb7, case #Optional.none!enumelt: bb5 // id: %11
+
+bb5:                                              // Preds: bb4
+  br bb6                                          // id: %12
+
+bb6:                                              // Preds: bb5 bb2
+  %13 = integer_literal $Builtin.Int1, 0          // user: %14
+  br bb8(%13)                                     // id: %14
+
+// %15                                            // users: %19, %17
+bb7(%15 : $AnyObject):                            // Preds: bb4
+  debug_value %10, let, name "l"                  // id: %16
+  debug_value %15, let, name "r"                  // id: %17
+  %18 = ref_to_raw_pointer %10 to $Builtin.RawPointer // user: %20
+  %19 = ref_to_raw_pointer %15 to $Builtin.RawPointer // user: %21
+  %20 = unchecked_trivial_bit_cast %18 to $Int    // user: %22
+  %21 = unchecked_trivial_bit_cast %19 to $Int    // user: %23
+  %22 = struct_extract %20, #Int._value           // user: %24
+  %23 = struct_extract %21, #Int._value           // user: %24
+  %24 = builtin "cmp_eq_Int64"(%22, %23) : $Builtin.Int1 // user: %25
+  br bb8(%24)                                     // id: %25
+
+// %26                                            // user: %27
+bb8(%26 : $Builtin.Int1):                         // Preds: bb7 bb6 bb3
+  %27 = struct $Bool (%26)                        // user: %28
+  return %27                                      // id: %28
+} // end sil function '$es3eeeoiySbyXlSg_ABtF'
+
+// closure #1 in Container.render(into:)
+// Isolation: nonisolated
+sil @$e7wintest9ContainerC6render4intoAA4RectVAA7SurfaceC_tFyyXEfU_ : $@convention(thin) @substituted <τ_0_0> (@guaranteed Widget, @guaranteed Surface, @guaranteed Container) -> @out τ_0_0 for <()> {
+// %0 "$return_value"
+// %1 "w"                                         // users: %11, %10, %4
+// %2 "s"                                         // users: %11, %5
+// %3 "self"                                      // users: %7, %6
+bb0(%0 : $*(), %1 : @closureCapture $Widget, %2 : @closureCapture $Surface, %3 : @closureCapture $Container):
+  debug_value %1, let, name "w", argno 1          // id: %4
+  debug_value %2, let, name "s", argno 2          // id: %5
+  debug_value %3, let, name "self", argno 3       // id: %6
+  %7 = ref_element_addr %3, #Container.theme      // user: %8
+  %8 = load %7                                    // users: %12, %11, %9
+  retain_value %8                                 // id: %9
+  %10 = class_method %1, #Widget.draw : (Widget) -> (Surface, GUITheme) -> (), $@convention(method) (@guaranteed Surface, @guaranteed GUITheme, @guaranteed Widget) -> () // user: %11
+  %11 = apply %10(%2, %8, %1) : $@convention(method) (@guaranteed Surface, @guaranteed GUITheme, @guaranteed Widget) -> ()
+  release_value %8                                // id: %12
+  %13 = tuple ()                                  // user: %14
+  return %13                                      // id: %14
+} // end sil function '$e7wintest9ContainerC6render4intoAA4RectVAA7SurfaceC_tFyyXEfU_'
+
+// Button.click()
+// Isolation: unspecified
+sil @$e7wintest6ButtonC5clickyyF : $@convention(method) (@guaranteed Button) -> () {
+// %0 "self"                                      // users: %2, %1
+bb0(%0 : $Button):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  %2 = ref_element_addr %0, #Button.onClick       // users: %7, %5
+  %3 = integer_literal $Builtin.Int1, -1          // user: %5
+  %4 = integer_literal $Builtin.Int1, 0           // user: %5
+  %5 = select_enum_addr %2, case #Optional.some!enumelt: %3, default %4 : $Builtin.Int1 // user: %6
+  cond_br %5, bb1, bb3                            // id: %6
+
+bb1:                                              // Preds: bb0
+  %7 = unchecked_inplace_enum_data_addr %2, #Optional.some!enumelt // user: %8
+  %8 = load %7                                    // users: %11, %10, %9
+  strong_retain %8                                // id: %9
+  %10 = apply %8() : $@callee_guaranteed () -> ()
+  strong_release %8                               // id: %11
+  %12 = tuple ()                                  // user: %13
+  %13 = enum $Optional<()>, #Optional.some!enumelt, %12 // user: %14
+  br bb2(%13)                                     // id: %14
+
+bb2(%15 : $Optional<()>):                         // Preds: bb3 bb1
+  %16 = tuple ()                                  // user: %17
+  return %16                                      // id: %17
+
+bb3:                                              // Preds: bb0
+  %18 = enum $Optional<()>, #Optional.none!enumelt // user: %19
+  br bb2(%18)                                     // id: %19
+} // end sil function '$e7wintest6ButtonC5clickyyF'
+
+// App.init(title:width:height:hiDPI:)
+// Isolation: unspecified
+sil @$e7wintest3AppC5title5width6height5hiDPIACSgSS_S2iSbtcfc : $@convention(method) (@owned String, Int, Int, Bool, @owned App) -> @owned Optional<App> {
+// %0 "title"                                     // users: %162, %97, %74, %5
+// %1 "width"                                     // users: %74, %6
+// %2 "height"                                    // users: %74, %7
+// %3 "hiDPI"                                     // users: %74, %8
+// %4 "self"                                      // users: %91, %82, %59, %56, %53, %50, %44, %40, %36, %32, %28, %25, %22, %19, %16, %13, %10, %93, %68, %76, %9
+bb0(%0 : $String, %1 : $Int, %2 : $Int, %3 : $Bool, %4 : $App):
+  debug_value %0, let, name "title", argno 1      // id: %5
+  debug_value %1, let, name "width", argno 2      // id: %6
+  debug_value %2, let, name "height", argno 3     // id: %7
+  debug_value %3, let, name "hiDPI", argno 4      // id: %8
+  debug_value %4, let, name "self", argno 5       // id: %9
+  %10 = ref_element_addr %4, #App.onPaint         // user: %12
+  %11 = enum $Optional<@callee_guaranteed (@guaranteed Surface) -> ()>, #Optional.none!enumelt // user: %12
+  store %11 to %10                                // id: %12
+  %13 = ref_element_addr %4, #App.onEvent         // user: %15
+  %14 = enum $Optional<@callee_guaranteed (GUIEvent) -> Bool>, #Optional.none!enumelt // user: %15
+  store %14 to %13                                // id: %15
+  %16 = ref_element_addr %4, #App.onResize        // user: %18
+  %17 = enum $Optional<@callee_guaranteed (Int, Int) -> ()>, #Optional.none!enumelt // user: %18
+  store %17 to %16                                // id: %18
+  %19 = ref_element_addr %4, #App.onClose         // user: %21
+  %20 = enum $Optional<@callee_guaranteed () -> Bool>, #Optional.none!enumelt // user: %21
+  store %20 to %19                                // id: %21
+  %22 = ref_element_addr %4, #App.onTick          // user: %24
+  %23 = enum $Optional<@callee_guaranteed (Int) -> ()>, #Optional.none!enumelt // user: %24
+  store %23 to %22                                // id: %24
+  %25 = ref_element_addr %4, #App.tickInterval    // user: %27
+  %26 = enum $Optional<Int>, #Optional.none!enumelt // user: %27
+  store %26 to %25                                // id: %27
+  %28 = ref_element_addr %4, #App.nextTickAt      // user: %31
+  %29 = integer_literal $Builtin.Int64, 0         // user: %30
+  %30 = struct $Int (%29)                         // user: %31
+  store %30 to %28                                // id: %31
+  %32 = ref_element_addr %4, #App.paintRequested  // user: %35
+  %33 = integer_literal $Builtin.Int1, -1         // user: %34
+  %34 = struct $Bool (%33)                        // user: %35
+  store %34 to %32                                // id: %35
+  %36 = ref_element_addr %4, #App.running         // user: %39
+  %37 = integer_literal $Builtin.Int1, -1         // user: %38
+  %38 = struct $Bool (%37)                        // user: %39
+  store %38 to %36                                // id: %39
+  %40 = ref_element_addr %4, #App.exitCode        // user: %43
+  %41 = integer_literal $Builtin.Int32, 0         // user: %42
+  %42 = struct $Int32 (%41)                       // user: %43
+  store %42 to %40                                // id: %43
+  %44 = ref_element_addr %4, #App.watched         // user: %49
+  %45 = integer_literal $Builtin.Word, 0          // user: %47
+  // function_ref specialized _allocateUninitializedArray<A>(_:)
+  %46 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSi2fd_s5Int16V6eventsyAEc7handlert_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<(fd: Int, events: Int16, handler: (Int16) -> ())>, Builtin.RawPointer) // user: %47
+  %47 = apply %46(%45) : $@convention(thin) (Builtin.Word) -> (@owned Array<(fd: Int, events: Int16, handler: (Int16) -> ())>, Builtin.RawPointer) // user: %48
+  %48 = tuple_extract %47, 0                      // user: %49
+  store %48 to %44                                // id: %49
+  %50 = ref_element_addr %4, #App.dynamicWaits    // user: %52
+  %51 = enum $Optional<@callee_guaranteed () -> @owned Array<WaitFD>>, #Optional.none!enumelt // user: %52
+  store %51 to %50                                // id: %52
+  %53 = ref_element_addr %4, #App.onDynamicReady  // user: %55
+  %54 = enum $Optional<@callee_guaranteed (@guaranteed Array<WaitFD>) -> ()>, #Optional.none!enumelt // user: %55
+  store %54 to %53                                // id: %55
+  %56 = ref_element_addr %4, #App.nextTimeout     // user: %58
+  %57 = enum $Optional<@callee_guaranteed () -> Optional<Int>>, #Optional.none!enumelt // user: %58
+  store %57 to %56                                // id: %58
+  %59 = ref_element_addr %4, #App.onIdle          // user: %61
+  %60 = enum $Optional<@callee_guaranteed () -> ()>, #Optional.none!enumelt // user: %61
+  store %60 to %59                                // id: %61
+  // function_ref GUIFont.spleen.unsafeMutableAddressor
+  %62 = function_ref @$e7wintest7GUIFontO6spleenAA7PSFFontVSgvau : $@convention(thin) () -> Builtin.RawPointer // user: %63
+  %63 = apply %62() : $@convention(thin) () -> Builtin.RawPointer // user: %64
+  %64 = pointer_to_address %63 to [strict] $*Optional<PSFFont> // user: %65
+  %65 = load %64                                  // users: %67, %66
+  retain_value %65                                // id: %66
+  switch_enum %65, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb1 // id: %67
+
+bb1:                                              // Preds: bb0
+  %68 = end_init_let_ref %4                       // user: %69
+  br bb5(%68)                                     // id: %69
+
+// %70                                            // users: %95, %88, %86, %77, %71
+bb2(%70 : $PSFFont):                              // Preds: bb0
+  debug_value %70, let, name "font"               // id: %71
+  %72 = metatype $@thick AppWindow.Type           // user: %74
+  // function_ref static AppWindow.create(title:width:height:hiDPI:)
+  %73 = function_ref @$e7wintest9AppWindowC6create5title5width6height5hiDPIACSgSS_S2iSbtFZ : $@convention(method) (@guaranteed String, Int, Int, Bool, @thick AppWindow.Type) -> @owned Optional<AppWindow> // user: %74
+  %74 = apply %73(%0, %1, %2, %3, %72) : $@convention(method) (@guaranteed String, Int, Int, Bool, @thick AppWindow.Type) -> @owned Optional<AppWindow> // user: %75
+  switch_enum %74, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb3 // id: %75
+
+bb3:                                              // Preds: bb2
+  %76 = end_init_let_ref %4                       // user: %78
+  release_value %70                               // id: %77
+  br bb5(%76)                                     // id: %78
+
+// %79                                            // users: %94, %83, %81, %80
+bb4(%79 : $AppWindow):                            // Preds: bb2
+  debug_value %79, let, name "w"                  // id: %80
+  strong_retain %79                               // id: %81
+  %82 = ref_element_addr %4, #App.window          // user: %83
+  store %79 to %82                                // id: %83
+  %84 = metatype $@thick Container.Type           // user: %90
+  %85 = metatype $@thin GUITheme.Type             // user: %88
+  retain_value %70                                // id: %86
+  // function_ref GUITheme.init(font:)
+  %87 = function_ref @$e7wintest8GUIThemeV4fontAcA7PSFFontV_tcfC : $@convention(method) (@owned PSFFont, @thin GUITheme.Type) -> @owned GUITheme // user: %88
+  %88 = apply %87(%70, %85) : $@convention(method) (@owned PSFFont, @thin GUITheme.Type) -> @owned GUITheme // user: %90
+  // function_ref Container.__allocating_init(theme:)
+  %89 = function_ref @$e7wintest9ContainerC5themeAcA8GUIThemeV_tcfC : $@convention(method) (@owned GUITheme, @thick Container.Type) -> @owned Container // user: %90
+  %90 = apply %89(%88, %84) : $@convention(method) (@owned GUITheme, @thick Container.Type) -> @owned Container // user: %92
+  %91 = ref_element_addr %4, #App.ui              // user: %92
+  store %90 to %91                                // id: %92
+  %93 = end_init_let_ref %4                       // user: %96
+  strong_release %79                              // id: %94
+  release_value %70                               // id: %95
+  %96 = enum $Optional<App>, #Optional.some!enumelt, %93 // user: %98
+  release_value %0                                // id: %97
+  br bb6(%96)                                     // id: %98
+
+// %99                                            // users: %156, %152, %148, %144, %140, %136, %132, %128, %124, %120, %116, %112, %108, %104, %100, %161
+bb5(%99 : $App):                                  // Preds: bb1 bb3
+  %100 = ref_element_addr %99, #App.onPaint       // user: %101
+  %101 = begin_access [deinit] [static] %100      // users: %103, %102
+  destroy_addr %101                               // id: %102
+  end_access %101                                 // id: %103
+  %104 = ref_element_addr %99, #App.onEvent       // user: %105
+  %105 = begin_access [deinit] [static] %104      // users: %107, %106
+  destroy_addr %105                               // id: %106
+  end_access %105                                 // id: %107
+  %108 = ref_element_addr %99, #App.onResize      // user: %109
+  %109 = begin_access [deinit] [static] %108      // users: %111, %110
+  destroy_addr %109                               // id: %110
+  end_access %109                                 // id: %111
+  %112 = ref_element_addr %99, #App.onClose       // user: %113
+  %113 = begin_access [deinit] [static] %112      // users: %115, %114
+  destroy_addr %113                               // id: %114
+  end_access %113                                 // id: %115
+  %116 = ref_element_addr %99, #App.onTick        // user: %117
+  %117 = begin_access [deinit] [static] %116      // users: %119, %118
+  destroy_addr %117                               // id: %118
+  end_access %117                                 // id: %119
+  %120 = ref_element_addr %99, #App.tickInterval  // user: %121
+  %121 = begin_access [deinit] [static] %120      // users: %123, %122
+  destroy_addr %121                               // id: %122
+  end_access %121                                 // id: %123
+  %124 = ref_element_addr %99, #App.nextTickAt    // user: %125
+  %125 = begin_access [deinit] [static] %124      // users: %127, %126
+  destroy_addr %125                               // id: %126
+  end_access %125                                 // id: %127
+  %128 = ref_element_addr %99, #App.paintRequested // user: %129
+  %129 = begin_access [deinit] [static] %128      // users: %131, %130
+  destroy_addr %129                               // id: %130
+  end_access %129                                 // id: %131
+  %132 = ref_element_addr %99, #App.running       // user: %133
+  %133 = begin_access [deinit] [static] %132      // users: %135, %134
+  destroy_addr %133                               // id: %134
+  end_access %133                                 // id: %135
+  %136 = ref_element_addr %99, #App.exitCode      // user: %137
+  %137 = begin_access [deinit] [static] %136      // users: %139, %138
+  destroy_addr %137                               // id: %138
+  end_access %137                                 // id: %139
+  %140 = ref_element_addr %99, #App.watched       // user: %141
+  %141 = begin_access [deinit] [static] %140      // users: %143, %142
+  destroy_addr %141                               // id: %142
+  end_access %141                                 // id: %143
+  %144 = ref_element_addr %99, #App.dynamicWaits  // user: %145
+  %145 = begin_access [deinit] [static] %144      // users: %147, %146
+  destroy_addr %145                               // id: %146
+  end_access %145                                 // id: %147
+  %148 = ref_element_addr %99, #App.onDynamicReady // user: %149
+  %149 = begin_access [deinit] [static] %148      // users: %151, %150
+  destroy_addr %149                               // id: %150
+  end_access %149                                 // id: %151
+  %152 = ref_element_addr %99, #App.nextTimeout   // user: %153
+  %153 = begin_access [deinit] [static] %152      // users: %155, %154
+  destroy_addr %153                               // id: %154
+  end_access %153                                 // id: %155
+  %156 = ref_element_addr %99, #App.onIdle        // user: %157
+  %157 = begin_access [deinit] [static] %156      // users: %159, %158
+  destroy_addr %157                               // id: %158
+  end_access %157                                 // id: %159
+  %160 = metatype $@thick App.Type                // user: %161
+  dealloc_partial_ref %99, %160                   // id: %161
+  release_value %0                                // id: %162
+  %163 = enum $Optional<App>, #Optional.none!enumelt // user: %164
+  br bb6(%163)                                    // id: %164
+
+// %165                                           // user: %166
+bb6(%165 : $Optional<App>):                       // Preds: bb4 bb5
+  return %165                                     // id: %166
+} // end sil function '$e7wintest3AppC5title5width6height5hiDPIACSgSS_S2iSbtcfc'
+
+// specialized ContiguousArray.init()
+// Isolation: unspecified
+sil shared [_semantics "array.init.empty"] @$es15ContiguousArrayVAByxGycfCs6UInt32V_Ttg5 : $@convention(thin) () -> @owned ContiguousArray<UInt32> {
+[global: ]
+bb0:
+  %0 = global_addr @$es23_swiftEmptyArrayStorageSi_S3itvp : $*(Int, Int, Int, Int) // user: %1
+  %1 = address_to_pointer %0 to $Builtin.RawPointer // user: %2
+  %2 = raw_pointer_to_ref [immortal] %1 to $__EmptyArrayStorage // user: %3
+  %3 = upcast %2 to $__ContiguousArrayStorageBase // users: %5, %4
+  debug_value %3, var, name "self", type $_ContiguousArrayBuffer<UInt32>, expr op_fragment:#_ContiguousArrayBuffer._storage // id: %4
+  %5 = struct $_ContiguousArrayBuffer<UInt32> (%3) // users: %7, %6
+  debug_value %5, var, name "self", type $ContiguousArray<UInt32>, expr op_fragment:#ContiguousArray._buffer // id: %6
+  %7 = struct $ContiguousArray<UInt32> (%5)       // user: %8
+  return %7                                       // id: %8
+} // end sil function '$es15ContiguousArrayVAByxGycfCs6UInt32V_Ttg5'
+
+// guiClipboard
+sil_global @$e6vktest12guiClipboardSSvp : $String = {
+  %0 = integer_literal $Builtin.Int64, 0          // user: %1
+  %1 = struct $UInt64 (%0)                        // user: %4
+  %2 = integer_literal $Builtin.Int64, -2305843009213693952 // user: %3
+  %3 = value_to_bridge_object %2                  // user: %4
+  %4 = struct $_StringObject (%1, %3)             // user: %5
+  %5 = struct $_StringGuts (%4)                   // user: %6
+  %initval = struct $String (%5)
+}
+
+
+// specialized _allocateUninitializedArray<A>(_:)
+// Isolation: unspecified
+sil shared [heuristic_always_inline] [_semantics "array.uninitialized_intrinsic"] @$es27_allocateUninitializedArrayySayxG_BptBwlFSi_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer) {
+// %0                                             // users: %8, %2, %1
+bb0(%0 : $Builtin.Word):
+  debug_value %0, let, name "builtinCount", argno 1 // id: %1
+  %2 = builtin "sextOrBitCast_Word_Int64"(%0) : $Builtin.Int64 // users: %6, %3
+  %3 = struct $Int (%2)                           // users: %19, %11, %4
+  debug_value %3, let, name "count"               // id: %4
+  %5 = integer_literal $Builtin.Int64, 0          // user: %6
+  %6 = builtin "cmp_slt_Int64"(%5, %2) : $Builtin.Int1 // user: %7
+  cond_br %6, bb1, bb2                            // id: %7
+
+bb1:                                              // Preds: bb0
+  %8 = alloc_ref [tail_elems $Int * %0] $_ContiguousArrayStorage<Int> // users: %11, %9
+  debug_value %8, let, name "bufferObject"        // id: %9
+  // function_ref specialized static Array._adoptStorage(_:count:)
+  %10 = function_ref @$eSa13_adoptStorage_5countSayxG_SpyxGts016_ContiguousArrayB0CyxGn_SitFZSi_Tt1g5 : $@convention(thin) (@owned _ContiguousArrayStorage<Int>, Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>) // user: %11
+  %11 = apply %10(%8, %3) : $@convention(thin) (@owned _ContiguousArrayStorage<Int>, Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>) // users: %13, %12
+  %12 = tuple_extract %11, 0                      // users: %14, %17
+  %13 = tuple_extract %11, 1                      // users: %15, %16
+  debug_value %12, let, name "array"              // id: %14
+  debug_value %13, let, name "ptr"                // id: %15
+  %16 = struct_extract %13, #UnsafeMutablePointer._rawValue // user: %17
+  br bb3(%12, %16)                                // id: %17
+
+bb2:                                              // Preds: bb0
+  // function_ref specialized static Array._allocateUninitialized(_:)
+  %18 = function_ref @$eSa22_allocateUninitializedySayxG_SpyxGtSiFZSi_Tt0g5 : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>) // user: %19
+  %19 = apply %18(%3) : $@convention(thin) (Int) -> (@owned Array<Int>, UnsafeMutablePointer<Int>) // users: %21, %20
+  %20 = tuple_extract %19, 0                      // users: %22, %25
+  %21 = tuple_extract %19, 1                      // users: %23, %24
+  debug_value %20, let, name "array"              // id: %22
+  debug_value %21, let, name "ptr"                // id: %23
+  %24 = struct_extract %21, #UnsafeMutablePointer._rawValue // user: %25
+  br bb3(%20, %24)                                // id: %25
+
+// %26                                            // user: %28
+// %27                                            // user: %28
+bb3(%26 : $Array<Int>, %27 : $Builtin.RawPointer): // Preds: bb2 bb1
+  %28 = tuple (%26, %27)                          // user: %29
+  return %28                                      // id: %29
+} // end sil function '$es27_allocateUninitializedArrayySayxG_BptBwlFSi_Tg5'
+
+// specialized _finalizeUninitializedArray<A>(_:)
+// Isolation: unspecified
+sil shared [readnone] [_semantics "array.finalize_intrinsic"] @$es27_finalizeUninitializedArrayySayxGABnlFSf_Tg5 : $@convention(thin) (@owned Array<Float>) -> @owned Array<Float> {
+[%0: escape! v** => %r.v**, escape! v**.c*.v** => %r.v**.c*.v**]
+// %0                                             // users: %3, %1
+bb0(%0 : $Array<Float>):
+  debug_value %0, let, name "array", argno 1      // id: %1
+  %2 = alloc_stack [var_decl] $Array<Float>       // users: %6, %3, %5, %7
+  store %0 to %2                                  // id: %3
+  // function_ref specialized Array._endMutation()
+  %4 = function_ref @$eSa12_endMutationyyFSf_Tg5 : $@convention(method) (@inout Array<Float>) -> () // user: %5
+  %5 = apply %4(%2) : $@convention(method) (@inout Array<Float>) -> ()
+  %6 = load %2                                    // user: %8
+  dealloc_stack %2                                // id: %7
+  return %6                                       // id: %8
+} // end sil function '$es27_finalizeUninitializedArrayySayxGABnlFSf_Tg5'
+
+// static VkClearValue.__derived_enum_equals(_:_:)
+// Isolation: unspecified
+sil [_semantics "derived_enum_equals"] @$e6vktest12VkClearValueO21__derived_enum_equalsySbAC_ACtFZ : $@convention(method) (VkClearValue, VkClearValue, @thin VkClearValue.Type) -> Bool {
+// %0 "a"                                         // users: %6, %3
+// %1 "b"                                         // users: %8, %23, %4
+// %2 "self"                                      // user: %5
+bb0(%0 : $VkClearValue, %1 : $VkClearValue, %2 : $@thin VkClearValue.Type):
+  debug_value %0, let, name "a", argno 1          // id: %3
+  debug_value %1, let, name "b", argno 2          // id: %4
+  debug_value %2, let, name "self", argno 3       // id: %5
+  switch_enum %0, case #VkClearValue.color!enumelt: bb1, case #VkClearValue.depthStencil!enumelt: bb6 // id: %6
+
+// %7                                             // user: %12
+bb1(%7 : $VkClearColorValue):                     // Preds: bb0
+  switch_enum %1, case #VkClearValue.color!enumelt: bb2, default bb5 // #VkClearValue.depthStencil!enumelt; id: %8
+
+// %9                                             // user: %12
+bb2(%9 : $VkClearColorValue):                     // Preds: bb1
+  %10 = metatype $@thin VkClearColorValue.Type    // user: %12
+  // function_ref static VkClearColorValue.__derived_enum_equals(_:_:)
+  %11 = function_ref @$e6vktest17VkClearColorValueO21__derived_enum_equalsySbAC_ACtFZ : $@convention(method) (VkClearColorValue, VkClearColorValue, @thin VkClearColorValue.Type) -> Bool // user: %12
+  %12 = apply %11(%7, %9, %10) : $@convention(method) (VkClearColorValue, VkClearColorValue, @thin VkClearColorValue.Type) -> Bool // user: %13
+  %13 = struct_extract %12, #Bool._value          // user: %14
+  cond_br %13, bb3, bb4                           // id: %14
+
+bb3:                                              // Preds: bb2
+  %15 = integer_literal $Builtin.Int1, -1         // user: %16
+  %16 = struct $Bool (%15)                        // user: %17
+  br bb12(%16)                                    // id: %17
+
+bb4:                                              // Preds: bb2
+  %18 = integer_literal $Builtin.Int1, 0          // user: %19
+  %19 = struct $Bool (%18)                        // user: %20
+  br bb12(%19)                                    // id: %20
+
+bb5:                                              // Preds: bb1
+  br bb11                                         // id: %21
+
+// %22                                            // user: %27
+bb6(%22 : $VkClearDepthStencilValue):             // Preds: bb0
+  switch_enum %1, case #VkClearValue.depthStencil!enumelt: bb7, default bb10 // #VkClearValue.color!enumelt; id: %23
+
+// %24                                            // user: %27
+bb7(%24 : $VkClearDepthStencilValue):             // Preds: bb6
+  %25 = metatype $@thin VkClearDepthStencilValue.Type // user: %27
+  // function_ref static VkClearDepthStencilValue.__derived_struct_equals(_:_:)
+  %26 = function_ref @$e6vktest24VkClearDepthStencilValueV23__derived_struct_equalsySbAC_ACtFZ : $@convention(method) (VkClearDepthStencilValue, VkClearDepthStencilValue, @thin VkClearDepthStencilValue.Type) -> Bool // user: %27
+  %27 = apply %26(%22, %24, %25) : $@convention(method) (VkClearDepthStencilValue, VkClearDepthStencilValue, @thin VkClearDepthStencilValue.Type) -> Bool // user: %28
+  %28 = struct_extract %27, #Bool._value          // user: %29
+  cond_br %28, bb8, bb9                           // id: %29
+
+bb8:                                              // Preds: bb7
+  %30 = integer_literal $Builtin.Int1, -1         // user: %31
+  %31 = struct $Bool (%30)                        // user: %32
+  br bb12(%31)                                    // id: %32
+
+bb9:                                              // Preds: bb7
+  %33 = integer_literal $Builtin.Int1, 0          // user: %34
+  %34 = struct $Bool (%33)                        // user: %35
+  br bb12(%34)                                    // id: %35
+
+bb10:                                             // Preds: bb6
+  br bb11                                         // id: %36
+
+bb11:                                             // Preds: bb10 bb5
+  %37 = integer_literal $Builtin.Int1, 0          // user: %38
+  %38 = struct $Bool (%37)                        // user: %39
+  br bb12(%38)                                    // id: %39
+
+// %40                                            // user: %41
+bb12(%40 : $Bool):                                // Preds: bb11 bb8 bb9 bb3 bb4
+  return %40                                      // id: %41
+} // end sil function '$e6vktest12VkClearValueO21__derived_enum_equalsySbAC_ACtFZ'
+
+// static VkPhysicalDeviceFeatures2Next.venusDecodeBody(_:type:)
+// Isolation: unspecified
+sil @$e6vktest29VkPhysicalDeviceFeatures2NextO15venusDecodeBody_4typeAcA12VenusDecoderVz_s5Int32VtAA0K5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, Int32, @thin VkPhysicalDeviceFeatures2Next.Type) -> (@owned VkPhysicalDeviceFeatures2Next, @error VenusError) {
+// %0 "d"                                         // users: %89, %74, %59, %44, %29, %14, %3
+// %1 "type"                                      // users: %8, %23, %38, %53, %68, %83, %97, %4
+// %2 "self"                                      // user: %5
+bb0(%0 : $*VenusDecoder, %1 : $Int32, %2 : $@thin VkPhysicalDeviceFeatures2Next.Type):
+  debug_value %0, var, name "d", argno 1, expr op_deref // id: %3
+  debug_value %1, let, name "type", argno 2       // id: %4
+  debug_value %2, let, name "self", argno 3       // id: %5
+  debug_value undef : $VenusError, var, name "$error", argno 4 // id: %6
+  %7 = integer_literal $Builtin.Int32, 1000044003 // user: %9
+  %8 = struct_extract %1, #Int32._value           // user: %9
+  %9 = builtin "cmp_eq_Int32"(%7, %8) : $Builtin.Int1 // user: %10
+  cond_br %9, bb1, bb3                            // id: %10
+
+bb1:                                              // Preds: bb0
+  %11 = alloc_box ${ var VkPhysicalDeviceDynamicRenderingFeatures } // users: %20, %105, %12
+  %12 = project_box %11, 0                        // user: %19
+  %13 = metatype $@thin VkPhysicalDeviceDynamicRenderingFeatures.Type // user: %16
+  %14 = begin_access [modify] [static] %0         // users: %18, %16, %104
+  // function_ref static VkPhysicalDeviceDynamicRenderingFeatures.venusDecodeSelf(_:)
+  %15 = function_ref @$e6vktest40VkPhysicalDeviceDynamicRenderingFeaturesV15venusDecodeSelfyAcA12VenusDecoderVzAA0K5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceDynamicRenderingFeatures.Type) -> (VkPhysicalDeviceDynamicRenderingFeatures, @error VenusError) // user: %16
+  try_apply %15(%14, %13) : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceDynamicRenderingFeatures.Type) -> (VkPhysicalDeviceDynamicRenderingFeatures, @error VenusError), normal bb2, error bb20 // id: %16
+
+// %17                                            // user: %19
+bb2(%17 : $VkPhysicalDeviceDynamicRenderingFeatures): // Preds: bb1
+  end_access %14                                  // id: %18
+  store %17 to %12                                // id: %19
+  %20 = enum $VkPhysicalDeviceFeatures2Next, #VkPhysicalDeviceFeatures2Next.physicalDeviceDynamicRenderingFeatures!enumelt, %11 // user: %21
+  br bb19(%20)                                    // id: %21
+
+bb3:                                              // Preds: bb0
+  %22 = integer_literal $Builtin.Int32, 1000314007 // user: %24
+  %23 = struct_extract %1, #Int32._value          // user: %24
+  %24 = builtin "cmp_eq_Int32"(%22, %23) : $Builtin.Int1 // user: %25
+  cond_br %24, bb4, bb6                           // id: %25
+
+bb4:                                              // Preds: bb3
+  %26 = alloc_box ${ var VkPhysicalDeviceSynchronization2Features } // users: %35, %109, %27
+  %27 = project_box %26, 0                        // user: %34
+  %28 = metatype $@thin VkPhysicalDeviceSynchronization2Features.Type // user: %31
+  %29 = begin_access [modify] [static] %0         // users: %33, %31, %108
+  // function_ref static VkPhysicalDeviceSynchronization2Features.venusDecodeSelf(_:)
+  %30 = function_ref @$e6vktest40VkPhysicalDeviceSynchronization2FeaturesV15venusDecodeSelfyAcA12VenusDecoderVzAA0J5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceSynchronization2Features.Type) -> (VkPhysicalDeviceSynchronization2Features, @error VenusError) // user: %31
+  try_apply %30(%29, %28) : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceSynchronization2Features.Type) -> (VkPhysicalDeviceSynchronization2Features, @error VenusError), normal bb5, error bb21 // id: %31
+
+// %32                                            // user: %34
+bb5(%32 : $VkPhysicalDeviceSynchronization2Features): // Preds: bb4
+  end_access %29                                  // id: %33
+  store %32 to %27                                // id: %34
+  %35 = enum $VkPhysicalDeviceFeatures2Next, #VkPhysicalDeviceFeatures2Next.physicalDeviceSynchronization2Features!enumelt, %26 // user: %36
+  br bb19(%35)                                    // id: %36
+
+bb6:                                              // Preds: bb3
+  %37 = integer_literal $Builtin.Int32, 1000207000 // user: %39
+  %38 = struct_extract %1, #Int32._value          // user: %39
+  %39 = builtin "cmp_eq_Int32"(%37, %38) : $Builtin.Int1 // user: %40
+  cond_br %39, bb7, bb9                           // id: %40
+
+bb7:                                              // Preds: bb6
+  %41 = alloc_box ${ var VkPhysicalDeviceTimelineSemaphoreFeatures } // users: %50, %113, %42
+  %42 = project_box %41, 0                        // user: %49
+  %43 = metatype $@thin VkPhysicalDeviceTimelineSemaphoreFeatures.Type // user: %46
+  %44 = begin_access [modify] [static] %0         // users: %48, %46, %112
+  // function_ref static VkPhysicalDeviceTimelineSemaphoreFeatures.venusDecodeSelf(_:)
+  %45 = function_ref @$e6vktest41VkPhysicalDeviceTimelineSemaphoreFeaturesV15venusDecodeSelfyAcA12VenusDecoderVzAA0K5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceTimelineSemaphoreFeatures.Type) -> (VkPhysicalDeviceTimelineSemaphoreFeatures, @error VenusError) // user: %46
+  try_apply %45(%44, %43) : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceTimelineSemaphoreFeatures.Type) -> (VkPhysicalDeviceTimelineSemaphoreFeatures, @error VenusError), normal bb8, error bb22 // id: %46
+
+// %47                                            // user: %49
+bb8(%47 : $VkPhysicalDeviceTimelineSemaphoreFeatures): // Preds: bb7
+  end_access %44                                  // id: %48
+  store %47 to %42                                // id: %49
+  %50 = enum $VkPhysicalDeviceFeatures2Next, #VkPhysicalDeviceFeatures2Next.physicalDeviceTimelineSemaphoreFeatures!enumelt, %41 // user: %51
+  br bb19(%50)                                    // id: %51
+
+bb9:                                              // Preds: bb6
+  %52 = integer_literal $Builtin.Int32, 49        // user: %54
+  %53 = struct_extract %1, #Int32._value          // user: %54
+  %54 = builtin "cmp_eq_Int32"(%52, %53) : $Builtin.Int1 // user: %55
+  cond_br %54, bb10, bb12                         // id: %55
+
+bb10:                                             // Preds: bb9
+  %56 = alloc_box ${ var VkPhysicalDeviceVulkan11Features } // users: %65, %117, %57
+  %57 = project_box %56, 0                        // user: %64
+  %58 = metatype $@thin VkPhysicalDeviceVulkan11Features.Type // user: %61
+  %59 = begin_access [modify] [static] %0         // users: %63, %61, %116
+  // function_ref static VkPhysicalDeviceVulkan11Features.venusDecodeSelf(_:)
+  %60 = function_ref @$e6vktest32VkPhysicalDeviceVulkan11FeaturesV15venusDecodeSelfyAcA12VenusDecoderVzAA0J5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceVulkan11Features.Type) -> (VkPhysicalDeviceVulkan11Features, @error VenusError) // user: %61
+  try_apply %60(%59, %58) : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceVulkan11Features.Type) -> (VkPhysicalDeviceVulkan11Features, @error VenusError), normal bb11, error bb23 // id: %61
+
+// %62                                            // user: %64
+bb11(%62 : $VkPhysicalDeviceVulkan11Features):    // Preds: bb10
+  end_access %59                                  // id: %63
+  store %62 to %57                                // id: %64
+  %65 = enum $VkPhysicalDeviceFeatures2Next, #VkPhysicalDeviceFeatures2Next.physicalDeviceVulkan11Features!enumelt, %56 // user: %66
+  br bb19(%65)                                    // id: %66
+
+bb12:                                             // Preds: bb9
+  %67 = integer_literal $Builtin.Int32, 51        // user: %69
+  %68 = struct_extract %1, #Int32._value          // user: %69
+  %69 = builtin "cmp_eq_Int32"(%67, %68) : $Builtin.Int1 // user: %70
+  cond_br %69, bb13, bb15                         // id: %70
+
+bb13:                                             // Preds: bb12
+  %71 = alloc_box ${ var VkPhysicalDeviceVulkan12Features } // users: %80, %121, %72
+  %72 = project_box %71, 0                        // user: %79
+  %73 = metatype $@thin VkPhysicalDeviceVulkan12Features.Type // user: %76
+  %74 = begin_access [modify] [static] %0         // users: %78, %76, %120
+  // function_ref static VkPhysicalDeviceVulkan12Features.venusDecodeSelf(_:)
+  %75 = function_ref @$e6vktest32VkPhysicalDeviceVulkan12FeaturesV15venusDecodeSelfyAcA12VenusDecoderVzAA0J5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceVulkan12Features.Type) -> (VkPhysicalDeviceVulkan12Features, @error VenusError) // user: %76
+  try_apply %75(%74, %73) : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceVulkan12Features.Type) -> (VkPhysicalDeviceVulkan12Features, @error VenusError), normal bb14, error bb24 // id: %76
+
+// %77                                            // user: %79
+bb14(%77 : $VkPhysicalDeviceVulkan12Features):    // Preds: bb13
+  end_access %74                                  // id: %78
+  store %77 to %72                                // id: %79
+  %80 = enum $VkPhysicalDeviceFeatures2Next, #VkPhysicalDeviceFeatures2Next.physicalDeviceVulkan12Features!enumelt, %71 // user: %81
+  br bb19(%80)                                    // id: %81
+
+bb15:                                             // Preds: bb12
+  %82 = integer_literal $Builtin.Int32, 53        // user: %84
+  %83 = struct_extract %1, #Int32._value          // user: %84
+  %84 = builtin "cmp_eq_Int32"(%82, %83) : $Builtin.Int1 // user: %85
+  cond_br %84, bb16, bb18                         // id: %85
+
+bb16:                                             // Preds: bb15
+  %86 = alloc_box ${ var VkPhysicalDeviceVulkan13Features } // users: %95, %125, %87
+  %87 = project_box %86, 0                        // user: %94
+  %88 = metatype $@thin VkPhysicalDeviceVulkan13Features.Type // user: %91
+  %89 = begin_access [modify] [static] %0         // users: %93, %91, %124
+  // function_ref static VkPhysicalDeviceVulkan13Features.venusDecodeSelf(_:)
+  %90 = function_ref @$e6vktest32VkPhysicalDeviceVulkan13FeaturesV15venusDecodeSelfyAcA12VenusDecoderVzAA0J5ErrorOYKFZ : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceVulkan13Features.Type) -> (VkPhysicalDeviceVulkan13Features, @error VenusError) // user: %91
+  try_apply %90(%89, %88) : $@convention(method) (@inout VenusDecoder, @thin VkPhysicalDeviceVulkan13Features.Type) -> (VkPhysicalDeviceVulkan13Features, @error VenusError), normal bb17, error bb25 // id: %91
+
+// %92                                            // user: %94
+bb17(%92 : $VkPhysicalDeviceVulkan13Features):    // Preds: bb16
+  end_access %89                                  // id: %93
+  store %92 to %87                                // id: %94
+  %95 = enum $VkPhysicalDeviceFeatures2Next, #VkPhysicalDeviceFeatures2Next.physicalDeviceVulkan13Features!enumelt, %86 // user: %96
+  br bb19(%95)                                    // id: %96
+
+bb18:                                             // Preds: bb15
+  %97 = enum $VenusError, #VenusError.unknownStructType!enumelt, %1 // users: %99, %100
+  // function_ref specialized swift_willThrowTyped
+  %98 = function_ref @$e20swift_willThrowTyped6vktest10VenusErrorO_Tg5 : $@convention(thin) (VenusError) -> () // user: %99
+  %99 = apply %98(%97) : $@convention(thin) (VenusError) -> ()
+  br bb26(%97)                                    // id: %100
+
+// %101                                           // user: %102
+bb19(%101 : $VkPhysicalDeviceFeatures2Next):      // Preds: bb17 bb14 bb11 bb8 bb5 bb2
+  return %101                                     // id: %102
+
+// %103                                           // user: %106
+bb20(%103 : $VenusError):                         // Preds: bb1
+  end_access %14                                  // id: %104
+  dealloc_box %11                                 // id: %105
+  br bb26(%103)                                   // id: %106
+
+// %107                                           // user: %110
+bb21(%107 : $VenusError):                         // Preds: bb4
+  end_access %29                                  // id: %108
+  dealloc_box %26                                 // id: %109
+  br bb26(%107)                                   // id: %110
+
+// %111                                           // user: %114
+bb22(%111 : $VenusError):                         // Preds: bb7
+  end_access %44                                  // id: %112
+  dealloc_box %41                                 // id: %113
+  br bb26(%111)                                   // id: %114
+
+// %115                                           // user: %118
+bb23(%115 : $VenusError):                         // Preds: bb10
+  end_access %59                                  // id: %116
+  dealloc_box %56                                 // id: %117
+  br bb26(%115)                                   // id: %118
+
+// %119                                           // user: %122
+bb24(%119 : $VenusError):                         // Preds: bb13
+  end_access %74                                  // id: %120
+  dealloc_box %71                                 // id: %121
+  br bb26(%119)                                   // id: %122
+
+// %123                                           // user: %126
+bb25(%123 : $VenusError):                         // Preds: bb16
+  end_access %89                                  // id: %124
+  dealloc_box %86                                 // id: %125
+  br bb26(%123)                                   // id: %126
+
+// %127                                           // user: %128
+bb26(%127 : $VenusError):                         // Preds: bb18 bb25 bb24 bb23 bb22 bb21 bb20
+  throw %127                                      // id: %128
+} // end sil function '$e6vktest29VkPhysicalDeviceFeatures2NextO15venusDecodeBody_4typeAcA12VenusDecoderVz_s5Int32VtAA0K5ErrorOYKFZ'
+
+// specialized closure #2 in VKDevice.destroy()
+// Isolation: nonisolated
+sil @$e6vktest8VKDeviceC7destroySayAA6VKLeakVGyFSbACyxGXEfU0_AA20VenusWifferTransportC_Tg5 : $@convention(thin) (@guaranteed VKDevice<VenusWifferTransport>, @guaranteed VKDevice<VenusWifferTransport>) -> (Bool, @error any Error) {
+// %0 "$0"                                        // users: %8, %7, %3, %4
+// %1 "self"                                      // users: %11, %10, %6
+bb0(%0 : $VKDevice<VenusWifferTransport>, %1 : @closureCapture $VKDevice<VenusWifferTransport>):
+  %2 = alloc_stack $VKDevice<VenusWifferTransport> // users: %3, %17
+  store %0 to %2                                  // id: %3
+  debug_value %0, let, name "$0", argno 1         // id: %4
+  debug_value undef : $any Error, var, name "$error", argno 2 // id: %5
+  debug_value %1, let, name "self", argno 3       // id: %6
+  strong_retain %0                                // id: %7
+  %8 = init_existential_ref %0 : $VKDevice<VenusWifferTransport> : $VKDevice<VenusWifferTransport>, $AnyObject // user: %9
+  %9 = enum $Optional<AnyObject>, #Optional.some!enumelt, %8 // users: %16, %14
+  strong_retain %1                                // id: %10
+  %11 = init_existential_ref %1 : $VKDevice<VenusWifferTransport> : $VKDevice<VenusWifferTransport>, $AnyObject // user: %12
+  %12 = enum $Optional<AnyObject>, #Optional.some!enumelt, %11 // users: %15, %14
+  // function_ref === infix(_:_:)
+  %13 = function_ref @$es3eeeoiySbyXlSg_ABtF : $@convention(thin) (@guaranteed Optional<AnyObject>, @guaranteed Optional<AnyObject>) -> Bool // user: %14
+  %14 = apply %13(%9, %12) : $@convention(thin) (@guaranteed Optional<AnyObject>, @guaranteed Optional<AnyObject>) -> Bool // user: %18
+  release_value %12                               // id: %15
+  release_value %9                                // id: %16
+  dealloc_stack %2                                // id: %17
+  return %14                                      // id: %18
+} // end sil function '$e6vktest8VKDeviceC7destroySayAA6VKLeakVGyFSbACyxGXEfU0_AA20VenusWifferTransportC_Tg5'
+
+// specialized VKSampler.init(device:handle:)
+// Isolation: unspecified
+sil shared @$e6vktest9VKSamplerC6device6handleACyxGAA8VKDeviceCyxG_AA9VkSamplerVtcfcAA20VenusWifferTransportC_Tg5 : $@convention(method) (@owned VKDevice<VenusWifferTransport>, VkSampler, @owned VKSampler<VenusWifferTransport>) -> @owned VKSampler<VenusWifferTransport> {
+// %0 "device"                                    // users: %18, %14, %12, %10, %3
+// %1 "handle"                                    // users: %16, %4
+// %2 "self"                                      // users: %15, %11, %6, %17, %5
+bb0(%0 : $VKDevice<VenusWifferTransport>, %1 : $VkSampler, %2 : $VKSampler<VenusWifferTransport>):
+  debug_value %0, let, name "device", argno 1     // id: %3
+  debug_value %1, let, name "handle", argno 2     // id: %4
+  debug_value %2, let, name "self", argno 3       // id: %5
+  %6 = ref_element_addr %2, #VKSampler.destroyed  // user: %9
+  %7 = integer_literal $Builtin.Int1, 0           // user: %8
+  %8 = struct $Bool (%7)                          // user: %9
+  store %8 to %6                                  // id: %9
+  strong_retain %0                                // id: %10
+  %11 = ref_element_addr %2, #VKSampler.device    // user: %13
+  %12 = ref_to_unmanaged %0 to $@sil_unmanaged VKDevice<VenusWifferTransport> // user: %13
+  store %12 to %11                                // id: %13
+  strong_release %0                               // id: %14
+  %15 = ref_element_addr %2, #VKSampler.handle    // user: %16
+  store %1 to %15                                 // id: %16
+  %17 = end_init_let_ref %2                       // user: %19
+  strong_release %0                               // id: %18
+  return %17                                      // id: %19
+} // end sil function '$e6vktest9VKSamplerC6device6handleACyxGAA8VKDeviceCyxG_AA9VkSamplerVtcfcAA20VenusWifferTransportC_Tg5'
+
+// SPVFunction.newLabel()
+// Isolation: unspecified
+sil @$e6vktest11SPVFunctionC8newLabels6UInt32VyF : $@convention(method) (@guaranteed SPVFunction) -> UInt32 {
+// %0 "self"                                      // users: %2, %1
+bb0(%0 : $SPVFunction):
+  debug_value %0, let, name "self", argno 1       // id: %1
+  %2 = ref_element_addr [immutable] %0, #SPVFunction.module // user: %3
+  %3 = load %2                                    // user: %4
+  %4 = strong_copy_unmanaged_value %3             // users: %7, %6
+  // function_ref SPVModule.newId()
+  %5 = function_ref @$e6vktest9SPVModuleC5newIds6UInt32VyF : $@convention(method) (@guaranteed SPVModule) -> UInt32 // user: %6
+  %6 = apply %5(%4) : $@convention(method) (@guaranteed SPVModule) -> UInt32 // user: %8
+  strong_release %4                               // id: %7
+  return %6                                       // id: %8
+} // end sil function '$e6vktest11SPVFunctionC8newLabels6UInt32VyF'
+
+// @objc wiffer_pause()
+// Isolation: unspecified
+sil hidden_external [asmname "wiffer_pause"] @$e6vktest12wiffer_pauseyyFTo : $@convention(c) () -> ()
+
+// protocol witness for static FloatingPoint.greatestFiniteMagnitude.getter in conformance Float
+// Isolation: unspecified
+sil shared [transparent] [thunk] @$eSfSFsSF23greatestFiniteMagnitudexvgZTW : $@convention(witness_method: FloatingPoint) (@thick Float.Type) -> @out Float {
+[%0: write v**]
+[global: ]
+// %0                                             // user: %5
+bb0(%0 : $*Float, %1 : $@thick Float.Type):
+  debug_value undef : $@thin Float.Type, let, name "self", argno 1 // id: %2
+  %3 = float_literal $Builtin.FPIEEE32, 0x7F7FFFFF // 3.40282347E+38 // user: %4
+  %4 = struct $Float (%3)                         // user: %5
+  store %4 to %0                                  // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function '$eSfSFsSF23greatestFiniteMagnitudexvgZTW'
+
+// @objc _stdlib_remainderf(_:_:)
+// Isolation: unspecified
+// clang name: _stdlib_remainderf
+sil shared [export_interface] [asmname "_stdlib_remainderf"] [clang _stdlib_remainderf] @$eSo18_stdlib_remainderfyS2f_SftFTo : $@convention(c) (Float, Float) -> Float
+
+// protocol witness for Sequence.withContiguousStorageIfAvailable<A>(_:) in conformance UnsafeRawBufferPointer
+// Isolation: unspecified
+sil shared [transparent] [thunk] @$eSWSTsST32withContiguousStorageIfAvailableyqd__Sgqd__SRy7ElementQzGKXEKlFTW : $@convention(witness_method: Sequence) <τ_0_0> (@guaranteed @noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>, @in_guaranteed UnsafeRawBufferPointer) -> (@out Optional<τ_0_0>, @error any Error) {
+[%0: read e1.v**, write v**, copy e1.v**, destroy e1.v**]
+[%1: noescape **, read v**.c*.v**, write v**.c*.v**, copy v**.c*.v**, destroy v**.c*.v**]
+[%2: read v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+// %0                                             // users: %62, %10
+// %1                                             // users: %53, %52, %20, %19, %8
+// %2                                             // users: %7, %5, %3
+bb0(%0 : $*Optional<τ_0_0>, %1 : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>, %2 : $*UnsafeRawBufferPointer):
+  %3 = struct_element_addr %2, #UnsafeRawBufferPointer._position // user: %4
+  %4 = load %3                                    // user: %11
+  %5 = struct_element_addr %2, #UnsafeRawBufferPointer._end // user: %6
+  %6 = load %5                                    // users: %27, %28, %32
+  debug_value %2, let, name "self", argno 2, expr op_deref // id: %7
+  debug_value %1, let, name "body", argno 1, transform {
+// %0                                             // user: %1
+  bb0(%0 : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>):
+    %1 = convert_function %0 to $@noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeBufferPointer<UInt8>) -> (@out τ_0_0, @error any Error) for <τ_0_0> // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %8
+  debug_value undef : $any Error, var, name "$error", argno 3 // id: %9
+  %10 = init_enum_data_addr %0, #Optional.some!enumelt // users: %53, %20
+  switch_enum %4, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb1 // id: %11
+
+bb1:                                              // Preds: bb0
+  %12 = metatype $@thin UnsafeBufferPointer<UInt8>.Type // user: %17
+  %13 = enum $Optional<UnsafePointer<UInt8>>, #Optional.none!enumelt // user: %17
+  %14 = integer_literal $Builtin.Int64, 0         // user: %15
+  %15 = struct $Int (%14)                         // user: %17
+  // function_ref UnsafeBufferPointer.init(start:count:)
+  %16 = function_ref @$eSR5start5countSRyxGSPyxGSg_SitcfC : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (Optional<UnsafePointer<τ_0_0>>, Int, @thin UnsafeBufferPointer<τ_0_0>.Type) -> UnsafeBufferPointer<τ_0_0> // user: %17
+  %17 = apply %16<UInt8>(%13, %15, %12) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (Optional<UnsafePointer<τ_0_0>>, Int, @thin UnsafeBufferPointer<τ_0_0>.Type) -> UnsafeBufferPointer<τ_0_0> // users: %20, %18
+  debug_value %17, let, name "$0", argno 1        // id: %18
+  debug_value %1, let, name "body", argno 2, transform {
+// %0                                             // user: %1
+  bb0(%0 : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>):
+    %1 = convert_function %0 to $@noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeBufferPointer<UInt8>) -> (@out τ_0_0, @error any Error) for <τ_0_0> // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %19
+  try_apply %1(%10, %17) : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>, normal bb3, error bb2 // id: %20
+
+// %21                                            // user: %22
+bb2(%21 : $any Error):                            // Preds: bb1
+  br bb8(%21)                                     // id: %22
+
+bb3(%23 : $()):                                   // Preds: bb1
+  br bb10                                         // id: %24
+
+// %25                                            // user: %35
+bb4(%25 : $UnsafeRawPointer):                     // Preds: bb0
+  debug_value undef : $*Optional<UnsafeRawPointer>, let, name "x", transform {
+  bb0(%0 : $*Optional<UnsafeRawPointer>):
+    %1 = unchecked_inplace_enum_data_addr undef : $*Optional<UnsafeRawPointer>, #Optional.some!enumelt // user: %2
+    %2 = load %1                                  // user: %3
+    return %2                                     // id: %3
+  }                                               // id: %26
+  debug_value %6, let, name "self", argno 1       // id: %27
+  switch_enum %6, case #Optional.some!enumelt: bb6, case #Optional.none!enumelt: bb5 // id: %28
+
+bb5:                                              // Preds: bb4
+  %29 = builtin "conditionallyUnreachable"() : $Never
+  unreachable                                     // id: %30
+
+bb6(%31 : $UnsafeRawPointer):                     // Preds: bb4
+  %32 = unchecked_enum_data %6, #Optional.some!enumelt // user: %33
+  %33 = struct_extract %32, #UnsafeRawPointer._rawValue // user: %34
+  %34 = builtin "ptrtoint_Word"(%33) : $Builtin.Word // user: %37
+  %35 = struct_extract %25, #UnsafeRawPointer._rawValue // users: %60, %55, %47, %45, %36
+  %36 = builtin "ptrtoint_Word"(%35) : $Builtin.Word // user: %37
+  %37 = builtin "sub_Word"(%34, %36) : $Builtin.Word // user: %38
+  %38 = builtin "sextOrBitCast_Word_Int64"(%37) : $Builtin.Int64 // user: %40
+  %39 = integer_literal $Builtin.Int64, 1         // users: %42, %40
+  %40 = builtin "sdiv_Int64"(%38, %39) : $Builtin.Int64 // user: %41
+  %41 = builtin "assumeNonNegative_Int64"(%40) : $Builtin.Int64 // user: %42
+  %42 = builtin "sdiv_Int64"(%41, %39) : $Builtin.Int64 // users: %44, %43
+  %43 = struct $Int (%42)                         // user: %50
+  %44 = builtin "truncOrBitCast_Int64_Word"(%42) : $Builtin.Word // user: %45
+  %45 = bind_memory %35, %44 to $*UInt8           // users: %60, %55
+  %46 = metatype $@thin UnsafeBufferPointer<UInt8>.Type // user: %50
+  %47 = struct $UnsafePointer<UInt8> (%35)        // user: %48
+  %48 = enum $Optional<UnsafePointer<UInt8>>, #Optional.some!enumelt, %47 // user: %50
+  // function_ref UnsafeBufferPointer.init(start:count:)
+  %49 = function_ref @$eSR5start5countSRyxGSPyxGSg_SitcfC : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (Optional<UnsafePointer<τ_0_0>>, Int, @thin UnsafeBufferPointer<τ_0_0>.Type) -> UnsafeBufferPointer<τ_0_0> // user: %50
+  %50 = apply %49<UInt8>(%48, %43, %46) : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (Optional<UnsafePointer<τ_0_0>>, Int, @thin UnsafeBufferPointer<τ_0_0>.Type) -> UnsafeBufferPointer<τ_0_0> // users: %53, %51
+  debug_value %50, let, name "$0", argno 1        // id: %51
+  debug_value %1, let, name "body", argno 2, transform {
+// %0                                             // user: %1
+  bb0(%0 : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>):
+    %1 = convert_function %0 to $@noescape @callee_guaranteed @substituted <τ_0_0> (UnsafeBufferPointer<UInt8>) -> (@out τ_0_0, @error any Error) for <τ_0_0> // user: %2
+    return %1                                     // id: %2
+  }                                               // id: %52
+  try_apply %1(%10, %50) : $@noescape @callee_guaranteed @substituted <τ_0_0, τ_0_1> (UnsafeBufferPointer<τ_0_0>) -> (@out τ_0_1, @error any Error) for <UInt8, τ_0_0>, normal bb9, error bb7 // id: %53
+
+// %54                                            // user: %56
+bb7(%54 : $any Error):                            // Preds: bb6
+  %55 = rebind_memory %35 to %45
+  br bb8(%54)                                     // id: %56
+
+// %57                                            // user: %58
+bb8(%57 : $any Error):                            // Preds: bb7 bb2
+  throw %57                                       // id: %58
+
+bb9(%59 : $()):                                   // Preds: bb6
+  %60 = rebind_memory %35 to %45
+  br bb10                                         // id: %61
+
+bb10:                                             // Preds: bb9 bb3
+  inject_enum_addr %0, #Optional.some!enumelt     // id: %62
+  %63 = tuple ()                                  // user: %64
+  return %63                                      // id: %64
+} // end sil function '$eSWSTsST32withContiguousStorageIfAvailableyqd__Sgqd__SRy7ElementQzGKXEKlFTW'
+
+// UnsafeRawBufferPointer.Iterator.next()
+// Isolation: unspecified
+sil public_external @$eSW8IteratorV4nexts5UInt8VSgyF : $@convention(method) (@inout UnsafeRawBufferPointer.Iterator) -> Optional<UInt8> {
+[%0: read v**, write s0.v**]
+[global: read,write,copy,destroy,allocate,deinit_barrier]
+// %0                                             // users: %33, %20, %2, %1
+bb0(%0 : $*UnsafeRawBufferPointer.Iterator):
+  debug_value %0, var, name "self", argno 1, expr op_deref // id: %1
+  %2 = struct_element_addr %0, #UnsafeRawBufferPointer.Iterator._position // users: %67, %3
+  %3 = load %2                                    // user: %4
+  switch_enum %3, case #Optional.some!enumelt: bb2, case #Optional.none!enumelt: bb1 // id: %4
+
+bb1:                                              // Preds: bb0
+  %5 = enum $Optional<UInt8>, #Optional.none!enumelt // user: %6
+  br bb11(%5)                                     // id: %6
+
+// %7                                             // users: %42, %8
+bb2(%7 : $UnsafeRawPointer):                      // Preds: bb0
+  debug_value %7, let, name "position"            // id: %8
+  %9 = string_literal utf8 "Swift/UnsafeRawBufferPointer.swift" // user: %11
+  %10 = integer_literal $Builtin.Word, 34         // user: %13
+  %11 = builtin "ptrtoint_Word"(%9) : $Builtin.Word // user: %13
+  %12 = integer_literal $Builtin.Int8, 2          // users: %19, %13
+  %13 = struct $StaticString (%11, %10, %12)      // users: %56, %27
+  %14 = integer_literal $Builtin.Int64, 1524      // user: %15
+  %15 = struct $UInt (%14)                        // user: %27
+  %16 = string_literal utf8 ""                    // user: %18
+  %17 = integer_literal $Builtin.Word, 0          // user: %19
+  %18 = builtin "ptrtoint_Word"(%16) : $Builtin.Word // user: %19
+  %19 = struct $StaticString (%18, %17, %12)      // users: %56, %27
+  %20 = struct_element_addr %0, #UnsafeRawBufferPointer.Iterator._end // user: %21
+  %21 = load %20                                  // user: %22
+  switch_enum %21, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb3 // id: %22
+
+bb3:                                              // Preds: bb2
+  debug_value undef : $@thin Int.Type, let, name "self", argno 1 // id: %23
+  %24 = integer_literal $Builtin.Int64, 0         // user: %25
+  %25 = struct $Int (%24)                         // user: %27
+  // function_ref _embeddedReportFatalErrorInFile(kind:message:file:line:)
+  %26 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () // user: %27
+  %27 = apply %26(%25, %19, %13, %15) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  %28 = integer_literal $Builtin.Int1, -1         // user: %29
+  cond_fail %28, ""                               // id: %29
+  unreachable                                     // id: %30
+
+bb4(%31 : $UnsafeRawPointer):                     // Preds: bb2
+  debug_step                                      // id: %32
+  %33 = struct_element_addr %0, #UnsafeRawBufferPointer.Iterator._end // user: %34
+  %34 = load %33                                  // users: %35, %36, %40
+  debug_value %34, let, name "self", argno 1      // id: %35
+  switch_enum %34, case #Optional.some!enumelt: bb6, case #Optional.none!enumelt: bb5 // id: %36
+
+bb5:                                              // Preds: bb4
+  %37 = builtin "conditionallyUnreachable"() : $Never
+  unreachable                                     // id: %38
+
+bb6(%39 : $UnsafeRawPointer):                     // Preds: bb4
+  %40 = unchecked_enum_data %34, #Optional.some!enumelt // users: %43, %41
+  debug_value %40, let, name "end"                // id: %41
+  %42 = struct_extract %7, #UnsafeRawPointer._rawValue // users: %64, %60, %48, %44
+  %43 = struct_extract %40, #UnsafeRawPointer._rawValue // users: %48, %44
+  %44 = builtin "cmp_eq_RawPointer"(%42, %43) : $Builtin.Int1 // user: %45
+  cond_br %44, bb10, bb7                          // id: %45
+
+bb7:                                              // Preds: bb6
+  %46 = integer_literal $Builtin.Int64, 1527      // user: %47
+  %47 = struct $UInt (%46)                        // user: %56
+  %48 = builtin "cmp_ult_RawPointer"(%42, %43) : $Builtin.Int1 // user: %50
+  %49 = integer_literal $Builtin.Int1, -1         // users: %57, %50
+  %50 = builtin "int_expect_Int1"(%48, %49) : $Builtin.Int1 // user: %51
+  cond_br %50, bb9, bb8                           // id: %51
+
+bb8:                                              // Preds: bb7
+  debug_value undef : $@thin Int.Type, let, name "self", argno 1 // id: %52
+  %53 = integer_literal $Builtin.Int64, 0         // user: %54
+  %54 = struct $Int (%53)                         // user: %56
+  // function_ref _embeddedReportFatalErrorInFile(kind:message:file:line:)
+  %55 = function_ref @$es31_embeddedReportFatalErrorInFile4kind7message4file4lineySi_s12StaticStringVAGSutF : $@convention(thin) (Int, StaticString, StaticString, UInt) -> () // user: %56
+  %56 = apply %55(%54, %19, %13, %47) : $@convention(thin) (Int, StaticString, StaticString, UInt) -> ()
+  cond_fail %49, ""                               // id: %57
+  unreachable                                     // id: %58
+
+bb9:                                              // Preds: bb7
+  debug_step                                      // id: %59
+  %60 = pointer_to_address %42 to [align=1] $*UInt8 // user: %61
+  %61 = load %60                                  // users: %62, %68
+  debug_value %61, let, name "result"             // id: %62
+  %63 = integer_literal $Builtin.Word, 1          // user: %64
+  %64 = index_raw_pointer %42, %63                // user: %65
+  %65 = struct $UnsafeRawPointer (%64)            // user: %66
+  %66 = enum $Optional<UnsafeRawPointer>, #Optional.some!enumelt, %65 // user: %67
+  store %66 to %2                                 // id: %67
+  %68 = enum $Optional<UInt8>, #Optional.some!enumelt, %61 // user: %69
+  br bb11(%68)                                    // id: %69
+
+bb10:                                             // Preds: bb6
+  %70 = enum $Optional<UInt8>, #Optional.none!enumelt // user: %71
+  br bb11(%70)                                    // id: %71
+
+// %72                                            // user: %73
+bb11(%72 : $Optional<UInt8>):                     // Preds: bb10 bb9 bb1
+  return %72                                      // id: %73
+} // end sil function '$eSW8IteratorV4nexts5UInt8VSgyF'
+
+sil_vtable $VKPhysicalDevice<VenusWifferTransport> {
+  #VKPhysicalDevice.init!allocator: <T where T : VenusTransport> (VKPhysicalDevice<T>.Type) -> (VKInstance<T>, VkPhysicalDevice) throws(VKError) -> VKPhysicalDevice<T> : @$e6vktest16VKPhysicalDeviceC8instance6handleACyxGAA10VKInstanceCyxG_AA010VkPhysicalC0VtAA7VKErrorOYKcfCAA20VenusWifferTransportC_Tg5	// specialized VKPhysicalDevice.__allocating_init(instance:handle:)
+  #VKPhysicalDevice.deinit!deallocator: @$e6vktest16VKPhysicalDeviceCfDAA20VenusWifferTransportC_Tg5	// specialized VKPhysicalDevice.__deallocating_deinit
+}
+
+sil_witness_table shared VkQueueFlags: ExpressibleByArrayLiteral module vktest {
+  associated_type ArrayLiteralElement: VkQueueFlags
+  method #ExpressibleByArrayLiteral.init!allocator: <Self where Self : ExpressibleByArrayLiteral> (Self.Type) -> (Self.ArrayLiteralElement...) -> Self : @$e6vktest12VkQueueFlagsVs25ExpressibleByArrayLiteralAAsADP05arrayH0x0gH7ElementQzd_tcfCTW	// protocol witness for ExpressibleByArrayLiteral.init(arrayLiteral:) in conformance VkQueueFlags
+}
+
+sil_witness_table shared VKObjectKind: CaseIterable module vktest {
+  associated_conformance (AllCases: Collection): [VKObjectKind]: specialize <VKObjectKind> (<Element> Array<Element>: Collection module Swift)
+  associated_type AllCases: Array<VKObjectKind>
+  method #CaseIterable.allCases!getter: <Self where Self : CaseIterable> (Self.Type) -> () -> Self.AllCases : @$e6vktest12VKObjectKindOs12CaseIterableAAsADP8allCases03AllG0QzvgZTW	// protocol witness for static CaseIterable.allCases.getter in conformance VKObjectKind
+}
+
+/* externally visible decls: 
+Widget.anonname=0x75d6add2c8
+Widget.draw
+Widget.nextTick
+Widget.focusChanged
+Widget.anonname=0x75d4f47998
+Widget.key
+Widget.mouseWheel
+Widget.mouseDown
+Widget.mouseMove
+Widget.mouseUp
+Widget.tick
+*/
+
+
+// Mappings from '#fileID' to '#filePath':
+//   'wc/main.swift' => 'user/wc/main.swift'
+//   'wc/files.swift' => 'user/libwiffer/files.swift'
+//   'wc/gpu.swift' => 'user/libwiffer/gpu.swift'
+//   'wc/netcalls.swift' => 'abi/netcalls.swift'
+//   'wc/net.swift' => 'user/libwiffer/net.swift'
+//   'wc/runtime.swift' => 'user/libwiffer/runtime.swift'
+//   'wc/wiffer.swift' => 'user/libwiffer/wiffer.swift'
+//   'wc/syscalls.swift' => 'abi/syscalls.swift'
+//   'wc/asm.swift' => 'user/libwiffer/asm.swift'
+//   'wc/gpucalls.swift' => 'abi/gpucalls.swift'
+//   'wc/heap.swift' => 'heap.swift'
+
+

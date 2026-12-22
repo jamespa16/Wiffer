@@ -1,0 +1,2971 @@
+sil_stage raw
+
+import simd
+
+protocol P {
+}
+
+struct S {
+  init()
+}
+
+enum Never {
+}
+
+actor A {
+  @objc deinit
+  init()
+}
+
+@_hasStorage let trivialglobal: TStruct { get }
+
+var currentModel: Model { get }
+
+func cp()
+
+extension C : P {
+}
+
+class C : P {
+  deinit
+  init()
+}
+
+typealias Void = ()
+
+// arrayinit
+// Isolation: unspecified
+sil public_external [_semantics "array.init"] @arrayinit : $@convention(thin) () -> @owned ArrayInt {
+bb0:
+  unreachable                                     // id: %0
+} // end sil function 'arrayinit'
+
+sil_vtable C {
+  #C.field!modify: (C) -> @yield_once () yields (inout Int64) -> () : @CFieldModify	// CFieldModify
+}
+
+// testCowMutationPhi
+// Isolation: unspecified
+sil @testCowMutationPhi : $@convention(thin) (Builtin.BridgeObject) -> () {
+// %0                                             // users: %3, %2
+bb0(%0 : $Builtin.BridgeObject):
+  cond_br undef, bb1, bb2                         // id: %1
+
+bb1:                                              // Preds: bb0
+  br bb3(%0)                                      // id: %2
+
+bb2:                                              // Preds: bb0
+  (%3, %4) = begin_cow_mutation [native] %0       // user: %5
+  %5 = end_cow_mutation [keep_unique] %4          // user: %6
+  br bb3(%5)                                      // id: %6
+
+// %7                                             // users: %13, %8
+// Loop header
+bb3(%7 : $Builtin.BridgeObject):                  // Preds: bb4 bb2 bb1
+  %8 = unchecked_ref_cast %7 to $C                // user: %9
+  %9 = ref_tail_addr [immutable] %8, $Double      // users: %11, %10
+  %10 = load %9
+  %11 = load %9
+  cond_br undef, bb4, bb5                         // id: %12
+
+bb4:                                              // Preds: bb3
+  br bb3(%7)                                      // id: %13
+
+bb5:                                              // Preds: bb3
+  %14 = tuple ()                                  // user: %15
+  return %14                                      // id: %15
+} // end sil function 'testCowMutationPhi'
+
+// test_strong_copy_weak_value
+// Isolation: unspecified
+sil [ossa] [opaque] @test_strong_copy_weak_value : $@convention(thin) <T where T : AnyObject> (@in_guaranteed WeakBox<T>) -> @owned Optional<T> {
+// %0                                             // user: %1
+bb0(%0 : @guaranteed $WeakBox<T>):
+  %1 = struct_extract %0, #WeakBox.t              // user: %2
+  %2 = strong_copy_weak_value %1                  // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_strong_copy_weak_value'
+
+// test_weak_copy_value_1
+// Isolation: unspecified
+sil [ossa] [opaque] @test_weak_copy_value_1 : $@convention(thin) <T where T : AnyObject> (@owned Optional<T>) -> @out WeakBox<T> {
+// %0                                             // users: %2, %1
+bb0(%0 : @owned $Optional<T>):
+  %1 = weak_copy_value %0                         // user: %3
+  destroy_value %0                                // id: %2
+  %3 = struct $WeakBox<T> (%1)                    // user: %4
+  return %3                                       // id: %4
+} // end sil function 'test_weak_copy_value_1'
+
+// test_strong_copy_unowned_value
+// Isolation: unspecified
+sil [ossa] [opaque] @test_strong_copy_unowned_value : $@convention(thin) <T where T : AnyObject> (@in_guaranteed UnownedBox<T>) -> @owned T {
+// %0                                             // user: %1
+bb0(%0 : @guaranteed $UnownedBox<T>):
+  %1 = struct_extract %0, #UnownedBox.value       // user: %2
+  %2 = strong_copy_unowned_value %1               // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_strong_copy_unowned_value'
+
+// test_unowned_copy_value
+// Isolation: unspecified
+sil [ossa] [opaque] @test_unowned_copy_value : $@convention(thin) <T where T : AnyObject> (@owned T) -> @out UnownedBox<T> {
+// %0                                             // users: %2, %1
+bb0(%0 : @owned $T):
+  %1 = unowned_copy_value %0                      // user: %3
+  destroy_value %0                                // id: %2
+  %3 = struct $UnownedBox<T> (%1)                 // user: %4
+  return %3                                       // id: %4
+} // end sil function 'test_unowned_copy_value'
+
+// keep_dead_end
+// Isolation: unspecified
+sil [ossa] @keep_dead_end : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_box ${ var Int }                     // users: %4, %2
+  cond_br undef, bb1, bb2                         // id: %1
+
+bb1:                                              // Preds: bb0
+  dealloc_box [dead_end] %0                       // id: %2
+  unreachable                                     // id: %3
+
+bb2:                                              // Preds: bb0
+  dealloc_box %0                                  // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'keep_dead_end'
+
+// $blackhole
+// Isolation: unspecified
+sil hidden [noinline] [Onone] [ossa] @$blackhole : $@convention(thin) <T> (@in_guaranteed T) -> () {
+bb0(%0 : $*T):
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function '$blackhole'
+
+// dont_hoist_with_has_symbol_checks
+// Isolation: unspecified
+sil @dont_hoist_with_has_symbol_checks : $@convention(thin) <T> (@in T, Builtin.Int1) -> () {
+// %0                                             // users: %9, %5
+bb0(%0 : $*T, %1 : $Builtin.Int1):
+  %2 = has_symbol #FixedSize.init                 // user: %3
+  cond_br %2, bb1, bb2                            // id: %3
+
+bb1:                                              // Preds: bb0
+  %4 = alloc_stack $T                             // users: %7, %6, %5
+  copy_addr [take] %0 to [init] %4                // id: %5
+  destroy_addr %4                                 // id: %6
+  dealloc_stack %4                                // id: %7
+  br bb3                                          // id: %8
+
+bb2:                                              // Preds: bb0
+  destroy_addr %0                                 // id: %9
+  br bb3                                          // id: %10
+
+bb3:                                              // Preds: bb2 bb1
+  %11 = tuple ()                                  // user: %12
+  return %11                                      // id: %12
+} // end sil function 'dont_hoist_with_has_symbol_checks'
+
+// thunk for @callee_guaranteed () -> ()
+// Isolation: unspecified
+sil shared [transparent] [serialized] [reabstraction_thunk] [without_actually_escaping] @$sIg_Ieg_TR : $@convention(thin) (@noescape @callee_guaranteed () -> ()) -> () {
+// %0                                             // user: %1
+bb0(%0 : $@noescape @callee_guaranteed () -> ()):
+  %1 = apply %0() : $@noescape @callee_guaranteed () -> () // user: %2
+  return %1                                       // id: %2
+} // end sil function '$sIg_Ieg_TR'
+
+// releaseNone
+// Isolation: unspecified
+sil [releasenone] @releaseNone : $@convention(thin) () -> ()
+
+sil_vtable private_derived {
+  #private_base.foo: (private_base) -> () -> () : @private_derived_foo [override]	// private_derived_foo
+}
+
+sil_vtable internal_derived {
+  #internal_base.foo: (internal_base) -> () -> () : @internal_derived_foo [override]	// internal_derived_foo
+  #internal_base.bar: (internal_base) -> () -> () : @internal_derived_bar [override]	// internal_derived_bar
+}
+
+sil_vtable public_derived {
+  #public_base.foo: (public_base) -> () -> () : @public_derived_foo [override]	// public_derived_foo
+  #public_base.bar: (public_base) -> () -> () : @public_derived_bar [override]	// public_derived_bar
+  #public_base.baz: (public_base) -> () -> () : @public_derived_baz [override]	// public_derived_baz
+}
+
+// introducer_trivial
+// Isolation: unspecified
+sil [ossa] @introducer_trivial : $@convention(thin) () -> () {
+bb0:
+  %0 = enum $FakeOptional<C>, #FakeOptional.none!enumelt // user: %1; ownership: none
+  br bb1(%0)                                      // id: %1
+
+// %2                                             // user: %3
+bb1(%2 : @guaranteed $FakeOptional<C>):           // Preds: bb0
+  %3 = borrowed %2 from ()
+  specify_test "find_borrow_introducers %phi"     // id: %4
+  specify_test "borrow_introducers %phi"          // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'introducer_trivial'
+
+// testLoadBorrow
+// Isolation: unspecified
+sil [ossa] @testLoadBorrow : $@convention(thin) (@in_guaranteed C) -> () {
+// %0                                             // user: %2
+bb0(%0 : $*C):
+  specify_test "update_borrowed_from"             // id: %1
+  %2 = load_borrow %0                             // user: %3
+  br bb1(%2)                                      // id: %3
+
+// %4                                             // user: %5
+bb1(%4 : @reborrow $C):                           // Preds: bb0
+  end_borrow %4                                   // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'testLoadBorrow'
+
+sil_witness_table hidden <T where T : P> S2<T>: HasFoo module t_cast_optimizer_conditional_conformance {
+  method #HasFoo.foo: <Self where Self : HasFoo> (Self) -> () -> () : @witnessS2	// witnessS2
+  conditional_conformance (T: P): dependent T
+}
+
+// g_token
+sil_global private @g_token : $Builtin.Word
+
+// globalInitFn
+// Isolation: unspecified
+sil [global_init] @globalInitFn : $@convention(thin) () -> Builtin.RawPointer
+
+// foldFPToInt64
+// Isolation: unspecified
+sil @foldFPToInt64 : $@convention(thin) () -> Builtin.Int64 {
+bb0:
+  %0 = float_literal $Builtin.FPIEEE64, 0xC3E0000000000000 // -9.2233720368547758E+18 // user: %1
+  %1 = builtin "fptosi_FPIEEE64_Int64"(%0) : $Builtin.Int64 // user: %2
+  return %1                                       // id: %2
+} // end sil function 'foldFPToInt64'
+
+// isConcrete_true
+// Isolation: unspecified
+sil [canonical] @isConcrete_true : $@convention(thin) (@thin UInt.Type) -> Builtin.Int1 {
+// %0                                             // user: %1
+bb0(%0 : $@thin UInt.Type):
+  %1 = builtin "isConcrete"(%0) : $Builtin.Int1   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'isConcrete_true'
+
+// singleBlock
+// Isolation: unspecified
+sil [ossa] @singleBlock : $@convention(thin) (@owned Builtin.NativeObject) -> () {
+// %0                                             // users: %10, %2
+bb0(%0 : @owned $Builtin.NativeObject):
+  %1 = alloc_stack [lexical] [var_decl] $Builtin.NativeObject, let, name "myName" // users: %9, %8, %5, %3
+  %2 = copy_value %0                              // user: %3
+  store %2 to [init] %1                           // id: %3
+  %4 = alloc_stack $Builtin.NativeObject          // users: %7, %6, %5
+  mark_unresolved_move_addr %1 to %4              // id: %5
+  destroy_addr %4                                 // id: %6
+  dealloc_stack %4                                // id: %7
+  destroy_addr %1                                 // id: %8
+  dealloc_stack %1                                // id: %9
+  destroy_value %0                                // id: %10
+  %11 = tuple ()                                  // user: %12
+  return %11                                      // id: %12
+} // end sil function 'singleBlock'
+
+// test_add_cancellation_handler
+// Isolation: unspecified
+sil [ossa] @test_add_cancellation_handler : $@convention(thin) @async () -> () {
+bb0:
+  %0 = partial_apply [on_stack] undef() : $@convention(thin) @Sendable () -> () // users: %3, %1
+  %1 = builtin "taskAddCancellationHandler"(%0) : $UnsafeRawPointer // user: %2
+  %2 = builtin "taskRemoveCancellationHandler"(%1) : $()
+  destroy_value %0                                // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'test_add_cancellation_handler'
+
+// get_inner_addr
+// Isolation: unspecified
+sil @get_inner_addr : $@convention(thin) (@in_guaranteed Outer) -> @guaranteed_address Inner
+
+// retain_only
+// Isolation: unspecified
+sil [ossa] @retain_only : $@convention(thin) () -> @owned XX {
+bb0:
+  %0 = global_addr @ggs : $*Storage               // user: %1
+  %1 = address_to_pointer %0 to $Builtin.RawPointer // user: %2
+  %2 = raw_pointer_to_ref [immortal] %1 to $XX    // user: %3; ownership: none
+  %3 = copy_value %2                              // user: %4
+  return %3                                       // id: %4
+} // end sil function 'retain_only'
+
+// Bar.__allocating_init(_:)
+// Isolation: unspecified
+sil hidden [ossa] @_TFC4test3BarCfMS0_FT_S0_ : $@convention(thin) (@thick Bar.Type) -> @owned Bar {
+bb0(%0 : $@thick Bar.Type):
+  %1 = alloc_ref [objc] $Bar                      // user: %3
+  // function_ref Bar.init(_:)
+  %2 = function_ref @_TFC4test3BarcfMS0_FT_S0_ : $@convention(method) (@owned Bar) -> @owned Bar // user: %3
+  %3 = apply %2(%1) : $@convention(method) (@owned Bar) -> @owned Bar // user: %4
+  return %3                                       // id: %4
+} // end sil function '_TFC4test3BarCfMS0_FT_S0_'
+
+// Bar.__deallocating_deinit
+// Isolation: unspecified
+sil hidden [ossa] @_TFC4test3BarD : $@convention(method) (@owned Bar) -> () {
+// %0                                             // users: %3, %2, %1
+bb0(%0 : @owned $Bar):
+  debug_value %0, let, name "self"                // id: %1
+  %2 = objc_super_method %0, #NSObject.deinit!deallocator.foreign : (NSObject) -> () -> (), $@convention(objc_method) (NSObject) -> () // user: %4
+  %3 = upcast %0 to $NSObject                     // users: %5, %4
+  %4 = apply %2(%3) : $@convention(objc_method) (NSObject) -> ()
+  destroy_value %3                                // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function '_TFC4test3BarD'
+
+// dont_remove_signed_accesses
+// Isolation: unspecified
+sil [ossa] @dont_remove_signed_accesses : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref $MyClass                         // users: %8, %1
+  %1 = begin_borrow %0                            // users: %7, %2
+  %2 = ref_element_addr %1, #MyClass.x            // user: %4
+  %3 = integer_literal $Builtin.Int64, 0          // user: %5
+  %4 = begin_access [modify] [signed] %2          // users: %6, %5
+  store %3 to [trivial] %4                        // id: %5
+  end_access %4                                   // id: %6
+  end_borrow %1                                   // id: %7
+  destroy_value %0                                // id: %8
+  %9 = tuple ()                                   // user: %10
+  return %9                                       // id: %10
+} // end sil function 'dont_remove_signed_accesses'
+
+// no_real_uses
+// Isolation: unspecified
+sil [ossa] @no_real_uses : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_stack [dynamic_lifetime] $Builtin.Int32 // users: %2, %1
+  debug_value %0, let, name "x", argno 1, expr op_deref // id: %1
+  dealloc_stack %0                                // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'no_real_uses'
+
+// test_unwind
+// Isolation: unspecified
+sil @test_unwind : $@yield_once @convention(thin) () -> @yields () {
+bb0:
+  specify_test "deadendblocks"                    // id: %0
+  %1 = tuple ()                                   // user: %2
+  yield %1, resume bb1, unwind bb2                // id: %2
+
+bb1:                                              // Preds: bb0
+  unreachable                                     // id: %3
+
+bb2:                                              // Preds: bb0
+  unwind                                          // id: %4
+} // end sil function 'test_unwind'
+
+// empty_tuple_di1
+// Isolation: unspecified
+sil hidden [ossa] @empty_tuple_di1 : $@convention(thin) () -> @out () {
+// %0                                             // user: %1
+bb0(%0 : $*()):
+  %1 = mark_uninitialized [out] %0                // user: %3
+  %2 = tuple ()
+  %3 = begin_access [modify] [static] %1          // user: %4
+  end_access %3                                   // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'empty_tuple_di1'
+
+// test_delegating_box_release
+// Isolation: unspecified
+sil [ossa] @test_delegating_box_release : $@convention(method) (@owned RootClassWithNontrivialStoredProperties) -> () {
+// %0                                             // user: %4
+bb0(%0 : @owned $RootClassWithNontrivialStoredProperties):
+  %1 = alloc_box $<τ_0_0> { var τ_0_0 } <RootClassWithNontrivialStoredProperties> // user: %2
+  %2 = mark_uninitialized [delegatingselfallocated] %1 // users: %5, %3
+  %3 = project_box %2, 0                          // user: %4
+  store %0 to [init] %3                           // id: %4
+  destroy_value %2                                // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'test_delegating_box_release'
+
+// test_self_uninit_use_in_delegating_init
+// Isolation: unspecified
+sil hidden [ossa] @test_self_uninit_use_in_delegating_init : $@convention(method) (@thick MyClass4.Type) -> @owned MyClass4 {
+bb0(%0 : $@thick MyClass4.Type):
+  %1 = alloc_stack $MyClass4, let, name "self"    // users: %7, %2
+  %2 = mark_uninitialized [delegatingself] %1     // users: %6, %5, %3
+  %3 = load_borrow %2                             // user: %4
+  end_borrow %3                                   // id: %4
+  %5 = load [copy] %2                             // user: %8
+  destroy_addr %2                                 // id: %6
+  dealloc_stack %1                                // id: %7
+  return %5                                       // id: %8
+} // end sil function 'test_self_uninit_use_in_delegating_init'
+
+// test_derived_release
+// Isolation: unspecified
+sil [ossa] @test_derived_release : $@convention(method) (@owned DerivedClassWithNontrivialStoredProperties) -> () {
+// %0                                             // user: %3
+bb0(%0 : @owned $DerivedClassWithNontrivialStoredProperties):
+  %1 = alloc_stack $DerivedClassWithNontrivialStoredProperties // users: %5, %2
+  %2 = mark_uninitialized [derivedself] %1        // users: %4, %3
+  store %0 to [init] %2                           // id: %3
+  destroy_addr %2                                 // id: %4
+  dealloc_stack %1                                // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'test_derived_release'
+
+// closureTakeVal
+// Isolation: unspecified
+sil @closureTakeVal : $@convention(thin) (@guaranteed { let S }) -> ()
+
+// global_var
+sil_global shared @global_var : $Builtin.Int32
+
+sil_moveonlydeinit E {
+  @e_deinit	// e_deinit
+}
+
+// witness_thunk
+// Isolation: unspecified
+sil hidden_external [transparent] [thunk] @witness_thunk : $@convention(witness_method: P) <τ_0_0><τ_1_0, τ_1_1 where τ_0_0 : C<τ_1_0, τ_1_1>> (@in_guaranteed τ_0_0) -> ()
+
+sil_witness_table ConformingStruct: ResilientProtocol module t_devirt_default_witness_method {
+  method #ResilientProtocol.defaultA: <Self where Self : ResilientProtocol> (Self) -> () -> () : @defaultA	// defaultA
+}
+
+// s6_deinit
+// Isolation: unspecified
+sil hidden [ossa] @s6_deinit : $@convention(method) (@owned S6) -> () {
+// %0                                             // user: %1
+bb0(%0 : @owned $S6):
+  %1 = drop_deinit %0                             // user: %2
+  destructure_struct %1                           // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 's6_deinit'
+
+sil_witness_table hidden Int64: CanAdd module t_devirt_static_witness_method {
+  method #CanAdd."+": <Self where Self : CanAdd> (Self.Type) -> (Self, Self) -> Self : @operator_plus_static_non_generic_witness	// operator_plus_static_non_generic_witness
+}
+
+sil_witness_table CP1: P module t_devirt_try_apply {
+  method #P.foo: <Self where Self : P> (Self) -> () throws -> Int32 : @_TTWC16devirt_try_apply3CP1S_1PS_FS1_3foouRq_S1__fq_FzT_Vs5Int32	// _TTWC16devirt_try_apply3CP1S_1PS_FS1_3foouRq_S1__fq_FzT_Vs5Int32
+}
+
+sil_vtable C {
+  #B.foo: (B.Type) -> () -> Int : @_TZFC4metaP33_7026FC13D35FB9700BACF693F51A99011B3foofMS0_FT_Si [inherited]	// static B.foo(_:)
+}
+
+sil_vtable [serialized] B {
+  #B.foo: (B) -> () -> Int64 : @foo	// foo
+}
+
+// constant_fold_switch_value
+// Isolation: unspecified
+sil @constant_fold_switch_value : $@convention(thin) (Int) -> Int {
+// %0                                             // user: %7
+bb0(%0 : $Int):
+  %1 = integer_literal $Builtin.Word, 2           // user: %4
+  %2 = integer_literal $Builtin.Word, 1           // user: %4
+  %3 = integer_literal $Builtin.Word, 2           // user: %4
+  switch_value %1, case %2: bb1, case %3: bb2     // id: %4
+
+bb1:                                              // Preds: bb0
+  br bb3                                          // id: %5
+
+bb2:                                              // Preds: bb0
+  br bb3                                          // id: %6
+
+bb3:                                              // Preds: bb2 bb1
+  return %0                                       // id: %7
+} // end sil function 'constant_fold_switch_value'
+
+// not_escaping_argument
+// Isolation: unspecified
+sil @not_escaping_argument : $@convention(thin) (@guaranteed Z) -> () {
+[%0: noescape! **]
+// %0                                             // user: %1
+bb0(%0 : $Z):
+  %1 = ref_element_addr %0, #Z.y                  // user: %3
+  %2 = global_addr @globalY : $*Y                 // user: %3
+  copy_addr %2 to [init] %1                       // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'not_escaping_argument'
+
+// array_adopt_storage_class
+// Isolation: unspecified
+sil @array_adopt_storage_class : $@convention(method) (@owned _ContiguousArrayStorage<X>, Int, @thin Array<X>.Type) -> (@owned Array<X>, UnsafeMutablePointer<X>) {
+[%0: escape! => %r.0.v**, escape c*.v** => %r.0.v**.c*.v**, escape c*.v** => %r.1.v**]
+} // end sil function 'array_adopt_storage_class'
+
+// closure5
+// Isolation: unspecified
+sil @closure5 : $@convention(thin) (@guaranteed Y, @guaranteed X) -> () {
+[%1: escape -> %0, noescape]
+} // end sil function 'closure5'
+
+// unchecked_ownership_conversion
+// Isolation: unspecified
+sil [ossa] @unchecked_ownership_conversion : $@convention(thin) () -> @owned F {
+bb0:
+  specify_test "escape_info"                      // id: %0
+  %1 = alloc_ref $Y                               // user: %5
+  %2 = alloc_ref $F                               // users: %6, %3
+  %3 = unchecked_ownership_conversion %2, @owned to @none // user: %4; ownership: none
+  %4 = ref_element_addr %3, #F.y                  // user: %5
+  store %1 to [init] %4                           // id: %5
+  return %2                                       // id: %6
+} // end sil function 'unchecked_ownership_conversion'
+
+// inlinedEnumValue
+// Isolation: unspecified
+sil hidden [ossa] @inlinedEnumValue : $@convention(thin) (@in Optional<Int>, Int) -> Int {
+// %0                                             // user: %2
+bb0(%0 : $*Optional<Int>, %1 : $Int):
+  %2 = unchecked_inplace_enum_data_addr %0, #Optional.some!enumelt // user: %3
+  %3 = begin_access [read] [static] %2            // users: %5, %4
+  %4 = load [trivial] %3                          // user: %6
+  end_access %3                                   // id: %5
+  return %4                                       // id: %6
+} // end sil function 'inlinedEnumValue'
+
+// run
+// Isolation: unspecified
+sil hidden [ossa] @run : $@convention(method) (@inout Agg) -> () {
+// %0                                             // users: %3, %1
+bb0(%0 : $*Agg):
+  %1 = begin_access [modify] [unknown] %0         // users: %7, %6, %2
+  %2 = struct_element_addr %1, #Agg.foo
+  %3 = begin_access [read] [unknown] %0           // users: %5, %4
+  %4 = struct_element_addr %3, #Agg.bar
+  end_access %3                                   // id: %5
+  end_cow_mutation_addr %1                        // id: %6
+  end_access %1                                   // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function 'run'
+
+sil_witness_table ConcreteClass: ClassProto module t_existential_specializer_class_guaranteed_destroy {
+  method #ClassProto.doSomething: <Self where Self : ClassProto> (Self) -> () -> () : @ConcreteClass_doSomething_witness	// ConcreteClass_doSomething_witness
+}
+
+sil_witness_table ClassC: ClassP module t_existential_transform_extras_ossa {
+}
+
+sil_witness_table hidden Klass1: P module t_existential_transform_extras {
+  method #P.foo: <Self where Self : P> (Self) -> () -> Int32 : nil
+}
+
+sil_witness_table BBB: PPP module t_existential_type_propagation {
+  method #PPP.foo: <Self where Self : PPP> (Self) -> () -> () : @_TTWC4nix23XXXS_3PPPS_FS1_3foofT_T_	// protocol witness for PPP.foo() in conformance XXX
+}
+
+// ending_is_ending
+// Isolation: unspecified
+sil [ossa] @ending_is_ending : $@convention(thin) () -> () {
+bb0:
+  %0 = apply undef() : $@convention(thin) () -> S
+  specify_test "fs_ssa_use_liveness\n    %val 0 1\n    uses:\n      @instruction ending 0 1" // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'ending_is_ending'
+
+sil_witness_table SP: P module t_function_uses_unit {
+  method #P.witness: <Self where Self : P> (Self) -> () -> () : @witness	// witness
+  method #P.witness2: <Self where Self : P> (Self) -> () -> () : @witness2	// witness2
+}
+
+sil_witness_table SP2: P module t_function_uses_unit {
+  method #P.witness: <Self where Self : P> (Self) -> () -> () : @witness	// witness
+  method #P.witness2: <Self where Self : P> (Self) -> () -> () : @witness2	// witness2
+}
+
+// borrow_data1
+// Isolation: unspecified
+sil [ossa] @borrow_data1 : $@convention(method) (@in_guaranteed S) -> @guaranteed X {
+// %0                                             // user: %1
+bb0(%0 : $*S):
+  %1 = struct_element_addr %0, #S.x               // user: %2
+  %2 = load_borrow %1                             // users: %3, %3
+  return_borrow %2 from_scopes (%2)               // id: %3
+} // end sil function 'borrow_data1'
+
+// caller
+// Isolation: unspecified
+sil [Osize] @caller : $@convention(thin) () -> () {
+bb0:
+  // function_ref callee
+  %0 = function_ref @callee : $@convention(thin) () -> () // user: %1
+  %1 = apply %0() : $@convention(thin) () -> ()
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'caller'
+
+// Test.init(v:)
+// Isolation: unspecified
+sil hidden [ossa] @$s14init_accessors4TestV1vACSi_tcfC : $@convention(method) (Int, @thin Test.Type) -> Test {
+// %0                                             // users: %10, %5
+bb0(%0 : $Int, %1 : $@thin Test.Type):
+  %2 = alloc_box ${ var Test }, var, name "self"  // user: %3
+  %3 = mark_uninitialized [rootself] %2           // users: %14, %4
+  %4 = project_box %3, 0                          // users: %13, %6
+  debug_value %0, let, name "v", argno 1          // id: %5
+  %6 = begin_access [modify] [unknown] %4         // users: %11, %10, %9
+  // function_ref Test.x.init
+  %7 = function_ref @$s14init_accessors4TestV1xSivi : $@convention(thin) (Int) -> @out Int // user: %10
+  // function_ref Test.x.setter
+  %8 = function_ref @$s14init_accessors4TestV1xSivs : $@convention(method) (Int, @inout Test) -> () // user: %9
+  %9 = partial_apply [callee_guaranteed] %8(%6) : $@convention(method) (Int, @inout Test) -> () // users: %12, %10
+  assign_or_init #Test.x, self %6, value %0, init %7, set %9 // id: %10
+  end_access %6                                   // id: %11
+  destroy_value %9                                // id: %12
+  %13 = load [trivial] %4                         // user: %15
+  destroy_value %3                                // id: %14
+  return %13                                      // id: %15
+} // end sil function '$s14init_accessors4TestV1vACSi_tcfC'
+
+// globalinit_with_undef
+// Isolation: unspecified
+sil [global_init_once_fn] [ossa] @globalinit_with_undef : $@convention(c) () -> () {
+bb0:
+  alloc_global @empty_global                      // id: %0
+  %1 = global_addr @empty_global : $*GenericStruct<()> // user: %3
+  %2 = struct $GenericStruct<()> (undef : $())    // user: %3
+  store %2 to [trivial] %1                        // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'globalinit_with_undef'
+
+// globalinit_nested_struct
+// Isolation: unspecified
+sil [global_init_once_fn] @globalinit_nested_struct : $@convention(c) () -> () {
+bb0:
+  alloc_global @go                                // id: %0
+  %1 = global_addr @go : $*Outer                  // user: %6
+  %2 = integer_literal $Builtin.Int32, 2          // user: %3
+  %3 = struct $Int32 (%2)                         // users: %5, %5, %4
+  %4 = struct $TStruct (%3)                       // user: %5
+  %5 = struct $Outer (%3, %4, %3)                 // user: %6
+  store %5 to %1                                  // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'globalinit_nested_struct'
+
+// globalinit_no_load
+// Isolation: unspecified
+sil [global_init_once_fn] [ossa] @globalinit_no_load : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @gint                              // id: %1
+  %2 = global_addr @gint : $*Int32                // user: %14
+  %3 = alloc_stack $Builtin.FixedArray<2, Int32>  // users: %13, %4
+  %4 = vector_base_addr %3                        // users: %9, %7
+  %5 = integer_literal $Builtin.Int32, 1          // user: %6
+  %6 = struct $Int32 (%5)                         // users: %14, %7
+  store %6 to [trivial] %4                        // id: %7
+  %8 = integer_literal $Builtin.Word, 1           // user: %9
+  %9 = index_addr [projection] %4, %8             // user: %12
+  %10 = integer_literal $Builtin.Int32, 2         // user: %11
+  %11 = struct $Int32 (%10)                       // user: %12
+  store %11 to [trivial] %9                       // id: %12
+  dealloc_stack %3                                // id: %13
+  store %6 to [trivial] %2                        // id: %14
+  %15 = tuple ()                                  // user: %16
+  return %15                                      // id: %16
+} // end sil function 'globalinit_no_load'
+
+// no_globalinit_empty_inline_array
+// Isolation: unspecified
+sil [global_init_once_fn] [ossa] @no_globalinit_empty_inline_array : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @empty_inline_array                // id: %1
+  %2 = global_addr @empty_inline_array : $*InlineArray<0, Int32> // user: %8
+  %3 = alloc_stack $Builtin.FixedArray<0, Int32>  // users: %7, %5, %4
+  %4 = vector_base_addr %3
+  %5 = load [trivial] %3                          // user: %6
+  %6 = struct $InlineArray<0, Int32> (%5)         // user: %8
+  dealloc_stack %3                                // id: %7
+  store %6 to [trivial] %2                        // id: %8
+  %9 = tuple ()                                   // user: %10
+  return %9                                       // id: %10
+} // end sil function 'no_globalinit_empty_inline_array'
+
+// no_globalinit_inline_array_empty_elements
+// Isolation: unspecified
+sil [global_init_once_fn] [ossa] @no_globalinit_inline_array_empty_elements : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @inline_array_empty_elements       // id: %1
+  %2 = global_addr @inline_array_empty_elements : $*InlineArray<3, ()> // user: %12
+  %3 = alloc_stack $Builtin.FixedArray<3, ()>     // users: %11, %9, %4
+  %4 = vector_base_addr %3                        // user: %6
+  %5 = integer_literal $Builtin.Word, 2           // user: %6
+  %6 = index_addr [projection] %4, %5             // user: %8
+  %7 = tuple ()                                   // user: %8
+  store %7 to [trivial] %6                        // id: %8
+  %9 = load [trivial] %3                          // user: %10
+  %10 = struct $InlineArray<3, ()> (%9)           // user: %12
+  dealloc_stack %3                                // id: %11
+  store %10 to [trivial] %2                       // id: %12
+  %13 = tuple ()                                  // user: %14
+  return %13                                      // id: %14
+} // end sil function 'no_globalinit_inline_array_empty_elements'
+
+// globalinit_raw_layout
+// Isolation: unspecified
+sil [global_init_once_fn] [ossa] @globalinit_raw_layout : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @graw                              // id: %1
+  %2 = global_addr @graw : $*Raw                  // user: %5
+  %3 = integer_literal $Builtin.Int32, 1          // user: %4
+  %4 = struct $Int32 (%3)                         // user: %7
+  %5 = builtin "addressOfRawLayout"<Raw>(%2) : $Builtin.RawPointer // user: %6
+  %6 = pointer_to_address %5 to $*Int32           // user: %7
+  store %4 to [trivial] %6                        // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function 'globalinit_raw_layout'
+
+// class_target
+// Isolation: unspecified
+sil [heuristic_always_inline] @class_target : $@convention(method) (@guaranteed C) -> Builtin.Int1 {
+bb0(%0 : $C):
+  %1 = integer_literal $Builtin.Int1, -1          // user: %2
+  return %1                                       // id: %2
+} // end sil function 'class_target'
+
+// doStuff
+// Isolation: unspecified
+sil shared [signature_optimized_thunk] [heuristic_always_inline] @doStuff : $@convention(thin) <τ_0_0 where τ_0_0 : OtherProto> (@in_guaranteed τ_0_0) -> () {
+// %0                                             // user: %2
+bb0(%0 : $*τ_0_0):
+  // function_ref dootherstuff
+  %1 = function_ref @dootherstuff : $@convention(thin) <τ_0_0 where τ_0_0 : OtherProto> (@in_guaranteed τ_0_0) -> () // user: %2
+  %2 = apply %1<τ_0_0>(%0) : $@convention(thin) <τ_0_0 where τ_0_0 : OtherProto> (@in_guaranteed τ_0_0) -> () // user: %3
+  return %2                                       // id: %3
+} // end sil function 'doStuff'
+
+// callee_guaranteed_lexical
+// Isolation: unspecified
+sil [heuristic_always_inline] [ossa] @callee_guaranteed_lexical : $@convention(thin) (@guaranteed InferredEagerD2S1) -> () {
+bb0(%0 : @_lexical @guaranteed $InferredEagerD2S1):
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'callee_guaranteed_lexical'
+
+// gg
+sil_global public_external [let] @gg : $AnyObject
+
+// diagnose_unknown_storage
+// Isolation: unspecified
+sil [ossa] @diagnose_unknown_storage : $@convention(thin) () -> () {
+bb0:
+  // function_ref getK
+  %0 = function_ref @getK : $@convention(thin) () -> @owned K // user: %4
+  %1 = global_addr @globalK : $*K                 // users: %6, %5, %3
+  specify_test "lifetime_resolution_diagnose"     // id: %2
+  assign undef to [init] %1                       // id: %3
+  %4 = apply %0() : $@convention(thin) () -> @owned K // user: %6
+  diagnose [let_reinit] %1                        // id: %5
+  store %4 to [assign] %1                         // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'diagnose_unknown_storage'
+
+// extract_then_hop
+// Isolation: unspecified
+sil [ossa] @extract_then_hop : $@convention(thin) @async (@guaranteed MyActor) -> Builtin.Executor {
+// %0                                             // users: %2, %1
+bb0(%0 : @guaranteed $MyActor):
+  %1 = extract_executor %0                        // user: %3
+  hop_to_executor %0                              // id: %2
+  return %1                                       // id: %3
+} // end sil function 'extract_then_hop'
+
+// tuple_addr_constructor_mixed_init
+// Isolation: unspecified
+sil [ossa] @tuple_addr_constructor_mixed_init : $@convention(thin) (@in Builtin.NativeObject, @owned Builtin.NativeObject) -> () {
+// %0                                             // user: %3
+// %1                                             // user: %3
+bb0(%0 : $*Builtin.NativeObject, %1 : @owned $Builtin.NativeObject):
+  %2 = alloc_stack $(Builtin.NativeObject, Builtin.NativeObject) // users: %5, %4, %3
+  tuple_addr_constructor [init] %2 with (%0, %1)  // id: %3
+  destroy_addr %2                                 // id: %4
+  dealloc_stack %2                                // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'tuple_addr_constructor_mixed_init'
+
+// tuple_addr_constructor_mixed_assign
+// Isolation: unspecified
+sil [ossa] @tuple_addr_constructor_mixed_assign : $@convention(thin) (@in Builtin.NativeObject, @in (Builtin.NativeObject, Builtin.NativeObject), @owned Builtin.NativeObject) -> () {
+// %0                                             // user: %5
+// %1                                             // user: %4
+// %2                                             // user: %5
+bb0(%0 : $*Builtin.NativeObject, %1 : $*(Builtin.NativeObject, Builtin.NativeObject), %2 : @owned $Builtin.NativeObject):
+  %3 = alloc_stack $(Builtin.NativeObject, Builtin.NativeObject) // users: %7, %6, %5, %4
+  copy_addr [take] %1 to [init] %3                // id: %4
+  tuple_addr_constructor [assign] %3 with (%0, %2) // id: %5
+  destroy_addr %3                                 // id: %6
+  dealloc_stack %3                                // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function 'tuple_addr_constructor_mixed_assign'
+
+// klass_alloc_init
+// Isolation: unspecified
+sil [exact_self_class] @klass_alloc_init : $@convention(method) (@thick Klass.Type) -> @owned Klass
+
+sil_witness_table private S: P module t_mandatory_devirt_witness_method {
+  method #P.foo: <Self where Self : P> (Self) -> () -> () : @S_foo_thunk	// S_foo_thunk
+}
+
+// unmanaged_rr_callee
+// Isolation: unspecified
+sil [transparent] [ossa] @unmanaged_rr_callee : $@convention(thin) (@guaranteed Klass) -> () {
+// %0                                             // user: %1
+bb0(%0 : @guaranteed $Klass):
+  unmanaged_autorelease_value %0                  // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'unmanaged_rr_callee'
+
+// unmanaged_rr_callee
+// Isolation: unspecified
+sil [transparent] [ossa] @unmanaged_rr_callee : $@convention(thin) (@guaranteed Builtin.NativeObject) -> () {
+// %0                                             // users: %2, %1
+bb0(%0 : @guaranteed $Builtin.NativeObject):
+  unmanaged_retain_value %0                       // id: %1
+  unmanaged_release_value %0                      // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'unmanaged_rr_callee'
+
+// discard
+// Isolation: unspecified
+sil [transparent] [ossa] @discard : $@convention(thin) (@owned @once @callee_owned () -> ()) -> @owned @callable(once) @callee_owned () -> () {
+// %0                                             // user: %1
+bb0(%0 : @owned $@once @callee_owned () -> ()):
+  %1 = convert_function %0 to [without_actually_discarding] $@callable(once) @callee_owned () -> () // user: %2
+  return %1                                       // id: %2
+} // end sil function 'discard'
+
+sil_vtable X {
+  #X.foo: <E where E : Error> (X) -> (E.Type) throws(E) -> () : @X_foo	// X_foo
+}
+
+// external_global_init_once
+// Isolation: unspecified
+sil [global_init_once_fn] [no_locks] @external_global_init_once : $@convention(c) () -> ()
+
+// get_span
+// Isolation: unspecified
+sil @get_span : $@convention(thin) (UnsafeRawPointer) -> @lifetime(borrow 0) Span<Int>
+
+// dead_end_with_no_use
+// Isolation: unspecified
+sil [ossa] @dead_end_with_no_use : $@convention(thin) (@owned String) -> () {
+// %0                                             // user: %1
+bb0(%0 : @owned $String):
+  destroy_value [dead_end] %0                     // id: %1
+  unreachable                                     // id: %2
+} // end sil function 'dead_end_with_no_use'
+
+// testDeinitAccess
+// Isolation: unspecified
+sil [ossa] @testDeinitAccess : $@convention(thin) (@in Builtin.Int32) -> () {
+// %0                                             // user: %2
+bb0(%0 : $*Builtin.Int32):
+  specify_test "memory_effects"                   // id: %1
+  %2 = begin_access [deinit] [static] %0          // user: %3
+  end_access %2                                   // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'testDeinitAccess'
+
+// testInitAccess
+// Isolation: unspecified
+sil [ossa] @testInitAccess : $@convention(thin) (Builtin.Int32) -> @out Builtin.Int32 {
+// %0                                             // users: %6, %3
+// %1                                             // user: %4
+bb0(%0 : $*Builtin.Int32, %1 : $Builtin.Int32):
+  specify_test "memory_effects"                   // id: %2
+  %3 = begin_access [init] [static] %0            // users: %5, %4
+  store %1 to [trivial] %3                        // id: %4
+  end_access %3                                   // id: %5
+  %6 = load [trivial] %0
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'testInitAccess'
+
+// test_release_of_class_with_let
+// Isolation: unspecified
+sil @test_release_of_class_with_let : $@convention(thin) (@owned CL) -> () {
+// %0                                             // users: %3, %2
+bb0(%0 : $CL):
+  specify_test "memory_effects"                   // id: %1
+  %2 = ref_element_addr [immutable] %0, #CL.x
+  strong_release %0                               // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'test_release_of_class_with_let'
+
+// stackedMarksInitableButNotConsumable
+// Isolation: unspecified
+sil [ossa] @stackedMarksInitableButNotConsumable : $@convention(thin) (@owned NC) -> () {
+// %0                                             // user: %3
+bb0(%0 : @owned $NC):
+  %1 = alloc_stack $NC                            // users: %10, %2
+  %2 = mark_unresolved_non_copyable_value [initable_but_not_consumable] %1 // users: %4, %3
+  store %0 to [init] %2                           // id: %3
+  %4 = mark_unresolved_non_copyable_value [no_consume_or_assign] %2 // users: %9, %5
+  %5 = load_borrow %4                             // users: %8, %7
+  // function_ref readNC
+  %6 = function_ref @readNC : $@convention(thin) (@guaranteed NC) -> () // user: %7
+  %7 = apply %6(%5) : $@convention(thin) (@guaranteed NC) -> ()
+  end_borrow %5                                   // id: %8
+  destroy_addr %4                                 // id: %9
+  dealloc_stack %1                                // id: %10
+  %11 = tuple ()                                  // user: %12
+  return %11                                      // id: %12
+} // end sil function 'stackedMarksInitableButNotConsumable'
+
+// stackedMarksDebugValueOnInnerMark
+// Isolation: unspecified
+sil [ossa] @stackedMarksDebugValueOnInnerMark : $@convention(thin) () -> () {
+bb0:
+  cond_br undef, bb1, bb2                         // id: %0
+
+bb1:                                              // Preds: bb0
+  br bb3                                          // id: %1
+
+bb2:                                              // Preds: bb0
+  %2 = alloc_stack [lexical] $NC, let, name "x"   // users: %12, %3
+  %3 = mark_unresolved_non_copyable_value [consumable_and_assignable] %2 // users: %11, %7, %6
+  // function_ref getNC
+  %4 = function_ref @getNC : $@convention(thin) () -> @owned NC // user: %5
+  %5 = apply %4() : $@convention(thin) () -> @owned NC // user: %6
+  store %5 to [init] %3                           // id: %6
+  %7 = mark_unresolved_non_copyable_value [strict] [no_consume_or_assign] %3 // users: %9, %8
+  debug_value %7, let, name "y", expr op_deref    // id: %8
+  %9 = load_borrow %7                             // user: %10
+  end_borrow %9                                   // id: %10
+  destroy_addr %3                                 // id: %11
+  dealloc_stack %2                                // id: %12
+  br bb3                                          // id: %13
+
+bb3:                                              // Preds: bb2 bb1
+  %14 = tuple ()                                  // user: %15
+  return %14                                      // id: %15
+} // end sil function 'stackedMarksDebugValueOnInnerMark'
+
+// test_global_addr_write_use
+// Isolation: unspecified
+sil [ossa] @test_global_addr_write_use : $@convention(thin) () -> () {
+bb0:
+  // function_ref getNonTrivialStruct
+  %0 = function_ref @getNonTrivialStruct : $@convention(thin) () -> @owned NonTrivialStruct // user: %1
+  %1 = apply %0() : $@convention(thin) () -> @owned NonTrivialStruct // user: %5
+  %2 = global_addr @$s23moveonly_addresschecker9varGlobalAA16NonTrivialStructVvp : $*NonTrivialStruct // user: %3
+  %3 = begin_access [modify] [dynamic] %2         // users: %6, %4
+  %4 = mark_unresolved_non_copyable_value [assignable_but_not_consumable] %3 // user: %5
+  store %1 to [assign] %4                         // id: %5
+  end_access %3                                   // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'test_global_addr_write_use'
+
+// MutableSpan<>.init()
+// Isolation: unspecified
+sil @$ss11MutableSpanVsRi_zrlEAByxGycfC : $@convention(method) <τ_0_0 where τ_0_0 : ~Copyable> (@thin MutableSpan<τ_0_0>.Type) -> @lifetime(immortal) @owned MutableSpan<τ_0_0>
+
+// existential_box
+// Isolation: unspecified
+sil [ossa] @existential_box : $@convention(thin) (@guaranteed any Error) -> () {
+// %0                                             // user: %1
+bb0(%0 : @guaranteed $any Error):
+  %1 = copyable_to_moveonlywrapper [guaranteed] %0 // user: %2
+  %2 = open_existential_box %1 to $*@opened(1, any Error) Self
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'existential_box'
+
+// test_read_borrow
+// Isolation: unspecified
+sil hidden [ossa] @test_read_borrow : $@convention(thin) (@inout SNC) -> () {
+// %0                                             // users: %2, %1
+bb0(%0 : $*SNC):
+  debug_value %0, var, name "snc", argno 1, expr op_deref // id: %1
+  %2 = mark_unresolved_non_copyable_value [consumable_and_assignable] %0 // user: %3
+  %3 = begin_access [read] [static] %2            // users: %15, %9, %4
+  %4 = load_borrow [unchecked] %3                 // users: %14, %6
+  // function_ref unsafeAddressor
+  %5 = function_ref @unsafeAddressor : $@convention(method) (@guaranteed SNC) -> UnsafePointer<NC> // user: %6
+  %6 = apply %5(%4) : $@convention(method) (@guaranteed SNC) -> UnsafePointer<NC> // user: %7
+  %7 = struct_extract %6, #UnsafePointer._rawValue // user: %8
+  %8 = pointer_to_address %7 to [strict] $*NC     // user: %9
+  %9 = mark_dependence [nonescaping] %8 on %3     // user: %10
+  %10 = begin_access [read] [unsafe] %9           // users: %13, %11
+  %11 = mark_unresolved_non_copyable_value [no_consume_or_assign] %10 // user: %12
+  %12 = load [copy] %11                           // user: %17
+  end_access %10                                  // id: %13
+  end_borrow %4                                   // id: %14
+  end_access %3                                   // id: %15
+  // function_ref consumeNC
+  %16 = function_ref @consumeNC : $@convention(thin) (@owned NC) -> () // user: %17
+  %17 = apply %16(%12) : $@convention(thin) (@owned NC) -> ()
+  %18 = tuple ()                                  // user: %19
+  return %18                                      // id: %19
+} // end sil function 'test_read_borrow'
+
+// ignore_use_apply
+// Isolation: unspecified
+sil @ignore_use_apply : $@convention(thin) () -> () {
+bb0:
+  // function_ref returnNever
+  %0 = function_ref @returnNever : $@convention(thin) () -> Never // user: %1
+  %1 = apply %0() : $@convention(thin) () -> Never // user: %2
+  ignored_use %1                                  // id: %2
+  unreachable                                     // id: %3
+} // end sil function 'ignore_use_apply'
+
+// init_gobj
+// Isolation: unspecified
+sil [global_init_once_fn] @init_gobj : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @gobj                              // id: %1
+  %2 = global_addr @gobj : $*Obj                  // user: %9
+  %3 = integer_literal $Builtin.Int64, 27         // user: %4
+  %4 = struct $Int64 (%3)                         // user: %8
+  %5 = alloc_ref $Obj                             // user: %6
+  %6 = end_init_let_ref %5                        // users: %9, %7
+  %7 = ref_element_addr %6, #Obj.value            // user: %8
+  store %4 to %7                                  // id: %8
+  store %6 to %2                                  // id: %9
+  %10 = tuple ()                                  // user: %11
+  return %10                                      // id: %11
+} // end sil function 'init_gobj'
+
+// init_gobj_var
+// Isolation: unspecified
+sil [global_init_once_fn] @init_gobj_var : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @gobj_var                          // id: %1
+  %2 = global_addr @gobj_var : $*Obj              // user: %9
+  %3 = integer_literal $Builtin.Int64, 27         // user: %4
+  %4 = struct $Int64 (%3)                         // user: %8
+  %5 = alloc_ref $Obj                             // user: %6
+  %6 = end_init_let_ref %5                        // users: %9, %7
+  %7 = ref_element_addr %6, #Obj.value            // user: %8
+  store %4 to %7                                  // id: %8
+  store %6 to %2                                  // id: %9
+  %10 = tuple ()                                  // user: %11
+  return %10                                      // id: %11
+} // end sil function 'init_gobj_var'
+
+// nonisolatedNonsendingAsyncFunction
+// Isolation: unspecified
+sil @nonisolatedNonsendingAsyncFunction : $@convention(thin) @caller_isolated @async (@sil_isolated @sil_implicit_leading_param @guaranteed Builtin.ImplicitActor) -> ()
+
+// simpleMandatoryHop
+// Isolation: unspecified
+sil [ossa] @simpleMandatoryHop : $@convention(method) @async (@guaranteed MyActor) -> () {
+// %0                                             // user: %1
+bb0(%0 : @guaranteed $MyActor):
+  hop_to_executor [mandatory] %0                  // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'simpleMandatoryHop'
+
+// static MainActor.shared.getter
+// Isolation: unspecified
+sil [available 12.0.0] @$sScM6sharedScMvgZ : $@convention(method) (@thick MainActor.Type) -> @owned MainActor
+
+// lower_unchecked_value_cast_to_unchecked_bitwise_cast
+// Isolation: unspecified
+sil [ossa] @lower_unchecked_value_cast_to_unchecked_bitwise_cast : $@convention(thin) (PairOfInt) -> Builtin.Int64 {
+// %0                                             // user: %1
+bb0(%0 : $PairOfInt):
+  %1 = unchecked_value_cast %0 to $Builtin.Int64  // user: %2
+  return %1                                       // id: %2
+} // end sil function 'lower_unchecked_value_cast_to_unchecked_bitwise_cast'
+
+sil_vtable C {
+  #C.callThrowing: <T> (C) -> (T, @escaping () throws -> T) -> T : @callThrowing	// callThrowing
+}
+
+// non_box_assign_reassign
+// Isolation: unspecified
+sil [ossa] @non_box_assign_reassign : $@convention(thin) (@inout SomeClass, @owned SomeClass) -> () {
+// %0                                             // user: %2
+// %1                                             // user: %2
+bb0(%0 : $*SomeClass, %1 : @owned $SomeClass):
+  assign %1 to [reassign] %0                      // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'non_box_assign_reassign'
+
+// non_box_assign_reinit
+// Isolation: unspecified
+sil [ossa] @non_box_assign_reinit : $@convention(thin) (@inout SomeClass, @owned SomeClass) -> () {
+// %0                                             // user: %2
+// %1                                             // user: %2
+bb0(%0 : $*SomeClass, %1 : @owned $SomeClass):
+  assign %1 to [reinit] %0                        // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'non_box_assign_reinit'
+
+// _swift_stdlib_malloc_size
+// Isolation: unspecified
+// clang name: _swift_stdlib_malloc_size
+sil shared [clang _swift_stdlib_malloc_size] @_swift_stdlib_malloc_size : $@convention(c) (UnsafeRawPointer) -> Int
+
+// tbaa_rebind_memory
+// Isolation: unspecified
+sil @tbaa_rebind_memory : $@convention(thin) (Builtin.RawPointer, A2) -> (A, A) {
+// %0                                             // users: %8, %6, %5, %2
+// %1                                             // user: %7
+bb0(%0 : $Builtin.RawPointer, %1 : $A2):
+  %2 = pointer_to_address %0 to [strict] $*A      // users: %9, %3
+  %3 = load %2                                    // user: %10
+  %4 = integer_literal $Builtin.Word, 1           // user: %5
+  %5 = bind_memory %0, %4 to $A2                  // user: %8
+  %6 = pointer_to_address %0 to [strict] $*A2     // user: %7
+  store %1 to %6                                  // id: %7
+  %8 = rebind_memory %0 to %5
+  %9 = load %2                                    // user: %10
+  %10 = tuple (%3, %9)                            // user: %11
+  return %10                                      // id: %11
+} // end sil function 'tbaa_rebind_memory'
+
+// pure_func
+// Isolation: unspecified
+sil [readnone] @pure_func : $@convention(thin) () -> ()
+
+// destroy_not_escaped_closure_test
+// Isolation: unspecified
+sil @destroy_not_escaped_closure_test : $@convention(thin) (@owned @callee_guaranteed () -> ()) -> Builtin.Int1 {
+// %0                                             // user: %1
+bb0(%0 : $@callee_guaranteed () -> ()):
+  %1 = destroy_not_escaped_closure %0             // user: %2
+  return %1                                       // id: %2
+} // end sil function 'destroy_not_escaped_closure_test'
+
+// test_effect_attribute_barrier
+// Isolation: unspecified
+sil @test_effect_attribute_barrier : $@convention(thin) () -> () {
+[global: deinit_barrier]
+} // end sil function 'test_effect_attribute_barrier'
+
+sil_witness_table View: Designable module t_sil_combine_cse_shared_open_existential_ref {
+  method #Designable.predefinedGradient!getter: <Self where Self : Designable> (Self) -> () -> GradientType? : @$s4View18predefinedGradientTW	// $s4View18predefinedGradientTW
+  method #Designable.startColor!getter: <Self where Self : Designable> (Self) -> () -> Int? : @$s4View10startColorTW	// $s4View10startColorTW
+  method #Designable.endColor!getter: <Self where Self : Designable> (Self) -> () -> Int? : @$s4View8endColorTW	// $s4View8endColorTW
+  method #Designable.startPoint!getter: <Self where Self : Designable> (Self) -> () -> GradientStartPoint : @$s4View10startPointTW	// $s4View10startPointTW
+}
+
+sil_witness_table Bar: Designable module t_sil_combine_cse_shared_open_existential_ref {
+  method #Designable.predefinedGradient!getter: <Self where Self : Designable> (Self) -> () -> GradientType? : @$s3Bar18predefinedGradientTW	// $s3Bar18predefinedGradientTW
+  method #Designable.startColor!getter: <Self where Self : Designable> (Self) -> () -> Int? : @$s3Bar10startColorTW	// $s3Bar10startColorTW
+  method #Designable.endColor!getter: <Self where Self : Designable> (Self) -> () -> Int? : @$s3Bar8endColorTW	// $s3Bar8endColorTW
+  method #Designable.startPoint!getter: <Self where Self : Designable> (Self) -> () -> GradientStartPoint : @$s3Bar10startPointTW	// $s3Bar10startPointTW
+}
+
+sil_witness_table Foo: Updatable2 module t_sil_combine_cse_shared_open_existential_ref {
+  method #Updatable2.update: <Self where Self : Updatable2> (Self) -> () -> () : @$s3Foo6updateTW	// $s3Foo6updateTW
+}
+
+// read_only_in
+// Isolation: unspecified
+sil [readonly] @read_only_in : $@convention(thin) (@in SSS) -> ()
+
+// simplify_copy_take_init
+// Isolation: unspecified
+sil [ossa] @simplify_copy_take_init : $@convention(thin) (@in String) -> @out String {
+// %0                                             // user: %2
+// %1                                             // user: %2
+bb0(%0 : $*String, %1 : $*String):
+  explicit_copy_addr [take] %1 to [init] %0       // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'simplify_copy_take_init'
+
+// simplify_explicit_copy_value
+// Isolation: unspecified
+sil [ossa] @simplify_explicit_copy_value : $@convention(thin) (@guaranteed String) -> @owned String {
+// %0                                             // user: %1
+bb0(%0 : @guaranteed $String):
+  %1 = explicit_copy_value %0                     // user: %2
+  return %1                                       // id: %2
+} // end sil function 'simplify_explicit_copy_value'
+
+// optimize_arc_with_value_to_bridge_object
+// Isolation: unspecified
+sil @optimize_arc_with_value_to_bridge_object : $@convention(thin) (Builtin.Int64) -> Builtin.BridgeObject {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.Int64):
+  %1 = struct $UInt64 (%0)                        // user: %2
+  %2 = value_to_bridge_object %1                  // users: %4, %3
+  strong_retain %2                                // id: %3
+  return %2                                       // id: %4
+} // end sil function 'optimize_arc_with_value_to_bridge_object'
+
+// objc_init_partial_dealloc
+// Isolation: unspecified
+sil hidden [thunk] @objc_init_partial_dealloc : $@convention(objc_method) (@owned TestObjCInit) -> Optional<TestObjCInit> {
+// %0                                             // users: %2, %1
+bb0(%0 : $TestObjCInit):
+  %1 = value_metatype $@thick TestObjCInit.Type, %0 // users: %3, %2
+  dealloc_partial_ref %0, %1                      // id: %2
+  %3 = thick_to_objc_metatype %1 to $@objc_metatype TestObjCInit.Type // user: %4
+  %4 = alloc_ref_dynamic [objc] %3, $TestObjCInit // users: %6, %5
+  %5 = objc_method %4, #TestObjCInit.init!initializer.foreign : (TestObjCInit.Type) -> () -> TestObjCInit, $@convention(objc_method) (@owned TestObjCInit) -> @owned TestObjCInit // user: %6
+  %6 = apply %5(%4) : $@convention(objc_method) (@owned TestObjCInit) -> @owned TestObjCInit // user: %7
+  %7 = enum $Optional<TestObjCInit>, #Optional.some!enumelt, %6 // user: %8
+  return %7                                       // id: %8
+} // end sil function 'objc_init_partial_dealloc'
+
+// direct_pack
+// Isolation: unspecified
+sil [ossa] @direct_pack : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_pack $@direct Pack{A}                // user: %1
+  dealloc_pack %0                                 // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'direct_pack'
+
+// dead_set_a
+// Isolation: unspecified
+sil [ossa] @dead_set_a : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_stack $A                             // users: %5, %3
+  %1 = alloc_pack $Pack{A}                        // users: %4, %3
+  %2 = scalar_pack_index 0 of $Pack{A}            // user: %3
+  pack_element_set %0 into %2 of %1               // id: %3
+  dealloc_pack %1                                 // id: %4
+  dealloc_stack %0                                // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'dead_set_a'
+
+// init_with_side_effect
+// Isolation: unspecified
+sil [global_init_once_fn] @init_with_side_effect : $@convention(c) () -> () {
+bb0:
+  alloc_global @g                                 // id: %0
+  %1 = global_addr @g : $*Int32                   // user: %4
+  %2 = integer_literal $Builtin.Int32, 10         // user: %3
+  %3 = struct $Int32 (%2)                         // user: %4
+  store %3 to %1                                  // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'init_with_side_effect'
+
+// test_unknown_class
+// Isolation: unspecified
+sil @test_unknown_class : $@convention(thin) (@guaranteed MyArray) -> (Builtin.Int1, Builtin.Int1) {
+// %0                                             // user: %1
+bb0(%0 : $MyArray):
+  %1 = struct_extract %0, #MyArray.o              // user: %2
+  %2 = classify_bridge_object %1                  // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_unknown_class'
+
+// testit
+// Isolation: unspecified
+sil @testit : $@convention(thin) () -> () {
+bb0:
+  debug_step                                      // id: %0
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'testit'
+
+// to_tuple_extract
+// Isolation: unspecified
+sil [ossa] @to_tuple_extract : $@convention(thin) ((Int, Int)) -> TrivialS {
+// %0                                             // user: %1
+bb0(%0 : $(Int, Int)):
+  (%1, %2) = destructure_tuple %0                 // users: %3, %3
+  %3 = struct $TrivialS (%1, %2)                  // user: %4
+  return %3                                       // id: %4
+} // end sil function 'to_tuple_extract'
+
+// write
+// Isolation: unspecified
+sil @write : $@convention(thin) (@lifetime(copy 0) @inout MutableSpan<Int>) -> ()
+
+// test_undef
+// Isolation: unspecified
+sil [ossa] @test_undef : $@convention(thin) () -> () {
+bb0:
+  end_lifetime undef : $C                         // id: %0
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'test_undef'
+
+// do_not_remove_extend
+// Isolation: unspecified
+sil [ossa] @do_not_remove_extend : $@convention(thin) (Int) -> () {
+// %0                                             // user: %1
+bb0(%0 : $Int):
+  extend_lifetime %0                              // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'do_not_remove_extend'
+
+// init_gb
+// Isolation: unspecified
+sil [global_init_once_fn] @init_gb : $@convention(c) () -> () {
+bb0:
+  alloc_global @gb                                // id: %0
+  %1 = global_addr @gb : $*B                      // user: %3
+  %2 = global_value @gb_obj : $B                  // user: %3
+  store %2 to %1                                  // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'init_gb'
+
+// init_global_pointer
+// Isolation: unspecified
+sil private [global_init_once_fn] @init_global_pointer : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @global_pointer                    // id: %1
+  %2 = global_addr @global_pointer : $*UnsafeRawPointer // user: %8
+  %3 = global_addr @global_char : $*Int8          // user: %4
+  %4 = begin_access [modify] [dynamic] %3         // users: %7, %5
+  %5 = address_to_pointer %4 to $Builtin.RawPointer // user: %6
+  %6 = struct $UnsafeRawPointer (%5)              // user: %8
+  end_access %4                                   // id: %7
+  store %6 to %2                                  // id: %8
+  %9 = tuple ()                                   // user: %10
+  return %9                                       // id: %10
+} // end sil function 'init_global_pointer'
+
+// load_empty_nc
+// Isolation: unspecified
+sil [ossa] @load_empty_nc : $@convention(thin) (@in EmptyNC) -> @owned EmptyNC {
+// %0                                             // user: %1
+bb0(%0 : $*EmptyNC):
+  %1 = load [take] %0                             // user: %2
+  return %1                                       // id: %2
+} // end sil function 'load_empty_nc'
+
+// remove_diag_flag
+// Isolation: unspecified
+sil [ossa] @remove_diag_flag : $@convention(thin) (@owned AnyObject) -> @owned AnyObject {
+// %0                                             // user: %1
+bb0(%0 : @owned $AnyObject):
+  %1 = move_value [allows_diagnostics] %0         // user: %2
+  return %1                                       // id: %2
+} // end sil function 'remove_diag_flag'
+
+// dont_remove_pointer_escape
+// Isolation: unspecified
+sil [ossa] @dont_remove_pointer_escape : $@convention(thin) (@owned AnyObject) -> @owned AnyObject {
+// %0                                             // user: %1
+bb0(%0 : @owned $AnyObject):
+  %1 = move_value [pointer_escape] %0             // user: %2
+  return %1                                       // id: %2
+} // end sil function 'dont_remove_pointer_escape'
+
+// zero_alignemnt
+// Isolation: unspecified
+sil [ossa] @zero_alignemnt : $@convention(thin) <T> (Builtin.RawPointer, @thick T.Type) -> @out T {
+// %0                                             // user: %6
+// %1                                             // user: %4
+bb0(%0 : $*T, %1 : $Builtin.RawPointer, %2 : $@thick T.Type):
+  %3 = integer_literal $Builtin.Word, 0           // user: %4
+  %4 = builtin "assumeAlignment"(%1, %3) : $Builtin.RawPointer // user: %5
+  %5 = pointer_to_address %4 to [align=1] $*T     // user: %6
+  copy_addr %5 to [init] %0                       // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'zero_alignemnt'
+
+// without_actually_escaping
+// Isolation: unspecified
+sil [ossa] @without_actually_escaping : $@convention(thin) () -> @owned @callee_guaranteed (@guaranteed B) -> @owned A {
+bb0:
+  // function_ref impl
+  %0 = function_ref @impl : $@convention(thin) (@guaranteed A) -> @owned B // user: %1
+  %1 = convert_function %0 to [without_actually_escaping] $@convention(thin) (@guaranteed B) -> @owned A // user: %2
+  %2 = thin_to_thick_function %1 to $@callee_guaranteed (@guaranteed B) -> @owned A // user: %3; ownership: none
+  return %2                                       // id: %3
+} // end sil function 'without_actually_escaping'
+
+// simplify_scalar_index_one
+// Isolation: unspecified
+sil @simplify_scalar_index_one : $@convention(thin) (@inout (A, B)) -> () {
+// %0                                             // user: %2
+bb0(%0 : $*(A, B)):
+  %1 = scalar_pack_index 1 of $Pack{A, B}         // user: %2
+  %2 = tuple_pack_element_addr %1 of %0 as $*B    // user: %4
+  // function_ref use
+  %3 = function_ref @use : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> () // user: %4
+  %4 = apply %3<B>(%2) : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0) -> ()
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'simplify_scalar_index_one'
+
+// method_with_dynamic_self
+// Isolation: unspecified
+sil [ossa] @method_with_dynamic_self : $@convention(method) <T> (@thick GenericKlass<T>.Type) -> () {
+// %0                                             // user: %1
+bb0(%0 : $@thick GenericKlass<T>.Type):
+  %1 = metatype $@thick @dynamic_self GenericKlass<T>.Type // type-defs: %0
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'method_with_dynamic_self'
+
+// only_loads
+// Isolation: unspecified
+sil @only_loads : $@convention(thin) () -> Int64 {
+bb0:
+  %0 = alloc_stack $Int64                         // users: %4, %1
+  %1 = address_to_pointer [stack_protection] %0 to $Builtin.RawPointer // user: %2
+  %2 = pointer_to_address %1 to $*Int64           // user: %3
+  %3 = load %2                                    // user: %5
+  dealloc_stack %0                                // id: %4
+  return %3                                       // id: %5
+} // end sil function 'only_loads'
+
+// index_addr_with_only_loads
+// Isolation: unspecified
+sil @index_addr_with_only_loads : $@convention(thin) () -> Int64 {
+bb0:
+  %0 = alloc_stack $Int64                         // users: %5, %3, %1
+  %1 = address_to_pointer %0 to $Builtin.RawPointer
+  %2 = integer_literal $Builtin.Word, 1           // user: %3
+  %3 = index_addr [stack_protection] %0, %2       // user: %4
+  %4 = load %3                                    // user: %6
+  dealloc_stack %0                                // id: %5
+  return %4                                       // id: %6
+} // end sil function 'index_addr_with_only_loads'
+
+// test_arg_parsing
+// Isolation: unspecified
+sil [ossa] @test_arg_parsing : $@convention(thin) () -> () {
+bb0:
+  specify_test "test_specification_parsing FFFbb @function[test_arg_parsing_reference] @function[2] @function true false" // id: %0
+  specify_test "test_specification_parsing BuI @block[0] 42 @function[test_arg_parsing_callee].block[1].instruction[3]" // id: %1
+  specify_test "test_specification_parsing FF @function @function[0]" // id: %2
+  specify_test "test_specification_parsing BBBBB @block @function.block @function.block[0] @function[0].block @function[0].block[0]" // id: %3
+  specify_test "test_specification_parsing IIIIIIII @function.block.instruction @function[0].block.instruction @function.block[0].instruction @function.block.instruction[0] @function[0].block[0].instruction @function[0].block.instruction[0] @function.block[0].instruction[0] @function[0].block[0].instruction[0]" // id: %4
+  specify_test "test_specification_parsing OO @instruction[2].operand @function[test_arg_parsing_callee].trace.operand[1]" // id: %5
+  specify_test "test_specification_parsing Vs @function[4].trace[0] howdy" // id: %6
+  specify_test "test_specification_parsing V @instruction[0]" // id: %7
+  // function_ref something_remarkable
+  %8 = function_ref @something_remarkable : $@convention(thin) () -> ()
+  %9 = tuple ()                                   // user: %10
+  return %9                                       // id: %10
+} // end sil function 'test_arg_parsing'
+
+// test_arg_arg_parsing
+// Isolation: unspecified
+sil [ossa] @test_arg_arg_parsing : $@convention(thin) (X) -> () {
+bb0(%0 : $X):
+  specify_test "test_specification_parsing AAA @argument @block.argument @function.argument[0]" // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_arg_arg_parsing'
+
+// copyable_to_moveonlywrapper_addr_test
+// Isolation: unspecified
+sil [ossa] @copyable_to_moveonlywrapper_addr_test : $@convention(thin) () -> () {
+bb0:
+  specify_test "variable_name_inference @trace[0]" // id: %0
+  %1 = alloc_stack $Klass, var, name "self"       // users: %5, %2
+  %2 = copyable_to_moveonlywrapper_addr %1        // user: %3
+  %3 = moveonlywrapper_to_copyable_addr %2        // user: %4
+  debug_value [trace] %3                          // id: %4
+  dealloc_stack %1                                // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'copyable_to_moveonlywrapper_addr_test'
+
+// infer_for_closure
+// Isolation: unspecified
+sil [ossa] @infer_for_closure : $@convention(thin) () -> () {
+bb0:
+  specify_test "variable_name_inference @trace[0]" // id: %0
+  // function_ref sideEffect
+  %1 = function_ref @sideEffect : $@convention(thin) () -> () // user: %2
+  %2 = partial_apply [callee_guaranteed] %1() : $@convention(thin) () -> () // user: %3
+  %3 = move_value [lexical] [var_decl] %2         // users: %10, %5, %4
+  debug_value %3, let, name "closure1"            // id: %4
+  %5 = copy_value %3                              // users: %9, %6
+  %6 = convert_escape_to_noescape [not_guaranteed] %5 to $@noescape @callee_guaranteed () -> () // users: %8, %7
+  debug_value [trace] %6                          // id: %7
+  destroy_value %6                                // id: %8
+  destroy_value %5                                // id: %9
+  destroy_value %3                                // id: %10
+  %11 = tuple ()                                  // user: %12
+  return %11                                      // id: %12
+} // end sil function 'infer_for_closure'
+
+// testUnpaired
+// Isolation: unspecified
+sil @testUnpaired : $@convention(thin) (@guaranteed A) -> () {
+// %0                                             // user: %2
+bb0(%0 : $A):
+  %1 = alloc_stack $Builtin.UnsafeValueBuffer     // users: %7, %6, %5, %4, %3
+  %2 = ref_element_addr %0, #A.property           // users: %5, %3
+  begin_unpaired_access [modify] [dynamic] %2, %1 // id: %3
+  end_unpaired_access [dynamic] %1                // id: %4
+  begin_unpaired_access [read] [dynamic] %2, %1   // id: %5
+  end_unpaired_access [dynamic] %1                // id: %6
+  dealloc_stack %1                                // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function 'testUnpaired'
+
+// asyncCallee2
+// Isolation: unspecified
+sil @asyncCallee2 : $@convention(thin) @async () -> () {
+bb0:
+  // function_ref asyncCaller
+  %0 = function_ref @asyncCaller : $@convention(thin) @async () -> () // user: %1
+  %1 = apply [caller_isolation=actor_instance] %0() : $@convention(thin) @async () -> ()
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'asyncCallee2'
+
+// asyncCallee4
+// Isolation: unspecified
+sil @asyncCallee4 : $@convention(thin) @async () -> () {
+bb0:
+  // function_ref asyncCaller
+  %0 = function_ref @asyncCaller : $@convention(thin) @async () -> () // user: %1
+  %1 = apply [callee_isolation=global_actor] %0() : $@convention(thin) @async () -> ()
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'asyncCallee4'
+
+// func_with_nonisolated_isolation
+// Isolation: nonisolated
+sil [isolation "nonisolated"] @func_with_nonisolated_isolation : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'func_with_nonisolated_isolation'
+
+sil_witness_table X: P module t_apply_with_conformance {
+}
+
+// thunk for @callee_owned () -> (@unowned ())
+// Isolation: unspecified
+sil [transparent] @_TTRXFo_iT__iT__XFo__dT__ : $@convention(thin) (@guaranteed @callee_guaranteed @substituted <τ_0_0> () -> @out τ_0_0 for <()>) -> ()
+
+// renamedGlobal
+sil_global [asmname "v1"] @$s4main13renamedGlobalSivp : $Int
+
+// renamedFunction()
+// Isolation: unspecified
+sil [asmname "f1"] @$s4main15renamedFunctionyyF : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function '$s4main15renamedFunctionyyF'
+
+// async_continuation_throws
+// Isolation: unspecified
+sil [serialized] @async_continuation_throws : $@convention(thin) @async () -> () {
+bb0:
+  %0 = get_async_continuation [throws] Builtin.Int32 // user: %1
+  await_async_continuation %0, resume bb2, error bb1 // id: %1
+
+bb1(%2 : $any Error):                             // Preds: bb0
+  br bb3                                          // id: %3
+
+bb2(%4 : $Builtin.Int32):                         // Preds: bb0
+  br bb3                                          // id: %5
+
+bb3:                                              // Preds: bb2 bb1
+  return undef : $()                              // id: %6
+} // end sil function 'async_continuation_throws'
+
+// async_continuation_throws_addr
+// Isolation: unspecified
+sil [serialized] @async_continuation_throws_addr : $@convention(thin) @async () -> () {
+bb0:
+  %0 = alloc_stack $Builtin.Int32                 // users: %6, %4, %1
+  %1 = get_async_continuation_addr [throws] Builtin.Int32, %0 // user: %2
+  await_async_continuation %1, resume bb2, error bb1 // id: %2
+
+bb1(%3 : $any Error):                             // Preds: bb0
+  dealloc_stack %0                                // id: %4
+  br bb3                                          // id: %5
+
+bb2:                                              // Preds: bb0
+  dealloc_stack %0                                // id: %6
+  br bb3                                          // id: %7
+
+bb3:                                              // Preds: bb2 bb1
+  return undef : $()                              // id: %8
+} // end sil function 'async_continuation_throws_addr'
+
+// test_no_allocation
+// Isolation: unspecified
+sil [no_allocation] [ossa] @test_no_allocation : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'test_no_allocation'
+
+// test_perf_constraint
+// Isolation: unspecified
+sil [perf_constraint] [ossa] @test_perf_constraint : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'test_perf_constraint'
+
+// test_unsafe_nonescapable
+// Isolation: unspecified
+sil [unsafe_nonescapable_result] [ossa] @test_unsafe_nonescapable : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'test_unsafe_nonescapable'
+
+// foo
+// Isolation: unspecified
+sil @foo : $@convention(thin) (@owned C) -> @autoreleased C
+
+// specialize_availability
+// Isolation: unspecified
+sil [serialized] [_specialize exported: true, kind: full, available: 10.50, where T == SomeData] @specialize_availability : $@convention(thin) <T> (@in_guaranteed T) -> () {
+bb0(%0 : $*T):
+  return undef : $()                              // id: %1
+} // end sil function 'specialize_availability'
+
+// protocol_conversion
+// Isolation: unspecified
+sil @protocol_conversion : $@convention(thin) () -> @owned Protocol {
+bb0:
+  %0 = objc_protocol #ObjCProto : $Protocol       // user: %1
+  return %0                                       // id: %1
+} // end sil function 'protocol_conversion'
+
+// alloc_ref_non_nested
+// Isolation: unspecified
+sil @alloc_ref_non_nested : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref [stack] [non_nested] $C          // user: %1
+  dealloc_stack_ref %0                            // id: %1
+  %2 = metatype $@thick C.Type                    // user: %3
+  %3 = alloc_ref_dynamic [stack] [non_nested] %2, $C // user: %4
+  dealloc_stack_ref %3                            // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'alloc_ref_non_nested'
+
+// end_formal_scope
+// Isolation: unspecified
+sil @end_formal_scope : $@convention(thin) (Builtin.Int32) -> () {
+// %0                                             // user: %6
+bb0(%0 : $Builtin.Int32):
+  %1 = integer_literal $Builtin.Int32, 1          // user: %5
+  %2 = alloc_stack $Builtin.Int32                 // users: %4, %3
+  end_formal_scope %2                             // id: %3
+  dealloc_stack %2                                // id: %4
+  end_formal_scope %1                             // id: %5
+  end_formal_scope %0                             // id: %6
+  return undef : $()                              // id: %7
+} // end sil function 'end_formal_scope'
+
+// ownership_for_trivial
+// Isolation: unspecified
+sil [ownership_for_trivial] [ossa] @ownership_for_trivial : $@convention(thin) (Int) -> () {
+// %0                                             // user: %1
+bb0(%0 : @owned $Int):
+  destroy_value %0                                // id: %1
+  return undef : $()                              // id: %2
+} // end sil function 'ownership_for_trivial'
+
+// strong_copy_unmanaged_value_test
+// Isolation: unspecified
+sil [ossa] @strong_copy_unmanaged_value_test : $@convention(thin) (@sil_unmanaged Builtin.NativeObject) -> @owned Builtin.NativeObject {
+// %0                                             // user: %1
+bb0(%0 : $@sil_unmanaged Builtin.NativeObject):
+  %1 = strong_copy_unmanaged_value %0             // user: %2
+  return %1                                       // id: %2
+} // end sil function 'strong_copy_unmanaged_value_test'
+
+// test_access
+// Isolation: unspecified
+sil @test_access : $@convention(thin) (@guaranteed A) -> () {
+// %0                                             // user: %2
+bb0(%0 : $A):
+  %1 = alloc_stack $Any                           // users: %17, %15, %14, %11, %7, %4
+  %2 = ref_element_addr %0, #A.property           // users: %14, %13, %11, %10, %6, %3
+  %3 = begin_access [read] [dynamic] [unresolved] %2 // users: %5, %4
+  copy_addr %3 to [init] %1                       // id: %4
+  end_access %3                                   // id: %5
+  %6 = begin_access [read] [dynamic] [no_nested_conflict] %2 // users: %8, %7
+  copy_addr %6 to %1                              // id: %7
+  end_access %6                                   // id: %8
+  %9 = alloc_stack $Builtin.UnsafeValueBuffer     // users: %16, %13, %12, %10
+  begin_unpaired_access [read] [dynamic] %2, %9   // id: %10
+  copy_addr %2 to %1                              // id: %11
+  end_unpaired_access [dynamic] %9                // id: %12
+  begin_unpaired_access [read] [dynamic] [no_nested_conflict] %2, %9 // id: %13
+  copy_addr %2 to %1                              // id: %14
+  destroy_addr %1                                 // id: %15
+  dealloc_stack %9                                // id: %16
+  dealloc_stack %1                                // id: %17
+  %18 = tuple ()                                  // user: %19
+  return %18                                      // id: %19
+} // end sil function 'test_access'
+
+// test_lazy_getter
+// Isolation: unspecified
+sil [lazy_getter] @test_lazy_getter : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'test_lazy_getter'
+
+// throwError_unowned
+// Isolation: unspecified
+sil @throwError_unowned : $@convention(thin) (Builtin.Int64) -> @error_unowned Builtin.Int64 {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.Int64):
+  throw %0                                        // id: %1
+} // end sil function 'throwError_unowned'
+
+// alloc_stack_nonnested
+// Isolation: unspecified
+sil [ossa] @alloc_stack_nonnested : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_stack [non_nested] $Klass            // user: %1
+  dealloc_stack %0                                // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'alloc_stack_nonnested'
+
+// merge_isolation_region
+// Isolation: unspecified
+sil [ossa] @merge_isolation_region : $@convention(thin) (@guaranteed Klass) -> () {
+// %0                                             // users: %3, %3, %2
+bb0(%0 : @guaranteed $Klass):
+  %1 = alloc_stack $C                             // users: %4, %3, %2
+  merge_isolation_region %0, %1                   // id: %2
+  merge_isolation_region %1, %0, %0               // id: %3
+  dealloc_stack %1                                // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'merge_isolation_region'
+
+// test_debug_value_alloc_stack_moved
+// Isolation: unspecified
+sil [ossa] @test_debug_value_alloc_stack_moved : $@convention(thin) (@owned Builtin.NativeObject) -> () {
+// %0                                             // users: %6, %3, %2, %1
+bb0(%0 : @owned $Builtin.NativeObject):
+  debug_value [moveable_value_debuginfo] %0       // id: %1
+  debug_value %0                                  // id: %2
+  debug_value [moveable_value_debuginfo] %0       // id: %3
+  %4 = alloc_stack [moveable_value_debuginfo] $Builtin.NativeObject // user: %5
+  dealloc_stack %4                                // id: %5
+  destroy_value %0                                // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'test_debug_value_alloc_stack_moved'
+
+// test_dereference_addr_borrow
+// Isolation: unspecified
+sil [serialized] [ossa] @test_dereference_addr_borrow : $@convention(thin) (Builtin.Borrow<Any>) -> @out Any {
+// %0                                             // user: %3
+// %1                                             // user: %2
+bb0(%0 : $*Any, %1 : $Builtin.Borrow<Any>):
+  %2 = dereference_addr_borrow %1                 // user: %3
+  copy_addr %2 to [init] %0                       // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'test_dereference_addr_borrow'
+
+// test_dereference_borrow
+// Isolation: unspecified
+sil [serialized] [ossa] @test_dereference_borrow : $@convention(thin) (Builtin.Borrow<Int>) -> Int {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.Borrow<Int>):
+  %1 = dereference_borrow %0                      // user: %2
+  return %1                                       // id: %2
+} // end sil function 'test_dereference_borrow'
+
+// test_dereference_borrow_addr
+// Isolation: unspecified
+sil [serialized] [ossa] @test_dereference_borrow_addr : $@convention(thin) <T> (@in_guaranteed Builtin.Borrow<T>) -> @out T {
+// %0                                             // user: %3
+// %1                                             // user: %2
+bb0(%0 : $*T, %1 : $*Builtin.Borrow<T>):
+  %2 = dereference_borrow_addr %1                 // user: %3
+  copy_addr %2 to [init] %0                       // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'test_dereference_borrow_addr'
+
+// test_init_borrow_addr
+// Isolation: unspecified
+sil [serialized] [ossa] @test_init_borrow_addr : $@convention(thin) <T> (@in_guaranteed T) -> @out Builtin.Borrow<T> {
+// %0                                             // user: %2
+// %1                                             // user: %2
+bb0(%0 : $*Builtin.Borrow<T>, %1 : $*T):
+  init_borrow_addr %0 with %1                     // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'test_init_borrow_addr'
+
+// test_make_addr_borrow
+// Isolation: unspecified
+sil [serialized] [ossa] @test_make_addr_borrow : $@convention(thin) (@in_guaranteed Any) -> Builtin.Borrow<Any> {
+// %0                                             // user: %1
+bb0(%0 : $*Any):
+  %1 = make_addr_borrow %0                        // user: %2
+  return %1                                       // id: %2
+} // end sil function 'test_make_addr_borrow'
+
+// test_make_borrow
+// Isolation: unspecified
+sil [serialized] [ossa] @test_make_borrow : $@convention(thin) (Int) -> Builtin.Borrow<Int> {
+// %0                                             // user: %1
+bb0(%0 : $Int):
+  %1 = make_borrow %0                             // user: %2
+  return %1                                       // id: %2
+} // end sil function 'test_make_borrow'
+
+// test_mark_dependence
+// Isolation: unspecified
+sil [ossa] @test_mark_dependence : $@convention(thin) (@owned Builtin.NativeObject, @owned Builtin.NativeObject) -> () {
+// %0                                             // users: %6, %4, %3, %2
+// %1                                             // user: %2
+bb0(%0 : @owned $Builtin.NativeObject, %1 : @owned $Builtin.NativeObject):
+  %2 = mark_dependence %1 on %0                   // user: %3
+  %3 = mark_dependence [nonescaping] %2 on %0     // user: %4
+  %4 = mark_dependence [unresolved] %3 on %0      // user: %5
+  destroy_value %4                                // id: %5
+  destroy_value %0                                // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'test_mark_dependence'
+
+// test_mark_dependence_addr
+// Isolation: unspecified
+sil [ossa] @test_mark_dependence_addr : $@convention(thin) (@in Builtin.NativeObject, @in Builtin.NativeObject) -> () {
+// %0                                             // users: %6, %4, %3, %2
+// %1                                             // users: %5, %4, %3, %2
+bb0(%0 : $*Builtin.NativeObject, %1 : $*Builtin.NativeObject):
+  mark_dependence_addr %1 on %0                   // id: %2
+  mark_dependence_addr [nonescaping] %1 on %0     // id: %3
+  mark_dependence_addr [unresolved] %1 on %0      // id: %4
+  destroy_addr %1                                 // id: %5
+  destroy_addr %0                                 // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'test_mark_dependence_addr'
+
+// test_moveonlywrapper_to_copyable_box
+// Isolation: unspecified
+sil [ossa] @test_moveonlywrapper_to_copyable_box : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_box ${ var @moveOnly Builtin.NativeObject } // user: %1
+  %1 = moveonlywrapper_to_copyable_box %0         // user: %2
+  dealloc_box %1                                  // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'test_moveonlywrapper_to_copyable_box'
+
+// test_type_value
+// Isolation: unspecified
+sil [ossa] @test_type_value : $@convention(thin) <let N : Int> () -> Int {
+bb0:
+  %0 = type_value $Int for N                      // user: %1
+  return %0                                       // id: %1
+} // end sil function 'test_type_value'
+
+// thunk_inst
+// Isolation: unspecified
+sil @thunk_inst : $@convention(thin) () -> () {
+bb0:
+  // function_ref getKlass
+  %0 = function_ref @getKlass : $@convention(thin) () -> @owned Klass // user: %1
+  %1 = thunk [identity] %0() : $@convention(thin) () -> @owned Klass
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'thunk_inst'
+
+// test_invocation
+// Isolation: unspecified
+sil [global_init_once_fn] @test_invocation : $@convention(c) (Builtin.RawPointer) -> () {
+bb0(%0 : $Builtin.RawPointer):
+  alloc_global @invocation                        // id: %1
+  %2 = global_addr @invocation : $*InvocationWrapper // user: %5
+  // function_ref invocationClosure
+  %3 = function_ref @invocationClosure : $@convention(thin) (BigStruct) -> () // user: %4
+  %4 = struct $InvocationWrapper (%3)             // user: %5
+  store %4 to %2                                  // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'test_invocation'
+
+// destroy_value_before_end_borrow_coroutine_2
+// Isolation: unspecified
+sil [ossa] @destroy_value_before_end_borrow_coroutine_2 : $@convention(thin) (@owned Builtin.NativeObject) -> () {
+// %0                                             // users: %4, %2
+bb0(%0 : @owned $Builtin.NativeObject):
+  // function_ref coroutine_callee
+  %1 = function_ref @coroutine_callee : $@yield_once @convention(thin) (@guaranteed Builtin.NativeObject) -> () // user: %2
+  %2 = begin_apply %1(%0) : $@yield_once @convention(thin) (@guaranteed Builtin.NativeObject) -> () // user: %3
+  abort_apply %2                                  // id: %3
+  destroy_value %0                                // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'destroy_value_before_end_borrow_coroutine_2'
+
+// begin_borrow_test
+// Isolation: unspecified
+sil [serialized] [ossa] @begin_borrow_test : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref $C                               // users: %7, %5, %3, %1
+  %1 = begin_borrow [lexical] %0                  // user: %2
+  end_borrow %1                                   // id: %2
+  %3 = begin_borrow %0                            // user: %4
+  end_borrow %3                                   // id: %4
+  %5 = begin_borrow [var_decl] %0                 // user: %6
+  end_borrow %5                                   // id: %6
+  destroy_value %0                                // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function 'begin_borrow_test'
+
+// alloc_dealloc_box_with_concrete_type
+// Isolation: unspecified
+sil @alloc_dealloc_box_with_concrete_type : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_existential_box $any Error, $Str     // user: %1
+  dealloc_existential_box %0, $Str                // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'alloc_dealloc_box_with_concrete_type'
+
+// project_boxed_existential
+// Isolation: unspecified
+sil @project_boxed_existential : $@convention(thin) (@owned any Error) -> Int {
+// %0                                             // user: %1
+bb0(%0 : $any Error):
+  %1 = project_existential_box $SomeError in %0   // user: %2
+  %2 = struct_element_addr %1, #SomeError._code   // user: %3
+  %3 = load %2                                    // user: %4
+  return %3                                       // id: %4
+} // end sil function 'project_boxed_existential'
+
+// produce_called_at_most_once_directly
+// Isolation: unspecified
+sil [ossa] @produce_called_at_most_once_directly : $@convention(thin) () -> @owned @callable(once) @callee_owned () -> () {
+bb0:
+  // function_ref thin_callee
+  %0 = function_ref @thin_callee : $@convention(thin) () -> () // user: %1
+  %1 = partial_apply [called_at_most_once] %0() : $@convention(thin) () -> () // user: %2
+  return %1                                       // id: %2
+} // end sil function 'produce_called_at_most_once_directly'
+
+// bare_alloc_ref
+// Isolation: unspecified
+sil @bare_alloc_ref : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref [bare] [stack] $TestClass        // users: %2, %1, %1
+  %1 = begin_dealloc_ref %0 of %0
+  dealloc_stack_ref %0                            // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'bare_alloc_ref'
+
+// callee_alloc_box
+// Isolation: unspecified
+sil [always_inline] [ossa] @callee_alloc_box : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_box ${ var X }                       // user: %1
+  dealloc_box %0                                  // id: %1
+  %2 = alloc_box [dynamic_lifetime] ${ var X }    // user: %3
+  dealloc_box %2                                  // id: %3
+  %4 = alloc_box [reflection] ${ var X }          // user: %5
+  dealloc_box %4                                  // id: %5
+  %6 = alloc_box [pointer_escape] ${ var X }      // user: %7
+  dealloc_box %6                                  // id: %7
+  %8 = alloc_box [moveable_value_debuginfo] ${ var X } // user: %9
+  dealloc_box %8                                  // id: %9
+  %10 = alloc_box [dynamic_lifetime] [reflection] ${ var X } // user: %11
+  dealloc_box %10                                 // id: %11
+  %12 = alloc_box [dynamic_lifetime] [pointer_escape] ${ var X } // user: %13
+  dealloc_box %12                                 // id: %13
+  %14 = alloc_box [dynamic_lifetime] [moveable_value_debuginfo] ${ var X } // user: %15
+  dealloc_box %14                                 // id: %15
+  %16 = alloc_box [reflection] [pointer_escape] ${ var X } // user: %17
+  dealloc_box %16                                 // id: %17
+  %18 = alloc_box [reflection] [moveable_value_debuginfo] ${ var X } // user: %19
+  dealloc_box %18                                 // id: %19
+  %20 = alloc_box [pointer_escape] [moveable_value_debuginfo] ${ var X } // user: %21
+  dealloc_box %20                                 // id: %21
+  %22 = alloc_box [reflection] [pointer_escape] [moveable_value_debuginfo] ${ var X } // user: %23
+  dealloc_box %22                                 // id: %23
+  %24 = alloc_box [dynamic_lifetime] [pointer_escape] [moveable_value_debuginfo] ${ var X } // user: %25
+  dealloc_box %24                                 // id: %25
+  %26 = alloc_box [dynamic_lifetime] [reflection] [moveable_value_debuginfo] ${ var X } // user: %27
+  dealloc_box %26                                 // id: %27
+  %28 = alloc_box [dynamic_lifetime] [reflection] [pointer_escape] ${ var X } // user: %29
+  dealloc_box %28                                 // id: %29
+  %30 = alloc_box [dynamic_lifetime] [reflection] [pointer_escape] [moveable_value_debuginfo] ${ var X } // user: %31
+  dealloc_box %30                                 // id: %31
+  %32 = tuple ()                                  // user: %33
+  return %32                                      // id: %33
+} // end sil function 'callee_alloc_box'
+
+// com_self
+// Isolation: unspecified
+sil @com_self : $@convention(com_method) (Builtin.RawPointer) -> Builtin.RawPointer {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.RawPointer):
+  return %0                                       // id: %1
+} // end sil function 'com_self'
+
+// global
+sil_global hidden [used] @global : $T = {
+  %0 = integer_literal $Builtin.Int1, 0           // user: %2
+  %1 = integer_literal $Builtin.Int32, 0          // user: %2
+  %initval = struct $T (%0, %1)
+}
+
+
+// begin_apply_unresolved
+// Isolation: unspecified
+sil [ossa] @begin_apply_unresolved : $@convention(thin) (Int, Float) -> () {
+// %0                                             // user: %3
+// %1                                             // user: %3
+bb0(%0 : $Int, %1 : $Float):
+  // function_ref yield_2
+  %2 = function_ref @yield_2 : $@yield_once_2 @convention(thin) (Int, Float) -> (@yields Int, @yields Float) // user: %3
+  (%3, %4, %5, %6) = begin_apply [unresolved] %2(%0, %1) : $@yield_once_2 @convention(thin) (Int, Float) -> (@yields Int, @yields Float) // user: %7
+  dealloc_stack %6                                // id: %7
+  %8 = tuple ()                                   // user: %9
+  return %8                                       // id: %9
+} // end sil function 'begin_apply_unresolved'
+
+// many_signature
+// Isolation: unspecified
+sil @many_signature : $@yield_many @convention(thin) () -> (@yields Int, @yields Float) {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'many_signature'
+
+sil_coverage_map "/some/other/file.sil" "someFunction" "/some/other/file.sil:someFunction" 0 {	// someFunction
+  4:19 -> 31:1 : 0
+  7:9 -> 7:16 : (0 + 1)
+  7:18 -> 9:3 : zero
+  17:9 -> 17:17 : ((0 + 2) - 3)
+  17:9 -> 17:17 : ((0 + 2) - 3)
+  22:11 -> 139:2 : 1
+  54:1 -> 55:1 : skipped
+}
+
+// test_zero_operand_deref
+// Isolation: unspecified
+sil @test_zero_operand_deref : $@convention(thin) () -> () {
+bb0:
+  debug_value (), let, name "x", type $any P, expr op_deref, transform {
+  bb0:
+    return undef : $*any P                        // id: %0
+  }                                               // id: %0
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'test_zero_operand_deref'
+
+sil_default_witness_table ResilientProtocol {
+  associated_conformance (T: Proto): Wrapper<Self>: specialize <Self> (<T> Wrapper<T>: Proto module t_default_witness_tables)
+  associated_type T: Wrapper<Self>
+  no_default
+  no_default
+  method #ResilientProtocol.defaultC: <Self where Self : ResilientProtocol> (Self) -> () -> () : @defaultC	// defaultC
+  method #ResilientProtocol.defaultD: <Self where Self : ResilientProtocol> (Self) -> () -> () : @defaultD	// defaultD
+  method #ResilientProtocol.defaultE: <Self where Self : ResilientProtocol> (Self) -> () -> () : @defaultE	// defaultE
+}
+
+// diagnose_on_object
+// Isolation: unspecified
+sil @diagnose_on_object : $@convention(thin) (Builtin.NativeObject) -> () {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.NativeObject):
+  diagnose [unpermitted_copy] %0                  // id: %1
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'diagnose_on_object'
+
+// test_transpose_witnesses
+// Isolation: unspecified
+sil @test_transpose_witnesses : $@convention(thin) () -> () {
+bb0:
+  %0 = differentiability_witness_function [transpose] [reverse] [parameters 0] [results 0] @foo : $@convention(thin) (Float, Float, Float) -> Float
+  %1 = differentiability_witness_function [transpose] [reverse] [parameters 0 1] [results 0] @foo : $@convention(thin) (Float, Float, Float) -> Float
+  %2 = differentiability_witness_function [transpose] [reverse] [parameters 0] [results 0] @bar : $@convention(thin) (Float, Float, Float) -> (Float, Float)
+  %3 = differentiability_witness_function [transpose] [reverse] [parameters 0 1] [results 0 1] @bar : $@convention(thin) (Float, Float, Float) -> (Float, Float)
+  %4 = differentiability_witness_function [transpose] [reverse] [parameters 0] [results 0] <τ_0_0 where τ_0_0 : Differentiable> @generic : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Float) -> @out τ_0_0
+  %5 = differentiability_witness_function [transpose] [reverse] [parameters 0 1] [results 0] <τ_0_0 where τ_0_0 : AdditiveArithmetic, τ_0_0 : Differentiable> @generic : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Float) -> @out τ_0_0
+  %6 = differentiability_witness_function [transpose] [reverse] [parameters 0 1] [results 0] <τ_0_0 where τ_0_0 : Differentiable, τ_0_0 == τ_0_0.TangentVector> @generic : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Float) -> @out τ_0_0
+  return undef : $()                              // id: %7
+} // end sil function 'test_transpose_witnesses'
+
+// test_derivative_witnesses
+// Isolation: unspecified
+sil @test_derivative_witnesses : $@convention(thin) () -> () {
+bb0:
+  %0 = differentiability_witness_function [jvp] [reverse] [parameters 0] [results 0] @foo : $@convention(thin) (Float, Float, Float) -> Float
+  %1 = differentiability_witness_function [vjp] [reverse] [parameters 0 1] [results 0] @foo : $@convention(thin) (Float, Float, Float) -> Float
+  %2 = differentiability_witness_function [jvp] [reverse] [parameters 0] [results 0] @bar : $@convention(thin) (Float, Float, Float) -> (Float, Float)
+  %3 = differentiability_witness_function [vjp] [reverse] [parameters 0 1] [results 0 1] @bar : $@convention(thin) (Float, Float, Float) -> (Float, Float)
+  %4 = differentiability_witness_function [jvp] [reverse] [parameters 0] [results 0] <τ_0_0 where τ_0_0 : Differentiable> @generic : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Float) -> @out τ_0_0
+  %5 = differentiability_witness_function [vjp] [reverse] [parameters 0 1] [results 0] <τ_0_0 where τ_0_0 : AdditiveArithmetic, τ_0_0 : Differentiable> @generic : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Float) -> @out τ_0_0
+  %6 = differentiability_witness_function [vjp] [reverse] [parameters 0 1] [results 0] <τ_0_0 where τ_0_0 : Differentiable, τ_0_0 == τ_0_0.TangentVector> @generic : $@convention(thin) <τ_0_0> (@in_guaranteed τ_0_0, Float) -> @out τ_0_0
+  return undef : $()                              // id: %7
+} // end sil function 'test_derivative_witnesses'
+
+// make_differentiable_function
+// Isolation: unspecified
+sil @make_differentiable_function : $@convention(thin) () -> @differentiable(reverse) @convention(thin) (Float) -> Float {
+bb0:
+  // function_ref function
+  %0 = function_ref @function : $@convention(thin) (Float) -> Float // user: %2
+  // function_ref function_vjp
+  %1 = function_ref @function_vjp : $@convention(thin) (Float) -> (Float, @owned @callee_guaranteed (Float) -> Float) // user: %2
+  %2 = differentiable_function [parameters 0] [results 0] %0 with_derivative {undef : $@convention(thin) (Float) -> (Float, @owned @callee_guaranteed (Float) -> Float), %1} // users: %5, %4, %3
+  %3 = differentiable_function_extract [vjp] %2
+  %4 = differentiable_function_extract [original] %2
+  return %2                                       // id: %5
+} // end sil function 'make_differentiable_function'
+
+sil_witness_table hidden Impl: Greeter module t_distributed_thunk {
+  method #Greeter.greet: <Self where Self : Greeter> (Self) -> () async throws -> String : @$greet_witness_A	// $greet_witness_A
+  method #Greeter.greet!distributed_thunk: <Self where Self : Greeter> (Self) -> () async throws -> String : @$greet_thunk_A	// $greet_thunk_A
+}
+
+// test_replacement
+// Isolation: unspecified
+sil [dynamic_replacement_for "test_dynamically_replaceable"] @test_replacement : $@convention(thin) () -> () {
+bb0:
+  // prev_dynamic_function_ref test_replacement
+  %0 = prev_dynamic_function_ref @test_replacement : $@convention(thin) () -> () // user: %1
+  %1 = apply %0() : $@convention(thin) () -> ()
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_replacement'
+
+// test_dynamic_call
+// Isolation: unspecified
+sil @test_dynamic_call : $@convention(thin) () -> () {
+bb0:
+  // dynamic_function_ref test_dynamically_replaceable
+  %0 = dynamic_function_ref @test_dynamically_replaceable : $@convention(thin) () -> () // user: %1
+  %1 = apply %0() : $@convention(thin) () -> ()
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_dynamic_call'
+
+// public_non_abi_func
+// Isolation: unspecified
+sil non_abi [serialized] [ossa] @public_non_abi_func : $@convention(thin) () -> () {
+[global: ]
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'public_non_abi_func'
+
+// function3
+// Isolation: unspecified
+sil [readwrite] @function3 : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'function3'
+
+// singleton_switch_indirect
+// Isolation: unspecified
+sil @singleton_switch_indirect : $@convention(thin) (@inout Singleton) -> () {
+// %0                                             // users: %2, %1
+bb0(%0 : $*Singleton):
+  switch_enum_addr %0, case #Singleton.value!enumelt: bb1 // id: %1
+
+bb1:                                              // Preds: bb0
+  %2 = unchecked_take_enum_data_addr %0, #Singleton.value!enumelt
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'singleton_switch_indirect'
+
+// _test_exact_checked_cast_branch
+// Isolation: unspecified
+sil @_test_exact_checked_cast_branch : $@convention(method) (@guaranteed Node) -> Int {
+// %0                                             // user: %1
+bb0(%0 : $Node):
+  checked_cast_br [exact] Node in %0 to ParentNode, bb2, bb3 // id: %1
+
+bb1:                                              // Preds: bb3 bb2
+  return undef : $Int                             // id: %2
+
+// %3                                             // user: %4
+bb2(%3 : $ParentNode):                            // Preds: bb0
+  fix_lifetime %3                                 // id: %4
+  br bb1                                          // id: %5
+
+bb3:                                              // Preds: bb0
+  br bb1                                          // id: %6
+} // end sil function '_test_exact_checked_cast_branch'
+
+// force_lexical_function
+// Isolation: unspecified
+sil [serialized] [lexical_lifetimes] [ossa] @force_lexical_function : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'force_lexical_function'
+
+// test_global_effects1
+// Isolation: unspecified
+sil @test_global_effects1 : $@convention(thin) (@guaranteed X, @guaranteed X) -> () {
+[%0: escape => %r, escape c*.c*.v** => %r.c*.c*.v**, copy v**, destroy v**]
+[%1: noescape **, read c*.v**, write c0.s0]
+[global: read,write,copy,destroy,allocate]
+bb0(%0 : $X, %1 : $X):
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'test_global_effects1'
+
+sil_vtable SubscriptAsFunction {
+  #SubscriptAsFunction.`subscript`: (SubscriptAsFunction) -> () -> () : @$s4test19SubscriptAsFunctionC9subscriptyyF	// SubscriptAsFunction.subscript()
+}
+
+sil_witness_table shared [serialized] <T where T : P> GenericComputed<T>: HasSimpleAssoc module t_generic_wt_linkage {
+  associated_type Assoc: PBox<T>
+}
+
+// exportedInterface
+sil_global [export_interface] @$s8sil_vars17exportedInterfaceSivp : $Int
+
+// exportedImplementation
+sil_global [export_implementation] @$s8sil_vars22exportedImplementationSivp : $Int
+
+// initialized_global_object
+sil_global [serialized] @initialized_global_object : $Int64 = {
+  %0 = integer_literal $Builtin.Int64, 27         // user: %2
+  %1 = integer_literal $Builtin.Int64, 28         // users: %2, %2
+  %initval = object $GlobalObject (%0, [tail_elems] %1, %1)
+}
+
+
+// test_cast_implicitactor_to_opaqueisolation
+// Isolation: unspecified
+sil @test_cast_implicitactor_to_opaqueisolation : $@convention(thin) (@guaranteed Builtin.ImplicitActor) -> @owned Optional<any Actor> {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.ImplicitActor):
+  %1 = implicitactor_to_opaqueisolation_cast %0   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'test_cast_implicitactor_to_opaqueisolation'
+
+// foo
+// Isolation: unspecified
+sil [ossa] @foo : $@convention(thin) () -> () {
+bb0:
+  increment_profiler_counter 93, "$foo", num_counters 120, hash 78 // id: %0
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function 'foo'
+
+// invariant_load
+// Isolation: unspecified
+sil [ossa] @invariant_load : $@convention(thin) (Builtin.RawPointer) -> () {
+// %0                                             // user: %1
+bb0(%0 : $Builtin.RawPointer):
+  %1 = pointer_to_address %0 to [invariant] $*X   // users: %5, %3, %2
+  %2 = load [trivial] %1
+  %3 = struct_element_addr %1, #X.y               // user: %4
+  %4 = load [trivial] %3
+  %5 = struct_element_addr %1, #X.z               // user: %6
+  %6 = load [trivial] %5
+  return undef : $()                              // id: %7
+} // end sil function 'invariant_load'
+
+// form_closure
+// Isolation: unspecified
+sil @form_closure : $@convention(thin) <T> (@guaranteed Optional<any Actor>, Int) -> @isolated(any) @callee_guaranteed () -> () {
+// %0                                             // user: %3
+// %1                                             // user: %3
+bb0(%0 : $Optional<any Actor>, %1 : $Int):
+  // function_ref closure
+  %2 = function_ref @closure : $@convention(thin) <τ_0_0> (@guaranteed Optional<any Actor>, Int) -> () // user: %3
+  %3 = partial_apply [callee_guaranteed] [isolated_any] %2<T>(%0, %1) : $@convention(thin) <τ_0_0> (@guaranteed Optional<any Actor>, Int) -> () // user: %4
+  return %3                                       // id: %4
+} // end sil function 'form_closure'
+
+// extract_closure_isolation
+// Isolation: unspecified
+sil @extract_closure_isolation : $@convention(thin) (@guaranteed @isolated(any) @callee_guaranteed () -> ()) -> Optional<any Actor> {
+// %0                                             // user: %1
+bb0(%0 : $@isolated(any) @callee_guaranteed () -> ()):
+  %1 = function_extract_isolation %0              // user: %2
+  return %1                                       // id: %2
+} // end sil function 'extract_closure_isolation'
+
+sil_property [serialized] #External.ro<τ_0_0> (stored_property #External.ro : $τ_0_0)
+// identity
+// Isolation: unspecified
+sil @identity : $@convention(thin) <T> () -> () {
+bb0:
+  %0 = keypath $WritableKeyPath<T, T>, <τ_0_0> (objc "self"; root $τ_0_0) <T>
+  %1 = keypath $WritableKeyPath<Int, Int>, (objc "self"; root $Int)
+  return undef : $()                              // id: %2
+} // end sil function 'identity'
+
+// make_linear_func
+// Isolation: unspecified
+sil @make_linear_func : $@convention(thin) () -> @differentiable(_linear) @convention(thin) (Float, @noDerivative Float, @noDerivative Float) -> Float {
+bb0:
+  // function_ref foo
+  %0 = function_ref @foo : $@convention(thin) (Float, Float, Float) -> Float // users: %3, %1
+  %1 = linear_function [parameters 0] %0          // users: %5, %4
+  // function_ref foo_t_wrt_0
+  %2 = function_ref @foo_t_wrt_0 : $@convention(thin) (Float, Float, Float) -> Float // user: %3
+  %3 = linear_function [parameters 0] %0 with_transpose %2 // user: %6
+  %4 = linear_function_extract [original] %1
+  %5 = linear_function_extract [transpose] %1
+  return %3                                       // id: %6
+} // end sil function 'make_linear_func'
+
+// test_store_borrow
+// Isolation: unspecified
+sil [ossa] @test_store_borrow : $@convention(thin) (@guaranteed T) -> () {
+// %0                                             // user: %2
+bb0(%0 : @guaranteed $T):
+  %1 = alloc_stack $T                             // users: %4, %2
+  %2 = store_borrow %0 to %1                      // user: %3
+  end_borrow %2                                   // id: %3
+  dealloc_stack %1                                // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'test_store_borrow'
+
+// begin_apply_in_guaranteed_no_destroy
+// Isolation: unspecified
+sil [ossa] @begin_apply_in_guaranteed_no_destroy : $@convention(thin) () -> () {
+bb0:
+  (%0, %1) = begin_apply undef<Inner>() : $@yield_once @convention(thin) <τ_0_0> () -> @yields @in_guaranteed τ_0_0 // user: %2
+  %2 = end_apply %1 as $()
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'begin_apply_in_guaranteed_no_destroy'
+
+// apply_nothrow_with_indirect_error
+// Isolation: unspecified
+sil [ossa] @apply_nothrow_with_indirect_error : $@convention(thin) (Int) -> Int {
+// %0                                             // user: %3
+bb0(%0 : $Int):
+  // function_ref not_throwing
+  %1 = function_ref @not_throwing : $@convention(thin) (Int) -> (Int, @error_indirect MyError) // user: %3
+  %2 = alloc_stack $MyError                       // users: %4, %3
+  %3 = apply [nothrow] %1(%2, %0) : $@convention(thin) (Int) -> (Int, @error_indirect MyError) // user: %5
+  dealloc_stack %2                                // id: %4
+  return %3                                       // id: %5
+} // end sil function 'apply_nothrow_with_indirect_error'
+
+// foo
+// Isolation: unspecified
+sil [ossa] @foo : $@convention(thin) (@owned Klass) -> @owned Klass {
+// %0                                             // user: %1
+bb0(%0 : @owned $Klass):
+  %1 = copyable_to_moveonlywrapper [owned] %0     // users: %7, %2
+  %2 = begin_borrow %1                            // users: %6, %3
+  %3 = moveonlywrapper_to_copyable [guaranteed] %2 // user: %5
+  // function_ref use_foo
+  %4 = function_ref @use_foo : $@convention(thin) (@guaranteed Klass) -> () // user: %5
+  %5 = apply %4(%3) : $@convention(thin) (@guaranteed Klass) -> ()
+  end_borrow %2                                   // id: %6
+  %7 = moveonlywrapper_to_copyable [owned] %1     // user: %8
+  return %7                                       // id: %8
+} // end sil function 'foo'
+
+// noasync_apply
+// Isolation: unspecified
+sil [serialized] @noasync_apply : $@convention(thin) () -> () {
+bb0:
+  // function_ref noasync_callee
+  %0 = function_ref @noasync_callee : $@convention(thin) @async () -> () // user: %1
+  %1 = apply [noasync] %0() : $@convention(thin) @async () -> ()
+  return undef : $()                              // id: %2
+} // end sil function 'noasync_apply'
+
+// test_strong_nonatomic_rr
+// Isolation: unspecified
+sil @test_strong_nonatomic_rr : $@convention(thin) () -> @owned C {
+bb0:
+  %0 = alloc_ref $C                               // users: %3, %2, %1
+  strong_retain [nonatomic] %0                    // id: %1
+  strong_release [nonatomic] %0                   // id: %2
+  return %0                                       // id: %3
+} // end sil function 'test_strong_nonatomic_rr'
+
+// test_nonatomic_rr_value
+// Isolation: unspecified
+sil @test_nonatomic_rr_value : $@convention(thin) () -> @owned C {
+bb0:
+  %0 = alloc_ref $C                               // users: %3, %2, %1
+  retain_value [nonatomic] %0                     // id: %1
+  release_value [nonatomic] %0                    // id: %2
+  return %0                                       // id: %3
+} // end sil function 'test_nonatomic_rr_value'
+
+// test_unowned_nonatomic_rr
+// Isolation: unspecified
+sil @test_unowned_nonatomic_rr : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref $C                               // user: %1
+  %1 = ref_to_unowned %0 to $@sil_unowned C       // users: %3, %2
+  unowned_retain [nonatomic] %1                   // id: %2
+  unowned_release [nonatomic] %1                  // id: %3
+  %4 = tuple ()                                   // user: %5
+  return %4                                       // id: %5
+} // end sil function 'test_unowned_nonatomic_rr'
+
+// produce_called_exactly_once
+// Isolation: unspecified
+sil [ossa] @produce_called_exactly_once : $@convention(thin) (@owned Builtin.NativeObject) -> @owned @once @callee_owned () -> () {
+// %0                                             // user: %2
+bb0(%0 : @owned $Builtin.NativeObject):
+  // function_ref thin_callee_with_capture
+  %1 = function_ref @thin_callee_with_capture : $@convention(thin) (@owned Builtin.NativeObject) -> () // user: %2
+  %2 = partial_apply [called_once] %1(%0) : $@convention(thin) (@owned Builtin.NativeObject) -> () // user: %3
+  return %2                                       // id: %3
+} // end sil function 'produce_called_exactly_once'
+
+// initDeinitExistentialValue
+// Isolation: unspecified
+sil [opaque] @initDeinitExistentialValue : $@convention(thin) <T> (@in T) -> () {
+// %0                                             // user: %1
+bb0(%0 : $T):
+  %1 = init_existential_value %0, $T, $Any        // user: %2
+  deinit_existential_value %1                     // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'initDeinitExistentialValue'
+
+// openExistentialBoxValue
+// Isolation: unspecified
+sil [opaque] @openExistentialBoxValue : $@convention(thin) (@in any Error) -> () {
+// %0                                             // user: %1
+bb0(%0 : $any Error):
+  %1 = open_existential_box_value %0 to $@opened(1, any Error) Self
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'openExistentialBoxValue'
+
+// openExistentialValue
+// Isolation: unspecified
+sil [opaque] @openExistentialValue : $@convention(thin) (@in any Foo) -> () {
+// %0                                             // user: %1
+bb0(%0 : $any Foo):
+  %1 = open_existential_value %0 to $@opened(2, any Foo) Self
+  %2 = tuple ()                                   // user: %3
+  return %2                                       // id: %3
+} // end sil function 'openExistentialValue'
+
+// test_tuple_pack_extract
+// Isolation: unspecified
+sil [ossa] [opaque] @test_tuple_pack_extract : $@convention(thin) <each T> (@in_guaranteed (repeat each T)) -> () {
+// %0                                             // user: %1
+bb0(%0 : $*(repeat each T)):
+  %1 = load_borrow %0                             // users: %6, %5
+  %2 = integer_literal $Builtin.Word, 0           // user: %3
+  %3 = dynamic_pack_index %2 of $Pack{repeat each T} // users: %5, %4
+  %4 = open_pack_element %3 of <each U_1> at <Pack{repeat each T}>, shape $each U_1, id 1 // user: %5
+  %5 = tuple_pack_extract %3 of %1 as $@pack_element(1) each U_1
+  end_borrow %1                                   // id: %6
+  %7 = tuple ()                                   // user: %8
+  return %7                                       // id: %8
+} // end sil function 'test_tuple_pack_extract'
+
+// oslog_utf8_literal
+// Isolation: unspecified
+sil @oslog_utf8_literal : $@convention(thin) () -> Builtin.RawPointer {
+bb0:
+  %0 = string_literal oslog "help\tme"            // user: %1
+  return %0                                       // id: %1
+} // end sil function 'oslog_utf8_literal'
+
+// test_beginborrow_escaping
+// Isolation: unspecified
+sil [serialized] [ossa] @test_beginborrow_escaping : $@convention(thin) (@owned Klass) -> () {
+// %0                                             // users: %4, %1
+bb0(%0 : @owned $Klass):
+  %1 = begin_borrow [pointer_escape] %0           // users: %3, %2
+  %2 = unchecked_bitwise_cast %1 to $Builtin.Int64
+  end_borrow %1                                   // id: %3
+  destroy_value %0                                // id: %4
+  %5 = tuple ()                                   // user: %6
+  return %5                                       // id: %6
+} // end sil function 'test_beginborrow_escaping'
+
+// markers
+// Isolation: unspecified
+sil @markers : $@convention(thin) <each T> () -> () {
+bb0:
+  %0 = alloc_pack_metadata $()                    // user: %2
+  %1 = apply undef<Pack{repeat each T}>() : $@convention(thin) <each τ_0_0> () -> ()
+  dealloc_pack_metadata %0                        // id: %2
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'markers'
+
+// annotation
+// Isolation: unspecified
+sil [no_onstack_pack_metadata] @annotation : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'annotation'
+
+sil_witness_table C: P module t_partial_apply_forwarder {
+}
+
+// external_test_dynamically_replaceable
+// Isolation: unspecified
+sil [dynamically_replacable] @external_test_dynamically_replaceable : $@convention(thin) () -> ()
+
+// @objc A.foo()
+// Isolation: unspecified
+sil hidden [thunk] @$s4test1AC3fooyyFTo : $@convention(objc_method) (A) -> () {
+bb0(%0 : $A):
+  unreachable                                     // id: %1
+} // end sil function '$s4test1AC3fooyyFTo'
+
+sil_witness_table A: P module t_ptrauth_protocols {
+  method #P.foo: <Self where Self : P> (Self.Type) -> () -> () : @A_foo	// A_foo
+}
+
+sil_witness_table B: Q module t_ptrauth_protocols {
+  associated_conformance (Assoc: P): A: P module t_ptrauth_protocols
+  associated_type Assoc: A
+  method #Q.init!allocator: <Self where Self : Q> (Self.Type) -> () -> Self : @B_init	// B_init
+}
+
+// v1
+sil_global [section "__DATA,__mysection"] @v1 : $Int
+
+// f
+// Isolation: unspecified
+sil [section "__TEXT,__mysection"] @f : $@convention(thin) () -> () {
+bb0:
+  %0 = tuple ()                                   // user: %1
+  return %0                                       // id: %1
+} // end sil function 'f'
+
+// $test
+// Isolation: unspecified
+sil [ossa] @$test : $@convention(thin) <τ_0_0> (@sil_sending @in_guaranteed τ_0_0) -> () {
+bb0(%0 : $*τ_0_0):
+  %1 = tuple ()                                   // user: %2
+  return %1                                       // id: %2
+} // end sil function '$test'
+
+// differentiability witness for foo
+sil_differentiability_witness [reverse] [parameters 0] [results 0] @foo : $@convention(thin) (Float) -> Float {
+  jvp: @AD__foo__jvp_src_0_wrt_0 : $@convention(thin) (Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+  vjp: @AD__foo__vjp_src_0_wrt_0 : $@convention(thin) (Float) -> (Float, @owned @callee_guaranteed (Float) -> Float)
+}
+
+// testOffsetOfEmptyType
+// Isolation: unspecified
+sil @testOffsetOfEmptyType : $@convention(thin) () -> Builtin.RawPointer {
+bb0:
+  %0 = base_addr_for_offset $*S                   // user: %1
+  %1 = struct_element_addr %0, #S.e               // user: %2
+  %2 = address_to_pointer %1 to $Builtin.RawPointer // user: %3
+  return %2                                       // id: %3
+} // end sil function 'testOffsetOfEmptyType'
+
+// eraseToExistential
+// Isolation: unspecified
+sil @eraseToExistential : $@convention(thin) (@owned D) -> @owned any C & P {
+// %0                                             // user: %1
+bb0(%0 : $D):
+  %1 = init_existential_ref %0 : $D : $D, $any C & P // user: %2
+  return %1                                       // id: %2
+} // end sil function 'eraseToExistential'
+
+// project_tail_index_generic_struct
+// Isolation: unspecified
+sil @project_tail_index_generic_struct : $@convention(thin) <T> (Builtin.RawPointer, @thick T.Type) -> Builtin.RawPointer {
+// %0                                             // user: %2
+bb0(%0 : $Builtin.RawPointer, %1 : $@thick T.Type):
+  %2 = pointer_to_address %0 to [strict] $*Int8   // user: %4
+  %3 = integer_literal $Builtin.Word, 2           // user: %4
+  %4 = tail_addr %2, %3, $Str<T>                  // user: %5
+  %5 = address_to_pointer %4 to $Builtin.RawPointer // user: %6
+  return %5                                       // id: %6
+} // end sil function 'project_tail_index_generic_struct'
+
+// throwError
+// Isolation: unspecified
+sil @throwError : $@convention(thin) <τ_0_0> (Builtin.Int64, @in τ_0_0) -> @error_indirect τ_0_0 {
+// %0                                             // user: %3
+// %2                                             // user: %3
+bb0(%0 : $*τ_0_0, %1 : $Builtin.Int64, %2 : $*τ_0_0):
+  copy_addr [take] %2 to [init] %0                // id: %3
+  throw_addr                                      // id: %4
+} // end sil function 'throwError'
+
+// copy_source
+// Isolation: unspecified
+sil [serialized] [ossa] @copy_source : $@convention(thin) <T, U> (@in_guaranteed T) -> @out U {
+// %0                                             // user: %3
+// %1                                             // user: %2
+bb0(%0 : $*U, %1 : $*T):
+  %2 = begin_access [read] [static] %1            // users: %5, %4, %3
+  unconditional_checked_cast_addr [prohibit_isolated_conformances] [copy] T in %2 to U in %0 // id: %3
+  fix_lifetime %2                                 // id: %4
+  end_access %2                                   // id: %5
+  %6 = tuple ()                                   // user: %7
+  return %6                                       // id: %7
+} // end sil function 'copy_source'
+
+// general_test
+// Isolation: unspecified
+sil @general_test : $@convention(thin) () -> () {
+bb0:
+  %0 = thick_to_objc_metatype undef : $@thick C.Type to $@objc_metatype C.Type
+  %1 = objc_to_thick_metatype undef : $@objc_metatype C.Type to $@thick C.Type
+  %2 = objc_metatype_to_object undef : $@objc_metatype C.Type to $AnyObject
+  %3 = objc_existential_metatype_to_object undef : $@objc_metatype any P.Type to $AnyObject
+  unreachable                                     // id: %4
+} // end sil function 'general_test'
+
+// general_test
+// Isolation: unspecified
+sil @general_test : $@convention(thin) () -> () {
+bb0:
+  %0 = alloc_ref_dynamic undef : $@thick C.Type, $C
+  dealloc_box undef : $<τ_0_0> { var τ_0_0 } <()> // id: %1
+  dealloc_ref undef : $C                          // id: %2
+  dealloc_partial_ref undef : $D, undef : $@thick C.Type // id: %3
+  debug_value undef : $()                         // id: %4
+  debug_value undef : $*(), expr op_deref         // id: %5
+  %6 = load undef : $*()
+  store undef to undef : $*()                     // id: %7
+  assign undef to undef : $*()                    // id: %8
+  %9 = mark_uninitialized [var] undef : $*()
+  mark_function_escape undef : $*()               // id: %10
+  copy_addr undef to [init] undef : $*()          // id: %11
+  destroy_addr undef : $*()                       // id: %12
+  %13 = index_addr undef : $*(), undef : $Builtin.Int64
+  %14 = index_raw_pointer undef : $Builtin.RawPointer, undef : $Builtin.Int64
+  %15 = bind_memory undef : $Builtin.RawPointer, undef : $Builtin.Word to $*S
+  strong_retain undef : $C                        // id: %16
+  strong_release undef : $C                       // id: %17
+  strong_retain_unowned undef : $@sil_unowned C   // id: %18
+  unowned_retain undef : $@sil_unowned C          // id: %19
+  unowned_release undef : $@sil_unowned C         // id: %20
+  %21 = load_weak undef : $*@sil_weak Optional<C>
+  store_weak undef to [init] undef : $*@sil_weak Optional<C> // id: %22
+  fix_lifetime undef : $C                         // id: %23
+  %24 = mark_dependence undef : $C on undef : $C
+  %25 = is_unique undef : $C
+  %26 = copy_block undef : $@convention(block) () -> ()
+  %27 = copy_block_without_escaping undef : $@convention(block) () -> () withoutEscaping undef : $@noescape () -> ()
+  %28 = class_method undef : $C, #C.fn : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()
+  %29 = super_method undef : $D, #C.fn : (C) -> () -> (), $@convention(method) (@guaranteed C) -> ()
+  %30 = objc_method undef : $C, #C.fn!foreign : (C) -> () -> (), $@convention(objc_method) (C) -> ()
+  %31 = apply undef(undef) : $(()) -> ()
+  %32 = apply undef<()>(undef) : $<τ_0_0> (τ_0_0) -> ()
+  %33 = partial_apply undef(undef) : $((), ()) -> ()
+  %34 = partial_apply undef<()>(undef) : $<τ_0_0> (τ_0_0, τ_0_0) -> ()
+  %35 = builtin "sizeof"(undef : $@thick ().Type) : $Bool
+  %36 = value_metatype $@thick C.Type, undef : $C
+  %37 = existential_metatype $@thick any P.Type, undef : $any P
+  retain_value undef : $()                        // id: %38
+  release_value undef : $()                       // id: %39
+  autorelease_value undef : $C                    // id: %40
+  %41 = tuple (undef : $(), undef : $())
+  %42 = tuple $(a: (), b: ()) (undef, undef)
+  %43 = tuple_extract undef : $((), ()), 0
+  %44 = tuple_element_addr undef : $*((), ()), 0
+  %45 = struct $S (undef : $())
+  %46 = struct_extract undef : $S, #S.x
+  %47 = struct_element_addr undef : $*S, #S.x
+  %48 = ref_element_addr undef : $C, #C.x
+  %49 = enum $E, #E.DataCase!enumelt, undef : $()
+  %50 = unchecked_enum_data undef : $E, #E.DataCase!enumelt
+  %51 = init_enum_data_addr undef : $*E, #E.DataCase!enumelt
+  inject_enum_addr undef : $*E, #E.Case!enumelt   // id: %52
+  %53 = unchecked_take_enum_data_addr undef : $*E, #E.DataCase!enumelt
+  %54 = select_enum undef : $E, case #E.Case!enumelt: undef, default undef : $E
+  %55 = select_enum_addr undef : $*E, case #E.Case!enumelt: undef, default undef : $()
+  %56 = init_existential_addr undef : $*any P, $D
+  deinit_existential_addr undef : $*any P         // id: %57
+  %58 = open_existential_addr immutable_access undef : $*any P to $*@opened(1, any P) Self
+  %59 = open_existential_addr mutable_access undef : $*any P to $*@opened(2, any P) Self
+  %60 = init_existential_ref undef : $D : $D, $any ClassP
+  %61 = open_existential_ref undef : $any ClassP to $@opened(3, any ClassP) Self
+  %62 = init_existential_metatype undef : $@thick D.Type, $@thick any P.Type
+  %63 = open_existential_metatype undef : $@thick any P.Type to $@thick (@opened(4, any P) Self).Type
+  %64 = open_existential_box undef : $any Error to $*@opened(5, any Error) Self
+  dealloc_existential_box undef : $any Error, $() // id: %65
+  %66 = project_block_storage undef : $*@block_storage Builtin.RawPointer
+  %67 = init_block_storage_header undef : $*@block_storage Int, invoke undef : $@convention(c) (@inout_aliasable @block_storage Int) -> (), type $@convention(block) () -> ()
+  %68 = upcast undef : $D to $C
+  %69 = address_to_pointer undef : $*() to $Builtin.RawPointer
+  %70 = pointer_to_address undef : $Builtin.RawPointer to $*()
+  %71 = pointer_to_address undef : $Builtin.RawPointer to [strict] $*()
+  %72 = unchecked_ref_cast undef : $C to $D
+  %73 = unchecked_addr_cast undef : $*D to $*C
+  %74 = unchecked_trivial_bit_cast undef : $Builtin.NativeObject to $Builtin.Word
+  %75 = unchecked_bitwise_cast undef : $Builtin.Int64 to $Builtin.Int1
+  %76 = ref_to_raw_pointer undef : $Builtin.NativeObject to $Builtin.RawPointer
+  %77 = ref_to_unowned undef : $C to $@sil_unowned C
+  %78 = unowned_to_ref undef : $@sil_unowned C to $C
+  unchecked_ref_cast_addr  C in undef : $*C to D in undef : $*D // id: %79
+  %80 = ref_to_unmanaged undef : $C to $@sil_unmanaged C
+  %81 = unmanaged_to_ref undef : $@sil_unmanaged C to $C
+  %82 = convert_function undef : $(D) -> () to $(C) -> ()
+  %83 = ref_to_bridge_object undef : $C, undef : $Builtin.Word
+  %84 = bridge_object_to_ref undef : $Builtin.BridgeObject to $C
+  %85 = bridge_object_to_word undef : $Builtin.BridgeObject to $Builtin.Word
+  %86 = thin_to_thick_function undef : $@convention(thin) () -> () to $() -> ()
+  %87 = unconditional_checked_cast undef : $C to C
+  unconditional_checked_cast_addr C in undef : $*C to C in undef : $*C // id: %88
+  cond_fail undef : $Builtin.Int1, ""             // id: %89
+  return undef : $()                              // id: %90
+} // end sil function 'general_test'
+
+// switch_enum_test
+// Isolation: unspecified
+sil @switch_enum_test : $@convention(thin) () -> () {
+bb0:
+  switch_enum undef : $E, case #E.Case!enumelt: bb1, default bb2 // #E.DataCase!enumelt; id: %0
+
+bb1:                                              // Preds: bb0
+  br bb3                                          // id: %1
+
+bb2:                                              // Preds: bb0
+  br bb3                                          // id: %2
+
+bb3:                                              // Preds: bb2 bb1
+  return undef : $()                              // id: %3
+} // end sil function 'switch_enum_test'
+
+// dynamic_method_br_test
+// Isolation: unspecified
+sil @dynamic_method_br_test : $@convention(thin) () -> () {
+bb0:
+  dynamic_method_br undef : $any P, #C.fn!foreign, bb1, bb2 // id: %0
+
+bb1(%1 : $@convention(objc_method) (any P) -> ()): // Preds: bb0
+  br bb3                                          // id: %2
+
+bb2:                                              // Preds: bb0
+  br bb3                                          // id: %3
+
+bb3:                                              // Preds: bb2 bb1
+  return undef : $()                              // id: %4
+} // end sil function 'dynamic_method_br_test'
+
+// checked_cast_br_addr_test
+// Isolation: unspecified
+sil @checked_cast_br_addr_test : $@convention(thin) () -> () {
+bb0:
+  checked_cast_addr_br take_always C in undef : $*C to C in undef : $*C, bb1, bb2 // id: %0
+
+bb1:                                              // Preds: bb0
+  br bb3                                          // id: %1
+
+bb2:                                              // Preds: bb0
+  br bb3                                          // id: %2
+
+bb3:                                              // Preds: bb2 bb1
+  return undef : $()                              // id: %3
+} // end sil function 'checked_cast_br_addr_test'
+
+// try_apply_test
+// Isolation: unspecified
+sil @try_apply_test : $@convention(thin) () -> () {
+bb0:
+  try_apply undef(undef) : $@convention(thin) (()) -> @error any Error, normal bb1, error bb2 // id: %0
+
+bb1(%1 : $()):                                    // Preds: bb0
+  br bb3                                          // id: %2
+
+bb2(%3 : $any Error):                             // Preds: bb0
+  br bb3                                          // id: %4
+
+bb3:                                              // Preds: bb2 bb1
+  return undef : $()                              // id: %5
+} // end sil function 'try_apply_test'
+
+// test_unknown_unowned_copies
+// Isolation: unspecified
+sil @test_unknown_unowned_copies : $@convention(thin) (@owned any P, @owned any P) -> () {
+// %0                                             // users: %18, %4
+// %1                                             // users: %19, %9
+bb0(%0 : $any P, %1 : $any P):
+  %2 = alloc_stack $@sil_unowned any P            // users: %17, %15, %13, %11, %10, %8, %6, %5, %4
+  %3 = alloc_stack $@sil_unowned any P            // users: %16, %12, %11, %10, %9, %8, %5
+  store_unowned %0 to [init] %2                   // id: %4
+  copy_addr %2 to [init] %3                       // id: %5
+  %6 = load_unowned %2                            // user: %7
+  strong_release %6                               // id: %7
+  copy_addr %2 to %3                              // id: %8
+  store_unowned %1 to %3                          // id: %9
+  copy_addr [take] %2 to %3                       // id: %10
+  copy_addr [take] %3 to [init] %2                // id: %11
+  %12 = load_unowned [take] %3                    // users: %14, %13
+  store_unowned %12 to [init] %2                  // id: %13
+  strong_release %12                              // id: %14
+  destroy_addr %2                                 // id: %15
+  dealloc_stack %3                                // id: %16
+  dealloc_stack %2                                // id: %17
+  strong_release %0                               // id: %18
+  strong_release %1                               // id: %19
+  %20 = tuple ()                                  // user: %21
+  return %20                                      // id: %21
+} // end sil function 'test_unknown_unowned_copies'
+
+sil_witness_table S_2: P module t_variadic_generic_functions {
+}
+
+sil_witness_table S_3: P module t_variadic_generic_functions {
+}
+
+// test_outlining_retain_release_addr
+// Isolation: unspecified
+sil hidden @test_outlining_retain_release_addr : $@convention(thin) <each T> (@pack_guaranteed Pack{repeat Wrapper<each T>}) -> @pack_out Pack{repeat Wrapper<each T>} {
+// %0                                             // user: %11
+// %1                                             // user: %12
+bb0(%0 : $*Pack{repeat Wrapper<each T>}, %1 : $*Pack{repeat Wrapper<each T>}):
+  %2 = integer_literal $Builtin.Word, 0           // user: %5
+  %3 = integer_literal $Builtin.Word, 1           // user: %16
+  %4 = pack_length $Pack{repeat each T}           // user: %7
+  br bb1(%2)                                      // id: %5
+
+// %6                                             // users: %16, %9, %7
+// Loop header
+bb1(%6 : $Builtin.Word):                          // Preds: bb2 bb0
+  %7 = builtin "cmp_eq_Word"(%6, %4) : $Builtin.Int1 // user: %8
+  cond_br %7, bb3, bb2                            // id: %8
+
+bb2:                                              // Preds: bb1
+  %9 = dynamic_pack_index %6 of $Pack{repeat Wrapper<each T>} // users: %12, %11, %10
+  %10 = open_pack_element %9 of <each T> at <Pack{repeat each T}>, shape $each T, id 2 // users: %12, %11
+  %11 = pack_element_get %9 of %0 as $*Wrapper<@pack_element(2) each T> // users: %15, %14, %13
+  %12 = pack_element_get %9 of %1 as $*Wrapper<@pack_element(2) each T> // user: %15
+  retain_value_addr %11                           // id: %13
+  release_value_addr %11                          // id: %14
+  copy_addr %11 to [init] %12                     // id: %15
+  %16 = builtin "add_Word"(%6, %3) : $Builtin.Word // user: %17
+  br bb1(%16)                                     // id: %17
+
+bb3:                                              // Preds: bb1
+  %18 = tuple ()                                  // user: %19
+  return %18                                      // id: %19
+} // end sil function 'test_outlining_retain_release_addr'
+
+// test_pack_pack_index_end
+// Isolation: unspecified
+sil @test_pack_pack_index_end : $@convention(thin) () -> () {
+bb0:
+  %0 = integer_literal $Builtin.Word, 0           // user: %1
+  %1 = dynamic_pack_index %0 of $Pack{}           // user: %2
+  %2 = pack_pack_index 2, %1 of $Pack{Int, String}
+  %3 = tuple ()                                   // user: %4
+  return %3                                       // id: %4
+} // end sil function 'test_pack_pack_index_end'
+
+// unconditional_cast
+// Isolation: unspecified
+sil @unconditional_cast : $@convention(thin) (@owned C) -> @owned any Q {
+// %0                                             // user: %1
+bb0(%0 : $C):
+  %1 = unconditional_checked_cast [prohibit_isolated_conformances] %0 to any Q // user: %2
+  return %1                                       // id: %2
+} // end sil function 'unconditional_cast'
+
+// conditional_cast
+// Isolation: unspecified
+sil @conditional_cast : $@convention(thin) (@owned C) -> @owned Optional<any Q> {
+// %0                                             // user: %1
+bb0(%0 : $C):
+  checked_cast_br [prohibit_isolated_conformances] C in %0 to any Q, bb1, bb2 // id: %1
+
+// %2                                             // user: %3
+bb1(%2 : $any Q):                                 // Preds: bb0
+  %3 = enum $Optional<any Q>, #Optional.some!enumelt, %2 // user: %4
+  br bb3(%3)                                      // id: %4
+
+bb2:                                              // Preds: bb0
+  %5 = enum $Optional<any Q>, #Optional.none!enumelt // user: %6
+  br bb3(%5)                                      // id: %6
+
+// %7                                             // user: %8
+bb3(%7 : $Optional<any Q>):                       // Preds: bb2 bb1
+  return %7                                       // id: %8
+} // end sil function 'conditional_cast'
+
+sil_vtable C {
+  conformance C: P module t_vtable_conformance_entries
+  no_conformance Q
+  #C.deinit!deallocator: @$s4test1CCfD	// C.__deallocating_deinit
+}
+
+sil_vtable D {
+  conformance D: inherit (C: P module t_vtable_conformance_entries)
+  conformance D: Q module t_vtable_conformance_entries
+  #D.deinit!deallocator: @$s4test1DCfD	// D.__deallocating_deinit
+}
+
+// weakExternal
+// Isolation: unspecified
+sil [weak_imported] @weakExternal : $@convention(thin) () -> ()
+
+sil_witness_table public_external Int: Comparable module Swift {
+  base_protocol Equatable: Int: Equatable module Swift
+}
+
+// phi_witness_method
+// Isolation: unspecified
+sil @phi_witness_method : $@convention(thin) <T where T : P> () -> () {
+bb0:
+  %0 = witness_method $T, #P.foo : <Self where Self : P> (Self) -> () -> () : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@in τ_0_0) -> () // user: %1
+  br bb1(%0)                                      // id: %1
+
+bb1(%2 : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@in τ_0_0) -> ()): // Preds: bb0
+  unreachable                                     // id: %3
+} // end sil function 'phi_witness_method'
+
+sil_witness_table S: P module t_witness_table_redeclare {
+}
+
+sil_witness_table [serialized] [specialized] ConformingAssoc: AssocReqt module t_witness_tables {
+  method #AssocReqt.requiredMethod: <Self where Self : AssocReqt> (Self) -> () -> () : @_TTWV14witness_tables15ConformingAssocS_9AssocReqtS_FS1_14requiredMethodU_fRQPS1_FT_T_	// _TTWV14witness_tables15ConformingAssocS_9AssocReqtS_FS1_14requiredMethodU_fRQPS1_FT_T_
+}
+
+
+
+// Mappings from '#fileID' to '#filePath':
+//   't_licm/licm.sil' => 'vendor/swift-tests/SILOptimizer/licm.sil'
+
+

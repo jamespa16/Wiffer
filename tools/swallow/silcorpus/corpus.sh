@@ -85,8 +85,17 @@ emit() { # <form> <binary>
   esac; done < "$C/cmd/$p"
   mkdir -p "$C/$form"
   local run=(); [[ "$HEAVY_PROGS" == *" $p "* && -n "${SILCORPUS_HEAVY:-}" ]] && run=($SILCORPUS_HEAVY)
-  if ! ${run[@]+"${run[@]}"} /usr/bin/time -l -o "$C/time.$form.$p" swiftc "${a[@]}" "${mode[@]}" ${SILCORPUS_FLAGS:-} -o - \
-       2> "$C/err.$form.$p" | tee >(wc -lc > "$C/wc.$form.$p") | zstd -q -3 -f -o "$out.tmp"; then
+  # With a bridging header (the kernel) the driver runs two jobs and puts what
+  # they print on stderr, so `-o -` gives nothing: go through a file. The module
+  # is `main` as in build.sh, which the name of that file would change.
+  local to=-
+  if [[ " ${a[*]} " == *" -import-objc-header "* ]]; then
+    to="$C/$form.$p.sil"
+    [[ " ${a[*]} " == *" -module-name "* ]] || a+=(-module-name main)
+  fi
+  if ! { ${run[@]+"${run[@]}"} /usr/bin/time -l -o "$C/time.$form.$p" swiftc "${a[@]}" "${mode[@]}" ${SILCORPUS_FLAGS:-} -o "$to" \
+           2> "$C/err.$form.$p" && { [[ "$to" == - ]] || { cat "$to" && rm -f "$to"; }; }; } |
+       tee >(wc -lc > "$C/wc.$form.$p") | zstd -q -3 -f -o "$out.tmp"; then
     echo "FAIL $form/$p: see $C/err.$form.$p" >&2; rm -f "$out.tmp"; return 1
   fi
   mv "$out.tmp" "$out"; while [[ ! -s "$C/wc.$form.$p" ]]; do sleep 0.1; done
