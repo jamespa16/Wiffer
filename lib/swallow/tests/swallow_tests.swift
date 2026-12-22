@@ -12,6 +12,7 @@ func libTests(_ t: Tests) {
     swlTestBasicFormat(t)
     swlTestLookup(t)
     swlFrontEndTests(t)
+    swlSemaTests(t)
     SwlPT().run(t)
 }
 
