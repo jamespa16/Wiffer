@@ -2,6 +2,16 @@
 // TypeCheckStmt.cpp, and CSSyntacticElement.cpp for the statements of closures
 // (swl_expr.swift).
 
+/// The statements of a main file, checked one after another, as far as was needed.
+final class SwlTopLevel {
+    var checker: SwlExprChecker?
+    var list: [Int32] = []
+    var next = 0
+    var isRunning = false
+    /// What a `guard` binds: where that ends, and its place in the list.
+    var variables: [(name: SwlName, decl: SwlDecl, end: Int, item: Int)] = []
+}
+
 extension SwlSema {
     // MARK: Bodies
 
@@ -67,9 +77,45 @@ extension SwlSema {
 
     /// The statements of a program's main file that aren't in any declaration.
     public func checkTopLevel(_ file: SwlFile, in module: SwlDecl) -> SwlBody? {
-        let c = SwlExprChecker(self, module, file)
-        guard c.checkTopLevel() else { return nil }
+        // Asked for again: from the start.
+        if let done = topLevels[file.index], done.checker == nil { topLevels[file.index] = nil }
+        let top = topLevel(file, module)
+        guard let c = top.checker, !top.list.isEmpty else { return nil }
+        advance(top, to: top.list.count)
+        top.checker = nil
+        c.checkEffects()
         return finished(c)
+    }
+    private func topLevel(_ file: SwlFile, _ module: SwlDecl) -> SwlTopLevel {
+        if let made = topLevels[file.index] { return made }
+        let top = SwlTopLevel(), c = SwlExprChecker(self, module, file)
+        topLevels[file.index] = top
+        c.makeTopLevel(top)
+        top.checker = c
+        return top
+    }
+    private func advance(_ top: SwlTopLevel, to end: Int) {
+        guard !top.isRunning, let c = top.checker else { return }
+        top.isRunning = true
+        while top.next < end {
+            c.check(top.list[top.next])
+            top.next += 1
+        }
+        top.isRunning = false
+    }
+    /// What a `guard` outside of declarations binds is seen by what comes after it, in
+    /// declarations too.
+    func topLevelVariable(_ name: SwlName, _ file: SwlFile, before offset: Int, _ context: SwlDecl) -> SwlDecl? {
+        var module = context
+        while let next = module.parent { module = next }
+        if module === context { return nil }
+        let hasGuard = hasTopLevelGuard[file.index] ?? file.resolved.statements.contains { if case .stmt(let s) = $0.item { return s.is(GuardStmtSyntax.self) }; return false }
+        hasTopLevelGuard[file.index] = hasGuard
+        if !hasGuard { return nil }
+        let top = topLevel(file, module)
+        guard let found = top.variables.last(where: { $0.name == name && $0.end <= offset }) else { return nil }
+        advance(top, to: found.item + 1)
+        return found.item < top.next ? found.decl : nil
     }
 
     private func finished(_ c: SwlExprChecker) -> SwlBody {
@@ -349,19 +395,15 @@ extension SwlExprChecker {
         }
     }
 
-    func checkTopLevel() -> Bool {
-        var list: [Int32] = []
+    func makeTopLevel(_ top: SwlTopLevel) {
         for item in file.resolved.statements {
-            switch item.item {
-            case .decl: continue
-            case .stmt, .expr: list += make(item: item)
-            }
+            if case .decl = item.item { continue }
+            let count = scopes.count
+            top.list += make(item: item)
+            for entry in scopes[count...] { top.variables.append((entry.name, entry.decl, top.list.isEmpty ? 0 : Int(body[top.list.last!].end), top.list.count - 1)) }
         }
-        if list.isEmpty { return false }
-        body.root = body.add(.brace, SwlRange(Int(body[list[0]].start), Int(body[list.last!].end)), list)
-        for id in list { check(id) }
-        checkEffects()
-        return true
+        if top.list.isEmpty { return }
+        body.root = body.add(.brace, SwlRange(Int(body[top.list[0]].start), Int(body[top.list.last!].end)), top.list)
     }
 
     /// A local function or type, once what is around it has its types.

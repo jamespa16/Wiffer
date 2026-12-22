@@ -479,8 +479,8 @@ extension SwlExprChecker {
         if rx != ry { return rx < ry }
         let dx = defaultCount(x), dy = defaultCount(y)
         if dx != dy { return dx < dy }
-        if x.subtypeOf.contains(where: { $0.variable == y.variable }) { return false }
-        if y.subtypeOf.contains(where: { $0.variable == x.variable }) { return true }
+        if x.subtypeOf.contains(where: { $0.variable == y.variable && constraints[Int($0.source)].kind == .subtype }) { return false }
+        if y.subtypeOf.contains(where: { $0.variable == x.variable && constraints[Int($0.source)].kind == .subtype }) { return true }
         return !isIncomplete(x) && isIncomplete(y)
     }
 

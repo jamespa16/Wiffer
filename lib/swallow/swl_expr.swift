@@ -164,7 +164,9 @@ final class SwlExprChecker {
     /// Overloads ruled out by the arguments' labels.
     var disabled: [[UInt64]] = []
     /// What is known of a set of overloads, by constraint, and of operators' chains.
-    var analyses: [Int32: SwlAnalysis] = [:]
+    /// By the set of overloads.
+    var analyses: [SwlAnalysis] = []
+    var serials: Int32 = 0
     var chains: [Int32: [(type: SwlType, isLiteral: Bool)]] = [:]
     /// Where `typed` has a node, if it has it.
     var typedAt: [Int32] = []

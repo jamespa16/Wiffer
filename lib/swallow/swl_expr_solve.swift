@@ -36,7 +36,7 @@ struct SwlSolution {
     var locals: [(decl: Int32, type: SwlType)] = []
     var closures: [(closure: Int32, type: SwlType)] = []
     /// Types that ranking compares, by where they are.
-    var preferred: [(loc: SwlLoc, type: SwlType)] = []
+    var preferred: [(serial: Int32, isConstructor: Bool, type: SwlType)] = []
 }
 
 /// An expression and what it is for.
@@ -222,9 +222,11 @@ extension SwlExprChecker {
         }
         for v in scopeVars {
             let type = settled(types.make(.variable, v))
-            if vars[Int(v)].options.contains(.subtype) || vars[Int(v)].loc.part == .constructor { out.preferred.append((vars[Int(v)].loc, type)) }
+            let isConstructor = vars[Int(v)].loc.part == .constructor
+            if vars[Int(v)].options.contains(.subtype) || isConstructor { out.preferred.append((vars[Int(v)].serial, isConstructor, type)) }
             if Int(v) < base.vars { out.fixed.append((v, type)) }
         }
+        out.preferred.sort { $0.serial < $1.serial }
         for var o in overloads[base.overloads...] {
             o.type = settled(o.type)
             o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)

@@ -210,6 +210,10 @@ public final class SwlSema {
     /// Initial values that were checked for the types of their variables.
     var initializers: [Int32: SwlBody] = [:]
     var initializing: Set<Int32> = []
+    /// The statements outside of declarations, by file, once a name in them is asked for.
+    var topLevels: [Int: SwlTopLevel] = [:]
+    /// Whether a file has a `guard` outside of declarations.
+    var hasTopLevelGuard: [Int: Bool] = [:]
     public internal(set) var exprWork = 0
     /// Pairs of operators' functions, by their ids: whether the first refines the second.
     var refinements: [Int64: Bool] = [:]

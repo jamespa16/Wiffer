@@ -240,7 +240,7 @@ extension SwlExprChecker {
             // An operator in a type: any type that is like that.
             params = sema.contextParams(of: d.parent!)
             for (i, p) in params.enumerated() {
-                let v = fresh(loc.with(.parameter, -1 - i), .noescape)
+                let v = fresh(loc.with(.parameter, -1 - i), .subtype)
                 vars[index(v)].param = p.id
                 args.append(v)
             }
@@ -256,7 +256,7 @@ extension SwlExprChecker {
             for (i, p) in own.enumerated() {
                 let v = fresh(loc.with(.parameter, i), .noescape)
                 vars[index(v)].param = p.id
-                vars[index(v)].options = p.modifiers.contains(.pack) ? [.noescape, .pack] : []
+                vars[index(v)].options = p.modifiers.contains(.pack) ? [.subtype, .pack] : .subtype
                 overload.args.append(v)
             }
             params += own

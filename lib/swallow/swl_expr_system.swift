@@ -29,6 +29,8 @@ struct SwlVar {
     var literal: Int32 = -1
     var closure: Int32 = -1
     var isTap = false
+    /// No other variable of the expression has or had this number; places are used again.
+    var serial: Int32 = 0
 }
 
 enum SwlConstraintKind: UInt8 {
@@ -202,7 +204,8 @@ extension SwlExprChecker {
     func fresh(_ loc: SwlLoc, _ options: SwlVarOptions = []) -> SwlType {
         let id = Int32(vars.count)
         if vars.count >= SwlExprChecker.maxVariables { isTooComplex = true; failed = true }
-        vars.append(SwlVar(loc: loc, options: options, parent: id))
+        serials += 1
+        vars.append(SwlVar(loc: loc, options: options, parent: id, serial: serials))
         varLists.append([])
         scopeVars.append(id)
         return types.make(.variable, id)
@@ -487,6 +490,9 @@ extension SwlExprChecker {
         origins.removeLast(origins.count - m.constraints)
         states.removeLast(states.count - m.constraints)
         choices.removeLast(choices.count - m.choices)
+        // The next set with such a number is another one.
+        if disabled.count > m.choices { disabled.removeLast(disabled.count - m.choices) }
+        if analyses.count > m.choices { analyses.removeLast(analyses.count - m.choices) }
         overloads.removeLast(overloads.count - m.overloads)
         typed.removeLast(typed.count - m.typed)
         matches.removeLast(matches.count - m.matches)
@@ -538,6 +544,6 @@ extension SwlExprChecker {
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
-        score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
+        serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

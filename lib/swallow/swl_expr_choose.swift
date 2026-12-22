@@ -135,7 +135,8 @@ extension SwlExprChecker {
         }
 
         // Rule out what can't take these arguments; what was found for them before holds.
-        var known = analyses[id] ?? SwlAnalysis()
+        while analyses.count <= Int(set) { analyses.append(SwlAnalysis()) }
+        var known = analyses[Int(set)]
         let isKnown = known.isMade && known.wanted == wanted && known.arguments == arguments && known.disabled == disabledBits(set)
         work += isKnown ? 1 : list.count
         if !isKnown { for (i, choice) in list.enumerated() where !isDisabled(set, i) {
@@ -159,7 +160,7 @@ extension SwlExprChecker {
         if active.count == 1 { return Info(score: 0) }
         if !isKnown {
             known = SwlAnalysis(isMade: true, arguments: arguments, wanted: wanted, disabled: disabledBits(set), active: active)
-            analyses[id] = known
+            analyses[Int(set)] = known
         }
 
         // The only one with as many parameters as there are arguments.
@@ -179,7 +180,7 @@ extension SwlExprChecker {
         if let one = unaryInfo(id, node, list, active, isOp) { return one }
         if !isKnown {
             known.isSupported = isSupported(list, active)
-            analyses[id]!.isSupported = known.isSupported
+            analyses[Int(set)].isSupported = known.isSupported
         }
         if !known.isSupported { return Info() }
 
@@ -270,7 +271,7 @@ extension SwlExprChecker {
         known.candidates = candidates
         known.results = results
         known.info = info
-        analyses[id] = known
+        analyses[Int(set)] = known
         return info
     }
 

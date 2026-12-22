@@ -95,11 +95,13 @@ extension SwlExprChecker {
                 flattensB = db.module === sema.swift && object(sema.resultType(of: db)) != nil
             }
         }
-        // Types of literals, joins and short initialisers.
-        for (loc, ta) in a.preferred {
-            guard let other = b.preferred.first(where: { $0.loc == loc })?.type, ta != other else { continue }
-            var ta = ta, tb = other
-            if loc.part == .constructor {
+        // Types of literals, joins, short initialisers, and arguments for type parameters.
+        var next = 0
+        for (serial, isConstructor, ta) in a.preferred {
+            while next < b.preferred.count, b.preferred[next].serial < serial { next += 1 }
+            guard next < b.preferred.count, b.preferred[next].serial == serial, ta != b.preferred[next].type else { continue }
+            var ta = ta, tb = b.preferred[next].type
+            if isConstructor {
                 ta = withoutOptionals(ta); tb = withoutOptionals(tb)
                 guard types.kind(ta) == .function, types.kind(tb) == .function else { continue }
                 let pa = types.functionParams(ta), pb = types.functionParams(tb)

@@ -180,6 +180,12 @@ extension SwlExprChecker {
         let isOperator = sema.isOperatorName(name)
         if isOperator { return named(name, operators(name), range, nil) }
         var (found, base) = lookup(name)
+        if base == nil, let d = sema.topLevelVariable(name, file, before: range.start, context) {
+            var at: SwlDecl? = context
+            while let next = at, !next.kind.isNominal, next.kind != .extension { at = next.parent }
+            if let at { return error(syntax, "\(at.kind == .extension ? "extension" : at.kind == .class ? "class" : at.kind == .enum ? "enum" : "struct") declaration cannot close over value '\(types.text(name))' defined in outer scope") }
+            return declRef(d, range)
+        }
         if let labels { found = found.filter { $0.labels == labels } }
         if found.isEmpty {
             if name == types.name("dynamicType") || name.isEmpty { return error(syntax, "expected an expression") }
