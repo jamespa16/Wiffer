@@ -39,6 +39,7 @@ func stTestSil(_ t: Tests) {
     stTestProgram(t, library)
     stTestCFG(t, library)
     stTestAggregates(t, library)
+    stTestCounting(t, library)
     t.section("lowering a store")
     stRun(t, library, """
     import Builtin
@@ -542,5 +543,90 @@ private func stTestAggregates(_ t: Tests, _ library: StxTypeTable) {
     }
     stRun(t, library, sil, ["dce"]) { f in
         t.check(!stHas(f["nothing"], "xor") && !stHas(f["nothing"], "cond_br"), "a branch and a loop with nothing in them", f["nothing"] ?? "")
+    }
+}
+
+/// Retains and releases in pairs: what the vendored tests of upstream don't show.
+private func stTestCounting(_ t: Tests, _ library: StxTypeTable) {
+    t.section("retains and releases")
+    let sil = """
+    import Builtin
+    import Swift
+    class C {}
+    struct Pair { var c: C; var n: Int }
+    sil @use : $@convention(thin) (@guaranteed C) -> ()
+    sil @any : $@convention(thin) () -> ()
+    sil @aroundLoop : $@convention(thin) (@guaranteed Pair, Builtin.Int1) -> () {
+    bb0(%0 : $Pair, %1 : $Builtin.Int1):
+      %2 = struct_extract %0 : $Pair, #Pair.c
+      strong_retain %2 : $C
+      br bb1
+    bb1:
+      fix_lifetime %2 : $C
+      cond_br %1, bb2, bb3
+    bb2:
+      br bb1
+    bb3:
+      release_value %0 : $Pair
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil @needed : $@convention(thin) (@inout C, Builtin.Int1) -> () {
+    bb0(%0 : $*C, %1 : $Builtin.Int1):
+      %2 = load %0 : $*C
+      strong_retain %2 : $C
+      br bb1
+    bb1:
+      %5 = function_ref @any : $@convention(thin) () -> ()
+      %6 = apply %5() : $@convention(thin) () -> ()
+      cond_br %1, bb1a, bb2
+    bb1a:
+      br bb1
+    bb2:
+      %8 = function_ref @use : $@convention(thin) (@guaranteed C) -> ()
+      %9 = apply %8(%2) : $@convention(thin) (@guaranteed C) -> ()
+      strong_release %2 : $C
+      %11 = tuple ()
+      return %11 : $()
+    }
+    sil @oneSide : $@convention(thin) (@inout C, Builtin.Int1) -> () {
+    bb0(%0 : $*C, %1 : $Builtin.Int1):
+      %2 = load %0 : $*C
+      strong_retain %2 : $C
+      cond_br %1, bb1, bb2
+    bb1:
+      strong_release %2 : $C
+      br bb3
+    bb2:
+      br bb3
+    bb3:
+      %8 = tuple ()
+      return %8 : $()
+    }
+    sil @twoEntries : $@convention(thin) (@guaranteed C, Builtin.Int1) -> () {
+    bb0(%0 : $C, %1 : $Builtin.Int1):
+      strong_retain %0 : $C
+      cond_br %1, bb1, bb2
+    bb1:
+      br bb3
+    bb2:
+      br bb4
+    bb3:
+      cond_br %1, bb4a, bb5
+    bb4a:
+      br bb4
+    bb4:
+      br bb3
+    bb5:
+      strong_release %0 : $C
+      %10 = tuple ()
+      return %10 : $()
+    }
+    """
+    stRun(t, library, sil, ["arc-sequence-opts"]) { f in
+        t.check(stCount(f["aroundLoop"], "retain") == 0 && stCount(f["aroundLoop"], "release") == 0, "a pair around a loop, one of the whole and one of a part", f["aroundLoop"] ?? "")
+        t.check(stCount(f["needed"], "strong_retain") == 1 && stCount(f["needed"], "strong_release") == 1, "a pair that a use after an unknown call needs", f["needed"] ?? "")
+        t.check(stCount(f["oneSide"], "strong_retain") == 1 && stCount(f["oneSide"], "strong_release") == 1, "a release on one side only", f["oneSide"] ?? "")
+        t.check(stCount(f["twoEntries"], "strong_retain") == 1, "a cycle that is no loop", f["twoEntries"] ?? "")
     }
 }

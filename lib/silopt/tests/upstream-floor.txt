@@ -339,3 +339,16 @@ unexpected_error.sil:1 ok
 variadic_generics.sil:1 -packs
 witness-call-specialization.sil:1 ok
 witness-call-specialization.sil:2 ok
+arcsequenceopts_casts.sil:1 ok
+arcsequenceopts_casts.sil:2 ok
+arcsequenceopts_knownsafebugs_loop.sil:1 ok
+arcsequenceopts_knownsafebugs.sil:1 ok
+arcsequenceopts_loops.sil:1 ok
+arcsequenceopts_rcidentityanalysis.sil:1 ok
+arcsequenceopts_rcidentityanalysis.sil:2 ok
+arcsequenceopts_uniquecheck.sil:1 ok
+arcsequenceopts_uniquecheck.sil:2 ok
+arcsequenceopts_uniquecheck.sil:3 ok
+arcsequenceopts.sil:1 ok
+arcsequenceopts.sil:2 ok
+epilogue_arc_analysis_bugs.sil:1 ok

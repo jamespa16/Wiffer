@@ -52,15 +52,42 @@ private func stMakeLarge(_ w: NtWorld, _ name: String, _ rounds: Int) -> (f: NtF
     return (f, f.f.instructions.count(where: { _ in true }))
 }
 
+/// Many objects alive at a time, and calls that may do anything to each of them.
+private func stMakeNested(_ w: NtWorld, _ name: String, _ n: Int) -> Int {
+    let callee = w.function("opaque2", [], [(w.int, .Unowned)]).f
+    w.module.eraseBody(callee)
+    let f = w.function(name, [(w.c, .Direct_Guaranteed)], [])
+    let borrow = f.b.createBeginBorrow(of: f.args(0))
+    let field = f.b.createRefElementAddrForTest(borrow, fieldIndex: 1, w)
+    let r = f.b.createFunctionRef(callee)
+    var objects: [Value] = []
+    for _ in 0 ..< n {
+        objects.append(f.b.createLoad(fromAddress: field, ownership: .copy))
+        f.b.createApply(function: r, SubstitutionMap(), arguments: [])
+    }
+    for o in objects { f.b.createDestroyValue(operand: o); f.b.createApply(function: r, SubstitutionMap(), arguments: []) }
+    f.b.createEndBorrow(of: borrow)
+    f.ret()
+    return f.f.instructions.count(where: { _ in true })
+}
+
+/// They do nothing before ownership is lowered.
+private let stAfterOwnership = ["arc-sequence-opts"]
+
 func stTestLarge(_ t: Tests) {
     t.section("large functions")
     var report = ""
     for p in soptAllPasses() where p.isFunctionPass {
+        let isLate = stAfterOwnership.contains { p.name == $0 }
         func time(_ rounds: Int) -> (ms: Double, instructions: Int) {
             var r = (ms: 0.0, instructions: 0)
             ntRun(t) { t, w in
                 r.instructions = stMakeLarge(w, "large", rounds).instructions
                 let m = SoptPassManager(w.module)
+                if isLate {
+                    r.instructions += stMakeNested(w, "nested", rounds)
+                    _ = m.run(named: ["ownership-model-eliminator"])
+                }
                 let start = clock()
                 _ = m.run(named: [p.name])
                 r.ms = Double(clock() - start) / 1000      // CLOCKS_PER_SEC is a million
@@ -70,7 +97,7 @@ func stTestLarge(_ t: Tests) {
         }
         let small = time(650), large = time(2600)
         // 4 times the size; n log n and caches make it a bit more.
-        if large.ms > 40 { report += "  \(p.name): \(Int(small.ms)) ms, \(Int(large.ms)) ms for \(large.instructions) instructions\n" }
+        if large.ms > 40 || isLate { report += "  \(p.name): \(Int(small.ms)) ms, \(Int(large.ms)) ms for \(large.instructions) instructions\n" }
         t.check(large.ms < 60 || large.ms < 9 * max(small.ms, 1), p.name + " takes too long on large functions", "\(small.ms) ms, then \(large.ms) ms")
     }
     if !report.isEmpty { print("silopt: the slowest passes\n" + report) }
