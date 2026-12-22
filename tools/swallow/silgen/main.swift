@@ -2,7 +2,11 @@
 // tools/swallow/silgen/compare.py to compare with swiftc.
 //
 //   silgen --symbols [-D name] --module Swift @list --module m <files>
+//   silgen --sil out.sil [-D name] --module Swift @list --module m <files>
 //
+// --sil writes the raw SIL of the last module, verifies each function and prints what
+// couldn't be made (`error`) or isn't valid (`invalid`). --library: no statements outside
+// of declarations, whatever the files are called.
 // --symbols prints the mangled name of everything a symbol can be made for, with what
 // it is. A development tool for the host: it isn't Embedded, unlike what it calls.
 
@@ -40,7 +44,7 @@ func megabytes() -> Int {
     static func run() {
         var modules: [(name: String, paths: [String])] = []
         var conditions: Set<String> = [], wanted: Set<String> = []
-        var mode = ""
+        var mode = "", output = "", isLibrary = false
         var args = Array(CommandLine.arguments.dropFirst())
         while !args.isEmpty {
             let a = args.removeFirst()
@@ -48,6 +52,8 @@ func megabytes() -> Int {
             case "-D": conditions.insert(args.removeFirst())
             case "--only": wanted.insert(args.removeFirst())
             case "--symbols": mode = a
+            case "--sil": mode = a; output = args.removeFirst()
+            case "--library": isLibrary = true
             case "--module": modules.append((args.removeFirst(), []))
             default:
                 if a.hasPrefix("@") {
@@ -68,8 +74,38 @@ func megabytes() -> Int {
         let sema = SwlSema(front)
         let list = sema.modules.filter { wanted.isEmpty || wanted.contains(sema.types.text($0.name)) }
         if mode == "--symbols" { symbols(sema, list) }
+        if mode == "--sil" { sil(sema, modules.last!.name, output, isLibrary) }
         for d in sema.diagnostics.prefix(20) { fputs(front.format(d) + "\n", stderr) }
         lap("done, \(sema.diagnostics.count) errors")
+    }
+
+    static func sil(_ sema: SwlSema, _ name: String, _ output: String, _ isLibrary: Bool) {
+        let start = seconds(), e = SgnEmitter(sema, moduleName: name)
+        let files = sema.front.modules.first { $0.name == name }?.files ?? []
+        let main = isLibrary ? nil : files.count == 1 ? files[0] : files.first { $0.path == "main.swift" || $0.path.hasSuffix("/main.swift") }
+        e.emitModule(main: main.map { Int32($0.index) } ?? -1)
+        for x in e.errors {
+            var place = "?"
+            if x.file >= 0 {
+                let f = sema.front.files[Int(x.file)], p = f.location(Int(x.offset))
+                place = "\(f.path):\(p.line):\(p.column)"
+            }
+            print("error \(place): \(x.message)")
+        }
+        for t in e.unsupportedTypes.sorted() { print("unsupported type \(t)") }
+        let context = NsilContext(e.module)
+        var good = 0, bad = 0, declared = 0
+        for f in e.module.functions {
+            if f.blocks.first == nil { declared += 1; continue }
+            let found = sldVerify(f, context, lifetimes: .incomplete, limit: 4)
+            if found.isEmpty { good += 1 } else { bad += 1 }
+            for v in found { print("invalid \(f.name): \(v.step.name): \(v.text)") }
+        }
+        print("functions: \(good) valid, \(bad) invalid, \(e.errors.count) errors, \(declared) declared; \(Int((seconds() - start) * 1000)) ms")
+        let ctx = StxContext(), text = SldPrinter(e.module, ctx, SldNames()).text()
+        guard let f = fopen(output, "wb") else { print("error: can't write \(output)"); return }
+        text.withUnsafeBytes { _ = fwrite($0.baseAddress, 1, $0.count, f) }
+        fclose(f)
     }
 
     static func symbols(_ sema: SwlSema, _ modules: [SwlDecl]) {
