@@ -1,0 +1,147 @@
+// silgen: runs lib/swallow's checker and lib/silgen over source files, for
+// tools/swallow/silgen/compare.py to compare with swiftc.
+//
+//   silgen --symbols [-D name] --module Swift @list --module m <files>
+//
+// --symbols prints the mangled name of everything a symbol can be made for, with what
+// it is. A development tool for the host: it isn't Embedded, unlike what it calls.
+
+import Darwin
+
+func readAll(_ path: String) -> [UInt8]? {
+    guard let f = fopen(path, "rb") else { return nil }
+    defer { fclose(f) }
+    var out: [UInt8] = []
+    var buf = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = buf.withUnsafeMutableBytes { fread($0.baseAddress, 1, 65536, f) }
+        if n <= 0 { return out }
+        out.append(contentsOf: buf[0..<n])
+    }
+}
+func seconds() -> Double { Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9 }
+func megabytes() -> Int {
+    var usage = rusage()
+    getrusage(RUSAGE_SELF, &usage)
+    return usage.ru_maxrss >> 20
+}
+
+@main struct Main {
+    static func main() {
+        // The checker's recursion is bounded by requests, not by the host's 8 MB.
+        var attr = pthread_attr_t()
+        pthread_attr_init(&attr)
+        pthread_attr_setstacksize(&attr, 512 << 20)
+        var thread: pthread_t?
+        pthread_create(&thread, &attr, { _ in Main.run(); return nil }, nil)
+        pthread_join(thread!, nil)
+    }
+
+    static func run() {
+        var modules: [(name: String, paths: [String])] = []
+        var conditions: Set<String> = [], wanted: Set<String> = []
+        var mode = ""
+        var args = Array(CommandLine.arguments.dropFirst())
+        while !args.isEmpty {
+            let a = args.removeFirst()
+            switch a {
+            case "-D": conditions.insert(args.removeFirst())
+            case "--only": wanted.insert(args.removeFirst())
+            case "--symbols": mode = a
+            case "--module": modules.append((args.removeFirst(), []))
+            default:
+                if a.hasPrefix("@") {
+                    modules[modules.count - 1].paths += readAll(String(a.dropFirst()))!.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+                } else { modules[modules.count - 1].paths.append(a) }
+            }
+        }
+        var configuration = SwlBuildConfiguration()
+        configuration.conditions.formUnion(conditions)
+        let front = SwlFrontEnd(configuration: configuration)
+        var start = seconds()
+        func lap(_ what: String) {
+            fputs("\(what): \(Int((seconds() - start) * 1000)) ms, peak \(megabytes()) MB\n", stderr)
+            start = seconds()
+        }
+        for module in modules { _ = front.addModule(module.name, module.paths.map { SwlSource(path: $0, bytes: readAll($0) ?? []) }) }
+        lap("parse")
+        let sema = SwlSema(front)
+        let list = sema.modules.filter { wanted.isEmpty || wanted.contains(sema.types.text($0.name)) }
+        if mode == "--symbols" { symbols(sema, list) }
+        for d in sema.diagnostics.prefix(20) { fputs(front.format(d) + "\n", stderr) }
+        lap("done, \(sema.diagnostics.count) errors")
+    }
+
+    static func symbols(_ sema: SwlSema, _ modules: [SwlDecl]) {
+        let names = SgnNames(sema)
+        func emit(_ kind: String, _ name: String) { print("\(name)\t\(kind)") }
+        func bodies(_ body: SwlBody?, _ context: SgnContext) {
+            guard let body else { return }
+            let found = names.number(body, context)
+            for (_, c) in found.closures { emit(c.isAuto ? "autoclosure" : "closure", names.mangle(nil) { $0.closure(c) }) }
+            for (_, d) in found.defers { emit("defer", names.mangle(nil) { var base = SgnMangleBase(); $0.context(d, &base) }) }
+            for inner in body.nested {
+                if inner.owner.kind == .function, !inner.owner.isInTypeContext { emit("local function", names.mangle(inner.owner) { $0.entity(inner.owner) }) }
+                bodies(inner, .decl(inner.owner))
+            }
+        }
+        var stack = Array(modules.reversed().flatMap { $0.members.reversed() })
+        var seen: Set<Int32> = []
+        while let d = stack.popLast() {
+            guard seen.insert(d.id).inserted else { continue }
+            if d.kind.isNominal { sema.synthesizeInitializers(of: d); stack += d.synthesized.reversed() }
+            stack += d.members.reversed()
+            switch d.kind {
+            case .function: emit("function", names.mangle(d) { $0.entity(d) })
+            case .initializer:
+                emit("allocating init", names.mangle(d) { $0.initializer(d, allocating: true) })
+                emit("init", names.mangle(d) { $0.initializer(d, allocating: false) })
+            case .variable, .subscript:
+                let letters: [StaticString] = ["g", "s", "r", "M", "x", "y", "b", "z", "lu", "au", "w", "W", "i", "p"]
+                for l in letters { emit("accessor", names.mangle(d) { $0.accessor(l, d, isStatic: d.isStatic) }) }
+                if d.kind == .variable {
+                    emit("global accessor", names.mangle(d) { $0.accessor("au", d, isStatic: false) })
+                    emit("initial value", names.mangle(d) { $0.initialValue(d) })
+                    if sema.siblings(of: d).first === d {
+                        emit("once function", names.mangle(nil) { $0.globalInitializer(sema.siblings(of: d), isFunction: true) })
+                        emit("once token", names.mangle(nil) { $0.globalInitializer(sema.siblings(of: d), isFunction: false) })
+                        if sema.hasInitialValue(d) { bodies(sema.checkInitializer(of: d), .initialValue(d)) }
+                    }
+                }
+            case .class:
+                let deinit_ = d.members.first { $0.kind == .deinitializer }
+                if deinit_ == nil {
+                    for l in ["fd", "fD"] as [StaticString] { emit("deinit", names.mangle(nil) { $0.nominal(d); $0.op(l) }) }
+                }
+            case .deinitializer:
+                emit("deinit", names.mangle(d) { $0.deinitializer(d, deallocating: true) })
+                emit("deinit", names.mangle(d) { $0.deinitializer(d, deallocating: false) })
+            default: break
+            }
+            if d.kind.isFunction { bodies(sema.checkBody(of: d), .decl(d)) }
+            for a in d.accessors { bodies(sema.checkBody(of: a), .decl(a)) }
+            if d.kind == .function || d.kind == .initializer || d.kind == .subscript {
+                for i in sema.params(of: d).indices where sema.params(of: d)[i].hasDefault {
+                    emit("default argument", names.mangle(d) { $0.defaultArgument(d, i) })
+                    bodies(sema.checkDefaultArgument(of: d, i), .defaultArgument(d, i))
+                }
+            }
+            if d.kind.isNominal, d.kind != .protocol {
+                for c in sema.conformances(of: d).list where !sema.isInvertible(c.proto) {
+                    emit("witness table", names.witnessTable(c))
+                    for r in sema.requirements(of: c.proto) {
+                        if r.kind.isStorage {
+                            for l in [.get, .set, .read, .modify, .yieldingBorrow, .yieldingMutate] as [SwlAccessorKind] {
+                                let a = sema.makeDecl(.accessor, r.name, in: r.parent)
+                                a.accessorKind = l
+                                a.storage = r
+                                emit("witness", names.witness(a, c))
+                            }
+                        } else { emit("witness", names.witness(r, c)) }
+                    }
+                }
+            }
+        }
+        for m in modules { for file in sema.front.modules.first(where: { $0.name == sema.types.text(m.name) })?.files ?? [] { bodies(sema.checkTopLevel(file, in: m), .decl(m)) } }
+    }
+}
