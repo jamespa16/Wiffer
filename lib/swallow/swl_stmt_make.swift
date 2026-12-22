@@ -30,7 +30,11 @@ extension SwlExprChecker {
             let made = sema.makeDecls(d, in: context, file)
             for decl in made {
                 if decl.kind == .extension || decl.kind == .protocol || decl.kind.isOperator || decl.kind == .precedenceGroup { fail(span(d), "this declaration is only valid at file scope"); continue }
-                if decl.kind.isNominal { sema.fillMemberTables(of: decl) }
+                if decl.kind.isNominal {
+                    for member in decl.members { decl.memberTable[member.name, default: []].append(member) }
+                    decl.hasMemberTable = true
+                    sema.fillMemberTables(of: decl)
+                }
                 if decl.kind.isType { context.memberTable[decl.name, default: []].append(decl) }
                 declare(decl)
             }

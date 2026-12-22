@@ -63,15 +63,15 @@ extension SwlExprChecker {
     /// A use of a local variable inside closures that it is outside of.
     func capture(_ decl: SwlDecl) { _ = capture(decl, in: closure) }
     /// Whether that is news.
-    private func capture(_ decl: SwlDecl, in closure: Int32) -> Bool {
+    private func capture(_ decl: SwlDecl, in closure: Int32, isSettling: Bool = false) -> Bool {
         if decl.kind == .function, decl.isLocal, !decl.isInTypeContext {
             functionUses.append((decl, closure))
             return true
         }
-        if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, sema.isStored(decl) { use(decl, in: closure) }
+        if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, decl.file == context.file { use(decl, in: closure) }
         guard decl.kind == .variable || decl === selfDecl else { return false }
         guard outer.contains(decl.id) || home[decl.id] != nil else { return false }
-        use(decl, in: closure)
+        if !isSettling { use(decl, in: closure) }
         var isNew = false
         if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
         let from = home[decl.id] ?? -1
@@ -113,8 +113,8 @@ extension SwlExprChecker {
         while isChanged {
             isChanged = false
             for c in all.reversed() {
-                for l in c.locals { for d in l.checker.body.captures where c.capture(d, in: l.home) { isChanged = true } }
-                for use in c.functionUses { for d in functions[use.decl.id]?.body.captures ?? [] where c.capture(d, in: use.closure) { isChanged = true } }
+                for l in c.locals { for d in l.checker.body.captures where c.capture(d, in: l.home, isSettling: true) { isChanged = true } }
+                for use in c.functionUses { for d in functions[use.decl.id]?.body.captures ?? [] where c.capture(d, in: use.closure, isSettling: true) { isChanged = true } }
             }
         }
     }
