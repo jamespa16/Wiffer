@@ -23,6 +23,7 @@
 #   -access       needs the access level of a method, which lib/silload takes from its type
 #   -override     calls a method that overrides one by its own name: Swift's SIL names the overridden one
 #   -partial      devirtualizes a partial_apply; only calls are
+#   -scopes       needs copy-propagation to shorten borrow scopes
 alias-crash.sil:1 ok
 allocbox_to_stack_lifetime.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
@@ -30,6 +31,18 @@ allocbox_to_stack_ownership.sil:1 ok
 allocbox_to_stack_ownership.sil:2 ok
 allocbox_to_stack_ownership_attrs.sil:1 ok
 allocboxtostack_after_closure_lifetime_fixup.sil:1 ok
+arcsequenceopts.sil:1 ok
+arcsequenceopts.sil:2 ok
+arcsequenceopts_casts.sil:1 ok
+arcsequenceopts_casts.sil:2 ok
+arcsequenceopts_knownsafebugs.sil:1 ok
+arcsequenceopts_knownsafebugs_loop.sil:1 ok
+arcsequenceopts_loops.sil:1 ok
+arcsequenceopts_rcidentityanalysis.sil:1 ok
+arcsequenceopts_rcidentityanalysis.sil:2 ok
+arcsequenceopts_uniquecheck.sil:1 ok
+arcsequenceopts_uniquecheck.sil:2 ok
+arcsequenceopts_uniquecheck.sil:3 ok
 boolean-literal-folding.sil:1 ok
 bridging_checked_cast.sil:1 ok
 canonicalize_switch_enum.sil:1 ok
@@ -56,6 +69,9 @@ conformance_check_optimization.sil:1 -printer
 constant_capture_propagation_odr.sil:1 -names
 copy-sinking.sil:1 ok
 copy-to-borrow-optimization.sil:1 ok
+copy_propagation_borrow.sil:2 ok
+copy_propagation_canonicalize_with_reborrows.sil:1 ok
+copy_propagation_value.sil:1 ok
 cropoverflow.sil:1 ok
 cse_apply.sil:1 ok
 cse_apply_ossa.sil:1 ok
@@ -100,6 +116,7 @@ disable_pass_flags.sil:5 ok
 drop_deinit_opt.sil:1 ok
 early-rle.sil:1 ok
 enum_jump_thread.sil:1 ok
+epilogue_arc_analysis_bugs.sil:1 ok
 escape_analysis_dead_store.sil:1 ok
 escape_analysis_invalidate.sil:1 ok
 escape_effects.sil:1 ok
@@ -115,6 +132,8 @@ inline_ossa_to_non_ossa.sil:1 ok
 inline_unreachable.sil:1 ok
 issue-47644.sil:1 ok
 let-property-lowering.sil:1 ok
+lexical_destroy_folding.sil:1 -scopes
+lexical_destroy_hoisting.sil:1 ok
 licm.sil:1 ok
 licm_apply.sil:1 ok
 licm_exclusivity.sil:1 ok
@@ -171,6 +190,7 @@ remove_unused_func.sil:1 ok
 remove_unused_func.sil:2 ok
 resilience_and_stack_promotion.sil:6 -upstream
 return_borrow_inlining.sil:1 ok
+shrink_borrow_scope.sil:1 -scopes
 side_effects.sil:1 ok
 sil_cloner_no_substitution_map.sil:1 ok
 sil_combine_bitops.sil:1 ok
@@ -339,16 +359,3 @@ unexpected_error.sil:1 ok
 variadic_generics.sil:1 -packs
 witness-call-specialization.sil:1 ok
 witness-call-specialization.sil:2 ok
-arcsequenceopts_casts.sil:1 ok
-arcsequenceopts_casts.sil:2 ok
-arcsequenceopts_knownsafebugs_loop.sil:1 ok
-arcsequenceopts_knownsafebugs.sil:1 ok
-arcsequenceopts_loops.sil:1 ok
-arcsequenceopts_rcidentityanalysis.sil:1 ok
-arcsequenceopts_rcidentityanalysis.sil:2 ok
-arcsequenceopts_uniquecheck.sil:1 ok
-arcsequenceopts_uniquecheck.sil:2 ok
-arcsequenceopts_uniquecheck.sil:3 ok
-arcsequenceopts.sil:1 ok
-arcsequenceopts.sil:2 ok
-epilogue_arc_analysis_bugs.sil:1 ok

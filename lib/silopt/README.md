@@ -26,7 +26,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_deadfunctions.swift` | `sil-deadfuncelim`, `serialize-sil`: C++ passes, as all down to `sopt_arc_*` |
 | `sopt_performance_inliner.swift`, `sopt_shortest_paths.swift` | the performance inliner with swiftc's cost model |
 | `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
-| `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned) |
+| `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
 | `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |
@@ -74,7 +74,7 @@ ownership into a function without lowers the clone.
 
 199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
 `serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
-`simplify-cfg` family, SROA, `dce` and `arc-sequence-opts` are written (`soptPerformancePasses` in
+`simplify-cfg` family, SROA, `dce`, `copy-propagation` and `arc-sequence-opts` are written (`soptPerformancePasses` in
 `sopt_registry.swift`); `manager.run` returns the others as missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
@@ -115,6 +115,7 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - `arc-sequence-opts` has no second round that freezes the releases at a function's end, has a
   limit on work instead of on the function's size (10,000 instructions), and skips functions
   with a cycle that is no loop.
+- `copy-propagation` leaves borrow scopes as they are.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.
 - With one file at a time, a witness of a private protocol is only known if the conforming type

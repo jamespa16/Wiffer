@@ -98,6 +98,7 @@ func soptPerformancePasses() -> [SoptPass] {
     SoptPass(soptDCE),
     SoptPass(soptDevirtualizer),
     SoptPass(soptARCSequence),
+    SoptPass(soptCopyPropagation),
   ]
 }
 

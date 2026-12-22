@@ -144,7 +144,7 @@ struct StUpstreamRun {
             case "enable-sil-opaque-values": opaqueValues = true
             case "remove-runtime-asserts": options.removeRuntimeAsserts = true
             case "sil-lower-agg-instrs-expand-all": options.expandsAllAggregates = true
-            case "enable-expand-all", "enable-lexical-lifetimes", "enable-loop-arc=0", "enable-loop-arc=1": continue
+            case "enable-expand-all", "enable-lexical-lifetimes", "enable-lexical-lifetimes=true", "enable-loop-arc=0", "enable-loop-arc=1": continue
             case "mergeable-traps": options.enableMergeableTraps = true
             case "disable-aggressive-reg2mem": options.useAggressiveReg2MemForCodeSize = false
             case let x where x.hasPrefix("module-name="): moduleName = String(x.dropFirst("module-name=".utf8.count))
