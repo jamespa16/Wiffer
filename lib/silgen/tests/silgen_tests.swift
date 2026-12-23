@@ -199,6 +199,7 @@ private func silgenHostile(_ t: Tests, _ stdlib: [SwlSource]) {
         ("structs that double", "struct S0 { var a = 1 }\n" + times(30, "\n") { "struct S\($0 + 1) { var a = S\($0)(), b = S\($0)() }" } + "\nfunc f() -> S30 { S30() }"),
         ("a value in itself", "struct A { var b: B? }\nstruct B { var a: A? }\nfunc f(_ x: A) -> A { x }"),
         ("a case in itself", "enum E { case a(E), b }\nfunc f(_ x: E) -> E { x }"),
+        ("properties without a type", "class A { lazy var a: [] = [1]; var b: [] { didSet {} } }\nclass B: A { override var a: [] { didSet {} } }\nstruct C { lazy var a: Nothing = 1; lazy var b: Int? = nil }\nfunc f(_ x: A, _ y: inout C) -> Any { x.a = []; return (x.a, x.b, y.a, y.b) }"),
         ("a class above itself", "class A: B { var a = 1 }\nclass B: A { var b = 1 }\nfunc f() -> A { A() }"),
         ("a switch of tuples", "enum E { case a, b, c, d }\nfunc f(_ e: (E, E, E, E, E, E)) -> Int { switch e {\n" + times(64, "\n") { n in "case (" + times(6, ", ") { ["_", ".a", ".b", ".c"][n >> ($0 % 6) & 3] } + "): \(n)" } + "\ndefault: 0 } }"),
         ("a switch of a thousand cases", "enum E { case " + times(1000, ", ") { "c\($0)" } + " }\nfunc f(_ e: E) -> Int { switch e {\n" + times(1000, "\n") { "case .c\($0): \($0)" } + "\n} }"),

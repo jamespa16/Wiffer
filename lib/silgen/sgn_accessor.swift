@@ -83,6 +83,7 @@ extension SgnEmitter {
                 b.params.append(v)
             }
         }
+        if t.isError || t.isNone { throw SgnError("no type for \(types.text(d.name))") }
         let stored = isLazy ? sema.optional(t) : t
         switch kind {
         case .get where isLazy:

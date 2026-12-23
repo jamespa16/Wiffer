@@ -661,6 +661,7 @@ extension SgnFunction {
     private func some(_ t: SwlType, _ want: SgnWant, _ make: (SgnWant) throws(SgnError) -> SgnRValue) throws(SgnError) -> SgnRValue {
         // A closure is made as what is wanted, not as its own type says.
         let lt = (want.function ?? want.kept).flatMap { $0.ast.isOptional() ? $0 : nil } ?? lowered(t), pt = lt.getEnumCasePayload(someIndex, fb)
+        guard pt.opaqueValue != nil else { throw error("internal error: not an optional") }
         if isLoadable(lt) {
             var w = SgnWant.none
             if pt.ast.isLoweredFunction() || want.function != nil { w.function = pt }
