@@ -145,6 +145,9 @@ final class SwlExprChecker {
     var later: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
     /// Local functions that do, to look at when the variables have their types.
     var lateLocals: [Int32] = []
+    var checkedLocals: Set<Int32> = []
+    /// What `localValue` has checked.
+    var localValues: [Int32: SwlExprChecker] = [:]
     var pendingSwitches: [Int32] = []
     /// Declarations of the functions around a local one.
     var outer: Set<Int32> = []
@@ -206,6 +209,8 @@ final class SwlExprChecker {
     var targets: [SwlGoal] = []
     /// Types of closures' parameters and of what is declared in them, while they are open.
     var localTypes: [Int32: SwlType] = [:]
+    /// The same for variables of a closure around this body that is still being solved.
+    var givenTypes: [Int32: SwlType] = [:]
     /// The local variables that a string with interpolations uses, by its `tap`.
     var tapUses: [Int32: [Int32]] = [:]
     var hasEscapingAutoclosure = false
@@ -252,7 +257,9 @@ final class SwlExprChecker {
     var conformCache: [Int64: Bool] = [:]
     var requirementCache: [Int32: [SwlRequirement]] = [:]
 
-    static let maxWork = 1_000_000
+    /// About three seconds. `[a, b ? c : a].contains { $0.kind == .x && $0.n >= 0 && ... }`
+    /// takes most of one: swiftc tries as much there (17,826 choices), and accepts it.
+    static let maxWork = 3_000_000
     static let maxVariables = 100_000
 
     init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile, _ body: SwlBody? = nil) {

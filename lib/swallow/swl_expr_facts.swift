@@ -9,9 +9,12 @@ extension SwlSema {
     /// The facts of every body of a module: functions, initial values, default
     /// arguments, and the statements of its files.
     public func expressionFacts(of module: SwlDecl, _ emit: (String) -> Void, body done: (SwlDecl, SwlBody) -> Void = { _, _ in }) {
+        var count = SwlBodyCount()
         func one(_ d: SwlDecl, _ body: SwlBody?) {
             guard let body else { return }
-            facts(of: body, emit)
+            count.add(body, self)
+            // A dump doesn't have a subscript's.
+            if d.kind != .subscript { facts(of: body, emit) }
             done(d, body)
         }
         var stack = Array(module.members.reversed())
@@ -27,13 +30,31 @@ extension SwlSema {
             default: break
             }
             for a in d.accessors { one(a, checkBody(of: a)) }
-            // A dump doesn't have a subscript's.
-            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement {
+            if d.kind == .function || d.kind == .initializer || d.kind == .enumElement || d.kind == .subscript {
                 for i in params(of: d).indices { one(d, checkDefaultArgument(of: d, i)) }
             }
             stack += d.members.reversed()
         }
         for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] { one(module, checkTopLevel(file, in: module)) }
+        reportUnchecked(in: module, count)
+    }
+
+    /// An error for each function and closure in a module's source that isn't in one of the
+    /// bodies that were checked: it would be accepted unseen. A program with other errors
+    /// has such; there it says nothing.
+    public func reportUnchecked(in module: SwlDecl, _ count: SwlBodyCount) {
+        if !diagnostics.isEmpty { return }
+        for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] {
+            var stack = [Syntax(file.resolved)]
+            while let node = stack.popLast() {
+                stack += node.children(viewMode: .sourceAccurate)
+                guard SwlBodyCount.isBody(node) else { continue }
+                let start = file.offset(of: node.positionAfterSkippingLeadingTrivia)
+                if !count.places.contains(SwlBodyCount.place(Int32(file.index), start)) {
+                    report("internal error: the body of this was not checked", file: Int32(file.index), SwlRange(start, start), "expr")
+                }
+            }
+        }
     }
 
     /// `var a: Int { ... }` has no value but a pattern.
@@ -288,12 +309,49 @@ extension SwlSema {
             }
             for c in children.reversed() { stack.append((c, here)) }
         }
-        for inner in body.nested { facts(of: inner, emit) }
+        for inner in body.nested where inner.parameter < 0 || inner.owner.kind != .subscript { facts(of: inner, emit) }
         for n in body.nodes where n.kind == .localDecl {
             var stack = [decls[Int(n.decl)]]
             while let d = stack.popLast() {
                 if d.kind == .variable, siblings(of: d).first === d, !hasInitialValue(d) { patternFacts(of: d, emit) }
                 if d.kind.isNominal { stack += d.members }
+            }
+        }
+    }
+}
+
+/// Where the functions and closures of checked bodies start: to compare with the source.
+public struct SwlBodyCount {
+    var places: Set<Int64> = []
+    public init() {}
+
+    static func place(_ file: Int32, _ offset: Int) -> Int64 { Int64(file) << 32 | Int64(offset) }
+    static func isBody(_ node: Syntax) -> Bool {
+        if node.is(ClosureExprSyntax.self) { return true }
+        if let d = node.as(FunctionDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(InitializerDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(DeinitializerDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(AccessorDeclSyntax.self) { return d.body != nil }
+        if let d = node.as(AccessorBlockSyntax.self), case .getter = d.accessors { return true }
+        return false
+    }
+
+    /// A body with all that is nested in it.
+    public mutating func add(_ body: SwlBody, _ sema: SwlSema) {
+        var bodies = [body]
+        while let body = bodies.popLast() {
+            bodies += body.nested
+            guard body.root >= 0 else { continue }
+            if body.parameter < 0, body.owner.kind.isFunction, let syntax = body.owner.syntax {
+                places.insert(SwlBodyCount.place(body.file, sema.front.files[Int(body.file)].offset(of: syntax.positionAfterSkippingLeadingTrivia)))
+            }
+            // Only what is still in the tree and has a type.
+            var stack = [body.root]
+            while let id = stack.popLast() {
+                let node = body[id]
+                if node.kind == .closure, !node.type.isNone { places.insert(SwlBodyCount.place(body.file, Int(node.start))) }
+                if node.kind == .closure || node.kind == .autoclosure, node.value >= 0 { stack += body.closures[Int(node.value)].captureList.map(\.value) }
+                stack += body.children(id)
             }
         }
     }

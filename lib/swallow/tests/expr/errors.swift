@@ -231,3 +231,17 @@ func e161() { func f(_ a: Int) {}; func f(_ a: String) {}; f(1.5) }  // ! no way
 struct E162 { var n: Int; func m() { struct In { func g() -> Int { n } } } }  // ! instance member 'n' cannot be used on type 'main.E162'
 enum E163 { case `self`, b }
 func e163(_ e: E163) -> Int { switch e { case .self: return 1 } }  // ! switch must be exhaustive: add missing case '.b'
+struct A130 { var g: () -> Int = { let fd = 1
+    func create(_ r: Int) -> Int { r + fd + wrong1 }  // ! cannot find 'wrong1' in scope
+    let r = create(2); return create(r) } }
+func d130(_ f: () -> Int = { let fd = 1
+    func create(_ r: Int) -> Int { r + fd + wrong2 }  // ! cannot find 'wrong2' in scope
+    let r = create(2); return create(r) }) -> Int { f() }
+struct T130 { subscript(_ i: Int, _ f: () -> Int = { let k = 1
+    func up(_ r: Int) -> Int { r + k + wrong3 }  // ! cannot find 'wrong3' in scope
+    let r = up(1); return r }) -> Int { f() }
+  subscript(_ i: String, _ n: Int = wrong4) -> Int { n } }  // ! cannot find 'wrong4' in scope
+func l130() -> Int { lazy var y: Int = { let k = 1
+    func up(_ r: Int) -> Int { r + k + wrong5 }  // ! cannot find 'wrong5' in scope
+    let r = up(1); return r }()
+  return y }

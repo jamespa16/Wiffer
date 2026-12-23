@@ -370,3 +370,62 @@ func h2XH(_ p: UnsafeMutablePointer<UInt8>, _ n: Int) -> Int { UnsafeBufferPoint
 func h3XH(_ p: UnsafeMutablePointer<UInt8>, _ n: Int) -> Int { let a = UnsafeBufferPointer(start: p, count: n).filter { $0 == 10 }; return a.count }
 func h4XH(_ p: UnsafeMutablePointer<UInt8>, _ n: Int) -> Bool { UnsafeBufferPointer(start: p, count: n).contains { $0 == 10 } }
 func h5XH(_ p: UnsafePointer<UInt8>, _ n: Int) -> Int { n == 0 ? 0 : UnsafeBufferPointer(start: p, count: n).reduce(n) { $0 + ($1 == 10 ? 1 : 0) } }
+
+// MARK: xk
+func sayXK(_ n: Int) {}
+func aXK(_ n: Int) -> Int { var x = n { didSet { sayXK(oldValue) } }; x = 5; return x }
+func cXK(_ n: Int) -> Int { lazy var y = n + 1; return y + y }
+func shXK(_ n: Int) -> Int { let f = { (n: String) -> Int in lazy var y = n.utf8.count; let k = 2; var z = n.isEmpty ? k : y { willSet { sayXK(newValue) } }; z += y; return z }; return f("a") + n }
+struct QXK { var v = 3
+  func m(_ n: Int) -> Int { lazy var y = v + n; var z = v { didSet { sayXK(v + n) } }; z = y; return z }
+  mutating func w() -> Int { var z = v { didSet { v = oldValue } }; z = 1; return z } }
+final class RXK { var v = 3
+  func m(_ n: Int) -> Int { lazy var y = v + n + self.v; lazy var g: () -> Int = { [self] in v + n }; return y + g() } }
+struct AXK { var g: () -> Int = {
+    let fd = 1
+    func create(_ r: Int) -> Int { r + fd }
+    let r = create(2)
+    return create(r)
+} }
+func dXK(_ f: () -> Int = { let fd = 1; func create(_ r: Int) -> Int { r + fd }; let r = create(2); return create(r) }) -> Int { f() }
+struct TXK { subscript(_ i: Int, _ f: (Int) -> Int = { let k = 1; func up(_ r: Int) -> Int { r + k }; let r = up($0); return up(r) }) -> Int { f(i) } }
+func oXK() -> Int {
+  lazy var y: Int = { let k = 1; func up(_ r: Int) -> Int { r + k }; let r = up(1); return up(r) }()
+  func e(_ g: () -> Int = { let k = 1; func up(_ r: Int) -> Int { r + k }; let r = up(1); return up(r) }) -> Int { g() + dXK() + TXK()[1] }
+  return e() + y
+}
+
+// MARK: xn
+let k = "global", kk = 1
+func sayXN(_ n: Int) {}
+func gXN(_ n: Int) -> Int { let k = n; var sum = 0; var x = k { didSet { sum += x + n } }; x = 5; return x + sum }
+func hXN(_ n: Int) -> Int { let k = n; lazy var y = k + 1; func twice() -> Int { y * 2 }; return twice() + y }
+func iXN(_ n: Int) -> Int { let kk = "a"; lazy var y = kk; var z = kk { didSet { sayXN(late) } }; let late = 3; z = "b"; return y.utf8.count + z.utf8.count + late }
+func jXN(_ n: Int) -> Int { let f = { (m: Int) -> Int in let k = m + n; lazy var y = k; var z = [k] { didSet { sayXN(k) } }; z.append(y); return z.count + y }; return f(1) }
+func lXN(_ n: Int) -> [Int] { [1, 2].map { e in let k = e + n; lazy var y = k * 2; let r = y + 1; return r } }
+func mXN(_ a: [UInt8]) -> [UInt8] { a.map { let k = $0; lazy var y = k; return y } }
+struct QXN { var v = 3; func m(_ n: Int) -> Int { let w = v; lazy var y = w + v; lazy var c = { y + n }; return c() } }
+func oXN() { struct L { var a = 1 }; let l = L(); lazy var b = l.a; var c = L() { willSet { sayXN(newValue.a) } }; c.a = b; lazy var d: Array = [b]; _ = d }
+
+// MARK: xo
+struct QXO { var v = 3
+  mutating func w() -> Int { var z = 2 { didSet { v = oldValue } }; z = 1; return z }
+  mutating func w2() -> Int { var z = v { didSet { self.v = oldValue } }; z = 1; return z } }
+
+// MARK: xp
+func s1XP(_ n: Int) -> Int { let f = { (n: String) -> Int in lazy var y = n.utf8.count; return y }; return f("a") + n }
+
+// MARK: xq
+func sayXQ(_ n: Int) {}
+func outerXQ(_ n: Int) -> Int {
+  let step = n
+  func help(_ a: Int) -> Int { a + step }
+  func pure(_ a: Int) -> Int { a * 2 }
+  struct L { var a = pure(3); let b = pure(1); lazy var d = a + b; var e = pure(4) { didSet { sayXQ(oldValue + pure(e)) } }
+    subscript(_ i: Int, _ j: Int = pure(5)) -> Int { i + j }; func f(_ k: Int = pure(6)) -> Int { k + e } }
+  var x = help(1) { didSet { let was = help(oldValue); sayXQ(was + step) } }
+  var y = L() { willSet { sayXQ(newValue.b) } didSet { sayXQ(oldValue.f() + step + x) } }
+  y.e = 4; x = y[1] + y.d
+  let g = { (m: Int) -> Int in var z = help(m) { didSet { sayXQ(oldValue + m + step) } }; z += 1; struct K { var q = pure(1) }; return z + K().q }
+  return g(x)
+}

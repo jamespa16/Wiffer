@@ -236,6 +236,8 @@ extension SwlSema {
         }
         let scope = SwlTypeScope(decl: decl, isSilent: true)
         if let syntax = decl.typeSyntax { return countedArray(syntax, value, SwlTypeScope(decl: decl)) ?? solvedType(decl) }
+        // Names in it can be of the function around it.
+        if localHome(of: decl) != nil { return solvedType(decl) }
         var type = inferInitializerType(value, scope)
         for i in decl.patternPath {
             guard let whole = type, types.kind(whole) == .tuple, i < types.operandCount(whole) / 2 else { type = nil; break }
@@ -260,7 +262,7 @@ extension SwlSema {
             needsExpressionChecker.append(decl)
             return .error
         }
-        initializers[first.id] = body
+        if localHome(of: first) == nil { initializers[first.id] = body }
         if body.hasErrors { return .error }
         return decl.type
     }
