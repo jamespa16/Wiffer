@@ -225,6 +225,11 @@ public final class SwlSema {
         }
     }
     private var reported: Set<String> = []
+    /// Takes back what was said after the first `count` messages.
+    func withdraw(after count: Int) {
+        for d in diagnostics[count...] { reported.remove("\(d.file):\(d.range.start):" + d.message) }
+        diagnostics.removeSubrange(count...)
+    }
 
     // MARK: Of the expression checker (swl_stmt_check.swift)
     var specializedCache: [Int64: Bool] = [:]
@@ -232,6 +237,9 @@ public final class SwlSema {
     var assignmentOperators: [SwlName: Bool] = [:]
     /// Initial values that were checked for the types of their variables.
     var initializers: [Int32: SwlBody] = [:]
+    /// The body that a local variable with accessors, or a lazy one, is in, until it has
+    /// been checked there: its value can use what is around it.
+    var localHomes: [Int32: (checker: SwlExprChecker, node: Int32)] = [:]
     /// The same for default values that a call has asked for, by function and parameter.
     var defaults: [Int64: SwlBody] = [:]
     var defaultTypes: [Int64: SwlType] = [:]

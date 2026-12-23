@@ -658,7 +658,7 @@ extension SwlExprChecker {
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
-        localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
+        localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
         serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

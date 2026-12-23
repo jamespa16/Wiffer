@@ -72,6 +72,7 @@ extension SwlExprChecker {
         localHome[id] = closure
         snapshots[id] = scopes
         localIDs.append(id)
+        sema.localHomes[decl.id] = (self, id)
         return id
     }
     func make(block: CodeBlockSyntax) -> Int32 {

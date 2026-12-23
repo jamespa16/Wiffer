@@ -145,8 +145,14 @@ extension SwlExprChecker {
         }
     }
 
-    /// The last look at a body: what it throws has to be allowed.
-    func checkEffects() {
+    /// The end of every kind of body: a function's, an initial value, a default argument,
+    /// raw values, the statements of a main file.
+    func finishBody() {
+        settleLocals()
+        checkEffects()
+    }
+    /// What it throws has to be allowed.
+    private func checkEffects() {
         guard body.root >= 0 else { return }
         let out = thrown(body.root, isTried: false)
         guard !out.isNone, !hasErrors else { return }

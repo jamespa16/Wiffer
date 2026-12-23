@@ -143,8 +143,7 @@ final class SwlPartsStep: SwlStep {
             best = c.bestScore
             c.scopeVars = parts[found.count].vars
             c.scopeConstraints = parts[found.count].constraints
-            c.score = SwlScore()
-            c.bestScore = nil
+            // What is worse already with the score so far isn't looked for in a part either.
             goals.append(SwlSearch(base: c.mark()))
             isRunning = true
             return true

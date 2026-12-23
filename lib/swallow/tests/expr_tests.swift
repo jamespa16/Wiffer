@@ -19,6 +19,8 @@ func swlExprTests(_ t: Tests) {
     program.checkAll(program.modules[2])
     program.expressionFacts(of: program.modules[2], { _ in })
     t.equal(swlErrors(program), "", "private declarations in a main file")
+    t.section("checker: bodies in every place")
+    swlTestPlaces(t, stdlib)
     t.section("checker: hostile bodies")
     swlTestHostileBodies(t, stdlib)
     t.section("checker: stack of bodies")
@@ -71,6 +73,66 @@ private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     print("checker: \(name): \(got.count) facts, \(took) ms, solver work \(sema.exprWork), at most \(sema.mostExprWork)")
 }
 
+/// Code in every place that can have some: when it is right there is no error, and when a
+/// name in it is unknown there is exactly that one. Most have a local function that needs a
+/// variable after it, which is looked at last. `@` is where the name goes.
+private func swlTestPlaces(_ t: Tests, _ stdlib: [SwlSource]) {
+    let late = "let k = 1; func up(_ r: Int) -> Int { r + k + @ }; let r = up(1); "
+    let places: [(name: String, source: String)] = [
+        ("a function", "func f() -> Int { \(late)return up(r) }"),
+        ("a method", "struct S { func f() -> Int { \(late)return up(r) } }"),
+        ("an initialiser", "struct S { var a: Int; init() { \(late)a = up(r) } }"),
+        ("a deinitialiser", "final class C { deinit { \(late)_ = up(r) } }"),
+        ("a getter", "var a: Int { \(late)return up(r) }"),
+        ("a setter", "var a: Int { get { 1 } set { \(late)_ = up(newValue + r) } }"),
+        ("an observer", "var a = 1 { didSet { \(late)_ = up(oldValue + r) } }"),
+        ("a subscript", "struct S { subscript(i: Int) -> Int { \(late)return up(r) } }"),
+        ("an extension", "extension Int { func f() -> Int { \(late)return up(r) } }"),
+        ("a main file", "\(late)_ = up(r)"),
+        ("a block of a main file", "if true { \(late)_ = up(r) }"),
+        ("a global's value", "let a: Int = { \(late)return up(r) }()"),
+        ("a property's value", "struct S { var a: () -> Int = { \(late)return up(r) } }"),
+        ("a static property's value", "struct S { static let a: Int = { \(late)return up(r) }() }"),
+        ("a lazy property's value", "final class C { lazy var a: Int = { \(late)return up(r) }() }"),
+        ("a default argument", "func f(_ g: () -> Int = { \(late)return up(r) }) -> Int { g() }"),
+        ("an initialiser's default argument", "struct S { init(_ g: () -> Int = { \(late)return up(r) }) { _ = g() } }"),
+        ("a case's default argument", "enum E { case a(_ g: () -> Int = { \(late)return up(r) }) }"),
+        ("a subscript's default argument", "struct S { subscript(i: Int, g: () -> Int = { \(late)return up(r) }) -> Int { g() } }"),
+        ("a closure", "func f() { let c = { () -> Int in \(late)return up(r) }; _ = c() }"),
+        ("a closure that is an argument", "func f() -> [Int] { [1].map { n in \(late)return up(r) + n } }"),
+        ("a local variable's getter", "func f(_ n: Int) -> Int { var a: Int { \(late)return up(r) + n }; return a }"),
+        ("a local variable's observer", "func f(_ n: Int) { var a = n { didSet { \(late)_ = up(r) + oldValue + n } }; a = 1 }"),
+        ("a local variable's value", "func f(_ n: Int) -> Int { let m = n; lazy var a = m + @; return a }"),
+        ("the same in a closure", "func f(_ n: Int) -> [Int] { [n].map { e in let m = e + n; lazy var a = m + @; return a } }"),
+        ("a local function's default argument", "func f() -> Int { func h(_ g: () -> Int = { \(late)return up(r) }) -> Int { g() }; return h() }"),
+        ("a local type's method", "func f() -> Int { struct L { func m() -> Int { \(late)return up(r) } }; return L().m() }"),
+        ("a local type's property", "func f() -> Int { struct L { var a: () -> Int = { \(late)return up(r) } }; return L().a() }"),
+        ("a local type's subscript", "func f() -> Int { struct L { subscript(i: Int, j: Int = @) -> Int { i + j } }; return L()[1] }"),
+        ("a defer", "func f() { defer { \(late)_ = up(r) } }"),
+        ("a branch that is a value", "func f(_ b: Bool) -> Int { let a = if b { @ } else { 2 }; return a }"),
+        ("a string", "func f() -> String { \"a \\([1].map { $0 + @ }.count)\" }"),
+    ]
+    func check(_ source: String) -> (sema: SwlSema, errors: [String]) {
+        let sema = swlSema(stdlib, SwlSource(path: "main.swift", bytes: Array(source.utf8)))
+        sema.checkAll(sema.modules[2])
+        sema.expressionFacts(of: sema.modules[2], { _ in })
+        return (sema, sema.diagnostics.map(\.message))
+    }
+    func with(_ value: String, _ source: String) -> String {
+        source.split(separator: "@", omittingEmptySubsequences: false).joined(separator: value)
+    }
+    for place in places {
+        t.equal(check(with("2", place.source)).errors.joined(separator: " | "), "", place.name)
+        t.equal(check(with("nowhere", place.source)).errors.joined(separator: " | "), "cannot find 'nowhere' in scope", place.name + ", wrong")
+    }
+    // And whatever `expressionFacts` would leave out is an error: a function, its local one
+    // and a closure.
+    let sema = check("func f() -> Int { \(with("2", late))return [r].map { up($0) }.count }").sema
+    t.equal(sema.diagnostics.count, 0, "all are checked")
+    sema.reportUnchecked(in: sema.modules[2], SwlBodyCount())
+    t.equal(sema.diagnostics.map(\.message).joined(separator: " | "), Array(repeating: "internal error: the body of this was not checked", count: 3).joined(separator: " | "), "none are checked")
+}
+
 /// Bodies that ask for a lot: each ends, soon, on a stack as Wiffer has it.
 private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
     func times(_ n: Int, _ separator: String, _ item: (Int) -> String) -> String { (0..<n).map(item).joined(separator: separator) }
@@ -98,6 +160,11 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("a switch of a thousand cases", "enum E { case " + times(1000, ", ") { "c\($0)" } + " }\nfunc f(_ e: E) -> Int { switch e {\n" + times(1000, "\n") { "case .c\($0): \($0)" } + "\n} }", false),
         ("overloads that all fit", times(40, "\n") { "struct T\($0) {}; func g(_: Int) -> T\($0) { T\($0)() }; func h(_: T\($0)) -> Int { 1 }" } + "\nlet a = h(g(h(g(h(g(1))))))", true),
         ("literals that could be anything", times(12, "\n") { "struct T\($0): ExpressibleByIntegerLiteral { init(integerLiteral: Int) {}; static func + (a: T\($0), b: T\(($0 + 1) % 12)) -> T\(($0 + 5) % 12) { T0() } }" } + "\nlet a: T3 = " + times(14, " + ") { "\($0)" }, true),
+        ("a search that swiftc does too", """
+            enum K: UInt8 { case x, y; case none }; struct M: OptionSet { let rawValue: Int; static let l = M(rawValue: 1), s = M(rawValue: 2) }
+            struct N { var kind: K, decl: Int32, first: Int32 }; struct D { var modifiers: M }
+            func f(_ b: N, _ n: [N], _ d: [D]) -> Bool { [b, b.first >= 0 ? n[Int(b.first)] : b].contains { $0.kind == .x && $0.decl >= 0 && !d[Int($0.decl)].modifiers.contains(.l) } }
+            """, false),
         ("unknown names", "func f() { " + times(2000, "; ") { "x\($0)()" } + " }", true),
         ("variables that need each other", times(200, "\n") { "let v\($0) = { v\(($0 + 1) % 200) }" }, true),
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
@@ -192,7 +259,7 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
     let seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 9, "seeds")
+    t.equal(seeds.count, 12, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     var slowest = 0, errors = 0, facts = 0
     swlOnStack(1 << 20) {
