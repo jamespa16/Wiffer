@@ -204,7 +204,8 @@ extension SgnFunction {
                 let k = params.firstIndex { $0.name == f.decl.name }
                 if let to {
                     let a = try self.structElementAddr(to, i)
-                    if let k { try self.into(given[k], SgnAddressInit(a)) } else { try self.initialValue(of: f.decl, SgnAddressInit(a), isCalled: false) }
+                    if let k, ft.ast.node.kind.isReference { try self.storeReference(try self.plusOne(try self.single(given[k])), a, isInit: true) }
+                    else if let k { try self.into(given[k], SgnAddressInit(a)) } else { try self.initialValue(of: f.decl, SgnAddressInit(a), isCalled: false) }
                     return
                 }
                 var v: SgnValue

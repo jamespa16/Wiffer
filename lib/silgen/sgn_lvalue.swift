@@ -637,6 +637,10 @@ extension SgnFunction {
             if v.bridged.getType().isAddress() {
                 switch k {
                 case .weakStorage: made = try simple(.loadWeakInst, [v], to)
+                case .unownedStorage where isLoadable(v.bridged.getType()):
+                    let b = try loadBorrow(v)
+                    made = try simple(.strongCopyUnownedValueInst, [b], to)
+                    try ends(.endBorrowInst, [b])
                 case .unownedStorage: made = try simple(.loadUnownedInst, [v], to)
                 default: made = try simple(.strongCopyUnmanagedValueInst, [try load(v)], to)
                 }
