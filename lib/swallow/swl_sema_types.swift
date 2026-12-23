@@ -198,6 +198,11 @@ public final class SwlTypes {
         nameIDs[text] = id
         return SwlName(id: id)
     }
+    /// A name that no identifier has, whatever its text is.
+    func special(_ text: String) -> SwlName {
+        names.append(text)
+        return SwlName(id: Int32(names.count - 1))
+    }
     func text(_ name: SwlName) -> String { names[Int(name.id)] }
 
     // MARK: Making types

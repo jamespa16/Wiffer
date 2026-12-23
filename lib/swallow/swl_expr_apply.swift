@@ -467,7 +467,7 @@ extension SwlExprChecker {
         let me = isValue ? types.closed(container(o, d)) : container(o, d)
         if isInstance { base = coerce(self: base, me, d) }
         else {
-            if !isLater { base = coerce(rvalue(node: base), types.metatype(me)) }
+            if !isLater { base = coerce(rvalue(node: base), isValue && !o.opened.isNone && types.kind(baseType) == .existentialMetatype ? baseType : types.metatype(me)) }
             base = rvalue(node: base)
         }
         if d.kind == .variable {
@@ -497,17 +497,17 @@ extension SwlExprChecker {
         if isValue, isSuper || !isInstance && !isLater && d.kind != .enumElement, types.kind(whole) == .function {
             // A function with the base in it.
             body[ref].type = curried(with(result: declared(o, d, result(whole)), whole), d, me)
-            if isSuper { return curry(ref, d, whole, base, at: id) }
-            let place = SwlRange(Int(body[id].start), Int(body[id].end))
+            if isSuper { return curry(ref, o, d, whole, base, at: id) }
+            let place = SwlRange(types.kind(type(base)) == .existentialMetatype ? Int(start) : Int(body[id].start), Int(body[id].end))
             let made = make(.dotSelf, [base], type(base), at: base), at = body.add(.none, place)
             // What isn't known until the program runs is worked out once, outside.
             let instance = types.kind(type(base)) == .metatype ? types.typeOperand(type(base), 0) : .none
-            if body[base].kind == .typeRef, !types.isTypeParameter(instance), types.kind(instance) != .dynamicSelf { return curry(ref, d, whole, made, at: at) }
+            if body[base].kind == .typeRef, !types.isTypeParameter(instance), types.kind(instance) != .dynamicSelf { return curry(ref, o, d, whole, made, at: at) }
             let holder = makeLocal(types.name("$base$"), Int(body[base].start), isLet: true)
             holder.type = type(base)
             let use = make(.declRef, [], type(base), at: base)
             body[use].decl = holder.id
-            let out = curry(ref, d, whole, use, at: at)
+            let out = curry(ref, o, d, whole, use, at: at)
             body.closures[Int(body[out].value)].captureList = [(holder, made)]
             body.closures[Int(body[out].value)].captures.append(holder)
             return out
@@ -521,7 +521,7 @@ extension SwlExprChecker {
             let selfParam = makeLocal(types.name("self"), Int(body[ref].start), isLet: true)
             selfParam.type = param.type
             let made = thunk([selfParam], outer, at: ref) { args in
-                curry(ref, d, result(outer), args[0], at: ref)
+                curry(ref, o, d, result(outer), args[0], at: ref)
             }
             body[id].kind = isLater ? .dotSyntaxBaseIgnored : .dotSyntaxCall
             body[id].type = own
@@ -546,8 +546,10 @@ extension SwlExprChecker {
     /// The base of a member of what is in it.
     private func open(_ base: Int32, _ type: SwlType, _ d: SwlDecl, _ key: Int32) -> Int32 {
         var place = base
-        let isChanged = d.kind == .function ? d.modifiers.contains(.mutating) : hasMutatingGetter(d) || isSettable(d, self.type(base), base) && hasMutatingSetter(d)
-        if !isLValue(self.type(base)) || !isChanged || sema.isClassType(type) { place = rvalue(node: base) }
+        // A place stays one for storage, whatever its accessors are, if what declares it has values.
+        let isValue = d.kind == .function ? !d.modifiers.contains(.mutating) : d.kind == .initializer
+        let isObject = d.nominalParent.map { p in p.kind == .class || p.kind == .protocol && sema.signature(of: p)?.isClass(types.param(0, 0)) == true } ?? false
+        if !isLValue(self.type(base)) || isValue || isObject { place = rvalue(node: base) }
         let t = self.type(place), isMeta = types.kind(rvalue(t)) == .existentialMetatype
         opened[key, default: []].append((place, type))
         let inner = isMeta ? types.metatype(type) : type
@@ -569,7 +571,7 @@ extension SwlExprChecker {
         return id
     }
     /// `{ (a, b) in base.method(a, b) }`
-    private func curry(_ ref: Int32, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
+    private func curry(_ ref: Int32, _ o: SwlOverload, _ d: SwlDecl, _ function: SwlType, _ base: Int32, at: Int32) -> Int32 {
         let list = types.functionParams(function)
         let declared = sema.params(of: d)
         var unnamed = 0
@@ -585,11 +587,15 @@ extension SwlExprChecker {
             var base = base, whole = Int32(-1)
             if d.nominalParent?.kind == .protocol, types.kind(rvalue(type(base))) == .existential || types.kind(rvalue(type(base))) == .existentialMetatype {
                 whole = rvalue(node: base)
-                base = make(.openedValue, [], types.opened(type(whole), opening(whole)), at: at)
+                // One opened type: the reference's substitutions have it too.
+                let instance = o.opened.isNone ? .none : types.kind(type(whole)) == .existentialMetatype ? types.metatype(o.opened) : o.opened
+                base = make(.openedValue, [], instance.isNone ? types.opened(type(whole), opening(whole)) : instance, at: at)
             }
+            let isOpen = whole >= 0 && !o.opened.isNone
+            if isOpen { body[ref].type = curried(function, d, o.opened) }
             func close(_ call: Int32) -> Int32 { whole < 0 ? call : make(.openExistential, [whole, call], type(call), at: at) }
             // Of the function itself: `Self` is the class that declares it.
-            let own = result(result(type(ref)))
+            let own = isOpen ? inside(o, d, result(sema.interfaceType(of: d)), result(function)) : result(result(type(ref)))
             let method = make(.dotSyntaxCall, [ref, base], unlabelled(function: with(result: own, function)), at: at)
             for (r, p) in zip(refs, list) where p.flags.contains(.inout) { body[r].type = lvalue(p.type) }
             let args = zip(refs, list).map { r, p -> Int32 in
@@ -597,7 +603,7 @@ extension SwlExprChecker {
             }
             let made = make(.call, [method] + args, own, at: at)
             if functionFlags(function).contains(.throwing) { body[made].thrown = throwsType(function) }
-            let call = covariant(made, result(function))
+            let call = isOpen && types.hasOpened(own) ? coerce(made, result(function)) : covariant(made, result(function))
             if !functionFlags(function).contains(.throwing) { return close(call) }
             return make(.tryExpr, [close(call)], result(function), at: at)
         }

@@ -72,7 +72,8 @@ struct SwlNames {
     let unchecked, frozen, inlinable, transparent, nonEphemeral: SwlName
 
     init(_ t: SwlTypes) {
-        `init` = t.name("init"); `deinit` = t.name("deinit"); `subscript` = t.name("subscript")
+        // Not the name that `init` in backquotes is: a case or a function can be called that.
+        `init` = t.special("init"); `deinit` = t.name("deinit"); `subscript` = t.name("subscript")
         bigSelf = t.name("Self"); bigAny = t.name("Any")
         Copyable = t.name("Copyable"); Escapable = t.name("Escapable"); Deinitable = t.name("Deinitable")
         BitwiseCopyable = t.name("BitwiseCopyable"); Sendable = t.name("Sendable"); SendableMetatype = t.name("SendableMetatype")

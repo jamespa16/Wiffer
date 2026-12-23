@@ -31,6 +31,14 @@ extension SwlExprChecker {
         if let known = memberCache[SwlMemberKey(type: key, name: name)] { return known }
         var out: [SwlDecl] = []
         func add(_ list: [SwlDecl]) { for d in list where !out.contains(where: { $0 === d }) { out.append(d) } }
+        func addProtocols(_ list: [SwlDecl], _ up: SwlType) {
+            for p in inSearchOrder(list) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
+            if !up.isNone { add(members(name, of: up)) }
+            // A requirement that another one overrides is only listed once.
+            let hidden = out.compactMap { sema.overridden(by: $0)?.id }
+            let all = out
+            out.removeAll { d in hidden.contains(d.id) || all.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
+        }
         switch types.kind(type) {
         case .nominal:
             let owner = decl(type), all = sema.lookupMembers(name, of: owner, from: context)
@@ -53,19 +61,11 @@ extension SwlExprChecker {
             }
         case .param, .member, .opaque:
             if let signature, types.isTypeParameter(type) {
-                for p in inSearchOrder(signature.protocols(of: type)) { add((p.memberTable[name] ?? []).filter { sema.isVisible($0, from: context) }) }
-                let up = signature.superclass(of: type)
-                if !up.isNone { add(members(name, of: up)) }
+                addProtocols(signature.protocols(of: type), signature.superclass(of: type))
             }
-            // A requirement that another one overrides is only listed once.
-            let hidden = out.compactMap { sema.overridden(by: $0)?.id }
-            let all = out
-            out.removeAll { d in hidden.contains(d.id) || all.contains { sema.overriddenRequirements(by: $0).contains { $0 === d } } }
         case .opened: return members(name, of: types.typeOperand(type, 0))
         case .existential:
-            for id in types.existentialProtocols(type) { add(sema.lookupMembers(name, of: sema.decls[Int(id)], from: context)) }
-            let up = sema.superclass(ofExistential: type)
-            if !up.isNone { add(members(name, of: up)) }
+            addProtocols(types.existentialProtocols(type).map { sema.decls[Int($0)] }, sema.superclass(ofExistential: type))
         default: break
         }
         out.removeAll { $0.kind == .macro || $0.kind == .extension || $0.kind.isOperator || !sema.isUsable($0, from: context) }
@@ -73,7 +73,7 @@ extension SwlExprChecker {
         return out
     }
 
-    /// Protocols of a type parameter in the order that upstream looks through them: a
+    /// Protocols of a type parameter or an existential in the order that upstream looks through them: a
     /// stack, so the last first and what one inherits before the others. Of overloads
     /// that nothing tells apart the first is taken.
     private func inSearchOrder(_ all: [SwlDecl]) -> [SwlDecl] {

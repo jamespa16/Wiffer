@@ -201,3 +201,102 @@ precedencegroup Lowest { lowerThan: TernaryPrecedence }
 func +++++ (_ a: Int, _ b: Int) -> Int { a }
 func e100EG(_ b: Bool) -> Int { return b ? 1 : 2 +++++ 1 }
 func e101EG(_ b: Bool) -> Int { return 1 +++++ 2 + 3 }
+
+// MARK: vg
+enum F7VG: Error { case a, b(Int) }
+func t7VG(_ i: Int) throws(F7VG) -> Int { if i == 0 { throw .a }; return i }
+func v7VG(_ f: () -> Void) { f() }
+func r7VG<T>(_ f: () -> T) -> T { f() }
+func w7VG<T, E: Error>(_ f: () throws(E) -> T) throws(E) -> T { try f() }
+func g7VG(_ s: inout Set<Int>, _ b: Bool, _ n: Int?) {
+    var c = 0
+    v7VG { if b { c += 1 } }
+    v7VG { if b { s.insert(1) } else { s.remove(2) } }
+    v7VG { if b { _ = s.insert(1) } }
+    r7VG { if b { c = 2 } }
+    r7VG { if let n { c = n } else { c = 0 } }
+    r7VG { switch n { case 1: c = 1; default: break } }
+    let x = r7VG { if b { 1 } else { 2 } }
+    let y: Int? = r7VG { if b { 1 } else { nil } }
+    let z = r7VG { switch n { case let k?: k; case nil: 0 } }
+    v7VG { switch b { case true: s.insert(3); case false: c = 1 } }
+    _ = (x, y, z, c)
+}
+func h7VG(_ b: Bool) {
+    v7VG { do { _ = try t7VG(0) } catch { _ = error } }
+    r7VG { do { _ = try t7VG(0) } catch { _ = error } }
+    let d = { (i: Int) throws(F7VG) in _ = try t7VG(i) }
+    do { _ = try w7VG { () throws(F7VG) -> Int in try t7VG(2) } } catch { switch error { case .a: break; case .b: break } }
+    _ = d
+}
+
+// MARK: oe
+protocol CtxOE { var n: Int { get }; var m: Int { get set }; var k: Int { get nonmutating set }; static var z: Int { get }; func f() -> Int; subscript(i: Int) -> Int { get } }
+protocol ObjOE: AnyObject { var n: Int { get }; var m: Int { get set } }
+extension CtxOE { var e: Int { n + 1 } }
+struct HOE { var c: any CtxOE; var o: any ObjOE; let l: any CtxOE
+  mutating func a() -> Int { c.n }
+  mutating func b() -> Int { c.m }
+  mutating func d() -> Int { c.k }
+  mutating func e() -> Int { c.f() }
+  mutating func g() -> Int { c[1] }
+  mutating func h() -> Int { o.n + o.m }
+  mutating func i() -> Int { l.n }
+  mutating func j() -> Int { c.e }
+  func p() -> Int { c.n }
+}
+func qOE(_ x: inout any CtxOE) -> Int { var y = x; y.m = 2; return x.n + y.n + y.e }
+class BasOE { var w = 1; func u() -> Int { w } }
+protocol DerOE: BasOE { var v: Int { get } }
+extension ObjOE { var x: Int { get { m } set { } } }
+func rOE(_ a: inout any DerOE, _ b: inout any CtxOE.Type, _ c: inout any ObjOE & CtxOE) -> Int { a.w = 2; c.k = 3; return a.w + a.u() + a.v + b.z + c.m + c.k + c.x }
+func sOE(_ x: inout (any CtxOE)?, _ y: inout [any CtxOE]) -> Int { y[0].m += 1; return x!.n + (x?.m ?? 0) + y[0].n + y[0].f() }
+
+// MARK: oc
+protocol A1OC { var m: Int { get }; func g() -> Int }
+protocol B1OC { var m: Int { get }; func g() -> Int }
+protocol C1OC { var m: Int { get }; func g() -> Int }
+func f1OC(_ x: any A1OC & B1OC) -> Int { x.m + x.g() }
+func f2OC(_ x: any B1OC & A1OC) -> Int { x.m + x.g() }
+func f3OC(_ x: any B1OC & A1OC & C1OC) -> Int { x.m + x.g() }
+func f4OC<T: A1OC & B1OC>(_ x: T) -> Int { x.m + x.g() }
+func f5OC<T: B1OC & A1OC>(_ x: T) -> Int { x.m + x.g() }
+func f6OC<T>(_ x: T) -> Int where T: C1OC, T: A1OC, T: B1OC { x.m + x.g() }
+func f7OC(_ x: some B1OC & A1OC) -> Int { x.m + x.g() }
+protocol D1OC: B1OC, A1OC {}
+func f8OC<T: D1OC>(_ x: T) -> Int { x.m + x.g() }
+func f9OC(_ x: any D1OC & C1OC) -> Int { x.m + x.g() }
+extension A1OC where Self: B1OC { func h1() -> Int { m + g() } }
+extension D1OC { func h2() -> Int { m + g() } }
+
+// MARK: ue
+protocol ShapeUE { func scaled(_ n: Int) -> Int; mutating func grow(_ n: Int); func me() -> Self; init(_ n: Int); static func st(_ n: Int) -> Int }
+struct SqUE: ShapeUE { func scaled(_ n: Int) -> Int { n }; mutating func grow(_ n: Int) {}; func me() -> SqUE { self }; init(_ n: Int) {}; static func st(_ n: Int) -> Int { n } }
+func unboundUE(_ s: any ShapeUE) -> (Int) -> Int { s.scaled }
+func unbound2UE(_ s: any ShapeUE) -> Int { let f = s.scaled; let g = s.scaled(_:); return f(1) + g(2) + (s.scaled)(3) }
+func unbound3UE(_ s: any ShapeUE.Type) -> (Int) -> Int { s.st }
+func unbound4UE(_ s: any ShapeUE) -> () -> any ShapeUE { s.me }
+func unbound5UE(_ s: inout any ShapeUE) -> (Int) -> Int { s.scaled }
+enum EinUE: Int { case `init` = 0; case read = 1
+  init?(raw: Int) { switch raw { case 0: self = .`init`; case 1: self = .read; default: return nil } }
+  var isInit: Bool { self == .`init` }
+  func s() -> Int { switch self { case .`init`: return 1; case .read: return 2 } }
+}
+func ue1UE() -> EinUE { .`init` }
+func ue2UE() -> EinUE? { EinUE.`init` }
+func ue3UE() -> [EinUE] { [.`init`, EinUE.`init`, .read] }
+enum PayUE { case `init`(Int), b }
+func ue4UE() -> PayUE { .`init`(3) }
+func ue5UE(_ p: PayUE) -> Int { if case .`init`(let n) = p { return n }; return 0 }
+struct FuUE { func `init`(_ a: Int) -> Int { a }; init(_ b: Int) {}; init() {} }
+func ue6UE() -> Int { let f = FuUE(1); return f.`init`(2) + FuUE.init(3).`init`(1) }
+func ue7UE() -> FuUE { .init(4) }
+struct LaUE { var a: Int; init(init i: Int) { a = i }; func f(init: Int) -> Int { `init` } }
+func ue8UE() -> Int { LaUE(init: 3).f(init: 4) }
+func ue9UE() -> [(Int) -> FuUE] { [FuUE.init, FuUE.init(_:)] }
+class KlUE { var x: Int; init(x: Int) { self.x = x }; convenience init() { self.init(x: 1) } }
+final class KnUE: KlUE { override init(x: Int) { super.init(x: x + 1) } }
+func ue10UE(_ k: KlUE.Type) -> KlUE { type(of: KnUE(x: 2)).init(x: 4) }
+func ue11UE<T: ShapeUE>(_ t: T) -> T { type(of: t).init(3) }
+enum RsUE: String { case `init`, other }
+func ue12UE() -> String { RsUE.`init`.rawValue + (RsUE(rawValue: "init") == .`init` ? "a" : "b") }

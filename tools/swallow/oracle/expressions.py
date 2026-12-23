@@ -106,6 +106,7 @@ class Walk:
             t = n['throws']
             out.append('throws ' + (self.t.type(t.get('thrown_type')) if isinstance(t, dict) else '?'))
         if k == 'closure_expr': out.append('captures(' + ', '.join(sorted(self.decl(c['decl']) if 'decl' in c else '?' for c in n.get('captures', []))) + ')')
+        if k == 'open_existential_expr' and n['existential_value'].get('_kind') == 'load_expr': out.append('loaded')
         if k == 'pattern_enum_element': out.append(self.ref(n['element']) if n['element'].get('_kind') == 'decl_ref' else n['element'].get('base_name', {}).get('name', ''))
         if k == 'keypath_expr': out.append('; '.join(self.component(c) for c in n['components']))
         if k in ('pattern_named',): out.append(oracle.full_name(n['name'])[0])
