@@ -125,6 +125,36 @@ func stTestSil(_ t: Tests) {
     """, ["sil-combine"]) { f in
         t.check(stHas(f["truth"], "cond_br %0, bb1, bb2"), "is a branch", f["truth"] ?? "")
     }
+    t.section("the payload of an enum that nobody owns")
+    stRun(t, library, """
+    import Builtin
+    import Swift
+    class C {}
+    enum V { case number(Builtin.Int64); case object(C) }
+    sil [ossa] @again : $@convention(thin) (Builtin.Int1, Builtin.Int64) -> @owned Optional<V> {
+    bb0(%0 : $Builtin.Int1, %1 : $Builtin.Int64):
+      cond_br %0, bb1, bb2
+    bb1:
+      %5 = enum $V, #V.number!enumelt, %1 : $Builtin.Int64
+      %6 = enum $Optional<V>, #Optional.some!enumelt, %5 : $V
+      br bb3(%6 : $Optional<V>)
+    bb2:
+      %8 = enum $Optional<V>, #Optional.none!enumelt
+      br bb3(%8 : $Optional<V>)
+    bb3(%9 : @owned $Optional<V>):
+      switch_enum %9 : $Optional<V>, case #Optional.some!enumelt: bb4, case #Optional.none!enumelt: bb5
+    bb4(%11 : @owned $V):
+      %12 = enum $Optional<V>, #Optional.some!enumelt, %11 : $V
+      br bb6(%12 : $Optional<V>)
+    bb5:
+      %14 = enum $Optional<V>, #Optional.none!enumelt
+      br bb6(%14 : $Optional<V>)
+    bb6(%16 : @owned $Optional<V>):
+      return %16 : $Optional<V>
+    }
+    """, ["simplify-cfg"]) { f in
+        t.check(!stHas(f["again"], "unchecked_enum_data"), "goes with its last use", f["again"] ?? "")
+    }
     t.section("moves that separate nothing")
     stRun(t, library, """
     import Builtin
