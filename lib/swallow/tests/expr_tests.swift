@@ -21,6 +21,8 @@ func swlExprTests(_ t: Tests) {
     t.equal(swlErrors(program), "", "private declarations in a main file")
     t.section("checker: bodies in every place")
     swlTestPlaces(t, stdlib)
+    t.section("checker: closures in closures")
+    swlTestNestedClosures(t, stdlib)
     t.section("checker: hostile bodies")
     swlTestHostileBodies(t, stdlib)
     t.section("checker: stack of bodies")
@@ -141,6 +143,91 @@ private func swlTestPlaces(_ t: Tests, _ stdlib: [SwlSource]) {
     t.equal(sema.diagnostics.count, 0, "all are checked")
     sema.reportUnchecked(in: sema.modules[2], SwlBodyCount())
     t.equal(sema.diagnostics.map(\.message).joined(separator: " | "), Array(repeating: "internal error: the body of this was not checked", count: 3).joined(separator: " | "), "none are checked")
+}
+
+/// Functions made of closures in closures whose values are `if` and `switch`, as arguments
+/// of generic functions, in variables with and without a type, and as statements. They are
+/// right by construction: swiftc takes 450 of the same shapes without an error.
+private struct SwlNestedClosures {
+    var random: TestRandom
+    static let types = ["Int", "String", "Double", "UInt8", "Int?", "[Int]"]
+    static let literals = [["1", "x", "n", "2"], ["\"a\"", "s", "\"b\\(x)\""], ["1", "2.5", "d"], ["1", "200", "u"], ["nil", "x", "3", "o"], ["[]", "[1, x]", "a"]]
+
+    mutating func literal(_ t: Int) -> String { SwlNestedClosures.literals[t][random.below(SwlNestedClosures.literals[t].count)] }
+    /// Something that is a `t` where one is expected.
+    mutating func value(_ t: Int, _ k: Int) -> String {
+        if k <= 0 { return literal(t) }
+        switch random.below(9) {
+        case 0: return literal(t)
+        case 1: return "give { \(value(t, k - 1)) }"
+        case 2, 3: return "give { if b { \(value(t, k - 1)) } else { \(value(t, k - 1)) } }"
+        case 4: return "give { switch x { case 0: \(value(t, k - 1)); case 1: \(literal(t)); default: \(value(t, k - 1)) } }"
+        case 5: return "give { let q\(k): \(SwlNestedClosures.types[t]) = \(value(t, k - 1)); return q\(k) }"
+        case 6: return "give { let q\(k) = \(typed(t, k - 1)); let r\(k): \(SwlNestedClosures.types[t]) = b ? q\(k) : q\(k); return r\(k) }"
+        case 7: return "pick(\(typed(t, k - 1))) { if b { $0 } else { \(value(t, k - 1)) } }"
+        default: return t == 0 ? "give { if let y = o { y } else { \(value(t, k - 1)) } }" : "give { give { if let y = o { \(value(t, k - 1)) } else { \(value(t, k - 1)) } } }"
+        }
+    }
+    /// The same where nothing says the type.
+    mutating func typed(_ t: Int, _ k: Int) -> String {
+        if t < 2, random.below(10) < 7 { return value(t, k) }
+        return k > 0 ? "give { () -> \(SwlNestedClosures.types[t]) in \(value(t, k)) }" : "(\(literal(t)) as \(SwlNestedClosures.types[t]))"
+    }
+    mutating func statement(_ k: Int) -> String {
+        let t = random.below(SwlNestedClosures.types.count), kind = random.below(6)
+        if k <= 0 || kind < 2 {
+            if t < 2, random.below(10) < 6 { return "let v = \(typed(t, 3)); _ = v" }
+            return "let v: \(SwlNestedClosures.types[t]) = \(value(t, 3)); _ = v"
+        }
+        switch kind {
+        case 2: return "run { \(statement(k - 1)) }"
+        case 3: return "run { if b { \(statement(k - 1)) } else { \(statement(k - 1)) } }"
+        case 4: return random.below(2) == 0 ? "let f = { \(value(0, 3)) }; _ = f()" : "let f = { () -> \(SwlNestedClosures.types[t]) in \(value(t, 3)) }; _ = f()"
+        default: return "run { switch x { case 0: \(statement(k - 1)); default: \(statement(k - 1)) } }"
+        }
+    }
+    mutating func program(_ count: Int) -> [UInt8] {
+        var out = "func run(_ f: () -> Void) { f() }\nfunc give<R>(_ f: () -> R) -> R { f() }\nfunc pick<R>(_ r: R, _ f: (R) -> R) -> R { f(r) }\n"
+        for i in 0..<count { out += "func f\(i)(_ b: Bool, _ x: Int, _ n: Int, _ s: String, _ d: Double, _ u: UInt8, _ o: Int?, _ a: [Int]) { \(statement(2)) }\n" }
+        return Array(out.utf8)
+    }
+}
+
+/// A goal inside a closure is solved long before what is around it, and what is kept of it
+/// must not name type variables of its own.
+private func swlTestNestedClosures(_ t: Tests, _ stdlib: [SwlSource]) {
+    var facts = 0
+    func errors(_ source: [UInt8]) -> [String] {
+        let sema = swlSema(stdlib, SwlSource(path: "t.swift", bytes: source))
+        sema.checkAll(sema.modules[2])
+        sema.expressionFacts(of: sema.modules[2], { _ in facts += 1 })
+        return sema.diagnostics.map { sema.front.format($0) }
+    }
+    for seed in 1...8 {
+        var made = SwlNestedClosures(random: TestRandom(seed: UInt64(seed)))
+        let source = made.program(60)
+        let found = errors(source)
+        t.equal(found.count, 0, "closures in closures, seed \(seed)")
+        if let first = found.first { print(first) }
+    }
+    t.check(facts > 10_000, "closures in closures: facts", "\(facts)")
+    // The same with a branch that isn't what is wanted, one to three closures deep. If nothing
+    // is, such a closure returns nothing and the `if` is a statement (tests/expr/programs.swift).
+    let head = "func give<R>(_ f: () -> R) -> R { f() }; func run(_ f: () -> Void) { f() }\n"
+    for body in [
+        "let f: String = give { if b { \"a\" } else { x } }; _ = f", "run { let f: String = give { switch x { case 1: \"a\"; default: 2 } }; _ = f }",
+        "run { run { let f: Int = give { if b { 1 } else { \"a\" } }; _ = f } }", "let c = { () -> [Int] in give { if b { [x] } else { x } } }; _ = c()",
+        "run { let f = give { () -> Int in if b { 1 } else { 2.5 } }; _ = f }",
+    ] {
+        let found = errors(Array((head + "func f(_ b: Bool, _ x: Int) { \(body) }").utf8))
+        t.check(!found.isEmpty, "a wrong branch", body)
+        t.check(!found.contains { swlHas($0, "internal error") }, "a wrong branch: message", found.first ?? "")
+    }
+    print("checker: closures in closures: \(facts) facts")
+}
+private func swlHas(_ text: String, _ part: String) -> Bool {
+    let a = Array(text.utf8), b = Array(part.utf8)
+    return a.count >= b.count && (0...(a.count - b.count)).contains { a[$0..<($0 + b.count)].elementsEqual(b) }
 }
 
 /// Bodies that ask for a lot: each ends, soon, on a stack as Wiffer has it.
@@ -268,9 +355,14 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    let seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
     t.equal(seeds.count, 12, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
+    // One in four starts from closures in closures.
+    for i in 0..<4 {
+        var made = SwlNestedClosures(random: TestRandom(seed: random.next() &+ UInt64(i)))
+        seeds.append(made.program(12))
+    }
     var slowest = 0, errors = 0, facts = 0
     swlOnStack(1 << 20) {
         for first in stride(from: 0, to: count, by: batch) {
@@ -290,7 +382,8 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
                 slowest = max(slowest, time)
             }
             for d in sema.diagnostics {
-                _ = sema.front.format(d)
+                let text = sema.front.format(d)
+                if swlHas(d.message, "internal error") { t.check(false, "mutant", text) }
                 if d.range.start < 0 || d.range.end < d.range.start || d.range.end > sema.front.files[d.file].source.count { t.check(false, "mutant", "range of \(sema.front.format(d))") }
             }
             errors += sema.diagnostics.count
