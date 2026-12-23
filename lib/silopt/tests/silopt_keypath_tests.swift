@@ -179,9 +179,9 @@ func stTestKeyPathAccess(_ t: Tests, _ library: StxTypeTable) {
         bb0(%0 : $*\(c.value), %1 : $*\(c.root)):
           %2 = function_ref @swift_getAtKeyPath : \(gets)
           %3 = keypath $\(type), \(path)
-          %4 = upcast %3 : $\(type) to $KeyPath<\(c.root), \(c.value)>
-          %5 = apply %2<\(c.root), \(c.value)>(%0, %1, %4) : \(gets)
-          destroy_value %4 : $KeyPath<\(c.root), \(c.value)>
+        \(c.kind == .readOnly ? "" : "  %4 = upcast %3 : $\(type) to $KeyPath<\(c.root), \(c.value)>")
+          %5 = apply %2<\(c.root), \(c.value)>(%0, %1, \(c.kind == .readOnly ? "%3" : "%4")) : \(gets)
+          destroy_value \(c.kind == .readOnly ? "%3" : "%4") : $KeyPath<\(c.root), \(c.value)>
           %7 = tuple ()
           return %7 : $()
         }
@@ -242,8 +242,8 @@ func stTestKeyPathAccess(_ t: Tests, _ library: StxTypeTable) {
 
         """
     }
-    expected.append(("offset", "base_addr_for_offset struct_element_addr tuple_element_addr struct_element_addr address_to_pointer unchecked_trivial_bit_cast struct enum tuple"))
-    expected.append(("nooffset", "enum tuple"))
+    expected.append(("offset", "base_addr_for_offset struct_element_addr tuple_element_addr struct_element_addr address_to_pointer unchecked_trivial_bit_cast struct enum"))
+    expected.append(("nooffset", "enum"))
     for checks in [true, false] {
         stMandatory(t, library, sil, ["onone-simplification"], { $0.enforcesDynamicExclusivity = checks }) { l in
             let b = stBodies(l, Set(expected.map { $0.name }))
