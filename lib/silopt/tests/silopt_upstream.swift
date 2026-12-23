@@ -191,7 +191,8 @@ struct StUpstreamRun {
             case "I", "enable-upcoming-feature": i += 1; continue
             case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
             case "sil-disable-input-verify": verifiesInput = false; continue
-            case "enforce-exclusivity=none", "enforce-exclusivity=unchecked": options.enforcesDynamicExclusivity = false
+            case "enforce-exclusivity=none": options.enforcesDynamicExclusivity = false; options.enforcesStaticExclusivity = false
+            case "enforce-exclusivity=unchecked": options.enforcesDynamicExclusivity = false
             case "enforce-exclusivity=checked": options.enforcesDynamicExclusivity = true
             // The functions of the files that say so are in the order of their names already.
             case "emit-sorted-sil": continue

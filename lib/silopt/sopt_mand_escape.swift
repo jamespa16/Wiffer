@@ -11,7 +11,7 @@ let soptInvalidEscapingCaptures = FunctionPass(name: "diagnose-invalid-escaping-
 }
 
 /// Values or operands still to look at, each one once.
-private struct SoptUseWalk {
+struct SoptUseWalk {
   private var work: [Operand] = [], seen: Set<SoptUseKey> = []
   mutating func add(usesOf v: Value) { for u in v.uses where seen.insert(SoptUseKey(user: SwiftObject(u.instruction), index: u.index)).inserted { work.append(u) } }
   mutating func next() -> Operand? { work.popLast() }
@@ -19,21 +19,12 @@ private struct SoptUseWalk {
 private struct SoptUseKey: Hashable { let user: SwiftObject, index: Int }
 
 extension Instruction {
-  /// The same function or reference in another form (`getSingleValueCopyOrCast`).
-  fileprivate var soptIsCopyOrCast: Bool {
-    switch self {
-    case is CopyValueInst, is BeginBorrowInst, is BeginAccessInst, is MarkDependenceInst, is MoveValueInst, is ConvertFunctionInst,
-         is ThinToThickFunctionInst, is UpcastInst, is UncheckedRefCastInst, is UncheckedAddrCastInst, is UncheckedTrivialBitCastInst,
-         is UncheckedBitwiseCastInst, is UncheckedValueCastInst, is ConvertEscapeToNoEscapeInst: return true
-    default: return false
-    }
-  }
   fileprivate var soptIsUninteresting: Bool { isIncidentalUse || self is DestroyValueInst || self is RefCountingInst }
 }
 
 extension PartialApplyInst {
   /// The closure is only another function in a different form.
-  fileprivate var soptIsReabstraction: Bool {
+  var soptIsReabstraction: Bool {
     guard let f = referencedFunction else { return false }
     return f.thunkKind == .reabstractionThunk && arguments.count == 1 && arguments[0].type.canonicalType.isFunction
   }
@@ -47,7 +38,7 @@ private func escapes(_ p: PartialApplyInst) -> Bool {
     let i = u.instruction
     if i.soptIsUninteresting || i is ConvertEscapeToNoEscapeInst || i is DeallocStackInst || i is CondBranchInst { continue }
     if let x = i as? ConvertFunctionInst, x.withoutActuallyEscaping { continue }
-    if i.soptIsCopyOrCast {
+    if soptIsCopyOrCast(i) {
       // The base of a mark_dependence doesn't matter.
       if u.index == 0 { walk.add(usesOf: i as! SingleValueInstruction) }
       continue
@@ -176,7 +167,7 @@ private func showCaptures(_ p: PartialApplyInst, _ capture: Operand, _ f: Functi
   while let u = walk.next() {
     let i = u.instruction
     if i.soptIsUninteresting || i is DeallocStackInst || i is DeallocBoxInst || i is DeallocPackInst || i is DestroyAddrInst { continue }
-    if i is MarkUnresolvedNonCopyableValueInst || i.soptIsCopyOrCast && u.index == 0 || i is TuplePackElementAddrInst || i is PackElementGetInst {
+    if i is MarkUnresolvedNonCopyableValueInst || soptIsCopyOrCast(i) && u.index == 0 || i is TuplePackElementAddrInst || i is PackElementGetInst {
       walk.add(usesOf: i as! SingleValueInstruction)
       continue
     }
@@ -206,14 +197,14 @@ private func showCaptures(_ p: PartialApplyInst, _ capture: Operand, _ f: Functi
 private func checkCall(_ call: FullApplySite, _ f: Function) {
   func noEscapeParameter(_ v: Value) -> String? { v.type.containsNoEscapeFunction ? parameter(of: v)?.decl?.userFacingName.string : nil }
   var callee = call.callee
-  while let i = callee as? SingleValueInstruction, i.soptIsCopyOrCast { callee = i.operands[0].value }
+  while let i = callee as? SingleValueInstruction, soptIsCopyOrCast(i) { callee = i.operands[0].value }
   if noEscapeParameter(callee) == nil { return }
   var work: [(value: Value, isCaptured: Bool)] = [], seen: Set<SwiftObject> = []
   for a in call.arguments { work.append((a, false)) }
   while let (v, isCaptured) = work.popLast() {
     if !seen.insert(v.bridged.obj).inserted { continue }
     if let c = v as? CopyValueInst { work.append((c.fromValue, isCaptured)) }
-    else if let i = v as? SingleValueInstruction, i.soptIsCopyOrCast, !(i is BeginAccessInst), !(i is BeginBorrowInst), !(i is MarkDependenceInst), !(i is MoveValueInst) {
+    else if let i = v as? SingleValueInstruction, soptIsCopyOrCast(i), !(i is BeginAccessInst), !(i is BeginBorrowInst), !(i is MarkDependenceInst), !(i is MoveValueInst) {
       work.append((i.operands[0].value, false))
       continue
     }

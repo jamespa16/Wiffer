@@ -272,6 +272,7 @@ public struct BridgedPassContext {
     return options.simplifyOnly.isEmpty || options.simplifyOnly.contains(name)
   }
   public func enableWMORequiredDiagnostics() -> Bool { options.enableWMORequiredDiagnostics }
+  func enforcesStaticExclusivity() -> Bool { options.enforcesStaticExclusivity }
   func expandsAllAggregates() -> Bool { options.expandsAllAggregates }
   public func noAllocations() -> Bool { options.noAllocations }
 
@@ -322,6 +323,8 @@ public struct SoptOptions {
   public var useAggressiveReg2MemForCodeSize = true
   public var enableMergeableTraps = false
   public var removeRuntimeAsserts = false
+  /// SILOptions::EnforceExclusivityStatic: overlapping accesses are errors.
+  public var enforcesStaticExclusivity = true
   /// SILOptions::EnforceExclusivityDynamic. Embedded has no runtime that could check it.
   public var enforcesDynamicExclusivity = false
   /// Messages and function names (-cond-fail-config-file).
