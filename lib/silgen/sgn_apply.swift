@@ -253,10 +253,12 @@ extension SgnFunction {
         let v: SgnValue
         switch a {
         case .value(let r):
+            // Another abstraction: the memory comes first, a tuple's before the tuple.
+            var to: SgnAddressInit?
+            if t.isAddress(), t.getObjectType().sgnIsTuple, isTuple(r.type), isLoadable(t), t.getObjectType() != lowered(r.type).getObjectType(), r.values.count == leafCount(r.type) { to = try temporaryInit(t.getObjectType()) }
             var x = try single(r)
             let isStored = t.isAddress() && !x.isAddress && x.value != nil && x.type != t.getObjectType() && !t.sgnIsTuple && isLoadable(t)
-            // Another abstraction: the memory comes first.
-            let to = isStored ? try temporaryInit(t.getObjectType()) : nil
+            if isStored { to = try temporaryInit(t.getObjectType()) }
             // An initialiser's own parameter that it passes on is lent for the call.
             if let a = x.value as? FunctionArgument, !x.hasCleanup, a.bridged.getOwnership() == .Owned {
                 let b = try beginBorrow(a)
@@ -272,8 +274,10 @@ extension SgnFunction {
                 x = try single(try rvalue(r.type, x))
             }
             if let to {
-                try into(SgnRValue(r.type, try plusOne(try converted(x, t))), to)
-                return SgnValue(to.to, to.cleanup)
+                // A tuple as a whole.
+                try to.store(self, try plusOne(try converted(x, t)), isInit: true)
+                try to.finish(self)
+                return to.managed
             }
             v = x
         case .place(let l):
@@ -305,7 +309,7 @@ extension SgnFunction {
             // What a function gives as it is stored isn't converted to and fro.
             if isElement, !t.isAddress(), t.sgnIsTuple, t != lowered(type(id)) { want.kept = t; want.place = place }
             want.isPart = isPart
-            if isPart, !t.isAddress(), t.sgnIsTuple, want.function == nil { want.kept = t }
+            if isPart, !t.isAddress(), t.sgnIsTuple || t.ast.isMetatypeType(), want.function == nil { want.kept = t }
             // What a conversion needs ends with it, but not an element's of a literal.
             if isConsumed(c), !isDelayed, !isElement, !isPart, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
                 let r = want

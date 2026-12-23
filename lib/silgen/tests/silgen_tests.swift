@@ -35,7 +35,13 @@ func libTests(_ t: Tests) {
                  "matrixcaches", "shapesandnodes", "filestacks", "ownaccessors", "genericlinks", "subscriptdefaults", "parsersandstates", "devices",
                  "castfunctions", "worldsandviews", "animals",
                  "sortedvalues", "weakselfmembers", "publicinlines", "conditionclosures", "thrownerrors", "voidclosures", "treeequality", "arrayliterals", "optionalhooks", "classfeatures", "editors", "commonstatements",
-                 "storedfunctions", "functionresults", "nonmutatingsetters", "randomfunctions", "returnedhooks", "throwingpairs", "keptinlists", "nonmutatingmodify", "genericoverrides", "observeroverrides", "emptyvalues", "optionalassociated", "tupleoverrides", "functionwitnesses", "throwingtuples", "randomcleanups"]
+                 "storedfunctions", "functionresults", "nonmutatingsetters", "randomfunctions", "returnedhooks", "throwingpairs", "keptinlists", "nonmutatingmodify", "genericoverrides", "observeroverrides", "emptyvalues", "optionalassociated", "tupleoverrides", "functionwitnesses", "throwingtuples", "randomcleanups",
+                 "memberbases", "closureerrors", "genericmetatypes", "abstractinout", "returnedtuples", "keptresults", "tuplepayloads", "methodresults", "tupleparameters", "ignoredmembers",
+                 "storedtuples", "ignoredforces", "optionalclosures", "voidparameters", "calledmembers", "calledelements", "ignoredelements", "chainedcalls", "randomgenerics",
+                 "abstractfields", "genericerrors", "keypathuses", "spans", "superclasses"]
+    // Each case that is there is in the list.
+    let files = hostLines("git ls-files -co --exclude-standard 'lib/silgen/tests/cases/*.swift'")
+    t.equal(files.count, Set(cases).count, "cases in the list")
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")

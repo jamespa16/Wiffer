@@ -765,14 +765,19 @@ extension SgnFunction {
             }
             var v = try project(p, base, l)
             let isValue = !v.isAddress
+            let isBehindAccessor = isValue && l.parts.dropLast().contains { if case .accessor = $0 { true } else { false } }
             if v.isAddress {
                 let isAbstract = isLoadable(v.type) && v.type.getObjectType() != lowered(l.type).getObjectType()
                 let inner = isAbstract ? SgnWant.none : l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
-                if v.value != nil, !v.isAddress, isAbstracted(l.type, v.type) { v = try converted(v, lowered(l.type)) }
+                // A class's `let` that is only called stays as it is.
+                var isKeptAsIs = false
+                if want.isCalled, case .classField(let u) = p, u.modifiers.contains(.let) { isKeptAsIs = true }
+                if !isKeptAsIs, v.value != nil, !v.isAddress, isAbstracted(l.type, v.type) { v = try converted(v, lowered(l.type)) }
             } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject || l.kind == .borrowedAddress && want.zero != .immediate && !isMoveOnly(l.type) {
                 // A function in another abstraction: the thunk for it holds the copy.
-                if !want.isCalled, isAbstracted(l.type, v.type) {
+                // One that is only called stays as it is, except in what an accessor gave.
+                if !want.isCalled || isBehindAccessor, isAbstracted(l.type, v.type) {
                     if v.type.ast.isLoweredFunction(), isCompatible(v.type.ast, lowered(l.type).ast) { v = managed(try copy(v.value!)) }
                     v = try converted(v, lowered(l.type))
                 }
@@ -798,12 +803,31 @@ extension SgnFunction {
                 }
                 if !isPlusOne(v) { v = managed(try copy(v.value!)) }
             }
+            // What an accessor gave is converted even if it is ignored.
+            if isValue, l.kind == .ignoredRead, isBehindAccessor, !isPlusOne(v) {
+                var parts = try rvalue(l.type, v)
+                let own = leafTypes(l.type)
+                for (i, x) in parts.values.enumerated() where own.count == parts.values.count && x.value != nil && !x.isAddress && x.type != lowered(own[i]) {
+                    if isAbstracted(own[i], x.type) { parts.values[i] = try converted(x, lowered(own[i])) } else if x.type.ast.isOptional() { parts.values[i] = try converted(managed(try copy(x.value!)), lowered(own[i])) }
+                }
+                for x in parts.values { try SgnIgnored().store(self, x, isInit: true) }
+                return parts
+            }
             // An optional with a function of another abstraction in it becomes its own type here.
             if !isValue || !want.isCalled, v.value != nil, !v.isAddress, v.type.ast.isOptional() || v.type.ast.isMetatypeType(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             var r = try rvalue(l.type, v)
             if isTuple(l.type), !v.isInContext {
                 // Each element in its own form, unless what it goes into sees to that.
                 let own = leafTypes(l.type), isKept = want.initialization?.isConverting == true || want.isCalled
+                if !isKept, own.count == r.values.count, zip(own, r.values).contains(where: { $1.value != nil && !$1.isAddress && isAbstracted($0, $1.type) }), let list = try want.initialization?.split(self, l.type), list.count == own.count {
+                    // Each goes to its place as it is made.
+                    for (i, x) in r.values.enumerated() {
+                        let y = x.value != nil && !x.isAddress && isAbstracted(own[i], x.type) ? try converted(x, lowered(own[i])) : x
+                        try into(SgnRValue(own[i], try plusOne(y)), list[i])
+                    }
+                    try want.initialization!.finish(self)
+                    return .inContext
+                }
                 for i in r.values.indices where own.count == r.values.count && r.values[i].value != nil && !r.values[i].isAddress && (!isKept && isPlusOne(r.values[i]) || types.kind(own[i]) == .metatype) && isAbstracted(own[i], r.values[i].type) { r.values[i] = try converted(r.values[i], lowered(own[i])) }
             }
             // What converts it is part of the access.

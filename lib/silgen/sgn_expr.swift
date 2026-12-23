@@ -837,6 +837,7 @@ extension SgnFunction {
         guard pt.opaqueValue != nil else { throw error("internal error: not an optional") }
         if isLoadable(lt) {
             var w = SgnWant.none
+            w.isPart = want.isPart
             if pt.ast.isLoweredFunction() || want.function != nil, !pt.sgnIsTuple { w.function = pt } else if pt.sgnIsTuple || pt.ast.isMetatypeType(), lt != lowered(t) { w.kept = pt }
             let v = try converted(try plusOne(try single(try make(w))), pt)
             return SgnRValue(t, managed(try enumValue(lt, someIndex, try forward(v))))
