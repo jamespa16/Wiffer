@@ -38,11 +38,12 @@ extension SgnFunction {
     private func inner(_ d: SwlDecl, _ b: SwlBody) -> SwlBody? { b.nested.first { $0.owner === d && $0.parameter < 0 } ?? body.nested.first { $0.owner === d && $0.parameter < 0 } ?? e.localBodies[d.id] }
     /// A computed variable can't be captured itself: what its accessors capture is.
     private func throughAccessors(_ list: [SwlDecl]) -> [SwlDecl] {
-        if !list.contains(where: { !localAccessors($0).isEmpty }) { return list }
+        if !list.contains(where: { !localAccessors($0).isEmpty || e.isLocalLazy($0) }) { return list }
         var out: [SwlDecl] = [], seen: Set<Int32> = [], work = Array(list.reversed())
         while let d = work.popLast() {
             guard seen.insert(d.id).inserted else { continue }
             if !isComputed(d) { out.append(d) }
+            if e.isLocalLazy(d), let b = e.localBodies[e.accessor(d, .get).id] { work += b.captures.reversed() }
             for a in localAccessors(d).reversed() { if let b = inner(a, body) { work += b.captures.reversed() } }
         }
         return out
@@ -100,6 +101,7 @@ extension SgnFunction {
                     if d.kind == .variable {
                         add(d)
                         for a in localAccessors(d) { for x in captures(ofFunction: a) { add(x.decl) } }
+                        if e.isLocalLazy(d) { for x in captures(ofFunction: e.accessor(d, .get)) { add(x.decl) } }
                     } else if d.kind == .function { for x in captures(ofFunction: d) { add(x.decl) } }
                 }
             case .namedPattern: own.insert(n.decl)
@@ -309,16 +311,62 @@ extension SgnFunction {
     /// Makes the functions inside a body known, with what they capture.
     /// `root`: only those in this statement.
     func declareLocalFunctions(for root: Int32 = -1) {
-        for b in body.nested where b.parameter < 0 && e.localBodies[b.owner.id] == nil {
-            if root >= 0, b.owner.offset < body[root].start || b.owner.offset >= body[root].end { continue }
+        func isInside(_ d: SwlDecl) -> Bool { root < 0 || d.offset >= body[root].start && d.offset < body[root].end }
+        var new: [SwlBody] = []
+        for b in body.nested where b.parameter < 0 && e.localBodies[b.owner.id] == nil && isInside(b.owner) {
             e.localBodies[b.owner.id] = b
-            // The kinds follow when the variables are there.
+            new.append(b)
+        }
+        for n in body.nodes where n.kind == .localDecl && n.decl >= 0 {
+            let d = sema.decls[Int(n.decl)]
+            if e.hasLocalAccessors(d), isInside(d) { declareAccessors(of: d) }
+        }
+        // The kinds follow when the variables are there.
+        for b in new {
+            // An observer uses the variable's storage.
+            if b.owner.kind == .accessor, let d = b.owner.storage, e.hasLocalAccessors(d), !b.captures.contains(where: { $0 === d }), b.nodes.contains(where: { $0.kind == .declRef && $0.decl == d.id }) { b.captures.append(d) }
             e.localUses[b.owner.id] = uses(of: b)
         }
         for n in body.nodes where n.kind == .localDecl && n.decl >= 0 {
             let d = sema.decls[Int(n.decl)]
             if d.kind.isNominal || d.kind == .extension, !e.localTypes.contains(where: { $0 === d }) { e.localTypes.append(d) }
         }
+    }
+    /// The accessors that nobody wrote are local functions like others. The first thing that
+    /// they use is the variable's storage.
+    private func declareAccessors(of d: SwlDecl) {
+        let isLazy = d.modifiers.contains(.lazy)
+        for kind in isLazy ? [SwlAccessorKind.get, .set] : [.set] {
+            let a = e.accessor(d, kind)
+            if e.localBodies[a.id] != nil { continue }
+            // The getter goes on with the tree of the value.
+            let value = kind == .get ? inner(d, body) : nil
+            if kind == .get, value == nil { continue }
+            var list = [d] + (value?.captures ?? [])
+            for o in d.accessors { if let b = inner(o, body) { list += b.captures } }
+            guard let b = try? e.accessorBody(a, first: value) else { continue }
+            var seen: Set<Int32> = []
+            b.captures = list.filter { seen.insert($0.id).inserted }
+            e.localBodies[a.id] = b
+            e.localUses[a.id] = [d] + throughAccessors(b.captures.filter { $0.id != d.id }).filter { $0.id != d.id }
+        }
+    }
+    /// The declaration of a variable with such accessors, as a statement.
+    func emitLocalStorage(_ d: SwlDecl, _ id: Int32) throws(SgnError) {
+        if e.isLocalLazy(d) {
+            // Its value is made by the getter.
+            let i = try SgnBoxInit(self, d, nil)
+            try store(try enumValue(i.to.bridged.getType().getObjectType(), noneIndex, nil), i.to)
+            return try i.finish(self)
+        }
+        guard let own = body.nested.first(where: { $0.owner === d && $0.parameter < 0 }) else {
+            return try initialization(d, isLet: false, isUninitialized: true).finish(self)
+        }
+        if !own.closures.isEmpty { throw unsupported("a closure in the value of a local variable with observers", id) }
+        let outer = body
+        body = own
+        defer { body = outer }
+        try emitBinding(own.root)
     }
     private func captures(ofFunction d: SwlDecl) -> [SgnCapture] {
         resolveCaptures(of: d)

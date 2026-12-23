@@ -159,7 +159,7 @@ extension SgnFunction {
         for c in list {
             if c.kind == .selfMetatype { _ = try nextParameter(); continue }
             argumentCount += 1
-            let a = try nextParameter(), d = c.decl, name = types.text(d.name), isLet = !isMutableCapture(d)
+            let a = try nextParameter(), d = c.decl, name = e.variableName(d), isLet = !isMutableCapture(d)
             (a as? FunctionArgument)?.bridged.nsilSetClosureCapture(true)
             var v = a, at = SgnVarLoc(value: a, box: nil)
             switch c.kind {
@@ -457,7 +457,9 @@ extension SgnFunction {
         case .doStmt: try emitDo(id)
         case .deferStmt: try emitDefer(id)
         case .bindingDecl: try emitBinding(id)
-        case .localDecl: try declare(id)
+        case .localDecl:
+            try declare(id)
+            if node.decl >= 0, e.hasLocalAccessors(sema.decls[Int(node.decl)]) { try emitLocalStorage(sema.decls[Int(node.decl)], id) }
         default:
             if node.kind.isStatement || node.kind.isPattern { throw error("internal error: a \(node.kind.rawValue) as a statement", id) }
             try ignored(id)

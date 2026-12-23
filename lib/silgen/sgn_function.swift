@@ -114,6 +114,8 @@ final class SgnFunction {
     var argumentCount = 0
     /// The variable that the next stack slot is for.
     var wholeVariable: BridgedSILDebugVariable?
+    /// sgn_sources.swift
+    var variableDecls: [String: VarDecl] = [:]
     /// Those of an initialiser, also where nothing was written.
     var boundParameters: [SwlDecl] = []
 
@@ -320,6 +322,7 @@ final class SgnFunction {
         guard let block else { throw error("internal error: an instruction where nothing arrives") }
         var s = s
         s.location = location
+        if let v = s.variable, s.decl == nil, !v.name.isEmpty, e.isKeepingSources { s.decl = variableDecl(v) }
         guard let made = module.append(s, to: block) else { throw error("internal error: malformed instruction \(s.kind.rawValue)") }
         return made
     }

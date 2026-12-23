@@ -312,8 +312,13 @@ extension SgnFunction {
         return SgnValue(value, access(.destroy(value)))
     }
 
+    /// Whether a local variable is used by way of its accessors: `lazy`, and writes to one with
+    /// observers. Its own accessors use the storage.
+    func isThroughAccessor(_ d: SwlDecl, _ kind: SgnAccessKind) -> Bool {
+        e.hasLocalAccessors(d) && owner.storage !== d && (!kind.isRead || e.isLocalLazy(d))
+    }
     func variable(_ d: SwlDecl, _ subs: [SwlType], _ kind: SgnAccessKind, _ t: SwlType, isDirect: Bool) throws(SgnError) -> SgnLValue {
-        let s = variables[d.id] != nil ? .storage : strategy(d, isDirect: isDirect, kind)
+        let s = variables[d.id] != nil && !isThroughAccessor(d, kind) ? .storage : strategy(d, isDirect: isDirect, kind)
         guard case .storage = s else {
             let u = SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: false, indices: [], baseType: .none, type: t)
             return SgnLValue(parts: [.accessor(u)], kind: kind, type: t)
@@ -325,7 +330,7 @@ extension SgnFunction {
                 if at.value.bridged.getType().ast.node.kind.isReference { out.parts.append(.ownership(t)) } else { out.parts.append(.borrow) }
                 return out
             }
-            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && !isDirect && returnPlace == 0 && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
+            out.parts = [.value(SgnValue(at.value, isLValue: true), enforcement: isMutable(d) && (!isDirect || e.hasLocalAccessors(d) && !(kind.isRead && e.isLocalLazy(d))) && returnPlace == 0 && !(kind.isRead && isDerivedEquality) ? at.enforcement : -1, isRValue: false)]
         } else {
             guard d.parent?.kind == .module || d.isStatic else { throw error("internal error: \(types.text(d.name)) isn't known here") }
             out.parts = [.value(SgnValue(try globalAddress(d), isLValue: true), enforcement: isMutable(d) && isMoveOnly(t) ? 3 : -1, isRValue: false)]

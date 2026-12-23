@@ -13,7 +13,7 @@ func libTests(_ t: Tests) {
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
                  "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
-                 "inlineliterals", "openeddelegation"]
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "locallazy"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
@@ -112,6 +112,11 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         ("a body with an error", "func f() -> Int { 1 }\nfunc g() -> Int { nope }\nfunc h() -> Int { f() }", 2, 2),
         ("a subscript in a key path", "func f() -> Int { 2 }\nfunc h() {}\nfunc g(_ s: [Int]) -> Int { let k = \\[Int].[1]; return s[keyPath: k] }", 3, 2),
     ]
+    // The checker finds it, not only SILGen when it asks for the body.
+    let late = "struct A { var g: () -> Int = {\n    let fd = 1\n    func create(_ r: Int) -> Int { r + fd + wrong }\n    let r = create(2)\n    return create(r)\n} }"
+    let checked = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(late.utf8)))])
+    for m in checked.modules where checked.types.text(m.name) == "main" { checked.checkAll(m) }
+    t.equal(checked.diagnostics.count, 1, "a local function that is checked late: messages")
     for p in programs {
         let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])
         let e = silgenEmit(sema, "main")

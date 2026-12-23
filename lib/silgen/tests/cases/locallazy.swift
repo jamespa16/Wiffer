@@ -1,0 +1,40 @@
+// Variables of functions with observers, and lazy ones.
+func say(_ x: Int) {}
+func a() -> Int {
+    var x = 1 { didSet { say(oldValue) } }
+    x = 5
+    x += 1
+    return x
+}
+func b() -> Int {
+    var x: Int = 2 { willSet { say(newValue) } didSet { say(x) } }
+    x = 3
+    return x
+}
+func c() -> Int {
+    lazy var y = 4 + 1
+    return y + y
+}
+func d(_ n: Int) -> String {
+    lazy var s: String = { "a" }()
+    if n > 1 { return s }
+    s = "z"
+    return s
+}
+func e() -> () -> Int {
+    var x = 1 { didSet { say(x) } }
+    return { x += 1; return x }
+}
+func g(_ n: Int) -> Int {
+    let k = n
+    var sum = 0
+    var x: Int = k { didSet { sum += x + n } }
+    x = 5
+    return x + sum
+}
+func h(_ n: Int) -> Int {
+    let k = n
+    lazy var y: Int = k + 1
+    func twice() -> Int { y * 2 }
+    return twice() + y
+}

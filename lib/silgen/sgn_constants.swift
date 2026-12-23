@@ -620,6 +620,7 @@ extension SgnEmitter {
     func captureType(_ c: SgnCapture) -> SwlType {
         if c.kind == .selfMetatype { return types.make(.dynamicSelf, 0, [sema.selfType(of: c.decl).id]) }
         let t = sema.valueType(of: c.decl)
+        if isLocalLazy(c.decl) { return sema.optional(t) }
         if c.decl.modifiers.contains(.weak) { return types.reference(.weak, t) }
         if c.decl.modifiers.contains(.unowned) { return types.reference(.unowned, t) }
         if c.decl.modifiers.contains(.unmanaged) { return types.reference(.unmanaged, t) }

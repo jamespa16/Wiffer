@@ -94,7 +94,11 @@ extension SgnEmitter {
             try make(e.body, e.names).emitBody()
         case .entryPoint: try named(given ?? none, .decl(d)).emitMain()
         case .function:
-            if let b = localBodies[d.id] { return try named(b, .decl(d)).emitBody() }
+            if let b = localBodies[d.id] {
+                let s = try named(b, .decl(d))
+                if d.modifiers.contains(.implicit), let v = d.storage, hasLocalAccessors(v) { s.ownStorage = v.id }
+                return try s.emitBody()
+            }
             if let b = sema.checkBody(of: d) { return try named(b, .decl(d)).emitBody() }
             if d.derivedFor != nil || d.storage?.derivedFor != nil { return try named(derivedBody(d), .decl(d)).emitBody() }
             guard d.kind == .accessor else { throw SgnError("internal error: a function without a body") }
@@ -284,7 +288,7 @@ extension SgnEmitter {
     func usesOldValue(_ a: SwlDecl) -> Bool {
         if let known = oldValueTable[a.id] { return known }
         var uses = !sema.params(of: a).isEmpty
-        if !uses, let b = sema.checkBody(of: a) {
+        if !uses, let b = localBodies[a.id] ?? sema.checkBody(of: a) {
             uses = b.nodes.contains { n in n.kind == .declRef && n.decl >= 0 && b.params.contains { $0.id == n.decl } }
         }
         oldValueTable[a.id] = uses

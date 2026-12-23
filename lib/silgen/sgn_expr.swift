@@ -402,7 +402,7 @@ extension SgnFunction {
             guard case .constant(let k) = c.target else { throw error("internal error: a function without a name", id) }
             return SgnRValue(t, try closureValue(k, arguments(id), t, want.function))
         }
-        if let at = variables[d.id], !(at.value.bridged.getType().ast.node.kind.isReference) {
+        if let at = variables[d.id], !(at.value.bridged.getType().ast.node.kind.isReference), !isThroughAccessor(d, .ownedObject) {
             if !at.value.bridged.getType().isAddress() { return try rvalue(t, try readLet(at.value, want)) }
             if d === selfDecl, let given = try givenSelf(at.value) { return try rvalue(t, want.zero != .none ? SgnValue(given) : managed(try copy(given))) }
             if !isMutable(d), !at.value.bridged.getType().isMoveOnly() { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }

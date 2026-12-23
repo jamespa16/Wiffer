@@ -46,6 +46,16 @@ extension SgnEmitter {
 }
 
 extension SgnFunction {
+    /// Passes for -Onone ask whether a value is a variable that the user wrote, and keep it
+    /// until the end of its scope. Its name is all that they and the messages use.
+    func variableDecl(_ v: BridgedSILDebugVariable) -> VarDecl {
+        let name = String(v.name), key = (v.constant ? "let " : "var ") + name
+        if let known = variableDecls[key] { return known }
+        let made = ast.makeVar(name, in: ast.makeModule(types.text(e.mainModule.name)), type: BridgedASTType(type: nil), isLet: v.constant)
+        variableDecls[key] = made
+        return made
+    }
+
     /// Where a message about an expression points: an operator, a member's name, `as`.
     func place(_ id: Int32) -> Int32 {
         var at = id

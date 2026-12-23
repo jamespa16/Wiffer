@@ -87,7 +87,7 @@ final class SgnBoxInit: SgnAddressInit {
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
         var a = NsilInstSpec(.allocBoxInst)
         a.types = [BridgedType(boxType)]
-        if isDescribed, !s.isDerived { a.variable = s.debugVariable(s.types.text(d.name), isLet: isLet, argument: argument) }
+        if isDescribed, !s.isDerived { a.variable = s.debugVariable(s.e.variableName(d), isLet: isLet, argument: argument) }
         if t.isMoveOnly() { a.flags |= 1 << UInt32(NsilBit.moveable) }
         var b = try s.value(a)
         if let mark { b = try s.markUninitialized(b, mark) }
