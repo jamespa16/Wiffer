@@ -169,6 +169,8 @@ final class SgnFunction {
     var sequence: Int32 = -1
     /// The only jump to an epilogue: its instruction is there.
     var wayOut: BridgedLocation?
+    /// The end of what throws, of the last such call or statement.
+    var thrownAt: Int32 = -1
     /// Where the last `return` is that was written.
     var lastReturn: BridgedLocation?
     /// The calls whose arguments are being made.

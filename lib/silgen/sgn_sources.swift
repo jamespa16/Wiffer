@@ -78,6 +78,11 @@ extension SgnFunction {
             case .binary, .prefixUnary, .postfixUnary, .call, .dotSyntaxCall:
                 guard body[at].first >= 0 else { return body[at].start }
                 at = body[at].first
+            // What the checker put around it, `try` and `( )` have no place of their own.
+            case .load, .tryExpr, .forceTry, .optionalTry, .optionalEvaluation, .paren, .injectIntoOptional, .functionConversion, .covariantReturnConversion,
+                 .covariantFunctionConversion, .metatypeConversion, .erasure, .derivedToBase, .underlyingToOpaque, .anyHashableErasure:
+                guard body[at].first >= 0 else { return body[at].start }
+                at = body[at].first
             case .forcedCast, .conditionalCast, .isCast:
                 return body[at].first < 0 ? body[at].start : next(UInt8(ascii: "a"), body[at].first)
             default: return position(at)
@@ -109,8 +114,12 @@ extension SgnFunction {
     }
     /// Where a declaration's name is written.
     func nameOffset(_ d: SwlDecl) -> Int32 {
-        guard let f = e.file(d.file), let s = d.syntax?.as(FunctionDeclSyntax.self) else { return d.offset }
-        return Int32(clamping: f.offset(of: s.name.positionAfterSkippingLeadingTrivia))
+        guard let f = e.file(d.file), let s = d.syntax else { return d.offset }
+        let name = s.as(FunctionDeclSyntax.self)?.name ?? s.as(StructDeclSyntax.self)?.name ?? s.as(ClassDeclSyntax.self)?.name ?? s.as(EnumDeclSyntax.self)?.name
+        if let name { return Int32(clamping: f.offset(of: name.positionAfterSkippingLeadingTrivia)) }
+        // An initialiser that nobody wrote is where the type's name is.
+        if d.kind == .initializer, d.modifiers.contains(.implicit), let up = d.parent?.selfNominal { return nameOffset(up) }
+        return d.offset
     }
     /// To `throws`.
     func moveToThrows() {
@@ -122,6 +131,12 @@ extension SgnFunction {
     func move(to d: SwlDecl) {
         guard e.isKeepingSources, d.file == body.file, !d.name.isEmpty else { return }
         if d.isParameter, owner.syntax != nil, types.text(d.name) == "self", info.constant.kind != .closure { return move(to: nameOffset(owner)) }
+        // `catch { }` declares `error` at the brace.
+        if d.offset >= 0, let f = e.file(d.file), f.source[min(Int(d.offset), f.source.count)...].starts(with: "catch".utf8) {
+            var i = Int(d.offset) + 5
+            while i < f.source.count, f.source[i] != 0x7B { i += 1 }
+            return move(to: Int32(clamping: i))
+        }
         // A parameter begins with its label.
         guard d.isParameter, let f = e.file(d.file), d.offset >= 0 else { return move(to: d.offset) }
         let name = Array(types.text(d.name).utf8), end = f.source.count

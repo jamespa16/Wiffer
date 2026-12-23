@@ -13,7 +13,7 @@ func libTests(_ t: Tests) {
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
                  "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
-                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch"]
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
@@ -123,10 +123,10 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         ("an override's thunk", "class A<T> { func f(_ x: T) {} }\nclass B: A<\(deep)> { override func f(_ x: \(deep)) {} }\nfunc g() -> Int { 1 }", 2, 9),
         ("a reabstraction thunk", "func call<T>(_ f: () -> T) -> T { f() }\nfunc h(_ f: () -> \(deep)) { _ = call(f) }\nfunc g() -> Int { 1 }", 2, 2),
     ]
-    // The checker finds it, not only SILGen when it asks for the body.
+    // Once, although the function is checked before its closure is.
     let late = "struct A { var g: () -> Int = {\n    let fd = 1\n    func create(_ r: Int) -> Int { r + fd + wrong }\n    let r = create(2)\n    return create(r)\n} }"
     let checked = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(late.utf8)))])
-    for m in checked.modules where checked.types.text(m.name) == "main" { checked.checkAll(m) }
+    _ = silgenEmit(checked, "main")
     t.equal(checked.diagnostics.count, 1, "a local function that is checked late: messages")
     for p in programs {
         let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])

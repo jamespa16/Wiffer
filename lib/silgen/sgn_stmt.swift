@@ -284,8 +284,9 @@ extension SgnFunction {
         if let values = try finishEpilog() {
             if bodyEnd >= 0 { move(to: bodyEnd); ending = bodyEnd }
             try emitCleanups(to: 0)
+            let v = try returnValue(values)
             if let lastReturn { location = lastReturn }
-            try emitReturn(values)
+            try emitReturn(value: v)
         }
         try emitOtherWaysOut()
     }
@@ -295,7 +296,7 @@ extension SgnFunction {
             if let v = try enterWayOut(t.block) {
                 if bodyEnd >= 0 { move(to: bodyEnd); ending = bodyEnd }
                 try emitCleanups(to: 0, isUnwind: true)
-                if let wayOut { location = wayOut.getCleanupLocation() }
+                if wayOut != nil { move(to: thrownAt, isCleanup: true) }
                 if let v = v.first { try ends(.throwInst, [v]) } else { try ends(.throwAddrInst, []) }
                 block = nil
             }
@@ -558,7 +559,7 @@ extension SgnFunction {
         let children = body.children(id), n = Int(body[id].value)
         let loop = makeBlock()
         try emit(loop)
-        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count), again = SgnJumpDest(block: loop, depth: cleanups.count)
+        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count, end: e.isKeepingSources ? max(body[id].end, body[id].start) : -1), again = SgnJumpDest(block: loop, depth: cleanups.count)
         jumps.append((node: id, breakDest: end, continueDest: again))
         let depth = cleanups.count, access = accesses.count
         try emitConditions(Array(children[0..<n]), end)
@@ -641,7 +642,7 @@ extension SgnFunction {
         }
         let loop = makeBlock()
         try emit(loop)
-        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count), again = SgnJumpDest(block: loop, depth: cleanups.count)
+        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count, end: e.isKeepingSources ? max(body[id].end, body[id].start) : -1), again = SgnJumpDest(block: loop, depth: cleanups.count)
         jumps.append((node: id, breakDest: end, continueDest: again))
         let depth = cleanups.count, access = accesses.count
         let d = sema.makeDecl(.variable, types.name("$element"), in: body.owner)
@@ -757,6 +758,9 @@ extension SgnFunction {
                 }
             } else { erase(caught.block) }
         }
+        let place = location
+        defer { location = place }
+        move(to: max(body[children[0]].end, body[children[0]].start))
         try join(end.block)
     }
 

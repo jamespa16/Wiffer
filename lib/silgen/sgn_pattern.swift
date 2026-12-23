@@ -675,6 +675,7 @@ final class SgnMatch {
             return try s.single(try s.emit(condition, .none)).value!
         }
         s.locate(condition)
+        if [.switchStmt, .switchExpr].contains(s.body[node].kind) { s.move(to: s.place(s.body.child(node, 0))) }
         try s.condBranch(try s.structExtract(test, 0), yes, no)
         s.location = place
         s.block = no

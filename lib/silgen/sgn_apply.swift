@@ -195,6 +195,9 @@ extension SgnFunction {
             return t.isAddress() ? v : managed(try load(v.value!, take: true))
         }
         if case .place(let l) = a {
+            let here = location
+            defer { location = here }
+            move(to: l.place)
             return try addressOf(l, as: t)
         }
         if case .node(let id) = a, isBorrowedPlace(id) {
@@ -560,6 +563,7 @@ extension SgnFunction {
     /// Hands an error to the `catch` or the caller; the value is given up.
     func rethrow(_ v: Value, isAddress: Bool) throws(SgnError) {
         guard let d = throwDest else { return try unreachable() }
+        thrownAt = ending
         let t = v.bridged.getType()
         if let to = throwAddress {
             if to === v { return try branchThroughCleanups(d, [], isUnwind: true) }
