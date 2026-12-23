@@ -48,13 +48,15 @@ enum SgnPart {
     case opened(SwlType, isObject: Bool)
     /// What a key path leads to.
     case path(SgnPathUse)
+    /// A function in memory as one of another abstraction, whose lowered type this is.
+    case translated(BridgedType)
 
     var isPhysical: Bool {
         switch self {
         case .accessor(let u):
             if case .accessor(let k, _) = u.strategy { return k != .get && k != .set }
             return false
-        case .ownership, .path: return false
+        case .ownership, .path, .translated: return false
         case .forceValue(let isObject, _): return !isObject
         case .opened(_, let isObject): return !isObject
         default: return true
@@ -472,7 +474,7 @@ extension SgnFunction {
                 }
             }
             return try materialized(p, base, l)
-        case .ownership, .path: return try materialized(p, base, l)
+        case .ownership, .path, .translated: return try materialized(p, base, l)
         case .opened(let t, let isObject):
             guard let base else { throw error("internal error: an existential that is nowhere") }
             return isObject ? try materialized(p, base, l) : try open(base, t, isRead: l.kind.isRead)
@@ -505,7 +507,8 @@ extension SgnFunction {
             again = .accessor(u)
         }
         let write = again
-        let t = lowered(l.type)
+        var t = lowered(l.type)
+        if case .translated(let own) = p { t = own }
         let to = try temporary(t)
         // Before what the value needs on its way, like temporaries of its own.
         let release = isTrivial(t) ? SgnCleanupHandle.none : access(.destroyAddr(to))
@@ -623,6 +626,9 @@ extension SgnFunction {
         case .path(let u):
             guard let base else { throw error("internal error: a key path of nothing") }
             return try get(u, base, want)
+        case .translated(let own):
+            guard let from = base?.value else { throw error("internal error: a function that is nowhere") }
+            return SgnRValue(t, try converted(managed(try load(from)), own))
         case .opened(let to, _):
             guard let base else { throw error("internal error: an existential that is nowhere") }
             return SgnRValue(to, try open(base, to, isRead: true))
@@ -652,6 +658,8 @@ extension SgnFunction {
                 let inner = l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
             } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject { v = managed(try copy(v.value!)) }
+            // An optional function of another abstraction becomes its own type here.
+            if want.function == nil, want.kept == nil, v.value != nil, !v.isAddress, v.type.ast.isOptional(), isFunction(l.type), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             let r = try rvalue(l.type, v)
             if l.kind == .ignoredRead { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
             return r
@@ -665,6 +673,15 @@ extension SgnFunction {
         let v = try project(l.parts[l.parts.count - 1], base, l)
         if v.isAddress { return v }
         return try materialize(v)
+    }
+    /// The address of it as `t`, which may be another abstraction of what is there.
+    func addressOf(_ l: SgnLValue, as t: BridgedType) throws(SgnError) -> SgnValue {
+        let v = try addressOf(l)
+        if v.type.getObjectType() == t.getObjectType() { return v }
+        guard v.type.ast.isLoweredFunction() || v.type.ast.isOptional(), isLoadable(v.type) else { throw unsupported("`inout` with another abstraction") }
+        var whole = l
+        whole.kind = .readWrite
+        return try project(.translated(t.getObjectType()), v, whole)
     }
     /// emitRawProjectedLValue
     func projected(_ l: SgnLValue) throws(SgnError) -> SgnValue {
@@ -704,6 +721,9 @@ extension SgnFunction {
         case .path(let u):
             guard let base else { throw error("internal error: a key path of nothing") }
             try set(u, value, base)
+        case .translated:
+            guard let to = base?.value, case .value(let r) = value else { throw error("internal error: a function that is nowhere") }
+            try assign(try converted(try single(r), to.bridged.getType().getObjectType()), to)
         case .opened(let t, _):
             guard let to = base?.value, case .value(let r) = value else { throw error("internal error: an existential that is nowhere") }
             let lt = to.bridged.getType().getObjectType(), inside = formal(t), isMeta = types.kind(t) == .metatype

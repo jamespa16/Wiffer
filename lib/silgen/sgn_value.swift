@@ -237,7 +237,7 @@ extension SgnFunction {
         var out: [SgnRValue] = [], at = 0
         for t in types.tupleElements(v.type) {
             let n = leafCount(t.type)
-            out.append(SgnRValue(t.type, Array(v.values[at..<min(at + n, v.values.count)])))
+            out.append(SgnRValue(t.type, Array(v.values[min(at, v.values.count)..<min(at + n, v.values.count)])))
             at += n
         }
         return out
@@ -259,7 +259,7 @@ extension SgnFunction {
         let isOwned = v.values.contains { $0.hasCleanup }
         func implode(_ v: SgnRValue) throws(SgnError) -> Value {
             guard isTuple(v.type) else {
-                let x = v.values[0]
+                guard let x = v.values.first else { throw error("internal error: a tuple with too few values") }
                 return isOwned ? try forward(try plusOne(x)) : x.isAddress ? try load(x.value!, .guaranteed).value! : x.value!
             }
             var parts: [Value] = []

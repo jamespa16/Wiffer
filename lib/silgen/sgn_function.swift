@@ -108,6 +108,8 @@ final class SgnFunction {
     var variables: [Int32: SgnVarLoc] = [:]
     var opaqueValues: [Int32: SgnValue] = [:]
     var argumentCount = 0
+    /// The variable that the next stack slot is for.
+    var wholeVariable: BridgedSILDebugVariable?
     /// Those of an initialiser, also where nothing was written.
     var boundParameters: [SwlDecl] = []
 
@@ -364,9 +366,12 @@ final class SgnFunction {
     func beginBorrow(_ v: Value, isLexical: Bool = false, fromVarDecl: Bool = false) throws(SgnError) -> Value {
         try single(builder().createBeginBorrow(v.bridged, isLexical, false, fromVarDecl))
     }
+    /// `wholeVariable` is for the next one: a parameter that comes in pieces.
     func allocStack(_ t: BridgedType, _ v: BridgedSILDebugVariable? = nil, lexical: Bool = false, isFromVarDecl: Bool = true) throws(SgnError) -> Value {
         var s = NsilInstSpec(.allocStackInst)
         s.types = [t.getAddressType()]
+        let v = v ?? wholeVariable, lexical = lexical || wholeVariable != nil
+        wholeVariable = nil
         s.variable = v
         if t.isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
         if lexical { s.flags |= 1 << UInt32(NsilBit.lexical) }

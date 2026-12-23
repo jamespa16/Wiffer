@@ -174,9 +174,7 @@ extension SgnFunction {
             return t.isAddress() ? v : managed(try load(v.value!, take: true))
         }
         if case .place(let l) = a {
-            let v = try addressOf(l)
-            guard v.type.getObjectType() == t.getObjectType() else { throw unsupported("`inout` with another abstraction") }
-            return v
+            return try addressOf(l, as: t)
         }
         if case .node(let id) = a, isBorrowedPlace(id) {
             let v = try borrowedValue(try lvalue(stripped(id), t.isAddress() ? .borrowedAddress : .borrowedObject))
@@ -248,7 +246,11 @@ extension SgnFunction {
             }
             if isConsumed(c) || isDelayed { v = try single(try emit(id, want)) } else {
                 let r = want
-                v = try evaluation { () throws(SgnError) in try self.single(try self.emit(id, r)) }
+                v = try evaluation { () throws(SgnError) in
+                    let x = try self.single(try self.emit(id, r))
+                    // One that needs a thunk is taken over by it.
+                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && !self.isCompatible(x.type.ast, t.ast) ? try self.plusOne(x) : x
+                }
             }
         }
         return try adjusted(v, t, c)
@@ -681,9 +683,12 @@ extension SgnFunction {
             let a = try value({ var s = NsilInstSpec(.projectBoxInst); s.operands = [box]; s.types = [BridgedType.getBoxFieldType(pt.getCanType(), 0, fb).getAddressType()]; return s }())
             try payload(args, d, into: a)
             try forward(h)
-            let v = try enumValue(et, i, box)
-            if isLoadable(et) { return SgnRValue(t, managed(v)) }
-            throw unsupported("an indirect case of an address-only enum")
+            if isLoadable(et) { return SgnRValue(t, managed(try enumValue(et, i, box))) }
+            let v = try buffer(et, want) { (a) throws(SgnError) in
+                try self.store(box, try self.enumPayload(.initEnumDataAddrInst, a, i))
+                try self.injectEnum(a, i)
+            }
+            return try rvalue(t, v)
         }
         if isLoadable(et) {
             var parts: [SgnValue] = []

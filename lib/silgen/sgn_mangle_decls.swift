@@ -629,8 +629,9 @@ extension SgnMangler {
     }
 
     private mutating func constrained(_ t: SwlType, _ sig: SwlSignature?) {
-        let members = types.existentialMembers(t)
-        if members.isEmpty { return }
+        let members = types.existentialMembers(t), flags = SwlExistentialFlags(rawValue: types.payload(t))
+        let missing = [SwlExistentialFlags.noncopyable, .nonescapable, .nondeinitable].enumerated().filter { flags.contains($0.element) && inverses & (1 << UInt8($0.offset)) != 0 }
+        if members.isEmpty && missing.isEmpty { return }
         // appendConstrainedExistential: the requirements, on a parameter of its own.
         var isFirst = true
         for (member, value) in members {
@@ -638,6 +639,11 @@ extension SgnMangler {
             // The root is the existential's `Self`, which is parameter 0.
             let isDeep = associated(member, nil)
             op(isDeep ? "RT" : "Rt")
+            op("s")
+            separator(&isFirst)
+        }
+        for m in missing {
+            op("Ri", index: m.offset)
             op("s")
             separator(&isFirst)
         }

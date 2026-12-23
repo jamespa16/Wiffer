@@ -58,7 +58,7 @@ extension SgnFunction {
         if v.isAddress, isLoadable(v.type) {
             if isOwned { v = managed(try load(try forward(v), take: true)) } else { v = try load(a, .guaranteed, isGuaranteed: true) }
         }
-        if v.type.getObjectType().sgnIsTuple, v.type != lowered(t) { v = try plusOne(v) }
+        if v.type.getObjectType().sgnIsTuple || v.type.ast.isLoweredFunction(), v.type != lowered(t) { v = try plusOne(v) }
         return try converted(v, lowered(t))
     }
     private func conventionOfLast() -> BridgedArgumentConvention {
@@ -73,9 +73,19 @@ extension SgnFunction {
         let isMutable = isInOut || p.flags.contains([.owned, .noImplicitCopy]) || isConsuming(d)
         // What a `borrow` accessor returns is a part of the parameter itself.
         let isLoaded = info.shape.place == .none
-        let v = isWhole(t) || !isLoaded ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(try parameterValue(t, isInOut: isInOut))
+        let name = types.text(d.name), comesWhole = isWhole(t) || !isLoaded
+        let parts = comesWhole ? nil : try parameterValue(t, isInOut: isInOut)
+        // Pieces that need memory are put together in the variable itself.
+        let isMade = parts != nil && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
+        if isMade { wholeVariable = debugVariable(name, isLet: true, argument: n) }
+        let v = parts == nil ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(parts!)
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
-        let name = types.text(d.name), st = value.bridged.getType()
+        let st = value.bridged.getType()
+        if isMade {
+            variables[d.id] = SgnVarLoc(value: value, box: nil, enforcement: -1)
+            push(.endFormalScope(value))
+            return
+        }
         if name == "_" || name.isEmpty {
             try debugValue(value, "_\(n - 1)", isLet: !isInOut, argument: n)
             if v.hasCleanup { try end(v) }
