@@ -80,7 +80,7 @@ extension SgnFunction {
                 return try initialize(with: d, t, [v], t, want)
             }
             return SgnRValue(t, try preserving { () throws(SgnError) in try self.array(self.body.children(id).map { [$0] }, element, t) })
-        case .varargs: return SgnRValue(t, try array(body.children(id).map { [$0] }, types.typeOperand(t, 0), t))
+        case .varargs: return SgnRValue(t, try preserving { () throws(SgnError) in try self.array(self.body.children(id).map { [$0] }, self.types.typeOperand(t, 0), t) })
         case .dictionary: return try dictionary(id, want)
         case .closure, .autoclosure:
             if let f = want.function, f != lowered(t), f.ast.node.function?.representation != .CFunctionPointer, lendsCopyable(id) {
@@ -990,7 +990,7 @@ extension SgnFunction {
                     x.operands = [b]; x.formalTypes = [concrete]
                     try s.add(x)
                 }, open)
-                try self.emit(.node(id), original: i)
+                try self.emit(.node(id), original: i, isValue: true)
             }
             if v.isInContext { return v }
             return managed(try load(try forward(v), take: true))
@@ -1014,20 +1014,18 @@ extension SgnFunction {
             s.types = [inside.getAddressType()]
             let made = s
             let i = SgnExistentialInit(self, inside, .custom { (s, _) throws(SgnError) in try s.ends(.deinitExistentialAddrInst, [a]) }) { () throws(SgnError) in try self.value(made) }
-            try self.emit(.node(id), original: i)
+            try self.emit(.node(id), original: i, isValue: true)
         }
     }
 
     private func cast(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let node = body[id], t = type(id), child = body.child(id, 0)
         let to = node.kind == .isCast ? mapped(node.thrown) : node.kind == .conditionalCast ? object(t)! : t
-        if node.value == SwlCastKind.coercion.rawValue {
-            if node.kind == .isCast {
-                try ignored(child)
-                return try boolean(true)
-            }
-            if node.kind == .conditionalCast { return try some(t, want) { (w) throws(SgnError) in try self.emit(child, w) } }
-            return try emit(child, want)
+        let isCoercion = node.value == SwlCastKind.coercion.rawValue
+        // One that always succeeds is made all the same.
+        if isCoercion, node.kind == .isCast, isMoveOnly(type(child)) {
+            try ignored(child)
+            return try boolean(true)
         }
         let from = type(child), lf = lowered(from), lt = lowered(to)
         if node.kind == .forcedCast {
@@ -1035,10 +1033,10 @@ extension SgnFunction {
             var at = child
             while body[at].kind == .forceValue || body[at].kind == .bindOptional { body.nodes[Int(at)].flags.remove(.implicit); at = body.child(at, 0) }
         }
-        guard node.value == SwlCastKind.value.rawValue else { throw unsupported("a cast of a collection", id) }
+        guard isCoercion || node.value == SwlCastKind.value.rawValue else { throw unsupported("a cast of a collection", id) }
         if node.kind == .conditionalCast { return try rvalue(t, try conditionalCast(try single(try emit(child, .none)), from, to, want)) }
-        if !isScalarCast(from, to) {
-            if node.kind == .isCast, isTestable(from, to) {
+        if !isScalarCast(from, to), node.kind == .forcedCast || !isCoercion && isTestable(from, to) {
+            if node.kind == .isCast {
                 // emitTypeTestForIsa
                 let next = makeBlock(), one = BridgedType(ast.builtinInteger(width: 1)), r = argument(next, one)
                 try evaluation { () throws(SgnError) in
@@ -1072,7 +1070,12 @@ extension SgnFunction {
         let next = makeBlock(), one = ast.builtinInteger(width: 1)
         let out = SgnJumpDest(block: next, depth: cleanups.count)
         try scope { () throws(SgnError) in
-            let v = SgnMatched(value: try self.plusOne(try self.single(try self.emit(child, .none))), how: .takeAlways)
+            let v: SgnMatched
+            if self.isScalarCast(from, to) { v = SgnMatched(value: try self.plusOne(try self.single(try self.emit(child, .none))), how: .takeAlways) } else {
+                let temp = try self.temporaryInit(lf)
+                try self.emit(.node(child), original: temp, isValue: true)
+                v = SgnMatched(value: temp.managed, how: .takeAlways)
+            }
             try self.castBranch(v, from, to, nil) { (x) throws(SgnError) in
                 let yes = try self.integerLiteral(one, 1)
                 if x.hasCleanup { try self.destroy(try self.forward(x)) }
@@ -1117,6 +1120,7 @@ extension SgnFunction {
             s.operands = [v.how == .takeAlways ? try forward(v.value) : v.value.value!]
             s.formalTypes = [formal(from), formal(to)]; s.loweredTypes = [lt]
             s.successors = [good, bad]
+            s.forwardingOwnership = forwarded(v.value.value!, lt)
             try add(s)
         } else {
             if let into, let a = try into.address(self, of: lt) { buffer = a; isInPlace = true } else { buffer = try temporary(lt) }

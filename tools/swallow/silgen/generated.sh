@@ -20,7 +20,7 @@ import re, sys
 t = sys.argv[1]
 source = open(t + '/a.swift').read().split('\n')
 bad = {int(x) for x in re.findall(r'a\.swift:(\d+):\d+: error', open(t + '/log').read())}
-if not bad or any(not re.match(r'func (\w+_\d+_|f\d+\b)', source[i - 1]) for i in bad): sys.exit('swiftc refuses the declarations')
+if not bad or any(not re.match(r'func (\w+_\d+_|f\d+\b)', source[i - 1]) for i in bad): sys.exit('swiftc refuses the declarations, or crashes: ' + str(sorted(bad)[:5]) + open(t + '/log').read()[-600:])
 open(t + '/a.swift', 'w').write('\n'.join(l for i, l in enumerate(source, 1) if i not in bad))
 print(len(bad))
 P

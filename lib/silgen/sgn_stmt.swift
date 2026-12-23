@@ -395,7 +395,7 @@ extension SgnFunction {
             if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
                 let list = returnAddresses.map { place($0) }
                 let o = isTuple(t) ? tupleInit(t, list) : list[0]
-                if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0]) }
+                if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0], isElement: true) }
                 try emit(id, into: o)
                 for c in made { try set(c, .dead) }
                 return
@@ -647,7 +647,7 @@ extension SgnFunction {
         case .anyPattern, .namedPattern: return true
         case .typedPattern: return n.first < 0 || alwaysMatches(n.first)
         case .tuplePattern: return body.children(id).allSatisfy { alwaysMatches($0) }
-        case .isPattern: return n.value == SwlCastKind.coercion.rawValue && (n.first < 0 || alwaysMatches(n.first))
+        case .isPattern: return isWildcardCast(n)
         default: return false
         }
     }

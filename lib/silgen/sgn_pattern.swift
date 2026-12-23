@@ -281,8 +281,7 @@ extension SgnFunction {
             var parts: [SgnInit] = []
             for c in body.children(id) { parts.append(try initialization(pattern: c, failure, isUninitialized: isUninitialized)) }
             return SgnTupleInit(parts)
-        case .isPattern where node.value == SwlCastKind.coercion.rawValue:
-            return node.first < 0 ? SgnIgnored() : try initialization(pattern: node.first, failure)
+        case .isPattern where isWildcardCast(node): return SgnIgnored()
         case .isPattern, .somePattern, .enumPattern, .boolPattern, .exprPattern:
             guard let failure else { throw error("internal error: a pattern that has to match", id) }
             let hasInner = node.kind != .exprPattern && node.first >= 0
@@ -317,6 +316,8 @@ extension SgnFunction {
 
     // MARK: Conditions
 
+    /// isWildcardIsPattern
+    func isWildcardCast(_ n: SwlNode) -> Bool { n.value == SwlCastKind.coercion.rawValue && (n.first < 0 || body[n.first].kind == .anyPattern) }
     /// `is T` without a pattern below it looks at the value where it is
     /// (IsPatternInitialization::tryInitializeFromStorageReference).
     func testInPlace(_ p: Int32, _ failure: SgnJumpDest, _ operand: () throws(SgnError) -> SgnValue) throws(SgnError) -> Bool {
@@ -458,7 +459,7 @@ final class SgnMatch {
             let n = s.body[at]
             switch n.kind {
             case .typedPattern: at = n.first
-            case .isPattern where n.value == SwlCastKind.coercion.rawValue: at = n.first
+            case .isPattern where s.isWildcardCast(n): return -1
             case .anyPattern: return -1
             default: return at
             }

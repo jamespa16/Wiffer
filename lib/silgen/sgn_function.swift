@@ -308,7 +308,7 @@ final class SgnFunction {
         return b.bridged.addBlockArgument(t, own).argument
     }
     func forwardingArgument(_ b: BasicBlock, _ t: BridgedType, _ o: Ownership) -> Value {
-        b.bridged.addBlockArgument(t, isTrivial(t) ? .None : o._bridged).argument
+        b.bridged.addBlockArgument(t, isTrivial(t) ? .None : o == .none ? .Owned : o._bridged).argument
     }
     /// Continues with `b`; control falls through to it.
     func emit(_ b: BasicBlock) throws(SgnError) {

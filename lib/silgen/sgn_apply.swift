@@ -307,7 +307,7 @@ extension SgnFunction {
                 v = try evaluation { () throws(SgnError) in
                     let x = try self.single(try self.emit(id, r))
                     // One that is converted is taken over by that.
-                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && x.type != t ? try self.plusOne(x) : x
+                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && x.type.getObjectType() != t.getObjectType() ? try self.plusOne(x) : x
                 }
             }
         }
@@ -828,11 +828,17 @@ extension SgnFunction {
     }
     /// Into memory whose type may be more abstract than the value's own.
     func emit(_ a: SgnArg, original to: Value, isElement: Bool = false) throws(SgnError) { try emit(a, original: SgnAddressInit(to), isElement: isElement) }
-    func emit(_ a: SgnArg, original i: SgnInit, isElement: Bool = false) throws(SgnError) {
+    /// `isValue`: a variable's value is loaded first (emitRValueAsOrig), not copied from there to here.
+    func emit(_ a: SgnArg, original i: SgnInit, isElement: Bool = false, isValue: Bool = false) throws(SgnError) {
         guard let t = try i.room(self) else { throw error("internal error: no memory for a value") }
         switch a {
         case .node(let id):
-            if lowered(type(id)).getObjectType() == t { return try emit(id, into: i) }
+            if lowered(type(id)).getObjectType() == t {
+                if !isValue || body[id].kind != .load { return try emit(id, into: i) }
+                let v = try emit(id, SgnWant(i))
+                if !v.isInContext { try into(try plusOne(v), i) }
+                return
+            }
             let v = try argument(a, t, .Direct_Owned, isElement: isElement)
             // An element of a literal that has been converted is put there in pieces.
             if isElement, v.value is TupleInst { return try into(try rvalue(type(id), v), i) }

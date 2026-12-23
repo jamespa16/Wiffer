@@ -724,7 +724,11 @@ extension SgnFunction {
             if v.isAddress {
                 let inner = l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
-            } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject { v = managed(try copy(v.value!)) }
+            } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject {
+                // A function in another abstraction: the thunk for it holds the copy.
+                if want.function == nil, want.kept == nil, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+                if !isPlusOne(v) { v = managed(try copy(v.value!)) }
+            }
             // An optional function of another abstraction becomes its own type here.
             if want.function == nil, want.kept == nil, v.value != nil, !v.isAddress, v.type.ast.isOptional(), isFunction(l.type), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             let r = try rvalue(l.type, v)

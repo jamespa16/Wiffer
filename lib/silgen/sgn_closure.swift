@@ -517,7 +517,7 @@ extension SgnFunction {
         if let e = v.value as? EnumInst, e.caseIndex == noneIndex { return SgnValue(try none(want)) }
         let next = makeBlock(), no = makeBlock(), yes = makeBlock(), x = try forward(try plusOne(v))
         // What is known to be a function without a context is passed on as if it had one.
-        try switchEnum(x, [(someIndex, yes), (noneIndex, no)], forwarding: x.bridged.getOwnership() == .None && !isTrivial(x) ? .owned : nil)
+        try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
         block = yes
         let some = managed(forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), .owned))
         let made = try scope { () throws(SgnError) in try self.enumValue(want, self.someIndex, try self.forward(try self.plusOne(try self.converted(some, inner)))) }

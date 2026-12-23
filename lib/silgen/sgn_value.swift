@@ -334,13 +334,18 @@ extension SgnFunction {
         return try value(s)
     }
     /// `switch_enum`; every block gets its payload as an argument.
-    func switchEnum(_ v: Value, _ cases: [(Int, BasicBlock)], _ other: BasicBlock? = nil, forwarding: Ownership? = nil) throws(SgnError) {
+    /// What a value without ownership, as `nil` is, is for the blocks after it if its type isn't
+    /// trivial (deriveForwardingOwnership). Nil: the same as the operand.
+    func forwarded(_ v: Value, _ t: BridgedType) -> Ownership? {
+        v.bridged.getType().isAddress() || v.bridged.getOwnership() != .None || isTrivial(t) ? nil : .owned
+    }
+    func switchEnum(_ v: Value, _ cases: [(Int, BasicBlock)], _ other: BasicBlock? = nil) throws(SgnError) {
         var s = NsilInstSpec(v.bridged.getType().isAddress() ? .switchEnumAddrInst : .switchEnumInst)
         s.operands = [v]
         s.indices = cases.map { $0.0 }
         s.successors = cases.map { $0.1 } + (other.map { [$0] } ?? [])
         if other != nil { s.flags = 1 << UInt32(NsilBit.hasDefault) }
-        s.forwardingOwnership = forwarding
+        s.forwardingOwnership = forwarded(v, v.bridged.getType())
         try add(s)
         block = nil
     }
