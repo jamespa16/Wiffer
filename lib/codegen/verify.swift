@@ -72,6 +72,7 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
             case .slotaddr: try need(x.a >= 0 && x.a < Int32(f.slots.count), "slot")
             case .add, .sub, .mul, .shl, .lshr, .ashr, .sdiv, .udiv, .srem, .urem, .umulhi, .smulhi, .rotl:
                 try need(t.isInt && t != .i1 && shape.0 == t && shape.1 == t, "operand types")
+                try need(x.aux == 0 || x.aux < 4 && (x.op == .add || x.op == .sub || x.op == .mul), "claims")
                 if x.op == .umulhi || x.op == .smulhi || x.op == .rotl { try need(t == .i32 || t == .i64, "i32 or i64 only") }
             case .and, .or, .xor:
                 try need((t.isInt || t == .v128) && shape.0 == t && shape.1 == t, "operand types")
@@ -332,6 +333,8 @@ func cgDump(_ f: CgFunction) -> String {
             case .zext, .sext, .trunc, .bitcast, .sitofp, .uitofp, .fptosi, .fptoui, .fpext, .fptrunc:
                 s += " from \(CgType(rawValue: x.aux)?.name ?? "?")"
             case .lea: s += " scale \(x.aux)"
+            // Proved not to overflow: with signs, without (ranges.swift).
+            case .add, .sub, .mul: if x.aux != 0 { s += x.aux == 1 ? " fits signed" : x.aux == 2 ? " fits unsigned" : " fits" }
             case .machine: s += " #\(x.aux)"
             case .slotaddr: s += " slot \(x.a)"
             default: break
