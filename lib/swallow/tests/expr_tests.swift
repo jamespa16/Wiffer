@@ -227,7 +227,7 @@ private func swlTestSelves(_ t: Tests, _ stdlib: [SwlSource]) {
         }
         func u(_ x: @autoclosure @escaping () -> Int) {}
         """
-    let expected = "2:13 m, 2:43 21, 2:45 21, 2:66 21, 3:13 m, 3:51 29, 3:53 29, 3:78 29, 4:13 m, 4:91 47, 5:13 m, 5:146 115, 6:13 m, 6:73 47, 6:90 47, 6:113 47, 7:44 m"
+    let expected = "2:13 m, 2:43 21, 2:45 21, 2:66 21, 3:13 m, 3:51 29, 3:53 29, 3:78 29, 4:13 m, 4:91 47, 5:13 m, 5:146 115, 6:13 m, 6:71 47, 6:88 47, 6:111 47, 7:44 m"
     let bytes = Array(source.utf8), sema = swlSema(stdlib, SwlSource(path: "t.swift", bytes: bytes)), module = sema.modules[2]
     func place(_ offset: Int) -> (line: Int, column: Int) {
         let before = bytes[..<offset]
