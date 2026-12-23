@@ -41,8 +41,9 @@ private struct SoptLinker {
       default: break
       }
     case let g as GlobalAddrInst where isEmbedded:
-      // The importing module has its own definition.
+      // The importing module has its own definition, but of variables in C.
       let n = g.global.bridged.node
+      if n.nsilLinkage == .PublicExternal && g.global.staticInitializerInstructions == nil { return }
       n.nsilLinkage = n.nsilLinkage.withoutExternal
       // With its initial value comes what that refers to.
       for x in g.global.staticInitializerInstructions ?? InstructionList(first: nil) { if let r = x as? FunctionRefBaseInst { add(r.referencedFunction) } }
