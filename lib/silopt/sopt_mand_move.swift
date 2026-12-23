@@ -67,8 +67,10 @@ final class SoptMoveErrors {
     var a: Value = m.operand.value
     while true { if let b = a as? BeginAccessInst { a = b.address } else if let d = a as? MarkDependenceInst { a = d.value } else { break } }
     let notes = (v.map { $0.consuming } ?? []).map { (NsilDiagID.sil_movechecking_consuming_use_here, [String](), $0) }
-    if a is RefElementAddrInst || a is GlobalAddrInst {
-      return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is GlobalAddrInst ? "1" : "0"], at: m)
+    // One that is initialized when it is first used comes from its addressor.
+    let isLazy = ((a as? PointerToAddressInst)?.pointer as? ApplyInst)?.referencedFunction?.isGlobalInitFunction ?? false
+    if a is RefElementAddrInst || a is GlobalAddrInst || isLazy && !(v != nil && m.checkKind == .noConsumeOrAssign) {
+      return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is RefElementAddrInst ? "0" : "1"], at: m)
     }
     if v != nil && (a is FunctionArgument && !(a as! FunctionArgument).isClosureCapture || a is PointerToAddressInst) {
       return report(m, .sil_movechecking_guaranteed_value_consumed, [name(m)], at: m, notes)

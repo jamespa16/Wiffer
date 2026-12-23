@@ -216,18 +216,22 @@ struct SoptTakingApart {
     for i in users {
       let all = operands[SwiftObject(i)]!
       if all.count < 2 { continue }
-      var taken = SoptParts(count: total), isTwice = false, isUsed = false
-      for k in all where i.operands[k].endsLifetime {
-        let p = partsOf(i.operands[k])
-        if p.intersects(taken) { isTwice = true }
+      var taken = SoptParts(count: total), bad: (parts: SoptParts, isConsuming: Bool)? = nil
+      let consumes = all.filter { i.operands[$0].endsLifetime }.map { partsOf(i.operands[$0]) }
+      for p in consumes where bad == nil {
+        if p.intersects(taken) { bad = (p, true) }
         taken.formUnion(p)
       }
-      for k in all where !i.operands[k].endsLifetime && partsOf(i.operands[k]).intersects(taken) { isUsed = true }
-      if isTwice {
-        errors.report(mark, .sil_movechecking_owned_value_consumed_more_than_once, [errors.name(mark)], at: mark, [(.sil_movechecking_two_consuming_uses_here, [], i)])
-      } else if isUsed {
-        errors.report(mark, .sil_movechecking_owned_value_consumed_and_used_at_same_time, [errors.name(mark)], at: mark,
-                      [(.sil_movechecking_consuming_and_non_consuming_uses_here, [], i)])
+      for k in all where bad == nil && !i.operands[k].endsLifetime {
+        let p = partsOf(i.operands[k])
+        if p.intersects(taken) { bad = (p, false) }
+      }
+      guard let bad, let first = consumes.first(where: { $0.intersects(bad.parts) }) else { continue }
+      // Upstream says it for each part.
+      for k in first.numbers where bad.parts.contains(k) {
+        errors.report(mark, bad.isConsuming ? .sil_movechecking_owned_value_consumed_more_than_once : .sil_movechecking_owned_value_consumed_and_used_at_same_time,
+                      [errors.name(mark)], at: mark,
+                      [(bad.isConsuming ? .sil_movechecking_two_consuming_uses_here : .sil_movechecking_consuming_and_non_consuming_uses_here, [], i)])
       }
     }
   }
