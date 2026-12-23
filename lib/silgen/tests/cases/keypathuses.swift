@@ -14,3 +14,12 @@ func k2(_ x: [(type: Int, label: N)]) -> [Int] { x.map(\.label.a) }
 func k3(_ x: [(type: Int, label: [N])]) -> [Int] { x.map(\.label.count) }
 func wae(_ f: (Int) -> Int) -> Int { withoutActuallyEscaping(f) { g in [1, 2].map(g).count } }
 func wae2(_ f: (Int) throws -> Int) rethrows -> [Int] { try withoutActuallyEscaping(f) { g in var a: [Int] = []; let h = g; a.append(try h(1)); return a } }
+// Changed and lent, by KeyPath's own coroutines.
+struct Lent<T> { var v: T; var w: [T] }
+final class LentIn { var a = [1]; var g = Lent(v: 1, w: [2]) }
+func lent1(_ g: inout Lent<Int>, _ k: WritableKeyPath<Lent<Int>, Int>) { g[keyPath: k] += 1 }
+func lent2(_ g: inout Lent<[Int]>, _ k: WritableKeyPath<Lent<[Int]>, [Int]>) { g[keyPath: k].append(1) }
+func lent3(_ c: LentIn, _ k: ReferenceWritableKeyPath<LentIn, [Int]>) { c[keyPath: k].append(1); c[keyPath: \.g.v] += 1 }
+func lent4<T>(_ g: Lent<[T]>, _ k: KeyPath<Lent<[T]>, [T]>, _ i: Int) -> T { g[keyPath: k][i] }
+func lent5(_ x: inout Int) {}
+func lent6(_ g: inout [Lent<Int>], _ k: WritableKeyPath<Lent<Int>, Int>) { lent5(&g[1][keyPath: k]) }
