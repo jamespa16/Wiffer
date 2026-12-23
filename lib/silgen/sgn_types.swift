@@ -521,7 +521,7 @@ final class SgnEmitter {
             if sema.allInheritedProtocols(of: decl).contains(where: { q in q.members.contains { $0.kind == .associatedType && $0.name == a.name } }) { continue }
             let t = types.member(me, a)
             for (name, inverse) in [("Copyable", "~Copyable"), ("Escapable", "~Escapable")] {
-                guard let q = sema.known(name), !decl.requirementSignature.contains(where: { $0.kind == .conformance && $0.subject == t && $0.proto === q }) else { continue }
+                guard let q = sema.known(name), !sema.satisfies(t, q, sema.signature(of: decl)) else { continue }
                 out.append(.layout(type(t), name: ast.identifier(inverse), isClass: false))
             }
         }

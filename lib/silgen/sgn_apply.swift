@@ -184,6 +184,9 @@ extension SgnFunction {
             if k == .forceValue, !isForced { isForced = true } else if k == .load, !isLoaded { isLoaded = true } else { break }
             at = stripped(body.child(at, 0))
         }
+        // Through what is only a part (findStorageReferenceExprForBorrow).
+        var isPart = false
+        while [.forceValue, .bindOptional, .tupleElement].contains(body[at].kind) { at = stripped(body.child(at, 0)); isPart = true }
         let n = body[at]
         switch n.kind {
         case .borrow: return true
@@ -191,7 +194,7 @@ extension SgnFunction {
         case .declRef:
             let d = sema.decls[Int(n.decl)]
             // What isn't in memory is a value, which is lent as others are.
-            return d.kind == .variable && (isLoaded || isForced || e.isGlobal(d)) && isMoveOnly(type(at))
+            return d.kind == .variable && (isLoaded || isForced || isPart || e.isGlobal(d)) && isMoveOnly(type(at))
         default: return false
         }
     }
@@ -218,7 +221,7 @@ extension SgnFunction {
             // The move checker turns the copy into a borrow.
             // Memory for a value that is only lent: for as long as the access.
             if !v.isAddress, t.isAddress(), !v.hasCleanup, v.type.isMoveOnly() { return try adjusted(try inMemory(v, untilThen: true), t, c) }
-            if v.isAddress, !t.isAddress(), body[stripped(id)].kind == .load { return try formal(managed(try load(v.value!))) }
+            if v.isAddress, !t.isAddress(), [.load, .forceValue].contains(body[stripped(id)].kind) { return try formal(managed(try load(v.value!))) }
             return try adjusted(v, t, c)
         }
         // A pointer's access lasts until the call is over.

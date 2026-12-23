@@ -224,26 +224,44 @@ extension SgnFunction {
             l.type = objectType(type(id)); l.kind = kind
             return l
         case .forceValue:
-            var l = try lvalue(body.child(id, 0), kind == .write ? .readWrite : kind)
+            var c = body.child(id, 0), l: SgnLValue
+            if kind == .borrowedAddress || kind == .borrowedObject {
+                if body[stripped(c)].kind == .load { c = body.child(stripped(c), 0) }
+                l = isMoveOnly(objectType(type(c))) ? try base(c, kind) : try lvalue(c, kind)
+            } else { l = try lvalue(c, kind == .write ? .readWrite : kind) }
             let isObject = kind != .readWrite && kind != .write && !(l.parts.last?.isPhysical ?? true)
             l.parts.append(.forceValue(isObject: isObject, id))
             l.type = objectType(type(id)); l.kind = kind
             return l
         case .bindOptional:
-            let l = try lvalue(body.child(id, 0), kind.isRead ? .borrowedAddress : .readWrite, at: body[id].end)
+            let c = body.child(id, 0)
             // The place of the payload, once it is known to be there.
-            let address = try addressOf(l)
-            guard let a = address.value, let failure = optionalDests.last else { throw error("internal error: `?` outside of a chain", id) }
-            let one = BridgedType(ast.builtinInteger(width: 1))
-            let yes = try integerLiteral(one.ast, 1), no = try integerLiteral(one.ast, 0)
-            var s = NsilInstSpec(.selectEnumAddrInst)
-            s.operands = [a, yes, no]; s.types = [one]; s.indices = [someIndex]; s.flags = 1 << UInt32(NsilBit.hasDefault)
-            let has = try value(s)
-            let some = makeBlock()
+            var whole: SgnValue
+            if isMoveOnly(objectType(type(c))), kind == .borrowedAddress || kind == .borrowedObject {
+                // What can't be copied is held as it is until the end of the chain.
+                var l = try base(c, kind)
+                l.position = body[id].end
+                whole = try borrowedValue(l)
+                if let a = whole.value, whole.isAddress {
+                    whole = SgnValue(try enterAccess(a, kind, 1, isAlone: true))
+                    if isLoadable(a) { whole = SgnValue(try loadBorrow(whole.value!)); access(.endBorrow(whole.value!)) }
+                } else if let a = whole.value {
+                    whole = SgnValue(try beginBorrow(a))
+                    whole.value!.definingInstruction?.flags[NsilBit.isFixed] = true
+                    access(.endBorrow(whole.value!))
+                }
+            } else if isMoveOnly(objectType(type(c))), kind.isConsume {
+                whole = try addressOf(try lvalue(c, .addressConsume, at: body[id].end))
+                whole = SgnValue(try enterAccess(whole.value!, .addressConsume, 1, isAlone: true))
+                whole = SgnValue(whole.value!, push(.destroy(whole.value!)))
+            } else { whole = try addressOf(try lvalue(c, kind.isRead ? .borrowedAddress : .readWrite, at: body[id].end)) }
+            guard let a = whole.value, let failure = optionalDests.last else { throw error("internal error: `?` outside of a chain", id) }
+            let has = try isSome(a), some = makeBlock()
             try condBranch(has, some, try block(for: failure))
             block = some
-            let payload = try enumPayload(.uncheckedInPlaceEnumDataAddrInst, a, someIndex)
-            return SgnLValue(parts: [.value(SgnValue(payload, isLValue: true), enforcement: -1, isRValue: false)], kind: kind, type: objectType(type(id)))
+            if kind.isConsume { try forward(whole.cleanup) }
+            let payload = try enumPayload(whole.isAddress ? .uncheckedInPlaceEnumDataAddrInst : .uncheckedEnumDataInst, a, someIndex)
+            return SgnLValue(parts: [.value(SgnValue(payload, isLValue: whole.isAddress), enforcement: -1, isRValue: !whole.isAddress)], kind: kind, type: objectType(type(id)))
         case .dotSyntaxBaseIgnored:
             try ignored(body.child(id, 0))
             return try lvalue(body.child(id, 1), kind)
@@ -407,8 +425,8 @@ extension SgnFunction {
 
     // MARK: Projecting
 
-    func enterAccess(_ a: Value, _ kind: SgnAccessKind, _ enforcement: Int) throws(SgnError) -> Value {
-        let b = try beginAccess(a, kind.isRead ? 1 : kind.isConsume ? 3 : 2, enforcement)
+    func enterAccess(_ a: Value, _ kind: SgnAccessKind, _ enforcement: Int, isAlone: Bool = false) throws(SgnError) -> Value {
+        let b = try beginAccess(a, kind.isRead ? 1 : kind.isConsume ? 3 : 2, enforcement, noNestedConflict: isAlone)
         access(.endAccess(b))
         return b
     }

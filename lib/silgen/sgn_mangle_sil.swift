@@ -53,8 +53,9 @@ extension SgnEmitter {
     /// Nil if it has something that isn't known here.
     func mangled(thunk from: BridgedASTType, _ to: BridgedASTType, _ sig: SwlSignature?) -> String? {
         var m = SgnMangler(names), isGood = true
-        m.lowered(from, sig, self, &isGood, 0)
-        m.lowered(to, sig, self, &isGood, 0)
+        // Associated types always with their protocols, as if there were no signature.
+        m.lowered(from, nil, self, &isGood, 0)
+        m.lowered(to, nil, self, &isGood, 0)
         m.signature(sig)
         m.op("TR")
         return isGood ? m.text : nil

@@ -101,7 +101,10 @@ extension SgnFunction {
             let room = try temporaryInit(from), v = try emit(child(), SgnWant(room))
             if !v.isInContext { try into(try plusOne(v), room) }
             return try rvalue(t, try bindOptional(room.managed))
-        case .forceValue: return try rvalue(t, try natural(try forced(try single(try emit(child(), .none)), isLValue: false, at: id), t))
+        case .forceValue:
+            var v = try single(try emit(child(), .none))
+            if isMoveOnly(type(child())), !v.isAddress { v = try plusOne(v) }
+            return try rvalue(t, try natural(try forced(v, isLValue: false, at: id), t))
         case .injectIntoOptional: return try some(t, want) { (w) throws(SgnError) in try self.emit(child(), w) }
         case .defaultArgument: return try defaultArgument(id, want)
         case .dynamicType: return try dynamicType(id)
@@ -1227,7 +1230,7 @@ extension SgnFunction {
     }
 
     /// Whether an optional has a value, as a Builtin.Int1.
-    private func isSome(_ x: Value) throws(SgnError) -> Value {
+    func isSome(_ x: Value) throws(SgnError) -> Value {
         var s = NsilInstSpec(x.bridged.getType().isAddress() ? .selectEnumAddrInst : .selectEnumInst)
         let one = BridgedType(ast.builtinInteger(width: 1))
         let t = try integerLiteral(one.ast, 1), f = try integerLiteral(one.ast, 0)

@@ -952,7 +952,10 @@ final class SgnMatch {
         s.block = nil
         for c in out {
             s.block = c.block
+            // What was borrowed for this case alone isn't there in the others.
+            let depth = s.cleanups.count
             try inner([SgnMatched(value: SgnValue(s.undef(BridgedType(s.e.voidType))), how: .borrow)], c.rows, failure)
+            if s.block == nil { try s.popCleanups(to: depth) }
         }
         if let other {
             s.block = other
