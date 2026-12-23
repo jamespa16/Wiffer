@@ -109,7 +109,7 @@ private func silgenCase(_ t: Tests, _ stdlib: [SwlSource], _ name: String) -> In
 private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
     let programs: [(name: String, source: String, line: Int, made: Int)] = [
         ("a body with an error", "func f() -> Int { 1 }\nfunc g() -> Int { nope }\nfunc h() -> Int { f() }", 2, 2),
-        ("a key path", "struct S { var a = 1 }\nfunc f() -> Int { 2 }\nfunc g(_ s: S) -> Int { let k = \\S.a; return s[keyPath: k] }", 3, 2),
+        ("a subscript in a key path", "func f() -> Int { 2 }\nfunc h() {}\nfunc g(_ s: [Int]) -> Int { let k = \\[Int].[1]; return s[keyPath: k] }", 3, 2),
     ]
     for p in programs {
         let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])
