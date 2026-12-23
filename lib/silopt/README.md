@@ -41,6 +41,9 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
 | `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
+| `sopt_mand_constprop.swift`, `sopt_mand_fold.swift`, `sopt_mand_numbers.swift` | `diagnostic-constant-propagation`, `performance-constant-propagation`; folding one builtin, with its messages; integers of up to 128 bits, literals of any size, floating point without the host's |
+| `sopt_mand_unreachable.swift` | `diagnose-unreachable`; asking the client what a location stands for |
+| `sopt_mand_access.swift`, `sopt_mand_arc.swift`, `sopt_mand_wrappers.swift` | `access-enforcement-selection`; `mandatory-arc-opts`; `sil-move-only-type-eliminator` |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
@@ -99,6 +102,7 @@ them the general form of the message comes out:
 | the declaration of a global variable, or of an `init` accessor's result | `nsilSetDecl` | its name, and whether it is a `let` |
 | what a location stands for | `NsilLocation.node`: `.closure`, `.defer`, `.assignment`; `kind == .return` | "captured by a closure", "used in defer", "must not be assigned to"; an incomplete `self` reported at the `return` |
 | the place of a declaration | `nsilLoc`, and `nsilLetLoc` for the word `let` | the notes, and the fix-it from `let` to `var` |
+| the expression at a location | `NsilASTContext.sourceNode` | constant folding names the user's types and literals ("on type 'Int8'", "it becomes '16777216'") instead of builtin ones; no warning after `#available`, a cast or an implicit call |
 | a location without a position | line 0 | the message for a `super.init` that nobody wrote |
 
 `mandatory-linker` brings the bodies of `shared` functions of other modules. With
@@ -157,6 +161,9 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   actor's isolation. It doesn't diagnose stores to
   `@_compilerInitialized` properties. A superclass's property with an `init` accessor and no
   setter is an error wherever a subclass assigns to it; upstream stops at an assertion for some.
+- Constant propagation doesn't touch checked casts (upstream's `CastOptimizer`), polymorphic builtins
+  (`generic_add`), integers above 128 bits, arithmetic on 80-bit floats, or anything with 128-bit floats.
+- `diagnose-unreachable` keeps the cases of unavailable enum elements.
 - Checked truncations whose sign bit is known are not simplified in the mandatory passes.
 - Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
