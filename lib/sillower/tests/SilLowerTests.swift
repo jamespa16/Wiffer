@@ -75,7 +75,7 @@ func runProgram(_ object: [UInt8]) -> (String, XStop) {
 
 func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
-    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned), ("structs", .returned)] {
+    for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned), ("structs", .returned), ("paths", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
         for (level, words, inlines) in [("Onone", false, false), ("Onone", false, true), ("Osize", false, false), ("Osize", true, false), ("Osize", false, true)] {
             let what = name + " -" + level + (words ? ", copying words" : "") + (inlines ? ", inlining" : "")
@@ -200,13 +200,33 @@ func errorTests(_ t: Tests, _ library: Library) {
         let all = f("  %0 = alloc_stack $R\n  dealloc_stack %0\n  %2 = tuple ()\n  return %2")
         return start + "@_rawLayout(" + what + ") struct R : ~Copyable { }\n" + String(all.dropFirst(start.count))
     }
+    /// A class method called by the name `method`: D's table has it as the one that it overrides.
+    func method(_ name: String, _ entries: String) -> String {
+        "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nclass C { init(); func m(); func n() }\nclass D : C { override func m(); func n(_ x: Builtin.Int64) }\n"
+            + "sil @f : $@convention(thin) (@guaranteed D) -> () {\nbb0(%0 : $D):\n  %1 = class_method %0, #\(name) : (D) -> () -> (), $@convention(method) (@guaranteed D) -> ()\n"
+            + "  %2 = apply %1(%0) : $@convention(method) (@guaranteed D) -> ()\n  return %2\n}\n"
+            + "sil @g : $@convention(method) (@guaranteed D) -> () {\nbb0(%0 : $D):\n  %1 = tuple ()\n  return %1\n}\n"
+            + "sil @d : $@convention(method) (@owned D) -> () {\nbb0(%0 : $D):\n  dealloc_ref %0\n  %2 = tuple ()\n  return %2\n}\n"
+            + "sil_vtable D {\n\(entries)  #D.deinit!deallocator: @d\n}\n"
+    }
+    func path(_ pattern: String) -> String {
+        "sil_stage canonical\nimport Builtin\nimport Swift\nimport SwiftShims\nstruct S { var a: Int }\n"
+            + "sil @f : $@convention(thin) () -> () {\nbb0:\n  %0 = keypath $WritableKeyPath<S, Int>, (root $S; \(pattern))\n  strong_release %0\n  %2 = tuple ()\n  return %2\n}\n"
+    }
     let cases: [(String, String)] = [
+        (method("D.m", "  #C.m: (C) -> () -> () : @g [override]\n"), ""),
+        (method("D.m", ""), "f: class_method: a method that isn't in the sil_vtable of D"),
+        (method("D.m", "  #C.n: (C) -> () -> () : @g [override]\n"), "f: class_method: a method that isn't in the sil_vtable of D"),
+        (path("stored_property #S.a : $Int"), "f: keypath: no sil_vtable for WritableKeyPath<S, Int>"),
+        (path("optional_force : $Int"), "f: keypath: not an optional: S"),
+        (path("tuple_element #0 : $Int"), "f: keypath: S is not a tuple"),
         (raw("size: 12, alignment: 4"), ""),
         (raw("size: 0, alignment: 1"), ""),
         (raw("like: Int32"), ""),
         (raw("size: 12, alignment: 3"), "f: alloc_stack: the raw layout of R is not known"),
         (f("  %0 = tuple ()\n  return %0"), ""),
         (f("  unreachable"), ""),
+        (f("  %0 = tuple ()"), "f: a block that ends without a terminator"),
         (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), ""),
         (f("  %0 = alloc_ref $C\n  %1 = tuple ()\n  return %1"), "f: alloc_ref: no sil_vtable for C"),
         (f("  %1 = builtin \"nonsense\"(%0) : $Builtin.Int64\n  %2 = tuple ()\n  return %2", "(Builtin.Int64) -> ()", "%0 : $Builtin.Int64"), "f: builtin: nonsense: not supported"),
@@ -321,7 +341,7 @@ func mutants(_ t: Tests, _ text: [UInt8]) {
         do { while try r.next() != nil {} } catch { return false }
         return true
     }
-    for name in ["values.Onone", "values.Osize", "numbers.Osize"] {
+    for name in ["values.Onone", "values.Osize", "numbers.Osize", "paths.Osize"] {
         guard let sil = t.readFile("lib/sillower/fixtures/\(name).sil") else { continue }
         let parts = splitFunctions(sil)
         for k in 0 ..< 40 {

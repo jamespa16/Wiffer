@@ -18,6 +18,8 @@ enum SlwHelper {
     case existential(SlwExistentialHelper)
     /// A closure's entry: `SlwForwarder` has the callee and what was captured.
     case forwarder(SlwForwarder)
+    /// Copies or destroys what a key path captured.
+    case keyPathArguments(SlwCount, SlwLayout)
 }
 
 struct SlwCountKey: Hashable {
@@ -257,6 +259,7 @@ extension SlwFunctionLowering {
         case .placeCopier(let l): try runPlaceCopier(l, symbol)
         case .valueWitness(let w, let l): try run(w, l, symbol)
         case .existential(let h): try run(h, symbol)
+        case .keyPathArguments(let op, let l): try runKeyPathArguments(op, l, symbol)
         }
     }
 }

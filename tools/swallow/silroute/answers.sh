@@ -51,6 +51,9 @@ for p in "${PROGRAMS[@]}"; do
     if ! tools/swallow/silroute/boxes.py "$b.boxes" "$b.our.o" > "$b.boxcheck" 2>&1; then
       echo "BAD  $n -$o: what closures and boxes release"; head -5 "$b.boxcheck" | cut -c1-400; ok=0
     fi
+    if grep -q '^@keypath' "$b.up.ll" && ! tools/swallow/silroute/keypaths.py "$b.up.ll" "$b.our.o" > "$b.keypaths" 2>&1; then
+      echo "BAD  $n -$o: other key path objects"; head -5 "$b.keypaths" | cut -c1-400; ok=0
+    fi
     if cmp -s "$b.up.out" "$b.our.out" && ! grep -q '^\[error\|^\[too long\|^\[system call' "$b.our.out"; then
       [[ $ok == 1 ]] || { echo "     (but the same answers)"; bad=$((bad + 1)); continue; }
       echo "same $n -$o: $(wc -l < "$b.our.out" | tr -d ' ') lines, $(tail -1 "$b.our.out")"; same=$((same + 1))

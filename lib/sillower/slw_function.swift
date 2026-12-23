@@ -140,7 +140,7 @@ final class SlwFunctionLowering {
         f.section = SlwModule.attribute("section", function.nsilOtherAttributes)
         f.align = 1
         guard let entry = function.blocks.first else { throw SlwError("no body") }
-        let order = SlwFunctionLowering.order(entry)
+        let order = try SlwFunctionLowering.order(entry)
         for b in order.dropFirst() {
             var x = Block(id: f.block())
             if let j = try join(b) { x.joinedSlot = j.slot; x.joined = j.offsets }
@@ -217,10 +217,11 @@ final class SlwFunctionLowering {
     }
 
     /// The blocks that can be reached, each after those that dominate it.
-    private static func order(_ entry: BasicBlock) -> [BasicBlock] {
+    private static func order(_ entry: BasicBlock) throws(SlwError) -> [BasicBlock] {
         var out: [BasicBlock] = [], seen: Set<SwiftObject> = [SwiftObject(entry)]
         var stack: [(block: BasicBlock, next: Int)] = [(entry, 0)]
         while let top = stack.last {
+            if top.next == 0, !(top.block.instructions.reversed().first is TermInst) { throw SlwError("a block that ends without a terminator") }
             let s = top.block.successors
             if top.next < s.count {
                 // The last successor first: the first one then follows its block.
@@ -295,6 +296,7 @@ final class SlwFunctionLowering {
             guard v.type.isAddress == (s.arguments[k].layout == nil) else { throw SlwError("an argument of another type") }
             try pass(try value(of: v), s.arguments[k], &args)
         }
+        for _ in 0 ..< s.extraWords { args.append(f.iconst(.i64, 0)) }
         let first: Int32
         if let r = callee as? FunctionRefInst {
             // Of bridge.h: no call, but the instruction.

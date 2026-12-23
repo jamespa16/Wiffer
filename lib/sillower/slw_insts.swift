@@ -122,6 +122,9 @@ extension SlwFunctionLowering {
             try count(.destroy, .strong, x)
             try define(i, f.conv(.trunc, r, to: .i1))
         case .thinToThickFunctionInst: try define(i, value([try scalar(i, 0), f.iconst(.i64, 0)]))
+        case .keyPathInst:
+            guard let k = i as? KeyPathInst else { throw SlwError("no pattern") }
+            try keyPath(k)
 
         // Records.
         case .structInst, .tupleInst: try record(i)
@@ -274,7 +277,10 @@ extension SlwFunctionLowering {
             return me.type.isMetatype ? try scalar(try value(of: me)) : f.load(.i64, try scalar(try value(of: me)))
         }
         if t.node.kind == .archetype { return try fullMetadata(t) }
-        if t.node.decl.decl is ClassDecl { return try metadataAddress(t) }
+        if t.node.decl.decl is ClassDecl {
+            if m.walksKeyPaths { try m.wantReferenceWitnesses() }
+            return try metadataAddress(t)
+        }
         return f.symaddr(try m.typeSymbol(t), 8)
     }
 
@@ -478,6 +484,25 @@ extension SlwFunctionLowering {
             guard try operand(i, 0).type.isAddress else { throw SlwError("an operand is not an address") }
             var s = source(at: x[0], l)
             return value([resize(try caseIndex(l, &s), to: .i32)])
+        case "injectEnumTag":
+            try need(2)
+            let l = try type()
+            guard try operand(i, 0).type.isAddress else { throw SlwError("an operand is not an address") }
+            // KeyPath.swift has it for every type, where only an Optional can come.
+            guard case .enumeration(let e) = l.shape else { f.trapif(f.iconst(.i1, 1)); return value([]) }
+            guard e.payloads.count <= 1024 else { throw SlwError("an enum with so many cases") }
+            let end = f.block()
+            for k in e.payloads.indices {
+                let yes = f.block(), no = f.block()
+                f.br(f.icmp(.eq, x[1], f.iconst(f.type(x[1]), Int64(e.index(k)))), yes, [], no)
+                f.start(yes)
+                try writeCase(l, k, x[0])
+                f.jump(end)
+                f.start(no)
+            }
+            f.trap()
+            f.start(end)
+            return value([])
         case "once":
             try need(2)
             // -1 in the token: done (EmbeddedRuntime.swift's swift_once).

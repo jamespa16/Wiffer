@@ -72,3 +72,6 @@ public func preludeWrite(_ p: UnsafePointer<UInt8>?, _ n: Int) -> Int32 { 0 }
 public func preludeLock() {}
 @_cdecl("_swift_unlockStandardOutput")
 public func preludeUnlock() {}
+/// For the hash of a key path's captured arguments; the same every time.
+@_cdecl("_swift_generateRandomHashSeed")
+public func preludeSeed(_ buffer: UnsafeMutableRawPointer, _ count: Int) { for k in 0 ..< count { buffer.storeBytes(of: 7, toByteOffset: k, as: UInt8.self) } }

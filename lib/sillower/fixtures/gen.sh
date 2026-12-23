@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 W="$1" F=lib/sillower/fixtures
 # classes.swift needs all of libwiffer: only answers.sh runs it.
-for n in ${PROGRAMS:-flow layouts numbers objects values existentials structs}; do
+for n in ${PROGRAMS:-flow layouts numbers objects values existentials structs paths}; do
   p=tools/swallow/silroute/answers/$n.swift
   mkdir -p "$W/fix-$n"; cp "$p" "$W/fix-$n/main.swift"
   for o in ${OPTS:-Onone Osize}; do
