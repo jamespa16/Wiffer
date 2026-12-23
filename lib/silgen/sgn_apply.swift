@@ -54,9 +54,15 @@ private struct SgnResultGroup {
 extension SgnFunction {
     func callee(_ target: SgnCallee.Target, _ c: SgnConstant, _ subs: [SwlType]) -> SgnCallee {
         if case .witness(let k, let t) = target, let first = e.firstRequirement(k) { return callee(.witness(first, t), first, subs) }
-        let i = e.info(c), f = i.type.node.function!
+        let i = e.info(c)
+        var type = i.type
+        switch target {
+        case .classMethod, .superMethod: type = e.tableType(c)
+        default: break
+        }
+        let f = type.node.function!
         let map = f.invocationSignature.isNull ? BridgedSubstitutionMap() : e.substitutions(f.invocationSignature, subs.map { formal($0) })
-        return SgnCallee(target: target, shape: i.shape, type: i.type, substitutions: map, captures: i.shape.captures)
+        return SgnCallee(target: target, shape: i.shape, type: type, substitutions: map, captures: i.shape.captures)
     }
     /// A function value with the formal type `t`.
     func callee(_ v: SgnValue, _ t: SwlType) -> SgnCallee {
@@ -320,7 +326,10 @@ extension SgnFunction {
             addresses += 1
             if let i = want, try i.room(self) == st.getObjectType() {
                 s.isInContext = true
-            } else { s.address = try temporary(st) }
+            } else {
+                let a = try temporary(st)
+                s.address = st.isMoveOnly() ? try markUnresolved(a, 1) : a
+            }
         }
         out.append(s)
     }
@@ -652,6 +661,8 @@ extension SgnFunction {
             try ignored(parts[0], isMetatype: types.kind(type(parts[0])) == .metatype)
             return try apply(parts[1], args, t, want, id)
         case .closure, .autoclosure:
+            // One with a capture list is a value first (it is a CaptureListExpr).
+            if body[fn].kind == .closure, !body.closures[Int(body[fn].value)].captureList.isEmpty { break }
             // Called where it is written: its captures are only lent.
             let k = try closure(fn, lowered(type(fn)))
             let c = callee(.constant(k), k, e.identity(owner))
@@ -704,7 +715,8 @@ extension SgnFunction {
                 let m = SgnRValue(types.metatype(sema.substitute(sema.selfType(of: owner!), sema.contextParams(of: d), subs)), SgnValue(own))
                 return try call(callee(.constant(k), k, subs), .value(m), args, t, want, isNoThrow: isNoThrow)
             }
-            let isDynamic = owner?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base) && isDispatched(d)
+            // An initialiser isn't `final` in a final class.
+            let isDynamic = d.parent?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base)
             return try call(callee(isDynamic ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow)
         }
         let k = e.constant(.function, d)

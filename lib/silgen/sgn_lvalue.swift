@@ -429,7 +429,7 @@ extension SgnFunction {
             guard let a = v.value else { return v }
             if v.isAddress, a.bridged.getType().isMoveOnly(), a is ProjectBoxInst || a is GlobalAddrInst || a is PointerToAddressInst {
                 let b = enforcement >= 0 ? try enterAccess(a, l.kind, enforcement) : a
-                return SgnValue(try marked(b, l.kind), isLValue: true)
+                return SgnValue(try marked(b, l.kind), isLValue: !l.kind.isRead)
             }
             return enforcement < 0 ? v : SgnValue(try enterAccess(a, l.kind, enforcement), isLValue: !l.kind.isRead)
         case .structField(let d):

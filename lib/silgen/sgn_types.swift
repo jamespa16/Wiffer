@@ -96,6 +96,8 @@ final class SgnEmitter {
     var mainFile: Int32 = -1
 
     var accessorTable: [Int64: SwlDecl] = [:]
+    /// `tableType`'s answers.
+    var tableTypes: [SgnConstant: BridgedASTType] = [:]
     var globals: [Int32: GlobalVariable] = [:]
     var tokens: [Int32: GlobalVariable] = [:]
     var libraryTable: [String: SwlDecl] = [:]

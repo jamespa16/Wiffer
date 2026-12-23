@@ -61,7 +61,12 @@ extension SgnFunction {
             if isOwned { v = managed(try load(try forward(v), take: true)) } else { v = try load(a, .guaranteed, isGuaranteed: true) }
         }
         if v.type.getObjectType().sgnIsTuple || v.type.ast.isLoweredFunction(), v.type != lowered(t) { v = try plusOne(v) }
-        return try converted(v, lowered(t))
+        let want = lowered(t)
+        // `self` of a class function that knows `Self`.
+        if types.kind(t) == .metatype, types.kind(types.typeOperand(t, 0)) == .dynamicSelf, v.type != want, let own = v.value {
+            return SgnValue(try simple(.uncheckedTrivialBitCastInst, [own], want))
+        }
+        return try converted(v, want)
     }
     private func conventionOfLast() -> BridgedArgumentConvention {
         let i = info.type.node.function!, at = parameterNext - 1 - (parameterTypes.count - i.parameters.count)
@@ -79,6 +84,7 @@ extension SgnFunction {
         // What a `borrow` accessor returns is a part of the parameter itself.
         let isLoaded = info.shape.place == .none
         let name = types.text(d.name), comesWhole = isWhole(t) || !isLoaded
+        let depth = cleanups.count, access = accesses.count
         let parts = comesWhole ? nil : try parameterValue(t, isInOut: isInOut)
         // Pieces that need memory are put together in the variable itself.
         let isMade = parts != nil && !isInOut && isTuple(t) && !isLoadable(lowered(t)) && !isMutable && name != "_" && !name.isEmpty
@@ -93,8 +99,9 @@ extension SgnFunction {
         }
         if name == "_" || name.isEmpty {
             try debugValue(value, "_\(n - 1)", isLet: !isInOut, argument: n)
-            if v.hasCleanup { try end(v) }
-            return
+            // It is never used (emitAnonymousParam's scope).
+            try endAccesses(to: access)
+            return try popCleanups(to: depth)
         }
         if isMutable, !isInOut {
             let i = try SgnBoxInit(self, d, nil, argument: st.isMoveOnly() ? 0 : n, isVar: true)
@@ -821,8 +828,8 @@ extension SgnFunction {
                 let t = BridgedType(y.type.getRawType().substLowered(info.patternSubstitutions))
                 if y.convention == .Indirect_Inout { values.append(try addressOf(try lvalue(c, .readWrite)).value!); continue }
                 let isIndirect = nsilIsIndirect(y.convention, true)
-                // Whatever is a place is lent as it is (ArgEmitter::IsYield).
-                let isPlace = isBorrowedPlace(c) || [.load, .memberRef, .subscriptRef].contains(body[stripped(c)].kind)
+                // Whatever is a place is lent as it is (ArgEmitter::IsYield), but not what is trivial.
+                let isPlace = isBorrowedPlace(c) || (y.convention == .Direct_Guaranteed || y.convention == .Indirect_In_Guaranteed) && [.load, .memberRef, .subscriptRef].contains(body[stripped(c)].kind)
                 let v = isPlace ? try borrowedValue(try lvalue(stripped(c), isIndirect ? .borrowedAddress : .borrowedObject)) : try single(try emit(c, .guaranteed))
                 var x = try converted(v, environment(t))
                 if isIndirect { x = try materialize(x) } else if x.isAddress { x = try load(x.value!, .guaranteed, isGuaranteed: true) }

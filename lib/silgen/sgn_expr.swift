@@ -81,6 +81,9 @@ extension SgnFunction {
         case .varargs: return SgnRValue(t, try array(body.children(id).map { [$0] }, types.typeOperand(t, 0), t))
         case .dictionary: return try dictionary(id, want)
         case .closure, .autoclosure:
+            if let f = want.function, f != lowered(t), f.ast.node.function?.representation != .CFunctionPointer, lendsCopyable(id) {
+                return SgnRValue(t, try closureAsWritten(id, as: f))
+            }
             let k = try closure(id, want.function ?? lowered(t))
             return SgnRValue(t, try closureValue(k, e.identity(owner), t, want.function))
         case .assign:
@@ -98,12 +101,17 @@ extension SgnFunction {
             let inner = stripped(child()), wanted = want.function ?? lowered(t)
             // `{ $0 + $1 }` for a function of a tuple: taken apart by a thunk.
             if types.kind(type(inner)) == .function, types.functionParams(type(inner)).count != types.functionParams(t).count {
+                if body[inner].kind == .autoclosure { return SgnRValue(t, try closureAsWritten(inner, as: wanted)) }
                 return SgnRValue(t, try converted(try single(try emit(child(), SgnWant(zero: want.zero))), wanted))
             }
             if isFunctionReference(inner), wanted.ast.node.function?.representation != .CFunctionPointer {
                 // By way of its own type and the one that the conversion is to.
                 let v = try single(try emit(inner, SgnWant(zero: want.zero)))
                 return SgnRValue(t, try converted(try converted(v, lowered(types.sgnEscaping(t))), wanted))
+            }
+            if body[inner].kind == .closure || body[inner].kind == .autoclosure, wanted.ast.node.function?.representation != .CFunctionPointer, !isSameButEffects(inner, t) {
+                // It keeps its own type (canEmitClosureFunctionUnderConversion).
+                return SgnRValue(t, try closureAsWritten(inner, as: wanted))
             }
             if body[inner].kind == .closure || body[inner].kind == .autoclosure || isFunctionReference(inner) {
                 return SgnRValue(t, try single(try emit(inner, SgnWant(zero: want.zero, function: wanted))))
@@ -628,18 +636,61 @@ extension SgnFunction {
         return try finished(room, t, want)
     }
 
+    /// Whether a closure says `borrowing` of something copyable, which is another type to
+    /// swiftc; the checker's types don't have it.
+    private func lendsCopyable(_ id: Int32) -> Bool {
+        let n = body[id], borrows: SwlParamFlags = [.shared, .noImplicitCopy]
+        guard n.value >= 0 else { return false }
+        var flags = body.closures[Int(n.value)].paramFlags
+        if n.kind == .autoclosure {
+            // A function that is named as a value: what it says itself.
+            var at = body.child(id, 0), steps = 0
+            while steps < 20, [.tryExpr, .call, .binary, .prefixUnary, .postfixUnary, .dotSyntaxCall, .constructorRefCall, .paren, .functionConversion].contains(body[at].kind) { at = body.child(at, 0); steps += 1 }
+            guard body[at].decl >= 0, body[at].kind == .declRef || body[at].kind == .otherConstructorRef else { return false }
+            flags = sema.params(of: sema.decls[Int(body[at].decl)]).map(\.flags)
+        }
+        let params = types.functionParams(type(id))
+        return params.count == flags.count && zip(params, flags).contains { $1.contains(borrows) && !isMoveOnly($0.type) }
+    }
+    /// A closure as a value of its own type; a function that is named can always escape.
+    private func closureAsWritten(_ id: Int32, as want: BridgedType) throws(SgnError) -> SgnValue {
+        let isNamed = body[id].kind == .autoclosure, t = isNamed ? types.sgnEscaping(type(id)) : type(id), own = lowered(t)
+        let v = try closureValue(try closure(id, own), e.identity(owner), t, own)
+        guard isNamed, let f = want.ast.node.function?.copy() else { return try converted(v, want) }
+        f.isNoEscape = false
+        return try converted(try converted(v, BridgedType(ast.silFunctionType(f))), want)
+    }
+    /// Whether a closure's type is `t` but for `throws` and `@escaping`: not with `consuming`,
+    /// `__owned` or `__shared` on one side only.
+    private func isSameButEffects(_ id: Int32, _ t: SwlType) -> Bool {
+        let owns: SwlParamFlags = [.owned, .shared], a = type(id)
+        guard types.kind(a) == .function, types.kind(t) == .function else { return true }
+        return !lendsCopyable(id) && zip(types.functionParams(a), types.functionParams(t)).allSatisfy { $0.flags.intersection(owns) == $1.flags.intersection(owns) }
+    }
+
     private func forceTry(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let saved = (throwDest, throwAddress)
-        let b = makeBlock(postmatter: true), et = lowered(types.anyError)
-        _ = argument(b, et)
-        (throwDest, throwAddress) = (SgnJumpDest(block: b, depth: cleanups.count), nil)
+        let known = body[id].thrown, t = known.isNone || known == types.never ? types.anyError : mapped(known), et = lowered(t)
+        let b = makeBlock(postmatter: true)
+        var room: Value?
+        if isLoadable(et) { _ = argument(b, et) } else { room = try temporary(et) }
+        (throwDest, throwAddress) = (SgnJumpDest(block: b, depth: cleanups.count), room)
         defer { (throwDest, throwAddress) = saved }
         let v = try emit(body.child(id, 0), want)
         if !hasPredecessors(b) { erase(b); return v }
         let place = body[id]
         try at(b, postmatter: true) { () throws(SgnError) in
-            let c = try self.plain(try self.library("_unexpectedError"), [])
-            _ = try self.call(c, nil, [.value(SgnRValue(self.types.anyError, self.managed(b.arguments[0])))] + (try self.sourceLocation(place.start + 3)), .void, .none)
+            let isTyped = t != self.types.anyError, exn = room ?? b.arguments[0]
+            let c = try self.plain(try self.library(isTyped ? "_unexpectedErrorTyped" : "_unexpectedError"), isTyped ? [t] : [])
+            let args = try self.sourceLocation(place.start + 3)
+            var error = exn, inMemory: Value?
+            if isTyped, room == nil {
+                let a = try self.allocStack(et)
+                try self.store(exn, a)
+                (error, inMemory) = (a, a)
+            }
+            _ = try self.call(c, nil, [.value(SgnRValue(t, self.isTrivial(error) ? SgnValue(error) : SgnValue(error, self.push(.destroy(error)))))] + args, .void, .none)
+            if let inMemory { try self.ends(.deallocStackInst, [inMemory]) }
             if self.block != nil { try self.unreachable() }
         }
         return v

@@ -131,7 +131,8 @@ def desugar(t):
             continue
         if c == '?':
             inner = out[atom:]
-            if grouped(inner):
+            # `(any P)?` is the sugar for `Optional<any P>`.
+            if grouped(inner) or re.match(r'^\((any|some) [^(),]*\)$', inner):
                 inner = inner[1:-1]
             out = out[:atom] + 'Optional<' + inner + '>'
         else:
@@ -161,6 +162,12 @@ def associated(line):
     return desugar(line)
 
 
+def own(line, change):
+    """`associated_type Element: Element`: the first is the requirement's name."""
+    m = re.match(r'^associated_type \w+', line)
+    return m.group(0) + change(line[m.end():]) if m else change(line)
+
+
 def numbered(tables):
     out = {}
     for title, lines in tables.items():
@@ -170,10 +177,10 @@ def numbered(tables):
             names.update({n.strip(): 'τ_%d_%d' % (depth, i) for i, n in enumerate(part.split(','))})
         if names and not title.count('τ_'):
             change = lambda s: re.sub(r'(?<![\w.#$@"])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], s)
-            title, lines = change(title), [l if l.startswith('method') else change(l) for l in lines]
+            title, lines = change(title), [l if l.startswith('method') else own(l, change) for l in lines]
         lines = [associated(l) for l in lines]
         # NativeSIL has no variadic parameters: `Int...` is an array there.
-        out[title] = [re.sub(r'([\w.]+)\.\.\.', r'Array<\1>', member(l)) for l in lines]
+        out[title] = [re.sub(r'(\([^()]*\)|[\w.]+)\.\.\.', r'Array<\1>', member(l)) for l in lines]
     return out
 
 

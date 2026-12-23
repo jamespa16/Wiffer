@@ -176,7 +176,8 @@ extension SgnFunction {
                 let v = self.sema.makeDecl(.variable, .empty, in: a)
                 v.type = self.type(list[1]); v.typeState = .done; v.modifiers = [.let, .implicit]
                 old = v
-                try self.emit(list[1], into: try SgnLetInit(self, v, isUninitialized: false, hasDebugValue: false))
+                let i = try SgnLetInit(self, v, isUninitialized: false, hasDebugValue: false)
+                try self.scope { () throws(SgnError) in try self.emit(list[1], into: i) }
             }
             if let before { try self.observe(before, [value]) }
             try self.emitStatement(list[0])
