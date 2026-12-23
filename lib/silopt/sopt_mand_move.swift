@@ -62,6 +62,24 @@ final class SoptMoveErrors {
     }
   }
 
+  private static func isCapture(_ i: Instruction) -> Bool {
+    if let w = i as? MoveOnlyWrapperToCopyableValueInst { return w.uses.contains { $0.instruction is PartialApplyInst } }
+    return i is PartialApplyInst
+  }
+  /// Something consumes a value that is only borrowed.
+  func borrowed(_ m: SoptMark, _ v: SoptMovedValue) {
+    let captures = v.consuming.filter(Self.isCapture), others = v.consuming.filter { !Self.isCapture($0) }
+    if !captures.isEmpty {
+      report(m, .sil_movechecking_borrowed_parameter_captured_by_closure, [name(m)], at: m, captures.map { (.sil_movechecking_consuming_closure_use_here, [name(m)], $0) })
+    }
+    if others.isEmpty { return }
+    var from = m.operand.value
+    while let x = from as? CopyValueInst { from = x.operand.value }
+    let isCaptured = (from as? FunctionArgument)?.isClosureCapture ?? false
+    report(m, isCaptured ? .sil_movechecking_capture_consumed : .sil_movechecking_guaranteed_value_consumed, [name(m)], at: m,
+           others.map { (.sil_movechecking_consuming_use_here, [], $0) })
+  }
+
   /// The variable can't lose its value: a class's property, a global, a borrowed argument, a capture.
   func cannotConsume(_ m: SoptMark, _ v: SoptMovedValue?) {
     var a: Value = m.operand.value
@@ -72,8 +90,9 @@ final class SoptMoveErrors {
     if a is RefElementAddrInst || a is GlobalAddrInst || isLazy && !(v != nil && m.checkKind == .noConsumeOrAssign) {
       return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is RefElementAddrInst ? "0" : "1"], at: m)
     }
-    if v != nil && (a is FunctionArgument && !(a as! FunctionArgument).isClosureCapture || a is PointerToAddressInst) {
-      return report(m, .sil_movechecking_guaranteed_value_consumed, [name(m)], at: m, notes)
+    if let v, a is FunctionArgument && !(a as! FunctionArgument).isClosureCapture || a is PointerToAddressInst {
+      if !v.consuming.contains(where: Self.isCapture) { return borrowed(m, v) }
+      return report(m, .sil_movechecking_capture_consumed, [name(m)], at: m)
     }
     report(m, .sil_movechecking_capture_consumed, [name(m)], at: m, a is FunctionArgument ? notes : [])
   }
@@ -716,10 +735,7 @@ private func soptCheckValue(_ m: SoptMark, _ errors: SoptMoveErrors, _ c: Functi
     return true
   }
   if m.checkKind == .noConsumeOrAssign {
-    if !v.consuming.isEmpty {
-      let notes = v.consuming.map { (NsilDiagID.sil_movechecking_consuming_use_here, [String](), $0) }
-      errors.report(m, .sil_movechecking_guaranteed_value_consumed, [n], at: m, notes)
-    }
+    if !v.consuming.isEmpty { errors.borrowed(m, v) }
   } else {
     errors.needCopy(m, v)
   }
