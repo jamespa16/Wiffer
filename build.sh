@@ -60,7 +60,7 @@ SILOPT="${WIFFER_SILOPT:-0}"; [[ "$COMPILER" == sil-route ]] || SILOPT=0
 SIL_EARLY=() SIL_TOOL=() SIL_SOURCES=() KERNEL_EARLY=() KERNEL_OPTIMIZE=()
 KERNEL_CHECK=build/kernel.sil
 [[ "$SILOPT" != 0 ]] && SIL_EARLY=(-Xfrontend -disable-sil-perf-optzns) SIL_TOOL=(--silopt) \
-  SIL_SOURCES=(lib/silopt/*.swift lib/silopt/SRCS tools/swallow/silroute/silopt/*.swift)
+  SIL_SOURCES=(lib/silopt/*.swift lib/silopt/SRCS lib/silopt/tests/silopt_{library,filecheck}.swift tools/swallow/silroute/silopt)
 [[ "$SILOPT" == all ]] && KERNEL_EARLY=("${SIL_EARLY[@]}") KERNEL_CHECK=build/kernel.outline KERNEL_OPTIMIZE=(--optimize --outline "$KERNEL_CHECK")
 [[ "$LINKER" == lld || "$LINKER" == wld ]] || { echo "invalid WIFFER_LINKER: $LINKER" >&2; exit 1; }
 NOLTO="${WIFFER_NOLTO:-0}"; [[ "$LINKER" == wld ]] && NOLTO=1

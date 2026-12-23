@@ -82,6 +82,8 @@ struct StUpstreamRun {
     var incompleteLifetimes = false
     var opaqueValues = false, wholeModule = false
     var features: [BridgedFeature] = []
+    /// The program's variables have declarations (SldLoader.declaresVariables).
+    var declaresVariables = false
     /// The file says that its SIL is not valid before the passes.
     var moduleName = "main"
     var verifiesInput = true
@@ -127,6 +129,8 @@ struct StUpstreamRun {
         case "AddressableParameters": features.append(.AddressableParameters)
         case "RawLayout": features.append(.RawLayout)
         case "CoroutineAccessors": features.append(.CoroutineAccessors)
+        case "MoveOnlyPartialReinitialization": features.append(.MoveOnlyPartialReinitialization)
+        case "ConsumeSelfInDeinit": features.append(.ConsumeSelfInDeinit)
         case "StaticExclusiveOnly": features.append(.StaticExclusiveOnly)
         default: break
         }
@@ -311,7 +315,10 @@ func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _
     if run.opaqueValues { l.module.hasLoweredAddresses = false }
     l.module.isWholeModule = run.wholeModule
     l.module.ast.features = run.features
-    body(l, l.load(items))
+    l.declaresVariables = run.declaresVariables
+    let errors = l.load(items)
+    l.declaresVariables = false
+    body(l, errors)
     withExtendedLifetime(l) {}
 }
 
@@ -551,7 +558,7 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
         s.clock += Int(clock() - start)
-        if verbose && getenv("SILOPT_PRINT") != nil { print(String(decoding: stPrint(l, items, types: run.printsTypes), as: UTF8.self)) }
+        if verbose && getenv("SILOPT_PRINT") != nil { print(String(decoding: stPrint(l, items, types: run.printsTypes, debugInfo: run.printsDebugInfo), as: UTF8.self)) }
         if let e = m.errors.first(where: isUnknown) { result = "after \(e.pass): \(e.message) in \(e.function)"; return }
         if run.verifiesDiagnostics, let e = stCheckDiagnostics(text, diagnosed) { result = "-verify: " + e; return }
         s.clean += 1

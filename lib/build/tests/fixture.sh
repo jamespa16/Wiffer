@@ -14,7 +14,7 @@ for f in kernel.swift Zed.swift alpha.swift alpha_two.swift heap.swift .hidden.s
     abi/syscalls.swift bridge.h cpu.S font.S fonts/font fonts/sub/deep fonts/sub-x fonts/.dot linker.ld \
     lib/bytes/reader.swift lib/crypto/{common,tables,sha2,chacha,drbg}.swift \
     lib/asm/a.swift tools/asm/driver.swift lib/wld/w.swift tools/wld/main.swift tools/wld/wld_host.h \
-    lib/{codegen,nativesil,siltext,silload,sillower,silopt}/a.swift tools/swallow/silroute/silopt/a.swift vendor/swift-compiler-sources/s.swift \
+    lib/{codegen,nativesil,siltext,silload,sillower,silopt}/a.swift tools/swallow/silroute/silopt/a.swift lib/silopt/tests/silopt_{library,filecheck}.swift vendor/swift-compiler-sources/s.swift \
     vendor/swift-stdlib/core/s.swift tools/swallow/silroute/main.swift tools/swallow/silcorpus/local/js.decls \
     hosttest/host.h hosttest/runtime.swift \
     user/libwiffer/{runtime,asm}.swift user/libwiffer/start.S user/libwiffer/font.S user/user.ld \

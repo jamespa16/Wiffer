@@ -417,6 +417,8 @@ extension SldLoader {
              .tuple_pack_element_addr, .tuple_pack_extract, .pack_element_get:
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
+            // As with alloc_stack.
+            if op == .alloc_box, t.ast.node.kind == .box, t.ast.node.b > 0, BridgedType(t.ast.node.children[0]).isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
             one(t)
         case .pointer_to_address:
             let t = try stated(0, &b)
@@ -763,7 +765,8 @@ extension SldLoader {
 
     func location(_ l: StxLocation) throws(SldError) -> BridgedLocation {
         var scope = bodyScope
-        if l.scope > 1 {
+        // "scope 0" is also what upstream prints where there is none.
+        if l.scope > 1 || l.scope == 1 && debugScopes[0] != nil {
             guard let s = debugScopes[l.scope - 1] else { throw SldError("unknown scope \(l.scope - 1)") }
             scope = s
         }
@@ -816,6 +819,15 @@ extension SldLoader {
         if !text.isEmpty { parts.append(text) }
         r.fragments = parts.map { interned(Array($0.utf8)) }
         s.variable = r
+        if declaresVariables && !v.name.isEmpty {
+            var d = variableDecls[v.name] ?? (nil, nil)
+            let old = v.isLet ? d.let : d.var
+            s.decl = old ?? ast.makeVar(ctx.string(v.name), in: main, type: BridgedASTType(type: nil), isLet: v.isLet)
+            if old == nil {
+                if v.isLet { d.let = s.decl as? VarDecl } else { d.var = s.decl as? VarDecl }
+                variableDecls[v.name] = d
+            }
+        }
     }
 
     /// `transform { ... }`: the block that computes the variable from the operands.

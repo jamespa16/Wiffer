@@ -7,6 +7,8 @@ struct SldMemberKey: Hashable {
     var accessor: StxName
     /// The interface type's address, or 0.
     var type: Int
+    /// `init(truncatingIfNeeded:)`, if the text says so.
+    var fullName = StxName.none
 }
 
 extension SldLoader {
@@ -76,10 +78,14 @@ extension SldLoader {
     func member(_ d: StxDeclRef, _ written: StxType = .none) throws(SldError) -> BridgedDeclRef {
         let type = written.isNone ? BridgedASTType(type: nil) : try type(written, root, lowered: false)
         var kind = BridgedDeclRef.Kind.function, accessor = StxName.none, isForeign = false, isType = false, suffix: [UInt8] = []
-        var argument = 0, last = ""
+        var argument = 0, last = "", labels: [UInt8]? = nil
         for e in ctx.elems(d) where e.flags & (StxElemFlags.bang | StxElemFlags.dot) != 0 {
             let w = e.type.isNone ? ctx.string(e.label) : ctx.text(e.type)
+            if labels != nil { labels! += Array(w.utf8) + [0x3a]; continue }
             switch w {
+            // Not Swift's: `#BinaryInteger.init!allocator!labels.truncatingIfNeeded`, where another
+            // declaration has the same name and type (tools/swallow/silcorpus/label_requirements.py).
+            case "labels": labels = []
             case "function": break
             case "getter", "setter", "read", "modify", "read2", "modify2", "borrow", "mutate", "addressor", "mutableAddressor", "init",
                  "yielding_borrow", "yielding_mutate", "unsafeAddressor", "unsafeMutableAddressor", "didSet", "willSet", "distributed":
@@ -122,7 +128,7 @@ extension SldLoader {
             r = BridgedDeclRef(o.nsilSetDestructor(), kind)
             if type.type != nil { r.decl.nsilInterfaceType = type }
         } else {
-            r = BridgedDeclRef(method(d, owner, name, accessor, kind, type), kind)
+            r = BridgedDeclRef(method(d, owner, name, accessor, kind, type, labels), kind)
         }
         if r.decl.nsilParameterNames.isEmpty, let sig = ctx.functionType(written)?.signature, !sig.isNone {
             r.decl.nsilParameterNames = try scope(sig).paramNames.map { identifier($0) }
@@ -133,8 +139,10 @@ extension SldLoader {
         return r
     }
 
-    private func method(_ d: StxDeclRef, _ owner: Decl, _ name: StxName, _ accessor: StxName, _ kind: BridgedDeclRef.Kind, _ type: BridgedASTType) -> Decl {
-        let key = SldMemberKey(owner: SwiftObject(owner), name: name, accessor: accessor, type: Int(bitPattern: type.type))
+    private func method(_ d: StxDeclRef, _ owner: Decl, _ name: StxName, _ accessor: StxName, _ kind: BridgedDeclRef.Kind, _ type: BridgedASTType,
+                        _ labels: [UInt8]?) -> Decl {
+        let fullName = labels.map { ctx.intern(Array(ctx.bytes(name)) + [0x28] as [UInt8] + $0 + [0x29] as [UInt8]) } ?? .none
+        let key = SldMemberKey(owner: SwiftObject(owner), name: name, accessor: accessor, type: Int(bitPattern: type.type), fullName: fullName)
         if let m = members[key] { return m }
         // Without a type, the only one there is so far.
         let known = membersByPath[d] ?? []
@@ -150,6 +158,7 @@ extension SldLoader {
         else if !accessor.isEmpty { m = ast.makeAccessor(ctx.string(name), in: owner); m.nsilAccessorKind = string(accessor) }
         else if kind == .allocator || kind == .initializer { m = ast.makeConstructor(in: owner) }
         else { m = ast.makeFunc(ctx.string(name), in: owner) }
+        if !fullName.isEmpty { m.nsilFullName = identifier(fullName) }
         if !isStatic {
             m.nsilInterfaceType = type
             // The declarations don't tell of functions. No member is more visible than its type.

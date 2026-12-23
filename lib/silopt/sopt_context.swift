@@ -336,6 +336,8 @@ public struct SoptOptions {
   /// Messages and function names (-cond-fail-config-file).
   public var condFailsToRemove: [BridgedStringRef] = []
   public var assertConfiguration = BridgedPassContext.AssertConfiguration.Debug
+  /// -D: for Builtin.ifdef.
+  public var compilationFlags: [String] = []
   public var enableWMORequiredDiagnostics = true
   public var noAllocations = false
   /// lower-aggregate-instrs takes everything apart: for tests.
@@ -348,6 +350,9 @@ public struct SoptOptions {
   public var linkedFunctions: [String] = []
   /// -Onone: a debug_value counts as a use (SILOptions::OptMode).
   public var preservesDebugInfo = false
+  /// Warn about unreachable code whose place is a file's name, as in modules from SIL text.
+  /// Otherwise it is taken to be another module's.
+  public var warnsAboutFileLocations = false
   /// -sil-disable-copy-elimination-of-copyable-closure-capture
   public var keepsClosureCopies = false
   /// Mandatory passes also run on functions with @_optimize(none), and always.

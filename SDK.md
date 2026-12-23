@@ -1851,6 +1851,9 @@ manager.errors                                                              // w
 There is one inliner, `context.inlineFunction(apply:mandatoryInline:)`. `SoptOptions` for
 Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`;
 `dropsDebugInfo` erases debug variables as soon as a body is loaded, which changes no code.
+`SoptPipelines.diagnostic(optimizing:)` takes raw SIL to canonical SIL and reports what is wrong with
+the program through `ast.diagnose`; `ast.sourceNode` tells it what a location stands for in the
+source. For -Onone also set `preservesDebugInfo`.
 With `manager.watchesCalls = true`, `manager.lostCalls` lists the calls that a pass erased
 without a reason.
 
@@ -1874,7 +1877,8 @@ The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit
 roots, and what other objects may have a copy of is weak.
 Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
 - `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
-  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--outline <file>`,
+  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`) or `--silgen
+  <Swift.sil>` (the -Onone passes, for `-emit-silgen` text), `--outline <file>`,
   `--inline` (the back end's inliner), `--separate` and `--decls <module.sil>`. `check <sil>
   <program> [entry]` looks for functions the program uses that aren't in it.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program

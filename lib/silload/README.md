@@ -22,6 +22,12 @@ DEPS: `siltext` (the text), `nativesil` (the module). Host and Wiffer. Names `Sl
   after the loader writes to freed memory.
 - **Checks while loading:** types of operands against what the text says, arguments against the
   callee, block arguments, definitions before uses, numbers of results.
+- **Labels.** Upstream prints `BinaryInteger.init(_:)`, `init(clamping:)` and
+  `init(truncatingIfNeeded:)` alike. A requirement may have its labels after its kind, which only we
+  read: `#BinaryInteger.init!allocator!labels.truncatingIfNeeded`, or `!labels._` for none. They
+  are in the declaration's `nsilFullName`; the printer doesn't write them.
+- `l.declaresVariables = true` while a program's own bodies are loaded gives `debug_value`,
+  `alloc_stack` and `alloc_box` a declaration with the variable's name. Off for the library's.
 - `module.hasLoweredAddresses = false` before loading a file for `-enable-sil-opaque-values`.
   Printed files don't say so.
 
