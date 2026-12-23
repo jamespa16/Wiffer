@@ -353,9 +353,11 @@ public final class SoptPassManager {
   @inline(never)
   func runPass(_ pass: FunctionPass, on f: Function) {
     // -Onone has mandatory passes only.
-    if !options.isMandatory && !isMandatoryPipeline && module.optimizes && !f.shouldOptimize { return }
+    let isMandatory = options.isMandatory || isMandatoryPipeline
+    if !isMandatory && module.optimizes && !f.shouldOptimize { return }
     let n = number(pass.name)
-    if !options.isMandatory && info(f).completedPasses.contains(n) { return }
+    // What the pass knows about other functions, such as constant globals, may be new.
+    if !isMandatory && info(f).completedPasses.contains(n) { return }
     if isDisabled(pass.name) { return }
     start(pass.name)
     willRun?(pass.name, f)

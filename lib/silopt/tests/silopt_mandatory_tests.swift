@@ -21,7 +21,8 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
         other?.attach(m, l)
         defer { other?.detach() }
         prepare(l)
-        t.equal(m.run(named: passes), [], "passes")
+        if passes == ["@onone"] { _ = m.run(pipelines: SoptPipelines.diagnostic(optimizing: false)) }
+        else { t.equal(m.run(named: passes), [], "passes") }
         for e in other?.errors ?? [] { t.check(false, passes[0], e) }
         m.verifyModule()
         for e in m.errors { t.check(false, e.pass, e.message) }
@@ -275,5 +276,77 @@ func stTestMandatory(_ t: Tests) {
         t.equal(chosen("init(clamping:)"), "clamping", "one word")
         t.equal(chosen("init(truncatingIfNeeded:)"), "truncatingIfNeeded", "several words")
         t.equal(chosen("init(exactly:)"), "none", "a label that no witness has")
+    }
+
+    // `var limit = other; let other = 100`: what uses a global comes first in the file, and other
+    // modules' functions go when nobody calls them any more.
+    t.section("the whole -Onone pipeline")
+    func global(_ name: String, _ value: String) -> String {
+        """
+        sil_global private @\(name)_token : $Builtin.Word
+        sil_global hidden \(name == "other" ? "[let] " : "")@\(name) : $Builtin.Int64
+        sil private [global_init_once_fn] [ossa] @\(name)_init : $@convention(c) (Builtin.RawPointer) -> () {
+        bb0(%0 : $Builtin.RawPointer):
+          alloc_global @\(name)
+          %2 = global_addr @\(name) : $*Builtin.Int64
+        \(value)
+          store %9 to [trivial] %2 : $*Builtin.Int64
+          %11 = tuple ()
+          return %11 : $()
+        }
+        sil hidden [global_init] [ossa] @\(name)_address : $@convention(thin) () -> Builtin.RawPointer {
+        bb0:
+          %0 = global_addr @\(name)_token : $*Builtin.Word
+          %1 = address_to_pointer %0 : $*Builtin.Word to $Builtin.RawPointer
+          %2 = function_ref @\(name)_init : $@convention(c) (Builtin.RawPointer) -> ()
+          %3 = builtin "once"(%1 : $Builtin.RawPointer, %2 : $@convention(c) (Builtin.RawPointer) -> ()) : $Builtin.SILToken
+          %4 = global_addr @\(name) : $*Builtin.Int64 depends_on %3
+          %5 = address_to_pointer %4 : $*Builtin.Int64 to $Builtin.RawPointer
+          return %5 : $Builtin.RawPointer
+        }
+
+        """
+    }
+    let whole = """
+    sil_stage raw
+    import Builtin
+    import Swift
+    sil_global public_external @c_variable : $Builtin.Int64
+    sil @plain : $@convention(thin) () -> ()
+    sil [transparent] @inlined : $@convention(thin) () -> ()
+
+    """ + global("limit", """
+          %3 = function_ref @other_address : $@convention(thin) () -> Builtin.RawPointer
+          %4 = apply %3() : $@convention(thin) () -> Builtin.RawPointer
+          %5 = pointer_to_address %4 : $Builtin.RawPointer to [strict] $*Builtin.Int64
+          %9 = load [trivial] %5 : $*Builtin.Int64
+        """) + global("other", "  %9 = integer_literal $Builtin.Int64, 100") + """
+    sil [ossa] @use : $@convention(thin) () -> (Builtin.Int64, Builtin.Int64) {
+    bb0:
+      %0 = function_ref @plain : $@convention(thin) () -> ()
+      %1 = apply %0() : $@convention(thin) () -> ()
+      %2 = function_ref @inlined : $@convention(thin) () -> ()
+      %3 = apply %2() : $@convention(thin) () -> ()
+      %4 = global_addr @c_variable : $*Builtin.Int64
+      %5 = load [trivial] %4 : $*Builtin.Int64
+      %6 = function_ref @limit_address : $@convention(thin) () -> Builtin.RawPointer
+      %7 = apply %6() : $@convention(thin) () -> Builtin.RawPointer
+      %8 = pointer_to_address %7 : $Builtin.RawPointer to [strict] $*Builtin.Int64
+      %9 = load [trivial] %8 : $*Builtin.Int64
+      %10 = tuple (%5 : $Builtin.Int64, %9 : $Builtin.Int64)
+      return %10 : $(Builtin.Int64, Builtin.Int64)
+    }
+    """
+    let body = " : $@convention(thin) () -> () {\nbb0:\n  %0 = tuple ()\n  return %0 : $()\n}\n"
+    stMandatory(t, library, whole, ["@onone"], bodies: "sil [ossa] @plain" + body + "sil [transparent] [ossa] @inlined" + body, { o in
+        o.preservesDebugInfo = true
+        o.isEmbedded = true
+    }) { l in
+        t.check(l.module.global(named: "limit")?.staticInitializerInstructions != nil, "@limit is static data")
+        for n in ["other", "limit"] { t.check(l.module.function(named: n + "_init") == nil, "@\(n) has no initializer") }
+        t.check(l.module.global(named: "c_variable")?.bridged.node.nsilLinkage == .PublicExternal, "a variable in C stays external")
+        t.check(l.module.function(named: "plain")?.bridged.node.nsilLinkage == .PublicExternal, "a function of another module is external")
+        t.check(l.module.function(named: "inlined") == nil, "and goes once it isn't used")
+        t.check(l.module.functions.allSatisfy { !$0.shouldOptimize }, "-Onone optimises no function")
     }
 }
