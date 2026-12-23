@@ -373,7 +373,7 @@ func stTestCapturesAndExclusivity(_ t: Tests) {
         t.check(l.module.function(named: "$s1m5outeryyFyycfU_")!.hasSemanticsAttribute("sil.optimizer.moveonly.diagnostic.ignore"), "the closure is marked")
     }
     t.equal(said.joined(separator: "\n"), """
-    28: escaping closure captures 'inout' parameter 'two'
+    27: escaping closure captures 'inout' parameter 'two'
     23: parameter 'two' is declared 'inout'
     14: captured here
     14: overlapping accesses to 'pair.a', but modification requires exclusive access; consider copying to a local variable
