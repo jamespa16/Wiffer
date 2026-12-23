@@ -113,7 +113,7 @@ func buildPlan<H: BuildHost>(_ tree: BuildTree<H>, _ toolset: BuildToolset, _ mo
             for l in buildSilRouteLibraries { inputs += try tree.files("lib/" + l + "/*.swift") }
             inputs += ["lib/nativesil/SRCS"] + (try tree.files("tools/swallow/silroute/*.swift")) + buildSilRouteInputs
             if modes.optimizesPrograms {
-                inputs += try tree.files("lib/silopt/*.swift") + ["lib/silopt/SRCS"] + tree.files("tools/swallow/silroute/silopt/*.swift")
+                inputs += try tree.files("lib/silopt/*.swift") + buildSilOptInputs
             }
             toolJobs.append(plan.jobs.count)
             plan.keyTools.append((plan.jobs.count, "compiler=sil-route " + (modes.silVerify ? "--verify " : "")))

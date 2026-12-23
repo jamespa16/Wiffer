@@ -48,6 +48,11 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
 | `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
 | `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
+| `sopt_mand_constprop.swift`, `sopt_mand_fold.swift`, `sopt_mand_numbers.swift` | `diagnostic-constant-propagation`, `performance-constant-propagation`; folding one builtin, with its messages; integers of up to 128 bits, literals of any size, floating point without the host's |
+| `sopt_mand_unreachable.swift` | `diagnose-unreachable`; asking the client what a location stands for |
+| `sopt_mand_access.swift`, `sopt_mand_arc.swift`, `sopt_mand_wrappers.swift` | `access-enforcement-selection`; `mandatory-arc-opts`; `sil-move-only-type-eliminator` |
+| `sopt_mand_return.swift` | `dataflow-diagnostics`: a missing `return` |
+| `sopt_mand_move.swift`, `sopt_mand_move_uses.swift`, `sopt_mand_move_values.swift`, `sopt_mand_move_liveness.swift` | `sil-move-only-checker`: the pass and its messages; what is done to a variable's parts; copies of one owned value; where each part of a type is alive |
 | `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
@@ -101,9 +106,17 @@ ownership into a function without lowers the clone.
 
 `sopt_mand_*.swift` are passes of the diagnostic pipeline that upstream has in C++: they make
 raw SIL into what everything else expects, and report errors through the module's
-`diagnosticHandler`. So far these are the ones in the table above; constant propagation,
-`diagnose-unreachable`, access enforcement, the checkers of noncopyable types and
-`mandatory-arc-opts` are missing, so `-emit-silgen` text doesn't get through the pipeline yet.
+`diagnosticHandler`. `-emit-silgen` text gets through the whole -Onone pipeline
+(`SoptPipelines.diagnostic(optimizing: false)`). `run(pipelines:)` returns the names of the passes
+that aren't here. Those that only report errors: exclusivity (`diagnose-static-exclusivity`),
+escaping captures, concurrency (`send-non-sendable`, `flow-isolation`), `yield-once-check`,
+`performance-diagnostics`, the two checkers of the `consume` operator on copyable values.
+
+`sil-move-only-checker` makes the last copy of a noncopyable value a move and the others borrows,
+for each stored part by itself, and puts the destroys where the parts' lives end. Values with
+marks inside of borrows that would have to be taken apart (BorrowToDestructure: consuming a field
+of a borrowed `switch` payload) are reported as "usage of a non-'Copyable' type that compiler
+can't verify".
 
 `definite-init` finds each use of the memory under a `mark_uninitialized`, says whether every
 element of it is initialised there, and turns `assign` into an initialisation or a
@@ -116,6 +129,9 @@ them the general form of the message comes out:
 | the declaration of a global variable, or of an `init` accessor's result | `nsilSetDecl` | its name, and whether it is a `let` |
 | what a location stands for | `NsilLocation.node`: `.closure`, `.defer`, `.assignment`; `kind == .return` | "captured by a closure", "used in defer", "must not be assigned to"; an incomplete `self` reported at the `return` |
 | the place of a declaration | `nsilLoc`, and `nsilLetLoc` for the word `let` | the notes, and the fix-it from `let` to `var` |
+| the end of a function's body | `sourceNode` with `.functionEnd` | "missing return in global function expected to return 'Int'" |
+| the declaration of a variable | `decl` of `debug_value`, `alloc_stack`, `alloc_box`; from text `SldLoader.declaresVariables` | `mandatory-destroy-hoisting` leaves the values of variables alone |
+| the expression at a location | `NsilASTContext.sourceNode` | constant folding names the user's types and literals ("on type 'Int8'", "it becomes '16777216'") instead of builtin ones; no warning after `#available`, a cast or an implicit call |
 | a location without a position | line 0 | the message for a `super.init` that nobody wrote |
 
 `mandatory-linker` brings the bodies of `shared` functions of other modules. With
@@ -123,7 +139,13 @@ them the general form of the message comes out:
 asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for those that are
 `@used`, and here the client says which they are. `functionLoader` has to be set.
 
-`preservesDebugInfo` is -Onone: a `debug_value` counts as a use.
+A body from another module makes a function external (`BridgedLinkage.withExternal`), so that it
+goes again when nobody uses it any more, and destroys in it stay where they are.
+
+`preservesDebugInfo` is -Onone: a `debug_value` counts as a use, and no function's
+`shouldOptimize` is true (`NsilModule.optimizes`), which `mandatory-destroy-hoisting` and
+`mandatory-allocbox-to-stack` ask for. The module needs the feature `.Embedded`
+(`ast.features`): without it classes and closures aren't specialised.
 
 ## Which C++ passes matter
 
@@ -205,6 +227,9 @@ Missing, in the pipeline's order:
   actor's isolation. It doesn't diagnose stores to
   `@_compilerInitialized` properties. A superclass's property with an `init` accessor and no
   setter is an error wherever a subclass assigns to it; upstream stops at an assertion for some.
+- Constant propagation doesn't touch checked casts (upstream's `CastOptimizer`), polymorphic builtins
+  (`generic_add`), integers above 128 bits, arithmetic on 80-bit floats, or anything with 128-bit floats.
+- `diagnose-unreachable` keeps the cases of unavailable enum elements.
 - Checked truncations whose sign bit is known are not simplified in the mandatory passes.
 - Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
@@ -215,7 +240,8 @@ Missing, in the pipeline's order:
   witness or class method that fits two different implementations stays as it is; picking
   one made inlining endless. If the call's declaration has its labels (`Decl.nsilFullName`, which a
   client that makes SIL in memory sets), a witness from text is chosen by the labels in its
-  mangled name.
+  mangled name. For the library's text `tools/swallow/silcorpus/label_requirements.py` puts them
+  back (`!labels.truncatingIfNeeded`, lib/silload); a program's own calls have none.
 - Specialisations that the standard library already contains are not reused: they are found by
   their mangled names. Ours are made again from the generic body.
 - Names of specialised functions spell identifiers out and use a type's printed form where
@@ -278,12 +304,18 @@ there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in
                                   one a line; prints which functions there are at the end
     SILOPT_OVERLOAD=a,b           which requirement is meant where the text leaves it open: the
                                   one whose witness has `a` in its name, or else `b`
+    SILOPT_ONONE=1                the passes with the options of -Onone. SILOPT_PASSES=@onone is the
+                                  whole pipeline on raw SIL (-emit-silgen)
+    SILOPT_OUT=out.sil            writes the module after the passes
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
 
 **In a program:** `silroute object ... --optimize` (`build-silroute.sh --silopt`) runs the
 performance and lowering pipelines on what swiftc prints before its own (`-Osize -Xfrontend
 -disable-sil-perf-optzns -emit-sil`: canonical SIL with ownership, after its specialiser). The
 variables that help there are at the top of `tools/swallow/silroute/silopt/optimize.swift`.
+`silroute object ... --silgen <Swift.sil>` starts from `-emit-silgen` text and runs the -Onone
+pipeline; `<Swift.sil>` is the library as for SILOPT_STDLIB. `OPTS=Silgen STDLIB_SIL=<Swift.sil>
+answers.sh` compares answers.
 `OPTS=Ours tools/swallow/silroute/answers.sh` compares what programs answer, and
 `WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that,
 `WIFFER_SILOPT=all` the kernel as well (`wbuild --compiler sil-route --silopt 1|all`). After

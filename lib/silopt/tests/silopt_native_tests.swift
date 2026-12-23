@@ -25,6 +25,7 @@ private extension Builder {
 
 func stTestClosures(_ t: Tests, _ w: NtWorld) {
     t.section("closures")
+    w.module.stage = .Canonical      // in raw SIL a borrowed closure stays
     let body = stClosureBody(w, "body"), eats = stClosureBody(w, "eats", .Direct_Owned)
     func fold(_ f: NtFunction) -> String {
         stPass(w, f.f) { f, c in

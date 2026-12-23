@@ -3,13 +3,13 @@
 # Usage: build-silroute.sh [-Onone|-Osize|-O] [--silopt] [out]
 # -O by default: the tool is run far more often than built, and takes a fifth to a third less time
 # than with -Osize.
-# --silopt: with lib/silopt, for `silroute object ... --optimize`.
+# --silopt: with lib/silopt, for `silroute object ... --optimize` and `--silgen`.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OPT=-O
 if [[ "${1:-}" == -O* ]]; then OPT="$1"; shift; fi
 LIBS=(asm codegen nativesil siltext silload sillower) MORE=()
-if [[ "${1:-}" == --silopt ]]; then LIBS+=(silopt); MORE=(-D SILOPT tools/swallow/silroute/silopt/*.swift); shift; fi
+if [[ "${1:-}" == --silopt ]]; then LIBS+=(silopt); MORE=(-D SILOPT tools/swallow/silroute/silopt/*.swift lib/silopt/tests/silopt_{library,filecheck}.swift); shift; fi
 OUT="${1:-build/tools/silroute}"
 mkdir -p "$(dirname "$OUT")"
 LINK=()

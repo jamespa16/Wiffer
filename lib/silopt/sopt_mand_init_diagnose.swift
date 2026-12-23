@@ -38,9 +38,7 @@ extension SoptInitChecker {
   // MARK: Reporting
 
   func diagnose(_ id: NsilDiagID, _ arguments: [String], at l: Location, fixIts: [(start: swift.SourceLoc, length: Int, text: String)] = []) {
-    var d = NsilDiagnostic(id: id, arguments: arguments, location: l.bridged.getSourceLocation(), fixIts: fixIts)
-    if l.bridged.isFilenameAndLocation() { d.filePosition = l.bridged.getFilenameAndLocation() }
-    f.bridged.node.module.ast.diagnose(d)
+    f.soptDiagnose(id, arguments, at: l, fixIts: fixIts)
   }
 
   /// False if nobody gets there, if there was an error at this place already, or if it is a load

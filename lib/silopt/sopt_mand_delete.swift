@@ -6,6 +6,18 @@ extension Function {
   func soptPreservesDebugInfo(_ c: FunctionPassContext) -> Bool { !shouldOptimize || c.bridgedPassContext.context.manager.options.preservesDebugInfo }
 }
 
+extension ApplyInst {
+  /// isReadOnlyConstantEvaluableCall: it only makes a value or destroys what it is given.
+  var soptIsReadOnlyConstantEvaluable: Bool {
+    guard let f = referencedFunction else { return false }
+    let known: [StaticString] = ["array.init.empty", "array.uninitialized_intrinsic", "string.init_empty", "string.makeUTF8", "string.equals",
+                                 "string.escapePercent.get", "binaryInteger.description"]
+    if known.contains(where: { f.hasSemanticsAttribute($0) }) { return true }
+    return f.hasSemanticsAttribute("constant_evaluable") && !hasSubstitutions && indirectResultOperands.isEmpty
+      && !argumentOperands.contains { convention(of: $0)?.isInout ?? false }
+  }
+}
+
 /// getSingleValueCopyOrCast
 private func soptIsCopyOrCast(_ i: Instruction) -> Bool {
   switch i {
@@ -55,6 +67,7 @@ extension Instruction {
     case is LoadBorrowInst, is StructInst, is EnumInst, is TupleInst, is ConvertFunctionInst, is DestructureStructInst,
          is DestructureTupleInst: return true
     case let l as LoadInst: return l.loadOwnership != .unqualified
+    case let a as ApplyInst: return a.soptIsReadOnlyConstantEvaluable
     case let p as PartialApplyInst: return !p.argumentOperands.contains { $0.value.type.isAddress }
     default: return false
     }

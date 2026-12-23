@@ -14,6 +14,7 @@ func libTests(_ t: Tests) {
     accessCases(t, library)
     rawLayoutCases(t, library)
     boxCases(t, library)
+    unprintedCases(t, library)
     errorCases(t, library)
     declarationCases(t, library)
     invalidFunctions(t, library)
@@ -25,11 +26,11 @@ func libTests(_ t: Tests) {
     fuzz(t, text)
 }
 
-func load(_ library: StxTypeTable, _ sil: String, _ body: (SldLoader, [SldError]) -> Void) {
+func load(_ library: StxTypeTable, _ sil: String, prepare: (SldLoader) -> Void = { _ in }, _ body: (SldLoader, [SldError]) -> Void) {
     let r = StxReader(library.ctx, Array(sil.utf8), mode: .source)
     var items: [StxItem] = []
     do { while let i = try r.next() { items.append(i) } } catch { print("  siltext: \(error.message) at \(error.line)"); return }
-    withLoader(library, items) { l in body(l, l.load(items)) }
+    withLoader(library, items) { l in prepare(l); body(l, l.load(items)) }
 }
 
 /// The checked-in header says the same as the one that it was made from.
@@ -271,6 +272,34 @@ func boxCases(_ t: Tests, _ library: StxTypeTable) {
         let p = Array(f.instructions).compactMap { $0 as? ProjectBoxInst }.first
         t.check(p?.type == f.arguments[0].type, "the field has the caller's type")
         t.check(contains(SldPrinter(l).text(), "alloc_box $<τ_0_0><τ_1_0> { var τ_1_0 } <T, U>, var, name \"u\""), "printed")
+    }
+}
+
+/// What upstream's text leaves out: a requirement's labels, and that variables have declarations.
+func unprintedCases(_ t: Tests, _ library: StxTypeTable) {
+    t.section("labels and variables")
+    func sil(_ n: String) -> String {
+        """
+        sil @\(n) : $@convention(thin) <T where T : BinaryInteger> (@inout T) -> () {
+        bb0(%0 : $*T):
+          debug_value %0, var, name "x"
+          debug_value %0, let, name "x"
+          %3 = witness_method $T, #BinaryInteger.init!allocator!labels.truncatingIfNeeded : <Self where Self : BinaryInteger><T where T : BinaryInteger> (Self.Type) -> (T) -> Self : $@convention(witness_method: BinaryInteger) <τ_0_0 where τ_0_0 : BinaryInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+          %4 = witness_method $T, #BinaryInteger.init!allocator!labels._ : <Self where Self : BinaryInteger><T where T : BinaryInteger> (Self.Type) -> (T) -> Self : $@convention(witness_method: BinaryInteger) <τ_0_0 where τ_0_0 : BinaryInteger><τ_1_0 where τ_1_0 : BinaryInteger> (@in τ_1_0, @thick τ_0_0.Type) -> @out τ_0_0
+          %5 = tuple ()
+          return %5
+        }
+        """
+    }
+    for declares in [false, true] {
+        load(library, sil("f"), prepare: { $0.declaresVariables = declares }) { l, errors in
+            for e in errors { t.check(false, "loads", e.message) }
+            guard let f = l.module.function(named: "f" as String) else { t.check(false, "f"); return }
+            let i = Array(f.instructions), d = i.compactMap { ($0 as? DebugValueInst)?.varDecl }, w = i.compactMap { $0 as? WitnessMethodInst }
+            t.equal(d.map { "\($0.isLet ? "let" : "var") \($0.nsilNameIdentifier.description)" }.joined(separator: ", "), declares ? "var x, let x" : "", "declarations")
+            t.equal(w.map { $0.member.decl.nsilFullName.description }.joined(separator: ", "), "init(truncatingIfNeeded:), init(_:)", "labels")
+            t.check(!contains(SldPrinter(l).text(), "labels"), "the printer doesn't write them")
+        }
     }
 }
 

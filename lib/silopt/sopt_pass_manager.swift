@@ -31,7 +31,9 @@ public struct SoptError {
 
 public final class SoptPassManager {
   public let module: NsilModule
-  public var options: SoptOptions
+  public var options: SoptOptions { didSet { module.optimizes = !options.preservesDebugInfo } }
+  /// The pipeline that runs is a mandatory one: it is for every function.
+  var isMandatoryPipeline = false
   public private(set) var errors: [SoptError] = []
   /// How many passes ran, on how many functions, and how many of these runs changed it.
   public private(set) var passesRun = 0
@@ -75,6 +77,7 @@ public final class SoptPassManager {
   public init(_ m: NsilModule, _ options: SoptOptions = SoptOptions()) {
     module = m
     self.options = options
+    m.optimizes = !options.preservesDebugInfo
     tableContext = NsilContext(m)
     soptRegisterHooks()
   }
@@ -266,6 +269,10 @@ public final class SoptPassManager {
         let targets: BridgedCalleeAnalysis.CalleeList
         switch inst.bridged.kind {
         case .applyInst, .tryApplyInst, .beginApplyInst: targets = callees.callees(of: inst.bridged.operand(0))
+        // A global's initializer, before those that use the global.
+        case .builtinInst:
+          guard let b = inst as? BuiltinInst, b.id == .Once || b.id == .OnceWithContext else { continue }
+          targets = callees.callees(of: inst.bridged.operand(1))
         case .strongReleaseInst, .releaseValueInst, .destroyValueInst:
           targets = callees.destructors(of: inst.bridged.operand(0).getType(), exact: false)
         default: continue
@@ -369,9 +376,12 @@ public final class SoptPassManager {
 
   @inline(never)
   func runPass(_ pass: FunctionPass, on f: Function) {
-    if !options.isMandatory && !f.shouldOptimize { return }
+    // -Onone has mandatory passes only.
+    let isMandatory = options.isMandatory || isMandatoryPipeline
+    if !isMandatory && module.optimizes && !f.shouldOptimize { return }
     let n = number(pass.name)
-    if !options.isMandatory && info(f).completedPasses.contains(n) { return }
+    // What the pass knows about other functions, such as constant globals, may be new.
+    if !isMandatory && info(f).completedPasses.contains(n) { return }
     if isDisabled(pass.name) { return }
     start(pass.name)
     willRun?(pass.name, f)
@@ -439,6 +449,9 @@ public final class SoptPassManager {
     if !l.erased.isEmpty {
       let lost = l.erased.filter { e in
         guard let f = e.callee?.getAs(Function.self) else { return true }
+        // A global that is static data (initialize-static-globals does that only if the initialiser
+        // has no other effects) has nothing left to initialise.
+        if f.globalOfGlobalInitFunction?.staticInitValue != nil { return false }
         let effects = f.effects.sideEffects?.global ?? f.getSideEffects()
         return effects.memory.write || effects.ownership.destroy || !f.isDefinition && effects.memory.read
       }
@@ -448,11 +461,15 @@ public final class SoptPassManager {
         if let f = e.callee?.getAs(Function.self), f.isGlobalInitFunction,
            e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
         if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
+        // `==` of enums with raw values that compares the cases instead (SimplifyApply.swift).
+        if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("rawrepresentable.is_equal"),
+           l.tagsRead.contains(where: { $0.isSamePlace(as: e.location) }) { continue }
         lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
       }
       l.erased = []
     }
     l.made = []
+    l.tagsRead = []
     l.inlined = nil
   }
 

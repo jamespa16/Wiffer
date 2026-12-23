@@ -42,7 +42,7 @@ final class NsilCloneTypes: NsilTypeMapper {
 
 /// Clones instructions; what is not mapped stays as it is.
 final class NsilInstCloner {
-  private unowned(unsafe) let module: NsilModule
+  fileprivate unowned(unsafe) let module: NsilModule
   let types: NsilCloneTypes
   var values: [SwiftObject: SwiftObject] = [:]
   var blocks: [SwiftObject: SwiftObject] = [:]
@@ -471,7 +471,12 @@ public struct BridgedCloner {
   public func clone(_ i: BridgedInstruction) -> BridgedInstruction {
     let c = s.cloner
     let new = c.clone(i.obj)
-    if s.isIdentity { c.values.removeAll() }
+    if s.isIdentity {
+      c.values.removeAll()
+      // The clone takes the instruction's place.
+      let n = nsilInst(new)
+      if n.nsilKind.isFullApply { c.module.callLog?.made.append(n.nsilLocation) }
+    }
     i.moduleForClone(s).insert(new, in: s.block ?? i.node.parent!, before: s.block == nil ? i.obj : s.before)
     return BridgedInstruction(new)
   }

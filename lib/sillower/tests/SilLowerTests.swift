@@ -219,6 +219,49 @@ func errorTests(_ t: Tests, _ library: Library) {
     }
 }
 
+/// Metadata lies in the high half in the kernel, where bits are set that are spare in other
+/// programs: an enum that would keep its tag there is an error, by name.
+func highMetadataTests(_ t: Tests, _ library: Library) {
+    t.section("enums of metatypes in the kernel")
+    let types = """
+        sil_stage canonical
+        import Builtin
+        import Swift
+        import SwiftShims
+        class C { init() }
+        protocol P : AnyObject { }
+        struct S { var a: Int8; var t: C.Type }
+        struct W { var n: Int; var t: C.Type }
+        enum Two { case a(C.Type); case b(C.Type) }
+        enum Inside { case a(S); case b(S); case none }
+        enum Beside { case a(C, C.Type); case b(C, C.Type) }
+        enum Mixed { case a(C.Type); case b(C) }
+        enum Generic<T> { case a(T.Type); case b(T.Type) }
+        enum Plain<T> { case a(T); case b(T) }
+        enum Around { case a(Two); case none }
+        enum Tables { case a(any P); case b(any P) }
+        enum One { case a(C.Type); case b; case c }
+        enum Longer { case a(W); case b(Int) }
+        enum Word { case a(C.Type); case b(Int) }
+
+        """
+    let kernel = "keeps its tag in a metatype's or witness table's bits, which are set in the kernel"
+    // The type; which enum the kernel's options have an error for.
+    let cases: [(String, String)] = [
+        ("Two", "Two"), ("Inside", "Inside"), ("Beside", "Beside"), ("Mixed", "Mixed"), ("Generic<Int>", "Generic<Int>"),
+        ("Longer", "Longer"), ("Around", "Two"), ("Tables", "Tables"), ("Optional<Two>", "Two"),
+        ("Optional<Optional<Optional<Int.Type>>>", ""), ("Optional<S>", ""), ("One", ""), ("Word", ""), ("Plain<C.Type>", ""),
+    ]
+    for (type, bad) in cases {
+        let text = types + "sil @f : $@convention(thin) () -> () {\nbb0:\n  %0 = alloc_stack $\(type)\n  dealloc_stack %0\n  %2 = tuple ()\n  return %2\n}\n"
+        for options in [SlwOptions(), .kernel] {
+            let r = lowerText(library, Array(text.utf8), .source, all: true, options), isKernel = options.dataAlias != 0
+            t.equal(r.errors.first?.message ?? r.invalid.first ?? "", "", type + " loads")
+            t.equal(r.failure, !isKernel || bad.isEmpty ? "" : "f: alloc_stack: the enum " + bad + " " + kernel, type + (isKernel ? " in the kernel" : ""))
+        }
+    }
+}
+
 /// The functions of bridge.h: an instruction where they are called (memmove is two of
 /// them a byte), a function only if there are branches in them or it is a value.
 func machineTests(_ t: Tests, _ library: Library) {
@@ -346,6 +389,7 @@ func libTests(_ t: Tests) {
     guard let text = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = Library(text)
     errorTests(t, library)
+    highMetadataTests(t, library)
     identityTests(t, library)
     repeatTests(t, library)
     machineTests(t, library)

@@ -101,6 +101,11 @@ final class SldLoader {
     let instKinds: [NsilInstKind?]
     // sld_items.swift
     var debugScopes: [UInt32: NsilDebugScope] = [:]
+    /// Raw SIL of a program: its variables have declarations, which the text only shows by
+    /// their names. Passes for -Onone keep the values of such variables alive. Off for the
+    /// library's functions, whose variables have none in swiftc either.
+    public var declaresVariables = false
+    var variableDecls: [StxName: (var: VarDecl?, let: VarDecl?)] = [:]
     /// As upstream's reader, a function's own scope for its body, if the module's text has no
     /// scopes: to dead-debug-variable-elimination a variable without a scope is dead.
     var bodyScope: NsilDebugScope? = nil

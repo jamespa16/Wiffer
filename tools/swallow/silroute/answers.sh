@@ -5,6 +5,9 @@
 # Needs silroute, slwrun and wld in <workdir> (build-silroute.sh, run/build-run.sh,
 # tools/wld/build-wld.sh). OPTS: "Osize Onone" or one of them; "Ours" is -Osize with
 # lib/silopt's passes in place of swiftc's performance pipeline (a silroute built with --silopt).
+# "Silgen" is -Onone with all passes of lib/silopt from swiftc's raw SIL (-emit-silgen), checked
+# against what the passes made, since specialised functions have other names than swiftc's;
+# STDLIB_SIL: the standard library's functions for that (lib/silopt/README.md, SILOPT_STDLIB).
 # HEAVY: a command in front of the optimizing compiles.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
@@ -27,15 +30,22 @@ for p in "${PROGRAMS[@]}"; do
   # Top-level code is only allowed in main.swift.
   mkdir -p "$W/$n"; cp "$p" "$W/$n/main.swift"
   for o in ${OPTS:-Osize Onone}; do
-    b="$W/$n/$o"; H=(${HEAVY:-}); c=-Os; [[ $o == Onone ]] && H=() c=-O0
-    level="-$o" early=() ours=() s="$b.sil"
+    b="$W/$n/$o"; H=(${HEAVY:-}); c=-Os; [[ $o == Onone || $o == Silgen ]] && H=() c=-O0
+    level="-$o" early=() ours=() from="$b.sil" s="$b.sil"
+    if [[ $o == Silgen ]]; then
+      level=-Onone from="$b.raw.sil" s="$b.outline" ours=(--silgen "${STDLIB_SIL:?}" --outline "$b.outline")
+      # The text of a call of `BinaryInteger.init` leaves open which: positions tell.
+      { swiftc "${FLAGS[@]}" -Onone -module-name "$n" -emit-silgen "$W/$n/main.swift" "${LIB[@]}" -o "$b.plain.sil" &&
+        swiftc "${FLAGS[@]}" -Onone -module-name "$n" -emit-silgen -Xllvm -sil-print-debuginfo "$W/$n/main.swift" "${LIB[@]}" -o "$b.pos.sil" &&
+        python3 -I tools/swallow/silcorpus/label_requirements.py "$b.pos.sil" < "$b.plain.sil" > "$from"; } 2> "$b.log" || { echo "BAD  $n -$o: -emit-silgen failed"; bad=$((bad + 1)); continue; }
+    fi
     [[ $o == Ours ]] && level=-Osize early=(-Xfrontend -disable-sil-perf-optzns) s="$b.outline" ours=(--optimize --outline "$b.outline")
     if ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "$level" ${early[@]+"${early[@]}"} -module-name "$n" -emit-sil "$W/$n/main.swift" "${LIB[@]}" -o "$b.sil" 2> "$b.log" ||
        ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "$level" -module-name "$n" -emit-ir "$W/$n/main.swift" "${LIB[@]}" -o "$b.up.ll" 2>> "$b.log" ||
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
+    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
@@ -80,7 +90,7 @@ if [[ $bad == 0 ]]; then
   g="$(called "$s")" f="$(called "$b.sil")"
   F="$g" perl -pe 's/\@\Q$ENV{F}\E(?![\w\$])/\@$ENV{F}renamed/g' "$s" > "$b.bad1.sil"
   F="$f" perl -ne 'if ($in) { if (/^}/) { $in = 0; print "  unreachable\n}\n" } elsif (/^bb0/) { print } next } print; $in = 1 if /^sil .*\@\Q$ENV{F}\E :.*\{/' "$b.sil" > "$b.bad2.sil"
-  if [[ $o == Ours ]]; then
+  if [[ $o == Ours || $o == Silgen ]]; then
     # The passes would move or inline the trap: ud2 goes into the finished program.
     f="$g"; trap_in "$b.our.elf" "$f" "$b.bad2.elf"
   else
