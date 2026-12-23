@@ -95,6 +95,7 @@ extension SgnEmitter {
             s.bodyNames = names
             s.locate(body.root >= 0 ? body.root : -1)
             s.placeAtOwner()
+            if c.kind == .closure { let n = closures[Int(c.decl)].node; if n >= 0, body[n].kind == .autoclosure { s.move(to: body[n].start) } }
             s.findEnd()
             s.declareLocalFunctions()
             return s

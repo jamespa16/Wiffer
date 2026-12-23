@@ -160,6 +160,7 @@ extension SgnFunction {
         }
         selfDecl = me
         let isDelegating = delegation().own || nominal.kind == .enum || nominal.kind == .protocol
+        moveToInit()
         let box = try SgnBoxInit(self, me, isDelegating ? .delegatingSelf : .rootSelf)
         try box.finish(self)
         try bindParameters(info.shape.params, sema.params(of: d).map { $0.name })
@@ -175,6 +176,7 @@ extension SgnFunction {
         }
         if body.root >= 0 { try emitStatement(body.root) }
         guard try finishEpilog() != nil else { return try emitOtherWaysOut() }
+        moveToInitEnd()
         var from = box.to
         if from.bridged.getType().isMoveOnly() { from = try markUnresolved(from, 3) }
         guard let result = returnAddresses.first else {
@@ -263,6 +265,8 @@ extension SgnFunction {
     /// emitMemberInitializers
     private func emitMemberInitializers(_ nominal: SwlDecl, _ me: () throws(SgnError) -> SgnValue) throws(SgnError) {
         var done: Set<Int32> = []
+        let start = location
+        defer { location = start }
         for d in nominal.members where d.kind == .variable && !d.isStatic && (sema.isStored(d) || d.modifiers.contains(.lazy)) {
             let isLazy = d.modifiers.contains(.lazy)
             if !isLazy, !sema.hasInitialValue(d) || !done.insert(d.id).inserted { continue }
@@ -289,9 +293,11 @@ extension SgnFunction {
                 continue
             }
             try scope { () throws(SgnError) in
+                self.move(toProperty: d, isValue: false)
                 let v = try me()
                 let a = nominal.kind == .class ? try self.refElementAddr(v.value!, d) : try self.structElementAddr(v.value!, self.e.fieldIndex(d)!)
                 let to = SgnAddressInit(a), t = a.bridged.getType()
+                self.move(toProperty: d, isValue: true)
                 if t.ast.node.kind.isReference {
                     let r = try self.initialValue(of: d, nil, isCalled: true)
                     return try self.storeReference(try self.plusOne(r), a, isInit: true)
@@ -363,6 +369,7 @@ extension SgnFunction {
         }
         selfDecl = me
         var box: SgnBoxInit?
+        moveToInit()
         if needsBox {
             box = try SgnBoxInit(self, me, isConvenience ? .delegatingSelf : .derivedSelf)
             try box!.finish(self)
@@ -418,6 +425,7 @@ extension SgnFunction {
             guard try finishEpilog() != nil else { return try emitOtherWaysOut() }
         }
         var v: Value
+        moveToInitEnd()
         if let box { v = try load(box.to) } else { v = try copy(object!.value!) }
         if exit != nil { v = try enumValue(directResultTypes()[0], someIndex, v) }
         try leave(v, exit)

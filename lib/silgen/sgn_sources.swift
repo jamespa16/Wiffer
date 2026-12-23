@@ -97,6 +97,21 @@ extension SgnFunction {
         location = BridgedLocation(e.sourceLoc(body.file, offset), scope: scopeOfFunction)
         if isCleanup { location = location.getCleanupLocation() }
     }
+    /// To a stored property's name or to its initial value, which an initialiser starts with.
+    func move(toProperty d: SwlDecl, isValue: Bool) {
+        guard e.isKeepingSources, callSite == nil, scopeOfFunction != nil, let f = e.file(d.file), d.offset >= 0 else { return }
+        var at = d.offset
+        if isValue, let v = d.syntax?.as(PatternBindingSyntax.self)?.initializer?.value { at = Int32(clamping: f.offset(of: v.positionAfterSkippingLeadingTrivia)) }
+        location = BridgedLocation(e.sourceLoc(d.file, at), scope: scopeOfFunction)
+    }
+    /// An initialiser that nobody wrote.
+    var isUnwritten: Bool { info.constant.kind != .closure && owner.kind == .initializer && owner.modifiers.contains(.implicit) }
+    /// `self` of an initialiser is where the initialiser is.
+    func moveToInit() { if owner.kind == .initializer, owner.file == body.file || body.root < 0 { move(to: nameOffset(owner)) } }
+    /// What an initialiser returns, and its cleanups, are at its closing brace.
+    func moveToInitEnd() {
+        if bodyEnd >= 0 { ending = bodyEnd; move(to: bodyEnd) } else if isUnwritten { moveToInit(); ending = nameOffset(owner) }
+    }
     /// To the end of a statement, for what follows it and the cleanups there.
     func moveToEnd(of id: Int32) {
         ending = max(body[id].end, body[id].start)
@@ -172,7 +187,7 @@ extension SgnFunction {
         if info.constant.kind == .closure {
             let n = e.closures[Int(info.constant.decl)].node
             guard n >= 0 else { bodyEnd = body[body.root].end; return }
-            bodyEnd = body[n].kind == .autoclosure ? body[n].start : max(body[n].end, body[n].start)
+            bodyEnd = max(body[n].end, body[n].start)
             return
         }
         guard let s = owner.syntax else { return }

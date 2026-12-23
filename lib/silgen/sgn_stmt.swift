@@ -865,7 +865,7 @@ extension SgnFunction {
         placed = (body.file, body[id].start)
         guard e.hasLocations else { return }
         if e.isKeepingSources {
-            let p = e.sourceLoc(body.file, place(id))
+            let p = e.sourceLoc(body.file, isUnwritten && body[id].start == owner.offset ? nameOffset(owner) : place(id))
             ending = max(body[id].end, body[id].start)
             keepSource(id, at: p)
             if scopeOfFunction == nil { scopeOfFunction = module.makeScope(loc: BridgedLocation(p), parent: nil, function: f) }
