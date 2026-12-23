@@ -42,7 +42,8 @@ struct SgnCleanup {
         /// Of a variable's box: `end_formal_scope`, `end_borrow`, a destroy.
         case endBox(address: Value, borrow: Value?, box: Value)
         case endApply(Value)
-        case abortOrEndApply(Value)
+        /// With the borrows of copies of what was yielded, which end first.
+        case abortOrEndApply(Value, [Value])
         case custom((SgnFunction, _ isUnwind: Bool) throws(SgnError) -> Void)
         case nothing
     }
@@ -405,8 +406,8 @@ final class SgnFunction {
     func tuple(_ v: [Value], _ t: BridgedType) throws(SgnError) -> Value { try simple(.tupleInst, v, t.getObjectType()) }
     func undef(_ t: BridgedType) -> Value { SwiftObject.value(nsilUndef(SwiftObject(f).getAs(NsilFunctionNode.self), t)) }
     func metatype(_ t: BridgedType) throws(SgnError) -> Value { try simple(.metatypeInst, [], t) }
-    func beginAccess(_ a: Value, _ kind: Int, _ enforcement: Int) throws(SgnError) -> Value {
-        try simple(.beginAccessInst, [a], a.bridged.getType(), UInt32(kind) << 8 | UInt32(enforcement) << 10)
+    func beginAccess(_ a: Value, _ kind: Int, _ enforcement: Int, noNestedConflict: Bool = false) throws(SgnError) -> Value {
+        try simple(.beginAccessInst, [a], a.bridged.getType(), UInt32(kind) << 8 | UInt32(enforcement) << 10 | (noNestedConflict ? 1 << UInt32(NsilBit.noNestedConflict) : 0))
     }
     func markUnresolved(_ v: Value, _ kind: Int, isStrict: Bool = false) throws(SgnError) -> Value {
         try single(builder().createMarkUnresolvedNonCopyableValue(v.bridged, kind, isStrict))
@@ -492,7 +493,11 @@ final class SgnFunction {
             if let borrow { try ends(.endBorrowInst, [borrow]) }
             try destroy(box)
         case .endApply(let v): _ = try builder().createEndApply(v.bridged)
-        case .abortOrEndApply(let v):
+        case .abortOrEndApply(let v, let lent):
+            for b in lent.reversed() {
+                try ends(.endBorrowInst, [b])
+                try destroy((b as! BeginBorrowInst).borrowedValue)
+            }
             if isUnwind { _ = try builder().createAbortApply(v.bridged) } else { _ = try builder().createEndApply(v.bridged) }
         case .custom(let make): try make(self, isUnwind)
         case .nothing: break

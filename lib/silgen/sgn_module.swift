@@ -202,7 +202,7 @@ extension SgnEmitter {
         } else if let x = d.members.first(where: { $0.kind == .deinitializer }) {
             let c = constant(.deallocator, x)
             force(c)
-            module.setDeinit(nominal(d), function(c))
+            module.setDeinit(nominal(d), function(c), isSerialized: effectiveAccess(d) >= .public)
         }
         tables(d, d)
     }

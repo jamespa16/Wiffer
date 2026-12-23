@@ -310,10 +310,11 @@ extension SgnFunction {
     }
     /// `unchecked_take_enum_data_addr` only where taking the payload out breaks the enum (isDestructive):
     /// with several payloads that share their memory with the case.
+    /// Whether taking a payload out in memory changes the memory.
+    func isDestructive(_ t: BridgedType) -> Bool { isLoadable(t.getObjectType()) && (0..<caseCount(t)).filter { t.nsilHasPayload($0, fb) }.count > 1 }
     func enumPayload(_ kind: NsilInstKind, _ v: Value, _ i: Int) throws(SgnError) -> Value {
         let t = v.bridged.getType()
-        let isDestructive = isLoadable(t.getObjectType()) && (0..<caseCount(t)).filter { t.nsilHasPayload($0, fb) }.count > 1
-        var s = NsilInstSpec(kind == .uncheckedTakeEnumDataAddrInst && !isDestructive ? .uncheckedInPlaceEnumDataAddrInst : kind)
+        var s = NsilInstSpec(kind == .uncheckedTakeEnumDataAddrInst && !isDestructive(t) ? .uncheckedInPlaceEnumDataAddrInst : kind)
         s.operands = [v]; s.small = i
         s.types = [t.getEnumCasePayload(i, fb)]
         return try value(s)

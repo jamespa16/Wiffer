@@ -135,7 +135,8 @@ final class SgnEmitter {
         hasOpened = false
         let made = make(t)
         if hasOpened { openedTypes[t] = made } else { typeTable[t] = made; hasOpened = outer }
-        typeOrigin[made.type] = t
+        // A place's type is the thing's own here.
+        if types.kind(t) != .lvalue { typeOrigin[made.type] = t }
         return made
     }
 

@@ -245,7 +245,7 @@ extension SgnFunction {
         }
         guard !d.modifiers.contains(.lazy), let own = sema.checkInitializer(of: d) else {
             // `var a: Int?`
-            let v = SgnValue(try none(lowered(t)))
+            let v = managed(try none(lowered(t)))
             if let to { try into(SgnRValue(t, v), to); return .inContext }
             return v
         }

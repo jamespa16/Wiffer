@@ -163,9 +163,22 @@ extension SgnFunction {
 
     /// A noncopyable value that is only lent: it stays where it is.
     func isBorrowedPlace(_ id: Int32) -> Bool {
-        let s = stripped(id), n = body[s]
-        guard n.kind == .load || n.kind == .memberRef || n.kind == .subscriptRef || n.kind == .borrow || n.kind == .declRef && sema.decls[Int(n.decl)].kind == .variable else { return false }
-        return n.kind == .borrow || isMoveOnly(type(s))
+        var at = stripped(id), isForced = false, isLoaded = false
+        while true {
+            let k = body[at].kind
+            if k == .forceValue, !isForced { isForced = true } else if k == .load, !isLoaded { isLoaded = true } else { break }
+            at = stripped(body.child(at, 0))
+        }
+        let n = body[at]
+        switch n.kind {
+        case .borrow: return true
+        case .memberRef, .subscriptRef: return isMoveOnly(type(at))
+        case .declRef:
+            let d = sema.decls[Int(n.decl)]
+            // What isn't in memory is a value, which is lent as others are.
+            return d.kind == .variable && (isLoaded || isForced || e.isGlobal(d)) && isMoveOnly(type(at))
+        default: return false
+        }
     }
 
     /// A noncopyable variable that is given up (tryEmitConsumedMoveOnly).
@@ -455,7 +468,7 @@ extension SgnFunction {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
         let made = try raw(try function(c, values.last), c, t, [], values, true)
         guard let token = made.last else { throw error("internal error: a coroutine without a token") }
-        let end = push(.abortOrEndApply(token))
+        let end = push(.abortOrEndApply(token, []))
         var out: [SgnValue] = []
         for (v, y) in zip(made, info.yields) { out.append(SgnValue(v, isLValue: y.convention == .Indirect_Inout)) }
         return (out, end)
@@ -470,9 +483,18 @@ extension SgnFunction {
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         let made = try raw(f, c, t, [], values, true)
         guard let token = made.last else { throw error("internal error: a coroutine without a token") }
-        let end = push(.abortOrEndApply(token))
+        let end = push(.abortOrEndApply(token, []))
         var out: [SgnValue] = []
-        for (v, y) in zip(made, info.yields) { out.append(SgnValue(v, isLValue: y.convention == .Indirect_Inout)) }
+        var lent: [Value] = []
+        for (v, y) in zip(made, info.yields) {
+            let isInout = y.convention == .Indirect_Inout
+            if !v.bridged.getType().isMoveOnly() { out.append(SgnValue(v, isLValue: isInout)); continue }
+            if v.bridged.getType().isAddress() { out.append(SgnValue(try markUnresolved(v, isInout ? 1 : 2), isLValue: isInout)); continue }
+            let b = try beginBorrow(try markUnresolved(try copy(v), 2))
+            lent.append(b)
+            out.append(SgnValue(b))
+        }
+        if !lent.isEmpty { cleanups[Int(end.index)].action = .abortOrEndApply(token, lent) }
         return (out, end)
     }
 

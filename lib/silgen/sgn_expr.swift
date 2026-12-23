@@ -405,9 +405,10 @@ extension SgnFunction {
         if let at = variables[d.id], !(at.value.bridged.getType().ast.node.kind.isReference), !isThroughAccessor(d, .ownedObject) {
             if !at.value.bridged.getType().isAddress() { return try rvalue(t, try readLet(at.value, want)) }
             if d === selfDecl, let given = try givenSelf(at.value) { return try rvalue(t, want.zero != .none ? SgnValue(given) : managed(try copy(given))) }
-            if !isMutable(d), !at.value.bridged.getType().isMoveOnly() { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
+            if !isMutable(d), !at.value.bridged.getType().isMoveOnly() || want.zero != .none && !isLoadable(at.value) { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
         }
-        return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects) }
+        let isConstant = variables[d.id] != nil && !isMutable(d) && isMoveOnly(t)
+        return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects, isBaseGuaranteed: isConstant) }
     }
 
     /// `x.f` that isn't called; the checker makes closures of most.
@@ -657,7 +658,7 @@ extension SgnFunction {
 
     private func nothing(_ t: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let lt = lowered(t)
-        if isLoadable(lt) { return SgnRValue(t, SgnValue(try none(lt))) }
+        if isLoadable(lt) { return SgnRValue(t, managed(try none(lt))) }
         return try rvalue(t, try buffer(lt, want) { (a) throws(SgnError) in try self.injectEnum(a, self.noneIndex) })
     }
     /// emitOptionalSome
