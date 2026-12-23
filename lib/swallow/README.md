@@ -1,0 +1,176 @@
+# swallow
+
+Swallow's front half: Swift source to a typed tree (SELF_HOST_ROADMAP.md SH4,
+SH7, SH8). No I/O. What comes after it is `lib/silgen`.
+
+| Files | What |
+|---|---|
+| `swl_frontend*.swift` | Sources to syntax trees, `#if`, operators (`SwlFrontEnd`) |
+| `swl_sema*.swift` | What every declaration means (`SwlSema`) |
+| `swl_expr*.swift`, `swl_stmt*.swift` | Bodies: the solver and the typed tree (`SwlBody`) |
+| `shims/`, `fixtures/`, `tests/` | The stdlib's C declarations in Swift; what the tests compare with |
+
+`tools/swallow/oracle/compare.sh` compares all of it with the pinned `swiftc`.
+The host tests run only as `./run.sh --hosttest swallow` (8 GB, about 15 minutes).
+
+## Bodies
+
+```swift
+sema.checkAll(module)                       // declarations; call it before the bodies
+sema.checkBody(of: function)                // function, initialiser, deinitialiser, accessor
+sema.checkInitializer(of: variable)         // the first variable of a binding; the root is a bindingDecl
+sema.checkDefaultArgument(of: function, i)  // parameter i
+sema.checkRawValues(of: anEnum)             // literals, the children of a brace
+sema.checkTopLevel(file, in: module)        // the statements of a main file
+```
+
+Each gives a `SwlBody?`: nil if there is nothing to check. It isn't kept, so ask
+once. Errors are in `sema.diagnostics`, and `body.hasErrors` is set: such a tree
+can have `error` nodes and is not for SILGen.
+
+Whoever checks a whole module should count what was checked, since a body that
+nobody asked for is accepted unseen:
+
+```swift
+var count = SwlBodyCount()
+count.add(body, sema)                       // each body
+sema.reportUnchecked(in: module, count)     // an error for each function and closure that is missing
+```
+
+`expressionFacts(of:_:body:)` does all of this, and prints the trees.
+
+### SwlBody
+
+- `nodes`, `root`, `children(id)`: one array; nodes refer to each other by index.
+- `texts`: what `value` of a node with a text indexes. `closures`: for `closure`
+  nodes. `loops`: for `forStmt` nodes, what they call.
+- `selfDecl`, `params`: `self` and the named parameters, `newValue` included, as the
+  declarations that the nodes refer to. `parameter`: for a default argument, which.
+- `nested`: the bodies of local functions, of their default arguments, of the
+  members of local types and of accessors and observers of local variables. In
+  those of a local variable `selfDecl` is nil and `params` can be empty: they use
+  the declarations of the function around them.
+- `captures`: what a local function uses of the functions around it, also through
+  other local functions. A closure's are in `SwlClosure.captures`.
+
+### SwlNode
+
+`kind`, `flags`, `type`, `start`/`end` (byte offsets of the first token and of the
+start of the last), `decl` (index into `sema.decls`), `subs` (generic arguments as a
+Pack type: the context's, then the declaration's own; for a protocol's member `Self`
+first), `value` (depends on the kind), `thrown` (what a call, member or subscript
+throws; what a `do` or a `try!` catches). Conformances aren't stored: `sema.conformance(of:to:)`.
+
+Every implicit conversion, load, default argument and optional injection is a node
+of its own. The kinds are described one by one in `swl_expr_tree.swift`; these need
+more than a line.
+
+**Key paths.** `keyPath` has a child for each component, in order. A component's
+type is what the path gives up to there.
+
+| Kind | Component | |
+|---|---|---|
+| `keyPathMember` | `.b` | `decl`, `subs` |
+| `keyPathSubscript` | `[i]` | `decl`, `subs`; the children are the arguments |
+| `keyPathTuple` | `.0` | `value`: which element |
+| `keyPathChain` | `?` | |
+| `keyPathForce` | `!` | |
+| `keyPathWrap` | none | the end of a path with `?` whose value isn't optional: into the optional |
+| `keyPathSelf` | `.self` | |
+
+A key path used as a function is an autoclosure `{ $0[keyPath: $kp$] }`, with the
+`keyPath` as the value of `$kp$` in its capture list. `a[keyPath: k]` is a
+`keyPathApplication`: `a`, `k`.
+
+**Existentials.** `openExistential` is the existential, then the expression in
+which it is open. In that, `openedValue` stands for the value inside; its type is an
+`opened` type, another one for each place. `openedValue` also stands for
+
+- the elements of the first child of `destructureTuple`;
+- an element of the collection in `collectionUpcast` (the collection, then what an
+  element converts to; for a dictionary a key and a value);
+- the escaping function in `makeTemporarilyEscapable` (the function, then the call of
+  the body of `withoutActuallyEscaping`).
+
+**Opaque types.** `underlyingToOpaque` has one child, a value of the type behind a
+`some P`, and the opaque type. It is only in the declaration that defines it, also for
+a type made of it, `(some P)?`.
+
+**Casts.** `isCast`, `forcedCast`, `conditionalCast`, and `isPattern` for patterns.
+`value` is a `SwlCastKind`: how it can be done. `enumIsCase` asks whether its child, an
+implicit `x as? T`, has a value: for `x is T` where the optionality differs or `x` is a
+collection.
+
+**Functions as values.** An enum case or `P.method` that isn't called is two
+autoclosures. `covariantFunctionConversion` and `covariantReturnConversion` turn the
+`Self` of a class's method into the type it was asked of. `functionConversion` changes
+a function's type, also only whether it escapes. As an argument, a closure can also have
+several parameters where the function type has one tuple, or none where it has one `Void`:
+the conversion is around it. Function types below `inout` escape.
+
+**Initialisers.** `rebindSelf` assigns `self` from the `self.init` or `super.init`
+that it contains; it can be around `try` and `unsafe`. An InlineArray literal is an
+`array` without `decl`.
+
+**Values of generic parameters.** `typeValue` is `n` of `let n: Int`; `subs` has the
+parameter or the number.
+
+**`if` and `switch` as values.** `ifExpr`, `switchExpr`; each branch ends in a
+`thenStmt`, or in `unreachable` around an expression that gives `Never`. Branches are
+converted one by one. If a closure's branches have no type in common and nothing says
+which is wanted, the closure returns nothing: the node is still there, with the type `()`.
+
+**`catch`.** Each has `caseItem` children: a pattern, or `none` for a `catch` without
+one, and its `where` condition, or `none`.
+
+**Literals.** `[]` that nothing gives a type is an array of `Any`. Only as the
+outermost expression of a statement or an initial value is that an error, as in
+`swiftc`. The first child of an interpolated string's `tap` makes the
+`StringInterpolation` of the literal's own type; the others append to it.
+
+**`T!`.** The type is `T?` everywhere. Where a value is wanted, `forceValue` is around
+the variable, or around the call for what a function, a subscript or `init!` gives. A
+function that isn't called gives a `T?`.
+
+**Flags that change the meaning.** `direct`: a stored property used without its
+accessors. `viaSuper`. `single`, `impliedResult`, `onlyResult`: a value without a
+`return`. `static`: the value isn't used, and that's fine.
+
+## Not supported
+
+Each is an error with a place, never ignored:
+
+- property wrappers, result builders, macros other than `#line` and the like, and any
+  attribute that isn't the language's own;
+- parameter packs in expressions; `await`; regular expression literals;
+- methods and static members in key paths;
+- members through `@dynamicMemberLookup` and calls through `@dynamicCallable`: the
+  attributes are known, the member or call isn't found.
+
+## Accepted though wrong
+
+`swiftc` has errors for these, and Swallow says nothing yet. None of them changes what
+a correct program means.
+
+- Modifiers where they don't belong: `mutating` on a class's method, `override` or
+  `final` in a struct, `static` or `private` on a local, `lazy` without a value or on a
+  `let`, `weak` and `unowned` on what isn't a class, `open`, `indirect`, `infix`.
+- Two parameters, or two generic parameters, of the same name; two local types too.
+- Accessors that don't go together; `let` with accessors; a setter without a getter.
+- Members of protocols with bodies, or without `{ get }`; stored properties in
+  extensions; functions without a body.
+- Defaults of `inout` and variadic parameters; a parameter without a label after a
+  variadic one; generic parameters that the signature doesn't use; operator functions
+  with the wrong number of parameters or without an operator declaration.
+- Definite initialisation, exclusivity and moves are SH9's.
+- `swiftc`'s warnings.
+
+## Limits
+
+Hostile source gives an error, never a trap or a long wait: nesting and size of files
+(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, rules looked at for
+a generic signature (`maxRuleWork`, `maxMinimizing`), protocols inherited
+(`maxInherited`). What names a protocol whose requirements were given up isn't worked
+out again. A body needs at most 364 KB of stack in the tests; they fail at
+512 KB. An error that starts with "internal error" is a bug here, whatever the source
+is.
