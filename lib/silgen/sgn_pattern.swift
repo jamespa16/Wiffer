@@ -810,8 +810,8 @@ final class SgnMatch {
                 operand = SgnMatched(value: try s.scopeBorrowed(SgnValue(operand.value.value!)), how: .borrow)
             } else {
                 if !arg.value.isAddress {
-                    let t = try s.temporaryInit(arg.value.type)
-                    try s.store(try s.forward(try s.plusOne(arg.value)), t.to)
+                    let gf = s.general(from), t = try s.temporaryInit(gf)
+                    try s.store(try s.forward(try s.converted(try s.plusOne(arg.value), gf)), t.to)
                     try t.finish(s)
                     operand.value = SgnValue(t.to)
                 }

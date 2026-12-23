@@ -238,7 +238,7 @@ extension SgnFunction {
     }
 
     /// The value for one SIL parameter.
-    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false) throws(SgnError) -> SgnValue {
+    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false, isErased: Bool = false) throws(SgnError) -> SgnValue {
         let v: SgnValue
         switch a {
         case .value(let r):
@@ -282,7 +282,8 @@ extension SgnFunction {
                 }
                 return SgnValue(to.to, to.cleanup)
             }
-            want.function = functionInside(t)
+            // A closure that becomes an existential is one of its own type first.
+            if !isErased { want.function = functionInside(t) }
             // An optional that is made here holds what is converted already, a tuple too.
             if want.function == nil, !t.isAddress(), t.ast.isOptional(), body[stripped(id)].kind == .injectIntoOptional, t != lowered(type(id)) { want.function = t }
             // What a function gives as it is stored isn't converted to and fro.
@@ -841,9 +842,9 @@ extension SgnFunction {
                 if !v.isInContext { try into(try plusOne(v), i) }
                 return
             }
-            let v = try argument(a, t, .Direct_Owned, isElement: isElement)
+            let v = try argument(a, t, .Direct_Owned, isElement: isElement, isErased: isElement && isValue)
             // An element of a literal that has been converted is put there in pieces.
-            if isElement, v.value is TupleInst { return try into(try rvalue(type(id), v), i) }
+            if isElement, !isValue, v.value is TupleInst { return try into(try rvalue(type(id), v), i) }
             try i.store(self, v, isInit: true)
         case .value(let r):
             let v = try converted(try single(r), t)

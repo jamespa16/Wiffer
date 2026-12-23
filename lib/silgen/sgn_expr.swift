@@ -1020,7 +1020,7 @@ extension SgnFunction {
             s.types = [inside.getAddressType()]
             let made = s
             let i = SgnExistentialInit(self, inside, .custom { (s, _) throws(SgnError) in try s.ends(.deinitExistentialAddrInst, [a]) }) { () throws(SgnError) in try self.value(made) }
-            try self.emit(.node(id), original: i, isValue: true)
+            try self.emit(.node(id), original: i, isElement: true, isValue: true)
         }
     }
 
@@ -1033,7 +1033,7 @@ extension SgnFunction {
             try ignored(child)
             return try boolean(true)
         }
-        let from = type(child), lf = lowered(from), lt = lowered(to)
+        let from = type(child), lt = lowered(to)
         if node.kind == .forcedCast {
             // The `!` of the cast, not one that nobody wrote.
             var at = child
@@ -1057,14 +1057,14 @@ extension SgnFunction {
                 }
                 return try boolean(r)
             }
-            let temp = try temporaryInit(lf)
+            let temp = try temporaryInit(general(from)), gt = general(to)
             try emit(.node(child), original: temp, isValue: true)
             let v = SgnValue(temp.to, temp.cleanup)
-            let r = try buffer(lt, want) { (a) throws(SgnError) in
+            let r = try buffer(gt, gt == lt.getObjectType() ? want : .none) { (a) throws(SgnError) in
                 _ = try self.builder().createUnconditionalCheckedCastAddr(.init(), self.forward(v).bridged, self.formal(from).canonical, a.bridged, self.formal(to).canonical, false)
             }
-            if r.isInContext || !isLoadable(lt) { return SgnRValue(t, r) }
-            return SgnRValue(t, managed(try load(try forward(r), take: true)))
+            if r.isInContext || !isLoadable(lt) { return try rvalue(t, r) }
+            return try rvalue(t, try converted(managed(try load(try forward(r), take: true)), lt))
         }
         if node.kind == .forcedCast {
             let v = try plusOne(try single(try emit(child, .none)))
@@ -1078,7 +1078,7 @@ extension SgnFunction {
         try scope { () throws(SgnError) in
             let v: SgnMatched
             if self.isScalarCast(from, to) { v = SgnMatched(value: try self.plusOne(try self.single(try self.emit(child, .none))), how: .takeAlways) } else {
-                let temp = try self.temporaryInit(lf)
+                let temp = try self.temporaryInit(self.general(from))
                 try self.emit(.node(child), original: temp, isValue: true)
                 v = SgnMatched(value: temp.managed, how: .takeAlways)
             }
@@ -1094,8 +1094,11 @@ extension SgnFunction {
     }
     /// canUseTypeTestForIsa: whether `is` can look at a value where it is.
     func isTestable(_ from: SwlType, _ to: SwlType) -> Bool {
-        !isScalarCast(from, to) && BridgedType(environment(ast.lower(e.type(from), opaquePattern: true))).getObjectType() == lowered(from)
+        !isScalarCast(from, to) && general(from) == lowered(from).getObjectType()
     }
+    /// The type in memory of something whose type isn't known there: casts look at functions
+    /// as `Any` holds them (getMostGeneralAbstraction).
+    func general(_ t: SwlType) -> BridgedType { BridgedType(environment(ast.lower(e.type(t), opaquePattern: true))).getObjectType() }
     /// emitTypeTestOperand
     func testOperand(_ id: Int32) throws(SgnError) -> SgnValue {
         let v = try single(try emit(id, .immediate))
@@ -1119,7 +1122,7 @@ extension SgnFunction {
     /// CheckedCastEmitter::emitConditional. `into`: where the result goes if it is in memory.
     /// Both ways have to leave the block.
     func castBranch(_ v: SgnMatched, _ from: SwlType, _ to: SwlType, _ into: SgnInit?, _ yes: (SgnValue) throws(SgnError) -> Void, _ no: () throws(SgnError) -> Void) throws(SgnError) {
-        let lf = v.value.type.getObjectType(), lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to)
+        let lf = v.value.type.getObjectType(), lt = lowered(to), bad = makeBlock(), good = makeBlock(), isScalar = isScalarCast(from, to), gt = general(to)
         var buffer: Value?, isInPlace = false
         if isScalar {
             var s = NsilInstSpec(.checkedCastBranchInst)
@@ -1129,7 +1132,7 @@ extension SgnFunction {
             s.forwardingOwnership = forwarded(v.value.value!, lt)
             try add(s)
         } else {
-            if let into, let a = try into.address(self, of: lt) { buffer = a; isInPlace = true } else { buffer = try temporary(lt) }
+            if gt == lt.getObjectType(), let into, let a = try into.address(self, of: lt) { buffer = a; isInPlace = true } else { buffer = try temporary(gt) }
             let source = v.how == .copyOnSuccess ? v.value.value! : try forward(v.value)
             _ = try builder().createCheckedCastAddrBranch(source.bridged, formal(from).canonical, OptionalBridgedValue(obj: buffer!.bridged.obj), formal(to).canonical, .init(),
                                                           v.how == .copyOnSuccess ? .CopyOnSuccess : .TakeAlways, good.bridged, bad.bridged)
@@ -1140,7 +1143,7 @@ extension SgnFunction {
             var x: SgnValue
             if let buffer {
                 if isInPlace { try into!.finish(self); x = .inContext }
-                else if self.isLoadable(lt) { x = self.managed(try self.load(buffer, take: true)) }
+                else if self.isLoadable(lt) { x = try self.converted(self.managed(try self.load(buffer, take: true)), lt) }
                 else { x = SgnValue(buffer, self.push(.destroy(buffer))) }
             } else {
                 let a = self.forwardingArgument(good, lt, owned)
@@ -1163,9 +1166,10 @@ extension SgnFunction {
     func conditionalCast(_ given: SgnValue, _ from: SwlType, _ to: SwlType, _ want: SgnWant) throws(SgnError) -> SgnValue {
         let next = makeBlock(), rt = lowered(sema.optional(to)), isScalar = isScalarCast(from, to)
         var v = given
-        if isScalar { v = try plusOne(v) } else if !v.isAddress || !v.hasCleanup {
-            let t = try temporaryInit(v.type.getObjectType())
-            if v.isAddress { try copyAddr(v.value!, t.to, take: false, initialize: true) } else { try store(try forward(try plusOne(v)), t.to) }
+        let gf = general(from), isOther = !isScalar && gf != v.type.getObjectType()
+        if isScalar { v = try plusOne(v) } else if !v.isAddress || !v.hasCleanup || isOther {
+            let t = try temporaryInit(gf)
+            if isOther { try store(try forward(try converted(try plusOne(v.isAddress ? managed(try load(v.value!)) : v), gf)), t.to) } else if v.isAddress { try copyAddr(v.value!, t.to, take: false, initialize: true) } else { try store(try forward(try plusOne(v)), t.to) }
             try t.finish(self)
             v = SgnValue(t.to, t.cleanup)
         }
