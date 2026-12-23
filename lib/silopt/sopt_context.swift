@@ -22,12 +22,18 @@ final class SoptFunctionInfo {
   var derivationLevel = 0
 }
 
-/// The memory in which AliasAnalysis.swift keeps its cache.
+/// The memory in which AliasAnalysis.swift keeps its cache. The cache has counted references to
+/// instructions: it has to go before their memory does.
 final class SoptAliasCache {
   static var size: Int { 64 }
   let memory: UnsafeMutableRawPointer
   init() {
     memory = .allocate(byteCount: SoptAliasCache.size, alignment: 16)
+    soptHooks.initAliasCache?(BridgedAliasAnalysis(aa: memory), SoptAliasCache.size)
+  }
+  /// Forgets everything, and with it the counted references to instructions.
+  func clear() {
+    soptHooks.destroyAliasCache?(BridgedAliasAnalysis(aa: memory))
     soptHooks.initAliasCache?(BridgedAliasAnalysis(aa: memory), SoptAliasCache.size)
   }
   deinit {

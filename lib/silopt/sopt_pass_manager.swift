@@ -62,6 +62,7 @@ public final class SoptPassManager {
   private var shouldRestart = false
   var dependsOnCalleeBodies = false
   private var effectsGeneration = 0
+  private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
   private var calleeTables = (0, 0)
   /// For analyses that have no pass.
@@ -121,10 +122,17 @@ public final class SoptPassManager {
   func aliasCache(_ f: Function) -> SoptAliasCache {
     let i = info(f)
     if let a = i.alias, i.effectsGeneration == effectsGeneration { return a }
+    dropAliasCache(i)
     let a = SoptAliasCache()
     i.alias = a
     i.effectsGeneration = effectsGeneration
     return a
+  }
+  /// A pass can still hold the address of the cache's memory, which stays until its end, empty.
+  private func dropAliasCache(_ i: SoptFunctionInfo) {
+    guard let a = i.alias else { return }
+    i.alias = nil
+    if !currentPass.isEmpty { a.clear(); droppedAliasCaches.append(a) }
   }
   var callees: SoptCallees {
     // Loading a function can add tables, and nobody tells.
@@ -148,12 +156,16 @@ public final class SoptPassManager {
     // What a function does to memory is news for its callers, not for its own passes. (Upstream
     // runs them again.)
     if changes == Kind.Effects.rawValue { return }
-    guard let f, let i = existingInfo(f) else { return }
+    guard let f else { return }
+    // What is found out from here on knows nothing that is gone.
+    if changes & Kind.Instructions.rawValue != 0 { f.bridged.node.lostInstructions = false }
+    if changes & Kind.Branches.rawValue != 0 { f.bridged.node.lostBlocks = false }
+    guard let i = existingInfo(f) else { return }
     i.completedPasses = []
     i.coldBlocks = nil
     i.shortestPaths = nil
     i.isSelfRecursive = nil
-    if changes & Kind.Instructions.rawValue != 0 { i.alias = nil }
+    if changes & Kind.Instructions.rawValue != 0 { dropAliasCache(i) }
     if changes & Kind.Branches.rawValue != 0 {
       i.dominators = nil
       i.postDominators = nil
@@ -369,7 +381,7 @@ public final class SoptPassManager {
     if module.callLog != nil { checkCalls() }
     // A pass that erased something and did not say so.
     if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
-    module.flushDeleted()
+    flushDeleted()
     if (!currentPassChanged || soptIdempotentPasses.contains(pass.name)) && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
     if options.verifyEach && currentPassChanged { verify(f) }
     finish(f)
@@ -383,10 +395,27 @@ public final class SoptPassManager {
     let context = SoptContext(self)
     pass.run(context.bridged)
     context.finish()
+    if module.callLog != nil { checkCalls() }
     if !currentPassChanged && module.hasDeleted { invalidateAll() }
-    module.flushDeleted()
+    flushDeleted()
     if options.verifyEach && currentPassChanged { verifyModule() }
     finish(nil)
+  }
+
+  /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
+  /// something that goes, even if the pass forgot to say so.
+  private func flushDeleted() {
+    for p in module.functionsWithDeleted {
+      let f = p.getAs(Function.self), n = f.bridged.node
+      guard let i = existingInfo(f) else { continue }
+      let knowsBlocks = i.dominators != nil || i.postDominators != nil || i.loops != nil || i.deadEnds != nil
+        || i.coldBlocks != nil || i.shortestPaths != nil
+      if !(n.lostInstructions && i.alias != nil) && !(n.lostBlocks && knowsBlocks) { continue }
+      if options.verifyEach { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
+      invalidate(f, SoptPassManager.everything)
+    }
+    droppedAliasCaches.removeAll()
+    module.flushDeleted()
   }
 
   /// Something changed the module outside of a pass.

@@ -196,6 +196,55 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
     }, "", "inlining a coroutine verifies")
     stExpect(t, g.f, "CHECK: ref_element_addr\nCHECK: [[V:%[0-9]+]] = load\nCHECK-NOT: yield\nCHECK: fix_lifetime %0\nCHECK-NOT: end_apply\nCHECK: return [[V]]", "a coroutine")
 
+    // What is known about a function goes when something of it does, even if the pass only
+    // reports something else: the next instruction can be at the same address.
+    do {
+        let g: Function
+        do {
+            let h = w.function("forgetful", [(w.int, .Direct_Unowned)], [(w.int, .Unowned)])
+            g = h.f
+            let next = h.block()
+            _ = h.b.createBranch(to: next)
+            _ = h.at(next).createReturn(of: h.args(0))
+        }
+        var o = SoptOptions()
+        o.verifyEach = true
+        let m = SoptPassManager(w.module, o)
+        func analyse() { _ = m.aliasCache(g); _ = m.dominators(g); _ = m.shortestPaths(g) }
+        analyse()
+        m.runPass(FunctionPass(name: "honest") { f, c in
+            let b = Builder(atBeginOf: f.entryBlock, c)
+            c.erase(instruction: b.createIntegerLiteral(1, type: w.i64))
+            let old = BridgedPassContext(c._bridged).getAliasAnalysis()
+            c.updateAnalysis()
+            t.check(BridgedPassContext(c._bridged).getAliasAnalysis().aa != old.aa, "the memory of the old alias cache isn't used again in the pass")
+        }, on: g)
+        t.equal(m.errors.count, 0, "an analysis made after the change is good")
+        t.check(m.existingInfo(g)?.alias != nil && m.existingInfo(g)?.dominators != nil, "and stays")
+        analyse()
+        m.runPass(FunctionPass(name: "silent") { f, c in
+            let i = Builder(atBeginOf: f.entryBlock, c).createIntegerLiteral(1, type: w.i64)
+            BridgedPassContext(c._bridged).context.clearChanges()
+            w.module.eraseInst(SwiftObject(i))
+            c.notifyEffectsChanged()
+        }, on: g)
+        t.check(m.existingInfo(g)?.alias == nil, "no alias cache with freed instructions")
+        t.check(m.errors.count == 1 && m.errors[0].pass == "silent", "the pass is found out", "\(m.errors.count)")
+        m.clearErrors()
+        analyse()
+        m.runPass(FunctionPass(name: "silent blocks") { f, c in
+            let b = c.createBlock(after: f.entryBlock)
+            BridgedPassContext(c._bridged).context.clearChanges()
+            w.module.eraseBlock(b.bridged.obj)
+            c.notifyEffectsChanged()
+        }, on: g)
+        t.check(m.existingInfo(g)?.dominators == nil && m.existingInfo(g)?.shortestPaths == nil, "no tree with freed blocks")
+        t.equal(m.errors.count, 1, "that pass, too")
+        analyse()
+        w.module.eraseBody(g)
+        t.check(m.existingInfo(g) == nil, "nothing is known about a body that went")
+    }
+
     // A pass that forgets a call is found out, one that has a reason isn't.
     do {
         let outside = w.module.makeFunction("outside", w.functionType([], []))!, h = w.function("careless", [(w.int, .Direct_Unowned)], [(w.int, .Unowned)])

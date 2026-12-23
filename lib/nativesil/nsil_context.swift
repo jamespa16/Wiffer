@@ -276,6 +276,8 @@ extension NsilModule {
     to.lastBlock = from.lastBlock
     from.firstBlock = nil
     from.lastBlock = nil
+    // What sets of `from` left in the nodes must not count for new sets of `to`.
+    to.currentBitfieldID = max(to.currentBitfieldID, from.currentBitfieldID)
     let owner = SwiftObject(to)
     var b = to.firstBlock
     while let p = b {
@@ -290,7 +292,7 @@ extension NsilModule {
     for (t, u) in undefs {
       if let mine = to.undefs[t] {
         while let use = u.getAs(NsilValueNode.self).firstUse { use.unlink(); use.link(to: mine) }
-        nsilFree(u)
+        deletedValues.append(u)
       } else {
         u.getAs(NsilOwnedValueNode.self).owner = owner
         to.undefs[t] = u

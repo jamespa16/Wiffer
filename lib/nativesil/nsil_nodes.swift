@@ -275,7 +275,7 @@ extension NsilModule {
   private func freeOperands(_ n: NsilInstNode) {
     guard let ops = n.nsilOperands else { return }
     for i in 0 ..< Int(n.numOperands) { (ops + i).unlink() }
-    operandPool.deallocate(ops, Int(n.numOperands))
+    deletedOperands.append((ops, Int(n.numOperands)))   // a pass may still hold one of them
     n.nsilOperands = nil
     n.numOperands = 0
   }
@@ -287,6 +287,7 @@ extension NsilModule {
     if n.flags.isDeleted { return }
     if let l = callLog, n.nsilKind.isFullApply { l.erase(p, n) }
     dropReferences(n)
+    noteDeleted(in: n.parent, isBlock: false)
     removeFromBlock(p, keepLinks: true)
     n.flags.isDeleted = true
     deleted.append(p)
@@ -323,10 +324,13 @@ extension NsilModule {
   /// Frees deleted instructions, blocks and arguments. No pass may be running.
   public func flushDeleted() {
     hasErasedFunctions = false
+    forgetDeleted()
     for p in deleted { freeInst(p) }
     deleted.removeAll()
     for p in deletedValues { nsilFree(p) }
     deletedValues.removeAll()
+    for (ops, count) in deletedOperands { operandPool.deallocate(ops, count) }
+    deletedOperands.removeAll()
   }
 
   // MARK: Instruction lists
@@ -436,6 +440,7 @@ extension NsilModule {
     var i = nsilBlock(p).last
     while let q = i { i = nsilInst(q).nsilPrevious; eraseInst(q) }
     callLog?.blocksInErasure -= 1
+    noteDeleted(in: p, isBlock: true)
     deletedValues += nsilBlock(p).nsilArguments
     nsilBlock(p).nsilArguments = []
     removeBlock(p)
