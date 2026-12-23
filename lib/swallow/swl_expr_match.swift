@@ -273,10 +273,10 @@ extension SwlExprChecker {
         // A value of `T` is one of `T?`. Unless both have the same number of `?`, that is one way.
         if let inner = object(b) {
             if object(a) != nil { list.append(.optionalToOptional) }
-            if !list.contains(.arrayToPointer), !list.contains(.stringToPointer), !list.contains(.pointerToPointer) {
-                func depth(_ t: SwlType) -> Int { var t = t, n = 0; while let inner = object(t) { t = inner; n += 1 }; return n }
-                if isVariableOrMember(withoutOptionals(b)) || depth(b) > depth(a) { list.append(.valueToOptional) }
-            }
+            // Also besides a pointer's own way: what comes of a closure after that can be
+            // another choice, `$0 == 10` with an Int.
+            func depth(_ t: SwlType) -> Int { var t = t, n = 0; while let inner = object(t) { t = inner; n += 1 }; return n }
+            if isVariableOrMember(withoutOptionals(b)) || depth(b) > depth(a) { list.append(.valueToOptional) }
             _ = inner
         }
         if list.isEmpty { return a == types.never && loc.part == .ternary ? .failed : .failed }

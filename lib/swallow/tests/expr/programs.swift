@@ -363,3 +363,10 @@ let dg = chXF { $0.isNumber }.many().map { Int(String($0)) ?? 0 }, op = chXF { $
 func a3XF(_ s: String) -> Int? { var r = s[...]; let p = dg.fm { a in op.fm { _ in dg.map { a + $0 } } } | dg; defer { _ = r }; return p.run(&r) }
 class ObXF { typealias H = (_ o: Int, _ n: Int) -> Void; private var hs: [(id: Int, h: H)] = []; private(set) var v = 0 { didSet { guard oldValue != v else { return }; hs.forEach { $0.h(oldValue, v) } } }; func on(_ h: @escaping H) -> () -> Void { let id = (hs.last?.id ?? 0) + 1; hs.append((id, h)); return { [weak self] in self?.hs.removeAll { $0.id == id } } }; func st(_ f: (inout Int) -> ()) { f(&v) } }
 func a4XF() -> [Int] { let o = ObXF(); var l = [Int](); let c = o.on { l += [$0, $1] }; o.st { $0 += 2 }; c(); o.st { $0 = 9 }; let u = o.on { _, n in l.append(n) }; o.st { v in v = v > 1 ? 1 : 0 }; _ = u; return l }
+
+// MARK: xh
+func h1XH(_ p: UnsafePointer<UInt8>, _ n: Int) -> Int { UnsafeBufferPointer(start: p, count: n).reduce(n) { $0 + ($1 == 10 ? 1 : 0) } }
+func h2XH(_ p: UnsafeMutablePointer<UInt8>, _ n: Int) -> Int { UnsafeBufferPointer(start: p, count: n).reduce(n) { $0 + ($1 == 10 ? 1 : 0) } }
+func h3XH(_ p: UnsafeMutablePointer<UInt8>, _ n: Int) -> Int { let a = UnsafeBufferPointer(start: p, count: n).filter { $0 == 10 }; return a.count }
+func h4XH(_ p: UnsafeMutablePointer<UInt8>, _ n: Int) -> Bool { UnsafeBufferPointer(start: p, count: n).contains { $0 == 10 } }
+func h5XH(_ p: UnsafePointer<UInt8>, _ n: Int) -> Int { n == 0 ? 0 : UnsafeBufferPointer(start: p, count: n).reduce(n) { $0 + ($1 == 10 ? 1 : 0) } }

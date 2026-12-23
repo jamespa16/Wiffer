@@ -11453,15 +11453,145 @@
 50451-50451	declref	() -> () | u
 50461-50461	declref	[Swift.Int] | l
 50461-50461	load	[Swift.Int]
+50534-50534	constructor_ref_call	(start: Swift.UnsafePointer<Swift.UInt8>?, count: Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8>
+50534-50534	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>.Type) -> (Swift.UnsafePointer<Swift.UInt8>?, Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8> | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:71820<Swift.UInt8>
+50534-50534	type	Swift.UnsafeBufferPointer<Swift.UInt8>.Type
+50534-50572	call	Swift.UnsafeBufferPointer<Swift.UInt8>
+50534-50574	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.UInt8) throws -> Swift.Int) throws -> Swift.Int
+50534-50610	call	Swift.Int
+50561-50561	declref	Swift.UnsafePointer<Swift.UInt8> | p
+50561-50561	inject_into_optional	Swift.UnsafePointer<Swift.UInt8>?
+50571-50571	declref	Swift.Int | n
+50574-50574	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>) -> (Swift.Int, (Swift.Int, Swift.UInt8) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<Swift.UnsafeBufferPointer<Swift.UInt8>, Swift.Int>
+50581-50581	declref	Swift.Int | n
+50584-50610	closure	(Swift.Int, Swift.UInt8) -> Swift.Int | captures()
+50584-50610	function_conversion	(Swift.Int, Swift.UInt8) throws -> Swift.Int
+50586-50586	declref	Swift.Int | $0
+50586-50608	binary	Swift.Int
+50589-50589	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+50589-50589	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+50589-50589	type	Swift.Int.Type
+50592-50592	declref	Swift.UInt8 | $1
+50592-50598	binary	Swift.Bool
+50592-50607	ternary	Swift.Int
+50595-50595	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Integers.swift:71092<Swift.UInt8, Swift.Int>
+50595-50595	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.Bool
+50595-50595	type	Swift.UInt8.Type
+50598-50598	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+50603-50603	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+50607-50607	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+50677-50677	constructor_ref_call	(start: Swift.UnsafePointer<Swift.UInt8>?, count: Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8>
+50677-50677	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>.Type) -> (Swift.UnsafePointer<Swift.UInt8>?, Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8> | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:71820<Swift.UInt8>
+50677-50677	type	Swift.UnsafeBufferPointer<Swift.UInt8>.Type
+50677-50715	call	Swift.UnsafeBufferPointer<Swift.UInt8>
+50677-50717	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.UInt8) throws -> Swift.Int) throws -> Swift.Int
+50677-50753	call	Swift.Int
 5070-5070	declref	main.MtTJ | a
+50704-50704	declref	Swift.UnsafeMutablePointer<Swift.UInt8> | p
+50704-50704	inject_into_optional	Swift.UnsafePointer<Swift.UInt8>?
+50704-50704	pointer_to_pointer	Swift.UnsafePointer<Swift.UInt8>
+50714-50714	declref	Swift.Int | n
+50717-50717	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>) -> (Swift.Int, (Swift.Int, Swift.UInt8) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<Swift.UnsafeBufferPointer<Swift.UInt8>, Swift.Int>
+50724-50724	declref	Swift.Int | n
+50727-50753	closure	(Swift.Int, Swift.UInt8) -> Swift.Int | captures()
+50727-50753	function_conversion	(Swift.Int, Swift.UInt8) throws -> Swift.Int
+50729-50729	declref	Swift.Int | $0
+50729-50751	binary	Swift.Int
+50732-50732	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+50732-50732	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+50732-50732	type	Swift.Int.Type
+50735-50735	declref	Swift.UInt8 | $1
+50735-50741	binary	Swift.Bool
+50735-50750	ternary	Swift.Int
+50738-50738	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Integers.swift:71092<Swift.UInt8, Swift.Int>
+50738-50738	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.Bool
+50738-50738	type	Swift.UInt8.Type
+50741-50741	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+50746-50746	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+50750-50750	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 508-508	collection_upcast	[main.PaTI]
 508-508	declref	[main.XaTI] | a
 508-508	erasure	main.PaTI
 508-512	binary	[main.PaTI]
+50820	pattern_named	[Swift.UInt8] | a
+50828-50828	constructor_ref_call	(start: Swift.UnsafePointer<Swift.UInt8>?, count: Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8>
+50828-50828	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>.Type) -> (Swift.UnsafePointer<Swift.UInt8>?, Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8> | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:71820<Swift.UInt8>
+50828-50828	type	Swift.UnsafeBufferPointer<Swift.UInt8>.Type
+50828-50866	call	Swift.UnsafeBufferPointer<Swift.UInt8>
+50828-50868	dot_syntax_call	((Swift.UInt8) -> Swift.Bool) -> [Swift.UInt8]
+50828-50886	call	[Swift.UInt8]
+50855-50855	declref	Swift.UnsafeMutablePointer<Swift.UInt8> | p
+50855-50855	inject_into_optional	Swift.UnsafePointer<Swift.UInt8>?
+50855-50855	pointer_to_pointer	Swift.UnsafePointer<Swift.UInt8>
+50865-50865	declref	Swift.Int | n
+50868-50868	declref	(__owned Swift.UnsafeBufferPointer<Swift.UInt8>) -> ((Swift.UInt8) -> Swift.Bool) -> [Swift.UInt8] | vendor/swift-stdlib/core/Sequence.swift:27556<Swift.UnsafeBufferPointer<Swift.UInt8>, Swift.Never>
+50875-50886	closure	(Swift.UInt8) -> Swift.Bool | captures()
+50877-50877	declref	Swift.UInt8 | $0
+50877-50883	binary	Swift.Bool
+50880-50880	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Integers.swift:71092<Swift.UInt8, Swift.Int>
+50880-50880	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.Bool
+50880-50880	type	Swift.UInt8.Type
+50883-50883	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+50896-50896	declref	[Swift.UInt8] | a
+50896-50898	member_ref	Swift.Int | vendor/swift-stdlib/core/Array.swift:33516<Swift.UInt8>
+50970-50970	constructor_ref_call	(start: Swift.UnsafePointer<Swift.UInt8>?, count: Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8>
+50970-50970	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>.Type) -> (Swift.UnsafePointer<Swift.UInt8>?, Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8> | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:71820<Swift.UInt8>
+50970-50970	type	Swift.UnsafeBufferPointer<Swift.UInt8>.Type
+50970-51008	call	Swift.UnsafeBufferPointer<Swift.UInt8>
+50970-51010	dot_syntax_call	(where: (Swift.UInt8) throws -> Swift.Bool) throws -> Swift.Bool
+50970-51030	call	Swift.Bool
+50997-50997	declref	Swift.UnsafeMutablePointer<Swift.UInt8> | p
+50997-50997	inject_into_optional	Swift.UnsafePointer<Swift.UInt8>?
+50997-50997	pointer_to_pointer	Swift.UnsafePointer<Swift.UInt8>
 510-510	declref	([main.PaTI].Type) -> ([main.PaTI], [main.PaTI]) -> [main.PaTI] | vendor/swift-stdlib/core/Array.swift:58522<main.PaTI>
 510-510	dot_syntax_call	([main.PaTI], [main.PaTI]) -> [main.PaTI]
 510-510	type	[main.PaTI].Type
+51007-51007	declref	Swift.Int | n
+51010-51010	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>) -> ((Swift.UInt8) throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/SequenceAlgorithms.swift:20087<Swift.UnsafeBufferPointer<Swift.UInt8>>
+51019-51030	closure	(Swift.UInt8) -> Swift.Bool | captures()
+51019-51030	function_conversion	(Swift.UInt8) throws -> Swift.Bool
+51021-51021	declref	Swift.UInt8 | $0
+51021-51027	binary	Swift.Bool
+51024-51024	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Integers.swift:71092<Swift.UInt8, Swift.Int>
+51024-51024	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.Bool
+51024-51024	type	Swift.UInt8.Type
+51027-51027	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+51090-51090	declref	Swift.Int | n
+51090-51095	binary	Swift.Bool
+51090-51179	ternary	Swift.Int
+51092-51092	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/IntegerTypes.swift:406763
+51092-51092	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Bool
+51092-51092	type	Swift.Int.Type
+51095-51095	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+51099-51099	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+51103-51103	constructor_ref_call	(start: Swift.UnsafePointer<Swift.UInt8>?, count: Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8>
+51103-51103	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>.Type) -> (Swift.UnsafePointer<Swift.UInt8>?, Swift.Int) -> Swift.UnsafeBufferPointer<Swift.UInt8> | vendor/swift-stdlib/core/UnsafeBufferPointer.swift:71820<Swift.UInt8>
+51103-51103	type	Swift.UnsafeBufferPointer<Swift.UInt8>.Type
+51103-51141	call	Swift.UnsafeBufferPointer<Swift.UInt8>
+51103-51143	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.UInt8) throws -> Swift.Int) throws -> Swift.Int
+51103-51179	call	Swift.Int
+51130-51130	declref	Swift.UnsafePointer<Swift.UInt8> | p
+51130-51130	inject_into_optional	Swift.UnsafePointer<Swift.UInt8>?
+51140-51140	declref	Swift.Int | n
+51143-51143	declref	(Swift.UnsafeBufferPointer<Swift.UInt8>) -> (Swift.Int, (Swift.Int, Swift.UInt8) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<Swift.UnsafeBufferPointer<Swift.UInt8>, Swift.Int>
+51150-51150	declref	Swift.Int | n
+51153-51179	closure	(Swift.Int, Swift.UInt8) -> Swift.Int | captures()
+51153-51179	function_conversion	(Swift.Int, Swift.UInt8) throws -> Swift.Int
+51155-51155	declref	Swift.Int | $0
+51155-51177	binary	Swift.Int
+51158-51158	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+51158-51158	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+51158-51158	type	Swift.Int.Type
 5116-5116	declref	main.MtTJ | a
+51161-51161	declref	Swift.UInt8 | $1
+51161-51167	binary	Swift.Bool
+51161-51176	ternary	Swift.Int
+51164-51164	declref	(Swift.UInt8.Type) -> (Swift.UInt8, Swift.Int) -> Swift.Bool | vendor/swift-stdlib/core/Integers.swift:71092<Swift.UInt8, Swift.Int>
+51164-51164	dot_syntax_call	(Swift.UInt8, Swift.Int) -> Swift.Bool
+51164-51164	type	Swift.UInt8.Type
+51167-51167	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+51172-51172	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+51176-51176	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
 512-512	declref	[main.PaTI] | r
 512-512	load	[main.PaTI]
 5158-5158	declref	main.MtTJ | m
