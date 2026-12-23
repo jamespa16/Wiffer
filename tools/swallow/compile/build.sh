@@ -4,6 +4,7 @@
 # tools/swallow/silgen/build.sh, which this runs first:
 #   SwlBack    lib/silopt with upstream's optimizer, lib/asm, lib/codegen, lib/sillower
 #   swallow    lib/silgen and this folder
+# and stdlib.list, the library's files, for --stdlib.
 # HEAVY: a command in front of the large parts. MIDDLE, BACK, LAST: other options than -Onone
 # (-Onone -g) for the checker with SIL, the optimizer with the code generator, and the rest.
 set -euo pipefail
@@ -11,6 +12,8 @@ cd "$(dirname "$0")/../../.."
 O=${OUT:-build/silgen}; T=tools/swallow/compile; H=(${HEAVY:-}); SDK="$(xcrun --show-sdk-path)"
 OUT=$O ONLY=middle bash tools/swallow/silgen/build.sh
 FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 -sdk "$SDK" -I "$O")
+# For --stdlib: what `git ls-files` lists, in the same order, but without git.
+find vendor/swift-stdlib -name '*.swift' | LC_ALL=C sort > "$O/stdlib.list"
 newer() { [[ ! -f "$1" || -n "$(find "${@:2}" \( -name '*.swift' -o -name '*.a' \) -newer "$1" | head -1)" ]]; }
 copy() {
   local dir="$1" first="$2" f; shift 2; rm -rf "$dir"; mkdir -p "$dir"
@@ -26,7 +29,7 @@ if newer $O/libSwlBack.a lib/{silopt,asm,codegen,sillower}/*.swift vendor/swift-
   ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" ${BACK:--Onone} -enable-testing -module-name SwlBack \
     -emit-module -emit-module-path $O/SwlBack.swiftmodule -emit-library -static -o $O/libSwlBack.a $O/src4/*.swift 2> $O/back.log || { grep error: $O/back.log | sort -u | head -40; exit 1; }
 fi
-if newer $O/swallow lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline}.swift $O/libSwlMiddle.a $O/libSwlBack.a; then
-  copy $O/src5 "$FRONT@testable import SwlBack; " lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline}.swift
+if newer $O/swallow lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline,load,check}.swift $O/libSwlMiddle.a $O/libSwlBack.a; then
+  copy $O/src5 "$FRONT@testable import SwlBack; " lib/silgen/*.swift $T/*.swift tools/swallow/silroute/{hostfiles/*,silopt/outline,load,check}.swift
   swiftc "${FLAGS[@]}" ${LAST:--Onone -g} -module-name swallow -import-objc-header hosttest/host.h $O/src5/*.swift $O/libSwlBack.a $O/libSwlMiddle.a $O/libSwlFront.a -o $O/swallow 2> $O/swallow.log || { grep error: $O/swallow.log | sort -u; exit 1; }
 fi
