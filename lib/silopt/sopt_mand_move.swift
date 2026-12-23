@@ -746,18 +746,29 @@ private func soptPostOrder(_ f: Function) -> [BasicBlock] {
 }
 
 let soptMoveOnlyChecker = FunctionPass(name: "sil-move-only-checker") { (f: Function, c: FunctionPassContext) in
+  soptCheckMoves(f, c, checksValues: true, checksAddresses: true)
+}
+/// Upstream's tests run the two halves by themselves.
+let soptMoveOnlyObjectChecker = FunctionPass(name: "sil-move-only-object-checker") { (f: Function, c: FunctionPassContext) in
+  soptCheckMoves(f, c, checksValues: true, checksAddresses: false)
+}
+let soptMoveOnlyAddressChecker = FunctionPass(name: "sil-move-only-address-checker") { (f: Function, c: FunctionPassContext) in
+  soptCheckMoves(f, c, checksValues: false, checksAddresses: true)
+}
+
+private func soptCheckMoves(_ f: Function, _ c: FunctionPassContext, checksValues: Bool, checksAddresses: Bool) {
   if f.wasDeserializedCanonical { return }
   if f.hasSemanticsAttribute("sil.optimizer.moveonly.diagnostic.ignore") { soptCleanUp(f, c); return }
   let errors = SoptMoveErrors(f)
   var values: [SoptMark] = [], addresses: [SoptMark] = []
   for b in f.blocks { for i in b.instructions { if let m = i as? SoptMark, m.type.isObject { values.append(m) } } }
-  if !values.isEmpty {
+  if checksValues && !values.isEmpty {
     completeLifetimes(in: f, c)
     for m in values { if !soptCheckValue(m, errors, c) { errors.notUnderstood(m) } }
     for m in values.reversed() where !errors.hasError(m) { soptRemove(m, c) }
   }
   for b in soptPostOrder(f) { for i in b.instructions.reversed() { if let m = i as? SoptMark, m.type.isAddress { addresses.append(m) } } }
-  if !addresses.isEmpty {
+  if checksAddresses && !addresses.isEmpty {
     completeLifetimes(in: f, c)
     for m in addresses {
       var v = SoptVariable(m, errors, c)
