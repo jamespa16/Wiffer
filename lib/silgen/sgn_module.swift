@@ -118,7 +118,8 @@ extension SgnEmitter {
             guard d.kind == .accessor else { throw SgnError("internal error: a function without a body") }
             let isLazy = d.storage!.modifiers.contains(.lazy) && d.accessorKind == .get, b = try accessorBody(d)
             let s = isLazy ? try named(b, .decl(d)) : try make(b, SgnBodyNames())
-            s.ownStorage = d.storage!.id
+            // A lazy one's first value isn't part of the accessor: it may read another object's.
+            if !(d.accessorKind == .get && d.storage!.modifiers.contains(.lazy)) { s.ownStorage = d.storage!.id }
             if sema.storage(of: d.storage!).read == .inherited, let up = sema.overridden(by: d.storage!) { s.superStorage = up.id }
             try s.emitBody()
         case .allocator, .initializer:

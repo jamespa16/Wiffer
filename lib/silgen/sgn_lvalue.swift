@@ -311,7 +311,8 @@ extension SgnFunction {
                 guard let a = v.value else { return l }
                 let b: Value
                 if v.isAddress {
-                    if !isLoadable(a) { return l }
+                    // Marked once, not again when it is used.
+                    if !isLoadable(a) { return l.parts.count == 1 && a is MarkUnresolvedNonCopyableValueInst ? SgnLValue(parts: [.value(v, enforcement: -1, isRValue: false)], kind: .borrowedObject, type: l.type) : l }
                     b = try loadBorrow(a)
                 } else if a.bridged.getOwnership() == .Owned { b = try beginBorrow(a) } else { return l }
                 push(.endBorrow(b))
