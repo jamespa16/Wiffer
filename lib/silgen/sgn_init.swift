@@ -248,7 +248,7 @@ extension SgnFunction {
             if let to { try into(SgnRValue(t, v), to); return .inContext }
             return v
         }
-        if own.hasErrors { throw error("the initial value of '\(types.text(d.name))' has errors") }
+        if own.hasErrors || own.root < 0 { throw error("the initial value of '\(types.text(d.name))' has errors") }
         let saved = (body, bodyNames)
         body = own
         bodyNames = names(own, .initialValue(d))

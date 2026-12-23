@@ -18,7 +18,8 @@ extension SgnEmitter {
             let made = signature(sig).node.requirements.map { r -> NsilRequirement in
                 switch r {
                 case .conformance(let s, let p): return .conformance(named(s), p)
-                case .superclass(let s, let t): return .superclass(named(s), named(t))
+                // What isn't `Self` belongs to the function around it.
+                case .superclass(let s, let t): return .superclass(named(s), openedOuter.isNull ? t : openedOuter.mapTypeIntoEnvironment(t))
                 case .sameType(let s, let t): return .sameType(named(s), named(t))
                 case .layout(let s, let name, let isClass): return .layout(named(s), name: name, isClass: isClass)
                 }
@@ -35,9 +36,11 @@ extension SgnEmitter {
         return ast.archetype(.opened, named(type(inner)), own, id: openedNumbers[key]!)
     }
     /// The checker numbers what is open by its place in a body: another body's are others.
-    func enter(_ b: SwlBody) {
+    func enter(_ b: SwlBody, _ outer: BridgedGenericSignature) {
         let id = ObjectIdentifier(b)
         if openedBody == id { return }
+        openedOuter = outer
+        openedSignatures = [:]
         openedBody = id
         openedTypes = [:]
     }

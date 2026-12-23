@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../../.."
 O=${OUT:-build/silgen}; T=tools/swallow/silgen; H=(${HEAVY:-}); SDK="$(xcrun --show-sdk-path)"
 FLAGS=(-wmo -parse-as-library -package-name swallow -swift-version 5 -sdk "$SDK" -I "$O")
 mkdir -p $O
-newer() { [[ ! -f "$1" || -n "$(find "${@:2}" -name '*.swift' -newer "$1" | head -1)" ]]; }
+newer() { [[ ! -f "$1" || -n "$(find "${@:2}" \( -name '*.swift' -o -name '*.a' \) -newer "$1" | head -1)" ]]; }
 # copy DIR PREFIX FILE...: the files as they are when compiled for Embedded Swift
 copy() {
   local dir="$1" first="$2" f; shift 2; rm -rf "$dir"; mkdir -p "$dir"

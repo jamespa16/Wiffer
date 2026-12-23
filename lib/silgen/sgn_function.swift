@@ -197,9 +197,9 @@ final class SgnFunction {
     var fb: BridgedFunction { f.bridged }
     func environment(_ t: BridgedASTType) -> BridgedASTType { sig.isNull ? t : sig.mapTypeIntoEnvironment(t) }
     /// The formal type in the function's environment.
-    func formal(_ t: SwlType) -> BridgedASTType { e.enter(body); return environment(e.type(t)) }
+    func formal(_ t: SwlType) -> BridgedASTType { e.enter(body, sig); return environment(e.type(t)) }
     /// How a value of the type is held by itself.
-    func lowered(_ t: SwlType) -> BridgedType { e.enter(body); return BridgedType(environment(e.lowered(t, sig))) }
+    func lowered(_ t: SwlType) -> BridgedType { e.enter(body, sig); return BridgedType(environment(e.lowered(t, sig))) }
     func isTrivial(_ t: BridgedType) -> Bool { t.isTrivial(fb) }
     func isLoadable(_ t: BridgedType) -> Bool { t.isLoadable(fb) }
     func isLoadable(_ v: Value) -> Bool { isLoadable(v.bridged.getType()) }

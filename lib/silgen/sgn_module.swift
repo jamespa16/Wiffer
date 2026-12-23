@@ -124,9 +124,11 @@ extension SgnEmitter {
         case .defaultArgument:
             if let v = property(d, Int(c.index)) { return try make(none, SgnBodyNames()).emitStoredDefault(v) }
             guard let b = sema.checkDefaultArgument(of: d, Int(c.index)) else { throw SgnError("internal error: no default argument") }
+            if b.root < 0 { throw SgnError("the source has errors") }
             try named(b, .defaultArgument(d, Int(c.index))).emitValue(b.root)
         case .initialValue:
             guard !d.modifiers.contains(.lazy), let b = sema.checkInitializer(of: d) else { return try make(none, SgnBodyNames()).emitNoValue() }
+            if b.root < 0 { throw SgnError("the source has errors") }
             try named(b, .initialValue(d)).emitValue(b.child(b.root, 1))
         }
     }

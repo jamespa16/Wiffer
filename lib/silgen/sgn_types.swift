@@ -27,6 +27,8 @@ final class SgnEmitter {
     /// Types with something opened in them, of the body that is being made.
     var openedTypes: [SwlType: BridgedASTType] = [:]
     var openedBody: ObjectIdentifier?
+    /// The parameters of the function that opens them.
+    var openedOuter = BridgedGenericSignature()
     var openedNumbers: [SgnOpening: Int] = [:]
     var openedSignatures: [SwlType: BridgedGenericSignature] = [:]
     var hasOpened = false

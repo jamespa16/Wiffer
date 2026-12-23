@@ -822,6 +822,7 @@ extension SgnFunction {
         let node = body[id], d = sema.decls[Int(node.decl)], subs = arguments(id), t = type(id)
         // Literals are made where the call is.
         if let own = e.callSideDefault(d, Int(node.value)) {
+            if own.root < 0 { throw error("internal error: a default argument without a value", id) }
             let saved = (body, bodyMap, callSite)
             let site = callSite ?? (body: body, node: id)
             defer { (body, bodyMap, callSite) = saved }
