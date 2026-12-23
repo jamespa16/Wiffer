@@ -421,6 +421,8 @@ func buildKeyTests(_ t: Tests) {
     t.check(keys(.upstream, asm, changing: [("lib/asm/a.swift", "x")])["hi"] != keys(.upstream, asm)["hi"], "the assembler's sources")
     t.check(keys(.upstream, route, changing: [("lib/sillower/s.swift", "x")])["hi"] != keys(.upstream, route)["hi"], "the SIL route's sources")
     t.check(keys(.upstream, all, changing: [("lib/silopt/s.swift", "x")])["hi"] != keys(.upstream, all)["hi"], "the passes' sources")
+    t.check(keys(.upstream, all, changing: [("lib/silopt/tests/silopt_library.swift", "x")])["hi"] != keys(.upstream, all)["hi"], "what of the passes' tests is in silroute")
+    t.check(keys(.upstream, all, changing: [("lib/silopt/tests/other.swift", "x")])["hi"] == keys(.upstream, all)["hi"], "but not the rest")
     t.check(keys(.upstream, route, changing: [("lib/silopt/s.swift", "x")])["hi"] == keys(.upstream, route)["hi"], "which the route alone doesn't need")
     t.check(keys(.upstream, all)["hi"] == keys(.upstream, ours)["hi"], "the programs are the same with 1 and all")
 
