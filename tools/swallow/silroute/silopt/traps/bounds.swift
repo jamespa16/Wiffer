@@ -101,7 +101,7 @@ case 19: sliceCount(a[min(k, count)...])
 case 20: contiguous(ContiguousArray(a), x, y)
 case 21: pairs(a, b); pairs(b, a)
 case 22: whileLoop(a, x, y)
-case 23: if x <= y { untilLoop(a, x, y) } else { untilLoop(a, 0, y) }
+case 23: untilLoop(a, x, y)  // From behind `y` it runs into the end of the array.
 case 24: strides(a, x, y)
 case 25: backwards(a, x, y)
 case 26: shared = a; global(x, y)

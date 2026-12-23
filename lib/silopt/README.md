@@ -29,6 +29,9 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
 | `sopt_semantic_arc.swift` | `semantic-arc-opts`: copies of a guaranteed argument that only meet in phis and aggregates |
 | `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
+| `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
+| `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
+| `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
@@ -67,6 +70,16 @@ for e in manager.errors { ... }                     // with options.verifyEach
   of all three, from the text of the whole standard library); `typeLayout` and
   the other closures in `SoptOptions` are questions for a code generator, with a safe
   answer if nobody sets them.
+- `dropsDebugInfo` erases the `debug_value`s of a body as soon as it is loaded. Most passes look at
+  every instruction, and debug variables are many: cat's SIL text is half as long without. No
+  code changes by it; `silroute` sets it unless `SILROUTE_DEBUGINFO=1`.
+- With `watchesCalls = true` the manager keeps an eye on calls that a pass erases. `lostCalls` has
+  those that may write memory or destroy something, and that were not inlined, in a block that
+  went, or replaced by another call from the same place. `silroute object ... --outline`
+  fails if there is one. A check of an index isn't in it: it only traps.
+- What was erased is only freed in `flushDeleted()`, after the pass, and everything that is known
+  about the function goes first. With `verifyEach`, a pass that erased something without
+  saying that the function changed is an error.
 - `maxPasses` and `maxSubpasses` stop early, to find the change that breaks something, and
   `disabledPasses` and `simplifyOnly` are upstream's `-sil-disable-pass` and
   `-simplify-instruction`.
@@ -179,6 +192,10 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   addresses, and doesn't bring back an owned value that something consumed. It splits a load
   that several borrows use, where upstream keeps it.
 - `simplify-cfg` doesn't thread jumps through checked casts.
+- `loop-rotate` has no options for loops of one block or without a limit on size.
+- `bcopts` asks for more than upstream before a check goes or moves, and leaves out what only helps
+  LLVM; the top of `sopt_bounds.swift` has the list. A check that moves in front of a loop
+  can still trap before output that the loop would have made, as with swiftc.
 - `lower-aggregate-instrs` splits only what upstream's size limit allows; a value type with a
   `deinit` stays whole there and in SROA.
 - The `devirtualizer` pass looks at calls only, not at `partial_apply`, and doesn't use the exact
@@ -239,6 +256,11 @@ variables that help there are at the top of `tools/swallow/silroute/silopt/optim
 `WIFFER_SILOPT=all` the kernel as well (`wbuild --compiler sil-route --silopt 1|all`). After
 linking, `silroute check` looks whether all that the optimized functions use is in the program:
 `--outline` writes what that is after the passes, before the lowering sees the module.
+
+`tools/swallow/silroute/silopt/traps.sh` runs loops over arrays (`traps/bounds.swift`) with ranges
+that trap at the first, a middle or the last index, are empty or overflow, as built by swiftc
+with -Onone and -Osize and by us. Ours has to trap exactly if the first does, and may lose no more
+output before the trap than the second.
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and

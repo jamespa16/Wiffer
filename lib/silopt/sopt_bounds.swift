@@ -269,15 +269,15 @@ private struct SoptBoundsChecks {
   }
 
   mutating func removeRedundant(in block: BasicBlock) {
-    var seen: Set<Key> = [], changed = Changed()
+    var seen: Set<Key> = [], seenStorage: Set<Key> = [], changed = Changed()
     for i in block.instructions {
       if let s = SoptStorageCheck(i) {
-        if !seen.insert(Key(s)).inserted { context.erase(instruction: i) }
+        if !seenStorage.insert(Key(s)).inserted { context.erase(instruction: i) }
         continue
       }
       note(i, &changed)
       if changed.all {
-        seen = seen.filter { $0.kind < 0 }
+        seen = []
         changed = Changed()
         continue
       }
