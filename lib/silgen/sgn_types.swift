@@ -54,6 +54,8 @@ final class SgnEmitter {
     /// For sgn_library.swift: functions that are only declared, by name; those with a name
     /// for the linker; what makes other functions; and whose conformance is whose.
     var isOnDemand = false
+    /// What is behind the opaque types that a declaration returns, by its number, and types with that in them.
+    var underlyingTypes: [Int32: [SwlType]] = [:], expandedTypes: [SwlType: SwlType] = [:]
     var waiting: [String: SgnConstant] = [:], runtimeNames: [String: SgnConstant] = [:], later: [String: SgnLater] = [:]
     var conformanceOrigin: [UnsafeMutableRawPointer: SwlConformance] = [:]
     /// Functions that `load` made, until its caller has seen them.
@@ -171,7 +173,9 @@ final class SgnEmitter {
         case .integer: return ast.integerType(types.integerValue(t))
         case .packExpansion: return ast.packExpansion(pattern: operand(0), count: operand(1))
         case .pack: return ast.packType((0..<types.operandCount(t)).map { operand($0) })
-        case .opaque: return unsupported(t)
+        case .opaque:
+            let u = expanded(t)
+            return u == t ? unsupported(t) : type(u)
         case .dynamicSelf: return ast.dynamicSelfType(operand(0))
         case .lvalue: return operand(0)
         }

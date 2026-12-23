@@ -109,6 +109,10 @@ extension SgnFunction {
             if v.type != to, types.kind(t) == .metatype, lowered(types.typeOperand(t, 0)).ast.sgnIsReference { return SgnRValue(t, try upcast(v, to)) }
             return SgnRValue(t, try converted(v, to))
         case .erasure: return SgnRValue(t, try erasure(child(), t, want))
+        // The same type here; a function would have to be made one of the most general kind.
+        case .underlyingToOpaque:
+            if types.kind(t) == .function { throw unsupported("an opaque type with a function behind it", id) }
+            return try emit(child(), want)
         case .derivedToBase:
             let v = try single(try emit(child(), want.ofProjection))
             return SgnRValue(t, try upcast(v, lowered(t)))

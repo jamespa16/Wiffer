@@ -491,6 +491,12 @@ extension SgnEmitter {
         }
     }
     func results(_ t: SwlType, _ sig: BridgedGenericSignature) -> [BridgedResultInfo] {
+        // What is behind `some P` is returned like a type that isn't known.
+        if types.kind(t) == .opaque {
+            let l = ast.lower(type(t), opaquePattern: true)
+            return [BridgedResultInfo(l.canonical, .Indirect)]
+        }
+        if types.kind(t) == .tuple, types.contains(t, { self.types.kind($0) == .opaque }) { return types.tupleElements(t).flatMap { results($0.type, sig) } }
         leaves(lowered(t, sig)).map {
             let p = properties($0, sig)
             return BridgedResultInfo($0.canonical, p.contains(.addressOnly) ? .Indirect : p.contains(.trivial) ? .Unowned : .Owned)

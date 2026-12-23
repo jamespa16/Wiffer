@@ -83,8 +83,8 @@ extension SgnFunction {
     /// The formal type of a node, in terms of this function's parameters.
     func type(_ id: Int32) -> SwlType { mapped(body[id].type) }
     func mapped(_ t: SwlType) -> SwlType {
-        guard let m = bodyMap, !t.isNone else { return t }
-        return sema.substitute(t, m.params, m.arguments)
+        guard let m = bodyMap, !t.isNone else { return e.expanded(t) }
+        return e.expanded(sema.substitute(t, m.params, m.arguments))
     }
     func arguments(_ id: Int32) -> [SwlType] { e.arguments(mapped(body[id].subs)) }
     func objectType(_ t: SwlType) -> SwlType { types.kind(t) == .lvalue ? types.typeOperand(t, 0) : t }
