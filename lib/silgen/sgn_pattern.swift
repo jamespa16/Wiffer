@@ -286,6 +286,7 @@ extension SgnFunction {
             let d = sema.decls[Int(node.decl)]
             return try initialization(d, isLet: d.modifiers.contains(.let), isUninitialized: isUninitialized)
         case .tuplePattern:
+            if isTooDeep { throw error("patterns nested too deeply", id) }
             var parts: [SgnInit] = []
             for c in body.children(id) { parts.append(try initialization(pattern: c, failure, isUninitialized: isUninitialized)) }
             return SgnTupleInit(parts)
@@ -495,7 +496,7 @@ final class SgnMatch {
     fileprivate func dispatch(_ rows: [SgnRow], _ args: [SgnMatched], _ outer: @escaping Failure) throws(SgnError) {
         s.depth += 1
         defer { s.depth -= 1 }
-        if s.depth > SgnFunction.maxDepth { throw s.error("patterns nested too deeply", node) }
+        if s.isTooDeep { throw s.error("patterns nested too deeply", node) }
         if rows.isEmpty { return try s.unreachable() }
         var first = 0
         while true {
@@ -621,7 +622,7 @@ final class SgnMatch {
     private func take(_ pattern: Int32, _ v: SgnValue) throws(SgnError) {
         s.depth += 1
         defer { s.depth -= 1 }
-        if s.depth > SgnFunction.maxDepth { throw s.error("patterns nested too deeply", node) }
+        if s.isTooDeep { throw s.error("patterns nested too deeply", node) }
         let q = plain(pattern)
         if q < 0 { return }
         let n = s.body[q]

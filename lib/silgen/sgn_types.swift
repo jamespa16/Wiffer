@@ -60,6 +60,16 @@ final class SgnEmitter {
     var fresh: [Function] = []
     /// What couldn't be made, with where it was.
     var errors: [SgnError] = []
+    /// Bytes of the stack that emitModule and load are called on; the client says so if it
+    /// has more than a Wiffer program's 1 MiB, along with SwlLimits(stack:). Nested source
+    /// can use half of it, and is an error from there on. The other half is for what isn't
+    /// checked: types and names, whose depth the checker limits, and the client's frames.
+    var stack = 1 << 20
+    private var stackStart: UInt = 0
+    private static func stackNow() -> UInt { var here: UInt8 = 0; return withUnsafeMutablePointer(to: &here) { UInt(bitPattern: $0) } }
+    func beginStack() { stackStart = SgnEmitter.stackNow() }
+    /// Frames differ a lot between builds, so that levels alone say little.
+    var isStackUsed: Bool { let now = SgnEmitter.stackNow(); return now < stackStart && stackStart - now > UInt(max(0, stack / 2)) }
     /// What the types mention that nothing here represents.
     var unsupportedTypes: Set<String> = []
 

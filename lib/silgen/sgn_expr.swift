@@ -9,7 +9,7 @@ extension SgnFunction {
         depth += 1
         let place = location, end = ending
         defer { depth -= 1; location = place; ending = end }
-        if depth > SgnFunction.maxDepth { throw error("expression nested too deeply", id) }
+        if isTooDeep { throw error("expression nested too deeply", id) }
         // What follows a call that doesn't return is still made, and removed later.
         if block == nil { block = makeBlock() }
         locate(id)
@@ -242,6 +242,7 @@ extension SgnFunction {
         }
         let node = body[id]
         if node.kind == .tuple {
+            if isTooDeep { throw error("expression nested too deeply", id) }
             for c in body.children(id) { try ignored(c) }
             return
         }
@@ -824,6 +825,7 @@ extension SgnFunction {
         }
     }
     private func destinations(_ id: Int32, _ out: inout [(SgnLValue?, Int)], _ at: Int32) throws(SgnError) {
+        if isTooDeep { throw error("expression nested too deeply", id) }
         for c in body.children(id) {
             let s = stripped(c)
             switch body[s].kind {

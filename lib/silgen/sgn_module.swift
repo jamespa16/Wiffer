@@ -11,6 +11,7 @@ extension SgnEmitter {
 
     /// Everything that a module declares. `main`: the file whose statements run, or -1.
     func emitModule(main: Int32 = -1) {
+        beginStack()
         mainFile = main
         let files = sema.front.modules.first { $0.name == types.text(mainModule.name) }?.files ?? []
         if let file = files.first(where: { Int32($0.index) == main }) {
@@ -61,6 +62,16 @@ extension SgnEmitter {
             // Its callers stay right: somebody else has to have it.
             module.eraseBody(f)
             f.nsilLinkage = .PublicExternal
+        }
+    }
+
+    /// Makes a function's body, or leaves it to somebody else. `make` has the SgnFunction to
+    /// itself: that refers to the body, so it has to be gone before the body is.
+    func fill(_ f: Function, _ make: () throws(SgnError) -> Void) throws(SgnError) {
+        do throws(SgnError) { try make() } catch {
+            module.eraseBody(f)
+            f.nsilLinkage = .PublicExternal
+            throw error
         }
     }
 
@@ -696,12 +707,7 @@ extension SgnEmitter {
         guard let f = module.makeFunction(name, lowered, linkage: .Private) else { throw SgnError("internal error: not a function type: \(name)") }
         f.nsilThunkKind = .IsThunk
         let i = SgnConstantInfo(base, name, own.shape, lowered, t.invocationSignature)
-        let s = SgnFunction(self, f, i, SwlBody(owner: d, file: -1), owner: d)
-        do throws(SgnError) { try s.emitOverride(derived) } catch {
-            module.eraseBody(f)
-            f.nsilLinkage = .PublicExternal
-            throw error
-        }
+        try fill(f) { () throws(SgnError) in try SgnFunction(self, f, i, SwlBody(owner: d, file: -1), owner: d).emitOverride(derived) }
         return f
     }
 
@@ -775,12 +781,7 @@ extension SgnEmitter {
             f.nsilSerialized = .IsSerialized
             f.nsilFlags.insert(.isTransparent)
             f.nsilThunkKind = .IsThunk
-            let s = SgnFunction(self, f, SgnConstantInfo(k, name, shape(k), lowered, BridgedGenericSignature()), SwlBody(owner: d, file: -1), owner: d)
-            do throws(SgnError) { try s.emitSelfConformance(p, k) } catch {
-                module.eraseBody(f)
-                f.nsilLinkage = .PublicExternal
-                throw error
-            }
+            try fill(f) { () throws(SgnError) in try SgnFunction(self, f, SgnConstantInfo(k, name, shape(k), lowered, BridgedGenericSignature()), SwlBody(owner: d, file: -1), owner: d).emitSelfConformance(p, k) }
             entries.append(BridgedWitnessTableEntry.createMethod(member(k), OptionalBridgedFunction(obj: f.bridged.obj)))
         }
         let table = module.makeWitnessTable(made, linkage: tableLinkage, entries: entries)
@@ -895,12 +896,7 @@ extension SgnEmitter {
         let i = SgnConstantInfo(k, name, shape, lowered, sig)
         let args = arguments
         func body() throws(SgnError) {
-            let s = SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context)
-            do throws(SgnError) { try s.emitWitness(target, args) } catch {
-                module.eraseBody(f)
-                f.nsilLinkage = .PublicExternal
-                throw error
-            }
+            try fill(f) { () throws(SgnError) in try SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context).emitWitness(target, args) }
         }
         if isOnDemand {
             later[name] = SgnLater(module: mainModule) { [unowned(unsafe) self] in attempt(name, body) }

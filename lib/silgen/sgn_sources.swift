@@ -125,6 +125,8 @@ extension SgnFunction {
         // A parameter begins with its label.
         guard d.isParameter, let f = e.file(d.file), d.offset >= 0 else { return move(to: d.offset) }
         let name = Array(types.text(d.name).utf8), end = f.source.count
+        // What the compiler derives has its own text, longer than the file perhaps.
+        guard !isDerived, Int(d.offset) < end else { return }
         func isPart(_ i: Int) -> Bool { let c = f.source[i]; return c >= 0x80 || c == 0x5F || (c | 0x20) &- 0x61 < 26 || c &- 0x30 < 10 }
         var at = Int(d.offset)
         for _ in 0..<2 {

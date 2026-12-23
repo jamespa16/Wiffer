@@ -123,6 +123,7 @@ extension SgnFunction {
         }
         func several(_ a: SgnArg, _ k: Int, _ pattern: SwlType, _ flags: SwlParamFlags) throws(SgnError) {
             guard isTuple(pattern), !flags.contains(.inout) else { return try one(a, k, pattern, flags) }
+            if isTooDeep { throw error("expression nested too deeply") }
             var at = k
             let inner = types.tupleElements(pattern)
             if case .node(let id) = a, body[stripped(id)].kind == .tuple {

@@ -88,6 +88,7 @@ func megabytes() -> Int {
 
     static func sil(_ sema: SwlSema, _ name: String, _ output: String, _ isLibrary: Bool) {
         let start = seconds(), e = SgnEmitter(sema, moduleName: name)
+        e.stack = 512 << 20
         let files = sema.front.modules.first { $0.name == name }?.files ?? []
         let main = isLibrary ? nil : files.count == 1 ? files[0] : files.first { $0.path == "main.swift" || $0.path.hasSuffix("/main.swift") }
         e.emitModule(main: main.map { Int32($0.index) } ?? -1)

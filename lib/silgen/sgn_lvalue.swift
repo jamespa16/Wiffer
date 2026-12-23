@@ -211,7 +211,7 @@ extension SgnFunction {
     func lvalue(_ id: Int32, _ kind: SgnAccessKind) throws(SgnError) -> SgnLValue {
         depth += 1
         defer { depth -= 1 }
-        if depth > SgnFunction.maxDepth { throw error("expression nested too deeply", id) }
+        if isTooDeep { throw error("expression nested too deeply", id) }
         let node = body[id]
         switch node.kind {
         case .paren, .inoutRef, .load, .unsafeExpr, .tryExpr, .borrow: return try lvalue(body.child(id, 0), kind)

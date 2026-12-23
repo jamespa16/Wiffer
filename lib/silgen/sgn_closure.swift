@@ -53,31 +53,32 @@ extension SgnFunction {
         if captures.count < 2 { return captures }
         var out: [SwlDecl] = [], seen: Set<Int32> = [], entered: Set<Int32> = []
         let b = b ?? body, given = Set(captures.map(\.id))
-        func walk(_ b: SwlBody, _ depth: Int) {
-            var work = [depth == 0 ? root : b.root]
-            while let id = work.popLast() {
-                guard id >= 0 else { continue }
-                let n = b[id]
-                switch n.kind {
-                case .superRef: if let d = b.selfDecl, given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
-                case .declRef where n.decl >= 0:
-                    let d = sema.decls[Int(n.decl)]
-                    if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
-                    if d.kind == .function, d.isLocal, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
-                    for a in localAccessors(d) + (e.isLocalLazy(d) ? [e.accessor(d, .get)] : []) where depth < SgnFunction.maxDepth && entered.insert(a.id).inserted { if let inner = nested(a) { walk(inner, depth + 1) } }
-                case .localDecl where n.decl >= 0:
-                    // What it captures counts where it is declared.
-                    let d = sema.decls[Int(n.decl)]
-                    if d.kind == .function, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
-                default: break
-                }
-                work += b.children(id).reversed()
-                // What `root` itself holds is evaluated outside, and `[self]` counts where it is used.
-                if n.kind == .closure || n.kind == .autoclosure && n.value >= 0, depth > 0 || id != root { for c in b.closures[Int(n.value)].captureList.reversed() { work.append(c.value) } }
+        func nested(_ d: SwlDecl) -> SwlBody? { inner(d, b) }
+        // One list of what is left, not a call for each function: local functions can call
+        // each other in a long row.
+        var work = [(body: b, node: root, isInner: false, function: Int32(-1))]
+        func enter(_ d: SwlDecl) { if !entered.contains(d.id), let inner = nested(d) { work.append((inner, inner.root, true, d.id)) } }
+        while let (b, id, isInner, function) = work.popLast() {
+            guard id >= 0, function < 0 || entered.insert(function).inserted else { continue }
+            let n = b[id]
+            for c in b.children(id).reversed() { work.append((b, c, isInner, -1)) }
+            // What `root` itself holds is evaluated outside, and `[self]` counts where it is used.
+            if n.kind == .closure || n.kind == .autoclosure && n.value >= 0, isInner || id != root { for c in b.closures[Int(n.value)].captureList.reversed() { work.append((b, c.value, isInner, -1)) } }
+            // The functions' own come before the rest: they are last in the list.
+            switch n.kind {
+            case .superRef: if let d = b.selfDecl, given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
+            case .declRef where n.decl >= 0:
+                let d = sema.decls[Int(n.decl)]
+                if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
+                for a in (localAccessors(d) + (e.isLocalLazy(d) ? [e.accessor(d, .get)] : [])).reversed() { enter(a) }
+                if d.kind == .function, d.isLocal { enter(d) }
+            case .localDecl where n.decl >= 0:
+                // What it captures counts where it is declared.
+                let d = sema.decls[Int(n.decl)]
+                if d.kind == .function { enter(d) }
+            default: break
             }
         }
-        func nested(_ d: SwlDecl) -> SwlBody? { inner(d, b) }
-        walk(b, 0)
         // What only the checker knows of.
         for d in captures where seen.insert(d.id).inserted { out.append(d) }
         return out
