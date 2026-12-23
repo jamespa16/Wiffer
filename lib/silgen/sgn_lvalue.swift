@@ -823,9 +823,13 @@ extension SgnFunction {
     /// Into `weak`, `unowned` or `unmanaged` memory.
     func storeReference(_ v: SgnValue, _ to: Value, isInit: Bool) throws(SgnError) {
         // It is given up here, but not taken.
-        let given = v.value!
+        var given = v.value!
         if v.hasCleanup { try forward(v.cleanup) }
         let t = to.bridged.getType()
+        // `weak var x = c`: the checker's tree gives `x` the optional type, but not the value.
+        if t.ast.node.kind == .weakStorage, !given.bridged.getType().ast.isOptional() {
+            given = try enumValue(BridgedType(t.ast.node.children[0]), someIndex, given)
+        }
         switch t.ast.node.kind {
         case .weakStorage: try ends(.storeWeakInst, [given, to], isInit ? 1 << UInt32(NsilBit.initialize) : 0)
         case .unownedStorage:

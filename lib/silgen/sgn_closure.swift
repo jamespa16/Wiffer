@@ -401,7 +401,7 @@ extension SgnFunction {
             case .constant:
                 let own = lowered(e.captureType(c))
                 if !t.isAddress() {
-                    if t.ast.node.kind.isReference || isImmediate { out.append(try lent(v, isImmediate)) } else { out.append(managed(try copy(v))) }
+                    if t.ast.node.kind.isReference || isImmediate { out.append(try lent(v, isImmediate && !t.ast.node.kind.isReference)) } else { out.append(managed(try copy(v))) }
                     continue
                 }
                 if own.ast.node.kind.isReference {
