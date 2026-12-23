@@ -289,7 +289,10 @@ def diff(argv):
         elif a == '--allow': allow = [re.fullmatch(r'(\w+)\t(.*)\t([^\t]*)', l.rstrip('\n')).groups() for l in open(next(it)) if l.strip() and not l.startswith('#')]
         else: rest.append(a)
     theirs, mine = oracle.load(rest[0]), oracle.load(rest[1])
-    for v in theirs.values(): v[:] = [sugared(t) for t in v]
+    # The type's path is in the fact already, and a demangled name has it in many ways.
+    bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
+    for v in theirs.values(): v[:] = [bare(sugared(t)) for t in v]
+    for v in mine.values(): v[:] = [bare(t) for t in v]
     places = shims()
     for v in mine.values():
         for i, t in enumerate(v):

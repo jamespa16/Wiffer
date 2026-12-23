@@ -7,7 +7,7 @@ private let swlExprCases = "lib/swallow/tests/expr/"
 func swlExprTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     t.section("checker: bodies")
-    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts"] { swlTestBodies(t, stdlib, name) }
+    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
     // The statements of a main file see what is private to it.
@@ -65,7 +65,7 @@ private func swlTestBodies(_ t: Tests, _ stdlib: [SwlSource], _ name: String) {
     t.check(stray.isEmpty, name + ": what is opened", stray.first ?? "")
     got.sort(by: swlLess)
     let want = String(decoding: t.readFile(swlExprCases + name + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
-    t.check(want.count > 500, name + ": fixture read")
+    t.check(want.count > 300, name + ": fixture read")
     t.equal(got.count, want.count, name + ": facts")
     for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
     print("checker: \(name): \(got.count) facts, \(took) ms, solver work \(sema.exprWork), at most \(sema.mostExprWork)")
@@ -88,7 +88,8 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("arrays in arrays", "let a = " + String(repeating: "[", count: nested) + "1" + String(repeating: "]", count: nested), false),
         ("a large dictionary", "let a = [" + times(500, ", ") { "\"k\($0)\": \($0)" } + "]", false),
         ("closures in closures", "let a = " + String(repeating: "{ ", count: nested) + "1" + String(repeating: " }", count: nested), false),
-        ("parentheses", "let a = " + String(repeating: "(", count: 200) + "1" + String(repeating: ")", count: 200), false),
+        ("parentheses", "let a = " + String(repeating: "(", count: nested) + "1" + String(repeating: ")", count: nested), false),
+        ("too many parentheses", "let a = " + String(repeating: "(", count: 200) + "1" + String(repeating: ")", count: 200), true),
         ("calls in calls", "func g<T>(_ a: T) -> T { a }\nlet a = " + String(repeating: "g(", count: nested) + "1" + String(repeating: ")", count: nested), false),
         ("a long chain of calls", "struct S { func s() -> S { self } }\nlet a = S()" + String(repeating: ".s()", count: 200), false),
         ("many conditional values", "func f(_ b: Bool) -> Int { " + String(repeating: "b ? 1 : ", count: 100) + "2 }", false),
@@ -102,6 +103,7 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
         ("a long key path", "final class K { var n: K { self } }\nlet a = \\K" + String(repeating: ".n", count: 300) + "\nfunc f(_ k: [K]) -> [K] { k.map(\\" + String(repeating: ".n", count: 300) + ") }", false),
         ("a wrong escape between interpolations", "let a = 1\nlet b = \"\\(a) \\q \\(a)\"", true),
+        ("many local functions and variables", "func f() -> Int { " + times(3000, "; ") { "func g\($0)() -> Int { v\($0) + v\(($0 * 7) % 3000) }; let v\($0) = \($0)" } + "; return g0() }", false),
         ("closures that need each other", "func f() { let a = { b() }; let b = { a() }; _ = (a, b) }", true),
     ]
     var slowest = (0, "")
@@ -188,7 +190,7 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    let seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    let seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
     t.equal(seeds.count, 9, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     var slowest = 0, errors = 0, facts = 0

@@ -317,13 +317,19 @@ extension SwlExprChecker {
         let d = sema.decls[Int(chosen.choice.decl)]
         let params = sema.params(of: d)
         guard i < params.count, let syntax = params[i].syntax?.as(FunctionParameterSyntax.self), let value = syntax.defaultValue?.value else { return }
-        // Only a value whose type says what the parameter is, `= Int.max`, settles it.
-        if value.is(NilLiteralExprSyntax.self) || isTypeOpen(params[i].type, d) == false { return }
-        let found = sema.inferInitializerType(value, SwlTypeScope(decl: d, isSilent: true))
-        if let found, !found.isError, !types.flags(found).contains(.hasParam) { require(.argument, found, type, loc) }
+        if value.is(MacroExpansionExprSyntax.self) || !isTypeOpen(params[i].type, d) { return }
+        if d.isLocal {
+            // What it can use is only known where it is declared.
+            let found = sema.inferInitializerType(value, SwlTypeScope(decl: d, isSilent: true))
+            if let found, !value.is(NilLiteralExprSyntax.self), !found.isError, !types.flags(found).contains(.hasParam) { require(.argument, type, found, loc) }
+            return
+        }
+        let found = sema.defaultArgumentType(of: d, i)
+        let type = params[i].flags.contains(.autoclosure) && types.kind(type) == .function ? result(type) : type
+        if !found.isNone { require(.argument, type, found, loc) }
     }
     private func isTypeOpen(_ t: SwlType, _ d: SwlDecl) -> Bool {
-        let own = sema.genericParams(of: d)
+        let own = sema.contextParams(of: d)
         return own.contains { p in types.contains(t) { $0 == sema.type(of: p) } }
     }
     private func packArguments(_ list: [Int32], _ arguments: [SwlParam], _ expansion: SwlType, _ loc: SwlLoc) -> Bool {
@@ -477,7 +483,12 @@ extension SwlExprChecker {
             caught = []
             resultType = result(type)
             var target = SwlGoal(node: value, wanted: resultType, purpose: .closureResult)
+            // What the closure's type tells the constraints around it comes after its own:
+            // with `Never` against what is wanted, the later one of the two is tried.
+            let waiting = worklist
+            worklist = []
             generate(&target)
+            worklist = waiting + worklist
             targets.append(target)
             return !failed
         }

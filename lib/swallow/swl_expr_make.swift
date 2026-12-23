@@ -180,13 +180,15 @@ extension SwlExprChecker {
         case .identifier, .keyword: name = sema.name(token)
         default: name = types.name(token.text)
         }
-        for entry in scopes.reversed() where entry.name == name {
-            if entry.decl.kind.isType { return typeNode(declaredLocal(entry.decl, syntax), range) }
-            if entry.decl.kind == .function {
+        var near = scopes.lastIndex { $0.name == name }.map { scopes[$0].decl }
+        if near == nil { near = later.firstIndex { $0.name == name && canUse(later: $0.decl) }.map { later[$0].decl } }
+        if let local = near, !isHidden(local, name) {
+            if local.kind.isType { return typeNode(declaredLocal(local, syntax), range) }
+            if local.kind == .function {
                 let all = scopes.filter { $0.name == name && $0.decl.kind == .function }.map(\.decl)
                 if all.count > 1 { return named(name, all, range, labels) }
             }
-            return declRef(entry.decl, range)
+            return declRef(local, range)
         }
         if let type = typeNamed(syntax, nil) { return typeNode(type, range) }
         if let param = namedValue {
@@ -230,6 +232,23 @@ extension SwlExprChecker {
         }
         return named(name, found, range, labels)
     }
+    /// Whether a type between here and a local declaration has a member of its name.
+    private func isHidden(_ decl: SwlDecl, _ name: SwlName) -> Bool {
+        var at: SwlDecl? = context, hasType = false
+        while let next = at, next !== decl.parent, next.kind != .module {
+            if next.selfNominal != nil { hasType = true }
+            at = next.parent
+        }
+        guard hasType, at === decl.parent, let base = lookup(name).base else { return false }
+        at = context
+        while let next = at, next !== decl.parent {
+            if next === base || next.selfNominal != nil && next.selfNominal === base.selfNominal { return true }
+            at = next.parent
+        }
+        return false
+    }
+    /// A variable of the function around this one: not in its closures, only in functions.
+    private func canUse(later decl: SwlDecl) -> Bool { decl.parent !== context }
     private func isSelf(_ scope: SwlDecl) -> Bool {
         var at: SwlDecl? = context
         while let next = at {
@@ -246,6 +265,7 @@ extension SwlExprChecker {
             return id
         }
         let id = unresolved(.unresolvedName, name, range, [], labels == nil ? [] : .compound)
+        if found.contains(where: \.isLocal) { overloadHome[id] = closure }
         body.alternatives.append(found)
         body[id].decl = Int32(body.alternatives.count - 1)
         return id
@@ -462,7 +482,11 @@ extension SwlExprChecker {
     }
     private func makeOne(_ expr: ExprSyntax) -> Int32 {
         let id = made(expr)
-        return context.kind == .initializer && isDelegation(expr) ? body.add(.rebindSelf, span(expr), [id]) : id
+        guard context.kind == .initializer, isDelegation(expr) else { return id }
+        var at = expr
+        while let inner = insideDelegation(at) { at = inner }
+        if at.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.base?.is(SuperExprSyntax.self) != true { delegates = true }
+        return body.add(.rebindSelf, span(expr), [id])
     }
     /// What may be around `self.init()`: `(...)`, `!`, `try` and `unsafe`.
     private func insideDelegation(_ expr: ExprSyntax) -> ExprSyntax? {
@@ -545,7 +569,10 @@ extension SwlExprChecker {
             let operand = make(e.expression)
             return body.add(.postfixUnary, span(e), [operatorRef(e.operator, .postfix), operand])
         case .infixOperatorExpr(let e): return make(infix: e)
-        case .ternaryExpr(let e): return body.add(.ternary, span(e), [make(e.condition), make(e.thenExpression), make(e.elseExpression)])
+        case .ternaryExpr(let e):
+            let id = body.add(.ternary, span(e), [make(e.condition), make(e.thenExpression), make(e.elseExpression)])
+            body[id].value = Int32(offset(e.questionMark.positionAfterSkippingLeadingTrivia))
+            return id
         case .inOutExpr(let e): return body.add(.inoutRef, span(e), [make(e.expression)], .explicit)
         case .forceUnwrapExpr(let e): return chain(body.add(.forceValue, span(e), [make(e.expression)]), e)
         case .optionalChainingExpr(let e): return chain(body.add(.bindOptional, span(e), [make(e.expression)]), e)
@@ -914,14 +941,18 @@ extension SwlExprChecker {
             // One expression is what the closure returns.
             if statements.count == 1, !body[statements[0]].kind.isStatement {
                 let value = body.wrap(statements[0], .returnStmt, .none)
-                body[value].flags.insert(.impliedResult)
+                body[value].flags.formUnion([.impliedResult, .onlyResult])
                 body[statements[0]].flags = [.implicit, .single]
                 body[id].flags.insert(.single)
-            } else if statements.count == 1, body[statements[0]].kind == .returnStmt { body[id].flags.insert(.single) }
+            } else if statements.count == 1, body[statements[0]].kind == .returnStmt {
+                body[id].flags.insert(.single)
+                if let value = body.children(statements[0]).first { body[value].flags.insert(.onlyResult) }
+            }
             else if statements.count == 1, body[statements[0]].kind == .ifStmt || body[statements[0]].kind == .switchStmt, canBeValue(statements[0]) {
                 let statement = body.wrap(statements[0], .returnStmt, .none)
                 let value = whole(statement, SwlRange(Int(body[statement].start), Int(body[statement].end)))
                 body[value].flags.insert(.impliedResult)
+                markResults(value)
                 body.setChildren(statements[0], [value])
                 body[statements[0]].flags = [.implicit, .single]
             }

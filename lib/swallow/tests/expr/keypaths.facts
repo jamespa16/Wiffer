@@ -1,0 +1,576 @@
+1010-1015	keypath	Swift.KeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:738: main.BKP1?; optional_force: main.BKP1; lib/swallow/tests/expr/keypaths.swift:881: Swift.Int
+105	pattern_named	Swift.Int | c
+105	pattern_typed	Swift.Int
+1055-1059	keypath	Swift.KeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:758: (a: Swift.Int, Swift.Int); .0: Swift.Int
+1100-1104	keypath	Swift.KeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:758: (a: Swift.Int, Swift.Int); .1: Swift.Int
+1145-1147	keypath	Swift.KeyPath<main.AKP1, main.AKP1> | identity: main.AKP1
+118-118	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1188-1188	declref	[main.AKP1] | x
+1188-1190	dot_syntax_call	((main.AKP1) -> Swift.Int) -> [Swift.Int]
+1188-1199	call	[Swift.Int]
+1190-1190	declref	([main.AKP1]) -> ((main.AKP1) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[main.AKP1], Swift.Int, Swift.Never>
+1194	pattern_named	Swift.KeyPath<main.AKP1, Swift.Int> | $kp$
+1194-1194	declref	Swift.KeyPath<main.AKP1, Swift.Int> | $kp$
+1194-1194	declref	main.AKP1 | $0
+1194-1198	autoclosure	(main.AKP1) -> Swift.Int
+1194-1198	function_conversion	(main.AKP1) -> Swift.Int
+1194-1198	keypath	Swift.KeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:758: (a: Swift.Int, Swift.Int); .0: Swift.Int
+1194-1198	keypath_application	Swift.Int
+1241-1249	keypath	Swift.KeyPath<main.OKP1.I, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:918: Swift.Int
+1320-1320	discard_assignment	Any?
+1320-1336	assign	()
+1324-1324	declref	main.AKP1 | a
+1324-1336	keypath_application	Any?
+1335-1335	declref	Swift.AnyKeyPath | k
+1339-1339	discard_assignment	Any
+1339-1355	assign	()
+1343-1343	declref	main.AKP1 | a
+1343-1355	keypath_application	Any
+1354-1354	declref	Swift.PartialKeyPath<main.AKP1> | p
+1373	pattern_named	Swift.WritableKeyPath<main.AKP1, main.BKP1?> | k
+1381-1387	keypath	Swift.WritableKeyPath<main.AKP1, main.BKP1?> | lib/swallow/tests/expr/keypaths.swift:738: main.BKP1?
+1390	pattern_named	Swift.WritableKeyPath<main.AKP1, Swift.Int> | l
+1398-1406	keypath	Swift.WritableKeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:758: (a: Swift.Int, Swift.Int); .0: Swift.Int
+1409-1409	discard_assignment	[Swift.PartialKeyPath<main.AKP1>]
+1409-1431	assign	()
+1413-1431	array	[Swift.PartialKeyPath<main.AKP1>] | vendor/swift-stdlib/core/Array.swift:34249<Swift.PartialKeyPath<main.AKP1>>
+1414-1423	derived_to_base	Swift.PartialKeyPath<main.AKP1>
+1414-1423	keypath	Swift.KeyPath<main.AKP1, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:738: main.BKP1?; optional_chain: main.BKP1; lib/swallow/tests/expr/keypaths.swift:881: Swift.Int; optional_wrap: Swift.Int?
+1426-1430	derived_to_base	Swift.PartialKeyPath<main.AKP1>
+1426-1430	keypath	Swift.WritableKeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:758: (a: Swift.Int, Swift.Int); .0: Swift.Int
+1434-1434	discard_assignment	(Swift.WritableKeyPath<main.AKP1, main.BKP1?>, Swift.WritableKeyPath<main.AKP1, Swift.Int>)
+1434-1443	assign	()
+1438-1443	tuple	(Swift.WritableKeyPath<main.AKP1, main.BKP1?>, Swift.WritableKeyPath<main.AKP1, Swift.Int>)
+1439-1439	declref	Swift.WritableKeyPath<main.AKP1, main.BKP1?> | k
+1442-1442	declref	Swift.WritableKeyPath<main.AKP1, Swift.Int> | l
+148-148	declref	Swift.Int | i
+1485-1487	derived_to_base	Swift.PartialKeyPath<main.AKP1>
+1485-1487	keypath	Swift.KeyPath<main.AKP1, main.BKP1?> | lib/swallow/tests/expr/keypaths.swift:738: main.BKP1?
+1543-1543	declref	A | t
+1543-1555	keypath_application	Swift.Int
+1554-1554	declref	Swift.KeyPath<A, Swift.Int> | k
+1589-1589	declref	(main.AKP1, Swift.KeyPath<main.AKP1, Swift.Int>) -> Swift.Int | lib/swallow/tests/expr/keypaths.swift:1491<main.AKP1>
+1589-1602	call	Swift.Int
+1594-1594	declref	main.AKP1 | a
+1597-1601	keypath	Swift.KeyPath<main.AKP1, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:758: (a: Swift.Int, Swift.Int); .0: Swift.Int
+1637	pattern_named	Swift.String | name
+1648-1648	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+1652	pattern_named	[main.NodeKP2] | kids
+1652	pattern_typed	[main.NodeKP2]
+167	pattern_named	Swift.Int? | o
+167	pattern_typed	Swift.Int?
+167-177	nil_literal	Swift.Int?
+1674-1675	array	[main.NodeKP2] | vendor/swift-stdlib/core/Array.swift:34249<main.NodeKP2>
+1678	pattern_named	Swift.Int? | up
+1678	pattern_typed	Swift.Int?
+1693-1693	nil_literal	Swift.Int?
+1698	pattern_named	Swift.Int | id
+1707-1707	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+1723	pattern_named	Swift.Bool | seen
+1734-1734	boolean_literal	Swift.Bool | vendor/swift-stdlib/core/Bool.swift:5003
+1741	pattern_named	Swift.Bool | isError
+1741	pattern_typed	Swift.Bool
+1761-1761	declref	main.NodeKP2 | self
+1761-1761	member_ref	Swift.String | lib/swallow/tests/expr/keypaths.swift:1641
+1761-1769	binary	Swift.Bool
+1766-1766	declref	(Swift.String.Type) -> (Swift.String, Swift.String) -> Swift.Bool | vendor/swift-stdlib/core/StringComparable.swift:2413
+1766-1766	dot_syntax_call	(Swift.String, Swift.String) -> Swift.Bool
+1766-1766	type	Swift.String.Type
+1769-1769	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+180	pattern_named	main.CKP | p
+180	pattern_typed	main.CKP
+1846	pattern_named	main.NodeKP2 | n
+1854-1854	declref	main.NodeKP2 | self
+1860-1860	declref	main.NodeKP2 | n
+1860-1872	keypath_application	A
+1860-1876	assign	()
+1871-1871	declref	Swift.WritableKeyPath<main.NodeKP2, A> | p
+1876-1876	declref	A | v
+1886-1886	declref	main.NodeKP2 | n
+1886-1886	load	main.NodeKP2
+1894	pattern_named	[Swift.KeyPath<main.NodeKP2, Swift.Int?>] | layout
+1894	pattern_typed	[Swift.KeyPath<main.NodeKP2, Swift.Int?>]
+1937-1952	array	[Swift.KeyPath<main.NodeKP2, Swift.Int?>] | vendor/swift-stdlib/core/Array.swift:34249<Swift.KeyPath<main.NodeKP2, Swift.Int?>>
+1938-1944	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+1948-1950	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+1995-1995	declref	main.NodeKP2 | self
+1995-1995	member_ref	[main.NodeKP2] | lib/swallow/tests/expr/keypaths.swift:1656
+1995-2001	subscript	main.NodeKP2 | vendor/swift-stdlib/core/Array.swift:29911<main.NodeKP2>
+2000-2000	declref	Swift.Int | i
+2011-2011	declref	main.NodeKP2 | self
+2011-2011	inout	inout [main.NodeKP2]
+2011-2011	member_ref	[main.NodeKP2] | lib/swallow/tests/expr/keypaths.swift:1656
+2011-2017	subscript	main.NodeKP2 | vendor/swift-stdlib/core/Array.swift:29911<main.NodeKP2>
+2011-2021	assign	()
+2016-2016	declref	Swift.Int | i
+2021-2021	declref	main.NodeKP2 | newValue
+2094-2094	declref	Swift.Int | d
+211	pattern_named	Swift.Int | q
+2121	pattern_named	Swift.Int | v
+2129-2129	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2132	pattern_named	main.NodeKP2 | w
+2140-2140	constructor_ref_call	() -> main.NodeKP2
+2140-2140	declref	(main.NodeKP2.Type) -> () -> main.NodeKP2 | implicit NodeKP2.init()
+2140-2140	type	main.NodeKP2.Type
+2140-2148	call	main.NodeKP2
+2151	pattern_named	main.NodeKP2 | node
+2162-2162	constructor_ref_call	() -> main.NodeKP2
+2162-2162	declref	(main.NodeKP2.Type) -> () -> main.NodeKP2 | implicit NodeKP2.init()
+2162-2162	type	main.NodeKP2.Type
+2162-2170	call	main.NodeKP2
+219-219	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2196	pattern_named	Swift.String | name
+2196	pattern_typed	Swift.String
+222	pattern_named	main.CKP? | r
+222	pattern_typed	main.CKP?
+222-232	nil_literal	main.CKP?
+2329	pattern_named	[A1] | o
+2329	pattern_typed	[A1]
+2342-2343	array	[A1] | vendor/swift-stdlib/core/Array.swift:34249<A1>
+2346	pattern_named	A.Element | x
+2346-2386	for	vendor/swift-stdlib/core/Sequence.swift:13386<A> vendor/swift-stdlib/core/Sequence.swift:8180<A.Iterator>
+2355-2355	declref	A | self
+2362-2362	declref	[A1] | o
+2362-2362	inout	inout [A1]
+2362-2364	dot_syntax_call	(__owned A1) -> ()
+2362-2384	call	()
+2364-2364	declref	(inout [A1]) -> (__owned A1) -> () | vendor/swift-stdlib/core/Array.swift:49072<A1>
+2371-2371	declref	A.Element | x
+2371-2383	keypath_application	A1
+2382-2382	declref	Swift.KeyPath<A.Element, A1> | p
+2396-2396	declref	[A1] | o
+2396-2396	load	[A1]
+2442-2442	declref	[main.NodeKP2] | l
+2442-2444	dot_syntax_call	((main.NodeKP2) -> Swift.String) -> [Swift.String]
+2442-2454	call	[Swift.String]
+2444-2444	declref	([main.NodeKP2]) -> ((main.NodeKP2) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[main.NodeKP2], Swift.String, Swift.Never>
+2448	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+2448-2448	declref	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+2448-2448	declref	main.NodeKP2 | $0
+2448-2450	autoclosure	(main.NodeKP2) -> Swift.String
+2448-2450	function_conversion	(main.NodeKP2) -> Swift.String
+2448-2450	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+2448-2450	keypath_application	Swift.String
+2494-2494	declref	[main.NodeKP2] | l
+2494-2496	dot_syntax_call	(where: (main.NodeKP2) throws -> Swift.Bool) throws -> Swift.Bool
+2494-2521	call	Swift.Bool
+2496-2496	declref	([main.NodeKP2]) -> ((main.NodeKP2) throws -> Swift.Bool) throws -> Swift.Bool | vendor/swift-stdlib/core/SequenceAlgorithms.swift:20087<[main.NodeKP2]>
+2512	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Bool> | $kp$
+2512-2512	declref	Swift.KeyPath<main.NodeKP2, Swift.Bool> | $kp$
+2512-2512	declref	main.NodeKP2 | $0
+2512-2514	autoclosure	(main.NodeKP2) -> Swift.Bool
+2512-2514	function_conversion	(main.NodeKP2) throws -> Swift.Bool
+2512-2514	keypath	Swift.KeyPath<main.NodeKP2, Swift.Bool> | lib/swallow/tests/expr/keypaths.swift:1745: Swift.Bool
+2512-2514	keypath_application	Swift.Bool
+2562-2562	declref	main.NodeKP2 | n
+2562-2564	dot_syntax_call	(Swift.WritableKeyPath<main.NodeKP2, Swift.String>, Swift.String) -> main.NodeKP2
+2562-2580	call	main.NodeKP2
+2562-2582	dot_syntax_call	(Swift.WritableKeyPath<main.NodeKP2, Swift.Int?>, Swift.Int?) -> main.NodeKP2
+2562-2594	call	main.NodeKP2
+2562-2596	dot_syntax_call	(Swift.WritableKeyPath<main.NodeKP2, [main.NodeKP2]>, [main.NodeKP2]) -> main.NodeKP2
+2562-2611	call	main.NodeKP2
+2564-2564	declref	(main.NodeKP2) -> (Swift.WritableKeyPath<main.NodeKP2, Swift.String>, Swift.String) -> main.NodeKP2 | lib/swallow/tests/expr/keypaths.swift:1778<Swift.String>
+2569-2571	keypath	Swift.WritableKeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+2577-2577	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+2582-2582	declref	(main.NodeKP2) -> (Swift.WritableKeyPath<main.NodeKP2, Swift.Int?>, Swift.Int?) -> main.NodeKP2 | lib/swallow/tests/expr/keypaths.swift:1778<Swift.Int?>
+2587-2589	keypath	Swift.WritableKeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+2593-2593	inject_into_optional	Swift.Int?
+2593-2593	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2596-2596	declref	(main.NodeKP2) -> (Swift.WritableKeyPath<main.NodeKP2, [main.NodeKP2]>, [main.NodeKP2]) -> main.NodeKP2 | lib/swallow/tests/expr/keypaths.swift:1778<[main.NodeKP2]>
+2601-2603	keypath	Swift.WritableKeyPath<main.NodeKP2, [main.NodeKP2]> | lib/swallow/tests/expr/keypaths.swift:1656: [main.NodeKP2]
+2609-2610	array	[main.NodeKP2] | vendor/swift-stdlib/core/Array.swift:34249<main.NodeKP2>
+2650-2650	declref	[main.NodeKP2] | l
+2650-2652	dot_syntax_call	((main.NodeKP2) -> Swift.Int) -> [Swift.Int]
+2650-2668	call	[Swift.Int]
+2650-2670	dot_syntax_call	(Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int
+2650-2681	call	Swift.Int
+2652-2652	declref	([main.NodeKP2]) -> ((main.NodeKP2) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[main.NodeKP2], Swift.Int, Swift.Never>
+2656	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Int> | $kp$
+2656-2656	declref	Swift.KeyPath<main.NodeKP2, Swift.Int> | $kp$
+2656-2656	declref	main.NodeKP2 | $0
+2656-2663	autoclosure	(main.NodeKP2) -> Swift.Int
+2656-2663	function_conversion	(main.NodeKP2) -> Swift.Int
+2656-2663	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:1656: [main.NodeKP2]; vendor/swift-stdlib/core/Array.swift:33516<main.NodeKP2>: Swift.Int
+2656-2663	keypath_application	Swift.Int
+2670-2670	declref	([Swift.Int]) -> (Swift.Int, (Swift.Int, Swift.Int) throws -> Swift.Int) throws -> Swift.Int | vendor/swift-stdlib/core/SequenceAlgorithms.swift:26052<[Swift.Int], Swift.Int>
+2677-2677	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+268-268	declref	[main.AKP] | x
+268-270	dot_syntax_call	((main.AKP) -> Swift.Int) -> [Swift.Int]
+268-277	call	[Swift.Int]
+2680-2680	autoclosure	(Swift.Int, Swift.Int) -> Swift.Int
+2680-2680	call	Swift.Int
+2680-2680	declref	(Swift.Int.Type) -> (Swift.Int, Swift.Int) -> Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:431676
+2680-2680	declref	Swift.Int | lhs
+2680-2680	declref	Swift.Int | rhs
+2680-2680	dot_self	Swift.Int.Type
+2680-2680	dot_syntax_call	(Swift.Int, Swift.Int) -> Swift.Int
+2680-2680	function_conversion	(Swift.Int, Swift.Int) throws -> Swift.Int
+2680-2680	type	Swift.Int.Type
+270-270	declref	([main.AKP]) -> ((main.AKP) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[main.AKP], Swift.Int, Swift.Never>
+2722-2722	declref	[main.NodeKP2] | l
+2722-2724	dot_syntax_call	((main.NodeKP2) throws -> Swift.Int?) throws -> [Swift.Int]
+2722-2739	call	[Swift.Int]
+2724-2724	declref	([main.NodeKP2]) -> ((main.NodeKP2) throws -> Swift.Int?) throws -> [Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:32576<[main.NodeKP2], Swift.Int>
+2735	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Int?> | $kp$
+2735-2735	declref	Swift.KeyPath<main.NodeKP2, Swift.Int?> | $kp$
+2735-2735	declref	main.NodeKP2 | $0
+2735-2737	autoclosure	(main.NodeKP2) -> Swift.Int?
+2735-2737	function_conversion	(main.NodeKP2) throws -> Swift.Int?
+2735-2737	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+2735-2737	keypath_application	Swift.Int?
+274	pattern_named	Swift.KeyPath<main.AKP, Swift.Int> | $kp$
+274-274	declref	Swift.KeyPath<main.AKP, Swift.Int> | $kp$
+274-274	declref	main.AKP | $0
+274-276	autoclosure	(main.AKP) -> Swift.Int
+274-276	function_conversion	(main.AKP) -> Swift.Int
+274-276	keypath	Swift.KeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:86: Swift.Int
+274-276	keypath_application	Swift.Int
+2777-2777	declref	[Swift.Int?] | l
+2777-2779	dot_syntax_call	((Swift.Int?) throws -> Swift.Int?) throws -> [Swift.Int]
+2777-2796	call	[Swift.Int]
+2779-2779	declref	([Swift.Int?]) -> ((Swift.Int?) throws -> Swift.Int?) throws -> [Swift.Int] | vendor/swift-stdlib/core/SequenceAlgorithms.swift:32576<[Swift.Int?], Swift.Int>
+2790	pattern_named	Swift.KeyPath<Swift.Int?, Swift.Int?> | $kp$
+2790-2790	declref	Swift.Int? | $0
+2790-2790	declref	Swift.KeyPath<Swift.Int?, Swift.Int?> | $kp$
+2790-2792	autoclosure	(Swift.Int?) -> Swift.Int?
+2790-2792	function_conversion	(Swift.Int?) throws -> Swift.Int?
+2790-2792	keypath	Swift.KeyPath<Swift.Int?, Swift.Int?> | identity: Swift.Int?
+2790-2792	keypath_application	Swift.Int?
+2828	pattern_named	[Swift.Int] | p
+2836-2836	declref	[main.NodeKP2] | l
+2836-2838	dot_syntax_call	(Swift.KeyPath<main.NodeKP2, Swift.Int>) -> [Swift.Int]
+2836-2847	call	[Swift.Int]
+2838-2838	declref	([main.NodeKP2]) -> (Swift.KeyPath<main.NodeKP2, Swift.Int>) -> [Swift.Int] | lib/swallow/tests/expr/keypaths.swift:2281<[main.NodeKP2], Swift.Int>
+2843-2845	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:1702: Swift.Int
+2850	pattern_named	[Swift.String] | q
+2850	pattern_typed	[Swift.String]
+2868-2868	declref	[main.NodeKP2] | l
+2868-2870	dot_syntax_call	(Swift.KeyPath<main.NodeKP2, Swift.String>) -> [Swift.String]
+2868-2881	call	[Swift.String]
+2870-2870	declref	([main.NodeKP2]) -> (Swift.KeyPath<main.NodeKP2, Swift.String>) -> [Swift.String] | lib/swallow/tests/expr/keypaths.swift:2281<[main.NodeKP2], Swift.String>
+2875-2877	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+2884-2884	discard_assignment	([Swift.Int], [Swift.String])
+2884-2893	assign	()
+2888-2893	tuple	([Swift.Int], [Swift.String])
+2889-2889	declref	[Swift.Int] | p
+2892-2892	declref	[Swift.String] | q
+2922-2922	declref	main.BoxKP2 | b
+2922-2936	keypath_application	Swift.Int
+2922-2940	assign	()
+2933-2935	keypath	Swift.ReferenceWritableKeyPath<main.BoxKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:2125: Swift.Int
+2940-2940	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+2943-2943	declref	main.BoxKP2 | b
+2943-2965	keypath_application	Swift.String
+2943-2969	assign	()
+2954-2961	keypath	Swift.ReferenceWritableKeyPath<main.BoxKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:2155: main.NodeKP2; lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+2969-2969	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+2974	pattern_named	Swift.ReferenceWritableKeyPath<main.BoxKP2, Swift.Int> | k
+2982-2990	keypath	Swift.ReferenceWritableKeyPath<main.BoxKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:2125: Swift.Int
+2993-2993	declref	main.BoxKP2 | b
+2993-3005	inout	inout Swift.Int
+2993-3005	keypath_application	Swift.Int
+2993-3010	binary	()
+3004-3004	declref	Swift.ReferenceWritableKeyPath<main.BoxKP2, Swift.Int> | k
+3007-3007	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+3007-3007	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+3007-3007	type	Swift.Int.Type
+3010-3010	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3013-3013	discard_assignment	Swift.KeyPath<main.BoxKP2, main.NodeKP2>
+3013-3025	assign	()
+3017-3025	keypath	Swift.KeyPath<main.BoxKP2, main.NodeKP2> | lib/swallow/tests/expr/keypaths.swift:2136: main.NodeKP2
+3072-3161	array	[Swift.PartialKeyPath<main.NodeKP2>] | vendor/swift-stdlib/core/Array.swift:34249<Swift.PartialKeyPath<main.NodeKP2>>
+3073-3075	derived_to_base	Swift.PartialKeyPath<main.NodeKP2>
+3073-3075	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3081-3083	derived_to_base	Swift.PartialKeyPath<main.NodeKP2>
+3081-3083	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+3087-3099	derived_to_base	Swift.PartialKeyPath<main.NodeKP2>
+3087-3099	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1958: main.NodeKP2; lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3096-3096	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3105-3118	derived_to_base	Swift.PartialKeyPath<main.NodeKP2>
+3105-3118	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:2038: Swift.Int
+3107-3107	default_argument	Swift.Int | lib/swallow/tests/expr/keypaths.swift:2038 | #1
+3115-3115	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+3121-3125	derived_to_base	Swift.PartialKeyPath<main.NodeKP2>
+3121-3125	keypath	Swift.KeyPath<main.NodeKP2, main.NodeKP2> | lib/swallow/tests/expr/keypaths.swift:1958: main.NodeKP2
+3124-3124	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3128-3160	derived_to_base	Swift.PartialKeyPath<main.NodeKP2>
+3128-3160	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:2038: Swift.Int
+314-314	declref	[main.AKP] | x
+314-316	dot_syntax_call	((main.AKP) -> Swift.Int?) -> [Swift.Int?]
+314-325	call	[Swift.Int?]
+3145-3145	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+3159-3159	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+316-316	declref	([main.AKP]) -> ((main.AKP) -> Swift.Int?) -> [Swift.Int?] | vendor/swift-stdlib/core/Collection.swift:47123<[main.AKP], Swift.Int?, Swift.Never>
+320	pattern_named	Swift.KeyPath<main.AKP, Swift.Int?> | $kp$
+320-320	declref	Swift.KeyPath<main.AKP, Swift.Int?> | $kp$
+320-320	declref	main.AKP | $0
+320-324	autoclosure	(main.AKP) -> Swift.Int?
+320-324	function_conversion	(main.AKP) -> Swift.Int?
+320-324	keypath	Swift.KeyPath<main.AKP, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:97: main.BKP; lib/swallow/tests/expr/keypaths.swift:171: Swift.Int?
+320-324	keypath_application	Swift.Int?
+3214-3214	declref	[A] | l
+3214-3216	dot_syntax_call	((A) -> Swift.String) -> [Swift.String]
+3214-3226	call	[Swift.String]
+3216-3216	declref	([A]) -> ((A) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[A], Swift.String, Swift.Never>
+3220	pattern_named	Swift.KeyPath<A, Swift.String> | $kp$
+3220-3220	declref	A | $0
+3220-3220	declref	Swift.KeyPath<A, Swift.String> | $kp$
+3220-3222	autoclosure	(A) -> Swift.String
+3220-3222	function_conversion	(A) -> Swift.String
+3220-3222	keypath	Swift.KeyPath<A, Swift.String> | lib/swallow/tests/expr/keypaths.swift:2200<A>: Swift.String
+3220-3222	keypath_application	Swift.String
+3262-3262	declref	main.NodeKP2 | n
+3262-3279	keypath_application	Swift.String
+3262-3283	assign	()
+3273-3275	keypath	Swift.WritableKeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3283-3283	string_literal	Swift.String | vendor/swift-stdlib/core/String.swift:35090
+3288-3288	declref	main.NodeKP2 | n
+3288-3318	keypath_application	Swift.Int?
+3288-3322	assign	()
+3299-3316	keypath	Swift.WritableKeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1656: [main.NodeKP2]; vendor/swift-stdlib/core/Array.swift:29911<main.NodeKP2>: main.NodeKP2; lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+3313-3313	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3322-3322	nil_literal	Swift.Int?
+3327	pattern_named	Swift.Bool | r
+3335-3335	declref	main.NodeKP2 | n
+3335-3335	load	main.NodeKP2
+3335-3352	keypath_application	Swift.Bool
+3346-3348	keypath	Swift.KeyPath<main.NodeKP2, Swift.Bool> | lib/swallow/tests/expr/keypaths.swift:1727: Swift.Bool
+3355-3355	discard_assignment	Swift.Bool
+3355-3359	assign	()
+3359-3359	declref	Swift.Bool | r
+3404-3404	declref	[main.NodeKP2] | l
+3404-3406	dot_syntax_call	((main.NodeKP2) -> Swift.Bool) -> [main.NodeKP2]
+3404-3419	call	[main.NodeKP2]
+3404-3421	dot_syntax_call	((main.NodeKP2) -> Swift.Bool) -> [main.NodeKP2]
+3404-3441	call	[main.NodeKP2]
+3406-3406	declref	(__owned [main.NodeKP2]) -> ((main.NodeKP2) -> Swift.Bool) -> [main.NodeKP2] | vendor/swift-stdlib/core/ArrayType.swift:2515<[main.NodeKP2], Swift.Never>
+3413	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Bool> | $kp$
+3413-3413	declref	Swift.KeyPath<main.NodeKP2, Swift.Bool> | $kp$
+3413-3413	declref	main.NodeKP2 | $0
+3413-3415	autoclosure	(main.NodeKP2) -> Swift.Bool
+3413-3415	function_conversion	(main.NodeKP2) -> Swift.Bool
+3413-3415	keypath	Swift.KeyPath<main.NodeKP2, Swift.Bool> | lib/swallow/tests/expr/keypaths.swift:1727: Swift.Bool
+3413-3415	keypath_application	Swift.Bool
+3421-3421	declref	(__owned [main.NodeKP2]) -> ((main.NodeKP2) -> Swift.Bool) -> [main.NodeKP2] | vendor/swift-stdlib/core/ArrayType.swift:2515<[main.NodeKP2], Swift.Never>
+3428-3441	closure	(main.NodeKP2) -> Swift.Bool | captures()
+3430-3430	declref	main.NodeKP2 | $0
+3430-3433	member_ref	Swift.Bool | lib/swallow/tests/expr/keypaths.swift:1745
+3473	pattern_named	(main.NodeKP2) -> Swift.String | f
+3473	pattern_typed	(main.NodeKP2) -> Swift.String
+3502	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3502-3502	declref	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3502-3502	declref	main.NodeKP2 | $0
+3502-3504	autoclosure	(main.NodeKP2) -> Swift.String
+3502-3504	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3502-3504	keypath_application	Swift.String
+3510	pattern_named	(main.NodeKP2) -> Swift.Int? | g
+3510	pattern_typed	(main.NodeKP2) -> Swift.Int?
+3537	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Int> | $kp$
+3537-3537	declref	Swift.KeyPath<main.NodeKP2, Swift.Int> | $kp$
+3537-3537	declref	main.NodeKP2 | $0
+3537-3539	autoclosure	(main.NodeKP2) -> Swift.Int
+3537-3539	function_conversion	(main.NodeKP2) -> Swift.Int?
+3537-3539	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:1702: Swift.Int
+3537-3539	keypath_application	Swift.Int
+3543-3543	discard_assignment	((main.NodeKP2) -> Swift.String, (main.NodeKP2) -> Swift.Int?)
+3543-3552	assign	()
+3547-3552	tuple	((main.NodeKP2) -> Swift.String, (main.NodeKP2) -> Swift.Int?)
+3548-3548	declref	(main.NodeKP2) -> Swift.String | f
+3551-3551	declref	(main.NodeKP2) -> Swift.Int? | g
+3555-3555	discard_assignment	Swift.String?
+3555-3577	assign	()
+3559-3559	declref	[main.NodeKP2] | l
+3559-3561	member_ref	main.NodeKP2? | vendor/swift-stdlib/core/Collection.swift:43681<[main.NodeKP2]>
+3559-3567	dot_syntax_call	((main.NodeKP2) -> Swift.String) -> Swift.String?
+3559-3577	call	Swift.String?
+3567-3567	declref	(main.NodeKP2?) -> ((main.NodeKP2) -> Swift.String) -> Swift.String? | vendor/swift-stdlib/core/Optional.swift:7260<main.NodeKP2, Swift.Never, Swift.String>
+3571	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3571-3571	declref	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3571-3571	declref	main.NodeKP2 | $0
+3571-3573	autoclosure	(main.NodeKP2) -> Swift.String
+3571-3573	function_conversion	(main.NodeKP2) -> Swift.String
+3571-3573	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3571-3573	keypath_application	Swift.String
+3619-3619	declref	[main.NodeKP2] | l
+3619-3621	dot_syntax_call	((main.NodeKP2) -> Swift.Int?) -> [Swift.Int?]
+3619-3641	call	[Swift.Int?]
+3621-3621	declref	([main.NodeKP2]) -> ((main.NodeKP2) -> Swift.Int?) -> [Swift.Int?] | vendor/swift-stdlib/core/Collection.swift:47123<[main.NodeKP2], Swift.Int?, Swift.Never>
+3625	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Int?> | $kp$
+3625-3625	declref	Swift.KeyPath<main.NodeKP2, Swift.Int?> | $kp$
+3625-3625	declref	main.NodeKP2 | $0
+3625-3639	autoclosure	(main.NodeKP2) -> Swift.Int?
+3625-3639	function_conversion	(main.NodeKP2) -> Swift.Int?
+3625-3639	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:1656: [main.NodeKP2]; vendor/swift-stdlib/core/Collection.swift:43681<[main.NodeKP2]>: main.NodeKP2?; optional_chain: main.NodeKP2; lib/swallow/tests/expr/keypaths.swift:1682: Swift.Int?
+3625-3639	keypath_application	Swift.Int?
+363-365	keypath	Swift.KeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:86: Swift.Int
+3693-3693	declref	[Swift.String : main.NodeKP2] | d
+3693-3695	member_ref	Swift.Dictionary<Swift.String, main.NodeKP2>.Values | vendor/swift-stdlib/core/Dictionary.swift:59128<Swift.String, main.NodeKP2>
+3693-3702	dot_syntax_call	((main.NodeKP2) -> Swift.String) -> [Swift.String]
+3693-3712	call	[Swift.String]
+3693-3727	binary	[Swift.String]
+3693-3749	binary	[Swift.String]
+3702-3702	declref	(Swift.Dictionary<Swift.String, main.NodeKP2>.Values) -> ((main.NodeKP2) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<Swift.Dictionary<Swift.String, main.NodeKP2>.Values, Swift.String, Swift.Never>
+3706	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3706-3706	declref	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3706-3706	declref	main.NodeKP2 | $0
+3706-3708	autoclosure	(main.NodeKP2) -> Swift.String
+3706-3708	function_conversion	(main.NodeKP2) -> Swift.String
+3706-3708	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3706-3708	keypath_application	Swift.String
+3714-3714	declref	([Swift.String].Type) -> ([Swift.String], [Swift.String]) -> [Swift.String] | vendor/swift-stdlib/core/Array.swift:58522<Swift.String>
+3714-3714	dot_syntax_call	([Swift.String], [Swift.String]) -> [Swift.String]
+3714-3714	type	[Swift.String].Type
+3716-3716	declref	[Swift.String : main.NodeKP2] | d
+3716-3718	dot_syntax_call	(((key: Swift.String, value: main.NodeKP2)) -> Swift.String) -> [Swift.String]
+3716-3727	call	[Swift.String]
+3718-3718	declref	([Swift.String : main.NodeKP2]) -> (((key: Swift.String, value: main.NodeKP2)) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.String : main.NodeKP2], Swift.String, Swift.Never>
+3722	pattern_named	Swift.KeyPath<(key: Swift.String, value: main.NodeKP2), Swift.String> | $kp$
+3722-3722	declref	(key: Swift.String, value: main.NodeKP2) | $0
+3722-3722	declref	Swift.KeyPath<(key: Swift.String, value: main.NodeKP2), Swift.String> | $kp$
+3722-3724	autoclosure	((key: Swift.String, value: main.NodeKP2)) -> Swift.String
+3722-3724	function_conversion	((key: Swift.String, value: main.NodeKP2)) -> Swift.String
+3722-3724	keypath	Swift.KeyPath<(key: Swift.String, value: main.NodeKP2), Swift.String> | .0: Swift.String
+3722-3724	keypath_application	Swift.String
+3729-3729	declref	([Swift.String].Type) -> ([Swift.String], [Swift.String]) -> [Swift.String] | vendor/swift-stdlib/core/Array.swift:58522<Swift.String>
+3729-3729	dot_syntax_call	([Swift.String], [Swift.String]) -> [Swift.String]
+3729-3729	type	[Swift.String].Type
+3731-3731	declref	[Swift.String : main.NodeKP2] | d
+3731-3733	dot_syntax_call	(((key: Swift.String, value: main.NodeKP2)) -> Swift.String) -> [Swift.String]
+3731-3749	call	[Swift.String]
+3733-3733	declref	([Swift.String : main.NodeKP2]) -> (((key: Swift.String, value: main.NodeKP2)) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[Swift.String : main.NodeKP2], Swift.String, Swift.Never>
+3737	pattern_named	Swift.KeyPath<(key: Swift.String, value: main.NodeKP2), Swift.String> | $kp$
+3737-3737	declref	(key: Swift.String, value: main.NodeKP2) | $0
+3737-3737	declref	Swift.KeyPath<(key: Swift.String, value: main.NodeKP2), Swift.String> | $kp$
+3737-3745	autoclosure	((key: Swift.String, value: main.NodeKP2)) -> Swift.String
+3737-3745	function_conversion	((key: Swift.String, value: main.NodeKP2)) -> Swift.String
+3737-3745	keypath	Swift.KeyPath<(key: Swift.String, value: main.NodeKP2), Swift.String> | .1: main.NodeKP2; lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3737-3745	keypath_application	Swift.String
+3790	pattern_named	Swift.WritableKeyPath<main.NodeKP2, Swift.String> | k
+3798-3798	declref	Swift.Bool | c
+3798-3830	ternary	Swift.WritableKeyPath<main.NodeKP2, Swift.String>
+3802-3811	keypath	Swift.WritableKeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3818-3830	keypath	Swift.WritableKeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1958: main.NodeKP2; lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3827-3827	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3836-3836	discard_assignment	Swift.String
+3836-3852	assign	()
+3840-3840	declref	main.NodeKP2 | n
+3840-3852	keypath_application	Swift.String
+3851-3851	declref	Swift.WritableKeyPath<main.NodeKP2, Swift.String> | k
+3855	pattern_named	Swift.Int | t
+3863-3868	tuple	(Swift.Int, Swift.Int)
+3863-3882	keypath_application	Swift.Int
+3864-3864	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3867-3867	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+3879-3881	keypath	Swift.WritableKeyPath<(Swift.Int, Swift.Int), Swift.Int> | .0: Swift.Int
+3885-3885	discard_assignment	Swift.Int
+3885-3889	assign	()
+3889-3889	declref	Swift.Int | t
+3940-3940	declref	([Swift.String], [Swift.Int]) -> Swift.Zip2Sequence<[Swift.String], [Swift.Int]> | vendor/swift-stdlib/core/Zip.swift:1894<[Swift.String], [Swift.Int]>
+3940-3970	call	Swift.Zip2Sequence<[Swift.String], [Swift.Int]>
+3940-3972	dot_syntax_call	(((Swift.String, Swift.Int)) -> (Swift.String, Swift.Int)) -> [(Swift.String, Swift.Int)]
+3940-3987	call	[(Swift.String, Swift.Int)]
+3944-3944	declref	[main.NodeKP2] | l
+3944-3946	dot_syntax_call	((main.NodeKP2) -> Swift.String) -> [Swift.String]
+3944-3956	call	[Swift.String]
+3946-3946	declref	([main.NodeKP2]) -> ((main.NodeKP2) -> Swift.String) -> [Swift.String] | vendor/swift-stdlib/core/Collection.swift:47123<[main.NodeKP2], Swift.String, Swift.Never>
+3950	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3950-3950	declref	Swift.KeyPath<main.NodeKP2, Swift.String> | $kp$
+3950-3950	declref	main.NodeKP2 | $0
+3950-3952	autoclosure	(main.NodeKP2) -> Swift.String
+3950-3952	function_conversion	(main.NodeKP2) -> Swift.String
+3950-3952	keypath	Swift.KeyPath<main.NodeKP2, Swift.String> | lib/swallow/tests/expr/keypaths.swift:1641: Swift.String
+3950-3952	keypath_application	Swift.String
+3959-3959	declref	[main.NodeKP2] | l
+3959-3961	dot_syntax_call	((main.NodeKP2) -> Swift.Int) -> [Swift.Int]
+3959-3969	call	[Swift.Int]
+3961-3961	declref	([main.NodeKP2]) -> ((main.NodeKP2) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[main.NodeKP2], Swift.Int, Swift.Never>
+3965	pattern_named	Swift.KeyPath<main.NodeKP2, Swift.Int> | $kp$
+3965-3965	declref	Swift.KeyPath<main.NodeKP2, Swift.Int> | $kp$
+3965-3965	declref	main.NodeKP2 | $0
+3965-3967	autoclosure	(main.NodeKP2) -> Swift.Int
+3965-3967	function_conversion	(main.NodeKP2) -> Swift.Int
+3965-3967	keypath	Swift.KeyPath<main.NodeKP2, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:1702: Swift.Int
+3965-3967	keypath_application	Swift.Int
+3972-3972	declref	(Swift.Zip2Sequence<[Swift.String], [Swift.Int]>) -> (((Swift.String, Swift.Int)) -> (Swift.String, Swift.Int)) -> [(Swift.String, Swift.Int)] | vendor/swift-stdlib/core/Sequence.swift:25695<Swift.Zip2Sequence<[Swift.String], [Swift.Int]>, (Swift.String, Swift.Int), Swift.Never>
+3976-3987	closure	(Swift.String, Swift.Int) -> (Swift.String, Swift.Int) | captures()
+3976-3987	function_conversion	((Swift.String, Swift.Int)) -> (Swift.String, Swift.Int)
+3978-3985	tuple	(Swift.String, Swift.Int)
+3979-3979	declref	Swift.String | $0
+3983-3983	declref	Swift.Int | $1
+411-420	derived_to_base	Swift.WritableKeyPath<main.AKP, Swift.Int>
+411-420	keypath	Swift.ReferenceWritableKeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:97: main.BKP; lib/swallow/tests/expr/keypaths.swift:184: main.CKP; lib/swallow/tests/expr/keypaths.swift:215: Swift.Int
+452-452	declref	main.AKP | x
+452-466	keypath_application	Swift.Int
+463-465	keypath	Swift.WritableKeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:86: Swift.Int
+497-497	declref	main.AKP | x
+497-511	keypath_application	Swift.Int
+497-515	assign	()
+508-510	keypath	Swift.WritableKeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:86: Swift.Int
+515-515	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+518-518	declref	main.AKP | x
+518-518	load	main.AKP
+518-539	inout	inout Swift.Int
+518-539	keypath_application	Swift.Int
+518-544	binary	()
+529-538	keypath	Swift.ReferenceWritableKeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:97: main.BKP; lib/swallow/tests/expr/keypaths.swift:184: main.CKP; lib/swallow/tests/expr/keypaths.swift:215: Swift.Int
+541-541	declref	(Swift.Int.Type) -> (inout Swift.Int, Swift.Int) -> () | vendor/swift-stdlib/core/IntegerTypes.swift:407247
+541-541	dot_syntax_call	(inout Swift.Int, Swift.Int) -> ()
+541-541	type	Swift.Int.Type
+544-544	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+581-581	declref	[main.AKP] | x
+581-583	dot_syntax_call	((main.AKP) -> Swift.Int?) -> [Swift.Int?]
+581-597	call	[Swift.Int?]
+583-583	declref	([main.AKP]) -> ((main.AKP) -> Swift.Int?) -> [Swift.Int?] | vendor/swift-stdlib/core/Collection.swift:47123<[main.AKP], Swift.Int?, Swift.Never>
+587	pattern_named	Swift.KeyPath<main.AKP, Swift.Int?> | $kp$
+587-587	declref	Swift.KeyPath<main.AKP, Swift.Int?> | $kp$
+587-587	declref	main.AKP | $0
+587-596	autoclosure	(main.AKP) -> Swift.Int?
+587-596	function_conversion	(main.AKP) -> Swift.Int?
+587-596	keypath	Swift.KeyPath<main.AKP, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:97: main.BKP; lib/swallow/tests/expr/keypaths.swift:184: main.CKP; lib/swallow/tests/expr/keypaths.swift:226: main.CKP?; optional_chain: main.CKP; lib/swallow/tests/expr/keypaths.swift:215: Swift.Int; optional_wrap: Swift.Int?
+587-596	keypath_application	Swift.Int?
+633-633	declref	[main.AKP] | x
+633-635	dot_syntax_call	((main.AKP) -> main.AKP) -> [main.AKP]
+633-645	call	[main.AKP]
+635-635	declref	([main.AKP]) -> ((main.AKP) -> main.AKP) -> [main.AKP] | vendor/swift-stdlib/core/Collection.swift:47123<[main.AKP], main.AKP, Swift.Never>
+639	pattern_named	Swift.KeyPath<main.AKP, main.AKP> | $kp$
+639-639	declref	Swift.KeyPath<main.AKP, main.AKP> | $kp$
+639-639	declref	main.AKP | $0
+639-641	autoclosure	(main.AKP) -> main.AKP
+639-641	function_conversion	(main.AKP) -> main.AKP
+639-641	keypath	Swift.KeyPath<main.AKP, main.AKP> | identity: main.AKP
+639-641	keypath_application	main.AKP
+691-691	declref	[main.AKP] | x
+691-693	dot_syntax_call	((main.AKP) -> Swift.Int) -> [Swift.Int]
+691-702	call	[Swift.Int]
+693-693	declref	([main.AKP]) -> ((main.AKP) -> Swift.Int) -> [Swift.Int] | vendor/swift-stdlib/core/Collection.swift:47123<[main.AKP], Swift.Int, Swift.Never>
+697	pattern_named	Swift.KeyPath<main.AKP, Swift.Int> | $kp$
+697-697	declref	Swift.KeyPath<main.AKP, Swift.Int> | $kp$
+697-697	declref	main.AKP | $0
+697-701	autoclosure	(main.AKP) -> Swift.Int
+697-701	function_conversion	(main.AKP) -> Swift.Int
+697-701	keypath	Swift.KeyPath<main.AKP, Swift.Int> | lib/swallow/tests/expr/keypaths.swift:121: Swift.Int
+697-701	keypath_application	Swift.Int
+700-700	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+734	pattern_named	main.BKP1? | n
+734	pattern_typed	main.BKP1?
+749-749	nil_literal	main.BKP1?
+754	pattern_named	(a: Swift.Int, Swift.Int) | t
+754	pattern_typed	(a: Swift.Int, Swift.Int)
+777-782	tuple	(a: Swift.Int, Swift.Int)
+778-778	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+781-781	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+803-803	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+808	pattern_named	Swift.Int | s
+82	pattern_named	Swift.Int | n
+823-823	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+826	pattern_named	Swift.Int | mg
+826	pattern_typed	Swift.Int
+855-855	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+877	pattern_named	Swift.Int | o
+885-885	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+90-90	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+914	pattern_named	Swift.Int | x
+922-922	integer_literal	Swift.Int | vendor/swift-stdlib/core/IntegerTypes.swift:390156
+93	pattern_named	main.BKP | b
+93	pattern_typed	main.BKP
+965-970	keypath	Swift.KeyPath<main.AKP1, Swift.Int?> | lib/swallow/tests/expr/keypaths.swift:738: main.BKP1?; optional_chain: main.BKP1; lib/swallow/tests/expr/keypaths.swift:881: Swift.Int; optional_wrap: Swift.Int?

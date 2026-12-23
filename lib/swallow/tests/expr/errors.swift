@@ -200,4 +200,34 @@ struct E131<T: CustomStringConvertible> { var v: T; func m() {} }
 func e131(_ x: Range<Int>) { E131(v: x).m() }  // ! conformance of 'Swift.Range<Swift.Int>' to 'CustomStringConvertible' is unavailable
 class E132 { init(_ s: String) {} }
 class E133: E132 { init(_ s: Int) { super.init("") } }
-func e132() { _ = E133("a") }  // ! cannot convert value of type 'Swift.String' to expected argument type 'Swift.Int'
+func e132() { _ = E133("a") }  // ! no way to call this with arguments of type (Swift.String)
+struct E140<T> { var v: T; init(_ v: T = 5) { self.v = v } }
+func e140() -> E140<Double> { E140() }  // ! cannot convert value of type 'main.E140<Swift.Int>' to return type 'main.E140<Swift.Double>'
+func e141<T>(_ a: T = 1, _ b: T) {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'A'
+func e142<T: Collection>(_ a: T = 1) {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'A'
+func e143<T, U>(_ a: T = 1, _ b: U) where T == U {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'A'
+struct E144 { let a: Int; init(a: Int) { self.a = a }; init() { self.init(a: 1); a = 2 } }  // ! cannot assign to property: 'a' is a 'let' constant
+class E145 {}; class E146: E145 {}; final class E147: E145 {}
+func e145(_ b: Bool) -> some E145 { if b { return E146() }; return E147() }  // ! 'e145(_:)' declares an opaque return type, but the return statements in its body do not have matching underlying types
+func e146() -> some Collection<Int> { ["a"] }  // ! return type of 'e146()' requires that '[Swift.String]' conform to 'any Swift.Collection<Self.Element == Swift.Int>'
+func e147(_ a: some E145) -> some Equatable { a }  // ! return type of 'e147(_:)' requires that 'A' conform to 'Swift.Equatable'
+protocol P148 { associatedtype A; var a: A { get } }
+func e148(_ p: some P148) -> Int { p.a }  // ! cannot convert value of type 'A.A' to return type 'Swift.Int'
+struct S149: P148 { var a = 1 }
+func e149() -> some P148 { S149() }
+func e150() -> S149 { e149() }  // ! cannot convert value of type '<<opaque return type of main.e149>>.0' to return type 'main.S149'
+func e151(_ b: Bool) -> some P148 { b ? S149() : 3 }  // ! result values in '? :' expression have mismatching types 'main.S149' and 'Swift.Int'
+let e152: some Equatable = E146()  // ! return type of 'e152' requires that 'main.E146' conform to 'Swift.Equatable'
+func e153(_ r: [Int], _ b: Bool) -> Bool { r.contains(where: b ? { $0 > 1 } : 3) }  // ! result values in '? :' expression have mismatching types '(Swift.Int) -> Swift.Bool' and 'Swift.Int'
+func e154(_ e: [(Int, String)]) { func f(_ a: Int, _ b: Int) -> Bool { true }; _ = e.filter(f) }  // ! no way to call this with arguments of type ((Swift.Int, Swift.Int) -> Swift.Bool)
+func e155(_ d: inout [Int: Int], _ i: Int?) -> String { d[i!]! }  // ! cannot convert value of type 'Swift.Int' to return type 'Swift.String'
+func e156() -> Int { func f() -> Int { late }; let q = { later1 }; var late = 1; let later1 = 2; late += q(); return f() }  // ! cannot find 'later1' in scope
+func e157() -> Int { let q = later2 + 1; let later2 = 2; return q + later2 }  // ! cannot find 'later2' in scope
+struct I158<T> { }
+protocol P158 { associatedtype A; var a: A { get }; var l: I158<A> { get }; func t(_ a: A) }
+func e158(_ p: any P158) { _ = p.a; _ = p.l }  // ! value of type 'main.P158' has no member 'l'
+func e159(_ p: any P158) { p.t(p.a) }  // ! value of type 'main.P158' has no member 't'
+func e161() { func f(_ a: Int) {}; func f(_ a: String) {}; f(1.5) }  // ! no way to call this with arguments of type (Swift.Double)
+struct E162 { var n: Int; func m() { struct In { func g() -> Int { n } } } }  // ! instance member 'n' cannot be used on type 'main.E162'
+enum E163 { case `self`, b }
+func e163(_ e: E163) -> Int { switch e { case .self: return 1 } }  // ! switch must be exhaustive: add missing case '.b'

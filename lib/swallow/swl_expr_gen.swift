@@ -206,6 +206,7 @@ extension SwlExprChecker {
             let t = part(id, 0)
             let v = fresh(loc)
             add(SwlConstraint(kind: .dynamicType, a: v, b: t, loc: loc), active: true)
+            simplifyAll()
             return v
         case .dotSelf:
             return rvalue(part(id, 0))
@@ -237,10 +238,14 @@ extension SwlExprChecker {
         case .bindOptional:
             let v = early[id]!
             add(SwlConstraint(kind: .optionalObject, a: part(id, 0), b: v, loc: loc), active: true)
+            // At once, as upstream does it: `a[b!]` asks what type `b!` has.
+            simplifyAll()
             return v
         case .forceValue:
             let v = early[id]!
             add(SwlConstraint(kind: .optionalObject, a: part(id, 0), b: v, loc: loc), active: true)
+            // At once, as upstream does it: `a[b!]` asks what type `b!` has.
+            simplifyAll()
             return v
         case .ifExpr, .switchExpr:
             let v = fresh(loc)

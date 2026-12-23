@@ -488,8 +488,7 @@ extension SwlSema {
         return out
     }
     func isOperatorName(_ name: SwlName) -> Bool {
-        guard let first = types.text(name).utf8.first else { return false }
-        return !(first >= 0x41 && first <= 0x5a || first >= 0x61 && first <= 0x7a || first == 0x5f || first == 0x60 || first >= 0x80)
+        types.text(name).unicodeScalars.first?.isOperatorStartCodePoint ?? false
     }
 
     /// The signature a requirement's witness is seen through: the conformance's

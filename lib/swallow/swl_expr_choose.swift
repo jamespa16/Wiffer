@@ -54,6 +54,13 @@ extension SwlExprChecker {
         var list: [Int32] = []
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
+        // Those that convert in the order of when they were looked at.
+        let places = list.indices.filter { !constraints[Int(list[$0])].b.isNone }
+        if places.count > 1 {
+            var sets = places.map { list[$0] }
+            sets.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
+            for (i, at) in places.enumerated() { list[at] = sets[i] }
+        }
         var infos: [Info] = []
         chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }

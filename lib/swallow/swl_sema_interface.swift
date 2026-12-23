@@ -629,7 +629,7 @@ extension SwlSema {
         guard let nominal = ext.extended, let clause = ext.whereClause else { return min(written, .public) }
         var most = scopeAccess(of: nominal)
         for token in clause.tokens(viewMode: .sourceAccurate) {
-            guard case .identifier = token.tokenKind, let decl = lookupType(name(token), from: ext.parent!)?.decl, decl.kind != .associatedType, decl.kind != .genericParam else { continue }
+            guard case .identifier = token.tokenKind, let decl = lookupType(name(token), from: ext.parent!, for: ext)?.decl, decl.kind != .associatedType, decl.kind != .genericParam else { continue }
             most = min(most, scopeAccess(of: decl))
         }
         return min(written, max(most, .fileprivate))
