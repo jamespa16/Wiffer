@@ -84,11 +84,8 @@ extension SlwFunctionLowering {
         while k < pieces.count {
             let first = pieces[k]
             if case .there = first.source { k += 1; continue }
-            guard case .place(let from) = first.source else {
-                try store(first.value, first.layout, address, first.offset)
-                k += 1
-                continue
-            }
+            if case .value(let x) = first.source { try store(x, first.layout, address, first.offset); k += 1; continue }
+            guard case .place(let from) = first.source else { throw SlwError("a field from nowhere") }
             // What follows here and there; in between is padding in the struct, as a piece that
             // is there already ends the run.
             var end = first.offset + first.layout.size, n = 1

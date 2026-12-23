@@ -29,6 +29,55 @@ struct Grid {
     }
     return x
 }
+/// The fields are variables, and at the top of the loop it is made of them: they are the
+/// arguments of the block that has it.
+@inline(never) func parts(_ x: Grid, _ n: Int) -> Grid {
+    var a = x.a, b = x.b, c = x.c, d = x.d, e = x.e, f = x.f, g = x.g, h = x.h, j = x.j, k = x.k, m = x.m, o = x.o, p = x.p, q = x.q, r = x.r, s = x.s, t = x.t
+    var last = x, i = 0
+    repeat {
+        last = Grid(a: a, b: b, c: c, d: d, e: e, f: f, g: g, h: h, i: i, j: j, k: k, l: x.l, m: m, n: a, o: o, p: p, q: q, r: r, s: s, t: t)
+        add(last)
+        i &+= 1
+        (a, b, c, f, g, j, k, m, o, p, r, s, t) = (b, a, f, g, j, k, m, o, p, r, s, t, c)
+        (d, q) = (q, d)
+        h = !h; e &+= 1
+    } while i < n
+    return last
+}
+/// The same with fields that are in memory themselves.
+@inline(never) func blocks(_ x: Nest, _ n: Int) -> Int {
+    var a = x.a, b = x.b, c = x.c, k = x.n, m = 0, i = 0
+    repeat {
+        take(Nest(a: a, n: k, b: b, c: c))
+        add(a)
+        i &+= 1; m &+= k; k = m
+        (a, b, c) = (b, c, a)
+    } while i < n
+    return m
+}
+/// The whole of it goes around.
+@inline(never) func turned(_ x: Grid, _ n: Int) -> Grid {
+    var x = x, i = 0
+    repeat {
+        add(x)
+        i &+= 1
+        x = Grid(a: x.b, b: x.a, c: x.f, d: x.q, e: x.e, f: x.g, g: x.i, h: x.h, i: x.c, j: x.k,
+                 k: x.j, l: x.l, m: x.n, n: x.o, o: x.p, p: x.r, q: x.d, r: x.s, s: x.t, t: x.m &+ i)
+    } while i < n
+    return x
+}
+struct Nest { var a: Grid, n: Int, b: Grid, c: Grid }
+/// And with fields that are in memory themselves.
+@inline(never) func nested(_ x: Nest, _ n: Int) -> Nest {
+    var x = x, i = 0
+    repeat {
+        add(x.a); add(x.b); take(x)
+        i &+= 1
+        x = i & 3 == 2 ? Nest(a: x.c, n: x.n, b: x.b, c: x.a) : Nest(a: x.b, n: x.n &+ i, b: x.c, c: x.a)
+    } while i < n
+    return x
+}
+@inline(never) func take(_ x: Nest) { add(x.c); log.add(x.n) }
 /// Two of them change places, and one is read after that.
 @inline(never) func swapped(_ x: Grid, _ y: Grid, _ n: Int) -> Grid {
     var x = x, y = y
@@ -79,6 +128,14 @@ func run() {
     say("swapped", log.h)
     for n in 0 ..< 8 { let r = around(grid(n), grid(n &* 1000 &+ 1), n); add(r) }
     say("around", log.h)
+    for n in 0 ..< 9 { let r = turned(grid(n &* 31), n); add(r) }
+    say("turned", log.h)
+    for n in 0 ..< 9 { let r = parts(grid(n &* 31), n); add(r) }
+    say("parts", log.h)
+    for n in 0 ..< 9 { log.add(blocks(Nest(a: grid(n), n: n, b: grid(n &+ 50), c: grid(n &* 9)), n)) }
+    say("blocks", log.h)
+    for n in 0 ..< 9 { let r = nested(Nest(a: grid(n), n: n, b: grid(n &+ 50), c: grid(n &* 9)), n); take(r); add(r.a); add(r.b) }
+    say("nested", log.h)
     for d in [true, false] {
         var x: Many? = nil
         keep(&x, d); x = nil; digits("optional")

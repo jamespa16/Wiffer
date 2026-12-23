@@ -3,8 +3,8 @@
 
 What it is after is a struct that stays in memory while it is a value: read late, after someone
 has written to where it came from; rebuilt from pieces of several others; swapped or rotated at
-the end of a loop, where the new values come from the places that are being written; in arms of
-which only some change it. Each function prints a digest of everything it has.
+the end of a loop, or its fields among each other, where the new values come from the places that
+are being written; in arms of which only some change it. Each function prints a digest of everything it has.
 
 The two boxes, which may be one, come from `pick`, as swiftc (6.5-dev) crashes on this with -O
 and -Osize ("SIL verification failed: instruction isn't dominated by its operand"):
@@ -138,6 +138,16 @@ class Function:
             at += n
         return '%s(%s)' % (self.s.name, ', '.join(parts))
 
+    def permuted(self, a):
+        """Fields of one type trade places."""
+        to = {f: f for f, _ in self.s.fields}
+        for t in {t for _, t in self.s.fields}:
+            same = [f for f, u in self.s.fields if u == t]
+            if len(same) > 1 and R.random() < 0.7:
+                by = R.randrange(1, len(same))
+                to.update(zip(same, same[by:] + same[:by]))
+        return '%s(%s)' % (self.s.name, ', '.join('%s: %s.%s' % (f, a, to[f]) for f, _ in self.s.fields))
+
     def condition(self):
         return R.choice(['k & 1 == 0', 'k %% 3 == %d' % R.randrange(3), 'h & 4 == 0', 'digest(%s) & 1 == 0' % self.var(), 'p === q', 'p.n > q.n'])
 
@@ -152,7 +162,7 @@ class Function:
     def statement(self):
         self.budget -= 1
         deep = self.level > 4 or self.budget < 0
-        k = R.randrange(17 if not deep else 11)
+        k = R.randrange(23 if not deep else 11)
         a, b = self.var(), self.var()
         f, t = self.field()
         if k == 0:
@@ -201,6 +211,47 @@ class Function:
                 self.line(R.choice(['(a, b) = (b, a)', '(a, b, c) = (c, a, b)', 'if %s { %s = %s } else { %s = %s }' % (self.condition(), a, b, b, self.var())]))
                 self.level -= 1
             self.line('}')
+        elif k in (17, 18, 19):
+            # Whole at the top of the loop, and its fields elsewhere the next time.
+            i = self.name('i')
+            self.line('var %s = 0' % i)
+            self.line('repeat {')
+            self.level += 1
+            self.line('mix(&h, digest(%s)); %s += 1' % (a, i))
+            self.level -= 1
+            if R.random() < 0.5:
+                self.block(1)
+            self.level += 1
+            self.line(R.choice(['%s = %s', 'if k & 1 == 1 { %s = %s }']) % (a, self.permuted(a)))
+            if R.random() < 0.4:
+                self.line('%s.%s = %s' % (a, f, value(t, self.seed())))
+            self.level -= 1
+            self.line('} while %s < %d' % (i, R.randrange(2, 6)))
+        elif k in (20, 21, 22):
+            # The fields are variables, and the struct is made of them at the top of the loop: as
+            # arguments of a block they can stay in that struct's memory.
+            i, v = self.name('i'), self.name('v')
+            fields = [f for f, _ in self.s.fields]
+            self.line('var %s = 0, %s' % (i, ', '.join('%s%s = %s.%s' % (v, f, a, f) for f in fields)))
+            self.line('repeat {')
+            self.level += 1
+            self.line('%s = %s(%s)' % (a, self.s.name, ', '.join('%s: %s%s' % (f, v, f) for f in fields)))
+            self.line('mix(&h, digest(%s)); %s += 1' % (a, i))
+            cond = R.random() < 0.4
+            if cond:
+                self.line('if %s {' % self.condition())
+                self.level += 1
+            for t in sorted({t for _, t in self.s.fields}):
+                same = [v + f for f, u in self.s.fields if u == t]
+                if len(same) > 1 and R.random() < 0.8:
+                    by = R.randrange(1, len(same))
+                    self.line('(%s) = (%s)' % (', '.join(same), ', '.join(same[by:] + same[:by])))
+            if cond:
+                self.level -= 1
+                self.line('}')
+            self.line('%s%s = %s' % (v, f, value(t2, self.seed())) if (t2 := dict(self.s.fields)[f]) else '')
+            self.level -= 1
+            self.line('} while %s < %d' % (i, R.randrange(2, 6)))
         elif k == 15:
             self.line('switch k & 3 {')
             for c in ('case 0', 'case 1', 'default'):
