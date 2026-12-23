@@ -98,4 +98,8 @@ within a module.
   text, without a cast to `CustomStringConvertible`.
 - **user-twice** (SimplifyGlobalValue): a debug_value of an object and of its
   upcast is one user found twice. Upstream erases it twice.
+- **fast** (AliasAnalysis, RedundantLoadElimination, OptUtils,
+  CommonSubexpressionElimination): questions that most
+  instructions answer in the same way go to `lib/silopt/sopt_fast.swift` first,
+  before a chain of casts or a lazy sequence. The results are the same.
 - **reflection**, **short-description**, **print**, **test-registry**: as above.

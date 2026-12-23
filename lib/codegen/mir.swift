@@ -60,6 +60,7 @@ enum CgMOp: UInt8 {
     case testRR       // useAny, use
     case testRI       // useAny; imm
     case btRI         // useAny; imm
+    case bitRI        // defReuse, useGap; imm; sub 5 bts, 6 btr, 7 btc
     case unary        // defReuse, useGap; sub: 2 not, 3 neg, 8 bswap, 9 rol16 by 8
     case imulRR       // defReuse, useGap, useAny
     case imulRM
@@ -86,7 +87,7 @@ enum CgMOp: UInt8 {
     case callR        // useAny target
     case callM        // mem target
     case tail, tailR  // useFixed r11
-    case ret          // cc: 0, 1 clc, 2 stc, 3 from r11
+    case ret          // cc: 0, 1 no carry, 2 stc, 3 from r11
     case fload        // def, mem (4, 8, 16)
     case fstore       // use, mem
     case farith       // defReuse, useGap, useAny; sub: opcode
@@ -181,6 +182,8 @@ struct CgMBlock {
     var depth: Int32 = 0
     /// Last block (in layout order) of the loop this block heads, or -1.
     var loopEnd: Int32 = -1
+    /// Error paths, placed at the end.
+    var cold = false
     /// IR block, or -1 for a block made for an edge.
     var ir: Int32 = -1
 }

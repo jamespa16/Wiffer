@@ -114,7 +114,7 @@ final class Gen {
 
     func op() {
         budget -= 1
-        switch rng.below(38) {
+        switch rng.below(40) {
         case 0...5:
             let t = anyInt(), o: [CgOp] = [.add, .sub, .mul, .and, .or, .xor]
             add(f.bin(o[rng.below(6)], pick(t), pick(t)))
@@ -152,6 +152,7 @@ final class Gen {
             if chance(50) { add(v) }
             f.trapif(c)
             add(v)
+            if chance(40) { subscript_(t) }
         case 13:
             let a = f.wide(pick(.i64), pick(.i64)), b = f.wide(pick(.i64), pick(.i64))
             switch rng.below(5) {
@@ -181,6 +182,13 @@ final class Gen {
             let o: [CgOp] = [.and, .or, .xor]
             add(f.bin(o[rng.below(3)], pick(.i1), pick(.i1)))
         case 22, 23:
+            if chance(30) {
+                let t = anyInt(), k = interesting(t), one = f.iconst(t, k), far = f.iconst(t, 1 << Int64(t.bits - 1 - rng.below(3)))
+                let other = chance(60) ? f.iconst(t, k &+ (chance(50) ? 1 : -1)) : f.iconst(t, 0)
+                let pair = chance(70) ? (one, other) : (far, f.iconst(t, 0))
+                add(chance(50) ? f.select(pick(.i1), pair.0, pair.1) : f.select(pick(.i1), pair.1, pair.0))
+                break
+            }
             let t = anyType()
             add(f.select(pick(.i1), pick(t), pick(t)))
         case 24...26:
@@ -195,8 +203,157 @@ final class Gen {
             f.store(f.bin(o[rng.below(5)], f.load(t, a, off), pick(t)), a, off)
         case 30: atomic()
         case 31: add(f.icmp(.ne, f.bin(.and, pick(.i64), f.iconst(.i64, interesting(.i64))), f.iconst(.i64, 0)))
+        case 32, 33: bounds()
+        case 34: if chance(50) { fields() } else { copies() }
+        case 35: if chance(50) { halves() } else { tags() }
         default: if f.noSSE { op() } else { floatOp() }
         }
+    }
+    /// A small number, maybe below 0, against a length: what array accesses check.
+    func bounds() {
+        let t: CgType = chance(30) ? .i32 : .i64
+        func k(_ v: Int) -> Int32 { f.iconst(t, Int64(v)) }
+        var i = f.bin(.and, pick(t), k(7))
+        if chance(40) { i = f.bin(.sub, i, k(rng.below(4))) }
+        let n = chance(40) ? k(rng.below(9)) : f.bin(.sub, f.bin(.and, pick(t), k(15)), k(rng.below(3) * rng.below(3)))
+        let low = f.icmp(chance(80) ? .slt : .sle, i, k(0)), high = f.icmp(chance(80) ? .sge : .ugt, i, n)
+        let isIn = chance(40)
+        let c = isIn ? f.bin(.and, f.icmp(.sge, i, k(0)), f.icmp(.slt, i, n)) : f.bin(.or, low, high)
+        if chance(30) {
+            // Out of range: a trap, but not often.
+            f.trapif(f.bin(.or, f.icmp(.eq, f.bin(.and, pick(.i64), f.iconst(.i64, 0xfff)), f.iconst(.i64, 77)), f.icmp(.sgt, i, k(7))))
+            add(f.icmp(.sge, i, k(8)))
+        } else { add(c) }
+        if chance(50) { add(f.icmp([.slt, .sge, .sgt, .sle][rng.below(4)], chance(50) ? i : n, k(rng.below(3) - 1))) }
+    }
+    /// An index checked against a count in memory that isn't negative.
+    func subscript_(_ t: CgType) {
+        let n = f.bin(.lshr, pick(t), f.iconst(t, Int64(rng.below(t.bits - 1)) + 1)), s = f.slotaddr(f.slot(size: 8, align: 8))
+        f.store(n, s)
+        if chance(70) { f.fence(.seqcst) }
+        let i = chance(70) ? f.bin(.and, pick(t), f.iconst(t, Int64(rng.below(4)))) : pick(t)
+        if chance(90) { f.trapif(f.icmp(.slt, i, f.iconst(t, 0))) }
+        if chance(20) { add(f.bin(.xor, i, pick(t))) }
+        let c = f.load(t, s)
+        if chance(80) { f.assumeNonNegative(c) }
+        f.trapif(f.icmp(chance(90) ? .sge : .sgt, i, c))
+        add(i); add(c)
+    }
+    /// A value of several fields copied: loads, then stores, or both by turns.
+    func copies() {
+        var list: [(CgType, Int64)] = [], at: Int64 = 0
+        while list.count < 2 + rng.below(9) && at < 56 {
+            let t = chance(10) && !f.noSSE ? CgType.f64 : [.i8, .i8, .i16, .i32, .i64, .i64][rng.below(6)]
+            at = (at + Int64(t.size) - 1) / Int64(t.size) * Int64(t.size)
+            list.append((t, at)); at += Int64(t.size)
+        }
+        let size = (at + 7) / 8 * 8
+        // From where to where: the same object at times, even overlapping
+        var from = arena, to = arena, a = Int64(rng.below(20)) * 8, b = a + (chance(80) ? 64 + Int64(rng.below(8)) * 8 : Int64(rng.below(64)))
+        if chance(40) {
+            from = f.slotaddr(f.slot(size: Int(size), align: 8)); a = 0
+            for k in 0..<(size / 8) { f.store(pick(.i64), from, 8 * k) }
+        } else if chance(30) { from = f.ptradd(arena, f.bin(.and, pick(.i64), f.iconst(.i64, 15)), scale: 8) }
+        if chance(30) {
+            to = f.slotaddr(f.slot(size: Int(size), align: 8)); b = 0
+            for k in 0..<(size / 8) { f.store(f.iconst(.i64, 0), to, 8 * k) }
+        }
+        // (What is read must not be padding that was written over.)
+        let turns = chance(25), apart = to != arena && from != to || f.values[from].def >= 0 && f.insts[f.values[from].def].op == .slotaddr
+        let padded = chance(60) && (!turns || apart)
+        func put(_ k: Int, _ v: Int32) {
+            let next = k + 1 < list.count ? list[k + 1].1 : size, end = list[k].1 + Int64(list[k].0.size)
+            f.store(v, to, b + list[k].1, padding: padded ? Int(next - end) : 0)
+        }
+        var v: [Int32] = []
+        for k in 0..<list.count {
+            v.append(f.load(list[k].0, from, a + list[k].1))
+            if turns { put(k, v[k]) }
+            if chance(4) { f.store(pick(.i16), from, a + Int64(rng.below(Int(size) - 1))) }
+        }
+        if chance(15) { call() }
+        if !turns { for k in 0..<list.count { put(k, chance(4) && list[k].0.isInt ? f.iconst(list[k].0, 0) : v[k]) } }
+        // What is in the padding now is nobody's business.
+        if padded {
+            var end: Int64 = 0
+            for k in 0...list.count {
+                let next = k < list.count ? list[k].1 : size
+                while end < next { f.store(f.iconst(.i8, 7), to, b + end); end += 1 }
+                if k < list.count { end = next + Int64(list[k].0.size) }
+            }
+        }
+        for k in 0..<list.count where chance(15) && list[k].0.isInt { add(v[k]) }
+        for k in 0..<(size / 8) where chance(30) || to != arena { add(f.load(.i64, to, b + 8 * k)) }
+    }
+    /// Runs of bits of a word, as tagged values keep them: masked, moved and compared.
+    func tags() {
+        let low = rng.below(62), high = low + 1 + rng.below(64 - low)
+        let ones: UInt64 = high - low == 64 ? ~0 : (1 << UInt64(high - low)) - 1, mask = (chance(85) ? ones : rng.next()) << UInt64(low)
+        func some() -> UInt64 { chance(30) ? 0 : chance(40) ? mask : rng.next() & mask }
+        // Often a word that has this tag, or nearly
+        var w = pick(.i64)
+        let tag = some()
+        if chance(60) { w = f.bin(.or, f.bin(.and, w, f.iconst(.i64, Int64(bitPattern: chance(50) ? ~mask : rng.next()))), f.iconst(.i64, Int64(bitPattern: tag))) }
+        let p = f.bin(.and, w, f.iconst(.i64, Int64(bitPattern: mask)))
+        switch rng.below(5) {
+        case 0: add(p)
+        case 1: add(f.bin(.lshr, p, f.iconst(.i64, Int64(chance(70) ? low : rng.below(64)))))
+        case 2, 3: add(f.icmp(chance(50) ? .eq : .ne, p, f.iconst(.i64, Int64(bitPattern: tag))))
+        default:
+            let k = tag &- UInt64(rng.below(2))
+            add(f.icmp([.ult, .uge, .ule, .ugt][rng.below(4)], chance(80) ? w : p, f.iconst(.i64, Int64(bitPattern: k))))
+        }
+        if chance(15) { add(p) }
+    }
+    /// Numbers below 2^32 in 64 bits, compared with such numbers, and signs turned around.
+    func halves() {
+        let edge: [Int64] = [0xffff_ffff, 0x8000_0000, 0x7fff_ffff, 0x1_0000_0000, 0xffff_fffe]
+        func half() -> Int32 {
+            switch rng.below(4) {
+            case 0: return f.conv(.zext, pick(.i32), to: .i64)
+            case 1: return f.bin(.lshr, pick(.i64), f.iconst(.i64, 32 + Int64(rng.below(20))))
+            case 2: let (a, off) = address(); return f.bin(.and, f.load(.i64, a, off), f.iconst(.i64, [0xff, 0xffff, 0xffff_ffff][rng.below(3)]))
+            default: return f.bin(.and, pick(.i64), f.iconst(.i64, edge[rng.below(3)]))
+            }
+        }
+        add(f.icmp([.eq, .ne, .ult, .uge, .ule, .ugt, .slt, .sge, .sle, .sgt][rng.below(10)], half(), f.iconst(.i64, chance(70) ? edge[rng.below(5)] : 0)))
+        let t = anyInt(), one = f.iconst(t, chance(50) ? 1 : -1), a = f.bin(.sub, f.iconst(t, 0), pick(t))
+        add(f.bin(chance(50) ? .add : .sub, chance(50) ? a : f.un(.not, pick(t)), one))
+        add(chance(50) ? f.bin(chance(50) ? .add : .sub, pick(t), a) : f.un(.neg, a))
+    }
+    /// Constants stored next to each other, in any order, with other accesses between them.
+    func fields() {
+        let inSlot = chance(50), size = 48
+        var a = arena, start = Int64(rng.below(64))
+        if inSlot {
+            a = f.slotaddr(f.slot(size: size, align: 8)); start = 0
+            for k in 0..<(size / 8) { f.store(pick(.i64), a, Int64(8 * k)) }
+        }
+        var list: [(CgType, Int64)] = [], at: Int64 = 0
+        while at < Int64(size) - 8 && list.count < 12 {
+            let t = !f.noSSE && chance(8) ? CgType.f64 : anyInt()
+            if chance(80) { at = (at + Int64(t.size) - 1) / Int64(t.size) * Int64(t.size) }
+            list.append((t, at)); at += Int64(t.size)
+            if chance(10) { at += 1 }
+        }
+        if chance(40) { for k in 0..<list.count { list.swapAt(k, rng.below(list.count)) } }
+        for (t, o) in list {
+            let p = chance(30) ? f.ptradd(a, start + o - 4) : a, off = p == a ? start + o : 4
+            if t == .f64 { f.store(f.fconst(chance(50) ? 0.0 : 1.5), p, off) }
+            else { f.store(f.iconst(t, chance(65) ? 0 : interesting(t)), p, off) }
+            if chance(12) { add(f.load(.i64, a, start + Int64(rng.below(size - 8)))) }
+            if chance(8) { f.store(pick(.i32), a, start + Int64(rng.below(size - 8))) }
+            if chance(8) { f.store(pick(.i32), f.ptradd(a, f.bin(.and, pick(.i64), f.iconst(.i64, 3)), scale: 8), start) }
+            if chance(4) { f.trapif(f.icmp(.eq, f.bin(.and, pick(.i64), f.iconst(.i64, 0xfff)), f.iconst(.i64, 78))) }
+        }
+        for k in 0..<(size / 8) where chance(50) || inSlot { add(f.load(.i64, a, start + Int64(8 * k))) }
+    }
+    /// A condition for a branch: often two comparisons.
+    func condition() -> Int32 {
+        if chance(60) { return pick(.i1) }
+        func one() -> Int32 { let t = anyInt(); return f.icmp([.eq, .ne, .ult, .sge, .sgt, .slt][rng.below(6)], pick(t), chance(50) ? f.iconst(t, Int64(rng.below(5) - 1)) : pick(t)) }
+        let c = f.bin(chance(50) ? .or : .and, one(), chance(80) ? one() : pick(.i1))
+        return chance(30) ? f.bin(chance(50) ? .or : .and, c, one()) : c
     }
     func atomic() {
         let t = anyInt()
@@ -253,7 +410,7 @@ final class Gen {
             case 4, 5: call()
             case 6 where depth > 0 && opt.coroutines && !f.noSSE: coroutine(depth)
             case 7 where depth > 0 && opt.allocas: alloca(depth)
-            case 8: slot()
+            case 8: if chance(50) { slot() } else { temporaries(depth) }
             case 9:
                 // Rarely true.
                 f.trapif(f.icmp(.eq, pick(.i64), f.iconst(.i64, 12345)))
@@ -265,7 +422,7 @@ final class Gen {
         let ts = types(rng.below(4)), a = f.block(), b = f.block(cold: chance(20)), j = f.block()
         let direct = chance(30)
         let ps = ts.map { f.param(j, $0) }
-        if direct { f.br(pick(.i1), a, [], j, ts.map { pick($0) }) } else { f.br(pick(.i1), a, [], b, []) }
+        if direct { f.br(condition(), a, [], j, ts.map { pick($0) }) } else { f.br(condition(), a, [], b, []) }
         f.start(a)
         scoped { region(depth - 1); f.jump(j, ts.map { pick($0) }) }
         if !direct {
@@ -342,6 +499,29 @@ final class Gen {
             if chance(50) { store(pick(anyType()), f.ptradd(a, i, scale: 8), 0) } else { loadValue(anyType(), chance(50) ? a : f.slotaddr(s, 8), 0) }
         }
         if chance(40) { f.store(f.load(.i64, a), arena, 512) }
+    }
+    /// Temporaries that may share memory: each is written after its slotaddr, and read, or
+    /// given to a call, while others come and go.
+    func temporaries(_ depth: Int) {
+        var open: [(at: Int32, words: Int)] = []
+        for _ in 0..<(2 + rng.below(7)) {
+            if open.count > 0 && chance(45) {
+                let k = rng.below(open.count), t = open[k]
+                for w in 0..<t.words where chance(60) || w == 0 { add(f.load(.i64, chance(50) ? t.at : f.ptradd(t.at, Int64(8 * w)), 0)) }
+                if chance(60) { open.remove(at: k) }
+            } else {
+                let words = 1 + rng.below(5), a = f.slotaddr(f.slot(size: words * 8, align: chance(80) ? 8 : 32, temporary: true))
+                let from = open.last
+                for w in 0..<words {
+                    // Some are copies of another one.
+                    let v = from != nil && w < from!.words && chance(50) ? f.load(.i64, from!.at, Int64(8 * w)) : pick(.i64)
+                    f.store(v, a, Int64(8 * w))
+                }
+                open.append((a, words))
+            }
+            if depth > 0 && budget > 0 && chance(25) { let kept = open; scoped { region(depth - 1) }; open = kept }
+        }
+        for t in open { add(f.load(.i64, t.at, Int64(8 * (t.words - 1)))) }
     }
     func alloca(_ depth: Int) {
         let save = f.stacksave()

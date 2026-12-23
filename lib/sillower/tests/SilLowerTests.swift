@@ -77,11 +77,11 @@ func programTests(_ t: Tests, _ library: Library) {
     t.section("programs against swiftc")
     for (name, end) in [("flow", XStop.trapped), ("layouts", XStop.returned), ("numbers", .trapped), ("objects", .returned), ("values", .returned), ("existentials", .returned)] {
         guard let want = t.readFile("lib/sillower/fixtures/\(name).txt") else { continue }
-        for (level, words) in [("Onone", false), ("Osize", false), ("Osize", true)] {
-            let what = name + " -" + level + (words ? ", copying words" : "")
+        for (level, words, inlines) in [("Onone", false, false), ("Onone", false, true), ("Osize", false, false), ("Osize", true, false), ("Osize", false, true)] {
+            let what = name + " -" + level + (words ? ", copying words" : "") + (inlines ? ", inlining" : "")
             guard let sil = t.readFile("lib/sillower/fixtures/\(name).\(level).sil") else { continue }
             var options = SlwOptions()
-            options.copiesWords = words
+            options.copiesWords = words; options.codegen.inline = inlines
             let r = lowerText(library, sil, .printed, options)
             t.check(r.errors.isEmpty, what + ": loads", r.errors.first?.message ?? "")
             t.check(r.invalid.isEmpty, what + ": is valid SIL", r.invalid.first ?? "")
@@ -110,7 +110,15 @@ func errorTests(_ t: Tests, _ library: Library) {
     func f(_ body: String, _ type: String = "() -> ()", _ arguments: String = "") -> String {
         start + "sil @f : $@convention(thin) " + type + " {\nbb0" + (arguments.isEmpty ? "" : "(" + arguments + ")") + ":\n" + body + "\n}\n"
     }
+    func raw(_ what: String) -> String {
+        let all = f("  %0 = alloc_stack $R\n  dealloc_stack %0\n  %2 = tuple ()\n  return %2")
+        return start + "@_rawLayout(" + what + ") struct R : ~Copyable { }\n" + String(all.dropFirst(start.count))
+    }
     let cases: [(String, String)] = [
+        (raw("size: 12, alignment: 4"), ""),
+        (raw("size: 0, alignment: 1"), ""),
+        (raw("like: Int32"), ""),
+        (raw("size: 12, alignment: 3"), "f: alloc_stack: the raw layout of R is not known"),
         (f("  %0 = tuple ()\n  return %0"), ""),
         (f("  unreachable"), ""),
         (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), ""),

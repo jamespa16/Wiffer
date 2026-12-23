@@ -27,7 +27,7 @@ struct CgBuiltin {
         case math           // a library routine by name
         case memmove, memcpy, memset
         case atomicLoad, atomicStore, atomicRMW, cmpxchg, fence
-        case expect         // the first operand
+        case expect         // the first operand (aux 1: which isn't negative)
         case nothing        // no code
         case constant       // imm
         case trap, condfail
@@ -228,7 +228,8 @@ func cgParseBuiltin(_ name: String) -> CgBuiltin? {
     case "int_bswap": return set(.unary, .bswap)
     case "ptrtoint": b.from = 64; b.fromType = .i64; return set(.convert, .trunc)
     case "inttoptr": b.to = 64; b.toType = .i64; return set(.convert, .zext)
-    case "int_expect", "assumeNonNegative": return set(.expect)
+    case "int_expect": return set(.expect)
+    case "assumeNonNegative": return set(.expect, aux: 1)
     case "int_is_constant": b.to = 1; return set(.constant)
     default: break
     }
@@ -375,7 +376,9 @@ extension CgFunction {
         case .atomicRMW: return [atomicRMW(CgRMW(rawValue: b.aux)!, x[0], x[1], b.order)]
         case .cmpxchg: let r = cmpxchg(x[0], expected: x[1], new: x[2], b.order); return [r.old, r.ok]
         case .fence: fence(b.order); return []
-        case .expect: return [x[0]]
+        case .expect:
+            if b.aux == 1 && type(x[0]).bits == b.from { assumeNonNegative(x[0]) }
+            return [x[0]]
         case .nothing: return []
         case .constant: return [iconst(cgIntType(b.to), b.imm)]
         case .trap: trapif(iconst(.i1, 1)); return []

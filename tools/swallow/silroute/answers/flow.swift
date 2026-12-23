@@ -36,6 +36,25 @@ struct Triple { var a: Int, b: UInt8, c: Double }
 
 var order = 0
 @inline(never) func tick(_ n: Int) -> Int { order = order * 10 + n; return n * 100 }
+// Raw values: the case itself, moved along, all over the place, wide, and with a gap.
+enum Same: UInt8 { case a, b, c, d, e, f, g, h, i, j }
+enum Along: Int { case a = -3, b, c, d, e, f, g, h }
+enum Mixed: UInt16 { case a = 900, b = 3, c = 65535, d = 77, e = 78, f = 0, g = 12 }
+enum Far: UInt64 { case a = 0xffff_ffff_ffff_fff0, b = 1, c = 0x1_0000_0000, d = 5, e = 6, f = 7 }
+enum Gap: UInt8 { case a, b, c, d, z = 200, y, x, w }
+@inline(never) func raw(_ n: Int) -> Int {
+    var sum = 0
+    if let x = Same(rawValue: UInt8(truncatingIfNeeded: n)) { sum += Int(x.rawValue) * 2 + 1 }
+    if let x = Along(rawValue: n - 5) { sum = sum * 31 + x.rawValue }
+    if let x = Mixed(rawValue: UInt16(truncatingIfNeeded: n)) { sum = sum * 31 + Int(x.rawValue) }
+    if let x = Far(rawValue: UInt64(bitPattern: Int64(n))) { sum = sum &* 31 &+ Int(truncatingIfNeeded: x.rawValue >> 1) }
+    if let x = Gap(rawValue: UInt8(truncatingIfNeeded: n)) { sum = sum &* 31 &+ Int(x.rawValue) }
+    return sum
+}
+@inline(never) func rawOf(_ a: Same, _ b: Along, _ c: Mixed, _ d: Far, _ e: Gap) -> Int {
+    Int(a.rawValue) &+ b.rawValue &* 11 &+ Int(c.rawValue) &* 101 &+ Int(truncatingIfNeeded: d.rawValue) &* 1009 &+ Int(e.rawValue) &* 10007
+}
+
 enum Lazy {
     static let first = tick(1)
     static let second = tick(2) + first
@@ -86,6 +105,8 @@ struct Circle: Shape { var r: Float, k: UInt8; var area: Double { Double(r * r) 
         do throws(Wide) { say("wide", try wide(inputs[i])) } catch { say("wide", error.a * 100 + error.b * 10 + error.c) }
         say("try?", (try? check(inputs[i])) ?? -5)
     }
+    for n in [0, 1, 3, 5, 7, 9, 10, 12, 77, 78, 79, 200, 203, 204, 900, 65535, 1 << 32, -16, -1] { say("raw", raw(n &* one / 2)) }
+    say("rawOf", rawOf(.c, .a, .c, .a, .z)); say("rawOf", rawOf(.j, .h, .f, .c, .d)); say("rawOf", rawOf(.a, .d, .a, .f, .w))
     say("order", order)
     say("second", Lazy.second); Lazy.counter += one; say("counter", Lazy.counter); say("order", order)
     for i in 0 ..< 4 { say("apply", pick(i, 20 + one, 3)) }

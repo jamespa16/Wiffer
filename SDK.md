@@ -1624,6 +1624,7 @@ wbuild jobs <file>            run a job list: `name [after a,b] : command args`
 wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
 wbuild install --previous     exchange the installed pair and the kept one
 -j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
+--compiler upstream|sil-route|sil-route-verified  --silopt 0|1|all (our optimizer passes, with sil-route only)
 ```
 
 ```swift

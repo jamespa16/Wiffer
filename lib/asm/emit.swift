@@ -107,25 +107,25 @@ let asmR_X86_64_64: UInt32 = 1, asmR_X86_64_PC32: UInt32 = 2, asmR_X86_64_PLT32:
 let asmR_X86_64_32: UInt32 = 10, asmR_X86_64_32S: UInt32 = 11
 
 final class AsmEmitter {
-    private struct Branch {
+    struct Branch {
         var raw: Int32       // buffer offset it goes before
         var target: Int32
         var cc: Int8         // -1 jmp
         var size: UInt8
         var growth: Int32    // bytes of branches before this one
     }
-    private struct Label { var raw: Int32; var branches: Int32 }
-    private struct LabelRef { var raw: Int32; var branches: Int32; var label: Int32; var adjust: Int32 }
+    struct Label { var raw: Int32; var branches: Int32 }
+    struct LabelRef { var raw: Int32; var branches: Int32; var label: Int32; var adjust: Int32 }
 
     /// Bytes so far, without branches. After finish(): the final code.
     let code = AsmVec<UInt8>(capacity: 4096)
     /// Relocations; offsets are final only after finish().
     let relocs = AsmVec<AsmEmitReloc>()
-    private let relocBranches = AsmVec<Int32>()
-    private let branches = AsmVec<Branch>()
-    private let labels = AsmVec<Label>()
-    private let labelRefs = AsmVec<LabelRef>()
-    private let tables = AsmVec<Int32>()        // jump tables: [label, count, targets...]
+    let relocBranches = AsmVec<Int32>()
+    let branches = AsmVec<Branch>()
+    let labels = AsmVec<Label>()
+    let labelRefs = AsmVec<LabelRef>()
+    let tables = AsmVec<Int32>()        // jump tables: [label, count, targets...]
     private let out = AsmVec<UInt8>(capacity: 4096)
 
     init() {}
@@ -133,6 +133,31 @@ final class AsmEmitter {
     func reset() {
         code.removeAll(); relocs.removeAll(); relocBranches.removeAll(); branches.removeAll()
         labels.removeAll(); labelRefs.removeAll(); tables.removeAll(); out.removeAll()
+        marks.removeAll(); ends.removeAll(); isClosed = false
+    }
+
+    // MARK: For mergeTails (tails.swift)
+
+    let marks = AsmVec<AsmMark>(), ends = AsmVec<AsmEnd>()
+    /// The last thing was an end that nothing falls through.
+    private var isClosed = false
+
+    /// An instruction begins here.
+    @inline(__always) func mark() {
+        marks.append(AsmMark(raw: Int32(code.count), branches: Int32(branches.count), isAfterEnd: isClosed)); isClosed = false
+    }
+    /// The last instruction leaves the function, or traps.
+    func end() {
+        marks.append(AsmMark(raw: Int32(code.count), branches: Int32(branches.count)))
+        ends.append(AsmEnd(mark: Int32(marks.count - 1), target: -1, branch: -1, isFree: false))
+        isClosed = true
+    }
+    /// jmp, at the end of a block; `isNext`: what is there comes next.
+    func endWithJump(_ target: Int32, isNext: Bool) {
+        marks.append(AsmMark(raw: Int32(code.count), branches: Int32(branches.count)))
+        ends.append(AsmEnd(mark: Int32(marks.count - 1), target: target, branch: Int32(branches.count), isFree: isNext))
+        jmp(target)
+        isClosed = true
     }
 
     // MARK: Bytes
@@ -157,7 +182,10 @@ final class AsmEmitter {
 
     func newLabel() -> Int32 { labels.append(Label(raw: -1, branches: 0)); return Int32(labels.count - 1) }
     func newLabels(_ n: Int) { labels.append(copies: n, of: Label(raw: -1, branches: 0)) }
-    func bind(_ l: Int32) { labels[l] = Label(raw: Int32(code.count), branches: Int32(branches.count)) }
+    func bind(_ l: Int32) {
+        labels[l] = Label(raw: Int32(code.count), branches: Int32(branches.count))
+        marks.append(AsmMark(raw: Int32(code.count), branches: Int32(branches.count), label: l, isAfterEnd: isClosed)); isClosed = false
+    }
     func jmp(_ l: Int32) { branches.append(Branch(raw: Int32(code.count), target: l, cc: -1, size: 2, growth: 0)) }
     func jcc(_ cc: UInt8, _ l: Int32) {
         branches.append(Branch(raw: Int32(code.count), target: l, cc: Int8(truncatingIfNeeded: cc), size: 2, growth: 0))
@@ -452,7 +480,8 @@ final class AsmEmitter {
         form(size: size, prefix: prefix, map: 1, opcode, reg: dst, src)
     }
     func bt(_ size: Int, _ rm: AsmRM, _ bit: Int) { form(size: size, map: 1, 0xa3, reg: bit, rm) }
-    func btImm(_ size: Int, _ rm: AsmRM, _ bit: UInt8) { form(size: size, map: 1, 0xba, reg: 4, rm, tail: 1); byte(bit) }
+    /// bt; `digit` 5: bts, 6: btr, 7: btc.
+    func btImm(_ size: Int, _ rm: AsmRM, _ bit: UInt8, digit: Int = 4) { form(size: size, map: 1, 0xba, reg: digit, rm, tail: 1); byte(bit) }
     func setcc(_ cc: UInt8, _ rm: AsmRM) { form(size: 4, map: 1, 0x90 + cc, reg: 0, rm, rmIsByte: true) }
     func cmov(_ cc: UInt8, _ size: Int, _ dst: Int, _ src: AsmRM) { form(size: size, map: 1, 0x40 + cc, reg: dst, src) }
     /// cdq (4) or cqo (8).

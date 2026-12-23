@@ -2,13 +2,14 @@
 // body lowered, not only what is linked, to count what can't be yet.
 
 func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions(), modules: [String] = [], verify: Bool = false,
-               optimize: Bool = false, silgen: String? = nil) -> Bool {
+               optimize: Bool = false, outline: String? = nil, silgen: String? = nil) -> Bool {
     guard let p = SlrProgram(library: library, sil: sil, modules: modules) else { return false }
     // The loader must outlive every reference into its module: to the end of the process.
     _ = Unmanaged.passRetained(p)
     if optimize || silgen != nil {
         #if SILOPT
-        if !slrOptimize(p, verify: verify, silgen: silgen) { return false }
+        if !slrOptimize(p, silgen: silgen) { return false }
+        if let outline, !slrWriteOutline(p.loader.module, to: outline) { print("can't write \(outline)"); return false }
         #else
         print("this silroute was built without --silopt")
         return false
@@ -32,14 +33,23 @@ func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions
     var tally = SlrTally()
     for x in m.problems { tally.add(x.message, "@" + x.item) }
     tally.report("not lowered")
-    print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code")
-    print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    func report() {
+        let away = m.inlinedAway.count
+        print("\(m.functionCount) functions, \(m.globalCount) globals, \(m.module.stats.codeBytes) bytes of code" + (away == 0 ? "" : "; \(m.module.stats.inlinedCalls) calls and all of \(away) functions inlined"))
+        print("largest frames: " + m.largestFrames.map { "\($0.bytes) \($0.item)" }.joined(separator: ", "))
+    }
     if verify { print("\(verified) functions verified") }
-    guard let out else { return true }
+    guard let out else { report(); return true }
     if invalid.total > 0 { print("no object: invalid SIL"); return false }
     do throws(SlwError) {
         let bytes = try m.finish()
         guard hostWriteFile(out, bytes) else { print("can't write \(out)"); return false }
+        // For `silroute check`, which would miss them.
+        let unreached = m.unreached.reduce(into: "") { $0 += $1 + "\n" }
+        if !hostWriteFile(out + ".unreached", Array(unreached.utf8)) { print("can't write \(out).unreached"); return false }
+        let away = m.inlinedAway.reduce(into: "") { $0 += $1 + "\n" }
+        if options.codegen.inline, !hostWriteFile(out + ".inlined", Array(away.utf8)) { print("can't write \(out).inlined"); return false }
+        report()
         return true
     } catch { print("no object: \(error.message)"); return false }
 }

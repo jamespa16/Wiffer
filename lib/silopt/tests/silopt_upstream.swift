@@ -189,7 +189,10 @@ struct StUpstreamRun {
             case "I", "enable-upcoming-feature": i += 1; continue
             case "enable-experimental-feature": if i < args.count { feature(args[i]) }; i += 1; continue
             case "sil-disable-input-verify": verifiesInput = false; continue
-            case "enforce-exclusivity=none", "enforce-exclusivity=checked", "enforce-exclusivity=unchecked": continue    // about passes in C++
+            case "enforce-exclusivity=none", "enforce-exclusivity=unchecked": options.enforcesDynamicExclusivity = false
+            case "enforce-exclusivity=checked": options.enforcesDynamicExclusivity = true
+            // The functions of the files that say so are in the order of their names already.
+            case "emit-sorted-sil": continue
             case "disable-availability-checking", "enable-objc-interop", "disable-objc-interop": continue
             case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=speed": continue
             case "opt-mode=size": options.optimizeForSize = true
