@@ -387,7 +387,7 @@ extension SgnFunction {
         // What it lends may point into the base.
         if case .accessor = s, !isMoveOnly(baseType), !escapes(t), isPointedInto(baseType), up.isRead, let a = try addressable(children[0]) {
             var u = SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: false, indices: [], baseType: baseType, type: t)
-            for (i, c) in children.dropFirst().enumerated() { u.indices.append(try index(c, d, i, subs)) }
+            u.indices = try indices(children.dropFirst(), d, subs)
             return SgnLValue(parts: [.value(a, enforcement: -1, isRValue: true), .accessor(u)], kind: kind, type: t)
         }
         var l = try base(children[0], up, isField: isField, isLent: isLent)
@@ -399,8 +399,7 @@ extension SgnFunction {
             if kind == .write, isFunction(t), let i = e.fieldIndex(d) { l.stored = lowered(baseType).getFieldType(i + (isClass ? inheritedFields(d) : 0), fb, false).getObjectType() }
             if sema.referenceType(of: d) != sema.valueType(of: d) { l.parts.append(.ownership(t)) }
         default:
-            var indices: [SgnArg] = []
-            for (i, c) in children.dropFirst().enumerated() { indices.append(try index(c, d, i, subs)) }
+            let indices = try indices(children.dropFirst(), d, subs)
             l.parts.append(.accessor(SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: node.flags.contains(.viaSuper), indices: indices, baseType: baseType, type: t)))
             if kind == .write, isFunction(t), case .accessor(let k, _) = s, k != .set { l.stored = yielded(d, t) }
         }
@@ -414,6 +413,13 @@ extension SgnFunction {
         return BridgedType(environment(ast.lower(e.type(t), opaquePattern: true)))
     }
     /// A subscript's arguments are evaluated once, before the access.
+    private func indices(_ list: ArraySlice<Int32>, _ d: SwlDecl, _ subs: [SwlType]) throws(SgnError) -> [SgnArg] {
+        var out: [SgnArg] = []
+        for (i, c) in list.enumerated() { out.append(try index(c, d, i, subs)) }
+        // Default arguments come after the others, but before what is assigned.
+        for (i, c) in list.enumerated() where body[c].kind == .defaultArgument { out[i] = .value(try emit(c, .none)) }
+        return out
+    }
     private func index(_ id: Int32, _ d: SwlDecl, _ i: Int, _ subs: [SwlType]) throws(SgnError) -> SgnArg {
         let k = body[id].kind
         if k == .defaultArgument { return .node(id) }
