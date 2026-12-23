@@ -592,9 +592,9 @@ extension SgnEmitter {
                 if needsNewEntry(decl(c), over: decl(over)) { out.append(Entry(method: c, implementation: c, kind: .Normal)) }
                 return
             }
-            // One with generic parameters of its own can only be called directly.
+            // A method with generic parameters of its own can only be called directly.
             let x = decl(c), isInit = c.kind == .allocator
-            if !isInit && isFinal(x) || !(x.kind == .accessor ? x.storage! : x).genericParams.isEmpty { return }
+            if !isInit, isFinal(x) || !(x.kind == .accessor ? x.storage! : x).genericParams.isEmpty { return }
             out.append(Entry(method: c, implementation: c, kind: .Normal))
         }
         // Not what an extension's conformance made there.
