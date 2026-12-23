@@ -321,21 +321,22 @@ extension SlwFunctionLowering {
             try define(i, value(out))
             return
         }
-        let s = try storage(l)
-        for (k, x) in fields.enumerated() { try store(try value(i, k), x.layout, s, x.offset) }
-        try define(i, .memory(s))
+        try define(i, .memory(try build(v, l)))
     }
 
     private func extract(_ i: Instruction, _ k: Int) throws(SlwError) {
         let l = try layout(try operand(i, 0).type), list = try fields(l, k), v = try value(i, 0)
         if v.isMemory {
-            let at = list[k].offset, x = list[k].layout
-            try define(i, x.leaves == nil ? .memory(f.ptradd(v.at, Int64(at))) : try load(x, v.at, at))
+            guard let x = i as? SingleValueInstruction else { throw SlwError("no type") }
+            let from = place(of: try operand(i, 0)) ?? SlwPlace(base: v.at, offset: 0)
+            try bindField(x, list[k].layout, SlwPlace(base: from.base, offset: from.offset + list[k].offset))
             return
         }
         var first = 0
         for x in list[..<k] { first += try leaves(x.layout).count }
         try define(i, SlwValue(at: v.at + Int32(first), count: Int32(try leaves(list[k].layout).count)))
+        // A part of something small that was taken out of something large.
+        if let x = i as? SingleValueInstruction, let p = place(of: try operand(i, 0)) { places[SwiftObject(x)] = SlwPlace(base: p.base, offset: p.offset + list[k].offset) }
     }
 
     private func fieldAddress(_ i: Instruction, _ k: Int) throws(SlwError) {

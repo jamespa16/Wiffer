@@ -6,6 +6,10 @@
 
 final class SlwFunctionLowering {
     static let maxSlot = 1 << 26
+    /// So many references of a struct in memory are counted by a helper.
+    static let countedByHelper = 4
+    /// This is that helper: nothing in it is left to another one of its kind.
+    var inHelper = false
 
     unowned(unsafe) let m: SlwModule
     unowned(unsafe) let f: CgFunction
@@ -28,12 +32,24 @@ final class SlwFunctionLowering {
     /// The scalars of all values.
     var pool: [Int32] = []
     private var values: [SwiftObject: SlwValue] = [:]
+    /// Where values are that were taken out of one in memory, and the slot of a struct whose
+    /// fields come from a block's arguments (slw_fields.swift).
+    var places: [SwiftObject: SlwPlace] = [:], joinedStructs: [SwiftObject: Int32] = [:]
+    /// The slots behind the addresses of block arguments.
+    var slotOfAddress: [Int32: Int32] = [:]
     /// The scalar arguments of a block, and the slots of those that stay in memory.
     private struct Block {
         var id: CgBlockID
         var layouts: [SlwLayout] = []
         var values: [SlwValue] = []
         var slots: [Int32] = []        // -1: scalars
+        /// Arguments that are fields of one struct (slw_fields.swift): the struct's slot, and
+        /// per argument its offset in it, or -1.
+        var joinedSlot: Int32 = -1
+        var joined: [Int32] = []
+        func isJoined(_ k: Int) -> Bool { joinedSlot >= 0 && joined[k] >= 0 }
+        /// Coming here takes more than handing over scalars.
+        var hasMemory: Bool { joinedSlot >= 0 || slots.contains { $0 >= 0 } }
     }
     private var blocks: [SwiftObject: Block] = [:]
     private var resultAddress: Int32 = -1
@@ -67,6 +83,7 @@ final class SlwFunctionLowering {
         guard k < i.operands.count else { throw SlwError("too few operands") }
         return i.operands[k].value
     }
+    func known(_ v: Value) -> SlwValue? { values[v.bridged.obj] }
     func value(of v: Value) throws(SlwError) -> SlwValue {
         if let x = values[v.bridged.obj] { return x }
         if v is Undef {
@@ -124,9 +141,11 @@ final class SlwFunctionLowering {
         let order = SlwFunctionLowering.order(entry)
         for b in order.dropFirst() {
             var x = Block(id: f.block())
-            for a in b.arguments {
+            if let j = try join(b) { x.joinedSlot = j.slot; x.joined = j.offsets }
+            for (k, a) in b.arguments.enumerated() {
                 let l = try valueLayout(a.type)
                 x.layouts.append(l)
+                if x.isJoined(k) { x.values.append(.memory(-1)); x.slots.append(-1); continue }
                 if let list = l.leaves {
                     x.values.append(value(list.map { f.param(x.id, $0.type) }))
                     x.slots.append(-1)
@@ -143,7 +162,13 @@ final class SlwFunctionLowering {
         for (n, b) in order.enumerated() {
             if n > 0, let x = blocks[SwiftObject(b)] {
                 f.start(x.id)
-                for (k, a) in b.arguments.enumerated() { try bind(a, x.slots[k] < 0 ? x.values[k] : .memory(f.slotaddr(x.slots[k]))) }
+                func slotAddress(_ s: Int32) -> Int32 { let a = f.slotaddr(s); slotOfAddress[a] = s; return a }
+                let struc = x.joinedSlot >= 0 ? slotAddress(x.joinedSlot) : -1
+                for (k, a) in b.arguments.enumerated() {
+                    if x.isJoined(k) {
+                        try bindField(a, x.layouts[k], SlwPlace(base: struc, offset: Int(x.joined[k])))
+                    } else { try bind(a, x.slots[k] < 0 ? x.values[k] : .memory(slotAddress(x.slots[k]))) }
+                }
             }
             if !openAt.isEmpty { open = openAt[SwiftObject(b)] ?? [] }
             for i in b.instructions {
@@ -348,11 +373,18 @@ final class SlwFunctionLowering {
         return x
     }
     /// The scalars that go along to a block; the arguments that stay in memory are copied.
-    private func prepare(_ x: Block, _ args: [SlwValue]) throws(SlwError) -> [Int32] {
+    /// `sources`: the arguments in SIL, if they are values there.
+    private func prepare(_ x: Block, _ args: [SlwValue], _ sources: [Value] = []) throws(SlwError) -> [Int32] {
         guard args.count == x.layouts.count else { throw SlwError("another number of arguments than the block has") }
-        var out: [Int32] = [], copies: [(from: Int32, slot: Int32, size: Int)] = []
+        var out: [Int32] = [], copies: [(from: Int32, slot: Int32, size: Int)] = [], pieces: [SlwPiece] = []
+        // What is written here: nothing is read from it after the first write.
+        let written = (x.slots + [x.joinedSlot]).filter { $0 >= 0 }
+        func isWritten(_ base: Int32) -> Bool { slotOfAddress[base].map { written.contains($0) } ?? false }
         for (k, v) in args.enumerated() {
-            if x.slots[k] < 0 {
+            if x.isJoined(k) {
+                guard sources.count == args.count else { throw SlwError("a branch that can't fill a struct") }
+                try flatten(sources[k], x.layouts[k], Int(x.joined[k]), &pieces)
+            } else if x.slots[k] < 0 {
                 guard v.count == x.values[k].count else { throw SlwError("a block argument of another type") }
                 out += scalars(v)
             } else {
@@ -365,6 +397,17 @@ final class SlwFunctionLowering {
             let n = copies[c].size, t = f.slotaddr(f.slot(size: n, align: 16, temporary: true)), from = copies[c].from
             try cg { () throws(CgError) in try f.copyMemory(t, from, size: n) }
             copies[c].from = t
+        }
+        if x.joinedSlot >= 0 {
+            var ready: [SlwPiece] = []
+            for p in pieces {
+                guard case .place(let from) = p.source, isWritten(from.base) else { ready.append(p); continue }
+                if slotOfAddress[from.base] == x.joinedSlot && from.offset == p.offset { continue }
+                var q = p
+                q.source = p.value.isMemory ? .value(.memory(try temporary(p.layout, from))) : .value(p.value)
+                ready.append(q)
+            }
+            try write(ready, to: f.slotaddr(x.joinedSlot))
         }
         for c in copies { try cg { () throws(CgError) in try f.copyMemory(f.slotaddr(c.slot), c.from, size: c.size) } }
         return out
@@ -385,7 +428,7 @@ final class SlwFunctionLowering {
             let x = try block(i.successors[0])
             var args: [SlwValue] = []
             for o in i.operands { args.append(try value(of: o.value)) }
-            f.jump(x.id, try prepare(x, args))
+            f.jump(x.id, try prepare(x, args, i.operands.map { $0.value }))
         case .condBranchInst: try conditional(i)
         case .switchEnumInst, .switchEnumAddrInst: try switchEnum(i)
         case .yieldInst:
@@ -434,15 +477,16 @@ final class SlwFunctionLowering {
         var args: [SlwValue] = []
         for o in i.operands.dropFirst() { args.append(try value(of: o.value)) }
         let c = try scalar(i, 0), a = Array(args.prefix(t.layouts.count)), b = Array(args.suffix(e.layouts.count))
-        if t.slots.allSatisfy({ $0 < 0 }) && e.slots.allSatisfy({ $0 < 0 }) {
+        if !t.hasMemory && !e.hasMemory {
             f.br(c, t.id, try prepare(t, a), e.id, try prepare(e, b))
             return
         }
         // Copies belong on the edges.
         let p = f.block(), q = f.block()
         f.br(c, p, [], q)
-        f.start(p); f.jump(t.id, try prepare(t, a))
-        f.start(q); f.jump(e.id, try prepare(e, b))
+        let all = i.operands.dropFirst().map { $0.value }
+        f.start(p); f.jump(t.id, try prepare(t, a, Array(all.prefix(a.count))))
+        f.start(q); f.jump(e.id, try prepare(e, b, Array(all.suffix(b.count))))
     }
 
     private func switchEnum(_ i: TermInst) throws(SlwError) {
