@@ -44,6 +44,7 @@ func stTestMandatory(_ t: Tests) {
     stTestInitialization(t)
     stTestFolding(t)
     stTestAccessesAndLifetimes(t)
+    stTestNoncopyable(t)
     guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = StxTypeTable(StxContext())
     library.add(header); library.addShims(); library.endLibrary()
