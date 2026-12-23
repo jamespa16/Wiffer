@@ -25,6 +25,25 @@ func cgVerify(_ f: CgFunction) throws(CgError) {
             if bad { throw fail(b, i, "bad successor (the entry block can't be one)") }
         }
     }
+    // Operands in the pool belong to one instruction: the optimizer writes them in place.
+    let owner = CgVec<Bool>()
+    owner.fill(false, f.pool.count)
+    for b in 0..<Int(nb) {
+        let blk = f.blocks[b]
+        for i in Int(blk.first)..<Int(blk.first + blk.count) where f.insts[i].poolCount > 0 {
+            let x = f.insts[i]
+            var n = x.poolCount
+            if x.op == .jump { n = 2 + f.pool[x.poolStart + 1] } else if x.op == .br {
+                n = 2 + f.pool[x.poolStart + 1]
+                n += 2 + f.pool[x.poolStart + n + 1]
+            } else if x.op == .switch_ { n = 2 + f.pool[x.poolStart + 1] }
+            if n != x.poolCount { throw fail(b, i, "the operands have another count") }
+            for k in x.poolStart..<(x.poolStart + n) {
+                if owner[k] { throw fail(b, i, "shares operands with another instruction") }
+                owner[k] = true
+            }
+        }
+    }
 
     for b in 0..<Int(nb) {
         let blk = f.blocks[b]

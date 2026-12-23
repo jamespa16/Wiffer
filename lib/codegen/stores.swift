@@ -99,13 +99,12 @@ final class CgStoreMerger {
             for i in g.items where p.offset < i.offset + Int64(i.size + i.padding) && i.offset < p.offset &+ Int64(size) { return true }
             return false
         }
-        if g.root <= -2 {
-            // A pointer into the slot at a place that isn't known
-            let s = slot(v)
-            if s == Int32(-2 - g.root) || s < -1 { return true }
-            return s < 0 && !isPrivate(g.root)
-        }
-        return slot(v) < 0
+        // Each is an address in a slot (at a place that isn't known, maybe), or any pointer,
+        // which can't lead to a slot whose address went nowhere.
+        let a = slot(g.base), b = slot(v)
+        if a < -1 || b < -1 { return true }
+        if a >= 0 && b >= 0 { return a == b }
+        return a < 0 && b < 0 || escapes[max(a, b)]
     }
 
     private func merge(_ blk: CgBlock) {
