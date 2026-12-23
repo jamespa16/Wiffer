@@ -278,6 +278,8 @@ final class SwlExprChecker {
     var allowsFree = false
     var totalWork = 0
     var tupleParts = 0
+    /// What two tuples have in common, during one look for that.
+    var joined: [SwlJoin: (type: SwlType, hasFailed: Bool)] = [:]
     var mostWork = 0
     var depth = 0
 

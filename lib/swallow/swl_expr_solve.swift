@@ -248,7 +248,7 @@ extension SwlExprChecker {
         }
     }
     /// The state is a solution.
-    fileprivate func found(_ goal: inout SwlSearch) {
+    @inline(never) fileprivate func found(_ goal: inout SwlSearch) {
         if goal.solutions.count >= SwlExprChecker.maxSolutions { isTooComplex = true; failed = true; return }
         goal.solutions.append(solution(goal.base))
         if bestScore == nil || score < bestScore! { bestScore = score }
@@ -272,7 +272,7 @@ extension SwlExprChecker {
 
     /// A closure's parameter and what its body sees of it are one variable as soon as it
     /// can't be `inout`: it doesn't wait for the body then (upstream's `contractEdges`).
-    private func contractParameters() {
+    @inline(never) private func contractParameters() {
         for i in scopeConstraints.indices {
             let id = scopeConstraints[i]
             if constraints[Int(id)].kind != .bindParam || states[Int(id)] == .retired { continue }
@@ -287,7 +287,7 @@ extension SwlExprChecker {
         }
     }
 
-    private func components() -> [SwlPart] {
+    @inline(never) private func components() -> [SwlPart] {
         var place: [Int: Int] = [:]
         var open: [Int32] = []
         for v in scopeVars {
@@ -436,7 +436,7 @@ extension SwlExprChecker {
 
     // MARK: Steps
 
-    fileprivate func bind(_ v: Int, _ b: SwlBinding) {
+    @inline(never) fileprivate func bind(_ v: Int, _ b: SwlBinding) {
         work += 1
         // Also `[…]?`, where there is a `nil` too.
         let type = b.literal >= 0 || isUnbound(b.type) ? openUnbounds(in: b.type, vars[v].loc) : b.type
@@ -446,7 +446,7 @@ extension SwlExprChecker {
     }
 
     /// The closure or string to look into next: the first in the source.
-    private func selectBody() -> Int32? {
+    @inline(never) private func selectBody() -> Int32? {
         var best: Int32?
         for id in scopeConstraints where states[Int(id)] != .retired && [.closureBody, .tapBody, .statementBody].contains(constraints[Int(id)].kind) {
             if best == nil || body[constraints[Int(id)].loc.node].start < body[constraints[Int(best!)].loc.node].start { best = id }
@@ -455,6 +455,16 @@ extension SwlExprChecker {
     }
 
     // MARK: Whole expressions
+
+    /// The variables of what is around that a new expression mentions. Not a part of
+    /// solveNested, whose frame is on the stack once for each closure in a closure.
+    @inline(never) private func outerVariables(before first: Int, parts: Int) -> [Int32] {
+        var outer: Set<Int> = []
+        for id in scopeConstraints { forEachVariable(of: constraints[Int(id)]) { if $0 < first { outer.insert($0) } } }
+        // `let y = x` with a parameter whose type isn't known has no constraint for it.
+        for k in parts..<typed.count { variables(in: simplify(typed[k].type)) { if $0 < first { outer.insert($0) } } }
+        return outer.sorted().map { Int32($0) }
+    }
 
     /// Checks one expression in the middle of a closure's body: what it finds becomes
     /// part of the state around it.
@@ -474,12 +484,7 @@ extension SwlExprChecker {
         targets.append(target)
         var solutions: [SwlSolution] = []
         if !failed {
-            // The variables of what is around that this mentions.
-            var outer: Set<Int> = []
-            for id in scopeConstraints { forEachVariable(of: constraints[Int(id)]) { if $0 < Int(firstVar) { outer.insert($0) } } }
-            // `let y = x` with a parameter whose type isn't known has no constraint for it.
-            for k in hadParts..<typed.count { variables(in: simplify(typed[k].type)) { if $0 < Int(firstVar) { outer.insert($0) } } }
-            scopeVars = outer.sorted().map { Int32($0) } + scopeVars
+            scopeVars = outerVariables(before: Int(firstVar), parts: hadParts) + scopeVars
             let m = mark()
             // Everything since the expression began is part of the state already.
             solve(&solutions, m)

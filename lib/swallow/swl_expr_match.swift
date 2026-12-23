@@ -141,6 +141,8 @@ extension SwlExprChecker {
     private func tuple(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let x = types.tupleElements(a), y = types.tupleElements(b)
         guard x.count == y.count else { return .failed }
+        // `(a, a)` of one again and again has few types and very many elements.
+        work += x.count
         for (p, q) in zip(x, y) {
             if p.label != q.label {
                 // Labels can be left out or added, not changed, except in subtypes.
