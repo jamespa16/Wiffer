@@ -304,7 +304,13 @@ final class SgnEmitter {
         case .enum: made = ast.makeEnum(name, in: parent, signature(of: decl))
         case .class: made = ast.makeClass(name, in: parent, signature(of: decl))
         default:
-            let inherited = sema.allInheritedProtocols(of: decl).map { nominal($0) }.compactMap { $0 as? ProtocolDecl }
+            let all = sema.allInheritedProtocols(of: decl)
+            // The farthest first, so that a long chain isn't a deep recursion.
+            for p in all.reversed() { _ = nominal(p) }
+            // What a protocol in the list brings along needn't be in it (a chain of 300 took minutes).
+            var direct: [SwlDecl] = []
+            for p in all where !direct.contains(where: { sema.inherits($0, from: p) }) { direct.append(p) }
+            let inherited = direct.compactMap { nominal($0) as? ProtocolDecl }
             let me = types.param(0, 0)
             made = ast.makeProtocol(name, in: parent, inherits: inherited,
                                     requiresClass: sema.signature(of: decl)?.isClass(me) ?? false, isMarker: names.isMarker(decl))
