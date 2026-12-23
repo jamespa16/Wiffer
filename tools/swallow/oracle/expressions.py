@@ -26,7 +26,7 @@ import oracle
 
 # Not expressions that mean anything after type checking, or the same as another key.
 SILENT = {'paren_expr', 'opaque_value_expr'}
-SKIP = {'desugared_loop', 'original_init', 'attrs', 'case_body_variables', 'captures', 'interface_type', 'inherits'}
+SKIP = {'desugared_loop', 'parsed_path', 'parsed_root', 'original_init', 'attrs', 'case_body_variables', 'captures', 'interface_type', 'inherits'}
 # Expressions that the dump doesn't call `_expr`.
 PLAIN = {'inject_into_optional', 'inout_to_pointer', 'array_to_pointer', 'string_to_pointer', 'pointer_to_pointer', 'unreachable', 'dot_syntax_base_ignored'}
 DECLS = {'func_decl', 'accessor_decl', 'constructor_decl', 'destructor_decl', 'var_decl', 'subscript_decl', 'struct_decl', 'class_decl', 'enum_decl'}
@@ -79,6 +79,8 @@ class Walk:
         s = self.t.usr(usr)
         # `main.P.init(x: Swift.Int) -> main.P` as `P.init(x:)`; compiler-made ones have no place.
         s = re.sub(r'^static ', '', s)
+        # `S.(in _8C33...).init(x: Swift.Int)` of a type with private properties.
+        s = re.sub(r'\(in _[0-9A-F]+\)\.', '', s)
         # `x : Swift.Int in main.f(_:).Raw` for a member of a type in a function.
         s, _, owner = s.partition(' in ') if any(s.endswith(' in ' + x) for x in oracle.LOCALS.values()) else (s, '', '')
         i = s.find('(')
@@ -88,7 +90,7 @@ class Walk:
             rest = '(' + ''.join((re.match(r'(\w+): ', a) or ['', '_'])[1] + ':' for a in args) + ')'
         else: name, rest = re.split(r' : ', s)[0], ''
         name = re.sub(r'<[^<>]*>', '', name)
-        return 'implicit ' + (owner[owner.rfind(')') + 2:] + '.' + name if owner else name.split('.', 1)[-1]) + rest
+        return 'implicit ' + (re.split(r'\)\.|\.(?:getter|setter|didset|willset|modify|read|init)\.', owner)[-1] + '.' + name if owner else name.split('.', 1)[-1]) + rest
 
     def ref(self, d): return self.decl(d) + self.subs(d.get('substitutions'))
 
@@ -104,9 +106,17 @@ class Walk:
             t = n['throws']
             out.append('throws ' + (self.t.type(t.get('thrown_type')) if isinstance(t, dict) else '?'))
         if k == 'closure_expr': out.append('captures(' + ', '.join(sorted(self.decl(c['decl']) if 'decl' in c else '?' for c in n.get('captures', []))) + ')')
+        if k == 'open_existential_expr' and n['existential_value'].get('_kind') == 'load_expr': out.append('loaded')
         if k == 'pattern_enum_element': out.append(self.ref(n['element']) if n['element'].get('_kind') == 'decl_ref' else n['element'].get('base_name', {}).get('name', ''))
+        if k == 'keypath_expr': out.append('; '.join(self.component(c) for c in n['components']))
         if k in ('pattern_named',): out.append(oracle.full_name(n['name'])[0])
         return ' | '.join(o for o in out if o)
+
+    def component(self, c):
+        """What a part of a key path is, and what the path gives up to there."""
+        k = c['_kind']
+        name = self.ref(c['decl']) if 'decl' in c else '.' + c['index'] if 'index' in c else k
+        return name + ': ' + self.t.type(c.get('type'))
 
     def loop(self, n):
         """Which makeIterator and next a `for` uses."""
@@ -135,7 +145,7 @@ class Walk:
             if k == 'dot_syntax_base_ignored' and x['lhs'].get('decl', {}).get('type_usr') == '' and not x['lhs'].get('type'):
                 stack.append((x['rhs'], at)); continue
             # Of derived members.
-            if k == 'pattern_binding_decl' and x.get('implicit'): continue
+            if k == 'pattern_binding_decl' and x.get('implicit') and '$kp$' not in json.dumps([e.get('pattern') for e in x['pattern_entries']]): continue
             # Its elements are there by themselves too.
             if k == 'enum_case_decl': continue
             r = x.get('range')
@@ -221,8 +231,45 @@ def facts(argv):
         print('%d files, %d facts' % (len(o['files']), n[0]))
     finally: shutil.rmtree(d)
 
+SHIMS = 'lib/swallow/shims/SwiftShims.swift'
+
+def shims():
+    """The names of what is declared at each place of our Swift file for the C module
+    SwiftShims, as `c_name` writes swiftc's."""
+    out, owner, at = {}, '', 0
+    for line in open(SHIMS, 'rb').read().decode('latin-1').split('\n'):
+        m = re.match(r'(@frozen )?public struct (\w+)', line)
+        if m: owner = m[2]
+        elif line.startswith('}'): owner = ''
+        m = re.search(r'public (?:var|let) `?(\w+)', line) or re.search(r'public (?=func (\w+))', line)
+        if m: out[at + (m.start(1) if line[m.end() - 1] != ' ' else m.end())] = (owner + '.' if owner else '') + m[1]
+        m = re.search(r'public (init)\((.*?)\) \{', line)
+        if m: out[at + m.start(1)] = owner + '.init(' + ''.join(x.split(':')[0].strip() + ':' for x in m[2].split(',') if x.strip()) + ')'
+        at += len(line) + 1
+    return out
+
+def c_name(m):
+    """`implicit c:@S@Struct@FI@field`, a place that swiftc gives by its C name."""
+    parts = m[1].split('@')
+    return 'implicit ' + (parts[-3] + '.' if parts[-2:-1] == ['FI'] else '') + parts[-1]
+
 def sugared(line):
-    """The dump has `Array<T>` for some `[T]`."""
+    """The dump has `Array<T>` for some `[T]`, `Dictionary<K, V>` for some `[K : V]`."""
+    line = re.sub(r'implicit c:(@[\w@]+)', c_name, line)
+    start = 0
+    while 'Swift.Dictionary<' in line[start:]:
+        i = line.index('Swift.Dictionary<', start); depth, j, comma = 0, i + 16, 0
+        while j < len(line):
+            c = line[j]
+            if c in '<([': depth += 1
+            elif c in ')]' or c == '>' and line[j - 1] != '-':
+                depth -= 1
+                if depth == 0: break
+            elif c == ',' and depth == 1 and not comma: comma = j
+            j += 1
+        # A type in it isn't written like that.
+        if not comma or re.match(r'>\.(?!Type\b)', line[j:]): start = i + 1; continue
+        line = line[:i] + '[' + line[i + 17:comma] + ' :' + line[comma + 1:j] + ']' + line[j + 1:]
     while 'Swift.Array<' in line:
         i = line.index('Swift.Array<'); depth = 0
         for j in range(i + 11, len(line)):
@@ -242,7 +289,14 @@ def diff(argv):
         elif a == '--allow': allow = [re.fullmatch(r'(\w+)\t(.*)\t([^\t]*)', l.rstrip('\n')).groups() for l in open(next(it)) if l.strip() and not l.startswith('#')]
         else: rest.append(a)
     theirs, mine = oracle.load(rest[0]), oracle.load(rest[1])
-    for v in theirs.values(): v[:] = [sugared(t) for t in v]
+    # The type's path is in the fact already, and a demangled name has it in many ways.
+    bare = lambda t: re.sub(r'\| implicit \S.*?\binit\(', '| implicit init(', t)
+    for v in theirs.values(): v[:] = [bare(sugared(t)) for t in v]
+    places = shims()
+    for v in mine.values():
+        for i, t in enumerate(v):
+            if SHIMS in t: v[i] = re.sub(re.escape(SHIMS) + r':(\d+)', lambda m: 'implicit ' + places.get(int(m[1]), '?' + m[1]), t)
+        v[:] = [bare(t) for t in v]
     same, bad, unread, allowed, files = collections.Counter(), collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
     for k in list(theirs) + [k for k in mine if k not in theirs]:
         a, b = collections.Counter(theirs.get(k, [])), collections.Counter(mine.get(k, []))

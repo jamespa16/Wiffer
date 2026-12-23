@@ -196,6 +196,82 @@ func stTestCalls(_ t: Tests, _ w: NtWorld) {
     }, "", "inlining a coroutine verifies")
     stExpect(t, g.f, "CHECK: ref_element_addr\nCHECK: [[V:%[0-9]+]] = load\nCHECK-NOT: yield\nCHECK: fix_lifetime %0\nCHECK-NOT: end_apply\nCHECK: return [[V]]", "a coroutine")
 
+    // What is known about a function goes when something of it does, even if the pass only
+    // reports something else: the next instruction can be at the same address.
+    do {
+        let g: Function
+        do {
+            let h = w.function("forgetful", [(w.int, .Direct_Unowned)], [(w.int, .Unowned)])
+            g = h.f
+            let next = h.block()
+            _ = h.b.createBranch(to: next)
+            _ = h.at(next).createReturn(of: h.args(0))
+        }
+        var o = SoptOptions()
+        o.verifyEach = true
+        let m = SoptPassManager(w.module, o)
+        func analyse() { _ = m.aliasCache(g); _ = m.dominators(g); _ = m.shortestPaths(g) }
+        analyse()
+        m.runPass(FunctionPass(name: "honest") { f, c in
+            let b = Builder(atBeginOf: f.entryBlock, c)
+            c.erase(instruction: b.createIntegerLiteral(1, type: w.i64))
+            let old = BridgedPassContext(c._bridged).getAliasAnalysis()
+            c.updateAnalysis()
+            t.check(BridgedPassContext(c._bridged).getAliasAnalysis().aa != old.aa, "the memory of the old alias cache isn't used again in the pass")
+        }, on: g)
+        t.equal(m.errors.count, 0, "an analysis made after the change is good")
+        t.check(m.existingInfo(g)?.alias != nil && m.existingInfo(g)?.dominators != nil, "and stays")
+        analyse()
+        m.runPass(FunctionPass(name: "silent") { f, c in
+            let i = Builder(atBeginOf: f.entryBlock, c).createIntegerLiteral(1, type: w.i64)
+            BridgedPassContext(c._bridged).context.clearChanges()
+            w.module.eraseInst(SwiftObject(i))
+            c.notifyEffectsChanged()
+        }, on: g)
+        t.check(m.existingInfo(g)?.alias == nil, "no alias cache with freed instructions")
+        t.check(m.errors.count == 1 && m.errors[0].pass == "silent", "the pass is found out", "\(m.errors.count)")
+        m.clearErrors()
+        analyse()
+        m.runPass(FunctionPass(name: "silent blocks") { f, c in
+            let b = c.createBlock(after: f.entryBlock)
+            BridgedPassContext(c._bridged).context.clearChanges()
+            w.module.eraseBlock(b.bridged.obj)
+            c.notifyEffectsChanged()
+        }, on: g)
+        t.check(m.existingInfo(g)?.dominators == nil && m.existingInfo(g)?.shortestPaths == nil, "no tree with freed blocks")
+        t.equal(m.errors.count, 1, "that pass, too")
+        analyse()
+        w.module.eraseBody(g)
+        t.check(m.existingInfo(g) == nil, "nothing is known about a body that went")
+    }
+
+    // A pass that forgets a call is found out, one that has a reason isn't.
+    do {
+        let outside = w.module.makeFunction("outside", w.functionType([], []))!, h = w.function("careless", [(w.int, .Direct_Unowned)], [(w.int, .Unowned)])
+        func call(_ g: Function) { _ = h.b.createApply(function: h.b.createFunctionRef(g), SubstitutionMap(), arguments: []) }
+        for _ in 0 ..< 3 { call(outside) }
+        _ = h.b.createReturn(of: h.args(0))
+        let m = SoptPassManager(w.module, SoptOptions())
+        m.watchesCalls = true
+        func first(_ f: Function) -> ApplyInst { f.instructions.first { $0 is ApplyInst } as! ApplyInst }
+        m.runPass(FunctionPass(name: "replaces") { f, c in
+            let a = first(f)
+            _ = Builder(before: a, c).createApply(function: a.callee, SubstitutionMap(), arguments: [])
+            c.erase(instruction: a)
+        }, on: h.f)
+        t.equal(m.lostCalls.count, 0, "a call in place of another")
+        m.runPass(FunctionPass(name: "forgets") { f, c in c.erase(instruction: first(f)) }, on: h.f)
+        t.check(m.lostCalls.count == 1 && m.lostCalls[0] == ("forgets", "careless", "outside"), "a lost call", "\(m.lostCalls.count)")
+        m.runPass(FunctionPass(name: "cuts") { f, c in
+            _ = c.splitBlock(after: Builder(before: first(f), c).createUnreachable())
+            _ = c.removeDeadBlocks(in: f)
+            breakInfiniteLoops(in: f, c)
+            completeLifetimes(in: f, c)
+        }, on: h.f)
+        t.equal(m.lostCalls.count, 1, "calls that nothing reaches")
+        m.watchesCalls = false
+    }
+
     // Effects of functions, bottom up.
     t.equal(stRun(w, ["compute-side-effects"]), "", "no errors")
     t.check(callee.f.effects.sideEffects != nil && f.f.effects.sideEffects != nil, "effects are there")

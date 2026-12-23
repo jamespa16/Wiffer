@@ -41,6 +41,8 @@ OPTIMIZER_EDITS = {
         ('print', '        print(lhs)\n        print(rhs)\n', '        print("\\(lhs)")\n        print("\\(rhs)")\n', 1),
     ],
     'Optimizer/Utilities/OptUtils.swift': [
+        ('call-log', '    for inst in instructions.reversed() {\n      for result in inst.results {\n        result.uses.replaceAll(with: Undef.get(type: result.type, context), context)\n      }\n      context.erase(instruction: inst)\n    }\n',
+         '    for inst in instructions.reversed() {\n      context._bridged.erasesUnreachable(true)\n      for result in inst.results {\n        result.uses.replaceAll(with: Undef.get(type: result.type, context), context)\n      }\n      context.erase(instruction: inst)\n      context._bridged.erasesUnreachable(false)\n    }\n', 1),
         ('array-conversion', 'builder.createStruct(type: self.type, elements: elements)', 'builder.createStruct(type: self.type, elements: elements.map { $0 as Value })', 1),
         ('array-conversion', 'builder.createTuple(type: self.type, elements: elements)', 'builder.createTuple(type: self.type, elements: elements.map { $0 as Value })', 1),
         ('generic-on-existential', 'context.canMakeStaticObjectReadOnly(objectType: gvi.type)', 'BridgedPassContext(context._bridged).canMakeStaticObjectReadOnly(gvi.type.bridged)', 1),
@@ -76,6 +78,7 @@ OPTIMIZER_EDITS = {
          '  calleeAnalysis: CalleeAnalysis? = nil\n) -> Int? {\n  switch inst.quickHash {\n  case .ineligible: return nil\n  case .hash(let h): return h\n  case .unknown: break\n  }\n  // In OSSA', 1),
     ],
     'Optimizer/FunctionPasses/RedundantLoadElimination.swift': [
+        ('debug-share', 'var complexityBudget = 50_000', 'var complexityBudget = function.lacksDebugInfo ? 27_000 : 50_000', 1),
         ('fast', '(instruction: Instruction) -> ScanResult {\n    switch',
          '(instruction: Instruction) -> ScanResult {\n    if instruction.bridged.kind.hasNoEffectOnMemory { return .transparent }\n    switch', 1),
         ('private-casts', 'let load = inst as! LoadingInstruction',

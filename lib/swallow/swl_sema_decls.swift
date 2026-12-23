@@ -129,7 +129,8 @@ public final class SwlDecl {
     unowned(unsafe) let parent: SwlDecl?
     unowned(unsafe) let module: SwlDecl?
     /// Index into the front end's files; -1 for modules and what they make up.
-    let file: Int32
+    /// A module's is that of its main file, while the statements in that are checked.
+    internal(set) var file: Int32
     /// Where its introducer (`struct`, `func`, a variable's or element's name) is.
     let offset: Int32
     let syntax: Syntax?
@@ -271,7 +272,7 @@ public final class SwlDecl {
         if modifiers.contains(.inStatement) { return true }
         var at = parent
         while let decl = at {
-            if decl.kind.isFunction || decl.kind.isStorage || decl.modifiers.contains(.inStatement) { return true }
+            if decl.kind.isFunction || decl.kind.isStorage || decl.kind == .enumElement || decl.modifiers.contains(.inStatement) { return true }
             at = decl.parent
         }
         return false

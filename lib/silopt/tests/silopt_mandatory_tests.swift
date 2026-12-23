@@ -8,7 +8,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
     var items: [StxItem] = []
     let reader = StxReader(library.ctx, Array(sil.utf8), mode: .source)
     reader.recordsLines = true
-    do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes[0], "line \(error.line): \(error.message)"); return }
+    do { while let i = try reader.next() { items.append(i) } } catch { t.check(false, passes.first ?? "no pass", "line \(error.line): \(error.message)"); return }
     var run = StUpstreamRun("", line: 0, [], nil)
     run.reason = nil
     run.wholeModule = true
@@ -16,16 +16,18 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
     run.declarationLines = reader.declarationLines
     change(&run.options)
     stLoadAll(library, items, run) { l, errors in
-        for e in errors { t.check(false, passes[0], e.message) }
+        for e in errors { t.check(false, passes.first ?? "no pass", e.message) }
         let m = SoptPassManager(l.module, run.options), other = bodies.map { StLibrary(Array($0.utf8)) }
         other?.attach(m, l)
+        m.watchesCalls = true
         defer { other?.detach() }
         prepare(l)
         if passes == ["@onone"] { _ = m.run(pipelines: SoptPipelines.diagnostic(optimizing: false)) }
         else { t.equal(m.run(named: passes), [], "passes") }
-        for e in other?.errors ?? [] { t.check(false, passes[0], e) }
+        for e in other?.errors ?? [] { t.check(false, passes.first ?? "no pass", e) }
         m.verifyModule()
         for e in m.errors { t.check(false, e.pass, e.message) }
+        for e in m.lostCalls { t.check(false, e.pass, "lost a call of @\(e.callee) in @\(e.caller)") }
         body(l)
     }
 }
@@ -393,5 +395,126 @@ func stTestMandatory(_ t: Tests) {
         t.check(l.module.function(named: "plain")?.bridged.node.nsilLinkage == .PublicExternal, "a function of another module is external")
         t.check(l.module.function(named: "inlined") == nil, "and goes once it isn't used")
         t.check(l.module.functions.allSatisfy { !$0.shouldOptimize }, "-Onone optimises no function")
+    }
+
+    // Both existentials become one, and the second call is made anew with its type.
+    t.section("a call with another opened type isn't lost")
+    stMandatory(t, library, """
+    import Builtin
+    import Swift
+    protocol P: AnyObject { func f() }
+    sil [ossa] @both : $@convention(thin) (@guaranteed any P) -> () {
+    bb0(%0 : @guaranteed $any P):
+      %1 = open_existential_ref %0 to $@opened("00000000-0000-0000-0000-000000000001", any P) Self
+      %2 = witness_method $@opened("00000000-0000-0000-0000-000000000001", any P) Self, #P.f : <Self where Self : P> (Self) -> () -> (), %1 : $@opened("00000000-0000-0000-0000-000000000001", any P) Self : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@guaranteed τ_0_0) -> ()
+      %3 = apply %2<@opened("00000000-0000-0000-0000-000000000001", any P) Self>(%1) : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@guaranteed τ_0_0) -> ()
+      %4 = open_existential_ref %0 to $@opened("00000000-0000-0000-0000-000000000002", any P) Self
+      %5 = witness_method $@opened("00000000-0000-0000-0000-000000000002", any P) Self, #P.f : <Self where Self : P> (Self) -> () -> (), %4 : $@opened("00000000-0000-0000-0000-000000000002", any P) Self : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@guaranteed τ_0_0) -> ()
+      %6 = apply %5<@opened("00000000-0000-0000-0000-000000000002", any P) Self>(%4) : $@convention(witness_method: P) <τ_0_0 where τ_0_0 : P> (@guaranteed τ_0_0) -> ()
+      %7 = tuple ()
+      return %7 : $()
+    }
+    """, ["common-subexpression-elimination"]) { l in
+        let f = l.module.function(named: "both")
+        t.check(f != nil && f!.instructions.reduce(0) { $0 + ($1 is OpenExistentialRefInst ? 1 : 0) } == 1, "one existential")
+        t.check(f != nil && f!.instructions.reduce(0) { $0 + ($1 is ApplyInst ? 1 : 0) } == 2, "two calls")
+    }
+
+    t.section("== of an enum with raw values")
+    let comparison = """
+    import Builtin
+    import Swift
+    enum E: String { case a, b, c }
+    sil [_semantics "rawrepresentable.is_equal"] @is_equal : $@convention(thin) <T where T : RawRepresentable, T.RawValue : Equatable> (@in_guaranteed T, @in_guaranteed T) -> Bool
+    sil [ossa] @compare : $@convention(thin) (@in_guaranteed E, @in_guaranteed E) -> Bool {
+    bb0(%0 : $*E, %1 : $*E):
+      %2 = function_ref @is_equal : $@convention(thin) <T where T : RawRepresentable, T.RawValue : Equatable> (@in_guaranteed T, @in_guaranteed T) -> Bool
+      %3 = apply %2<E>(%0, %1) : $@convention(thin) <τ_0_0 where τ_0_0 : RawRepresentable, τ_0_0.RawValue : Equatable> (@in_guaranteed τ_0_0, @in_guaranteed τ_0_0) -> Bool
+      return %3 : $Bool
+    }
+    """
+    stMandatory(t, library, comparison, ["onone-simplification"]) { l in
+        let f = l.module.function(named: "compare")
+        t.check(f != nil && !f!.instructions.contains { $0 is ApplyInst } && f!.instructions.contains { ($0 as? BuiltinInst)?.id == .GetEnumTag }, "compares the cases")
+    }
+    stMandatory(t, library, comparison, []) { l in
+        guard let f = l.module.function(named: "compare") else { t.check(false, "@compare"); return }
+        let m = SoptPassManager(l.module, SoptOptions())
+        m.watchesCalls = true
+        m.runPass(FunctionPass(name: "forgets") { f, c in
+            for i in f.instructions { if let a = i as? ApplyInst { a.uses.replaceAll(with: Undef.get(type: a.type, c), c); c.erase(instruction: a) } }
+        }, on: f)
+        t.equal(m.lostCalls.count, 1, "a comparison that nothing replaces is lost")
+        m.watchesCalls = false
+    }
+
+    // What only a debug_value names goes, and the function that has it changes.
+    t.section("dead functions in debug_values")
+    stMandatory(t, library, """
+    import Builtin
+    import Swift
+    sil private [ossa] @unused : $@convention(thin) () -> () {
+    bb0:
+      %0 = tuple ()
+      return %0 : $()
+    }
+    sil [ossa] @names : $@convention(thin) () -> () {
+    bb0:
+      debug_value undef : $@convention(thin) () -> (), let, name "f", transform {
+      bb0(%0 : $@convention(thin) () -> ()):
+        %1 = function_ref @unused : $@convention(thin) () -> ()
+        return %1 : $@convention(thin) () -> ()
+      }
+      %1 = tuple ()
+      return %1 : $()
+    }
+    """, []) { l in
+        guard let f = l.module.function(named: "names") else { t.check(false, "@names"); return }
+        var o = SoptOptions()
+        o.verifyEach = true
+        let m = SoptPassManager(l.module, o)
+        _ = m.aliasCache(f)
+        t.equal(m.run(named: ["sil-deadfuncelim"]), [], "passes")
+        t.check(l.module.function(named: "unused") == nil, "@unused goes")
+        for e in m.errors { t.check(false, e.pass, e.message) }
+        t.check(m.existingInfo(f)?.alias == nil, "and the alias cache of @names")
+    }
+
+    // A call that initialises nothing any more can go; one that runs an initialiser can't.
+    t.section("lost calls of globals' addressors")
+    let addressors = """
+    import Builtin
+    import Swift
+    sil @value : $@convention(thin) () -> Builtin.Int64
+
+    """ + global("data", "  %9 = integer_literal $Builtin.Int64, 100") + global("lazy", """
+          %3 = function_ref @value : $@convention(thin) () -> Builtin.Int64
+          %9 = apply %3() : $@convention(thin) () -> Builtin.Int64
+        """) + """
+    sil [ossa] @careless : $@convention(thin) () -> () {
+    bb0:
+      %0 = function_ref @data_address : $@convention(thin) () -> Builtin.RawPointer
+      %1 = apply %0() : $@convention(thin) () -> Builtin.RawPointer
+      %2 = function_ref @lazy_address : $@convention(thin) () -> Builtin.RawPointer
+      %3 = apply %2() : $@convention(thin) () -> Builtin.RawPointer
+      %4 = tuple ()
+      return %4 : $()
+    }
+    """
+    for isStatic in [false, true] {
+        stMandatory(t, library, addressors, isStatic ? ["initialize-static-globals"] : [], { $0.isEmbedded = true }) { l in
+            t.check((l.module.global(named: "data")?.staticInitValue != nil) == isStatic, "@data is static data only after the pass")
+            t.check(l.module.global(named: "lazy")?.staticInitValue == nil, "@lazy isn't")
+            guard let f = l.module.function(named: "careless") else { t.check(false, "@careless"); return }
+            let m = SoptPassManager(l.module, SoptOptions())
+            m.invalidateAll()       // what the other manager knew
+            m.watchesCalls = true
+            m.runPass(FunctionPass(name: "forgets") { f, c in
+                for i in f.instructions where i is ApplyInst { c.erase(instruction: i) }
+            }, on: f)
+            let lost = m.lostCalls.map { $0.callee }
+            t.check(lost == (isStatic ? ["lazy_address"] : ["data_address", "lazy_address"]), isStatic ? "with static data" : "without static data", lost.joined(separator: " "))
+            m.watchesCalls = false
+        }
     }
 }

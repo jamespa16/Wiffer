@@ -37,17 +37,21 @@ extension Instruction {
 }
 
 /// recursivelyDeleteTriviallyDeadInstructions with `force`: these, and what is dead without them.
-func soptDeleteAll(_ all: [Instruction], _ c: FunctionPassContext) {
-  var now = Array(all.reversed()), known: Set<SwiftObject> = []
+/// `areUnreachable`: nothing reaches these, so calls among them aren't lost.
+func soptDeleteAll(_ all: [Instruction], areUnreachable: Bool = false, _ c: FunctionPassContext) {
+  var now = Array(all.reversed()), known: Set<SwiftObject> = [], areUnreachable = areUnreachable
   for i in now { known.insert(SwiftObject(i)) }
   while !now.isEmpty {
     var operands: [Instruction] = []
+    if areUnreachable { c._bridged.erasesUnreachable(true) }
     for i in now where !i.isDeleted {
       nsilSalvageDebugInfo(i.bridged)
       for o in i.operands { if let d = o.value.definingInstruction, !known.contains(SwiftObject(d)) { operands.append(d) } }
       for r in i.results { while let u = r.uses.first { c.erase(instruction: u.instruction, salvageDebugInfo: false) } }
       c.erase(instruction: i, salvageDebugInfo: false)
     }
+    if areUnreachable { c._bridged.erasesUnreachable(false) }
+    areUnreachable = false      // their operands may be made where something gets to
     now = []
     for d in operands where !d.isDeleted && d.soptIsTriviallyDead(preservingDebugInfo: true) {
       if known.insert(SwiftObject(d)).inserted { now.append(d) }
@@ -79,7 +83,7 @@ func soptFoldNoReturn(_ block: BasicBlock, _ c: FunctionPassContext) -> (call: L
   if let b = call as? BuiltinInst, b.id == .Unreachable { dead.append(b) }
   let place = call.location
   let location = Location(bridged: BridgedLocation.getArtificialUnreachableLocation().withScopeOf(call.location.bridged))
-  soptDeleteAll(dead, c)
+  soptDeleteAll(dead, areUnreachable: true, c)
   Builder(atEndOf: block, location: location, c).createUnreachable()
   return (place, isDiagnosed)
 }

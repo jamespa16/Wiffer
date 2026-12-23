@@ -596,7 +596,7 @@ extension SwlSema {
                 if member != root, !classes[i].members.contains(member) { classes[i].members.append(member) }
             } else { classes.append((root, member == root ? [] : [member])) }
         }
-        for (i, r) in list.enumerated() {
+        for r in list {
             switch r.kind {
             case .conformance, .layout, .superclass:
                 let subject = reduce(r.subject, in: system, keepParameter: true)

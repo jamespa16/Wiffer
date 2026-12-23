@@ -5,8 +5,8 @@ typealias A1 = B1; typealias B1 = A1  // ! type alias 'A1' references itself
 class C1: C2 {}; class C2: C1 {}  // ! 'C2' inherits from itself
 protocol P1: P2 {}; protocol P2: P1 {}  // ! protocol 'P1' refines itself | protocol 'P2' refines itself
 struct S1 { var next: S1? }  // ! value type 'S1' cannot have a stored property that recursively contains it
-struct S2 { var pair: (Int, S3) }; struct S3 { var back: S2 }  // ! value type 'S2' cannot have a stored property that recursively contains it
-enum E1 { case one(E1) }  // ! value type 'E1' cannot have a stored property that recursively contains it
+struct S2 { var pair: (Int, S3) }; struct S3 { var back: S2 }  // ! value type 'S2' cannot have a stored property that recursively contains it | value type 'S3' cannot have a stored property that recursively contains it
+enum E1 { case one(E1) }  // ! recursive enum 'E1' is not marked 'indirect'
 enum E2: Int { case a, b }; enum E3: E2 { case x }  // ! raw type 'main.E2' is not expressible by a string, integer, or floating-point literal
 struct N1: Equatable { var c: C1 }  // ! type 'main.N1' does not conform to protocol 'Equatable': nothing witnesses '==(_:_:)'
 protocol Q { associatedtype T; func f(_: T); var v: Int { get set } }

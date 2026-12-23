@@ -7,6 +7,9 @@
 /// it holds from one step of the search to the next.
 struct SwlAnalysis {
     var isMade = false
+    /// The last variable in `arguments` and `wanted`, or -1. Once it is undone the next one
+    /// with its number is another.
+    var newest: Int32 = -1
     var arguments: [SwlType] = []
     var wanted = SwlType.none
     var disabled: [UInt64] = []
@@ -47,13 +50,20 @@ extension SwlExprChecker {
         let set = constraints[Int(id)].extra
         return disabledBits(set).reduce(choices[Int(set)].count) { $0 - $1.nonzeroBitCount }
     }
-    private func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
+    fileprivate func isGeneric(_ d: SwlDecl) -> Bool { !sema.genericParams(of: d).isEmpty || d.isInTypeContext && !sema.contextParams(of: d.parent!).isEmpty }
 
     /// The disjunction to try next.
     func selectDisjunction() -> (id: Int32, favored: [Int])? {
         var list: [Int32] = []
         for id in scopeConstraints where states[Int(id)] != .retired && constraints[Int(id)].kind == .disjunction { list.append(id) }
         if list.isEmpty { return nil }
+        // Those that convert in the order of when they were looked at.
+        let places = list.indices.filter { !constraints[Int(list[$0])].b.isNone }
+        if places.count > 1 {
+            var sets = places.map { list[$0] }
+            sets.sort { looked[Int($0)] != looked[Int($1)] ? looked[Int($0)] < looked[Int($1)] : $0 < $1 }
+            for (i, at) in places.enumerated() { list[at] = sets[i] }
+        }
         var infos: [Info] = []
         chains.removeAll(keepingCapacity: true)
         for id in list { infos.append(info(id)); if failed { return nil } }
@@ -147,9 +157,9 @@ extension SwlExprChecker {
                 var type = param.type
                 if param.flags.contains(.autoclosure), types.kind(type) == .function { type = result(type) }
                 if param.flags.contains(.inout) { type = inout_(type) }
-                if !couldConvert(arguments[Int(found[k][0])], type, signature) { isBad = true; break }
+                if !canConvert(arguments[Int(found[k][0])], type, SwlPattern(signature: signature, isSource: false)) { isBad = true; break }
             }
-            if !isBad, d.kind != .initializer, !isVariable(wanted), !couldConvert(sema.resultType(of: d), rvalue(wanted), signature, isResult: true) { isBad = true }
+            if !isBad, d.kind != .initializer, !isVariable(wanted), !canConvert(sema.resultType(of: d), rvalue(wanted), SwlPattern(signature: signature, isSource: true)) { isBad = true }
             #if SWL_TRACE
             if isBad { trace("  can't be " + sema.key(d) + " " + sema.describe(d)) }
             #endif
@@ -160,6 +170,8 @@ extension SwlExprChecker {
         if active.count == 1 { return Info(score: 0) }
         if !isKnown {
             known = SwlAnalysis(isMade: true, arguments: arguments, wanted: wanted, disabled: disabledBits(set), active: active)
+            for t in arguments + [wanted] { variables(in: t) { known.newest = max(known.newest, Int32($0)) } }
+            newestAnalysed = max(newestAnalysed, known.newest)
             analyses[Int(set)] = known
         }
 
@@ -275,34 +287,10 @@ extension SwlExprChecker {
         return info
     }
 
-    /// Whether a type can become a parameter's, whatever its type parameters stand for;
-    /// or an overload's result, with its type parameters, what is wanted.
-    private func couldConvert(_ a: SwlType, _ b: SwlType, _ s: SwlSignature?, isResult: Bool = false) -> Bool {
-        let open = types.flags(a).union(types.flags(b))
-        if open.contains(.hasError) { return true }
-        if types.kind(a) == .lvalue, isLValue(a), isInout(b) { return true }
-        if types.flags(isResult ? a : b).contains(.hasParam) || types.flags(isResult ? a : b).contains(.hasDynamicSelf) {
-            // Only its outermost part, and what a type parameter has to conform to.
-            var x = rvalue(a), y = b
-            if isResult {
-                if types.isTypeParameter(a), let s { return isVariableOrMember(b) || s.protocols(of: a).allSatisfy { couldSubtypeConform(b, $0) } }
-                y = withoutOptionals(b)
-            } else {
-                while let inner = object(y) { y = inner; if let next = object(x) { x = resolved(next) } }
-                if types.isTypeParameter(y), let s { return isVariableOrMember(x) || s.protocols(of: y).allSatisfy { couldSupertypeConform(x, $0) } }
-            }
-            guard types.kind(y) == .nominal, types.kind(x) == .nominal, object(x) == nil else { return true }
-            let kx = behavior(x), ky = behavior(y)
-            if kx == .none, ky == .none || ky == .array || ky == .dictionary || ky == .set { return types.payload(x) == types.payload(y) }
-            return true
-        }
-        return canConvert(a, b)
-    }
-
     /// `f(x)` where only the argument's type can tell: an exact match settles it.
     private func unaryInfo(_ id: Int32, _ call: Int32, _ list: [SwlChoice], _ active: [Int], _ isOp: Bool) -> Info? {
         let children = body.children(call)
-        guard body[call].kind != .subscriptRef, children.count == 2, body[children[1]].label.isEmpty else { return nil }
+        guard body[call].kind != .subscriptRef, body[call].kind != .keyPathSubscript, children.count == 2, body[children[1]].label.isEmpty else { return nil }
         if list.contains(where: { c in
             guard let d = overloadDecl(c) else { return false }
             return d.parent?.kind == .protocol || !c.isDisfavored && sema.genericParams(of: d).contains { $0.modifiers.contains(.pack) }
@@ -333,7 +321,8 @@ extension SwlExprChecker {
             let params = sema.params(of: d)
             guard params.count == 1 else { return false }
             if params[0].flags.rawValue != 0, isLiteral || kind == .binary { return false }
-            return params[0].type == type
+            // `T` of the function isn't the `T` of the body, though both may be its first.
+            return params[0].type == type && !types.flags(type).contains(.hasParam)
         }
         return Info(score: favored.isEmpty ? 0 : 100, favored: favored)
     }
@@ -437,9 +426,9 @@ extension SwlExprChecker {
     private func match(_ s: SwlSignature?, _ d: SwlDecl, _ candidate: SwlType, _ param: SwlType, _ options: Options) -> Int {
         if options.contains(.exactOnly) {
             if options.contains(.literal), isUnbound(candidate) { return types.kind(param) == .nominal && types.payload(param) == types.payload(candidate) ? 30 : 0 }
-            return candidate != param ? 0 : options.contains(.literal) ? 30 : 100
+            return candidate != param || types.flags(param).contains(.hasParam) ? 0 : options.contains(.literal) ? 30 : 100
         }
-        if candidate == param { return options.contains(.literal) ? 30 : 100 }
+        if candidate == param, !types.flags(param).contains(.hasParam) { return options.contains(.literal) ? 30 : 100 }
         let isOp = isOperator(d)
         if options.contains(.literal) {
             if types.flags(param).contains(.hasParam) || types.kind(param) == .existential {
@@ -467,14 +456,15 @@ extension SwlExprChecker {
         if behavior(param) == .class, isSubclass(candidate, param) { return 100 }
         if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param).map({ $0 < 2 }) == true { return 100 }
         if types.kind(candidate) == .tuple, types.kind(param) == .tuple, types.operandCount(candidate) == types.operandCount(param) { return 100 }
-        if types.kind(param) == .existentialMetatype, types.kind(candidate) == .metatype, fits(argument(candidate, 0), existential: argument(param, 0)) { return isOp ? 90 : 100 }
-        if options.contains(.onParam), types.kind(rvalue(candidate)) == .existential, types.kind(param) == .param { return isOp ? 90 : 100 }
+        func instance(_ t: SwlType) -> SwlType { [.metatype, .existentialMetatype].contains(types.kind(t)) ? argument(t, 0) : t }
+        if types.kind(param) == .existentialMetatype, types.kind(candidate) == .existentialMetatype || types.kind(candidate) == .metatype && types.kind(instance(candidate)) != .existential, fits(argument(candidate, 0), existential: argument(param, 0)) { return isOp ? 90 : 100 }
+        if options.contains(.onParam), types.kind(instance(rvalue(candidate))) == .existential, types.kind(instance(param)) == .param { return isOp ? 90 : 100 }
         if types.isTypeParameter(param) {
             guard let s else { return 0 }
             func byProtocols() -> Int {
                 // `Array` without its argument conforms to whatever some array does.
                 let open = isUnbound(candidate) ? nominal(candidate) : nil
-                return s.protocols(of: param).allSatisfy { p in open.map { sema.isInvertible(p) || sema.conformances(of: $0).entries[p.id] != nil } ?? conforms(candidate, p) } ? 70 : 0
+                return s.protocols(of: param).allSatisfy { p in open.map { sema.isInvertible(p) || sema.conformances(of: $0).entries[p.id] != nil } ?? conforms(candidate, p) && !isUnavailable(candidate, p) } ? 70 : 0
             }
             if hasVariables(candidate) || isUnbound(candidate) || types.kind(param) != .param { return byProtocols() }
             var mine: [SwlRequirement] = [], isMixed = false
@@ -495,6 +485,7 @@ extension SwlExprChecker {
                 q.subject = reduce(q.subject)
                 if !q.type.isNone { q.type = reduce(q.type) }
                 if q.subject.isError || !sema.isSatisfied(q, signature) { return 0 }
+                if r.kind == .conformance, r.subject == param, isUnavailable(candidate, r.proto!) { return 0 }
             }
             return isOp ? 90 : 100
         }
@@ -506,9 +497,9 @@ extension SwlExprChecker {
 
     // MARK: Trying them
 
-    /// Goes through the overloads: the favoured ones, the rest, then unavailable ones;
-    /// each solution goes to `out`.
-    func tryDisjunction(_ id: Int32, _ favored: [Int], _ out: inout [SwlSolution], _ base: SwlMark) {
+    /// The step that goes through the overloads: the favoured ones, the rest, then
+    /// unavailable ones.
+    func choiceStep(_ id: Int32, _ favored: [Int]) -> SwlChoiceStep {
         let c = constraints[Int(id)]
         let list = choices[Int(c.extra)]
         retire(id)
@@ -525,48 +516,19 @@ extension SwlExprChecker {
             else { plain.append(i) }
         }
         parts[1] += plain + late
-        var last: (choice: Int, score: SwlScore)?
-        var bestPlain: SwlScore?
-        let before = score
-        for part in parts {
-            if let last, last.score[.unavailable] == before[.unavailable] { break }
-            for i in part {
-                if isTooComplex { return }
-                let choice = list[i]
-                // `T?` to `T?` that worked needs no `T` to `T?`.
-                if let last, choice.kind == .restriction {
-                    if choice.restriction == .optionalToOptional { return }
-                    if list[last.choice].restriction == .arrayToPointer, choice.restriction == .inoutToPointer { return }
-                }
-                if choice.isUnavailable { continue }
-                if choice.isDisfavored, let last, last.score[.hole] == 0, last.score[.unavailable] == 0, last.score[.forwardTrailing] == 0, last.score[.disfavored] == 0 { continue }
-                let d = overloadDecl(choice)
-                let isOp = d.map { isOperator($0) } ?? false
-                let generic = isOp && isGeneric(d!)
-                // What takes the same and less.
-                if generic, let last, let d, let other = overloadDecl(list[last.choice]), last.score == before, isSpecific(other.name), sema.isRefinement(other, of: d) { continue }
-                if generic, let bestPlain, ![.forceUnchecked, .unavailable, .userConversion, .functionConversion].contains(where: { (k: SwlScore.Kind) in bestPlain[k] > 0 }) {
-                    if !(bestPlain[.valueConversion] > 0 && sema.params(of: d!).count == 1) { continue }
-                }
-                let m = mark()
-                let count = out.count
-                attempt(choice, i, c)
-                #if SWL_TRACE
-                trace("try @\(body[c.loc.node].start) \(choice.kind) " + (d.map { sema.key($0) + " " + sema.describe($0) } ?? "\(choice.restriction) \(sema.text(choice.base))") + (favored.contains(i) ? " favoured" : "") + (failed ? " FAILED" : ""))
-                #endif
-                if !failed { solve(&out, base) }
-                undo(to: m)
-                if out.count > count {
-                    var top = out[count].score
-                    for s in out[count...] where s.score < top { top = s.score }
-                    last = (i, top)
-                    if !generic, isOp {
-                        let params = sema.params(of: d!)
-                        if params.count != 2 || params[0].type == params[1].type, bestPlain == nil || top < bestPlain! { bestPlain = top }
-                    }
-                }
-            }
+        return SwlChoiceStep(c, list, parts, score)
+    }
+    /// Whether a choice need not be tried after what `step` has found.
+    fileprivate func isNeedless(_ choice: SwlChoice, _ d: SwlDecl?, isGeneric: Bool, _ step: SwlChoiceStep) -> Bool {
+        if choice.isUnavailable { return true }
+        if choice.isDisfavored, let last = step.last, last.score[.hole] == 0, last.score[.unavailable] == 0, last.score[.forwardTrailing] == 0, last.score[.disfavored] == 0 { return true }
+        guard isGeneric, let d else { return false }
+        // What takes the same and less.
+        if let last = step.last, let other = overloadDecl(step.list[last.choice]), last.score == step.before, isSpecific(other.name), sema.isRefinement(other, of: d) { return true }
+        if let best = step.bestPlain, ![.forceUnchecked, .unavailable, .userConversion, .functionConversion].contains(where: { (k: SwlScore.Kind) in best[k] > 0 }) {
+            if !(best[.valueConversion] > 0 && sema.params(of: d).count == 1) { return true }
         }
+        return false
     }
 
     /// Arithmetic, bitwise and shift operators.
@@ -600,10 +562,11 @@ extension SwlExprChecker {
     /// Takes one of a disjunction's choices.
     func attempt(_ choice: SwlChoice, _ i: Int, _ c: SwlConstraint) {
         switch choice.kind {
-        case .decl, .tupleElement, .function: resolve(choice, c.a, c.loc)
+        case .decl, .tupleElement, .typeValue, .function, .keyPath: resolve(choice, c.a, c.loc)
         case .type:
             if i == 1 { score.add(.forceUnchecked); forcedNodes.append(c.loc.node) }
             require(.bind, c.a, choice.base, c.loc)
+        case .result: require(.bind, c.a, choice.base, c.loc)
         case .direction:
             var call = c
             call.kind = .applicable
@@ -622,5 +585,67 @@ extension SwlExprChecker {
                 add(one)
             }
         }
+    }
+}
+
+/// One overload, or other choice, after the other.
+final class SwlChoiceStep: SwlStep {
+    let constraint: SwlConstraint
+    let list: [SwlChoice]
+    let parts: [[Int]]
+    var part = 0, at = 0
+    /// The last that worked, with the best score it led to.
+    var last: (choice: Int, score: SwlScore)?
+    var bestPlain: SwlScore?
+    let before: SwlScore
+    var tried: (mark: SwlMark, choice: Int, solutions: Int)?
+
+    init(_ constraint: SwlConstraint, _ list: [SwlChoice], _ parts: [[Int]], _ score: SwlScore) {
+        self.constraint = constraint
+        self.list = list
+        self.parts = parts
+        before = score
+    }
+    override func next(_ c: SwlExprChecker, _ goals: inout [SwlSearch]) -> Bool {
+        if let tried {
+            c.undo(to: tried.mark)
+            self.tried = nil
+            note(c, tried.choice, goals[goals.count - 1].solutions[tried.solutions...])
+        }
+        while part < parts.count {
+            if at == 0, let last, last.score[.unavailable] == before[.unavailable] { return false }
+            while at < parts[part].count {
+                let i = parts[part][at]
+                at += 1
+                if c.isTooComplex { return false }
+                let choice = list[i]
+                // `T?` to `T?` that worked needs no `T` to `T?`.
+                if let last, choice.kind == .restriction {
+                    if choice.restriction == .optionalToOptional { return false }
+                    if list[last.choice].restriction == .arrayToPointer, choice.restriction == .inoutToPointer { return false }
+                }
+                let d = c.overloadDecl(choice)
+                if c.isNeedless(choice, d, isGeneric: d.map { c.isOperator($0) && c.isGeneric($0) } ?? false, self) { continue }
+                let m = c.mark()
+                c.attempt(choice, i, constraint)
+                #if SWL_TRACE
+                c.trace("try @\(c.body[constraint.loc.node].start) \(choice.kind) " + (d.map { c.sema.key($0) + " " + c.sema.describe($0) } ?? "\(choice.restriction) \(c.sema.text(choice.base))") + (part == 0 ? " favoured" : "") + (c.failed ? " FAILED" : ""))
+                #endif
+                if !c.failed { tried = (m, i, goals[goals.count - 1].solutions.count); return true }
+                c.undo(to: m)
+            }
+            part += 1
+            at = 0
+        }
+        return false
+    }
+    /// What a choice led to.
+    private func note(_ c: SwlExprChecker, _ i: Int, _ solutions: ArraySlice<SwlSolution>) {
+        guard var top = solutions.first?.score else { return }
+        for s in solutions where s.score < top { top = s.score }
+        last = (i, top)
+        guard let d = c.overloadDecl(list[i]), c.isOperator(d), !c.isGeneric(d) else { return }
+        let params = c.sema.params(of: d)
+        if params.count != 2 || params[0].type == params[1].type, bestPlain == nil || top < bestPlain! { bestPlain = top }
     }
 }

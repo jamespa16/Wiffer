@@ -41,11 +41,18 @@ extension SwlExprChecker {
             locals[offset(d.position)] = made
         }
         var out: [Int32] = []
+        let first = scopes.count, firstLocal = localIDs.count
         for item in list {
             if case .decl(let d) = item.item {
                 if let v = d.as(VariableDeclSyntax.self) { out += make(variables: v) }
                 else { for decl in locals[offset(d.position)] ?? [] { out.append(localDecl(decl, span(d))) } }
             } else { out += make(item: item) }
+        }
+        // Every local declaration in here, however deep, can use the variables after it.
+        if firstLocal < localIDs.count, first < scopes.count {
+            var block = SwlLocalBlock(first: localIDs[firstLocal], last: localIDs.last!)
+            for entry in scopes[first...] where entry.decl.kind == .variable { block.variables[entry.name] = entry }
+            if !block.variables.isEmpty { localBlocks.append(block) }
         }
         return out
     }
@@ -59,11 +66,20 @@ extension SwlExprChecker {
             return [make(e)]
         }
     }
+    private func snapshot() -> SwlScopeSnapshot {
+        var n = 0
+        while n < scopes.count, n < snapshotBase.count, scopes[n].decl === snapshotBase[n].decl, scopes[n].closure == snapshotBase[n].closure { n += 1 }
+        // A new base only for much that is new: all of them together stay small.
+        if scopes.count - n > max(64, n / 16) { snapshotBase = scopes; n = scopes.count }
+        return SwlScopeSnapshot(base: snapshotBase, count: n, own: Array(scopes[n...]))
+    }
     private func localDecl(_ decl: SwlDecl, _ range: SwlRange) -> Int32 {
         let id = body.add(.localDecl, range)
         body[id].decl = decl.id
         localHome[id] = closure
-        snapshots[id] = scopes
+        snapshots[id] = snapshot()
+        localIDs.append(id)
+        sema.localHomes[decl.id] = (self, id)
         return id
     }
     func make(block: CodeBlockSyntax) -> Int32 {
@@ -89,7 +105,7 @@ extension SwlExprChecker {
             let value = binding.initializer.map { make($0.value) } ?? implicitNil(binding, d)
             patternDecls = []
             var pattern = inPattern(isLet) { make(pattern: binding.pattern) }
-            if let type { pattern = typed(pattern, type) }
+            if let type { pattern = typed(pattern, type, binding.initializer?.value) }
             for decl in patternDecls {
                 sema.addModifiers(d.modifiers, to: decl)
                 decl.binding = binding
@@ -190,15 +206,17 @@ extension SwlExprChecker {
             return id
         case .thenStmt(let s): return value(.thenStmt, s.expression)
         case .missingStmt: return error(s, "expected a statement")
-        default: return error(s, "this statement is not supported")
         }
     }
 
     private func inJump(_ id: Int32, _ label: SwlName, isLoop: Bool, isDefault: Bool = true, _ make: () -> Void) {
-        if !label.isEmpty, jumps.contains(where: { $0.label == label }) { fail(id, "label '\(types.text(label))' cannot be reused on an inner statement") }
-        jumps.append(SwlJump(node: id, label: label, isLoop: isLoop, isDefault: isDefault))
+        open(id, label, isLoop: isLoop, isDefault: isDefault)
         make()
         jumps.removeLast()
+    }
+    private func open(_ id: Int32, _ label: SwlName, isLoop: Bool, isDefault: Bool) {
+        if !label.isEmpty, jumps.contains(where: { $0.label == label }) { fail(id, "label '\(types.text(label))' cannot be reused on an inner statement") }
+        jumps.append(SwlJump(node: id, label: label, isLoop: isLoop, isDefault: isDefault))
     }
     private func jump(_ kind: SwlNodeKind, _ label: TokenSyntax?, _ range: SwlRange) -> Int32 {
         let id = body.add(kind, range)
@@ -250,23 +268,33 @@ extension SwlExprChecker {
     func make(if e: IfExprSyntax, isExpression: Bool) -> Int32 { whole(make(ifStatement: e, .empty), span(e)) }
     func make(switch e: SwitchExprSyntax, isExpression: Bool) -> Int32 { whole(make(switchStatement: e, .empty), span(e)) }
 
-    private func make(ifStatement e: IfExprSyntax, _ label: SwlName) -> Int32 {
-        let id = body.add(.ifStmt, span(e))
-        inJump(id, label, isLoop: false, isDefault: false) {
-            let (conditions, block) = inScope { () -> ([Int32], Int32) in
+    /// With all its `else if`s, each the last child of the one before.
+    private func make(ifStatement first: IfExprSyntax, _ label: SwlName) -> Int32 {
+        var chain: [(id: Int32, children: [Int32])] = [], next = Optional(first)
+        let count = jumps.count
+        var last: Int32 = -1
+        while let e = next {
+            let id = body.add(.ifStmt, span(e))
+            open(id, chain.isEmpty ? label : .empty, isLoop: false, isDefault: false)
+            let children = inScope { () -> [Int32] in
                 let conditions = make(conditions: e.conditions)
-                return (conditions, make(block: e.body))
+                body[id].value = Int32(conditions.count)
+                return conditions + [make(block: e.body)]
             }
-            let other: Int32
+            chain.append((id, children))
+            next = nil
             switch e.elseBody {
-            case .ifExpr(let next)?: other = make(ifStatement: next, .empty)
-            case .codeBlock(let block)?: other = make(block: block)
-            case nil: other = body.add(.none, span(e))
+            case .ifExpr(let other)?: next = other
+            case .codeBlock(let block)?: last = make(block: block)
+            case nil: last = body.add(.none, span(e))
             }
-            body.setChildren(id, conditions + [block, other])
-            body[id].value = Int32(conditions.count)
         }
-        return id
+        jumps.removeLast(jumps.count - count)
+        for (id, children) in chain.reversed() {
+            body.setChildren(id, children + [last])
+            last = id
+        }
+        return last
     }
 
     private func make(switchStatement e: SwitchExprSyntax, _ label: SwlName) -> Int32 {
@@ -377,6 +405,18 @@ extension SwlExprChecker {
         out.append(body[at].kind == .none ? -1 : at)
         return out
     }
+    /// The value of a closure's only expression, and of its branches if it is a statement.
+    func markResults(_ value: Int32) {
+        var stack = [value]
+        while let v = stack.popLast() {
+            body[v].flags.insert(.onlyResult)
+            guard body[v].kind == .ifExpr || body[v].kind == .switchExpr else { continue }
+            for block in branches(body[v].first) where block >= 0 {
+                guard let last = body.children(block).last, body[last].kind == .thenStmt, body[last].first >= 0, body[body[last].first].flags.contains(.impliedResult) else { continue }
+                stack.append(body[last].first)
+            }
+        }
+    }
     /// An `if` or `switch` statement as an expression.
     func whole(_ statement: Int32, _ range: SwlRange) -> Int32 {
         let kind: SwlNodeKind = body[statement].kind == .ifStmt ? .ifExpr : .switchExpr
@@ -411,9 +451,9 @@ extension SwlExprChecker {
         defer { patternLet = outer }
         return make()
     }
-    func typed(_ pattern: Int32, _ type: TypeSyntax) -> Int32 {
+    func typed(_ pattern: Int32, _ type: TypeSyntax, _ value: ExprSyntax? = nil) -> Int32 {
         let id = body.add(.typedPattern, at: pattern, [pattern], [])
-        let resolved = sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
+        let resolved = value.flatMap { sema.countedArray(type, $0, typeScope) } ?? sema.settingEscaping(sema.resolveParameter(type, typeScope).type, true)
         if resolved.isError { hasErrors = true }
         body[id].type = resolved
         body[id].thrown = resolved
@@ -492,6 +532,7 @@ extension SwlExprChecker {
             case .memberAccessExpr(let m): return offset(m.declName.baseName.positionAfterSkippingLeadingTrivia)
             case .functionCallExpr(let c): e = c.calledExpression
             case .subscriptCallExpr(let s): return offset(s.leftSquare.positionAfterSkippingLeadingTrivia)
+            case .postfixOperatorExpr(let p): return offset(p.operator.positionAfterSkippingLeadingTrivia)
             case .forceUnwrapExpr(let f): return offset(f.exclamationMark.positionAfterSkippingLeadingTrivia)
             default: return offset(e.positionAfterSkippingLeadingTrivia)
             }
@@ -553,7 +594,12 @@ extension SwlExprChecker {
     }
     /// The enum element that `.a` or `E.a` could be.
     private func element(of e: MemberAccessExprSyntax) -> (SwlName, SwlDecl?, SwlType)? {
-        guard case .identifier = e.declName.baseName.tokenKind else { return nil }
+        switch e.declName.baseName.tokenKind {
+        case .identifier: break
+        // `case .self`: the name needs no backquotes where only a case can be.
+        case .keyword(.self), .keyword(.Self): if e.base != nil { return nil }
+        default: return nil
+        }
         let name = sema.name(e.declName.baseName)
         guard let base = e.base else { return (name, nil, .none) }
         guard let type = type(of: base), !type.isError, let nominal = nominal(type), nominal.kind == .enum,

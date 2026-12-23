@@ -37,6 +37,8 @@ enum Precedence: Sendable {
 struct PrecedenceGraph: Sendable {
   /// The known set of precedence groups, found by name.
   var precedenceGroups: [PrecedenceGroupName: PrecedenceGroup] = [:]
+  /// For each group, those that say `lowerThan` of it.
+  private var lowerGroups: [PrecedenceGroupName: [PrecedenceGroupName]] = [:]
 
   /// Add a new precedence group
   ///
@@ -55,6 +57,9 @@ struct PrecedenceGraph: Sendable {
       )
     } else {
       precedenceGroups[group.name] = group
+      for relation in group.relations where relation.kind == .lowerThan {
+        lowerGroups[relation.groupName, default: []].append(group.name)
+      }
     }
   }
 
@@ -62,61 +67,6 @@ struct PrecedenceGraph: Sendable {
   /// no such group is known.
   func lookupGroup(_ groupName: PrecedenceGroupName) -> PrecedenceGroup? {
     return precedenceGroups[groupName]
-  }
-
-  /// Search the precedence-group relationships, starting at the given
-  /// (fromGroup, fromSyntax) and following precedence groups in the
-  /// specified direction.
-  private func searchRelationships(
-    initialGroupName: PrecedenceGroupName,
-    initialSyntax: Syntax,
-    targetGroupName: PrecedenceGroupName,
-    direction: PrecedenceRelation.Kind,
-    errorHandler: OperatorErrorHandler
-  ) rethrows -> Precedence? {
-    // Keep track of all of the groups we have seen during our exploration of
-    // the graph. This detects cycles and prevents extraneous work.
-    var groupsSeen: Set<PrecedenceGroupName> = []
-
-    var stack: [(PrecedenceGroupName, Syntax)] =
-      [(initialGroupName, initialSyntax)]
-    while let (currentGroupName, currentOperatorSyntax) = stack.popLast() {
-      guard let currentGroup = lookupGroup(currentGroupName) else {
-        try errorHandler(
-          .missingGroup(currentGroupName, referencedFrom: currentOperatorSyntax)
-        )
-        continue
-      }
-
-      for relation in currentGroup.relations {
-        if relation.kind == direction {
-          // If we hit our initial group, we're done.
-          let otherGroupName = relation.groupName
-          if otherGroupName == targetGroupName {
-            switch direction {
-            case .lowerThan:
-              return .lowerThan
-
-            case .higherThan:
-              return .higherThan
-            }
-          }
-
-          if groupsSeen.insert(otherGroupName).inserted {
-            let relationSyntax: Syntax
-            if let knownSyntax = relation.syntax {
-              relationSyntax = Syntax(knownSyntax)
-            } else {
-              relationSyntax =
-                Syntax(relation.synthesizedSyntax().precedenceGroups.first!.name)
-            }
-            stack.append((otherGroupName, relationSyntax))
-          }
-        }
-      }
-    }
-
-    return nil
   }
 
   /// Determine the precedence relationship between two precedence groups.
@@ -137,37 +87,48 @@ struct PrecedenceGraph: Sendable {
     if startGroupName == endGroupName {
       return .unrelated
     }
+    if try isAbove(startGroupName, endGroupName, syntax: startSyntax, errorHandler: errorHandler) {
+      return .higherThan
+    }
+    return try isAbove(endGroupName, startGroupName, syntax: endSyntax, errorHandler: errorHandler) ? .lowerThan : .unrelated
+  }
 
-    // Walk all of the relationships from the end down, then from the beginning
-    // up, to determine whether there is a relation between the two groups.
-    return try searchRelationships(
-      initialGroupName: endGroupName,
-      initialSyntax: endSyntax,
-      targetGroupName: startGroupName,
-      direction: .lowerThan,
-      errorHandler: errorHandler
-    ) ?? searchRelationships(
-      initialGroupName: startGroupName,
-      initialSyntax: startSyntax,
-      targetGroupName: endGroupName,
-      direction: .higherThan,
-      errorHandler: errorHandler
-    ) ?? searchRelationships(
-      initialGroupName: startGroupName,
-      initialSyntax: startSyntax,
-      targetGroupName: endGroupName,
-      direction: .lowerThan,
-      errorHandler: errorHandler
-    ).map {
-      $0.flipped
-    } ?? searchRelationships(
-      initialGroupName: endGroupName,
-      initialSyntax: endSyntax,
-      targetGroupName: startGroupName,
-      direction: .higherThan,
-      errorHandler: errorHandler
-    ).map {
-      $0.flipped
-    } ?? .unrelated
+  /// Whether one group is higher than another, by any mix of `higherThan` in the
+  /// upper group and `lowerThan` in the lower one.
+  private func isAbove(
+    _ upper: PrecedenceGroupName,
+    _ lower: PrecedenceGroupName,
+    syntax: Syntax,
+    errorHandler: OperatorErrorHandler
+  ) rethrows -> Bool {
+    var seen: Set<PrecedenceGroupName> = [upper]
+    var stack: [(PrecedenceGroupName, Syntax)] = [(upper, syntax)]
+    while let (name, syntax) = stack.popLast() {
+      guard let group = precedenceGroups[name] else {
+        try errorHandler(.missingGroup(name, referencedFrom: syntax))
+        continue
+      }
+      for relation in group.relations {
+        let relationSyntax: Syntax
+        if let known = relation.syntax {
+          relationSyntax = Syntax(known)
+        } else {
+          relationSyntax = Syntax(relation.synthesizedSyntax().precedenceGroups.first!.name)
+        }
+        if relation.kind == .lowerThan {
+          if precedenceGroups[relation.groupName] == nil {
+            try errorHandler(.missingGroup(relation.groupName, referencedFrom: relationSyntax))
+          }
+          continue
+        }
+        if relation.groupName == lower { return true }
+        if seen.insert(relation.groupName).inserted { stack.append((relation.groupName, relationSyntax)) }
+      }
+      for below in lowerGroups[name] ?? [] {
+        if below == lower { return true }
+        if seen.insert(below).inserted { stack.append((below, syntax)) }
+      }
+    }
+    return false
   }
 }

@@ -18,8 +18,17 @@ public final class NsilModule {
 
   var operandPool = NsilArrayPool<NsilOperand>()
   var successorPool = NsilArrayPool<NsilSuccessor>()
+  /// `eraseDebugInfo` was here.
+  public private(set) var lacksDebugInfo = false
+  /// Set: what becomes of calls is written down.
+  public var callLog: NsilCallLog? = nil
   var deleted: [SwiftObject] = []           // instructions
   var deletedValues: [SwiftObject] = []     // arguments and blocks
+  /// Replaced arrays of operands.
+  var deletedOperands: [(UnsafeMutablePointer<NsilOperand>, Int)] = []
+  /// The functions that lost instructions or blocks since `flushDeleted`. What was found out
+  /// about them can't be kept: something else will be at the same addresses.
+  public private(set) var functionsWithDeleted: [SwiftObject] = []
   public internal(set) var liveInstructions = 0
 
   private(set) var functionList: [SwiftObject] = []
@@ -79,6 +88,7 @@ public final class NsilModule {
   }
 
   deinit {
+    forgetDeleted()
     for f in functionList { dropAll(f) }
     // Initialisers refer to functions.
     for g in globalList { freeGlobal(g) }
@@ -188,14 +198,45 @@ public final class NsilModule {
     for p in globalList.reversed() { p.getAs(NsilGlobalNode.self).nextInModule = next; next = p }
   }
 
+  func noteDeleted(in block: SwiftObject?, isBlock: Bool) {
+    guard let block, !nsilBlock(block).isInGlobal, let p = nsilBlock(block).parent else { return }
+    let f = p.getAs(NsilFunctionNode.self)
+    if !f.lostInstructions { f.lostInstructions = true; functionsWithDeleted.append(p) }
+    if isBlock { f.lostBlocks = true }
+  }
+  func forgetDeleted() {
+    for p in functionsWithDeleted {
+      let f = p.getAs(NsilFunctionNode.self)
+      f.lostInstructions = false
+      f.lostBlocks = false
+    }
+    functionsWithDeleted.removeAll(keepingCapacity: true)
+  }
+
   private func dropAll(_ p: SwiftObject) {
     let f = p.getAs(NsilFunctionNode.self)
+    f.clientData = nil      // may refer to the body
     freeBlocks(f.firstBlock)
     f.firstBlock = nil; f.lastBlock = nil
     for (_, u) in f.undefs { nsilFree(u) }
     f.undefs = [:]
   }
 
+  /// Erases what is only there for a debugger: debug_value and debug_step, and the names of
+  /// variables. Outside of a pass, `flushDeleted` frees the memory.
+  public func eraseDebugInfo(_ f: Function) {
+    lacksDebugInfo = true
+    var b = f.bridged.node.firstBlock
+    while let p = b {
+      var i = nsilBlock(p).first
+      while let q = i {
+        let n = nsilInst(q)
+        i = n.nsilNext
+        if n.nsilKind == .debugValueInst || n.nsilKind == .debugStepInst { eraseInst(q) } else if let d = n.debugExtra { d.variable = nil }
+      }
+      b = nsilBlock(p).nsilNext
+    }
+  }
   /// Removes the function's blocks.
   public func eraseBody(_ f: Function) { dropAll(SwiftObject(f)) }
 
@@ -416,6 +457,8 @@ public class NsilFunctionNode: NsilObject {
   final var blockNumbers: Int32 = 0
   /// For the client: what a pass manager keeps for each function.
   final var clientData: AnyObject? = nil
+  /// Since `flushDeleted`, or since the client dropped what it knew about them.
+  public final var lostInstructions = false, lostBlocks = false
   /// SILFunction's flags of the same names: set in OSSA when a pass erases a block, and when
   /// it makes an unreachable. The pass has to repair the function and reset them.
   public final var needBreakInfiniteLoops = false
@@ -533,4 +576,10 @@ public final class NsilWitnessTable {
     }
     return changed
   }
+}
+
+extension Function {
+  /// The debug_values that every function comes with have been erased: limits that were set with
+  /// them in mind have to be others.
+  public var lacksDebugInfo: Bool { bridged.node.module.lacksDebugInfo }
 }
