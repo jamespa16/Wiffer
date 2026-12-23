@@ -235,7 +235,7 @@ private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
             t.check(made + e.errors.count > 0, p.name, "nothing was made")
             if messages == 0 { t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid") }
             for x in e.errors where x.file < 0 { t.check(false, p.name, "an error without a place: \(x.message)") }
-            if e.errors.contains(where: { $0.message.contains("too deeply") }) { tooDeep += 1 }
+            if e.errors.contains(where: { $0.message.hasSuffix("nested too deeply") }) { tooDeep += 1 }
             if isLoud { print("    \(messages) messages, \(made) functions, \(e.errors.count) errors, \(took) ms: \(e.errors.first?.message ?? "")") }
             if took > slowest.0 { slowest = (took, p.name) }
         }
