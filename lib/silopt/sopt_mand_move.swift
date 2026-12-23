@@ -5,9 +5,9 @@
 // the others become borrows, and the destroys go where the life of each part really ends.
 // What consumes a value that is still needed is an error.
 
-private typealias SoptMark = MarkUnresolvedNonCopyableValueInst
+typealias SoptMark = MarkUnresolvedNonCopyableValueInst
 
-private final class SoptMoveErrors {
+final class SoptMoveErrors {
   let f: Function
   private(set) var count = 0
   private var marks: Set<SwiftObject> = [], uses: Set<SwiftObject> = []
@@ -363,6 +363,9 @@ private struct SoptVariable {
       return true
     }
     if l.uses.contains(where: { $0.instruction is UncheckedBitwiseCastInst }) { return consume(u, parts, isTake: l.loadOwnership == .take) }
+    let known = errors.count
+    if !SoptTakingApart.run(l, mark, errors, c) { return false }
+    if errors.count != known { return true }
     var v = SoptMovedValue(l, c)
     if !v.analyze() { return false }
     if let i = v.consumesTwice { errors.consumed(mark, .sil_movechecking_owned_value_consumed_more_than_once, by: i); return true }
@@ -696,6 +699,9 @@ private struct SoptVariable {
 
 /// False if something isn't understood.
 private func soptCheckValue(_ m: SoptMark, _ errors: SoptMoveErrors, _ c: FunctionPassContext) -> Bool {
+  let before = errors.count
+  if !SoptTakingApart.run(m, m, errors, c) { return false }
+  if errors.count != before { return true }
   var v = SoptMovedValue(m, c)
   if !v.analyze() { return false }
   let n = errors.name(m)
@@ -746,7 +752,7 @@ private func soptRemove(_ m: SoptMark, _ c: FunctionPassContext) {
 
 // MARK: - The pass
 
-private func soptPostOrder(_ f: Function) -> [BasicBlock] {
+func soptPostOrder(_ f: Function) -> [BasicBlock] {
   var r: [BasicBlock] = [], work: [(block: BasicBlock, next: Int)] = [(f.entryBlock, 0)], seen: Set<SwiftObject> = [SwiftObject(f.entryBlock)]
   while let (b, i) = work.last {
     let s = b.successors
@@ -766,6 +772,18 @@ let soptMoveOnlyObjectChecker = FunctionPass(name: "sil-move-only-object-checker
 }
 let soptMoveOnlyAddressChecker = FunctionPass(name: "sil-move-only-address-checker") { (f: Function, c: FunctionPassContext) in
   soptCheckMoves(f, c, checksValues: false, checksAddresses: true)
+}
+
+/// The first step for every marked value, which upstream's tests run by itself.
+let soptMoveOnlyTakingApart = FunctionPass(name: "sil-move-only-borrow-to-destructure") { (f: Function, c: FunctionPassContext) in
+  let errors = SoptMoveErrors(f)
+  for b in f.blocks {
+    for i in Array(b.instructions) {
+      guard let m = i as? SoptMark, m.type.isObject else { continue }
+      if !SoptTakingApart.run(m, m, errors, c, always: true) { errors.notUnderstood(m) }
+    }
+  }
+  if errors.count > 0 { soptCleanUp(f, c) }
 }
 
 private func soptCheckMoves(_ f: Function, _ c: FunctionPassContext, checksValues: Bool, checksAddresses: Bool) {

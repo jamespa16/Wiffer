@@ -189,7 +189,8 @@ func soptNativePasses() -> [SoptPass] {
    SoptPass(soptDefiniteInitialization), SoptPass(soptNoReturnFolding), SoptPass(soptDiagnoseUnreachable),
    SoptPass(soptDiagnosticConstantPropagation), SoptPass(soptPerformanceConstantPropagation), SoptPass(soptMissingReturn),
    SoptPass(soptAccessEnforcementSelection), SoptPass(soptMandatoryARC), SoptPass(soptTypeEliminator),
-   SoptPass(soptMoveOnlyChecker), SoptPass(soptMoveOnlyObjectChecker), SoptPass(soptMoveOnlyAddressChecker), SoptPass(soptCapturePromotion),
+   SoptPass(soptMoveOnlyChecker), SoptPass(soptMoveOnlyObjectChecker), SoptPass(soptMoveOnlyAddressChecker), SoptPass(soptMoveOnlyTakingApart),
+   SoptPass(soptCapturePromotion),
    SoptPass(soptClosureLifetimeFixup)]
 }
 
