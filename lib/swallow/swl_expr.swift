@@ -321,6 +321,7 @@ final class SwlExprChecker {
     lazy var dictionaryDecl: SwlDecl? = sema.known("Dictionary")
     lazy var setDecl: SwlDecl? = sema.known("Set")
     lazy var anyHashableDecl: SwlDecl? = sema.known("AnyHashable")
+    lazy var doubleDecl: SwlDecl? = sema.known("Double")
     lazy var pointerDecls: [SwlDecl?] = [sema.known("UnsafePointer"), sema.known("UnsafeMutablePointer"),
                                          sema.known("UnsafeRawPointer"), sema.known("UnsafeMutableRawPointer")]
 

@@ -299,8 +299,15 @@ extension SwlExprChecker {
 
     private func inoutToPointer(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let inner = withoutOptionals(b)
-        guard pointerKind(inner) != nil else { return isVariableOrMember(inner) ? .unsolved : .failed }
-        return simplify(restriction: .inoutToPointer, a, b, kind, loc)
+        guard let to = pointerKind(inner) else { return isVariableOrMember(inner) ? .unsolved : .failed }
+        let from = resolved(argument(a, 0))
+        if isVariableOrMember(from) { return .unsolved }
+        guard behavior(from) == .array else { return simplify(restriction: .inoutToPointer, a, b, kind, loc) }
+        // To its elements; or to the array itself, if the pointer says that it is one.
+        if to == 2 || to == 3 { return simplify(restriction: .arrayToPointer, a, b, kind, loc) }
+        choices.append([.arrayToPointer, .inoutToPointer].map { SwlChoice(kind: .restriction, restriction: $0) })
+        add(SwlConstraint(kind: .disjunction, a: a, b: b, loc: loc, extra: Int32(choices.count - 1), relation: kind))
+        return .solved
     }
 
     func simplify(restriction r: SwlRestriction, _ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
@@ -346,7 +353,8 @@ extension SwlExprChecker {
             for _ in 0..<wraps() { score.add(.valueToOptional) }
             score.add(.valueToPointer)
             note()
-            return pointees(argument(withoutOptionals(a), 0), withoutOptionals(b), loc)
+            let from = isInout(a) ? resolved(argument(a, 0)) : withoutOptionals(a)
+            return pointees(argument(from, 0), withoutOptionals(b), loc)
         case .stringToPointer:
             for _ in 0..<wraps() { score.add(.valueToOptional) }
             score.add(.valueToPointer)
@@ -360,11 +368,7 @@ extension SwlExprChecker {
             for _ in 0..<optionalDepth(b) { score.add(.valueToOptional) }
             score.add(.valueToPointer)
             note()
-            var from = resolved(argument(a, 0))
-            let to = withoutOptionals(b)
-            if isVariable(from) { return pointees(from, to, loc) }
-            if behavior(from) == .array { from = argument(from, 0) }
-            return pointees(from, to, loc)
+            return pointees(resolved(argument(a, 0)), withoutOptionals(b), loc)
         case .pointerToPointer:
             note()
             let x = withoutOptionals(a), y = withoutOptionals(b)
@@ -388,7 +392,12 @@ extension SwlExprChecker {
     }
     /// What a pointer to `from` can point to: the same, or anything if it's raw.
     private func pointees(_ from: SwlType, _ pointer: SwlType, _ loc: SwlLoc) -> SwlMatchResult {
-        if types.operandCount(pointer) == 0 { return .solved }
+        if types.operandCount(pointer) == 0 || resolved(pointee(pointer)) == .void {
+            // Any will do: `[]` has elements of type `()` then.
+            let from = resolved(from)
+            if isVariable(from) { add(SwlConstraint(kind: .defaultable, a: from, b: .void, loc: loc)) }
+            return .solved
+        }
         return later(.bind, from, pointee(pointer), loc)
     }
 

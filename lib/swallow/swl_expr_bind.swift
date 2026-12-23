@@ -134,7 +134,7 @@ extension SwlExprChecker {
             order.sort { $0.at != $1.at ? $0.at < $1.at : $0.index < $1.index }
             for o in order { add(potential[o.index], to: &out) }
         }
-        joinBindings(&out)
+        combineBindings(&out)
         return out
     }
 
@@ -295,9 +295,9 @@ extension SwlExprChecker {
 
     // MARK: Putting them together
 
-    private enum Better { case both, existing, new, conflict }
+    enum Better { case both, existing, new, conflict }
 
-    private func subsume(_ b: SwlBinding, _ e: SwlBinding) -> Better {
+    func subsume(_ b: SwlBinding, _ e: SwlBinding) -> Better {
         let same = isLikelyExact(b.type, e.type)
         func byVariables() -> Better { hasVariables(b.type) ? .existing : .new }
         switch (e.kind, b.kind) {
@@ -387,26 +387,6 @@ extension SwlExprChecker {
         }
     }
 
-    /// Several types that convert to the variable's become the one they all convert to.
-    private func joinBindings(_ out: inout SwlBindingSet) {
-        let list = out.bindings.filter { $0.kind == .supertypes && !hasVariables($0.type) }
-        guard list.count > 1 else { return }
-        let any = types.existential([])
-        let allowsAny = list.contains { withoutOptionals($0.type) == any }
-        var type = list[0].type, source = list.last!.source
-        for b in list.dropFirst() {
-            var isFar = false
-            guard let next = join(type, b.type, &isFar) else { return }
-            type = next
-        }
-        if !allowsAny, withoutOptionals(type) == any {
-            guard let found = out.defaults.first(where: { constraints[Int($0)].kind == .defaultable }) else { return }
-            type = constraints[Int(found)].b
-            source = found
-        }
-        if let sub = out.bindings.first(where: { $0.kind == .subtypes }), !canConvert(type, sub.type) { return }
-        out.bindings = [SwlBinding(type: type, kind: .supertypes, source: source)] + out.bindings.filter { $0.kind != .supertypes || hasVariables($0.type) }
-    }
 
     private func coverLiterals(_ out: inout SwlBindingSet) {
         guard !out.literals.isEmpty else { return }

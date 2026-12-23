@@ -201,7 +201,11 @@ extension SwlExprChecker {
             if all.reduce(0, { $0 + (!$1.kind.isStorage && sema.params(of: $1).count == labels.count ? 1 : 0) }) <= 1 {
                 var favored: [Int] = [], isVariadic = false
                 for i in active where !list[i].isUnavailable && !list[i].isDisfavored {
-                    guard let d = overloadDecl(list[i]), !d.kind.isStorage else { continue }
+                    guard let d = overloadDecl(list[i]) else { continue }
+                    if d.kind.isStorage {
+                        if let f = functionType(ofVariable: d, list[i], node), types.functionParams(f).count == labels.count { favored.append(i) }
+                        continue
+                    }
                     if sema.genericParams(of: d).contains(where: { $0.modifiers.contains(.pack) }) { isVariadic = true; continue }
                     let params = sema.params(of: d)
                     if params.count == labels.count || params.reduce(0, { $0 + ($1.hasDefault ? 0 : 1) }) == labels.count { favored.append(i) }
@@ -336,14 +340,24 @@ extension SwlExprChecker {
         }
         if hasVariables(type) { return Info() }
         let favored = active.filter { i in
-            guard !list[i].isDisfavored, !list[i].isUnavailable, let d = overloadDecl(list[i]), !d.kind.isStorage || d.kind == .subscript else { return false }
-            let params = sema.params(of: d)
+            guard !list[i].isDisfavored, !list[i].isUnavailable, let d = overloadDecl(list[i]) else { return false }
+            var params = [SwlParam]()
+            if !d.kind.isStorage || d.kind == .subscript { params = sema.params(of: d).map { SwlParam(type: $0.type, flags: $0.flags, label: $0.label) } }
+            else if let f = functionType(ofVariable: d, list[i], node) { params = types.functionParams(f) }
             guard params.count == 1 else { return false }
             if params[0].flags.rawValue != 0, isLiteral || kind == .binary { return false }
             // `T` of the function isn't the `T` of the body, though both may be its first.
             return params[0].type == type && !types.flags(type).contains(.hasParam)
         }
         return Info(score: favored.isEmpty ? 0 : 100, favored: favored)
+    }
+    /// The type of a variable that is a function and can't be set here.
+    private func functionType(ofVariable d: SwlDecl, _ choice: SwlChoice, _ node: Int32) -> SwlType? {
+        guard d.kind == .variable, !d.isImplicitlyUnwrapped, !choice.isUnwrapped else { return nil }
+        let type = localTypes[d.id] ?? sema.variableType(of: d)
+        guard types.kind(type) == .function else { return nil }
+        let isMeta = types.kind(resolved(rvalue(choice.base))) == .metatype
+        return isSettable(d, isMeta ? .none : choice.base, node) ? nil : type
     }
     private func literalType(_ node: Int32) -> SwlType {
         guard body[node].kind != .nilLiteral, let name = literalProtocol(node) else { return .none }
