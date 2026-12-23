@@ -45,6 +45,24 @@ extension SlwModule {
     }
 }
 
+extension SlwLayout {
+    /// What destroying the value releases, for a list to read: offsets, and by what.
+    func releases(_ at: Int, _ add: (Int, String) -> Void) {
+        if isTrivial { return }
+        if deinitOf != nil { add(at, "deinit"); return }
+        if let r = plainReferences(at) {
+            for x in r { add(x.offset, x.ref == .bridge ? "swift_bridgeObjectRelease" : x.ref == .unowned ? "swift_unownedRelease" : "swift_release") }
+            return
+        }
+        switch shape {
+        case .record(let fields): for x in fields { x.layout.releases(at + x.offset, add) }
+        case .enumeration: add(at, "enum")
+        case .array(_, let n): add(at, "array\(n)")
+        default: add(at, "special")
+        }
+    }
+}
+
 extension SlwLayouts {
     /// A heap object with these fields behind its header: one layout for equal lists, which
     /// lives as long as this, and its fields with it. Tables have layouts' identities as keys.
@@ -76,7 +94,13 @@ extension SlwFunctionLowering {
         return 0
     }
     private func allocate(_ l: SlwLayout) throws(SlwError) -> Int32 {
-        try runtimeCall("swift_allocObject", [f.symaddr(try m.boxMetadata(l), 8), f.iconst(.i64, Int64(l.size)), f.iconst(.i64, Int64(l.align - 1))], returns: [.i64])
+        let metadata = try m.boxMetadata(l)
+        if m.listsBoxes {
+            var line = m.module.symbols[Int(f.symbol)].name + "\t" + m.module.symbols[Int(metadata)].name + "\t\(l.size)\t"
+            l.releases(0) { line += "\($0):" + $1 + " " }
+            m.boxes.append(line)
+        }
+        return try runtimeCall("swift_allocObject", [f.symaddr(metadata, 8), f.iconst(.i64, Int64(l.size)), f.iconst(.i64, Int64(l.align - 1))], returns: [.i64])
     }
     func allocBox(_ i: AllocBoxInst) throws(SlwError) { try define(i, try allocate(try box(i.type))) }
     func projectBox(_ i: ProjectBoxInst) throws(SlwError) {

@@ -35,7 +35,7 @@ for p in "${PROGRAMS[@]}"; do
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
-    if ! "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
+    if ! SILROUTE_BOXES="$b.boxes" "$W/silroute" object "$DECLS" "$b.sil" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
     ok=1
@@ -47,6 +47,9 @@ for p in "${PROGRAMS[@]}"; do
     [[ $ok == 1 ]] || { bad=$((bad + 1)); continue; }
     if ! "$W/silroute" check "$s" "$b.our.elf" > "$b.check" 2>&1; then
       echo "BAD  $n -$o: check failed"; head -5 "$b.check"; ok=0
+    fi
+    if ! tools/swallow/silroute/boxes.py "$b.boxes" "$b.our.o" > "$b.boxcheck" 2>&1; then
+      echo "BAD  $n -$o: what closures and boxes release"; head -5 "$b.boxcheck" | cut -c1-400; ok=0
     fi
     if cmp -s "$b.up.out" "$b.our.out" && ! grep -q '^\[error\|^\[too long\|^\[system call' "$b.our.out"; then
       [[ $ok == 1 ]] || { echo "     (but the same answers)"; bad=$((bad + 1)); continue; }
@@ -129,6 +132,18 @@ if [[ $bad == 0 && -f "$c.our.elf" ]]; then
   else echo "BAD  check: no program without the call of '$f'"; tail -3 "$c.lost.log"; bad=$((bad + 1)); fi
   rm -f "$c".lost*
 fi
+done
+# And boxes.py must see a destroyer that isn't its box's: of another size, and one that
+# releases something at another offset.
+for o in ${OPTS:-Osize Onone}; do
+  c="$W/classes/$o"; [[ $bad == 0 && -s "$c.boxes" ]] || continue
+  for k in size reference; do
+    K="$k" perl -pe 'if (!$done && /swift_release/) { $done = 1; $ENV{K} eq "size" ? s/\t(\d+)\t/"\t" . ($1 + 8) . "\t"/e : s/(\d+):swift_release/($1 + 8) . ":swift_release"/e }' "$c.boxes" > "$c.bad.boxes"
+    if ! cmp -s "$c.boxes" "$c.bad.boxes" && ! tools/swallow/silroute/boxes.py "$c.bad.boxes" "$c.our.o" > "$c.bad.check" 2>&1 && grep -q ' 1 WRONG' "$c.bad.check"; then
+      echo "same check: -$o: a box's destroyer with another $k: found"; same=$((same + 1))
+    else echo "BAD  check: -$o: a box's destroyer with another $k: not found"; tail -2 "$c.bad.check" | cut -c1-300; bad=$((bad + 1)); fi
+  done
+  rm -f "$c".bad.*
 done
 echo "$same the same, $bad bad"
 [[ $bad == 0 ]]
