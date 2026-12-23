@@ -76,7 +76,10 @@ when its fix comes in.
 
 ### Wrong without a message
 
-- None known here. Trees that the checker gets wrong come out wrong: `lib/swallow/README.md`.
+- An error thrown in the capture list of a closure in an autoclosure, `try ac({ [n = try th(i)]
+  in n }())` with `func ac(_ x: @autoclosure () throws -> Int) rethrows -> Int`: the caller
+  takes `ac` for a call that can't throw, so the error leads to `unreachable`. From the checker,
+  as are the other trees that it gets wrong: `lib/swallow/README.md`.
 
 ### Invalid SIL that the verifier reports
 
@@ -87,8 +90,8 @@ when its fix comes in.
 - Collection casts with `as?`; parameterised existentials (`any Q<Int>`); key paths with
   subscripts, AnyKeyPath, PartialKeyPath; tuples nested deeper than 50; weak in a value without
   an address; some conversions of function types; C parameter forms; tuples yielded; derived
-  CodingKey.
-- From the checker: property wrappers, parameter packs, dynamicMemberLookup, dynamicCallable.
+  CodingKey; parameter packs.
+- From the checker: property wrappers, dynamicMemberLookup, dynamicCallable.
 - stdlib: 17 functions (casts of an existential to a native object, makeBorrow,
   addressOfBorrow, `@_rawLayout`).
 
@@ -97,8 +100,6 @@ when its fix comes in.
 - No swift_willThrowTyped for generic errors (a debugger hook) and no temporary for them; no
   destroy_addr of an enum in memory in the branch where it has no payload (nothing is alive
   there); order in thunks.
-- A `throw` that is never reached where swiftc has `unreachable`: a call that can't throw, in
-  the value of a capture list inside of an autoclosure that may. From the checker.
 - `borrowing`/`consuming` copyable parameters without @moveOnly wrapping; opaque results printed
   as the underlying type; [weak_imported], [_specialize], [export_implementation] of
   declarations.

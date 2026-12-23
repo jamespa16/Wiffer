@@ -151,6 +151,8 @@ private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
         ("a witness thunk", "protocol P { associatedtype A; func f() -> A }\nstruct S: P { func f() -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 2),
         ("a witness thunk with arguments", "protocol P { associatedtype A; func f(_ x: A); subscript(_ i: Int) -> A { get } }\nstruct S: P { func f(_ x: \(deep)) {}; subscript(_ i: Int) -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 3),
         ("an override's thunk", "class A<T> { func f(_ x: T) {} }\nclass B: A<\(deep)> { override func f(_ x: \(deep)) {} }\nfunc g() -> Int { 1 }", 2, 9),
+        ("a parameter pack", "func p<each T>(_ x: repeat each T) {}\nfunc g() -> Int { 1 }", 1, 1),
+        ("a type with a parameter pack", "struct P<each T> {}\nfunc p(_ x: P<Int, Bool>) {}\nfunc g() -> Int { 1 }", 2, 2),
         ("a reabstraction thunk", "func call<T>(_ f: () -> T) -> T { f() }\nfunc h(_ f: () -> \(deep)) { _ = call(f) }\nfunc g() -> Int { 1 }", 2, 2),
     ]
     // Once, although the function is checked before its closure is.

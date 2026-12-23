@@ -88,6 +88,8 @@ extension SgnEmitter {
     }
     private func write(_ c: SgnConstant, _ f: Function, _ given: SwlBody?, _ last: inout SgnFunction?) throws(SgnError) {
         let i = info(c), d = decl(c)
+        // In a call the checker refuses them.
+        if types.flags(sema.interfaceType(of: d)).contains(.hasPack) { throw SgnError("not supported yet: parameter packs") }
         func make(_ body: SwlBody, _ names: SgnBodyNames) throws(SgnError) -> SgnFunction {
             if body.hasErrors { throw SgnError("the source has errors") }
             let s = SgnFunction(self, f, i, body, owner: d)
