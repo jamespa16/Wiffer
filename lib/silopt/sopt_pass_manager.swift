@@ -449,6 +449,9 @@ public final class SoptPassManager {
     if !l.erased.isEmpty {
       let lost = l.erased.filter { e in
         guard let f = e.callee?.getAs(Function.self) else { return true }
+        // A global that is static data (initialize-static-globals does that only if the initialiser
+        // has no other effects) has nothing left to initialise.
+        if f.globalOfGlobalInitFunction?.staticInitValue != nil { return false }
         let effects = f.effects.sideEffects?.global ?? f.getSideEffects()
         return effects.memory.write || effects.ownership.destroy || !f.isDefinition && effects.memory.read
       }
