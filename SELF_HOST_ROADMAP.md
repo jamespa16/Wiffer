@@ -1215,8 +1215,7 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
   the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
   back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
-  passed its HTTP and HTTPS checks in QEMU (on a branch: libwiffer has no
-  `_swift_reportErrorAt` yet).
+  passed its HTTP and HTTPS checks in QEMU (on a branch).
 - **Same SIL as `swiftc`** after that pipeline: 843 of 850 functions of hello, 2,015 of 2,152 of
   fetch. What is still missing of the pipeline is in `lib/silopt/README.md`.
 - **Errors that our passes report stop a build now.** Until then silroute dropped them.
