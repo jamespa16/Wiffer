@@ -602,6 +602,8 @@ func stTestUpstream(_ t: Tests) {
         let table = StxTypeTable(StxContext())
         table.add(header)
         table.addShims()
+        // Upstream's tests are for the macOS library, whose Array has this; ours doesn't.
+        table.add(Array("struct _ArrayBuffer<Element> { @_hasStorage var _storage: _BridgeStorage<__ContiguousArrayStorageBase> }\n".utf8))
         table.endLibrary()
         return table
     }

@@ -14,6 +14,14 @@ private func cmpLap(_ what: String) {
     fflush(nil); cmpStart = clock()
 }
 
+/// The most memory so far, in bytes.
+private func cmpPeak() -> Int { var u = rusage(); getrusage(RUSAGE_SELF, &u); return Int(u.ru_maxrss) }
+private func cmpInstructions(_ m: NsilModule) -> Int {
+    var n = 0
+    for f in m.functions where f.isDefinition { for b in f.blocks { for _ in b.instructions { n += 1 } } }
+    return n
+}
+
 struct CmpArguments {
     var modules: [(name: String, paths: [String])] = []
     var conditions: Set<String> = []
@@ -94,6 +102,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("SILGen, the runtime: \(module.functions.count) functions")
     reach.follow(module.functions.filter { $0.isDefinition })
     cmpLap("SILGen, the library: \(module.functions.count) functions")
+    if getenv("SWALLOW_TIMES") != nil { print("  \(cmpInstructions(module)) instructions") }
     for d in front.diagnostics + sema.diagnostics.prefix(100) { print(front.format(d)) }
     for x in emitter.errors {
         var place = "?"
@@ -200,7 +209,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         }
     }
     let isTraced = getenv("SWALLOW_TRACE") != nil
-    var times: [String: (micros: UInt, runs: Int)] = [:], t0: UInt = 0
+    let isTimed = getenv("SWALLOW_TIMES") != nil
+    var times: [String: (micros: UInt, runs: Int, grown: Int)] = [:], t0: UInt = 0, peak = cmpPeak()
     manager.willRun = { n, f in
         isLinked = n != "mandatory-linker"
         running = f.map { "\(n) of " + $0.name.string } ?? n
@@ -208,11 +218,13 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         t0 = clock()
     }
     manager.didRun = { n, _, _ in
-        times[n, default: (0, 0)].micros += clock() - t0
+        times[n, default: (0, 0, 0)].micros += clock() - t0
         times[n]!.runs += 1
+        if isTimed { let p = cmpPeak(); times[n]!.grown += p - peak; peak = p }
     }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
     cmpLap("canonical: \(module.functions.count) functions")
+    if isTimed { print("  \(cmpInstructions(module)) instructions") }
     explain("canonical")
     _ = verify("canonical")
     if write("canonical") { return true }
@@ -222,6 +234,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     for l in manager.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
     if getenv("SWALLOW_TIMES") != nil {
         for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(40) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n)") }
+        for (n, t) in times.sorted(by: { $0.value.grown > $1.value.grown }).prefix(15) where t.grown >> 20 > 0 { print("  the peak grew by \(t.grown >> 20) MB in \(n)") }
     }
     for e in manager.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
     if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("missed by CmpReach: " + late.sorted().joined(separator: "\n  ")) }

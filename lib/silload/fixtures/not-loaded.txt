@@ -15,6 +15,9 @@ exclusivity_static_diagnostics.sil inProgressConflictWithNoEscapeClosureWithOpti
 exclusivity_static_diagnostics.sil noEscapeClosureWithConditionalBlockStorage: init_block_storage_header: NativeSIL has no blocks
 exclusivity_static_diagnostics.sil testWithoutActuallyEscapingBlockVerify: init_block_storage_header: NativeSIL has no blocks
 
+# The Array of the macOS standard library; ours has no _ArrayBuffer.
+escape_effects_objc.sil array_adopt_storage: struct: 1 values for the 0 fields of $_ArrayBuffer<Y>: the layout of the type is not known
+
 # `@_opaqueReturnTypeOf("mangled name", 0)`: what a `some P` result stands for is only in the
 # module of the function, which is not in the text.
 address_lowering.sil f076_opaqueResult: NativeSIL has no type attribute @_opaqueReturnTypeOf
@@ -109,6 +112,7 @@ siltext/osize $e6vktest29VkPhysicalDeviceFeatures2NextO15venusDecodeBody_4typeAc
 siltext/osize $e6vktest8VKDeviceC7contextAA12VenusContextCyxGvgAA0D15WifferTransportC_Tg5: ref_element_addr: no field #VKDevice.physicalDevice in $VKDevice<VenusWifferTransport>
 siltext/osize $e6vktest10SPVStorageO8rawValues6UInt32Vvg: select_enum: not a case of $SPVStorage: #SPVStorage.uniformConstant!enumelt
 siltext/osize $e6vktest9SPVModuleC9typeFloatys6UInt32VAFF: enum: not a case of $SPVOp: #SPVOp.typeFloat!enumelt
+siltext/osize: struct: 3 values for the 0 fields of $UserFrames: the layout of the type is not known
 siltext/raw: not a class: TLSClient
 siltext/raw: unknown function @$e5fetch7TLSHashOSHAASH9hashValueSivgTW
 siltext/raw: unknown function @$e5fetch19HTTPIdentityDecoderVAA08HTTPBodyC0A2aDP6decode_5final4intoSbSays5UInt8VG_SbAKztFTW
@@ -119,6 +123,7 @@ siltext/raw $e5fetch16CryptoMontgomeryV8fromMontySays6UInt64VGAGF: struct_extrac
 siltext/raw $e5fetch11ChaCha20KeyV5wordsACSays6UInt32VG_tcfC: struct_element_addr: no field #ChaCha20Key.k in $*ChaCha20Key
 siltext/raw $e5fetch7TLSHashO4hash4intoys6HasherVz_tF: switch_enum: not a case of $TLSHash: #TLSHash.sha256!enumelt
 siltext/raw $e5fetch12HTTPBodySinkV6finishSbyF: struct_element_addr: no field #HTTPBodySink.failed in $*HTTPBodySink<τ_0_0>
+siltext/raw $e2wc4FileV2fdACSi_tcfC: struct: 1 values for the 0 fields of $File: the layout of the type is not known
 siltext/upstream witness_thunk: not a generic type: C<τ_1_0, τ_1_1>
 siltext/upstream unmanaged_rr_callee: @unmanaged_rr_callee has type @convention(thin) (@guaranteed Klass) -> (), not @convention(thin) (@guaranteed Builtin.NativeObject) -> ()
 siltext/upstream throwError_unowned: NativeSIL has no type attribute @error_unowned
@@ -197,6 +202,8 @@ siltext/upstream openExistentialBoxValue: argument 0 is $any Error, not $*any Er
 siltext/upstream openExistentialValue: argument 0 is $any Foo, not $*any Foo
 siltext/upstream testOffsetOfEmptyType: struct_element_addr: no field #S.e in $*S
 siltext/upstream switch_enum_test: switch_enum: not a case of $E: #E.Case!enumelt
+siltext/upstream to_tuple_extract: struct: 2 values for the 0 fields of $TrivialS: the layout of the type is not known
+siltext/upstream: struct: 2 values for the 0 fields of $T: the layout of the type is not known
 siltext/upstream-loc unmanaged_rr_callee: @unmanaged_rr_callee has type @convention(thin) (@guaranteed Klass) -> (), not @convention(thin) (@guaranteed Builtin.NativeObject) -> ()
 siltext/upstream-loc form_closure: NativeSIL has no parameter attribute @isolated
 siltext/upstream-loc extract_closure_isolation: NativeSIL has no parameter attribute @isolated
@@ -351,3 +358,4 @@ siltext/upstream-loc throw_test: throw: unknown scope 3
 siltext/upstream-loc dynamic_method_br_test: dynamic_method_br: unknown scope 8
 siltext/upstream-loc try_apply_test: try_apply: unknown scope 11
 siltext/upstream-loc test_pack_pack_index_end: integer_literal: unknown scope 7
+siltext/upstream-loc: struct: 2 values for the 0 fields of $T: the layout of the type is not known
