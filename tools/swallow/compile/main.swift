@@ -187,7 +187,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     // The object.
     let m = SlwModule(module, layouts, a.isKernel ? .kernel : SlwOptions())
     m.lower(roots: module.functions.filter { $0.isDefinition && m.isRoot($0) })
-    for x in m.problems.prefix(40) { print("not lowered: \(x.message) [\(x.item)]") }
+    for x in m.problems.prefix(400) { print("not lowered: \(x.message) [\(x.item)]") }
     do throws(SlwError) {
         let bytes = try m.finish()
         guard hostWriteFile(a.out, bytes) else { print("can't write \(a.out)"); return false }
