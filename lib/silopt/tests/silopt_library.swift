@@ -1,4 +1,4 @@
-// The standard library's functions, witness tables and vtables, for passes that ask for them: from the
+// The standard library's functions, globals, witness tables and vtables, for passes that ask for them: from the
 // text of the whole library, one at a time. What upstream itself reads is
 //   sil-opt -target x86_64-unknown-none-elf -enable-experimental-feature Embedded
 //     -module-name Swift <toolchain>/usr/lib/swift/embedded/Swift.swiftmodule/x86_64-unknown-none-elf.swiftmodule
@@ -8,7 +8,7 @@ final class StLibrary {
     private let text: [UInt8]
     private var places: [String: Range<Int>] = [:]
     /// By `Type: Protocol`, vtables by class.
-    private var tables: [String: Range<Int>] = [:]
+    private var tables: [String: Range<Int>] = [:], globals: [String: Range<Int>] = [:]
     private var asked: Set<String> = []
     private var loader: SldLoader? = nil
     private(set) var loaded = 0
@@ -16,7 +16,7 @@ final class StLibrary {
 
     init(_ t: [UInt8]) {
         text = t
-        let start = Array("sil ".utf8), tableStart = Array("sil_witness_table ".utf8), classStart = Array("sil_vtable ".utf8)
+        let start = Array("sil ".utf8), tableStart = Array("sil_witness_table ".utf8), classStart = Array("sil_vtable ".utf8), globalStart = Array("sil_global ".utf8)
         var i = 0
         t.withUnsafeBufferPointer { p in
             while i < p.count {
@@ -27,8 +27,8 @@ final class StLibrary {
                     for k in 0 ..< w.count where p[i + k] != w[k] { return false }
                     return true
                 }
-                let isTable = starts(tableStart) || starts(classStart)
-                guard isTable || starts(start) else { i = end + 1; continue }
+                let isTable = starts(tableStart) || starts(classStart), isGlobal = starts(globalStart)
+                guard isTable || isGlobal || starts(start) else { i = end + 1; continue }
                 var a = i
                 while a < end && p[a] != UInt8(ascii: "@") { a += 1 }
                 var b = a + 1
@@ -49,7 +49,10 @@ final class StLibrary {
                     let line = Array(p[from ..< end])
                     if let k = line[4] == UInt8(ascii: "v") ? line.split(separator: 32).dropLast().last.map({ String(decoding: $0, as: UTF8.self) })
                                                             : Self.key(Array(line[tableStart.count...])) { tables[k] = from ..< min(i, p.count) }
-                } else if a < end { places[String(decoding: p[(a + 1) ..< b], as: UTF8.self)] = from ..< min(i, p.count) }
+                } else if a < end {
+                    let name = String(decoding: p[(a + 1) ..< b], as: UTF8.self)
+                    if isGlobal { globals[name] = from ..< min(i, p.count) } else { places[name] = from ..< min(i, p.count) }
+                }
             }
         }
     }
@@ -130,14 +133,34 @@ final class StLibrary {
                 f = k
                 for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .ossa { f.nsilFlags.insert(.hasOwnership) } }
                 if body {
+                    // The text that mentioned it doesn't say what it does.
+                    if f.effects.sideEffects == nil { try l.effects(i, f) }
                     f.bridged.node.nsilLinkage = try l.linkage(i.linkage, isDeclaration: i.body == nil)
                     for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .serialized { f.bridged.node.nsilSerialized = .IsSerialized } }
                 }
             } else { f = try l.declare(i) }
-            if body && i.body != nil { try l.loadBody(i, f); loaded += 1 }
+            if body && i.body != nil { try l.loadBody(i, f); loaded += 1; self.globals(of: f) }
             return f
         } catch { errors.append("\(name): \(error.message)") }
         return known
+    }
+
+    /// Initial values of the globals that a function refers to.
+    private func globals(of f: Function) {
+        for i in f.instructions {
+            let name: String
+            switch i {
+            case let g as GlobalAddrInst: name = g.global.name.string
+            case let g as GlobalValueInst: name = g.global.name.string
+            default: continue
+            }
+            guard let l = loader, let r = globals[name], asked.insert("global " + name).inserted else { continue }
+            let reader = StxReader(l.ctx, Array(text[r]), mode: .source)
+            do {
+                guard let x = try reader.next() else { continue }
+                do throws(SldError) { try l.load(x) } catch { errors.append("\(name): \(error.message)") }
+            } catch { errors.append("\(name): \(error.message)") }
+        }
     }
 
     private func load(_ name: String, _ recursively: Bool) -> Function? {

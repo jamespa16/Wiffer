@@ -42,12 +42,24 @@ func soptCanCall(_ f: Value, _ a: FullApplySite, withoutError: Bool = false) -> 
   }
 }
 
-/// The same bits as another type (SILBuilder::createUncheckedForwardingCast).
-func soptForwardingCast(_ v: Value, to t: Type, _ b: Builder) -> SingleValueInstruction {
-  let f = v.parentFunction
+/// The value as the type that a function that it was converted to has in its place
+/// (castValueToABICompatibleType). Optionals become others without a switch: their bits agree.
+func soptForwardingCast(_ value: Value, to t: Type, _ b: Builder) -> SingleValueInstruction {
+  let f = value.parentFunction, x = t.bridged.ast
+  func object(_ y: BridgedASTType) -> Type { BridgedType(y.node.children[0]).type }
+  var v = value
+  if t.isObject && x.isOptional() && !v.type.bridged.ast.isOptional() {
+    let some = b.createOptionalSome(operand: v, type: BridgedType(v.type.bridged.ast.getOptionalType()).type)
+    if some.type == t { return some }
+    v = some
+  }
+  if t.isExactSuperclass(of: v.type) { return b.createUpcast(from: v, to: t) }
+  if x.isOptional() && v.type.bridged.ast.isOptional() && object(x).isExactSuperclass(of: object(v.type.bridged.ast)) { return b.createUpcast(from: v, to: t) }
+  // SILBuilder::createUncheckedForwardingCast.
   if v.type.isTrivial(in: f) && t.isTrivial(in: f) { return b.createUncheckedTrivialBitCast(from: v, to: t) }
   if v.type.isClass && t.isClass { return b.createUncheckedRefCast(from: v, to: t) }
-  return b.createUncheckedValueCast(from: v, to: t)
+  if f.hasOwnership { return b.createUncheckedValueCast(from: v, to: t) }
+  return b.bridged.createUncheckedBitwiseCast(v.bridged, t.bridged).instruction as! SingleValueInstruction
 }
 
 func soptConvertedArguments(of a: FullApplySite, for f: Value, _ b: Builder) -> (arguments: [Value], borrows: [Value]) {
