@@ -155,15 +155,16 @@ func highMetadataTests(_ t: Tests, _ library: Library) {
         enum Around { case a(Two); case none }
         enum Tables { case a(any P); case b(any P) }
         enum One { case a(C.Type); case b; case c }
-        enum Words { case a(W); case b(Int) }
+        enum Longer { case a(W); case b(Int) }
+        enum Word { case a(C.Type); case b(Int) }
 
         """
     let kernel = "keeps its tag in a metatype's or witness table's bits, which are set in the kernel"
     // The type; which enum the kernel's options have an error for.
     let cases: [(String, String)] = [
         ("Two", "Two"), ("Inside", "Inside"), ("Beside", "Beside"), ("Mixed", "Mixed"), ("Generic<Int>", "Generic<Int>"),
-        ("Around", "Two"), ("Tables", "Tables"), ("Optional<Two>", "Two"),
-        ("Optional<Optional<Optional<Int.Type>>>", ""), ("Optional<S>", ""), ("One", ""), ("Words", ""), ("Plain<C.Type>", ""),
+        ("Longer", "Longer"), ("Around", "Two"), ("Tables", "Tables"), ("Optional<Two>", "Two"),
+        ("Optional<Optional<Optional<Int.Type>>>", ""), ("Optional<S>", ""), ("One", ""), ("Word", ""), ("Plain<C.Type>", ""),
     ]
     for (type, bad) in cases {
         let text = types + "sil @f : $@convention(thin) () -> () {\nbb0:\n  %0 = alloc_stack $\(type)\n  dealloc_stack %0\n  %2 = tuple ()\n  return %2\n}\n"
