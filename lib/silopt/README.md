@@ -23,12 +23,25 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_verify.swift` | checks after a pass: blocks, dominance, stack nesting, lifetimes; `verify` also asks `sldVerify` (lib/silload) |
 | `sopt_inline.swift`, `sopt_devirtualize.swift`, `sopt_closures.swift` | inlining, method calls to direct calls, folding and deleting closures |
 | `sopt_constfold.swift`, `sopt_casts.swift`, `sopt_arrays.swift`, `sopt_stack_nesting.swift`, `sopt_values.swift` | builtins of literals, whether casts succeed, array semantics calls, stack order, lifetimes and names of values |
+| `sopt_deadfunctions.swift` | `sil-deadfuncelim`, `sil-diagnostic-dead-function-elim`, `serialize-sil`: C++ passes, as all down to `sopt_arc_*` |
+| `sopt_performance_inliner.swift`, `sopt_shortest_paths.swift` | the performance inliner with swiftc's cost model |
+| `sopt_combine.swift`, `sopt_combine_visitors.swift` | `sil-combine`: worklist, canonical loads, stores and borrows; what is done per instruction |
+| `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
+| `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
+| `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
+| `sopt_arc_sequence.swift`, `sopt_arc_effects.swift`, `sopt_rc_identity.swift` | `arc-sequence-opts`: pairs of retains and releases; what may take a reference away or need one; which values count the same thing |
+| `sopt_arc_motion.swift` | `retain-sinking`, `release-hoisting`, `late-release-hoisting` |
 | `sopt_mangle.swift` | names and declarations of specialised functions |
 | `sopt_specialize.swift` | the generic specialiser: a function for the types of a call, and the call to it; the pass `generic-specializer` |
 | `sopt_specialize_info.swift` | what the specialised function's type is, and whether there may be one (upstream's `ReabstractionInfo`) |
 | `sopt_specialize_clone.swift`, `sopt_specialize_casts.swift` | the body: arguments and results that become direct, casts of what is loadable now |
 | `sopt_specialize_calls.swift` | applies, partial applies and reabstraction thunks of a specialised function |
 | `sopt_specialize_methods.swift` | class methods, witness methods and key paths with concrete types, for Embedded |
+| `sopt_mand_inline.swift`, `sopt_mand_link.swift` | `mandatory-inlining`, `inline-always-inlining`; `mandatory-linker` |
+| `sopt_mand_silgen.swift`, `sopt_mand_promote.swift`, `sopt_mand_closures.swift` | `silgen-cleanup`; `capture-promotion`; `closure-lifetime-fixup` |
+| `sopt_mand_lower.swift`, `sopt_mand_noreturn.swift` | `raw-sil-inst-lowering`, `lower-tuple-addr-constructor`; `noreturn-folding` |
+| `sopt_mand_init.swift`, `sopt_mand_init_memory.swift`, `sopt_mand_init_diagnose.swift` | `definite-init`: the pass; the elements of the memory and what uses them; the diagnostics |
+| `sopt_mand_delete.swift`, `sopt_mand_simplify.swift` | what those passes need: deleting an instruction and what only it used, replacing one by a value that is there |
 | `sopt_casts_generated.swift`, `sopt_names.swift` | casts to the Optimizer's protocols (`tools/swallow/gen_nsil_casts.py --optimizer`), names of enum cases |
 
 ## Using it
@@ -67,10 +80,40 @@ all the others work on both forms. The lowering itself, the module pass
 it the pass manager also lowers functions that are loaded later, and inlining a body with
 ownership into a function without lowers the clone.
 
+## From SILGen's output
+
+`sopt_mand_*.swift` are passes of the diagnostic pipeline that upstream has in C++: they make
+raw SIL into what everything else expects, and report errors through the module's
+`diagnosticHandler`. So far these are the ones in the table above; constant propagation,
+`diagnose-unreachable`, access enforcement, the checkers of noncopyable types and
+`mandatory-arc-opts` are missing, so `-emit-silgen` text doesn't get through the pipeline yet.
+
+`definite-init` finds each use of the memory under a `mark_uninitialized`, says whether every
+element of it is initialised there, and turns `assign` into an initialisation or a
+reassignment. Its messages are upstream's. Some need facts that SIL text doesn't have; without
+them the general form of the message comes out:
+
+| fact | where | what needs it |
+|---|---|---|
+| the declaration of a function | `nsilDeclRef` of the SIL function | "mutating method 'f'", "mutating operator", "cannot mutate property", "used in method call"; a failable initialiser that returns without `nil` |
+| the declaration of a global variable, or of an `init` accessor's result | `nsilSetDecl` | its name, and whether it is a `let` |
+| what a location stands for | `NsilLocation.node`: `.closure`, `.defer`, `.assignment`; `kind == .return` | "captured by a closure", "used in defer", "must not be assigned to"; an incomplete `self` reported at the `return` |
+| the place of a declaration | `nsilLoc`, and `nsilLetLoc` for the word `let` | the notes, and the fix-it from `let` to `var` |
+| a location without a position | line 0 | the message for a `super.init` that nobody wrote |
+
+`mandatory-linker` brings the bodies of `shared` functions of other modules. With
+`SoptOptions.isEmbedded` it brings all that can be reached, and `linkedFunctions`: upstream
+asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for those that are
+`@used`, and here the client says which they are. `functionLoader` has to be set.
+
+`preservesDebugInfo` is -Onone: a `debug_value` counts as a use.
+
 ## Which C++ passes matter
 
-199 of the 321 runs in swiftc's performance pipeline are passes in C++, which `manager.run`
-returns as missing. What they are worth to Wiffer, measured with swiftc itself
+199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
+`serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
+`simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts` and the motion of retains and releases are written (`soptPerformancePasses` in
+`sopt_registry.swift`); `manager.run` returns the others as missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
 
@@ -80,8 +123,17 @@ machine code):
 | none | 59,014; 37,726 B | 189,883; 298,822 B | doesn't compile |
 | dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B | swiftc aborts |
 | these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
+| **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 40,263 | 180,496 | 764,876 |
 
-For the kernel the last row also has `devirtualizer` and `serialize-sil`; without the latter
+That build, kernel and all of /bin, passes Wiffer's harness. swiftc stops at
+`-Xfrontend -disable-sil-perf-optzns` for it: after the diagnostic pipeline with its
+specialisation, before the first performance pass.
+
+With lib/silopt, calls and reference counting come to 2760 and 622 in cat (swiftc: 2736 and
+631), 7093 and 4734 in fetch (6990 and 4866), 32,557 and 20,159 in the kernel (33,094 and
+22,953). The passes take 0.6 s, 5 s and 25 s (`browse`: 93 s for 2.1 million instructions).
+
+For the kernel the row above it also has `devirtualizer` and `serialize-sil`; without the latter
 swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, which is an error
 in Embedded Swift. Without any, `fetch` has 2.2 times the calls and 1.6 times the reference
 counting. The other passes add nothing that shows in size. How fast the code is was not measured.
@@ -98,6 +150,14 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   `embedded_infinite_conformance_specialization`.
 - `@_semantics("optimize.sil.specialize.generic.size.never")` is not asked about, since the
   module doesn't say which functions are compiled for size. Embedded ignores it anyway.
+- `closure-lifetime-fixup` reports an error for `copy_block_without_escaping` (Objective-C).
+  With opaque values it keeps copies that upstream elides.
+- `definite-init` reports an error for the async initialisers of an actor, where upstream adds
+  `hop_to_executor`, for those that fail after some of `self` is there, and for a distributed
+  actor's isolation. It doesn't diagnose stores to
+  `@_compilerInitialized` properties. A superclass's property with an `init` accessor and no
+  setter is an error wherever a subclass assigns to it; upstream stops at an assertion for some.
+- Checked truncations whose sign bit is known are not simplified in the mandatory passes.
 - Key path projection (`tryOptimizeKeypath`) answers "can't".
 - The devirtualiser gives up where upstream would convert arguments with more than a cast
   of references or addresses, and does no speculation on classes.
@@ -105,14 +165,28 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
 - SIL text prints a requirement without its argument labels, so `init(_:)`,
   `init(clamping:)` and `init(truncatingIfNeeded:)` of `BinaryInteger` look the same. A call of a
   witness or class method that fits two different implementations stays as it is; picking
-  one made inlining endless. A module that doesn't come from text has no such calls.
+  one made inlining endless. If the call's declaration has its labels (`Decl.nsilFullName`, which a
+  client that makes SIL in memory sets), a witness from text is chosen by the labels in its
+  mangled name.
 - Specialisations that the standard library already contains are not reused: they are found by
   their mangled names. Ours are made again from the generic body.
 - Names of specialised functions spell identifiers out and use a type's printed form where
   upstream has a mangled type. They are unique and stable, but not upstream's.
+- `sil-combine` leaves out existentials, key paths, Objective-C, `select_enum_addr` and casts of
+  addresses, and doesn't bring back an owned value that something consumed. It splits a load
+  that several borrows use, where upstream keeps it.
+- `simplify-cfg` doesn't thread jumps through checked casts.
+- `lower-aggregate-instrs` splits only what upstream's size limit allows; a value type with a
+  `deinit` stays whole there and in SROA.
+- The `devirtualizer` pass looks at calls only, not at `partial_apply`, and doesn't use the exact
+  type that a cast proves.
+- `arc-sequence-opts` has no second round that freezes the releases at a function's end, has a
+  limit on work instead of on the function's size (10,000 instructions), and skips functions
+  with a cycle that is no loop.
+- Retains and releases don't move in a function with critical edges.
+- `copy-propagation` leaves borrow scopes as they are.
 - A class's destructors, as callees of a release, include those of its subclasses.
 - Which node LLVM picks as the post-dominator tree's root in an endless loop can differ.
-
 - With one file at a time, a witness of a private protocol is only known if the conforming type
   is private, too; upstream asks for the witness's own access level, which the module lacks.
 
@@ -143,7 +217,19 @@ there. No pipeline has the pass. `let-property-lowering` traps on raw SIL, as in
                                   and @lowering are what is here of a pipeline
     SILOPT_STDLIB=Swift.sil       bodies and tables of the library, on demand (`sil-opt
                                   -module-name Swift Swift.swiftmodule/x86_64-….swiftmodule`)
+    SILOPT_LINK=names             as the frontend links in Embedded Swift: with these functions,
+                                  one a line; prints which functions there are at the end
+    SILOPT_OVERLOAD=a,b           which requirement is meant where the text leaves it open: the
+                                  one whose witness has `a` in its name, or else `b`
     SILOPT_VERBOSE=1              each error and each function that differs; SILOPT_PRINT=1: its text
+
+**In a program:** `silroute object ... --optimize` (`build-silroute.sh --silopt`) runs the
+performance and lowering pipelines on what swiftc prints before its own (`-Osize -Xfrontend
+-disable-sil-perf-optzns -emit-sil`: canonical SIL with ownership, after its specialiser). The
+variables that help there are at the top of `tools/swallow/silroute/silopt/optimize.swift`.
+`OPTS=Ours tools/swallow/silroute/answers.sh` compares what programs answer, and
+`WIFFER_COMPILER=sil-route WIFFER_SILOPT=1 ./build.sh` builds /bin like that,
+`WIFFER_SILOPT=all` the kernel as well.
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and
@@ -153,4 +239,5 @@ file instead of the RUN lines, `SILOPT_NAMES=1` prints the pairs of names for
 (`sil-opt` is `swift-frontend` under that name.) Sil-opt doesn't read all that swiftc prints for
 a whole module: static stored properties, `@lifetime`, `[clang]`, globals named by `$e...vp`,
 some internal classes, and `argno` in functions with inlined code have to be edited out first,
-and a few bodies dropped.
+and a few bodies dropped. Text is no oracle where the program calls a requirement or method
+that differs from another only in argument labels: SIL prints neither, and sil-opt takes the first.

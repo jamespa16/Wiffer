@@ -17,6 +17,7 @@ public func soptAllPasses() -> [SoptPass] {
   var r = soptFunctionPasses().map { SoptPass($0) }
   r += soptModulePasses().map { SoptPass($0) }
   r += soptNativePasses()
+  r += soptPerformancePasses()
   return r
 }
 
@@ -64,7 +65,7 @@ public final class SoptPassManager {
   /// For analyses that have no pass.
   private var tableContext: NsilContext
   /// A pass has diagnosed an error.
-  public var hadError = false
+  public var hadError: Bool { module.ast.hadError }
 
   static var everything: UInt8 { 15 }
 
@@ -144,6 +145,9 @@ public final class SoptPassManager {
     }
     guard let f, let i = existingInfo(f) else { return }
     i.completedPasses = []
+    i.coldBlocks = nil
+    i.shortestPaths = nil
+    i.isSelfRecursive = nil
     if changes & Kind.Instructions.rawValue != 0 { i.alias = nil }
     if changes & Kind.Branches.rawValue != 0 {
       i.dominators = nil
@@ -190,6 +194,7 @@ public final class SoptPassManager {
   /// a copy of (shared ones).
   func loadCallees(of f: Function, all: Bool) {
     guard functionLoader != nil else { return }
+    let all = all || options.isEmbedded
     var seen: Set<SwiftObject> = [SwiftObject(f)], work = [SwiftObject(f)]
     while let p = work.popLast() {
       for i in p.getAs(Function.self).instructions {
@@ -204,6 +209,9 @@ public final class SoptPassManager {
       }
     }
   }
+
+  /// Before many functions are erased, in a module pass.
+  func forget(_ f: Function) { f.clientData = nil }
 
   func erase(_ f: Function) {
     currentPassChanged = true

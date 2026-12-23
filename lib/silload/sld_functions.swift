@@ -105,6 +105,7 @@ extension SldLoader {
         for a in f.attributes { try attribute(a, r) }
         if let sig = ctx.functionType(f.type)?.signature, !sig.isNone { r.nsilParameterNames = try scope(sig).paramNames.map { identifier($0) } }
         r.nsilIsolation = string(f.isolation)
+        if f.line != 0 { r.nsilLocation.source = UInt64(f.line) }
         r.nsilClangName = string(f.clangName)
         r.nsilEntryCount = f.entryCount
         // `[%0: noescape **, read v**]`
@@ -184,7 +185,7 @@ extension SldLoader {
     }
 
     /// The vendored parser reads what upstream's prints, `%0: noescape **`.
-    private func effects(_ f: StxFunction, _ r: Function) throws(SldError) {
+    func effects(_ f: StxFunction, _ r: Function) throws(SldError) {
         for e in f.effects {
             let p = StxPrinter(ctx)
             p.effectList(e)

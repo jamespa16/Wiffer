@@ -78,6 +78,13 @@ extension SldLoader {
         return d
     }
 
+    /// A pass makes an `Optional` of its own, or an `Int`, although the text names none.
+    func libraryDecl(_ name: swift.Identifier) -> NominalTypeDecl? {
+        updateIndex()
+        guard let i = libraryIndex[ctx.intern(Array(String(name.str()).utf8))], !inProgress.contains(i) else { return nil }
+        do throws(SldError) { return try nominal(i) } catch { problems.append(error); return nil }
+    }
+
     // MARK: making them
 
     /// Generic parameters, those of the types around it included.
@@ -139,7 +146,11 @@ extension SldLoader {
             let sig = try declScope(i).signature
             if d.kind == .struct { out = ast.makeStruct(name, in: parent, sig) }
             else if d.kind == .enum { out = ast.makeEnum(name, in: parent, sig) }
-            else { out = ast.makeClass(name, in: parent, sig); if d.isFinal { out.nsilFlags.insert(.isFinal) } }
+            else {
+                out = ast.makeClass(name, in: parent, sig)
+                if d.isFinal { out.nsilFlags.insert(.isFinal) }
+                if d.isActor { out.nsilFlags.insert(.isActor) }
+            }
         }
         // Private to a type is private to its file for all that asks.
         let access: [swift.AccessLevel] = [.FilePrivate, .FilePrivate, .Internal, .Package, .Public, .Open]
@@ -279,8 +290,18 @@ extension SldLoader {
         if t.isAddressableForDeps { traits.insert(.addressableForDeps) }
         if traits != [] || t.hasRawLayout { d.nsilSetTraits(traits) }
         if t.hasDeinit && t.kind != .class { d.nsilSetDestructor() }
-        if t.hasRawLayout || t.kind == .protocol { return }
+        if t.kind == .protocol { return }
         let s = try declScope(i)
+        if let r = t.rawLayout {
+            var l = NsilRawLayout()
+            l.size = r.size
+            l.alignment = r.alignment
+            l.movesAsLike = r.movesAsLike
+            if !r.like.isNone { l.like = try type(r.like, s, lowered: false) }
+            if !r.count.isNone { l.count = try type(r.count, s, lowered: false) }
+            d.nsilSetRawLayout(l)
+            return
+        }
         if let e = d as? EnumDecl {
             var cases: [(name: String, payload: BridgedASTType?)] = []
             for c in t.cases { cases.append((ctx.string(c.name), c.payload.isNone ? nil : try payload(c, s))) }
@@ -298,6 +319,21 @@ extension SldLoader {
                 fields.append((ctx.string(f.name), type, f.isLet))
             }
             d.nsilSetFields(fields)
+            for (v, f) in zip(d.nsilFields, t.fields.filter { !$0.isStatic }) {
+                if f.hasInitialValue { v.nsilFlags.insert(.hasInitialValue) }
+                if f.line == 0 { continue }
+                v.nsilLoc = swift.SourceLoc(position: UInt64(f.line))
+                if f.isLet { v.nsilLetLoc = v.nsilLoc }
+            }
+            var accessors: [(name: String, type: BridgedASTType, initializes: [String], accesses: [String], hasSetter: Bool)] = []
+            for a in t.initAccessors {
+                accessors.append((ctx.string(a.name), try type(a.type, s, lowered: false), a.initializes.map { ctx.string($0) },
+                                  a.accesses.map { ctx.string($0) }, a.hasSetter))
+            }
+            if !accessors.isEmpty { d.nsilSetInitAccessors(accessors) }
+            for (v, a) in zip(d.nsilInitAccessorProperties, t.initAccessors) where a.isWrapper {
+                for f in v.nsilInitAccessor!.initializes { f.nsilWrappedName = v.nsilNameIdentifier }
+            }
         }
     }
 

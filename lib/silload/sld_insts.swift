@@ -10,7 +10,7 @@ enum SldAttribute: UInt8 {
     case owned, guaranteed, stackProtection, projection, read, modify, deinitialize, unknown, isStatic, dynamic, unsafe, signed
     case noNestedConflict, builtin, abort, nonatomic, native, keepUnique, unresolved, nonescaping, allowsDiagnostics
     case nothrow, noasync, calleeGuaranteed, isolatedAny, onStack, atMostOnce, once, immutable, invariant, align, immortal
-    case withoutActuallyEscaping, withoutActuallyDiscarding, notGuaranteed, prohibitIsolated, unpermittedCopy, letReinit
+    case withoutActuallyEscaping, withoutActuallyDiscarding, notGuaranteed, prohibitIsolated, unpermittedCopy, letReinit, fixed, set
 
     static func names(_ c: StxContext) -> [StxName: SldAttribute] {
         let list: [(StaticString, SldAttribute)] = [
@@ -31,7 +31,7 @@ enum SldAttribute: UInt8 {
             ("called_at_most_once", .atMostOnce), ("called_once", .once), ("immutable", .immutable), ("invariant", .invariant),
             ("align", .align), ("immortal", .immortal), ("without_actually_escaping", .withoutActuallyEscaping),
             ("without_actually_discarding", .withoutActuallyDiscarding), ("not_guaranteed", .notGuaranteed),
-            ("prohibit_isolated_conformances", .prohibitIsolated), ("unpermitted_copy", .unpermittedCopy), ("let_reinit", .letReinit),
+            ("prohibit_isolated_conformances", .prohibitIsolated), ("unpermitted_copy", .unpermittedCopy), ("let_reinit", .letReinit), ("fixed", .fixed), ("set", .set),
         ]
         var out: [StxName: SldAttribute] = [:]
         for (n, a) in list { out[c.intern(n)] = a }
@@ -85,6 +85,7 @@ extension SldAttribute {
             case .pointerEscape: return bit(NsilBit.pointerEscape)
             case .varDecl: return bit(NsilBit.fromVarDecl)
             case .allowsDiagnostics: return bit(NsilBit.allowDiagnostics)
+            case .fixed: return bit(NsilBit.isFixed)
             default: return nil
             }
         case .mark_uninitialized:
@@ -99,6 +100,7 @@ extension SldAttribute {
             case .initable: return field(NsilBit.kind, 4)
             default: return nil
             }
+        case .assign_or_init: return self == .initialize ? field(NsilBit.kind, 1) : self == .set ? field(NsilBit.kind, 2) : nil
         case .tuple_addr_constructor: return self == .initialize ? bit(NsilBit.initialize) : self == .assign ? clear(NsilBit.initialize) : nil
         case .copy_addr, .explicit_copy_addr, .load_weak, .load_unowned, .store_weak, .store_unowned:
             return self == .take ? bit(NsilBit.take) : self == .initialize ? bit(NsilBit.initialize) : nil
@@ -118,6 +120,7 @@ extension SldAttribute {
             case .noNestedConflict: return bit(NsilBit.noNestedConflict)
             case .builtin: return bit(NsilBit.fromBuiltin)
             case .abort: return bit(NsilBit.aborting)
+            case .unresolved: return bit(NsilBit.unresolved)
             default: return nil
             }
         case .begin_cow_mutation, .end_cow_mutation: return self == .native || self == .keepUnique ? bit(NsilBit.keepUnique) : nil
@@ -126,7 +129,7 @@ extension SldAttribute {
             return self == .unresolved ? field(NsilBit.dependence, 0) : self == .nonescaping ? field(NsilBit.dependence, 2) : nil
         case .destroy_value, .dealloc_box: return self == .deadEnd ? bit(NsilBit.deadEnd) : nil
         case .apply, .begin_apply, .try_apply:
-            return self == .nothrow ? bit(NsilBit.nonThrowing) : self == .noasync ? bit(NsilBit.nonAsync) : nil
+            return self == .nothrow ? bit(NsilBit.nonThrowing) : self == .noasync ? bit(NsilBit.nonAsync) : self == .unresolved ? bit(NsilBit.unresolved) : nil
         case .partial_apply: return self == .onStack ? bit(NsilBit.onStack) : self == .nonNested ? bit(NsilBit.notNested) : nil
         case .ref_element_addr, .ref_tail_addr: return self == .immutable ? bit(NsilBit.immutable) : nil
         case .pointer_to_address: return self == .strict ? bit(NsilBit.strict) : self == .invariant ? bit(NsilBit.invariant) : nil
@@ -182,6 +185,7 @@ extension SldLoader {
     func loadBlock(_ k: Int, _ b: inout SldBody) throws(SldError) {
         let r = b.body.blocks[k].insts
         for i in r {
+            instLine = i < b.body.lines.count ? b.body.lines[i] : 0
             try load(b.body.insts[i], i < b.body.locations.count ? b.body.locations[i] : nil, into: b.blocks[k], &b)
         }
     }
@@ -216,8 +220,9 @@ extension SldLoader {
     private func undef(_ t: BridgedType, _ b: SldBody) -> Value { BridgedValue(obj: nsilUndef(b.function, t)).value }
 
     private func attributeText(_ a: ArraySlice<StxArg>) -> BridgedStringRef {
-        var out = ctx.string(StxName(id: a[a.startIndex].a))
-        for x in a.dropFirst() { out += x.kind == .word ? "=" + ctx.string(StxName(id: x.a)) : " " + String(x.int) }
+        let name = StxName(id: a[a.startIndex].a), isAssign = instAttributes[name] == .assign      // `[assign=0]`
+        var out = ctx.string(name)
+        for x in a.dropFirst() { out += x.kind == .word ? "=" + ctx.string(StxName(id: x.a)) : (isAssign ? "=" : " ") + String(x.int) }
         return interned(Array(out.utf8))
     }
 
@@ -375,6 +380,8 @@ extension SldLoader {
         if op == .convert_escape_to_noescape { s.flags = 1 << UInt32(NsilBit.lifetimeGuaranteed) }
         var x = try collect(inst, &s, &attributes, &b)
         if let loc, !loc.isEmpty { s.location = try location(loc) } else if bodyScope != nil { s.location = try location(StxLocation()) }
+        // Upstream's reader takes the place in the SIL text then.
+        if instLine != 0, s.location.location.source == 0 { s.location.location.source = UInt64(instLine) }
         if !x.untyped.isEmpty { try typeUndefs(op, &x, &b) }
         s.operands = x.values
         s.successors = x.blocks

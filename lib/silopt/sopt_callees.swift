@@ -103,16 +103,21 @@ func soptWitness(_ m: NsilModule, _ c: BridgedConformance, _ method: BridgedDecl
   var x = c, steps = 0
   while x.isValid(), x.isConcrete(), steps < 1000 {
     if let t = m.witnessTable(of: x), !t.isDeclaration {
-      var found: SwiftObject? = nil
+      var found: [SwiftObject] = []
       for e in t.entries {
         guard case .method(let r, let w) = e.storage, r.isEqualTo(method) else { continue }
         // SIL text names requirements without their argument labels: `init(_:)` and
-        // `init(truncatingIfNeeded:)` of BinaryInteger look the same. Then it's neither.
-        if let f = found, f != w.obj { return nil }
+        // `init(truncatingIfNeeded:)` of BinaryInteger look the same. Then it's neither,
+        // unless somebody knows.
+        if r.isExactly(method) { return w.obj.map { BridgedFunction(obj: $0) } }
         guard let f = w.obj else { return nil }
-        found = f
+        if !found.contains(f) { found.append(f) }
       }
-      return found.map { BridgedFunction(obj: $0) }
+      if found.count > 1 {
+        let all = found.map { BridgedFunction(obj: $0) }
+        return m.overloadChooser?(all) ?? soptWitnessWithLabels(all, method.decl.nsilFullName.str())
+      }
+      return found.first.map { BridgedFunction(obj: $0) }
     }
     if x.isInheritedConformance() { x = x.getInheritedConformance() }
     else if x.isSpecializedConformance() { x = x.getGenericConformance() }

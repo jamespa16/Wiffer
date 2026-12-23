@@ -1751,9 +1751,13 @@ SIL as Swift objects: the API of `swiftc`'s Swift `SIL` module (`Function`,
 `lib/nativesil/README.md` is its reference: the rules for clients (the module
 owns every node and must outlive all references), registering declarations,
 making instructions (`Builder` or `NsilInstSpec`), verifying, known
-differences. Don't edit `nsil_tables_generated.swift` or
-`nsil_casts_generated.swift` (`tools/swallow/gen_nsil_tables.py`,
-`gen_nsil_casts.py`).
+differences. Upstream's SIL diagnostics are there by name: passes report through
+`ast.diagnose`, which sets `ast.hadError` and calls `ast.diagnosticHandler`. Facts about a
+declaration that text lacks and a client can set: `nsilFullName` (with argument labels),
+`nsilLetLoc`, `nsilWrappedName`, `nsilSetInitAccessors`; which message needs which is in
+`lib/silopt/README.md`. Two hooks for a client:
+`ast.stdlibDeclProvider`, and `module.overloadChooser` for a call whose requirement SIL text
+doesn't tell apart. Don't edit `nsil_*_generated.swift` (`tools/swallow/gen_nsil_*.py`).
 
 ### siltext
 
@@ -1776,6 +1780,8 @@ ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
 - `StxTypeTable`: the types SIL headers declare; `add(declarationText)`,
   `addShims()`, `endLibrary()`, `members(t)` (generic arguments substituted),
   `triviality(t)`. No layout.
+- With `reader.recordsLines`: `StxBody.lines`, `StxFunction.line`, and
+  `reader.declarationLines` (the first line of each `.declaration`).
 - Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
   also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
 
@@ -1808,7 +1814,8 @@ implementations stays as it is.
 
 `swiftc`'s Swift optimizer (its `Sources/Optimizer`) over `nativesil`, with what is C++
 below it upstream: dominators, loops, callees, pass manager, inliner, devirtualiser,
-the generic specialiser, ownership lowering (SELF_HOST_ROADMAP.md SH5, SH9).
+the generic specialiser, ownership lowering, the mandatory passes, sil-combine,
+simplify-cfg, SROA and ARC (SELF_HOST_ROADMAP.md SH5, SH9).
 `lib/silopt/README.md` is its reference, with the differences from upstream. Function
 bodies, witness tables and vtables can come in on demand (`functionLoader`,
 `module.witnessTableLoader`, `module.vTableLoader`).
@@ -1818,6 +1825,9 @@ let manager = SoptPassManager(module, SoptOptions())
 manager.run(named: ["simplification"]); manager.run(pipelines: SoptPipelines.performance())   // returns the names it doesn't have
 manager.errors                                                              // with options.verifyEach
 ```
+
+There is one inliner, `context.inlineFunction(apply:mandatoryInline:)`. `SoptOptions` for
+Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`.
 
 ### sillower
 
@@ -1839,7 +1849,7 @@ The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit
 roots, and what other objects may have a copy of is weak.
 Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
 - `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
-  (`sldVerify` on every body), `--separate` and `--decls <module.sil>`. `check <sil>
+  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--separate` and `--decls <module.sil>`. `check <sil>
   <program> [entry]` looks for functions the program uses that aren't in it.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
   in the x86 interpreter.

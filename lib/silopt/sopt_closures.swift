@@ -16,6 +16,69 @@ private func soptConsumedArguments(_ p: PartialApplyInst, trivialAddresses: Bool
   return r
 }
 
+// MARK: Calls through a convert_function
+
+/// The types that a function value is called with.
+private func soptArgumentTypes(_ f: Value) -> [BridgedType] { nsilArgumentTypes(f.type.bridged.ast, f.parentFunction.hasLoweredAddresses) }
+private func soptCalleeResult(_ f: Value) -> BridgedType { nsilResultType(f.type.bridged.ast, f.parentFunction.hasLoweredAddresses) }
+
+/// Whether a call can call `f` instead of what `f` was converted to
+/// (optimizeApplyOfConvertFunctionInst). `withoutError`: with an apply in place of a try_apply.
+func soptCanCall(_ f: Value, _ a: FullApplySite, withoutError: Bool = false) -> Bool {
+  let callee = a.callee
+  if callee.type == f.type { return true }
+  guard callee.type.bridged.ast.node.function != nil, f.type.bridged.ast.node.function != nil else { return false }
+  if callee.type.hasArchetype || f.type.hasArchetype { return false }
+  let old = soptArgumentTypes(callee), new = soptArgumentTypes(f)
+  if old.count != new.count || new.contains(where: { $0.type.hasTypeParameter }) { return false }
+  for (x, y) in zip(old, new) where x.isAddress() != y.isAddress() { return false }
+  switch a {
+  case is ApplyInst: return true
+  case is TryApplyInst where withoutError: return true
+  case is TryApplyInst:
+    // Without an error, or with another result, the control flow would have to change.
+    return f.type.bridged.ast.node.function!.errorResult != nil && soptCalleeResult(callee) == soptCalleeResult(f)
+  default: return false
+  }
+}
+
+/// The value as the type that a function that it was converted to has in its place
+/// (castValueToABICompatibleType). Optionals become others without a switch: their bits agree.
+func soptForwardingCast(_ value: Value, to t: Type, _ b: Builder) -> SingleValueInstruction {
+  let f = value.parentFunction, x = t.bridged.ast
+  func object(_ y: BridgedASTType) -> Type { BridgedType(y.node.children[0]).type }
+  var v = value
+  if t.isObject && x.isOptional() && !v.type.bridged.ast.isOptional() {
+    let some = b.createOptionalSome(operand: v, type: BridgedType(v.type.bridged.ast.getOptionalType()).type)
+    if some.type == t { return some }
+    v = some
+  }
+  if t.isExactSuperclass(of: v.type) { return b.createUpcast(from: v, to: t) }
+  if x.isOptional() && v.type.bridged.ast.isOptional() && object(x).isExactSuperclass(of: object(v.type.bridged.ast)) { return b.createUpcast(from: v, to: t) }
+  // SILBuilder::createUncheckedForwardingCast.
+  if v.type.isTrivial(in: f) && t.isTrivial(in: f) { return b.createUncheckedTrivialBitCast(from: v, to: t) }
+  if v.type.isClass && t.isClass { return b.createUncheckedRefCast(from: v, to: t) }
+  if f.hasOwnership { return b.createUncheckedValueCast(from: v, to: t) }
+  return b.bridged.createUncheckedBitwiseCast(v.bridged, t.bridged).instruction as! SingleValueInstruction
+}
+
+func soptConvertedArguments(of a: FullApplySite, for f: Value, _ b: Builder) -> (arguments: [Value], borrows: [Value]) {
+  if a.callee.type == f.type { return (Array(a.arguments), []) }
+  var r: [Value] = [], borrows: [Value] = []
+  let old = soptArgumentTypes(a.callee), new = soptArgumentTypes(f)
+  for (i, o) in a.argumentOperands.enumerated() {
+    if i >= new.count || old[i] == new[i] { r.append(o.value); continue }
+    if new[i].isAddress() { r.append(b.createUncheckedAddrCast(from: o.value, to: new[i].type)); continue }
+    var v = o.value
+    if v.ownership == .owned && !o.endsLifetime {
+      v = b.createBeginBorrow(of: v)
+      borrows.append(v)
+    }
+    r.append(soptForwardingCast(v, to: new[i].type, b))
+  }
+  return (r, borrows)
+}
+
 /// The users that end the closure or a copy of it, copies after their users. `isDead`: nothing
 /// else uses it.
 private func soptDestroys(_ c: SingleValueInstruction) -> (users: [Instruction], isDead: Bool) {
@@ -27,6 +90,7 @@ private func soptDestroys(_ c: SingleValueInstruction) -> (users: [Instruction],
       case let i as MoveValueInst: r.append(i); work.append(i)
       case let i as BeginBorrowInst: r.append(i); work.append(i)
       case let i as ConvertEscapeToNoEscapeInst: r.append(i); work.append(i)
+      case let i as ConvertFunctionInst: r.append(i); work.append(i)
       case let i as MarkDependenceInst where u.index == 0: r.append(i); work.append(i)
       case let i where i is DestroyValueInst || i is EndBorrowInst || i is StrongReleaseInst || i is StrongRetainInst
              || i is ReleaseValueInst || i is RetainValueInst || i is DebugValueInst:
@@ -86,9 +150,10 @@ extension BridgedPassContext {
         case let i as BeginBorrowInst: work.append(i)
         case let i as MoveValueInst: work.append(i)
         case let i as ConvertEscapeToNoEscapeInst: work.append(i)
+        case let i as ConvertFunctionInst: work.append(i)
         case let i as MarkDependenceInst where u.index == 0 && i.value.type.isNoEscapeFunction: work.append(i)
         default:
-          if let a = u.instruction.nsilAsFullApplySite, u.index == 0, !a.hasSubstitutions { calls.append(a) }
+          if let a = u.instruction.nsilAsFullApplySite, u.index == 0, !a.hasSubstitutions, soptCanCall(p, a) { calls.append(a) }
         }
       }
     }
@@ -129,7 +194,8 @@ extension BridgedPassContext {
 
     for call in calls {
       let b = Builder(before: call, c)
-      var arguments = Array(call.arguments), after: [(Builder) -> ()] = []
+      var (arguments, borrows) = soptConvertedArguments(of: call, for: p, b)
+      var after: [(Builder) -> ()] = borrows.map { x in { $0.createEndBorrow(of: x) } }
       for (i, o) in p.argumentOperands.enumerated() {
         var v = copies[o.value.bridged.obj] ?? o.value
         let convention = info.parameters[first + i].convention
@@ -153,17 +219,19 @@ extension BridgedPassContext {
       }
       func finish(_ i: Instruction) { let b = Builder(before: i, c); for f in after { f(b) } }
       let subs = p.substitutionMap
+      // The closure may have been converted to a type that throws.
+      let throwing = p.callee.type.bridged.ast.node.function!.errorResult != nil
       switch call {
       case let a as ApplyInst:
-        let n = b.createApply(function: p.callee, subs, arguments: arguments, isNonThrowing: a.isNonThrowing, isNonAsync: a.isNonAsync)
-        a.uses.replaceAll(with: n, c)
+        let n = b.createApply(function: p.callee, subs, arguments: arguments, isNonThrowing: throwing && a.isNonThrowing, isNonAsync: a.isNonAsync)
+        a.uses.replaceAll(with: n.type == a.type ? n : soptForwardingCast(n, to: a.type, b), c)
         finish(a)
       case let t as TryApplyInst:
         _ = b.createTryApply(function: p.callee, subs, arguments: arguments, normalBlock: t.normalBlock, errorBlock: t.errorBlock,
                              isNonAsync: t.isNonAsync)
         for s in [t.normalBlock, t.errorBlock] { finish(s.instructions.first!) }
       case let a as BeginApplyInst:
-        let n = b.createBeginApply(function: p.callee, subs, arguments: arguments, isNonThrowing: a.isNonThrowing, isNonAsync: a.isNonAsync)
+        let n = b.createBeginApply(function: p.callee, subs, arguments: arguments, isNonThrowing: throwing && a.isNonThrowing, isNonAsync: a.isNonAsync)
         for (o, v) in zip(a.results, n.results) { o.uses.replaceAll(with: v, c) }
         for u in Array(n.token.uses.map { $0.instruction }) where !(u is MarkDependenceInst) { finish(u.next!) }
       default: continue

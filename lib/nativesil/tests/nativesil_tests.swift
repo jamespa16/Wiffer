@@ -16,17 +16,37 @@ func libTests(_ t: Tests) {
     ntRun(t, ntTestVerifier)
     ntRun(t, ntTestApplies)
     ntRun(t, ntTestUpstreamRules)
+    ntRun(t, ntTestCombining)
     ntRun(t, ntTestEffects)
     ntRun(t, ntTestRules)
     ntRun(t, ntTestTables)
     ntRun(t, ntTestOrders)
+    ntRun(t, ntTestErasingMany)
     ntRun(t, ntTestClients)
     ntRun(t, ntTestBuiltinNames)
+    ntRun(t, ntTestInitAccessors)
     let start = ntHeapBytes()
     ntRun(t, ntTestLarge)
     let rest = ntHeapBytes() - start
     t.section("teardown")
     t.check(rest < 200_000, "everything is freed", "\(rest) bytes remain")
+}
+
+/// Accessors refer to fields that are freed with them: the allocator stops if one is released
+/// after that, once the memory is used again (ntTestLarge).
+private func ntTestInitAccessors(_ t: Tests, _ w: NtWorld) {
+    t.section("init accessors")
+    let int = w.int.rawType.bridged
+    var good = 0
+    for _ in 0 ..< 100 {
+        let d = w.ast.makeStruct("P", in: w.ast.makeModule("m"))
+        let f = d.nsilSetFields([("_x", int, false), ("_y", int, false)])
+        d.nsilSetInitAccessors([("x", int, ["_x"], ["_y"], true), ("both", int, ["_y", "_x"], [], false), ("odd", int, ["none"], [], false)])
+        let p = d.nsilInitAccessorProperties.compactMap { $0.nsilInitAccessor }
+        if p.count == 3, p[0].initializes.first === f[0], p[0].accesses.first === f[1], p[1].initializes.first === f[1], p[1].initializes.count == 2,
+           p[2].initializes.isEmpty, p[0].hasSetter, !p[1].hasSetter { good += 1 }
+    }
+    t.equal(good, 100, "properties")
 }
 
 // MARK: - Storage

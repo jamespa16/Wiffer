@@ -5,7 +5,7 @@
 // because there is no type mangler here. Names stay unique and stable.
 
 private enum SoptSpecializer: Int {
-  case allocBoxToStack = 0, closure = 1, capturePropagation = 3, functionSignature = 4, asyncDemotion = 7
+  case allocBoxToStack = 0, closure = 1, capturePromotion = 2, capturePropagation = 3, functionSignature = 4, asyncDemotion = 7
   case pack = 8, embeddedWitness = 9
 }
 
@@ -25,10 +25,12 @@ private struct SoptMangler {
   var arguments: [String]
   var operands = ""
   var removesAsync = false
+  var isSerialized: Bool
 
   init(_ f: Function, _ p: SoptSpecializer) {
     function = f
     pass = p
+    isSerialized = f.isAnySerialized
     arguments = [String](repeating: "n", count: f.numArguments)
   }
 
@@ -75,7 +77,7 @@ private struct SoptMangler {
     let isMangled = name.utf8.starts(with: "$s".utf8) || name.utf8.starts(with: "$e".utf8)
     var r = isMangled ? name : (function.bridged.node.module.ast.features.contains(.Embedded) ? "$e" : "$s") + String(name.utf8.count) + name
     r += operands + "Tf" + (ending ?? "")
-    if function.isAnySerialized && pass != .embeddedWitness { r += "q" }
+    if isSerialized && pass != .embeddedWitness { r += "q" }
     if removesAsync { r += "a" }
     r += String(pass.rawValue)
     if ending == nil { for a in arguments { r += a }; r += "_n" }
@@ -129,6 +131,13 @@ extension BridgedPassContext {
   }
   public func mangleWithBoxToStackPromotedArgs(_ indices: BridgedArrayRef, _ original: BridgedFunction) -> BridgedOwnedString {
     mangle(indices, original, .allocBoxToStack, "s")
+  }
+  /// `user`: the function that the closure is made in, whose serialisation the new one gets.
+  public func mangleWithBoxToValuePromotedArgs(_ indices: BridgedArrayRef, _ original: BridgedFunction, _ user: BridgedFunction) -> BridgedOwnedString {
+    var m = SoptMangler(original.function, .capturePromotion)
+    m.isSerialized = user.function.isAnySerialized
+    for i in indices.withElements(ofType: Int.self, { Array($0) }) { m.arguments[i] = "i" }
+    return m.mangled()
   }
   public func mangleWithExplodedPackArgs(_ packArgs: BridgedArrayRef, _ callee: BridgedFunction) -> BridgedOwnedString {
     mangle(packArgs, callee, .pack, "x")

@@ -118,7 +118,7 @@ one that prints differently.
 `fixtures/not-loaded.txt` names every item of the test files that doesn't load, with the error, under
 the reason. The test compares it exactly, both ways.
 
-The verifier rejects 138 of upstream's 10,416 functions. sil-opt rejects 128 of these as well
+The verifier rejects 137 of upstream's 10,416 functions. sil-opt rejects 128 of these as well
 (`upstreamRejects`); `onlyOursRejects` has the others with their reasons. The other way round there
 is one, `devirtualize_coroutine_accessors.sil @utilize_begin_apply`, for its `class_method`.
 

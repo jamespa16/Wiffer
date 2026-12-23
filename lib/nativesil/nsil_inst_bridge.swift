@@ -30,6 +30,7 @@ enum NsilBit {
   static var isLexical: Int { 8 }               // begin_borrow, move_value
   static var pointerEscape: Int { 9 }           // begin_borrow, move_value
   static var allowDiagnostics: Int { 11 }       // move_value
+  static var isFixed: Int { 12 }                // begin_borrow
   static var ownership: (at: Int, width: Int) { (8, 2) }  // load, store, assign
   static var unchecked: Int { 8 }               // load_borrow
   static var strict: Int { 8 }                  // pointer_to_address
@@ -47,6 +48,7 @@ enum NsilBit {
   static var enforcement: (at: Int, width: Int) { (10, 3) }
   static var noNestedConflict: Int { 13 }
   static var fromBuiltin: Int { 14 }
+  static var unresolved: Int { 15 }             // begin_access, begin_apply: raw SIL only
   static var aborting: Int { 8 }                // end_access, end_unpaired_access
   static var kind: (at: Int, width: Int) { (8, 4) }  // mark_uninitialized, convert_function, diagnose, ...
   static var checkStrict: Int { 12 }            // mark_unresolved_non_copyable_value
@@ -455,6 +457,27 @@ public struct BridgedInstruction {
   public func ExplicitCopyAddrInst_isInitializationOfDest() -> Bool { flags[NsilBit.initialize] }
   public func TupleAddrConstructorInst_isInitializationOfDest() -> Bool { flags[NsilBit.initialize] }
   public func TupleAddrConstructorInst_setIsInitializationOfDest(_ b: Bool) { node.flags[NsilBit.initialize] = b }
+  /// 0: not known yet, 1: call the init accessor, 2: call the setter.
+  public func AssignOrInitInst_getMode() -> Int { flags[NsilBit.kind] }
+  public func AssignOrInitInst_setMode(_ m: Int) { node.flags[NsilBit.kind] = m }
+  /// Which of the properties that the accessor initialises have a value already: the
+  /// `[assign=0]` of the text, kept as it is. The last attribute is `self` or `local`.
+  public func AssignOrInitInst_isInitialized(_ i: Int) -> Bool {
+    let s = getParent().getFunction().node.module.ast.string("assign=\(i)")
+    return node.extra?.attributes.contains { $0.isSame(s) } ?? false
+  }
+  public func AssignOrInitInst_addInitialized(_ i: Int) {
+    if AssignOrInitInst_isInitialized(i) { return }
+    guard let e = node.extra, !e.attributes.isEmpty else { return }
+    e.attributes.insert(getParent().getFunction().node.module.ast.string("assign=\(i)"), at: e.attributes.count - 1)
+  }
+  public func AssignOrInitInst_isLocal() -> Bool { node.extra?.attributes.last?.isSame(BridgedStringRef("local")) ?? false }
+  /// The computed property; nil if the variable is a local one.
+  public func AssignOrInitInst_getProperty() -> VarDecl? {
+    guard let m = node.detail?.member?.decl else { return nil }
+    if let v = m as? VarDecl, v.nsilInitAccessor != nil { return v }
+    return (m.nsilParent?.getAs(Decl.self) as? NominalTypeDecl)?.nsilInitAccessorProperties.first { $0.nsilNameIdentifier == m.nsilNameIdentifier }
+  }
   public func MarkUninitializedInst_getKind() -> Int { flags[NsilBit.kind] }
   public func MarkUnresolvedNonCopyableValue_getCheckKind() -> Int { flags[NsilBit.kind] }
   public func MarkUnresolvedNonCopyableValue_isStrict() -> Bool { flags[NsilBit.checkStrict] }
@@ -509,6 +532,7 @@ public struct BridgedInstruction {
   public func RefElementAddr_getDecl() -> OptionalBridgedDeclObj { operand(0).getType().getUserFacingFieldDecl(field) }
   public func RefElementAddrInst_isImmutable() -> Bool { flags[NsilBit.immutable] }
   public func RefElementAddrInst_setImmutable(_ b: Bool) { node.flags[NsilBit.immutable] = b }
+  public func RefTailAddrInst_setImmutable(_ b: Bool) { node.flags[NsilBit.immutable] = b }
   public func RefTailAddrInst_isImmutable() -> Bool { flags[NsilBit.immutable] }
 
   // MARK: Existentials
@@ -658,6 +682,10 @@ public struct BridgedInstruction {
     OptionalBridgedBasicBlock(obj: flags[NsilBit.hasDefault] ? successor(caseIndices.count).obj : nil)
   }
   public func SwitchEnumInst_getNumCases() -> Int { caseIndices.count }
+  /// The operands are the enum, a value for each of these cases, and perhaps the default.
+  public func SelectEnumInst_cases() -> [Int] { caseIndices }
+  public func SelectEnumInst_hasDefault() -> Bool { flags[NsilBit.hasDefault] }
+  public func SelectEnumInst_getUniqueCaseForDefault() -> Int { uniqueCaseForDefault }
   public func SwitchEnumInst_getCaseIndex(_ i: Int) -> Int { caseIndices[i] }
   public func SwitchEnumInst_getUniqueCaseForDefault() -> Int { uniqueCaseForDefault }
   public func SwitchEnumInst_getSuccessorForDefault() -> OptionalBridgedBasicBlock { defaultSuccessor }

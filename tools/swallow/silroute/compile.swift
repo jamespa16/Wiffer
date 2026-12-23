@@ -1,14 +1,23 @@
 // silroute object: a SIL file to an ELF object. silroute missing: every function with a
 // body lowered, not only what is linked, to count what can't be yet.
 
-func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions(), modules: [String] = [], verify: Bool = false) -> Bool {
+func slrObject(library: String, sil: String, out: String?, _ options: SlwOptions = SlwOptions(), modules: [String] = [], verify: Bool = false,
+               optimize: Bool = false) -> Bool {
     guard let p = SlrProgram(library: library, sil: sil, modules: modules) else { return false }
     // The loader must outlive every reference into its module: to the end of the process.
     _ = Unmanaged.passRetained(p)
+    if optimize {
+        #if SILOPT
+        if !slrOptimize(p, verify: verify) { return false }
+        #else
+        print("this silroute was built without --silopt")
+        return false
+        #endif
+    }
     let m = SlwModule(p.loader.module, p.layouts, options, defined: p.defined)
     var invalid = SlrTally(), verified = 0
     m.loadBody = { f in
-        guard p.load(f) else { return false }
+        guard f.isDefinition || p.load(f) else { return false }
         if verify {
             verified += 1
             for e in sldVerify(f, p.context, limit: 3) { invalid.add(e.text, "@" + f.name.string) }

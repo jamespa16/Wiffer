@@ -872,8 +872,23 @@ upstream and our own verifier:
   SROA, DCE and ARC are enough: fetch and the kernel then have less SIL than with upstream's
   whole pipeline, cat 1% more. That is the order they are being written in; the table is
   in `lib/silopt/README.md`. Speed wasn't measured.
-- **Open:** these passes. The generic specialiser and the other mandatory passes that are C++
-  are under SH9.
+- **These passes, done (2026-12-22):** dead functions, the inliner, sil-combine,
+  simplify-cfg with jump threading, SROA, DCE, copy propagation, the devirtualiser and the ARC
+  passes. `WIFFER_COMPILER=sil-route WIFFER_SILOPT=all` stops `swiftc` before its performance
+  passes and runs ours, and `./run.sh --test` passes: 624 checks, selftest 979.
+  So does `--test262-qemu` (3,099 passed, 0 failed).
+  - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
+    226,468, the kernel 764,882 to 973,395, with about as many calls.
+  - **The machine code is bigger all the same:** js 4.84 MB against 4.06 with `swiftc`'s passes
+    and our back end, browse 13.8 against 11.3, the kernel 3.03 against 3.00. Not explained yet.
+  - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
+  - What only running programs showed: simplify-cfg took a class apart as if it were a struct
+    (no verifier noticed; ours checks struct fields now), and two places in the vendored
+    passes trap on SIL that ours produce (`PATCHES.md`).
+  - **Cost:** 24 s for the kernel, 94 s and at least 2.3 GB for browse, on the host. That is
+    too much for building inside Wiffer.
+- **Open:** that cost, and 40 smaller passes that `swiftc` has, `semantic-arc-opts` first. The
+  generic specialiser and the mandatory passes that are C++ are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
   upstream's `sil-opt`, with assertions: the oracle for single passes.
 
@@ -1112,8 +1127,22 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
 - **Not reused:** the stdlib's ready-made specialisations, which are found by mangled name.
 - **Memory-lifetime verifier, done** (`lib/silload/sld_verify_memory.swift`): on upstream's
   failure tests it rejects the 62 functions of 75 that `sil-opt` does.
-- **Next:** mandatory inlining, capture promotion and closure lifetimes, definite
-  initialisation with its diagnostics, constant propagation and unreachable code.
+- **Mandatory inlining, the mandatory linker and the passes right after SILGen, done**
+  (`lib/silopt/sopt_mand_*.swift`): silgen-cleanup, raw-sil-inst-lowering, capture-promotion,
+  closure-lifetime-fixup, noreturn-folding, lower-tuple-addr-constructor. On hello, fetch and
+  the kernel, each pass alone on `swiftc`'s SIL gives `sil-opt`'s result for every function of
+  the program itself (noreturn-folding and lower-tuple-addr-constructor: not run on fetch).
+  For that the comparison takes `init(truncatingIfNeeded:)` where the text is ambiguous. Library
+  functions differ: 526 in the kernel, 466 of them bodies that only `sil-opt` loads.
+- **Definite initialisation, done** (`lib/silopt/sopt_mand_init*.swift`), with its diagnostics
+  and `assign_or_init`. On hello, fetch and the kernel, `definite-init` and
+  `raw-sil-inst-lowering` each give `swiftc`'s SIL for every function compared (8 items of the
+  kernel don't load: a function-local type that text doesn't describe). From text, 199 of the
+  230 messages of upstream's `definite_init_diagnostics.swift` are the same; the others need
+  facts about declarations and locations that our own SILGen has to set. Actors' async,
+  half-failed and distributed initialisers are errors.
+- **Next:** constant propagation and unreachable code, access enforcement, the checkers of
+  noncopyable types, `mandatory-arc-opts`, then all of them in a row on a whole program.
 
 ---
 

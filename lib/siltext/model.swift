@@ -157,6 +157,8 @@ final class StxBody {
     var predecessorOrders: [StxOrder] = []
     /// Empty, or one per instruction.
     var locations: [StxLocation] = []
+    /// The lines of the instructions in the text, if the reader was asked for them (`recordsLines`).
+    var lines: [UInt32] = []
     var transformLocations: [StxLocation] = []
 
     func args(_ i: StxInst) -> ArraySlice<StxArg> { args[Int(i.firstArg)..<Int(i.firstArg) + Int(i.argCount)] }
@@ -227,6 +229,8 @@ final class StxFunction {
     var isolation = StxName.none
     var clangName = StxName.none
     var location = StxLocation()
+    /// In the text, if the reader was asked for lines.
+    var line: UInt32 = 0
 }
 
 struct StxScope {

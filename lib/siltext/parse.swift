@@ -827,6 +827,13 @@ extension StxParser {
     /// compares the comments with what the model implies.
     private func endBody(_ body: StxBody) throws(StxError) {
         body.numberCount = UInt32(scratch.defs.count)
+        if recordsLines {
+            var line = baseLine, at = 0
+            for start in scratch.positions {
+                while at < start { if p[at] == 10 { line += 1 }; at += 1 }
+                body.lines.append(UInt32(clamping: line))
+            }
+        }
         if scratch.remapValues { scratch.definitions.removeAll(keepingCapacity: true); try defineNames() }
         for (i, inst) in body.insts.enumerated() {
             let r = Int(inst.firstArg)..<Int(inst.firstArg) + Int(inst.argCount)

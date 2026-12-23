@@ -22,10 +22,13 @@ public final class NsilModule {
 
   private(set) var functionList: [SwiftObject] = []
   private var functionsByName: [swift.Identifier: SwiftObject] = [:]
+  /// Without their bodies. Debug scopes of what was inlined still refer to them.
+  private var erasedFunctions: [SwiftObject] = []
+  var hasErasedFunctions = false
   private(set) var globalList: [SwiftObject] = []
   private var globalsByName: [swift.Identifier: SwiftObject] = [:]
   /// Something waits for `flushDeleted`.
-  public var hasDeleted: Bool { !deleted.isEmpty || !deletedValues.isEmpty }
+  public var hasDeleted: Bool { !deleted.isEmpty || !deletedValues.isEmpty || hasErasedFunctions }
   public private(set) var vTables: [NsilVTable] = []
   private var vTableByClass: [SwiftObject: Int] = [:]
   private var witnessTableByConformance: [UnsafeMutableRawPointer: Int] = [:]
@@ -43,6 +46,9 @@ public final class NsilModule {
   }
   /// Asked for a table that the module doesn't have or only declares, each time: may make it.
   public var witnessTableLoader: ((BridgedConformance) -> ())? = nil
+  /// Says which of several witnesses is meant whose requirements text doesn't tell apart (it
+  /// leaves out argument labels). Without an answer, the call stays one through the table.
+  public var overloadChooser: (([BridgedFunction]) -> BridgedFunction?)? = nil
   /// The same for the vtable of a class.
   public var vTableLoader: ((ClassDecl) -> ())? = nil
   public private(set) var witnessTables: [NsilWitnessTable] = []
@@ -73,6 +79,7 @@ public final class NsilModule {
     // Initialisers refer to functions.
     for g in globalList { freeGlobal(g) }
     for f in functionList { nsilFree(f) }
+    for f in erasedFunctions { nsilFree(f) }
     if let f = globalTypeFunction { dropAll(f); nsilFree(f) }
     for s in scopes { s.parent = nil; s.inlinedCallSite = nil }
     for s in specializations { s.caller = nil }     // a long chain would be released recursively
@@ -125,8 +132,55 @@ public final class NsilModule {
       if i > 0 { functionList[i - 1].getAs(NsilFunctionNode.self).nextInModule = f.nextInModule }
       functionList.remove(at: i)
     }
-    deletedValues.append(p)
+    erasedFunctions.append(p)
+    hasErasedFunctions = true
     return true
+  }
+
+  /// Removes many functions at once, which may only refer to each other. Returns those to
+  /// which something else still refers: they have lost their bodies, but stay.
+  public func eraseFunctions(where isDead: (Function) -> Bool) -> [Function] {
+    var dead: [SwiftObject] = [], kept: [SwiftObject] = [], left: [Function] = []
+    for p in functionList where isDead(p.getAs(Function.self)) { dead.append(p) }
+    if dead.isEmpty { return [] }
+    for p in dead { dropAll(p) }
+    var gone = Set<SwiftObject>()
+    for p in dead {
+      let f = p.getAs(NsilFunctionNode.self)
+      if f.refCount > 0 { left.append(p.getAs(Function.self)); continue }
+      gone.insert(p)
+      functionsByName[f.nameIdentifier] = nil
+      erasedFunctions.append(p)
+      hasErasedFunctions = true
+    }
+    // As in `eraseFunction`, an erased function keeps its link.
+    for p in functionList where !gone.contains(p) {
+      kept.last?.getAs(NsilFunctionNode.self).nextInModule = p
+      kept.append(p)
+    }
+    kept.last?.getAs(NsilFunctionNode.self).nextInModule = nil
+    functionList = kept
+    return left
+  }
+
+  /// Removes global variables to which nothing outside of them refers any more.
+  public func eraseGlobals(where isDead: (GlobalVariable) -> Bool) {
+    let dead = globalList.filter { isDead($0.getAs(GlobalVariable.self)) }
+    if dead.isEmpty { return }
+    // Their initialisers may refer to each other.
+    for p in dead {
+      let g = p.getAs(NsilGlobalNode.self)
+      freeBlocks(g.initializer)
+      g.initializer = nil
+    }
+    let gone = Set(dead)
+    for p in dead {
+      globalsByName[p.getAs(NsilGlobalNode.self).nameIdentifier] = nil
+      nsilFree(p)
+    }
+    globalList.removeAll { gone.contains($0) }
+    var next: SwiftObject? = nil
+    for p in globalList.reversed() { p.getAs(NsilGlobalNode.self).nextInModule = next; next = p }
   }
 
   private func dropAll(_ p: SwiftObject) {
@@ -201,6 +255,21 @@ public final class NsilModule {
     witnessTables.last?.next = t
     witnessTables.append(t)
     return t
+  }
+  /// True if there were any.
+  public func eraseWitnessTables(where isDead: (NsilWitnessTable) -> Bool) -> Bool {
+    let dead = witnessTables.filter(isDead)
+    if dead.isEmpty { return false }
+    for t in dead {
+      _ = t.clearMethods { _ in true }
+      if let p = t.conformance.opaqueValue { witnessTableByConformance[p] = nil }
+    }
+    witnessTables.removeAll(where: isDead)
+    for (i, t) in witnessTables.enumerated() {
+      t.next = i + 1 < witnessTables.count ? witnessTables[i + 1] : nil
+      if let p = t.conformance.opaqueValue { witnessTableByConformance[p] = i }
+    }
+    return true
   }
   public func makeDefaultWitnessTable(_ p: ProtocolDecl, linkage: BridgedLinkage = .Hidden,
                                       entries: [BridgedWitnessTableEntry]) -> NsilWitnessTable {
@@ -430,10 +499,10 @@ public final class NsilWitnessTable {
   /// Null for a default witness table, which has `defaultProtocol`.
   public let conformance: BridgedConformance
   public let defaultProtocol: ProtocolDecl?
-  public let entries: [BridgedWitnessTableEntry]
+  public private(set) var entries: [BridgedWitnessTableEntry]
   public let isDeclaration: Bool
   public let isSpecialized: Bool
-  public let linkage: BridgedLinkage
+  public internal(set) var linkage: BridgedLinkage
   /// The next one in the module's list.
   unowned(unsafe) public fileprivate(set) var next: NsilWitnessTable? = nil
   /// `conditional_conformance (T: P): dependent T`: a requirement about the conforming
@@ -443,5 +512,16 @@ public final class NsilWitnessTable {
   init(_ c: BridgedConformance, _ p: ProtocolDecl?, _ e: [BridgedWitnessTableEntry], _ d: Bool, _ s: Bool, _ l: BridgedLinkage) {
     conformance = c; defaultProtocol = p; entries = e; isDeclaration = d; isSpecialized = s; linkage = l
     for x in e { x.getMethodWitness().obj?.getAs(NsilFunctionNode.self).refCount += 1 }
+  }
+  /// Entries stay in place without their function: `method #P.f: nil`.
+  public func clearMethods(where isDead: (Function) -> Bool) -> Bool {
+    var changed = false
+    for i in entries.indices {
+      guard case .method(let m, let w) = entries[i].storage, let f = w.obj, isDead(f.getAs(Function.self)) else { continue }
+      f.getAs(NsilFunctionNode.self).refCount -= 1
+      entries[i] = BridgedWitnessTableEntry(storage: .method(m, OptionalBridgedFunction(obj: nil)))
+      changed = true
+    }
+    return changed
   }
 }

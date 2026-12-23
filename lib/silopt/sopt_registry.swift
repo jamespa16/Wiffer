@@ -78,6 +78,34 @@ func soptFunctionPasses() -> [FunctionPass] {
   ]
 }
 
+/// Upstream's C++ passes of the performance pipeline, as far as they are here.
+func soptPerformancePasses() -> [SoptPass] {
+  [
+    SoptPass(soptDeadFunctionElimination),
+    SoptPass(soptLateDeadFunctionElimination),
+    SoptPass(soptDiagnosticDeadFunctionElimination),
+    SoptPass(soptSerializeSIL),
+    SoptPass(soptEarlyInliner),
+    SoptPass(soptInliner),
+    SoptPass(soptCombine),
+    SoptPass(soptSimplifyCFGPass),
+    SoptPass(soptJumpThreadingPass),
+    SoptPass(soptSimplifyBlockArguments),
+    SoptPass(soptSplitBlockArguments),
+    SoptPass(soptMoveCondFails),
+    SoptPass(soptSROA),
+    SoptPass(soptEarlySROA),
+    SoptPass(soptLowerAggregates),
+    SoptPass(soptDCE),
+    SoptPass(soptDevirtualizer),
+    SoptPass(soptARCSequence),
+    SoptPass(soptRetainSinking),
+    SoptPass(soptReleaseHoisting),
+    SoptPass(soptLateReleaseHoisting),
+    SoptPass(soptCopyPropagation),
+  ]
+}
+
 /// What SILCombine asks the Swift side to simplify.
 protocol SILCombineSimplifiable: Instruction { func simplify(_ context: SimplifyContext) }
 

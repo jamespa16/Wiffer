@@ -314,6 +314,12 @@ struct SoptTree {
     }
   }
 
+  /// The numbers of a node and of everything below it, which are consecutive.
+  mutating func interval(_ n: Int) -> (first: Int32, last: Int32) {
+    if !hasIntervals { number() }
+    return (enter[n], leave[n])
+  }
+
   /// `a` is `b` or above it. Both are in the tree.
   mutating func isAncestor(_ a: Int, of b: Int) -> Bool {
     if a == b { return true }

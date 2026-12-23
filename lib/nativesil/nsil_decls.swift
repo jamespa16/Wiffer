@@ -23,11 +23,19 @@ public final class NsilASTContext {
   /// Asked once for what a protocol requires of its associated types, in terms of Self,
   /// the parameter with depth and index 0: `Self.Index : Comparable`.
   public var protocolRequirementsProvider: ((ProtocolDecl) -> [NsilRequirement])? = nil
+  /// Declares a type of the module `Swift` that nothing has named yet, or returns nil.
+  public var stdlibDeclProvider: ((swift.Identifier) -> NominalTypeDecl?)? = nil
   /// Asked for the associated type `name` of a normal conformance that has no witness for
   /// it yet. The answer, in terms of the conforming type's parameters, is kept.
   public var typeWitnessProvider: ((BridgedConformance, swift.Identifier) -> BridgedASTType?)? = nil
   /// Receives what passes diagnose.
   public var diagnosticHandler: ((NsilDiagnostic) -> ())? = nil
+  /// There was an error. The SIL may not be right any more: memory has no value, for instance.
+  public private(set) var hadError = false
+  public func diagnose(_ d: NsilDiagnostic) {
+    if d.id.severity == .error { hadError = true }
+    diagnosticHandler?(d)
+  }
   /// Language features passes ask about.
   public var features: [BridgedFeature] = []
 
@@ -53,7 +61,7 @@ public final class NsilASTContext {
     }
     stdlibDecls = []; modules = []; missing = nil
     // Declarations refer to each other: all references go before the first is freed.
-    for d in decls { let n = d.getAs(NsilDeclNode.self); n.nsilNominal = nil; n.nsilParameters = [] }
+    for d in decls { let n = d.getAs(NsilDeclNode.self); n.nsilNominal = nil; n.nsilParameters = []; n.nsilInitAccessor = nil }
     for d in decls { nsilFree(d) }
     arena.freeAll()
   }
@@ -164,9 +172,11 @@ public final class NsilASTContext {
 
   /// A nominal type of the module named `Swift`.
   public func stdlibDecl(_ name: String) -> NominalTypeDecl? {
-    let id = identifier(name)
+    stdlibDecl(identifier(name))
+  }
+  private func stdlibDecl(_ id: swift.Identifier) -> NominalTypeDecl? {
     for d in stdlibDecls where d.name == id { return d.decl }
-    return nil
+    return stdlibDeclProvider?(id)
   }
   /// The same, but if the client has not declared it, a struct about which nothing is
   /// known. For API that has no way to say "none".
@@ -181,9 +191,7 @@ public final class NsilASTContext {
     return d
   }
   func stdlibDecl(_ name: StaticString) -> NominalTypeDecl? {
-    let id = intern(BridgedStringRef(name))
-    for d in stdlibDecls where d.name == id { return d.decl }
-    return nil
+    stdlibDecl(intern(BridgedStringRef(name)))
   }
   func isStdlibDecl(_ d: Decl, _ name: StaticString) -> Bool {
     if !d.nsilName.isSame(BridgedStringRef(name)) { return false }
@@ -253,6 +261,26 @@ public struct NsilDeclTraits: OptionSet {
   public static let lexical = NsilDeclTraits(rawValue: 2048)
 }
 
+/// `@_rawLayout`: storage that no field describes, for the layout in memory.
+public struct NsilRawLayout {
+  /// `size: 4, alignment: 4`; both 0 if it is like a type.
+  public var size = 0, alignment = 0
+  /// `like: T` or `likeArrayOf: T`, in the declaration's parameters, not lowered; `type` is nil
+  /// if there is none.
+  public var like = BridgedASTType(type: nil)
+  /// `count: N`, an integer or a parameter; `type` is nil without one.
+  public var count = BridgedASTType(type: nil)
+  public var movesAsLike = false
+  public init() {}
+}
+
+/// `@storageRestrictions(initializes: _x, accesses: _y) init(value)` of a computed property.
+public struct NsilInitAccessor {
+  /// Stored properties of the same type, in the order of the accessor's parameters.
+  public var initializes: [VarDecl], accesses: [VarDecl]
+  public var hasSetter: Bool
+}
+
 /// What nominal types have beyond other declarations.
 final class NsilNominalInfo {
   var layoutKnown = false        // fields or cases are complete
@@ -262,10 +290,12 @@ final class NsilNominalInfo {
   var alignment = 0
   var fields: [VarDecl] = []
   var cases: [EnumElementDecl] = []
+  var initAccessorProperties: [VarDecl] = []
   var superclass = BridgedASTType(type: nil)
   var rawType = BridgedASTType(type: nil)
-  var rawLayoutLike = BridgedASTType(type: nil)
-  var rawLayoutCount = BridgedASTType(type: nil)
+  var rawLayout: NsilRawLayout? = nil
+  var rawLayoutLike: BridgedASTType { rawLayout?.like ?? BridgedASTType(type: nil) }
+  var rawLayoutCount: BridgedASTType { rawLayout?.count ?? BridgedASTType(type: nil) }
   var destructor: SwiftObject? = nil
   var inherited: [ProtocolDecl] = []
   var conformances: [BridgedConformance] = []
@@ -285,12 +315,21 @@ public class NsilDeclNode: NsilObject {
   final var nsilNominal: NsilNominalInfo? = nil
   final var nsilParameters: [ParamDecl] = []
   public final var nsilLoc = swift.SourceLoc()
+  /// Of a variable: the `let` that declares it and nothing else. Not set for parameters and
+  /// the variables of patterns, `for` and capture lists, where changing the word isn't enough.
+  public final var nsilLetLoc = swift.SourceLoc()
   public final var nsilFlags = NsilDeclFlags()
   public final var nsilAccess = swift.AccessLevel.Internal
   /// Only for printing: the names of the generic parameters in `nsilInterfaceType`, and
   /// which accessor this is, as in `#C.x!getter`.
   public final var nsilParameterNames: [swift.Identifier] = []
   public final var nsilAccessorKind = BridgedStringRef()
+  /// Of the stored property behind a property with a wrapper: that one's name.
+  public final var nsilWrappedName = swift.Identifier()
+  public final var nsilInitAccessor: NsilInitAccessor? = nil
+  /// Of a function or subscript: with argument labels, as in `init(truncatingIfNeeded:)` or
+  /// `prefix -(_:)`. Empty if unknown: SIL text doesn't have them.
+  public final var nsilFullName = swift.Identifier()
 
   final var nsilAST: NsilASTContext { nsilContext.takeUnretainedValue() }
   public final var nsilName: BridgedStringRef { nsilNameIdentifier.str() }
@@ -368,6 +407,21 @@ extension NominalTypeDecl {
     changed()
     return i.fields
   }
+  /// The computed properties with an `init` accessor, in order.
+  public var nsilInitAccessorProperties: [VarDecl] { nsilResolve().initAccessorProperties }
+  /// Declares them, after the fields; names of other fields than the type's own are ignored.
+  public func nsilSetInitAccessors(_ all: [(name: String, type: BridgedASTType, initializes: [String], accesses: [String], hasSetter: Bool)]) {
+    let i = nsilNominal!
+    func fields(_ names: [String]) -> [VarDecl] {
+      names.compactMap { n in let id = nsilAST.identifier(n); return i.fields.first { $0.nsilNameIdentifier == id } }
+    }
+    i.initAccessorProperties = all.map {
+      let v = nsilAST.makeVar($0.name, in: self, type: $0.type)
+      v.nsilInitAccessor = NsilInitAccessor(initializes: fields($0.initializes), accesses: fields($0.accesses), hasSetter: $0.hasSetter)
+      return v
+    }
+    changed()
+  }
   /// The traits that also hold for types with known fields are added to those already
   /// set. If no fields or cases were declared, `traits` is all that is known.
   public func nsilSetTraits(_ traits: NsilDeclTraits) {
@@ -385,9 +439,10 @@ extension NominalTypeDecl {
     changed()
     return d
   }
-  public func nsilSetRawLayout(like: BridgedASTType, count: BridgedASTType?) {
-    nsilNominal!.rawLayoutLike = like
-    nsilNominal!.rawLayoutCount = count ?? BridgedASTType(type: nil)
+  /// What `@_rawLayout` says; nil if the type has none.
+  public var nsilRawLayout: NsilRawLayout? { nsilResolve().rawLayout }
+  public func nsilSetRawLayout(_ l: NsilRawLayout) {
+    nsilNominal!.rawLayout = l
     nsilNominal!.traits.insert(.unreferenceableStorage)
     changed()
   }
@@ -508,8 +563,13 @@ public struct BridgedDeclObj {
   public func AbstractStorage_isConst() -> Bool { flag(.isConst) }
   public func Var_isLet() -> Bool { flag(.isLet) }
   public func Var_hasInitialValue() -> Bool { flag(.hasInitialValue) }
-  /// Upstream suggests changing `let` to `var` with a note; that needs the source.
-  public func Var_emitLetToVarNoteIfSimple() {}
+  /// Suggests changing `let` to `var`, if the client has said where the `let` is.
+  public func Var_emitLetToVarNoteIfSimple() {
+    let d = decl
+    if !Var_isLet() || !d.nsilLetLoc.isValid() { return }
+    d.nsilAST.diagnose(NsilDiagnostic(id: .convert_let_to_var, arguments: [], location: d.nsilLetLoc,
+                                                fixIts: [(d.nsilLetLoc, 3, "var")]))
+  }
   public func Param_getConsumingSpecifierLoc() -> swift.SourceLoc { swift.SourceLoc() }
 
   public func GenericType_isGenericAtAnyLevel() -> Bool { !decl.nsilSignature.isNull }
@@ -587,12 +647,54 @@ public struct BridgedDiagnosticFixIt {
 }
 
 /// A diagnostic as a pass gave it: upstream's identifier and the arguments as text.
-/// Message formats are the client's business (SH11).
 public struct NsilDiagnostic {
   public let id: NsilDiagID
   public let arguments: [String]
   public let location: swift.SourceLoc
   public let fixIts: [(start: swift.SourceLoc, length: Int, text: String)]
+  /// Where it is if the location is a file's name, as in modules from SIL text, and not one
+  /// of the client's.
+  public var filePosition: BridgedLocation.FilenameAndLocation? = nil
+
+  /// The message, with the arguments in it.
+  public var message: String {
+    var out: [UInt8] = []
+    let format = id.format.withUTF8Buffer { Array($0) }
+    expand(format[...], &out)
+    return String(decoding: out, as: UTF8.self)
+  }
+  /// `%0`, `%select{a|b}0` (the choices may have arguments themselves), `%s0` ("s" unless it
+  /// is one) and `%%`. Other modifiers (`%kind0`) stand for the argument.
+  private func expand(_ f: ArraySlice<UInt8>, _ out: inout [UInt8]) {
+    var i = f.startIndex
+    while i < f.endIndex {
+      let c = f[i]
+      i += 1
+      if c != 0x25 || i == f.endIndex { out.append(c); continue }
+      if f[i] == 0x25 { out.append(0x25); i += 1; continue }
+      let word = f[i...].prefix { $0 >= 0x61 && $0 <= 0x7a || $0 >= 0x41 && $0 <= 0x5a }
+      i = word.endIndex
+      var choices: [ArraySlice<UInt8>] = []
+      if i < f.endIndex, f[i] == 0x7b {
+        var depth = 1, from = i + 1
+        i += 1
+        while i < f.endIndex, depth > 0 {
+          if f[i] == 0x7b { depth += 1 } else if f[i] == 0x7d { depth -= 1 }
+          if depth == 0 || depth == 1 && f[i] == 0x7c { choices.append(f[from..<i]); from = i + 1 }
+          i += 1
+        }
+      }
+      var n = 0
+      while i < f.endIndex, f[i] >= 0x30, f[i] <= 0x39, n < 100 { n = n * 10 + Int(f[i] - 0x30); i += 1 }
+      let argument = n < arguments.count ? arguments[n] : ""
+      if word.elementsEqual("select".utf8) {
+        let k = argument == "true" ? 1 : argument == "false" ? 0 : Int(argument) ?? 0
+        if choices.indices.contains(k) { expand(choices[k], &out) }
+      } else if word.elementsEqual("s".utf8) {
+        if argument != "1" { out.append(0x73) }
+      } else { out += argument.utf8 }
+    }
+  }
 }
 
 public struct BridgedDiagnosticEngine {
@@ -605,7 +707,7 @@ public struct BridgedDiagnosticEngine {
       arguments: arguments.withElements(ofType: BridgedDiagnosticArgument.self) { $0.map { $0.text } },
       location: loc,
       fixIts: fixIts.withElements(ofType: BridgedDiagnosticFixIt.self) { $0.map { ($0.start, Int($0.length), $0.text) } })
-    BridgedASTContext(raw: raw).native.diagnosticHandler?(d)
+    BridgedASTContext(raw: raw).native.diagnose(d)
   }
   /// Files are the client's; there is nothing to look a line number up in.
   public func getLocationFromExternalSource(path: BridgedStringRef, line: Int, column: Int) -> swift.SourceLoc {
@@ -614,41 +716,4 @@ public struct BridgedDiagnosticEngine {
 }
 public struct BridgedNullableDiagnosticEngine {
   public let raw: UnsafeMutableRawPointer?
-}
-
-/// Upstream's names for the diagnostics that the vendored passes emit
-/// (include/swift/AST/DiagnosticsSIL.def).
-public enum NsilDiagID: UInt16 {
-  case cannot_specialize_class, definite_init_bug_unknown_storage, deinit_not_visible
-  case embedded_call_generic_function, embedded_call_generic_function_with_dynamic_self
-  case embedded_cannot_specialize_class_method, embedded_cannot_specialize_witness_method
-  case embedded_constructor_called, embedded_existential_created, embedded_infinite_class_specialization
-  case embedded_infinite_conformance_specialization, embedded_specialization_called_from
-  case embedded_swift_allocating, embedded_swift_allocating_async, embedded_swift_allocating_closure
-  case embedded_swift_allocating_coroutine, embedded_swift_allocating_existential_box
-  case embedded_swift_allocating_existential_metatype_box, embedded_swift_allocating_type
-  case embedded_swift_allocation_raw, embedded_swift_cast_to_nonunique_type, embedded_swift_dynamic_cast
-  case embedded_swift_keypath, embedded_swift_metatype_type, immutable_property_already_initialized
-  case implicit_function_note, initial_value_provided_in_let_decl, lifetime_outside_scope_access
-  case lifetime_outside_scope_argument, lifetime_outside_scope_capture, lifetime_outside_scope_escape
-  case lifetime_outside_scope_synthesized_argument, lifetime_outside_scope_use, lifetime_outside_scope_value
-  case lifetime_outside_scope_variable, lifetime_value_outside_accessor, lifetime_value_outside_scope
-  case lifetime_value_outside_thunk, lifetime_variable_outside_scope, perf_hint_keypath_captures_values
-  case require_const_arg_for_parameter, require_const_initializer_for_const
-  case return_from_failable_init_without_nil, return_from_init_without_initing_stored_properties
-  case self_before_selfinit_value_type, sil_implicit_destroy_discard_unsupported
-  case sil_implicit_destroy_not_consumed, sil_implicit_destroy_path_exit
-  case sil_implicit_destroy_unnamed_not_consumed, sil_movechecking_bug_missed_copy
-  case sil_movechecking_consider_borrowing_parameter, sil_movechecking_consumed_by_argument_here
-  case sil_movechecking_consumed_by_method_here, sil_movechecking_consuming_use_here
-  case sil_movechecking_exit_without_reinit, sil_movechecking_noncopyable_declared_here
-  case sil_movechecking_not_reinitialized_before_end_of_function
-  case sil_movechecking_owned_value_consumed_and_used_at_same_time
-  case sil_movechecking_owned_value_consumed_more_than_once, sil_movechecking_partial_consume_here
-  case sil_movechecking_use_after_partial_consume, sil_movechecking_value_consumed_in_a_loop
-  case sil_movechecking_value_used_after_consume, stored_property_not_initialized
-  case superselfinit_not_called_before_return, use_of_self_before_fully_init
-  case variable_addrtaken_before_initialized, variable_closure_use_uninit, variable_defined_here
-  case variable_function_use_uninit, variable_inout_before_initialized, variable_used_before_initialized
-  case warn_infinite_recursive_call
 }
