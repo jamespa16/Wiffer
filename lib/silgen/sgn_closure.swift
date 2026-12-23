@@ -587,7 +587,7 @@ extension SgnFunction {
             return try noEscape(v, to)
         }
         if v.type == to { return v }
-        return try convertFunction(have.isNoEscape ? try plusOne(v) : v, to)
+        return try convertFunction(have.isNoEscape || isTranslating ? try plusOne(v) : v, to)
     }
     private func convertFunction(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
         if v.hasCleanup { return managed(try single(builder().createConvertFunction(try forward(v).bridged, to, 0))) }

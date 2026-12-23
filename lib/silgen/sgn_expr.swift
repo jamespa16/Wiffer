@@ -64,14 +64,17 @@ extension SgnFunction {
                 if held.index >= 0 { try set(held, .dead) }
                 return .inContext
             }
-            let isConverted = want.function.map { $0.getObjectType() != lowered(t).getObjectType() } ?? false
+            let form = (want.function ?? want.kept)?.getObjectType(), isConverted = form.map { $0 != lowered(t).getObjectType() } ?? false
             if want.isPart || isConverted {
                 // The other elements are ignored one by one here, too; what is wanted is converted before they come.
                 let n = types.tupleElements(type(child())).count, held = SgnResultInit()
                 guard node.value >= 0, Int(node.value) < n else { throw error("internal error: no such element", id) }
-                let mine: SgnInit = isConverted ? SgnConvertedInit(held, want.function!) : held
+                // A tuple is stored before they come.
+                let to = isConverted && form!.sgnIsTuple ? want.place : nil
+                let mine: SgnInit = isConverted ? SgnConvertedInit(to.map { SgnAddressInit($0) } ?? held, form!) : held
                 let list: [SgnInit] = (0..<n).map { $0 == Int(node.value) ? mine : SgnIgnored() }
                 try emit(child(), into: SgnTupleInit(list))
+                if to != nil { return .inContext }
                 if let v = held.value { return SgnRValue(t, v) }
                 throw error("internal error: no value for a case", id)
             }
@@ -266,6 +269,8 @@ extension SgnFunction {
 
     /// emitExprInto
     func emit(_ id: Int32, into i: SgnInit, kept: BridgedType? = nil, function: BridgedType? = nil) throws(SgnError) {
+        var kept = kept, function = function
+        if kept == nil, let c = i as? SgnConvertedInit { kept = c.type.getObjectType(); function = functionInside(c.type) }
         if body[id].kind == .load || body[id].kind == .tupleElement && isLateLet(body.child(id, 0)) {
             var other: SgnRValue?
             try evaluation { () throws(SgnError) in
@@ -326,11 +331,19 @@ extension SgnFunction {
                 let l = try self.lvalue(self.body.child(id, 0), .ignoredRead, at: self.position(self.body.child(id, 0)))
                 let isPure = l.parts.allSatisfy { p in
                     switch p {
-                    case .value, .structField, .tupleElement: return true
+                    case .value, .structField, .classField, .tupleElement, .ownership, .opened: return true
                     default: return false
                     }
                 }
                 if isPure { return }
+                if l.parts[l.parts.count - 1].isPhysical { return _ = try self.addressOf(l) }
+                return _ = try self.load(l, .immediate)
+            }
+            // `x!` of a variable looks at it where it is.
+            var inner = id
+            while self.body[inner].kind == .forceValue { inner = self.body.child(inner, 0) }
+            if inner != id, self.body[inner].kind == .load {
+                let l = try self.lvalue(id, .ignoredRead, at: self.position(self.body.child(inner, 0)))
                 if l.parts[l.parts.count - 1].isPhysical { return _ = try self.addressOf(l) }
                 return _ = try self.load(l, .immediate)
             }
@@ -727,8 +740,6 @@ extension SgnFunction {
         f.isNoEscape = false
         return try converted(try converted(v, BridgedType(ast.silFunctionType(f))), want)
     }
-    /// Whether a closure's type is `t` but for `throws` and `@escaping`: not with `consuming`,
-    /// `__owned` or `__shared` on one side only.
     /// Whether an error of another type would have to go where the closure can't put it: its
     /// place is the caller's (canEmitSpecializedClosureFunction).
     private func throwsInOwnWay(_ id: Int32, _ t: SwlType, _ want: BridgedType) -> Bool {
@@ -736,10 +747,12 @@ extension SgnFunction {
         guard types.kind(type(id)) == .function, types.kind(t) == .function, error(type(id)) != error(t) else { return false }
         return body[id].kind == .autoclosure || want.ast.node.function?.errorResult?.convention == .Indirect
     }
+    /// Whether a closure's type is `t` but for `throws` and `@escaping`: not with `consuming`,
+    /// `__owned` or `__shared` on one side only, or for one that gives an optional of its result.
     private func isSameButEffects(_ id: Int32, _ t: SwlType) -> Bool {
         let owns: SwlParamFlags = [.owned, .shared], a = type(id)
         guard types.kind(a) == .function, types.kind(t) == .function else { return true }
-        return !lendsCopyable(id) && zip(types.functionParams(a), types.functionParams(t)).allSatisfy { $0.flags.intersection(owns) == $1.flags.intersection(owns) }
+        return types.typeOperand(a, 0) == types.typeOperand(t, 0) && !lendsCopyable(id) && zip(types.functionParams(a), types.functionParams(t)).allSatisfy { $0.flags.intersection(owns) == $1.flags.intersection(owns) }
     }
 
     private func forceTry(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
@@ -824,7 +837,7 @@ extension SgnFunction {
         guard pt.opaqueValue != nil else { throw error("internal error: not an optional") }
         if isLoadable(lt) {
             var w = SgnWant.none
-            if pt.ast.isLoweredFunction() || want.function != nil, !pt.sgnIsTuple { w.function = pt }
+            if pt.ast.isLoweredFunction() || want.function != nil, !pt.sgnIsTuple { w.function = pt } else if pt.sgnIsTuple || pt.ast.isMetatypeType(), lt != lowered(t) { w.kept = pt }
             let v = try converted(try plusOne(try single(try make(w))), pt)
             return SgnRValue(t, managed(try enumValue(lt, someIndex, try forward(v))))
         }

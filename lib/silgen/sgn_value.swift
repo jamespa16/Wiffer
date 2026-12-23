@@ -23,6 +23,8 @@ struct SgnWant {
     var function: BridgedType?
     /// A result of this lowered type isn't converted to the natural one.
     var kept: BridgedType?
+    /// Where a result that is `kept` goes before the accesses around its call end, if it is a tuple.
+    var place: Value?
     /// It is made as a part of something else, which is told apart from `none` only by what
     /// happens to the elements of a tuple that nobody asked for.
     var isPart = false

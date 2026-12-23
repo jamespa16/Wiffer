@@ -416,7 +416,7 @@ extension SgnFunction {
         default:
             let indices = try indices(children.dropFirst(), d, subs)
             l.parts.append(.accessor(SgnAccessorUse(storage: d, strategy: s, subs: subs, isSuper: node.flags.contains(.viaSuper), indices: indices, baseType: baseType, type: t)))
-            if kind == .write || kind == .readWrite, isFunction(t), case .accessor(let k, _) = s, k != .set { l.stored = yielded(d, t) }
+            if kind == .write || kind == .readWrite, case .accessor(let k, _) = s, k != .set { l.stored = yielded(d, t) }
         }
         return l
     }
@@ -755,7 +755,10 @@ extension SgnFunction {
     func load(_ l: SgnLValue, _ want: SgnWant, isBaseGuaranteed: Bool = false) throws(SgnError) -> SgnRValue {
         let out = try step { () throws(SgnError) in try evaluation { () throws(SgnError) -> SgnRValue in
             let base = try drill(l), p = l.parts[l.parts.count - 1]
-            guard p.isPhysical else {
+            // `x!` of what an accessor gave is a value that is there already.
+            var isForced = false
+            if case .forceValue = p { isForced = true }
+            guard p.isPhysical || isForced else {
                 let r = try get(p, base, l.type, want)
                 if l.kind == .ignoredRead, self.block != nil { for x in r.values { try SgnIgnored().store(self, x, isInit: true) } }
                 return r
@@ -769,7 +772,10 @@ extension SgnFunction {
                 if v.value != nil, !v.isAddress, isAbstracted(l.type, v.type) { v = try converted(v, lowered(l.type)) }
             } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject || l.kind == .borrowedAddress && want.zero != .immediate && !isMoveOnly(l.type) {
                 // A function in another abstraction: the thunk for it holds the copy.
-                if !want.isCalled, isAbstracted(l.type, v.type) { v = try converted(v, lowered(l.type)) }
+                if !want.isCalled, isAbstracted(l.type, v.type) {
+                    if v.type.ast.isLoweredFunction(), isCompatible(v.type.ast, lowered(l.type).ast) { v = managed(try copy(v.value!)) }
+                    v = try converted(v, lowered(l.type))
+                }
                 if isTuple(l.type), v.type != lowered(l.type) {
                     // The same for each part of a tuple.
                     var parts = try rvalue(l.type, v), own = leafTypes(l.type)
@@ -796,9 +802,9 @@ extension SgnFunction {
             if !isValue || !want.isCalled, v.value != nil, !v.isAddress, v.type.ast.isOptional() || v.type.ast.isMetatypeType(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             var r = try rvalue(l.type, v)
             if isTuple(l.type), !v.isInContext {
-                // Metatypes in a tuple are made again in their own form.
-                let own = leafTypes(l.type)
-                for i in r.values.indices where own.count == r.values.count && r.values[i].value != nil && !r.values[i].isAddress && types.kind(own[i]) == .metatype && isAbstracted(own[i], r.values[i].type) { r.values[i] = try converted(r.values[i], lowered(own[i])) }
+                // Each element in its own form, unless what it goes into sees to that.
+                let own = leafTypes(l.type), isKept = want.initialization?.isConverting == true || want.isCalled
+                for i in r.values.indices where own.count == r.values.count && r.values[i].value != nil && !r.values[i].isAddress && (!isKept && isPlusOne(r.values[i]) || types.kind(own[i]) == .metatype) && isAbstracted(own[i], r.values[i].type) { r.values[i] = try converted(r.values[i], lowered(own[i])) }
             }
             // What converts it is part of the access.
             if isValue, l.kind != .ignoredRead, let i = want.initialization as? SgnTupleInit, i.isConverting { try into(try plusOne(r), i); return .inContext }

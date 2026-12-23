@@ -66,6 +66,9 @@ private struct SgnResultLeaf {
     var address: Value?
     /// Which of the values returned directly.
     var index = 0
+    /// Whose element it is, until its own address is needed.
+    var tuple: Value?
+    var element = 0
 }
 /// An argument of a thunk, or what is left of a tuple in memory from its element `next` on.
 private struct SgnGiven {
@@ -150,11 +153,14 @@ extension SgnFunction {
                 let room = try temporary(t)
                 rooms.append(room)
                 s.room = room
-                if s.leaves.count != 1 { try explode(room, &s.parts, 0) }
+                if s.leaves.count != 1 || t.sgnIsTuple && !s.leaves[0].type.sgnIsTuple {
+                    try explode(room, &s.parts, 0)
+                    if s.parts.count != s.leaves.count { s.parts.removeAll { isEmpty($0.bridged.getType().getObjectType()) } }
+                }
             }
             steps.append(s)
         }
-        skipEmpty(&leaves)
+        try skipEmpty(&leaves)
         guard leaves.isEmpty else { throw unsupported("a function whose results come in another number") }
 
         var made = try apply(c, args, rooms, function: known)
@@ -213,12 +219,26 @@ extension SgnFunction {
 
     private func isEmpty(_ t: BridgedType) -> Bool { t.sgnIsTuple && t.getNumTupleElements() == 0 }
     /// Nothing is written to memory for `()`.
-    private func skipEmpty(_ leaves: inout [SgnResultLeaf]) { while let l = leaves.last, isEmpty(l.type) { leaves.removeLast() } }
+    private func skipEmpty(_ leaves: inout [SgnResultLeaf]) throws(SgnError) {
+        while let l = leaves.last, isEmpty(l.type) {
+            _ = try found(&leaves)
+            leaves.removeLast()
+        }
+    }
+    /// The next place. Where an element is comes after the elements of those before it.
+    private func found(_ leaves: inout [SgnResultLeaf]) throws(SgnError) -> SgnResultLeaf? {
+        guard var l = leaves.last else { return nil }
+        if let t = l.tuple {
+            l.address = try tupleElementAddr(t, l.element); l.tuple = nil
+            leaves[leaves.count - 1] = l
+        }
+        return l
+    }
     /// The places for a result of type `t`.
     private func take(_ leaves: inout [SgnResultLeaf], _ t: BridgedType, _ out: inout [SgnResultLeaf], _ depth: Int) throws(SgnError) {
         guard depth < 50 else { throw unsupported("tuples in tuples") }
-        if !isEmpty(t) { skipEmpty(&leaves) }
-        if let l = leaves.last, l.type == t || l.type.sgnIsTuple == t.sgnIsTuple && !t.sgnIsTuple { out.append(l); leaves.removeLast(); return }
+        if !isEmpty(t) { try skipEmpty(&leaves) }
+        if let l = try found(&leaves), l.type == t || l.type.sgnIsTuple == t.sgnIsTuple && !t.sgnIsTuple { out.append(l); leaves.removeLast(); return }
         if t.sgnIsTuple {
             for i in 0..<t.getNumTupleElements() { try take(&leaves, t.getTupleElementType(i).getObjectType(), &out, depth + 1) }
             return
@@ -227,7 +247,7 @@ extension SgnFunction {
         guard let a = l.address else { throw unsupported("a result that is a tuple") }
         leaves.removeLast()
         var parts: [SgnResultLeaf] = []
-        for i in 0..<l.type.getNumTupleElements() { parts.append(SgnResultLeaf(type: l.type.getTupleElementType(i).getObjectType(), address: try tupleElementAddr(a, i))) }
+        for i in 0..<l.type.getNumTupleElements() { parts.append(SgnResultLeaf(type: l.type.getTupleElementType(i).getObjectType(), tuple: a, element: i)) }
         leaves += parts.reversed()
         try take(&leaves, t, &out, depth + 1)
     }

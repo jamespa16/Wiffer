@@ -48,8 +48,11 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
   alive: calls that throw in arguments, literals, tuples and half-done initialisers, `defer`,
   loops, `do`, over copyable, noncopyable and generic types (`cleanups.py`, 150 functions and 50
   types a seed). What swiftc refuses or crashes on is taken out and counted.
+- `generated.sh generics [seed...]`: random generic functions, each used with two sets of types
+  put in: functions in functions, tuples and metatypes in other abstractions, typed `throws`,
+  noncopyable types (`generics.py`, 100 functions a seed, each used twice).
 - `generated.sh expressions [seed...]`: random typed expressions and statements
-  (`expressions.py`). `tests/cases` has a small sample of these two as well.
+  (`expressions.py`). `tests/cases` has a small sample of each.
 - `compare.py OURS THEIRS`: the same for two files of SIL. It compares functions, vtables,
   witness tables, globals and initial values. Property descriptors aren't made; they are
   counted.
@@ -69,9 +72,6 @@ when its fix comes in.
 
 ### Invalid SIL that the verifier reports
 
-- A member of an element of a tuple that holds a variable, `(s, q).0.s` with `var s`: what it
-  is taken from is given up before it is copied. From the checker, which types the element as a
-  place. In a subscript only the order differs.
 - stdlib: Cell and ConstCell (`@_rawLayout`).
 
 ### Refused with an error and a location
@@ -98,9 +98,12 @@ when its fix comes in.
   tuple's elements in some autoclosures.
 - The type printed after `class_method`'s constant (`Optional<C>` for `C?`; `Int...`,
   `@autoclosure`, `consuming` in functions' types).
-- An inherited initialiser with `Void` or a tuple as a parameter copies in another place. A
-  function result that goes from a tuple into a field of another abstraction is converted to
-  its own type and back. The substitution in the type of an override's thunk
+- A member of an element of a tuple that holds a variable, `(s, q).0.s` with `var s`: what it
+  is taken from is destroyed in another order. From the checker, which types the element as a
+  place.
+- A closure that is the value of a variable or a result of type `(...) throws(F) -> ...` and
+  doesn't throw has no `throws(F)` in its own type, so another symbol name. From the checker.
+- The substitution in the type of an override's thunk
   (`Optional<A> for B` as `A for Optional<B>`).
 - Notes of messages aren't compared.
 

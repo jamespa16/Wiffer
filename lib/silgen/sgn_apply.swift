@@ -249,7 +249,7 @@ extension SgnFunction {
     }
 
     /// The value for one SIL parameter.
-    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false, isErased: Bool = false) throws(SgnError) -> SgnValue {
+    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false, isErased: Bool = false, place: Value? = nil) throws(SgnError) -> SgnValue {
         let v: SgnValue
         switch a {
         case .value(let r):
@@ -262,6 +262,14 @@ extension SgnFunction {
                 let b = try beginBorrow(a)
                 push(.endBorrow(b))
                 x = SgnValue(b)
+            } else if let a = x.value as? TupleInst, !x.hasCleanup, isTuple(r.type) {
+                // A tuple of parameters that an inherited initialiser passes on: a copy, taken apart.
+                if !isTrivial(a), a.bridged.getOwnership() == .Owned {
+                    let b = try beginBorrow(a)
+                    push(.endBorrow(b))
+                    x = managed(try copy(b))
+                }
+                x = try single(try rvalue(r.type, x))
             }
             if let to {
                 try into(SgnRValue(r.type, try plusOne(try converted(x, t))), to)
@@ -295,15 +303,16 @@ extension SgnFunction {
             // An optional that is made here holds what is converted already, a tuple too.
             if want.function == nil, !t.isAddress(), t.ast.isOptional(), body[stripped(id)].kind == .injectIntoOptional, t != lowered(type(id)) { want.function = t }
             // What a function gives as it is stored isn't converted to and fro.
-            if isElement, !t.isAddress(), t.sgnIsTuple, t != lowered(type(id)) { want.kept = t }
+            if isElement, !t.isAddress(), t.sgnIsTuple, t != lowered(type(id)) { want.kept = t; want.place = place }
             want.isPart = isPart
+            if isPart, !t.isAddress(), t.sgnIsTuple, want.function == nil { want.kept = t }
             // What a conversion needs ends with it, but not an element's of a literal.
             if isConsumed(c), !isDelayed, !isElement, !isPart, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
                 let r = want
                 return try preserving { () throws(SgnError) in try self.adjusted(try self.single(try self.emit(id, r)), t, c) }
             }
             // The same for one that is only lent, unless it can't be kept (emitConvertedArgument).
-            if !isConsumed(c), !isElement, t.ast.isLoweredFunction(), !t.isAddress(), t != lowered(type(id)), !t.ast.isNoEscapeFunction() {
+            if !isConsumed(c), !isElement, want.function != nil, !t.isAddress(), t != lowered(type(id)), !t.ast.isNoEscapeFunction() {
                 let r = want
                 return try preserving { () throws(SgnError) in
                     let x = try self.single(try self.emit(id, r))
@@ -510,9 +519,15 @@ extension SgnFunction {
                 v = results[next]
                 next += 1
             }
-            v = try natural(v, s.type, kept: want.kept ?? want.function)
+            v = try natural(v, s.type, kept: (s.to as? SgnConvertedInit)?.type.getObjectType() ?? want.kept ?? want.function)
             // It goes where it is wanted before the accesses around the call end.
-            if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else if out.count == 1, v.type.sgnIsTuple, v.type == want.kept { leaves = [v] } else { leaves += try rvalue(s.type, v).values }
+            if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else if out.count == 1, v.type.sgnIsTuple, v.type == want.kept {
+                if let to = want.place {
+                    try store(try forward(try plusOne(v)), to)
+                    return .inContext
+                }
+                leaves = [v]
+            } else { leaves += try rvalue(s.type, v).values }
             try close(i + 1)
         }
         if want.initialization != nil, !isNever(result) { return .inContext }
@@ -854,11 +869,14 @@ extension SgnFunction {
                 if !v.isInContext { try self.into(try self.plusOne(v), i) }
             }
         }
+        if !isReturned || body[stripped(id)].kind == .tupleElement { want.place = try to.address(self) }
         let w = want
         try evaluation { () throws(SgnError) in
-            let r = try self.emit(id, w), isWhole = r.values.count == 1 && r.values[0].type == t.getObjectType()
+            let r = try self.emit(id, w)
+            if r.isInContext { return try to.finish(self) }
+            let isWhole = r.values.count == 1 && r.values[0].type == t.getObjectType()
             let v = try self.plusOne(try self.converted(try self.single(r), t))
-            guard isWhole || isReturned, let a = try to.address(self) else { return try self.into(try self.rvalue(self.type(id), v), to) }
+            guard isWhole || isReturned || self.body[self.stripped(id)].kind == .call, let a = try to.address(self) else { return try self.into(try self.rvalue(self.type(id), v), to) }
             try self.store(try self.forward(v), a)
             try to.finish(self)
         }
@@ -877,9 +895,10 @@ extension SgnFunction {
                 return
             }
             if isElement, !isValue, !t.sgnIsTuple { return try emit(id, as: t, i) }
-            let v = try argument(a, t, .Direct_Owned, isElement: isElement, isErased: isElement && isValue)
+            let v = try argument(a, t, .Direct_Owned, isElement: isElement, isErased: isElement && isValue, place: isElement && !isValue ? try i.address(self) : nil)
+            if v.isInContext { return try i.finish(self) }
             // An element of a literal that has been converted is put there in pieces.
-            if isElement, !isValue, v.value is TupleInst { return try into(try rvalue(type(id), v), i) }
+            if isElement, !isValue, v.value is TupleInst, body[stripped(id)].kind != .call { return try into(try rvalue(type(id), v), i) }
             try i.store(self, v, isInit: true)
         case .value(let r):
             let v = try converted(try single(r), t)

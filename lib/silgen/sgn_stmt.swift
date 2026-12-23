@@ -66,7 +66,33 @@ extension SgnFunction {
         try i.finish(self)
     }
     /// A tuple for a type parameter doesn't come in pieces.
-    private func isWhole(_ t: SwlType) -> Bool { isTuple(t) && parameterNext < parameterTypes.count && parameterTypes[parameterNext].getObjectType().sgnIsTuple }
+    private func isWhole(_ t: SwlType) -> Bool { isTuple(t) && isWhole(t, parameterNext) }
+    private func isWhole(_ t: SwlType, _ at: Int) -> Bool {
+        // What is captured isn't a parameter that somebody wrote.
+        guard at < parameterTypes.count - info.shape.captures.count else { return false }
+        let x = parameterTypes[at].getObjectType()
+        return x.sgnIsTuple && x.getNumTupleElements() == types.tupleElements(t).count
+    }
+    /// Whether a tuple that comes in pieces has one that comes whole.
+    private func hasWholePart(_ t: SwlType, _ at: inout Int) -> Bool {
+        guard isTuple(t) else { at += 1; return false }
+        if isWhole(t, at) { return true }
+        for x in types.tupleElements(t) where hasWholePart(x.type, &at) { return true }
+        return false
+    }
+    /// A tuple that is only lent, of its pieces as they come.
+    private func parameterTuple(_ t: SwlType) throws(SgnError) -> SgnValue {
+        if !isTuple(t) || isWhole(t) { return try wholeParameter(t, isInOut: false) }
+        var parts: [SgnValue] = [], values: [Value] = []
+        for x in types.tupleElements(t) { parts.append(try parameterTuple(x.type)) }
+        let isOwned = parts.contains { $0.hasCleanup && !$0.isAddress }
+        for x in parts {
+            let v = x.isAddress ? try load(x.value!, .guaranteed, isGuaranteed: true) : x
+            values.append(isOwned ? try forward(try plusOne(v)) : v.value!)
+        }
+        let made = try tuple(values, lowered(t))
+        return isOwned ? managed(made) : SgnValue(made)
+    }
     private func wholeParameter(_ t: SwlType, isInOut: Bool, isLoaded: Bool = true) throws(SgnError) -> SgnValue {
         let a = try nextParameter(), convention = conventionOfLast()
         if isInOut {
@@ -112,7 +138,10 @@ extension SgnFunction {
             try parameterPieces(t, to)
             v = to.managed
         } else {
-            v = comesWhole ? try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) : try single(try parameterValue(t, isInOut: isInOut), isLent: true)
+            var at = parameterNext
+            if comesWhole { v = try wholeParameter(t, isInOut: isInOut, isLoaded: isLoaded) }
+            else if !isInOut, isLoadable(lowered(t)), hasWholePart(t, &at) { v = try parameterTuple(t) }
+            else { v = try single(try parameterValue(t, isInOut: isInOut), isLent: true) }
         }
         guard let value = v.value else { throw error("internal error: a parameter without a value") }
         let st = value.bridged.getType()
