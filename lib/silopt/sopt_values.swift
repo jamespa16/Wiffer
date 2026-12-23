@@ -65,6 +65,12 @@ func VariableNameInferrer_inferNameAndRoot(_ value: BridgedValue) -> BridgedInfe
             f.name.count > 0, f.name[0] != 0x24 else { return none }
       parts.append(f.name.string)
       v = s
+    // A borrow accessor: `x.borrowed`.
+    case let a as ApplyInst where a.type.isAddress:
+      guard let f = a.referencedFunction, f.convention.hasSelfParameter, let s = a.arguments.last,
+            f.name.count > 0, f.name[0] != 0x24 else { return none }
+      parts.append(f.name.string)
+      v = s
     case let g as GlobalAddrInst: return found(g.global.name.string)
     case let i as SingleValueInstruction:
       switch i {

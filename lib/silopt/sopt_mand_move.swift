@@ -593,13 +593,16 @@ private struct SoptVariable {
   // MARK: The new code
 
   /// What the debugger knows the variable as.
-  private var variable: (value: DebugVariableInstruction.DebugVariable, type: Type, of: Instruction)? {
-    guard let s = mark.soptSource as? AllocStackInst, let v = s.debugVariable else { return nil }
-    return (v, s.type, s)
+  private var variable: (value: DebugVariableInstruction.DebugVariable, of: Value, location: Location)? {
+    let source = mark.soptSource
+    if let s = source as? AllocStackInst, let v = s.debugVariable { return (v, s, s.location) }
+    // An argument, for example.
+    for u in source.uses { if let d = u.instruction as? DebugValueInst, let v = d.debugVariable { return (v, source, d.location) } }
+    return nil
   }
   private func isGone(before i: Instruction) {
-    guard let (v, t, s) = variable else { return }
-    Builder(before: i, location: s.location, c).createDebugValue(value: Undef.get(type: t, c), debugVariable: v)
+    guard let (v, of, l) = variable else { return }
+    Builder(before: i, location: l, c).createDebugValue(value: Undef.get(type: of.type, c), debugVariable: v)
   }
 
   private mutating func insertDestroys() {
@@ -668,7 +671,7 @@ private struct SoptVariable {
     }
     for (i, p) in reinits.all where i.soptCanStoreIntoEmpty && !claim(i, p) {
       if let s = i as? StoreInst { s.set(ownership: .initialize, c) } else { (i as! CopyAddrInst).set(isInitializationOfDestination: true, c) }
-      if let (v, _, s) = variable { Builder(before: i.next!, location: s.location, c).createDebugValue(value: s as! AllocStackInst, debugVariable: v) }
+      if let (v, of, l) = variable { Builder(before: i.next!, location: l, c).createDebugValue(value: of, debugVariable: v) }
     }
     for (i, _) in copies.all {
       let from = (i as? LoadInst)?.address ?? (i as! CopyAddrInst).source
@@ -788,11 +791,12 @@ private func soptCheckMoves(_ f: Function, _ c: FunctionPassContext, checksValue
   if errors.count == 0 {
     for i in f.instructions where i.soptCopiesNoncopyable { errors.report(nil, .sil_movechecking_bug_missed_copy, at: i) }
   }
-  if errors.count > 0 {
+  let isWholePass = checksValues && checksAddresses
+  if errors.count > 0 && isWholePass {
     let ignore = f.bridged.node.module.ast.string("sil.optimizer.moveonly.diagnostic.ignore")
     f.bridged.node.nsilSemanticsAttrs.append(ignore)
   }
-  soptCleanUp(f, c)
+  soptCleanUp(f, c, checksBorrows: isWholePass)
 }
 
 extension Instruction {
@@ -807,10 +811,10 @@ extension Instruction {
 }
 
 /// The compiler has stopped with errors already, or there is nothing left to do here.
-private func soptCleanUp(_ f: Function, _ c: FunctionPassContext) {
+private func soptCleanUp(_ f: Function, _ c: FunctionPassContext, checksBorrows: Bool = true) {
   for b in f.blocks {
     for i in b.instructions {
-      if let l = i as? LoadBorrowInst { if l.isUnchecked { l.bridged.node.flags[NsilBit.unchecked] = false }; continue }
+      if let l = i as? LoadBorrowInst { if l.isUnchecked && checksBorrows { l.bridged.node.flags[NsilBit.unchecked] = false }; continue }
       if let m = i as? SoptMark { m.replace(with: m.operand.value, c); continue }
       if !i.soptCopiesNoncopyable { continue }
       let b = Builder(before: i, c)

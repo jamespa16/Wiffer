@@ -149,7 +149,7 @@ func stTestFolding(_ t: Tests) {
     bb0:
       cond_br undef, bb1, bb2
     bb1:
-      return undef
+      return undef : $Builtin.Int1
     bb2:
       unreachable
     }
