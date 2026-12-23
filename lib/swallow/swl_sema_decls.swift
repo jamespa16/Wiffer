@@ -272,7 +272,7 @@ public final class SwlDecl {
         if modifiers.contains(.inStatement) { return true }
         var at = parent
         while let decl = at {
-            if decl.kind.isFunction || decl.kind.isStorage || decl.modifiers.contains(.inStatement) { return true }
+            if decl.kind.isFunction || decl.kind.isStorage || decl.kind == .enumElement || decl.modifiers.contains(.inStatement) { return true }
             at = decl.parent
         }
         return false

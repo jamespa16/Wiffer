@@ -24,13 +24,16 @@ extension SwlSema {
         case .nominal: return nominalText(type)
         case .builtin: return "Builtin." + builtinText(type)
         case .param: return paramText(types.payload(type))
+        case .member where types.hasOpened(type): return text(closed(type))
         case .member: return text(types.typeOperand(type, 0)) + "." + types.text(decls[Int(types.payload(type))].name)
         case .nameMember: return text(types.typeOperand(type, 0)) + "." + types.text(SwlName(id: types.payload(type)))
         case .function: return functionText(type)
         case .existential: return existentialText(type)
         case .opened: return text(types.typeOperand(type, 0))
         case .metatype:
-            let base = types.typeOperand(type, 0)
+            var base = types.typeOperand(type, 0)
+            // Of what is in an existential: what the type is known to be.
+            if types.kind(base) == .member, types.hasOpened(base) { base = closed(base) }
             return wrapped(base) + ([.existential, .existentialMetatype, .opened].contains(types.kind(base)) ? ".Protocol" : ".Type")
         case .existentialMetatype: return wrapped(types.typeOperand(type, 0)) + ".Type"
         case .reference:

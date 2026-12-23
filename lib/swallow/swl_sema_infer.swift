@@ -31,6 +31,33 @@ extension SwlSema {
         }
     }
 
+    /// An associated type of what is in an existential or of `some P<X>`, or of an associated
+    /// type of these: as the protocols' own requirements shorten it, and as `<X>` says.
+    func memberOfOpaque(_ base: SwlType, _ assoc: SwlDecl) -> SwlType {
+        var root = base
+        while types.kind(root) == .member { root = types.typeOperand(root, 0) }
+        var out = member(base, assoc)
+        if base != root, let o = opaqueSignature(out) {
+            let me = types.param(0, 0), short = o.signature.reduce(o.type)
+            if short.isError { return out }
+            out = types.transform(short) { $0 == me ? root : nil }
+        }
+        guard types.kind(out) == .member, types.typeOperand(out, 0) == root else { return out }
+        let name = decls[Int(types.payload(out))].name
+        if types.kind(root) == .opened {
+            for m in types.existentialMembers(types.typeOperand(root, 0)) where decls[Int(types.payload(m.member))].name == name { return m.type }
+        } else if types.kind(root) == .opaque {
+            let owner = decls[Int(types.payload(root))], index = Int(types.operand(root, 0))
+            guard index < owner.opaqueConstraints.count, types.kind(owner.opaqueConstraints[index]) == .existential else { return out }
+            for m in types.existentialMembers(owner.opaqueConstraints[index]) where decls[Int(types.payload(m.member))].name == name {
+                // In terms of the declaration's own parameters, which the type has arguments for.
+                let args = (1..<types.operandCount(root)).map { types.typeOperand(root, $0) }
+                return args.isEmpty ? m.type : substitute(m.type, contextParams(of: owner), args)
+            }
+        }
+        return out
+    }
+
     func typeWitness(_ assoc: SwlDecl, in ref: SwlConformanceRef) -> SwlType {
         guard let proto = assoc.parent else { return .error }
         guard let normal = ref.normal else {
@@ -38,11 +65,7 @@ extension SwlSema {
                 for m in types.existentialMembers(ref.type) where decls[Int(types.payload(m.member))].name == assoc.name { return m.type }
                 return .error
             }
-            if types.kind(ref.type) == .opened {
-                for m in types.existentialMembers(types.typeOperand(ref.type, 0)) where decls[Int(types.payload(m.member))].name == assoc.name { return m.type }
-                return member(ref.type, assoc)
-            }
-            return types.kind(ref.type) == .opaque || types.kind(ref.type) == .member ? member(ref.type, assoc) : .error
+            return [.opened, .opaque, .member].contains(types.kind(ref.type)) ? memberOfOpaque(ref.type, assoc) : .error
         }
         if normal.proto !== proto {
             guard let other = conformance(of: ref.type, to: proto), other.normal !== normal else { return .error }

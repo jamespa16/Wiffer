@@ -121,6 +121,15 @@ public final class SwlSema {
     var knownDecls: [SwlName: SwlDecl] = [:]
     var opaqueParams: [SyntaxIdentifier: SwlDecl] = [:]
     var opaqueResults: [SyntaxIdentifier: SwlType] = [:]
+    /// `_` in a type: something that is worked out, as the arguments that `Array` lacks.
+    lazy var placeholder: SwlDecl = {
+        let made = makeDecl(.struct, types.name("_"), in: swift ?? modules.first), param = makeDecl(.genericParam, types.name("_"), in: made)
+        made.depthOfParams = 0
+        param.depth = 0
+        param.index = 0
+        made.genericParams = [param]
+        return made
+    }()
     var rewriteSymbols = SwlSymbolTable()
     var protocolRules: SwlRewriteSystem!
     var signatures: [SwlSignatureKey: SwlSignature] = [:]
@@ -223,6 +232,9 @@ public final class SwlSema {
     var assignmentOperators: [SwlName: Bool] = [:]
     /// Initial values that were checked for the types of their variables.
     var initializers: [Int32: SwlBody] = [:]
+    /// The same for default values that a call has asked for, by function and parameter.
+    var defaults: [Int64: SwlBody] = [:]
+    var defaultTypes: [Int64: SwlType] = [:]
     var initializing: Set<Int32> = []
     /// The statements outside of declarations, by file, once a name in them is asked for.
     var topLevels: [Int: SwlTopLevel] = [:]

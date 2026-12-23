@@ -23,12 +23,18 @@ struct SwlVar {
     /// The variable that stands for it, itself unless merged.
     var parent: Int32
     var fixed = SwlType.none
+    /// When it got its type, as a length of the trail.
+    var fixedAt: Int32 = 0
     /// The generic parameter it was opened from, or -1.
     var param: Int32 = -1
     /// The literal protocol for a literal's own variable, or -1; and the closure or tap.
     var literal: Int32 = -1
     var closure: Int32 = -1
     var isTap = false
+    /// Variables that types connect, `T` and what has the type `[T]`, are one tree: the
+    /// next one on the way to its root, or -1, and how many are below.
+    var link: Int32 = -1
+    var linked: Int32 = 1
     /// No other variable of the expression has or had this number; places are used again.
     var serial: Int32 = 0
 }
@@ -120,7 +126,7 @@ struct SwlChoice {
 }
 
 struct SwlTrail {
-    enum Op: UInt8 { case fixed, parent, options, literal, list, state, types, local, disabled, closureType, overload }
+    enum Op: UInt8 { case fixed, parent, options, literal, list, state, looked, linked, types, local, disabled, closureType, overload }
     var op: Op
     var index: Int32
     var a: Int32 = 0
@@ -318,6 +324,9 @@ extension SwlExprChecker {
     func assign(_ id: Int, _ type: SwlType) {
         trail.append(SwlTrail(op: .fixed, index: Int32(id)))
         vars[id].fixed = type
+        vars[id].fixedAt = Int32(trail.count)
+        connect(id, type)
+        lookAgain(id)
         activate(id)
     }
     func merge(_ a: Int, _ b: Int) {
@@ -334,12 +343,60 @@ extension SwlExprChecker {
         }
         trail.append(SwlTrail(op: .parent, index: Int32(drop), a: vars[drop].parent))
         vars[drop].parent = Int32(keep)
+        link(keep, drop)
         activate(drop)
         activate(keep)
         noteList(keep)
         varLists[keep] += varLists[drop]
     }
     private func noteList(_ id: Int) { trail.append(SwlTrail(op: .list, index: Int32(id), a: Int32(varLists[id].count))) }
+    /// When a variable gets a type upstream looks at everything that it is connected with
+    /// again, its own constraints first. That only matters for the order of sets that
+    /// nothing else tells apart: one that this step makes comes before those there were.
+    private func lookAgain(_ id: Int) {
+        if conversionSets.isEmpty { return }
+        var again: [Int32] = []
+        let root = linkRoot(id)
+        for c in conversionSets.suffix(64).reversed() where c >= floor && states[Int(c)] == .waiting && mentions(constraints[Int(c)], root) {
+            trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
+            states[Int(c)] = .active
+            again.append(c)
+            // With many of them it is the last ones that matter.
+            if again.count == 16 { break }
+        }
+        if !again.isEmpty { worklist.insert(contentsOf: again, at: 0) }
+    }
+    /// Whether one of a set's variables is connected with `root`.
+    private func mentions(_ c: SwlConstraint, _ root: Int) -> Bool {
+        var stack = [c.a, c.b], found = false
+        while let t = stack.popLast(), !found {
+            if !hasVariables(t) { continue }
+            if types.kind(t) == .variable { found = linkRoot(index(t)) == root } else { types.forEachOperand(t) { stack.append($0) } }
+        }
+        return found
+    }
+    private func linkRoot(_ id: Int) -> Int {
+        var at = id
+        while vars[at].link >= 0 { at = Int(vars[at].link) }
+        return at
+    }
+    private func link(_ a: Int, _ b: Int) {
+        var top = linkRoot(a), low = linkRoot(b)
+        if top == low { return }
+        if vars[top].linked < vars[low].linked { swap(&top, &low) }
+        trail.append(SwlTrail(op: .linked, index: Int32(low), a: Int32(top)))
+        vars[low].link = Int32(top)
+        vars[top].linked += vars[low].linked
+    }
+    /// Links a variable with those in the type that it gets.
+    private func connect(_ id: Int, _ type: SwlType) {
+        var stack = [type], left = 256
+        while let t = stack.popLast(), left > 0 {
+            if !hasVariables(t) { continue }
+            left -= 1
+            if types.kind(t) == .variable { link(id, index(t)) } else { types.forEachOperand(t) { stack.append($0) } }
+        }
+    }
     private func activate(_ id: Int) {
         for c in varLists[id] where states[Int(c)] == .waiting && c >= floor {
             trail.append(SwlTrail(op: .state, index: c, a: Int32(SwlConstraintState.waiting.rawValue)))
@@ -366,8 +423,11 @@ extension SwlExprChecker {
     func add(_ c: SwlConstraint, active: Bool = false) -> Int32 {
         let id = Int32(constraints.count)
         constraints.append(c)
-        origins.append((c.a, c.b, isVariable(resolved(c.a)) && !c.b.isNone && isVariable(resolved(c.b))))
+        origins.append((c.a, c.b, Int32(trail.count)))
         states.append(active ? .active : .waiting)
+        looks += 1
+        looked.append(looks)
+        if c.kind == .disjunction, !c.b.isNone { conversionSets.append(id) }
         varsOfConstraint(c) { v in noteList(v); varLists[v].append(id) }
         scopeConstraints.append(id)
         if active { worklist.append(id) }
@@ -433,6 +493,10 @@ extension SwlExprChecker {
                     trail.append(SwlTrail(op: .state, index: id, a: Int32(SwlConstraintState.active.rawValue)))
                     states[Int(id)] = .waiting
                     let c = constraints[Int(id)]
+                    if c.kind == .disjunction, !c.b.isNone {
+                        if lookedEarly == nil { noteLook(id) }
+                        else if !lookedEarly!.suffix(256).contains(id) { lookedEarly!.append(id) }
+                    }
                     // Whether a pointer's parameter was known by itself makes a difference (convert).
                     let isPointer = c.kind == .argument && pointerKind(withoutOptionals(c.b)) != nil
                     setTypes(id, simplify(c.a), c.b.isNone || isPointer ? c.b : simplify(c.b))
@@ -440,6 +504,13 @@ extension SwlExprChecker {
             }
         }
         if failed { worklist.removeAll(keepingCapacity: true) }
+    }
+
+    func noteLook(_ id: Int32) {
+        guard Int(id) < looked.count else { return }
+        looks += 1
+        trail.append(SwlTrail(op: .looked, index: id, a: looked[Int(id)]))
+        looked[Int(id)] = looks
     }
 
     func simplify(_ id: Int32) -> SwlMatchResult {
@@ -517,6 +588,8 @@ extension SwlExprChecker {
             case .overload: overloadIndex[e.index] = e.a < 0 ? nil : e.a
             case .list: varLists[i].removeLast(varLists[i].count - Int(e.a))
             case .state: states[i] = SwlConstraintState(rawValue: UInt8(e.a))!
+            case .looked: looked[i] = e.a
+            case .linked: vars[i].link = -1; vars[Int(e.a)].linked -= vars[i].linked
             case .types: constraints[i].a = SwlType(id: e.a); constraints[i].b = SwlType(id: e.b)
             case .local: localTypes[e.index] = e.a < 0 ? nil : SwlType(id: e.a)
             case .disabled: disabled[Int(e.index)][Int(e.a) >> 6] &= ~(1 << UInt64(e.a & 63))
@@ -528,6 +601,8 @@ extension SwlExprChecker {
         constraints.removeLast(constraints.count - m.constraints)
         origins.removeLast(origins.count - m.constraints)
         states.removeLast(states.count - m.constraints)
+        looked.removeLast(looked.count - m.constraints)
+        while let last = conversionSets.last, last >= m.constraints { conversionSets.removeLast() }
         choices.removeLast(choices.count - m.choices)
         // The next set with such a number is another one.
         if disabled.count > m.choices { disabled.removeLast(disabled.count - m.choices) }
@@ -581,6 +656,7 @@ extension SwlExprChecker {
         choices.removeAll(keepingCapacity: true); overloads.removeAll(keepingCapacity: true); typed.removeAll(keepingCapacity: true)
         matches.removeAll(keepingCapacity: true); openings.removeAll(); defaulted.removeAll(); forcedNodes.removeAll(); saved.removeAll(); targets.removeAll(); restrictions.removeAll()
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
+        looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
         localTypes.removeAll(); overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
         serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0

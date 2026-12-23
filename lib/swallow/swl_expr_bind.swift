@@ -40,6 +40,8 @@ struct SwlBindingSet {
     var supertypeOf: [(variable: Int, source: Int32)] = []
     var equivalentTo: [Int] = []
     var delayedApplications: [Int32] = []
+    /// `T.Element` and `T.ArrayLiteralElement`, where something says what they are.
+    var elementTypes: [SwlType] = []
 
     var exactCount: Int { bindings.reduce(0) { $0 + ($1.kind == .exact ? 1 : 0) } }
     var isViable: Bool { !bindings.isEmpty || literals.contains(where: \.isViable) || !defaults.isEmpty }
@@ -113,18 +115,50 @@ extension SwlExprChecker {
             }
         }
         if !options.contains(.lvalue) { out.mayBeLValue = false }
-        // What came to be known when another variable got its type is found last.
-        for b in potential where !wasVariable(b.source, me) { add(b, to: &out) }
-        for b in potential where wasVariable(b.source, me) { add(b, to: &out) }
+        // `[A]` for a `T` whose elements are known: with these, whatever `A` is. That
+        // decides where an element is converted, and with it the closure's type of a `map`.
+        if out.elementTypes.count == 1, let element = out.elementTypes.first.map({ rvalue($0) }), !hasVariables(element) {
+            for i in potential.indices where potential[i].kind == .subtypes || potential[i].kind == .supertypes {
+                switch behavior(potential[i].type) {
+                case .array, .set: potential[i].type = types.make(.nominal, types.payload(potential[i].type), [element.id])
+                default: break
+                }
+            }
+        }
+        // Upstream looks at a constraint again when a variable in it gets a type: what that
+        // one says then comes last.
+        if potential.count < 2 { for b in potential { add(b, to: &out) } }
+        else {
+            var order: [(at: Int32, index: Int)] = []
+            for i in potential.indices { order.append((lastChange(potential[i].source), i)) }
+            order.sort { $0.at != $1.at ? $0.at < $1.at : $0.index < $1.index }
+            for o in order { add(potential[o.index], to: &out) }
+        }
         joinBindings(&out)
         return out
     }
 
-    /// Whether a constraint was made between this variable and another one.
-    private func wasVariable(_ id: Int32, _ me: SwlType) -> Bool {
-        guard id >= 0 else { return false }
+    private func isElement(_ t: SwlType, of me: SwlType) -> Bool {
+        guard types.kind(t) == .member, types.typeOperand(t, 0) == me else { return false }
+        let assoc = sema.decls[Int(types.payload(t))], name = types.text(assoc.name)
+        return name == "Element" && assoc.parent === proto("Sequence") || name == "ArrayLiteralElement" && assoc.parent === proto("ExpressibleByArrayLiteral")
+    }
+    /// When a constraint was made, or when the last variable in it got its type.
+    private func lastChange(_ id: Int32) -> Int32 {
+        guard id >= 0 else { return 0 }
         let o = origins[Int(id)]
-        return o.areOpen && (resolved(o.a) != me || resolved(o.b) != me)
+        var out = o.at, stack = [o.a, o.b], steps = 0
+        while let t = stack.popLast() {
+            if t.id < 0 || !hasVariables(t) { continue }
+            steps += 1
+            if steps > 256 { break }
+            if types.kind(t) == .variable {
+                let v = vars[find(index(t))]
+                if !v.fixed.isNone { out = max(out, v.fixedAt); stack.append(v.fixed) }
+            } else { types.forEachOperand(t) { stack.append($0) } }
+        }
+        work += steps / 16
+        return out
     }
 
     private func relational(_ id: Int32, _ c: SwlConstraint, _ me: SwlType, _ options: SwlVarOptions, _ out: inout SwlBindingSet, _ potential: inout [SwlBinding]) {
@@ -139,6 +173,9 @@ extension SwlExprChecker {
                 return
             }
             if isVariable(a), vars[index(a)].closure >= 0, !vars[index(a)].isTap { out.isDelayed = true; return }
+            if c.kind == .bind || c.kind == .equal {
+                if isElement(a, of: me) { out.elementTypes.append(b) } else if isElement(b, of: me) { out.elementTypes.append(a) }
+            }
             let ra = isVariableOrMember(a), rb = isVariableOrMember(b)
             if ra || rb, isIntroduced(out.variable, to: id) {
                 // Under a function, tuple or optional the direction still tells something.
@@ -176,7 +213,7 @@ extension SwlExprChecker {
                 if c.kind == .bindParam, b == me { out.isParameterUse = true }
             case .chainBase: out.equivalentTo.append(index(other))
             case .optionalObject:
-                if kind == .supertypes { out.hasAdjacent = true; if self.options(other).contains(.lvalue) { out.isDelayed = true } }
+                if kind == .supertypes { out.hasAdjacent = true; if self.options(other).contains(.lvalue) { out.isDelayed = true; out.mayBeLValue = true } }
             default: break
             }
             return
@@ -237,7 +274,7 @@ extension SwlExprChecker {
     /// Whether a variable, or one merged into it, is what a closure gives.
     private func isClosureResult(_ v: Int) -> Bool { vars.indices.contains { vars[$0].loc.part == .closureResult && find($0) == v } }
     /// The value of a closure's only expression, or of an `if` expression's branch.
-    func isImplied(_ loc: SwlLoc) -> Bool { loc.part == .contextual && body[loc.node].flags.contains(.impliedResult) }
+    func isImplied(_ loc: SwlLoc) -> Bool { (loc.part == .contextual || loc.part == .branch) && body[loc.node].flags.contains([.impliedResult, .onlyResult]) }
 
     // MARK: Putting them together
 
@@ -415,7 +452,7 @@ extension SwlExprChecker {
         let isClosure = vars[s.variable].closure >= 0 && !vars[s.variable].isTap
         let count = s.bindings.count + s.literals.reduce(0) { $0 + ($1.isViable ? 1 : 0) }
         let some = count > 0 ? count : isClosure ? 1 : 0
-        let existential = !s.bindings.isEmpty && s.bindings.allSatisfy { $0.kind == .subtypes && types.kind($0.type) == .existential }
+        let existential = !s.bindings.isEmpty && !s.literals.contains { $0.isViable } && s.bindings.allSatisfy { $0.kind == .subtypes && types.kind($0.type) == .existential }
         var literal: UInt8 = 0
         for l in s.literals where l.isViable {
             let name = types.text(sema.decls[Int(l.proto)].name)
@@ -625,6 +662,7 @@ extension SwlExprChecker {
     func openUnbound(_ type: SwlType, _ loc: SwlLoc) -> SwlType {
         guard isUnbound(type) else { return type }
         let d = decl(type)
+        if d === sema.placeholder { return fresh(loc.with(.parameter), [.noescape, .subtype]) }
         let params = sema.contextParams(of: d)
         var args = (0..<types.operandCount(type)).map { types.typeOperand(type, $0) }
         for i in args.count..<params.count {
@@ -637,6 +675,50 @@ extension SwlExprChecker {
         }
         if d.kind == .typealias { return reduce(sema.substitute(sema.underlyingType(of: d), params, args)) }
         return types.nominal(d, args)
+    }
+    /// `some P<X>` in a type as variables for what is behind it, with what that has to be.
+    func openOpaques(in type: SwlType, _ loc: SwlLoc) -> SwlType {
+        var made: [SwlType: SwlType] = [:]
+        let me = types.param(0, 0)
+        return types.transform(type) { t in
+            guard self.types.kind(t) == .opaque else { return nil }
+            if let known = made[t] { return known }
+            let v = self.fresh(loc.with(.parameter, made.count), [.subtype, .noescape])
+            made[t] = v
+            let owner = self.sema.decls[Int(self.types.payload(t))], index = Int(self.types.operand(t, 0))
+            guard index < owner.opaqueConstraints.count else { return v }
+            let constraint = owner.opaqueConstraints[index]
+            for r in self.sema.opaqueSignature(t)?.signature.requirements ?? [] {
+                func here(_ x: SwlType) -> SwlType { x.isNone ? x : self.types.transform(x) { $0 == me ? v : nil } }
+                switch r.kind {
+                case .conformance: self.requireConformance(v, r.proto!, loc)
+                case .superclass: self.require(.subtype, v, r.type, loc)
+                case .layout: self.add(SwlConstraint(kind: .classLayout, a: v, b: .none, loc: loc), active: true)
+                case .sameType: self.require(.bind, here(r.subject), here(r.type), loc)
+                }
+            }
+            if self.types.kind(constraint) == .existential {
+                // The type that a member has is written in the declaration's own terms.
+                for m in self.types.existentialMembers(constraint) { self.require(.bind, self.types.transform(m.member) { $0 == me ? v : nil }, m.type, loc) }
+            }
+            return v
+        }
+    }
+    /// The declaration's own type parameters in a type as variables, with what is required
+    /// of those.
+    func openParameters(in type: SwlType, _ loc: SwlLoc) -> SwlType {
+        let params = sema.contextParams(of: context)
+        var used: [SwlDecl] = [], args: [SwlType] = []
+        for p in params where types.contains(type, { $0 == sema.type(of: p) }) {
+            let v = fresh(loc.with(.parameter, used.count), .noescape)
+            vars[index(v)].param = p.id
+            used.append(p); args.append(v)
+        }
+        for r in signature?.requirements ?? [] {
+            func isOpen(_ t: SwlType) -> Bool { !t.isNone && types.contains(t) { t in used.contains { sema.type(of: $0) == t } } }
+            if isOpen(r.subject) || isOpen(r.type) { require(r, used, args, loc) }
+        }
+        return sema.substitute(type, used, args)
     }
     func openUnbounds(in type: SwlType, _ loc: SwlLoc) -> SwlType {
         types.transform(type) { t in self.isUnbound(t) ? self.openUnbound(t, loc) : nil }

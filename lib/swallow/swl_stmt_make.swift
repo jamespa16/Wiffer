@@ -41,11 +41,18 @@ extension SwlExprChecker {
             locals[offset(d.position)] = made
         }
         var out: [Int32] = []
+        let first = scopes.count, firstLocal = localIDs.count
         for item in list {
             if case .decl(let d) = item.item {
                 if let v = d.as(VariableDeclSyntax.self) { out += make(variables: v) }
                 else { for decl in locals[offset(d.position)] ?? [] { out.append(localDecl(decl, span(d))) } }
             } else { out += make(item: item) }
+        }
+        // Every local declaration in here, however deep, can use the variables after it.
+        if firstLocal < localIDs.count, first < scopes.count {
+            var block = SwlLocalBlock(first: localIDs[firstLocal], last: localIDs.last!)
+            for entry in scopes[first...] where entry.decl.kind == .variable { block.variables[entry.name] = entry }
+            if !block.variables.isEmpty { localBlocks.append(block) }
         }
         return out
     }
@@ -64,6 +71,7 @@ extension SwlExprChecker {
         body[id].decl = decl.id
         localHome[id] = closure
         snapshots[id] = scopes
+        localIDs.append(id)
         return id
     }
     func make(block: CodeBlockSyntax) -> Int32 {
@@ -389,6 +397,18 @@ extension SwlExprChecker {
         out.append(body[at].kind == .none ? -1 : at)
         return out
     }
+    /// The value of a closure's only expression, and of its branches if it is a statement.
+    func markResults(_ value: Int32) {
+        var stack = [value]
+        while let v = stack.popLast() {
+            body[v].flags.insert(.onlyResult)
+            guard body[v].kind == .ifExpr || body[v].kind == .switchExpr else { continue }
+            for block in branches(body[v].first) where block >= 0 {
+                guard let last = body.children(block).last, body[last].kind == .thenStmt, body[last].first >= 0, body[body[last].first].flags.contains(.impliedResult) else { continue }
+                stack.append(body[last].first)
+            }
+        }
+    }
     /// An `if` or `switch` statement as an expression.
     func whole(_ statement: Int32, _ range: SwlRange) -> Int32 {
         let kind: SwlNodeKind = body[statement].kind == .ifStmt ? .ifExpr : .switchExpr
@@ -504,6 +524,7 @@ extension SwlExprChecker {
             case .memberAccessExpr(let m): return offset(m.declName.baseName.positionAfterSkippingLeadingTrivia)
             case .functionCallExpr(let c): e = c.calledExpression
             case .subscriptCallExpr(let s): return offset(s.leftSquare.positionAfterSkippingLeadingTrivia)
+            case .postfixOperatorExpr(let p): return offset(p.operator.positionAfterSkippingLeadingTrivia)
             case .forceUnwrapExpr(let f): return offset(f.exclamationMark.positionAfterSkippingLeadingTrivia)
             default: return offset(e.positionAfterSkippingLeadingTrivia)
             }
@@ -565,7 +586,12 @@ extension SwlExprChecker {
     }
     /// The enum element that `.a` or `E.a` could be.
     private func element(of e: MemberAccessExprSyntax) -> (SwlName, SwlDecl?, SwlType)? {
-        guard case .identifier = e.declName.baseName.tokenKind else { return nil }
+        switch e.declName.baseName.tokenKind {
+        case .identifier: break
+        // `case .self`: the name needs no backquotes where only a case can be.
+        case .keyword(.self), .keyword(.Self): if e.base != nil { return nil }
+        default: return nil
+        }
         let name = sema.name(e.declName.baseName)
         guard let base = e.base else { return (name, nil, .none) }
         guard let type = type(of: base), !type.isError, let nominal = nominal(type), nominal.kind == .enum,

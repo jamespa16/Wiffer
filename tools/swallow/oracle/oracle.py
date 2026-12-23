@@ -103,7 +103,16 @@ def normal(s, modules=('Swift',)):
         if i < 0: break
         s = s[:i] + s[balanced(s, i):]
     s = s.replace('_: ', '')
-    s = re.sub(r'<<opaque return type of ([\w.]+).*? -> some>>', r'<<opaque return type of \1>>', s)
+    # A local type of a function that a variable's initial value calls first: the same name.
+    s = s.replace('variable initialization expression of ', '')
+    s = re.sub(r'<<opaque return type of ([\w.]+)(?:(?!>>\.\d).)*>>(?=\.\d)', r'<<opaque return type of \1>>', s)
+    # `(<<...>>.0).Type` where a parameter's type has them, `<<...>>.0.Type` elsewhere.
+    s = re.sub(r'\((<<opaque return type of [\w.]+>>\.\d+(?:\.\w+)*)\)(?=[.?])', r'\1', s)
+    # The protocol in the name of an associated type of it.
+    while True:
+        t = re.sub(r'(>>\.\d+(?:\.\w+)*?)\.(?:Swift|main)\.\w+\.(?=\w)', r'\1.', s)
+        if t == s: break
+        s = t
     s = re.sub(r'\(([^\s()]+) in _[0-9A-F]+\)', r'\1', s)
     def member(m):
         parts, out = m.group(2).split('.')[1:], m.group(1)
@@ -237,7 +246,7 @@ class AST:
         if kind == 'extension': fact('extends', self.nominal(self.t.type(d['extended_type'])))
         g = d.get('generic_signature')
         if g and kind not in ('protocol', 'extension'):
-            reqs = [self.requirement(r) for r in g['generic_reqs']]
+            reqs = [self.requirement(r) for r in g.get('generic_reqs', [])]
             fact('signature', '<' + ', '.join(self.t.type(p) for p in g['generic_params']) + (' where ' + ', '.join(reqs) if reqs else '') + '>')
         inherits = d.get('inherits', {})
         for c in inherits.get('conformances', []):
@@ -285,7 +294,7 @@ class AST:
     def function(self, d, kind, fact):
         g = d.get('generic_signature')
         if kind == 'accessor' and g:
-            reqs = [self.requirement(r) for r in g['generic_reqs']]
+            reqs = [self.requirement(r) for r in g.get('generic_reqs', [])]
             fact('signature', '<' + ', '.join(self.t.type(p) for p in g['generic_params']) + (' where ' + ', '.join(reqs) if reqs else '') + '>')
         # A coroutine's type has what it yields instead.
         if not any(d.get(k) for k in ('_read', '_modify', 'yielding_borrow', 'yielding_mutate')): fact('params', self.params(d))

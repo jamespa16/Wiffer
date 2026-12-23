@@ -73,7 +73,9 @@ extension SwlExprChecker {
         switch types.kind(t) {
         case .nominal: return decl(t).kind == .class ? sema.superclassType(of: t) : .none
         case .dynamicSelf: return types.typeOperand(t, 0)
-        case .param, .member: return signature?.superclass(of: t) ?? .none
+        case .param, .member, .opaque:
+            if types.isTypeParameter(t) { return signature?.superclass(of: t) ?? .none }
+            return sema.opaqueSignature(t).map { $0.signature.superclass(of: $0.type) } ?? .none
         case .existential: return sema.superclass(ofExistential: t)
         case .opened: return superclass(types.typeOperand(t, 0))
         default: return .none
@@ -103,7 +105,8 @@ extension SwlExprChecker {
             let proto = sema.decls[Int(id)]
             if types.kind(a) == .existential {
                 if types.existentialProtocols(a).contains(where: { $0 == id || sema.inherits(sema.decls[Int($0)], from: proto) }) { continue }
-                if types.operand(a, 0) >= 0, conforms(SwlType(id: types.operand(a, 0)), proto) { continue }
+                let up = self.superclass(a)
+                if !up.isNone, conforms(up, proto) { continue }
                 if sema.isSendable(proto) || sema.isInvertible(proto) { continue }
                 return false
             }
@@ -145,7 +148,7 @@ extension SwlExprChecker {
             case .function:
                 if !canConvert(result(a), result(b), pattern) { return false }
                 let x = types.functionParams(a), y = types.functionParams(b)
-                if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && isVariableOrMember(y[0].type) }
+                if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }
                 for (p, q) in zip(x, y) {
                     if p.flags.contains(.inout) != q.flags.contains(.inout) || p.flags.contains(.variadic) != q.flags.contains(.variadic) { return false }
                     if p.flags.contains(.inout) { if isLikelyExact(p.type, q.type, pattern) == false { return false } }
@@ -229,8 +232,12 @@ extension SwlExprChecker {
             return ka == kb && argument(a, 0) == argument(b, 0) ? a : join(rvalue(a), rvalue(b), &isFar)
         }
         if ka != kb {
-            if ka == .anyHashable { return a }
-            if kb == .anyHashable { return b }
+            if ka == .anyHashable || kb == .anyHashable {
+                guard let hashable = sema.known("Hashable"), conforms(ka == .anyHashable ? b : a, hashable) else { return far() }
+                return ka == .anyHashable ? a : b
+            }
+            if ka == .existentialMetatype, kb == .metatype, fits(argument(b, 0), existential: argument(a, 0)) { return a }
+            if kb == .existentialMetatype, ka == .metatype, fits(argument(a, 0), existential: argument(b, 0)) { return b }
             return far()
         }
         switch ka {
@@ -247,11 +254,17 @@ extension SwlExprChecker {
             let x = types.tupleElements(a), y = types.tupleElements(b)
             guard x.count == y.count else { return far() }
             var out: [(type: SwlType, label: SwlName)] = []
+            let hasLabels = x.contains { !$0.label.isEmpty } && y.contains { !$0.label.isEmpty }
             for (p, q) in zip(x, y) {
                 guard let t = join(p.type, q.type, &isFar) else { return nil }
-                out.append((t, p.label == q.label ? p.label : p.label.isEmpty ? q.label : q.label.isEmpty ? p.label : .empty))
+                out.append((t, hasLabels ? p.label : .empty))
             }
             return types.tuple(out)
+        case .metatype:
+            let x = argument(a, 0), y = argument(b, 0)
+            func isCovariant(_ t: SwlType) -> Bool { behavior(t) == .class || types.isTypeParameter(t) || types.kind(t) == .opened || types.kind(t) == .opaque || types.kind(t) == .member }
+            guard let t = isCovariant(x) && isCovariant(y) ? join(x, y, &isFar) : far() else { return nil }
+            return types.make(types.kind(t) == .existential ? .existentialMetatype : .metatype, 0, [t.id])
         case .function:
             if canConvert(a, b) { return b }
             return canConvert(b, a) ? a : far()
