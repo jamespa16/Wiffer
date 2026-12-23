@@ -284,6 +284,18 @@ extension SgnEmitter {
         a.accessorKind = kind
         a.storage = d
         a.modifiers = d.modifiers.intersection([.static, .class, .final]).union(.implicit)
+        // One made for others changes `self` only if they do.
+        func changes(_ kinds: [SwlAccessorKind]) -> Bool? {
+            guard let g = d.accessors.first(where: { kinds.contains($0.accessorKind) }) else { return nil }
+            sema.resolveInterface(g)
+            return g.selfFlags.contains(.inout)
+        }
+        if !d.isStatic, d.isInTypeContext, kind == .read || kind == .modify {
+            let get = changes([.get, .read, .yieldingBorrow, .borrow, .unsafeAddress]) ?? false
+            if kind == .read { if get { a.modifiers.insert(.mutating) } } else if let set = changes([.set, .modify, .yieldingMutate, .mutate, .unsafeMutableAddress]) {
+                a.modifiers.insert(get || set ? .mutating : .nonmutating)
+            }
+        }
         accessorTable[key] = a
         sema.resolveInterface(a)
         if kind == .get, d.modifiers.contains(.lazy), !d.isStatic, d.parent?.selfNominal?.kind != .class { a.selfFlags = .inout }
