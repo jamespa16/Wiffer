@@ -21,6 +21,7 @@ func slrOptimize(_ p: SlrProgram, verify: Bool, silgen: String? = nil) -> Bool {
         o.preservesDebugInfo = true
         o.linkedFunctions = names.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
     } else { o.assertConfiguration = .Release }
+    o.enableStackProtection = false      // swiftc's driver asks for it on other systems only
     o.verifyEach = getenv("SILROUTE_VERIFY") != nil
     if let s = getenv("SILROUTE_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     if let s = getenv("SILROUTE_DISABLE") { o.disabledPasses = String(cString: s).split(separator: ",").map { String($0) } }
@@ -33,7 +34,9 @@ func slrOptimize(_ p: SlrProgram, verify: Bool, silgen: String? = nil) -> Bool {
     var start = clock()
     if let library {
         // Mandatory passes run on every function.
+        p.loader.declaresVariables = true
         for f in p.defined { _ = p.load(f) }
+        p.loader.declaresVariables = false
         library.attach(m, p.loader)
     } else { m.loadReachable { p.load($0) } }
     slrCount("loaded", module, start)

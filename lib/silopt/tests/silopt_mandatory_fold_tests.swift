@@ -142,4 +142,21 @@ func stTestFolding(_ t: Tests) {
     """
     t.equal(said(branch, ["diagnose-unreachable"], [:]), "9: will never be executed | 7: condition always evaluates to false", "a condition")
     t.equal(said(branch, ["diagnose-unreachable"], [7: NsilSourceNode(.statementCondition)]), "", "#available")
+
+    t.section("dataflow-diagnostics: a missing return")
+    let end = """
+    sil [ossa] @f : $@convention(thin) () -> Builtin.Int1 {
+    bb0:
+      cond_br undef, bb1, bb2
+    bb1:
+      return undef : $Builtin.Int1
+    bb2:
+      unreachable
+    }
+    """
+    var node = NsilSourceNode(.functionEnd, type: "Int")
+    t.equal(said(end, ["dataflow-diagnostics"], [9: node]), "9: missing return in closure expected to return 'Int'", "a closure")
+    node.text = "global function"
+    t.equal(said(end, ["dataflow-diagnostics"], [9: node]), "9: missing return in global function expected to return 'Int'", "a function")
+    t.equal(said(end, ["dataflow-diagnostics"], [:]), "", "any other unreachable")
 }

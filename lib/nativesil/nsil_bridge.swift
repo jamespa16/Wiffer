@@ -438,7 +438,13 @@ public struct BridgedFunction {
     let k = node.nsilDeclRef?.kind
     return k == .destroyer || k == .deallocator || k == .isolatedDeallocator
   }
-  public func isDestructor() -> Bool { decl is DestructorDecl }
+  /// SIL text has no declarations, but the name says it: `$s…fd`, `$s…fD`.
+  public func isDestructor() -> Bool {
+    if decl is DestructorDecl { return true }
+    let s = getName()
+    guard let n = s.data, s.count > 4 else { return false }
+    return n[0] == 0x24 && n[s.count - 2] == 0x66 && n[s.count - 1] | 0x20 == 0x64
+  }
   public func isImplicit() -> Bool { flag(.isImplicit) || (decl?.nsilFlags.contains(.isImplicit) ?? false) }
   public func getDeclRef() -> BridgedDeclRef {
     node.nsilDeclRef ?? BridgedDeclRef(node.module.ast.missingDecl, .function)
@@ -563,7 +569,7 @@ public struct BridgedFunction {
   public func isWithoutActuallyEscapingThunk() -> Bool { flag(.isWithoutActuallyEscapingThunk) }
   public func needsStackProtection() -> Bool { flag(.needsStackProtection) }
   public func setNeedStackProtection(_ b: Bool) { node.flags.set(.needsStackProtection, b) }
-  public func shouldOptimize() -> Bool { !flag(.hasOptimizeNone) }
+  public func shouldOptimize() -> Bool { !flag(.hasOptimizeNone) && node.module.optimizes }
   public func isReferencedInModule() -> Bool { node.refCount != 0 }
   public func wasDeserializedCanonical() -> Bool { flag(.wasDeserializedCanonical) }
   public func isResilientNominalDecl(_ d: BridgedDeclObj) -> Bool {

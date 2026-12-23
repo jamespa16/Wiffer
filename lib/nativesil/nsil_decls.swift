@@ -502,6 +502,7 @@ public struct BridgedLangOptions {
 public enum BridgedFeature: UInt8 {
   case Embedded, NoncopyableGenerics, LifetimeDependence, Lifetimes, AddressableTypes, AddressableParameters
   case OpaqueArchetypes, StaticExclusiveOnly, CoroutineAccessors, RawLayout, DifferentiableProgramming
+  case ConsumeSelfInDeinit, MoveOnlyPartialReinitialization
 }
 
 public struct BridgedDeclContext {
@@ -659,6 +660,10 @@ public struct NsilSourceNode {
     /// What isn't an expression in the condition of `if`, `guard` or `while`: `#available`.
     case statementCondition
     case `switch`
+    /// Where a function's body ends, with the type that it should have returned; `text` is what
+    /// kind of declaration it is ("global function"), empty for a closure. The `unreachable`
+    /// that SILGen puts there is an error if it can be reached.
+    case functionEnd
   }
   public var kind: Kind
   /// Of an expression, as the user writes it; and those of a call's arguments.

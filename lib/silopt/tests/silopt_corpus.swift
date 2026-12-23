@@ -63,6 +63,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
                 return nil
             }
         }
+        options.enableStackProtection = false      // the driver asks for it on other systems only
+        if getenv("SILOPT_VERBOSE") != nil { l.module.ast.diagnosticHandler = { print("    \($0.message)") } }
         let m = SoptPassManager(l.module, options)
         // Functions that are wrong before the pass say nothing about it.
         var wrong: Set<String> = []
@@ -78,7 +80,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if !isChanged { return }
             if let f { changed.insert(f.name.string); m.verify(f) } else { changed.insert("module"); m.verifyModule() }
         }
-        for u in m.run(named: stExpand(run.passes)) { r.example = "no pass " + u; r.bad += 1 }
+        if run.passes == ["@onone"] { print("    not here: " + m.run(pipelines: SoptPipelines.diagnostic(optimizing: false)).joined(separator: " ")) }
+        else { for u in m.run(named: stExpand(run.passes)) { r.example = "no pass " + u; r.bad += 1 } }
         r.files += 1
         if let b = bodies, b.loaded + b.errors.count > 0 {
             print("    \(r.name): \(b.loaded) functions of the library loaded, \(b.errors.count) errors \(b.errors.first ?? "")")
@@ -93,7 +96,9 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         }
         if linked != nil { for f in l.module.functions { print("    \(f.isDefinition ? "has" : "declares") \(f.name.string)") } }
         if let out = getenv("SILOPT_OUT") {
-            _ = hostWriteFile(String(cString: out), SldPrinter(l).text(declarations: items.filter { i in
+            let printer = SldPrinter(l)
+            printer.printsTypes = true
+            _ = hostWriteFile(String(cString: out), printer.text(declarations: items.filter { i in
                 switch i { case .declaration, .imports: return true; default: return false }
             }))
         }
@@ -160,6 +165,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
         for (i, g) in groups.enumerated() {
             host_guard_label("silopt: \(g[0]) on \(path)")
             run.passes = g
+            run.declaresVariables = g == ["@onone"] || getenv("SILOPT_ONONE") != nil
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
                              "-wmo", "-module-name", run.moduleName, "%s",
                              // Raw SIL leaks in blocks that end in unreachable; our verifiers know that.

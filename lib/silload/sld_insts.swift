@@ -819,6 +819,15 @@ extension SldLoader {
         if !text.isEmpty { parts.append(text) }
         r.fragments = parts.map { interned(Array($0.utf8)) }
         s.variable = r
+        if declaresVariables && !v.name.isEmpty {
+            var d = variableDecls[v.name] ?? (nil, nil)
+            let old = v.isLet ? d.let : d.var
+            s.decl = old ?? ast.makeVar(ctx.string(v.name), in: main, type: BridgedASTType(type: nil), isLet: v.isLet)
+            if old == nil {
+                if v.isLet { d.let = s.decl as? VarDecl } else { d.var = s.decl as? VarDecl }
+                variableDecls[v.name] = d
+            }
+        }
     }
 
     /// `transform { ... }`: the block that computes the variable from the operands.

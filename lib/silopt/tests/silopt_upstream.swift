@@ -82,6 +82,8 @@ struct StUpstreamRun {
     var incompleteLifetimes = false
     var opaqueValues = false, wholeModule = false
     var features: [BridgedFeature] = []
+    /// The program's variables have declarations (SldLoader.declaresVariables).
+    var declaresVariables = false
     /// The file says that its SIL is not valid before the passes.
     var moduleName = "main"
     var verifiesInput = true
@@ -127,6 +129,8 @@ struct StUpstreamRun {
         case "AddressableParameters": features.append(.AddressableParameters)
         case "RawLayout": features.append(.RawLayout)
         case "CoroutineAccessors": features.append(.CoroutineAccessors)
+        case "MoveOnlyPartialReinitialization": features.append(.MoveOnlyPartialReinitialization)
+        case "ConsumeSelfInDeinit": features.append(.ConsumeSelfInDeinit)
         case "StaticExclusiveOnly": features.append(.StaticExclusiveOnly)
         default: break
         }
@@ -308,7 +312,10 @@ func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _
     if run.opaqueValues { l.module.hasLoweredAddresses = false }
     l.module.isWholeModule = run.wholeModule
     l.module.ast.features = run.features
-    body(l, l.load(items))
+    l.declaresVariables = run.declaresVariables
+    let errors = l.load(items)
+    l.declaresVariables = false
+    body(l, errors)
     withExtendedLifetime(l) {}
 }
 
