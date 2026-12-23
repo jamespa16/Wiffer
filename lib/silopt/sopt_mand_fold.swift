@@ -99,6 +99,9 @@ struct SoptFolder {
     case .Add, .Sub, .Mul, .And, .Or, .Xor, .Shl, .LShr, .AShr:
       guard let x, let y else { return nil }
       if id == .Shl || id == .LShr || id == .AShr, y.bits >= UInt128(x.width) {
+        // Not only if `diagnoses`: upstream says so in the performance passes, too, and even if
+        // the shift is in a branch that never runs. It takes Builtin.shl itself to see that:
+        // the standard library's operators are made so that they never shift too far.
         report(.shifting_all_significant_bits, at: r!)
         return nil
       }

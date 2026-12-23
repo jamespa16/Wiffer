@@ -124,6 +124,42 @@ func stTestFolding(_ t: Tests) {
             "13: integer literal '-1' overflows when stored into unsigned 'Builtin.Int8' | 9: integer overflows when converted from signed 'Builtin.Int64' to unsigned 'Builtin.Int8' | "
             + "7: arithmetic operation '100 + 100' (on signed 8-bit integer type) results in an overflow", "without")
 
+    // swiftc says so as well, although the branch never runs: with -Onone if the callee is
+    // transparent, with -Osize for any that is inlined.
+    t.section("a shift by too much where it never runs")
+    func shifting(_ attribute: String, by n: Int) -> String {
+        """
+        sil \(attribute)[ossa] @shift : $@convention(thin) (Builtin.Int64, Builtin.Int64) -> Builtin.Int64 {
+        bb0(%0 : $Builtin.Int64, %1 : $Builtin.Int64):
+          %2 = integer_literal $Builtin.Int64, 64
+          %3 = builtin "cmp_slt_Int64"(%1, %2) : $Builtin.Int1
+          cond_br %3, bb1, bb2
+        bb1:
+          %5 = builtin "shl_Int64"(%0, %1) : $Builtin.Int64
+          br bb3(%5)
+        bb2:
+          %7 = integer_literal $Builtin.Int64, 0
+          br bb3(%7)
+        bb3(%9 : $Builtin.Int64):
+          return %9
+        }
+        sil [ossa] @f : $@convention(thin) () -> Builtin.Int64 {
+        bb0:
+          %0 = integer_literal $Builtin.Int64, 5
+          %1 = integer_literal $Builtin.Int64, \(n)
+          %2 = function_ref @shift : $@convention(thin) (Builtin.Int64, Builtin.Int64) -> Builtin.Int64
+          %3 = apply %2(%0, %1) : $@convention(thin) (Builtin.Int64, Builtin.Int64) -> Builtin.Int64
+          return %3
+        }
+        """
+    }
+    let tooFar = "20: shift amount is greater than or equal to type size in bits"
+    for (attribute, passes, name) in [("[transparent] ", ["mandatory-inlining", "diagnostic-constant-propagation"], "-Onone, transparent"),
+                                      ("", ["mandatory-inlining", "diagnostic-constant-propagation"], "-Onone"), ("", ["inline", "performance-constant-propagation"], "-Osize")] {
+        t.equal(said(shifting(attribute, by: 70), passes, [:]), name == "-Onone" ? "" : tooFar, name)
+        t.equal(said(shifting(attribute, by: 63), passes, [:]), "", name + ", not too far")
+    }
+
     t.section("diagnose-unreachable: conditions and casts")
     let branch = """
     sil @g : $@convention(thin) () -> ()

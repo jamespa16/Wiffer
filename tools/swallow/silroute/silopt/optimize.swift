@@ -75,8 +75,13 @@ func slrOptimize(_ p: SlrProgram, silgen: String? = nil, watchesCalls: Bool) -> 
         }
     }
     start = clock()
-    let missing = m.run(pipelines: silgen != nil ? SoptPipelines.diagnostic(optimizing: false) : SoptPipelines.performance())
-        + m.run(pipelines: SoptPipelines.lowering())
+    // The passes' errors are the program's: there is no object then, as with swiftc.
+    module.ast.diagnosticHandler = { d in
+        let at = d.filePosition.map { "\(String($0.path)):\($0.line):\($0.column): " } ?? ""
+        print(at + (d.id.severity == .error ? "error: " : d.id.severity == .note ? "note: " : "warning: ") + d.message)
+    }
+    var missing = m.run(pipelines: silgen != nil ? SoptPipelines.diagnostic(optimizing: false) : SoptPipelines.performance())
+    if !module.ast.hadError { missing += m.run(pipelines: SoptPipelines.lowering()) }
     library?.detach()
     for e in (library?.errors ?? []).prefix(20) { print("library: " + e) }
     slrCount("optimized", module, start)
@@ -91,7 +96,7 @@ func slrOptimize(_ p: SlrProgram, silgen: String? = nil, watchesCalls: Bool) -> 
         _ = hostWriteFile(String(cString: path), SldPrinter(p.loader).text())
     }
     p.optimized = module.functions.filter { $0.isDefinition }
-    return m.errors.isEmpty && m.lostCalls.isEmpty
+    return m.errors.isEmpty && m.lostCalls.isEmpty && !module.ast.hadError
 }
 
 /// Instructions without debug_value, calls, and reference counting.
