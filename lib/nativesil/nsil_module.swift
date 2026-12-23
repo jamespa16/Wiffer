@@ -446,6 +446,8 @@ public class NsilFunctionNode: NsilObject {
   /// What upstream's comments say about the declaration: its actor isolation and C name.
   public final var nsilIsolation = BridgedStringRef()
   public final var nsilClangName = BridgedStringRef()
+  /// The demangled symbol, if the text says it. Only for naming what a call returns.
+  public final var nsilDemangledName = BridgedStringRef()
   /// `!function_entry_count(n)`
   public final var nsilEntryCount: UInt64? = nil
   /// Only something like a debug scope refers to it; the module doesn't say what it is.
