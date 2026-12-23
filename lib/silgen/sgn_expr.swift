@@ -684,12 +684,14 @@ extension SgnFunction {
         guard let failure = optionalDests.last else { throw error("internal error: `?` outside of a chain") }
         let v = try plusOne(given), t = v.type
         let yes = makeBlock(), no = makeBlock()
-        let had = v.hasCleanup, x = try forward(v)
+        let had = v.hasCleanup, inMemory = t.isAddress(), x = inMemory ? v.value! : try forward(v)
         try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
         block = no
+        // What is in memory is destroyed there, too.
         try branchThroughCleanups(failure)
         block = yes
-        if t.isAddress() {
+        if inMemory {
+            _ = try forward(v)
             let p = try enumPayload(had ? .uncheckedTakeEnumDataAddrInst : .uncheckedInPlaceEnumDataAddrInst, x, someIndex)
             return had && !isTrivial(p) ? SgnValue(p, push(.destroy(p))) : SgnValue(p)
         }

@@ -440,6 +440,10 @@ extension SgnEmitter {
             let p = sema.params(of: d)[Int(c.index)]
             // What it returns outlives the call.
             s.result = types.sgnEscaping(p.type)
+            // One for a generic parameter has its value's own type.
+            if types.flags(p.type).contains(.hasParam), let b = sema.checkDefaultArgument(of: d, Int(c.index)), b.root >= 0, !b.hasErrors {
+                s.result = types.sgnEscaping(reduced(sgnObject(b[b.root].type, types)))
+            }
         case .initialValue: s.result = reduced(sgnObject(patternType(of: d) ?? sema.valueType(of: d), types)); if d.modifiers.contains(.lazy) { s.result = sema.optional(s.result) }
         case .closure, .entryPoint: break
         }
