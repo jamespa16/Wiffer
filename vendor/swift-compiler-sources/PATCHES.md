@@ -102,4 +102,6 @@ within a module.
   CommonSubexpressionElimination): questions that most
   instructions answer in the same way go to `lib/silopt/sopt_fast.swift` first,
   before a chain of casts or a lazy sequence. The results are the same.
+- **call-log** (OptUtils): erasing the instructions of a block that nothing reaches is no loss of
+  calls (lib/nativesil/nsil_calls.swift).
 - **reflection**, **short-description**, **print**, **test-registry**: as above.

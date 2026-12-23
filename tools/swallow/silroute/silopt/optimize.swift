@@ -6,7 +6,8 @@
 // SILROUTE_DISABLE=<names> leaves some out. SILROUTE_FUNCTION=<symbol> prints that function
 // before the first pass and after each that changes it.
 
-func slrOptimize(_ p: SlrProgram) -> Bool {
+/// `watchesCalls`: a call that a pass erases without a reason is an error.
+func slrOptimize(_ p: SlrProgram, watchesCalls: Bool) -> Bool {
     let module = p.loader.module
     var o = SoptOptions()
     o.assertConfiguration = .Release
@@ -21,6 +22,7 @@ func slrOptimize(_ p: SlrProgram) -> Bool {
         return SoptOptions.Layout(size: l.size, alignment: l.align, stride: l.stride, isBitwiseTakable: true)
     }
     let m = SoptPassManager(module, o)
+    m.watchesCalls = watchesCalls
     var start = clock()
     m.loadReachable { p.load($0) }
     slrCount("loaded", module, start)
@@ -56,13 +58,14 @@ func slrOptimize(_ p: SlrProgram) -> Bool {
         print("not here: " + missing.joined(separator: " "))
         for (n, t) in times.sorted(by: { $0.value.micros > $1.value.micros }).prefix(40) { print("  \(t.micros / 1000) ms in \(t.runs) runs of \(n), \(t.changes) with changes") }
     }
+    for l in m.lostCalls.prefix(20) { print("\(l.pass) lost a call of @\(l.callee) in @\(l.caller)") }
     for e in m.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
     if let path = getenv("SILROUTE_DUMP") {
         // Without the Swift declarations: the input's first part.
         _ = hostWriteFile(String(cString: path), SldPrinter(p.loader).text())
     }
     p.optimized = module.functions.filter { $0.isDefinition }
-    return m.errors.isEmpty
+    return m.errors.isEmpty && m.lostCalls.isEmpty
 }
 
 /// Instructions without debug_value, calls, and reference counting.

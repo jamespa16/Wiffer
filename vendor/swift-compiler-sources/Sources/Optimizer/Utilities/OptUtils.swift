@@ -908,12 +908,14 @@ extension BasicBlock {
     for arg in arguments {
       arg.uses.replaceAll(with: Undef.get(type: arg.type, context), context)
     }
+    context._bridged.erasesUnreachable(true)
     for inst in instructions.reversed() {
       for result in inst.results {
         result.uses.replaceAll(with: Undef.get(type: result.type, context), context)
       }
       context.erase(instruction: inst)
     }
+    context._bridged.erasesUnreachable(false)
   }
 }
 

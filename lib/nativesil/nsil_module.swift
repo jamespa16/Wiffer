@@ -16,6 +16,8 @@ public final class NsilModule {
 
   var operandPool = NsilArrayPool<NsilOperand>()
   var successorPool = NsilArrayPool<NsilSuccessor>()
+  /// Set: what becomes of calls is written down.
+  public var callLog: NsilCallLog? = nil
   var deleted: [SwiftObject] = []           // instructions
   var deletedValues: [SwiftObject] = []     // arguments and blocks
   public internal(set) var liveInstructions = 0

@@ -230,6 +230,8 @@ public struct BridgedContext {
   public func eraseInstruction(_ i: BridgedInstruction, _ salvageDebugInfo: Bool) {
     native.erase(i, salvageDebugInfo: salvageDebugInfo)
   }
+  /// Around the erasure of a block's instructions one by one: nothing reaches the block.
+  public func erasesUnreachable(_ on: Bool) { module.callLog?.blocksInErasure += on ? 1 : -1 }
   public func eraseBlock(_ b: BridgedBasicBlock) {
     let f = b.getFunction()
     if f.hasOwnership() { f.obj.getAs(NsilFunctionNode.self).needBreakInfiniteLoops = true }

@@ -365,6 +365,7 @@ public final class SoptPassManager {
     let context = SoptContext(self, function: f)
     pass.run(BridgedFunctionPassCtxt(function: f.bridged, passContext: context.bridged))
     context.finish()
+    if module.callLog != nil { checkCalls() }
     // A pass that erased something and did not say so.
     if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
     module.flushDeleted()
@@ -396,6 +397,31 @@ public final class SoptPassManager {
   }
 
   // MARK: Checking
+
+  /// Calls that a pass has erased: not inlined, not in a block that went, not replaced by another
+  /// call, and not without effects.
+  public private(set) var lostCalls: [(pass: String, caller: String, callee: String)] = []
+  /// Whether `lostCalls` is filled in.
+  public var watchesCalls: Bool { get { module.callLog != nil } set { module.callLog = newValue ? NsilCallLog() : nil } }
+
+  private func checkCalls() {
+    let l = module.callLog!
+    if !l.erased.isEmpty {
+      let lost = l.erased.filter { e in
+        guard let f = e.callee?.getAs(Function.self) else { return true }
+        let effects = f.effects.sideEffects?.global ?? f.getSideEffects()
+        return effects.memory.write || effects.ownership.destroy || !f.isDefinition && effects.memory.read
+      }
+      var made = l.made
+      for e in lost {
+        if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
+        lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
+      }
+      l.erased = []
+    }
+    l.made = []
+    l.inlined = nil
+  }
 
   /// Checks the function with sopt_verify.swift and lib/silload's verifier, and that no cached
   /// analysis is stale. True: it's fine. Errors are added to `errors`.
