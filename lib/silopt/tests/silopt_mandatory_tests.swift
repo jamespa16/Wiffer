@@ -278,6 +278,50 @@ func stTestMandatory(_ t: Tests) {
         t.equal(chosen("init(exactly:)"), "none", "a label that no witness has")
     }
 
+    // As sil-opt has it. What the closure captured dies where the closure does then, after
+    // `other` (in a class's case with its deinit), not after the last call.
+    t.section("a closure that is borrowed stays without optimizations")
+    func borrowing(_ name: String, _ first: String, _ last: String) -> String {
+        """
+        sil [ossa] @\(name) : $@convention(thin) (@owned Builtin.NativeObject, @inout Builtin.Int64) -> () {
+        bb0(%0 : @owned $Builtin.NativeObject, %1 : $*Builtin.Int64):
+          %2 = function_ref @body : $@convention(thin) (@guaranteed Builtin.NativeObject, @inout_aliasable Builtin.Int64) -> ()
+          %3 = partial_apply [callee_guaranteed] [on_stack] %2(%0, %1) : $@convention(thin) (@guaranteed Builtin.NativeObject, @inout_aliasable Builtin.Int64) -> ()
+          \(first)
+          %8 = apply %5() : $@noescape @callee_guaranteed () -> ()
+          %9 = function_ref @other : $@convention(thin) () -> ()
+          %10 = apply %9() : $@convention(thin) () -> ()
+          end_borrow %5 : $@noescape @callee_guaranteed () -> ()
+          destroy_value \(last) : $@noescape @callee_guaranteed () -> ()
+          destroy_value %0 : $Builtin.NativeObject
+          %20 = tuple ()
+          return %20 : $()
+        }
+
+        """
+    }
+    let mark = "%4 = mark_dependence [nonescaping] %3 : $@noescape @callee_guaranteed () -> () on %1 : $*Builtin.Int64\n  "
+    let borrows = """
+    sil_stage canonical
+    import Builtin
+    import Swift
+    sil @body : $@convention(thin) (@guaranteed Builtin.NativeObject, @inout_aliasable Builtin.Int64) -> ()
+    sil @other : $@convention(thin) () -> ()
+
+    """ + borrowing("lexical", "%5 = begin_borrow [lexical] %3 : $@noescape @callee_guaranteed () -> ()", "%3")
+        + borrowing("marked", mark + "%5 = begin_borrow %4 : $@noescape @callee_guaranteed () -> ()", "%4")
+        + borrowing("both", mark + "%5 = begin_borrow [lexical] %4 : $@noescape @callee_guaranteed () -> ()", "%4")
+    for optimizes in [false, true] {
+        stMandatory(t, library, borrows, [optimizes ? "sil-combine" : "onone-simplification"] + ["mandatory-destroy-hoisting"], { $0.preservesDebugInfo = !optimizes }) { l in
+            for n in ["lexical", "marked", "both"] {
+                let shape = stShape(stBodies(l, [n]), n), words = shape.split(separator: " ")
+                t.check(words.contains("partial_apply") != optimizes, n + (optimizes ? ": goes" : ": stays"), shape)
+                let calls = words.indices.filter { words[$0] == "apply" }, end = words.lastIndex(of: "destroy_value")
+                t.check(calls.count == 2 && end != nil && (optimizes || calls[1] < end!), n + ": what is captured dies after the last call", shape)
+            }
+        }
+    }
+
     // `var limit = other; let other = 100`: what uses a global comes first in the file, and other
     // modules' functions go when nobody calls them any more.
     t.section("the whole -Onone pipeline")
