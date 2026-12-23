@@ -437,7 +437,7 @@ extension SgnFunction {
         let base = sema.decls[Int(types.payload(up))]
         sema.synthesizeInitializers(of: base)
         let isInherited = d.modifiers.contains(.implicit) && d.overridden != nil
-        guard let to = isInherited ? d.overridden : sema.members(named: types.name("init"), of: base).first(where: { sema.params(of: $0).allSatisfy { $0.hasDefault } && !$0.modifiers.contains(.convenience) }) else {
+        guard let to = isInherited ? d.overridden : sema.members(named: sema.names.`init`, of: base).first(where: { sema.params(of: $0).allSatisfy { $0.hasDefault } && !$0.modifiers.contains(.convenience) }) else {
             throw error("internal error: no `super.init()` to call")
         }
         let k = e.constant(.initializer, to), place = location

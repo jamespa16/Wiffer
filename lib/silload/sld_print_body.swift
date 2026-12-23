@@ -439,7 +439,7 @@ struct SldBodyPrinter {
                 case (.alloc_box, .moveable):
                     let box = n.nsilValueType.ast.node
                     isSet = n.flags[NsilBit.moveable]
-                    if isSet, box.kind == .box, box.b > 0, let f = BridgedValue(obj: n).function { isSet = !BridgedType.getBoxFieldType(n.nsilValueType.getCanType(), 0, BridgedFunction(obj: f)).isMoveOnly() }
+                    if isSet, box.kind == .box, box.b > 0, let f = n.function { isSet = !BridgedType.getBoxFieldType(n.nsilValueType.getCanType(), 0, BridgedFunction(obj: f)).isMoveOnly() }
                 case (.debug_value, .moveable):
                     isSet = n.flags[NsilBit.moveable] && n.numOperands == 1 && !operand(n, 0)!.getAs(NsilValueNode.self).nsilValueType.isMoveOnly()
                 case (_, .tailElems):

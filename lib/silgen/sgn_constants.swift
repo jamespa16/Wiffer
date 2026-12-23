@@ -378,7 +378,7 @@ extension SgnEmitter {
         s.signature = sema.signature(of: d)
         func reduced(_ t: SwlType) -> SwlType { t.isNone ? t : s.signature?.reduce(t) ?? t }
         func takeParams() {
-            s.params = sema.params(of: d).map { SwlParam(type: $0.type, flags: $0.flags.inType, label: $0.label) }
+            s.params = sema.params(of: d).map { SwlParam(type: $0.type, flags: $0.flags.inType.union($0.flags.intersection(.shared)), label: $0.label) }
             s.thrown = sema.thrownType(of: d)
         }
         switch c.kind {
