@@ -131,6 +131,9 @@ public enum SwlNodeKind: UInt8 {
     case bridgeToObjC
     case erasure
     case derivedToBase, archetypeToSuper
+    /// A value as the `some P` that it is behind, where that is defined; also in a type
+    /// made of it: `(some P)?`.
+    case underlyingToOpaque
     case arrayToPointer, stringToPointer, inoutToPointer, pointerToPointer
     case destructureTuple
     /// `[T]` to `[U]` element by element: the collection, then what an element converts to,
@@ -242,6 +245,8 @@ public struct SwlNodeFlags: OptionSet {
     static let explicit = SwlNodeFlags(rawValue: 4096)
     /// What a closure or a branch with one expression gives, without a `return`.
     static let impliedResult = SwlNodeFlags(rawValue: 8192)
+    /// `x` of `{ return x }`; with `impliedResult` of `{ x }`, or a branch of such an `if`.
+    static let onlyResult = SwlNodeFlags(rawValue: 32768)
     /// What an assignment changes.
     static let assigned = SwlNodeFlags(rawValue: 16384)
 }

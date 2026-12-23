@@ -49,7 +49,7 @@ public struct SwlLoc: Hashable {
         case parameter        // of a generic declaration: index is its place
         case closureParam, closureResult, closureBody, thrownError
         case contextual, element, dictionaryKey, dictionaryValue, optionalPayload, instance, lvalueObject
-        case ternary, pattern, sequence, condition, literal, autoclosure, genericArgument, coercion
+        case ternary, branch, pattern, sequence, condition, literal, autoclosure, genericArgument, coercion
         case keyPathRoot, keyPathValue, keyPathType, keyPathIndex
     }
     var node: Int32
@@ -59,6 +59,12 @@ public struct SwlLoc: Hashable {
     var inFunction = false
     func with(_ part: Part, _ index: Int = 0) -> SwlLoc { SwlLoc(node: node, part: part, index: Int32(index), inFunction: inFunction) }
     func function() -> SwlLoc { SwlLoc(node: node, part: part, index: index, inFunction: true) }
+}
+
+/// A block with local functions or types in it (from node to node), and its variables.
+struct SwlLocalBlock {
+    var first: Int32, last: Int32
+    var variables: [SwlName: (name: SwlName, decl: SwlDecl, closure: Int32)] = [:]
 }
 
 final class SwlExprChecker {
@@ -80,6 +86,7 @@ final class SwlExprChecker {
     /// Labels of the statements around: `outer: for`.
     var hasErrors = false
     /// Local functions and types, with what is in scope where they are.
+    var localIDs: [Int32] = []
     var snapshots: [Int32: [(name: SwlName, decl: SwlDecl, closure: Int32)]] = [:]
     var jumps: [SwlJump] = []
     /// What `let` and `var` have declared in the block being made.
@@ -112,12 +119,16 @@ final class SwlExprChecker {
     var resultType = SwlType.none
     /// The function's result has `some P` in it.
     var opaqueResult = SwlType.none
+    /// An initialiser that calls `self.init`: `let` properties can't be given a value in it.
+    var delegates = false
     /// What the `return` statements so far give for it.
     var underlying = SwlType.none
     /// For each `do` with `catch` around: the type it says it catches, or none.
     var caught: [SwlType] = []
     /// What the branches of an `if` expression have to give, or have given.
     var branchType = SwlType.none
+    /// The same with its variables, for when they are known.
+    var branchWhole = SwlType.none
     var branchTypes: [(type: SwlType, loc: SwlLoc)] = []
     /// Inside closures: local declarations and switches to look at when all is solved.
     var pendingLocals: [Int32] = []
@@ -126,6 +137,14 @@ final class SwlExprChecker {
     var localHome: [Int32: Int32] = [:]
     var locals: [(decl: SwlDecl, checker: SwlExprChecker, home: Int32)] = []
     var functionUses: [(decl: SwlDecl, closure: Int32)] = []
+    /// Which closure the name of an overloaded local function is in.
+    var overloadHome: [Int32: Int32] = [:]
+    /// Blocks with local declarations, the innermost first; and the variables declared
+    /// after this function in the ones around it, which it can use.
+    var localBlocks: [SwlLocalBlock] = []
+    var later: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
+    /// Local functions that do, to look at when the variables have their types.
+    var lateLocals: [Int32] = []
     var pendingSwitches: [Int32] = []
     /// Declarations of the functions around a local one.
     var outer: Set<Int32> = []
@@ -147,8 +166,16 @@ final class SwlExprChecker {
     var constraints: [SwlConstraint] = []
     var states: [SwlConstraintState] = []
     var varLists: [[Int32]] = []
-    /// The types that each constraint was made with, and whether both were unknown.
-    var origins: [(a: SwlType, b: SwlType, areOpen: Bool)] = []
+    /// The sets of ways to convert one type to another, and when each constraint was last
+    /// looked at. Of equal sets the one that waits longest since then is tried first.
+    var conversionSets: [Int32] = []
+    var looked: [Int32] = []
+    /// Counts what was looked at. It only goes up.
+    var looks: Int32 = 0
+    /// Sets that were looked at again while a goal's constraints are made.
+    var lookedEarly: [Int32]?
+    /// The types that each constraint was made with, and when.
+    var origins: [(a: SwlType, b: SwlType, at: Int32)] = []
     var trail: [SwlTrail] = []
     var worklist: [Int32] = []
     var score = SwlScore()

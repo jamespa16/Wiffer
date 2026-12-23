@@ -1,0 +1,365 @@
+// Ordinary code of many kinds: what programs do that ours happen not to.
+
+// MARK: ti
+protocol PaTI { var n: Int { get } }
+struct XaTI: PaTI { var n = 1 }
+struct XbTI: PaTI { var n = 2 }
+func i1TI(_ a: [XaTI], _ b: [XbTI], _ c: Bool) -> [any PaTI] { c ? a : b }
+func i2TI(_ a: [XaTI], _ b: [XbTI]) -> [any PaTI] { a + b }
+func i3TI(_ a: [XaTI]) -> [any PaTI] { a.filter { $0.n > 1 } + a.reversed() }
+func i4TI(_ a: [XaTI]) -> [any PaTI] { var r: [any PaTI] = []; r += a; r.append(contentsOf: a); r = a; r = a + r; return r + a + a }
+func i5TI(_ a: [String: XaTI]) -> [String: any PaTI] { let b: [String: any PaTI] = a.filter { $0.value.n > 1 }; return b.merging(a) { x, _ in x } }
+func i6TI(_ a: XaTI?, _ b: XbTI?) -> any PaTI { a ?? XbTI() }
+func i7TI(_ a: XaTI?, _ b: any PaTI) -> any PaTI { a ?? b }
+func i8TI(_ a: [XaTI]?, _ b: [any PaTI]) -> [any PaTI] { a ?? b }
+func i9TI(_ a: [XaTI]) -> [any PaTI] { [a[0], XbTI()] + a }
+func j1TI(_ a: [XaTI]) -> [[any PaTI]] { [a, a + a] }
+func j2TI(_ a: [XaTI]) -> [any PaTI]? { a.isEmpty ? nil : a + [XbTI()] }
+func j3TI(_ a: [XaTI]) -> Int { func f(_ x: [any PaTI]) -> Int { x.count }; func g<T>(_ x: [T], _ y: [T]) -> [T] { x + y }; return f(g(a, a)) + f(a + a) + f(a.map { $0 }) + f(a.map { $0 } + a) }
+func j4TI(_ a: Set<Int>, _ b: [Int]) -> [Int?] { a.map { $0 } + b }
+func j5TI(_ b: [Int]) -> [Int?] { let c: [Int?] = b + b; return b + c + [nil] }
+func j6TI(_ b: [Int]) -> [Any] { b + ["a", 1.5] }
+func j7TI(_ b: Bool, _ x: XaTI, _ y: XbTI) -> any PaTI { let v: any PaTI = b ? x : y; return b ? v : x }
+func j8TI(_ b: Int, _ x: XaTI, _ y: XbTI) -> [any PaTI] { [b > 1 ? x : y, x, y, b == 0 ? x : XbTI(n: 3)] }
+
+// MARK: tj
+enum ErTJ: Error { case a, b(Int), c(code: Int, why: String) }
+struct BxTJ<T> { var v: T; func map<U>(_ f: (T) throws -> U) rethrows -> BxTJ<U> { BxTJ<U>(v: try f(v)) }; static func of(_ v: T) -> BxTJ { .init(v: v) } }
+extension BxTJ: Equatable where T: Equatable {}
+extension BxTJ where T == Int { static var zero: BxTJ { .init(v: 0) }; func plus(_ o: BxTJ) -> BxTJ { .init(v: v + o.v) } }
+func k1TJ(_ x: Int) throws(ErTJ) -> Int { if x < 0 { throw .b(x) }; return x }
+func k2TJ(_ x: [Int]) -> [Int] { x.compactMap { try? k1TJ($0) }.sorted(by: >).map { -$0 } }
+func k3TJ(_ x: Int) -> String { do { return "\(try k1TJ(x))" } catch .a { return "a" } catch .b(let n) where n < -5 { return "b\(n)" } catch let e { return "\(k4TJ(e))" } }
+func k4TJ(_ e: ErTJ) -> Int { switch e { case .a: 0; case .b(let n), .c(code: let n, why: _): n } }
+func k5TJ(_ x: Int?) throws -> Int { guard let x, x > 0, case 1...9 = x else { throw ErTJ.a }; return x }
+func k6TJ(_ b: BxTJ<Int>) -> Bool { b.map { $0 * 2 } == .init(v: 4) || b == .zero || b.plus(.of(1)) != .zero }
+func k7TJ(_ a: [(String, Int)]) -> [String: Int] { Dictionary(uniqueKeysWithValues: a.lazy.filter { $0.1 > 0 }.map { ($0.0, $0.1) }) }
+func k8TJ(_ a: [Int]) -> (min: Int, max: Int)? { guard var lo = a.first else { return nil }; var hi = lo; for x in a.dropFirst() where x != 0 { lo = min(lo, x); hi = max(hi, x) }; return (lo, hi) }
+func k9TJ(_ a: [Int]) -> Int { a.reduce(into: (0, 1)) { r, x in r.0 += x; r.1 &*= x }.0 + a.reduce(0, +) + (a.max() ?? 0) + (a.firstIndex(of: 3).map { $0 + 1 } ?? -1) }
+func l1TJ(_ s: String) -> [Substring] { s.split(separator: ",").filter { !$0.isEmpty }.map { $0.dropFirst(1) } }
+func l2TJ(_ s: [UInt8]) -> UInt32 { s.withUnsafeBytes { p in p.baseAddress.map { $0.loadUnaligned(as: UInt32.self).bigEndian } ?? 0 } }
+func l3TJ(_ s: inout [Int], _ i: Int) { (s[i], s[0]) = (s[0], s[i]); s[i] += 1; s[0..<2].sort(); (s[0], _) = (1, 2); s.withUnsafeMutableBufferPointer { $0[0] = 5 }; swap(&s[0], &s[1]) }
+func l4TJ<S: Sequence>(_ s: S) -> S.Element? where S.Element: Comparable { var it = s.makeIterator(); guard var m = it.next() else { return nil }; while let x = it.next() { if x > m { m = x } }; return m }
+func l5TJ(_ f: @autoclosure () throws -> Int) rethrows -> Int { try f() }
+func l6TJ(_ x: Int) throws -> Int { try l5TJ(k1TJ(x)) + (try l5TJ(2)) + l5TJ(3) }
+final class NdTJ<T> { var v: T; var next: NdTJ?; init(_ v: T, _ n: NdTJ? = nil) { self.v = v; next = n }; deinit { next = nil } }
+struct LsTJ<T>: Sequence { var h: NdTJ<T>?; struct It: IteratorProtocol { var n: NdTJ<T>?; mutating func next() -> T? { defer { n = n?.next }; return n?.v } }; func makeIterator() -> It { It(n: h) } }
+extension LsTJ: ExpressibleByArrayLiteral { init(arrayLiteral e: T...) { for x in e.reversed() { h = NdTJ(x, h) } } }
+func l7TJ() -> Int { let l: LsTJ = [1, 2, 3]; var t = 0; for (i, x) in l.enumerated() where i > 0 { t += x }; return l.map { $0 }.count + t + l.reduce(0) { $0 + $1 } }
+func l8TJ(_ x: Int) -> Int { lab: for i in 0..<x { var j = i; repeat { j -= 1; if j == 3 { continue lab }; if j == 9 { break lab } } while j > 0 }; return switch x { case ..<0: -1; case 0: 0; default: x > 5 ? { $0 * 2 }(x) : x } }
+struct MtTJ { subscript(_ r: Int, _ c: Int = 0) -> Int { get { r + c } set { _ = newValue } }; subscript<T>(t t: T.Type) -> Int { MemoryLayout<T>.size }; static func * (a: MtTJ, b: Int) -> MtTJ { a }; static prefix func - (a: MtTJ) -> MtTJ { a } }
+func l9TJ(_ m: inout MtTJ) -> Int { m[1] += 2; m[1, 2] = m[t: UInt8.self] + m[3]; return (-m * 2)[0] }
+
+// MARK: tk
+protocol ShTK { associatedtype Id: Hashable = Int; var id: Id { get }; func area() -> Double; static var nm: String { get } }
+extension ShTK { static var nm: String { "sh" }; var big: Bool { area() > 10 }; func same<O: ShTK>(_ o: O) -> Bool where O.Id == Id { id == o.id } }
+struct CiTK: ShTK { var id: Int { 1 }; var r = 1.0; func area() -> Double { 3.14 * r * r } }
+struct SqTK: ShTK { typealias Id = String; var id = "q"; var s: Double; func area() -> Double { s * s }; static let nm = "sq" }
+func m1TK<A: ShTK, B: ShTK>(_ a: A, _ b: B) -> Bool where A.Id == B.Id { a.same(b) && a.id == b.id && A.nm == B.nm && a.big }
+func m2TK(_ x: [any ShTK]) -> Double { x.map { $0.area() }.reduce(0, +) + (x.first?.area() ?? 0) + x[0].area() }
+func m3TK(_ x: any ShTK) -> String { type(of: x).nm + (x.big ? "a" : "b") + "\(x.area())" }
+func m4TK() -> Bool { m1TK(CiTK(), CiTK(r: 2)) && CiTK().same(CiTK()) && m2TK([CiTK(), SqTK(s: 2)]) > 1 }
+func m5TK(_ x: any ShTK) -> Int { if let c = x as? CiTK { return Int(c.r) }; if x is SqTK { return 2 }; switch x { case let q as SqTK where q.s > 1: return 3; case is CiTK: return 4; default: return 5 } }
+class AnTK { var nm: String { "an" }; func sp() -> String { nm }; required init() {}; class func mk() -> Self { Self() }; static func == (a: AnTK, b: AnTK) -> Bool { a === b } }
+class DoTK: AnTK { var tr = [String](); override var nm: String { get { "do" + super.nm } }; override func sp() -> String { super.sp() + tr.joined(separator: " ") }; convenience init(_ t: String...) { self.init(); tr = t } }
+func m6TK() -> [String] { let a: [AnTK] = [DoTK("x", "y"), AnTK(), DoTK.mk()]; return a.map { ($0 as? DoTK)?.tr.first ?? $0.sp() } + [a[0] == a[1] ? "s" : "d"] }
+func m7TK(_ a: AnTK?) -> Int { guard let d = a as? DoTK, !d.tr.isEmpty else { return 0 }; d.tr[0] += "z"; d.tr.append(contentsOf: ["a", "b"]); d.tr[0].append("c"); return d.tr.count }
+struct MaTK { private(set) var c = 0 { willSet { l = newValue } didSet { if oldValue != c { l += 1 } } }; var l = 0; lazy var z: [Int] = (0..<3).map { $0 * c }; mutating func up() { c += 1; z[0] = c }; subscript(_ k: String) -> Int? { get { k == "c" ? c : nil } set { if let newValue { c = newValue } } } }
+func m8TK() -> Int { var m = MaTK(); m.up(); m["c"] = 4; m["c"]? += 1; m["d", default: 3]; return m.z.count + (m["c"] ?? 0) + m.l }
+extension MaTK { subscript(_ k: String, default d: Int) -> Int { @discardableResult get { self[k] ?? d } } }
+struct OpTK: OptionSet { let rawValue: UInt8; static let a = OpTK(rawValue: 1), b = OpTK(rawValue: 2); static let all: OpTK = [.a, .b] }
+func m9TK(_ o: OpTK) -> Bool { var o = o; o.insert(.a); o.formUnion([.b]); o.remove(.b); return o.contains(.a) && !o.isDisjoint(with: .all) && o == [.a] && o.union(.b).rawValue | 4 != 0 }
+indirect enum TrTK<T> { case leaf, node(TrTK, T, TrTK); var n: Int { switch self { case .leaf: return 0; case let .node(l, _, r): return l.n + 1 + r.n } }; func ins(_ x: T, _ lt: (T, T) -> Bool) -> TrTK { guard case .node(let l, let v, let r) = self else { return .node(.leaf, x, .leaf) }; return lt(x, v) ? .node(l.ins(x, lt), v, r) : .node(l, v, r.ins(x, lt)) } }
+func n1TK(_ x: [Int]) -> Int { x.reduce(TrTK.leaf) { $0.ins($1, <) }.n + x.reduce(.leaf) { (t: TrTK<Int>, v) in t.ins(v) { $0 > $1 } }.n }
+func n2TK(_ p: UnsafeMutablePointer<Int>, _ n: Int) -> Int { p[0] = 1; p.advanced(by: 1).pointee = 2; (p + 2).initialize(repeating: 0, count: n - 2); defer { p.deinitialize(count: n).deallocate() }; return UnsafeBufferPointer(start: p, count: n).reduce(0, +) + withUnsafePointer(to: p.pointee) { $0.pointee } }
+func n3TK(_ s: StaticString) -> Int { s.withUTF8Buffer { $0.count } }
+func n4TK(_ x: UInt32) -> [UInt8] { withUnsafeBytes(of: x.bigEndian) { Array($0) } + [UInt8(truncatingIfNeeded: x >> 8), UInt8(x & 0xff), .max, UInt8(ascii: "a")] }
+func n5TK(_ a: Int, _ b: Int) -> Int { let (q, r) = a.quotientAndRemainder(dividingBy: b); let (s, o) = a.addingReportingOverflow(b); return o ? q : r + s &+ ~a ^ b << 2 }
+func n6TK<K, V>(_ d: [K: V], _ f: (V) -> Bool) -> [K] { var o = [K](); for (k, v) in d where f(v) { o.append(k) }; return o }
+func n7TK(_ d: inout [String: [Int]], _ k: String) { d[k, default: []].append(1); d[k]?[0] = 2; d[k]!.removeLast(); d.removeValue(forKey: k); if var l = d[k] { l.append(2); d[k] = l }; d["a"] = nil }
+
+// MARK: tl
+enum TkTL: Equatable { case num(Int), op(Character), id(String), eof, pair(Int, String?), rng(ClosedRange<Int>), box([Int]) }
+func a1TL(_ t: TkTL, _ u: TkTL?) -> Int { switch (t, u) { case (.num(let a), .num(let b)?): return a + b; case (.op("+"), nil), (.op("-"), nil): return 1; case (.id(let s), .some(.id(let r))) where s == r: return 2; case let (.pair(n, s?), _): return n + s.count; case (.pair(let n, .none), .eof): return n; case (.box(let b), _) where b.isEmpty: return 3; case (_, .eof): return 4; default: return t == .eof ? 5 : 6 } }
+func a2TL(_ t: [TkTL]) -> Int { var n = 0; for case .num(let x) in t where x > 1 { n += x }; for case let .pair(x, y?) in t { n += x + y.count }; while case .num(let k)? = t.first, k < n { n -= k; if case .eof = t[0] { break } }; if case .num(3...5) = t[0], case let .id(s)? = t.last, let c = s.first, c.isLetter { return 1 }; guard case .rng(let r) = t[0], r ~= n else { return n }; return r.lowerBound }
+func a3TL(_ c: Character) -> Int { switch c { case "a"..."z", "A"..."Z", "_": 1; case "0"..."9": 2; case let x where x.isWhitespace: 3; case "\n", "\r\n": 4; default: c.wholeNumberValue ?? 0 } }
+func a4TL(_ x: Int?, _ y: Bool?) -> Int { switch x { case 0?, 1?: return 0; case let n? where n > 9: return n; case nil: return -1; case .some: break }; switch y { case true?: return 1; case false?: return 2; case nil: return 3 } }
+func a5TL(_ x: (Int, (String, Bool))) -> String { let (n, (s, b)) = x; if case (1, (let q, true)) = x { return q }; switch x { case (0, _): return s; case (let m, (_, false)) where m == n: return b ? s : ""; case (_, (let z, _)): return z } }
+func a6TL(_ s: String, _ v: Any) -> Int { switch s { case "a", "b": 1; case _ where s.hasPrefix("x"): 2; case "\(s)c": 3; default: switch v { case let i as Int: i; case let (a, b) as (Int, Int): a + b; case is String: 4; case let f as () -> Int: f(); default: 0 } } }
+func a7TL(_ x: UInt8) -> UInt8 { switch x { case 0x30...0x39: x - 0x30; case UInt8(ascii: "a")...UInt8(ascii: "f"): x - 87; case ..<8: 1; case 200...: 2; default: { var y = x; y >>= 1; return y }() } }
+struct PtTL: Hashable { var x = 0, y = 0; static func ~= (a: PtTL, b: Int) -> Bool { a.x == b }; static let o = PtTL() }
+func a8TL(_ n: Int) -> Int { switch n { case PtTL.o: 0; case PtTL(x: 3, y: 1): 1; case -1, +2: 5; default: n.signum() } }
+func a9TL(_ k: KeyPath<PtTL, Int>, _ p: PtTL) -> Int { p[keyPath: k] + [p].map(\.y)[0] + (Set([p, .o]).contains { $0.x == 1 } ? 1 : 0) }
+func b1TL(_ x: Int) -> Int { let y = if x > 1 { x } else if x == 0 { 5 } else { fatalError() }; let z: Double = switch y { case 1: 1; case 2: 2.5; default: Double(y) }; let w = if x > 2 { Optional(x) } else { nil as Int? }; return Int(z) + (w ?? 0) }
+func b2TL() -> [Int] { (1...10).filter { $0 & 1 == 0 }.flatMap { [$0, $0 * 10] } + stride(from: 0, to: 10, by: 3).map { Int($0) } + zip([1, 2], "ab").map { $0 + $1.unicodeScalars.count } + [[1], [2]].joined() }
+func b3TL(_ s: String) -> (Int, String) { var i = s.startIndex; var n = 0; while i < s.endIndex, let d = s[i].hexDigitValue { n = n * 16 + d; i = s.index(after: i) }; return (n, String(s[i...]) + s.uppercased() + String(repeating: "=", count: 3) + String(n, radix: 16) + "\(n, default: "x")") }
+func b4TL(_ s: String.UTF8View) -> Int { var h: UInt64 = 0xcbf29ce484222325; for b in s { h = (h ^ UInt64(b)) &* 0x100000001b3 }; return Int(truncatingIfNeeded: h) }
+let gl: [(name: String, f: (Int) -> Int)] = [("neg", { -$0 }), ("sq", { $0 * $0 }), ("id", { $0 }), ("abs", abs)]
+var gw = 0
+var gv = gl.count { didSet { gw = oldValue } }
+let gt = { (x: Int) -> Int in let y = x; return y + 1 }(3), gu = [1: "a", 2: "b"].mapValues { $0.count }.values.max()!
+func b5TL() -> Int { gv += 1; defer { gv -= 1 }; func rec(_ n: Int) -> Int { n < 2 ? 1 : n * rec(n - 1) }; return gl.first { $0.name == "sq" }!.f(rec(3)) + gt + gu + gw }
+func b6TL(_ a: Int...) -> Int { a.isEmpty ? 0 : a[0] + b6TL() + b6TL(1, 2) }
+func b7TL<T: FixedWidthInteger & UnsignedInteger>(_ x: T, _ n: T = 1) -> T { (x << n) | (x >> (T(T.bitWidth) - n)) &+ T.max / 2 }
+func b8TL<T: BinaryFloatingPoint>(_ x: T, _ y: T) -> T { (x * x + y * y).squareRoot() / 2 + T(1) - .pi }
+func b9TL() -> Double { Double(b7TL(UInt8(3))) + Double(b7TL(1 as UInt32, 3)) + b8TL(1.0, 2) + Double(b8TL(Float(1), 2)) + 1e3 * -0.5 + .infinity }
+
+// MARK: tm
+infix operator <> : AdditionPrecedence
+infix operator |> : Pipe
+precedencegroup Pipe { associativity: left higherThan: AssignmentPrecedence }
+postfix operator %%
+protocol MoTM { static var z: Self { get }; static func <> (a: Self, b: Self) -> Self }
+extension Int: MoTM { static var z: Int { 0 }; static func <> (a: Int, b: Int) -> Int { a + b }; static postfix func %% (a: Int) -> Double { Double(a) / 100 } }
+extension String: MoTM { static var z: String { "" }; static func <> (a: String, b: String) -> String { a + b } }
+extension Array: MoTM { static var z: [Element] { [] }; static func <> (a: [Element], b: [Element]) -> [Element] { a + b } }
+extension Optional: MoTM where Wrapped: MoTM { static var z: Wrapped? { nil }; static func <> (a: Wrapped?, b: Wrapped?) -> Wrapped? { switch (a, b) { case let (x?, y?): x <> y; case (let x, nil): x; case (nil, let y): y } } }
+extension Sequence where Element: MoTM { func fold() -> Element { reduce(.z, <>) } }
+func |> <A, B>(_ a: A, _ f: (A) throws -> B) rethrows -> B { try f(a) }
+func a1TM() -> Int { ["a", "b"].fold().count + [1, 2, 3].fold() + ([[1], [2]].fold() <> [3]).count + ([1, nil, 2] as [Int?]).fold()! + ([3, 1] |> { $0.sorted() } |> \.count) + Int(5%%) }
+func a2TM<T: MoTM, U>(_ x: [U], _ f: (U) -> T) -> T { x.map(f).fold() }
+func a3TM() -> String { a2TM([1, 2]) { "\($0)" } <> a2TM(["a"], { s in s + "b" }) <> a2TM([1], String.init) <> a2TM([true], String.init(describing:)) }
+struct PrTM<A, B> { var a: A, b: B; func sw() -> PrTM<B, A> { .init(a: b, b: a) }; typealias Me = PrTM; static func mk(_ a: A, _ b: B) -> Me { Me(a: a, b: b) }; func bi<C, D>(_ f: (A) -> C, _ g: (B) -> D) -> PrTM<C, D> { PrTM<C, D>(a: f(a), b: g(b)) } }
+extension PrTM where A == B { var l: [A] { [a, b] }; init(_ x: A) { self.init(a: x, b: x) } }
+extension PrTM: Equatable where A: Equatable, B: Equatable {}
+extension PrTM: Hashable where A: Hashable, B: Hashable {}
+extension PrTM: Comparable where A: Comparable, B: Comparable { static func < (x: PrTM, y: PrTM) -> Bool { x.a == y.a ? x.b < y.b : x.a < y.a } }
+func a4TM() -> Bool { let p = PrTM(a: 1, b: "x"); return p.sw().sw() == p && PrTM(2).l.count == 2 && [p, .mk(0, "y")].sorted()[0] < p && Set([p]).contains(.init(a: 1, b: "x")) && max(p, p) >= p && p.bi({ $0 + 1 }, \.count).l == [2, 1] }
+class ObTM<T> { typealias Cb = (T) -> Void; var cbs: [Cb] = []; var v: T { didSet { cbs.forEach { $0(v) } } }; init(_ v: T) { self.v = v }; func on(_ c: @escaping Cb) -> Self { cbs.append(c); return self }; func map<U>(_ f: @escaping (T) -> U) -> ObTM<U> { let o = ObTM<U>(f(v)); _ = on { [weak o] in o?.v = f($0) }; return o } }
+func a5TM() -> Int { var n = 0; let o = ObTM(1).on { n += $0 }.on { x in n -= x; n += 1 }; let m = o.map { "\($0)" }; o.v = 5; o.v += m.v.count; return n }
+func a6TM(_ f: ((Int) -> Int)?, _ g: @escaping () -> Int = { 3 }) -> () -> Int { var k = f?(1) ?? g(); let h = { [k, g] in k + g() }; k = 4; return { k += 1; return h() + k } }
+func a7TM<C: RandomAccessCollection>(_ c: C, _ x: C.Element) -> C.Index where C.Element: Comparable { var lo = c.startIndex, n = c.count; while n > 0 { let h = n / 2, m = c.index(lo, offsetBy: h); if c[m] < x { lo = c.index(after: m); n -= h + 1 } else { n = h } }; return lo }
+func a8TM(_ a: ArraySlice<Int>, _ s: Substring) -> Int { a7TM(a, 3) + a7TM([1, 2], 1) + a7TM(1..<5, 2) + s.utf8.count + a.suffix(2).first! + (a.last ?? a[a.startIndex]) }
+protocol DeTM: AnyObject { func did(_ s: SrTM, _ x: Int) -> Bool; var opt: Int? { get set } }
+final class SrTM { weak var d: (any DeTM)?; unowned let o: SrTM?; init(_ d: (any DeTM)?) { self.d = d; o = nil }; func go() -> Int { if d?.did(self, 1) == true { d?.opt? += 1; d!.opt = nil }; return d?.opt ?? (d === nil ? 1 : 2) } }
+struct BiTM { var x: UInt16; var hi: UInt8 { get { UInt8(x >> 8) } set { x = x & 0xff | UInt16(newValue) << 8 } }; var bits: some Collection<Bool> { (0..<16).lazy.map { [x] in x & 1 << $0 != 0 } }; init?(_ s: String) { guard let v = UInt16(s, radix: 2) else { return nil }; x = v }; init(x: UInt16) { self.x = x } }
+func a9TM() -> Int { var b = BiTM("101") ?? BiTM(x: 1); b.hi |= 3; b.hi ^= ~b.hi; return b.bits.filter { $0 }.count + ((BiTM("z")?.bits.count).map { $0 } .flatMap { Int(exactly: $0) } !! 3) }
+infix operator !!: NilCoalescingPrecedence
+func !! <T>(_ a: T?, _ b: @autoclosure () -> T) -> T { a ?? b() }
+func b1TM<each T>(_ x: repeat each T) {}
+func b2TM(_ m: [any MoTM.Type]) -> Int { m.count + [Int.self, String.self].count }
+func b3TM(_ x: Int) -> some Equatable & Comparable { x > 1 ? x : -x }
+func b4TM() -> Bool { let a = b3TM(1), b = b3TM(2); return a < b || a == b }
+
+// MARK: tn
+struct ErTN: Error { var c = 0 }
+protocol LxTN { associatedtype T; mutating func nx() throws(ErTN) -> T?; func lk<R>(_ f: (T?) throws(ErTN) -> R) throws(ErTN) -> R }
+struct AxTN: LxTN { var s: [UInt8]; var i = 0; mutating func nx() throws(ErTN) -> UInt8? { guard i < s.count else { return nil }; defer { i += 1 }; if s[i] == 0 { throw ErTN(c: i) }; return s[i] }; func lk<R>(_ f: (UInt8?) throws(ErTN) -> R) throws(ErTN) -> R { try f(i < s.count ? s[i] : nil) } }
+func a1TN<L: LxTN>(_ l: inout L, _ p: (L.T) -> Bool) throws(ErTN) -> [L.T] { var o: [L.T] = []; while let x = try l.nx(), p(x) { o.append(x) }; return o }
+func a2TN(_ b: [UInt8]) -> Int { var a = AxTN(s: b); do { let x = try a1TN(&a) { $0 != 32 }; return x.count } catch { return -error.c } }
+func a3TN(_ b: [UInt8]) -> Result<Int, ErTN> { var a = AxTN(s: b); return Result { () throws(ErTN) -> Int in Int(try a.nx() ?? 0) }.map { $0 + 1 }.flatMap { $0 > 3 ? .success($0) : .failure(ErTN()) } }
+func a4TN(_ r: Result<Int, ErTN>) throws(ErTN) -> Int { switch r { case .success(let x): return x; case .failure(let e): throw e } }
+func a5TN(_ r: Result<Int, ErTN>) -> Int { (try? r.get()) ?? (try? a4TN(r)) ?? 0 }
+func a6TN(_ x: [Int]) throws -> Int { let y = try x.map { (v: Int) throws -> Int in if v < 0 { throw ErTN(c: v) }; return v * 2 }; return try y.reduce(0) { a, b in guard b != 9 else { throw ErTN() }; return a + b } }
+struct UnTN: ~Copyable { let p: UnsafeMutablePointer<Int>; init(_ x: Int) { p = .allocate(capacity: 1); p.initialize(to: x) }; deinit { p.deallocate() }; borrowing func g() -> Int { p.pointee }; consuming func tk() -> Int { let v = p.pointee; return v }; mutating func st(_ x: Int) { p.pointee = x } }
+func a7TN() -> Int { var u = UnTN(1); u.st(4); let n = u.g(); let k = a8TN(u); return n + k + u.tk() }
+func a8TN(_ u: borrowing UnTN) -> Int { u.g() }
+func a9TN(_ u: consuming UnTN?) -> Int { if let v = consume u { return v.tk() }; return 0 }
+enum MbTN<W: ~Copyable>: ~Copyable { case none, some(W); consuming func un() -> W { switch consume self { case .none: fatalError(); case .some(let w): return w } } }
+extension MbTN: Copyable where W: Copyable {}
+func b1TN() -> Int { let m = MbTN.some(UnTN(3)); let k = MbTN<Int>.some(2); return m.un().g() + k.un() }
+struct WrTN { @inline(__always) var a: Int { _read { yield s } _modify { yield &s } }; var s = 0; subscript(i: Int) -> Int { unsafeAddress { fatalError() } }; static var q = [1, 2, 3]; var me: Self { get throws { if s > 1 { throw ErTN() }; return self } } }
+func b2TN(_ w: inout WrTN) throws -> Int { w.a += 1; w.a.negate(); WrTN.q[1] += w.a; WrTN.q.append(try w.me.a); return try w.me.me.a + WrTN.q.count }
+func b3TN(_ a: inout [[Int]], _ i: Int) -> Int { a[i][0] += 1; a[i].append(a[i].count); b4TN(&a[i][1], by: 2); a[i].withUnsafeBufferPointer { $0.count }; let c = a[i]; return c.indices.contains(3) ? c[3] : a[i, 0] }
+func b4TN(_ x: inout Int, by n: Int = 1) { x += n }
+extension Array { subscript<T>(_ i: Int, _ j: Int) -> T where Element == [T] { self[i][j] } }
+func b5TN(_ s: some StringProtocol, _ c: Character = ",") -> [String] { var out = [""]; for ch in s { if ch == c { out.append("") } else { out[out.count - 1].append(ch) } }; return out }
+func b6TN(_ x: Int) -> String { let h = String(x, radix: 16, uppercase: true); return (0..<max(0, 8 - h.count)).map { _ in "0" }.joined() + h + """
+  a \(x > 1 ? "b\(x)" : "c") \(h.count,
+  ).
+  """ }
+func b7TN(_ v: [(k: String, v: Int)]) -> Int { let d = Dictionary(grouping: v, by: \.k).mapValues { $0.map(\.v).reduce(0, +) }; let s = d.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(2); return s.first?.value ?? d.keys.count + d.values.reduce(0, max) }
+@discardableResult func b8TN(_ f: (inout Int) -> Void) -> Int { var x = 1; f(&x); return x }
+func b9TN() { b8TN { $0 += 1 }; b8TN { x in x = x * 2; x -= 1 }; let f: (inout Int) -> Void = { b4TN(&$0) }; b8TN(f); _ = b8TN({ b4TN(&$0, by: $0) }) }
+func c1TN(_ x: UInt8, _ y: Int8, _ z: UInt64) -> UInt32 { UInt32(x) << 24 | UInt32(UInt8(bitPattern: y)) &<< 16 | UInt32(truncatingIfNeeded: z >> 40 & 0xffff) ^ ~0 & (z == 1 ? 0xff00 : .max) }
+func c2TN(_ p: UnsafeRawPointer, _ n: Int) -> Int { let q = p.assumingMemoryBound(to: UInt16.self); let r = UnsafeRawBufferPointer(start: p, count: n); return Int(q[1]) + Int(r[0]) + r.load(fromByteOffset: 2, as: Int.self) + Int(bitPattern: p + 4) + (p + 8 - p) }
+
+// MARK: tq
+struct MtTQ { subscript<T>(t t: T.Type) -> Int { MemoryLayout<T>.size }; subscript<T>(u t: T.Type) -> Int { get { MemoryLayout<T>.size } }; func f<T>(_ t: T.Type) -> Int { MemoryLayout<T>.size }; subscript<T: Hashable>(v t: T) -> [T] { let a: [T] = [t]; return a } }
+struct MaTQ { var c = 1; lazy var z: [Int] = (0..<3).map { $0 * c }; lazy var y: Int = c; lazy var x: () -> Int = { 1 }; lazy var w: Int = { c + 1 }() }
+final class McTQ { var c = 1; lazy var z: [Int] = (0..<3).map { $0 * c }; lazy var w: Int = { self.c + 1 }() }
+struct ErTQ: Error {}
+struct WrTQ { var s = 1; var me: Self { get throws { self } }; var m2: Int { get throws(ErTQ) { throw ErTQ() } }; subscript(i: Int) -> Int { get throws { i } }; static var st: Int { get throws { 1 } } }
+func a1TQ(_ w: WrTQ) throws -> Int { try w.me.s + w[2] + WrTQ.st + w.me.me.me[3] }
+func a2TQ(_ w: WrTQ?) throws(ErTQ) -> Int { do { _ = try w?.me.s } catch {}; return try w!.m2 + (w?.m2 ?? 1) }
+func a3TQ(_ x: Int) -> Int { let y = if x > 1 { x } else if x == 0 { 5 } else { fatalError() }; let z = switch x { case 1: "a"; case 2: preconditionFailure(); default: "b" }; let w = if x > 1 { fatalError() } else { x }; return y + z.count + w }
+func a4TQ(_ x: Int) -> Int { if x > 1 { 2 } else { fatalError() } }
+func a5TQ(_ x: Int?) -> Int { [1].map { v in if v > 1 { v } else { fatalError() } }.count }
+func a6TQ() -> Int { [Int.self, String.self].count + [McTQ.self, MdTQ.self].count }
+class MdTQ {}
+final class MeTQ: MdTQ {}; final class Mf: MdTQ {}
+func a7TQ(_ b: Bool) -> Int { let a = [MeTQ.self, Mf.self]; let c = [MeTQ(), Mf()]; let d = b ? MeTQ.self : Mf.self; _ = d; return a.count + c.count }
+
+// MARK: tr
+class BsTR { let k: Int; init(k: Int) { self.k = k }; convenience init?(_ s: String) { guard let n = Int(s) else { return nil }; self.init(k: n) }; func cp() -> BsTR { BsTR(k: k) }; var d: String { "b" }; subscript(i: Int) -> Int { k + i }; class var nm: String { "bs" }; static func mk(_ k: Int) -> BsTR { DvTR(k: k) } }
+class DvTR: BsTR { var e: [Int] = []; override init(k: Int) { e = [k]; super.init(k: k + 1); e.append(self.k) }; init(e: Int...) { self.e = e; super.init(k: e.count) }; override func cp() -> DvTR { let c = super.cp(); return c as? DvTR ?? DvTR(e: c.k, k) }; override var d: String { let s = super.d; return s + "d\(e.count)" }; override subscript(i: Int) -> Int { super[i] * 2 }; override class var nm: String { super.nm + "d" } }
+final class EvTR<T: BsTR>: DvTR { var t: T?; var f: ((T) -> Void)?; init(_ t: T) { self.t = t; super.init(e: t.k); f = { [unowned self] x in self.t = x; e.append(x.k) } }; required convenience init(z: Int) where T == BsTR { self.init(BsTR(k: z)) }; func go() { if let t { f?(t) }; f = nil; e = e.map { [weak self] in $0 + (self?.k ?? 0) } } }
+func a1TR() -> Int { let b: BsTR = .mk(2); let e = EvTR(b); e.go(); let l: [BsTR] = [b, DvTR(e: 1, 2), e]; return l.reduce(0) { $0 + $1[1] + $1.cp().k } + (l.first as! DvTR).e.count + l.filter { $0 is DvTR }.count + (BsTR("3")?.k ?? 0) + type(of: b).nm.count + (l as? [DvTR] ?? []).count }
+func a2TR(_ b: BsTR) -> Int { switch b { case let d as EvTR<BsTR>: d.t?.k ?? 0; case let d as DvTR where d.e.isEmpty: 1; case is DvTR: 2; default: ObjectIdentifier(b) == ObjectIdentifier(b.cp()) ? 3 : 4 } }
+struct PtTR { var x: Int; var y: Int = 0; static var all: [PtTR] = [PtTR(x: 1), .init(x: 2, y: 3)]; mutating func mv(by d: (dx: Int, dy: Int)) { (x, y) = (x + d.dx, y + d.dy) }; func with(_ f: (inout PtTR) throws -> Void) rethrows -> PtTR { var c = self; try f(&c); return c }; subscript(k: WritableKeyPath<PtTR, Int>) -> Int { get { self[keyPath: k] } set { self[keyPath: k] = newValue } } }
+func a3TR() -> Int { var p = PtTR(x: 1); p.mv(by: (1, 2)); p.mv(by: (dx: 1, dy: 2)); let t = (dx: 3, dy: 4); p.mv(by: t); p = p.with { $0.x = 5; $0[\.y] += 1 }; PtTR.all[0].x += 1; PtTR.all.append(p); p[\.x] = 9; return PtTR.all.map(\.x).max()! + p[\.y] + PtTR.all.indices.filter { PtTR.all[$0].y > 0 }.count }
+enum ExTR: String, CaseIterable { case a, b = "bb", c; var nx: ExTR { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }; static let df = ExTR.a; init(_ n: Int) { self = n > 1 ? .b : .a } }
+enum EcTR: Int { case p = 1, q, r = 10; static func < (a: EcTR, b: EcTR) -> Bool { a.rawValue < b.rawValue } }
+func a4TR(_ s: String) -> Int { (ExTR(rawValue: s) ?? .df).nx.rawValue.count + (EcTR(rawValue: 2).map { $0.rawValue } ?? 0) + (EcTR.p < .q ? 1 : 0) + ExTR(2).hashValue + ExTR.allCases.count + (ExTR.a == .b ? 1 : 0) + [ExTR.a: 1, .b: 2][.b]! }
+func a5TR(_ a: [[Int]]) -> [Int] { var o = a.flatMap { $0 }; o.sort { $1 < $0 }; o.removeAll { $0 == 0 }; o.insert(contentsOf: [1, 2], at: 0); o.replaceSubrange(0..<1, with: [7]); o += (0..<3).reversed(); o.swapAt(0, 1); let (l, r) = (o[..<2], o[2...]); return l + r + o.dropLast(2) + Array(repeating: 1, count: 2) + o[0...1].map { $0 } }
+func a6TR(_ d: [String: Int]) -> String { var s = ""; for (i, (k, v)) in d.sorted(by: { $0.key < $1.key }).enumerated() { s += "\(i):\(k)=\(v)"; s.append(","); s += i == 0 ? "a" : "b" }; if s.isEmpty || s.last == "," && !s.contains("x") { _ = s.popLast() }; return s.replacing("a", with: "b") }
+extension String { func replacing(_ a: Character, with b: Character) -> String { String(map { $0 == a ? b : $0 }) }; var w: [Substring] { split(whereSeparator: \.isWhitespace) }; mutating func pad(_ n: Int) { while count < n { self = " " + self } }; static func + (a: String, b: Int) -> String { a + "\(b)" } }
+func a7TR(_ s: String) -> String { var s = s; s.pad(8); return s.w.joined(separator: "-") + 3 + String(s.unicodeScalars.map { Character($0) }) + String(s.utf8.map { UInt8($0 ^ 1) }.count) + String(decoding: [65, 66], as: UTF8.self) }
+func a8TR<T>(_ x: T, _ f: (T) -> T? = { $0 }) -> T { f(x).flatMap { f($0) } ?? x }
+func a9TR() -> Double { let a = a8TR(1), b = a8TR(2.5) { $0 > 1 ? $0 / 2 : nil }, c: Double = 3; return Double(a) + b * c + (c - 1) * 2 + .pi / 2 + Double(1 << 3) + max(1, c) + abs(-2) + (b as Double).rounded(.down) }
+var g1: Int { get { g2 } set { g2 = newValue } }
+var g2 = 1, g3: (Int, String) = (1, "a"), g4: [() -> Int] = [{ g2 }, { 2 }, { b1TR() }]
+func b1TR() -> Int { g1 += 1; g3.0 -= 1; g3.1.append("b"); g3 = (g3.0, g3.1); return g4.count }
+
+// MARK: tw
+protocol PaTW { var n: Int { get } }
+struct XaTW: PaTW { var n = 1 }
+func fTW(_ x: [any PaTW]) -> Int { x.count }
+func gTW<T>(_ x: [T], _ y: [T]) -> [T] { x + y }
+func j1TW(_ a: [XaTW]) -> Int { return fTW(gTW(a, a)) }
+func j2TW(_ a: [XaTW]) -> [any PaTW] { return gTW(a, a) }
+func j3TW(_ a: [XaTW]) -> Int { return fTW(gTW(gTW(a, a), a)) }
+struct XcTW: PaTW { var n = 3 }
+func k1TW(_ a: [XaTW], _ b: [XcTW]) -> [any PaTW] { a + b }
+func k2TW(_ a: [XaTW], _ b: [XcTW]) -> [any PaTW] { var o: [any PaTW] = a; o += b; o.append(contentsOf: a); o = o + a; return o }
+func k3TW(_ a: [Int: XaTW]) -> [Int: any PaTW] { a }
+func k4TW(_ a: Set<Int>) -> Set<Int?> { a }
+func k5TW(_ a: [XaTW], _ i: Int) -> [any PaTW] { i > 0 ? a : gTW(a, a) }
+func k6TW(_ a: [[XaTW]], _ i: Int) -> [any PaTW] { a[i] }
+func k7TW(_ a: [XaTW]?) -> [any PaTW]? { a }
+func k8TW(_ a: [XaTW]?) -> [any PaTW] { a! }
+func k9TW(_ a: [XaTW]?) -> [any PaTW] { (a ?? []) }
+func l1TW(_ a: [XaTW]) -> [Int?] { a.map { $0.n } + [nil] }
+func l2TW(_ a: [Int]) -> [Int?] { gTW(a.map { $0 }, a.filter { $0 > 1 }) }
+func l3TW(_ a: [Int]) -> Int { let b: [Int?] = gTW(a, gTW(a, a)); let c: [Int?] = Array(a); return b.count + c.count }
+
+// MARK: ua
+enum ErUA: Error { case a(Int), b; var c: Int { if case .a(let n) = self { n } else { 0 } } }
+func t1UA(_ n: Int) throws(ErUA) -> Int { guard n > 0 else { throw .b }; if n > 5 { throw ErUA.a(n) }; return n }
+func t2UA(_ n: Int) -> Int { do { return try t1UA(n) } catch .a(let k) where k > 6 { return k } catch .b { return -1 } catch { return error.c } }
+func t3UA(_ l: [Int]) throws(ErUA) -> [Int] { try l.map { (x) throws(ErUA) in try t1UA(x) } }
+func t4UA(_ l: [Int]) -> [Int] { (try? t3UA(l)) ?? l.compactMap { try? t1UA($0) } }
+func t5UA(_ n: Int) -> Result<Int, ErUA> { do { return .success(try t1UA(n)) } catch { return .failure(error) } }
+func t6UA(_ r: Result<Int, ErUA>) -> Int { switch r { case .success(let v) where v > 1: v; case .success: 1; case .failure(.a(let n)): n; case .failure(let e): e.c } }
+func t7UA(_ r: Result<Int, ErUA>) throws(ErUA) -> String { let q = r.map { "\($0)" }.mapError { $0 }; return try q.get() + String((try? r.get()) ?? 0) }
+func t8UA<E: Error>(_ f: () throws(E) -> Int) throws(E) -> Int { defer { cnt += 1 }; return try f() + 1 }
+var cnt = 0
+func t9UA() -> Int { let a = t8UA { 1 }; let b = (try? t8UA { () throws(ErUA) in try t1UA(9) }) ?? 0; let c = try! t8UA { try t1UA(1) } as Int; return a + b + c }
+func u1UA(_ n: Int) -> String { var out = ""; outer: for i in 0..<n { for j in stride(from: 0, to: i, by: 2) { if j == 3 { continue outer }; if i * j > 40 { break outer }; out += "\(i)\(j)" } }; repeat { out.removeLast() } while out.count > 3; while let l = out.last, l != "0" { out.removeLast() }; return out }
+func u2UA(_ x: Any.Type, _ y: UInt8, _ c: Character) -> Int { switch (y, c) { case (0, _): 1; case (1...9, "a"..."z"): 2; case (let k, "A") where k & 1 == 0: Int(k); case (UInt8(ascii: "z"), _): 4; default: 0 } }
+func u3UA(_ a: Int?, _ b: Int??) -> Int { switch (a, b) { case (nil, nil): 0; case (let x?, .some(.some(let y))): x + y; case (.some, _), (_, .some): 1 } }
+func u4UA(_ a: Int?) -> Int { guard let a, case let b = a * 2, b > 1 else { return 0 }; if let a = Optional(a + b), a < 4 { return a } else if a == 5 { return 5 }; return b }
+struct SqUA: Sequence, IteratorProtocol { var n = 3; mutating func next() -> Int? { if n == 0 { return nil }; defer { n -= 1 }; return n } }
+func u5UA() -> Int { var s = 0; for x in SqUA() where x > 1 { s += x }; for case let x? in [1, nil, 3] { s += x }; for (i, x) in zip(1..., SqUA()) { s += i * x }; let z = SqUA().reduce(into: 0) { $0 += $1 }; return s + z + Array(SqUA()).sorted(by: >)[0] + SqUA().map { $0 * 2 }.max()! + (SqUA().contains(2) ? 1 : 0) + SqUA().lazy.map { $0 + 1 }.filter { $0 > 1 }.first! }
+struct StUA<T: Equatable>: Equatable { private(set) var i: [T] = []; var top: T? { i.last }; mutating func push(_ x: T...) { i += x }; @discardableResult mutating func pop() -> T? { i.isEmpty ? nil : i.removeLast() }; static func == (a: Self, b: Self) -> Bool { a.i == b.i }; init() {}; init(_ l: some Sequence<T>) { i = Array(l) } }
+extension StUA: ExpressibleByArrayLiteral { init(arrayLiteral e: T...) { i = e } }
+extension StUA where T == Int { var sum: Int { i.reduce(0, +) } }
+func u6UA() -> Int { var s = StUA<Int>(); s.push(1, 2, 3); s.pop(); let q: StUA = [1, 2]; let r = StUA("abc"); return s.sum + (s == q ? 1 : 0) + (r.top == "c" ? 1 : 0) + (StUA([1.5]) == [1.5] ? 1 : 0) }
+protocol ShUA { associatedtype U: Numeric; var area: U { get }; static var nm: String { get }; func sc(_ k: U) -> Self }
+extension ShUA { func dbl() -> Self { sc(2) }; var twice: U { area * 2 }; static var nm: String { "sh" }; func cmp<O: ShUA>(_ o: O) -> Bool where O.U == U { area == o.area } }
+struct CiUA: ShUA { var r: Double; var area: Double { .pi * r * r }; func sc(_ k: Double) -> CiUA { CiUA(r: r * k) } }
+struct ReUA: ShUA { var w = 1, h = 2; var area: Int { w * h }; func sc(_ k: Int) -> ReUA { .init(w: w * k, h: h * k) }; static let nm = "re" }
+func u7UA<S: ShUA>(_ s: S, _ n: S.U) -> S.U where S.U: Comparable { let d = s.dbl().dbl(); return max(d.area, n) + d.twice + S.U(exactly: 1)! }
+func u8UA() -> Double { u7UA(CiUA(r: 1), 2) + Double(u7UA(ReUA(), 3)) + (ReUA().cmp(ReUA(w: 2, h: 1)) ? 1 : 0) + Double((CiUA.nm + ReUA.nm).utf8.count) }
+
+// MARK: ub
+import Swift
+precedencegroup Pw { higherThan: MultiplicationPrecedence associativity: right }
+infix operator **: Pw
+prefix operator √
+postfix operator ¡
+func ** (a: Int, b: Int) -> Int { b == 0 ? 1 : a * a ** (b - 1) }
+prefix func √ (a: Double) -> Double { a.squareRoot() }
+postfix func ¡ (a: Int) -> Int { (1...max(1, a)).reduce(1, *) }
+struct VcUB { var x = 0.0, y = 0.0; static func + (a: VcUB, b: VcUB) -> VcUB { VcUB(x: a.x + b.x, y: a.y + b.y) }; static prefix func - (a: VcUB) -> VcUB { VcUB(x: -a.x, y: -a.y) }; static func * (a: Double, b: VcUB) -> VcUB { VcUB(x: a * b.x, y: a * b.y) }; static func * (a: VcUB, b: Double) -> VcUB { b * a }; static func += (a: inout VcUB, b: VcUB) { a = a + b }; var len: Double { √(x * x + y * y) }; static func * (a: VcUB, b: VcUB) -> Double { a.x * b.x + a.y * b.y } }
+func v1UB(_ a: VcUB, _ t: Double) -> Double { var p = a; p += 2 * a + -a * t + a * 0.5; p = -(p + a) * (1 - t); return p.len + p * a + 2 ** 3 ** 1 + Double(4¡) }
+func + (a: Double, b: Int) -> Double { a + Double(b) }
+final class NdUB { var v: Int; var nx: NdUB?; weak var pv: NdUB?; unowned let me: TrUB; init(_ v: Int, _ t: TrUB) { self.v = v; me = t } }
+final class TrUB { var hd: NdUB?; var ct = 0; var cb: ((NdUB) -> Void)?; lazy var fst: Int? = self.hd?.v; subscript(i: Int) -> NdUB? { get { var n = hd; for _ in 0..<i { n = n?.nx }; return n } set { self[i - 1]?.nx = newValue } } }
+extension TrUB { func ad(_ v: Int) { let n = NdUB(v, self); n.nx = hd; hd?.pv = n; hd = n; ct += 1; cb?(n) }; func su() -> Int { var s = 0, n = hd; while let c = n { s += c.v; n = c.nx }; return s } }
+func v2UB() -> Int { let t = TrUB(); var l: [Int] = []; t.cb = { l.append($0.v) }; for i in 0..<4 { t.ad(i) }; t.hd?.nx?.v = 9; t.hd?.nx?.nx = nil; t[1]?.v += 3; t[0]?.nx?.v -= 1; t.hd!.nx!.v *= 2; let q = t.hd?.nx?.pv === t.hd; if t.hd?.nx?.nx == nil, q { t.cb = nil }; return t.su() + (t.fst ?? 0) + l.count + (t.hd?.nx.map { $0.v } ?? 0) + (t[7]?.me.ct ?? -1) }
+func v3UB(_ n: Int) -> UInt8 { withUnsafeTemporaryAllocation(byteCount: n, alignment: 8) { b in b.initializeMemory(as: UInt8.self, repeating: 1); return b.reduce(0, &+) } }
+func v4UB() -> Int { let p = UnsafeMutablePointer<Int>.allocate(capacity: 3); defer { p.deallocate() }; p.initialize(repeating: 2, count: 3); p[1] = 5; (p + 2).pointee += 1; let r = UnsafeRawPointer(p); let q = r.load(fromByteOffset: 8, as: Int.self); let b = UnsafeBufferPointer(start: p, count: 3); return q + b.reduce(0) { $0 + $1 } + b[1] + p.advanced(by: 1).pointee + r.assumingMemoryBound(to: Int.self)[0] + MemoryLayout<Int>.stride }
+func v5UB(_ a: [UInt8]) -> UInt32 { a.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 1, as: UInt32.self) }.bigEndian | UInt32(a[0]) << 24 ^ ~0 & 0xff }
+func v6UB(_ x: UInt64) -> (hi: UInt32, lo: UInt32) { (hi: UInt32(truncatingIfNeeded: x >> 32), lo: .init(truncatingIfNeeded: x)) }
+func v7UB(_ x: Int32) -> Int { let (q, r) = Int(x).quotientAndRemainder(dividingBy: 7); let m = x.multipliedReportingOverflow(by: 3); let (v, o) = x.addingReportingOverflow(1); let w = v6UB(UInt64(bitPattern: Int64(x))); return q + r + (m.overflow || o ? 0 : Int(m.partialValue &+ v)) + Int(w.hi ^ w.lo) + x.leadingZeroBitCount + Int(x.magnitude) + Int(clamping: x) }
+func v8UB(_ s: Substring) -> [String: [Int]] { var d: [String: [Int]] = [:]; for (i, w) in s.split(separator: ",").enumerated() { d[String(w), default: []].append(i); d["n"]?.append(1); d[String(w)]![0] += 1 }; let k = d.keys.filter { $0.hasPrefix("a") }.sorted(); d = d.filter { !$0.value.isEmpty }; d.merge([("z", [1])]) { $0 + $1 }; for j in k { d.removeValue(forKey: j) }; return d.mapValues { $0.map { -$0 } } }
+func v9UB<K: Hashable, V>(_ l: [V], by f: (V) -> K) -> [K: [V]] { var o = [K: [V]](); for x in l { o[f(x), default: []].append(x) }; return o }
+func w1UB() -> Int { let g = v9UB([1, 2, 3], by: { $0 % 2 == 0 }); let h = v9UB(["a", "bb"]) { $0.count }; return g[true]!.count + h[1]!.count + (g[false]?.first ?? 0) + g.values.map(\.count).reduce(0, +) }
+struct WrUB<Z> { var z: Z; func mp<Y>(_ f: (Z) -> Y) -> WrUB<Y> { .init(z: f(z)) }; static func pu(_ z: Z) -> Self { .init(z: z) } }
+extension WrUB: Equatable where Z: Equatable {}
+extension WrUB: Comparable where Z: Comparable { static func < (l: WrUB, r: WrUB) -> Bool { l.z < r.z } }
+func w2UB() -> Bool { let a = WrUB.pu(3), b = a.mp { Double($0) + 1 }.mp { [$0] }; return a == .pu(3) && b != WrUB(z: [1.0]) && [a, .pu(1)].min()! < a && max(a, .pu(9)) >= a && b.z[0] > 1 }
+
+// MARK: ud
+protocol AnUD: AnyObject { var nm: String { get set }; func sp() -> String; init(nm: String) }
+extension AnUD { func hi(_ o: (any AnUD)?) -> String { (o?.nm ?? "x") + sp() }; static func mk() -> Self { Self(nm: "k") }; var up: Self { self } }
+class DoUD: AnUD { var nm: String; required init(nm: String) { self.nm = nm }; func sp() -> String { "w" }; deinit { nm = "" } }
+final class PuUD: DoUD { override func sp() -> String { super.sp() + nm }; override var nm: String { didSet { if nm != oldValue { ch += 1 } } willSet { ch += newValue.count } }; var ch = 0; convenience init() { self.init(nm: "p"); ch = 2 } }
+func x1UD(_ l: [any AnUD]) -> String { var r = ""; for a in l { a.nm += "!"; r += a.hi(l.first); if let p = a as? PuUD { r += "\(p.ch)" } else if a is DoUD { r += "d" } }; l[0].nm = "z"; l.forEach { $0.nm = r }; return r + l.map { $0.sp() }.joined() + (l.last?.up.nm ?? "") }
+func x2UD() -> String { x1UD([DoUD(nm: "a"), PuUD(), DoUD.mk(), PuUD.mk()]) + type(of: PuUD.mk()).mk().nm }
+func x3UD<A: AnUD>(_ a: A, _ t: A.Type) -> (A, any AnUD) { a.nm = t.mk().nm; a.up.nm.append("c"); return (t.init(nm: a.nm), a) }
+func x4UD(_ o: inout [Int]?) -> Int? { o?.append(1); o?[0] = 3; o![0] += 1; let n = o?.count; o? += [2]; let k = o?.first.map { $0 + 1 }; if o?.isEmpty == false, let l = o?.last, l != n ?? 0 { return l }; return k.flatMap { $0 > 0 ? $0 : nil } }
+struct PrUD { var a: (x: Int, y: [Int]) = (1, [2]); var b: [String: PrUD?] = [:]; subscript(dynamicMember s: String) -> Int { a.x }; func callAsFunction(_ n: Int...) -> Int { n.count + a.y.count } }
+func x5UD() -> Int { var p = PrUD(); p.a.y[0] += 1; p.a.x = p(1, 2); p.b["a"] = PrUD(); p.b["a"]??.a.x = 4; p.b["c"] = .some(nil); p.b["d"] = nil; let q = p; let (x, y) = q.a; return x + y.count + p.b.count + p() + (p.b["a"]??.a.x ?? 0) + (p.b["c"] == nil ? 1 : 0) }
+extension PrUD? { static func == (l: Self, r: Int) -> Bool { false } }
+@inline(never) func x6UD(_ f: @escaping (Int) -> Int, _ n: Int) -> (Int) -> Int { n == 0 ? f : { x in x6UD({ f(f($0)) }, n - 1)(x) } }
+func x7UD() -> Int { let c: (Int) -> (Int) -> Int = { a in { b in a - b } }; let ad = { (a: Int, b: Int) in a + b }; func ap<T>(_ x: T, _ f: (T) -> T) -> T { f(x) }; var s = 0; let i = { s += 1 }; i(); i(); return c(1)(2) + ad(1, 2) + ap(3) { $0 * 2 } + ap(s, { -$0 }) + x6UD({ $0 + 1 }, 2)(1) + [ad, (+), (-), max].map { $0(4, 2) }.reduce(0, ad) }
+func x8UD(_ s: String) -> [Character: Int] { s.lowercased().filter { $0.isLetter }.reduce(into: [:]) { $0[$1, default: 0] += 1 } }
+func x9UD(_ s: String) -> Int? { guard let i = s.firstIndex(of: ":") else { return nil }; let a = s[..<i], b = s[s.index(after: i)...]; let t = b.drop { $0 == " " }.prefix { $0 != ";" }; return Int(a) ?? Int(t, radix: 16) ?? (s.hasSuffix(";") ? s.utf8.count : nil) }
+func y1UD(_ b: some BinaryInteger, _ f: some BinaryFloatingPoint) -> Double { Double(b) * Double(f) + Double(Int(b) << 1) }
+func y2UD<T: FixedWidthInteger & UnsignedInteger>(_ v: T) -> [UInt8] { (0..<T.bitWidth / 8).map { UInt8(truncatingIfNeeded: v >> ($0 * 8)) } }
+func y3UD() -> Int { let a: [UInt8] = y2UD(UInt16(513)), b = y2UD(1 as UInt32); let c = a.elementsEqual([1, 2]) && !b.starts(with: a); let z = zip(a, b).map { Int($0) * Int($1) }; return z[0] + (c ? 1 : 0) + Int(y1UD(2, 1.5 as Float)) + a.enumerated().map { $0.offset * Int($0.element) }.reduce(0, +) }
+
+// MARK: xe
+struct MxXE<let N: Int> { var a: InlineArray<N, Int>; subscript(i: Int) -> Int { get { a[i] } set { a[i] = newValue } }; init(_ v: Int) { a = .init(repeating: v) }; var n: Int { N } }
+func a1XE() -> Int { var m = MxXE<4>(1); m[2] += 3; for i in m.a.indices { m[i] *= 2 }; let k: InlineArray<3, UInt8> = [1, 2, 3]; return m[2] + m.n + Int(k[1]) + k.count }
+struct FdXE: ~Copyable { var n: Int; init(_ n: Int) { self.n = n }; deinit { clo += n }; consuming func rel() -> Int { let k = n; discard self; return k }; borrowing func peek() -> Int { n }; mutating func bump() { n += 1 } }
+var clo = 0
+func a2XE() -> Int { var f = FdXE(1); f.bump(); let g = f; let p = g.peek(); func tk(_ f: consuming FdXE) -> Int { f.n }; func br(_ f: borrowing FdXE) -> Int { f.n }; let h = FdXE(3); return p + g.rel() + br(h) + tk(h) }
+enum LiXE<T: ~Copyable>: ~Copyable { case nn; case mo(T) }
+struct BxXE<T: ~Copyable>: ~Copyable { let p: UnsafeMutablePointer<T>; init(_ v: consuming T) { p = .allocate(capacity: 1); p.initialize(to: v) }; deinit { p.deinitialize(count: 1); p.deallocate() }; var v: T { _read { yield p.pointee } _modify { yield &p.pointee } } }
+func a3XE() -> Int { var b = BxXE(FdXE(2)); b.v.bump(); b.v.n += 1; let c = BxXE(5); return b.v.n + c.v + b.v.peek() }
+func a4XE(_ s: borrowing Span<Int>) -> Int { var t = 0; for i in 0..<s.count { t += s[i] }; return t }
+func a5XE() -> Int { let a = [1, 2, 3]; return a4XE(a.span) }
+func a6XE<each T>(_ t: repeat each T) {}
+struct OpXE: OptionSet { let rawValue: UInt8; static let a = OpXE(rawValue: 1 << 0), b = OpXE(rawValue: 1 << 1); static let ab: OpXE = [.a, .b] }
+func a7XE(_ o: OpXE) -> Bool { var o = o; o.insert(.a); o.formUnion([.b]); o.remove(.b); let q: OpXE = o.union(.b).subtracting(.a); return q.contains(.b) && !o.isEmpty && o != [] && o.isSubset(of: .ab) && [OpXE.a, .b].allSatisfy(OpXE.ab.contains) }
+struct TkXE: Hashable, Comparable { enum Kd: UInt8, Hashable { case id, nu }; var k: Kd = .id, t: String; static func < (l: TkXE, r: TkXE) -> Bool { (l.k.rawValue, l.t) < (r.k.rawValue, r.t) } }
+func a8XE(_ l: Set<TkXE>) -> [TkXE] { var s = l; s.insert(.init(t: "a")); s.insert(TkXE(k: .nu, t: "b")); let (i, m) = s.insert(.init(t: "c")); if i { s.remove(m) }; let d = Dictionary(uniqueKeysWithValues: s.map { ($0, $0.t.count) }); let e = Dictionary(grouping: s, by: \.k); return s.sorted() + s.sorted { ($0.t, $1.k.rawValue) < ($1.t, $0.k.rawValue) } + s.filter { d[$0]! > 0 && e[$0.k]?.count ?? 0 > 0 } }
+#if hasFeature(Embedded)
+let pl = 1
+#else
+let pl = "no"
+#endif
+@available(*, deprecated) func a9() -> Int { pl }
+func b1XE() -> Int { if #available(macOS 10, *) { return 1 } else { return pl } }
+func b2XE(_ x: Int) -> Int { let y: Int; if x > 1 { y = 1 } else { y = 2 }; let z: Int, w: Int; (z, w) = (y, y + 1); let (_, u) = (1, z), _ = w; let v = switch u { case 1: "a"; case 2: "b"; default: "c" }; return v.count + { $0 + 1 }(u) + (x as Int?)! + (((x))) }
+func b3XE(_ a: inout [Int], _ b: inout Int) { swap(&a[0], &b); a.withUnsafeMutableBufferPointer { p in p[1] = b; p.swapAt(0, 1) }; let k = a.partition { $0 > 1 }; a[k...].sort(by: >); a[..<k].reverse(); a.removeSubrange(k..<a.endIndex); a.append(contentsOf: (0..<3).lazy.map { -$0 }) }
+func b4XE(_ s: StaticString, _ f: String = #function, _ l: UInt = #line) -> String { "\(f):\(l) \(s.utf8CodeUnitCount)" + b4bXE() }
+func b4bXE(_ x: Int? = nil, y: [Int] = [], z: (Int) -> Int = { $0 }, _ w: @autoclosure () -> Int = 1) -> String { "\(x ?? y.count + z(1) + w()) \(x as Any?  == nil)" }
+
+// MARK: xf
+protocol StXF { associatedtype El; associatedtype It: IteratorProtocol where It.Element == El; func mk() -> It; var ct: Int { get } }
+struct AnSXF<E>: StXF { let f: () -> AnyIterator<E>; let ct: Int; func mk() -> AnyIterator<E> { f() }; init<S: StXF>(_ s: S) where S.El == E { ct = s.ct; f = { AnyIterator(s.mk()) } } }
+struct RgXF: StXF { var n: Int; func mk() -> Range<Int>.Iterator { (0..<n).makeIterator() }; var ct: Int { n } }
+struct MpXF<B: StXF, R>: StXF { let b: B; let t: (B.El) -> R; struct It: IteratorProtocol { var i: B.It; let t: (B.El) -> R; mutating func next() -> R? { i.next().map(t) } }; func mk() -> It { It(i: b.mk(), t: t) }; var ct: Int { b.ct } }
+extension StXF { func mp<R>(_ t: @escaping (El) -> R) -> MpXF<Self, R> { MpXF(b: self, t: t) }; func rd<R>(_ i: R, _ f: (R, El) throws -> R) rethrows -> R { var r = i, it = mk(); while let x = it.next() { r = try f(r, x) }; return r }; var er: AnSXF<El> { AnSXF(self) } }
+extension StXF where El: AdditiveArithmetic { var sum: El { rd(.zero) { $0 + $1 } }; static func + <O: StXF>(a: Self, b: O) -> El where O.El == El { a.sum + b.sum } }
+extension StXF where El == String { func jn(_ s: some StringProtocol = ", ") -> String { rd("") { $0.isEmpty ? $1 : $0 + s + $1 } } }
+func a1XF() -> String { let r = RgXF(n: 4); let m = r.mp { $0 * 2 }.mp(Double.init), s = m.sum + r.mp { Double($0) }.sum; let j = r.mp { "\($0)" }.jn(",") + r.mp { "n\($0)" }.jn("-"[...]); let e: [AnSXF<Int>] = [r.er, r.mp { -$0 }.er]; return j + "\(s) \(e.map(\.sum).reduce(0, +)) \(r + r.mp { $0 + 1 })" }
+indirect enum ExXF { case ad(ExXF, ExXF), mu(ExXF, ExXF); case nu(Double), va(String), nt(ExXF, by: (Double) -> Double = { -$0 }) 
+  func ev(_ e: [String: Double] = [:]) throws(Mi) -> Double { switch self { case let .ad(a, b): return try a.ev(e) + b.ev(e); case .mu(let a, let b): return try a.ev(e) * b.ev(e); case .nu(let n): return n; case .va(let s): guard let v = e[s] else { throw Mi(n: s) }; return v; case .nt(let x, by: let f): return f(try x.ev(e)) } }
+  struct Mi: Error { let n: String } 
+  static func + (a: ExXF, b: ExXF) -> ExXF { .ad(a, b) }
+  static func * (a: ExXF, b: ExXF) -> ExXF { .mu(a, b) } 
+  var smp: ExXF { switch self { case .ad(.nu(0), let x), .ad(let x, .nu(0)), .mu(.nu(1), let x), .mu(let x, .nu(1)): return x.smp; case .mu(.nu(0), _), .mu(_, .nu(0)): return .nu(0); case let .ad(.nu(a), .nu(b)): return .nu(a + b); case .ad(let a, let b): return a.smp + b.smp; default: return self } } }
+extension ExXF: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral, ExpressibleByStringLiteral { init(floatLiteral v: Double) { self = .nu(v) }; init(integerLiteral v: Int) { self = .nu(Double(v)) }; init(stringLiteral s: String) { self = .va(s) } }
+func a2XF() -> Double { let e: ExXF = 2 * "x" + 1.5 * 1 + "y" * 0; let n = ExXF.nt("x"); do { let v = try e.smp.ev(["x": 3, "y": 1]); return v + (try n.ev(["x": 1])) } catch { return error.n == "x" ? -1 : -2 } }
+struct PaXF<O> { let run: (inout Substring) -> O?; func map<P>(_ f: @escaping (O) -> P) -> PaXF<P> { .init { i in self.run(&i).map(f) } }; func fm<P>(_ f: @escaping (O) -> PaXF<P>) -> PaXF<P> { PaXF<P> { i in let o = i; guard let x = run(&i), let y = f(x).run(&i) else { i = o; return nil }; return y } }; func many() -> PaXF<[O]> { PaXF<[O]> { i in var r: [O] = []; while let x = run(&i) { r.append(x) }; return r } }
+  static func | (a: PaXF, b: @autoclosure @escaping () -> PaXF) -> PaXF { PaXF { a.run(&$0) ?? b().run(&$0) } } }
+func chXF(_ p: @escaping (Character) -> Bool) -> PaXF<Character> { PaXF { i in guard let c = i.first, p(c) else { return nil }; i.removeFirst(); return c } }
+let dg = chXF { $0.isNumber }.many().map { Int(String($0)) ?? 0 }, op = chXF { $0 == "+" }
+func a3XF(_ s: String) -> Int? { var r = s[...]; let p = dg.fm { a in op.fm { _ in dg.map { a + $0 } } } | dg; defer { _ = r }; return p.run(&r) }
+class ObXF { typealias H = (_ o: Int, _ n: Int) -> Void; private var hs: [(id: Int, h: H)] = []; private(set) var v = 0 { didSet { guard oldValue != v else { return }; hs.forEach { $0.h(oldValue, v) } } }; func on(_ h: @escaping H) -> () -> Void { let id = (hs.last?.id ?? 0) + 1; hs.append((id, h)); return { [weak self] in self?.hs.removeAll { $0.id == id } } }; func st(_ f: (inout Int) -> ()) { f(&v) } }
+func a4XF() -> [Int] { let o = ObXF(); var l = [Int](); let c = o.on { l += [$0, $1] }; o.st { $0 += 2 }; c(); o.st { $0 = 9 }; let u = o.on { _, n in l.append(n) }; o.st { v in v = v > 1 ? 1 : 0 }; _ = u; return l }

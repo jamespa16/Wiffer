@@ -223,8 +223,10 @@ extension SwlExprChecker {
     private func convert(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let ka = types.kind(a), kb = types.kind(b)
         // What a closure without `return` gives where nothing is wanted.
-        if loc.part == .contextual, body[loc.node].flags.contains(.impliedResult), kind.strength >= 2 {
-            if b == .void || a == types.never { score.add(.functionConversion); return .solved }
+        // The one of a function or a branch only if it never returns.
+        if loc.part == .contextual || loc.part == .branch, kind.strength >= 1, a == types.never && !body[loc.node].flags.isDisjoint(with: [.impliedResult, .onlyResult]) || b == .void && isImplied(loc) {
+            score.add(.functionConversion)
+            return .solved
         }
         var list: [SwlRestriction] = []
         if ka == kb {
@@ -239,7 +241,7 @@ extension SwlExprChecker {
             }
         }
         let ba = behavior(a), bb = behavior(b)
-        if ba == .class || types.isTypeParameter(a) || ka == .existential, bb == .class, !superclass(a).isNone || ka == .dynamicSelf { if types.payload(a) != types.payload(b) || ka != kb { list.append(.superclass) } }
+        if ba == .class || types.isTypeParameter(a) || ka == .existential || ka == .opaque || ka == .opened || ka == .member, bb == .class, !superclass(a).isNone || ka == .dynamicSelf { if types.payload(a) != types.payload(b) || ka != kb { list.append(.superclass) } }
         if kb == .existential { list = ka == .existential && a == b ? [.deepEquality] : [.existential] }
         if kb == .existentialMetatype, ka == .metatype || ka == .existentialMetatype { return later(.subtype, argument(a, 0), argument(b, 0), loc) }
         if kind.strength >= 1, ba == bb {
@@ -487,6 +489,11 @@ extension SwlExprChecker {
         if isVariable(result) { return .unsolved }
         if isVariable(base) { return later(.equal, result, base, c.loc) }
         if result == base { return .solved }
+        // `.member` of an extension of a protocol gives something that conforms to it.
+        if types.kind(base) == .existential {
+            if isVariableOrMember(result) { return .unsolved }
+            return types.existentialProtocols(base).allSatisfy { conforms(result, sema.decls[Int($0)]) } ? .solved : .failed
+        }
         return later(.equal, result, base, c.loc)
     }
 

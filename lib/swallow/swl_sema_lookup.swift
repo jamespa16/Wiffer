@@ -193,19 +193,24 @@ extension SwlSema {
     }
 
     /// What `name` means as a type inside `context`.
-    func lookupType(_ name: SwlName, from context: SwlDecl) -> FoundType? {
+    /// `user` is what names it, if that is not where the lookup starts: a clause's own
+    /// declaration, whose file says what it sees.
+    func lookupType(_ name: SwlName, from context: SwlDecl, for user: SwlDecl? = nil) -> FoundType? {
         // First without what types have from their protocols: in a type nested in
         // Dictionary, `Index` is Dictionary's before it is Collection's.
-        lookupType(name, from: context, inProtocols: false) ?? lookupType(name, from: context, inProtocols: true)
+        lookupType(name, from: context, for: user ?? context, inProtocols: false) ?? lookupType(name, from: context, for: user ?? context, inProtocols: true)
     }
-    private func lookupType(_ name: SwlName, from context: SwlDecl, inProtocols: Bool) -> FoundType? {
+    private func lookupType(_ name: SwlName, from context: SwlDecl, for user: SwlDecl, inProtocols: Bool) -> FoundType? {
         var at: SwlDecl? = context
         while let scope = at {
             for param in genericParams(of: scope) where param.name == name { return FoundType(decl: param) }
+            if scope.kind == .accessor, let storage = scope.storage, storage.kind == .subscript {
+                for param in genericParams(of: storage) where param.name == name { return FoundType(decl: param) }
+            }
             if let nominal = scope.selfNominal {
                 // An extension's own type name and clauses are outside it, but what
                 // its members see includes the type's members.
-                if let found = lookupMemberType(name, in: nominal, from: context, extension: scope.kind == .extension ? scope : nil, inProtocols: inProtocols || nominal.kind == .protocol) {
+                if let found = lookupMemberType(name, in: nominal, from: user, extension: scope.kind == .extension ? scope : nil, inProtocols: inProtocols || nominal.kind == .protocol) {
                     return FoundType(decl: found.decl, scope: scope, via: found.via)
                 }
             } else {
@@ -213,7 +218,7 @@ extension SwlSema {
             }
             at = scope.parent
         }
-        return lookupInModules(name, from: context).first { $0.kind.isType }.map { FoundType(decl: $0) }
+        return lookupInModules(name, from: user).first { $0.kind.isType }.map { FoundType(decl: $0) }
     }
 
     /// A type that is a member of a nominal type: its own, an associated type or

@@ -92,6 +92,7 @@ extension SwlSema {
     /// All parameters in scope in a declaration, outermost first.
     func contextParams(of decl: SwlDecl) -> [SwlDecl] {
         if decl.kind == .extension { return decl.extended.map { contextParams(of: $0) } ?? [] }
+        if decl.kind == .accessor, let storage = decl.storage { return contextParams(of: storage) }
         let own = genericParams(of: decl)
         guard let parent = decl.parent, parent.kind != .module else { return own }
         let outer = contextParams(of: parent)
@@ -204,7 +205,11 @@ extension SwlSema {
     func memberType(_ assoc: SwlDecl, of base: SwlType) -> SwlType {
         switch types.kind(base) {
         case .error: return .error
-        case .param, .member, .variable, .nameMember: return member(base, assoc)
+        case .param, .variable, .nameMember: return member(base, assoc)
+        case .member:
+            var root = base
+            while types.kind(root) == .member { root = types.typeOperand(root, 0) }
+            return types.kind(root) == .opaque || types.kind(root) == .opened ? memberOfOpaque(base, assoc) : member(base, assoc)
         default: break
         }
         guard let proto = assoc.parent, let conformance = conformance(of: base, to: proto) else { return .error }
@@ -466,6 +471,7 @@ extension SwlSema {
         let name = self.name(t.name)
         let args = resolve(arguments: t.genericArgumentClause, scope)
         if let args, args.contains(where: \.isError) { return .error }
+        if case .wildcard = t.name.tokenKind, scope.allowsUnbound, args == nil { return types.nominal(placeholder) }
         if case .wildcard = t.name.tokenKind { fail("a type placeholder is not allowed here", t, scope); return .error }
         if let selector = t.moduleSelector {
             guard let module = module(named: self.name(selector.moduleName)) else {
@@ -483,7 +489,7 @@ extension SwlSema {
             // A clause sees the declaration's own parameters, not its members.
             for param in genericParams(of: scope.decl) where param.name == name { return type(of: param) }
         }
-        guard let found = lookupType(name, from: start) else {
+        guard let found = lookupType(name, from: start, for: scope.decl) else {
             fail("cannot find type '\(types.text(name))' in scope", t, scope, id: "unknownType")
             return .error
         }
@@ -639,7 +645,7 @@ extension SwlSema {
         let args = resolve(arguments: t.genericArgumentClause, scope)
         if let args, args.contains(where: \.isError) { return .error }
         if let base = t.baseType.as(IdentifierTypeSyntax.self), base.genericArgumentClause == nil, let module = module(named: self.name(base.name)),
-           lookupType(self.name(base.name), from: scope.isClause ? clauseContext(scope.decl) : scope.decl) == nil {
+           lookupType(self.name(base.name), from: scope.isClause ? clauseContext(scope.decl) : scope.decl, for: scope.decl) == nil {
             return member(name, ofModule: module, args, t, scope)
         }
         let base = resolve(t.baseType, scope)

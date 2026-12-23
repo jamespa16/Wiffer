@@ -51,6 +51,12 @@ struct SwlGoal {
     var loop: Int32 = -1
     /// `if let`: the pattern is for what is in the optional.
     var isOptional = false
+    /// The default value of a parameter whose type parameters it can say: they are open.
+    var opensParameters = false
+    /// `some P` where it is defined: the type as written; `wanted` has what is behind it.
+    var opaque = SwlType.none
+    /// The type of the `if` or `switch` expression that this is a branch of.
+    var whole = SwlType.none
 }
 
 /// What the search is for: solutions of what is in scope, as changes since `base`.
@@ -149,6 +155,9 @@ final class SwlPartsStep: SwlStep {
         while true {
             let m = c.mark()
             for (i, s) in found.enumerated() { c.commit(s[at[i]]) }
+            #if SWL_TRACE
+            c.trace("parts \(found.map(\.count)) at \(at) failed \(c.failed) worse \(c.isWorse)")
+            #endif
             if !c.failed, !c.isWorse {
                 c.found(&goals[goals.count - 1])
                 if c.isTooComplex { return false }
@@ -462,6 +471,9 @@ extension SwlExprChecker {
             solve(&solutions, m)
             undo(to: m)
             if isTooComplex { solutions = [] }
+            #if SWL_TRACE
+            trace("solutions \(solutions.count) of \(body[target.node].kind), too complex \(isTooComplex)")
+            #endif
             filter(&solutions, minimize: false)
         }
         totalWork += work
