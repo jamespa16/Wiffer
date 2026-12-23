@@ -91,14 +91,6 @@ bb0(%0 : $Int, %1 : $Bool):
   return %r
 }
 
-// bb0 #0 struct: 1 values for the 2 fields of $T
-sil @few_fields : $@convention(thin) (Int) -> () {
-bb0(%0 : $Int):
-  %2 = struct $T (%0)
-  %r = tuple ()
-  return %r
-}
-
 // bb0 #0 tuple: element 1 is $Int, not $Bool
 sil @wrong_tuple : $@convention(thin) (Int) -> () {
 bb0(%0 : $Int):

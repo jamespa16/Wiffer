@@ -85,7 +85,8 @@ None of it is in Wiffer's programs.
 - Fields of types that are declared in a function, unless somebody declares them: upstream prints
   `#<abstract function>Frame.kind`, but not the declaration. `StxTypeTable.add` takes one like any
   other. Ours are in `tools/swallow/silcorpus/local/<binary>.decls`: a new one in a program needs an
-  entry there, or its functions fail with "the layout of the local type in ... is not known".
+  entry there, or its functions fail with "the layout of the local type in ... is not known" where
+  they use a field, and with "3 values for the 0 fields of $Frame: ..." where they make one.
 
 ## Tests
 
