@@ -41,6 +41,7 @@ func stTestSil(_ t: Tests) {
     stTestAggregates(t, library)
     stTestLoops(t, library)
     stTestBounds(t, library)
+    stTestPhiArguments(t, library)
     stTestCounting(t, library)
     t.section("a variable made of one object twice")
     stRun(t, library, """
@@ -1070,6 +1071,115 @@ private func stTestBounds(_ t: Tests, _ library: StxTypeTable) {
         t.check(stCount(f["nested"], "apply") == 2 && stCount(f["rotates"], "apply") == 1, "only the test is copied", f["nested"] ?? "")
         t.check(stHas(f["usesHeader"], "return"), "a value from the header after the loop", f["usesHeader"] ?? "")
         t.check(stCount(f["twoWaysBack"], "cond_br") == 3, "two ways back become one", f["twoWaysBack"] ?? "")
+    }
+}
+
+/// redundant-phi-elimination and phi-expansion: what upstream's tests don't show.
+private func stTestPhiArguments(_ t: Tests, _ library: StxTypeTable) {
+    t.section("arguments of blocks")
+    let head = """
+    import Builtin
+    import Swift
+    class C {}
+    struct Pair { var c: C; var n: Builtin.Int64 }
+    struct Outer { var p: Pair; var m: Builtin.Int64 }
+    sil @get : $@convention(thin) () -> Builtin.Int64
+    sil @use : $@convention(thin) (Builtin.Int64) -> ()
+
+    """
+    /// Two values that go around a loop.
+    func loop(_ name: String, _ x: String, _ y: String, _ nextX: String, _ nextY: String, body: String = "") -> String {
+        """
+        sil @\(name) : $@convention(thin) (Builtin.Int64, Builtin.Int64, @in_guaranteed Builtin.Int64) -> () {
+        bb0(%0 : $Builtin.Int64, %1 : $Builtin.Int64, %2 : $*Builtin.Int64):
+          %one = integer_literal $Builtin.Int64, 1
+          %get = function_ref @get : $@convention(thin) () -> Builtin.Int64
+          %use = function_ref @use : $@convention(thin) (Builtin.Int64) -> ()
+          br bb1(\(x) : $Builtin.Int64, \(y) : $Builtin.Int64)
+        bb1(%x : $Builtin.Int64, %y : $Builtin.Int64):
+          %u = apply %use(%x) : $@convention(thin) (Builtin.Int64) -> ()
+          %v = apply %use(%y) : $@convention(thin) (Builtin.Int64) -> ()
+          %nx = builtin "add_Int64"(%x : $Builtin.Int64, %one : $Builtin.Int64) : $Builtin.Int64
+          %ny = builtin "add_Int64"(%y : $Builtin.Int64, %one : $Builtin.Int64) : $Builtin.Int64
+          \(body)
+          %e = builtin "cmp_eq_Int64"(%x : $Builtin.Int64, %1 : $Builtin.Int64) : $Builtin.Int1
+          cond_br %e, bb3, bb2
+        bb2:
+          br bb1(\(nextX) : $Builtin.Int64, \(nextY) : $Builtin.Int64)
+        bb3:
+          %r = tuple ()
+          return %r : $()
+        }
+
+        """
+    }
+    func chain(_ v: String, _ n: Int) -> String {
+        (0 ..< n).map { "%\(v)\($0) = builtin \"xor_Int64\"(\($0 == 0 ? "%n" + v : "%\(v)\($0 - 1)") : $Builtin.Int64, %1 : $Builtin.Int64) : $Builtin.Int64" }.joined(separator: "\n")
+    }
+    let twice: [(String, Int, String)] = [
+        ("counters", 1, loop("counters", "%0", "%0", "%nx", "%ny")),
+        ("crossed", 1, loop("crossed", "%0", "%0", "%ny", "%nx")),
+        ("starts", 2, loop("starts", "%0", "%1", "%nx", "%ny")),
+        ("crossedStarts", 2, loop("crossedStarts", "%0", "%1", "%ny", "%nx")),
+        ("steps", 2, loop("steps", "%0", "%0", "%nx", "%y")),
+        ("operands", 2, loop("operands", "%0", "%0", "%a", "%b", body: """
+            %a = builtin "sub_Int64"(%x : $Builtin.Int64, %one : $Builtin.Int64) : $Builtin.Int64
+            %b = builtin "sub_Int64"(%one : $Builtin.Int64, %y : $Builtin.Int64) : $Builtin.Int64
+            """)),
+        ("loads", 2, loop("loads", "%0", "%0", "%a", "%b", body: "%a = load %2 : $*Builtin.Int64\n%b = load %2 : $*Builtin.Int64")),
+        ("calls", 2, loop("calls", "%0", "%0", "%a", "%b", body: "%a = apply %get() : $@convention(thin) () -> Builtin.Int64\n%b = apply %get() : $@convention(thin) () -> Builtin.Int64")),
+        ("short", 1, loop("short", "%0", "%0", "%x9", "%y9", body: chain("x", 10) + "\n" + chain("y", 10))),
+        ("long", 2, loop("long", "%0", "%0", "%x99", "%y99", body: chain("x", 100) + "\n" + chain("y", 100))),
+    ]
+    stRun(t, library, head + twice.map { $0.2 }.joined(), ["redundant-phi-elimination"]) { f in
+        for (n, count, _) in twice {
+            let one = stHas(f[n], "br bb1(%0 : $Builtin.Int64)\n")
+            t.check(one == (count == 1), "\(n): \(count) arguments", f[n] ?? "")
+        }
+    }
+
+    /// A pair that goes through `n` blocks.
+    func pairs(_ name: String, _ n: Int, _ end: String) -> String {
+        var s = """
+        sil @\(name) : $@convention(thin) (Builtin.Int1, @guaranteed Pair, @guaranteed Pair) -> Builtin.Int64 {
+        bb0(%0 : $Builtin.Int1, %1 : $Pair, %2 : $Pair):
+          cond_br %0, bba, bbb
+        bba:
+          br bb1(%1 : $Pair)
+        bbb:
+          br bb1(%2 : $Pair)
+
+        """
+        for i in 1 ..< n { s += "bb\(i)(%p\(i) : $Pair):\n  br bb\(i + 1)(%p\(i) : $Pair)\n" }
+        return s + "bb\(n)(%p : $Pair):\n  \(end)\n}\n\n"
+    }
+    let field = "%f = struct_extract %p : $Pair, #Pair.n\n  return %f : $Builtin.Int64"
+    var structs = head + pairs("one", 1, field) + pairs("three", 3, field) + pairs("endless", 1000, field)
+    structs += pairs("both", 2, "%c = struct_extract %p : $Pair, #Pair.c\n  strong_retain %c : $C\n  strong_release %c : $C\n  " + field)
+    structs += pairs("whole", 2, "retain_value %p : $Pair\n  release_value %p : $Pair\n  " + field)
+    structs += pairs("shown", 2, "debug_value %p : $Pair, let, name \"pair\"\n  " + field)
+    structs += """
+    sil @nested : $@convention(thin) (Builtin.Int1, @guaranteed Outer, @guaranteed Outer) -> Builtin.Int64 {
+    bb0(%0 : $Builtin.Int1, %1 : $Outer, %2 : $Outer):
+      br bb1(%1 : $Outer)
+    bb1(%3 : $Outer):
+      %4 = struct_extract %3 : $Outer, #Outer.p
+      %5 = struct_extract %4 : $Pair, #Pair.n
+      cond_br %0, bb2, bb3
+    bb2:
+      br bb1(%3 : $Outer)
+    bb3:
+      return %5 : $Builtin.Int64
+    }
+    """
+    stRun(t, library, structs, ["phi-expansion"]) { f in
+        for n in ["one", "three", "shown"] {
+            t.check(stCount(f[n], "struct_extract") == 2 && !stHas(f[n], ": $Pair):  "), "\(n): only the field is passed on", f[n] ?? "")
+        }
+        t.check(stHas(f["shown"], "debug_value") && stHas(f["shown"], "name \"pair\"") && stHas(f["shown"], "debug_value (undef : $C, %10 : $Builtin.Int64)") && stHas(f["shown"], "struct $Pair (%0"), "the debugger still sees it", f["shown"] ?? "")
+        for n in ["both", "whole"] { t.check(!stHas(f[n], "bb1(%4 : $Builtin.Int64)") && stHas(f[n], " : $Pair):"), "\(n): the struct stays", f[n] ?? "") }
+        t.check(stHas(f["endless"], "return"), "a long chain")
+        t.check(stCount(f["nested"], "struct_extract") == 2 && !stHas(f["nested"], "bb1(%3 : $Outer)"), "a struct in a struct", f["nested"] ?? "")
     }
 }
 

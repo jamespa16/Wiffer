@@ -247,6 +247,7 @@ pack_inliner_crash.sil:1 ok
 pack_specialization.sil:1 -loader
 performance_inliner.sil:1 ok
 performance_inliner_ownership.sil:1 ok
+phi-expansion.sil:1 ok
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
 predictable_memopt_ownership.sil:1 ok
@@ -261,6 +262,8 @@ redundant_load_elim_ossa_complex.sil:1 ok
 redundant_load_elim_struct_deinit.sil:1 ok
 redundant_load_elim_struct_deinit.sil:2 ok
 redundant_load_elim_with_casts.sil:1 ok
+redundant_phi_elimination.sil:1 ok
+redundant_phi_elimination_ossa.sil:1 ok
 ref_elt_addr.sil:1 ok
 remove_unused_func.sil:1 ok
 remove_unused_func.sil:2 ok
