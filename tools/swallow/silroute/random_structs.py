@@ -141,7 +141,7 @@ class Function:
     def permuted(self, a):
         """Fields of one type trade places."""
         to = {f: f for f, _ in self.s.fields}
-        for t in {t for _, t in self.s.fields}:
+        for t in sorted({t for _, t in self.s.fields}):
             same = [f for f, u in self.s.fields if u == t]
             if len(same) > 1 and R.random() < 0.7:
                 by = R.randrange(1, len(same))
