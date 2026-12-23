@@ -292,6 +292,78 @@ func machineTests(_ t: Tests, _ library: Library) {
     t.equal(w.failure, "f: apply: another declaration than bridge.h has", "another declaration")
 }
 
+/// Key path accessors called by their names, as when a key path is a literal: they have the
+/// words for captured arguments that SIL doesn't show.
+func accessorTests(_ t: Tests, _ library: Library) {
+    t.section("key path accessors called directly")
+    func program(_ want: Int) -> String {
+        let int = "Builtin.Int64", get = "$@convention(keypath_accessor_getter) (@in_guaranteed Builtin.Int64) -> @out Builtin.Int64"
+        let set = "$@convention(keypath_accessor_setter) (@in_guaranteed Builtin.Int64, @inout Builtin.Int64) -> ()"
+        let put = "$@convention(keypath_accessor_setter) (@in_guaranteed Builtin.Int64, @inout Builtin.Int64, @in_guaranteed Builtin.Int64) -> ()"
+        func sum(_ a: String, _ b: String) -> String { "builtin \"add_Int64\"(\(a), \(b)) : $Builtin.Int64" }
+        return """
+        sil_stage canonical
+        import Builtin
+        import Swift
+        import SwiftShims
+        sil @get : \(get) {
+        bb0(%0 : $*\(int), %1 : $*\(int)):
+          %2 = load %1
+          %3 = integer_literal $\(int), 1
+          %4 = \(sum("%2", "%3"))
+          store %4 to %0
+          %6 = tuple ()
+          return %6
+        }
+        sil @set : \(set) {
+        bb0(%0 : $*\(int), %1 : $*\(int)):
+          %2 = load %0
+          store %2 to %1
+          %4 = tuple ()
+          return %4
+        }
+        sil @put : \(put) {
+        bb0(%0 : $*\(int), %1 : $*\(int), %2 : $*\(int)):
+          %3 = load %0
+          %4 = load %2
+          %5 = \(sum("%3", "%4"))
+          store %5 to %1
+          %7 = tuple ()
+          return %7
+        }
+        sil @main : $@convention(thin) () -> () {
+        bb0:
+          %0 = alloc_stack $\(int)
+          %1 = alloc_stack $\(int)
+          %2 = integer_literal $\(int), 40
+          store %2 to %0
+          %4 = function_ref @set : \(set)
+          %5 = apply %4(%0, %1) : \(set)
+          %6 = function_ref @put : \(put)
+          %7 = apply %6(%1, %1, %0) : \(put)
+          %8 = function_ref @get : \(get)
+          %9 = apply %8(%0, %1) : \(get)
+          %10 = load %0
+          %11 = integer_literal $\(int), \(want)
+          %12 = builtin "cmp_ne_Int64"(%10, %11) : $Builtin.Int1
+          cond_fail %12, "wrong"
+          dealloc_stack %1
+          dealloc_stack %0
+          %16 = tuple ()
+          return %16
+        }
+
+        """
+    }
+    for (want, end) in [(81, XStop.returned), (82, .trapped)] {
+        let r = lowerText(library, Array(program(want).utf8), .source, all: true)
+        t.equal(r.errors.first?.message ?? r.invalid.first ?? r.failure, "", "lowers")
+        guard let o = r.object else { continue }
+        let stop = runProgram(o).1
+        t.check(stop == end, "40 + 40 + 1 is \(want)", describe(stop))
+    }
+}
+
 /// One word in place of another of its kind: most of these load.
 func swapped(_ s: [UInt8], _ count: Int, _ rng: inout TestRandom) -> [UInt8] {
     var words: [Range<Int>] = [], i = 0
@@ -369,6 +441,7 @@ func libTests(_ t: Tests) {
     identityTests(t, library)
     repeatTests(t, library)
     machineTests(t, library)
+    accessorTests(t, library)
     programTests(t, library)
     mutants(t, text)
 }
