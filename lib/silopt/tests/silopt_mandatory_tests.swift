@@ -33,7 +33,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
 }
 
 /// The names of a function's instructions, `|` before each block.
-private func stShape(_ bodies: [String: String], _ name: String) -> String {
+func stShape(_ bodies: [String: String], _ name: String) -> String {
     var r: [String] = []
     for l in (bodies[name] ?? "").split(separator: "\n").dropFirst() {
         let words = l.split(separator: " ")
@@ -53,6 +53,7 @@ func stTestMandatory(_ t: Tests) {
     let library = StxTypeTable(StxContext())
     library.add(header); library.addShims(); library.endLibrary()
     stTestKeyPaths(t, library)
+    stTestKeyPathAccess(t, library)
 
     t.section("closures get their lifetime")
     let use = "sil @use : $@convention(thin) (@guaranteed @noescape @callee_guaranteed () -> ()) -> ()\n"

@@ -4,9 +4,6 @@
 // stay generic), and the prespecialised functions of libraries (@_specialize, @specialized).
 
 extension BridgedPassContext {
-  /// Needs the projections of key paths, which are not here yet: the caller copes.
-  public func tryOptimizeKeypath(_ apply: BridgedInstruction) -> Bool { false }
-
   /// The callee's conventions stay as they are without `convertIndirectToDirect`.
   public func specializeFunction(_ function: BridgedFunction, _ substitutions: BridgedSubstitutionMap,
                                  _ convertIndirectToDirect: Bool, _ isMandatory: Bool) -> OptionalBridgedFunction {
