@@ -30,6 +30,7 @@
 #   -scopes       needs copy-propagation to shorten borrow scopes
 #   -division     removes copies that our copy-propagation and copy-to-borrow-optimization are for
 #   -enums        sil-combine doesn't see that an enum made from a switch's payload is the switch's operand
+#   -together     needs bcopts to move checks that belong together next to each other, for LLVM to join them
 access_marker_elim.sil:1 ok
 access_marker_elim.sil:2 ok
 alias-crash.sil:1 ok
@@ -52,6 +53,11 @@ arcsequenceopts_uniquecheck.sil:1 ok
 arcsequenceopts_uniquecheck.sil:2 ok
 arcsequenceopts_uniquecheck.sil:3 ok
 boolean-literal-folding.sil:1 ok
+bounds_check_opts/abcopts.sil:1 ok
+bounds_check_opts/abcopts.sil:2 ok
+bounds_check_opts/abcopts.sil:3 ok
+bounds_check_opts/abcopts_ossa_guaranteed.sil:1 -simpler
+bounds_check_opts/abcopts_ossa_owned.sil:1 -simpler
 bridging_checked_cast.sil:1 ok
 canonicalize_switch_enum.sil:1 ok
 capture_promotion_attr.sil:1 ok
@@ -120,6 +126,7 @@ definite_init_moveonly.sil:1 ok
 definite_init_moveonly_controlflowdep_init.sil:1 ok
 definite_init_tuple.sil:1 ok
 destroy-hoisting.sil:1 ok
+destructor_analysis.sil:1 ok
 devirt_access.sil:1 -access
 devirt_access_ownership.sil:1 -access
 devirt_access_serialized.sil:1 -access
@@ -158,6 +165,7 @@ escape_analysis_release_hoisting.sil:1 ok
 escape_effects.sil:1 ok
 escape_effects_objc.sil:1 ok
 existential_type_propagation.sil:1 -existentials
+fixed_storage_bounds_check_hoisting.sil:1 -together
 globalopt-iter.sil:1 ok
 high_level_cse.sil:1 ok
 high_level_licm.sil:1 ok
@@ -191,6 +199,8 @@ lifetime_dependence/verify_diagnostics.sil:1 -loader
 lifetime_resolution_block_order.sil:1 ok
 loop_unroll_ossa.sil:1 -order
 loop_unroll.sil:1 -order
+looprotate.sil:1 ok
+looprotate_ossa.sil:1 ok
 lower_tuple_addr_constructor.sil:1 ok
 loweraggregateinstrs.sil:1 ok
 loweraggregateinstrs_expandall.sil:1 ok
@@ -237,6 +247,7 @@ pack_inliner_crash.sil:1 ok
 pack_specialization.sil:1 -loader
 performance_inliner.sil:1 ok
 performance_inliner_ownership.sil:1 ok
+phi-expansion.sil:1 ok
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
 predictable_memopt_ownership.sil:1 ok
@@ -251,6 +262,8 @@ redundant_load_elim_ossa_complex.sil:1 ok
 redundant_load_elim_struct_deinit.sil:1 ok
 redundant_load_elim_struct_deinit.sil:2 ok
 redundant_load_elim_with_casts.sil:1 ok
+redundant_phi_elimination.sil:1 ok
+redundant_phi_elimination_ossa.sil:1 ok
 ref_elt_addr.sil:1 ok
 remove_unused_func.sil:1 ok
 remove_unused_func.sil:2 ok
@@ -259,6 +272,7 @@ retain_release_code_motion.sil:1 ok
 retain_release_code_motion.sil:2 ok
 retain_release_code_motion.sil:3 ok
 return_borrow_inlining.sil:1 ok
+select_enum_addr_reads_memory.sil:1 ok
 semantic-arc-opt-owned-to-guaranteed-phi.sil:1 ok
 semantic-arc-opts-canonical.sil:1 -division
 semantic-arc-opts.sil:1 -division

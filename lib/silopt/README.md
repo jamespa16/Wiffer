@@ -29,6 +29,10 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_copyprop.swift` | shortest lifetimes of owned values and of copies of arguments (OSSACanonicalizeOwned); `copy-propagation` |
 | `sopt_semantic_arc.swift` | `semantic-arc-opts`: copies of a guaranteed argument that only meet in phis and aggregates |
 | `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
+| `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
+| `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
+| `sopt_phi_args.swift` | `redundant-phi-elimination`: two arguments of a block with the same value, also around a loop; `phi-expansion`: a struct of which only one field is read is passed on as that field |
+| `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
 | `sopt_sroa.swift`, `sopt_dce.swift` | `sroa`, `early-sroa`, `lower-aggregate-instrs`; `dce` with control dependence |
@@ -67,6 +71,16 @@ for e in manager.errors { ... }                     // with options.verifyEach
   of all three, from the text of the whole standard library); `typeLayout` and
   the other closures in `SoptOptions` are questions for a code generator, with a safe
   answer if nobody sets them.
+- `dropsDebugInfo` erases the `debug_value`s of a body as soon as it is loaded. Most passes look at
+  every instruction, and debug variables are many: cat's SIL text is half as long without. No
+  code changes by it; `silroute` sets it unless `SILROUTE_DEBUGINFO=1`.
+- With `watchesCalls = true` the manager keeps an eye on calls that a pass erases. `lostCalls` has
+  those that may write memory or destroy something, and that were not inlined, in a block that
+  went, or replaced by another call from the same place. `silroute object ... --outline`
+  fails if there is one. A check of an index isn't in it: it only traps.
+- What was erased is only freed in `flushDeleted()`, after the pass, and everything that is known
+  about the function goes first. With `verifyEach`, a pass that erased something without
+  saying that the function changed is an error.
 - `maxPasses` and `maxSubpasses` stop early, to find the change that breaks something, and
   `disabledPasses` and `simplifyOnly` are upstream's `-sil-disable-pass` and
   `-simplify-instruction`.
@@ -115,8 +129,10 @@ asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for t
 
 199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
 `serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
-`simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts` and the motion of retains and releases are written (`soptPerformancePasses` in
-`sopt_registry.swift`); `manager.run` returns the others as missing. What they are worth to Wiffer, measured with swiftc itself
+`simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts`, the motion of retains
+and releases, `loop-rotate`, `loop-unroll`, `bcopts`, `redundant-phi-elimination` and `phi-expansion`
+are written (`soptPerformancePasses` in `sopt_registry.swift`); `manager.run` returns the others as
+missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
 
@@ -126,21 +142,50 @@ machine code):
 | none | 59,014; 37,726 B | 189,883; 298,822 B | doesn't compile |
 | dead functions, simplify-cfg, sil-combine, the inliner, SROA, DCE | 44,656; 35,938 B | 213,181; 299,396 B | swiftc aborts |
 | these and ARC (arc-sequence-opts, retain and release motion) | 44,620; 35,788 B | 209,744; 294,385 B | 881,067 |
-| **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 40,263 | 180,496 | 764,876 |
+| **lib/silopt in place of the whole pipeline** (`WIFFER_SILOPT=all`) | 38,799 | 173,024 | 727,468 |
 
 That build, kernel and all of /bin, passes Wiffer's harness. swiftc stops at
 `-Xfrontend -disable-sil-perf-optzns` for it: after the diagnostic pipeline with its
 specialisation, before the first performance pass.
 
-With lib/silopt, calls and reference counting come to 2760 and 622 in cat (swiftc: 2736 and
-631), 7093 and 4734 in fetch (6990 and 4866), 32,557 and 20,159 in the kernel (33,094 and
-22,953). The passes take 0.6 s, 5 s and 25 s (`browse`: 93 s for 2.1 million instructions).
+With lib/silopt, calls and reference counting come to 2761 and 629 in cat (swiftc: 2736 and
+631), 7212 and 4905 in fetch (6990 and 4866), 34,022 and 23,410 in the kernel (33,094 and
+22,953). The passes take 18 s and 0.5 GB for the kernel, 20 s and 0.7 GB for js, and 48 s and
+1.6 GB for browse with its 2.1 million instructions, when silroute is built with `-O`.
+
+Machine code of both, made by our back end (bytes of `.text` and `.rodata`):
+
+| | swiftc's passes | lib/silopt |
+|---|---|---|
+| fetch | 368,555; 14,930 | 369,508; 14,922 |
+| js | 2,466,260; 335,224 | 2,434,919; 348,409 |
+| kernel | 1,897,477; 106,549 | 1,862,336; 110,955 |
+| browse | 6,914,593; 484,302 | 6,865,836; 506,636 |
+
+Compare these and not the files: those have a symbol table, and our names of specialised functions
+are longer (72 KB in js, 213 KB in browse). `loop-rotate` alone makes the code bigger, with swiftc's passes as with
+ours (8.2 and 12.8 KB in fetch); `bcopts` needs it.
 
 For the kernel the row above it also has `devirtualizer` and `serialize-sil`; without the latter
 swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, which is an error
 in Embedded Swift. Without any, `fetch` has 2.2 times the calls and 1.6 times the reference
 counting. The other passes add nothing that shows in size. How fast the code is was not measured.
 The option matches parts of names, so `devirtualizer` also turned off two passes that are here.
+
+Missing, in the pipeline's order:
+
+- **loops and arrays:** `for-each-loop-unroll`, `array-count-propagation`, `cowarray-opt`,
+  `array-property-opt`
+- **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
+  `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
+- **memory and objects:** `destroy-addr-hoisting`, `access-enforcement-release`,
+  `access-enforcement-opts`, `access-enforcement-dom`, `access-enforcement-wmo`, `deadobject-elim`,
+  `global-property-opt`, `let-properties-opt`, `alloc-stack-hoisting`
+- **functions and modules:** `differentiability-witness-devirtualizer`, `performance-linker`, `cmo`,
+  `dead-arg-signature-opt`, `function-signature-opts`
+- **for IRGen, which we don't use:** `optimize-hop-to-executor`, `lower-hop-to-actor`,
+  `sil-debuginfo-gen`, `sil-thunk-lowering`, `preserve-always-emit-conformance-metadata`,
+  `irgen-prepare`, `loadable-address`
 
 ## Differences from upstream
 
@@ -179,6 +224,11 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   addresses, and doesn't bring back an owned value that something consumed. It splits a load
   that several borrows use, where upstream keeps it.
 - `simplify-cfg` doesn't thread jumps through checked casts.
+- `loop-rotate` has no options for loops of one block or without a limit on size.
+- `phi-expansion` leaves a struct alone that goes through more than 128 phis.
+- `bcopts` asks for more than upstream before a check goes or moves, and leaves out what only helps
+  LLVM; the top of `sopt_bounds.swift` has the list. A check that moves in front of a loop
+  can still trap before output that the loop would have made, as with swiftc.
 - `lower-aggregate-instrs` splits only what upstream's size limit allows; a value type with a
   `deinit` stays whole there and in SROA.
 - The `devirtualizer` pass looks at calls only, not at `partial_apply`, and doesn't use the exact
@@ -239,6 +289,11 @@ variables that help there are at the top of `tools/swallow/silroute/silopt/optim
 `WIFFER_SILOPT=all` the kernel as well (`wbuild --compiler sil-route --silopt 1|all`). After
 linking, `silroute check` looks whether all that the optimized functions use is in the program:
 `--outline` writes what that is after the passes, before the lowering sees the module.
+
+`tools/swallow/silroute/silopt/traps.sh` runs loops over arrays (`traps/bounds.swift`) with ranges
+that trap at the first, a middle or the last index, are empty or overflow, as built by swiftc
+with -Onone and -Osize and by us. Ours has to trap exactly if the first does, and may lose no more
+output before the trap than the second.
 
 **Against upstream:** `SILOPT_ORACLE=<path of sil-opt>` with either of them also runs the
 toolchain's sil-opt with the same passes and compares function by function, with the types and
