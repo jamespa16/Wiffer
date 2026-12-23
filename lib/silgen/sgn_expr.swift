@@ -769,7 +769,7 @@ extension SgnFunction {
         }
     }
     /// The next `c` after an expression.
-    private func next(_ c: UInt8, _ id: Int32) -> Int32 {
+    func next(_ c: UInt8, _ id: Int32) -> Int32 {
         guard id >= 0, let f = e.file(body.file) else { return 0 }
         var i = Int(max(body[id].end, body[id].start))
         while i < f.source.count { if f.source[i] == c { return Int32(i) }; i += 1 }

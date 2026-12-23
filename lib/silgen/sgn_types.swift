@@ -80,6 +80,8 @@ final class SgnEmitter {
     var localTypes: [SwlDecl] = []
     /// Without them, instructions have no source.
     var hasLocations = true
+    /// sgn_sources.swift; the nodes by their positions.
+    var keepsSources = false, sources: [UInt64: SgnSourceNode] = [:]
     /// The file whose statements are the program, or -1.
     var mainFile: Int32 = -1
 

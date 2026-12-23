@@ -1,0 +1,96 @@
+// What the program has where a pass finds a mistake: the user's types and numbers for its
+// message (NsilASTContext.sourceNode). Kept small, and made into text only when asked for.
+
+/// An expression or statement that messages can be about.
+struct SgnSourceNode {
+    var kind: NsilSourceNode.Kind
+    var type = SwlType.none
+    var arguments: [SwlType] = []
+    var text = ""
+    var isImplicit = false, isImplicitConversion = false
+    /// What a `switch` looks at.
+    var subject = swift.SourceLoc()
+}
+
+extension SgnEmitter {
+    /// From now on the program's own code has positions that messages can give back
+    /// (`sourceLoc`), instead of files' names and lines, which mean another module's code.
+    /// SIL text has no places for such instructions.
+    func keepSources() {
+        keepsSources = true
+        ast.sourceNode = { [unowned(unsafe) self] l in
+            guard let n = sources[l.getSourceLocation().position] else { return nil }
+            var out = NsilSourceNode(n.kind, type: n.type.isNone ? "" : shown(n.type))
+            out.argumentTypes = n.arguments.map { shown($0) }
+            out.text = n.text
+            out.isImplicit = n.isImplicit; out.isImplicitConversion = n.isImplicitConversion
+            out.subject = n.subject
+            return out
+        }
+    }
+    /// A type as messages have it: without the modules' names.
+    func shown(_ t: SwlType) -> String {
+        let text = Array(sema.text(t).utf8), names = Set(sema.modules.map { types.text($0.name) })
+        var out: [UInt8] = [], i = 0
+        while i < text.count {
+            var j = i
+            while j < text.count, text[j] >= 0x80 || text[j] == 0x5F || (text[j] | 0x20) &- 0x61 < 26 || text[j] &- 0x30 < 10 { j += 1 }
+            if j == i { out.append(text[i]); i += 1; continue }
+            let isModule = j < text.count && text[j] == 0x2E && out.last != 0x2E && names.contains(String(decoding: text[i..<j], as: UTF8.self))
+            if !isModule { out += text[i..<j] }
+            i = isModule ? j + 1 : j
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+    var isKeepingSources: Bool { keepsSources && mainModule === programModule }
+}
+
+extension SgnFunction {
+    /// Where a message about an expression points: an operator, a member's name, `as`.
+    func place(_ id: Int32) -> Int32 {
+        var at = id
+        while at >= 0 {
+            switch body[at].kind {
+            case .binary, .prefixUnary, .postfixUnary, .call, .dotSyntaxCall:
+                guard body[at].first >= 0 else { return body[at].start }
+                at = body[at].first
+            case .forcedCast, .conditionalCast, .isCast:
+                return body[at].first < 0 ? body[at].start : next(UInt8(ascii: "a"), body[at].first)
+            default: return position(at)
+            }
+        }
+        return body[id].start
+    }
+
+    func keepSource(_ id: Int32, at p: swift.SourceLoc, isExplicit: Bool = false) {
+        let n = body[id]
+        var s: SgnSourceNode
+        switch n.kind {
+        case .binary, .prefixUnary, .postfixUnary, .call:
+            s = SgnSourceNode(kind: .call, type: n.type)
+            var c = n.first < 0 ? -1 : body[n.first].next
+            while c >= 0, s.arguments.count < 4 { s.arguments.append(body[c].type); c = body[c].next }
+            s.isImplicit = n.flags.contains(.implicit)
+            s.isImplicitConversion = s.isImplicit && n.first >= 0 && body[n.first].kind == .constructorRefCall && e.shown(n.type) != "Double"
+        case .integerLiteral, .floatLiteral:
+            s = SgnSourceNode(kind: .literal, type: n.type)
+            s.text = n.value >= 0 ? body.texts[Int(n.value)] : ""
+            s.isImplicitConversion = !isExplicit
+        case .coerce:
+            // `Float(0.1)` asks for the literal as it is; `0.1 as Float` doesn't.
+            var c = n.first
+            if c >= 0, n.start >= body[c].start { return }
+            while c >= 0, body[c].kind == .paren { c = body[c].first }
+            if c >= 0, body[c].kind == .integerLiteral || body[c].kind == .floatLiteral { keepSource(c, at: e.sourceLoc(body.file, place(c)), isExplicit: true) }
+            return
+        case .forcedCast, .conditionalCast: s = SgnSourceNode(kind: .explicitCast, type: n.type)
+        case .availableCondition: s = SgnSourceNode(kind: .statementCondition)
+        case .switchStmt:
+            s = SgnSourceNode(kind: .switch)
+            if n.first >= 0 { s.subject = e.sourceLoc(body.file, place(n.first)) }
+        default: return
+        }
+        // The outer one of two at a place is located first.
+        if e.sources[p.position] == nil { e.sources[p.position] = s }
+    }
+}

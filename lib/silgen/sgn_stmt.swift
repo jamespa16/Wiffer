@@ -813,7 +813,12 @@ extension SgnFunction {
         guard id >= 0 else { return }
         placed = (body.file, body[id].start)
         guard e.hasLocations else { return }
-        location = e.location(body.file, Int(body[id].start), &scopeOfFunction, f)
+        if e.isKeepingSources {
+            let p = e.sourceLoc(body.file, place(id))
+            keepSource(id, at: p)
+            if scopeOfFunction == nil { scopeOfFunction = module.makeScope(loc: BridgedLocation(p), parent: nil, function: f) }
+            location = BridgedLocation(p, scope: scopeOfFunction)
+        } else { location = e.location(body.file, Int(body[id].start), &scopeOfFunction, f) }
         switch body[id].kind {
         case .closure, .autoclosure: location.location.node = .closure
         case .deferStmt: location.location.node = .defer

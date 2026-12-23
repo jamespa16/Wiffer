@@ -69,6 +69,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     // The module refers to the emitter, and types to its context: to the end of the process.
     _ = Unmanaged.passRetained(emitter)
     let module = emitter.module
+    emitter.keepSources()
     let files = front.modules.first { $0.name == name }?.files ?? []
     let main = a.isLibrary ? nil : files.count == 1 ? files[0] : files.first { $0.path == "main.swift" || $0.path.hasSuffix("/main.swift") }
     emitter.emitModule(main: main.map { Int32($0.index) } ?? -1)
@@ -137,8 +138,9 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         if front.files.indices.contains(file) {
             let p = front.files[file].location(Int(at & 0xFFFF_FFFF) - 1)
             place = "\(front.files[file].path):\(p.line):\(p.column)"
-        }
-        if isError || !a.isOptimized { print("\(place): \(isError ? "error" : "note"): \(d.message)") }
+        } else if let p = d.filePosition { place = "\(String(p.path)):\(p.line):\(p.column)" }
+        // Warnings about the library are upstream's.
+        if isError || at != 0 { print("\(place): \(isError ? "error" : d.id.severity == .warning ? "warning" : "note"): \(d.message)") }
     }
     let manager = SoptPassManager(module, o)
     _ = Unmanaged.passRetained(manager)
