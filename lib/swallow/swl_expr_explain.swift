@@ -4,7 +4,7 @@
 
 extension SwlExprChecker {
     /// A type in a message, with `_` for what isn't known of it.
-    private func shown(_ t: SwlType) -> String {
+    func shown(_ t: SwlType) -> String {
         let text = Array(sema.text(t).utf8), unknown = Array("<<error type>>".utf8)
         var out: [UInt8] = [], i = 0
         while i < text.count {
@@ -70,6 +70,7 @@ extension SwlExprChecker {
         case .ifExpr, .switchExpr: fail(id, "branches have mismatching types")
         case .subscriptRef: fail(id, "no subscript of '\(text(0))' takes arguments of type (\(swlJoined(body.children(id).dropFirst().map { known[$0].map { shown(rvalue($0)) } ?? "_" }, ", ")))")
         case .nilLiteral: fail(id, "'nil' requires a contextual type")
+        case .keyPath: if !explain(keyPath: id, node.subs, .none) { fail(id, "this key path has no valid type") }
         default: fail(id, "this expression has no valid type")
         }
     }
@@ -88,7 +89,9 @@ extension SwlExprChecker {
                 let instance = types.kind(base) == .metatype ? types.typeOperand(base, 0) : base
                 decl = node.kind == .memberRef ? sema.decls[Int(node.decl)] : members(SwlName(id: node.value), of: instance).first { $0.kind.isStorage }
                 if decl == nil { return nil }
-            case .subscriptRef: break
+            case .subscriptRef:
+                let path = body.child(at, 1)
+                if path >= 0, types.text(body[path].label) == "keyPath", let kind = keyPathKind(rvalue(known[path] ?? .none)), kind < 3 { return "the key path is read-only" }
             default: return nil
             }
             if let decl {
@@ -110,9 +113,14 @@ extension SwlExprChecker {
         while body[at].kind == .paren { at = body[at].first }
         guard !t.wanted.isNone, !t.wanted.isError else {
             if body[at].kind == .nilLiteral { fail(at, "'nil' requires a contextual type"); return true }
-            return false
+            if body[at].kind == .keyPath { return explain(keyPath: at, body[at].subs, .none) }
+            guard t.pattern >= 0, body[t.pattern].kind == .tuplePattern, let type, !type.isError else { return false }
+            guard types.kind(rvalue(type)) != .tuple || types.tupleElements(rvalue(type)).count != body.children(t.pattern).count else { return false }
+            fail(t.pattern, "tuple pattern has the wrong length for tuple type '\(shown(rvalue(type)))'")
+            return true
         }
         switch body[at].kind {
+        case .keyPath: return explain(keyPath: at, body[at].subs, withoutOptionals(t.wanted))
         case .unresolvedChain, .unresolvedMember:
             while body[at].kind != .unresolvedMember {
                 at = body[at].first

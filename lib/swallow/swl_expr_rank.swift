@@ -131,6 +131,9 @@ extension SwlExprChecker {
                 if nominal(ta).map({ types.text($0.name) == "_OptionalNilComparisonType" }) == true { x += 1 }
             }
         }
+        #if SWL_TRACE
+        trace("compare \(i) \(j): \(x) \(y) refines \(refinesA) \(refinesB) preferred " + a.preferred.map { "\($0.serial) \(sema.text($0.type))" }.joined(separator: ", ") + " | " + b.preferred.map { "\($0.serial) \(sema.text($0.type))" }.joined(separator: ", "))
+        #endif
         if x == y {
             if refinesA { x += 1 }
             if refinesB { y += 1 }
@@ -150,6 +153,23 @@ extension SwlExprChecker {
             return x.count == y.count && zip(x, y).allSatisfy { ($0.label == $1.label || $0.label.isEmpty) && isSubtype($0.type, $1.type) }
         }
         if behavior(a) == .array, pointerKind(b) != nil { return false }
+        if types.kind(a) == .function, types.kind(b) == .function {
+            // canConvert only looks for what can't be; which of two is better has to be exact.
+            let fa = functionFlags(a), fb = functionFlags(b)
+            if fb.contains(.escaping), !fa.contains(.escaping) { return false }
+            if fa.contains(.async), !fb.contains(.async) { return false }
+            if fa.contains(.conventionC) != fb.contains(.conventionC) || fa.contains(.thin) != fb.contains(.thin) { return false }
+            let ta = throwsType(a), tb = throwsType(b)
+            if ta != tb, !ta.isNone, ta != types.never {
+                if tb.isNone || tb == types.never { return false }
+                if tb != types.anyError, !isSubtype(ta, tb) { return false }
+            }
+            let x = types.functionParams(a), y = types.functionParams(b)
+            return x.count == y.count && zip(x, y).allSatisfy { p, q in
+                p.flags.contains(.variadic) == q.flags.contains(.variadic) && p.flags.contains(.inout) == q.flags.contains(.inout)
+                    && (p.flags.contains(.inout) ? p.type == q.type : isSubtype(q.type, p.type))
+            } && isSubtype(result(a), result(b))
+        }
         return canConvert(a, b)
     }
     private func unlabelled(_ t: SwlType) -> SwlType {
@@ -242,7 +262,8 @@ extension SwlExprChecker {
             if at < na { return false }
             if trailing, !add(pa.last!, pb.last!) { isWrong = true }
         }
-        if !isWrong, !failed {
+        // Also those that adding the constraints has made already.
+        if !isWrong, !failed, score[.valueToOptional] == 0 {
             var solutions: [SwlSolution] = []
             let m = mark()
             solve(&solutions, m)

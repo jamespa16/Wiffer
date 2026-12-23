@@ -72,7 +72,8 @@ struct SwlNames {
     let unchecked, frozen, inlinable, transparent, nonEphemeral: SwlName
 
     init(_ t: SwlTypes) {
-        `init` = t.name("init"); `deinit` = t.name("deinit"); `subscript` = t.name("subscript")
+        // Not the name that `init` in backquotes is: a case or a function can be called that.
+        `init` = t.special("init"); `deinit` = t.name("deinit"); `subscript` = t.name("subscript")
         bigSelf = t.name("Self"); bigAny = t.name("Any")
         Copyable = t.name("Copyable"); Escapable = t.name("Escapable"); Deinitable = t.name("Deinitable")
         BitwiseCopyable = t.name("BitwiseCopyable"); Sendable = t.name("Sendable"); SendableMetatype = t.name("SendableMetatype")
@@ -85,6 +86,12 @@ struct SwlNames {
         unchecked = t.name("unchecked"); frozen = t.name("frozen"); inlinable = t.name("inlinable"); transparent = t.name("_transparent")
         nonEphemeral = t.name("_nonEphemeral")
     }
+}
+
+/// Whether and how willingly a declaration is used.
+struct SwlUsability: OptionSet {
+    let rawValue: UInt8
+    static let unavailable = SwlUsability(rawValue: 1), unavailableInEmbedded = SwlUsability(rawValue: 2), disfavored = SwlUsability(rawValue: 4)
 }
 
 public final class SwlSema {
@@ -114,6 +121,15 @@ public final class SwlSema {
     var knownDecls: [SwlName: SwlDecl] = [:]
     var opaqueParams: [SyntaxIdentifier: SwlDecl] = [:]
     var opaqueResults: [SyntaxIdentifier: SwlType] = [:]
+    /// `_` in a type: something that is worked out, as the arguments that `Array` lacks.
+    lazy var placeholder: SwlDecl = {
+        let made = makeDecl(.struct, types.name("_"), in: swift ?? modules.first), param = makeDecl(.genericParam, types.name("_"), in: made)
+        made.depthOfParams = 0
+        param.depth = 0
+        param.index = 0
+        made.genericParams = [param]
+        return made
+    }()
     var rewriteSymbols = SwlSymbolTable()
     var protocolRules: SwlRewriteSystem!
     var signatures: [SwlSignatureKey: SwlSignature] = [:]
@@ -129,6 +145,8 @@ public final class SwlSema {
     var mostMinimizing = 0
     /// Declarations with `@_implements(P, name)`, by protocol.
     var implementers: [Int32: [SwlDecl]] = [:]
+    /// The class of `protocol P: C`, or none.
+    var protocolSuperclasses: [Int32: SwlType] = [:]
 
     public init(_ front: SwlFrontEnd) {
         self.front = front
@@ -168,6 +186,11 @@ public final class SwlSema {
 
     // MARK: Requests
 
+    /// Bodies being checked for what is around them: closures in closures, and initial
+    /// values that a variable's type comes from. Each takes about 3 KB of stack.
+    var openBodies = 0
+    static let maxOpenBodies = 120
+
     /// Runs one request, unless requests are nested too deeply.
     func enter<T>(_ decl: SwlDecl, _ fallback: T, _ body: () -> T) -> T {
         guard requestDepth < SwlSema.maxRequestDepth else {
@@ -202,6 +225,11 @@ public final class SwlSema {
         }
     }
     private var reported: Set<String> = []
+    /// Takes back what was said after the first `count` messages.
+    func withdraw(after count: Int) {
+        for d in diagnostics[count...] { reported.remove("\(d.file):\(d.range.start):" + d.message) }
+        diagnostics.removeSubrange(count...)
+    }
 
     // MARK: Of the expression checker (swl_stmt_check.swift)
     var specializedCache: [Int64: Bool] = [:]
@@ -209,9 +237,18 @@ public final class SwlSema {
     var assignmentOperators: [SwlName: Bool] = [:]
     /// Initial values that were checked for the types of their variables.
     var initializers: [Int32: SwlBody] = [:]
+    /// The body that a local variable with accessors, or a lazy one, is in, until it has
+    /// been checked there: its value can use what is around it.
+    var localHomes: [Int32: (checker: SwlExprChecker, node: Int32)] = [:]
+    /// The same for default values that a call has asked for, by function and parameter.
+    var defaults: [Int64: SwlBody] = [:]
+    var defaultTypes: [Int64: SwlType] = [:]
     var initializing: Set<Int32> = []
     /// The statements outside of declarations, by file, once a name in them is asked for.
     var topLevels: [Int: SwlTopLevel] = [:]
+    /// By a declaration's id: whether it, or what it is in, can't be used in Embedded Swift.
+    var unavailableDecls: [Int32: Bool] = [:]
+    var usabilities: [Int32: SwlUsability] = [:]
     /// Whether a file has a `guard` outside of declarations.
     var hasTopLevelGuard: [Int: Bool] = [:]
     public internal(set) var exprWork = 0

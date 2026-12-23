@@ -31,7 +31,7 @@ func e12(_ a: Int) { change(&a) }  // ! cannot pass immutable value as inout arg
 func e13() { var a = 1; change(a); a = 2 }  // ! no way to call this with arguments of type (Swift.Int)
 func e14() { throwing() }  // ! call can throw but is not marked with 'try'
 func e15() { _ = try throwing() }  // ! errors thrown from here are not handled
-func e16() { do { _ = try throwing() } catch F.bad {} }  // ! errors thrown from here are not handled
+func e16() { do { _ = try throwing() } catch F.bad {} }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
 func e17(_ e: E) { switch e { case .a: break; case .b: break } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
 func e18(_ e: E) -> Int { switch e { case .a: 1; case .b(let n): n } }  // ! switch must be exhaustive: add missing case '.c(name: _)'
 func e19(_ n: Int) { switch n { case 0: break } }  // ! switch must be exhaustive: add missing case '_'
@@ -47,7 +47,7 @@ func e28(_ a: Int?) -> Int { a + 1 }  // ! operator '+' cannot be applied to ope
 func e29(_ a: Int?) { if a {} }  // ! cannot convert value of type 'Swift.Int?' to condition type 'Swift.Bool'
 func e30(_ a: Int) { if a {} }  // ! cannot convert value of type 'Swift.Int' to condition type 'Swift.Bool'
 func e31(_ a: Int) { if let b = a { _ = b } }  // a warning
-func e32() { _ = 1 + "a" }  // ! failed to produce a type for this expression
+func e32() { _ = 1 + "a" }  // ! operator '+' cannot be applied to operands of type 'Swift.Int' and 'Swift.String'
 func e33() { _ = same(1, "a") }  // ! no way to call this with arguments of type (Swift.Int, Swift.String)
 func e34(_ k: K) { hashed(k) }  // ! no way to call this with arguments of type (main.K)
 func e35() { let a = []; _ = a }  // ! empty collection literal requires an explicit type
@@ -106,3 +106,168 @@ func e87() { let x = if true { 1 } else { "a" }; _ = x }  // ! branches have mis
 func e88() { let x = if true { 1 }; _ = x }  // ! 'if' must have an unconditional 'else' to be used as expression
 func e89() { _ = &g78 }  // ! '&' may only be used to pass an argument to an inout parameter
 func e90() { defer { return } }  // ! 'return' cannot transfer control out of a defer statement
+protocol P91 { var n: Int { get } }
+protocol O91: AnyObject {}
+func object91<T: AnyObject>(_ t: T) -> Int { 1 }
+func e91(_ x: Any) -> Bool { x is P91 }  // ! cannot perform a dynamic cast to a type involving protocol 'P91' in Embedded Swift
+func e92(_ x: Any) -> P91.Type? { x as? P91.Type }  // ! cannot perform a dynamic cast to a type involving protocol 'P91' in Embedded Swift
+func e93(_ x: Any) -> Bool { x is Sendable }  // ! marker protocol 'Sendable' cannot be used in a conditional cast
+func e94(_ x: Any) -> Bool { x is [P91] }
+func e95(_ o: O91) -> Int { object91(o) }  // ! no way to call this with arguments of type (main.O91)
+func t96() throws -> Int { 1 }
+func e96() throws -> Int { 1 + try t96() }  // ! 'try' cannot appear to the right of a non-assignment operator
+func e97() throws -> Int { var x = 0; x += try t96(); return x }
+func e98() -> Int { 1 + unsafe 2 }  // ! 'unsafe' cannot appear to the right of a non-assignment operator
+func e99(_ b: Bool) throws -> Int { b ? 1 : try t96() }
+infix operator +-+-+: Lowest125
+precedencegroup Lowest125 { lowerThan: TernaryPrecedence }
+func +-+-+ (_ a: Int, _ b: Int) -> Int { a }
+func e100(_ b: Bool) throws -> Int { return b ? 1 : try t96() +-+-+ 1 }  // ! 'try' following conditional operator does not cover everything to its right
+@available(*, unavailable) func u101() -> Int { 1 }
+@_unavailableInEmbedded struct U101 { func f() {}; init() {} }
+func e101() -> Int { u101() }  // ! 'u101' is unavailable
+func e102() { U101().f() }  // ! 'U101' is unavailable
+@available(*, unavailable) func e103() -> Int { u101() }  // ! 'u101' is unavailable
+@available(*, unavailable) struct U104 { func a() -> Int { 1 }; func b() -> Int { a() } }
+@_unavailableInEmbedded func e105() { U101().f() }
+func esc106(_ f: @escaping () -> Void) { f() }
+func non106(_ f: () -> Void) { f() }
+func auto106(_ f: @autoclosure @escaping () -> Int) { _ = f() }
+struct S106 { var n = 1; func ok() {}; func t() { esc106 { ok(); _ = n } } }
+final class C106 {
+    var n = 1
+    func ok() {}
+    func a() { esc106 { ok() } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func b() { esc106 { _ = n } }  // ! reference to property 'n' in closure requires explicit use of 'self' to make capture semantics explicit
+    func c() { esc106 { self.ok(); _ = self.n } }
+    func d() { esc106 { [self] in ok(); _ = n } }
+    func e() { esc106 { [unowned(unsafe) self] in ok(); _ = n } }
+    func f() { non106 { ok(); _ = n } }
+    func g() { esc106 { non106 { ok() } } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func h() { non106 { esc106 { ok() } } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func i() { let f = { ok() }; f() }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func j() { { ok() }() }
+    func k() { auto106(n) }  // ! reference to property 'n' in closure requires explicit use of 'self' to make capture semantics explicit
+    func l() { esc106 { func z() { ok() }; z() } }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+    func m() { esc106 { _ = ok } }  // ! implicit use of 'self' in closure; use 'self.' to make capture semantics explicit
+    lazy var q: Int = { n }()
+    func o() { esc106 { n = 2 } }  // ! reference to property 'n' in closure requires explicit use of 'self' to make capture semantics explicit
+    func u() { func w() { ok() }; esc106(w); esc106 { w() } }
+    func v() { let f: () -> Void = n > 0 ? { ok() } : { }; f() }  // ! call to method 'ok' in closure requires explicit use of 'self' to make capture semantics explicit
+}
+struct R107 { var r: R107?; var n = 1 }  // ! value type 'R107' cannot have a stored property that recursively contains it
+struct R108 { var r: R109 }  // ! value type 'R108' cannot have a stored property that recursively contains it
+struct R109 { var r: R108 }  // ! value type 'R109' cannot have a stored property that recursively contains it
+enum R110 { case a(R110), b }  // ! recursive enum 'R110' is not marked 'indirect'
+enum R111 { indirect case a(R111), b }  // ! enum case 'b' without associated value cannot be 'indirect'
+struct R112 { var x: [R112] }
+func g113<T>(_ t: T) { struct L { var a = 1 } }  // ! type 'L' cannot be nested in generic function 'g113'
+struct G114<T> { func f() { enum N { case a } } }  // ! type 'N' cannot be nested in generic function 'f()'
+struct P115 { var a: Int; mutating func n(_ x: Int) { a = x }; mutating func z() {}; func m() {} }
+func f115(_ p: inout P115) { P115.n(&p)(1) }  // ! cannot reference 'mutating' method as function value
+func f116(_ p: inout P115) { let f = P115.n; f(&p)(1) }  // ! cannot reference 'mutating' method as function value
+func f117(_ p: inout P115) { let f = p.n; f(1); p.n(1); let g = p.m; g(); P115.m(p)() }  // ! cannot reference 'mutating' method as function value
+enum E118: Error { case q, z }
+func t118() throws(E118) {}
+func f118() { do throws(E118) { try t118() } catch E118.q { } }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
+func f119() { do throws(E118) { try t118() } catch .q { } catch .z { } }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
+struct S122: Error {}
+func t122() throws(S122) {}
+func f122() { do { try t122() } catch let e as S122 { _ = e }; do throws(S122) { try t122() } catch is S122 { } }
+typealias B120 = Array
+let b120: B120 = [1]
+func f120(_ x: B120<Int>) -> [B120<UInt8>] { [B120(repeating: 1, count: x.count)] }
+struct B121 { var b: [B120] }  // ! reference to generic type 'B120' requires arguments in <...>
+struct KA { var n: Int = 1; func m() -> Int { 1 }; static var s = 2; var mg: Int { mutating get { 1 } }; let c = 1 }
+func k1() -> KeyPath<KA, () -> Int> { \.m }  // ! key path cannot refer to instance method 'm()'
+func k2() -> KeyPath<KA, Int> { \.s }  // ! static member 's' cannot be used on instance of type 'main.KA'
+func k3() -> KeyPath<KA, Int> { \.mg }  // ! key path cannot refer to 'mg', which has a mutating getter
+func k4() -> WritableKeyPath<KA, Int> { \.c }  // ! cannot convert key path type 'Swift.KeyPath<main.KA, Swift.Int>' to contextual type 'Swift.WritableKeyPath<main.KA, Swift.Int>'
+func k5() { let k = \.n; _ = k }  // ! cannot infer key path type from context; consider explicitly specifying a root type
+func k6() -> KeyPath<KA, String> { \.n }  // ! cannot convert value of type 'Swift.WritableKeyPath<main.KA, Swift.Int>' to expected type 'Swift.KeyPath<main.KA, Swift.String>'
+func k7() -> KeyPath<KA, Int> { \.zz }  // ! value of type 'main.KA' has no member 'zz'
+func k8(_ x: [KA]) -> [String] { x.map(\.n) }  // ! cannot convert value of type '[Swift.Int]' to return type '[Swift.String]'
+func k9() -> (KA, KA) -> Int { \.n }  // ! cannot convert key path literal to '(main.KA, main.KA) -> Swift.Int', expected single-parameter function type '(_) -> _'
+func k10(_ x: inout KA) { let k: KeyPath<KA, Int> = \.n; x[keyPath: k] = 1 }  // ! cannot assign to property: the key path is read-only
+func k11() { _ = \KA.zz }  // ! value of type 'main.KA' has no member 'zz'
+func k12(_ x: KA) { x[keyPath: \.n] = 1 }  // ! cannot assign to property: 'x' is a 'let' constant
+func k13() -> Int { \KA.n }  // ! cannot convert key path type 'Swift.WritableKeyPath<main.KA, Swift.Int>' to contextual type 'Swift.Int'
+func k14() { _ = \KA.n?.q }  // ! cannot use optional chaining on non-optional value of type 'Swift.Int'
+func k15(_ x: KA, _ k: KeyPath<Int, Int>) { _ = x[keyPath: k] }  // ! key path of type 'Swift.KeyPath<Swift.Int, Swift.Int>' cannot be applied to a base of type 'main.KA'
+func shown<T: CustomStringConvertible>(_ x: T) -> String { x.description }
+func e130(_ x: [Int]) -> String { shown(x) }  // ! conformance of '[Swift.Int]' to 'CustomStringConvertible' is unavailable
+struct E131<T: CustomStringConvertible> { var v: T; func m() {} }
+func e131(_ x: Range<Int>) { E131(v: x).m() }  // ! conformance of 'Swift.Range<Swift.Int>' to 'CustomStringConvertible' is unavailable
+class E132 { init(_ s: String) {} }
+class E133: E132 { init(_ s: Int) { super.init("") } }
+func e132() { _ = E133("a") }  // ! no way to call this with arguments of type (Swift.String)
+struct E140<T> { var v: T; init(_ v: T = 5) { self.v = v } }
+func e140() -> E140<Double> { E140() }  // ! cannot convert value of type 'main.E140<Swift.Int>' to return type 'main.E140<Swift.Double>'
+func e141<T>(_ a: T = 1, _ b: T) {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'A'
+func e142<T: Collection>(_ a: T = 1) {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'A'
+func e143<T, U>(_ a: T = 1, _ b: U) where T == U {}  // ! cannot convert value of type 'Swift.Int' to default argument type 'A'
+struct E144 { let a: Int; init(a: Int) { self.a = a }; init() { self.init(a: 1); a = 2 } }  // ! cannot assign to property: 'a' is a 'let' constant
+class E145 {}; class E146: E145 {}; final class E147: E145 {}
+func e145(_ b: Bool) -> some E145 { if b { return E146() }; return E147() }  // ! 'e145(_:)' declares an opaque return type, but the return statements in its body do not have matching underlying types
+func e146() -> some Collection<Int> { ["a"] }  // ! return type of 'e146()' requires that '[Swift.String]' conform to 'any Swift.Collection<Self.Element == Swift.Int>'
+func e147(_ a: some E145) -> some Equatable { a }  // ! return type of 'e147(_:)' requires that 'A' conform to 'Swift.Equatable'
+protocol P148 { associatedtype A; var a: A { get } }
+func e148(_ p: some P148) -> Int { p.a }  // ! cannot convert value of type 'A.A' to return type 'Swift.Int'
+struct S149: P148 { var a = 1 }
+func e149() -> some P148 { S149() }
+func e150() -> S149 { e149() }  // ! cannot convert value of type '<<opaque return type of main.e149>>.0' to return type 'main.S149'
+func e151(_ b: Bool) -> some P148 { b ? S149() : 3 }  // ! result values in '? :' expression have mismatching types 'main.S149' and 'Swift.Int'
+let e152: some Equatable = E146()  // ! return type of 'e152' requires that 'main.E146' conform to 'Swift.Equatable'
+func e153(_ r: [Int], _ b: Bool) -> Bool { r.contains(where: b ? { $0 > 1 } : 3) }  // ! result values in '? :' expression have mismatching types '(Swift.Int) -> Swift.Bool' and 'Swift.Int'
+func e154(_ e: [(Int, String)]) { func f(_ a: Int, _ b: Int) -> Bool { true }; _ = e.filter(f) }  // ! no way to call this with arguments of type ((Swift.Int, Swift.Int) -> Swift.Bool)
+func e155(_ d: inout [Int: Int], _ i: Int?) -> String { d[i!]! }  // ! cannot convert value of type 'Swift.Int' to return type 'Swift.String'
+func e156() -> Int { func f() -> Int { late }; let q = { later1 }; var late = 1; let later1 = 2; late += q(); return f() }  // ! cannot find 'later1' in scope
+func e157() -> Int { let q = later2 + 1; let later2 = 2; return q + later2 }  // ! cannot find 'later2' in scope
+struct I158<T> { }
+protocol P158 { associatedtype A; var a: A { get }; var l: I158<A> { get }; func t(_ a: A) }
+func e158(_ p: any P158) { _ = p.a; _ = p.l }  // ! value of type 'main.P158' has no member 'l'
+func e159(_ p: any P158) { p.t(p.a) }  // ! value of type 'main.P158' has no member 't'
+func e161() { func f(_ a: Int) {}; func f(_ a: String) {}; f(1.5) }  // ! no way to call this with arguments of type (Swift.Double)
+struct E162 { var n: Int; func m() { struct In { func g() -> Int { n } } } }  // ! instance member 'n' cannot be used on type 'main.E162'
+enum E163 { case `self`, b }
+func e163(_ e: E163) -> Int { switch e { case .self: return 1 } }  // ! switch must be exhaustive: add missing case '.b'
+struct A130 { var g: () -> Int = { let fd = 1
+    func create(_ r: Int) -> Int { r + fd + wrong1 }  // ! cannot find 'wrong1' in scope
+    let r = create(2); return create(r) } }
+func d130(_ f: () -> Int = { let fd = 1
+    func create(_ r: Int) -> Int { r + fd + wrong2 }  // ! cannot find 'wrong2' in scope
+    let r = create(2); return create(r) }) -> Int { f() }
+struct T130 { subscript(_ i: Int, _ f: () -> Int = { let k = 1
+    func up(_ r: Int) -> Int { r + k + wrong3 }  // ! cannot find 'wrong3' in scope
+    let r = up(1); return r }) -> Int { f() }
+  subscript(_ i: String, _ n: Int = wrong4) -> Int { n } }  // ! cannot find 'wrong4' in scope
+func l130() -> Int { lazy var y: Int = { let k = 1
+    func up(_ r: Int) -> Int { r + k + wrong5 }  // ! cannot find 'wrong5' in scope
+    let r = up(1); return r }()
+  return y }
+
+// Closures in closures whose values are `if` and `switch`: branches that don't fit.
+func give170<R>(_ f: () -> R) -> R { f() }
+func run170(_ f: () -> Void) { f() }
+func any170(_ a: Any) {}
+func e170(_ b: Bool) { run170 { let f = give170 { if b { 1 } else { 2.5 } }; _ = f * 2 } }  // ! this expression has no valid type
+func e171(_ b: Bool, _ x: Int) { run170 { let v = if b { give170 { switch x { case 0: UInt8(1); default: 2 } } } else { 3 as UInt8 }; _ = v } }  // ! this expression has no valid type
+func e172(_ b: Bool, _ x: Int) { let c = { let f: String = give170 { switch x { case 1: "a"; default: 2 } }; _ = f }; c() }  // ! this expression has no valid type
+func e173(_ b: Bool, _ x: Int) { run170 { run170 { let f: Int = give170 { if b { 1 } else { "a" } }; _ = f } } }  // ! this expression has no valid type
+func e174(_ b: Bool, _ x: Int) { let c = { let f = give170 { if b { "a" } else { wrong6 } }; _ = f }; c() }  // ! cannot find 'wrong6' in scope
+func e175(_ b: Bool) { run170 { let f = give170 { () -> Int in if b { 1 } else { 2.5 } }; _ = f } }  // ! this expression has no valid type
+
+// Literals that need a type: the outermost ones. Keys that can only be `AnyHashable`: all.
+func e180(_ b: Bool, _ x: Int) { if b { [] } else { [x] } }  // ! empty collection literal requires an explicit type
+func e181() throws { let x = try []; let y = ([]); _ = (x, y) }  // ! empty collection literal requires an explicit type | empty collection literal requires an explicit type
+func e182() { let x = [1, "a"]; _ = x }  // ! heterogeneous collection literal could only be inferred to '[Any]'; add explicit type annotation if this is intentional
+func e183() { let c = { func g() { let y = []; _ = y }; g() }; c() }  // ! empty collection literal requires an explicit type
+func e184() { switch [] { case _: break } }  // ! empty collection literal requires an explicit type
+func e185() { let x = [1: 2, 3: "a"]; _ = x }  // ! heterogeneous collection literal could only be inferred to '[Swift.Int : Any]'; add explicit type annotation if this is intentional
+func e186(_ b: Bool) { run170 { if b { [:] } else { _ = 1 } } }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e187() { let d = { [:] }; _ = d }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e188() { _ = [:] }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e189() { any170([:]) }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e190(_ b: Bool, _ x: Int) { let d = { switch x { case 0: [1: x]; default: [:] } }; _ = d() }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+let e191 = []  // ! empty collection literal requires an explicit type
+struct E192 { var a = []; lazy var b = [] }  // ! empty collection literal requires an explicit type | empty collection literal requires an explicit type
