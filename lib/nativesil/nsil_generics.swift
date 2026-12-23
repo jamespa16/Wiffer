@@ -181,7 +181,7 @@ public struct BridgedGenericSignature {
 
   /// The requirements whose subject is this type: the signature's, and for `T.A` those that
   /// the protocols of T have for A.
-  private func forEachRequirement(of subject: BridgedASTType, _ body: (NsilRequirement) -> ()) {
+  func forEachRequirement(of subject: BridgedASTType, _ body: (NsilRequirement) -> ()) {
     func subjectOf(_ r: NsilRequirement) -> BridgedASTType? {
       switch r {
       case .conformance(let t, _), .superclass(let t, _), .layout(let t, _, _): return t
@@ -255,6 +255,20 @@ public struct BridgedGenericSignature {
       }
     }
     return result
+  }
+  /// Whether its layout is `_NativeClass`: it has a superclass, and nothing says `AnyObject`.
+  func requiresNativeClass(_ subject: BridgedASTType) -> Bool {
+    var result = false, isAnyObject = false
+    if impl == nil { return false }
+    forEachRequirement(of: subject) { q in
+      switch q {
+      case .layout(_, let name, let isClass): if isClass { if name.isEmpty { isAnyObject = true } else { result = true } }
+      case .superclass: result = true
+      case .conformance(_, let p): if p.nsilSuperclass != nil { result = true } else if p.requiresClass { isAnyObject = true }
+      case .sameType: break
+      }
+    }
+    return result && !isAnyObject
   }
   func conforms(_ subject: BridgedASTType, to proto: ProtocolDecl) -> Bool {
     for p in protocols(of: subject) {

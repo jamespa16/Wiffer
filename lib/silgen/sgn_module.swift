@@ -94,6 +94,9 @@ extension SgnEmitter {
             last = s
             s.bodyNames = names
             s.locate(body.root >= 0 ? body.root : -1)
+            s.placeAtOwner()
+            if c.kind == .closure { let own = closures[Int(c.decl)]; if own.body === body, own.node >= 0, body[own.node].kind == .autoclosure { s.move(to: body[own.node].start) } }
+            s.findEnd()
             s.declareLocalFunctions()
             return s
         }
@@ -105,13 +108,18 @@ extension SgnEmitter {
             try make(e.body, e.names).emitBody()
         case .entryPoint: try named(given ?? none, .decl(d)).emitMain()
         case .function:
-            if let b = localBodies[d.id] { return try named(b, .decl(d)).emitBody() }
+            if let b = localBodies[d.id] {
+                let s = try named(b, .decl(d))
+                if d.modifiers.contains(.implicit), let v = d.storage, hasLocalAccessors(v) { s.ownStorage = v.id }
+                return try s.emitBody()
+            }
             if let b = sema.checkBody(of: d) { return try named(b, .decl(d)).emitBody() }
             if d.derivedFor != nil || d.storage?.derivedFor != nil { return try named(derivedBody(d), .decl(d)).emitBody() }
             guard d.kind == .accessor else { throw SgnError("internal error: a function without a body") }
             let isLazy = d.storage!.modifiers.contains(.lazy) && d.accessorKind == .get, b = try accessorBody(d)
             let s = isLazy ? try named(b, .decl(d)) : try make(b, SgnBodyNames())
-            s.ownStorage = d.storage!.id
+            // A lazy one's first value isn't part of the accessor: it may read another object's.
+            if !(d.accessorKind == .get && d.storage!.modifiers.contains(.lazy)) { s.ownStorage = d.storage!.id }
             if sema.storage(of: d.storage!).read == .inherited, let up = sema.overridden(by: d.storage!) { s.superStorage = up.id }
             try s.emitBody()
         case .allocator, .initializer:
@@ -204,24 +212,19 @@ extension SgnEmitter {
             if needsIvarDestroyer(d) { force(destructor(.ivarDestroyer, d)) }
             force(destructor(.destroyer, d))
             force(destructor(.deallocator, d))
-            do throws(SgnError) { try vtable(d) } catch { errors.append(error) }
+            attempt(sema.fullName(d), at: d) { () throws(SgnError) in try vtable(d) }
             drain()
         } else if let x = d.members.first(where: { $0.kind == .deinitializer }) {
             let c = constant(.deallocator, x)
             force(c)
-            module.setDeinit(nominal(d), function(c))
+            module.setDeinit(nominal(d), function(c), isSerialized: effectiveAccess(d) >= .public)
         }
         tables(d, d)
     }
 
     private func tables(_ nominal: SwlDecl, _ context: SwlDecl) {
         for c in sema.conformances(of: nominal).list where c.context === context && c.source != .inherited && hasTable(c.proto) {
-            do throws(SgnError) { try witnessTable(c) } catch {
-                var e = error
-                if e.file < 0 { e.file = context.file; e.offset = context.offset }
-                e.message += " [\(sema.fullName(nominal)): \(types.text(c.proto.name))]"
-                errors.append(e)
-            }
+            attempt("\(sema.fullName(nominal)): \(types.text(c.proto.name))", at: context) { () throws(SgnError) in try witnessTable(c) }
             drain()
         }
     }
@@ -259,23 +262,16 @@ extension SgnEmitter {
     }
     func opaqueRead(_ d: SwlDecl) -> SwlAccessorKind {
         let s = sema.storage(of: d)
-        if d.parent?.kind == .protocol {
-            switch s.read {
-            case .read: return .read
-            case .yieldingBorrow: return .yieldingBorrow
-            case .borrow: return .borrow
-            default: return .get
-            }
+        switch s.read {
+        case .yieldingBorrow: return .yieldingBorrow
+        case .borrow where d.parent?.kind == .protocol: return .borrow
+        case .read where d.parent?.kind == .protocol: return .read
+        default: break
         }
         if has(d, "_borrowed") { return .read }
-        let t = sema.valueType(of: d)
-        if let c = sema.known("Copyable"), !sema.satisfies(t, c, sema.signature(of: d)) {
-            if s.read == .borrow { return .borrow }
-            // What can't be copied is lent, whatever it is made with, if it can be overridden.
-            if d.parent?.selfNominal?.kind != .class, s.read == .getter { return .get }
-            return s.read == .yieldingBorrow ? .yieldingBorrow : .read
-        }
-        return .get
+        // What can't be copied is lent, whatever it is made with (OpaqueReadOwnershipRequest).
+        guard let c = sema.known("Copyable"), !sema.satisfies(sema.valueType(of: d), c, sema.signature(of: d)) else { return .get }
+        return s.read == .borrow ? .borrow : .read
     }
     func requiresModify(_ d: SwlDecl) -> Bool { d.isInTypeContext && sema.storage(of: d).write != .immutable }
 
@@ -288,6 +284,18 @@ extension SgnEmitter {
         a.accessorKind = kind
         a.storage = d
         a.modifiers = d.modifiers.intersection([.static, .class, .final]).union(.implicit)
+        // One made for others changes `self` only if they do.
+        func changes(_ kinds: [SwlAccessorKind]) -> Bool? {
+            guard let g = d.accessors.first(where: { kinds.contains($0.accessorKind) }) else { return nil }
+            sema.resolveInterface(g)
+            return g.selfFlags.contains(.inout)
+        }
+        if !d.isStatic, d.isInTypeContext, kind == .read || kind == .modify {
+            let get = changes([.get, .read, .yieldingBorrow, .borrow, .unsafeAddress]) ?? false
+            if kind == .read { if get { a.modifiers.insert(.mutating) } } else if let set = changes([.set, .modify, .yieldingMutate, .mutate, .unsafeMutableAddress]) {
+                a.modifiers.insert(get || set ? .mutating : .nonmutating)
+            }
+        }
         accessorTable[key] = a
         sema.resolveInterface(a)
         if kind == .get, d.modifiers.contains(.lazy), !d.isStatic, d.parent?.selfNominal?.kind != .class { a.selfFlags = .inout }
@@ -297,7 +305,7 @@ extension SgnEmitter {
     func usesOldValue(_ a: SwlDecl) -> Bool {
         if let known = oldValueTable[a.id] { return known }
         var uses = !sema.params(of: a).isEmpty
-        if !uses, let b = sema.checkBody(of: a) {
+        if !uses, let b = localBodies[a.id] ?? sema.checkBody(of: a) {
             uses = b.nodes.contains { n in n.kind == .declRef && n.decl >= 0 && b.params.contains { $0.id == n.decl } }
         }
         oldValueTable[a.id] = uses
@@ -403,7 +411,7 @@ extension SgnEmitter {
         let p = params[i]
         guard let s = p.syntax else {
             // Of a memberwise initialiser: a property that starts as nil without saying so.
-            guard let v = property(d, i), v.binding?.initializer == nil else { return nil }
+            guard let v = property(d, i), v.binding?.initializer == nil || v.modifiers.contains(.lazy) else { return nil }
             let b = SwlBody(owner: d, file: d.file)
             b.root = b.add(.nilLiteral, SwlRange(Int(d.offset), Int(d.offset)), [], .implicit)
             b.nodes[Int(b.root)].type = p.type
@@ -672,17 +680,21 @@ extension SgnEmitter {
     }
     /// Whether the implementation can be called as the method, `self` aside.
     private func fits(_ a: SgnConstant, _ b: SgnConstant) -> Bool {
-        let f = info(a).type.node.function!, g = info(b).type.node.function!
+        let f = info(a).type.node.function!, abstract = info(b).type.node.function!
+        // As the class above the overriding one has it: `T` may be a type that is in memory anyway.
+        var g = abstract
+        if let owner = decl(a).parent?.selfNominal, let up = decl(b).parent?.selfNominal, owner !== up, let t = overrideType(b, a, owner, up) { g = t.node.function! }
         guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, f.errorResult == nil || f.errorResult?.convention == g.errorResult?.convention, f.errorResult != nil || g.errorResult?.convention != .Indirect else { return false }
         func isReference(_ t: BridgedASTType) -> Bool { t.sgnIsReference || t.isOptional() && t.node.children[0].sgnIsReference }
         func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || isReference(x.getRawType()) && isReference(y.getRawType()) }
-        for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(x.type, y.type) { return false }
+        func full(_ x: BridgedCanType, _ i: NsilFunctionInfo) -> BridgedCanType { x.getRawType().substLowered(i.patternSubstitutions).canonical }
+        for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(full(x.type, f), full(y.type, g)) { return false }
         guard f.yields.count == g.yields.count else { return false }
-        for (x, y) in zip(f.yields, g.yields) where x.convention != y.convention || !same(x.type, y.type) { return false }
+        for (x, y) in zip(f.yields, abstract.yields) where x.convention != y.convention || !same(x.type, y.type) { return false }
         for (x, y) in zip(f.results, g.results) {
             if x.convention != y.convention { return false }
             // `Self?` and so on: references either way.
-            if !same(x.type, y.type), a.kind != .allocator { return false }
+            if !same(full(x.type, f), full(y.type, g)), a.kind != .allocator { return false }
         }
         return true
     }
@@ -700,8 +712,7 @@ extension SgnEmitter {
             if t.coroutineKind != 0, !theirs.isNull {
                 let others = abstract.node.function!.copy()
                 others.parameters.removeLast()
-                abstractPattern(t, others, map)
-                if t.parameters.count == others.parameters.count { t.parameters.append(me) }
+                abstractPattern(t, others, map, me: me)
             }
         }
         if derived.kind == .allocator, let r = own.results.last, !t.results.isEmpty { t.results[t.results.count - 1] = r }
@@ -715,7 +726,8 @@ extension SgnEmitter {
         var base = c, steps = 0
         while steps < 100, let up = overriddenEntry(base) { base = up; steps += 1 }
         var t = own
-        if base != c, !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }
+        // What a coroutine yields is as abstract as there, whether that needs a thunk or not.
+        if base != c, own.node.function!.coroutineKind != 0 || !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }
         tableTypes[c] = (t, base)
         return (t, base)
     }
@@ -828,8 +840,9 @@ extension SgnEmitter {
 
     /// A coroutine that stands for another one has its types as abstract as they are there:
     /// `@substituted <τ_0_0, τ_0_1> (@inout τ_0_0) -> @yields @inout τ_0_1 for <S, Int>`.
-    func abstractPattern(_ t: NsilFunctionInfo, _ abstract: NsilFunctionInfo, _ map: BridgedSubstitutionMap) {
-        var params: [BridgedASTType] = [], args: [BridgedASTType] = [], requirements: [NsilRequirement] = [], isGood = true
+    /// `me`: what follows the parameters and is said in `t`'s own type parameters already.
+    func abstractPattern(_ t: NsilFunctionInfo, _ abstract: NsilFunctionInfo, _ map: BridgedSubstitutionMap, me: BridgedParameterInfo? = nil) {
+        var params: [BridgedASTType] = [], args: [BridgedASTType] = [], requirements: [NsilRequirement] = [], isGood = true, isOwn = false
         func opened(_ u: BridgedASTType, _ depth: Int) -> BridgedASTType {
             let n = u.node
             if !u.contains(.typeParameter) { return u }
@@ -838,8 +851,9 @@ extension SgnEmitter {
             case .genericParam, .dependentMember:
                 let p = ast.genericParam(depth: 0, index: params.count)
                 params.append(p)
-                args.append(u.substLowered(map))
-                if abstract.invocationSignature.mapTypeIntoEnvironment(u).archetypeRequiresClass() { requirements.append(.layout(p, name: swift.Identifier(), isClass: true)) }
+                args.append(isOwn ? u : u.subst(map))
+                let sig = isOwn ? t.invocationSignature : abstract.invocationSignature
+                if sig.requiresClass(u) { requirements.append(ast.classLayout(p, isNative: sig.requiresNativeClass(u))) }
                 return p
             case .nominal:
                 let decl = n.decl.decl as! NominalTypeDecl, made = n.children.map { opened($0, depth + 1) }
@@ -847,14 +861,23 @@ extension SgnEmitter {
                 let sig = decl.nsilGenericSignature(argumentCount: made.count)
                 if made.contains(where: { $0.isKind(.genericParam) }) {
                     let subs = ast.substitutionMap(sig, made)
-                    for r in sig.node.requirements { if let r = r.subst(subs, ast) { requirements.append(r) } }
+                    for r in sig.node.requirements {
+                        // What needn't be copyable isn't said here.
+                        if case .layout(_, let name, _) = r, ["~Copyable", "~Escapable"].contains(where: { name.str().isSame(BridgedStringRef($0)) }) { continue }
+                        if let r = r.subst(subs, ast) { requirements.append(r) }
+                    }
                 }
                 return ast.nominalType(decl, made)
             case .tuple: return ast.tupleType(n.children.map { opened($0, depth + 1) }, labels: n.labels, keepsOne: true)
             default: isGood = false; return u
             }
         }
-        let parameters = abstract.parameters.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
+        var parameters = abstract.parameters.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
+        if let me {
+            isOwn = true
+            parameters.append(BridgedParameterInfo(opened(me.type.getRawType(), 0).canonical, me.convention, me.options))
+            isOwn = false
+        }
         let yields = abstract.yields.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
         guard isGood, !params.isEmpty else { return }
         t.parameters = parameters
@@ -937,7 +960,7 @@ extension SgnEmitter {
             try fill(f) { () throws(SgnError) in try SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context).emitWitness(target, args) }
         }
         if isOnDemand {
-            later[name] = SgnLater(module: mainModule) { [unowned(unsafe) self] in attempt(name, body) }
+            later[name] = SgnLater(module: mainModule) { [unowned(unsafe) self] in attempt(name, at: c.context, body) }
         } else { try body() }
         return f
     }

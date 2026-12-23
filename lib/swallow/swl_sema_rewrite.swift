@@ -76,6 +76,9 @@ final class SwlRewriteSystem {
     /// Rules and property words by their first symbol, for finding overlaps.
     fileprivate var byFirst: [Int32: [Int]] = [:]
     fileprivate var propertiesByFirst: [Int32: [Int32]] = [:]
+    /// Rules by each symbol after the first, in order. With it a new rule is held against
+    /// the few that can have to do with it, not against all.
+    fileprivate var byInner: [Int32: [Int]] = [:]
 
     var isComplete = false
     /// Two requirements contradict each other.
@@ -90,7 +93,7 @@ final class SwlRewriteSystem {
         let out = SwlRewriteSystem(base: base)
         out.rules = rules; out.edges = edges; out.ruleAt = ruleAt; out.conformances = conformances
         out.properties = properties; out.propertyTerms = propertyTerms
-        out.byFirst = byFirst; out.propertiesByFirst = propertiesByFirst
+        out.byFirst = byFirst; out.propertiesByFirst = propertiesByFirst; out.byInner = byInner
         out.isComplete = isComplete
         return out
     }
@@ -149,12 +152,29 @@ final class SwlRewriteSystem {
         rules.append(rule)
         ruleAt[Int(node(rule.left, create: true)!)] = Int32(id)
         byFirst[rule.left[0], default: []].append(id)
+        for (i, symbol) in rule.left.enumerated().dropFirst() where !rule.left[1..<i].contains(symbol) { byInner[symbol, default: []].append(id) }
         return id
+    }
+    /// The rules, not all of them, among which are those whose left side contains `word`
+    /// or, `atStart`, is longer and starts with it. In order.
+    fileprivate func candidates(_ word: ArraySlice<Int32>, atStart: Bool = false) -> [Int] {
+        if word.count == 1 {
+            let first = byFirst[word.first!] ?? []
+            guard !atStart, let inner = byInner[word.first!] else { return first }
+            return first.isEmpty ? inner : Array(Set(first + inner)).sorted()
+        }
+        var best: [Int]?
+        for symbol in word.dropFirst() {
+            guard let list = byInner[symbol] else { return [] }
+            if list.count < best?.count ?? Int.max { best = list }
+        }
+        return best ?? []
     }
     fileprivate func delete(_ id: Int) {
         rules[id].isDeleted = true
         if let node = node(rules[id].left), ruleAt[Int(node)] == Int32(id) { ruleAt[Int(node)] = -1 }
         byFirst[rules[id].left[0]]?.removeAll { $0 == id }
+        for symbol in Set(rules[id].left.dropFirst()) { byInner[symbol]?.removeAll { $0 == id } }
     }
     fileprivate func setProperties(_ term: SwlTerm, _ new: SwlProperties) {
         let node = node(term, create: true)!
@@ -190,11 +210,12 @@ final class SwlRewriteSystem {
 
 extension SwlSema {
     static let maxRules = 6000
-    /// Of one completion, in rules looked at. The whole stdlib takes 5.4 million.
-    static let maxRuleWork = 50_000_000
+    /// Of one completion, in rules looked at. All those of the whole stdlib
+    /// together take 6 million.
+    static let maxRuleWork = 10_000_000
     /// Of all completions to find a declaration's minimal requirements;
-    /// the most in the stdlib is 1.4 million.
-    static let maxMinimizing = 100_000_000
+    /// the most in the stdlib and our programs is 0.4 million.
+    static let maxMinimizing = 10_000_000
     static let maxTermLength = 24
 
     // MARK: Words and types
@@ -406,9 +427,12 @@ extension SwlSema {
             if x == y { return }
             let (left, right) = compare(term: x, y) < 0 ? (y, x) : (x, y)
             if left.count > SwlSema.maxTermLength { system.gaveUp = true; return }
-            ruleWork += 2 * system.rules.count + system.propertyTerms.count
+            ruleWork += system.propertyTerms.count
             // Rules the new one makes reducible are taken out and added again.
-            for (id, rule) in system.rules.enumerated() where !rule.isDeleted && rule.left.count >= left.count && swlContains(rule.left, left) {
+            for id in system.candidates(left[...]) {
+                let rule = system.rules[id]
+                ruleWork += 1
+                guard rule.left.count >= left.count, swlContains(rule.left, left) else { continue }
                 system.delete(id)
                 queue.append(.equal(rule.left, rule.right))
             }
@@ -430,8 +454,9 @@ extension SwlSema {
                 let suffix = left[start...]
                 for source in [system, system.base] {
                     guard let source else { continue }
-                    for id in source.byFirst[left[start]] ?? [] {
+                    for id in source.candidates(suffix, atStart: true) {
                         let other = source.rules[id]
+                        ruleWork += 1
                         if start == 0, other.left.count == left.count { continue }
                         guard other.left.count > suffix.count, swlHasPrefix(other.left, suffix) else { continue }
                         queue.append(.equal(right + other.left[suffix.count...], Array(left[..<start]) + other.right))
@@ -442,8 +467,9 @@ extension SwlSema {
                     }
                 }
             }
-            for id in 0..<system.rules.count where !system.rules[id].isDeleted {
+            for id in system.byInner[left[0]] ?? [] {
                 let other = system.rules[id]
+                ruleWork += 1
                 for start in 1..<max(1, other.left.count) where other.left[start] == left[0] {
                     let suffix = other.left[start...]
                     guard left.count > suffix.count, swlHasPrefix(left, suffix) else { continue }
@@ -461,8 +487,9 @@ extension SwlSema {
             change(&all)
             system.setProperties(term, all)
             guard isNew, isProtocol else { return }
-            ruleWork += system.rules.count
-            for rule in system.rules where !rule.isDeleted && rule.left.count > 1 {
+            for id in system.byInner[term[0]] ?? [] {
+                let rule = system.rules[id]
+                ruleWork += 1
                 for start in 1..<rule.left.count where rule.left[start] == term[0] {
                     let suffix = rule.left[start...]
                     guard term.count >= suffix.count, swlHasPrefix(term, suffix) else { continue }
@@ -605,9 +632,19 @@ extension SwlSema {
     }
 
     private func addRules(for group: [SwlDecl]) {
+        // The first one had the error. Each of the others would take as long again.
+        if group.contains(where: { dependencies(of: $0).contains { $0.isTooComplicated } }) {
+            for proto in group {
+                proto.isTooComplicated = true
+                proto.protocolState = .done
+                proto.requirementSignature = writtenRequirements(of: proto)
+            }
+            return
+        }
         let system = protocolSystem(for: group, on: protocolRules) { self.writtenRequirements(of: $0) }
         if system.gaveUp {
             report("the requirements of protocol '\(types.text(group[0].name))' are too complicated", group[0])
+            for proto in group { proto.isTooComplicated = true }
         }
         if let conflict = system.conflict {
             report("no type can satisfy the requirements of protocol '\(types.text(group[0].name))': '\(text(conflict.0))' and '\(text(conflict.1))' can't be the same type", group[0])

@@ -1,0 +1,10 @@
+// Values that are watched, a table of transitions.
+class Obs<T> { private var o: [(id: Int, f: (T, T) -> Void)] = []; private var n = 0; var v: T { didSet { for x in o { x.f(oldValue, v) } } }; init(_ v: T) { self.v = v }
+ func add<O: AnyObject>(_ w: O, _ f: @escaping (O, T) -> Void) -> Int { n += 1; o.append((n, { [weak w] _, n in guard let w else { return }; f(w, n) })); return n }; func rm(_ i: Int) { o.removeAll { $0.id == i } }; func bind<U>(_ k: ReferenceWritableKeyPath<U, T>, _ to: U) { to[keyPath: k] = v; o.append((0, { to[keyPath: k] = $1 })) } }
+final class Md { let name = Obs(""), cnt = Obs(0); lazy var title: Obs<String> = { let t = Obs(name.v); _ = name.add(self) { s, n in t.v = n + "(\(s.cnt.v))" }; return t }(); var on = false }
+func a() -> String { let m = Md(), u = Md(); var l: [String] = []; let i = m.title.add(u) { $0.on = true; l.append($1) }; m.name.v = "x"; m.cnt.v += 2; m.name.v += "y"; m.title.rm(i); m.name.v = "z"; let t = Obs(false); t.bind(\.on, u); return l.joined(separator: ";") + m.title.v + "\(u.on)" }
+enum St: CaseIterable { case idle, run(Int), done; static var allCases: [St] { [.idle, .run(0), .done] } }
+struct Sm { private(set) var st = St.idle { willSet { if case .done = newValue { ends += 1 } } }; private var ends = 0; private let tab: [(from: (St) -> Bool, ev: Character, to: (St) -> St)]
+ init() { tab = [({ if case .idle = $0 { true } else { false } }, "s", { _ in .run(1) }), ({ if case .run(let n) = $0 { n < 3 } else { false } }, "t", { guard case .run(let n) = $0 else { return $0 }; return .run(n + 1) }), ({ _ in true }, "q", { _ in .done })] }
+ mutating func feed(_ s: String) -> Int { for c in s { guard let r = tab.first(where: { $0.ev == c && $0.from(st) }) else { continue }; st = r.to(st) }; switch st { case .idle: return 0; case .run(let n) where n > 2: return n * 10; case .run: return 1; case .done: return -ends } } }
+func b() -> Int { var s = Sm(), n = 0; for x in ["", "s", "stt", "stttq", "qq"] { n = n * 3 + s.feed(x) }; return n + St.allCases.count }

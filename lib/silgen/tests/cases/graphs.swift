@@ -1,0 +1,12 @@
+// A heap, shortest paths, spanning trees, subscriptions that end.
+final class Bus { struct Sub: ~Copyable { private let bus: Unmanaged<Bus>, id: Int; fileprivate init(_ b: Bus, _ i: Int) { bus = .passRetained(b); id = i }; consuming func cancel() { bus.takeUnretainedValue().subs[id] = nil; bus.release(); discard self }; deinit { bus.release() } }
+ private var subs: [Int: (Int) -> Bool] = [:], next = 0; func on(_ f: @escaping (Int) -> Bool) -> Sub { defer { next += 1 }; subs[next] = f; return Sub(self, next) }; @discardableResult func post(_ x: Int) -> Int { subs.keys.sorted().reduce(0) { $0 + (subs[$1]?(x) == true ? 1 : 0) } } }
+func a() -> Int { let b = Bus(); var n = 0; let s = b.on { n += $0; return $0 > 1 }; b.post(1); let k = b.post(5); s.cancel(); return n * 10 + k + b.post(9) }
+struct Heap<T> { private var a: [T] = []; private let less: (T, T) -> Bool; init(_ l: [T] = [], by f: @escaping (T, T) -> Bool) { less = f; for x in l { push(x) } }; var isEmpty: Bool { a.isEmpty }
+ mutating func push(_ x: T) { a.append(x); var i = a.count - 1; while i > 0, case let p = (i - 1) / 2, less(a[i], a[p]) { a.swapAt(i, p); i = p } }
+ mutating func pop() -> T? { guard let f = a.first else { return nil }; let l = a.removeLast(); if !a.isEmpty { a[0] = l; var i = 0; while true { let c = [2 * i + 1, 2 * i + 2].filter { $0 < a.count }.min { less(a[$0], a[$1]) }; guard let c, less(a[c], a[i]) else { break }; a.swapAt(i, c); i = c } }; return f } }
+extension Heap where T: Comparable { init(_ l: T...) { self.init(l, by: <) } }
+func b(_ g: [[(to: Int, w: Int)]], _ s: Int) -> [Int] { var d = Array(repeating: Int.max, count: g.count); d[s] = 0; var h = Heap<(n: Int, d: Int)>([(s, 0)]) { $0.d < $1.d }; while let (u, x) = h.pop() { if x > d[u] { continue }; for e in g[u] where x + e.w < d[e.to] { d[e.to] = x + e.w; h.push((e.to, d[e.to])) } }; return d }
+func c() -> [Int] { var h = Heap(3, 1, 2), o: [Int] = []; while let x = h.pop() { o.append(x) }; return o }
+final class Uf { private var p: [Int]; init(_ n: Int) { p = Array(0..<n) }; func find(_ x: Int) -> Int { var x = x; while p[x] != x { (p[x], x) = (p[p[x]], p[x]) }; return x }; func join(_ a: Int, _ b: Int) -> Bool { let (a, b) = (find(a), find(b)); guard a != b else { return false }; p[a] = b; return true } }
+func d(_ e: [(Int, Int, w: Int)]) -> Int { let u = Uf(9); return e.sorted { $0.w < $1.w }.lazy.filter { u.join($0.0, $0.1) }.map(\.w).reduce(0, +) }

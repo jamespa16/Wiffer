@@ -42,7 +42,8 @@ struct SgnCleanup {
         /// Of a variable's box: `end_formal_scope`, `end_borrow`, a destroy.
         case endBox(address: Value, borrow: Value?, box: Value)
         case endApply(Value)
-        case abortOrEndApply(Value)
+        /// With the borrows of copies of what was yielded, which end first.
+        case abortOrEndApply(Value, [Value])
         case custom((SgnFunction, _ isUnwind: Bool) throws(SgnError) -> Void)
         case nothing
     }
@@ -55,6 +56,8 @@ struct SgnCleanup {
 /// access, a writeback (FormalAccess).
 struct SgnAccess {
     var cleanup: SgnCleanupHandle
+    /// Where it began: it ends there too.
+    var place: BridgedLocation?
     var isFinished = false
     /// Instead of the cleanup when it ends normally.
     var finish: ((SgnFunction) throws(SgnError) -> Void)?
@@ -66,6 +69,8 @@ struct SgnJumpDest {
     var depth: Int
     /// `try?`: an error is destroyed on the way.
     var discards = false
+    /// Where the way's cleanups are, if not at the end of what is left.
+    var end: Int32 = -1
 }
 
 /// Where a variable is (SILGenFunction::VarLoc).
@@ -114,6 +119,8 @@ final class SgnFunction {
     var argumentCount = 0
     /// The variable that the next stack slot is for.
     var wholeVariable: BridgedSILDebugVariable?
+    /// sgn_sources.swift
+    var variableDecls: [String: VarDecl] = [:]
     /// Those of an initialiser, also where nothing was written.
     var boundParameters: [SwlDecl] = []
 
@@ -151,10 +158,31 @@ final class SgnFunction {
     var initSelfState = 0
     var delegatedSelf: SgnValue?
     var depth = 0
+    /// The expression that is being made and how often it was begun again meanwhile; how many
+    /// places are assigned to or read for each other in it, and at which `depth`.
+    var current: Int32 = -1, again: Int32 = 0
+    var steps = 0, stepsDepth = -1
     /// Generic arguments for the types of a body that isn't this function's.
     var bodyMap: (params: [SwlDecl], arguments: [SwlType])?
     /// The call for which a default argument is made.
     var callSite: (body: SwlBody, node: Int32)?
+    /// Everything is where the instructions are now: a `case` with an expression is compared at the subject.
+    var isPlaceHeld = false
+    /// In a thunk: a function is converted first, and only then no longer kept alive.
+    var isTranslating = false
+    /// Where what the current expression or statement still held is given back: its last token,
+    /// and for the whole body the closing brace. Offsets; -1: not known.
+    var ending: Int32 = -1, bodyEnd: Int32 = -1
+    /// What a `for` goes through: the call that makes its iterator is there.
+    var sequence: Int32 = -1
+    /// The only jump to an epilogue: its instruction is there.
+    var wayOut: BridgedLocation?
+    /// The end of what throws, of the last such call or statement.
+    var thrownAt: Int32 = -1
+    /// Where the last `return` is that was written.
+    var lastReturn: BridgedLocation?
+    /// The calls whose arguments are being made.
+    var calls: [Int32] = []
     var matches: [SgnMatch] = []
     var parameterTypes: [BridgedType] = []
     var parameterNext = 0
@@ -282,7 +310,7 @@ final class SgnFunction {
         return b.bridged.addBlockArgument(t, own).argument
     }
     func forwardingArgument(_ b: BasicBlock, _ t: BridgedType, _ o: Ownership) -> Value {
-        b.bridged.addBlockArgument(t, isTrivial(t) ? .None : o._bridged).argument
+        b.bridged.addBlockArgument(t, isTrivial(t) ? .None : o == .none ? .Owned : o._bridged).argument
     }
     /// Continues with `b`; control falls through to it.
     func emit(_ b: BasicBlock) throws(SgnError) {
@@ -320,6 +348,7 @@ final class SgnFunction {
         guard let block else { throw error("internal error: an instruction where nothing arrives") }
         var s = s
         s.location = location
+        if let v = s.variable, s.decl == nil, !v.name.isEmpty, e.isKeepingSources { s.decl = variableDecl(v) }
         guard let made = module.append(s, to: block) else { throw error("internal error: malformed instruction \(s.kind.rawValue)") }
         return made
     }
@@ -402,8 +431,8 @@ final class SgnFunction {
     func tuple(_ v: [Value], _ t: BridgedType) throws(SgnError) -> Value { try simple(.tupleInst, v, t.getObjectType()) }
     func undef(_ t: BridgedType) -> Value { SwiftObject.value(nsilUndef(SwiftObject(f).getAs(NsilFunctionNode.self), t)) }
     func metatype(_ t: BridgedType) throws(SgnError) -> Value { try simple(.metatypeInst, [], t) }
-    func beginAccess(_ a: Value, _ kind: Int, _ enforcement: Int) throws(SgnError) -> Value {
-        try simple(.beginAccessInst, [a], a.bridged.getType(), UInt32(kind) << 8 | UInt32(enforcement) << 10)
+    func beginAccess(_ a: Value, _ kind: Int, _ enforcement: Int, noNestedConflict: Bool = false) throws(SgnError) -> Value {
+        try simple(.beginAccessInst, [a], a.bridged.getType(), UInt32(kind) << 8 | UInt32(enforcement) << 10 | (noNestedConflict ? 1 << UInt32(NsilBit.noNestedConflict) : 0))
     }
     func markUnresolved(_ v: Value, _ kind: Int, isStrict: Bool = false) throws(SgnError) -> Value {
         try single(builder().createMarkUnresolvedNonCopyableValue(v.bridged, kind, isStrict))
@@ -462,12 +491,18 @@ final class SgnFunction {
         }
     }
     func branchThroughCleanups(_ d: SgnJumpDest, _ args: [Value] = [], isUnwind: Bool = false) throws(SgnError) {
+        let own = ending
+        if d.end >= 0 { ending = d.end }
+        defer { ending = own }
         try emitCleanups(to: d.depth, isUnwind: isUnwind)
         if block != nil { try branch(d.block, args) }
     }
     func dest(postmatter: Bool? = nil) -> SgnJumpDest { SgnJumpDest(block: makeBlock(postmatter: postmatter), depth: cleanups.count) }
 
     private func run(_ a: SgnCleanup.Action, _ isUnwind: Bool) throws(SgnError) {
+        let place = location
+        defer { location = place }
+        if ending >= 0 { move(to: ending, isCleanup: true) }
         switch a {
         case .destroyValue(let v), .destroyAddr(let v), .destroy(let v): try destroy(v)
         case .deallocStack(let v): try ends(.deallocStackInst, [v])
@@ -489,7 +524,11 @@ final class SgnFunction {
             if let borrow { try ends(.endBorrowInst, [borrow]) }
             try destroy(box)
         case .endApply(let v): _ = try builder().createEndApply(v.bridged)
-        case .abortOrEndApply(let v):
+        case .abortOrEndApply(let v, let lent):
+            for b in lent.reversed() {
+                try ends(.endBorrowInst, [b])
+                try destroy((b as! BeginBorrowInst).borrowedValue)
+            }
             if isUnwind { _ = try builder().createAbortApply(v.bridged) } else { _ = try builder().createEndApply(v.bridged) }
         case .custom(let make): try make(self, isUnwind)
         case .nothing: break
@@ -546,8 +585,11 @@ final class SgnFunction {
         return out
     }
     func endAccesses(to depth: Int) throws(SgnError) {
+        let place = location, end = ending
+        defer { location = place; ending = end }
         while accesses.count > depth {
             let a = accesses.removeLast()
+            if e.isKeepingSources, let p = a.place { location = p.getCleanupLocation(); ending = -1 }
             if a.isFinished { continue }
             // Dead: ended early.
             guard a.cleanup.index >= 0 else { if block != nil { try a.finish?(self) }; continue }
@@ -562,7 +604,7 @@ final class SgnFunction {
     @discardableResult
     func access(_ a: SgnCleanup.Action, finish: ((SgnFunction) throws(SgnError) -> Void)? = nil) -> SgnCleanupHandle {
         let h = push(a)
-        accesses.append(SgnAccess(cleanup: h, finish: finish))
+        accesses.append(SgnAccess(cleanup: h, place: location, finish: finish))
         return h
     }
 
@@ -613,10 +655,12 @@ final class SgnFunction {
         return a
     }
     /// The value in memory (ManagedValue::materialize).
-    func materialize(_ v: SgnValue) throws(SgnError) -> SgnValue {
+    /// `isMarked`: for what checks noncopyable values, as a place of its own.
+    func materialize(_ v: SgnValue, isMarked: Bool = false) throws(SgnError) -> SgnValue {
         let value = v.value!, t = value.bridged.getType()
         if t.isAddress() { return v }
-        let a = try temporary(t)
+        var a = try temporary(t)
+        if isMarked, t.isMoveOnly() { a = try markUnresolved(a, 1) }
         if v.hasCleanup {
             try store(try forward(v), a)
             return SgnValue(a, push(.destroy(a)))

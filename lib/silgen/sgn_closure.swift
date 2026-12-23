@@ -38,11 +38,12 @@ extension SgnFunction {
     private func inner(_ d: SwlDecl, _ b: SwlBody) -> SwlBody? { b.nested.first { $0.owner === d && $0.parameter < 0 } ?? body.nested.first { $0.owner === d && $0.parameter < 0 } ?? e.localBodies[d.id] }
     /// A computed variable can't be captured itself: what its accessors capture is.
     private func throughAccessors(_ list: [SwlDecl]) -> [SwlDecl] {
-        if !list.contains(where: { !localAccessors($0).isEmpty }) { return list }
+        if !list.contains(where: { !localAccessors($0).isEmpty || e.isLocalLazy($0) }) { return list }
         var out: [SwlDecl] = [], seen: Set<Int32> = [], work = Array(list.reversed())
         while let d = work.popLast() {
             guard seen.insert(d.id).inserted else { continue }
             if !isComputed(d) { out.append(d) }
+            if e.isLocalLazy(d), let b = e.localBodies[e.accessor(d, .get).id] { work += b.captures.reversed() }
             for a in localAccessors(d).reversed() { if let b = inner(a, body) { work += b.captures.reversed() } }
         }
         return out
@@ -69,7 +70,7 @@ extension SgnFunction {
             case .declRef where n.decl >= 0:
                 let d = sema.decls[Int(n.decl)]
                 if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
-                for a in localAccessors(d).reversed() { enter(a) }
+                for a in (localAccessors(d) + (e.isLocalLazy(d) ? [e.accessor(d, .get)] : [])).reversed() { enter(a) }
                 if d.kind == .function, d.isLocal { enter(d) }
             case .localDecl where n.decl >= 0:
                 // What it captures counts where it is declared.
@@ -91,7 +92,10 @@ extension SgnFunction {
             if own.contains(d.id) || variables[d.id] == nil || !seen.insert(d.id).inserted { return }
             out.append(d)
         }
+        // What a capture list evaluates comes before what the closure uses.
+        func addUses(of closure: Int32) { for d in ordered(throughAccessors(body.closures[Int(body[closure].value)].captures), closure) { add(d) } }
         while let id = work.popLast() {
+            if id < -1 { addUses(of: -2 - id); continue }
             let n = body[id]
             switch n.kind {
             case .superRef: if let d = body.selfDecl { add(d) }
@@ -101,13 +105,16 @@ extension SgnFunction {
                     if d.kind == .variable {
                         add(d)
                         for a in localAccessors(d) { for x in captures(ofFunction: a) { add(x.decl) } }
+                        if e.isLocalLazy(d) { for x in captures(ofFunction: e.accessor(d, .get)) { add(x.decl) } }
                     } else if d.kind == .function { for x in captures(ofFunction: d) { add(x.decl) } }
                 }
             case .namedPattern: own.insert(n.decl)
             case .tap: own.insert(n.decl)
             case .closure:
-                for d in ordered(throughAccessors(body.closures[Int(n.value)].captures), id) { add(d) }
-                for c in body.closures[Int(n.value)].captureList { work.append(c.value) }
+                let list = body.closures[Int(n.value)].captureList
+                if list.isEmpty { addUses(of: id); continue }
+                work.append(-2 - id)
+                work += list.reversed().map(\.value)
                 continue
             case .autoclosure where n.value >= 0 && id != root:
                 for c in body.closures[Int(n.value)].captureList { own.insert(c.decl.id); work.append(c.value) }
@@ -131,7 +138,11 @@ extension SgnFunction {
                 if keeps, d.kind == .variable { out.insert(d.id) }
                 if d.kind == .function { for x in captures(ofFunction: d) { out.insert(x.decl.id) } }
                 for a in localAccessors(d) { for x in captures(ofFunction: a) { out.insert(x.decl.id) } }
+                // Those that nobody wrote take the storage's box.
+                if e.hasLocalAccessors(d) { for x in captures(ofFunction: e.accessor(d, e.isLocalLazy(d) ? .get : .set)) { out.insert(x.decl.id) } }
             case .closure, .autoclosure:
+                // The values of its capture list are made where it is.
+                if id != root, n.value >= 0 { for c in body.closures[Int(n.value)].captureList { work.append((c.value, keeps)) } }
                 if id != root, types.kind(n.type) == .function, SwlFunctionFlags(rawValue: types.payload(n.type)).contains(.escaping) { keeps = true }
             default: break
             }
@@ -310,16 +321,64 @@ extension SgnFunction {
     /// Makes the functions inside a body known, with what they capture.
     /// `root`: only those in this statement.
     func declareLocalFunctions(for root: Int32 = -1) {
-        for b in body.nested where b.parameter < 0 && e.localBodies[b.owner.id] == nil {
-            if root >= 0, b.owner.offset < body[root].start || b.owner.offset >= body[root].end { continue }
+        func isInside(_ d: SwlDecl) -> Bool { root < 0 || d.offset >= body[root].start && d.offset < body[root].end }
+        var new: [SwlBody] = []
+        for b in body.nested where b.parameter < 0 && e.localBodies[b.owner.id] == nil && isInside(b.owner) {
             e.localBodies[b.owner.id] = b
-            // The kinds follow when the variables are there.
+            new.append(b)
+        }
+        for n in body.nodes where n.kind == .localDecl && n.decl >= 0 {
+            let d = sema.decls[Int(n.decl)]
+            if e.hasLocalAccessors(d), isInside(d) { declareAccessors(of: d) }
+        }
+        // The kinds follow when the variables are there.
+        for b in new {
+            // An observer uses the variable's storage.
+            if b.owner.kind == .accessor, let d = b.owner.storage, e.hasLocalAccessors(d), !b.captures.contains(where: { $0 === d }), b.nodes.contains(where: { $0.kind == .declRef && $0.decl == d.id }) { b.captures.append(d) }
             e.localUses[b.owner.id] = uses(of: b)
         }
         for n in body.nodes where n.kind == .localDecl && n.decl >= 0 {
             let d = sema.decls[Int(n.decl)]
             if d.kind.isNominal || d.kind == .extension, !e.localTypes.contains(where: { $0 === d }) { e.localTypes.append(d) }
         }
+    }
+    /// The accessors that nobody wrote are local functions like others. The first thing that
+    /// they use is the variable's storage.
+    private func declareAccessors(of d: SwlDecl) {
+        let isLazy = d.modifiers.contains(.lazy)
+        for kind in isLazy ? [SwlAccessorKind.get, .set] : [.set] {
+            let a = e.accessor(d, kind)
+            if e.localBodies[a.id] != nil { continue }
+            // The getter goes on with the tree of the value.
+            let value = kind == .get ? inner(d, body) : nil
+            if kind == .get, value == nil { continue }
+            var list = [d] + (value?.captures ?? [])
+            for o in d.accessors { if let b = inner(o, body) { list += b.captures } }
+            guard let b = try? e.accessorBody(a, first: value) else { continue }
+            var seen: Set<Int32> = []
+            b.captures = list.filter { seen.insert($0.id).inserted }
+            e.localBodies[a.id] = b
+            e.localUses[a.id] = [d] + throughAccessors(b.captures.filter { $0.id != d.id }).filter { $0.id != d.id }
+        }
+    }
+    /// The declaration of a variable with such accessors, as a statement.
+    func emitLocalStorage(_ d: SwlDecl) throws(SgnError) {
+        if e.isLocalLazy(d) {
+            // Its value is made by the getter.
+            let i = try SgnBoxInit(self, d, nil)
+            let t = i.to.bridged.getType().getObjectType()
+            if isLoadable(t) { try store(try none(t), i.to) } else { try injectEnum(i.to, noneIndex) }
+            // It is there even if nobody asks for it.
+            declared.append(e.accessor(d, .get))
+            return try i.finish(self)
+        }
+        guard let own = body.nested.first(where: { $0.owner === d && $0.parameter < 0 }) else {
+            return try initialization(d, isLet: false, isUninitialized: true).finish(self)
+        }
+        let outer = (body, bodyNames)
+        (body, bodyNames) = (own, bodyNames.values[d.id] ?? SgnBodyNames())
+        defer { (body, bodyNames) = outer }
+        try emitBinding(own.root)
     }
     private func captures(ofFunction d: SwlDecl) -> [SgnCapture] {
         resolveCaptures(of: d)
@@ -344,7 +403,7 @@ extension SgnFunction {
             case .constant:
                 let own = lowered(e.captureType(c))
                 if !t.isAddress() {
-                    if t.ast.node.kind.isReference || isImmediate { out.append(try lent(v, isImmediate)) } else { out.append(managed(try copy(v))) }
+                    if t.ast.node.kind.isReference || isImmediate { out.append(try lent(v, isImmediate && !t.ast.node.kind.isReference)) } else { out.append(managed(try copy(v))) }
                     continue
                 }
                 if own.ast.node.kind.isReference {
@@ -465,7 +524,7 @@ extension SgnFunction {
         if let e = v.value as? EnumInst, e.caseIndex == noneIndex { return SgnValue(try none(want)) }
         let next = makeBlock(), no = makeBlock(), yes = makeBlock(), x = try forward(try plusOne(v))
         // What is known to be a function without a context is passed on as if it had one.
-        try switchEnum(x, [(someIndex, yes), (noneIndex, no)], forwarding: x.bridged.getOwnership() == .None && !isTrivial(x) ? .owned : nil)
+        try switchEnum(x, [(someIndex, yes), (noneIndex, no)])
         block = yes
         let some = managed(forwardingArgument(yes, t.getEnumCasePayload(someIndex, fb), .owned))
         let made = try scope { () throws(SgnError) in try self.enumValue(want, self.someIndex, try self.forward(try self.plusOne(try self.converted(some, inner)))) }
@@ -490,11 +549,9 @@ extension SgnFunction {
             return i.results.map { BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions)) } + i.parameters.map { BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions)) }
         }
         return zip(parts(a), parts(b)).allSatisfy { x, y in
-            x == y || x.ast.isLoweredFunction() && y.ast.isLoweredFunction() && isSame(x.ast, y.ast)
+            // Functions of two types aren't one representation, even if both could be called alike.
+            x == y
         }
-    }
-    private func isSame(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
-        a.node.function!.representation == b.node.function!.representation && a.node.function!.isNoEscape == b.node.function!.isNoEscape && isCompatible(a, b)
     }
 
     private func function(_ given: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
@@ -520,7 +577,7 @@ extension SgnFunction {
         }
         if !fits {
             // The thunk calls the function, which it only borrows if it doesn't escape.
-            if g.isNoEscape, !f.isNoEscape { v = try noEscape(v, withEscape(f, true)) }
+            if g.isNoEscape, !f.isNoEscape, !isTranslating { v = try noEscape(v, withEscape(f, true)) }
             v = try reabstracted(v, withEscape(g, false))
         }
         let have = v.type.ast.node.function!
@@ -529,7 +586,8 @@ extension SgnFunction {
             if v.type != escaping { v = try convertFunction(v, escaping) }
             return try noEscape(v, to)
         }
-        return v.type == to ? v : try convertFunction(v, to)
+        if v.type == to { return v }
+        return try convertFunction(have.isNoEscape || isTranslating ? try plusOne(v) : v, to)
     }
     private func convertFunction(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
         if v.hasCleanup { return managed(try single(builder().createConvertFunction(try forward(v).bridged, to, 0))) }

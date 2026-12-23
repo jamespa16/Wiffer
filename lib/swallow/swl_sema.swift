@@ -225,6 +225,7 @@ public final class SwlSema {
         }
     }
     private var reported: Set<String> = []
+    private(set) lazy var attributeNames = Set(swlAttributeNames.split(whereSeparator: { $0 == " " || $0 == "\n" }).map { String($0) })
     /// Takes back what was said after the first `count` messages.
     func withdraw(after count: Int) {
         for d in diagnostics[count...] { reported.remove("\(d.file):\(d.range.start):" + d.message) }
