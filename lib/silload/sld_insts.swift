@@ -765,7 +765,8 @@ extension SldLoader {
 
     func location(_ l: StxLocation) throws(SldError) -> BridgedLocation {
         var scope = bodyScope
-        if l.scope > 1 {
+        // "scope 0" is also what upstream prints where there is none.
+        if l.scope > 1 || l.scope == 1 && debugScopes[0] != nil {
             guard let s = debugScopes[l.scope - 1] else { throw SldError("unknown scope \(l.scope - 1)") }
             scope = s
         }

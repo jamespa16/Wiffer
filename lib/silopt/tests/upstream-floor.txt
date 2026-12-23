@@ -18,9 +18,10 @@
 #   -packs        inlining does not adjust the index of a pack whose element becomes several
 #   -objc         needs the Objective-C runtime's types or bridging
 #   -existentials needs what sil-combine does with opened existentials
-#   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses, alloc_ref_dynamic
+#   -unused       a combination that Embedded programs don't need: select_enum_addr, casts of addresses, alloc_ref_dynamic, polymorphic builtins (generic_add)
 #   -copies       needs an owned value back that something consumed: we don't add copies for that
-#   -casts        needs simplify-cfg to fold checked casts or thread jumps through them, or the exact type that a cast proves
+#   -casts        needs simplify-cfg to fold checked casts or thread jumps through them, constant propagation to
+#                 fold them (upstream's CastOptimizer), or the exact type that a cast proves
 #   -simpler      our result is simpler than the one that the file expects
 #   -order        only the order of the blocks differs
 #   -field        needs @_eagerMove and @_noEagerMove on a field
@@ -28,6 +29,7 @@
 #   -override     calls a method that overrides one by its own name: Swift's SIL names the overridden one
 #   -partial      devirtualizes a partial_apply; only calls are
 #   -scopes       needs copy-propagation to shorten borrow scopes
+access_enforcement_selection.sil:1 ok
 alias-crash.sil:1 ok
 allocbox_to_stack_lifetime.sil:1 ok
 allocbox_to_stack_noncopyable.sil:1 ok
@@ -48,6 +50,7 @@ arcsequenceopts_uniquecheck.sil:1 ok
 arcsequenceopts_uniquecheck.sil:2 ok
 arcsequenceopts_uniquecheck.sil:3 ok
 boolean-literal-folding.sil:1 ok
+bridged_casts_crash.sil:1 -objc
 bridging_checked_cast.sil:1 ok
 canonicalize_switch_enum.sil:1 ok
 capture_promotion_attr.sil:1 ok
@@ -56,6 +59,7 @@ capture_promotion_ownership.sil:1 ok
 capture_promotion_reachability.sil:1 ok
 capture_promotion_typed_throws.sil:1 ok
 capture_propagation.sil:1 -names
+cast_optimizer_conditional_conformance.sil:1 -casts
 class_destroy_devirtualizer.sil:1 ok
 cleanup_debugstep.sil:1 ok
 closure-lifetime-fixup-opaque.sil:1 -opaque
@@ -80,6 +84,17 @@ closure_specialization_simple.sil:1 ok
 common-subexpression-elimination.sil:1 ok
 conformance_check_optimization.sil:1 -printer
 constant_capture_propagation_odr.sil:1 ok
+constant_propagation.sil:1 -casts
+constant_propagation.sil:2 -casts
+constant_propagation_casts_ossa.sil:1 -casts
+constant_propagation_floats.sil:1 ok
+constant_propagation_floats.sil:2 ok
+constant_propagation_objc.sil:1 -objc
+constant_propagation_objc.sil:2 -objc
+constant_propagation_ownership.sil:1 -casts
+constant_propagation_ownership.sil:2 -casts
+constant_propagation_ownership_objc.sil:1 -objc
+constant_propagation_ownership_objc.sil:2 -objc
 copy-sinking.sil:1 ok
 copy-to-borrow-optimization.sil:1 ok
 copy_propagation_borrow.sil:2 ok
@@ -138,6 +153,7 @@ devirtualize.sil:1 ok
 devirtualize2.sil:1 -casts
 devirtualize2_ownership.sil:1 -casts
 devirtualize_ownership.sil:1 ok
+diagnose_unreachable.sil:1 ok
 diagnostic_dead_function_elim.sil:1 ok
 disable_pass_flags.sil:1 ok
 disable_pass_flags.sil:2 ok
@@ -214,6 +230,7 @@ merge_cond_fail.sil:2 ok
 move_cond_fail_simplify_cfg.sil:1 ok
 moveonly_addresschecker_di_interactions.sil:1 ok
 moveonly_deinit_devirtualization.sil:1 ok
+moveonly_type_eliminator.sil:1 ok
 named_return_value_opt.sil:1 ok
 noreturn_folding.sil:1 ok
 noreturn_folding_ownership.sil:1 ok
@@ -228,6 +245,7 @@ pack_inliner_crash.sil:1 ok
 pack_specialization.sil:1 -loader
 performance_inliner.sil:1 ok
 performance_inliner_ownership.sil:1 ok
+polymorphic_builtins.sil:1 -unused
 predictable_deadalloc_elim_ownership.sil:1 ok
 predictable_memopt_dependence.sil:1 ok
 predictable_memopt_ownership.sil:1 ok

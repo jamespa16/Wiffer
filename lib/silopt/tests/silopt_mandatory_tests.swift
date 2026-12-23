@@ -43,6 +43,7 @@ private func stShape(_ bodies: [String: String], _ name: String) -> String {
 func stTestMandatory(_ t: Tests) {
     stTestInitialization(t)
     stTestFolding(t)
+    stTestAccessesAndLifetimes(t)
     guard let header = t.readFile("lib/silload/fixtures/Swift.decls") else { return }
     let library = StxTypeTable(StxContext())
     library.add(header); library.addShims(); library.endLibrary()
