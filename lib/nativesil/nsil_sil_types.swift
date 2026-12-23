@@ -209,6 +209,13 @@ public struct BridgedType: Equatable, Hashable {
     return BridgedType(node.context.moveOnlyWrapped(t.ast), isAddress: t.isAddress())
   }
   private func same(_ t: BridgedASTType) -> BridgedType { BridgedType(t, isAddress: isAddress()) }
+  /// SILType::removingAnyMoveOnlyWrapping: also in a box.
+  public var nsilWithoutWrapper: BridgedType {
+    if opaqueValue == nil { return self }
+    if isWrapped { return same(node.children[0]) }
+    if node.kind != .box { return self }
+    return same(node.context.rebuild(ast) { $0.node.kind == .moveOnlyWrapped ? $0.node.children[0] : $0 })
+  }
 
   public func getCanType() -> BridgedCanType { ast.canonical }
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }

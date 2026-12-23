@@ -36,6 +36,9 @@ public final class NsilASTContext {
     if d.id.severity == .error { hadError = true }
     diagnosticHandler?(d)
   }
+  /// What the client's AST has at the location of an instruction that a diagnostic is about.
+  /// Without it messages name builtin types and values, and a few aren't given at all.
+  public var sourceNode: ((BridgedLocation) -> NsilSourceNode?)? = nil
   /// Language features passes ask about.
   public var features: [BridgedFeature] = []
 
@@ -647,6 +650,30 @@ public struct BridgedDiagnosticFixIt {
 }
 
 /// A diagnostic as a pass gave it: upstream's identifier and the arguments as text.
+/// An expression or statement, for diagnostics.
+public struct NsilSourceNode {
+  public enum Kind {
+    case other, call, literal
+    /// `as!`, `as?`
+    case explicitCast
+    /// What isn't an expression in the condition of `if`, `guard` or `while`: `#available`.
+    case statementCondition
+    case `switch`
+  }
+  public var kind: Kind
+  /// Of an expression, as the user writes it; and those of a call's arguments.
+  public var type = "", argumentTypes: [String] = []
+  /// A literal's digits, with its sign.
+  public var text = ""
+  public var isImplicit = false
+  /// The user hasn't asked for this conversion: a literal that isn't in `Float(0.1)`, or an
+  /// implicit call of an initialiser of anything but Double (Float80 to Float goes through that).
+  public var isImplicitConversion = false
+  /// What a `switch` looks at.
+  public var subject = swift.SourceLoc()
+  public init(_ k: Kind, type: String = "") { kind = k; self.type = type }
+}
+
 public struct NsilDiagnostic {
   public let id: NsilDiagID
   public let arguments: [String]
