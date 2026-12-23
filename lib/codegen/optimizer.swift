@@ -610,6 +610,8 @@ final class CgOptimizer {
             }
             break
         }
+        // (A long way from the slot: more steps than we take.)
+        if Int(v) < slotOf.count && slotOf[v] >= 0 { return CgPlace(root: -2 - Int64(slotOf[v]), offset: 0, known: false) }
         return CgPlace(root: Int64(number[x] >> 1), offset: offset, known: true)
     }
     private func isPrivate(_ root: Int64) -> Bool { root <= -2 && !slotEscapes[Int(-2 - root)] }
@@ -702,12 +704,41 @@ final class CgOptimizer {
             for i in blk.first..<(blk.first + blk.count) { f.forEachUse(f.insts[i]) { uses[$0] += 1 } }
         }
         cut.removeAll()
+        // What isn't live at its turn stays unreachable: that is what `visit` and `parameters`
+        // rely on. Only a loop with more than one way in breaks that rule, where a block may
+        // be reached from a later one that it doesn't dominate. If what dominates such a block
+        // is reachable, it is visited as it is, and looked at again when all is decided.
+        // (Then every visited block's dominators were visited, too. A later block r that
+        // reaches b for the first time isn't dominated by b, so b is such a block; but what
+        // dominates b dominates r, was visited, and so b was.)
+        var doubtful = false
         for k in 0..<cfg.order.count {
             let b = cfg.order[k]
-            if live[b] { visit(b) }
+            if live[b] { visit(b); continue }
+            if visited[dom.idom[b]] && isEnteredLate(b) { doubtful = true; visit(b) }
         }
+        if doubtful { onlyReachable() }
         reportCut()
         rebuild()
+    }
+    /// Whether a block that comes later and isn't dominated by `b` goes to it.
+    private func isEnteredLate(_ b: Int32) -> Bool {
+        for p in cfg.predStart[b]..<cfg.predStart[b + 1] {
+            let q = cfg.preds[p]
+            if cfg.position[q] > cfg.position[b] && !dom.dominates(b, q) { return true }
+        }
+        return false
+    }
+    /// Blocks that were visited in case something leads to them count only if something does.
+    private func onlyReachable() {
+        live.fill(false, f.blocks.count); work.removeAll()
+        live[0] = true; work.append(0)
+        while work.count > 0 {
+            let b = work[work.count - 1]
+            work.removeLast()
+            f.forEachSuccessor(f.insts[list[listStart[b] + listCount[b] - 1]]) { if !live[$0] { live[$0] = true; work.append($0) } }
+        }
+        for b in 0..<f.blocks.count where !live[b] { visited[b] = false }
     }
 
     /// What this round proved unreachable: blocks that a decided branch doesn't go to any
@@ -722,7 +753,9 @@ final class CgOptimizer {
         }
         if cut.count == 0 { return }
         var left: Set<Int32> = []
-        for k in 0..<list.count where f.insts[list[k]].sym >= 0 { left.insert(f.insts[list[k]].sym) }
+        for b in 0..<f.blocks.count where visited[b] {
+            for k in listStart[b]..<(listStart[b] + listCount[b]) where f.insts[list[k]].sym >= 0 { left.insert(f.insts[list[k]].sym) }
+        }
         for k in 0..<prelude.count where f.insts[prelude[k]].sym >= 0 { left.insert(f.insts[prelude[k]].sym) }
         for k in 0..<cut.count where left.insert(cut[k]).inserted { f.module.unreached.append(CgReference(from: f.symbol, to: cut[k])) }
     }
@@ -750,12 +783,13 @@ final class CgOptimizer {
         var edges = 0, from: Int32 = -1, which = 0
         for p in cfg.predStart[b]..<cfg.predStart[b + 1] {
             let q = cfg.preds[p]
-            if !visited[q] && cfg.position[q] <= cfg.position[b] && q != b { continue }      // unreachable by now
+            if !visited[q] && cfg.position[q] <= cfg.position[b] && q != b { continue }      // unreachable
             // (A predecessor with two edges is in the list twice.)
             if p > cfg.predStart[b] && cfg.preds[p - 1] == q { continue }
             forEachEdge(q, b) { _, k in edges += 1; from = q; which = k }
         }
-        if b != 0 { parameters(b) }
+        // (Not live: what is passed may come from a block that is never visited.)
+        if b != 0 && live[b] { parameters(b) }
         let only = edges == 1 && visited[from]
         if !(only && knownBlock == from) { known.removeAll() }
         if only {
@@ -1275,7 +1309,8 @@ final class CgOptimizer {
     private func add(_ k: UInt64, _ edge: Int32) {
         links.append(CgLink(value: k, edge: edge, order: Int32(links.count)))
     }
-    /// The edge to `b`, or where it goes if it only jumps: an edge in the pool.
+    /// The edge to `b`, or where it goes if it only jumps: an edge in the pool, to read. (It
+    /// may be the one of an instruction that stays.)
     private func beyond(_ b: Int32) -> Int32 {
         let blk = f.blocks[b]
         if blk.count == 1, blk.paramCount == 0, f.insts[blk.first].op == .jump { return f.insts[blk.first].poolStart }
@@ -1283,11 +1318,14 @@ final class CgOptimizer {
         f.pool.append(b); f.pool.append(0)
         return at
     }
-    /// A block without parameters that is, or does, the edge at `at`.
+    /// A block without parameters that is, or does, the edge at `at`. It gets an edge of its
+    /// own: the block that the edge is from may stay, for others who come there, and what is
+    /// known in one of the two isn't in the other.
     private func plainBlock(_ at: Int32) -> Int32 {
         if f.pool[at + 1] == 0 { return f.pool[at] }
-        let b = newBlock(cold: f.blocks[f.pool[at]].cold)
-        put(CgInst(op: .jump, type: .void, poolStart: at, poolCount: 2 + f.pool[at + 1]))
+        let b = newBlock(cold: f.blocks[f.pool[at]].cold), new = Int32(f.pool.count)
+        for k in 0..<(2 + f.pool[at + 1]) { f.pool.append(f.pool[at + k]) }
+        put(CgInst(op: .jump, type: .void, poolStart: new, poolCount: 2 + f.pool[at + 1]))
         f.blocks[b].count = 1
         return b
     }

@@ -155,6 +155,7 @@ func libTests(_ t: Tests) {
         objectTests(t)
         verifierTests(t)
         optimizerTests(t)
+        reviewTests(t)
         noSSETests(t)
         repeatTests(t)
         mutationTests(t)
