@@ -12,6 +12,29 @@ extension SwlSema {
         }
         checkRules(module)
         checkGenericUses()
+        for file in front.modules.first(where: { $0.name == types.text(module.name) })?.files ?? [] where !file.isOverLimit { checkAttributes(file, in: module) }
+    }
+
+    /// Attributes that aren't the language's own, wherever they are: property wrappers and
+    /// result builders, which would change what the code means and aren't supported, and
+    /// names that mean nothing. The text is searched first, since there are hardly any.
+    private func checkAttributes(_ file: SwlFile, in module: SwlDecl) {
+        guard swlCustomAttributes(file.source, attributeNames).first != nil else { return }
+        for at in swlCustomAttributes(file.resolved.syntaxTextBytes, attributeNames) {
+            // It may be in a string or a comment.
+            var node = Syntax(file.resolved)
+            while !node.is(TokenSyntax.self) {
+                guard let child = node.children(viewMode: .sourceAccurate).first(where: { $0.position.utf8Offset <= at && at < $0.endPosition.utf8Offset }) else { break }
+                node = child
+            }
+            guard node.positionAfterSkippingLeadingTrivia.utf8Offset == at, node.as(TokenSyntax.self)?.tokenKind == .atSign,
+                  let attribute = node.parent?.as(AttributeSyntax.self) else { continue }
+            let text = attribute.attributeName.trimmedDescription
+            let found = attribute.attributeName.as(IdentifierTypeSyntax.self).flatMap { lookupType(name($0.name), from: module) }?.decl
+            func has(_ name: String) -> Bool { found?.attributes.contains { types.text($0.name) == name } == true }
+            report(has("propertyWrapper") ? "property wrappers are not supported" : has("resultBuilder") ? "result builders are not supported"
+                   : found != nil ? "'\(text)' cannot be used as an attribute" : "unknown attribute '\(text)'", attribute.attributeName, file)
+        }
     }
 
     public func check(_ decl: SwlDecl) {
@@ -167,3 +190,37 @@ extension SwlSema {
         return out
     }
 }
+
+/// Where there is an `@` with a name after it that isn't one of `known`.
+private func swlCustomAttributes(_ text: [UInt8], _ known: Set<String>) -> [Int] {
+    var out: [Int] = []
+    for i in text.indices where text[i] == 0x40 {
+        var end = i + 1
+        while end < text.count, text[end] == 0x5f || text[end] | 0x20 >= 0x61 && text[end] | 0x20 <= 0x7a || text[end] >= 0x30 && text[end] <= 0x39 || text[end] >= 0x80 { end += 1 }
+        if end == i + 1 || !known.contains(String(decoding: text[(i + 1)..<end], as: UTF8.self)) { out.append(i) }
+    }
+    return out
+}
+
+/// The attributes that swiftc has for source files, found by asking it about each name in
+/// its binary; without those that are only for SIL and for other platforms.
+let swlAttributeNames = """
+    Sendable _accessScope _addressable _addressableForDependencies _addressableSelf _alignment _allowFeatureSuppression
+    _alwaysEmitConformanceMetadata _alwaysEmitIntoClient _assemblyVision _backDeploy _borrowed _cdecl _compilerInitialized
+    _const _disallowFeatureSuppression _disfavoredOverload _documentation _dynamicReplacement _eagerMove _effects _exported
+    _expose _extern _fixed_layout _hasInitialValue _hasMissingDesignatedInitializers _hasStorage _implementationOnly
+    _implements _implicitSelfCapture _inheritActorContext _inheritsConvenienceInitializers _lexicalLifetimes _lifetime _local
+    _marker _moveOnly _neverEmitIntoClient _noAllocation _noEagerMove _noExistentials _noImplicitCopy _noLocks
+    _noManualOwnership _noMetadata _noObjCBridging _noRuntime _nonEphemeral _nonSendable _nonescapable _nonoverride
+    _objcImplementation _objcRuntimeName _objc_non_lazy_realization _opaqueReturnTypeOf _optimize _originallyDefinedIn _owned
+    _preInverseGenerics _preInverseGenericsExceptCopyable _predatesConcurrency _private _projectedValueProperty _rawLayout
+    _scopeParams _scoped _section _semantics _show_in_interface _silgen_name _specialize _specializeExtension _spi _spiOnly
+    _spi_available _staticExclusiveOnly _transparent _typeEraser _unavailableFromAsync _unavailableInEmbedded
+    _unsafeInheritExecutor _unsafeNonescapableResult _unsafeSelfDependentResult _used _weakLinked abi attached autoclosure
+    available backDeployed c callable concurrent const constInitialized convention derivative diagnose differentiable
+    discardableResult dynamicCallable dynamicMemberLookup escaping exclusivity export extractConstantsFromMembers freestanding
+    frozen globalActor implementation inlinable inline isolated lifetime main noDerivative noescape nonexhaustive nonisolated
+    nonobjc objc objcMembers once preconcurrency propertyWrapper reparentable reparented requires_stored_property_inits
+    resultBuilder retroactive safe section specialized storageRestrictions testable thick thin transpose unchecked unknown
+    unsafe usableFromInline used warn warn_unqualified_access yield_once yield_once_2
+    """

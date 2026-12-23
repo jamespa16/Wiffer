@@ -8,6 +8,8 @@
 
 /// `a[keyPath: k]`: the path, evaluated.
 struct SgnPathUse {
+    /// The root is a member of a noncopyable value.
+    var isValue = false
     var path: SgnValue
     var type: SwlType
     var root: SwlType
@@ -152,8 +154,10 @@ extension SgnFunction {
             let use = SgnAccessorUse(storage: d, strategy: self.strategy(d, isDirect: false, kind), subs: subs, isSuper: false, indices: [], baseType: type, type: t)
             let l = self.continuing(from, use, use.strategy, kind)
             if isSetter { return try self.assign(.value(try self.rvalue(t, value!)), l) }
-            let r = try self.converted(try self.single(try self.load(l, .none)), self.returnAddresses[0].bridged.getType().getObjectType())
-            try self.initialize(self.returnAddresses[0], try self.plusOne(r), isInit: true)
+            try self.evaluation { () throws(SgnError) in
+                let r = try self.converted(try self.single(try self.load(l, .none)), self.returnAddresses[0].bridged.getType().getObjectType())
+                try self.initialize(self.returnAddresses[0], try self.plusOne(r), isInit: true)
+            }
         }
         try emitReturn(value: try emptyTuple())
     }
@@ -179,11 +183,14 @@ extension SgnFunction {
         }
         // A value is held until the end, not lent.
         var l: SgnLValue
-        if types.kind(type(from)) == .lvalue || body[from].kind == .inoutRef { l = try lvalue(from, kind.isRead || k == 4 ? .borrowedAddress : .readWrite) } else {
+        if types.kind(type(from)) == .lvalue || body[from].kind == .inoutRef { l = try lvalue(from, kind.isRead || k == 4 ? .borrowedAddress : .readWrite) } else if [.memberRef, .subscriptRef].contains(body[stripped(from)].kind), isMoveOnly(type(body.child(stripped(from), 0))) {
+            // A member of a noncopyable value is read when it is needed.
+            l = try lvalue(stripped(from), .borrowedObject)
+        } else {
             l = SgnLValue(parts: [.value(try single(try emit(from, .none)), enforcement: -1, isRValue: true)], kind: kind, type: type(from))
         }
-        let v = try single(try emit(path, .none))
-        l.parts.append(.path(SgnPathUse(path: v, type: pt, root: types.typeOperand(pt, 0), value: types.typeOperand(pt, 1), kind: k, isLent: isLent)))
+        let v = try single(try emit(path, .none)), isValue = l.kind == .borrowedObject
+        l.parts.append(.path(SgnPathUse(isValue: isValue, path: v, type: pt, root: types.typeOperand(pt, 0), value: types.typeOperand(pt, 1), kind: k, isLent: isLent)))
         l.kind = kind; l.type = t
         return l
     }
@@ -208,7 +215,7 @@ extension SgnFunction {
         let me = isRead || u.kind == 4 ? try room(base) : SgnValue(base.value!)
         let held = path.hasCleanup ? path : SgnValue(path.value!)
         let (yields, end) = try beginApply(c, [me, held])
-        accesses.append(SgnAccess(cleanup: end))
+        accesses.append(SgnAccess(cleanup: end, place: location))
         guard yields.count == 1, yields[0].type.getObjectType() == lowered(l.type) else { throw unsupported("lending a function that a key path leads to") }
         return yields[0]
     }

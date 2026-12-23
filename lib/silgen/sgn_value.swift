@@ -23,9 +23,13 @@ struct SgnWant {
     var function: BridgedType?
     /// A result of this lowered type isn't converted to the natural one.
     var kept: BridgedType?
+    /// Where a result that is `kept` goes before the accesses around its call end, if it is a tuple.
+    var place: Value?
     /// It is made as a part of something else, which is told apart from `none` only by what
     /// happens to the elements of a tuple that nobody asked for.
     var isPart = false
+    /// It is called at once, in the abstraction in which it is stored.
+    var isCalled = false
     static let none = SgnWant()
     static let immediate = SgnWant(zero: .immediate)
     static let guaranteed = SgnWant(zero: .guaranteed)
@@ -47,6 +51,8 @@ class SgnInit {
     func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) {}
     func finish(_ s: SgnFunction) throws(SgnError) {}
     var isBlackHole: Bool { false }
+    /// Changes the form of what it gets.
+    var isConverting: Bool { false }
 }
 
 /// Memory, with the cleanup that takes effect once it has its value.
@@ -54,16 +60,21 @@ class SgnAddressInit: SgnInit {
     let to: Value
     var cleanup: SgnCleanupHandle
     private var parts: [SgnAddressInit] = []
+    /// It does more than keep the value.
+    var isVariable: Bool { false }
     init(_ a: Value, _ c: SgnCleanupHandle = .none) { to = a; cleanup = c }
     override func address(_ s: SgnFunction) throws(SgnError) -> Value? { to }
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? {
         let t = to.bridged.getType()
         guard t.ast.node.kind == .tuple else { return nil }
+        // Each way of an `if` that is a value takes it apart for itself.
+        var made: [SgnAddressInit] = []
         for i in 0..<t.getNumTupleElements() {
             let a = try s.tupleElementAddr(to, i)
-            parts.append(SgnAddressInit(a, s.isTrivial(a) ? .none : s.push(.destroy(a), .dormant)))
+            made.append(SgnAddressInit(a, s.isTrivial(a) ? .none : s.push(.destroy(a), .dormant)))
         }
-        return parts.map { $0 }
+        parts += made
+        return made.map { $0 }
     }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try s.initialize(to, v, isInit: isInit) }
     override func finish(_ s: SgnFunction) throws(SgnError) {
@@ -78,6 +89,7 @@ class SgnAddressInit: SgnInit {
 final class SgnTupleInit: SgnInit {
     let parts: [SgnInit]
     init(_ p: [SgnInit]) { parts = p }
+    override var isConverting: Bool { parts.contains { $0.isConverting } }
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? { parts }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) {
         for (x, p) in zip(try s.elements(v), parts) {
@@ -92,6 +104,7 @@ final class SgnTupleInit: SgnInit {
 final class SgnConvertedInit: SgnInit {
     let to: SgnInit, type: BridgedType
     init(_ i: SgnInit, _ t: BridgedType) { to = i; type = t }
+    override var isConverting: Bool { true }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try to.store(s, try s.converted(v, type), isInit: isInit) }
     override func finish(_ s: SgnFunction) throws(SgnError) { try to.finish(s) }
 }
@@ -181,31 +194,38 @@ extension SgnFunction {
 
     /// The elements of a tuple in one piece.
     func elements(_ v: SgnValue) throws(SgnError) -> [SgnValue] {
-        guard let value = v.value else { return [] }
-        let t = value.bridged.getType(), n = t.getNumTupleElements()
-        if n == 0 { return [] }
         var out: [SgnValue] = []
+        try forEachElement(v) { (_, x) throws(SgnError) in out.append(x) }
+        return out
+    }
+    /// In memory each one is used before the next one's address is made (ExplodeTupleValue).
+    /// `isLoaded`: tuples are loaded, too.
+    private func forEachElement(_ v: SgnValue, isLoaded: Bool = false, _ use: (Int, SgnValue) throws(SgnError) -> Void) throws(SgnError) {
+        guard let value = v.value else { return }
+        let t = value.bridged.getType(), n = t.getNumTupleElements()
+        if n == 0 { return }
         if t.isAddress() {
             let isOwned = v.hasCleanup
             if isOwned { try forward(v.cleanup) }
             for i in 0..<n {
                 let a = try tupleElementAddr(value, i), et = a.bridged.getType()
-                if isLoadable(et), et.ast.node.kind != .tuple {
-                    if isOwned || isTrivial(et) { out.append(managed(try load(a, take: isOwned))) } else {
+                if isLoadable(et), isLoaded || et.ast.node.kind != .tuple {
+                    if isOwned || isTrivial(et) { try use(i, managed(try load(a, take: isOwned))) } else {
                         let b = try loadBorrow(a)
                         push(.endBorrow(b))
-                        out.append(SgnValue(b))
+                        try use(i, SgnValue(b))
                     }
-                } else { out.append(isOwned && !isTrivial(et) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)) }
+                } else { try use(i, isOwned && !isTrivial(et) ? SgnValue(a, push(.destroy(a))) : SgnValue(a)) }
             }
-            return out
+            return
         }
         let isOwned = v.hasCleanup
         var s = NsilInstSpec(.destructureTupleInst)
         s.operands = [isOwned ? try forward(v) : value]
         s.types = (0..<n).map { t.getTupleElementType($0) }
-        for r in try add(s).results { out.append(isOwned ? managed(r) : SgnValue(r)) }
-        return out
+        // All of them are owned before the first is used.
+        let parts = Array(try add(s).results).map { isOwned ? managed($0) : SgnValue($0) }
+        for (i, x) in parts.enumerated() { try use(i, x) }
     }
     /// One element of a tuple in memory that is only lent.
     func element(_ tuple: Value, _ i: Int) throws(SgnError) -> SgnValue {
@@ -227,9 +247,11 @@ extension SgnFunction {
         let inner = types.tupleElements(type)
         if inner.isEmpty { return [] }
         var out: [SgnValue] = []
-        for (x, t) in zip(try elements(v), inner) { out += try flatten(t.type, x) }
+        try forEachElement(v, isLoaded: true) { (i, x) throws(SgnError) in out += try self.flatten(inner[i].type, x) }
         return out
     }
+    func leafTypes(_ t: SwlType) -> [SwlType] { isTuple(t) ? types.tupleElements(t).flatMap { leafTypes($0.type) } : [t] }
+    func leafTypes(_ t: BridgedType) -> [BridgedType] { t.sgnIsTuple ? (0..<t.getNumTupleElements()).flatMap { leafTypes(t.getTupleElementType($0).getObjectType()) } : [t] }
     func leafCount(_ t: SwlType) -> Int { isTuple(t) ? types.tupleElements(t).reduce(0) { $0 + leafCount($1.type) } : 1 }
 
     /// The elements of a tuple's rvalue.
@@ -243,8 +265,8 @@ extension SgnFunction {
         }
         return out
     }
-    /// In one piece (RValue::getAsSingleValue).
-    func single(_ v: SgnRValue) throws(SgnError) -> SgnValue {
+    /// In one piece (RValue::getAsSingleValue). `isLent`: of what is only lent, as a parameter's parts.
+    func single(_ v: SgnRValue, isLent: Bool = false) throws(SgnError) -> SgnValue {
         if v.isInContext { return .inContext }
         guard isTuple(v.type) else {
             guard let only = v.values.first else { throw error("internal error: an rvalue without a value") }
@@ -253,13 +275,14 @@ extension SgnFunction {
         if v.values.isEmpty { return SgnValue(try emptyTuple()) }
         let t = lowered(v.type)
         // One that has never been taken apart.
-        if v.values.count == 1, v.values[0].type.getObjectType() == t { return v.values[0] }
+        if v.values.count == 1, v.values[0].type.getObjectType() == t || v.values[0].type.sgnIsTuple { return v.values[0] }
         if !isLoadable(t) {
             let to = try temporaryInit(t)
-            try into(v, to)
+            // Each part is owned before it goes there (ImplodeAddressOnlyTuple).
+            try into(v, to, isOwned: true)
             return to.managed
         }
-        let isOwned = v.values.contains { $0.hasCleanup }
+        let isOwned = v.values.contains { $0.hasCleanup || !isLent && !isTrivial($0.type) }
         func implode(_ v: SgnRValue) throws(SgnError) -> Value {
             guard isTuple(v.type) else {
                 guard let x = v.values.first else { throw error("internal error: a tuple with too few values") }
@@ -274,11 +297,14 @@ extension SgnFunction {
     }
 
     /// Puts it into `i` (RValue::forwardInto).
-    func into(_ v: SgnRValue, _ i: SgnInit) throws(SgnError) {
+    func into(_ v: SgnRValue, _ i: SgnInit, isOwned: Bool = false) throws(SgnError) {
         if v.isInContext { return }
         if isTuple(v.type), !(try isWhole(i, v.type)), let parts = try i.split(self, v.type) {
-            for (x, p) in zip(elements(v), parts) { try into(x, p) }
-        } else { try i.store(self, try single(v), isInit: true) }
+            for (x, p) in zip(elements(v), parts) { try into(x, p, isOwned: isOwned) }
+        } else {
+            let x = try single(v)
+            try i.store(self, isOwned ? try plusOne(x) : x, isInit: true)
+        }
         try i.finish(self)
     }
     /// A trivial tuple goes into a global at once.
@@ -310,22 +336,28 @@ extension SgnFunction {
     }
     /// `unchecked_take_enum_data_addr` only where taking the payload out breaks the enum (isDestructive):
     /// with several payloads that share their memory with the case.
+    /// Whether taking a payload out in memory changes the memory.
+    func isDestructive(_ t: BridgedType) -> Bool { isLoadable(t.getObjectType()) && (0..<caseCount(t)).filter { t.nsilHasPayload($0, fb) }.count > 1 }
     func enumPayload(_ kind: NsilInstKind, _ v: Value, _ i: Int) throws(SgnError) -> Value {
         let t = v.bridged.getType()
-        let isDestructive = isLoadable(t.getObjectType()) && (0..<caseCount(t)).filter { t.nsilHasPayload($0, fb) }.count > 1
-        var s = NsilInstSpec(kind == .uncheckedTakeEnumDataAddrInst && !isDestructive ? .uncheckedInPlaceEnumDataAddrInst : kind)
+        var s = NsilInstSpec(kind == .uncheckedTakeEnumDataAddrInst && !isDestructive(t) ? .uncheckedInPlaceEnumDataAddrInst : kind)
         s.operands = [v]; s.small = i
         s.types = [t.getEnumCasePayload(i, fb)]
         return try value(s)
     }
     /// `switch_enum`; every block gets its payload as an argument.
-    func switchEnum(_ v: Value, _ cases: [(Int, BasicBlock)], _ other: BasicBlock? = nil, forwarding: Ownership? = nil) throws(SgnError) {
+    /// What a value without ownership, as `nil` is, is for the blocks after it if its type isn't
+    /// trivial (deriveForwardingOwnership). Nil: the same as the operand.
+    func forwarded(_ v: Value, _ t: BridgedType) -> Ownership? {
+        v.bridged.getType().isAddress() || v.bridged.getOwnership() != .None || isTrivial(t) ? nil : .owned
+    }
+    func switchEnum(_ v: Value, _ cases: [(Int, BasicBlock)], _ other: BasicBlock? = nil) throws(SgnError) {
         var s = NsilInstSpec(v.bridged.getType().isAddress() ? .switchEnumAddrInst : .switchEnumInst)
         s.operands = [v]
         s.indices = cases.map { $0.0 }
         s.successors = cases.map { $0.1 } + (other.map { [$0] } ?? [])
         if other != nil { s.flags = 1 << UInt32(NsilBit.hasDefault) }
-        s.forwardingOwnership = forwarding
+        s.forwardingOwnership = forwarded(v, v.bridged.getType())
         try add(s)
         block = nil
     }

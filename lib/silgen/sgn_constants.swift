@@ -152,9 +152,16 @@ extension SgnEmitter {
     /// The accessors that are made for a stored property are, if a struct's or a final one's.
     private func isTransparentAccessor(_ d: SwlDecl) -> Bool {
         guard let storage = d.storage, storage.parent?.selfNominal != nil else { return false }
-        // One that only calls the getter.
-        if d.accessorKind == .read, !sema.isStored(storage), storage.parent?.selfNominal?.kind == .class { return !isOnlyForProtocol(d) }
-        switch sema.storage(of: storage).write {
+        let how = sema.storage(of: storage)
+        // One that only calls another.
+        switch d.accessorKind {
+        case .read where isOnlyForProtocol(d): return false
+        case .read where !sema.isStored(storage): return storage.parent?.kind != .protocol
+        case .get where how.read == .read || how.read == .yieldingBorrow || how.read == .address: return true
+        case .set where how.write == .modify || how.write == .yieldingMutate || how.write == .address: return true
+        default: break
+        }
+        switch how.write {
         // What others do in terms of it isn't more than two calls.
         case _ where d.accessorKind == .modify || d.accessorKind == .yieldingMutate: return !(hasSimpleDidSet(storage) && sema.storage(of: storage).write != .setter)
         case .storedWithObservers, .inheritedWithObservers: return d.accessorKind == .get && !hasSimpleDidSet(storage)
@@ -204,7 +211,7 @@ extension SgnEmitter {
     func isOnlyForProtocol(_ d: SwlDecl) -> Bool {
         guard d.kind == .accessor, d.syntax == nil, d.accessorKind == .read, let s = d.storage else { return false }
         // What can't be copied is always lent to others.
-        if s.parent?.selfNominal?.kind == .class, s.parent?.kind != .protocol, opaqueRead(s) == .read { return false }
+        if opaqueRead(s) == .read { return false }
         return !has(s, "_borrowed") && s.parent?.kind != .protocol
     }
 
@@ -323,7 +330,7 @@ extension SgnEmitter {
             // A class without a deinit of its own has them too.
             let isDeallocating = c.kind == .deallocator
             if d.kind == .deinitializer { return mangled(d) { $0.deinitializer(d, deallocating: isDeallocating) } }
-            return mangled(nil) { $0.nominal(d); $0.op(isDeallocating ? "fD" : "fd") }
+            return mangled(d) { $0.deinitializer(of: d, deallocating: isDeallocating) }
         case .globalAccessor: return mangled(d) { $0.accessor("au", d, isStatic: false) }
         case .onceFunction: return mangled(nil) { $0.globalInitializer(sema.siblings(of: d), isFunction: true) }
         case .defaultArgument: return mangled(d) { $0.defaultArgument(d, Int(c.index)) }
@@ -444,6 +451,10 @@ extension SgnEmitter {
             let p = sema.params(of: d)[Int(c.index)]
             // What it returns outlives the call.
             s.result = types.sgnEscaping(p.type)
+            // One for a generic parameter has its value's own type.
+            if types.flags(p.type).contains(.hasParam), let b = sema.checkDefaultArgument(of: d, Int(c.index)), b.root >= 0, !b.hasErrors {
+                s.result = types.sgnEscaping(reduced(sgnObject(b[b.root].type, types)))
+            }
         case .initialValue: s.result = reduced(sgnObject(patternType(of: d) ?? sema.valueType(of: d), types)); if d.modifiers.contains(.lazy) { s.result = sema.optional(s.result) }
         case .closure, .entryPoint: break
         }
@@ -495,7 +506,13 @@ extension SgnEmitter {
         }
     }
     func results(_ t: SwlType, _ sig: BridgedGenericSignature) -> [BridgedResultInfo] {
-        leaves(lowered(t, sig)).map {
+        // What is behind `some P` is returned like a type that isn't known.
+        if types.kind(t) == .opaque {
+            let l = ast.lower(type(t), opaquePattern: true)
+            return [BridgedResultInfo(l.canonical, .Indirect)]
+        }
+        if types.kind(t) == .tuple, types.contains(t, { self.types.kind($0) == .opaque }) { return types.tupleElements(t).flatMap { results($0.type, sig) } }
+        return leaves(lowered(t, sig)).map {
             let p = properties($0, sig)
             return BridgedResultInfo($0.canonical, p.contains(.addressOnly) ? .Indirect : p.contains(.trivial) ? .Unowned : .Owned)
         }
@@ -618,6 +635,7 @@ extension SgnEmitter {
     func captureType(_ c: SgnCapture) -> SwlType {
         if c.kind == .selfMetatype { return types.make(.dynamicSelf, 0, [sema.selfType(of: c.decl).id]) }
         let t = sema.valueType(of: c.decl)
+        if isLocalLazy(c.decl) { return sema.optional(t) }
         if c.decl.modifiers.contains(.weak) { return types.reference(.weak, t) }
         if c.decl.modifiers.contains(.unowned) { return types.reference(.unowned, t) }
         if c.decl.modifiers.contains(.unmanaged) { return types.reference(.unmanaged, t) }
@@ -782,6 +800,8 @@ extension SgnEmitter {
         if c.isForeign, let e = cName(d) {
             if e.isDefined { f.nsilThunkKind = .IsThunk }
             f.nsilOtherAttributes.append(ast.string("[asmname \"" + e.name + "\"]"))
+            // The C header's: lib/sillower has their bodies.
+            if let m = d.module, types.text(m.name) == "SwiftShims" { f.nsilOtherAttributes.append(ast.string("[clang " + e.name + "]")) }
         }
     }
 

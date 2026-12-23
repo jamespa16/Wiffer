@@ -52,6 +52,8 @@ final class SgnEmitter {
     /// For sgn_library.swift: functions that are only declared, by name; those with a name
     /// for the linker; what makes other functions; and whose conformance is whose.
     var isOnDemand = false
+    /// What is behind the opaque types that a declaration returns, by its number, and types with that in them.
+    var underlyingTypes: [Int32: [SwlType]] = [:], expandedTypes: [SwlType: SwlType] = [:]
     var waiting: [String: SgnConstant] = [:], runtimeNames: [String: SgnConstant] = [:], later: [String: SgnLater] = [:]
     var conformanceOrigin: [UnsafeMutableRawPointer: SwlConformance] = [:]
     /// Functions that `load` made, until its caller has seen them.
@@ -88,6 +90,8 @@ final class SgnEmitter {
     var localTypes: [SwlDecl] = []
     /// Without them, instructions have no source.
     var hasLocations = true
+    /// sgn_sources.swift; the nodes by their positions.
+    var keepsSources = false, sources: [UInt64: SgnSourceNode] = [:]
     /// The file whose statements are the program, or -1.
     var mainFile: Int32 = -1
 
@@ -143,7 +147,8 @@ final class SgnEmitter {
         hasOpened = false
         let made = make(t)
         if hasOpened { openedTypes[t] = made } else { typeTable[t] = made; hasOpened = outer }
-        typeOrigin[made.type] = t
+        // A place's type is the thing's own here.
+        if types.kind(t) != .lvalue { typeOrigin[made.type] = t }
         return made
     }
 
@@ -187,7 +192,9 @@ final class SgnEmitter {
         case .integer: return ast.integerType(types.integerValue(t))
         case .packExpansion: return ast.packExpansion(pattern: operand(0), count: operand(1))
         case .pack: return ast.packType((0..<types.operandCount(t)).map { operand($0) })
-        case .opaque: return unsupported(t)
+        case .opaque:
+            let u = expanded(t)
+            return u == t ? unsupported(t) : type(u)
         case .dynamicSelf: return ast.dynamicSelfType(operand(0))
         case .lvalue: return operand(0)
         }
@@ -506,9 +513,19 @@ final class SgnEmitter {
         guard let decl = nominalOrigin[SwiftObject(p)] else { return [] }
         sema.ensureRules(for: decl)
         let me = types.param(0, 0)
-        return decl.requirementSignature.filter { r in
+        var out = decl.requirementSignature.filter { r in
             (r.subject != me || r.kind == .sameType) && !(r.kind == .conformance && sema.isInvertible(r.proto!))
         }.map { requirement($0) }
+        // Those that needn't be copyable; one that was there before says it itself.
+        for a in decl.members where a.kind == .associatedType {
+            if sema.allInheritedProtocols(of: decl).contains(where: { q in q.members.contains { $0.kind == .associatedType && $0.name == a.name } }) { continue }
+            let t = types.member(me, a)
+            for (name, inverse) in [("Copyable", "~Copyable"), ("Escapable", "~Escapable")] {
+                guard let q = sema.known(name), !sema.satisfies(t, q, sema.signature(of: decl)) else { continue }
+                out.append(.layout(type(t), name: ast.identifier(inverse), isClass: false))
+            }
+        }
+        return out
     }
 
     /// NsilASTContext.typeWitnessProvider: in terms of the conforming type's parameters.

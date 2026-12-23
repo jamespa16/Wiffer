@@ -416,8 +416,10 @@ extension SwlSema {
         let scope = SwlTypeScope(decl: proto, stage: .structural)
         var written: [SwlRequirement] = []
         var inverses: [(subject: SwlType, proto: SwlDecl)] = []
-        for p in protocols(in: inherited(by: proto)) { written.append(.conforms(me, p)) }
-        for entry in inherited(by: proto) {
+        _ = allInheritedProtocols(of: proto)
+        let clause = proto.inheritsTooMany ? [] : inherited(by: proto)
+        for p in protocols(in: clause) { written.append(.conforms(me, p)) }
+        for entry in clause {
             if let not = entry.suppressed { inverses.append((me, not)); continue }
             var rest: [SwlRequirement] = []
             addConstraint(me, entry.type, entry.syntax, scope, &rest, &inverses)
@@ -462,6 +464,7 @@ extension SwlSema {
                 }, proto)
             }
             var kept = list
+            let isPlain = ([proto] + allInheritedProtocols(of: proto)).allSatisfy { saysNoTypes($0) }
             // The largest first: what is left is what the smaller ones can't say.
             for requirement in minimizationOrder(list) {
                 let others = kept.filter { $0 != requirement }
@@ -470,12 +473,28 @@ extension SwlSema {
                     if others.contains(where: { $0.kind == .conformance && $0.subject == me && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
                     continue
                 }
+                if isPlain, requirement.kind == .conformance, isOwn(requirement.subject, proto) {
+                    // Only another protocol of the same type can imply it.
+                    if others.contains(where: { $0.kind == .conformance && $0.subject == requirement.subject && inherits($0.proto!, from: requirement.proto!) }) { kept = others }
+                    continue
+                }
                 if isTooMuch(start, proto) { break }
                 let without = protocolSystem(for: group, on: base) { p in p === proto ? others.map { self.byName($0) } : self.writtenRequirements(of: p) }
                 if implies(without, requirement, root: proto) { kept = others }
             }
             proto.requirementSignature = chained(kept).sorted { compareRequirements($0, $1) < 0 }
         }
+    }
+
+    /// A protocol that says of no type parameter that it is another type, or a class's.
+    private func saysNoTypes(_ proto: SwlDecl) -> Bool {
+        !writtenRequirements(of: proto).contains { $0.kind == .sameType || $0.kind == .superclass } && !proto.members.contains { $0.kind == .typealias }
+    }
+    /// `Self.A` where A is the protocol's own, and none that it inherits has such a name.
+    private func isOwn(_ type: SwlType, _ proto: SwlDecl) -> Bool {
+        guard types.kind(type) == .member, types.typeOperand(type, 0) == types.param(0, 0) else { return false }
+        let assoc = decls[Int(types.payload(type))]
+        return assoc.parent === proto && !allInheritedProtocols(of: proto).contains { p in p.members.contains { $0.kind == .associatedType && $0.name == assoc.name } }
     }
 
     /// Whether finding the minimal requirements has to stop: they are too complicated.
@@ -575,6 +594,11 @@ extension SwlSema {
     func makeSystem(_ requirements: [SwlRequirement]) -> SwlRewriteSystem {
         for r in requirements { if let proto = r.proto { ensureRules(for: proto) } }
         let system = SwlRewriteSystem(base: protocolRules)
+        if requirements.contains(where: { $0.proto?.isTooComplicated == true }) {
+            system.gaveUp = true
+            system.isComplete = true
+            return system
+        }
         var work: [Work] = []
         for r in requirements { lower(r, root: nil, &work, &system.conflict) }
         complete(system, work, isProtocol: false)

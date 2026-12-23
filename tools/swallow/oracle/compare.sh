@@ -10,7 +10,7 @@
 #
 # x:<program>, x:lib/<library>, x:<file>.swift: every expression, pattern and loop of the bodies of that
 # program, or of one library or file by itself (expressions.py), with the time for each.
-# x:stdlib: those of the stdlib's own bodies.
+# x:stdlib: those of the stdlib's own bodies. x:kernel: with shims/Bridge.swift for bridge.h.
 #
 # The files of each program are in build/silcorpus/cmd (tools/swallow/silcorpus), or
 # $SILCORPUS/cmd. Everything made is in build/oracle; delete it after changing what is
@@ -54,6 +54,11 @@ differences() {
 }
 oracle() { local out="$O/$1.oracle"; shift; [[ -f "$out" ]] || python3 $T/oracle.py facts "$out" "$@"; }
 
+# A program's files. The kernel's own as they are now: the corpus can be older.
+sources() {
+  if [[ "$1" == kernel ]]; then { ls ./*.swift | sed 's|^\./||'; grep '/.*\.swift$' "$CMD/$1"; } > "$O/$1.list"
+  else grep '\.swift$' "$CMD/$1" > "$O/$1.list"; fi
+}
 program() {
   local n="$1" module="$1" flags=()
   case "$n" in
@@ -63,7 +68,7 @@ program() {
     # shellcheck disable=SC2046
     ls lib/swallow/*.swift $(cat lib/swallow/SRCS) > $O/swallow.list ;;
   esac
-  [[ "$n" == swallow ]] || grep '\.swift$' "$CMD/$n" > "$O/$n.list"
+  [[ "$n" == swallow ]] || sources "$n"
   echo "=== $n"
   oracle "$n" --module "$module" ${flags[@]+"${flags[@]}"} "@$O/$n.list"
   facts "$module" "@$O/$n.list" "$O/$n"
@@ -76,7 +81,11 @@ bodies() {
   stdlib) n=SwiftX; flags=(--stdlib); facts=Swift; main=(); cp $O/Swift.list $O/SwiftX.list ;;
   *.swift) flags+=(--flag=-parse-as-library); echo "$what" > "$O/$n.list" ;;
   lib/*) flags+=(--flag=-parse-as-library); ls "$what"/*.swift > "$O/$n.list" ;;
-  *) grep '\.swift$' "$CMD/$n" > "$O/$n.list" ;;
+  kernel)
+    flags+=(--flag=-import-objc-header --flag=bridge.h --flag=-parse-as-library)
+    main=(--module Bridge lib/swallow/shims/Bridge.swift "${main[@]}")
+    sources "$n" ;;
+  *) sources "$n" ;;
   esac
   echo "=== expressions of $what"
   [[ -f $O/Swift.usrs ]] || python3 $T/expressions.py usrs $O/Swift.usrs --stdlib "@$O/Swift.list"

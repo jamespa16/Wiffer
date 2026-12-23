@@ -138,6 +138,23 @@ extension SwlExprChecker {
         return out
     }
 
+    /// The types that a variable has to convert to by itself, without what others say of it.
+    func upperTypes(of v: Int) -> [SwlType] {
+        var unused = SwlBindingSet(variable: v), potential: [SwlBinding] = []
+        let me = types.make(.variable, Int32(v))
+        for id in varLists[v] where id >= floor && states[Int(id)] != .retired {
+            let c = constraints[Int(id)]
+            switch c.kind {
+            case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
+                if resolved(c.a) == me { relational(id, c, me, vars[v].options, &unused, &potential) }
+            default: break
+            }
+        }
+        var out: [SwlType] = []
+        for b in potential where b.kind == .subtypes && !out.contains(b.type) { out.append(b.type) }
+        return out
+    }
+
     private func isElement(_ t: SwlType, of me: SwlType) -> Bool {
         guard types.kind(t) == .member, types.typeOperand(t, 0) == me else { return false }
         let assoc = sema.decls[Int(types.payload(t))], name = types.text(assoc.name)

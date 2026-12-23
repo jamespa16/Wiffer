@@ -1,0 +1,10 @@
+// Nodes with links back, an LRU cache, a bag.
+final class Node<T> { let v: T; var kids: [Node] = []; unowned let up: Node?; init(_ v: T, up: Node? = nil) { self.v = v; self.up = up } }
+extension Node { func walk(_ f: (T, Int) throws -> Bool, _ d: Int = 0) rethrows -> Bool { guard try f(v, d) else { return false }; for k in kids where try !k.walk(f, d + 1) { return false }; return true }; var root: Node { var n = self; while let u = n.up { n = u }; return n }; subscript(path: Int...) -> Node? { path.reduce(self as Node?) { n, i in n.flatMap { i < $0.kids.count ? $0.kids[i] : nil } } } }
+func a() -> [String] { let r = Node("r"); let k = Node("k", up: r); r.kids = [k, Node("l", up: r)]; k.kids.append(Node("m", up: k)); var o: [String] = []; _ = r.walk { v, d in o.append(String(repeating: "-", count: d) + v); return v != "m" }; return o + [r[0, 0]?.root.v ?? "?", r[5]?.v ?? "none"] }
+struct Lru<K: Hashable, V> { let cap: Int; private var d: [K: (v: V, t: Int)] = [:], clock = 0; init(_ c: Int) { cap = c }; mutating func get(_ k: K, _ make: (K) throws -> V) rethrows -> V { clock += 1; if var e = d[k] { e.t = clock; d[k] = e; return e.v }; let v = try make(k); if d.count >= cap, let old = d.min(by: { $0.value.t < $1.value.t })?.key { d.removeValue(forKey: old) }; d[k] = (v, clock); return v } }
+func b() -> Int { var l = Lru<Int, String>(2); var n = 0; for i in [1, 2, 1, 3, 2] { n += l.get(i) { k in n += 100; return "\(k)" }.count }; return n }
+struct Bag<E: Hashable> { var c: [E: Int] = [:]; init<S: Sequence<E>>(_ s: S) { for e in s { c[e, default: 0] += 1 } }; static func - (a: Bag, b: Bag) -> Bag { var o = a; for (k, n) in b.c { if let m = o.c[k] { o.c[k] = m > n ? m - n : nil } }; return o }; var isEmpty: Bool { c.allSatisfy { $0.value == 0 } } }
+extension Bag: ExpressibleByArrayLiteral { init(arrayLiteral e: E...) { self.init(e) } }
+extension Bag: CustomStringConvertible where E: Comparable & CustomStringConvertible { var description: String { c.keys.sorted().map { "\($0):\(c[$0]!)" }.joined(separator: ",") } }
+func c() -> String { let x: Bag = [1, 1, 2], y = Bag([1]); return "\(x - y)" + (y.isEmpty ? "" : y.description) }

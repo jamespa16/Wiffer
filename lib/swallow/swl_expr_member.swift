@@ -9,13 +9,14 @@ extension SwlExprChecker {
         if loc.part == .constructor { return true }
         guard body[loc.node].flags.contains(.applied), !body[loc.node].flags.contains(.compound) else { return false }
         guard isMeta, d.kind == .function, !d.isStatic else { return true }
-        func call(of id: Int32) -> Int32 {
-            var at = id, up = parent(id)
-            while up >= 0, body[up].kind == .paren { at = up; up = parent(up) }
-            return up >= 0 && body[up].kind == .call && body[up].first == at ? up : -1
-        }
-        let first = call(of: loc.node)
-        return first >= 0 && call(of: first) >= 0
+        let first = calling(loc.node)
+        return first >= 0 && calling(first) >= 0
+    }
+    /// The call of this expression, also in parentheses; -1 if it isn't called.
+    private func calling(_ id: Int32) -> Int32 {
+        var at = id, up = parent(id)
+        while up >= 0, body[up].kind == .paren { at = up; up = parent(up) }
+        return up >= 0 && body[up].kind == .call && body[up].first == at ? up : -1
     }
 
     // MARK: Lookup
@@ -442,7 +443,7 @@ extension SwlExprChecker {
             if d.kind == .subscript, isSettable(d, isMeta ? .none : choice.base, loc.node) {
                 t = types.function(types.functionParams(t), lvalue(result(t)), throwing: throwsOperand(t), functionFlags(t))
             }
-            if d.isUnwrapped || d.modifiers.contains(.failableIUO) { isUnwrapped = true }
+            if d.isImplicitlyUnwrapped { isUnwrapped = true }
             if d.nominalParent?.kind == .protocol, d.kind == .initializer, !instance.isNone, types.kind(t) == .function, result(t) != instance, object(result(t)) == nil, !types.isTypeParameter(instance), types.kind(instance) != .existential, sema.isClassType(instance) {
                 t = types.function(types.functionParams(t), instance, throwing: throwsOperand(t), functionFlags(t))
             }
@@ -484,8 +485,8 @@ extension SwlExprChecker {
         if choice.isUnwrapped { score.add(.viaOptional) }
         if !d.kind.isStorage, d.kind != .enumElement, body[loc.node].flags.isDisjoint(with: [.applied, .compound]), loc.part != .constructor { score.add(.unapplied) }
         add(overload)
-        // `T!`: a `T?`, or the value in it.
-        if isUnwrapped {
+        // `T!`: a `T?`, or the value in it. What a function gives is that only where it is called.
+        if isUnwrapped, d.kind != .function && d.kind != .initializer || loc.part == .constructor || body[loc.node].flags.contains(.applied) || calling(loc.node) >= 0 {
             if d.kind == .variable {
                 let whole = rvalue(t)
                 if let inner = object(resolved(whole)) {
