@@ -471,11 +471,6 @@ extension SgnFunction {
         case .throwStmt:
             try scope { () throws(SgnError) in
                 let t = self.type(node.first)
-                if let a = self.throwAddress, self.lowered(t) == a.bridged.getType().getObjectType(), !self.isLoadable(a) {
-                    try self.emit(node.first, into: SgnAddressInit(a))
-                    if self.block != nil { try self.branchThroughCleanups(self.throwDest!, [], isUnwind: true) }
-                    return
-                }
                 let v = try self.single(try self.plusOne(try self.emit(node.first, .none)))
                 if self.block != nil { try self.emitThrow(v, t) }
             }

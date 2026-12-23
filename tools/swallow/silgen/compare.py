@@ -6,7 +6,8 @@
 Both texts lose what isn't instructions: comments, the numbers of values and blocks (new
 ones are given in the order of the text, so the order of the blocks counts). The formal types
 that members are named with (in tables, `class_method` and `witness_method`) lose their
-sugar: `[X]` is `Array<X>`, `X?` is `Optional<X>`; and a generic table's parameters are
+sugar: `[X]` is `Array<X>`, `X?` is `Optional<X>`, `X...` is `Array<X>`, `@autoclosure` is left
+out (NativeSIL has neither of the last two, and nothing reads them); and a generic table's parameters are
 called by their numbers. Everything else counts.
 A function is `equal`, or its first difference is put under a cause: the opcodes on both
 sides. Functions of only one side are counted too.
@@ -148,7 +149,11 @@ def desugar(t):
 def member(line):
     """A table's entry or an instruction with a member's type in it."""
     m = re.match(r'^((?:%\d+ = (?:class_method|super_method|witness_method) .*?|method )?#\S+? ?: |method #.*?: )(.*?)( : @.*|, \$@.*| : \$@.*)$', line)
-    return m.group(1) + desugar(m.group(2)) + m.group(3) if m else line
+    if not m:
+        return line
+    # NativeSIL has no variadic parameters (`Int...` is an array there), and no autoclosures.
+    t = re.sub(r'(\([^()]*\)|[\w.]+)\.\.\.', r'Array<\1>', m.group(2).replace('@autoclosure ', ''))
+    return m.group(1) + desugar(t) + m.group(3)
 
 
 def associated(line):
@@ -179,8 +184,7 @@ def numbered(tables):
             change = lambda s: re.sub(r'(?<![\w.#$@"])(%s)(?!\w)' % '|'.join(names), lambda x: names[x.group(1)], s)
             title, lines = change(title), [l if l.startswith('method') else own(l, change) for l in lines]
         lines = [associated(l) for l in lines]
-        # NativeSIL has no variadic parameters: `Int...` is an array there.
-        out[title] = [re.sub(r'(\([^()]*\)|[\w.]+)\.\.\.', r'Array<\1>', member(l)) for l in lines]
+        out[title] = [member(l) for l in lines]
     return out
 
 
@@ -195,6 +199,8 @@ def flat(f):
         for ins in f.blocks[b]:
             ins = re.sub(r'\bbb\d+\b', lambda m: where[m.group(0)], VALUE.sub(value, ins))
             ins = re.sub(r'@opened\((\d+),', lambda m: '@opened(%s,' % opened.setdefault(m.group(1), len(opened)), ins)
+            # A parameter's type `some P` prints as `(τ_0_0)` before a dot; NativeSIL only has the parameter.
+            ins = re.sub(r'\((τ_\d+_\d+)\)(?=\.\w)', r'\1', ins)
             lines.append(member(ins) if '_method ' in ins else ins)
     return lines
 

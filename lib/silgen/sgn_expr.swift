@@ -244,7 +244,7 @@ extension SgnFunction {
                 let from = self.body[id].kind == .load ? self.body.child(id, 0) : id, place = self.location
                 defer { self.location = place }
                 self.move(to: self.place(from))
-                let l = try self.lvalue(from, .ownedAddress, at: self.position(from))
+                let l = try self.lvalue(from, .borrowedAddress, at: self.position(from))
                 if l.parts.allSatisfy({ $0.isPhysical }), let to = try i.address(self) {
                     try self.copyAddr(try self.addressOf(l).value!, to, take: false, initialize: true)
                     return try i.finish(self)
@@ -626,7 +626,8 @@ extension SgnFunction {
             return .inContext
         }
         let v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
-        return try rvalue(t, try natural(v, t))
+        // A tuple is taken apart where it is.
+        return try rvalue(t, isTuple(t) ? v : try natural(v, t))
     }
 
     /// `if` and `switch` as values: each branch puts its own into the same place.
@@ -755,7 +756,7 @@ extension SgnFunction {
         let lt = (want.function ?? want.kept).flatMap { $0.ast.isOptional() ? $0 : nil } ?? lowered(t), pt = lt.getEnumCasePayload(someIndex, fb)
         if isLoadable(lt) {
             var w = SgnWant.none
-            if pt.ast.isLoweredFunction() || want.function != nil { w.function = pt }
+            if pt.ast.isLoweredFunction() || want.function != nil, !pt.sgnIsTuple { w.function = pt }
             let v = try converted(try plusOne(try single(try make(w))), pt)
             return SgnRValue(t, managed(try enumValue(lt, someIndex, try forward(v))))
         }
@@ -897,7 +898,7 @@ extension SgnFunction {
         try scope { () throws(SgnError) in
             if self.body[from].kind == .load {
                 let place = try self.lvalue(to, .write, at: at)
-                return try self.copy(try self.lvalue(self.body.child(from, 0), .ownedAddress, at: at), place)
+                return try self.copy(try self.lvalue(self.body.child(from, 0), .borrowedAddress, at: at), place)
             }
             let l = try self.lvalue(to, .write, at: at)
             try self.assign(.node(from), l)

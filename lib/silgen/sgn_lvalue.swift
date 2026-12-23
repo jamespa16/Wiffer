@@ -611,6 +611,11 @@ extension SgnFunction {
     private func kind(_ l: SgnLValue, _ i: Int) -> SgnAccessKind {
         var out = l.kind
         for p in l.parts[(i + 1)...].reversed() {
+            if case .path(let u) = p {
+                // The functions that follow a key path take the address of its root.
+                out = out.isRead || u.kind == 4 ? .borrowedAddress : .readWrite
+                continue
+            }
             guard case .accessor(let u) = p, !u.baseType.isNone else { continue }
             out = baseKind(u.storage, u.strategy, out, u.baseType, isBorrow: false)
         }

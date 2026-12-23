@@ -162,7 +162,12 @@ extension SgnMangler {
         }
         if !pattern.isEmpty() {
             let g = pattern.map == nil ? BridgedGenericSignature() : pattern.signature
-            guard !g.isNull, g.node.requirements.isEmpty else { isGood = false; return }
+            guard !g.isNull else { isGood = false; return }
+            for r in g.node.requirements {
+                guard case .layout(let p, let name, isClass: true) = r, p.node.kind == .genericParam else { isGood = false; return }
+                parameterIndex("Rl", p.node.a, p.node.b)
+                op(name.isEmpty ? "C" : "D")
+            }
             // They aren't known to be Copyable, Deinitable or Escapable.
             for p in g.node.params {
                 for bit in [0, 2, 1] {

@@ -839,7 +839,7 @@ extension SgnEmitter {
                 let p = ast.genericParam(depth: 0, index: params.count)
                 params.append(p)
                 args.append(u.substLowered(map))
-                if abstract.invocationSignature.mapTypeIntoEnvironment(u).archetypeRequiresClass() { requirements.append(.layout(p, name: swift.Identifier(), isClass: true)) }
+                if abstract.invocationSignature.requiresClass(u) { requirements.append(ast.classLayout(p, isNative: abstract.invocationSignature.requiresNativeClass(u))) }
                 return p
             case .nominal:
                 let decl = n.decl.decl as! NominalTypeDecl, made = n.children.map { opened($0, depth + 1) }

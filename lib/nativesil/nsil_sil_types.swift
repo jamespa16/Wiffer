@@ -750,7 +750,7 @@ extension NsilASTContext {
       let new = genericParam(depth: 0, index: g.params.count)
       g.params.append(new); g.replacements.append(t)
       let isClass = o.kind == .archetype ? o.signature.requiresClass(o.children[0]) : g.signature.requiresClass(p)
-      if isClass { g.requirements.append(.layout(new, name: swift.Identifier(), isClass: true)) }
+      if isClass { g.requirements.append(classLayout(new, isNative: o.kind == .archetype ? o.signature.requiresNativeClass(o.children[0]) : g.signature.requiresNativeClass(p))) }
       return new
     }
     if !isGeneric(o) || n.kind != o.kind || n.children.count != o.children.count || n.decl.obj != o.decl.obj { return t }
@@ -777,6 +777,9 @@ extension NsilASTContext {
     g = all
     return r
   }
+
+  /// `AnyObject`, or `_NativeClass` for what has a superclass: every class here is Swift's own.
+  func classLayout(_ t: BridgedASTType, isNative: Bool) -> NsilRequirement { .layout(t, name: isNative ? identifier("_NativeClass") : swift.Identifier(), isClass: true) }
 
   private func isGeneric(_ n: NsilTypeNode) -> Bool { isTypeVariable(n) || n.contents.contains(.typeParameter) || n.contents.contains(.archetype) }
 

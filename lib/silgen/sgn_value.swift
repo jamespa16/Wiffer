@@ -59,11 +59,14 @@ class SgnAddressInit: SgnInit {
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? {
         let t = to.bridged.getType()
         guard t.ast.node.kind == .tuple else { return nil }
+        // Each way of an `if` that is a value takes it apart for itself.
+        var made: [SgnAddressInit] = []
         for i in 0..<t.getNumTupleElements() {
             let a = try s.tupleElementAddr(to, i)
-            parts.append(SgnAddressInit(a, cleanup.index >= 0 && !s.isTrivial(a) ? s.push(.destroy(a), .dormant) : .none))
+            made.append(SgnAddressInit(a, cleanup.index >= 0 && !s.isTrivial(a) ? s.push(.destroy(a), .dormant) : .none))
         }
-        return parts.map { $0 }
+        parts += made
+        return made.map { $0 }
     }
     override func store(_ s: SgnFunction, _ v: SgnValue, isInit: Bool) throws(SgnError) { try s.initialize(to, v, isInit: isInit) }
     override func finish(_ s: SgnFunction) throws(SgnError) {

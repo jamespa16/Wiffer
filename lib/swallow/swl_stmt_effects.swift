@@ -67,11 +67,7 @@ extension SwlExprChecker {
                 fail(id, "call can throw, but it is executed in a non-throwing autoclosure")
             }
             return .none
-        case .forceTry:
-            // SILGen calls another function for a typed error.
-            body[id].thrown = inner
-            return .none
-        case .optionalTry: return .none
+        case .forceTry, .optionalTry: return .none
         case .throwStmt:
             guard let value = children.first else { return .none }
             let type = body[value].kind == .erasure && body[value].flags.contains(.implicit) ? rvalues(body[body[value].first].type) : body[value].type

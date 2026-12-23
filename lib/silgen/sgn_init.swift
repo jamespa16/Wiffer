@@ -233,12 +233,14 @@ extension SgnFunction {
 
     /// The initial value of a stored property. `isCalled`: by the function made for it.
     @discardableResult
+    /// The type's own parameters, without those of the initialiser that `d` is made in.
+    private func argumentsOfType(_ d: SwlDecl) -> [SwlType] { Array(e.identity(owner).prefix(sema.contextParams(of: d).count)) }
     private func initialValue(of d: SwlDecl, _ to: SgnInit?, isCalled: Bool) throws(SgnError) -> SgnValue {
         var t = sgnObject(sema.valueType(of: d), types)
         if d.modifiers.contains(.lazy) { t = sema.optional(t) }
         if isCalled {
             let k = e.constant(.initialValue, d)
-            let v = try call(callee(.constant(k), k, e.identity(owner)), nil, [], mapped(t), SgnWant(to), functionFirst: true)
+            let v = try call(callee(.constant(k), k, argumentsOfType(d)), nil, [], mapped(t), SgnWant(to), functionFirst: true)
             if let to { try into(v, to); return .inContext }
             return try single(v)
         }
@@ -285,7 +287,7 @@ extension SgnFunction {
                 }
                 try scope { () throws(SgnError) in
                     let to = try place(whole, []), k = self.e.constant(.initialValue, all[0])
-                    try self.into(try self.call(self.callee(.constant(k), k, self.e.identity(self.owner)), nil, [], self.mapped(whole), SgnWant(to), functionFirst: true), to)
+                    try self.into(try self.call(self.callee(.constant(k), k, self.argumentsOfType(all[0])), nil, [], self.mapped(whole), SgnWant(to), functionFirst: true), to)
                 }
                 continue
             }

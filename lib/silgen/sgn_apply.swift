@@ -273,6 +273,8 @@ extension SgnFunction {
                 return SgnValue(to.to, to.cleanup)
             }
             want.function = functionInside(t)
+            // An optional that is made here holds what is converted already, a tuple too.
+            if want.function == nil, !t.isAddress(), t.ast.isOptional(), body[stripped(id)].kind == .injectIntoOptional, t != lowered(type(id)) { want.function = t }
             want.isPart = isPart
             // What a conversion needs ends with it, but not an element's of a literal.
             if isConsumed(c), !isDelayed, !isElement, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
@@ -594,11 +596,19 @@ extension SgnFunction {
             var value = v
             if t.getObjectType() != to.bridged.getType().getObjectType() { value = try erased(t.isAddress() ? try load(v, take: true) : v, to.bridged.getType().getObjectType()) }
             if value.bridged.getType().isAddress() {
-                try copyAddr(value, to, take: true, initialize: true)
+                // A thunk loads it first, which for this one means another copy (emitApplyWithRethrow).
+                if f.nsilThunkKind != .IsNotThunk {
+                    value = try scope { () throws(SgnError) in
+                        let own = try self.temporary(value.bridged.getType().getObjectType())
+                        try self.copyAddr(value, own, take: true, initialize: true)
+                        try self.copyAddr(own, to, take: true, initialize: true)
+                        return own
+                    }
+                } else { try copyAddr(value, to, take: true, initialize: true) }
                 return try branchThroughCleanups(d, [], isUnwind: true)
             }
             // A thunk stores a value at once, other functions last.
-            if f.nsilThunkKind == .IsReabstractionThunk {
+            if f.nsilThunkKind != .IsNotThunk {
                 try store(value, to)
                 return try branchThroughCleanups(d, [], isUnwind: true)
             }
@@ -809,7 +819,10 @@ extension SgnFunction {
         switch a {
         case .node(let id):
             if lowered(type(id)).getObjectType() == t { return try emit(id, into: i) }
-            try i.store(self, try argument(a, t, .Direct_Owned, isElement: isElement), isInit: true)
+            let v = try argument(a, t, .Direct_Owned, isElement: isElement)
+            // A tuple is put there in pieces.
+            if v.type.sgnIsTuple { return try into(try rvalue(type(id), v), i) }
+            try i.store(self, v, isInit: true)
         case .value(let r):
             let v = try converted(try single(r), t)
             if v.type.sgnIsTuple { return try into(try rvalue(r.type, v), i) }

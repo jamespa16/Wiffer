@@ -256,6 +256,20 @@ public struct BridgedGenericSignature {
     }
     return result
   }
+  /// Whether its layout is `_NativeClass` and not only `AnyObject`.
+  func requiresNativeClass(_ subject: BridgedASTType) -> Bool {
+    var result = false
+    if impl == nil { return false }
+    forEachRequirement(of: subject) { q in
+      switch q {
+      case .layout(_, let name, let isClass): if isClass, name.str().isSame(BridgedStringRef("_NativeClass")) { result = true }
+      case .superclass: result = true
+      case .conformance(_, let p): if p.nsilSuperclass != nil { result = true }
+      case .sameType: break
+      }
+    }
+    return result
+  }
   func conforms(_ subject: BridgedASTType, to proto: ProtocolDecl) -> Bool {
     for p in protocols(of: subject) {
       if p === proto { return true }
