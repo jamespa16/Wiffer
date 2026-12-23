@@ -159,6 +159,8 @@ wanted, and every pair of values, with `swiftc`'s answer for each.
 |---|---|
 | `[c, { (x: Int) -> Int in x }]` for a `c` of type `@convention(c) (Int) -> Int`, and `["a": c, "b": { ... }]` | The elements are `(Int) -> Int` instead of `@convention(c) (Int) -> Int`, and the other way round if the closure comes first. |
 | `s as? AnyObject` for an optional `s` | Casts what is in the optional, `swiftc` the optional itself. |
+| `let r: (Int) -> Int = b ? c : c` for a `c` of type `@convention(c) (Int) -> Int` | The whole is converted, `swiftc` converts each branch. |
+| `f([], p)` for `func f<T>(_ x: T?, _ y: T)` and a `p` of type `UnsafeRawPointer` | The array is an `[Any]` instead of `[()]`. |
 
 ## Accepted though wrong
 
@@ -179,6 +181,9 @@ a correct program means.
   variadic one; generic parameters that the signature doesn't use; operator functions
   with the wrong number of parameters or without an operator declaration.
 - Definite initialisation, exclusivity and moves are SH9's.
+- `.init()` where the type is an `any P`; two array literals or an array and a literal
+  for one `T` whose elements have only `Any` in common, `f(ints, [c])`; a function that
+  must not escape in one branch of `b ? c : f`.
 - `swiftc`'s warnings.
 
 ## Limits
@@ -196,3 +201,7 @@ is.
 These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
 `let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
 expression's type is too large".
+
+Also refused though right: `let r: any W = b ? x : x` for an `x` of type `any W<Int>`, the
+same with `Any.Type` and an `any P.Type`; a closure whose returns are `[i, 1]` for an
+`Int?` and then an array of something else; `let r: Any = b ? c?.g(nil) : c?.g(nil)`.
