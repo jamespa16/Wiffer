@@ -635,7 +635,7 @@ extension SgnFunction {
         let t = type(id), s = body.child(id, 0)
         let isVoid = isTuple(t) && types.tupleElements(t).isEmpty
         let room = isVoid ? nil : try place(for: lowered(t), want)
-        branchResults.append(room.map { SgnAddressInit($0) })
+        branchResults.append(room)
         defer { branchResults.removeLast() }
         try emitStatement(s)
         if block == nil { block = makeBlock() }
@@ -938,7 +938,10 @@ extension SgnFunction {
         moveToArguments(body, id)
         let escaping = types.sgnEscaping(t)
         let v = try call(callee(.constant(k), k, k.kind == .initialValue ? e.contextArguments(of: d, for: t) : subs), nil, [], escaping, escaping == t ? want : .none, functionFirst: true)
-        return escaping == t ? v : SgnRValue(t, try converted(try single(v), want.function ?? lowered(t)))
+        if escaping == t { return v }
+        // As the function's own type first, if no thunk comes in between.
+        let made = try single(v), f = want.function.flatMap { !$0.ast.isLoweredFunction() || isCompatible(lowered(t).ast, $0.ast) ? nil : $0 }
+        return SgnRValue(t, try converted(made, f ?? lowered(t)))
     }
 
     // MARK: Existentials and casts

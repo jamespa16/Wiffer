@@ -364,26 +364,38 @@ extension SgnFunction {
             }
             // `()` for a generic result: there is nothing to write, but a call may want the place.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t), leafCount(t) == 0 { return try emit(id, into: SgnAddressInit(returnAddresses[0])) }
+            // What is there already is destroyed if a later part of the tuple throws.
+            var made: [SgnCleanupHandle] = []
+            func place(_ a: Value) -> SgnInit {
+                if !isTuple(t) || isTrivial(a) { return SgnAddressInit(a) }
+                made.append(push(.destroy(a), .dormant))
+                return SgnAddressInit(a, made[made.count - 1])
+            }
             // A tuple for a generic result.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t) {
-                if lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0]) }
-                return try emit(id, into: SgnAddressInit(returnAddresses[0]))
+                let to = place(returnAddresses[0])
+                if lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { try emit(.node(id), original: to) } else { try emit(id, into: to) }
+                for c in made { try set(c, .dead) }
+                return
             }
             // One indirect result for all of it: made in place.
             if returnAddresses.count == i.results.count, i.results.count == leafCount(t) {
-                let list = returnAddresses.map { SgnAddressInit($0) as SgnInit }
+                let list = returnAddresses.map { place($0) }
                 let o = isTuple(t) ? tupleInit(t, list) : list[0]
                 if !isTuple(t), lowered(t) != returnAddresses[0].bridged.getType().getObjectType() { return try emit(.node(id), original: returnAddresses[0]) }
-                return try emit(id, into: o)
+                try emit(id, into: o)
+                for c in made { try set(c, .dead) }
+                return
             }
             if i.results.count == leafCount(t), isTuple(t) {
                 // The ones in memory are made there.
                 let wanted = directResultTypes()
                 var list: [SgnInit] = [], held: [SgnResultInit] = [], next = 0
                 for r in i.results {
-                    if r.convention == .Indirect { list.append(SgnAddressInit(returnAddresses[next])); next += 1 } else { held.append(SgnResultInit()); list.append(held[held.count - 1]) }
+                    if r.convention == .Indirect { list.append(place(returnAddresses[next])); next += 1 } else { held.append(SgnResultInit()); list.append(held[held.count - 1]) }
                 }
                 try emit(id, into: tupleInit(t, list))
+                for c in made { try set(c, .dead) }
                 guard block != nil else { return }
                 for (h, w) in zip(held, wanted) {
                     guard let v = h.value else { throw error("internal error: a result without a value", id) }
@@ -477,7 +489,7 @@ extension SgnFunction {
         case .thenStmt:
             guard let r = branchResults.last else { throw error("internal error: a value for nothing", id) }
             try scope { () throws(SgnError) in
-                if let r { try self.emit(node.first, into: SgnNoFinish(r)) } else { try self.ignored(node.first) }
+                if let r { try self.emit(node.first, into: SgnAddressInit(r)) } else { try self.ignored(node.first) }
             }
         case .breakStmt:
             guard let j = jumps.last(where: { $0.node == node.value }) else { throw error("internal error: `break` out of nothing", id) }

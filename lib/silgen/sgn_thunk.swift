@@ -125,6 +125,9 @@ extension SgnFunction {
         guard queue.isEmpty else { throw unsupported("a function whose arguments come in another number") }
         if theirs.coroutineKind != 0 { return try yielding(c, args) }
 
+        // A function comes before the places for its results.
+        var known: Value?
+        if case .constant = c.target { known = try function(c, nil) }
         // The results: what is in memory there goes where it is wanted, if it can.
         var leaves: [SgnResultLeaf] = [], direct = 0, steps: [SgnResultStep] = [], rooms: [Value] = [], own = returnAddresses.makeIterator()
         for (r, t) in zip(info.type.node.function!.results, nsilResultTypes(info.type)) {
@@ -148,7 +151,7 @@ extension SgnFunction {
         skipEmpty(&leaves)
         guard leaves.isEmpty else { throw unsupported("a function whose results come in another number") }
 
-        var made = try apply(c, args, rooms)
+        var made = try apply(c, args, rooms, function: known)
         let count = steps.reduce(0) { $0 + ($1.isDirect ? 1 : 0) }
         if count > 1, made.count == 1 { made = Array(try add(destructuring(made[0])).results) }
         var out = [Value?](repeating: nil, count: direct), next = 0

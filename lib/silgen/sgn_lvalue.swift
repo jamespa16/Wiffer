@@ -611,6 +611,8 @@ extension SgnFunction {
     private func kind(_ l: SgnLValue, _ i: Int) -> SgnAccessKind {
         var out = l.kind
         for p in l.parts[(i + 1)...].reversed() {
+            // An object is only read, whatever happens to its fields.
+            if case .classField = p, !out.isRead { out = .borrowedObject; continue }
             if case .path(let u) = p {
                 // The functions that follow a key path take the address of its root.
                 out = out.isRead || u.kind == 4 ? .borrowedAddress : .readWrite
@@ -744,10 +746,9 @@ extension SgnFunction {
                     _ = try call(try accessorCallee(a, u, isDirect: isDirect, me), me.map { .value($0) }, [value] + u.indices, .void, .none)
                 }
             case .materialize(_, let write): try assign(value, continuing(base, u, write, .write))
-            default:
-                var l = SgnLValue(parts: base.map { [.value($0, enforcement: -1, isRValue: false)] } ?? [], kind: .write, type: u.type)
-                l.parts.append(p)
-                try assign(value, l)
+            case .storage: try assign(value, continuing(base, u, .storage, .write))
+            // The others are places, and `get` can't be assigned to.
+            case .accessor: throw error("internal error: \(types.text(u.storage.name)) can't be assigned to")
             }
         case .ownership:
             guard let to = base?.value, case .value(let r) = value else { throw error("internal error: no reference") }

@@ -275,6 +275,8 @@ extension SgnFunction {
             want.function = functionInside(t)
             // An optional that is made here holds what is converted already, a tuple too.
             if want.function == nil, !t.isAddress(), t.ast.isOptional(), body[stripped(id)].kind == .injectIntoOptional, t != lowered(type(id)) { want.function = t }
+            // What a function gives as it is stored isn't converted to and fro.
+            if isElement, !t.isAddress(), t.sgnIsTuple, t != lowered(type(id)) { want.kept = t }
             want.isPart = isPart
             // What a conversion needs ends with it, but not an element's of a literal.
             if isConsumed(c), !isDelayed, !isElement, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
@@ -294,8 +296,8 @@ extension SgnFunction {
                 let r = want
                 v = try evaluation { () throws(SgnError) in
                     let x = try self.single(try self.emit(id, r))
-                    // One that needs a thunk is taken over by it.
-                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && !self.isCompatible(x.type.ast, t.ast) ? try self.plusOne(x) : x
+                    // One that is converted is taken over by that.
+                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && x.type != t ? try self.plusOne(x) : x
                 }
             }
         }
@@ -361,7 +363,7 @@ extension SgnFunction {
     // MARK: Applying
 
     /// The function of a call; made last.
-    private func function(_ c: SgnCallee, _ me: SgnValue?) throws(SgnError) -> Value {
+    func function(_ c: SgnCallee, _ me: SgnValue?) throws(SgnError) -> Value {
         switch c.target {
         case .value(let v):
             guard v.hasCleanup, let value = v.value else { return v.value! }
@@ -488,7 +490,7 @@ extension SgnFunction {
             }
             v = try natural(v, s.type, kept: want.kept)
             // It goes where it is wanted before the accesses around the call end.
-            if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else { leaves += try rvalue(s.type, v).values }
+            if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else if out.count == 1, v.type.sgnIsTuple, v.type == want.kept { leaves = [v] } else { leaves += try rvalue(s.type, v).values }
             try close(i + 1)
         }
         if want.initialization != nil, !isNever(result) { return .inContext }
@@ -497,9 +499,10 @@ extension SgnFunction {
     func isNever(_ t: SwlType) -> Bool { t == types.never }
 
     /// The bare call, with arguments as the function takes them and memory for its results.
-    func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value]) throws(SgnError) -> [Value] {
+    func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value], function given: Value? = nil) throws(SgnError) -> [Value] {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
-        let f = try function(c, values.last)
+        let f: Value
+        if let given { f = given } else { f = try function(c, values.last) }
         var rooms = indirect
         if let r = info.errorResult, r.convention == .Indirect { rooms.append(try errorAddress(nsilArgumentTypes(t, module.hasLoweredAddresses)[indirect.count])) }
         return try raw(f, c, t, rooms, values)
@@ -820,8 +823,8 @@ extension SgnFunction {
         case .node(let id):
             if lowered(type(id)).getObjectType() == t { return try emit(id, into: i) }
             let v = try argument(a, t, .Direct_Owned, isElement: isElement)
-            // A tuple is put there in pieces.
-            if v.type.sgnIsTuple { return try into(try rvalue(type(id), v), i) }
+            // An element of a literal that has been converted is put there in pieces.
+            if isElement, v.value is TupleInst { return try into(try rvalue(type(id), v), i) }
             try i.store(self, v, isInit: true)
         case .value(let r):
             let v = try converted(try single(r), t)

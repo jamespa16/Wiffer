@@ -143,7 +143,7 @@ final class SgnFunction {
     var closureIndices: [ObjectIdentifier: [Int32: SgnConstant]] = [:]
     var localFunctions: [Int32: SgnConstant] = [:]
     /// Values of `if` and `switch` expressions under way.
-    var branchResults: [SgnInit?] = []
+    var branchResults: [Value?] = []
     var matchValue: SgnValue?
     var tupleValue: [SgnValue] = []
     var tupleNext = 0

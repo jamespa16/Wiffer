@@ -542,11 +542,9 @@ extension SgnFunction {
             return i.results.map { BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions)) } + i.parameters.map { BridgedType($0.type.getRawType().substLowered(i.patternSubstitutions)) }
         }
         return zip(parts(a), parts(b)).allSatisfy { x, y in
-            x == y || x.ast.isLoweredFunction() && y.ast.isLoweredFunction() && isSame(x.ast, y.ast)
+            // Functions of two types aren't one representation, even if both could be called alike.
+            x == y
         }
-    }
-    private func isSame(_ a: BridgedASTType, _ b: BridgedASTType) -> Bool {
-        a.node.function!.representation == b.node.function!.representation && a.node.function!.isNoEscape == b.node.function!.isNoEscape && isCompatible(a, b)
     }
 
     private func function(_ given: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
@@ -581,7 +579,8 @@ extension SgnFunction {
             if v.type != escaping { v = try convertFunction(v, escaping) }
             return try noEscape(v, to)
         }
-        return v.type == to ? v : try convertFunction(v, to)
+        if v.type == to { return v }
+        return try convertFunction(have.isNoEscape ? try plusOne(v) : v, to)
     }
     private func convertFunction(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
         if v.hasCleanup { return managed(try single(builder().createConvertFunction(try forward(v).bridged, to, 0))) }

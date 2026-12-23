@@ -26,7 +26,8 @@ func libTests(_ t: Tests) {
                  "shapes", "textkinds", "numerics", "interpreters", "valuegenerics", "slottables", "parameterkinds", "keptfunctions",
                  "visitors", "packets", "nodelists", "genericinits", "genericinits2", "registries", "calendars", "typedthunks", "thrownkinds",
                  "autoclosures", "results", "components", "pictures", "inflaters", "documenttrees", "valuetuples", "pathreads", "jsontrees", "ringqueues",
-                 "matrices2", "calculators", "networkcards", "filesystems", "graphs", "textcodecs"]
+                 "matrices2", "calculators", "networkcards", "filesystems", "graphs", "textcodecs",
+                 "arenas", "classbound", "classbound2", "combinators", "observables", "commandtables", "codecpairs", "leases", "halfwaythrows"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")

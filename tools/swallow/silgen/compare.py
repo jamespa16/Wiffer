@@ -176,7 +176,7 @@ def own(line, change):
 def numbered(tables):
     out = {}
     for title, lines in tables.items():
-        m = re.match(r'^sil_witness_table (?:\w+ )*((?:<[^<>]*>)+) ', title)
+        m = re.match(r'^sil_witness_table (?:[\w\[\]]+ )*((?:<[^<>]*>)+) ', title)
         names = {}
         for depth, part in enumerate(re.findall(r'<([\w, ]+?)(?: where [^<>]*)?>', m.group(1)) if m else []):
             names.update({n.strip(): 'τ_%d_%d' % (depth, i) for i, n in enumerate(part.split(','))})
@@ -201,7 +201,7 @@ def flat(f):
             ins = re.sub(r'@opened\((\d+),', lambda m: '@opened(%s,' % opened.setdefault(m.group(1), len(opened)), ins)
             # A parameter's type `some P` prints as `(τ_0_0)` before a dot; NativeSIL only has the parameter.
             ins = re.sub(r'\((τ_\d+_\d+)\)(?=\.\w)', r'\1', ins)
-            lines.append(member(ins) if '_method ' in ins else ins)
+            lines.append(member(ins) if '_method ' in ins else re.sub(r'(?<= : )\(.*?(?=, getter @)', lambda m: desugar(m.group(0)), ins) if ' = keypath ' in ins else ins)
     return lines
 
 

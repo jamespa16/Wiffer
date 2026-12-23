@@ -63,7 +63,7 @@ class SgnAddressInit: SgnInit {
         var made: [SgnAddressInit] = []
         for i in 0..<t.getNumTupleElements() {
             let a = try s.tupleElementAddr(to, i)
-            made.append(SgnAddressInit(a, cleanup.index >= 0 && !s.isTrivial(a) ? s.push(.destroy(a), .dormant) : .none))
+            made.append(SgnAddressInit(a, s.isTrivial(a) ? .none : s.push(.destroy(a), .dormant)))
         }
         parts += made
         return made.map { $0 }
@@ -261,7 +261,7 @@ extension SgnFunction {
         if v.values.isEmpty { return SgnValue(try emptyTuple()) }
         let t = lowered(v.type)
         // One that has never been taken apart.
-        if v.values.count == 1, v.values[0].type.getObjectType() == t { return v.values[0] }
+        if v.values.count == 1, v.values[0].type.getObjectType() == t || v.values[0].type.sgnIsTuple { return v.values[0] }
         if !isLoadable(t) {
             let to = try temporaryInit(t)
             try into(v, to)
