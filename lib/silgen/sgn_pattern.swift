@@ -630,11 +630,12 @@ final class SgnMatch {
             var kept: [(SgnCleanupHandle, SgnCleanup.State)] = [], out: [SgnMatched] = []
             func add(_ i: Int) throws(SgnError) { out.append(try self.forward(args[i], isFinal: isFinal, &kept)) }
             for i in args.indices { if i == column { out.append(args[i]) } else { try add(i) } }
-            Self.replace(&out, column, parts)
+            // Not `Self.`: swiftc's ClosureSpecialization crashes on a closure that has it.
+            SgnMatch.replace(&out, column, parts)
             var made: [SgnRow] = []
             for (r, patterns) in list {
                 var x = rows[r]
-                Self.replace(&x.columns, column, patterns)
+                SgnMatch.replace(&x.columns, column, patterns)
                 made.append(x)
             }
             try self.dispatch(made, out, failure)
