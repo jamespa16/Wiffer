@@ -123,6 +123,7 @@ public struct BridgedBuilder {
     var d: NsilDetailExtra? = nil
     if !subs.isEmpty() { d = NsilDetailExtra(); d!.substitutions = subs }
     let id = ast.intern(name)
+    if let l = module.callLog, BridgedInstruction.BuiltinValueKind.nsilFind(name) == .GetEnumTag { l.tagsRead.append(regularLocation) }
     return make(.builtinInst, arguments.objects, type, mentions: [type.ast] + subs.replacements, extra: d) {
       $0.setPayload(id.str())
       $0.flags[NsilBit.builtinID] = Int(BridgedInstruction.BuiltinValueKind.nsilFind(name).rawValue)

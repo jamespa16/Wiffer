@@ -11,6 +11,8 @@ public final class NsilCallLog {
   public var erased: [Erased] = []
   /// Where calls were made: a call takes the place of another at the same position.
   var made: [NsilLocation] = []
+  /// Where the case of an enum was read.
+  var tagsRead: [NsilLocation] = []
   var blocksInErasure = 0
   /// The call that the inliner is putting the body in place of.
   public var inlined: SwiftObject? = nil
