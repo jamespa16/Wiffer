@@ -38,7 +38,7 @@ func soptArrayKind(_ f: Function) -> ArrayCallKind {
   return .none
 }
 
-private struct SoptArrayCall {
+struct SoptArrayCall {
   let apply: ApplyInst
   let kind: ArrayCallKind
 
@@ -53,6 +53,16 @@ private struct SoptArrayCall {
   }
   var selfConvention: BridgedArgumentConvention { apply.referencedFunction!.bridged.node.nsilType.node.function!.parameters.last!.convention }
   var selfOperand: Operand { apply.argumentOperands[apply.argumentOperands.count - 1] }
+
+  /// The call of a check, whose result nothing needs but another call of the same kind.
+  func remove(_ c: FunctionPassContext) {
+    let b = Builder(before: apply, c)
+    if selfConvention == .Direct_Owned {
+      if apply.parentFunction.hasOwnership { b.createDestroyValue(operand: selfOperand.value) } else { b.createReleaseValue(operand: selfOperand.value) }
+    }
+    if !apply.uses.isEmpty { apply.uses.replaceAll(with: apply.type.isVoid ? b.createTuple(type: apply.type, elements: []) : b.createStruct(type: apply.type, elements: []), c) }
+    c.erase(instruction: apply)
+  }
 
   private func hasValidSignature(_ f: Function) -> Bool {
     let n = apply.arguments.count
@@ -130,11 +140,14 @@ extension BridgedPassContext {
     let apply = c.apply, ownership = apply.parentFunction.hasOwnership
     let old = c.selfOperand.value
 
+    /// placeFuncRef: up to the call, or to the start of the block that dominates both.
     func moveReference(_ a: ApplyInst) {
-      // The function_ref goes to the entry unless it's available.
-      if let r = a.callee as? FunctionRefInst, !isAvailable(r, to) || r.parentBlock == to.parentBlock {
-        r.move(before: a.parentFunction.entryBlock.instructions.first!, context)
-      }
+      guard let r = a.callee as? FunctionRefInst else { return }
+      let dom = manager.dominators(function)
+      var b = to.parentBlock
+      while !dom.dominates(b.bridged, r.parentBlock.bridged) { b = BridgedBasicBlock(dom.parent(of: b.bridged)!).block }
+      if b == r.parentBlock && b != to.parentBlock { return }
+      r.move(before: b == to.parentBlock && b != r.parentBlock ? a : b.instructions.first!, context)
     }
     /// `self` in front of the new place.
     func hoistedSelf() -> Value {

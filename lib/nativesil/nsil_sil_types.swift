@@ -123,7 +123,7 @@ extension NsilASTContext {
         else if name.str().isSame(BridgedStringRef("~Escapable")) { inverses.insert(.nonEscapable) }
         else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) { return [.trivial] }   // _Trivial(N) and the like
       case .conformance(let s, let p):
-        if s.type == t.type && isStdlibDecl(p, "BitwiseCopyable") { return [.trivial, .addressOnly] }
+        if s.type == t.type && isStdlibDecl(p, "BitwiseCopyable") { return [.trivial, .addressOnly, .lexical] }
       default: break
       }
     }

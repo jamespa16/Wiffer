@@ -668,7 +668,11 @@ public struct BridgedASTType {
 
   public func getSuperClassType() -> BridgedASTType {
     let n = node
-    if n.kind == .archetype { return n.signature.superclass(of: child(0)) }
+    if n.kind == .archetype {
+      let s = n.signature.superclass(of: child(0))
+      // `T: C<U>`: the U of the same environment.
+      return n.a == NsilArchetypeKind.primary.rawValue && s.type != nil && s.hasTypeParameter() ? n.signature.mapTypeIntoEnvironment(s) : s
+    }
     guard n.kind == .nominal, let c = n.decl.decl as? ClassDecl, let s = c.nsilSuperclass else {
       return BridgedASTType(type: nil)
     }

@@ -503,14 +503,16 @@ func nsilMaySuspend(_ i: BridgedInstruction) -> Bool {
 
 /// SILInstruction::isIdenticalTo: the same kind, operands and result types, and no
 /// difference in what else the instruction says. Kinds that upstream doesn't know how to
-/// compare are never identical.
-func nsilIsIdentical(_ a: BridgedInstruction, _ b: BridgedInstruction) -> Bool {
+/// compare are never identical. `ignoringOperands`: whoever asks compares the operands.
+public func nsilIsIdentical(_ a: BridgedInstruction, _ b: BridgedInstruction, ignoringOperands: Bool = false) -> Bool {
   let m = a.node, n = b.node
   if a.kind != b.kind || m.numOperands != n.numOperands { return false }
   let t = a.resultTypes, u = b.resultTypes
   if t.count != u.count { return false }
   for i in 0 ..< t.count where t[i] != u[i] { return false }
-  for i in 0 ..< Int(m.numOperands) where m.nsilOperands![i].value != n.nsilOperands![i].value { return false }
+  if !ignoringOperands {
+    for i in 0 ..< Int(m.numOperands) where m.nsilOperands![i].value != n.nsilOperands![i].value { return false }
+  }
 
   /// All kind-specific flags agree.
   var sameFlags: Bool { m.flags.bits >> 8 == n.flags.bits >> 8 }

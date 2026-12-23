@@ -880,8 +880,9 @@ upstream and our own verifier:
   - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
     226,468, the kernel 764,882 to 973,395, with about as many calls.
   - **Size of the machine code** against `swiftc`'s passes with the same back end: all 30 files
-    0.4% smaller (24,971,472 bytes; 25,078,912), js and wintest a little bigger. It was 12.6%
-    bigger until loop-unroll and access-marker-elim were there, and 2.2% after them.
+    0.4% smaller with the back end of 2026-12-22. With its optimiser (SH6) `swiftc`'s passes
+    are ahead again: ours make the kernel 0.1% bigger (2,478,368 bytes), js 1.3% (3,381,352),
+    browse 1.3% (9,121,064) and /bin 1.2% (18,323,344).
   - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
   - What only running programs showed: simplify-cfg took a class apart as if it were a struct
     (no verifier noticed; ours checks struct fields now), and two places in the vendored
@@ -896,8 +897,12 @@ upstream and our own verifier:
   drops it when something was erased, reported or not. Tests must not keep raw pointers to
   operands over `setOperands`. The same SIL comes out of separate runs (kernel, js).
 - **Open:** that cost, and the smaller passes that `swiftc` has. By what `swiftc`'s own save in js
-  and the kernel, bounds-check optimisation (bcopts) is the one array pass worth having (2.4%
-  and 2.3% of the SIL instructions).
+  and the kernel, bounds-check optimisation (bcopts) was the one array pass worth having.
+- **Loops, done (2026-12-23):** loop-rotate, bcopts, redundant-phi-elimination and phi-expansion.
+  bcopts is stricter than upstream's where its reasoning has gaps (`sopt_bounds.swift`);
+  `traps.sh` compares 5,848 runs of 43 loop shapes with -Onone. `.text` and `.rodata`
+  against `swiftc`'s passes, both with our back end: the kernel 1.5% smaller, js 0.65%,
+  browse 0.36%, fetch 0.25% bigger. Files are bigger for longer symbol names.
   function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
@@ -1151,8 +1156,21 @@ only running Swallow itself) builds every binary, and `./run.sh --test`,
 `--hosttest` (built for `x86_64-linux-raw`) and the test262 floors are
 green.
 
-**In progress (2026-12-22).** SILGen (`lib/silgen`) has started on SH8's typed tree. The
+**In progress (2026-12-23).** SILGen (`lib/silgen`) works on SH8's typed tree. The
 mandatory passes are written against `swiftc`'s SIL meanwhile.
+
+- **SILGen, first version:** 12,700 lines. Its raw SIL equals `swiftc -emit-silgen`'s for every
+  function of the fixtures (4,630), and in an earlier build of the same day for 9,529 of the kernel's
+  9,530 functions (the other has the same instructions), all of /bin, fetch, vkinfo and js,
+  and all but two of browse's 27,635, which `swiftc` makes only for a property descriptor. Of
+  the stdlib's 19,541 functions 19,393 are made, 17 are refused and 2 are invalid.
+- **Our own tree is a narrow test.** Small programs in other people's idioms, and random
+  accesses, expressions and patterns compared with `swiftc`, found dozens of
+  differences after those numbers. The list of what is wrong, invalid or refused is in
+  `lib/silgen/README.md`; the worst is a `switch` over a tuple that destroys a part twice.
+- **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
+  about 70 nested levels for each MB.
+- **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
 
 - **Generic specialiser, done** (`lib/silopt/sopt_specialize*.swift`): functions, class
   methods with their vtables, witness methods with their tables, `partial_apply` with
@@ -1184,8 +1202,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   230 messages of upstream's `definite_init_diagnostics.swift` are the same; the others need
   facts about declarations and locations that our own SILGen has to set. Actors' async,
   half-failed and distributed initialisers are errors.
-- **Next:** constant propagation and unreachable code, access enforcement, the checkers of
-  noncopyable types, `mandatory-arc-opts`, then all of them in a row on a whole program.
+- **The whole -Onone pipeline runs (2026-12-23):** constant propagation and unreachable code with
+  their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
+  the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
+  back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
+  passed its HTTP and HTTPS checks in QEMU (on a branch: libwiffer has no
+  `_swift_reportErrorAt` yet).
+- **Same SIL as `swiftc`** after that pipeline: 843 of 850 functions of hello, 2,015 of 2,152 of
+  fetch. What is still missing of the pipeline is in `lib/silopt/README.md`.
+- **Errors that our passes report stop a build now.** Until then silroute dropped them.
 
 ---
 

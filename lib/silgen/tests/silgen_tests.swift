@@ -1,0 +1,385 @@
+// SILGen (lib/silgen). What the functions of tests/cases should be comes from swiftc:
+// tools/swallow/silgen/fixtures.sh writes the *.facts, and refuses while a function's raw SIL
+// differs from the pinned toolchain's.
+
+func libTests(_ t: Tests) {
+    let list = hostLines("git ls-files 'vendor/swift-stdlib/*.swift'")
+    let stdlib = list.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
+    t.section("cases")
+    let cases = ["structs", "calls", "initializers", "classes", "observers", "witnesses", "toplevel", "delegation", "convenience", "inlinearrays", "programs",
+                 "noreturn", "loops", "places", "literals", "public", "statics", "errors", "closures", "patterns", "optionals", "rethrowing", "names",
+                 "thunks", "weakself", "walks", "devices", "chains", "conformances", "collections", "hashing", "functionnames", "cases", "captures", "numbering",
+                 "drivers", "documents", "engine", "tasks", "mainlocals", "scripts", "columns", "methodvalues", "classwitnesses",
+                 "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
+                 "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
+                 "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "trees", "classtables", "leasefields", "halfwaythrows"]
+    var total = 0
+    for name in cases { total += silgenCase(t, stdlib, name) }
+    print("silgen: \(total) functions as swiftc's")
+    t.section("overrides")
+    silgenOverrides(t, stdlib)
+    t.section("errors")
+    silgenErrors(t, stdlib)
+    t.section("hostile")
+    silgenHostile(t, stdlib)
+    t.section("deep")
+    silgenDeep(t, stdlib)
+    t.section("fuzz")
+    silgenFuzz(t, stdlib, cases)
+}
+
+private func hostLines(_ command: String) -> [String] {
+    guard let f = host_popen(command) else { return [] }
+    defer { _ = host_pclose(f) }
+    var out: [UInt8] = [], buf = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let n = buf.withUnsafeMutableBytes { fread($0.baseAddress, 1, 65536, f) }
+        if n <= 0 { break }
+        out.append(contentsOf: buf[0..<n])
+    }
+    return out.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+}
+
+/// A checker of the standard library and `programs`, each a module.
+private func silgenSema(_ stdlib: [SwlSource], _ programs: [(name: String, source: SwlSource)]) -> SwlSema {
+    var configuration = SwlBuildConfiguration()
+    configuration.conditions.formUnion(["SWIFT_USE_EMBEDDED_SWIFT_PLATFORM", "SWIFT_STDLIB_HAS_STDIN"])
+    let front = SwlFrontEnd(configuration: configuration), shims = "lib/swallow/shims/SwiftShims.swift"
+    _ = front.addModule("SwiftShims", [SwlSource(path: shims, bytes: hostReadFile(shims) ?? [])])
+    _ = front.addModule("Swift", stdlib)
+    for p in programs { _ = front.addModule(p.name, [p.source]) }
+    return SwlSema(front)
+}
+
+private func silgenEmit(_ sema: SwlSema, _ name: String, isMain: Bool = false, stack: Int? = nil) -> SgnEmitter {
+    for m in sema.modules where sema.types.text(m.name) == name { sema.checkAll(m) }
+    let e = SgnEmitter(sema, moduleName: name)
+    e.stack = stack ?? silgenStack
+    e.emitModule(main: isMain ? sema.front.modules.first { $0.name == name }?.files.first.map { Int32($0.index) } ?? -1 : -1)
+    return e
+}
+
+/// What is wrong with the functions that were made.
+private func silgenVerify(_ e: SgnEmitter) -> [String] {
+    let context = NsilContext(e.module)
+    var out: [String] = []
+    for f in e.module.functions where f.blocks.first != nil {
+        // swiftc's raw SIL has these as well; its first passes take them away.
+        for v in sldVerify(f, context, lifetimes: .incomplete, limit: 4) where !v.text.hasSuffix("block is unreachable") && !v.text.hasSuffix("function has infinite loop") {
+            out.append("\(f.name): \(v.text)")
+        }
+    }
+    return out
+}
+
+/// Lines and FNV-1a of each function and table, as compare.py's facts() has them.
+private func silgenFacts(_ text: [UInt8]) -> [String] {
+    var out: [String] = [], name = "", lines = 0, hash: UInt64 = 0
+    func finish() {
+        if lines == 0 { return }
+        let digits = String(hash, radix: 16)
+        out.append(String(repeating: "0", count: 16 - digits.utf8.count) + digits + " \(lines) " + name)
+    }
+    for line in text.split(separator: 10) where !line.starts(with: [47, 47]) {
+        if line.starts(with: Array("sil".utf8)) {
+            finish()
+            let words = line.split(separator: 32, omittingEmptySubsequences: false)
+            name = String(decoding: words.first { $0.first == 64 } ?? words[1], as: UTF8.self)
+            (lines, hash) = (0, 0xcbf2_9ce4_8422_2325)
+        } else if name.isEmpty { continue }
+        lines += 1
+        for c in line { hash = (hash ^ UInt64(c)) &* 0x100_0000_01b3 }
+        hash = (hash ^ 10) &* 0x100_0000_01b3
+    }
+    finish()
+    return out
+}
+
+private func silgenCase(_ t: Tests, _ stdlib: [SwlSource], _ name: String) -> Int {
+    let path = "lib/silgen/tests/cases/" + name
+    let source = t.readFile(path + ".swift") ?? [], sema = silgenSema(stdlib, [("main", SwlSource(path: path + ".swift", bytes: source))])
+    let e = silgenEmit(sema, "main", isMain: source.starts(with: Array("// main\n".utf8)))
+    t.equal(sema.diagnostics.count, 0, name + ": diagnostics")
+    t.equal(e.errors.first?.message ?? "", "", name + ": errors")
+    t.equal(silgenVerify(e).first ?? "", "", name + ": valid")
+    let got = silgenFacts(SldPrinter(e.module, StxContext(), SldNames()).text())
+    let want = String(decoding: t.readFile(path + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
+    t.check(!want.isEmpty, name + ": fixture read")
+    t.equal(got.count, want.count, name + ": items")
+    for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
+    return e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
+}
+
+/// Noncopyable properties that a subclass overrides, through the class above: all tables and
+/// functions are swiftc's but for the ones named here, which lack marks and copies that only
+/// the check of noncopyable values reads.
+private func silgenOverrides(_ t: Tests, _ stdlib: [SwlSource]) {
+    let path = "lib/silgen/tests/cases/readoverrides", unmarked = [
+        "@$e4main3EndC2ncAA2NPVvM",
+        "@$e4main3FarC2ncAA2NPVvM",
+        "@$e4main3LowCyAA2NPVSiciM",
+        "@$e4main3MidC2ncAA2NPVvM",
+        "@$e4main3TopCyAA2NPVSiciM",
+        "@$e4main3allySiAA3MidC_AA3LowCAA3EndCAA3FarCtF",
+        "@$e4main6modifyyyAA3TopCF",
+        "@$e4main3TopC2ncAA2NPVvr",
+        "@$e4main4readySiAA3TopCF",
+    ]
+    let e = silgenEmit(silgenSema(stdlib, [("main", SwlSource(path: path + ".swift", bytes: t.readFile(path + ".swift") ?? []))]), "main")
+    t.equal(e.errors.first?.message ?? "", "", "overrides: errors")
+    t.equal(silgenVerify(e).first ?? "", "", "overrides: valid")
+    let text = SldPrinter(e.module, StxContext(), SldNames()).text(), got = silgenFacts(text)
+    let want = String(decoding: t.readFile(path + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
+    t.equal(got.count, want.count, "overrides: items")
+    t.check(want.count > unmarked.count, "overrides: fixture read")
+    var different: [String] = []
+    for (a, b) in zip(got, want) where a != b { different.append(String(b.split(separator: " ")[2])) }
+    different.sort()
+    t.equal(different.joined(separator: " "), unmarked.sorted().joined(separator: " "), "overrides: functions that aren't swiftc's")
+    // Those that use them ask the table.
+    var inside = false, asked = 0, direct = 0
+    let start = Array("sil hidden [ossa] @$e4main4readySiAA3TopCF ".utf8), method = Array("class_method %0, #Top.nc!read".utf8), own = Array("@$e4main3TopC2ncAA2NPVvr".utf8)
+    for line in text.split(separator: 10) {
+        if line.starts(with: start) { inside = true } else if line.starts(with: [125]) { inside = false }
+        guard inside else { continue }
+        if silgenHas(line, method) { asked += 1 }
+        if silgenHas(line, own) { direct += 1 }
+    }
+    t.equal(asked, 2, "overrides: reads through the table")
+    t.equal(direct, 0, "overrides: reads of the class above")
+}
+private func silgenHas(_ line: ArraySlice<UInt8>, _ part: [UInt8]) -> Bool {
+    var i = line.startIndex
+    while i + part.count <= line.endIndex { if line[i..<(i + part.count)].elementsEqual(part) { return true }; i += 1 }
+    return false
+}
+
+/// What can't be made says so, with its place; the rest of the module is made.
+private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
+    // Tuples deeper than SILGen takes apart: thunks that fail half-way, when their function
+    // already has blocks and values.
+    let deep = String(repeating: "(", count: 55) + "Int" + String(repeating: ", Int)", count: 55)
+    let value = String(repeating: "(", count: 55) + "1" + String(repeating: ", 1)", count: 55)
+    let programs: [(name: String, source: String, line: Int, made: Int)] = [
+        ("a body with an error", "func f() -> Int { 1 }\nfunc g() -> Int { nope }\nfunc h() -> Int { f() }", 2, 2),
+        ("a subscript in a key path", "func f() -> Int { 2 }\nfunc h() {}\nfunc g(_ s: [Int]) -> Int { let k = \\[Int].[1]; return s[keyPath: k] }", 3, 2),
+        ("a witness thunk", "protocol P { associatedtype A; func f() -> A }\nstruct S: P { func f() -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 2),
+        ("a witness thunk with arguments", "protocol P { associatedtype A; func f(_ x: A); subscript(_ i: Int) -> A { get } }\nstruct S: P { func f(_ x: \(deep)) {}; subscript(_ i: Int) -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 3),
+        ("a reabstraction thunk", "func call<T>(_ f: () -> T) -> T { f() }\nfunc h(_ f: () -> \(deep)) { _ = call(f) }\nfunc g() -> Int { 1 }", 2, 2),
+    ]
+    // Once, although the function is checked before its closure is.
+    let late = "struct A { var g: () -> Int = {\n    let fd = 1\n    func create(_ r: Int) -> Int { r + fd + wrong }\n    let r = create(2)\n    return create(r)\n} }"
+    let checked = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(late.utf8)))])
+    _ = silgenEmit(checked, "main")
+    t.equal(checked.diagnostics.count, 1, "a local function that is checked late: messages")
+    for p in programs {
+        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])
+        let e = silgenEmit(sema, "main")
+        t.equal(e.errors.count, 1, p.name + ": errors")
+        if let x = e.errors.first {
+            t.equal(x.file < 0 ? -1 : sema.front.files[Int(x.file)].location(Int(x.offset)).line, p.line, p.name + ": line")
+        }
+        t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid")
+        t.equal(e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }, p.made, p.name + ": functions")
+    }
+}
+
+/// Programs that ask for a lot: each ends, soon, on a stack of 1 MB.
+private func silgenHostile(_ t: Tests, _ stdlib: [SwlSource]) {
+    func times(_ n: Int, _ separator: String, _ item: (Int) -> String) -> String { (0..<n).map(item).joined(separator: separator) }
+    let programs: [(name: String, source: String)] = [
+        ("a long sum", "func f(_ x: Int) -> Int { " + times(300, " + ") { _ in "x" } + " }"),
+        ("a large array", "let a: [UInt8] = [" + times(5000, ", ") { "\($0 % 256)" } + "]"),
+        ("arrays in arrays", "let a = " + String(repeating: "[", count: 60) + "1" + String(repeating: "]", count: 60)),
+        ("closures in closures", "let a = " + String(repeating: "{ ", count: 60) + "1" + String(repeating: " }", count: 60)),
+        ("a long chain of calls", "struct S { var a: [Int] = []; func s() -> S { self } }\nlet a = S()" + String(repeating: ".s()", count: 200)),
+        ("many conditional values", "func f(_ b: Bool) -> Int { " + String(repeating: "b ? 1 : ", count: 100) + "2 }"),
+        ("a type that doubles", "func f() { let a0 = (1, 2); " + times(20, "; ") { "let a\($0 + 1) = (a\($0), a\($0))" } + "; _ = a20 }"),
+        ("structs that double", "struct S0 { var a = 1 }\n" + times(30, "\n") { "struct S\($0 + 1) { var a = S\($0)(), b = S\($0)() }" } + "\nfunc f() -> S30 { S30() }"),
+        ("a value in itself", "struct A { var b: B? }\nstruct B { var a: A? }\nfunc f(_ x: A) -> A { x }"),
+        ("a case in itself", "enum E { case a(E), b }\nfunc f(_ x: E) -> E { x }"),
+        ("properties without a type", "class A { lazy var a: [] = [1]; var b: [] { didSet {} } }\nclass B: A { override var a: [] { didSet {} } }\nstruct C { lazy var a: Nothing = 1; lazy var b: Int? = nil }\nfunc f(_ x: A, _ y: inout C) -> Any { x.a = []; return (x.a, x.b, y.a, y.b) }"),
+        ("a class above itself", "class A: B { var a = 1 }\nclass B: A { var b = 1 }\nfunc f() -> A { A() }"),
+        ("a switch of tuples", "enum E { case a, b, c, d }\nfunc f(_ e: (E, E, E, E, E, E)) -> Int { switch e {\n" + times(64, "\n") { n in "case (" + times(6, ", ") { ["_", ".a", ".b", ".c"][n >> ($0 % 6) & 3] } + "): \(n)" } + "\ndefault: 0 } }"),
+        ("a switch of a thousand cases", "enum E { case " + times(1000, ", ") { "c\($0)" } + " }\nfunc f(_ e: E) -> Int { switch e {\n" + times(1000, "\n") { "case .c\($0): \($0)" } + "\n} }"),
+        ("ifs in ifs", "func f(_ x: Int) -> Int { " + times(100, " ") { "if x > \($0) {" } + " return 1 " + String(repeating: "}", count: 100) + "; return 2 }"),
+        ("loops in loops", "func f(_ x: Int) { " + times(60, " ") { "for a\($0) in 0..<x {" } + String(repeating: "}", count: 60) + " }"),
+        ("many defers", "func g() {}\nfunc f(_ x: [Int]) { " + times(200, "; ") { "defer { g() }; if x.count == \($0) { return }" } + " }"),
+    ]
+    var slowest = (0, "")
+    for p in programs {
+        var took = 0, invalid = ""
+        silgenOnStack {
+            let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(p.source.utf8)))])
+            let start = hostMillis()
+            let e = silgenEmit(sema, "main")
+            took = hostMillis() - start
+            if sema.diagnostics.isEmpty { invalid = silgenVerify(e).first ?? "" }
+        }
+        t.equal(invalid, "", p.name + ": valid")
+        t.check(took < 10000, p.name, "took \(took) ms")
+        if took > slowest.0 { slowest = (took, p.name) }
+    }
+    print("silgen: hostile programs, slowest \(slowest.0) ms (\(slowest.1))")
+}
+/// Deep trees by every path that calls itself: too deep is an error with a place, on 1 MB.
+private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
+    func times(_ n: Int, _ s: String) -> String { String(repeating: s, count: n) }
+    func each(_ n: Int, _ separator: String, _ item: (Int) -> String) -> String { (0..<n).map(item).joined(separator: separator) }
+    let node = "final class N { var n: N; var o: N?; var i = 1; init(_ x: N) { n = x }; func s() -> N { self }; subscript(_ i: Int) -> N { get { n } set { n = newValue } } }\n"
+    let tree = "indirect enum T { case a(T), b(T, T), c }\n"
+    let programs: [(name: String, source: String)] = [
+        ("sum", "func f(_ x: Int) -> Int { x" + times(300, " + x") + " }"),
+        ("calls", node + "func f(_ x: N) -> N { x" + times(300, ".s()") + " }"),
+        ("calls in arguments", "func g(_ x: Int) -> Int { x }\nfunc f(_ x: Int) -> Int { " + times(90, "g(") + "x" + times(90, ")") + " }"),
+        ("members", node + "func f(_ x: N) -> Int { x" + times(700, ".n") + ".i }"),
+        ("places", node + "func f(_ x: N) { x" + times(700, ".n") + ".i += 1 }"),
+        ("subscripts as places", node + "func f(_ x: N) { x" + times(700, "[0]") + ".i += 1 }"),
+        ("optional chains", node + "func f(_ x: N) -> N? { x" + times(300, ".o?") + ".n }"),
+        ("forced values", node + "func f(_ x: N) { x" + times(300, ".o!") + ".i = 1 }"),
+        ("conditional values", "func f(_ b: Bool) -> Int { " + times(250, "b ? 1 : ") + "2 }"),
+        ("defaults", "func f(_ x: Int?) -> Int { " + times(100, "x ?? ") + "2 }"),
+        ("tuples", "func f(_ x: Int) { let a = " + times(60, "(") + "x" + times(60, ", 1)") + "; _ = a }"),
+        ("ignored tuples", "func f(_ x: Int) { _ = " + times(60, "(") + "x" + times(60, ", 1)") + " }"),
+        ("assigned tuples", "func f(_ x: inout Int) { " + times(40, "(") + "x" + times(40, ", _)") + " = " + times(40, "(") + "1" + times(40, ", 1)") + " }"),
+        ("tuple patterns", "func f() { let " + times(40, "(") + "x" + times(40, ", _)") + " = " + times(40, "(") + "1" + times(40, ", 1)") + "; _ = x }"),
+        ("cases in cases", tree + "func f(_ x: T) -> Int { switch x { case " + times(80, ".a(") + ".c" + times(80, ")") + ": 1\ndefault: 0 } }"),
+        ("`if case` in cases", tree + "func f(_ x: T) -> Int { if case " + times(80, ".b(.c, ") + "let y" + times(80, ")") + " = x { _ = y; return 1 }; return 0 }"),
+        ("else ifs", "func f(_ x: Int) -> Int { " + each(90, " else ") { "if x == \($0) { return \($0) }" } + "; return 0 }"),
+        ("ifs", "func f(_ x: Int) -> Int { " + times(90, "if x > 0 { ") + "return 1 " + times(90, "}") + "; return 2 }"),
+        ("switches", "func f(_ x: Int) -> Int { " + times(40, "switch x { case 0: ") + "return 1 " + times(40, "\ndefault: break }") + "; return 2 }"),
+        ("do in do", "func f(_ x: Int) { " + times(80, "do { ") + "_ = x " + times(80, "}") + " }"),
+        ("while and repeat", "func f(_ x: Int) { " + times(45, "while x > 0 { repeat { ") + times(45, "} while x > 1 }") + " }"),
+        ("defers in defers", "func g() {}\nfunc f() { " + times(60, "defer { ") + "g() " + times(60, "}") + " }"),
+        ("closures", "func f(_ x: Int) { let a = " + times(60, "{ ") + "x" + times(60, " }") + "; _ = a }"),
+        ("functions in functions", "func f(_ x: Int) { " + each(60, " ") { "func a\($0)() {" } + " _ = x " + times(60, "}") + " }"),
+        ("functions in a row", "func f(_ x: Int) -> Int { " + each(700, "; ") { "func a\($0)() -> Int { a\($0 + 1)() }" } + "; func a700() -> Int { x }; return a0() }"),
+        ("many cleanups", node + "func f(_ x: N) { " + each(2000, "; ") { "let a\($0) = x.s()" } + " }"),
+        ("cleanups on many ways out", node + "func f(_ x: N) { " + each(300, "; ") { "let a\($0) = x.s(); if a\($0).i == \($0) { return }" } + " }"),
+        ("optional types", "func f(_ x: Int" + times(60, "?") + ") -> Int" + times(60, "?") + " { x }"),
+        ("function types", "func f(_ x: @escaping " + times(80, "(Int) -> ") + "Int) -> " + times(80, "(Int) -> ") + "Int { x }"),
+        ("generic types", "struct G<T> { var a: T }\nfunc f(_ x: " + times(60, "G<") + "Int" + times(60, ">") + ") -> " + times(60, "G<") + "Int" + times(60, ">") + " { x }"),
+        ("a row of structs", "struct S0 { var a: [Int] = [] }\n" + each(1500, "\n") { "struct S\($0 + 1) { var a = S\($0)() }" } + "\nfunc f(_ x: S1500) -> S1500 { x }"),
+        ("a row of structs, last first", each(1500, "\n") { "struct S\($0) { var a: S\($0 + 1) }" } + "\nstruct S1500 { var a: [Int] }\nfunc f(_ x: S0) -> S0 { x }"),
+        ("a row of enums", "enum E0 { case a([Int]) }\n" + each(1500, "\n") { "enum E\($0 + 1) { case a(E\($0)), b }" } + "\nfunc f(_ x: E1500) -> E1500 { x }"),
+        ("a row of classes", "class A0 { func f() {} }\n" + each(700, "\n") { "class A\($0 + 1): A\($0) { override func f() {} }" } + "\nfunc f(_ x: A700) { x.f() }"),
+        ("a row of protocols", "protocol P0 { func f() }\n" + each(60, "\n") { "protocol P\($0 + 1): P\($0) {}" } + "\nstruct S: P60 { func f() {} }\nfunc f<T: P60>(_ x: T) { x.f() }"),
+        ("types in types", each(80, " ") { "struct S\($0) {" } + " var a = 1 " + times(80, "}")),
+    ]
+    let isLoud = getenv("WIFFER_SILGEN_DEEP") != nil
+    var tooDeep = 0, slowest = (0, "")
+    silgenOnStack {
+        let sema = silgenSema(stdlib, programs.enumerated().map { ("d\($0.offset)", SwlSource(path: "d\($0.offset).swift", bytes: Array($0.element.source.utf8))) })
+        for (i, p) in programs.enumerated() {
+            if isLoud { print("  \(p.name)") }
+            let start = hostMillis(), before = sema.diagnostics.count
+            let e = silgenEmit(sema, "d\(i)")
+            let took = hostMillis() - start, messages = sema.diagnostics.count - before
+            let made = e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
+            // A program that the front end or the checker refuses says nothing about SILGen.
+            t.equal(messages + (sema.front.modules.first { $0.name == "d\(i)" }?.files.reduce(0) { $0 + $1.diagnostics.count } ?? 1), 0, p.name + ": messages")
+            t.check(made + e.errors.count > 0, p.name, "nothing was made")
+            if messages == 0 { t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid") }
+            for x in e.errors where x.file < 0 { t.check(false, p.name, "an error without a place: \(x.message)") }
+            if e.errors.contains(where: silgenIsTooDeep) { tooDeep += 1 }
+            if isLoud { print("    \(messages) messages, \(made) functions, \(e.errors.count) errors, \(took) ms: \(e.errors.first?.message ?? "")") }
+            if took > slowest.0 { slowest = (took, p.name) }
+        }
+    }
+    // With room there is none.
+    silgenOnStack(16 << 20) {
+        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(programs[0].source.utf8)))]), e = silgenEmit(sema, "main")
+        t.equal(sema.diagnostics.count, 0, "sum on 16 MB: diagnostics")
+        t.equal(e.errors.first?.message ?? "", "", "sum on 16 MB")
+    }
+    // With little of it there is a message with a place.
+    silgenOnStack {
+        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(programs[0].source.utf8)))]), e = silgenEmit(sema, "main", stack: 64_000)
+        t.check(e.errors.contains { silgenIsTooDeep($0) && $0.file >= 0 }, "sum on 64 KB: nested too deeply")
+    }
+    print("silgen: \(programs.count) deep programs, \(tooDeep) of them too deep, slowest \(slowest.0) ms (\(slowest.1))")
+}
+/// The function's name comes after the message.
+private func silgenIsTooDeep(_ e: SgnError) -> Bool {
+    let all = Array(e.message.utf8), words = Array("nested too deeply".utf8)
+    return all.indices.contains { all[$0...].starts(with: words) }
+}
+private var silgenJob: () -> Void = {}
+/// With 1 MB of stack, or WIFFER_SILGEN_STACK.
+private var silgenStack = 1 << 20
+private func silgenOnStack(_ size: Int? = nil, _ body: @escaping () -> Void) {
+    silgenJob = body
+    silgenStack = size ?? (getenv("WIFFER_SILGEN_STACK").flatMap { Int(String(cString: $0)) } ?? 1) << 20
+    _ = host_run_with_stack(silgenStack, { _ in silgenJob(); return nil }, nil)
+    silgenJob = {}
+}
+
+/// Mutants of the cases: never a trap, and never wrong SIL for what the checker takes.
+///
+///   WIFFER_SILGEN_FUZZ=20000 WIFFER_HOSTTEST_MAX_SECS=7200 ./run.sh --hosttest silgen
+///
+/// runs that many, and keeps those it is at in build/hosttest/silgen-<n>.swift.
+private func silgenFuzz(_ t: Tests, _ stdlib: [SwlSource], _ cases: [String]) {
+    func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
+    let long = number("WIFFER_SILGEN_FUZZ"), count = long ?? 300, batch = 25
+    let seeds = cases.compactMap { hostReadFile("lib/silgen/tests/cases/" + $0 + ".swift") }
+    var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SILGEN_SEED") ?? 0x519))
+    var made = 0, errors = 0, whole = 0
+    silgenOnStack {
+        for first in stride(from: 0, to: count, by: batch) {
+            let mutants = (0..<batch).map { i -> (name: String, source: SwlSource) in
+                var m = seeds[random.below(seeds.count)]
+                for _ in 0..<(1 + random.below(3)) { silgenMutate(&m, seeds, &random) }
+                if long != nil { _ = hostWriteFile("build/hosttest/silgen-\(i).swift", m) }
+                return ("m\(first + i)", SwlSource(path: "m\(first + i).swift", bytes: m))
+            }
+            let sema = silgenSema(stdlib, mutants)
+            for (name, _) in mutants {
+                let before = sema.diagnostics.count
+                let e = silgenEmit(sema, name)
+                errors += e.errors.count
+                for x in e.errors where x.file < 0 { t.check(false, name, "an error without a place: \(x.message)") }
+                made += e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
+                if sema.diagnostics.count == before {
+                    whole += 1
+                    t.equal(silgenVerify(e).first ?? "", "", "\(name): valid")
+                }
+            }
+        }
+    }
+    t.check(whole > 0, "mutants without errors")
+    print("silgen: \(count) mutants, \(whole) of them right, \(made) functions, \(errors) not made")
+}
+/// By lines, words and `;`, so that much of it is still Swift.
+private func silgenMutate(_ m: inout [UInt8], _ seeds: [[UInt8]], _ random: inout TestRandom) {
+    func words(_ s: [UInt8]) -> [Range<Int>] {
+        var out: [Range<Int>] = [], at = 0
+        while at < s.count {
+            func isWord(_ c: UInt8) -> Bool { c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95 }
+            var end = at + 1
+            if isWord(s[at]) { while end < s.count, isWord(s[end]) { end += 1 } }
+            if s[at] > 32 { out.append(at..<end) }
+            at = end
+        }
+        return out
+    }
+    let mine = words(m)
+    if mine.isEmpty { return }
+    let a = mine[random.below(mine.count)], b = mine[random.below(mine.count)]
+    switch random.below(5) {
+    case 0: m.replaceSubrange(a, with: Array(m[b]))
+    case 1: m.removeSubrange(a)
+    case 2:
+        let other = seeds[random.below(seeds.count)], theirs = words(other)
+        m.replaceSubrange(a, with: Array(other[theirs[random.below(theirs.count)]]))
+    case 3:
+        let tokens: [StaticString] = ["?", "!", "inout ", "&", "try ", "Int", "String", "[Int]", "nil", "self", "()", "0", "{ }", "throws ", "static ", "let ", "var ", "return ", "any ", ".", "-", "\"\\(1)\"", "Any", "_"]
+        let x = tokens[random.below(tokens.count)]
+        m.replaceSubrange(a, with: Array(UnsafeBufferPointer(start: x.utf8Start, count: x.utf8CodeUnitCount)))
+    default:
+        // A line of another case.
+        let lines = seeds[random.below(seeds.count)].split(separator: 10)
+        m += [10] + Array(lines[random.below(lines.count)])
+    }
+}

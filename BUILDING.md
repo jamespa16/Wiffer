@@ -44,6 +44,7 @@ then compares with what those passes leave (`build/user/<name>.outline`). `wbuil
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two
-whole-module compiles, about 10 minutes and 8 GB in all.
+whole-module compiles, about 10 minutes and 8 GB in all. So does `--hosttest silgen` (SILGen on
+top of it): 15 minutes and 8.3 GB.
 `tools/swallow/driver/build-driver.sh` builds the host driver
 `build/tools/swallow`, about 4 minutes and 7 GB.
