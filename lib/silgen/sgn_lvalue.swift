@@ -447,7 +447,8 @@ extension SgnFunction {
             if !v.bridged.getType().isAddress() { return try borrowed(base) }
             if !isLoadable(v) { return base }
             if isTrivial(v) { return SgnValue(try load(v)) }
-            let b = try loadBorrow(v)
+            let b = try single(builder().createLoadBorrow(v.bridged))
+            b.definingInstruction?.flags[NsilBit.unchecked] = true
             access(.endBorrow(b))
             return SgnValue(b)
         case .accessor(let u):

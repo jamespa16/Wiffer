@@ -79,7 +79,7 @@ extension SgnFunction {
     private func count(_ p: SwlParam) -> Int { p.flags.contains(.inout) ? 1 : leafCount(e.full(p.type, p.flags)) }
 
     /// Evaluates the arguments; in the order of the SIL parameters.
-    private func arguments(_ c: SgnCallee, _ t: BridgedASTType, _ me: SgnArg?, _ args: [SgnArg], captured held: [SgnValue]) throws(SgnError) -> [SgnValue] {
+    func arguments(_ c: SgnCallee, _ t: BridgedASTType, _ me: SgnArg?, _ args: [SgnArg], captured held: [SgnValue]) throws(SgnError) -> [SgnValue] {
         let f = t.node.function!, all = nsilArgumentTypes(t, module.hasLoweredAddresses)
         let expected = Array(all.suffix(f.parameters.count))
         var slots = [SgnValue?](repeating: nil, count: f.parameters.count)
@@ -578,6 +578,7 @@ extension SgnFunction {
         switch node.kind {
         case .declRef where sema.decls[Int(node.decl)].kind != .variable:
             let d = sema.decls[Int(node.decl)]
+            if isBuiltin(d) { return try callBuiltin(d, arguments(fn), args, t, want) }
             if d.kind == .function { return try call(plain(d, arguments(fn)), nil, args, t, want, isNoThrow: isNoThrow) }
         case .dotSyntaxCall, .constructorRefCall:
             let parts = body.children(fn), r = stripped(parts[0]), base = parts[1]

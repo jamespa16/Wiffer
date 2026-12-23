@@ -143,7 +143,8 @@ extension SgnFunction {
         } else { _ = try builder().createAssign(try forward(v).bridged, to.bridged, 0) }
     }
     func temporaryInit(_ t: BridgedType) throws(SgnError) -> SgnAddressInit {
-        let a = try temporary(t)
+        var a = try temporary(t)
+        if t.isMoveOnly() { a = try markUnresolved(a, 1) }
         return SgnAddressInit(a, isTrivial(t) ? .none : push(.destroy(a), .dormant))
     }
 

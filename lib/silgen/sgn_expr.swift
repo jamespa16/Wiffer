@@ -58,7 +58,7 @@ extension SgnFunction {
         case .tuple: return try tuple(id, want)
         case .array:
             let t0 = types.kind(t), element = t0 == .nominal && types.payload(t) == sema.known("Array")?.id ? types.typeOperand(t, 0) : nil
-            if t0 == .nominal, let a = sema.known("InlineArray"), a.id == types.payload(t) { return SgnRValue(t, try preserving { () throws(SgnError) in try self.inlineArray(id, t) }) }
+            if t0 == .nominal, ["InlineArray", "_InlineArray"].contains(where: { sema.known($0)?.id == types.payload(t) }) { return SgnRValue(t, try preserving { () throws(SgnError) in try self.inlineArray(id, t) }) }
             guard let element else {
                 // `init(arrayLiteral:)` gets an array.
                 guard let d = e.literalInitializers(node, t, sema.signature(of: owner)).initializer, let proto = sema.known("ExpressibleByArrayLiteral"), let a = sema.associatedType(types.name("ArrayLiteralElement"), in: proto),
@@ -143,10 +143,21 @@ extension SgnFunction {
         case .arrayToPointer, .stringToPointer, .inoutToPointer, .pointerToPointer: return SgnRValue(t, try pointer(id))
         case .consume:
             if body[child()].kind == .load || types.kind(body[child()].type) == .lvalue {
+                if !isLoadable(lowered(t)) {
+                    return try evaluation { () throws(SgnError) in
+                        let a = try self.addressOf(try self.lvalue(child(), .readWrite))
+                        return try self.rvalue(t, try self.moved(a.value!))
+                    }
+                }
                 return try evaluation { () throws(SgnError) in
                     let a = try self.addressOf(try self.lvalue(child(), .objectConsume))
                     return try self.rvalue(t, self.managed(try self.load(a.value!, take: true)))
                 }
+            }
+            if !isLoadable(lowered(t)) {
+                let to = try temporaryInit(lowered(t).getObjectType())
+                let a = try single(try emit(child(), .immediate)).value!
+                return try rvalue(t, try moved(a, to))
             }
             let v = try plusOne(try single(try emit(child(), .none)))
             if v.isAddress || isTrivial(v.type) && !v.type.isMoveOnly() { return try rvalue(t, v) }
@@ -164,7 +175,9 @@ extension SgnFunction {
         case .isCast, .forcedCast, .conditionalCast: return try cast(id, want)
         case .enumIsCase: return try boolean(try isSome(try single(try emit(child(), .immediate)).value!))
         case .typeValue:
-            guard let n = arguments(id).first else { throw error("internal error: a value of no parameter", id) }
+            // One parameter, not a list of them.
+            let n = mapped(node.subs)
+            if n.isNone { throw error("internal error: a value of no parameter", id) }
             var s = NsilInstSpec(.typeValueInst)
             s.types = [lowered(t)]; s.formalTypes = [formal(n)]
             return SgnRValue(t, SgnValue(try value(s)))
@@ -439,6 +452,14 @@ extension SgnFunction {
     }
 
     /// emitInlineArrayLiteral
+    /// What `consume` of something in memory gives: the checker for noncopyable values makes a move of the copy.
+    private func moved(_ a: Value, _ given: SgnAddressInit? = nil) throws(SgnError) -> SgnValue {
+        let to: SgnAddressInit
+        if let given { to = given } else { to = try temporaryInit(a.bridged.getType().getObjectType()) }
+        if a.bridged.getType().isMoveOnly() { try copyAddr(a, to.to, take: false, initialize: true) } else { try ends(.markUnresolvedMoveAddrInst, [a, to.to]) }
+        try to.finish(self)
+        return to.managed
+    }
     private func inlineArray(_ id: Int32, _ t: SwlType) throws(SgnError) -> SgnValue {
         let list = body.children(id), lt = lowered(t)
         if list.isEmpty, isLoadable(lt) { return SgnValue(try simple(.uncheckedTrivialBitCastInst, [try emptyTuple()], lt)) }

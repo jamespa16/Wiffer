@@ -469,7 +469,7 @@ final class SgnEmitter {
         sema.ensureRules(for: decl)
         let me = types.param(0, 0)
         return decl.requirementSignature.filter { r in
-            r.subject != me && !(r.kind == .conformance && sema.isInvertible(r.proto!))
+            (r.subject != me || r.kind == .sameType) && !(r.kind == .conformance && sema.isInvertible(r.proto!))
         }.map { requirement($0) }
     }
 

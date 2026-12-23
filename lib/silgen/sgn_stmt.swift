@@ -709,7 +709,26 @@ extension SgnFunction {
         try join(end.block)
     }
 
+    /// The call of a builtin that is all of a `defer` (shouldUseInlineDefer).
+    private func inlineDefer(_ id: Int32) -> Int32? {
+        guard let block = body.children(id).first else { return nil }
+        let list = body[block].kind == .brace ? body.children(block) : [block]
+        guard list.count == 1, body[stripped(list[0])].kind == .call else { return nil }
+        var fn = stripped(body.child(stripped(list[0]), 0))
+        while body[fn].kind == .dotSyntaxBaseIgnored { fn = body.child(fn, 1) }
+        guard body[fn].kind == .declRef, body[fn].decl >= 0, isBuiltin(sema.decls[Int(body[fn].decl)]) else { return nil }
+        return list[0]
+    }
     private func emitDefer(_ id: Int32) throws(SgnError) {
+        if let call = inlineDefer(id) {
+            let b = body
+            return _ = push(.custom { (s, _) throws(SgnError) in
+                let saved = s.body
+                s.body = b
+                defer { s.body = saved }
+                try s.ignored(call)
+            })
+        }
         let k = try deferred(id), b = body
         try markCaptures(of: k)
         push(.custom { (s, _) throws(SgnError) in
