@@ -702,8 +702,6 @@ extension StxParser {
 
     // MARK: Swift declarations
 
-    /// The text of the Swift declaration that starts here. In printed SIL the
-    /// reader has cut the buffer to one item, so it is the rest of it.
     /// The number of the line, counted from the last one that was asked for.
     private func line(at end: Int) -> Int {
         if end < countedTo.pos || countedTo.line < baseLine { countedTo = (0, baseLine) }
@@ -712,6 +710,8 @@ extension StxParser {
         return countedTo.line
     }
 
+    /// The text of the Swift declaration that starts here. In printed SIL the
+    /// reader has cut the buffer to one item, so it is the rest of it.
     private func declarationText() throws(StxError) -> [UInt8] {
         let start = pos
         if recordsLines { declarationLines.append(line(at: pos)) }
