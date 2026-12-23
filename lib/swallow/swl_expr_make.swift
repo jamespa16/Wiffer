@@ -146,9 +146,22 @@ extension SwlExprChecker {
     /// `self`, not written.
     func implicitSelf(_ range: SwlRange) -> Int32? {
         guard let selfDecl else { return nil }
-        // Or what `[self]` calls so; not what `let self` does.
-        let captured = scopes.last { $0.name == selfDecl.name && captureNames.contains($0.decl.id) }?.decl
+        // After `[weak self]`, what `guard let self` calls so.
+        if isInWeak(closure), let near = scopes.last(where: { $0.name == selfDecl.name })?.decl, selves.unwrapped.contains(near.id) {
+            return declRef(near, SwlRange(range.start, range.start), .implicit)
+        }
+        // Or what `[self]` calls so; elsewhere not what `let self` does.
+        let captured = scopes.last { $0.name == selfDecl.name && selves.captured.contains($0.decl.id) }?.decl
         return declRef(captured ?? selfDecl, SwlRange(range.start, range.start), .implicit)
+    }
+
+    /// Whether the innermost closure, also from a local function in it, has `[weak self]`.
+    func isInWeak(_ closure: Int32) -> Bool { closure < 0 ? selves.isInWeak : weakClosures.contains(closure) }
+    /// What a local function or variable sees of it.
+    func selves(at id: Int32) -> SwlSelves {
+        var out = selves
+        out.isInWeak = isInWeak(localHome[id] ?? -1)
+        return out
     }
 
     func unresolved(_ kind: SwlNodeKind, _ name: SwlName, _ range: SwlRange, _ children: [Int32] = [], _ flags: SwlNodeFlags = []) -> Int32 {
@@ -162,6 +175,11 @@ extension SwlExprChecker {
     func make(name syntax: DeclReferenceExprSyntax, at place: SwlRange? = nil) -> Int32 {
         let range = place ?? span(syntax)
         let token = syntax.baseName
+        // The name of `if let x` isn't in the tree, and has no place of its own.
+        func error(_ syntax: DeclReferenceExprSyntax, _ message: String) -> Int32 {
+            fail(range, message)
+            return body.add(.error, range)
+        }
         switch token.tokenKind {
         case .wildcard: return body.add(.discardAssignment, range)
         case .keyword(.self):
@@ -494,11 +512,32 @@ extension SwlExprChecker {
     }
     private func makeOne(_ expr: ExprSyntax) -> Int32 {
         let id = made(expr)
+        if body[id].kind == .typeRef, !body[id].flags.contains(.implicit), !mayNameType(expr) {
+            fail(span(expr), "expected member name or initializer call after type name")
+        }
         guard context.kind == .initializer, isDelegation(expr) else { return id }
         var at = expr
         while let inner = insideDelegation(at) { at = inner }
         if at.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.base?.is(SuperExprSyntax.self) != true { delegates = true }
         return body.add(.rebindSelf, span(expr), [id])
+    }
+    /// `T.self` gives the type; `T` alone is only what is called or has members.
+    private func mayNameType(_ expr: ExprSyntax) -> Bool {
+        if expr.as(MemberAccessExprSyntax.self)?.declName.baseName.tokenKind == .keyword(.self) { return true }
+        var at = Syntax(expr)
+        while let up = at.parent {
+            if let argument = up.as(LabeledExprSyntax.self), let list = up.parent?.as(LabeledExprListSyntax.self), let place = list.parent {
+                if list.count != 1 || argument.label != nil { return false }
+                // An argument of a subscript is only a warning, for the sake of old source.
+                if place.is(SubscriptCallExprSyntax.self) { return true }
+                guard place.is(TupleExprSyntax.self) else { return false }
+                at = place
+                continue
+            }
+            if let call = up.as(FunctionCallExprSyntax.self) { return call.calledExpression.id == at.id }
+            return up.is(MemberAccessExprSyntax.self) || up.is(SubscriptCallExprSyntax.self) || up.is(GenericSpecializationExprSyntax.self)
+        }
+        return true
     }
     /// What may be around `self.init()`: `(...)`, `!`, `try` and `unsafe`.
     private func insideDelegation(_ expr: ExprSyntax) -> ExprSyntax? {
@@ -585,7 +624,7 @@ extension SwlExprChecker {
             let id = body.add(.ternary, span(e), [make(e.condition), make(e.thenExpression), make(e.elseExpression)])
             body[id].value = Int32(offset(e.questionMark.positionAfterSkippingLeadingTrivia))
             return id
-        case .inOutExpr(let e): return body.add(.inoutRef, span(e), [make(e.expression)], .explicit)
+        case .inOutExpr(let e): return make(address: e)
         case .forceUnwrapExpr(let e): return chain(body.add(.forceValue, span(e), [make(e.expression)]), e)
         case .optionalChainingExpr(let e): return chain(body.add(.bindOptional, span(e), [make(e.expression)]), e)
         case .tryExpr(let e):
@@ -778,6 +817,33 @@ extension SwlExprChecker {
         return (out, trailing == nil ? [] : .trailing)
     }
 
+    /// `&x` is an argument, or what the accessors that change something give.
+    private func make(address e: InOutExprSyntax) -> Int32 {
+        let misplaced = "'&' may only be used to pass an argument to an inout parameter"
+        func made() -> Int32 { body.add(.inoutRef, span(e), [make(e.expression)], .explicit) }
+        var at = Syntax(e), isInParens = false
+        while let up = at.parent {
+            if up.is(LabeledExprSyntax.self), let list = up.parent?.as(LabeledExprListSyntax.self), let place = list.parent {
+                if let tuple = place.as(TupleExprSyntax.self) {
+                    if list.count != 1 || list.first?.label != nil { break }
+                    at = Syntax(tuple)
+                    isInParens = true
+                    continue
+                }
+                if place.is(SubscriptCallExprSyntax.self) || place.is(KeyPathSubscriptComponentSyntax.self) { return error(e, "an inout argument cannot be passed to a subscript") }
+                // `f((&x))`: understood, but wrong.
+                if isInParens { fail(span(e), misplaced) }
+                return made()
+            }
+            if up.is(PrefixOperatorExprSyntax.self) || up.is(PostfixOperatorExprSyntax.self) || up.as(InfixOperatorExprSyntax.self)?.operator.is(BinaryOperatorExprSyntax.self) == true {
+                if isInParens { fail(span(e), misplaced) }
+                return made()
+            }
+            break
+        }
+        if context.kind == .accessor, [.modify, .mutate, .unsafeMutableAddress, .yieldingMutate].contains(context.accessorKind) { return made() }
+        return error(e, misplaced)
+    }
     private func make(call e: FunctionCallExprSyntax) -> Int32 {
         var function: Int32
         if let type = type(of: e.calledExpression) {
@@ -906,12 +972,16 @@ extension SwlExprChecker {
                     else { decl.modifiers.insert(specifier.detail?.tokenKind == .keyword(.unsafe) ? .unmanaged : .unowned) }
                 }
                 captured.append((decl, value))
-                captureNames.insert(decl.id)
+                guard let me = selfDecl, name == me.name else { continue }
+                if decl.modifiers.contains(.weak) { weakClosures.insert(index) }
+                // `[self]` of the function's own, not `[self = other]`.
+                else if body[value].kind == .declRef, body[value].decl == me.id || selves.captured.contains(body[value].decl) { selves.captured.insert(decl.id) }
             }
         }
-        let outer = closure, wasInDefer = isInDefer
-        isInDefer = false
-        defer { isInDefer = wasInDefer }
+        let outer = closure, around = (isInDefer, jumps)
+        // `break` can't leave a closure.
+        (isInDefer, jumps) = (false, [])
+        defer { (isInDefer, jumps) = around }
         inScope {
             for (decl, _) in captured { declare(decl) }
             closure = index

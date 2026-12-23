@@ -763,7 +763,8 @@ extension SwlSema {
         } else {
             type = resolve(syntax, scope)
         }
-        if types.kind(type) == .function, !escaping { type = settingEscaping(type, false) }
+        // Below `inout` it is a variable's type, which can keep it.
+        if types.kind(type) == .function, !escaping, !flags.contains(.inout) { type = settingEscaping(type, false) }
         return (type, flags)
     }
 

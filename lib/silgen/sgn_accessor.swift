@@ -5,14 +5,25 @@
 // Library Exception; swift.org), as trees of the checker's.
 
 extension SgnEmitter {
-    func accessorBody(_ a: SwlDecl) throws(SgnError) -> SwlBody {
+    /// `lazy` in a function: its storage has a type and a name of its own.
+    func isLocalLazy(_ d: SwlDecl) -> Bool { d.kind == .variable && d.isLocal && !d.isInTypeContext && d.modifiers.contains(.lazy) }
+    /// A variable of a function with accessors that nobody wrote: `lazy`, or with observers.
+    func hasLocalAccessors(_ d: SwlDecl) -> Bool {
+        d.kind == .variable && d.isLocal && !d.isInTypeContext && !d.isParameter
+            && (d.modifiers.contains(.lazy) || d.accessors.contains { $0.accessorKind == .willSet || $0.accessorKind == .didSet })
+    }
+
+    func variableName(_ d: SwlDecl) -> String { (isLocalLazy(d) ? "$__lazy_storage_$_" : "") + types.text(d.name) }
+
+    /// `first`: of a local lazy variable, a body whose root is its declaration with the value.
+    func accessorBody(_ a: SwlDecl, first: SwlBody? = nil) throws(SgnError) -> SwlBody {
         guard let d = a.storage else { throw SgnError("internal error: an accessor of nothing") }
         let kind = a.accessorKind, t = sema.valueType(of: d), storage = sema.storage(of: d)
         let isLazy = d.modifiers.contains(.lazy), isInheriting = storage.read == .inherited
         // A lazy one's getter has its first value in it, whose tree this goes on with.
         let b: SwlBody, at = SwlRange(Int(a.offset), Int(a.offset))
         if isLazy, kind == .get {
-            guard let own = sema.checkInitializer(of: d) else { throw SgnError("internal error: a lazy property without a value") }
+            guard let own = first ?? sema.checkInitializer(of: d) else { throw SgnError("internal error: a lazy property without a value") }
             b = own
         } else { b = SwlBody(owner: a, file: a.file) }
         func lvalue(_ t: SwlType) -> SwlType { types.make(.lvalue, 0, [t.id]) }
@@ -166,7 +177,8 @@ extension SgnFunction {
                 let v = self.sema.makeDecl(.variable, .empty, in: a)
                 v.type = self.type(list[1]); v.typeState = .done; v.modifiers = [.let, .implicit]
                 old = v
-                try self.emit(list[1], into: try SgnLetInit(self, v, isUninitialized: false, hasDebugValue: false))
+                let i = try SgnLetInit(self, v, isUninitialized: false, hasDebugValue: false)
+                try self.scope { () throws(SgnError) in try self.emit(list[1], into: i) }
             }
             if let before { try self.observe(before, [value]) }
             try self.emitStatement(list[0])
@@ -187,7 +199,7 @@ extension SgnFunction {
                 me = .node(body.add(.inoutRef, at: p, [p], type: types.make(.lvalue, 1, [d.type.id])))
             } else { me = .node(ref(d, d.type)) }
         }
-        let k = e.constant(.function, a)
+        let k = try localFunction(a) ?? e.constant(.function, a)
         _ = try call(callee(.constant(k), k, e.identity(owner)), me, values.compactMap { $0 }.map { .node(ref($0, $0.type)) }, .void, .none)
     }
 }

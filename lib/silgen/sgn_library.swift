@@ -70,20 +70,22 @@ extension SgnEmitter {
         guard c.isConcrete() else { return }
         let root = c.isSpecializedConformance() ? c.getGenericConformance() : c
         guard let key = root.opaqueValue, let own = conformanceOrigin.removeValue(forKey: key), hasTable(own.proto), let m = own.context.module, m !== programModule else { return }
-        within(m) { attempt("\(sema.fullName(own.nominal)): \(types.text(own.proto.name))") { () throws(SgnError) in try witnessTable(own) } }
+        within(m) { attempt("\(sema.fullName(own.nominal)): \(types.text(own.proto.name))", at: own.context) { () throws(SgnError) in try witnessTable(own) } }
     }
     private func loadTable(_ d: ClassDecl) {
         guard let own = nominalOrigin[SwiftObject(d)], let m = own.module, m !== programModule, visited.insert(own.id).inserted else { return }
-        within(m) { attempt(sema.fullName(own)) { () throws(SgnError) in try vtable(own) } }
+        within(m) { attempt(sema.fullName(own), at: own) { () throws(SgnError) in try vtable(own) } }
     }
     /// A noncopyable type's `deinit`, once the type is known.
     func deinitializer(_ d: SwlDecl) {
         guard isOnDemand, d.kind == .struct || d.kind == .enum, d.module !== programModule, let x = d.members.first(where: { $0.kind == .deinitializer }), visited.insert(d.id).inserted else { return }
         module.setDeinit(nominal(d), function(constant(.deallocator, x)))
     }
-    func attempt(_ what: String, _ body: () throws(SgnError) -> Void) {
+    /// `d`: where an error is that doesn't say so itself.
+    func attempt(_ what: String, at d: SwlDecl, _ body: () throws(SgnError) -> Void) {
         do throws(SgnError) { try body() } catch {
             var e = error
+            if e.file < 0 { e.file = d.file; e.offset = d.offset }
             e.message += " [\(what)]"
             errors.append(e)
         }

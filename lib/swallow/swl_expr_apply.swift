@@ -28,6 +28,22 @@ extension SwlExprChecker {
                   body[value].kind != .ifExpr, body[value].kind != .switchExpr else { continue }
             body.setChildren(node, [value])
         }
+        for (closure, type) in closureInfo { returnVoid(from: body.closures[Int(closure)].node, result(simplify(type))) }
+    }
+
+    /// In a closure of several statements whose result is a `()?`, `return` returns a `()`,
+    /// and so does its end. (addImplicitVoidReturn)
+    private func returnVoid(from closure: Int32, _ type: SwlType) {
+        guard object(type) != nil, withoutOptionals(type) == .void, !body[closure].flags.contains(.single) else { return }
+        func value(at place: Int32) -> Int32 { coerce(make(.tuple, [], .void, at: place), type) }
+        let statements = body.children(closure)
+        var stack = statements
+        while let at = stack.popLast() {
+            if body[at].kind == .returnStmt, body[at].first < 0 { body.setChildren(at, [value(at: at)]) }
+            else if body[at].kind.isStatement, body[at].kind != .localDecl { stack += body.children(at) }
+        }
+        if statements.last.map({ body[$0].kind == .returnStmt }) == true { return }
+        body.setChildren(closure, statements + [make(.returnStmt, [value(at: closure)], .none, at: closure)])
     }
 
     /// The best there is may still need a conformance that Embedded Swift doesn't have.
@@ -458,7 +474,8 @@ extension SwlExprChecker {
             body[id].type = lvalue(rvalue(o.type))
             return load(id)
         }
-        return forced(id, o.loc.node)
+        // What a function gives is forced where it is called.
+        return d.kind == .variable ? forced(id, o.loc.node) : id
     }
     private func isLet(_ decl: Int32) -> Bool { decl >= 0 && sema.decls[Int(decl)].kind == .variable && sema.decls[Int(decl)].modifiers.contains(.let) }
     private func isInitializable(_ d: SwlDecl, _ id: Int32) -> Bool {
@@ -827,7 +844,7 @@ extension SwlExprChecker {
         body[id].type = o.opened.isNone ? declared(o, d, result(function)) : inside(o, d, result(sema.interfaceType(of: d)), result(function))
         body[id].flags.formUnion(isSuper ? .viaSuper : [])
         body.setChildren(id, [base] + list)
-        return forced(o.opened.isNone ? covariant(id, result(function)) : close(id, id), id)
+        return forced(close(o.opened.isNone ? covariant(id, result(function)) : id, id), id)
     }
 
     // MARK: All kinds

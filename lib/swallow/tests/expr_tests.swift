@@ -7,7 +7,7 @@ private let swlExprCases = "lib/swallow/tests/expr/"
 func swlExprTests(_ t: Tests) {
     let stdlib = swlTreeFiles().filter { $0.hasPrefix("vendor/swift-stdlib/") }.compactMap { path in t.readFile(path).map { SwlSource(path: path, bytes: $0) } }
     t.section("checker: bodies")
-    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs"] { swlTestBodies(t, stdlib, name) }
+    for name in ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps"] { swlTestBodies(t, stdlib, name) }
     t.section("checker: errors in bodies")
     swlTestErrors(t, stdlib, swlExprCases + "errors.swift") { $0.expressionFacts(of: $0.modules[2], { _ in }) }
     // The statements of a main file see what is private to it.
@@ -21,6 +21,10 @@ func swlExprTests(_ t: Tests) {
     t.equal(swlErrors(program), "", "private declarations in a main file")
     t.section("checker: bodies in every place")
     swlTestPlaces(t, stdlib)
+    t.section("checker: the kernel's header")
+    swlTestBridge(t)
+    t.section("checker: which self")
+    swlTestSelves(t, stdlib)
     t.section("checker: closures in closures")
     swlTestNestedClosures(t, stdlib)
     t.section("checker: hostile bodies")
@@ -193,6 +197,63 @@ private struct SwlNestedClosures {
     }
 }
 
+/// shims/Bridge.swift has the functions of bridge.h, all and no others.
+private func swlTestBridge(_ t: Tests) {
+    /// The names after which there is a `(`, of the lines that `start` begins.
+    func names(_ path: String, _ start: String) -> [String] {
+        guard let text = t.readFile(path) else { return [] }
+        let mark = Array(start.utf8)
+        return text.split(separator: 10).filter { $0.starts(with: mark) }.compactMap { line -> String? in
+            guard let end = line.dropFirst(mark.count).indices.first(where: { line[$0] == 0x28 && line[$0 - 1] != 0x5f && line[$0 - 1] != 0x28 }) else { return nil }
+            return String(decoding: line[..<end].split(separator: 0x20).last ?? [], as: UTF8.self)
+        }.sorted()
+    }
+    let c = names("bridge.h", "static inline "), ours = names("lib/swallow/shims/Bridge.swift", "@_extern(c) public ")
+    t.check(c.count > 50, "bridge.h", "\(c.count) functions")
+    t.equal(ours.joined(separator: " "), c.joined(separator: " "), "shims/Bridge.swift and bridge.h")
+}
+
+/// Which variable a `self` that isn't written is: the facts only have its name and type.
+/// What is expected is from swiftc's `-dump-ast`; `m` is the method's own.
+private func swlTestSelves(_ t: Tests, _ stdlib: [SwlSource]) {
+    let source = """
+        final class D { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; init() {}
+         func p() { on = { [self] _ in func z() { m(k) }; z(); let q = { m(1) }; q() } }
+         func q() { on = { [unowned self] _ in func z() { m(k) }; z(); [1].forEach { m($0) } } }
+         func r() { on = { [weak self] _ in guard let self else { return }; func z() { func y() { m(1) }; y() }; z() } }
+         func s() { on = { [weak self] _ in guard let self else { return }; let f: () -> Int = { [weak self] in guard let self else { return 1 }; return k }; _ = f() } }
+         func t() { on = { [weak self] _ in guard let self else { return }; u(k); lazy var z = k; _ = z; var w: Int { k }; _ = w } }
+         func v() { [1].forEach { [weak self] n in m(n); _ = self } }
+        }
+        func u(_ x: @autoclosure @escaping () -> Int) {}
+        """
+    let expected = "2:13 m, 2:43 21, 2:45 21, 2:66 21, 3:13 m, 3:51 29, 3:53 29, 3:78 29, 4:13 m, 4:91 47, 5:13 m, 5:146 115, 6:13 m, 6:71 47, 6:88 47, 6:111 47, 7:44 m"
+    let bytes = Array(source.utf8), sema = swlSema(stdlib, SwlSource(path: "t.swift", bytes: bytes)), module = sema.modules[2]
+    func place(_ offset: Int) -> (line: Int, column: Int) {
+        let before = bytes[..<offset]
+        return (before.filter { $0 == 10 }.count + 1, offset - (before.lastIndex(of: 10) ?? -1))
+    }
+    sema.checkAll(module)
+    var found: [(at: Int, text: String)] = []
+    for d in sema.decls where d.kind == .function && d.module === module && !d.isLocal {
+        guard let body = sema.checkBody(of: d), let me = body.selfDecl else { continue }
+        var bodies = [body]
+        while let b = bodies.popLast() {
+            bodies += b.nested
+            var stack = b.root < 0 ? [] : [b.root]
+            while let id = stack.popLast() {
+                let n = b[id]
+                stack += b.children(id)
+                guard n.kind == .declRef, n.flags.contains(.implicit), n.decl >= 0, sema.decls[Int(n.decl)].name == me.name else { continue }
+                let at = place(Int(n.start)), to = place(Int(sema.decls[Int(n.decl)].offset))
+                found.append((Int(n.start), "\(at.line):\(at.column) " + (n.decl == me.id ? "m" : "\(to.column)")))
+            }
+        }
+    }
+    t.equal(swlErrors(sema), "", "which self: errors")
+    t.equal(found.sorted { $0.at < $1.at }.map(\.text).joined(separator: ", "), expected, "which self")
+}
+
 /// A goal inside a closure is solved long before what is around it, and what is kept of it
 /// must not name type variables of its own.
 private func swlTestNestedClosures(_ t: Tests, _ stdlib: [SwlSource]) {
@@ -355,8 +416,8 @@ private func swlTestExprFuzz(_ t: Tests, _ stdlib: [SwlSource]) {
     func number(_ name: String) -> Int? { getenv(name).flatMap { Int(String(cString: $0)) } }
     let long = number("WIFFER_SWALLOW_EXPR_FUZZ")
     let count = long ?? 300, batch = 25
-    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
-    t.equal(seeds.count, 12, "seeds")
+    var seeds = ["calls", "statements", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "names", "programs", "gaps", "errors"].compactMap { hostReadFile(swlExprCases + $0 + ".swift") }
+    t.equal(seeds.count, 13, "seeds")
     var random = TestRandom(seed: UInt64(truncatingIfNeeded: number("WIFFER_SWALLOW_SEED") ?? 0x5e8))
     // One in four starts from closures in closures.
     for i in 0..<4 {

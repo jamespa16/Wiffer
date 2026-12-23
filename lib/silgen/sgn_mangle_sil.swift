@@ -4,13 +4,13 @@
 // with Runtime Library Exception; swift.org).
 
 extension BridgedASTType {
-    /// Whether a function type of SIL is anywhere in it.
+    /// Whether a function type of SIL, or a metatype in one of its representations, is anywhere in it.
     var sgnHasLoweredFunction: Bool {
         var list = [self], next = 0
         while next < list.count {
             let n = list[next].node
             next += 1
-            if n.kind == .silFunction { return true }
+            if n.kind == .silFunction || n.kind == .metatype && n.a != 0 { return true }
             if n.kind == .function { continue }
             list += n.children
             if list.count > 10_000 { return true }
@@ -53,8 +53,9 @@ extension SgnEmitter {
     /// Nil if it has something that isn't known here.
     func mangled(thunk from: BridgedASTType, _ to: BridgedASTType, _ sig: SwlSignature?) -> String? {
         var m = SgnMangler(names), isGood = true
-        m.lowered(from, sig, self, &isGood, 0)
-        m.lowered(to, sig, self, &isGood, 0)
+        // Associated types always with their protocols, as if there were no signature.
+        m.lowered(from, nil, self, &isGood, 0)
+        m.lowered(to, nil, self, &isGood, 0)
         m.signature(sig)
         m.op("TR")
         return isGood ? m.text : nil
@@ -72,6 +73,9 @@ extension SgnMangler {
         }
         switch n.kind {
         case .silFunction: function(n.function!, sig, e, &isGood, depth)
+        case .metatype:
+            lowered(n.children[0], sig, e, &isGood, depth + 1)
+            op(n.a == 1 ? "XMt" : n.a == 2 ? "XMT" : "XMo")
         case .tuple:
             var isFirst = true
             for (i, c) in n.children.enumerated() {
@@ -162,7 +166,12 @@ extension SgnMangler {
         }
         if !pattern.isEmpty() {
             let g = pattern.map == nil ? BridgedGenericSignature() : pattern.signature
-            guard !g.isNull, g.node.requirements.isEmpty else { isGood = false; return }
+            guard !g.isNull else { isGood = false; return }
+            for r in g.node.requirements {
+                guard case .layout(let p, let name, isClass: true) = r, p.node.kind == .genericParam else { isGood = false; return }
+                parameterIndex("Rl", p.node.a, p.node.b)
+                op(name.isEmpty ? "C" : "D")
+            }
             // They aren't known to be Copyable, Deinitable or Escapable.
             for p in g.node.params {
                 for bit in [0, 2, 1] {

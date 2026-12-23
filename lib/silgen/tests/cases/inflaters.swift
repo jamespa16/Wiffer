@@ -1,0 +1,8 @@
+// A reader of bits with Huffman codes and a typed error.
+struct Dec { let b: [UInt8]; var p = 0, bit: UInt32 = 0, n = 0
+ enum E: Error { case end, bad(at: Int) }
+ mutating func bits(_ k: Int) throws(E) -> Int { while n < k { guard p < b.count else { throw .end }; bit |= UInt32(b[p]) << UInt32(n); p += 1; n += 8 }; defer { bit >>= UInt32(k); n -= k }; return Int(bit & (1 << UInt32(k) - 1)) }
+ struct Huff { var count = [UInt16](repeating: 0, count: 16), sym: [UInt16] = []; init(_ l: ArraySlice<UInt8>) { sym = Array(repeating: 0, count: l.count); for x in l { count[Int(x)] += 1 }; var off = [UInt16](repeating: 0, count: 16); for i in 1..<15 { off[i + 1] = off[i] + count[i] }; for (i, x) in l.enumerated() where x != 0 { sym[Int(off[Int(x)])] = UInt16(i); off[Int(x)] += 1 } } }
+ mutating func sym(_ h: Huff) throws(E) -> Int { var c = 0, f = 0, i = 0; for l in 1...15 { c |= try bits(1); let k = Int(h.count[l]); if c - k < f { return Int(h.sym[i + c - f]) }; i += k; f = (f + k) << 1; c <<= 1 }; throw .bad(at: p) }
+ mutating func run() throws(E) -> [UInt8] { var o: [UInt8] = [], last = false; repeat { last = try bits(1) == 1; switch try bits(2) { case 0: bit = 0; n = 0; guard p + 4 <= b.count else { throw .end }; let l = Int(b[p]) | Int(b[p + 1]) << 8; p += 4; o += b[p..<min(p + l, b.count)]; p += l; case 1: let h = Huff([UInt8](repeating: 5, count: 32)[...]); o.append(UInt8(truncatingIfNeeded: try sym(h))); case let k: throw .bad(at: k) } } while !last; return o } }
+func a(_ b: [UInt8]) -> Int { var d = Dec(b: b); do throws(Dec.E) { return try d.run().count } catch { return switch error { case .end: -1; case .bad(let at): -2 - at } } }

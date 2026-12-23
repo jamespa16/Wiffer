@@ -76,6 +76,17 @@ extension SgnFunction {
         var s = SgnShape()
         s.params = types.functionParams(t)
         s.result = types.typeOperand(t, 0)
+        // A tuple that is a generic parameter's stays in one piece.
+        if let f = v.type.ast.node.function, isTuple(s.result) || s.params.contains(where: { isTuple($0.type) }) {
+            if let r = nsilResultTypes(v.type.ast).first, r.sgnIsTuple { s.result = types.anyError }
+            let own = Array(nsilArgumentTypes(v.type.ast, module.hasLoweredAddresses).suffix(f.parameters.count))
+            var at = 0
+            for (i, p) in s.params.enumerated() where at < own.count {
+                if isTuple(p.type), !own[at].sgnIsTuple { at += leafCount(p.type); continue }
+                if isTuple(p.type) { s.params[i].type = types.anyError }
+                at += 1
+            }
+        }
         s.thrown = thrown(by: t)
         return SgnCallee(target: .value(v), shape: s, type: v.type.ast, substitutions: BridgedSubstitutionMap())
     }
@@ -123,6 +134,7 @@ extension SgnFunction {
                 if flags.contains(.inout), case .node(let id) = a {
                     var l = try lvalue(id, .readWrite)
                     l.position = body[id].start
+                    l.place = place(id)
                     a = .place(l)
                 }
                 delayed.append((k, a, pattern, flags))
@@ -177,9 +189,25 @@ extension SgnFunction {
 
     /// A noncopyable value that is only lent: it stays where it is.
     func isBorrowedPlace(_ id: Int32) -> Bool {
-        let s = stripped(id), n = body[s]
-        guard n.kind == .load || n.kind == .memberRef || n.kind == .subscriptRef || n.kind == .borrow || n.kind == .declRef && sema.decls[Int(n.decl)].kind == .variable else { return false }
-        return n.kind == .borrow || isMoveOnly(type(s))
+        var at = stripped(id), isForced = false, isLoaded = false
+        while true {
+            let k = body[at].kind
+            if k == .forceValue, !isForced { isForced = true } else if k == .load, !isLoaded { isLoaded = true } else { break }
+            at = stripped(body.child(at, 0))
+        }
+        // Through what is only a part (findStorageReferenceExprForBorrow).
+        var isPart = false
+        while [.forceValue, .bindOptional, .tupleElement].contains(body[at].kind) { at = stripped(body.child(at, 0)); isPart = true }
+        let n = body[at]
+        switch n.kind {
+        case .borrow: return true
+        case .memberRef, .subscriptRef: return isMoveOnly(type(at))
+        case .declRef:
+            let d = sema.decls[Int(n.decl)]
+            // What isn't in memory is a value, which is lent as others are.
+            return d.kind == .variable && (isLoaded || isForced || isPart || e.isGlobal(d)) && isMoveOnly(type(at))
+        default: return false
+        }
     }
 
     /// A noncopyable variable that is given up (tryEmitConsumedMoveOnly).
@@ -194,6 +222,9 @@ extension SgnFunction {
             return t.isAddress() ? v : managed(try load(v.value!, take: true))
         }
         if case .place(let l) = a {
+            let here = location
+            defer { location = here }
+            move(to: l.place)
             return try addressOf(l, as: t)
         }
         if case .node(let id) = a, isBorrowedPlace(id) {
@@ -201,7 +232,7 @@ extension SgnFunction {
             // The move checker turns the copy into a borrow.
             // Memory for a value that is only lent: for as long as the access.
             if !v.isAddress, t.isAddress(), !v.hasCleanup, v.type.isMoveOnly() { return try adjusted(try inMemory(v, untilThen: true), t, c) }
-            if v.isAddress, !t.isAddress(), body[stripped(id)].kind == .load { return try formal(managed(try load(v.value!))) }
+            if v.isAddress, !t.isAddress(), [.load, .forceValue].contains(body[stripped(id)].kind) { return try formal(managed(try load(v.value!))) }
             return try adjusted(v, t, c)
         }
         // A pointer's access lasts until the call is over.
@@ -211,70 +242,100 @@ extension SgnFunction {
     func isConsumed(_ c: BridgedArgumentConvention) -> Bool { c == .Direct_Owned || c == .Indirect_In }
 
     /// The type for a closure that becomes a `t`: a function, or one in an optional.
-    private func functionInside(_ t: BridgedType) -> BridgedType? {
+    func functionInside(_ t: BridgedType) -> BridgedType? {
         var p = t.getObjectType()
         while p.ast.isOptional() { p = p.getEnumCasePayload(someIndex, fb) }
         return p.ast.isLoweredFunction() ? t.getObjectType() : nil
     }
 
     /// The value for one SIL parameter.
-    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false) throws(SgnError) -> SgnValue {
+    func argument(_ a: SgnArg, _ t: BridgedType, _ c: BridgedArgumentConvention, isDelayed: Bool = false, isPart: Bool = false, isElement: Bool = false, isErased: Bool = false, place: Value? = nil) throws(SgnError) -> SgnValue {
         let v: SgnValue
         switch a {
         case .value(let r):
-            let x = try single(r)
+            // Another abstraction: the memory comes first, a tuple's before the tuple.
+            var to: SgnAddressInit?
+            if t.isAddress(), t.getObjectType().sgnIsTuple, isTuple(r.type), isLoadable(t), t.getObjectType() != lowered(r.type).getObjectType(), r.values.count == leafCount(r.type) { to = try temporaryInit(t.getObjectType()) }
+            var x = try single(r)
+            let isStored = t.isAddress() && !x.isAddress && x.value != nil && x.type != t.getObjectType() && !t.sgnIsTuple && isLoadable(t)
+            if isStored { to = try temporaryInit(t.getObjectType()) }
             // An initialiser's own parameter that it passes on is lent for the call.
             if let a = x.value as? FunctionArgument, !x.hasCleanup, a.bridged.getOwnership() == .Owned {
                 let b = try beginBorrow(a)
                 push(.endBorrow(b))
-                v = SgnValue(b)
-            } else { v = x }
+                x = SgnValue(b)
+            } else if let a = x.value as? TupleInst, !x.hasCleanup, isTuple(r.type) {
+                // A tuple of parameters that an inherited initialiser passes on: a copy, taken apart.
+                if !isTrivial(a), a.bridged.getOwnership() == .Owned {
+                    let b = try beginBorrow(a)
+                    push(.endBorrow(b))
+                    x = managed(try copy(b))
+                }
+                x = try single(try rvalue(r.type, x))
+            }
+            if let to {
+                // A tuple as a whole.
+                try to.store(self, try plusOne(try converted(x, t)), isInit: true)
+                try to.finish(self)
+                return to.managed
+            }
+            v = x
         case .place(let l):
+            let here = location
+            defer { location = here }
+            move(to: l.place)
             if c == .Indirect_Inout || c == .Indirect_InoutAliasable { return try addressOf(l) }
             // An iterator whose `next` isn't `mutating`, as a class's.
             v = try single(try load(SgnLValue(parts: l.parts, kind: .ownedObject, type: l.type), .none))
         case .node(let id):
             var want = isConsumed(c) ? SgnWant.none : .guaranteed
-            if t.isAddress(), t.ast.isLoweredFunction() || t.ast.isOptional() || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {
+            if t.isAddress(), t.ast.isLoweredFunction() || t.ast.isOptional() || t.ast.node.kind == .metatype || t.getObjectType().sgnIsTuple, t.getObjectType() != lowered(type(id)) {
                 // Another abstraction: the memory comes first.
-                want = SgnWant(function: functionInside(t))
-                want.kept = t.getObjectType()
-                let to = try temporaryInit(t.getObjectType()), w = want
-                if t.ast.isOptional() {
-                    let i = SgnConvertedInit(to, t)
-                    want.initialization = i
-                    let w = want
-                    try evaluation { () throws(SgnError) in
-                        let v = try self.emit(id, w)
-                        if !v.isInContext { try self.into(try self.plusOne(v), i) }
-                    }
-                    return SgnValue(to.to, to.cleanup)
-                }
-                try evaluation { () throws(SgnError) in
-                    let v = try self.plusOne(try self.converted(try self.single(try self.emit(id, w)), t))
-                    if v.type.sgnIsTuple { try self.into(try self.rvalue(self.type(id), v), to) } else {
-                        try self.store(try self.forward(v), to.to)
-                        try to.finish(self)
-                    }
-                }
+                let to = try temporaryInit(t.getObjectType())
+                try emit(id, as: t, to)
                 return SgnValue(to.to, to.cleanup)
             }
-            want.function = functionInside(t)
+            // The other elements are ignored once this one has been converted.
+            if isPart, !t.isAddress(), body[stripped(id)].kind == .tupleElement, functionInside(t) != nil, t != lowered(type(id)) {
+                let held = SgnResultInit()
+                try emit(id, as: t, held)
+                guard let v = held.value else { throw error("internal error: no value for a case", id) }
+                return v
+            }
+            // A closure that becomes an existential is one of its own type first.
+            if !isErased { want.function = functionInside(t) }
+            // An optional that is made here holds what is converted already, a tuple too.
+            if want.function == nil, !t.isAddress(), t.ast.isOptional(), body[stripped(id)].kind == .injectIntoOptional, t != lowered(type(id)) { want.function = t }
+            // What a function gives as it is stored isn't converted to and fro.
+            if isElement, !t.isAddress(), t.sgnIsTuple, t != lowered(type(id)) { want.kept = t; want.place = place }
             want.isPart = isPart
+            if isPart, !t.isAddress(), t.sgnIsTuple || t.ast.isMetatypeType(), want.function == nil { want.kept = t }
             // What a conversion needs ends with it, but not an element's of a literal.
-            if isConsumed(c), !isDelayed, !isElement, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
+            if isConsumed(c), !isDelayed, !isElement, !isPart, !t.isAddress(), want.function != nil, t != lowered(type(id)) {
                 let r = want
                 return try preserving { () throws(SgnError) in try self.adjusted(try self.single(try self.emit(id, r)), t, c) }
+            }
+            // The same for one that is only lent, unless it can't be kept (emitConvertedArgument).
+            if !isConsumed(c), !isElement, want.function != nil, !t.isAddress(), t != lowered(type(id)), !t.ast.isNoEscapeFunction() {
+                let r = want
+                return try preserving { () throws(SgnError) in
+                    let x = try self.single(try self.emit(id, r))
+                    let isThunk = !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && !self.isCompatible(x.type.ast, t.ast)
+                    return try self.adjusted(isThunk ? try self.plusOne(x) : x, t, c)
+                }
             }
             if isConsumed(c) || isDelayed { v = try single(try emit(id, want)) } else {
                 let r = want
                 v = try evaluation { () throws(SgnError) in
                     let x = try self.single(try self.emit(id, r))
-                    // One that needs a thunk is taken over by it.
-                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && !self.isCompatible(x.type.ast, t.ast) ? try self.plusOne(x) : x
+                    // One that is converted is taken over by that.
+                    return !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && t.ast.isLoweredFunction() && x.type.getObjectType() != t.getObjectType() ? try self.plusOne(x) : x
                 }
             }
         }
+        let place = location, end = ending
+        defer { location = place; ending = end }
+        if e.isKeepingSources, case .node(let id) = a, body[stripped(id)].kind != .defaultArgument { if id == sequence { move(to: body[id].start) } else { locate(id) } }
         return try adjusted(v, t, c)
     }
     /// In the form that the parameter has.
@@ -310,7 +371,10 @@ extension SgnFunction {
             addresses += 1
             if let i = want, try i.room(self) == st.getObjectType() {
                 s.isInContext = true
-            } else { s.address = try temporary(st) }
+            } else {
+                let a = try temporary(st)
+                s.address = st.isMoveOnly() ? try markUnresolved(a, 1) : a
+            }
         }
         out.append(s)
     }
@@ -331,7 +395,7 @@ extension SgnFunction {
     // MARK: Applying
 
     /// The function of a call; made last.
-    private func function(_ c: SgnCallee, _ me: SgnValue?) throws(SgnError) -> Value {
+    func function(_ c: SgnCallee, _ me: SgnValue?) throws(SgnError) -> Value {
         switch c.target {
         case .value(let v):
             guard v.hasCleanup, let value = v.value else { return v.value! }
@@ -400,67 +464,86 @@ extension SgnFunction {
             // A function that is a value is lent after that.
             var failed: Value?
             if case .value = c.target, let r = info.errorResult, r.convention == .Indirect { failed = try errorAddress(all[addresses]) }
+            var indirect: [Value] = [], isValue = false
+            if case .value = c.target { isValue = true }
+            // One that is a value is lent after that, too.
+            if isValue { for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } } }
             if let known { f = known } else { f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count]) }
-            var indirect: [Value] = []
-            for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } }
+            if !isValue { for s in out { if let a = s.isInContext ? try s.to!.address(self) : s.address { indirect.append(a) } } }
             if let failed { indirect.append(failed) } else if let r = info.errorResult, r.convention == .Indirect { indirect.append(try errorAddress(all[addresses])) }
+            let place = location
+            if case .node(let id)? = me, id == sequence { move(to: body[id].start) }
             let made = try raw(f, c, t, indirect, values, isNoThrow: isNoThrow)
+            location = place
             try endAccesses(to: access)
             try popCleanups(to: depth)
-            // The direct results in one piece or in parts.
-            let direct = info.results.filter { $0.convention != .Indirect }.count
-            var parts: [Value] = made
-            if direct == 0 { parts = [] } else if direct > 1 {
-                var s = NsilInstSpec(.destructureTupleInst)
-                s.operands = made
-                let tt = made[0].bridged.getType()
-                s.types = (0..<direct).map { tt.getTupleElementType($0) }
-                parts = Array(try add(s).results)
-            }
-            var leaves: [SgnValue] = [], next = 0, group = 0
-            func close(_ i: Int) throws(SgnError) {
-                while group < groups.count, groups[group].end <= i {
-                    let g = groups[group]
-                    group += 1
-                    if g.isSplit { try g.to.finish(self); continue }
-                    try self.into(try self.plusOne(SgnRValue(g.type, leaves)), g.to)
-                    leaves = []
-                }
-            }
-            // All of them are held before the first goes anywhere: that may be the way out.
-            var results: [SgnValue] = []
-            for s in out where s.address == nil && !s.isInContext {
-                guard next < parts.count else { throw error("internal error: a result is missing") }
-                let d = parts[next]
-                next += 1
-                results.append(s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d)))
-            }
-            next = 0
-            try close(0)
-            for (i, s) in out.enumerated() {
-                var v: SgnValue
-                if s.isInContext { try s.to?.finish(self); try close(i + 1); continue }
-                if let a = s.address {
-                    v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
-                } else {
-                    v = results[next]
-                    next += 1
-                }
-                v = try natural(v, s.type, kept: want.kept)
-                // It goes where it is wanted before the accesses around the call end.
-                if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else { leaves += try rvalue(s.type, v).values }
-                try close(i + 1)
-            }
-            if want.initialization != nil, !isNever(result) { return .inContext }
-            return SgnRValue(result, leaves)
+            return try self.received(made, info, out, groups, result, want)
         }
+    }
+    /// What a call returned, put where it is wanted. Apart from the call, whose frame is on the
+    /// stack for each call in a call's arguments.
+    @inline(never)
+    private func received(_ made: [Value], _ info: NsilFunctionInfo, _ out: [SgnResultSlot], _ groups: [SgnResultGroup], _ result: SwlType, _ want: SgnWant) throws(SgnError) -> SgnRValue {
+        // The direct results in one piece or in parts.
+        let direct = info.results.filter { $0.convention != .Indirect }.count
+        var parts: [Value] = made
+        if direct == 0 { parts = [] } else if direct > 1 {
+            var s = NsilInstSpec(.destructureTupleInst)
+            s.operands = made
+            let tt = made[0].bridged.getType()
+            s.types = (0..<direct).map { tt.getTupleElementType($0) }
+            parts = Array(try add(s).results)
+        }
+        var leaves: [SgnValue] = [], next = 0, group = 0
+        func close(_ i: Int) throws(SgnError) {
+            while group < groups.count, groups[group].end <= i {
+                let g = groups[group]
+                group += 1
+                if g.isSplit { try g.to.finish(self); continue }
+                try into(try plusOne(SgnRValue(g.type, leaves)), g.to)
+                leaves = []
+            }
+        }
+        // All of them are held before the first goes anywhere: that may be the way out.
+        var results: [SgnValue] = []
+        for s in out where s.address == nil && !s.isInContext {
+            guard next < parts.count else { throw error("internal error: a result is missing") }
+            let d = parts[next]
+            next += 1
+            results.append(s.isOwned ? managed(d) : isTrivial(d) ? SgnValue(d) : managed(try copy(d)))
+        }
+        next = 0
+        try close(0)
+        for (i, s) in out.enumerated() {
+            var v: SgnValue
+            if s.isInContext { try s.to?.finish(self); try close(i + 1); continue }
+            if let a = s.address {
+                v = isTrivial(a) ? SgnValue(a) : SgnValue(a, push(.destroy(a)))
+            } else {
+                v = results[next]
+                next += 1
+            }
+            v = try natural(v, s.type, kept: (s.to as? SgnConvertedInit)?.type.getObjectType() ?? want.kept ?? want.function)
+            // It goes where it is wanted before the accesses around the call end.
+            if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else if out.count == 1, v.type.sgnIsTuple, v.type == want.kept {
+                if let to = want.place {
+                    try store(try forward(try plusOne(v)), to)
+                    return .inContext
+                }
+                leaves = [v]
+            } else { leaves += try rvalue(s.type, v).values }
+            try close(i + 1)
+        }
+        if want.initialization != nil, !isNever(result) { return .inContext }
+        return SgnRValue(result, leaves)
     }
     func isNever(_ t: SwlType) -> Bool { t == types.never }
 
     /// The bare call, with arguments as the function takes them and memory for its results.
-    func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value]) throws(SgnError) -> [Value] {
+    func apply(_ c: SgnCallee, _ values: [SgnValue], _ indirect: [Value], function given: Value? = nil) throws(SgnError) -> [Value] {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
-        let f = try function(c, values.last)
+        let f: Value
+        if let given { f = given } else { f = try function(c, values.last) }
         var rooms = indirect
         if let r = info.errorResult, r.convention == .Indirect { rooms.append(try errorAddress(nsilArgumentTypes(t, module.hasLoweredAddresses)[indirect.count])) }
         return try raw(f, c, t, rooms, values)
@@ -469,7 +552,7 @@ extension SgnFunction {
         let t = c.type.nsilSubstGenericArgs(c.substitutions), info = t.node.function!
         let made = try raw(try function(c, values.last), c, t, [], values, true)
         guard let token = made.last else { throw error("internal error: a coroutine without a token") }
-        let end = push(.abortOrEndApply(token))
+        let end = push(.abortOrEndApply(token, []))
         var out: [SgnValue] = []
         for (v, y) in zip(made, info.yields) { out.append(SgnValue(v, isLValue: y.convention == .Indirect_Inout)) }
         return (out, end)
@@ -484,9 +567,18 @@ extension SgnFunction {
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         let made = try raw(f, c, t, [], values, true)
         guard let token = made.last else { throw error("internal error: a coroutine without a token") }
-        let end = push(.abortOrEndApply(token))
+        let end = push(.abortOrEndApply(token, []))
         var out: [SgnValue] = []
-        for (v, y) in zip(made, info.yields) { out.append(SgnValue(v, isLValue: y.convention == .Indirect_Inout)) }
+        var lent: [Value] = []
+        for (v, y) in zip(made, info.yields) {
+            let isInout = y.convention == .Indirect_Inout
+            if !v.bridged.getType().isMoveOnly() { out.append(SgnValue(v, isLValue: isInout)); continue }
+            if v.bridged.getType().isAddress() { out.append(SgnValue(try markUnresolved(v, isInout ? 1 : 2), isLValue: isInout)); continue }
+            let b = try beginBorrow(try markUnresolved(try copy(v), 2))
+            lent.append(b)
+            out.append(SgnValue(b))
+        }
+        if !lent.isEmpty { cleanups[Int(end.index)].action = .abortOrEndApply(token, lent) }
         return (out, end)
     }
 
@@ -501,7 +593,7 @@ extension SgnFunction {
                 values[at] = SgnValue(try simple(.uncheckedOwnershipInst, [values[at].value!], v.bridged.getType()), values[at].cleanup)
             }
         }
-        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup)) }
+        for v in values where v.hasCleanup { accesses.append(SgnAccess(cleanup: v.cleanup, place: location)) }
         let f = try function(c, c.shape.me == nil ? nil : values[values.count - 1 - c.captures.count])
         guard let v = try raw(f, c, t, [], values).first else { throw error("internal error: an accessor without a result") }
         if !v.bridged.getType().isAddress() { return v.bridged.getType().isMoveOnly() ? try formal(managed(try markUnresolved(try copy(v), 2))) : SgnValue(v) }
@@ -541,17 +633,26 @@ extension SgnFunction {
     /// Hands an error to the `catch` or the caller; the value is given up.
     func rethrow(_ v: Value, isAddress: Bool) throws(SgnError) {
         guard let d = throwDest else { return try unreachable() }
+        thrownAt = ending
         let t = v.bridged.getType()
         if let to = throwAddress {
             if to === v { return try branchThroughCleanups(d, [], isUnwind: true) }
             var value = v
             if t.getObjectType() != to.bridged.getType().getObjectType() { value = try erased(t.isAddress() ? try load(v, take: true) : v, to.bridged.getType().getObjectType()) }
             if value.bridged.getType().isAddress() {
-                try copyAddr(value, to, take: true, initialize: true)
+                // A thunk loads it first, which for this one means another copy (emitApplyWithRethrow).
+                if f.nsilThunkKind != .IsNotThunk {
+                    value = try scope { () throws(SgnError) in
+                        let own = try self.temporary(value.bridged.getType().getObjectType())
+                        try self.copyAddr(value, own, take: true, initialize: true)
+                        try self.copyAddr(own, to, take: true, initialize: true)
+                        return own
+                    }
+                } else { try copyAddr(value, to, take: true, initialize: true) }
                 return try branchThroughCleanups(d, [], isUnwind: true)
             }
             // A thunk stores a value at once, other functions last.
-            if f.nsilThunkKind == .IsReabstractionThunk {
+            if f.nsilThunkKind != .IsNotThunk {
                 try store(value, to)
                 return try branchThroughCleanups(d, [], isUnwind: true)
             }
@@ -560,7 +661,8 @@ extension SgnFunction {
             return try branch(d.block)
         }
         if d.discards {
-            try destroy(v)
+            // One in memory, whatever its type.
+            if t.isAddress(), isTrivial(v) { _ = try builder().createDestroyAddr(v.bridged) } else { try destroy(v) }
             return try branchThroughCleanups(d, [], isUnwind: true)
         }
         // A temporary's room is freed on the way.
@@ -591,6 +693,8 @@ extension SgnFunction {
     func emitCall(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let children = body.children(id), t = type(id)
         let args = children.dropFirst().map { SgnArg.node($0) }
+        calls.append(id)
+        defer { calls.removeLast() }
         return try apply(children[0], args, t, want, id)
     }
 
@@ -621,6 +725,8 @@ extension SgnFunction {
             try ignored(parts[0], isMetatype: types.kind(type(parts[0])) == .metatype)
             return try apply(parts[1], args, t, want, id)
         case .closure, .autoclosure:
+            // One with a capture list is a value first (it is a CaptureListExpr).
+            if body[fn].kind == .closure, !body.closures[Int(body[fn].value)].captureList.isEmpty { break }
             // Called where it is written: its captures are only lent.
             let k = try closure(fn, lowered(type(fn)))
             let c = callee(.constant(k), k, e.identity(owner))
@@ -630,7 +736,9 @@ extension SgnFunction {
         let ft = type(fn)
         guard types.kind(ft) == .function else { throw error("internal error: a call of a value that isn't a function", id) }
         return try evaluation { () throws(SgnError) in
-            let f = try single(try emit(function, .none))
+            var called = SgnWant.none
+            called.isCalled = true
+            let f = try single(try emit(function, called))
             return try call(callee(f, ft), nil, args, t, want, isNoThrow: isNoThrow)
         }
     }
@@ -673,7 +781,8 @@ extension SgnFunction {
                 let m = SgnRValue(types.metatype(sema.substitute(sema.selfType(of: owner!), sema.contextParams(of: d), subs)), SgnValue(own))
                 return try call(callee(.constant(k), k, subs), .value(m), args, t, want, isNoThrow: isNoThrow)
             }
-            let isDynamic = owner?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base) && isDispatched(d)
+            // An initialiser isn't `final` in a final class.
+            let isDynamic = d.parent?.kind == .class && d.modifiers.contains(.required) && !isStaticMetatype(base)
             return try call(callee(isDynamic ? .classMethod(k) : .constant(k), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow)
         }
         let k = e.constant(.function, d)
@@ -714,26 +823,25 @@ extension SgnFunction {
             return try rvalue(t, v)
         }
         if isLoadable(et) {
-            var parts: [SgnValue] = []
-            let isTupled = pt.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
-            for (k, a) in args.enumerated() {
-                parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned, isPart: true))
-            }
-            var v: Value
-            if isTupled {
-                var values: [Value] = []
-                for p in parts { values.append(try forward(p)) }
-                v = try tuple(values, pt)
-            } else { v = try forward(parts[0]) }
-            v = try enumValue(et, i, v)
-            return SgnRValue(t, managed(v))
+            let v = try payload(args, d, pt)
+            return SgnRValue(t, managed(try enumValue(et, i, v)))
         }
         let v = try buffer(et, want) { (a) throws(SgnError) in
             let p = try self.enumPayload(.initEnumDataAddrInst, a, i)
-            try self.payload(args, d, into: p)
+            if self.isLoadable(pt) { try self.store(try self.payload(args, d, pt), p) } else { try self.payload(args, d, into: p) }
             try self.injectEnum(a, i)
         }
         return try rvalue(t, v)
+    }
+    /// The payload as a value.
+    private func payload(_ args: [SgnArg], _ d: SwlDecl, _ pt: BridgedType) throws(SgnError) -> Value {
+        let isTupled = pt.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
+        var parts: [SgnValue] = [], values: [Value] = []
+        for (k, a) in args.enumerated() {
+            parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned, isPart: true))
+        }
+        for p in parts { values.append(try forward(p)) }
+        return isTupled ? try tuple(values, pt) : values[0]
     }
     private func payload(_ args: [SgnArg], _ d: SwlDecl, into a: Value) throws(SgnError) {
         let t = a.bridged.getType()
@@ -750,14 +858,52 @@ extension SgnFunction {
         }
         for h in held where h.index >= 0 { try set(h, .dead) }
     }
+    /// Into memory of a type that is another abstraction of the value's own, converted on the way.
+    func emit(_ id: Int32, as t: BridgedType, _ to: SgnInit, isReturned: Bool = false) throws(SgnError) {
+        var want = SgnWant(function: functionInside(t))
+        want.kept = t.getObjectType()
+        // What is loaded is converted before its object goes.
+        if isReturned, body[id].kind == .load { return try emit(id, into: SgnConvertedInit(to, t), kept: want.kept, function: want.function) }
+        if !t.sgnIsTuple {
+            let i = SgnConvertedInit(to, t)
+            want.initialization = i
+            let w = want
+            return try evaluation { () throws(SgnError) in
+                let v = try self.emit(id, w)
+                if !v.isInContext { try self.into(try self.plusOne(v), i) }
+            }
+        }
+        if !isReturned || body[stripped(id)].kind == .tupleElement { want.place = try to.address(self) }
+        let w = want
+        try evaluation { () throws(SgnError) in
+            let r = try self.emit(id, w)
+            if r.isInContext { return try to.finish(self) }
+            let isWhole = r.values.count == 1 && r.values[0].type == t.getObjectType()
+            let v = try self.plusOne(try self.converted(try self.single(r), t))
+            guard isWhole || isReturned || self.body[self.stripped(id)].kind == .call, let a = try to.address(self) else { return try self.into(try self.rvalue(self.type(id), v), to) }
+            try self.store(try self.forward(v), a)
+            try to.finish(self)
+        }
+    }
     /// Into memory whose type may be more abstract than the value's own.
     func emit(_ a: SgnArg, original to: Value, isElement: Bool = false) throws(SgnError) { try emit(a, original: SgnAddressInit(to), isElement: isElement) }
-    func emit(_ a: SgnArg, original i: SgnInit, isElement: Bool = false) throws(SgnError) {
+    /// `isValue`: a variable's value is loaded first (emitRValueAsOrig), not copied from there to here.
+    func emit(_ a: SgnArg, original i: SgnInit, isElement: Bool = false, isValue: Bool = false) throws(SgnError) {
         guard let t = try i.room(self) else { throw error("internal error: no memory for a value") }
         switch a {
         case .node(let id):
-            if lowered(type(id)).getObjectType() == t { return try emit(id, into: i) }
-            try i.store(self, try argument(a, t, .Direct_Owned, isElement: isElement), isInit: true)
+            if lowered(type(id)).getObjectType() == t {
+                if !isValue || body[id].kind != .load { return try emit(id, into: i) }
+                let v = try emit(id, SgnWant(i))
+                if !v.isInContext { try into(try plusOne(v), i) }
+                return
+            }
+            if isElement, !isValue, !t.sgnIsTuple { return try emit(id, as: t, i) }
+            let v = try argument(a, t, .Direct_Owned, isElement: isElement, isErased: isElement && isValue, place: isElement && !isValue ? try i.address(self) : nil)
+            if v.isInContext { return try i.finish(self) }
+            // An element of a literal that has been converted is put there in pieces.
+            if isElement, !isValue, v.value is TupleInst, body[stripped(id)].kind != .call { return try into(try rvalue(type(id), v), i) }
+            try i.store(self, v, isInit: true)
         case .value(let r):
             let v = try converted(try single(r), t)
             if v.type.sgnIsTuple { return try into(try rvalue(r.type, v), i) }

@@ -1,0 +1,8 @@
+// Classes with observers, weak parents, casts and overrides.
+class View { var f: Int; weak var up: View?; private(set) var subs = [View](); lazy var name: String = "v\(f)"; init(f: Int) { self.f = f }; func add(_ v: View) { v.up?.remove(v); v.up = self; subs.append(v) }; func remove(_ v: View) { if let i = subs.firstIndex(where: { $0 === v }) { subs.remove(at: i).up = nil } }; func draw(into o: inout [String]) { for s in subs { s.draw(into: &o) } }; var size: (w: Int, h: Int) { (f, f) }; class var kind: String { "view" } }
+final class Label: View { var text: String { didSet { if text != oldValue { dirty = true } } }; var dirty = false { willSet { if newValue && !dirty { up?.f += 1 } } }; init(_ t: String) { text = t; super.init(f: t.count) }; override func draw(into o: inout [String]) { o.append(text); super.draw(into: &o) }; override var size: (w: Int, h: Int) { let s = super.size; return (s.w * 8, 16) }; override class var kind: String { super.kind + ".label" } }
+func a() -> [String] { let r = View(f: 1), l = Label("hi"); r.add(l); r.add(Label("yo")); l.text = "ho"; l.text += "!"; var o = [r.name, type(of: l as View).kind, "\(l.size.w)"]; r.draw(into: &o); r.remove(l); return o + (l.up == nil ? ["gone"] : []) }
+func b(_ v: View) -> Int { switch v { case let l as Label where l.dirty: l.text.count; case is Label: 1; default: v.subs.reduce(0) { $0 + b($1) } } }
+func c(_ v: View) -> [Label] { v.subs.compactMap { $0 as? Label }.sorted { $0.text < $1.text } }
+func d(_ v: View?) -> String { v?.up?.up?.name ?? (v as? Label)?.text ?? v.map { $0.name } ?? "-" }
+func e(_ v: View) -> () -> Int { { [unowned v, k = v.f * 2] in v.f + k } }

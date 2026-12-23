@@ -176,10 +176,11 @@ struct SldMemoryLocations {
     }
 
     private func hasUnreferenceableStorage(_ t: Type) -> Bool {
-        var work = [t], steps = 0
+        // Each type once: a struct with two of a struct with two of … has 2^n fields.
+        var work = [t], seen: Set<UnsafeRawPointer> = []
         while let t = work.popLast() {
-            steps += 1
-            if steps > 10_000 { return true }
+            guard seen.insert(UnsafeRawPointer(t.bridged.ast.type!)).inserted else { continue }
+            if seen.count > 10_000 { return true }
             if t.isTuple { for e in t.tupleElements { work.append(e) } }
             guard t.isStruct else { continue }
             // Nor one whose fields are not known.

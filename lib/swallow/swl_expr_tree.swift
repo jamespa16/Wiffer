@@ -80,6 +80,7 @@ public enum SwlNodeKind: UInt8 {
     /// Place, value.
     case assign
     case discardAssignment
+    /// `thrown` of a forceTry: what its expression can throw, or none.
     case tryExpr, forceTry, optionalTry
     case bindOptional, optionalEvaluation, forceValue
     /// `x as T`
