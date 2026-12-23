@@ -305,7 +305,7 @@ extension SgnFunction {
         queue.removeFirst()
         if v.isLValue { return v }
         if v.isAddress == isIndirect { return v }
-        return isIndirect ? try materialize(v) : try load(v.value!, .guaranteed, isGuaranteed: true)
+        return isIndirect ? try materialize(v, isMarked: true) : try load(v.value!, .guaranteed, isGuaranteed: true)
     }
     private func fill(_ to: Value, _ queue: inout [SgnValue], _ depth: Int) throws(SgnError) {
         guard depth < 50 else { throw unsupported("tuples in tuples") }

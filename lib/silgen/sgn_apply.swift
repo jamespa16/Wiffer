@@ -627,7 +627,8 @@ extension SgnFunction {
             return try branch(d.block)
         }
         if d.discards {
-            try destroy(v)
+            // One in memory, whatever its type.
+            if t.isAddress(), isTrivial(v) { _ = try builder().createDestroyAddr(v.bridged) } else { try destroy(v) }
             return try branchThroughCleanups(d, [], isUnwind: true)
         }
         // A temporary's room is freed on the way.

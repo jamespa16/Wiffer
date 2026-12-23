@@ -653,10 +653,12 @@ final class SgnFunction {
         return a
     }
     /// The value in memory (ManagedValue::materialize).
-    func materialize(_ v: SgnValue) throws(SgnError) -> SgnValue {
+    /// `isMarked`: for what checks noncopyable values, as a place of its own.
+    func materialize(_ v: SgnValue, isMarked: Bool = false) throws(SgnError) -> SgnValue {
         let value = v.value!, t = value.bridged.getType()
         if t.isAddress() { return v }
-        let a = try temporary(t)
+        var a = try temporary(t)
+        if isMarked, t.isMoveOnly() { a = try markUnresolved(a, 1) }
         if v.hasCleanup {
             try store(try forward(v), a)
             return SgnValue(a, push(.destroy(a)))

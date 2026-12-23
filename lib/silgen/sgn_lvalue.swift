@@ -263,7 +263,8 @@ extension SgnFunction {
     }
 
     /// What a member is looked up in: a place, or a value that is evaluated now (visitRec).
-    func base(_ id: Int32, _ kind: SgnAccessKind, isField: Bool = false) throws(SgnError) -> SgnLValue {
+    /// `isLent`: of a member that isn't copied (SILGenBorrowedBaseVisitor).
+    func base(_ id: Int32, _ kind: SgnAccessKind, isField: Bool = false, isLent: Bool = false) throws(SgnError) -> SgnLValue {
         let node = body[id], t = node.type
         if types.kind(t) == .lvalue || node.kind == .inoutRef { return try lvalue(id, kind) }
         let s = stripped(id), n = body[s]
@@ -272,17 +273,17 @@ extension SgnFunction {
         if isField, n.kind == .tupleElement, isLateLet(body.child(s, 0)) { return try lvalue(s, kind) }
         // A member of a noncopyable value isn't copied either.
         let isPart = (n.kind == .memberRef || n.kind == .subscriptRef) && isMoveOnly(type(body.child(s, 0)))
-        if isMoveOnly(t) || returnPlace != 0 || isPart {
+        if isMoveOnly(t) || returnPlace != 0 || isPart || isLent && n.kind == .load {
             // Noncopyable values stay where they are.
             let lent = returnPlace == 2 ? SgnAccessKind.borrowedAddress : .borrowedObject
             switch n.kind {
-            case .memberRef where !isMoveOnly(t) && returnPlace == 0, .subscriptRef where !isMoveOnly(t) && returnPlace == 0: return try lvalue(s, lent)
+            case .memberRef where !isMoveOnly(t) && returnPlace == 0, .subscriptRef where !isMoveOnly(t) && returnPlace == 0: return try member(s, lent, isLent: true)
             case .load:
                 var l = try lvalue(body.child(s, 0), .borrowedAddress)
                 l.parts.append(.borrow)
                 l.kind = .borrowedObject
                 return l
-            case .memberRef, .subscriptRef: return try lvalue(s, lent)
+            case .memberRef, .subscriptRef: return try member(s, lent, isLent: true)
             case .declRef where returnPlace == 2: return try lvalue(s, lent)
             case .declRef where sema.decls[Int(n.decl)].kind == .variable:
                 if isMutable(sema.decls[Int(n.decl)]) { return try lvalue(s, .borrowedAddress) }
@@ -352,7 +353,7 @@ extension SgnFunction {
         return !d.isParameter || !(variables[d.id].map { $0.box == nil && $0.enforcement == 0 && !d.selfFlags.contains(.inout) && !isInOut(d) } ?? true)
     }
 
-    private func member(_ id: Int32, _ kind: SgnAccessKind) throws(SgnError) -> SgnLValue {
+    private func member(_ id: Int32, _ kind: SgnAccessKind, isLent: Bool = false) throws(SgnError) -> SgnLValue {
         let node = body[id], d = sema.decls[Int(node.decl)], children = body.children(id)
         let t = objectType(type(id)), baseType = objectType(type(children[0]))
         let s = strategy(d, isDirect: node.flags.contains(.direct), kind), subs = arguments(id)
@@ -370,7 +371,7 @@ extension SgnFunction {
             for (i, c) in children.dropFirst().enumerated() { u.indices.append(try index(c, d, i, subs)) }
             return SgnLValue(parts: [.value(a, enforcement: -1, isRValue: true), .accessor(u)], kind: kind, type: t)
         }
-        var l = try base(children[0], up, isField: isField)
+        var l = try base(children[0], up, isField: isField, isLent: isLent)
         l.kind = kind; l.type = t
         switch s {
         case .storage:

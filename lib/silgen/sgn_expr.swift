@@ -201,7 +201,11 @@ extension SgnFunction {
             try ignored(child())
             if block != nil { try unreachable() }
             block = makeBlock()
-            return try rvalue(t, SgnValue(undef(isLoadable(lowered(t)) ? lowered(t) : lowered(t).getAddressType())))
+            let lt = lowered(t)
+            if isLoadable(lt) { return try rvalue(t, SgnValue(undef(lt))) }
+            let room = try temporary(lt)
+            try copyAddr(undef(lt.getAddressType()), room, take: true, initialize: true)
+            return try rvalue(t, SgnValue(room, isTrivial(lt) ? .none : push(.destroy(room))))
         case .isCast, .forcedCast, .conditionalCast: return try cast(id, want)
         case .enumIsCase: return try boolean(try isSome(try single(try emit(child(), .immediate)).value!))
         case .typeValue:
@@ -466,13 +470,26 @@ extension SgnFunction {
     private func dynamicType(_ id: Int32) throws(SgnError) -> SgnRValue {
         let c = body.child(id, 0), t = type(id), mt = lowered(t)
         let vt = lowered(type(c)), isExistential = vt.ast.isExistential()
-        return try scope { () throws(SgnError) in
-            let v = try self.single(try self.emit(c, .immediate))
-            if isExistential || vt.ast.sgnIsReference || vt.ast.isArchetype() {
+        guard isExistential || vt.ast.sgnIsReference || vt.ast.isArchetype() else {
+            try ignored(c)
+            return try metatypeValue(t)
+        }
+        func made() throws(SgnError) -> SgnRValue {
+            try evaluation { () throws(SgnError) in
+                // What is in a place is only looked at (emitMetatypeOperand).
+                var v: SgnValue
+                if self.body[c].kind == .load {
+                    v = try self.borrowedValue(try self.lvalue(self.body.child(c, 0), self.isLoadable(vt) ? .borrowedObject : .borrowedAddress))
+                    if v.isAddress, self.isLoadable(vt) {
+                        let b = try self.loadBorrow(v.value!)
+                        self.access(.endBorrow(b))
+                        v = SgnValue(b)
+                    }
+                } else { v = try self.single(try self.emit(c, .immediate)) }
                 return SgnRValue(t, SgnValue(try self.simple(isExistential ? .existentialMetatypeInst : .valueMetatypeInst, [v.value!], mt)))
             }
-            return try self.metatypeValue(t)
         }
+        return isExistential ? try made() : try scope(made)
     }
 
     // MARK: Tuples and arrays
