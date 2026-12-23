@@ -570,12 +570,11 @@ extension SgnFunction {
         if block != nil { try branch(next) }
         location = place; ending = end
         if hasElse {
-            if hasPredecessors(no.block) {
-                block = no.block
-                try emitStatement(children[n + 1])
-                moveToEnd(of: children[n + 1])
-                if block != nil { try branch(next) }
-            } else { erase(no.block) }
+            // Also if nothing leads to it.
+            block = no.block
+            try emitStatement(children[n + 1])
+            moveToEnd(of: children[n + 1])
+            if block != nil { try branch(next) }
         }
         jumps.removeLast()
         block = nil
@@ -662,7 +661,7 @@ extension SgnFunction {
         // `for var x` has no name of its own.
         func namesVar(_ n: SwlNode) -> Bool { n.kind == .namedPattern && n.decl >= 0 && !sema.decls[Int(n.decl)].modifiers.contains(.let) }
         let isVar = namesVar(binding) || binding.first >= 0 && namesVar(body[binding.first])
-        if isVar {} else if binding.kind == .namedPattern { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
+        if isVar {} else if binding.kind == .namedPattern, !node.flags.contains(.explicit) { name = "$" + types.text(sema.decls[Int(binding.decl)].name) + "$generator" }
         // var $generator = sequence.makeIterator()
         let place = location, end0 = ending, before = sequence
         defer { sequence = before }
@@ -716,25 +715,24 @@ extension SgnFunction {
         let hasPattern = !alwaysMatches(children[0]), hasCondition = body[children[2]].kind != .none
         var rest = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
         let accessOfPattern = accesses.count
-        if node.flags.contains(.explicit) || true {
-            let x = try initialization(pattern: children[0], rest)
-            try scope { () throws(SgnError) in
-                let at = self.variables[d.id]!.value
-                // A tuple is taken apart unless all of it goes to one place.
-                let place = try x.address(self), isOnePlace = !self.isTuple(element) || self.type(children[0]) == element && place != nil
-                if at.bridged.getType().isAddress(), isOnePlace, !at.bridged.getType().isMoveOnly() {
-                    try x.store(self, x is SgnIgnored ? try self.plusOne(SgnValue(at)) : SgnValue(at), isInit: false)
-                    return try x.finish(self)
-                }
-                let v = at.bridged.getType().isAddress() ? try self.plusOne(SgnValue(at)) : try self.readLet(at, .none)
-                let whole = try self.plusOne(try self.rvalue(element, v))
-                guard self.isTuple(element), self.type(children[0]) != element, let parts = try x.split(self, element) else { return try self.into(whole, x) }
-                // Without its labels: another tuple, made of the elements.
-                var made: [SgnRValue] = []
-                for one in self.elements(whole) { made.append(self.isTuple(one.type) ? SgnRValue(one.type, try self.single(one)) : one) }
-                for (one, p) in zip(made, parts) { try self.into(self.isTuple(one.type) && one.values.count == 1 ? try self.rvalue(one.type, one.values[0]) : one, p) }
-                try x.finish(self)
+        let x = try initialization(pattern: children[0], rest)
+        try scope { () throws(SgnError) in
+            let at = self.variables[d.id]!.value
+            // A tuple is taken apart unless all of it goes to one place.
+            let place = try x.address(self), isOnePlace = !self.isTuple(element) || self.type(children[0]) == element && place != nil
+            if at.bridged.getType().isAddress(), isOnePlace, !at.bridged.getType().isMoveOnly() {
+                if try self.testInPlace(children[0], rest, { () throws(SgnError) in SgnValue(at) }) { return try x.finish(self) }
+                try x.store(self, x is SgnIgnored || x is SgnRefutableInit ? try self.plusOne(SgnValue(at)) : SgnValue(at), isInit: false)
+                return try x.finish(self)
             }
+            let v = at.bridged.getType().isAddress() ? try self.plusOne(SgnValue(at)) : try self.readLet(at, .none)
+            let whole = try self.plusOne(try self.rvalue(element, v))
+            guard self.isTuple(element), self.type(children[0]) != element, let parts = try x.split(self, element) else { return try self.into(whole, x) }
+            // Without its labels: another tuple, made of the elements.
+            var made: [SgnRValue] = []
+            for one in self.elements(whole) { made.append(self.isTuple(one.type) ? SgnRValue(one.type, try self.single(one)) : one) }
+            for (one, p) in zip(made, parts) { try self.into(self.isTuple(one.type) && one.values.count == 1 ? try self.rvalue(one.type, one.values[0]) : one, p) }
+            try x.finish(self)
         }
         if hasCondition || hasPattern {
             // `if condition { body }`

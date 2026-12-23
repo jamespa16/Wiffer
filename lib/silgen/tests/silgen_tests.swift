@@ -30,7 +30,7 @@ func libTests(_ t: Tests) {
                  "arenas", "classbound", "classbound2", "combinators", "observables", "commandtables", "codecpairs", "leases", "halfwaythrows", "classtables", "leasefields",
                  "leaseuses", "lentvalues", "noncopyableclasses", "classtables2", "leasefields2", "accesses", "readoverrides",
                  "conditionalshapes", "rawpointers", "wordsandlevels", "errorflows", "dynamictypes", "nodetrees", "noncopyablerequirements", "noncopyableaccessors", "noncopyableassociated",
-                 "noncopyablechains", "labelledloops", "closurekinds", "noncopyableowners", "words", "rings", "associatedthunks"]
+                 "noncopyablechains", "labelledloops", "closurekinds", "noncopyableowners", "words", "rings", "associatedthunks", "randompatterns", "tuplesinmemory"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")

@@ -213,7 +213,9 @@ extension SgnFunction {
         var s = NsilInstSpec(.destructureTupleInst)
         s.operands = [isOwned ? try forward(v) : value]
         s.types = (0..<n).map { t.getTupleElementType($0) }
-        for (i, r) in try add(s).results.enumerated() { try use(i, isOwned ? managed(r) : SgnValue(r)) }
+        // All of them are owned before the first is used.
+        let parts = Array(try add(s).results).map { isOwned ? managed($0) : SgnValue($0) }
+        for (i, x) in parts.enumerated() { try use(i, x) }
     }
     /// One element of a tuple in memory that is only lent.
     func element(_ tuple: Value, _ i: Int) throws(SgnError) -> SgnValue {

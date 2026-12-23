@@ -317,20 +317,25 @@ extension SgnFunction {
 
     // MARK: Conditions
 
+    /// `is T` without a pattern below it looks at the value where it is
+    /// (IsPatternInitialization::tryInitializeFromStorageReference).
+    func testInPlace(_ p: Int32, _ failure: SgnJumpDest, _ operand: () throws(SgnError) -> SgnValue) throws(SgnError) -> Bool {
+        let n = body[p]
+        guard n.kind == .isPattern, n.value == SwlCastKind.value.rawValue, n.first < 0 || body[n.first].kind == .anyPattern,
+              !isMoveOnly(type(p)), isTestable(type(p), mapped(n.thrown)) else { return false }
+        try evaluation { () throws(SgnError) in
+            let v = try operand(), next = self.makeBlock()
+            try self.testBranch(v, self.type(p), self.mapped(n.thrown), next, try self.block(for: failure))
+            self.block = next
+        }
+        return true
+    }
     func emitConditions(_ list: [Int32], _ failure: SgnJumpDest) throws(SgnError) {
         for c in list {
             let node = body[c]
             if node.kind == .bindingCondition {
                 let p = body.child(c, 0), i = try initialization(pattern: p, failure)
-                // `is T` without a pattern below it looks at the value where it is
-                // (IsPatternInitialization::tryInitializeFromStorageReference).
-                if body[p].kind == .isPattern, body[p].value == SwlCastKind.value.rawValue, body[p].first < 0 || body[body[p].first].kind == .anyPattern,
-                   !isMoveOnly(type(p)), isTestable(type(p), mapped(body[p].thrown)) {
-                    try evaluation { () throws(SgnError) in
-                        let v = try self.testOperand(self.body.child(c, 1)), next = self.makeBlock()
-                        try self.testBranch(v, self.type(p), self.mapped(self.body[p].thrown), next, try self.block(for: failure))
-                        self.block = next
-                    }
+                if try testInPlace(p, failure, { () throws(SgnError) in try self.testOperand(self.body.child(c, 1)) }) {
                     try i.finish(self)
                     continue
                 }
