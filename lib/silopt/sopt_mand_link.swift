@@ -5,7 +5,7 @@
 /// SILModule::linkFunction in the mode LinkNormal.
 private struct SoptLinker {
   let manager: SoptPassManager
-  var seen: Set<SwiftObject> = [], tablesSeen: Set<UnsafeMutableRawPointer> = [], work: [SwiftObject] = []
+  var seen: Set<SwiftObject> = [], classesSeen: Set<SwiftObject> = [], tablesSeen: Set<UnsafeMutableRawPointer> = [], work: [SwiftObject] = []
   var isEmbedded: Bool { manager.options.isEmbedded }
 
   init(_ m: SoptPassManager) { manager = m }
@@ -32,6 +32,8 @@ private struct SoptLinker {
     case let r as FunctionRefBaseInst: add(r.referencedFunction)
     case is InitExistentialAddrInst, is InitExistentialRefInst, is AllocExistentialBoxInst, is InitExistentialMetatypeInst:
       if isEmbedded { for c in i.bridged.node.detail?.conformances ?? [] { link(c) } }
+    case is AllocRefInst, is AllocRefDynamicInst:
+      if isEmbedded, let d = (i as! SingleValueInstruction).type.nominal { linkTables(of: d) }
     case let b as BuiltinInst where isEmbedded:
       switch b.id {
       case .BuildOrdinaryTaskExecutorRef, .BuildOrdinarySerialExecutorRef, .BuildComplexEqualitySerialExecutorRef:
@@ -45,6 +47,15 @@ private struct SoptLinker {
       // With its initial value comes what that refers to.
       for x in g.global.staticInitializerInstructions ?? InstructionList(first: nil) { if let r = x as? FunctionRefBaseInst { add(r.referencedFunction) } }
     default: break
+    }
+  }
+
+  /// The methods of a class and of those that it inherits from.
+  private mutating func linkTables(of d: NominalTypeDecl) {
+    var next: SwiftObject? = SwiftObject(d)
+    while let c = next, classesSeen.insert(c).inserted {
+      for e in manager.module.vTable(of: c)?.entries ?? [] { add(e.implementation.function) }
+      next = BridgedDeclObj(c).Class_getSuperclassDecl().obj
     }
   }
 
@@ -72,6 +83,15 @@ private struct SoptLinker {
 }
 
 extension BridgedLinkage {
+  /// addExternalToLinkage: of a function whose body comes from the module that defines it.
+  public var withExternal: BridgedLinkage {
+    switch self {
+    case .Public: return .PublicExternal
+    case .Package: return .PackageExternal
+    case .Hidden: return .HiddenExternal
+    default: return self
+    }
+  }
   /// stripExternalFromLinkage
   var withoutExternal: BridgedLinkage {
     switch self {

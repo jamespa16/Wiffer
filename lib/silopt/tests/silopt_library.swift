@@ -139,6 +139,7 @@ final class StLibrary {
                     for a in i.attributes { if l.attributeKinds[l.ctx[a].name] == .serialized { f.bridged.node.nsilSerialized = .IsSerialized } }
                 }
             } else { f = try l.declare(i) }
+            f.bridged.node.nsilLinkage = f.bridged.node.nsilLinkage.withExternal
             if body && i.body != nil { try l.loadBody(i, f); loaded += 1; self.globals(of: f) }
             return f
         } catch { errors.append("\(name): \(error.message)") }
