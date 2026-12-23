@@ -109,7 +109,7 @@ extension SwlExprChecker {
                 if resolved(c.a) == me { out.isDelayed = true }
             case .keyPathApplication:
                 // The path's type first.
-                let value = simplify(types.tupleElements(c.b)[1].type)
+                let value = simplify(types.typeOperand(c.b, 2))
                 if types.contains(value, { $0 == me }) { out.isDelayed = true }
             case .transitivelyConforms, .checkedCast, .closureBody, .tapBody, .statementBody, .classLayout, .forEach, .arguments, .keyPath: break
             }
@@ -136,6 +136,21 @@ extension SwlExprChecker {
         }
         combineBindings(&out)
         return out
+    }
+
+    /// What constraints say of a closure's parameter by themselves.
+    func parameterBindings(of v: Int) -> [SwlType] {
+        var unused = SwlBindingSet(variable: v), potential: [SwlBinding] = []
+        let me = types.make(.variable, Int32(v))
+        for id in varLists[v] where id >= floor && states[Int(id)] != .retired {
+            let c = constraints[Int(id)]
+            switch c.kind {
+            case .bind, .equal, .bindParam, .subtype, .conversion, .argument, .operatorArgument, .optionalObject, .chainBase, .lvalueObject:
+                relational(id, c, me, vars[v].options, &unused, &potential)
+            default: break
+            }
+        }
+        return potential.map(\.type)
     }
 
     /// The types that a variable has to convert to by itself, without what others say of it.
@@ -170,7 +185,9 @@ extension SwlExprChecker {
             steps += 1
             if steps > 256 { break }
             if types.kind(t) == .variable {
-                let v = vars[find(index(t))]
+                var at = index(t)
+                while Int(vars[at].parent) != at { out = max(out, vars[at].fixedAt); at = Int(vars[at].parent) }
+                let v = vars[at]
                 if !v.fixed.isNone { out = max(out, v.fixedAt); stack.append(v.fixed) }
             } else { types.forEachOperand(t) { stack.append($0) } }
         }
@@ -190,6 +207,12 @@ extension SwlExprChecker {
                 return
             }
             if isVariable(a), vars[index(a)].closure >= 0, !vars[index(a)].isTap { out.isDelayed = true; return }
+            // `[{ }, { 1 }]`: a closure that an element of a literal's type waits for. Upstream
+            // looks at a constraint again when a closure in it has its type, but only for a
+            // variable that is one side of it, not for the `$T` of `$T.ArrayLiteralElement`:
+            // that goes on waiting, and what is in the closures is decided before it.
+            let origin = origins[Int(id)]
+            if types.kind(origin.a) == .variable, vars[index(origin.a)].closure >= 0, !vars[index(origin.a)].isTap, types.kind(origin.b) == .member { out.isDelayed = true; return }
             if c.kind == .bind || c.kind == .equal {
                 if isElement(a, of: me) { out.elementTypes.append(b) } else if isElement(b, of: me) { out.elementTypes.append(a) }
             }
@@ -371,6 +394,18 @@ extension SwlExprChecker {
         case .supertypes:
             // `(a, b)` of variables is a tuple of their values.
             if !out.mayBeLValue, types.kind(b.type) == .tuple { b.type = rvalues(b.type) }
+            func isPlain(_ d: SwlDecl) -> Bool { sema.isInvertible(d) || sema.isSendable(d) || sema.has(d, sema.names.marker) || d.name == sema.names.Error }
+            // `any C & P` where a protocol is wanted that `C` conforms to: `C`.
+            if !out.protocols.isEmpty, let whole = Optional(withoutOptionals(b.type)), types.kind(whole) == .existential,
+               types.existentialProtocols(whole).contains(where: { !isPlain(decl($0)) }) {
+                let up = superclass(whole)
+                if !up.isNone, out.protocols.contains(where: { !isPlain(decl($0)) && conforms(up, decl($0)) }) {
+                    var levels = 0, at = b.type
+                    while let inner = object(at) { at = inner; levels += 1 }
+                    b.type = up
+                    for _ in 0..<levels { b.type = optional(b.type) }
+                }
+            }
             let type = rvalue(b.type)
             if checks, !isVariableOrMember(type), !out.protocols.allSatisfy({ couldSupertypeConform(type, decl($0)) }) { out.isConflicting = true; b.kind = .exact; return }
             if !hasProperSupertypes(b.type), out.protocols.contains(where: { decl($0).name != sema.names.Error && isTransitive(decl($0)) }) { b.kind = .exact }
@@ -386,7 +421,6 @@ extension SwlExprChecker {
         default: return false
         }
     }
-
 
     private func coverLiterals(_ out: inout SwlBindingSet) {
         guard !out.literals.isEmpty else { return }
@@ -453,8 +487,12 @@ extension SwlExprChecker {
         var literal: UInt8 = 0
         for l in s.literals where l.isViable {
             let name = types.text(sema.decls[Int(l.proto)].name)
-            literal = name == "ExpressibleByArrayLiteral" || name == "ExpressibleByDictionaryLiteral" || name == "ExpressibleByStringInterpolation" ? 1 : name == "ExpressibleByFloatLiteral" ? 2 : 3
-            break
+            // The last one says it, but a collection stays one (getLiteralForScore).
+            switch name {
+            case "ExpressibleByArrayLiteral", "ExpressibleByDictionaryLiteral", "ExpressibleByStringInterpolation": literal = 1
+            case "ExpressibleByFloatLiteral": literal = 2
+            default: if literal != 1 { literal = 3 }
+            }
         }
         return Rank(values: (some == 0 ? 1 : 0, isDelayed(s) ? 1 : 0, existential ? 1 : 0, involvesVariables(s) ? 1 : 0, literal, -some))
     }
@@ -510,6 +548,9 @@ extension SwlExprChecker {
             coverLiterals(&sets[i])
             if !isViable { continue }
             let r = rank(sets[i])
+            #if SWL_TRACE
+            trace("  $\(sets[i].variable) rank \(r.values) incomplete \(isIncomplete(sets[i])) exact \(sets[i].exactCount)")
+            #endif
             guard let k = best else { best = i; bestRank = r; continue }
             if isBefore(sets[i], r, sets[k], bestRank) { best = i; bestRank = r }
         }

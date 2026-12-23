@@ -57,8 +57,10 @@ public struct SwlLoc: Hashable {
     var index: Int32 = 0
     /// Inside a function type that is being matched with another.
     var inFunction = false
-    func with(_ part: Part, _ index: Int = 0) -> SwlLoc { SwlLoc(node: node, part: part, index: Int32(index), inFunction: inFunction) }
-    func function() -> SwlLoc { SwlLoc(node: node, part: part, index: index, inFunction: true) }
+    /// What an autoclosure gives: nothing that is only a pointer during the call.
+    var inAutoclosure = false
+    func with(_ part: Part, _ index: Int = 0) -> SwlLoc { SwlLoc(node: node, part: part, index: Int32(index), inFunction: inFunction, inAutoclosure: inAutoclosure) }
+    func function() -> SwlLoc { SwlLoc(node: node, part: part, index: index, inFunction: true, inAutoclosure: inAutoclosure) }
 }
 
 /// A block with local functions or types in it (from node to node), and its variables.
@@ -106,6 +108,8 @@ final class SwlExprChecker {
     var home: [Int32: Int32] = [:]
     /// Labels of the statements around: `outer: for`.
     var hasErrors = false
+    /// The only errors are calls without `try`.
+    var lacksTry = false
     /// Local functions and types, with what is in scope where they are.
     var localIDs: [Int32] = []
     var snapshots: [Int32: SwlScopeSnapshot] = [:]
@@ -116,6 +120,8 @@ final class SwlExprChecker {
     var fallsInto: [(node: Int32, from: SwlDecl, to: SwlDecl)] = []
     /// What `let` and `var` have declared in the block being made.
     var blockNames: [SwlName] = []
+    /// Patterns with the enum's type before the dot.
+    var writtenParents: Set<Int32> = []
     var isInDefer = false
     /// `defer`s around, and those around each variable.
     var defers = 0
@@ -127,6 +133,8 @@ final class SwlExprChecker {
     /// those of the case's first pattern; and those of a global or a property.
     var patternLet: Bool?
     var patternDecls: [SwlDecl] = []
+    /// Local variables that are `weak` or `unowned`: what they hold is checked at the end.
+    var ownedLocals: [SwlDecl] = []
     var sharedDecls: [SwlDecl]?
     var existingDecls: [SwlDecl]?
     var patternSources: [Int32: SwlPatternSource] = [:]
@@ -144,6 +152,8 @@ final class SwlExprChecker {
     var resultType = SwlType.none
     /// The function's result has `some P` in it.
     var opaqueResult = SwlType.none
+    /// What this is, if a class's `Self` can't be named in it.
+    var noSelf: String?
     /// An initialiser that calls `self.init`: `let` properties can't be given a value in it.
     var delegates = false
     /// What the `return` statements so far give for it.
@@ -267,6 +277,7 @@ final class SwlExprChecker {
     /// Variables may be left over: only whether there is a contradiction matters.
     var allowsFree = false
     var totalWork = 0
+    var tupleParts = 0
     var mostWork = 0
     var depth = 0
 
@@ -286,6 +297,8 @@ final class SwlExprChecker {
     /// takes most of one: swiftc tries as much there (17,826 choices), and accepts it.
     /// The most in our programs and the stdlib is 38 thousand, in the tests 0.8 million.
     static let maxWork = 2_400_000
+    /// Elements of tuples that one body converts one by one.
+    static let maxTupleParts = 1 << 15
     static let maxVariables = 100_000
 
     init(_ sema: SwlSema, _ context: SwlDecl, _ file: SwlFile, _ body: SwlBody? = nil) {

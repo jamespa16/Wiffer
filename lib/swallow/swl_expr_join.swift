@@ -8,8 +8,15 @@ extension SwlExprChecker {
 
     /// `any Any` for a join and `Never` for a meet, with `failed`, if there is nothing better;
     /// nil if it can't be said.
+    ///
+    /// How deep it calls itself is bounded by `SwlTypes.maxDepth` (120): `SwlTypes.make` makes
+    /// no type that is deeper, whether written or put together by the solver, and gives an
+    /// error for it. How often is bounded by `maxWork`, since a type can have `maxSize` parts
+    /// and there can be many of them.
     func combine(_ op: Operation, _ a: SwlType, _ b: SwlType, _ failed: inout Bool) -> SwlType? {
         if a == b { return a }
+        work += 1
+        if work > SwlExprChecker.maxWork { return nil }
         var a = a, b = b, ka = behavior(a), kb = behavior(b)
         if ka == .unknown || kb == .unknown { return nil }
         func fail() -> SwlType { failed = true; return op == .join ? types.existential([]) : types.never }

@@ -204,6 +204,13 @@ extension SwlExprChecker {
         while true {
             simplifyAll()
             if failed || isWorse { return nil }
+            if let id = selectCaptures() {
+                retire(id)
+                openCaptures(constraints[Int(id)])
+                if failed { return nil }
+                continue
+            }
+            contractParameters()
             let parts = components()
             if parts.count > 1 { return SwlPartsStep(parts) }
             let best = bestBindings()
@@ -263,6 +270,22 @@ extension SwlExprChecker {
 
     // MARK: Components
 
+    /// A closure's parameter and what its body sees of it are one variable as soon as it
+    /// can't be `inout`: it doesn't wait for the body then (upstream's `contractEdges`).
+    private func contractParameters() {
+        for i in scopeConstraints.indices {
+            let id = scopeConstraints[i]
+            if constraints[Int(id)].kind != .bindParam || states[Int(id)] == .retired { continue }
+            let a = resolved(constraints[Int(id)].a), b = resolved(constraints[Int(id)].b)
+            if !isVariable(a) || !isVariable(b) { continue }
+            if options(a).contains(.inout) {
+                let types = parameterBindings(of: index(a))
+                if types.isEmpty || types.contains(where: { isInout($0) }) { continue }
+            }
+            retire(id)
+            merge(index(a), index(b), activates: false)
+        }
+    }
 
     private func components() -> [SwlPart] {
         var place: [Int: Int] = [:]
@@ -291,6 +314,10 @@ extension SwlExprChecker {
             if index[r] == nil { index[r] = out.count; out.append(SwlPart()) }
             out[index[r]!].vars.append(v)
         }
+        // Those that are one of them by now: ranking looks at each on its own.
+        for v in scopeVars where Int(vars[Int(v)].parent) != Int(v) {
+            if let i = place[find(Int(v))] { out[index[root(i)]!].vars.append(v) }
+        }
         for (id, at) in live {
             if at < 0 { out.append(SwlPart(constraints: [id])) } else { out[index[root(at)]!].constraints.append(id) }
         }
@@ -301,7 +328,17 @@ extension SwlExprChecker {
         varsOfConstraint(c, f)
         if c.kind == .closureBody || c.kind == .fallback {
             let i = c.kind == .closureBody ? c.extra : isVariable(simplify(c.a)) ? vars[index(simplify(c.a))].closure : -1
-            if i >= 0 { for d in body.closures[Int(i)].captures { if let t = localTypes[d.id] { variables(in: t, f) } } }
+            if i >= 0 {
+                let closure = body.closures[Int(i)]
+                for d in closure.captures { if let t = localTypes[d.id] { variables(in: t, f) } }
+                // `[x]`, `[n = x + 1]`: worked out before the body.
+                var stack = closure.captureList.map(\.value)
+                while let at = stack.popLast() {
+                    if body[at].kind == .declRef, body[at].decl >= 0, let t = localTypes[body[at].decl] { variables(in: t, f) }
+                    if body[at].kind == .closure { stack += body.closures[Int(body[at].value)].captureList.map(\.value) }
+                    stack += body.children(at)
+                }
+            }
         }
         if tapUses.isEmpty { return }
         // What a string interpolates decides its part, not the type of the string.
@@ -401,7 +438,8 @@ extension SwlExprChecker {
 
     fileprivate func bind(_ v: Int, _ b: SwlBinding) {
         work += 1
-        let type = b.literal >= 0 || isUnbound(b.type) ? openUnbound(b.type, vars[v].loc) : b.type
+        // Also `[…]?`, where there is a `nil` too.
+        let type = b.literal >= 0 || isUnbound(b.type) ? openUnbounds(in: b.type, vars[v].loc) : b.type
         if failed { return }
         if b.source >= 0, constraints[Int(b.source)].kind == .defaultable { defaulted.append(constraints[Int(b.source)].loc.node) }
         require(.bind, types.make(.variable, Int32(v)), type, vars[v].loc)
@@ -431,6 +469,7 @@ extension SwlExprChecker {
         let firstVar = Int32(vars.count)
         let hadParts = typed.count
         generate(&target)
+        if types.overflowed { failed = true }
         target.isNested = true
         targets.append(target)
         var solutions: [SwlSolution] = []
@@ -438,7 +477,8 @@ extension SwlExprChecker {
             // The variables of what is around that this mentions.
             var outer: Set<Int> = []
             for id in scopeConstraints { forEachVariable(of: constraints[Int(id)]) { if $0 < Int(firstVar) { outer.insert($0) } } }
-            _ = hadParts
+            // `let y = x` with a parameter whose type isn't known has no constraint for it.
+            for k in hadParts..<typed.count { variables(in: simplify(typed[k].type)) { if $0 < Int(firstVar) { outer.insert($0) } } }
             scopeVars = outer.sorted().map { Int32($0) } + scopeVars
             let m = mark()
             // Everything since the expression began is part of the state already.
@@ -475,6 +515,7 @@ extension SwlExprChecker {
         swlTraces = Int(body[target.node].start) <= swlTracedPlace && swlTracedPlace <= Int(body[target.node].end)
         #endif
         generate(&target)
+        if types.overflowed { failed = true }
         var solutions: [SwlSolution] = []
         if !failed {
             let m = mark()
@@ -492,6 +533,14 @@ extension SwlExprChecker {
             commit(solutions[0])
             targets.append(target)
             simplifyState()
+            // Each part can be small enough and what is made of them too large.
+            if types.overflowed {
+                types.overflowed = false
+                if target.pattern >= 0 { poison(target.pattern) }
+                body[target.node].type = .error
+                fail(target.node, "this expression's type is too large")
+                return false
+            }
             apply()
             if types.overflowed { types.overflowed = false; fail(target.node, "this expression's type is too large") }
             runMatches()

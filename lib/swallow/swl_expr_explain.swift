@@ -38,6 +38,7 @@ extension SwlExprChecker {
                     return
                 }
             }
+            if types.text(name) == "deinit" { fail(id, "deinitializers cannot be accessed"); return }
             fail(id, isType ? "type '\(shown(instance))' has no member '\(types.text(name))'" : "value of type '\(text(0))' has no member '\(types.text(name))'")
         case .binary, .prefixUnary, .postfixUnary:
             let function = body[node.first]

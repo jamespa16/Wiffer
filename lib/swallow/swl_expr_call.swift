@@ -206,13 +206,13 @@ extension SwlExprChecker {
             }
             for a in found[i] {
                 var to = param.type
-                let loc = c.loc.with(.argument, Int(a))
+                var loc = c.loc.with(.argument, Int(a))
                 let from = arguments[Int(a)].type
                 let written = argumentNode(node, Int(a))
                 if param.flags.contains(.autoclosure) {
                     if strippedKind(written) == .closure { score.add(.functionToAutoclosure) }
                     let f = resolved(to)
-                    if types.kind(f) == .function { to = result(f) }
+                    if types.kind(f) == .function { to = result(f); loc.inAutoclosure = true }
                 }
                 if param.flags.contains(.inout) { to = inout_(to) }
                 if types.kind(resolved(from)) == .lvalue, isInout(resolved(from)), !param.flags.contains(.inout), body[written].kind == .inoutRef {
@@ -492,33 +492,53 @@ extension SwlExprChecker {
             }
             var type = params[i].type
             if params[i].flags.contains(.inout) { type = inout_(type) }
+            // Parameters whose types aren't known yet stay open: the body waits for them. What
+            // the body sees is a variable of its own, so that nothing in it decides the type
+            // before everything else had its chance.
+            if closure.paramTypes[i].isNone, isVariable(resolved(type)) {
+                let inside = fresh(part, [.lvalue, .noescape])
+                require(.bindParam, type, inside, part)
+                type = inside
+            }
             setLocal(closure.params[i], type)
-            // Parameters whose types aren't known yet stay open: the body waits for them.
         }
         let type = types.function(params, result(inferred), throwing: throwsOperand(inferred), flags)
         assign(v, type)
         setClosureType(index, type)
         // The only expression of a body is one with what is around the closure.
         if body[node].flags.contains(.single), closure.captureList.isEmpty, let value = singleValue(node) {
-            let outer = (isNested, self.closure, resultType, caught)
-            defer { (isNested, self.closure, resultType, caught) = outer }
-            isNested = true
-            self.closure = index
-            caught = []
-            resultType = result(type)
-            var target = SwlGoal(node: value, wanted: resultType, purpose: .closureResult)
-            // What the closure's type tells the constraints around it comes after its own:
-            // with `Never` against what is wanted, the later one of the two is tried.
-            let waiting = worklist
-            worklist = []
-            generate(&target)
-            worklist = waiting + worklist
-            target.isNested = true
-            targets.append(target)
+            generate(value, of: index, type)
             return !failed
+        }
+        // Without a `return` that has a value it can only be `Void`, which what is around
+        // the closure may know before the body is looked at.
+        let statements = body.children(node)
+        if closure.resultType.isNone, !statements.contains(where: { returnsValue($0) }) {
+            let loc = SwlLoc(node: node, part: .closureResult)
+            if statements.isEmpty { require(.bind, result(type), .void, loc) }
+            else if isVariable(resolved(result(type))) { add(SwlConstraint(kind: .defaultable, a: result(type), b: .void, loc: loc)) }
+            if failed { return false }
         }
         add(SwlConstraint(kind: .closureBody, a: type, b: .none, loc: SwlLoc(node: node, part: .closureBody), extra: index))
         return true
+    }
+    /// The only expression of a closure whose type is `type`.
+    func generate(_ value: Int32, of index: Int32, _ type: SwlType) {
+        let outer = (isNested, self.closure, resultType, caught)
+        defer { (isNested, self.closure, resultType, caught) = outer }
+        isNested = true
+        self.closure = index
+        caught = []
+        resultType = result(type)
+        var target = SwlGoal(node: value, wanted: resultType, purpose: .closureResult)
+        // What the closure's type tells the constraints around it comes after its own:
+        // with `Never` against what is wanted, the later one of the two is tried.
+        let waiting = worklist
+        worklist = []
+        generate(&target)
+        worklist = waiting + worklist
+        target.isNested = true
+        targets.append(target)
     }
     /// `x` of `{ x }` and `{ return x }`.
     func singleValue(_ closure: Int32) -> Int32? {

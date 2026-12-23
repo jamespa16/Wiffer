@@ -149,17 +149,16 @@ Each is an error with a place, never ignored:
 
 ## Known gaps: a wrong tree without an error
 
-Valid code that the checker accepts, but not as `swiftc` does, so that the program that
-comes out is wrong or invalid. The examples are compared with `swiftc`'s typed tree.
-They don't occur in js, browse, the kernel or the stdlib, whose trees are equal.
-What was in this list and works now is in `tests/expr/gaps.swift`.
+Valid code that the checker accepts, but not as `swiftc` does. The examples are compared
+with `swiftc`'s typed tree. They don't occur in js, browse, the kernel or the stdlib,
+whose trees are equal. What was in this list and works now is in `tests/expr/gaps.swift`.
+`tools/swallow/oracle/pairs.py` finds more of them: every value where every type is
+wanted, and every pair of values, with `swiftc`'s answer for each.
 
 | Example | What goes wrong |
 |---|---|
-| `func f<T: Hashable>(_ t: T)`, `f(x)` with an `x` of type `any B & P`, where the class `B` is `Hashable` and `P` isn't | `T` is `any B & P`. `swiftc` opens the value and passes a `B`. The same in `[x: 1]` and `case x:`. |
-| `let r: Int?? = c?.p`, `return try? f()` for a result of type `Int??` | The chain or `try?` gives the outer `nil`, `swiftc`'s `.some(nil)`. Only where a variable's type or a function's result is an optional of an optional; as an argument or an element both give the outer one. |
-| `f(1.5) { x in [x, (1, i)] }` for `func f<T, U>(_ t: T, _ c: (T) -> U)` | `T` is `Any` instead of `Double`: the body of a closure decides its parameter's type before the other argument does. |
-| `struct K<T> { var o: T?; init(_ x: T) }`, `let e: Int? = K({ [n = i] y in n + y }).o?(1)` | The closure gives an `Int?` instead of an `Int`. Only with a capture list. |
+| `[c, { (x: Int) -> Int in x }]` for a `c` of type `@convention(c) (Int) -> Int`, and `["a": c, "b": { ... }]` | The elements are `(Int) -> Int` instead of `@convention(c) (Int) -> Int`, and the other way round if the closure comes first. |
+| `s as? AnyObject` for an optional `s` | Casts what is in the optional, `swiftc` the optional itself. |
 
 ## Accepted though wrong
 
@@ -169,6 +168,9 @@ a correct program means.
 - Modifiers where they don't belong: `mutating` on a class's method, `override` or
   `final` in a struct, `static` or `private` on a local, `lazy` without a value or on a
   `let`, `weak` and `unowned` on what isn't a class, `open`, `indirect`, `infix`.
+- A type that Embedded Swift doesn't have, in a type written in a body:
+  `let r: AnyHashable? = s`.
+- `x?` without a member after it, as in `x?.self`.
 - Two parameters, or two generic parameters, of the same name; two local types too.
 - Accessors that don't go together; `let` with accessors; a setter without a getter.
 - Members of protocols with bodies, or without `{ get }`; stored properties in
@@ -176,17 +178,21 @@ a correct program means.
 - Defaults of `inout` and variadic parameters; a parameter without a label after a
   variadic one; generic parameters that the signature doesn't use; operator functions
   with the wrong number of parameters or without an operator declaration.
-- A function that must not escape converted to `Any`, as in `[x, f]`; a tuple or a
-  function where an `any P` is wanted. A program with one of these is wrong when it runs.
 - Definite initialisation, exclusivity and moves are SH9's.
 - `swiftc`'s warnings.
 
 ## Limits
 
 Hostile source gives an error, never a trap or a long wait: nesting and size of files
-(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, rules looked at for
+(`SwlLimits`), steps of the solver (`maxWork`) and nodes of a body, depth and size of a type, written or
+put together by the solver (`SwlTypes.maxDepth`, `maxSize`), elements of tuples that a
+body converts (`maxTupleParts`), rules looked at for
 a generic signature (`maxRuleWork`, `maxMinimizing`), protocols inherited
 (`maxInherited`). What names a protocol whose requirements were given up isn't worked
-out again. A body needs at most 364 KB of stack in the tests; they fail at
+out again. A body needs at most 501 KB of stack in the tests; they fail at
 512 KB. An error that starts with "internal error" is a bug here, whatever the source
 is.
+
+These limits refuse some programs that `swiftc` takes: `let b = (a, a)`,
+`let c = (b, b)` and so on, 14 times, where the tuple is converted or passed, is "this
+expression's type is too large".

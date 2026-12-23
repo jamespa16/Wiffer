@@ -209,7 +209,9 @@ extension SwlSema {
             if isInvertible(proto) { return SwlExistentialFlags(rawValue: types.payload(type)).contains(inverse(proto)) ? nil : builtin }
             if isSendable(proto) { return builtin }
             let superclass = SwlType(id: types.operand(type, 0))
-            if !superclass.isNone, let found = conformance(of: superclass, to: proto) { return found }
+            // `any C & P` isn't a `C`, only `any C & Sendable` is.
+            if !superclass.isNone, types.existentialProtocols(type).allSatisfy({ isSendable(decls[Int($0)]) || isInvertible(decls[Int($0)]) || has(decls[Int($0)], names.marker) }),
+               let found = conformance(of: superclass, to: proto) { return found }
             // `any Error` conforms to Error; other protocols don't conform to themselves.
             let isSelf = proto.name == names.Error && proto.module === swift || has(proto, names.marker)
             for id in types.existentialProtocols(type) where isSelf && (id == proto.id || inherits(decls[Int(id)], from: proto)) { return builtin }

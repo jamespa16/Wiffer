@@ -29,10 +29,31 @@ func swlExprTests(_ t: Tests) {
     swlTestNestedClosures(t, stdlib)
     t.section("checker: hostile bodies")
     swlTestHostileBodies(t, stdlib)
+    t.section("checker: types that are too large")
+    swlTestSmallTypes(t, stdlib)
     t.section("checker: stack of bodies")
     swlTestBodyStack(t, stdlib)
     t.section("checker: fuzz of bodies")
     swlTestExprFuzz(t, stdlib)
+}
+
+/// Every type with more than a few parts is an error here: wherever one is made and then
+/// taken apart, as a tuple or a function, there may be none. Errors, never a trap.
+private func swlTestSmallTypes(_ t: Tests, _ stdlib: [SwlSource]) {
+    var errors = 0
+    for name in ["calls", "existentials", "values", "classes", "keypaths", "members", "casts", "opaque", "gaps"] {
+        let path = swlExprCases + name + ".swift", bytes = t.readFile(path) ?? []
+        for size in [3, 5, 8, 12, 18, 30, 60] {
+            let sema = swlSema(stdlib, SwlSource(path: path, bytes: bytes))
+            sema.checkAll(sema.modules[2])
+            sema.types.sizeLimit = size
+            sema.expressionFacts(of: sema.modules[2], { _ in })
+            errors += sema.diagnostics.count
+            t.check(size > 5 || !sema.diagnostics.isEmpty, "\(name), types of \(size) parts", "no error")
+            t.check(!sema.diagnostics.contains { $0.message.hasPrefix("internal error") }, "\(name), types of \(size) parts: no internal error", swlErrors(sema))
+        }
+    }
+    print("checker: types that are too large: \(errors) errors")
 }
 
 /// Where a body mentions the type of what is in an existential without a value that has it:
@@ -295,6 +316,11 @@ private func swlHas(_ text: String, _ part: String) -> Bool {
 private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
     func times(_ n: Int, _ separator: String, _ item: (Int) -> String) -> String { (0..<n).map(item).joined(separator: separator) }
     let nested = 60
+    let join = "func same<T>(_ a: T, _ b: T) -> T { a }\nfunc put<T>(_ a: T) -> [T] { [a] }\n"
+    /// `let a0 = Int(1); let a1 = [a0]; let a2 = [a1]`...
+    func deep(_ name: String, _ type: String, _ n: Int, _ next: (String) -> String) -> String {
+        "let \(name)0 = \(type)(1); " + times(n, "; ") { "let \(name)\($0 + 1) = " + next("\(name)\($0)") }
+    }
     let programs: [(name: String, source: String, isWrong: Bool)] = [
         ("a long sum of literals", "let a = " + times(300, " + ") { "\($0 % 10)" }, false),
         ("a long sum of variables", "func f(_ x: Int) -> Int { " + times(300, " + ") { _ in "x" } + " }", false),
@@ -331,6 +357,15 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("bytes put together", "func f(_ t: [UInt8]) -> UInt64 { return " + times(24, " | ") { "UInt64(t[\($0)]) << \($0)" } + " }", false),
         ("many local functions and variables", "func f() -> Int { " + times(3000, "; ") { "func g\($0)() -> Int { v\($0) + v\(($0 * 7) % 3000) }; let v\($0) = \($0)" } + "; return g0() }", false),
         ("closures that need each other", "func f() { let a = { b() }; let b = { a() }; _ = (a, b) }", true),
+        // What two types have in common, for types that the solver put together: up to the
+        // deepest there are (120), then too deep, and with many parts.
+        ("deep types in two bindings", join + "func f() { \(deep("a", "Int", 110) { "[\($0)]" }); \(deep("b", "Int?", 110) { "[\($0)]" }); _ = same(a110, b110) }", false),
+        ("deep types of calls in two bindings", join + "func f() { \(deep("a", "Int", 110) { "put(\($0))" }); \(deep("b", "Int?", 110) { "put(\($0))" }); _ = same(a110, b110) }", false),
+        ("deep literals in two bindings", join + "func f(_ i: Int, _ o: Int?) { _ = same(" + String(repeating: "[", count: nested) + "i" + String(repeating: "]", count: nested) + ", " + String(repeating: "[", count: nested) + "o" + String(repeating: "]", count: nested) + ") }", false),
+        ("deep functions in two bindings", join + "func f() { \(deep("a", "Int", 50) { "{ [\($0)] in \($0) }" }); \(deep("b", "Int?", 50) { "{ [\($0)] in \($0) }" }); _ = same(a50, b50) }", false),
+        ("types too deep in two bindings", join + "func f() { \(deep("a", "Int", 125) { "[\($0)]" }); \(deep("b", "Int?", 125) { "[\($0)]" }); _ = same(a125, b125) }", true),
+        ("large types in two bindings", join + "func f() { \(deep("a", "Int", 14) { "(\($0), \($0))" }); \(deep("b", "Int?", 14) { "(\($0), \($0))" }); _ = same(a14, b14) }", true),
+        ("large types in many bindings", times(60, "\n") { "struct S\($0) { init(_: Int) { } }" } + "\nfunc f() { " + times(60, "; ") { n in deep("a\(n)_", "S\(n)", 14) { "(\($0), \($0))" } } + "; _ = [" + times(60, ", ") { "a\($0)_14" } + "] }", true),
     ]
     var slowest = (0, "")
     for program in programs {

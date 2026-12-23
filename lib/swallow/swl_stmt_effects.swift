@@ -7,6 +7,8 @@ struct SwlEffects {
     let node: Int32
     let children: [Int32]
     let isTried: Bool
+    /// How many of the children count as `first`.
+    var split = 1
     var at = 0
     var first = SwlType.none, rest = SwlType.none
 }
@@ -23,26 +25,33 @@ extension SwlExprChecker {
     func thrown(in root: Int32) -> SwlType { thrown(root, isTried: true) }
 
     private func thrown(_ root: Int32, isTried: Bool) -> SwlType {
-        var open = [SwlEffects(node: root, children: body.children(root), isTried: isTried)]
+        var open = [effects(of: root, isTried)]
         while true {
             let last = open.count - 1, e = open[last]
             if e.at < e.children.count {
                 let c = e.children[e.at]
                 open[last].at += 1
-                open.append(SwlEffects(node: c, children: body.children(c), isTried: areTried(in: e)))
+                open.append(effects(of: c, areTried(in: e)))
                 continue
             }
             let out = effect(e)
             open.removeLast()
             if open.isEmpty { return out }
             let up = last - 1
-            if open[up].at == 1 { open[up].first = out } else { open[up].rest = both(open[up].rest, out) }
+            if open[up].at <= open[up].split { open[up].first = both(open[up].first, out) } else { open[up].rest = both(open[up].rest, out) }
         }
     }
-    /// Whether the children of a node are in a `try`.
+    /// A closure's capture list belongs to what is around the closure.
+    private func effects(of id: Int32, _ isTried: Bool) -> SwlEffects {
+        guard body[id].kind == .closure else { return SwlEffects(node: id, children: body.children(id), isTried: isTried) }
+        let captured = body.closures[Int(body[id].value)].captureList.map(\.value).filter { $0 >= 0 }
+        return SwlEffects(node: id, children: captured + body.children(id), isTried: isTried, split: captured.count)
+    }
+    /// Whether the next child of a node is in a `try`.
     private func areTried(in e: SwlEffects) -> Bool {
         switch body[e.node].kind {
-        case .closure, .throwStmt, .doStmt: return false
+        case .closure: return e.at < e.split && e.isTried
+        case .throwStmt, .doStmt: return false
         case .autoclosure, .tryExpr, .forceTry, .optionalTry: return true
         default: return e.isTried && !body[e.node].kind.isStatement && !body[e.node].kind.isPattern
         }
@@ -55,11 +64,12 @@ extension SwlExprChecker {
         case .closure:
             let closure = body.closures[Int(node.value)]
             let type = body[closure.node].type
+            let inner = e.rest
             throwing[id] = inner
             if !inner.isNone, types.kind(type) == .function, !functionFlags(type).contains(.throwing), checked.insert(id).inserted {
                 fail(id, "invalid conversion from throwing function to a non-throwing function type")
             }
-            return .none
+            return e.first
         case .autoclosure:
             // What a `rethrows` function's argument throws comes out of the call.
             throwing[id] = inner
@@ -101,7 +111,7 @@ extension SwlExprChecker {
                 if !e.isTried, !hasErrors, checked.insert(id).inserted { fail(id, "call can throw but is not marked with 'try'") }
             }
             return both(inner, throwsNow)
-        case .memberRef, .subscriptRef:
+        case .memberRef, .subscriptRef, .declRef:
             guard node.decl >= 0, let getter = sema.decls[Int(node.decl)].accessors.first(where: { $0.accessorKind == .get && $0.modifiers.contains(.throwing) }) else { return inner }
             let type = sema.thrownType(of: getter)
             body[id].thrown = type

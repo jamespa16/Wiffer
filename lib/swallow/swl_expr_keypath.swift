@@ -109,7 +109,7 @@ extension SwlExprChecker {
     func simplifyKeyPath(_ c: SwlConstraint) -> SwlMatchResult {
         let whole = resolvedValue(c.a)
         if isVariableOrMember(whole) { return .unsolved }
-        let ends = types.tupleElements(c.b), root = ends[0].type, value = ends[1].type
+        let root = types.typeOperand(c.b, 0), value = types.typeOperand(c.b, 2)
         if types.kind(whole) == .function {
             score.add(.functionConversion)
             let thrown = throwsOperand(whole)
@@ -133,7 +133,7 @@ extension SwlExprChecker {
         if isVariableOrMember(path) { return .unsolved }
         if types.isTypeParameter(path) || types.kind(path) == .existential { path = superclass(path) }
         guard !path.isNone, let kind = keyPathKind(path) else { return .failed }
-        let ends = types.tupleElements(c.b), root = resolved(ends[0].type), value = resolved(ends[1].type)
+        let root = resolved(types.typeOperand(c.b, 0)), value = resolved(types.typeOperand(c.b, 2))
         let any = types.existential([])
         if kind == 0 { return later(.bind, optional(any), value, c.loc) }
         let start = argument(path, 0)
@@ -165,7 +165,7 @@ extension SwlExprChecker {
         // The root of a path that is written there.
         let path = body.child(loc.node, 1)
         if body[path].kind == .keyPath, let c = constraints.last(where: { $0.kind == .keyPath && $0.loc.node == path }) {
-            require(.subtype, rvalue(base), types.tupleElements(c.b)[0].type, loc)
+            require(.subtype, rvalue(base), types.typeOperand(c.b, 0), loc)
         }
         add(SwlConstraint(kind: .keyPathApplication, a: index, b: types.tuple([(base, .empty), (element, .empty)]), loc: loc), active: true)
         return types.function([SwlParam(type: index, label: types.name("keyPath"))], element, .escaping)
@@ -200,8 +200,7 @@ extension SwlExprChecker {
             if types.kind(b.type) == .function { new.append(b); kind = 2 } else if let known = keyPathKind(b.type), known < 3 { kind = 2 }
         }
         if new.isEmpty {
-            let ends = types.tupleElements(c.b)
-            new = [SwlBinding(type: keyPathType(kind, ends[0].type, ends[1].type), kind: .fallback, source: -1)]
+            new = [SwlBinding(type: keyPathType(kind, types.typeOperand(c.b, 0), types.typeOperand(c.b, 2)), kind: .fallback, source: -1)]
         }
         s.bindings = new
         s.defaults = []
@@ -356,7 +355,7 @@ extension SwlExprChecker {
 
     func applied(keyPathSubscript id: Int32, _ o: SwlOverload, _ parts: [Int32]) -> Int32 {
         var path = rvalue(node: parts[1]), base = parts[0]
-        var type = types.functionParams(o.type)[0].type
+        var type = types.functionParams(o.type).first?.type ?? .error
         if types.isTypeParameter(type) || types.kind(type) == .existential { type = superclass(type) }
         guard let kind = keyPathKind(type) else { return fail(internal: id, "'\(sema.text(type))' is no key path") }
         // That any path is an AnyKeyPath doesn't make every path one for this value.
