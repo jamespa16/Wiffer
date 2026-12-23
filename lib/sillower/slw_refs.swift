@@ -18,6 +18,8 @@ enum SlwHelper {
     case existential(SlwExistentialHelper)
     /// A closure's entry: `SlwForwarder` has the callee and what was captured.
     case forwarder(SlwForwarder)
+    /// Copies or destroys what a key path captured.
+    case keyPathArguments(SlwCount, SlwLayout)
 }
 
 struct SlwCountKey: Hashable {
@@ -74,6 +76,16 @@ extension SlwModule {
 }
 
 extension SlwLayout {
+    /// How many calls a copy takes: one per reference and per enum.
+    func countingCalls() -> Int {
+        if isTrivial { return 0 }
+        if deinitOf != nil { return 1 }
+        switch shape {
+        case .record(let fields): return fields.reduce(0) { min(1000, $0 + $1.layout.countingCalls()) }
+        case .array(let e, let n): return min(1000, min(n, 4) * e.countingCalls())
+        default: return plainReferences()?.count ?? 1
+        }
+    }
     /// The references that a copy counts whatever the value is, if that is all there is to
     /// it: an enum is among them if all its other cases are null.
     func plainReferences(_ at: Int = 0) -> [SlwLeaf]? {
@@ -146,6 +158,11 @@ extension SlwFunctionLowering {
     /// The same in memory; a copy leaves the bytes alone.
     func count(_ op: SlwCount, _ l: SlwLayout, at address: Int32, _ offset: Int = 0, onlyFields: Bool = false) throws(SlwError) {
         if l.isTrivial { return }
+        if !inHelper, l.deinitOf == nil, case .record = l.shape, l.countingCalls() >= SlwFunctionLowering.countedByHelper {
+            // Many references: a function of their own reads them where they are.
+            f.call(m.counter(op, l, inMemory: true), try m.counterSignature(l, inMemory: true), [f.ptradd(address, Int64(offset))])
+            return
+        }
         if let r = l.plainReferences() {
             for x in r { try count(op, x.ref, f.load(.i64, address, Int64(offset + x.offset))) }
             return
@@ -215,6 +232,8 @@ extension SlwFunctionLowering {
         case .count(let op, let l, let inMemory):
             f.begin(symbol: symbol, sig: try m.counterSignature(l, inMemory: inMemory))
             f.clearsCarry = true
+            inHelper = true
+            if case .record = l.shape, inMemory { try count(op, l, at: f.arg(0)); f.ret(); return }
             guard case .enumeration(let e) = l.shape else { throw SlwError("not an enum") }
             let v: SlwValue = inMemory ? .memory(f.arg(0)) : value(try leaves(l).indices.map { f.arg($0) })
             var s = try source(v, l), targets: [(Int, CgBlockID)] = []
@@ -230,6 +249,7 @@ extension SlwFunctionLowering {
             f.start(end)
             f.ret()
         case .destroyer(let l):
+            inHelper = true
             f.begin(symbol: symbol, sig: try cg { () throws(CgError) in try m.module.signature(CgSignature(.swallow, [CgParam(.i64, .selfContext)], [])) })
             f.clearsCarry = true
             try count(.destroy, l, at: f.arg(0))
@@ -239,6 +259,7 @@ extension SlwFunctionLowering {
         case .placeCopier(let l): try runPlaceCopier(l, symbol)
         case .valueWitness(let w, let l): try run(w, l, symbol)
         case .existential(let h): try run(h, symbol)
+        case .keyPathArguments(let op, let l): try runKeyPathArguments(op, l, symbol)
         }
     }
 }

@@ -60,13 +60,29 @@ extension SlwModule {
     }
 
     /// Where the method is in the metadata of `t` and all classes derived from it.
-    func methodOffset(_ m: BridgedDeclRef, in t: BridgedASTType) throws(SlwError) -> Int64 {
+    func methodOffset(_ method: BridgedDeclRef, in t: BridgedASTType) throws(SlwError) -> Int64 {
+        let m = try tableEntry(method, in: t)
         if separate {
             // The order of the sil_vtable, which all objects have: what a class inherits is first.
             guard let k = SlwModule.methods(try vtable(t)).firstIndex(where: { $0.method.isEqualTo(m) }) else { throw SlwError("a method that isn't in the sil_vtable of " + slwName(t)) }
             return Int64(SlwModule.methodOffset + 8 * k)
         }
         return Int64(SlwModule.methodOffset + 8 * methodSlots[try root(t), default: SlwSlots()].place(m))
+    }
+
+    /// What the sil_vtable of `t` calls the method. An override that needs no entry of its own
+    /// is listed as the method that it overrides, but `class_method` can name the override.
+    /// SIL text doesn't say what overrides what, so the name must leave no choice.
+    private func tableEntry(_ m: BridgedDeclRef, in t: BridgedASTType) throws(SlwError) -> BridgedDeclRef {
+        let list = SlwModule.methods(try vtable(t))
+        if let e = list.first(where: { $0.method.isEqualTo(m) }) { return e.method }
+        let d = m.decl, same = list.filter { e in
+            let o = e.method.decl
+            return e.kind != .Normal && e.method.kind == m.kind && o.nsilNameIdentifier == d.nsilNameIdentifier
+                && o.nsilAccessorKind.isSame(d.nsilAccessorKind)
+        }
+        guard same.count == 1 else { throw SlwError("a method that isn't in the sil_vtable of " + slwName(t)) }
+        return same[0].method
     }
 
     private static func methods(_ v: NsilVTable) -> [BridgedVTableEntry] { v.entries.filter { $0.method.kind != .deallocator && $0.method.kind != .ivarDestroyer } }

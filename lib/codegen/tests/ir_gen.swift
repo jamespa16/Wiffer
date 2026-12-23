@@ -22,6 +22,8 @@ final class Gen {
     var pool = [[Int32]](repeating: [], count: 9)
     var arena: Int32 = -1
     var budget = 0
+    /// Begun and not ended here: there is no way out of the function.
+    var openCoroutines = 0
 
     struct Callee { var sym: Int32; var sig: Int32; var arenaParam: Int; var noSSE: Bool }
     var callees: [Callee] = [], coroutines: [Callee] = []
@@ -405,7 +407,8 @@ final class Gen {
     func region(_ depth: Int) {
         for _ in 0..<(1 + rng.below(opt.statements)) {
             if budget <= 0 { return }
-            switch rng.below(27) {
+            switch rng.below(28) {
+            case 27: early()
             case 24 where depth > 0: twoWaysIn(depth)
             case 25 where depth > 0: chain(depth)
             case 26: somewhere()
@@ -672,6 +675,20 @@ final class Gen {
             } else { add(t) }
         }
     }
+    /// Leaves the function in the middle of it, with an error or without, as `throw` and `return` do.
+    func early() {
+        let sig = f.signature
+        if sig.isCoroutine || openCoroutines > 0 { return }
+        let go = f.block(cold: chance(50)), on = f.block()
+        f.br(condition(), go, [], on, [])
+        f.start(go)
+        scoped {
+            op()
+            f.store(pick(.i64), arena, 72)
+            f.ret(sig.results.map { pick($0) }, threw: sig.canThrow ? (chance(70) ? f.iconst(.i1, chance(60) ? 1 : 0) : pick(.i1)) : -1)
+        }
+        f.start(on)
+    }
     func coroutine(_ depth: Int) {
         if coroutines.isEmpty { return }
         budget -= 8
@@ -679,7 +696,9 @@ final class Gen {
         let args = arguments(c)
         let r = chance(75) ? f.beginCoroutine(c.sym, c.sig, args) : f.beginCoroutine(indirect: f.symaddr(c.sym), c.sig, args)
         let n = Int32(sig.results.count)
+        openCoroutines += 1
         scoped { add(r, count: Int(n)); region(depth - 1) }
+        openCoroutines -= 1
         f.endCoroutine(r + n, r + n + 1, c.sig, unwind: chance(30))
     }
 

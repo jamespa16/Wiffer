@@ -1,4 +1,4 @@
-# 136 pass, 24 fail, 50 other: tools/swallow/embedded/run.py --update
+# 145 pass, 15 fail, 50 other: tools/swallow/embedded/run.py --update
 TBD/specializations  pass
 accessors  pass
 anyobject  pass
@@ -99,18 +99,18 @@ init-failable  pass
 init-failable-generic  pass
 init-throwing  pass
 integer-literal-to-float  pass
-keypath-internal-property-multi-module  fail not lowered: builtin: injectEnumTag: not supported   e.g. @$es7KeyPathC16_projectReadOnly4fromq_x_tFq_s0aB6BufferVXEfU0_q_SPyxGXEfU0_8MyModule5MatchV_SiTg5Tf0ns_n
+keypath-internal-property-multi-module  pass
 keypaths  pass
-keypaths-capability  fail not lowered: keypath: not supported   e.g. @$e4main4kpROs7KeyPathCyAA6AllLetVs5Int32VGyF
-keypaths-captures  fail not lowered: builtin: injectEnumTag: not supported   e.g. @$es7KeyPathC16_projectReadOnly4fromq_x_tFq_s0aB6BufferVXEfU0_q_SPyxGXEfU0_2ok5TableV_s5Int32VTg5Tf0ns_n
-keypaths-cross-module  fail not lowered: keypath: not supported   e.g. @$e4main11kpHiddenSubys15WritableKeyPathCy3Lib0C0Vs5Int32VGSiF
-keypaths-exclusivity  fail not lowered: keypath: not supported   e.g. @$e8conflict1MV4mainyyFZTf4d_n
+keypaths-capability  pass
+keypaths-captures  pass
+keypaths-cross-module  pass
+keypaths-exclusivity  fail not lowered: no such function in EmbeddedShims.h or bridge.h   e.g. @_swift_stdlib_get_return_address
 keypaths-exec  fail not lowered: keypath: the layout of the local type in #<top level code>H.c is not known   e.g. @main
-keypaths-generic-context  fail not lowered: builtin: injectEnumTag: not supported   e.g. @$es7KeyPathC16_projectReadOnly4fromq_x_tFq_s0aB6BufferVXEfU0_q_SPyxGXEfU0_4main3BoxV_s5Int32VTg5Tf0ns_n
-keypaths-hashable  fail not lowered: keypath: not supported   e.g. @main
-keypaths-offset  fail not lowered: builtin: injectEnumTag: not supported   e.g. @$es7KeyPathC16_projectReadOnly4fromq_x_tFq_s0aB6BufferVXEfU0_q_SPyxGXEfU0_6simple11HasComputedV_s5Int32VTg5Tf0ns_n
-keypaths-optional  fail not lowered: builtin: injectEnumTag: not supported   e.g. @$es7KeyPathC16_projectReadOnly4fromq_x_tFq_s0aB6BufferVXEfU0_q_SPyxGXEfU0_2ok5OuterV_AH5InnerVSgTg5Tf0ns_n
-keypaths-static  fail not lowered: keypath: not supported   e.g. @$e6simple8kpMethods7KeyPathCyAA03HasC0VSiycGyF
+keypaths-generic-context  pass
+keypaths-hashable  pass
+keypaths-offset  pass
+keypaths-optional  pass
+keypaths-static  pass
 keypaths2  pass
 keypaths3  pass
 lazy-collections  pass

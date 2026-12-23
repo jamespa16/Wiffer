@@ -219,7 +219,7 @@ extension SwlExprChecker {
                     let bare = withoutOptionals(resolved(to))
                     if pointerKind(bare) == nil, !isVariableOrMember(bare) { return .failed }
                 }
-                if let chosen, !isOp, !param.flags.contains(.variadic), let found = opening(chosen, i, to, from, written) {
+                if let chosen, !param.flags.contains(.variadic), let found = opening(chosen, i, to, from, written) {
                     // The value in it is what is passed.
                     var type = types.opened(found.existential, opening(node, Int(a)))
                     openings.append(SwlOpening(loc: loc, existential: type))
@@ -404,9 +404,18 @@ extension SwlExprChecker {
             let d = sema.decls[Int(choice.decl)]
             guard !d.kind.isStorage || d.kind == .subscript else {
                 isCommon = false
-                // A variable that can't be called.
-                let t = d.kind == .variable && localTypes[d.id] == nil && d.typeState == .done ? d.type : .none
-                if !t.isNone, types.kind(t) == .nominal, members(types.name("callAsFunction"), of: t).isEmpty { disable(c.extra, i) }
+                // A variable that can't be called. What its type is doesn't depend on whether
+                // somebody has asked for it before.
+                if d.kind == .variable, let known = localTypes[d.id] ?? (d.isLocal ? nil : sema.variableType(of: d)) {
+                    let t = withoutOptionals(rvalue(known))
+                    if !mayBeCallable(t) { disable(c.extra, i); continue }
+                    if types.kind(t) == .function {
+                        let list = types.functionParams(t).map { SwlParam(type: $0.type, flags: $0.flags, label: .empty) }
+                        var p = Parameters(params: list, hasDefault: [Bool](repeating: false, count: list.count), takesClosure: [])
+                        p.takesClosure = parameters(p.params, SwlOverload(loc: c.loc, choice: choice, type: .none)).takesClosure
+                        if matchArguments(labels, p, trailing: trailing, forward: true) == nil, trailing == nil || matchArguments(labels, p, trailing: trailing, forward: false) == nil { disable(c.extra, i) }
+                    }
+                }
                 continue
             }
             if !choice.base.isNone, !d.isStatic, d.kind == .function, types.kind(resolved(rvalue(choice.base))) == .metatype { isCommon = false; continue }
@@ -426,6 +435,15 @@ extension SwlExprChecker {
             if types.flags(r).isDisjoint(with: [.hasParam, .hasDynamicSelf]), !d.isImplicitlyUnwrapped { if common.isNone { common = r } else if common != r { isCommon = false } } else { isCommon = false }
         }
         if isCommon, !common.isNone { require(.equal, result(call.a), common, call.loc.with(.result)) }
+    }
+
+    /// What a call can be of. Of types that aren't known yet any can be.
+    private func mayBeCallable(_ t: SwlType) -> Bool {
+        switch types.kind(t) {
+        case .function, .metatype, .existentialMetatype, .param, .member, .nameMember, .variable, .error: return true
+        case .nominal where hasVariables(t) || types.contains(t) { types.kind($0) == .error }: return true
+        default: return isVariableOrMember(t) || types.isTypeParameter(t) || !members(types.name("callAsFunction"), of: t).isEmpty
+        }
     }
 
     // MARK: Closures
