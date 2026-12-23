@@ -167,6 +167,7 @@ extension SgnFunction {
             let v = try plusOne(try single(try emit(child(), .none)))
             if v.isAddress || isTrivial(v.type) && !v.type.isMoveOnly() { return try rvalue(t, v) }
             let m = try single(builder().createMoveValue(try forward(v).bridged, false, false, false))
+            m.definingInstruction?.flags[NsilBit.allowDiagnostics] = true
             return try rvalue(t, managed(v.type.isMoveOnly() ? try markUnresolved(m, 1) : m))
         case .copy:
             let v = try single(try emit(child(), .guaranteed))
