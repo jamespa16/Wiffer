@@ -673,7 +673,7 @@ extension SgnFunction {
 
     private func emitDo(_ id: Int32) throws(SgnError) {
         let children = body.children(id)
-        let end = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
+        var end = SgnJumpDest(block: makeBlock(), depth: cleanups.count)
         jumps.append((node: id, breakDest: end, continueDest: end))
         defer { jumps.removeLast() }
         if children.count == 1 {
@@ -688,7 +688,12 @@ extension SgnFunction {
         var room: Value?
         if t != types.never, !t.isNone {
             let et = lowered(t)
-            if !isLoadable(et) { room = try temporary(et) }
+            if !isLoadable(et) {
+                // It is freed where the ways meet again.
+                room = try temporary(et)
+                end.depth = cleanups.count
+                jumps[jumps.count - 1] = (node: id, breakDest: end, continueDest: end)
+            }
             let b = makeBlock(postmatter: true)
             if room == nil { _ = argument(b, et) }
             caught = SgnJumpDest(block: b, depth: cleanups.count)
