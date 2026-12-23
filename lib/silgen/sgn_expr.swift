@@ -585,7 +585,7 @@ extension SgnFunction {
         let t = type(id), s = body.child(id, 0)
         let isVoid = isTuple(t) && types.tupleElements(t).isEmpty
         let room = isVoid ? nil : try place(for: lowered(t), want)
-        branchResults.append(room.map { SgnAddressInit($0) })
+        branchResults.append(room)
         defer { branchResults.removeLast() }
         try emitStatement(s)
         if block == nil { block = makeBlock() }

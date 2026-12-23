@@ -271,7 +271,9 @@ extension SgnEmitter {
         let t = sema.valueType(of: d)
         if let c = sema.known("Copyable"), !sema.satisfies(t, c, sema.signature(of: d)) {
             if s.read == .borrow { return .borrow }
-            return s.read == .getter ? .get : s.read == .yieldingBorrow ? .yieldingBorrow : .read
+            // What can't be copied is lent, whatever it is made with, if it can be overridden.
+            if d.parent?.selfNominal?.kind != .class, s.read == .getter { return .get }
+            return s.read == .yieldingBorrow ? .yieldingBorrow : .read
         }
         return .get
     }
@@ -675,6 +677,8 @@ extension SgnEmitter {
         func isReference(_ t: BridgedASTType) -> Bool { t.sgnIsReference || t.isOptional() && t.node.children[0].sgnIsReference }
         func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || isReference(x.getRawType()) && isReference(y.getRawType()) }
         for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(x.type, y.type) { return false }
+        guard f.yields.count == g.yields.count else { return false }
+        for (x, y) in zip(f.yields, g.yields) where x.convention != y.convention || !same(x.type, y.type) { return false }
         for (x, y) in zip(f.results, g.results) {
             if x.convention != y.convention { return false }
             // `Self?` and so on: references either way.
@@ -683,21 +687,61 @@ extension SgnEmitter {
         return true
     }
 
+    /// The method's type for the overriding class: its parameters are as abstract as before.
+    private func overrideType(_ base: SgnConstant, _ derived: SgnConstant, _ owner: SwlDecl, _ up: SwlDecl) -> BridgedASTType? {
+        guard let over = superclass(of: sema.selfType(of: owner), up) else { return nil }
+        let own = info(derived).type.node.function!, abstract = info(base).type, theirs = abstract.node.function!.invocationSignature
+        let args = sema.contextSubstitution(of: up, for: over).args
+        let map = theirs.isNull ? BridgedSubstitutionMap() : ast.substitutionMap(theirs, args.map { type($0) })
+        let t = (theirs.isNull ? abstract : abstract.nsilSubstGenericArgs(map)).node.function!.copy()
+        t.invocationSignature = own.invocationSignature
+        if let me = own.parameters.last, !t.parameters.isEmpty {
+            t.parameters[t.parameters.count - 1] = me
+            if t.coroutineKind != 0, !theirs.isNull {
+                let others = abstract.node.function!.copy()
+                others.parameters.removeLast()
+                abstractPattern(t, others, map)
+                if t.parameters.count == others.parameters.count { t.parameters.append(me) }
+            }
+        }
+        if derived.kind == .allocator, let r = own.results.last, !t.results.isEmpty { t.results[t.results.count - 1] = r }
+        return ast.silFunctionType(t)
+    }
+    /// The type for a call through the class's table (getConstantOverrideType): what shares
+    /// the entry of an overridden initialiser or accessor is as abstract as that one.
+    func tableType(_ c: SgnConstant) -> (type: BridgedASTType, base: SgnConstant) {
+        if let t = tableTypes[c] { return t }
+        let own = info(c).type
+        var base = c, steps = 0
+        while steps < 100, let up = overriddenEntry(base) { base = up; steps += 1 }
+        var t = own
+        if base != c, !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }
+        tableTypes[c] = (t, base)
+        return (t, base)
+    }
+    /// The method of the class above whose entry this one uses.
+    private func overriddenEntry(_ c: SgnConstant) -> SgnConstant? {
+        let d = decl(c), s = d.kind == .accessor ? d.storage ?? d : d
+        guard s.parent?.selfNominal?.kind == .class, let over = sema.overridden(by: s) else { return nil }
+        if s.kind == .initializer {
+            if over.modifiers.contains(.convenience), !over.modifiers.contains(.required), sema.overridden(by: over) == nil { return nil }
+            return constant(c.kind, over)
+        }
+        if d.kind == .accessor {
+            guard let k = d.accessorKind, opaqueAccessors(over).contains(k) else { return nil }
+            return constant(c.kind, accessor(over, k))
+        }
+        return needsNewEntry(s, over: over) ? nil : constant(c.kind, over)
+    }
+
     /// The function that callers of the overridden method call (emitVTableMethod).
     private func overrideThunk(_ base: SgnConstant, _ derived: SgnConstant) throws(SgnError) -> Function {
-        let isInit = derived.kind == .allocator, b = decl(base), d = decl(derived)
+        let b = decl(base), d = decl(derived)
         let name = names.vtableThunk(b, d)
         if let f = module.function(named: name) { return f }
         guard let owner = d.parent?.selfNominal, let up = b.parent?.selfNominal, (b.kind == .accessor ? b.storage! : b).genericParams.isEmpty else { throw SgnError("not supported yet: an override with another type: \(info(derived).name)") }
-        // The method's type for this class: its parameters are as abstract as before.
-        guard let over = superclass(of: sema.selfType(of: owner), up) else { throw SgnError("internal error: an override of nothing: \(name)") }
-        let own = info(derived), abstract = info(base).type, theirs = abstract.node.function!.invocationSignature
-        let args = sema.contextSubstitution(of: up, for: over).args
-        let t = (theirs.isNull ? abstract : abstract.nsilSubstGenericArgs(ast.substitutionMap(theirs, args.map { type($0) }))).node.function!.copy()
-        t.invocationSignature = own.type.node.function!.invocationSignature
-        if let me = own.type.node.function!.parameters.last, !t.parameters.isEmpty { t.parameters[t.parameters.count - 1] = me }
-        if isInit, let r = own.type.node.function!.results.last, !t.results.isEmpty { t.results[t.results.count - 1] = r }
-        let lowered = ast.silFunctionType(t)
+        guard let lowered = overrideType(base, derived, owner, up) else { throw SgnError("internal error: an override of nothing: \(name)") }
+        let own = info(derived), t = lowered.node.function!
         guard let f = module.makeFunction(name, lowered, linkage: .Private) else { throw SgnError("internal error: not a function type: \(name)") }
         f.nsilThunkKind = .IsThunk
         let i = SgnConstantInfo(base, name, own.shape, lowered, t.invocationSignature)

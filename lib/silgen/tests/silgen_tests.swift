@@ -13,10 +13,12 @@ func libTests(_ t: Tests) {
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
                  "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
-                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "trees"]
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "closureswitch", "trees", "classtables", "leasefields", "halfwaythrows"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
+    t.section("overrides")
+    silgenOverrides(t, stdlib)
     t.section("errors")
     silgenErrors(t, stdlib)
     t.section("hostile")
@@ -107,6 +109,50 @@ private func silgenCase(_ t: Tests, _ stdlib: [SwlSource], _ name: String) -> In
     t.equal(got.count, want.count, name + ": items")
     for (a, b) in zip(got, want) where a != b { t.equal(a, b, name); break }
     return e.module.functions.reduce(0) { $0 + ($1.blocks.first == nil ? 0 : 1) }
+}
+
+/// Noncopyable properties that a subclass overrides, through the class above: all tables and
+/// functions are swiftc's but for the ones named here, which lack marks and copies that only
+/// the check of noncopyable values reads.
+private func silgenOverrides(_ t: Tests, _ stdlib: [SwlSource]) {
+    let path = "lib/silgen/tests/cases/readoverrides", unmarked = [
+        "@$e4main3EndC2ncAA2NPVvM",
+        "@$e4main3FarC2ncAA2NPVvM",
+        "@$e4main3LowCyAA2NPVSiciM",
+        "@$e4main3MidC2ncAA2NPVvM",
+        "@$e4main3TopCyAA2NPVSiciM",
+        "@$e4main3allySiAA3MidC_AA3LowCAA3EndCAA3FarCtF",
+        "@$e4main6modifyyyAA3TopCF",
+        "@$e4main3TopC2ncAA2NPVvr",
+        "@$e4main4readySiAA3TopCF",
+    ]
+    let e = silgenEmit(silgenSema(stdlib, [("main", SwlSource(path: path + ".swift", bytes: t.readFile(path + ".swift") ?? []))]), "main")
+    t.equal(e.errors.first?.message ?? "", "", "overrides: errors")
+    t.equal(silgenVerify(e).first ?? "", "", "overrides: valid")
+    let text = SldPrinter(e.module, StxContext(), SldNames()).text(), got = silgenFacts(text)
+    let want = String(decoding: t.readFile(path + ".facts") ?? [], as: UTF8.self).split(separator: "\n").map { String($0) }
+    t.equal(got.count, want.count, "overrides: items")
+    t.check(want.count > unmarked.count, "overrides: fixture read")
+    var different: [String] = []
+    for (a, b) in zip(got, want) where a != b { different.append(String(b.split(separator: " ")[2])) }
+    different.sort()
+    t.equal(different.joined(separator: " "), unmarked.sorted().joined(separator: " "), "overrides: functions that aren't swiftc's")
+    // Those that use them ask the table.
+    var inside = false, asked = 0, direct = 0
+    let start = Array("sil hidden [ossa] @$e4main4readySiAA3TopCF ".utf8), method = Array("class_method %0, #Top.nc!read".utf8), own = Array("@$e4main3TopC2ncAA2NPVvr".utf8)
+    for line in text.split(separator: 10) {
+        if line.starts(with: start) { inside = true } else if line.starts(with: [125]) { inside = false }
+        guard inside else { continue }
+        if silgenHas(line, method) { asked += 1 }
+        if silgenHas(line, own) { direct += 1 }
+    }
+    t.equal(asked, 2, "overrides: reads through the table")
+    t.equal(direct, 0, "overrides: reads of the class above")
+}
+private func silgenHas(_ line: ArraySlice<UInt8>, _ part: [UInt8]) -> Bool {
+    var i = line.startIndex
+    while i + part.count <= line.endIndex { if line[i..<(i + part.count)].elementsEqual(part) { return true }; i += 1 }
+    return false
 }
 
 /// What can't be made says so, with its place; the rest of the module is made.

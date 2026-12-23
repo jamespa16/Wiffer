@@ -61,7 +61,7 @@ class SgnAddressInit: SgnInit {
         guard t.ast.node.kind == .tuple else { return nil }
         for i in 0..<t.getNumTupleElements() {
             let a = try s.tupleElementAddr(to, i)
-            parts.append(SgnAddressInit(a, cleanup.index >= 0 && !s.isTrivial(a) ? s.push(.destroy(a), .dormant) : .none))
+            parts.append(SgnAddressInit(a, s.isTrivial(a) ? .none : s.push(.destroy(a), .dormant)))
         }
         return parts.map { $0 }
     }
