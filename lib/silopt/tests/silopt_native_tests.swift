@@ -205,5 +205,5 @@ func stTestArrayCalls(_ t: Tests, _ w: NtWorld) {
     }
     t.equal(errors, "", "verifies")
     t.check(kind == .getCount && can, "the call is known")
-    stExpect(t, f.f, "CHECK: bb0(\nCHECK: function_ref @getCount\nCHECK: load_borrow\nCHECK: [[N:%[0-9]+]] = apply\nCHECK: end_borrow\nCHECK: br bb1\nCHECK-NOT: apply\nCHECK: return [[N]]", "the call is in front of the loop")
+    stExpect(t, f.f, "CHECK: bb0(\nCHECK: load_borrow\nCHECK: function_ref @getCount\nCHECK: [[N:%[0-9]+]] = apply\nCHECK: end_borrow\nCHECK: br bb1\nCHECK-NOT: apply\nCHECK: return [[N]]", "the call is in front of the loop")
 }

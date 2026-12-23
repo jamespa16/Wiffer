@@ -1750,7 +1750,8 @@ top of `swl_expr.swift`.
 
 Swallow's checked trees to raw SIL in `nativesil`, as `swiftc -emit-silgen` makes it
 (SELF_HOST_ROADMAP.md SH9). DEPS `swallow nativesil`, I/O-free, marked `SLOW`. In development:
-the known gaps, some of them wrong code without a message, are in `lib/silgen/README.md`.
+the known gaps are in `lib/silgen/README.md`, and those of the checker, some of them wrong code
+without a message, in `lib/swallow/README.md`.
 
 ```swift
 let e = SgnEmitter(sema, moduleName: "main")
@@ -1763,7 +1764,7 @@ e.emitModule(main: file)       // e.module: NsilModule; e.errors: what couldn't 
 - It recurses on the depth of expressions; with half of `stack` used the program is an error
   with a place.
 - Host tools: `tools/swallow/silgen/` (`build.sh`; `compare.py ours.sil theirs.sil` against
-  `swiftc`), and `tools/swallow/compile/` (source to object with our own passes and back end).
+  `swiftc`; `generated.sh`, random programs compared with it), and `tools/swallow/compile/` (source to object with our own passes and back end).
 
 ### nativesil
 
@@ -1851,6 +1852,9 @@ manager.errors                                                              // w
 There is one inliner, `context.inlineFunction(apply:mandatoryInline:)`. `SoptOptions` for
 Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`;
 `dropsDebugInfo` erases debug variables as soon as a body is loaded, which changes no code.
+`SoptPipelines.diagnostic(optimizing:)` takes raw SIL to canonical SIL and reports what is wrong with
+the program through `ast.diagnose`; `ast.sourceNode` tells it what a location stands for in the
+source. For -Onone also set `preservesDebugInfo`.
 With `manager.watchesCalls = true`, `manager.lostCalls` lists the calls that a pass erased
 without a reason.
 
@@ -1874,7 +1878,8 @@ The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit
 roots, and what other objects may have a copy of is weak.
 Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
 - `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
-  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--outline <file>`,
+  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`) or `--silgen
+  <Swift.sil>` (the -Onone passes, for `-emit-silgen` text), `--outline <file>`,
   `--inline` (the back end's inliner), `--separate` and `--decls <module.sil>`. `check <sil>
   <program> [entry]` looks for functions the program uses that aren't in it.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program

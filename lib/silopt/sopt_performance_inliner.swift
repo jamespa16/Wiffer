@@ -45,25 +45,28 @@ func soptEraseDead(_ work: inout [Instruction], _ c: FunctionPassContext) {
   }
 }
 
-/// Joins blocks with their only successor, if it has no other predecessor.
+/// Joins a block with its only successor, if that has no other predecessor.
+func soptMergeWithSuccessor(_ b: BasicBlock, _ c: FunctionPassContext) -> Bool {
+  guard let br = b.terminator as? BranchInst, br.targetBlock != b, br.targetBlock != b.parentFunction.entryBlock,
+        br.targetBlock.singlePredecessor == b else { return false }
+  let target = br.targetBlock
+  for (i, o) in br.operands.enumerated() {
+    let a = target.arguments[i]
+    if let borrowed = Phi(a)?.borrowedFrom { borrowed.replace(with: o.value, c) } else { a.uses.replaceAll(with: o.value, c) }
+  }
+  target.eraseAllArguments(c)
+  c.erase(instruction: br)
+  target.moveAllInstructions(toEndOf: b, c)
+  c.erase(block: target)
+  return true
+}
+
+/// Joins all blocks that can be.
 @discardableResult
 func soptMergeBlocks(in f: Function, _ c: FunctionPassContext) -> Bool {
   var changed = false, next = f.blocks.first
   while let b = next {
-    guard let br = b.terminator as? BranchInst, br.targetBlock != b, br.targetBlock != f.entryBlock, br.targetBlock.singlePredecessor == b else {
-      next = b.next
-      continue
-    }
-    let target = br.targetBlock
-    for (i, o) in br.operands.enumerated() {
-      let a = target.arguments[i]
-      if let borrowed = Phi(a)?.borrowedFrom { borrowed.replace(with: o.value, c) } else { a.uses.replaceAll(with: o.value, c) }
-    }
-    target.eraseAllArguments(c)
-    c.erase(instruction: br)
-    target.moveAllInstructions(toEndOf: b, c)
-    c.erase(block: target)
-    changed = true
+    if soptMergeWithSuccessor(b, c) { changed = true } else { next = b.next }
   }
   return changed
 }

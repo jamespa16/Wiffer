@@ -41,6 +41,8 @@ final class SlwSignature {
     /// What a coroutine yields, instead of results; nil: an address.
     var isCoroutine = false
     var yields: [SlwLayout?] = []
+    /// Words behind the arguments that SIL doesn't have: a key path accessor's.
+    var extraWords = 0
 
     init(sig: Int32, arguments: [SlwArgument], result: SlwLayout, resultInMemory: Bool, resultPieces: [CgCPiece]?, returned: [CgType],
          canThrow: Bool, error: SlwLayout?, hasContext: Bool, isC: Bool) {
@@ -71,11 +73,17 @@ extension SlwModule {
     private func makeSignature(_ t: BridgedASTType, _ f: NsilFunctionInfo) throws(SlwError) -> SlwSignature {
         if f.isAsync { throw SlwError("async functions") }
         if f.coroutineKind > 1 { throw SlwError("coroutines that aren't yield_once") }
-        var isC = false, isMethod = false
+        var isC = false, isMethod = false, words = -1
         switch f.representation {
         case .Thick, .Thin, .Closure: break
         case .Method, .WitnessMethod: isMethod = true
         case .CFunctionPointer: isC = true
+        // What KeyPath.swift calls with an address of captured arguments and their size,
+        // whether there are any or not.
+        case .KeyPathAccessorGetter: words = 3
+        case .KeyPathAccessorSetter: words = 3
+        case .KeyPathAccessorEquals: words = 2
+        case .KeyPathAccessorHash: words = 1
         default: throw SlwError("the calling convention of " + slwName(t))
         }
         func layout(_ c: BridgedCanType) throws(SlwError) -> SlwLayout {
@@ -155,6 +163,12 @@ extension SlwModule {
             case .byval: params.append(.byval(size: a.layout!.size, align: a.layout!.align))
             }
         }
+        var extra = 0
+        if words >= 0 {
+            guard arguments.count <= words, params.count == arguments.count, params.allSatisfy({ $0.type == .i64 }), f.errorResult == nil else { throw SlwError("another key path accessor than KeyPath.swift calls: " + slwName(t)) }
+            extra = words + 1 - arguments.count
+            params += [CgParam](repeating: CgParam(.i64), count: extra)
+        }
         let hasContext = f.representation == .Thick
         if hasContext { params.append(CgParam(.i64, .selfContext)) }
         let throwing = f.errorResult != nil
@@ -163,7 +177,7 @@ extension SlwModule {
         let sig = try cg { () throws(CgError) in try self.module.signature(CgSignature(isC ? .c : .swallow, params, returned, canThrow: throwing, isCoroutine: isCoroutine)) }
         let s = SlwSignature(sig: sig, arguments: arguments, result: result, resultInMemory: inMemory, resultPieces: resultPieces, returned: returned,
                             canThrow: throwing, error: error, hasContext: hasContext, isC: isC)
-        s.isCoroutine = isCoroutine; s.yields = yields
+        s.isCoroutine = isCoroutine; s.yields = yields; s.extraWords = extra
         return s
     }
 

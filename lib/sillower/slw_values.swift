@@ -86,7 +86,9 @@ extension SlwFunctionLowering {
 
     func source(_ v: SlwValue, _ l: SlwLayout) throws(SlwError) -> SlwBitSource {
         if v.isMemory { return source(at: v.at, l) }
-        return SlwBitSource(leaves: try leaves(l), values: scalars(v))
+        let list = try leaves(l)
+        guard list.count == Int(v.count) else { throw SlwError("a value of another type") }
+        return SlwBitSource(leaves: list, values: scalars(v))
     }
     /// Storage at an address, as words and a tail.
     func source(at address: Int32, _ l: SlwLayout) -> SlwBitSource {

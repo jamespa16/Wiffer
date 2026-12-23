@@ -123,6 +123,7 @@ public struct BridgedBuilder {
     var d: NsilDetailExtra? = nil
     if !subs.isEmpty() { d = NsilDetailExtra(); d!.substitutions = subs }
     let id = ast.intern(name)
+    if let l = module.callLog, BridgedInstruction.BuiltinValueKind.nsilFind(name) == .GetEnumTag { l.tagsRead.append(regularLocation) }
     return make(.builtinInst, arguments.objects, type, mentions: [type.ast] + subs.replacements, extra: d) {
       $0.setPayload(id.str())
       $0.flags[NsilBit.builtinID] = Int(BridgedInstruction.BuiltinValueKind.nsilFind(name).rawValue)
@@ -483,7 +484,8 @@ public struct BridgedBuilder {
     return make(.vectorBaseAddrInst, [v.obj], BridgedType(element, isAddress: true))
   }
   public func createEnum(_ i: Int, _ payload: OptionalBridgedValue, _ t: BridgedType) -> Inst {
-    make(.enumInst, payload.obj.map { [$0] } ?? [], t, index(i))
+    module.callLog?.enumsMade.append((regularLocation, t.opaqueValue))
+    return make(.enumInst, payload.obj.map { [$0] } ?? [], t, index(i))
   }
   public func createUncheckedEnumData(_ v: BridgedValue, _ i: Int, _ t: BridgedType) -> Inst {
     make(.uncheckedEnumDataInst, [v.obj], t, index(i))

@@ -70,7 +70,7 @@ when its fix comes in.
 
 ### Wrong without a message
 
-- None known.
+- None known here. Trees that the checker gets wrong come out wrong: `lib/swallow/README.md`.
 
 ### Invalid SIL that the verifier reports
 

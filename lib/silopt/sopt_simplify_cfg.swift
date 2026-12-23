@@ -198,8 +198,14 @@ final class SoptCFG {
     var changed = false
     for k in 0 ..< i.operands.count {
       var steps = 0
-      while let v = i.operands[k].value as? SingleValueInstruction, let new = values.simplified(v), new != v, steps < 100,
-        soptReplace(v, with: new, edit) { changed = true; steps += 1 }
+      while let v = i.operands[k].value as? SingleValueInstruction, let new = values.simplified(v), new != v, steps < 100 {
+        let payload = v.operands.first?.value as? UncheckedEnumDataInst
+        if !soptReplace(v, with: new, edit) { break }
+        // The payload of an enum was put into the same enum again.
+        if let payload, !payload.isDeleted, isDead(payload) { context.erase(instruction: payload) }
+        changed = true
+        steps += 1
+      }
     }
     return changed
   }
@@ -601,7 +607,7 @@ final class SoptCFG {
 
   /// Taking the payload of an enum that nobody owns ends nothing, so it goes with ownership, too.
   private func isDead(_ i: SingleValueInstruction) -> Bool {
-    if i is UncheckedEnumDataInst && i.uses.isEmpty && i.operands[0].value.ownership == .none { return true }
+    if i is UncheckedEnumDataInst && i.uses.ignoreDebugUses.isEmpty && i.operands[0].value.ownership == .none { return true }
     return i.isTriviallyDead
   }
 
