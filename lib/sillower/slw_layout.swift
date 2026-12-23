@@ -277,7 +277,8 @@ final class SlwLayouts {
         }
         word = pointer(0, 0, .none)
         rawPointer = pointer(0, 1, .none)
-        metatype = pointer(0, 1, .none)
+        // Metadata is taken to lie where objects do.
+        metatype = pointer(SlwLayouts.pointerSpare, SlwLayouts.leastValidPointer, .none)
         heapPointer = pointer(SlwLayouts.pointerSpare, SlwLayouts.leastValidPointer, .strong)
         witnessTable = pointer(SlwLayouts.pointerSpare, 0, .none)
     }
