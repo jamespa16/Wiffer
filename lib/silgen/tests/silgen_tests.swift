@@ -22,7 +22,8 @@ func libTests(_ t: Tests) {
                  "linkedlists", "optionsets", "codecs", "geometry", "drawings", "buffers", "algorithms", "statemachines", "configurations",
                  "parsers", "handles", "abstractstores", "windows", "failableinits", "jumpkinds", "blockdevices", "balancedtrees",
                  "eventreaders", "extensionkinds", "chainedwrites", "indexedwrites", "foreigninits", "tupleparams", "nestedtuples", "loopelements",
-                 "generictuples", "genericenums", "payloadless", "yieldedplaces", "yieldedvalues", "hardware", "queues", "views"]
+                 "generictuples", "genericenums", "payloadless", "yieldedplaces", "yieldedvalues", "hardware", "queues", "views",
+                 "shapes", "textkinds", "numerics", "interpreters", "valuegenerics", "slottables", "parameterkinds", "keptfunctions"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
@@ -305,8 +306,8 @@ private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
     }
     // With little of it there is a message with a place.
     silgenOnStack {
-        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(programs[0].source.utf8)))]), e = silgenEmit(sema, "main", stack: 200_000)
-        t.check(e.errors.contains { $0.message.hasSuffix("nested too deeply") && $0.file >= 0 }, "sum on 200 KB: nested too deeply")
+        let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(programs[0].source.utf8)))]), e = silgenEmit(sema, "main", stack: 64_000)
+        t.check(e.errors.contains { $0.message.hasSuffix("nested too deeply") && $0.file >= 0 }, "sum on 64 KB: nested too deeply")
     }
     print("silgen: \(programs.count) deep programs, \(tooDeep) of them too deep, slowest \(slowest.0) ms (\(slowest.1))")
 }

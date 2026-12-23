@@ -279,6 +279,15 @@ extension SgnFunction {
                 let r = want
                 return try preserving { () throws(SgnError) in try self.adjusted(try self.single(try self.emit(id, r)), t, c) }
             }
+            // The same for one that is only lent, unless it can't be kept (emitConvertedArgument).
+            if !isConsumed(c), !isElement, t.ast.isLoweredFunction(), !t.isAddress(), t != lowered(type(id)), !t.ast.isNoEscapeFunction() {
+                let r = want
+                return try preserving { () throws(SgnError) in
+                    let x = try self.single(try self.emit(id, r))
+                    let isThunk = !x.isAddress && x.value != nil && x.type.ast.isLoweredFunction() && !self.isCompatible(x.type.ast, t.ast)
+                    return try self.adjusted(isThunk ? try self.plusOne(x) : x, t, c)
+                }
+            }
             if isConsumed(c) || isDelayed { v = try single(try emit(id, want)) } else {
                 let r = want
                 v = try evaluation { () throws(SgnError) in
