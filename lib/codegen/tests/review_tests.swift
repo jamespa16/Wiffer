@@ -71,4 +71,46 @@ func reviewTests(_ t: Tests) {
         f.store(f.iconst(.i32, 0), p, 4)
         f.ret([f.conv(.zext, x, to: .i64)])
     }
+    // The same with a place in the slot that isn't known, whose address goes nowhere.
+    check("stores to an unknown place in a slot", [(0, 0), (1, 0)]) { _, f in
+        let s = f.slotaddr(f.slot(size: 32, align: 8))
+        for k in 0..<4 { f.store(f.iconst(.i64, 99), s, Int64(8 * k)) }
+        let p = f.ptradd(s, f.bin(.and, f.arg(1), f.iconst(.i64, 1)), scale: 8)
+        f.store(f.iconst(.i32, 1), p)
+        let x = f.load(.i32, s)
+        f.store(f.iconst(.i32, 0), p, 4)
+        f.ret([f.conv(.zext, x, to: .i64)])
+    }
+    // More sums away from the slot than anybody follows.
+    for n in [10, 20, 40, 80] {
+        check("an address \(n) sums away from its slot", [(0, 0), (1, 0)]) { _, f in
+            let s = f.slotaddr(f.slot(size: 16, align: 8))
+            f.store(f.arg(2), s); f.store(f.arg(2), s, 8)
+            var p = s
+            for k in 0..<n { p = f.appendInst(CgInst(op: .lea, type: .i64, aux: 1, a: p, b: -1, imm: k & 1 == 0 ? 8 : -8), 1, .i64) }
+            f.store(f.iconst(.i32, 1), p)
+            let x = f.load(.i32, s)
+            f.store(f.iconst(.i32, 0), p, 4)
+            f.ret([f.conv(.zext, x, to: .i64)])
+        }
+    }
+    // Every way into such a loop is cut: it goes, and the call in it is reported as gone.
+    let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
+    do throws(CgError) {
+        let sig = try m.signature(CgSignature(.c, [CgParam(.i64)], [.i64])), gone = m.symbol("gone")
+        f.begin(symbol: m.symbol("cut"), sig: sig)
+        let a = f.block(), b = f.block(), ap = f.param(a, .i64), bp = f.param(b, .i64), other = f.block(), out = f.block(), no = f.iconst(.i64, 1)
+        f.br(f.icmp(.eq, no, f.iconst(.i64, 2)), a, [f.arg(0)], other, [])
+        f.start(other); f.br(f.icmp(.eq, no, f.iconst(.i64, 3)), b, [f.arg(0)], out, [])
+        f.start(a); f.jump(b, [f.call(gone, sig, [ap])])
+        f.start(b); f.jump(a, [f.bin(.add, bp, f.iconst(.i64, 1))])
+        f.start(out); f.ret([f.arg(0)])
+        try cgVerify(f)
+        let g = try m.optimizer.run(f)
+        try cgVerify(g)
+        var calls = 0
+        for k in 0..<g.insts.count where g.insts[k].op == .call { calls += 1 }
+        t.check(calls == 0, "a loop with two entries that are cut", cgDump(g))
+        t.check(m.unreached.contains { $0.to == gone }, "and its call is in the list")
+    } catch { t.check(false, "a loop with two entries that are cut", error.message) }
 }
