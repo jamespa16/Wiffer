@@ -42,6 +42,9 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
 - Whole programs (the kernel, 19 /bin programs, the browser, the standard library) were last
   compared at 602945e, one type annotation before 6c146d9, the first commit after it that
   builds as Embedded Swift. 6c146d9 itself had the fixtures and the host test.
+- `WIFFER_COMPILER=swallow ./build.sh` puts programs on the ISO that came from source to
+  object without swiftc: those in `tools/swallow/compile/PROGRAMS`. The rest, the kernel and
+  the linker are the default build's.
 - `casts.sh`: casts of arrays (`[(A, B)]` given as `[(x: A, y: B)]` is one), which Embedded Swift
   refuses at the end of a build of several minutes and without a place. Seconds.
 - `generated.sh accesses [part...]`: reads, writes, calls and `inout` arguments through every
