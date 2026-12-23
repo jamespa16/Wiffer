@@ -674,10 +674,10 @@ extension SgnEmitter {
     /// module's or something needs a copy.
     func function(_ c: SgnConstant) -> Function {
         if let known = functions[c] { return known }
-        let i = info(c), isDefinition = isDefined(c)
+        let i = info(c), isDefinition = isDefined(c) && !waits(c)
         let made: Function
         if let same = module.function(named: i.name) { made = same } else {
-            made = module.makeFunction(i.name, i.type, linkage: linkage(c, isDefinition: isDefinition), hasOwnership: isDefinition)!
+            made = module.makeFunction(i.name, i.type, linkage: isOnDemand && !isDefinition ? .PublicExternal : linkage(c, isDefinition: isDefinition), hasOwnership: isDefinition)!
             attributes(c, made)
             switch c.kind {
             case .closure, .entryPoint, .globalAccessor, .onceFunction, .defaultArgument, .initialValue: break
@@ -686,11 +686,12 @@ extension SgnEmitter {
             if isDefinition { made.nsilParameterNames = i.type.node.function!.invocationSignature.isNull ? [] : parameterNames(decl(c)) }
         }
         functions[c] = made
+        if !isDefinition { waiting[i.name] = c }
         if isDefinition, queued.insert(c).inserted { if isInner(c) { inner.append(c) } else { queue.append(c) } }
         return made
     }
 
-    private func parameterNames(_ d: SwlDecl) -> [swift.Identifier] {
+    func parameterNames(_ d: SwlDecl) -> [swift.Identifier] {
         var out: [swift.Identifier] = []
         for p in sema.contextParams(of: d.kind == .accessor ? d.storage ?? d : d) {
             // `some P` has no name.

@@ -54,6 +54,8 @@ func megabytes() -> Int {
             case "--symbols": mode = a
             case "--sil": mode = a; output = args.removeFirst()
             case "--library": isLibrary = true
+            case "--reach": isReaching = true
+            case "--reach-all": isReaching = true; isReachingAll = true
             case "--module": modules.append((args.removeFirst(), []))
             default:
                 if a.hasPrefix("@") {
@@ -89,6 +91,7 @@ func megabytes() -> Int {
         let files = sema.front.modules.first { $0.name == name }?.files ?? []
         let main = isLibrary ? nil : files.count == 1 ? files[0] : files.first { $0.path == "main.swift" || $0.path.hasSuffix("/main.swift") }
         e.emitModule(main: main.map { Int32($0.index) } ?? -1)
+        if isReaching { reach(e, seconds() - start) }
         for x in e.errors {
             var place = "?"
             if x.file >= 0 {
@@ -115,6 +118,43 @@ func megabytes() -> Int {
         text.withUnsafeBytes { _ = fwrite($0.baseAddress, 1, $0.count, f) }
         fclose(f)
     }
+
+    /// All that the program's functions refer to, and so on; tables only for existentials.
+    static func reach(_ e: SgnEmitter, _ time: Double) {
+        let start = seconds()
+        var work = e.module.functions.filter { $0.isDefinition }, tables: Set<UnsafeMutableRawPointer> = [], seen: Set<String> = [], missing: Set<String> = []
+        let own = work.count
+        e.beginLibrary()
+        func add(_ f: Function) {
+            if f.isDefinition { return }
+            let name = f.name.string
+            guard seen.insert(name).inserted else { return }
+            if e.load(name) == nil { missing.insert(name) }
+            work += e.fresh
+            e.fresh = []
+        }
+        func add(_ c: BridgedConformance) {
+            guard c.isConcrete(), let key = c.opaqueValue, tables.insert(key).inserted, let t = e.module.witnessTable(of: c.isSpecializedConformance() ? c.getGenericConformance() : c) else { return }
+            for x in t.entries {
+                switch x.getKind() {
+                case .method: if let f = x.getMethodWitness().function { add(f) }
+                case .baseProtocol: add(x.getBaseProtocolWitness())
+                case .associatedConformance: add(x.getAssociatedConformanceWitness())
+                default: break
+                }
+            }
+        }
+        while let f = work.popLast() {
+            for i in f.instructions {
+                if let r = i as? FunctionRefBaseInst { add(r.referencedFunction) }
+                for c in i.bridged.node.detail?.conformances ?? [] { add(c) }
+                if isReachingAll { for c in i.bridged.node.detail?.substitutions.conformances ?? [] { add(c) } }
+            }
+        }
+        for n in missing.sorted() { print("no source \(n)") }
+        print("reached: \(e.module.functions.filter { $0.isDefinition }.count - own) more functions, \(tables.count) tables; \(missing.count) without a body; \(Int(time * 1000)) + \(Int((seconds() - start) * 1000)) ms, \(megabytes()) MB")
+    }
+    static var isReaching = false, isReachingAll = false
 
     static func symbols(_ sema: SwlSema, _ modules: [SwlDecl]) {
         let names = SgnNames(sema)

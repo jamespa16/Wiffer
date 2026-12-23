@@ -36,7 +36,7 @@ final class SgnEmitter {
     var typeOrigin: [UnsafeMutableRawPointer?: SwlType] = [:]
     private var nominals: [Int32: NominalTypeDecl] = [:]
     /// The checker's declaration for nativesil's, by address.
-    private var nominalOrigin: [SwiftObject: SwlDecl] = [:]
+    var nominalOrigin: [SwiftObject: SwlDecl] = [:]
     private var memberDecls: [Int32: Decl] = [:]
     private var hasLayout: Set<Int32> = []
     private var signatureTable: [Int32: BridgedGenericSignature] = [:]
@@ -48,7 +48,16 @@ final class SgnEmitter {
     var queued: Set<SgnConstant> = []
     /// Closures of the function that is being made.
     var closures: [SgnClosureEntity] = []
-    let mainModule: SwlDecl
+    /// The module whose functions are being made: `programModule`, or for `load` another one.
+    var mainModule: SwlDecl
+    let programModule: SwlDecl
+    /// For sgn_library.swift: functions that are only declared, by name; those with a name
+    /// for the linker; what makes other functions; and whose conformance is whose.
+    var isOnDemand = false
+    var waiting: [String: SgnConstant] = [:], runtimeNames: [String: SgnConstant] = [:], later: [String: SgnLater] = [:]
+    var conformanceOrigin: [UnsafeMutableRawPointer: SwlConformance] = [:]
+    /// Functions that `load` made, until its caller has seen them.
+    var fresh: [Function] = []
     /// What couldn't be made, with where it was.
     var errors: [SgnError] = []
     /// What the types mention that nothing here represents.
@@ -89,7 +98,8 @@ final class SgnEmitter {
         self.sema = sema
         types = sema.types
         names = SgnNames(sema)
-        mainModule = sema.module(named: sema.types.name(moduleName)) ?? sema.modules[sema.modules.count - 1]
+        programModule = sema.module(named: sema.types.name(moduleName)) ?? sema.modules[sema.modules.count - 1]
+        mainModule = programModule
         ast = NsilASTContext()
         ast.features = [.Embedded, .NoncopyableGenerics]
         let swift = ast.makeModule("Swift")
@@ -291,6 +301,7 @@ final class SgnEmitter {
         // `protocol P where Self: C`
         if decl.kind == .protocol, let up = sema.signature(of: decl)?.superclass(of: types.param(0, 0)), !up.isNone, !up.isError { made.nsilSetSuperclass(type(up)) }
         if decl.kind != .protocol { declareConformances(decl, made) }
+        deinitializer(decl)
         return made
     }
 
@@ -314,6 +325,7 @@ final class SgnEmitter {
             guard let p = nominal(c.proto) as? ProtocolDecl, !made.nsilConformances.contains(where: { $0.node.proto === p }) else { continue }
             let one = ast.declareConformance(made, p)
             one.node.moduleName = ast.identifier(types.text((c.context.module ?? mainModule).name))
+            if let key = one.opaqueValue { conformanceOrigin[key] = c }
             conditions.append((one, SwlConformanceRef(type: me, proto: c.proto, normal: c)))
         }
         for (made, ref) in conditions {

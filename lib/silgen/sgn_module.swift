@@ -35,12 +35,13 @@ extension SgnEmitter {
     }
 
     /// Makes a function and what is inside of it, then forgets their trees.
-    private func make(_ c: SgnConstant, _ body: SwlBody? = nil) {
+    func make(_ c: SgnConstant, _ body: SwlBody? = nil) {
         emit(c, body)
         while !inner.isEmpty { emit(inner.removeFirst(), nil) }
         let local = localTypes
         localTypes = []
-        for d in local { visit(d); drain() }
+        // The library's are found when something asks for them.
+        for d in local where !isOnDemand { visit(d); drain() }
         for i in closures.indices { closures[i].body = none }
         localBodies = [:]; localUses = [:]; localCaptures = [:]; captureListItems = []
         openedNumbers = [:]; openedTypes = [:]; openedBody = nil
@@ -637,7 +638,7 @@ extension SgnEmitter {
         for (x, y) in zip(mine, theirs) where !same(x.type, sema.substitute(y.type, names, args)) { return true }
         return !same(sema.resultType(of: d), sema.substitute(sema.resultType(of: b), names, args)) || sema.thrownType(of: d) != sema.substitute(sema.thrownType(of: b), names, args)
     }
-    private func vtable(_ d: SwlDecl) throws(SgnError) {
+    func vtable(_ d: SwlDecl) throws(SgnError) {
         guard let cl = nominal(d) as? ClassDecl else { return }
         var list: [BridgedVTableEntry] = []
         for e in entries(d) {
@@ -698,7 +699,7 @@ extension SgnEmitter {
 
     // MARK: Conformances
 
-    private func witnessTable(_ c: SwlConformance) throws(SgnError) {
+    func witnessTable(_ c: SwlConformance) throws(SgnError) {
         guard let p = nominal(c.proto) as? ProtocolDecl else { return }
         let own = nominal(c.nominal)
         guard let made = own.nsilConformances.first(where: { $0.node.proto === p }) else { throw SgnError("internal error: a conformance that isn't declared") }
@@ -884,12 +885,18 @@ extension SgnEmitter {
         var shape = self.shape(k)
         shape.signature = theirs
         let i = SgnConstantInfo(k, name, shape, lowered, sig)
-        let s = SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context)
-        do throws(SgnError) { try s.emitWitness(target, arguments) } catch {
-            module.eraseBody(f)
-            f.nsilLinkage = .PublicExternal
-            throw error
+        let args = arguments
+        func body() throws(SgnError) {
+            let s = SgnFunction(self, f, i, SwlBody(owner: decl(target), file: -1), owner: c.context)
+            do throws(SgnError) { try s.emitWitness(target, args) } catch {
+                module.eraseBody(f)
+                f.nsilLinkage = .PublicExternal
+                throw error
+            }
         }
+        if isOnDemand {
+            later[name] = SgnLater(module: mainModule) { [unowned(unsafe) self] in attempt(name, body) }
+        } else { try body() }
         return f
     }
 }
