@@ -492,3 +492,424 @@ func a1XLIT(_ b: Bool, _ x: Int) { let d = { if b { [x] } else { [] } }; _ = d()
 func a2XLIT(_ b: Bool, _ x: Int) { let d = giveXLIT { if b { [] } else { [x] } }; _ = d }
 func b2XLIT(_ b: Bool, _ x: Int) { runXLIT { _ = x; [] } }
 func c3XLIT(_ b: Bool, _ x: Int) { let d = { switch x { case 0: [1: x]; default: [2: x] } }; _ = d() }
+
+// MARK: inf
+func bINF(_ f: inout (Int) -> Int) { let old = f; f = { old($0) + 1 }; _ = f(1) }
+func b1INF(_ f: inout @Sendable (Int) -> Int, _ g: inout (() -> Void)) { g = {}; g(); _ = f(2) }
+func b2INF(_ f: borrowing (Int) -> Int, _ k: __owned (Int) -> Int) -> Int { k(1) }
+func useINF() { var f = { (x: Int) in x }; bINF(&f); var h: (Int) -> Int = f; bINF(&h); let t: (inout (Int) -> Int) -> Void = bINF; t(&h); let c = { (g: inout (Int) -> Int) in g = { $0 } }; c(&h) }
+struct SINF { var f: (Int) -> Int; subscript(_ i: Int) -> (Int) -> Int { get { f } set { f = newValue } }; mutating func m() { bINF(&f); bINF(&self[1]) } }
+/// @Twice in a comment
+let s = "@Twice x"
+func swINF(_ o: Optional<Int>) { switch o { case .none: break; @unknown default: break } }
+@inline(never) @discardableResult func atINF(@_nonEphemeral _ p: UnsafeRawPointer, _ f: @escaping @convention(thin) () -> Void) -> Int { 1 }
+
+// MARK: cw
+enum E1CW: Error { case a, b(Int) }
+func thCW(_ n: Int) throws(E1CW) -> Int { if n > 0 { throw .b(n) }; return n }
+func c1CW(_ n: Int) -> Int { do { return try thCW(n) } catch where n > 3 { return 1 } catch { return 2 } }
+func c2CW(_ n: Int) throws -> Int { do { return try thCW(n) } catch where n > 3 { return 1 } }
+func c3CW(_ n: Int) -> Int { do { return try thCW(n) } catch .b(let k) where k > 3 { return k } catch where n == 1 { switch error { case .a: return 5; case .b: return 6 } } catch { return 2 } }
+func c4CW(_ n: Int) -> Int { try! thCW(n) }
+func c5CW(_ n: Int) throws(E1CW) -> Int { do { return try thCW(n) } catch where n > 3 { return 1 } }
+func c6CW(_ n: Int) -> Int { let c = { () -> Int in do { return try thCW(n) } catch where n > 3 { return 1 } catch { return 2 } }; return c() }
+func vbCW(_ f: (Void) -> Int) -> Int { f(()) }
+func vcCW() -> Int { vbCW { 1 } + vbCW { _ in 2 } }
+func vgCW<T>(_ x: T, _ f: (T) -> Int) -> Int { f(x) }
+func vdCW() -> Int { vgCW(()) { 3 } }
+final class EvCW<T> { var l: [(T) -> Void] = []; func on(_ f: @escaping (T) -> Void) { l.append(f) }; func go(_ t: T) { for f in l { f(t) } } }
+func veCW(_ n: Int) { let e = EvCW<Void>(); e.on { _ = n }; e.on { x in _ = x }; e.go(()) }
+func vhCW(_ f: ((Int, Int)) -> Int) -> Int { f((1, 2)) }
+func viCW(_ p: (Int, Int) -> Int) -> Int { vhCW { a, b in a + b } + vhCW { $0 + $1 } + vhCW { $0.0 } + vhCW(p) + vhCW { (a, b) in a * b } + vhCW { (a: Int, b: Int) -> Int in a } }
+func vjCW(_ f: ((Void) -> Int)?) {}
+func vkCW(_ q: () -> Int) { vjCW { 4 }; _ = vbCW(q); _ = [(1, "a")].map { n, s in n }; _ = [1: "a"].map { k, v in k }; _ = [(1, 2)].filter { $0 < $1 } }
+func vlCW<T>(_ f: (T) -> Int, _ x: T) -> Int { f(x) }
+func vmCW() -> Int { vlCW({ 3 }, ()) }
+
+// MARK: eqd
+struct SEQD: Equatable, ExpressibleByArrayLiteral { init(arrayLiteral e: Int...) {}; static func == (x: SEQD, y: SEQD) -> Bool { true } }
+struct DEQD: Equatable, ExpressibleByDictionaryLiteral { init(dictionaryLiteral e: (Int, Int)...) {}; static func == (x: DEQD, y: DEQD) -> Bool { true } }
+struct NEQD: Equatable { static func == (x: NEQD, y: NEQD) -> Bool { true } }
+func aEQD(_ s: SEQD) -> Bool { s == [1] }
+func a1EQD(_ s: SEQD) -> Bool { [1] == s }
+func a2EQD(_ s: SEQD) -> Bool { s != [1] }
+func a3EQD(_ s: SEQD?) -> Bool { s == [1] }
+func a4EQD(_ s: SEQD) -> Bool { s == [] }
+func bEQD(_ s: DEQD) -> Bool { s == [1: 2] }
+func b1EQD(_ s: DEQD) -> Bool { s == [:] }
+func b2EQD(_ s: DEQD?) -> Bool { [1: 2] == s }
+func takeEQD(_ s: SEQD, _ n: Int) {}
+func takeEQD(_ s: Set<Int>, _ n: Int) {}
+func takeEQD(_ s: [Int], _ n: Int) {}
+func cEQD() { takeEQD([1], 2) }
+infix operator +++
+func +++ (_ a: SEQD, _ b: SEQD) -> Int { 1 }
+func +++ <T: Equatable>(_ a: T, _ b: T) -> Bool { true }
+func eEQD(_ s: SEQD) { _ = s +++ [1]; _ = [2] +++ s }
+
+// MARK: ul
+struct IUL: Equatable, Comparable, ExpressibleByIntegerLiteral { var v = 0; init(integerLiteral e: Int) { v = e }
+  static func == (x: IUL, y: IUL) -> Bool { x.v == y.v }; static func < (x: IUL, y: IUL) -> Bool { x.v < y.v }
+  static func + (x: IUL, y: IUL) -> IUL { x }; static func + (x: IUL, y: Int) -> IUL { x }; static prefix func - (x: IUL) -> IUL { x }
+  static func += (x: inout IUL, y: IUL) {} ; static func | (x: IUL, y: IUL) -> IUL { x } }
+struct FUL: Equatable, ExpressibleByFloatLiteral { init(floatLiteral e: Double) {}; static func == (x: FUL, y: FUL) -> Bool { true }; static func * (x: FUL, y: FUL) -> FUL { x }; static func * (x: FUL, y: Double) -> FUL { x } }
+struct TUL: Equatable, ExpressibleByStringLiteral { init(stringLiteral e: StaticString) {}; static func == (x: TUL, y: TUL) -> Bool { true }; static func + (x: TUL, y: TUL) -> TUL { x } }
+struct BUL: Equatable, ExpressibleByBooleanLiteral { init(booleanLiteral e: Bool) {}; static func == (x: BUL, y: BUL) -> Bool { true } }
+struct LUL: Equatable, ExpressibleByNilLiteral { init(nilLiteral: ()) {}; static func == (x: LUL, y: LUL) -> Bool { true } }
+struct AUL: Equatable, ExpressibleByArrayLiteral { init(arrayLiteral e: IUL...) {}; static func == (x: AUL, y: AUL) -> Bool { true }; static func + (x: AUL, y: AUL) -> AUL { x }; static func + (x: AUL, y: [Int]) -> AUL { x } }
+struct OUL: OptionSet { var rawValue: UInt8; static let a = OUL(rawValue: 1), b = OUL(rawValue: 2) }
+class KUL: Equatable { static func == (x: KUL, y: KUL) -> Bool { x === y } }
+class K2UL: KUL {}
+enum EUL: Equatable { case a, b(Int); static func == (x: EUL, y: EUL) -> Bool { true } }
+enum QUL: Int, Equatable { case a, b }
+struct GUL<X: Equatable>: Equatable { var x: X; static func == (a: GUL, b: GUL) -> Bool { a.x == b.x }; static func != (a: GUL, b: GUL) -> Bool { false } }
+func uliUL(_ a: IUL, _ b: IUL?, _ n: Int) { _ = a == 1; _ = 1 == a; _ = a < 2; _ = 2 > a; _ = a + 1; _ = 1 + a; _ = a + n; _ = b == 1; _ = -a + 3; _ = a + 1 + 2; _ = a != 3; _ = a <= 4; var c = a; c += 1; _ = a | 1 | 2; _ = a + 1 == 2; _ = (a, 1) == (1, 1) }
+func ulfUL(_ a: FUL) { _ = a == 1.5; _ = a * 2.0; _ = 2.0 * a; _ = a * 1.0 * 2.0 }
+func ultUL(_ a: TUL) { _ = a == "x"; _ = "x" + a; _ = a + "y" + "z"; _ = "a" == a }
+func ulbUL(_ a: BUL, _ l: LUL) { _ = a == true; _ = l == nil; _ = nil == l; _ = a != false }
+func ulaUL(_ a: AUL) { _ = a == []; _ = a + [1]; _ = [1, 2] + a; _ = a + [1] + [2]; _ = a != [1] }
+func uloUL(_ a: OUL) { _ = a == []; _ = a == [.a]; _ = a == [.a, .b]; _ = a == .a; _ = a != []; _ = [.a] == a; _ = a.isEmpty || a == .b }
+func ulkUL(_ a: KUL, _ b: K2UL, _ c: KUL?) { _ = a == b; _ = b == b; _ = c == a; _ = b != a; _ = c == nil }
+func uleUL(_ a: EUL, _ b: EUL?, _ q: QUL) { _ = a == .a; _ = a == .b(1); _ = b == .a; _ = .a == a; _ = q == .a; _ = q != .b; _ = q.rawValue == 1 }
+func ulgUL(_ a: GUL<Int>, _ b: GUL<IUL>, _ c: GUL<AUL>) { _ = a == GUL(x: 1); _ = b == GUL(x: 1); _ = a != GUL(x: 2); _ = c == GUL(x: [1]); _ = c.x == [1] }
+func ulhUL<X: Equatable & ExpressibleByArrayLiteral, Y: Comparable & ExpressibleByIntegerLiteral>(_ x: X, _ y: Y) { _ = x == []; _ = y == 1; _ = y < 2; _ = y != 3; _ = [] == x }
+func ulsUL(_ a: Set<Int>, _ b: [Int], _ c: [String: Int]) { _ = a == [1]; _ = b == [1]; _ = c == ["a": 1]; _ = b + [1] == [2]; _ = [1] == b; _ = [1: 2] == [1: 2] }
+
+// MARK: iu
+func iuf1IU(_ a: Int) -> Int! { a }
+func iuf1IU(_ a: String) -> Int { 1 }
+func iuf2IU(_ a: Int) -> String! { "" }
+func iuf2IU(_ a: Int) -> Int! { a }
+struct SIU { func m(_ a: Int) -> Int! { a }; func m(_ a: Int) -> String { "" }; subscript(_ i: Int) -> Int! { i }; subscript(_ i: Int) -> String { "" }
+  init(_ a: Int) {}; init?(_ a: String) {}; init!(_ a: Bool) {}; init?(_ a: Int8) {}; init<B: BinaryInteger>(_ a: B) {} }
+class CIU { init(_ a: Int) {}; init?(_ a: String) {}; init() {}; convenience init(_ a: Int8) { self.init() }
+  func me(_ a: Int) -> Self { self }; func me(_ a: String) -> CIU { self }; func me(_ a: Int) -> Int { 1 } ; class func make(_ a: Int) -> Self { fatalError() }; class func make(_ a: Int) -> Int { 1 } }
+class DIU: CIU {}
+protocol PIU { init(_ a: Int); init?(_ a: String); static func up(_ a: Int) -> Self; func up(_ a: Int) -> Self }
+extension PIU { init(_ a: Bool) { self.init(1) }; static func up(_ a: Int) -> Int { 1 }; func up(_ a: Int) -> Int { 1 } }
+struct QIU: PIU { init(_ a: Int) {}; init?(_ a: String) {}; static func up(_ a: Int) -> QIU { QIU(1) }; func up(_ a: Int) -> QIU { self } }
+struct AIU { static func + (x: AIU, y: [Int]) -> AIU { x } }
+func iuwantIU<T>(_ a: T, _ b: T) -> T { a }
+func iuuIU<T: PIU>(_ s: SIU, _ d: DIU, _ t: T, _ a: Set<Int>, _ b: [Int], _ i8: Int8) {
+  let _: Int = iuf1IU(1); let _: Int? = iuf1IU(1); let _: Int = iuf2IU(1); let _: String = iuf2IU(1); let _: Int = s.m(1); let _: String = s.m(1); let _: Int = s[1]; let _: String = s[1]
+  let _: SIU = SIU(1); let _: SIU? = SIU("a"); let _: SIU = SIU(true); let _: SIU = SIU(i8); let _: SIU? = SIU(i8); let _: DIU = DIU(1); let _: DIU = DIU(i8); let _: CIU = DIU(1); let _: DIU? = DIU("a"); let _: DIU = DIU()
+  let _: DIU = d.me(1); let _: CIU = d.me("a"); let _: Int = d.me(1); let _: DIU = DIU.make(1); let _: Int = DIU.make(1); let _: CIU = d.me(1)
+  let _: T = T(1); let _: T? = T("a"); let _: T = T(true); let _: T = t.up(1); let _: Int = t.up(1); let _: T = T.up(1); let _: Int = T.up(1); let _: QIU = QIU(1).up(1); let _: Int = QIU(1).up(1)
+  let _: [Int?] = a.map { $0 } + b; _ = iuwantIU(iuf1IU(1), 2); let _: Double? = Double("1"); let _: Int = Int("1") ?? 0; let _: [SIU?] = [SIU(1), SIU("a")]; let _: Any = SIU(1); let _: AnyObject? = nil as DIU?
+  _ = (iuf1IU(1) as Int) + 1; _ = iuf1IU(1) + 1; let _: Int8 = Int8(1) + Int8(i8); let _: UInt8? = UInt8(exactly: 3)
+}
+
+// MARK: oex
+protocol POEX { var n: Int { get } }; struct X: POEX { var n = 1 }
+protocol QOEX { associatedtype A; func a() -> A; func t(_ x: A) }
+struct YOEX: QOEX { func a() -> Int { 1 }; func t(_ x: Int) {} }
+func oexf1OEX<T>(_ a: T, _ b: T) -> Int { 1 }
+func oexf1OEX(_ a: Any, _ b: Any) -> Bool { true }
+func oexf2OEX<T>(_ a: T) -> [T] { [a] }
+func oexf2OEX(_ a: any POEX) -> Bool { true }
+func oexf3OEX<T: POEX>(_ a: T, _ b: Int) -> Int { 1 }
+func oexf3OEX(_ a: any POEX, _ b: Int?) -> Bool { true }
+func oexf4OEX<T: POEX>(_ a: T, _ b: T) -> Int { 1 }
+func oexf4OEX(_ a: any POEX, _ b: any POEX) -> Bool { true }
+func oexf5OEX<T: POEX>(_ a: T) -> (T) -> Void { { _ in } }
+func oexf5OEX(_ a: any POEX) -> Bool { true }
+func oexf6OEX<T: POEX>(_ a: T?) -> Int { 1 }
+func oexf6OEX(_ a: any POEX) -> Bool { true }
+func oexf7OEX<T: POEX>(_ a: [T]) -> Int { 1 }
+func oexf7OEX(_ a: [any POEX]) -> Bool { true }
+func oexf8OEX<T>(_ a: T.Type) -> Int { 1 }
+func oexf8OEX(_ a: any POEX.Type) -> Bool { true }
+func oexf9OEX<T: QOEX>(_ a: T) -> T.A { a.a() }
+func oexf9OEX(_ a: any QOEX) -> Bool { true }
+func oexg1OEX<T: QOEX>(_ a: T, _ b: (T.A) -> Void) -> Int { 1 }
+func oexg1OEX(_ a: any QOEX, _ b: (Any) -> Void) -> Bool { true }
+func oexg2OEX<T: POEX>(_ a: T, _ b: (T) -> Void) -> Int { 1 }
+func oexg2OEX(_ a: any POEX, _ b: (any POEX) -> Void) -> Bool { true }
+func oexg3OEX<T>(_ a: T, _ b: Int) -> Int { 1 }
+func oexg3OEX<T: POEX>(_ a: T, _ b: Int) -> Bool { true }
+func oexg4OEX<T>(_ a: inout T) -> Int { 1 }
+func oexg4OEX(_ a: inout any POEX) -> Bool { true }
+func oexuOEX(_ p: any POEX, _ q: any QOEX, _ o: (any POEX)?, _ l: [any POEX], _ t: any POEX.Type) {
+  _ = oexf1OEX(p, p); _ = oexf1OEX(p, 1); _ = oexf2OEX(p); _ = oexf3OEX(p, 1); _ = oexf4OEX(p, p); _ = oexf5OEX(p); _ = oexf6OEX(p); _ = oexf7OEX(l); _ = oexf8OEX(t); _ = oexf9OEX(q); _ = oexg1OEX(q) { _ in }; _ = oexg2OEX(p) { _ in }; _ = oexg3OEX(p, 1); var r = p; _ = oexg4OEX(&r); _ = oexf2OEX(o); _ = oexf1OEX(o, p); _ = oexf7OEX([p]); _ = oexf1OEX(1, 2); _ = oexf4OEX(X(), X()); _ = oexf2OEX(X()); _ = oexf3OEX(X(), 1)
+}
+infix operator +-+
+func +-+ <T: POEX>(_ a: T, _ b: T) -> Int { 1 }
+func +-+ (_ a: any POEX, _ b: any POEX) -> Bool { true }
+infix operator +-*
+func +-* <T: POEX>(_ a: T, _ b: Int) -> Int { 1 }
+func +-* (_ a: any POEX, _ b: Int) -> Bool { true }
+func oexu2OEX(_ p: any POEX) { _ = p +-+ p; _ = p +-* 1; _ = X() +-+ X(); _ = X() +-* 2 }
+
+// MARK: ov
+struct AOV: ExpressibleByArrayLiteral { init(arrayLiteral e: Int...) {} }
+struct DOV: ExpressibleByDictionaryLiteral { init(dictionaryLiteral e: (String, Int)...) {} }
+struct IOV: ExpressibleByIntegerLiteral { init(integerLiteral e: Int) {} }
+struct TOV: ExpressibleByStringInterpolation { init(stringLiteral e: String) {} }
+protocol POV {}; protocol PQ: POV {}
+struct XOV: PQ {}; class C: POV {}; final class CC: C {}
+func ovp1OV(_ a: AOV) -> Int { 1 }
+func ovp1OV(_ a: [Int]) -> Bool { true }
+func ovp2OV(_ a: AOV) -> Int { 1 }
+func ovp2OV<SOV: Sequence>(_ a: SOV) -> Bool { true }
+func ovp3OV(_ a: IOV) -> Int { 1 }
+func ovp3OV(_ a: Double) -> Bool { true }
+func ovp4OV(_ a: IOV) -> Int { 1 }
+func ovp4OV(_ a: Int?) -> Bool { true }
+func ovp5OV(_ a: TOV) -> Int { 1 }
+func ovp5OV(_ a: String) -> Bool { true }
+func ovp6OV(_ a: any POV) -> Int { 1 }
+func ovp6OV<Z: POV>(_ a: Z) -> Bool { true }
+func ovp7OV(_ a: some POV) -> Int { 1 }
+func ovp7OV(_ a: some PQ) -> Bool { true }
+func ovp8OV(_ a: C) -> Int { 1 }
+func ovp8OV(_ a: any POV) -> Bool { true }
+func ovp9OV(_ a: () -> Int) -> Int { 1 }
+func ovp9OV(_ a: () -> Void) -> Bool { true }
+func ovq1OV(_ a: (Int) -> Int) -> Int { 1 }
+func ovq1OV(_ a: (Int, Int) -> Int) -> Bool { true }
+func ovq2OV(_ a: Int, _ b: Int = 1) -> Int { 1 }
+func ovq2OV(_ a: Int) -> Bool { true }
+func ovq3OV(_ a: Int...) -> Int { 1 }
+func ovq3OV(_ a: Int, _ b: Int) -> Bool { true }
+func ovq4OV(_ a: Any) -> Int { 1 }
+func ovq4OV<Z>(_ a: Z) -> Bool { true }
+func ovq5OV(_ a: AnyObject) -> Int { 1 }
+func ovq5OV(_ a: Any) -> Bool { true }
+func ovq6OV(_ a: UnsafePointer<Int>) -> Int { 1 }
+func ovq6OV(_ a: [Int]) -> Bool { true }
+func ovq7OV(_ a: UnsafeRawPointer) -> Int { 1 }
+func ovq7OV(_ a: UnsafePointer<UInt8>) -> Bool { true }
+func ovq8OV(_ a: DOV) -> Int { 1 }
+func ovq8OV(_ a: [String: Int]) -> Bool { true }
+func ovq9OV<Z>(_ a: [Z]) -> Int { 1 }
+func ovq9OV<Z: Collection>(_ a: Z) -> Bool { true }
+struct SOV { subscript(_ i: Int) -> Int { 1 }; subscript(_ i: Range<Int>) -> Bool { true }; subscript<R: RangeExpression>(_ r: R) -> UInt8 where R.Bound == Int { 1 }; subscript(_ i: IOV) -> Double { 1 }
+  init(_ a: Int) {}; init(_ a: Int?) {}; init?(_ a: String) {}; init(_ a: Substring) {}; init<B: BinaryInteger>(_ a: B) {}
+  func m(_ a: Int) -> Int { 1 }; func m(_ a: Int) -> Bool { true }; static func m(_ a: Int) -> UInt8 { 1 } }
+extension POV { func e() -> Int { 1 } }; extension PQ { func e() -> Bool { true } }; extension XOV { func g() -> Int { 1 } }; extension PQ { func g() -> Bool { true } }
+extension Array { func z() -> Int { 1 } }; extension Collection { func z() -> Bool { true } }; extension Array where Element == Int { func z() -> UInt8 { 1 } }
+func ovuOV(_ x: XOV, _ c: CC, _ n: Int, _ o: Int?, _ s: SOV, _ a: [Int], _ b: [UInt8], _ pp: any POV, _ g: () -> Int, _ i8: Int8) {
+  _ = ovp1OV([1]); _ = ovp1OV([]); _ = ovp2OV([1]); _ = ovp4OV(1); _ = ovp4OV(nil); _ = ovp5OV("a"); _ = ovp5OV("a\(n)"); _ = ovp6OV(x); _ = ovp6OV(pp); _ = ovp7OV(x); _ = ovp8OV(c); _ = ovp8OV(x)
+  _ = ovp9OV { 1 }; _ = ovp9OV { }; _ = ovp9OV(g); _ = ovp9OV { _ = 1 }; _ = ovq1OV { $0 }; _ = ovq1OV { $0 + $1 }; _ = ovq1OV { a, b in a }; _ = ovq2OV(1); _ = ovq3OV(1, 2); _ = ovq3OV(1); _ = ovq3OV()
+  _ = ovq4OV(1); _ = ovq4OV(pp); _ = ovq5OV(c); _ = ovq5OV(1); _ = ovq6OV([1]); _ = ovq6OV(a); _ = ovq8OV(["a": 1]); _ = ovq8OV([:]); _ = ovq9OV([1]); _ = ovq9OV(a); _ = ovq9OV(a[...]); _ = ovq9OV("a")
+  _ = s[1]; _ = s[n]; _ = s[1..<2]; _ = s[1...]; _ = s[...2]; _ = SOV(1); _ = SOV(n); _ = SOV(o); _ = SOV(nil); _ = SOV("a"); _ = SOV(i8); _ = SOV("a".dropFirst())
+  let _: Bool = s.m(1); let _: Int = s.m(1); _ = SOV.m(1) as UInt8; _ = x.e(); _ = x.g(); _ = a.z(); _ = b.z(); _ = a[...].z(); _ = (o ?? 1) + 2; _ = o.map { $0 + 1 } ?? n
+}
+
+// MARK: jsm
+struct AJSM { static func + (x: AJSM, y: [Int]) -> AJSM { x } }
+func jsmj4JSM(_ a: Set<Int>, _ b: [Int]) -> [Int?] { a.map { $0 } + b }
+
+// MARK: ovr
+class A1OVR { var a: Int?; var b: Int? = 1; var c = 1; weak var w: A1OVR?; unowned(unsafe) var u: A1OVR?; var t: (Int?, String?) }
+class B1OVR: A1OVR {
+  override var a: Int? { didSet { if a == nil { b = 2 } } }
+  override var b: Int? { willSet { _ = newValue } }
+  override var c: Int { didSet { _ = oldValue } }
+  override var t: (Int?, String?) { didSet { } }
+  var d: Int? { didSet { } }
+  var e: Int!
+  lazy var f: Int? = nil
+  static var g: Int?; class var h: Int? { nil }
+}
+struct S1OVR { var a: Int? { didSet { } }; var b: Int?; let c: Int?; init() { c = nil } }
+
+// MARK: gc
+class BoxGC<T> { var v: T; init(_ v: T) { self.v = v }; func get() -> T { v }; func map<U>(_ f: (T) -> U) -> BoxGC<U> { BoxGC<U>(f(v)) }; class func of(_ v: T) -> BoxGC<T> { BoxGC(v) }; subscript(_ i: Int) -> T { get { v } set { v = newValue } } }
+class IntBoxGC: BoxGC<Int> { override func get() -> Int { super.get() + 1 }; override var v: Int { didSet { n += 1 } }; var n = 0; convenience init() { self.init(0) }; override subscript(_ i: Int) -> Int { get { super[i] } set { super[i] = newValue } } }
+class OptBoxGC<W>: BoxGC<W?> { lazy var c: Int = { self.v == nil ? 0 : 1 }(); override init(_ v: W?) { super.init(v) }; override func get() -> W? { v ?? super.get() } }
+final class NodeGC<K: Comparable, V> { var k: K, v: V, l: NodeGC?, r: NodeGC?; weak var up: NodeGC<K, V>?
+  init(k: K, v: V) { self.k = k; self.v = v }
+  func find(_ x: K) -> NodeGC? { var n: NodeGC? = self; while let m = n { if x == m.k { return m }; n = x < m.k ? m.l : m.r }; return nil }
+  func insert(_ x: K, _ y: V) { if x < k { if let l { l.insert(x, y) } else { l = NodeGC(k: x, v: y); l!.up = self } } else if r == nil { r = NodeGC(k: x, v: y); r?.up = self } else { r?.insert(x, y) } }
+  var depth: Int { 1 + max(l?.depth ?? 0, r?.depth ?? 0) } }
+protocol ShapeGC: AnyObject { associatedtype U: Numeric; var side: U { get set }; func area() -> U }
+extension ShapeGC { func area() -> U { side * side }; func scale(by u: U) { side *= u }; static func == (a: Self, b: Self) -> Bool { a === b } }
+final class SqGC: ShapeGC { var side = 2.0 }
+class BaseGC { required init() {}; class var name: String { "base" }; func copy() -> Self { Self() }; static func make() -> Self { Self.init() }; func who() -> String { Self.name + type(of: self).name } }
+class DerGC: BaseGC { override class var name: String { super.name + "!" }; override func copy() -> Self { let c = super.copy(); return c } }
+struct PairGC<A, B> { var a: A, b: B; func swapped() -> PairGC<B, A> { .init(a: b, b: a) }; init(a: A, b: B) { self.a = a; self.b = b }; init(both a: A) where A == B { self.init(a: a, b: a) } }
+extension PairGC where A: Equatable, B == Int { var same: Bool { a == a && b == 0 }; mutating func inc() { b += 1 } }
+extension BoxGC where T == Int { func plus(_ n: Int) -> Int { v + n } }
+extension BoxGC: Equatable where T: Equatable { static func == (a: BoxGC, b: BoxGC) -> Bool { a.v == b.v } }
+enum TreeGC<T> { case leaf; indirect case node(TreeGC, T, TreeGC)
+  func fold<R>(_ z: R, _ f: (R, T, R) -> R) -> R { switch self { case .leaf: z; case let .node(l, x, r): f(l.fold(z, f), x, r.fold(z, f)) } }
+  var count: Int { fold(0) { $0 + 1 + $2 } } }
+func gcuGC() {
+  let b = BoxGC(1), i = IntBoxGC(), o = OptBoxGC<String>(nil); i.v += b.v; i[0] = b[1] + i.plus(2); _ = b == i; _ = b.map { "\($0)" }.map { $0.count }.get(); o.v = "x"; _ = o.c + (o.get()?.count ?? 0)
+  let n = NodeGC(k: "a", v: 1); n.insert("b", 2); _ = n.find("b")?.v; _ = n.r?.up === n; _ = n.l?.r?.v ?? n.depth
+  let s = SqGC(); s.scale(by: 2); _ = s.area() + 1; _ = s == s; let d = DerGC(); _ = d.copy().who(); _ = DerGC.make().copy(); let x: BaseGC = Bool.random() ? d : BaseGC(); _ = x.who()
+  var p = PairGC(both: 3); p.inc(); _ = p.same; _ = p.swapped().a; _ = PairGC(a: "a", b: p).swapped().a.b; _ = PairGC(a: 1, b: 2).a
+  let t = TreeGC.node(.leaf, 1, .node(.leaf, 2, .leaf)); _ = t.count; _ = t.fold("") { $0 + "\($1)" + $2 }; _ = [t, .leaf].map(\.count).reduce(0, +); if case .node(_, let v, .node) = t { _ = v }
+  let f = b.get, g = BoxGC<Int>.of, h = IntBoxGC.init(_:); _ = f() + g(1).v + h(2).v; _ = [b, i].map { $0.get() }; _ = [d, x]; _ = (d as BaseGC) === x; if let y = x as? DerGC { _ = y.who() }
+}
+
+// MARK: ge
+struct MaGE<T: Numeric> { var a: T
+  static func + (x: MaGE, y: MaGE) -> MaGE { x }; static func + (x: MaGE, y: T) -> MaGE { x }; static func * <U: BinaryInteger>(x: MaGE, y: U) -> MaGE { x }; static prefix func - (x: MaGE) -> MaGE { x }
+  func f(_ o: MaGE, _ t: T) -> MaGE { let r: MaGE = self + o + t; let s: MaGE<T> = -r + (o * 2); return s + a + t * t }
+  func g(_ n: Int) -> T { let x: T = a * a + a; return x + 1 }
+}
+extension MaGE where T: BinaryFloatingPoint { func h(_ t: T) -> T { let y: T = t / 2 + a * 0.5; return -y + t.squareRoot() } }
+func geAGE<T: BinaryInteger, U: BinaryInteger>(_ t: T, _ u: U) -> T { let r: T = t + 1 << 2; let s: U = u & 3 | 1; return r * T(s) + T(u) - t % 2 }
+func geBGE<T: Comparable>(_ a: [T], _ o: T?) -> T? { let m: T? = a.first ?? o; return a.max() ?? m }
+func geCGE<T>(_ a: [T], _ b: [T]) -> [T] { let r: [T] = a + b; return r + a.map { $0 } + (a + b).reversed() }
+func geDGE<C: RangeReplaceableCollection>(_ a: C, _ b: C) -> C where C.Element == Int { let r: C = a + b; return r + [1] + b }
+func geEGE<T: AnyObject & Equatable>(_ a: T, _ b: T?) -> Bool { a == b || a === b || b != nil && a != b! }
+class BxGE<T> {}; class Ix: BxGE<Int> {}; class Gx<T>: BxGE<[T]> {}
+extension BxGE: Equatable where T: Equatable { static func == (a: BxGE, b: BxGE) -> Bool { true } }
+func geFGE<T: Equatable>(_ b: BxGE<Int>, _ i: Ix, _ g: Gx<T>, _ x: BxGE<[T]>, _ o: Ix?) -> Bool { b == i || i == i || i == b || g == x || x == x || o == b || o == i || i != b }
+class VnGE { var a: Int?, b: VnGE?; var c, d: Int?; var e: Int? = 1, f: Int?, g = 2; var h: (Int?, Int?), i: Int? }
+
+// MARK: gb
+class BoxGB<T> {}
+class IntBoxGB: BoxGB<Int> {}
+extension BoxGB: Equatable where T: Equatable { static func == (a: BoxGB, b: BoxGB) -> Bool { true } }
+func gbfGB(_ b: BoxGB<Int>, _ i: IntBoxGB) -> Bool { b == i }
+
+// MARK: iu5
+func ivf1IU5(_ a: Int) -> Int! { a }
+struct SIU5 { func m(_ a: Int) -> Int! { a }; static func s() -> SIU5! { SIU5() }; var v: Int! = 1; subscript(_ i: Int) -> Int! { i }; init!(_ a: Bool) {}; init() {} }
+class CIU5 { func m() -> CIU5! { self }; var c: CIU5!; init!(_ a: Int) {} }
+func ivu1IU5(_ s: SIU5, _ c: CIU5, _ g: ((Int) -> Int)!) { let a = ivf1IU5; let _: (Int) -> Int? = ivf1IU5; _ = [1].map(ivf1IU5 ); let _: Int = s.m(1); let _: SIU5 = .s(); let _: Int = SIU5.s().v; let _: Int = s.v + s[1]; let _: CIU5 = c.m().c.m(); let _: CIU5 = CIU5(1); let _: SIU5 = SIU5(true); let _: SIU5 = .init(true); _ = a(1); let _: Int = g(1); _ = c.c.c?.m()?.c }
+func ivu2IU5() -> Int { ivf1IU5(1) + ivf1IU5(2) * 2 }
+func ivu3IU5(_ s: SIU5, _ b: Bool) -> Int { let x: Int = b ? ivf1IU5(1) : s.m(2); if let y = ivf1IU5(3) { return x + y }; return ivf1IU5(4) ?? s.m(1) }
+extension SIU5 { static func t(_ a: Int) -> Int! { a }; func n() -> Int { m(1) + SIU5.t(2) } }
+func ivu4IU5(_ s: SIU5?) { let _: Int? = s?.m(1); let _: Int = s!.m(1); let h = s!.m; _ = h(2); let _: Int = (ivf1IU5 )(3) }
+
+// MARK: pr
+protocol ContPR { associatedtype E; associatedtype It: IteratorProtocol where It.Element == E; func it() -> It; var n: Int { get }; subscript(_ i: Int) -> E { get } }
+extension ContPR { var isE: Bool { n == 0 }; func all(_ p: (E) throws -> Bool) rethrows -> Bool { var i = it(); while let e = i.next() { if try !p(e) { return false } }; return true }
+  func zip<O: ContPR>(_ o: O) -> [(E, O.E)] { var r: [(E, O.E)] = []; for i in 0..<Swift.min(n, o.n) { r.append((self[i], o[i])) }; return r } }
+extension ContPR where E: Comparable { func top() -> E? { var m: E? = nil; _ = all { x in if m == nil || x > m! { m = x }; return true }; return m } }
+struct ArPR<T>: ContPR { var a: [T]; func it() -> IndexingIterator<[T]> { a.makeIterator() }; var n: Int { a.count }; subscript(_ i: Int) -> T { a[i] }; mutating func add(_ xs: T...) { a += xs } }
+extension ArPR: ExpressibleByArrayLiteral { init(arrayLiteral e: T...) { a = e } }
+extension ArPR: Sequence { func makeIterator() -> IndexingIterator<[T]> { it() } }
+enum ErPR: Error, Equatable { case a(Int), b(why: String), c }
+func thrPR(_ n: Int) throws(ErPR) -> Int { switch n { case ..<0: throw .a(n); case 0: throw .b(why: "z"); case 1...9 where n % 2 == 0: return n; default: throw .c } }
+func prAPR() -> Int { do { return try thrPR(1) + (try! thrPR(2)) } catch .a(let n) where n < -3 { return n } catch .b { return 1 } catch { return error == .c ? 2 : 3 } }
+func prBPR() throws -> [Int] { try [1, 2].map { try thrPR($0) }.filter { $0 > 1 } + (try? thrPR(3)).map { [$0] }! }
+func prCPR(_ s: String, _ d: [String: [Int]]) -> String { var r = ""; for (i, c) in s.enumerated() where c != " " { r.append(i % 2 == 0 ? c : "-") }; for (k, v) in d.sorted(by: { $0.key < $1.key }) { r += "\(k)=\(v.reduce(0) { $0 + $1 });" }; return r.isEmpty ? "none" : String(r.reversed()) }
+func prDPR(_ p: UnsafeMutableRawPointer, _ n: Int) -> UInt32 { let b = p.assumingMemoryBound(to: UInt8.self); var h: UInt32 = 0x811C9DC5; for i in 0..<n { h = (h ^ UInt32(b[i])) &* 0x01000193 }; return h << 3 | h >> 29 }
+func prEPR<T>(_ x: T, _ f: (inout T) -> Void) -> T { var y = x; f(&y); return y }
+func prFPR() { let q = prEPR([3, 1]) { $0.sort(); $0.append(4) }; let s = prEPR((1, "a")) { $0.0 += 1; $0.1 += "b" }; _ = (q, s.0, s.1); var a: ArPR = [1, 2]; a.add(3, 4); _ = a.top()! + a.reduce(0, +); _ = a.zip(ArPR(a: ["x"])).first?.1; _ = a.isE ? nil : a.first { $0 > 1 }; let l: ArPR<Double> = [1, 2.5]; _ = l.top().map { $0 * 2 } }
+func prGPR(_ a: [Int?], _ o: Int??) -> [Int] { var r = a.compactMap { $0 }; if case .some(.some(let x)) = o { r.append(x) }; if let y = o, let z = y { r.append(z) }; for case let x? in a where x > 1 { r.append(x) }; guard let l = a.last ?? nil else { return r }; return r + [l] }
+func prHPR(_ x: UInt8, _ y: Int) -> Int { let a = Int(x) << 2 + y & 0xFF, b = -y.magnitude.distance(to: 3), c = ~x & 1 == 0 ? y : -y; return a + b + c + Int(truncatingIfNeeded: x &+ 200) + (y > 0 && x != 0 || y < -5 ? 1 : 0) }
+struct OptPR: OptionSet { let rawValue: Int; static let x = OptPR(rawValue: 1 << 0), y = OptPR(rawValue: 1 << 1); static let all: OptPR = [.x, .y] }
+func prIPR(_ o: OptPR) -> Bool { var p = o; p.insert(.x); p.formUnion([.y]); return p.contains([.x, .y]) && !p.isDisjoint(with: .all) && p.subtracting(.x) == .y && o != [] }
+func prJPR(_ n: Int) -> Int { func fact(_ k: Int) -> Int { k < 2 ? 1 : k * fact(k - 1) }; var memo: [Int: Int] = [:]; func fib(_ k: Int) -> Int { if let m = memo[k] { return m }; let r = k < 2 ? k : fib(k - 1) + fib(k - 2); memo[k] = r; return r }; defer { memo.removeAll() }; return fact(n) + fib(n) }
+
+// MARK: rv
+struct V2RV: Equatable, AdditiveArithmetic { var x = 0.0, y = 0.0; static let zero = V2RV(); static func + (a: V2RV, b: V2RV) -> V2RV { V2RV(x: a.x + b.x, y: a.y + b.y) }; static func - (a: V2RV, b: V2RV) -> V2RV { a }
+  static func * (a: V2RV, k: Double) -> V2RV { V2RV(x: a.x * k, y: a.y * k) }; static func * (k: Double, a: V2RV) -> V2RV { a * k }; static func * (a: V2RV, b: V2RV) -> Double { a.x * b.x + a.y * b.y }; static func / (a: V2RV, k: Double) -> V2RV { a * (1 / k) }; static prefix func - (a: V2RV) -> V2RV { zero - a } ; static func += (a: inout V2RV, k: Double) { a.x += k } }
+struct FxRV: Comparable, Hashable, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral { var r: Int32; init(integerLiteral v: Int32) { r = v << 16 }; init(floatLiteral v: Double) { r = Int32(v * 65536) }; init(_ v: Int) { r = Int32(v) << 16 }
+  static func < (a: FxRV, b: FxRV) -> Bool { a.r < b.r }; static func + (a: FxRV, b: FxRV) -> FxRV { a }; static func - (a: FxRV, b: FxRV) -> FxRV { a }; static func * (a: FxRV, b: FxRV) -> FxRV { a }; static func * (a: FxRV, b: Int) -> FxRV { a }; static func / (a: FxRV, b: Int32) -> FxRV { a }; static func == (a: FxRV, b: FxRV) -> Bool { a.r == b.r } }
+func rvARV(_ a: V2RV, _ b: V2RV, _ t: Double) -> V2RV { let u = a + (b - a) * t; let v = 2 * u - b / 2 + -a * 0.5; var w = v; w += a; w += 1.5; w -= b; return w == .zero ? u : [a, b, v].reduce(.zero, +) * (a * b) }
+func rvBRV(_ f: FxRV, _ g: FxRV?, _ n: Int) -> FxRV { let a = f * 2 + 1; let b = f * n - 0.5; let c = max(a, b, 3), d = min(f, 1.5); let e = f > 0 && f < 10 || g == 1; let h = g.map { $0 * 2 } ?? 0; return e ? c / 2 + d : h * (f + 1) - FxRV(n) * 3 }
+func rvPickRV(_ a: Int) -> Int { a }
+func rvPickRV(_ a: Int) -> String { "" }
+func rvPickRV(_ a: Double) -> Double { a }
+func rvPickRV(_ a: [Int]) -> [Int] { a }
+func rvPickRV<T: Hashable>(_ a: Set<T>) -> T? { a.first }
+func rvCRV(_ n: Int) { let a: Int = rvPickRV(n); let b: String = rvPickRV(n); let c = rvPickRV(1.5), d: Double = rvPickRV(2); let e = rvPickRV([1, 2]) as [Int]; let f: Int? = rvPickRV([1, 2] as Set); _ = (a, b, c, d, e, f); let i: Int = rvPickRV(n) + 1; let j: String = rvPickRV(n) + "x"; _ = (i, j); let g: [String] = [1, 2].map(rvPickRV ); let h = [1, 2].map { rvPickRV($0) + 0 as Int }; _ = (g, h) }
+struct MxRV { var c: [Double]; subscript(_ r: Int, _ k: Int) -> Double { get { c[r * 4 + k] } set { c[r * 4 + k] = newValue } }; subscript(row r: Int) -> ArraySlice<Double> { c[r * 4 ..< r * 4 + 4] }; subscript(_ f: (Double) -> Bool) -> [Double] { c.filter(f) }; subscript<T>(_ k: KeyPath<MxRV, T>) -> T { self[keyPath: k] }; subscript(_ s: String) -> Double? { nil } }
+func rvDRV(_ m: inout MxRV) -> Double { m[0, 1] = 2; m[1, 1] += m[0, 0] * 2; let s = m[row: 1].reduce(0, +) + m[{ $0 > 1 }].reduce(0) { $0 + $1 }; let k = m[\.c].count + m[\.c.count]; return s + Double(k) + (m["a"] ?? m[2, 3]) + m[{ x in x < 0 }][0] }
+struct TxRV: ExpressibleByStringInterpolation, Equatable { var s: [String] = []; struct StringInterpolation: StringInterpolationProtocol { var s: [String] = []; init(literalCapacity: Int, interpolationCount: Int) {}; mutating func appendLiteral(_ l: String) { s.append(l) }; mutating func appendInterpolation(_ n: Int, hex: Bool = false) { s.append("n") }; mutating func appendInterpolation<T: CustomStringConvertible>(_ t: T) { s.append(t.description) }; mutating func appendInterpolation(raw t: String) { s.append(t) } }
+  init(stringLiteral v: String) { s = [v] }; init(stringInterpolation i: StringInterpolation) { s = i.s } }
+func rvERV(_ n: Int, _ d: Bool) -> Bool { let a: TxRV = "a\(n)b\(n, hex: true)c\(d)\(raw: "z")", b: TxRV = "q"; return a == "x\(n)" || b == "q" || a != b }
+infix operator |>>: AdditionPrecedence
+func |>> <A, B>(_ a: A, _ f: (A) -> B) -> B { f(a) }
+func |>> <A, B>(_ a: A?, _ f: (A) -> B) -> B? { a.map(f) }
+func rvFRV(_ n: Int, _ o: Int?) { let a = n |>> { $0 + 1 } |>> { "\($0)" }; let b = o |>> { $0 * 2 }; let c = n |>> String.init(_:); let d = [1, 2] |>> { $0.count }; _ = (a, b, c, d); _ = o |>> { $0 == nil } }
+func rvGRV(_ a: [UInt8], _ i: Int, _ w: UInt32) -> UInt32 { let x = UInt32(a[i]) | UInt32(a[i + 1]) << 8 | UInt32(a[i + 2]) << 16 | UInt32(a[i + 3]) << 24; let y = (x >> 7 | x << 25) ^ (x >> 18 | x << 14) ^ (x >> 3); return y &+ w &* 0x9E3779B1 ^ ~x & 0xFFFF_0000 }
+
+// MARK: pn
+func pfPN(_ a: Int) -> Int! { a }
+func pgPN(_ a: Int, k: Int) -> Int { a }
+func pgPN(_ a: Int) -> Int { a }
+struct PSPN { func m(_ a: Int) -> Int! { a }; func z(_ a: Int) -> Int { a }; func z(_ a: Int, k: Int) -> Int { a }; init!(_ a: Int) {}; var v: Int! = 1; mutating func mu() {} }
+final class PCPN { func m() -> Self { self }; func n(_ x: Int = 3) -> Int! { x } }
+func paPN(_ s: PSPN, _ c: PCPN) { let _: Int = (pfPN )(3); let _: Int = ((pfPN ))(3) + (pfPN )(4); let _: Int = (s.m)(3); let _: Int = (s.v); _ = (pgPN )(1); _ = (s.z)(2); _ = (c.m)(); let _: PSPN = (PSPN)(1); let _: Int = (pfPN(3)); let _: Int = (c.n)(4); _ = (pgPN(_:k:) )(1, 2); _ = (s.z(_:))(1) }
+infix operator +++-: AdditionPrecedence
+prefix operator -+-
+extension PSPN { static func +++- (a: PSPN, b: Int) -> Int! { b }; static prefix func -+- (a: PSPN) -> Int! { 1 } }
+func pbPN(_ s: PSPN) { let _: Int = s +++- 1; let _: Int = -+-s; let _: Int = (s +++- 2) + 1; let _: Int? = -+-s }
+
+// MARK: fa
+enum FaNFA { case a(Int), b(Int), c(String), d }
+func fa1FA(_ x: Int) { switch x { case 1: for _ in 0..<2 { fallthrough }; default: break } }
+func fa2FA(_ x: Int) { switch x { case 1: do { fallthrough }; default: break } }
+func fa3FA(_ x: FaNFA) { switch x { case .a(let i): fallthrough; case .b(let i): _ = i; default: break } }
+func fa4FA(_ x: FaNFA) { switch x { case .a(let i), .b(let i): _ = i; if i > 1 { fallthrough }; case .c(_), .d: break } }
+func fa5FA(_ x: Int) { let f = { switch x { case 1: fallthrough; default: print("") } }; f() }
+func fa6FA() { l: for _ in 0..<3 { let f = { l: for _ in 0..<2 { break l } }; f(); func g() { l: while true { break l } }; g(); break l } }
+func fa7FA(_ x: inout Int, _ y: Int) { x += y; faw(&x); swap(&x, &x) }; func faw(_ x: inout Int) {}
+func fa8FA(_ x: Int) -> Int { switch x { case 1: fallthrough; case 2: switch x { case 3: fallthrough; default: return 1 }; default: return 2 } }
+
+// MARK: dr
+@discardableResult func drFDR() -> () -> Int { { 1 } }
+struct DrSDR { @discardableResult func m() -> (Int) -> Int { { $0 } }; @discardableResult static func s() -> () -> Void { {} }; var c: () -> Int = { 2 } }
+final class DrCDR { @discardableResult func m() -> () -> Int { { 1 } }; @discardableResult init() {}; func me() -> Self { self } }
+func drADR(_ s: DrSDR, _ c: DrCDR, _ o: DrSDR?) { drFDR(); s.m(); DrSDR.s(); c.m(); o?.m(); (drFDR()); _ = s.c; _ = Int.self; _ = [Int](); _ = (Int, String).self; _ = [Int: Int].self; _ = Array<Int>.init(); _ = (DrSDR).init(); _ = [Int].Element.self }
+func drBDR() -> () -> Int { drFDR() }
+func drCDR() -> (Int) -> Int { { $0 } }
+func drDDR(_ b: Bool) -> () -> Int { if b { { 1 } } else { drFDR() } }
+let drE: () -> () -> Int = { drFDR() }, drG: () -> () -> Int = { { 3 } }
+func drHDR<T>(_ t: T.Type) -> Int { MemoryLayout<T>.size + MemoryLayout<Int>.size }; func drI() { _ = drHDR(Int.self); _ = type(of: 1); DrCDR() ; _ = Self1.x }; enum Self1 { static let x = 1; static func y() -> Int { Self.x } }
+
+// MARK: wu
+final class WsDWU { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; var o: WsDWU?; init() {}
+ func a() { on = { [weak self] n in guard let self else { return }; k += n; m(k) } }
+ func b() { on = { [weak self] n in guard let self else { return }; self.k += n } }
+ func c() { on = { [weak self] n in guard let self else { return }; m(n) } }
+ func d() { on = { [weak self] n in if let self { m(k) } } }
+ func e() { on = { [weak self] n in guard let self = self else { return }; k = 2 } }
+ func f() { on = { [self] n in k += n } }
+ func g() { }
+ func h() { on = { [unowned self] n in k += n; m(k) } }
+ func i() { on = { [weak self] n in self?.k += n; self?.m(n); while let self { m(k) } } }
+ func j() { [1].forEach { [weak self] n in guard let self else { return }; m(n) } }
+ func l(_ x: WsDWU?) { if let self = x { m(self.k) }; [1].forEach { m($0) } }
+ func n() { on = { [weak self] n in if n > 1, let self, k > 1 { k = n } else { _ = n } } }
+ func p() { on = { [weak self] _ in guard let self else { return }; func z() { m(k) }; z(); if let o { o.m(1) } } }
+}
+
+// MARK: wv
+final class WvDWV { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; var o: WvDWV?; init() {}
+ func j() { [1].forEach { [weak self] n in m(n); _ = self } }
+ func p() { on = { [weak self] _ in guard let self else { return }; func z() { m(k) }; z() } }
+ func q() { on = { [weak self] _ in guard let self else { return }; [1].forEach { self.m($0) } } }
+ func r(_ x: WvDWV?) { [1].forEach { n in guard let self = x else { return }; m(n); self.m(n) } }
+ func s() { [1].forEach { [weak self] n in guard let self else { return }; m(n); [2].forEach { m($0) } } }
+}
+
+// MARK: wx
+final class WxDWX { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; var o: WxDWX?; init() {}
+ func p() { on = { [self] _ in func z() { m(k) }; z(); let q = { m(1) }; q() } }
+ func q() { on = { [unowned self] _ in func z() { m(k) }; z(); [1].forEach { m($0) } } }
+ func r() { on = { [weak self] _ in guard let self else { return }; func z() { func y() { m(1) }; y() }; z() } }
+ func s() { on = { [weak self] _ in guard let self else { return }; let f: () -> Int = { [weak self] in guard let self else { return 1 }; return k }; _ = f() } }
+ func t() { on = { [weak self] _ in guard let self else { return }; wxAWX(k); lazy var z = k; _ = z; var w: Int { k }; _ = w } }
+}
+func wxAWX(_ x: @autoclosure @escaping () -> Int) {}
+
+// MARK: ap
+protocol ApDelegateAP: AnyObject { func did(_ s: ApViewAP, _ v: Int); var name: String { get set } }
+extension ApDelegateAP { func did(_ s: ApViewAP, _ v: Int) {}; func twice() { name += name } }
+class ApViewAP { weak var delegate: ApDelegateAP?; private(set) var subs: [ApViewAP] = []; unowned let root: ApViewAP?; lazy var title: String = { "t" + String(self.subs.count) }(); lazy var big = subs.map { $0.subs.count }; var onTap: (() -> Void)?; var size = (w: 0, h: 0) { didSet { if oldValue.w != size.w { layout() } } }
+  static let shared = ApViewAP(); class var kind: String { "view" }; var isHidden = false { willSet { print(newValue) } }
+  required init(root: ApViewAP? = nil) { self.root = root }; convenience init(_ s: ApViewAP...) { self.init(); subs = s; s.forEach { add($0) } }
+  @discardableResult func add(_ v: ApViewAP) -> Self { subs.append(v); v.onTap = { [weak v, unowned self] in guard let v else { return }; self.delegate?.did(v, self.subs.count) }; return self }
+  func layout() { for (i, s) in subs.enumerated() where !s.isHidden { s.size = (w: size.w / max(1, subs.count), h: i) }; delegate?.name.append("x"); delegate?.twice() }
+  func find(_ p: (ApViewAP) -> Bool) -> ApViewAP? { if p(self) { return self }; for s in subs { if let f = s.find(p) { return f } }; return nil }
+  deinit { onTap = nil } }
+final class ApButtonAP: ApViewAP { var label = ""; override class var kind: String { super.kind + ".button" }; override func layout() { super.layout(); size.h += 1 }; required init(root: ApViewAP? = nil) { label = "b"; super.init(root: root) }; override var isHidden: Bool { didSet { label = isHidden ? "" : label } }; static func == (a: ApButtonAP, b: ApButtonAP) -> Bool { a === b } }
+final class ApModelAP: ApDelegateAP { var name = "m"; var handlers: [String: [(ApModelAP) -> Void]] = [:]; static var all: [ObjectIdentifier: ApModelAP] = [:]; var state: State = .idle { didSet { handlers["state", default: []].forEach { $0(self) } } }
+  enum State: Equatable { case idle, loading(progress: Double), failed(Failure), done([Int]); var isBusy: Bool { if case .loading(let p) = self, p < 1 { return true }; return false }; indirect enum Failure: Equatable { case net(code: Int), nested(Failure) } }
+  func on(_ e: String, _ f: @escaping (ApModelAP) -> Void) -> () -> Void { handlers[e, default: []].append(f); let i = handlers[e]!.count - 1; return { [weak self] in self?.handlers[e]?.remove(at: i) } }
+  func step() { switch state { case .idle: state = .loading(progress: 0); case .loading(var p) where p < 0.5: p += 0.5; state = .loading(progress: p); case .loading: state = .done([1, 2]); case .failed(.nested(.net(let c))), .failed(.net(code: let c)): state = c > 3 ? .idle : .failed(.net(code: c + 1)); case .failed, .done: break } } }
+struct ApQueueAP<T>: Sequence, IteratorProtocol, CustomStringConvertible where T: Comparable { private var h: [T] = []; var count: Int { h.count }; mutating func push(_ x: T) { h.append(x); var i = h.count - 1; while i > 0, h[i] < h[(i - 1) / 2] { h.swapAt(i, (i - 1) / 2); i = (i - 1) / 2 } }
+  mutating func next() -> T? { guard let f = h.first else { return nil }; h[0] = h[h.count - 1]; h.removeLast(); return f }; var description: String { "[\(h.map { _ in "x" }.joined(separator: ", "))]" }; subscript(safe i: Int) -> T? { h.indices.contains(i) ? h[i] : nil }; init<S: Sequence>(_ s: S) where S.Element == T { for x in s { push(x) } }; init() {} }
+func apRunAP() -> Int { let v = ApViewAP(ApViewAP(), ApButtonAP()), m = ApModelAP(); v.delegate = m; let off = m.on("state") { m in if m.state.isBusy { m.name = "busy" } }; m.step(); off(); v.size = (10, 20); v.subs.first?.onTap?(); let b = v.find { $0 is ApButtonAP } as? ApButtonAP; b?.label += "!"; ApModelAP.all[ObjectIdentifier(m)] = m
+  var q = ApQueueAP([3, 1, 2]); q.push(0); var t = 0; while let x = q.next() { t = t * 10 + x }; let s = q[safe: 3] ?? t; let z = zip([1, 2], ["a", "b"]).reduce(into: [:]) { $0[$1.1] = $1.0 }; let g = Dictionary(grouping: [1, 2, 3]) { $0 % 2 == 0 }; return s + (z["a"] ?? 0) + (g[true]?.count ?? 0) + (type(of: v).kind.count) + (b.map { $0.size.h } ?? 0) + v.big.count }
+func apTreeAP() { indirect enum E { case n(Int), add(E, E), neg(E) }; func ev(_ e: E) -> Int { switch e { case let .n(x): x; case let .add(a, b): ev(a) + ev(b); case .neg(let e): -ev(e) } }; _ = ev(.add(.n(1), .neg(.n(2)))); let ops: [(String, (Int, Int) -> Int)] = [("+", +), ("-", -), ("max", max), ("&", { $0 & $1 })]; for (n, o) in ops { _ = (n, o(3, 4)) }; let k = ops.first { $0.0 == "max" }?.1(1, 2); _ = k.flatMap { $0 > 1 ? $0 : nil } }

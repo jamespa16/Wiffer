@@ -69,6 +69,18 @@ struct SwlLocalBlock {
 
 /// What is in scope somewhere: the first of a list that others share, then its own. A
 /// function can have thousands of local ones, each of which sees all the others.
+/// Which variables called `self` an unwritten `self` can mean, in a body and the local
+/// functions in it. (Port of the rules of upstream's `lookupBaseDecl` and
+/// `ImplicitSelfUsageChecker` for its language mode 5.)
+struct SwlSelves {
+    /// Those of `[self]` and `[unowned self]`.
+    var captured: Set<Int32> = []
+    /// Those of `if let self`, and of these the ones that unwrap a `[weak self]`.
+    var unwrapped: Set<Int32> = [], valid: Set<Int32> = []
+    /// The closure around a local function captures `self` weakly.
+    var isInWeak = false
+}
+
 struct SwlScopeSnapshot {
     var base: [(name: SwlName, decl: SwlDecl, closure: Int32)]
     var count: Int
@@ -99,6 +111,9 @@ final class SwlExprChecker {
     var snapshots: [Int32: SwlScopeSnapshot] = [:]
     var snapshotBase: [(name: SwlName, decl: SwlDecl, closure: Int32)] = []
     var jumps: [SwlJump] = []
+    /// Variables of a case that falls into the next, and those of the same name there,
+    /// with the switch.
+    var fallsInto: [(node: Int32, from: SwlDecl, to: SwlDecl)] = []
     /// What `let` and `var` have declared in the block being made.
     var blockNames: [SwlName] = []
     var isInDefer = false
@@ -222,8 +237,9 @@ final class SwlExprChecker {
     /// The local variables that a string with interpolations uses, by its `tap`.
     var tapUses: [Int32: [Int32]] = [:]
     var hasEscapingAutoclosure = false
-    /// The variables of capture lists.
-    var captureNames: Set<Int32> = []
+    var selves = SwlSelves()
+    /// The closures with `[weak self]`.
+    var weakClosures: Set<Int32> = []
     /// The function types of closures.
     var closureInfo: [Int32: SwlType] = [:]
     /// Overloads ruled out by the arguments' labels.

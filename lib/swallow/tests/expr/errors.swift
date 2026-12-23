@@ -271,3 +271,132 @@ func e189() { any170([:]) }  // ! conformance of 'Swift.AnyHashable' to 'Hashabl
 func e190(_ b: Bool, _ x: Int) { let d = { switch x { case 0: [1: x]; default: [:] } }; _ = d() }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
 let e191 = []  // ! empty collection literal requires an explicit type
 struct E192 { var a = []; lazy var b = [] }  // ! empty collection literal requires an explicit type | empty collection literal requires an explicit type
+// Attributes that aren't the language's own. swiftc has the first two kinds; ignoring them
+// would give another program.
+@propertyWrapper struct Twice200 { var wrappedValue: Int { get { 1 } set { } }; init(wrappedValue: Int) { } }
+@resultBuilder struct Build200 { static func buildBlock(_ a: Int...) -> Int { 1 } }
+struct Plain200 { }
+struct E200 { @Twice200 var x = 5 }  // ! property wrappers are not supported
+func e201() { @Twice200 var q = 3; q += 1 }  // ! property wrappers are not supported
+func e202(@Twice200 _ x: Int) { }  // ! property wrappers are not supported
+@Build200 func e203() -> Int { 1 }  // ! result builders are not supported
+func e204(@Build200 _ x: () -> Int) { }  // ! result builders are not supported
+struct E205 { @Plain200 var z = 1; @Unknown200 var w = 2 }  // ! 'Plain200' cannot be used as an attribute | unknown attribute 'Unknown200'
+@Unknown201 func e206() { }  // ! unknown attribute 'Unknown201'
+func e207() { let f: (Int) -> Int = { @Unknown202 x in x }; _ = f(1) }  // ! unknown attribute 'Unknown202'
+func e208(_ f: @Unknown203 () -> Void) { }  // ! unknown attribute 'Unknown203'
+@Swift.Unknown204 func e209() { }  // ! unknown attribute 'Swift.Unknown204'
+
+// `catch where` catches only some; what it says is checked.
+enum E210: Error { case a, b(Int) }
+func t210(_ n: Int) throws(E210) -> Int { if n > 0 { throw .b(n) }; return n }
+func e211(_ n: Int) { do { _ = try t210(n) } catch where n > 3 { } }  // ! errors thrown from here are not handled because the enclosing catch is not exhaustive
+func e212(_ n: Int) { let c: () -> Void = { do { _ = try t210(n) } catch where n > 3 { } }; c() }  // ! cannot convert value of type '() throws -> ()' to specified type '() -> ()'
+func e213(_ n: Int) { do { _ = try t210(n) } catch where wrong8 { } catch { } }  // ! cannot find 'wrong8' in scope
+func e214(_ n: Int) { do { _ = try t210(n) } catch where n { } catch { } }  // ! cannot convert value of type 'Swift.Int' to condition type 'Swift.Bool'
+
+// A closure with several parameters for a function of one tuple, or with none for one of a
+// Void: only as an argument.
+func e220() { let f: ((Int, Int)) -> Int = { a, b in a }; _ = f }  // ! contextual closure type '((Swift.Int, Swift.Int)) -> Swift.Int' expects 1 argument, but 2 were used in closure body
+func e221() -> ((Int, Int)) -> Int { { a, b in a } }  // ! contextual closure type '((Swift.Int, Swift.Int)) -> Swift.Int' expects 1 argument, but 2 were used in closure body
+func e222() -> ((Int, Int)) -> Int { return { $0 + $1 } }  // ! contextual closure type '((Swift.Int, Swift.Int)) -> Swift.Int' expects 1 argument, but 2 were used in closure body
+struct E223 { var f: ((Int, Int)) -> Int }
+func e224() { var g = E223 { a, b in a }; g.f = { a, b in b } }  // ! cannot assign value of type '(_, _) -> _' to type '((Swift.Int, Swift.Int)) -> Swift.Int'
+func e225(_ b: Bool, _ x: @escaping (Int, Int) -> Int) { let f = b ? x : { (p: (Int, Int)) in 1 }; _ = f }  // ! result values in '? :' expression have mismatching types '(Swift.Int, Swift.Int) -> Swift.Int' and '((Swift.Int, Swift.Int)) -> Swift.Int'
+func e226(_ x: @escaping (Int, Int) -> Int) { let f = x as ((Int, Int)) -> Int; _ = f }  // ! failed to produce a type for this expression
+func e227(_ x: @escaping (Int, Int) -> Int) { let f: [((Int, Int)) -> Int] = [x]; _ = f }  // ! cannot convert value of type '[(Swift.Int, Swift.Int) -> Swift.Int]' to specified type '[((Swift.Int, Swift.Int)) -> Swift.Int]'
+func e228(_ f: [((Int, Int)) -> Int]) { e228([{ a, b in a }]) }  // ! no way to call this with arguments of type ([(_, _) -> _])
+func e229(_ f: (((Int, Int)) -> Int, Int)) { e229(({ a, b in a }, 1)) }  // ! no way to call this with arguments of type (((_, _) -> _, Swift.Int))
+func e230(_ f: () -> ((Int, Int)) -> Int) { e230 { { a, b in a } } }  // ! no way to call this with arguments of type (() -> (_, _) -> _)
+func e231() { let f: (Void) -> Int = { 1 }; _ = f(()) }  // ! contextual closure type '(()) -> Swift.Int' expects 1 argument, but 0 were used in closure body
+func e232(_ f: (Int) -> Int) { e232 { 1 } }  // ! no way to call this with arguments of type (() -> Swift.Int)
+func e233(_ f: ((), ()) -> Int) { e233 { 1 } }  // ! no way to call this with arguments of type (() -> Swift.Int)
+
+// Legal in Swift and not done here: an error, never something else.
+@dynamicMemberLookup struct E240 { subscript(dynamicMember s: String) -> Int { 1 } }
+func e241(_ x: E240) -> Int { x.anything }  // ! value of type 'main.E240' has no member 'anything'
+@dynamicCallable struct E242 { func dynamicallyCall(withArguments a: [Int]) -> Int { 1 } }
+func e243(_ x: E242) -> Int { x(1, 2) }  // ! cannot call value of non-function type 'main.E242'
+
+// What takes an array takes a raw pointer to its elements as well as a typed one.
+func t250(_ a: UnsafeRawPointer) -> Int { 1 }
+func t250(_ a: UnsafePointer<UInt8>) -> Bool { true }
+func e250(_ b: [UInt8]) { _ = t250(b) }  // ! ambiguous use of 't250(_:)'
+func t251(_ a: UnsafeMutableRawPointer) -> Int { 1 }
+func t251(_ a: UnsafeMutablePointer<Int>) -> Bool { true }
+func e251(_ b: inout [Int], _ n: inout Int) { _ = t251(&b); _ = t251(&n) }  // ! ambiguous use of 't251(_:)' | ambiguous use of 't251(_:)'
+struct E252: ExpressibleByIntegerLiteral { init(integerLiteral e: Int) {} }
+func t252(_ a: E252) -> Int { 1 }
+func t252(_ a: Double) -> Bool { true }
+func e252() { _ = t252(1) }  // ! ambiguous use of 't252(_:)'
+func t253(_ a: Int) -> Int! { a }
+func t253(_ a: String) -> Int { 1 }
+func e253() { let _: String = t253(1) }  // ! cannot convert value of type 'Swift.Int?' to specified type 'Swift.String'
+
+struct E260 { var a: Int, b: Int { 1 } }  // ! 'var' declarations with multiple variables cannot have explicit getters/setters
+struct E261 { var a: Int { 1 }, b: Int }  // ! 'var' declarations with multiple variables cannot have explicit getters/setters
+class E262 { var a = 1, b = 2 { didSet { } } }  // ! 'var' declarations with multiple variables cannot have explicit getters/setters
+var e263 = 1, e264: Int { 1 }  // ! 'var' declarations with multiple variables cannot have explicit getters/setters
+func e265() { var a: Int { 1 }, b = 2; b = a }  // ! 'var' declarations with multiple variables cannot have explicit getters/setters
+protocol E266 { var a: Int { get }, b: Int { get } }  // ! 'var' declarations with multiple variables cannot have explicit getters/setters
+struct E267 { var (a, b): (Int, Int) { didSet { } } }  // ! getter/setter can only be defined for a single variable
+
+// What a function that gives `T!` gives is only a `T` where it is called.
+func t270(_ a: Int) -> Int! { a }
+struct T270 { func m(_ a: Int) -> Int! { a } }
+func e270() { let _: (Int) -> Int = t270 }  // ! cannot convert value of type '(Swift.Int) -> Swift.Int?' to specified type '(Swift.Int) -> Swift.Int'
+func e271(_ s: T270) { let _: (Int) -> Int = s.m }  // ! cannot convert value of type '(Swift.Int) -> Swift.Int?' to specified type '(Swift.Int) -> Swift.Int'
+func e272() { let _: [Int] = [1].map(t270) }  // ! cannot convert value of type '[Swift.Int?]' to specified type '[Swift.Int]'
+// `&` that isn't an argument.
+struct T280 { subscript(_ i: Int) -> Int { i }; init(_ a: Int) {} }
+func t281(_ x: inout Int, _ p: UnsafePointer<Int>) {}
+func e280() { var x = 1; let y = &x; _ = y }  // ! '&' may only be used to pass an argument to an inout parameter
+func e281() { var x = 1; t281(&x, &x); t281((&x), &x) }  // ! '&' may only be used to pass an argument to an inout parameter
+func e282() { var x = 1; let y = [&x]; let z = (&x, 1); _ = (y, z) }  // ! '&' may only be used to pass an argument to an inout parameter | '&' may only be used to pass an argument to an inout parameter
+func e283() -> Int { var x = 1; x = &x; x += &x; return &x }  // ! '&' may only be used to pass an argument to an inout parameter | '&' may only be used to pass an argument to an inout parameter | operator '+=' cannot be applied to operands of type 'Swift.Int' and 'Swift.Int'
+func e284() { var x = 1; _ = { &x }; _ = T280(1)[&x]; _ = (&x).description; _ = &x as Int }  // ! '&' may only be used to pass an argument to an inout parameter | '&' may only be used to pass an argument to an inout parameter | '&' may only be used to pass an argument to an inout parameter | an inout argument cannot be passed to a subscript
+
+// `fallthrough` into nothing, out of what it can't leave, and into other variables.
+enum E290 { case a(Int), b(Int), c(String), d }
+func e290(_ x: Int) { switch x { case 1: defer { fallthrough }; default: break } }  // ! 'fallthrough' is only allowed inside a switch
+func e291(_ x: Int) { switch x { case 1: let f = { fallthrough }; f(); default: break } }  // ! 'fallthrough' is only allowed inside a switch
+func e292(_ x: Int) { switch x { case 1: func g() { fallthrough }; g(); default: break } }  // ! 'fallthrough' is only allowed inside a switch
+func e293(_ x: E290) { switch x { case .a(let i): fallthrough; case .c(let i): _ = i; default: break } }  // ! pattern variable bound to type 'Swift.Int', fallthrough case bound to type 'Swift.String'
+func e294(_ x: E290) { switch x { case .a(let i): _ = i; fallthrough; case .b(let j): _ = j; default: break } }  // ! 'fallthrough' from a case which doesn't bind variable 'j'
+func e295(_ x: Int, _ y: Int) { switch x { case 1: switch y { case 1: fallthrough; default: break }; case 2: switch y { default: fallthrough }; default: break } }  // ! 'fallthrough' without a following 'case' or 'default' block
+func e296(_ x: E290) { let f = { switch x { case .a(let i): _ = i; fallthrough; case .c(let i): _ = i; default: break } }; f() }  // ! pattern variable bound to type 'Swift.Int', fallthrough case bound to type 'Swift.String'
+func e297(_ x: Int) { fallthrough }  // ! 'fallthrough' is only allowed inside a switch
+func e298() { for i in 0..<3 { let f = { if i > 1 { break } }; f() }; while true { let f = { continue }; f() } }  // ! 'continue' is only allowed inside a loop | unlabeled 'break' is only allowed inside a loop or switch, a labeled break is required to exit an if or do
+func e299() { l: while true { [1].forEach { _ in break l } } }  // ! cannot find label 'l' in scope
+
+// What is left over: functions that aren't called, closures, names of types.
+final class E300 { init() {}; required init(_ a: Int) {}; func h() {} }
+struct T300 { func h() -> Int { 1 }; var v: () -> Void = {} }
+func t300() -> Int { 1 }
+func e300() { t300 }  // ! function is unused
+func e301() { { 1 } }  // ! closure expression is unused
+func e302(_ s: T300, _ f: (Int) -> Int) { s.h; s.v; f; f(1); T300.h; E300.h }  // ! function is unused | function is unused | function is unused | function is unused | function is unused
+func e303(_ b: Bool) { if b { t300 } else { { t300() } }; for _ in 0..<1 { (t300) }; _ = { t300; t300() } as () -> Void }  // ! closure expression is unused | function is unused | function is unused | function is unused
+func e304() { _ = E300; E300; Int; print(Int) }  // ! expected member name or initializer call after type name | expected member name or initializer call after type name | expected member name or initializer call after type name | expected member name or initializer call after type name | no way to call this with arguments of type (Swift.Int.Type)
+func e305() -> Any.Type { [Int] }  // ! expected member name or initializer call after type name
+// Cases after `default`; a name that isn't there.
+func e306(_ x: Int) { switch x { case 1: break; default: break; case 2: break; case 3: break } }  // ! additional 'case' blocks cannot appear after the 'default' block of a 'switch'
+func e307(_ x: Int) { switch x { default: break; default: break } }  // ! additional 'case' blocks cannot appear after the 'default' block of a 'switch'
+func e308() { if let nothing308 { } }  // ! cannot find 'nothing308' in scope
+
+// `self` left out in closures that can outlive the call, with `[weak self]` and without.
+final class E310 { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; var o: E310?; init() {}
+ func a() { on = { [weak self] n in k += n } }  // ! reference to property 'k' in closure requires explicit use of 'self' to make capture semantics explicit
+ func b() { on = { [weak self] n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func c() { on = { n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func d() { on = { [weak self] n in guard let self else { return }; self.on = { n in m(n) } } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func e() { on = { [weak self] n in if let self { }; m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func f() { on = { [weak self] n in guard let s = self else { return }; m(n); _ = s } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func g(_ x: E310?) { on = { n in guard let self = x else { return }; m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func h() { on = { [weak self] n in guard let self = self?.o else { return }; m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func i() { on = { [weak self] n in guard let self else { m(n); return } } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func j() { [1].forEach { [weak self] n in m(n) } }
+ func l() { on = { [self = o] n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func q() { on = { [self = o!] n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+ func r() { on = { [weak o] n in m(n) } }  // ! call to method 'm' in closure requires explicit use of 'self' to make capture semantics explicit
+}

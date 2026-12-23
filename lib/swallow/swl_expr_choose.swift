@@ -7,11 +7,13 @@
 /// it holds from one step of the search to the next.
 struct SwlAnalysis {
     var isMade = false
-    /// The last variable in `arguments` and `wanted`, or -1. Once it is undone the next one
+    /// The last variable in `arguments`, `wanted` and `upper`, or -1. Once it is undone the next one
     /// with its number is another.
     var newest: Int32 = -1
     var arguments: [SwlType] = []
     var wanted = SwlType.none
+    /// What `wanted` has to convert to.
+    var upper: [SwlType] = []
     var disabled: [UInt64] = []
     var active: [Int] = []
     var isSupported = false
@@ -102,6 +104,8 @@ extension SwlExprChecker {
 
     private func shape(_ choice: SwlChoice, _ d: SwlDecl, _ isCompound: Bool) -> Parameters? {
         guard !d.kind.isStorage || d.kind == .subscript, d.kind != .enumElement || sema.hasPayload(d) else { return nil }
+        // `T!` can be either, so there isn't one type to ask about.
+        if d.isImplicitlyUnwrapped || choice.isUnwrapped { return nil }
         if !choice.base.isNone, d.isInTypeContext, !d.isStatic, d.kind == .function || d.kind == .subscript {
             let value = resolved(rvalue(choice.base))
             // Of a type parameter there is no type that could be asked about.
@@ -113,6 +117,20 @@ extension SwlExprChecker {
                            hasDefault: params.map(\.hasDefault), takesClosure: [])
         p.takesClosure = parameters(p.params, SwlOverload(loc: SwlLoc(node: 0), choice: choice, type: .none)).takesClosure
         return p
+    }
+
+    /// What a call of a choice gives, with the type it is called on for `Self` and for a
+    /// class that an initialiser makes; nil without one.
+    private func resultType(_ choice: SwlChoice, _ d: SwlDecl) -> SwlType? {
+        let type = sema.resultType(of: d)
+        let isMaking = d.kind == .initializer && d.nominalParent?.kind == .class
+        if !isMaking, !types.contains(type, { self.types.kind($0) == .dynamicSelf }) { return type }
+        guard !choice.base.isNone else { return nil }
+        var base = resolved(rvalue(choice.base))
+        if types.kind(base) == .metatype || types.kind(base) == .existentialMetatype { base = resolved(argument(base, 0)) }
+        base = withoutOptionals(base)
+        if isMaking { return object(type) == nil ? base : optional(base) }
+        return types.transform(type) { self.types.kind($0) == .dynamicSelf ? base : nil }
     }
 
     private func info(_ id: Int32) -> Info {
@@ -147,10 +165,12 @@ extension SwlExprChecker {
         // Rule out what can't take these arguments; what was found for them before holds.
         while analyses.count <= Int(set) { analyses.append(SwlAnalysis()) }
         var known = analyses[Int(set)]
-        let isKnown = known.isMade && known.wanted == wanted && known.arguments == arguments && known.disabled == disabledBits(set)
+        // What the result has to convert to, as far as that's known.
+        let upper = isVariable(wanted) ? upperTypes(of: index(wanted)) : [rvalue(wanted)]
+        let isKnown = known.isMade && known.wanted == wanted && known.upper == upper && known.arguments == arguments && known.disabled == disabledBits(set)
         work += isKnown ? 1 : list.count
         if !isKnown { for (i, choice) in list.enumerated() where !isDisabled(set, i) {
-            guard let d = overloadDecl(choice), let p = shape(choice, d, isCompound), let found = bindings(p) else { continue }
+            guard let d = overloadDecl(choice), let p = shape(choice, d, isCompound), let out = resultType(choice, d), let found = bindings(p) else { continue }
             let signature = sema.signature(of: d)
             var isBad = false
             for (k, param) in p.params.enumerated() where found[k].count == 1 && !param.flags.contains(.variadic) {
@@ -159,7 +179,7 @@ extension SwlExprChecker {
                 if param.flags.contains(.inout) { type = inout_(type) }
                 if !canConvert(arguments[Int(found[k][0])], type, SwlPattern(signature: signature, isSource: false)) { isBad = true; break }
             }
-            if !isBad, d.kind != .initializer, !isVariable(wanted), !canConvert(sema.resultType(of: d), rvalue(wanted), SwlPattern(signature: signature, isSource: true)) { isBad = true }
+            if !isBad, upper.contains(where: { !canConvert(out, $0, SwlPattern(signature: signature, isSource: true)) }) { isBad = true }
             #if SWL_TRACE
             if isBad { trace("  can't be " + sema.key(d) + " " + sema.describe(d)) }
             #endif
@@ -169,8 +189,8 @@ extension SwlExprChecker {
         if active.isEmpty { failed = true; return Info() }
         if active.count == 1 { return Info(score: 0) }
         if !isKnown {
-            known = SwlAnalysis(isMade: true, arguments: arguments, wanted: wanted, disabled: disabledBits(set), active: active)
-            for t in arguments + [wanted] { variables(in: t) { known.newest = max(known.newest, Int32($0)) } }
+            known = SwlAnalysis(isMade: true, arguments: arguments, wanted: wanted, upper: upper, disabled: disabledBits(set), active: active)
+            for t in arguments + [wanted] + upper { variables(in: t) { known.newest = max(known.newest, Int32($0)) } }
             newestAnalysed = max(newestAnalysed, known.newest)
             analyses[Int(set)] = known
         }
@@ -241,7 +261,7 @@ extension SwlExprChecker {
         var best = 0
         var favored: [(index: Int, score: Int)] = []
         next: for i in active where !list[i].isUnavailable {
-            guard let d = overloadDecl(list[i]), let p = shape(list[i], d, isCompound), let found = bindings(p) else { continue }
+            guard let d = overloadDecl(list[i]), let p = shape(list[i], d, isCompound), let out = resultType(list[i], d), let found = bindings(p) else { continue }
             let signature = sema.signature(of: d)
             let exact = onlyGuesses && (!usesResult || results.isEmpty)
             var score = 0, defaulted = 0
@@ -261,7 +281,7 @@ extension SwlExprChecker {
                     if candidate.isLiteral { options.insert(.literal) }
                     if exact { options.insert(.exactOnly) }
                     if strippedKind(argumentNode(node, a)) == .interpolatedString { options.insert(.interpolation) }
-                    let s = match(signature, d, rvalue(candidate.type), type, options)
+                    let s = match(signature, d, k, rvalue(candidate.type), type, options)
                     if s > 0 { top = max(top, s); continue }
                     if !hasVariables(candidate.type) { misses += 1 }
                 }
@@ -270,8 +290,7 @@ extension SwlExprChecker {
             }
             if defaulted == p.params.count { continue }
             score /= p.params.count - defaulted
-            let out = sema.resultType(of: d)
-            if usesResult, score > 0 || !hasCandidates, results.contains(where: { match(signature, d, out, $0, []) > 0 }) { score += 100 }
+            if usesResult, score > 0 || !hasCandidates, results.contains(where: { match(signature, d, -1, out, $0, []) > 0 }) { score += 100 }
             if score > 0 {
                 if p.params.count == 2, isOperator(d), ["+", "-", "*", "/", "%", "&+", "&-", "&*"].contains(types.text(d.name)), !types.flags(out).contains(.hasParam), p.params.allSatisfy({ $0.type == out }) { score += 1 }
                 favored.append((i, score))
@@ -414,7 +433,7 @@ extension SwlExprChecker {
             }
         }
         for i in active {
-            guard let d = overloadDecl(list[i]), !d.isUnwrapped, d.kind != .variable, d.kind != .enumElement || sema.hasPayload(d) else { return false }
+            guard let d = overloadDecl(list[i]), !d.isImplicitlyUnwrapped, d.kind != .variable, d.kind != .enumElement || sema.hasPayload(d) else { return false }
             if !isGeneric(d) { continue }
             for r in sema.signature(of: d)?.requirements ?? [] where r.kind == .sameType { return false }
             for p in sema.params(of: d) where types.kind(p.type) != .param && types.flags(p.type).contains(.hasParam) { return false }
@@ -422,17 +441,20 @@ extension SwlExprChecker {
         return true
     }
 
-    /// How well a type goes with a parameter's, from 0 to 100.
-    private func match(_ s: SwlSignature?, _ d: SwlDecl, _ candidate: SwlType, _ param: SwlType, _ options: Options) -> Int {
+    /// How well a type goes with the type of parameter `i`, from 0 to 100; with -1, how the
+    /// overload's result goes with what is wanted. Type parameters in `param` are the
+    /// overload's in the first case, and those of the code around it in the second.
+    private func match(_ s: SwlSignature?, _ d: SwlDecl, _ i: Int, _ candidate: SwlType, _ param: SwlType, _ options: Options) -> Int {
         if options.contains(.exactOnly) {
             if options.contains(.literal), isUnbound(candidate) { return types.kind(param) == .nominal && types.payload(param) == types.payload(candidate) ? 30 : 0 }
             return candidate != param || types.flags(param).contains(.hasParam) ? 0 : options.contains(.literal) ? 30 : 100
         }
+        let isOpen = i >= 0 && types.flags(param).contains(.hasParam)
         if candidate == param, !types.flags(param).contains(.hasParam) { return options.contains(.literal) ? 30 : 100 }
         let isOp = isOperator(d)
         if options.contains(.literal) {
             if types.flags(param).contains(.hasParam) || types.kind(param) == .existential {
-                if match(s, d, candidate, param, options.subtracting(.literal)) == 0 { return 0 }
+                if match(s, d, i, candidate, param, options.subtracting(.literal)) == 0 { return 0 }
                 return isOp && object(param) != nil ? 20 : 30
             }
             func takes(_ name: String) -> Bool { proto(name).map { conforms(param, $0) } ?? false }
@@ -440,26 +462,27 @@ extension SwlExprChecker {
             if candidate == doubleType, takes("ExpressibleByFloatLiteral") { return 30 }
             if candidate == boolType, takes("ExpressibleByBooleanLiteral") { return 30 }
             if candidate == stringType, takes(options.contains(.interpolation) ? "ExpressibleByStringInterpolation" : "ExpressibleByStringLiteral") { return 30 }
-            if isNominal(candidate, arrayDecl), !isUnbound(candidate), takes("ExpressibleByArrayLiteral") { return 30 }
-            if isNominal(candidate, dictionaryDecl), !isUnbound(candidate), takes("ExpressibleByDictionaryLiteral") { return 30 }
+            // Also `Array` without its argument, which is what a literal brings.
+            if isNominal(candidate, arrayDecl), takes("ExpressibleByArrayLiteral") { return 30 }
+            if isNominal(candidate, dictionaryDecl), takes("ExpressibleByDictionaryLiteral") { return 30 }
             return 0
         }
         var a = candidate, b = param, na = 0, nb = 0
         while let next = object(a) { a = next; na += 1 }
         while let next = object(b) { b = next; nb += 1 }
         if na > 0 || nb > 0 {
-            guard nb == 0 && types.kind(b) == .param || nb >= na else { return 0 }
-            let score = match(s, d, a, b, options)
+            guard nb == 0 && isOpen && types.kind(b) == .param || nb >= na else { return 0 }
+            let score = match(s, d, i, a, b, options)
             return score > 0 && isOp && nb > na ? score - 10 : score
         }
-        if types.kind(param) == .existential, types.flags(param).isDisjoint(with: .hasParam), !hasVariables(candidate), fits(candidate, existential: param) { return isOp ? 90 : 100 }
-        if behavior(param) == .class, isSubclass(candidate, param) { return 100 }
-        if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param).map({ $0 < 2 }) == true { return 100 }
+        if types.kind(param) == .existential, !isOpen, !hasVariables(candidate), i >= 0 || !types.isTypeParameter(candidate), fits(candidate, existential: param) { return isOp ? 90 : 100 }
+        if behavior(param) == .class, isSubclass(candidate, param, SwlPattern(signature: s, isSource: i < 0)) { return 100 }
+        if options.contains(.onParam), behavior(candidate) == .array, pointerKind(param) != nil { return 100 }
         if types.kind(candidate) == .tuple, types.kind(param) == .tuple, types.operandCount(candidate) == types.operandCount(param) { return 100 }
         func instance(_ t: SwlType) -> SwlType { [.metatype, .existentialMetatype].contains(types.kind(t)) ? argument(t, 0) : t }
         if types.kind(param) == .existentialMetatype, types.kind(candidate) == .existentialMetatype || types.kind(candidate) == .metatype && types.kind(instance(candidate)) != .existential, fits(argument(candidate, 0), existential: argument(param, 0)) { return isOp ? 90 : 100 }
-        if options.contains(.onParam), types.kind(instance(rvalue(candidate))) == .existential, types.kind(instance(param)) == .param { return isOp ? 90 : 100 }
-        if types.isTypeParameter(param) {
+        if options.contains(.onParam), types.kind(instance(rvalue(candidate))) == .existential, types.kind(instance(param)) == .param, canOpen(d, i, instance(param), instance(rvalue(candidate))) { return isOp ? 90 : 100 }
+        if isOpen, types.isTypeParameter(param) {
             guard let s else { return 0 }
             func byProtocols() -> Int {
                 // `Array` without its argument conforms to whatever some array does.
@@ -489,7 +512,7 @@ extension SwlExprChecker {
             }
             return isOp ? 90 : 100
         }
-        if types.flags(param).contains(.hasParam), types.kind(candidate) == .nominal, types.kind(param) == .nominal, types.payload(candidate) == types.payload(param) {
+        if isOpen, types.kind(candidate) == .nominal, types.kind(param) == .nominal, types.payload(candidate) == types.payload(param) {
             return hasVariables(candidate) ? 80 : isOp ? 90 : 100
         }
         return 0

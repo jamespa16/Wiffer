@@ -23,6 +23,8 @@ func swlExprTests(_ t: Tests) {
     swlTestPlaces(t, stdlib)
     t.section("checker: the kernel's header")
     swlTestBridge(t)
+    t.section("checker: which self")
+    swlTestSelves(t, stdlib)
     t.section("checker: closures in closures")
     swlTestNestedClosures(t, stdlib)
     t.section("checker: hostile bodies")
@@ -209,6 +211,47 @@ private func swlTestBridge(_ t: Tests) {
     let c = names("bridge.h", "static inline "), ours = names("lib/swallow/shims/Bridge.swift", "@_extern(c) public ")
     t.check(c.count > 50, "bridge.h", "\(c.count) functions")
     t.equal(ours.joined(separator: " "), c.joined(separator: " "), "shims/Bridge.swift and bridge.h")
+}
+
+/// Which variable a `self` that isn't written is: the facts only have its name and type.
+/// What is expected is from swiftc's `-dump-ast`; `m` is the method's own.
+private func swlTestSelves(_ t: Tests, _ stdlib: [SwlSource]) {
+    let source = """
+        final class D { var on: ((Int) -> Void)?; var k = 3; func m(_ n: Int) {}; init() {}
+         func p() { on = { [self] _ in func z() { m(k) }; z(); let q = { m(1) }; q() } }
+         func q() { on = { [unowned self] _ in func z() { m(k) }; z(); [1].forEach { m($0) } } }
+         func r() { on = { [weak self] _ in guard let self else { return }; func z() { func y() { m(1) }; y() }; z() } }
+         func s() { on = { [weak self] _ in guard let self else { return }; let f: () -> Int = { [weak self] in guard let self else { return 1 }; return k }; _ = f() } }
+         func t() { on = { [weak self] _ in guard let self else { return }; u(k); lazy var z = k; _ = z; var w: Int { k }; _ = w } }
+         func v() { [1].forEach { [weak self] n in m(n); _ = self } }
+        }
+        func u(_ x: @autoclosure @escaping () -> Int) {}
+        """
+    let expected = "2:13 m, 2:43 21, 2:45 21, 2:66 21, 3:13 m, 3:51 29, 3:53 29, 3:78 29, 4:13 m, 4:91 47, 5:13 m, 5:146 115, 6:13 m, 6:73 47, 6:90 47, 6:113 47, 7:44 m"
+    let bytes = Array(source.utf8), sema = swlSema(stdlib, SwlSource(path: "t.swift", bytes: bytes)), module = sema.modules[2]
+    func place(_ offset: Int) -> (line: Int, column: Int) {
+        let before = bytes[..<offset]
+        return (before.filter { $0 == 10 }.count + 1, offset - (before.lastIndex(of: 10) ?? -1))
+    }
+    sema.checkAll(module)
+    var found: [(at: Int, text: String)] = []
+    for d in sema.decls where d.kind == .function && d.module === module && !d.isLocal {
+        guard let body = sema.checkBody(of: d), let me = body.selfDecl else { continue }
+        var bodies = [body]
+        while let b = bodies.popLast() {
+            bodies += b.nested
+            var stack = b.root < 0 ? [] : [b.root]
+            while let id = stack.popLast() {
+                let n = b[id]
+                stack += b.children(id)
+                guard n.kind == .declRef, n.flags.contains(.implicit), n.decl >= 0, sema.decls[Int(n.decl)].name == me.name else { continue }
+                let at = place(Int(n.start)), to = place(Int(sema.decls[Int(n.decl)].offset))
+                found.append((Int(n.start), "\(at.line):\(at.column) " + (n.decl == me.id ? "m" : "\(to.column)")))
+            }
+        }
+    }
+    t.equal(swlErrors(sema), "", "which self: errors")
+    t.equal(found.sorted { $0.at < $1.at }.map(\.text).joined(separator: ", "), expected, "which self")
 }
 
 /// A goal inside a closure is solved long before what is around it, and what is kept of it
