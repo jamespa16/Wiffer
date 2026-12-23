@@ -54,12 +54,7 @@ extension SgnEmitter {
         var shape = SgnShape()
         shape.signature = own
         let none = SgnConstant(kind: .function, decl: -1)
-        let s = SgnFunction(self, f, SgnConstantInfo(none, name, shape, lowered, g), SwlBody(owner: mainModule, file: -1), owner: mainModule)
-        do throws(SgnError) { try s.emitReabstraction() } catch {
-            module.eraseBody(f)
-            f.nsilLinkage = .PublicExternal
-            throw error
-        }
+        try fill(f) { () throws(SgnError) in try SgnFunction(self, f, SgnConstantInfo(none, name, shape, lowered, g), SwlBody(owner: mainModule, file: -1), owner: mainModule).emitReabstraction() }
         return f
     }
 }

@@ -58,6 +58,16 @@ final class SgnEmitter {
     var fresh: [Function] = []
     /// What couldn't be made, with where it was.
     var errors: [SgnError] = []
+    /// Bytes of the stack that emitModule and load are called on; the client says so if it
+    /// has more than a Wiffer program's 1 MiB, along with SwlLimits(stack:). Nested source
+    /// can use half of it, and is an error from there on. The other half is for what isn't
+    /// checked: types and names, whose depth the checker limits, and the client's frames.
+    var stack = 1 << 20
+    private var stackStart: UInt = 0
+    private static func stackNow() -> UInt { var here: UInt8 = 0; return withUnsafeMutablePointer(to: &here) { UInt(bitPattern: $0) } }
+    func beginStack() { stackStart = SgnEmitter.stackNow() }
+    /// Frames differ a lot between builds, so that levels alone say little.
+    var isStackUsed: Bool { let now = SgnEmitter.stackNow(); return now < stackStart && stackStart - now > UInt(max(0, stack / 2)) }
     /// What the types mention that nothing here represents.
     var unsupportedTypes: Set<String> = []
 
@@ -287,7 +297,13 @@ final class SgnEmitter {
         case .enum: made = ast.makeEnum(name, in: parent, signature(of: decl))
         case .class: made = ast.makeClass(name, in: parent, signature(of: decl))
         default:
-            let inherited = sema.allInheritedProtocols(of: decl).map { nominal($0) }.compactMap { $0 as? ProtocolDecl }
+            let all = sema.allInheritedProtocols(of: decl)
+            // The farthest first, so that a long chain isn't a deep recursion.
+            for p in all.reversed() { _ = nominal(p) }
+            // What a protocol in the list brings along needn't be in it (a chain of 300 took minutes).
+            var direct: [SwlDecl] = []
+            for p in all where !direct.contains(where: { sema.inherits($0, from: p) }) { direct.append(p) }
+            let inherited = direct.compactMap { nominal($0) as? ProtocolDecl }
             let me = types.param(0, 0)
             made = ast.makeProtocol(name, in: parent, inherits: inherited,
                                     requiresClass: sema.signature(of: decl)?.isClass(me) ?? false, isMarker: names.isMarker(decl))

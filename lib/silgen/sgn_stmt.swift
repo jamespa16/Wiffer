@@ -6,6 +6,8 @@
 
 extension SgnFunction {
     static let maxDepth = 1000
+    /// Whether what follows is nested too deeply.
+    var isTooDeep: Bool { depth > SgnFunction.maxDepth || e.isStackUsed }
 
     // MARK: The beginning
 
@@ -399,7 +401,7 @@ extension SgnFunction {
     func emitStatement(_ id: Int32) throws(SgnError) {
         depth += 1
         defer { depth -= 1 }
-        if depth > SgnFunction.maxDepth { throw error("statements nested too deeply", id) }
+        if isTooDeep { throw error("statements nested too deeply", id) }
         let node = body[id]
         guard block != nil else { return try declare(id) }
         locate(id)

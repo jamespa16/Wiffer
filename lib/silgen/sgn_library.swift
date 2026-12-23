@@ -29,6 +29,7 @@ extension SgnEmitter {
     /// was made on the way.
     func load(_ name: String) -> Function? {
         guard isOnDemand else { return nil }
+        beginStack()
         if let f = module.function(named: name), f.isDefinition { return f }
         let count = module.functionList.count
         // Closures, thunks and what else came with it are at the end.

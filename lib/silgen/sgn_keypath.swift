@@ -59,12 +59,7 @@ extension SgnEmitter {
         if sig != nil { f.nsilParameterNames = sema.contextParams(of: owner.kind == .accessor ? owner.storage ?? owner : owner).map { ast.identifier(types.text($0.name)) } }
         var shape = SgnShape()
         shape.signature = sig
-        let s = SgnFunction(self, f, SgnConstantInfo(SgnConstant(kind: .function, decl: -1), name, shape, made, g), SwlBody(owner: mainModule, file: -1), owner: owner)
-        do throws(SgnError) { try s.emitPathAccessor(d, subs, root: root, value: value, isSetter: isSetter) } catch {
-            module.eraseBody(f)
-            f.nsilLinkage = .PublicExternal
-            throw error
-        }
+        try fill(f) { () throws(SgnError) in try SgnFunction(self, f, SgnConstantInfo(SgnConstant(kind: .function, decl: -1), name, shape, made, g), SwlBody(owner: mainModule, file: -1), owner: owner).emitPathAccessor(d, subs, root: root, value: value, isSetter: isSetter) }
         return f
     }
 }

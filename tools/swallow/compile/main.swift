@@ -66,6 +66,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
 
     // Raw SIL of the program, then of what it reaches.
     let emitter = SgnEmitter(sema, moduleName: name)
+    emitter.stack = 512 << 20
     // The module refers to the emitter, and types to its context: to the end of the process.
     _ = Unmanaged.passRetained(emitter)
     let module = emitter.module
