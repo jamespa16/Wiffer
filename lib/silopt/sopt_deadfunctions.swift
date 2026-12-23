@@ -297,6 +297,7 @@ extension SoptPassManager {
       if !isAlive, let f = i.node.function {
         nsilReplaceUses(p, with: nsilUndef(f.getAs(NsilFunctionNode.self), BridgedValue(obj: p).getType()))
         module.eraseInst(p)
+        invalidate(f.getAs(Function.self), BridgedContext.NotificationKind.Instructions.rawValue)
       }
     }
     if module.eraseWitnessTables(where: { !live.isAlive($0) }) { tablesChanged = true }
