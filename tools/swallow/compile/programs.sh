@@ -74,7 +74,8 @@ for n; do
     done
     if ! cmp -s "$D/up.$count.out" "$D/our.$count.out"; then
       echo "BAD  $n $args: different answers"; diff "$D/up.$count.out" "$D/our.$count.out" | head -6; head -3 "$D/our.$count.err"; ok=0
-    elif ! grep -q '^\[exit' "$D/our.$count.out"; then
+    # What slwrun says at the end comes right behind the program's last byte.
+    elif ! tail -1 "$D/our.$count.out" | grep -Eq '\[exit -?[0-9]+\]$'; then
       echo "BAD  $n $args: neither ends: $(tail -1 "$D/our.$count.out" | cut -c1-200)"; ok=0
     fi
   done < <(runs "$n")
