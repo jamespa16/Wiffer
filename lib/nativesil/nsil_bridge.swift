@@ -569,7 +569,7 @@ public struct BridgedFunction {
   public func isWithoutActuallyEscapingThunk() -> Bool { flag(.isWithoutActuallyEscapingThunk) }
   public func needsStackProtection() -> Bool { flag(.needsStackProtection) }
   public func setNeedStackProtection(_ b: Bool) { node.flags.set(.needsStackProtection, b) }
-  public func shouldOptimize() -> Bool { !flag(.hasOptimizeNone) }
+  public func shouldOptimize() -> Bool { !flag(.hasOptimizeNone) && node.module.optimizes }
   public func isReferencedInModule() -> Bool { node.refCount != 0 }
   public func wasDeserializedCanonical() -> Bool { flag(.wasDeserializedCanonical) }
   public func isResilientNominalDecl(_ d: BridgedDeclObj) -> Bool {

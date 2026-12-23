@@ -13,6 +13,8 @@ public final class NsilModule {
   public var usesObjCInterop = false
   /// Embedded and the like are features: `ast.features`.
   public var isWholeModule = true
+  /// False for -Onone: no function's `shouldOptimize` is true then.
+  public var optimizes = true
 
   var operandPool = NsilArrayPool<NsilOperand>()
   var successorPool = NsilArrayPool<NsilSuccessor>()

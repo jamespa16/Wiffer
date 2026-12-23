@@ -31,7 +31,9 @@ public struct SoptError {
 
 public final class SoptPassManager {
   public let module: NsilModule
-  public var options: SoptOptions
+  public var options: SoptOptions { didSet { module.optimizes = !options.preservesDebugInfo } }
+  /// The pipeline that runs is a mandatory one: it is for every function.
+  var isMandatoryPipeline = false
   public private(set) var errors: [SoptError] = []
   /// How many passes ran, on how many functions, and how many of these runs changed it.
   public private(set) var passesRun = 0
@@ -72,6 +74,7 @@ public final class SoptPassManager {
   public init(_ m: NsilModule, _ options: SoptOptions = SoptOptions()) {
     module = m
     self.options = options
+    m.optimizes = !options.preservesDebugInfo
     tableContext = NsilContext(m)
     soptRegisterHooks()
   }
@@ -345,7 +348,8 @@ public final class SoptPassManager {
 
   @inline(never)
   func runPass(_ pass: FunctionPass, on f: Function) {
-    if !options.isMandatory && !f.shouldOptimize { return }
+    // -Onone has mandatory passes only.
+    if !options.isMandatory && !isMandatoryPipeline && module.optimizes && !f.shouldOptimize { return }
     let n = number(pass.name)
     if !options.isMandatory && info(f).completedPasses.contains(n) { return }
     if isDisabled(pass.name) { return }

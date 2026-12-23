@@ -156,7 +156,9 @@ extension SoptPassManager {
       for n in p.passes {
         if let x = all.first(where: { $0.name == n }) { passes.append(x) } else if !missing.contains(n) { missing.append(n) }
       }
+      isMandatoryPipeline = module.stage == .Raw || !module.optimizes
       run(passes)
+      isMandatoryPipeline = false
       // What runSILDiagnosticPasses does at its end.
       if p.name == SoptPipelines.mandatory && module.stage == .Raw {
         module.stage = .Canonical
