@@ -1750,7 +1750,8 @@ top of `swl_expr.swift`.
 
 Swallow's checked trees to raw SIL in `nativesil`, as `swiftc -emit-silgen` makes it
 (SELF_HOST_ROADMAP.md SH9). DEPS `swallow nativesil`, I/O-free, marked `SLOW`. In development:
-the known gaps, some of them wrong code without a message, are in `lib/silgen/README.md`.
+the known gaps are in `lib/silgen/README.md`, and those of the checker, some of them wrong code
+without a message, in `lib/swallow/README.md`.
 
 ```swift
 let e = SgnEmitter(sema, moduleName: "main")
@@ -1763,7 +1764,7 @@ e.emitModule(main: file)       // e.module: NsilModule; e.errors: what couldn't 
 - It recurses on the depth of expressions; with half of `stack` used the program is an error
   with a place.
 - Host tools: `tools/swallow/silgen/` (`build.sh`; `compare.py ours.sil theirs.sil` against
-  `swiftc`), and `tools/swallow/compile/` (source to object with our own passes and back end).
+  `swiftc`; `generated.sh`, random programs compared with it), and `tools/swallow/compile/` (source to object with our own passes and back end).
 
 ### nativesil
 

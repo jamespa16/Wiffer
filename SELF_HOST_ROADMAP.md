@@ -1127,10 +1127,12 @@ oracle diff is empty.
 - The fixtures, programs and the stdlib's bodies that were compared equal `swiftc -dump-ast`
   except for what `tools/swallow/oracle/allow-expressions.txt` lists. 1,000 mutants of right
   programs: no trap.
-- **Known gaps, without a message:** property wrappers, result builders and unknown attributes
-  are ignored, and a function type below `inout` is taken as non-escaping.
-- **Open:** those, and generic code with many protocols (300 in a chain take 40 s; 8 or more
-  with two associated types each grow fast).
+- **Unknown attributes, `&` and `fallthrough` in the wrong place are errors now** (2026-12-23),
+  long chains of protocols are quick, and `lib/swallow/README.md` describes the typed tree.
+- **Known gaps:** some valid code gets another tree than `swiftc`'s without an error, so a wrong
+  program: the list is in `lib/swallow/README.md`. Our tree, js, browse and the stdlib don't
+  contain these patterns. The README also lists what is accepted though wrong, and what is
+  refused.
 
 ---
 
@@ -1166,8 +1168,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   the stdlib's 19,541 functions 19,393 are made, 17 are refused and 2 are invalid.
 - **Our own tree is a narrow test.** Small programs in other people's idioms, and random
   accesses, expressions and patterns compared with `swiftc`, found dozens of
-  differences after those numbers. The list of what is wrong, invalid or refused is in
-  `lib/silgen/README.md`; the worst is a `switch` over a tuple that destroys a part twice.
+  differences after those numbers.
+- **Those are fixed (2026-12-23).** 291 fixtures (14,095 functions) equal `swiftc`'s. So do all
+  but 91 of 33,619 functions from generators of accesses, patterns, expressions, cleanups and
+  generics, and all of the kernel's. Of the stdlib's 17,922 equal. What is left is in
+  `lib/silgen/README.md`; none of it is known to be wrong code, apart from what the checker
+  hands on.
+- **First programs by our compiler alone:** 18 small programs, from source to a linked file
+  without `swiftc`, print what `swiftc`'s builds print, in `slwrun` and without arguments. In
+  Wiffer none has run yet; js's passes needed more than 3.9 GB.
 - **It recurses on input depth**, the one exception in `lib/`, with a limit in bytes of stack:
   about 70 nested levels for each MB.
 - **`tools/swallow/compile`** is source to object without `swiftc`'s front end, for development.
