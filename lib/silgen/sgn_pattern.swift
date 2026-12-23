@@ -186,7 +186,8 @@ final class SgnRefutableInit: SgnInit {
         let some = s.makeBlock(), other = s.makeBlock()
         let isAddress = v.isAddress, hadCleanup = v.hasCleanup
         let hasPayload = et.nsilHasPayload(index, s.fb)
-        let value = try s.forward(v)
+        // In memory it is there until the end of the expression, or until its payload is taken.
+        let value = isAddress ? v.value! : try s.forward(v)
         // With two cases the other one is named.
         try s.switchEnum(value, count == 2 ? (index == 1 ? [(1, some), (0, other)] : [(index, some), (1 - index, other)]) : [(index, some)], count == 2 ? nil : other)
         s.block = other
@@ -200,14 +201,15 @@ final class SgnRefutableInit: SgnInit {
                 let a = s.forwardingArgument(other, et, value.ownership)
                 if hadCleanup { try s.destroy(a) }
             }
-        } else if hadCleanup { try s.destroy(value) }
+        }
         try s.branchThroughCleanups(failure)
         s.block = some
-        guard hasPayload else { if isAddress, hadCleanup { try s.destroy(value) }; return }
+        guard hasPayload else { return }
         let pt = et.getEnumCasePayload(index, s.fb)
         var p: SgnValue
         if isAddress {
-            guard inner != nil else { if hadCleanup { try s.destroy(value) }; return }
+            guard inner != nil else { return }
+            _ = try s.forward(v)
             let a = try s.enumPayload(.uncheckedTakeEnumDataAddrInst, value, index)
             p = s.isTrivial(a) ? SgnValue(a) : SgnValue(a, s.push(.destroy(a)))
             if s.isLoadable(a) { p = s.managed(try s.load(try s.forward(p), take: true)) }
@@ -319,7 +321,19 @@ extension SgnFunction {
         for c in list {
             let node = body[c]
             if node.kind == .bindingCondition {
-                let i = try initialization(pattern: body.child(c, 0), failure)
+                let p = body.child(c, 0), i = try initialization(pattern: p, failure)
+                // `is T` without a pattern below it looks at the value where it is
+                // (IsPatternInitialization::tryInitializeFromStorageReference).
+                if body[p].kind == .isPattern, body[p].value == SwlCastKind.value.rawValue, body[p].first < 0 || body[body[p].first].kind == .anyPattern,
+                   !isMoveOnly(type(p)), isTestable(type(p), mapped(body[p].thrown)) {
+                    try evaluation { () throws(SgnError) in
+                        let v = try self.testOperand(self.body.child(c, 1)), next = self.makeBlock()
+                        try self.testBranch(v, self.type(p), self.mapped(self.body[p].thrown), next, try self.block(for: failure))
+                        self.block = next
+                    }
+                    try i.finish(self)
+                    continue
+                }
                 try scope { () throws(SgnError) in try self.emit(self.body.child(c, 1), into: i) }
                 continue
             }
@@ -772,6 +786,18 @@ final class SgnMatch {
             // emitIsDispatch
             if s.isMoveOnly(s.type(first)) { throw s.unsupported("a cast of a noncopyable value in a switch", first) }
             let from = s.type(first), to = s.mapped(s.body[first].thrown), rows = list.map { (row: $0.row, patterns: [s.body[$0.pattern].first]) }
+            // tryEmitNoncopyableIsDispatch, which is for copyable values too: without a use of the
+            // result there is no copy.
+            if arg.value.isAddress, s.isTestable(from, to), s.body[first].value == SwlCastKind.value.rawValue,
+               list.allSatisfy({ s.body[$0.pattern].first < 0 || s.body[s.body[$0.pattern].first].kind == .anyPattern }) {
+                let no = s.makeBlock(), yes = s.makeBlock()
+                try s.testBranch(SgnValue(arg.value.value!), from, to, yes, no)
+                s.block = no
+                try failure()
+                s.block = yes
+                try inner([SgnMatched(value: SgnValue(s.undef(s.lowered(to).getAddressType())), how: .copyOnSuccess)], rows, failure)
+                return try restore(saved)
+            }
             var operand = arg
             if s.isScalarCast(from, to) {
                 if arg.value.isAddress { operand.value = try s.load(arg.value.value!, .guaranteed, isGuaranteed: true) }
@@ -818,18 +844,18 @@ final class SgnMatch {
         }
         let isOwned = src.value.hasCleanup
         if isOwned { try s.forward(src.value.cleanup) }
-        var parts: [SgnMatched] = []
+        var parts: [SgnMatched] = [], kept: [SgnValue] = []
         for i in 0..<t.getNumTupleElements() {
             let a = try s.tupleElementAddr(v, i)
             if s.isLoadable(a) {
                 if src.how == .takeAlways { parts.append(SgnMatched(value: s.managed(try s.load(a, take: true)), how: .takeAlways)) }
                 else if src.how == .takeOnSuccess {
-                    if isOwned, !s.isTrivial(a) { s.push(.destroy(a)) }
+                    if isOwned, !s.isTrivial(a) { kept.append(SgnValue(a, s.push(.destroy(a)))) }
                     parts.append(SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow))
                 } else { parts.append(SgnMatched(value: try s.load(a, .guaranteed, isGuaranteed: true), how: .borrow)) }
             } else { parts.append(SgnMatched(value: isOwned && !s.isTrivial(a) ? SgnValue(a, s.push(.destroy(a))) : SgnValue(a), how: src.how)) }
         }
-        try inner(parts, rows, try undoing(src, parts.map(\.value), failure))
+        try inner(parts, rows, try undoing(src, parts.map(\.value) + kept, failure))
     }
     /// A failure after which the whole is there again, not its parts (ArgUnforwarder).
     private func undoing(_ whole: SgnMatched, _ parts: [SgnValue], _ failure: @escaping Failure) throws(SgnError) -> Failure {

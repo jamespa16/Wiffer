@@ -35,13 +35,15 @@ WIFFER_SILGEN_DEEP=1 lists what became of each). It runs them on 1 MiB.
 
 ## Comparing with swiftc
 
-In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `accesses.sh` need swiftc.
+In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `generated.sh` need swiftc.
 
 - `fixtures.sh [name...]`: the programs in `tests/cases`, each function against
   `swiftc -emit-silgen`; every difference is counted by cause and named.
-- `accesses.sh [part...]`: reads, writes, calls and `inout` arguments through every
-  combination of properties and subscripts that `accesses.py` generates (7 parts, a fixed
-  seed). `tests/cases/accesses.swift` is a small sample of them.
+- `generated.sh accesses [part...]`: reads, writes, calls and `inout` arguments through every
+  combination of properties and subscripts that `accesses.py` makes (7 parts, a fixed seed).
+  `tests/cases/accesses.swift` is a small sample of them.
+- `generated.sh patterns [seed...]`: random patterns in `switch`, `if`, `guard` and `for`, over
+  values of every kind (`patterns.py`).
 - `compare.py OURS THEIRS`: the same for two files of SIL. It compares functions, vtables,
   witness tables, globals and initial values. Property descriptors aren't made; they are
   counted.

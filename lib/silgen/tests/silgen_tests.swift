@@ -301,7 +301,7 @@ private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
             t.check(made + e.errors.count > 0, p.name, "nothing was made")
             if messages == 0 { t.equal(silgenVerify(e).first ?? "", "", p.name + ": valid") }
             for x in e.errors where x.file < 0 { t.check(false, p.name, "an error without a place: \(x.message)") }
-            if e.errors.contains(where: { $0.message.hasSuffix("nested too deeply") }) { tooDeep += 1 }
+            if e.errors.contains(where: silgenIsTooDeep) { tooDeep += 1 }
             if isLoud { print("    \(messages) messages, \(made) functions, \(e.errors.count) errors, \(took) ms: \(e.errors.first?.message ?? "")") }
             if took > slowest.0 { slowest = (took, p.name) }
         }
@@ -315,9 +315,14 @@ private func silgenDeep(_ t: Tests, _ stdlib: [SwlSource]) {
     // With little of it there is a message with a place.
     silgenOnStack {
         let sema = silgenSema(stdlib, [("main", SwlSource(path: "t.swift", bytes: Array(programs[0].source.utf8)))]), e = silgenEmit(sema, "main", stack: 64_000)
-        t.check(e.errors.contains { $0.message.hasSuffix("nested too deeply") && $0.file >= 0 }, "sum on 64 KB: nested too deeply")
+        t.check(e.errors.contains { silgenIsTooDeep($0) && $0.file >= 0 }, "sum on 64 KB: nested too deeply")
     }
     print("silgen: \(programs.count) deep programs, \(tooDeep) of them too deep, slowest \(slowest.0) ms (\(slowest.1))")
+}
+/// The function's name comes after the message.
+private func silgenIsTooDeep(_ e: SgnError) -> Bool {
+    let all = Array(e.message.utf8), words = Array("nested too deeply".utf8)
+    return all.indices.contains { all[$0...].starts(with: words) }
 }
 private var silgenJob: () -> Void = {}
 /// With 1 MB of stack, or WIFFER_SILGEN_STACK.

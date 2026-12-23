@@ -264,7 +264,8 @@ extension SgnFunction {
         if v.values.count == 1, v.values[0].type.getObjectType() == t || v.values[0].type.sgnIsTuple { return v.values[0] }
         if !isLoadable(t) {
             let to = try temporaryInit(t)
-            try into(v, to)
+            // Each part is owned before it goes there (ImplodeAddressOnlyTuple).
+            try into(v, to, isOwned: true)
             return to.managed
         }
         let isOwned = v.values.contains { $0.hasCleanup || !isLent && !isTrivial($0.type) }
@@ -282,11 +283,14 @@ extension SgnFunction {
     }
 
     /// Puts it into `i` (RValue::forwardInto).
-    func into(_ v: SgnRValue, _ i: SgnInit) throws(SgnError) {
+    func into(_ v: SgnRValue, _ i: SgnInit, isOwned: Bool = false) throws(SgnError) {
         if v.isInContext { return }
         if isTuple(v.type), !(try isWhole(i, v.type)), let parts = try i.split(self, v.type) {
-            for (x, p) in zip(elements(v), parts) { try into(x, p) }
-        } else { try i.store(self, try single(v), isInit: true) }
+            for (x, p) in zip(elements(v), parts) { try into(x, p, isOwned: isOwned) }
+        } else {
+            let x = try single(v)
+            try i.store(self, isOwned ? try plusOne(x) : x, isInit: true)
+        }
         try i.finish(self)
     }
     /// A trivial tuple goes into a global at once.

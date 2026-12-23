@@ -1038,20 +1038,13 @@ extension SgnFunction {
         guard node.value == SwlCastKind.value.rawValue else { throw unsupported("a cast of a collection", id) }
         if node.kind == .conditionalCast { return try rvalue(t, try conditionalCast(try single(try emit(child, .none)), from, to, want)) }
         if !isScalarCast(from, to) {
-            if node.kind == .isCast {
+            if node.kind == .isCast, isTestable(from, to) {
                 // emitTypeTestForIsa
                 let next = makeBlock(), one = BridgedType(ast.builtinInteger(width: 1)), r = argument(next, one)
                 try evaluation { () throws(SgnError) in
-                    var v = try self.single(try self.emit(child, .immediate))
-                    if !v.isAddress {
-                        let a = try self.temporary(v.type)
-                        let b = try self.borrowed(v).value!
-                        let stored = try self.single(self.builder().createStoreBorrow(b.bridged, a.bridged))
-                        self.access(.custom { (s, _) throws(SgnError) in try s.ends(.endBorrowInst, [stored]) })
-                        v = SgnValue(stored)
-                    }
+                    let v = try self.testOperand(child)
                     let yes = self.makeBlock(), no = self.makeBlock()
-                    _ = try self.builder().createCheckedCastAddrBranch(v.value!.bridged, self.formal(from).canonical, OptionalBridgedValue(obj: nil), self.formal(to).canonical, .init(), .TestOnly, yes.bridged, no.bridged)
+                    try self.testBranch(v, from, to, yes, no)
                     self.block = yes
                     try self.branch(next, [try self.integerLiteral(self.ast.builtinInteger(width: 1), 1)])
                     self.block = no
@@ -1089,6 +1082,24 @@ extension SgnFunction {
         let r = argument(next, BridgedType(one))
         block = next
         return try boolean(r)
+    }
+    /// canUseTypeTestForIsa: whether `is` can look at a value where it is.
+    func isTestable(_ from: SwlType, _ to: SwlType) -> Bool {
+        !isScalarCast(from, to) && BridgedType(environment(ast.lower(e.type(from), opaquePattern: true))).getObjectType() == lowered(from)
+    }
+    /// emitTypeTestOperand
+    func testOperand(_ id: Int32) throws(SgnError) -> SgnValue {
+        let v = try single(try emit(id, .immediate))
+        if v.isAddress { return v }
+        let a = try temporary(v.type)
+        let b = try borrowed(v).value!
+        let stored = try single(builder().createStoreBorrow(b.bridged, a.bridged))
+        access(.custom { (s, _) throws(SgnError) in try s.ends(.endBorrowInst, [stored]) })
+        return SgnValue(stored)
+    }
+    /// emitTypeTestForIsa
+    func testBranch(_ v: SgnValue, _ from: SwlType, _ to: SwlType, _ yes: BasicBlock, _ no: BasicBlock) throws(SgnError) {
+        _ = try builder().createCheckedCastAddrBranch(v.value!.bridged, formal(from).canonical, OptionalBridgedValue(obj: nil), formal(to).canonical, .init(), .TestOnly, yes.bridged, no.bridged)
     }
     /// computeCastStrategy: whether the cast is of references, not in memory.
     func isScalarCast(_ from: SwlType, _ to: SwlType) -> Bool {

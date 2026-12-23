@@ -1,6 +1,6 @@
 # Writes a Swift file with accesses of every kind: a value (29), a member of it (21), a use
 # (about 12), one function a line, in an order that is always the same.
-#   accesses.py OUT PART    parts 0 to 6, 1200 functions each; accesses.sh compares them
+#   accesses.py OUT PART    parts 0 to 6, 1200 functions each; generated.sh compares them
 import sys,itertools,random
 out,part=sys.argv[1],int(sys.argv[2])
 members='''let o: Buf; var s = Pt(); var ob: Buf; var c: Buf { o }; var q: Pt { get { Pt() } set { } }; var g: Pt { Pt() }; var rw: Pt { _read { yield s } _modify { yield &s } }; var rd: Pt { _read { yield s } }; var ws: Pt = Pt() { didSet { } }; var os: Pt? = nil; var oo: Buf? = nil; var oc: Buf? { nil }; var oq: Pt? { get { nil } set { } }; var t = (Pt(), 1); var ar: [Pt] = []; unowned(unsafe) var u: Buf; var nc: NP; subscript(i: Int) -> Pt { get { Pt() } set { } }; subscript(b b: Int) -> Buf { o }'''

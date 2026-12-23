@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Compares our raw SIL for generated accesses (accesses.py) with swiftc's: bodies, tables and
-# globals. What swiftc refuses is taken out first, and counted.
-#   accesses.sh [part...]    (after build.sh; SILGEN=another binary)
+# Compares our raw SIL for generated programs with swiftc's: bodies, tables and globals. What
+# swiftc refuses is taken out first, and counted.
+#   generated.sh accesses [part...]    accesses.py, parts 0 to 6
+#   generated.sh patterns [seed...]    patterns.py, 400 functions a seed
+# After build.sh; SILGEN=another binary, KEEP=a directory for the programs and the SIL.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
 git ls-files 'vendor/swift-stdlib/*.swift' > "$T/stdlib"
-[[ $# -gt 0 ]] || set -- 0 1 2 3 4 5 6
+G=${1:?accesses or patterns}; shift
+[[ $# -gt 0 ]] || { [[ $G == accesses ]] && set -- 0 1 2 3 4 5 6 || set -- 1 2 3; }
 for p; do
-  python3 tools/swallow/silgen/accesses.py "$T/a.swift" "$p"; refused=0; ok=
-  for _ in 1 2 3 4 5 6; do
+  python3 tools/swallow/silgen/$G.py "$T/a.swift" "$p"; refused=0; ok=
+  for _ in 1 2 3 4 5 6 7 8 9; do
     swiftc -emit-silgen -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
       -module-name main -parse-as-library "$T/a.swift" > "$T/ref.sil" 2> "$T/log" && { ok=1; break; }
     n=$(python3 - "$T" <<'P'
@@ -17,7 +20,7 @@ import re, sys
 t = sys.argv[1]
 source = open(t + '/a.swift').read().split('\n')
 bad = {int(x) for x in re.findall(r'a\.swift:(\d+):\d+: error', open(t + '/log').read())}
-if not bad or any(not re.match(r'func \w+_\d+_', source[i - 1]) for i in bad): sys.exit('swiftc refuses the declarations')
+if not bad or any(not re.match(r'func (\w+_\d+_|f\d+\b)', source[i - 1]) for i in bad): sys.exit('swiftc refuses the declarations')
 open(t + '/a.swift', 'w').write('\n'.join(l for i, l in enumerate(source, 1) if i not in bad))
 print(len(bad))
 P
@@ -31,6 +34,7 @@ P
   grep '^invalid\|: error:\|not supported\|internal error' "$T/log" | grep -v _SwiftStdlibVersion | sed 's/.*a\.swift/a.swift/' | head -10 || true
   # Everything equal: the facts are written.
   python3 -I tools/swallow/silgen/compare.py "$T/our.sil" "$T/ref.sil" --facts "$T/facts" 2>&1 | tail -${LINES_SHOWN:-20} || true
+  [[ -z ${KEEP:-} ]] || cp "$T/a.swift" "$T/our.sil" "$T/ref.sil" "$KEEP/"
   [[ -f "$T/facts" ]] || bad=1; rm -f "$T/facts"
 done
 exit $bad
