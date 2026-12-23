@@ -159,10 +159,10 @@ private struct SoptUnreachable {
     let dead = f.blocks.filter { !reachable.hasBeenPushed($0) }
     if dead.isEmpty { return }
     for s in suspects where !reachable.hasBeenPushed(s.block) { diagnose(s, reachable) }
-    for b in dead { soptDeleteAll([b.terminator], c) }
+    for b in dead { soptDeleteAll([b.terminator], areUnreachable: true, c) }
     var all: [Instruction] = []
     for b in dead { all += b.instructions }
-    soptDeleteAll(all, c)
+    soptDeleteAll(all, areUnreachable: true, c)
     let gone = Set(dead.map { SwiftObject($0) })
     suspects.removeAll { gone.contains(SwiftObject($0.block)) }
     for b in dead { c.erase(block: b) }

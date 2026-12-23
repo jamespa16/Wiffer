@@ -19,6 +19,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
         for e in errors { t.check(false, passes[0], e.message) }
         let m = SoptPassManager(l.module, run.options), other = bodies.map { StLibrary(Array($0.utf8)) }
         other?.attach(m, l)
+        m.watchesCalls = true
         defer { other?.detach() }
         prepare(l)
         if passes == ["@onone"] { _ = m.run(pipelines: SoptPipelines.diagnostic(optimizing: false)) }
@@ -26,6 +27,7 @@ func stMandatory(_ t: Tests, _ library: StxTypeTable, _ sil: String, _ passes: [
         for e in other?.errors ?? [] { t.check(false, passes[0], e) }
         m.verifyModule()
         for e in m.errors { t.check(false, e.pass, e.message) }
+        for e in m.lostCalls { t.check(false, e.pass, "lost a call of @\(e.callee) in @\(e.caller)") }
         body(l)
     }
 }

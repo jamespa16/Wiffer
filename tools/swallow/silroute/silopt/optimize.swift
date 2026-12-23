@@ -75,10 +75,14 @@ func slrOptimize(_ p: SlrProgram, silgen: String? = nil, watchesCalls: Bool) -> 
         }
     }
     start = clock()
-    // The passes' errors are the program's: there is no object then, as with swiftc.
+    // The passes' errors are the program's: there is no object then, as with swiftc. Which of the
+    // warnings are for the user depends on the source, which isn't here.
+    var isError = false
     module.ast.diagnosticHandler = { d in
+        if d.id.severity != .note { isError = d.id.severity == .error }
+        if !isError { return }
         let at = d.filePosition.map { "\(String($0.path)):\($0.line):\($0.column): " } ?? ""
-        print(at + (d.id.severity == .error ? "error: " : d.id.severity == .note ? "note: " : "warning: ") + d.message)
+        print(at + (d.id.severity == .error ? "error: " : "note: ") + d.message)
     }
     var missing = m.run(pipelines: silgen != nil ? SoptPipelines.diagnostic(optimizing: false) : SoptPipelines.performance())
     if !module.ast.hadError { missing += m.run(pipelines: SoptPipelines.lowering()) }
