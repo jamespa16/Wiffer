@@ -146,23 +146,40 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     let manager = SoptPassManager(module, o)
     _ = Unmanaged.passRetained(manager)
-    // CmpReach has made all that is reached: what comes now would miss the passes for raw SIL.
-    var isRaw = true, late: Set<String> = []
+    var running = ""
+    // CmpReach has made all that is reached. The linker also asks for what is only in tables;
+    // that stays a declaration.
+    var isLinked = false, late: Set<String> = []
     manager.functionLoader = { n, _ in
         if let f = module.function(named: n), f.isDefinition { return f }
-        if !isRaw { late.insert(n); return nil }
-        return emitter.load(n)
+        if isLinked, emitter.waiting[n] != nil || emitter.later[n] != nil { late.insert(n + " by " + running) }
+        return nil
     }
-    if getenv("SWALLOW_TRACE") != nil { manager.willRun = { n, f in print(f.map { "run \(n) " + $0.name.string } ?? "run " + n); fflush(nil) } }
+    func explain(_ stage: String) {
+        if getenv("SWALLOW_TIMES") == nil { return }
+        for f in module.functions where f.isDefinition && !f.isGeneric {
+            for i in f.instructions {
+                guard let x = i as? ApplySite, !x.callee.type.hasValidSignatureForEmbedded else { continue }
+                print("\(stage): generic call in \(f.name.string): \(i)")
+            }
+        }
+    }
+    let isTraced = getenv("SWALLOW_TRACE") != nil
+    manager.willRun = { n, f in
+        isLinked = n != "mandatory-linker"
+        running = f.map { "\(n) of " + $0.name.string } ?? n
+        if isTraced { print("run " + running); fflush(nil) }
+    }
     var missing = manager.run(pipelines: SoptPipelines.diagnostic(optimizing: a.isOptimized))
-    isRaw = false
     cmpLap("canonical: \(module.functions.count) functions")
+    explain("canonical")
     _ = verify("canonical")
     if write("canonical") { return true }
     if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) + manager.run(pipelines: SoptPipelines.lowering()) }
     cmpLap("optimized: \(module.functions.count) functions")
+    explain("optimized")
     for e in manager.errors.prefix(20) { print("after \(e.pass): \(e.message) in @\(e.function)") }
-    if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("asked for after the passes for raw SIL: " + late.sorted().joined(separator: " ")) }
+    if getenv("SWALLOW_TIMES") != nil && !late.isEmpty { print("missed by CmpReach: " + late.sorted().joined(separator: "\n  ")) }
     if getenv("SWALLOW_TIMES") != nil { print("not here: " + missing.joined(separator: " ")) }
     if !verify("optimized") || !manager.errors.isEmpty || failed > 0 { _ = write("optimized"); return false }
     if write("optimized") || a.out.isEmpty { return true }
