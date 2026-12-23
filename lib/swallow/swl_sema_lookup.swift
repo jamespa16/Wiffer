@@ -353,6 +353,7 @@ extension SwlSema {
     /// What a protocol inherits directly: its clause, `where Self: P`, and Copyable
     /// and Escapable unless they are suppressed.
     func inheritedProtocols(of proto: SwlDecl) -> [SwlDecl] {
+        if proto.inheritsTooMany { return defaultProtocols(suppressed: [], for: proto) }
         var out = protocols(in: inherited(by: proto)) + selfBounds(of: proto)
         for ext in proto.extensions where ext.inheritance != nil { out += protocols(in: inherited(by: ext)) }
         for p in defaultProtocols(suppressed: suppressed(by: proto), for: proto) where !out.contains(where: { $0 === p }) { out.append(p) }
@@ -413,6 +414,8 @@ extension SwlSema {
             guard seen.insert(p.id).inserted else { continue }
             if out.count == SwlSema.maxInherited {
                 report("protocol '\(types.text(proto.name))' inherits from too many others", proto, id: "limit")
+                proto.inheritsTooMany = true
+                out = inheritedProtocols(of: proto)
                 break
             }
             out.append(p)

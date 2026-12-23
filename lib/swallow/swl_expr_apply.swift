@@ -458,7 +458,8 @@ extension SwlExprChecker {
             body[id].type = lvalue(rvalue(o.type))
             return load(id)
         }
-        return forced(id, o.loc.node)
+        // What a function gives is forced where it is called.
+        return d.kind == .variable ? forced(id, o.loc.node) : id
     }
     private func isLet(_ decl: Int32) -> Bool { decl >= 0 && sema.decls[Int(decl)].kind == .variable && sema.decls[Int(decl)].modifiers.contains(.let) }
     private func isInitializable(_ d: SwlDecl, _ id: Int32) -> Bool {

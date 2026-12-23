@@ -146,6 +146,12 @@ extension SwlExprChecker {
                 if behavior(x) == .class, behavior(y) == .class { return canConvert(x, y, pattern) }
                 return isLikelyExact(x, y, pattern) ?? true
             case .function:
+                let fa = functionFlags(a), fb = functionFlags(b)
+                if fb.contains(.escaping), !fa.contains(.escaping) { return false }
+                if fa.contains(.async), !fb.contains(.async) { return false }
+                // What throws where nothing may is found when they are matched, as upstream does.
+                let ta = throwsType(a), tb = throwsType(b)
+                if !ta.isNone, !tb.isNone, !canConvert(ta, tb, pattern) { return false }
                 if !canConvert(result(a), result(b), pattern) { return false }
                 let x = types.functionParams(a), y = types.functionParams(b)
                 if x.count != y.count { return y.count == 1 && types.kind(y[0].type) == .tuple && x.count == types.operandCount(y[0].type) / 2 || y.count == 1 && (isVariableOrMember(y[0].type) || pattern?.isSource == false && types.isTypeParameter(y[0].type)) }

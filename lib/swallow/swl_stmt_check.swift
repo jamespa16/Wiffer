@@ -75,7 +75,7 @@ extension SwlSema {
     func hasInitialValue(_ d: SwlDecl) -> Bool {
         guard let binding = d.binding else { return false }
         if binding.initializer != nil { return true }
-        if d.modifiers.contains(.lazy) || d.nominalParent?.kind == .protocol { return false }
+        if d.modifiers.contains(.lazy) || d.modifiers.contains(.override) || d.nominalParent?.kind == .protocol { return false }
         if let block = binding.accessorBlock {
             guard case .accessors(let list) = block.accessors, list.allSatisfy({ $0.accessorSpecifier.tokenKind == .keyword(.willSet) || $0.accessorSpecifier.tokenKind == .keyword(.didSet) }) else { return false }
         }
@@ -313,9 +313,10 @@ func swlIsChangeable(_ flags: SwlParamFlags) -> Bool { flags.contains(.inout) ||
 
 extension SwlExprChecker {
     /// The value of `var a: Int?`, which has none written: `nil`; of a tuple of such, one of them.
+    /// One that overrides another has no storage of its own.
     func implicitNil(_ b: PatternBindingSyntax, _ d: VariableDeclSyntax) -> Int32? {
-        guard b.initializer == nil, d.bindingSpecifier.tokenKind == .keyword(.var), let type = swlWrittenType(b), sema.startsAsNil(type) else { return nil }
-        return implicitNil(type, SwlRange(offset(swlStart(d)), max(span(type).end, span(b).end)))
+        guard b.initializer == nil, !d.modifiers.contains(where: { $0.name.tokenKind == .keyword(.override) }), d.bindingSpecifier.tokenKind == .keyword(.var), let type = swlWrittenType(b), sema.startsAsNil(type) else { return nil }
+        return implicitNil(type, SwlRange(offset(swlStart(d)), span(d.bindings.last ?? b).end))
     }
     private func implicitNil(_ type: TypeSyntax, _ range: SwlRange) -> Int32 {
         guard let tuple = type.as(TupleTypeSyntax.self) else { return body.add(.nilLiteral, range, [], .implicit) }
@@ -613,7 +614,7 @@ extension SwlExprChecker {
         let c = SwlExprChecker(sema, d, file)
         c.scopes = scopes.map { ($0.name, $0.decl, -1) }
         c.later = later.map { ($0.name, $0.decl, -1) }
-        if !d.isInTypeContext { c.selfDecl = selfDecl }
+        if !d.isInTypeContext { (c.selfDecl, c.selves) = (selfDecl, selves(at: id)) }
         c.checkFunction(statements)
         localValues[d.id] = c
         return c
@@ -631,7 +632,7 @@ extension SwlExprChecker {
         let c = SwlExprChecker(sema, d, file)
         c.scopes = scopes.filter { $0.decl.kind != .variable || !d.isInTypeContext }.map { ($0.name, $0.decl, -1) }
         if !d.isInTypeContext {
-            c.selfDecl = selfDecl
+            (c.selfDecl, c.selves) = (selfDecl, selves(at: id))
             if isNested {
                 // In a closure whose types aren't final.
                 for entry in scopes {
@@ -794,7 +795,18 @@ extension SwlExprChecker {
             }
             check(clause)
         }
-        if !isNested, isFine { checkExhaustive(id) } else if isNested { pendingSwitches.append(id) }
+        if !isNested, isFine { finish(switch: id) } else if isNested { pendingSwitches.append(id) }
+    }
+
+    /// What is only known when the patterns have their types.
+    private func finish(switch id: Int32) {
+        for f in fallsInto where f.node == id {
+            let from = localTypes[f.from.id] ?? f.from.type, to = localTypes[f.to.id] ?? f.to.type
+            if from != to, !from.isError, !to.isError {
+                fail(SwlRange(Int(f.from.offset), Int(f.from.offset)), "pattern variable bound to type '\(sema.text(from))', fallthrough case bound to type '\(sema.text(to))'")
+            }
+        }
+        checkExhaustive(id)
     }
 
     private func checkReturn(_ id: Int32, _ children: [Int32]) {
@@ -981,8 +993,10 @@ extension SwlExprChecker {
             }
             for s in statements { check(s); if failed { return } }
         case .tapBody:
-            let statements = body.children(c.extra)
-            run(SwlGoal(node: statements[0], wanted: simplify(c.a), purpose: .argument))
+            let statements = body.children(c.extra), type = simplify(c.a)
+            // What it makes is what the literal's type wants, not always a DefaultStringInterpolation.
+            if !hasVariables(type), !type.isNone { body[body[statements[0]].first].type = types.metatype(type) }
+            run(SwlGoal(node: statements[0], wanted: type, purpose: .argument))
             for s in statements.dropFirst() { if failed { return }; run(SwlGoal(node: s)) }
         case .statementBody:
             let type = simplify(c.a)
@@ -1015,7 +1029,7 @@ extension SwlExprChecker {
             pendingSwitches = []
             var seen: Set<Int32> = []
             for id in locals where seen.insert(id).inserted { checkLocal(id) }
-            for id in switches where seen.insert(id).inserted { checkExhaustive(id) }
+            for id in switches where seen.insert(id).inserted { finish(switch: id) }
         }
     }
 
