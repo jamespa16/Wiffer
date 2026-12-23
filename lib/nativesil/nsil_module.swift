@@ -16,6 +16,8 @@ public final class NsilModule {
 
   var operandPool = NsilArrayPool<NsilOperand>()
   var successorPool = NsilArrayPool<NsilSuccessor>()
+  /// `eraseDebugInfo` was here.
+  public private(set) var lacksDebugInfo = false
   /// Set: what becomes of calls is written down.
   public var callLog: NsilCallLog? = nil
   var deleted: [SwiftObject] = []           // instructions
@@ -194,6 +196,21 @@ public final class NsilModule {
   }
 
   /// Removes the function's blocks.
+  /// Erases what is only there for a debugger: debug_value and debug_step, and the names of
+  /// variables. Outside of a pass, `flushDeleted` frees the memory.
+  public func eraseDebugInfo(_ f: Function) {
+    lacksDebugInfo = true
+    var b = f.bridged.node.firstBlock
+    while let p = b {
+      var i = nsilBlock(p).first
+      while let q = i {
+        let n = nsilInst(q)
+        i = n.nsilNext
+        if n.nsilKind == .debugValueInst || n.nsilKind == .debugStepInst { eraseInst(q) } else if let d = n.debugExtra { d.variable = nil }
+      }
+      b = nsilBlock(p).nsilNext
+    }
+  }
   public func eraseBody(_ f: Function) { dropAll(SwiftObject(f)) }
 
   // MARK: Globals

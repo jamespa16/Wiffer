@@ -322,6 +322,9 @@ public struct SoptOptions {
   public var useAggressiveReg2MemForCodeSize = true
   public var enableMergeableTraps = false
   public var removeRuntimeAsserts = false
+  /// Nobody reads debug info from what is made: debug_values are erased as soon as a body is there,
+  /// which is not to change any code.
+  public var dropsDebugInfo = false
   /// SILOptions::EnforceExclusivityDynamic. Embedded has no runtime that could check it.
   public var enforcesDynamicExclusivity = false
   /// Messages and function names (-cond-fail-config-file).

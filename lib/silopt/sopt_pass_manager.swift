@@ -185,6 +185,7 @@ public final class SoptPassManager {
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
     let f = functionLoader?(name, recursively) ?? module.function(named: name)
+    if options.dropsDebugInfo { for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.isDefinition { module.eraseDebugInfo(x) } }
     if ownershipIsLowered || accessMarkersAreErased {
       for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.hasOwnership && x.isDefinition {
         let c = SoptContext(self, function: x), context = FunctionPassContext(_bridged: c.bridged)
@@ -414,6 +415,9 @@ public final class SoptPassManager {
       }
       var made = l.made
       for e in lost {
+        // The initialiser of a global has effects once: another call of it will do.
+        if let f = e.callee?.getAs(Function.self), f.isGlobalInitFunction,
+           e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
         if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
         lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
       }

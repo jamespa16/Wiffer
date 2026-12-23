@@ -3,7 +3,8 @@
 // SILROUTE_TIMES=1 prints the time of each pass, SILROUTE_VERIFY=1 checks after each,
 // SILROUTE_TRACE=1 names each pass and function before it runs (the last line is what
 // trapped), SILROUTE_DUMP=<file> writes the SIL, SILROUTE_PASSES=<n> stops after n passes and
-// SILROUTE_DISABLE=<names> leaves some out. SILROUTE_FUNCTION=<symbol> prints that function
+// SILROUTE_DISABLE=<names> leaves some out. SILROUTE_DEBUGINFO=1 keeps debug_values, which must
+// not make a difference. SILROUTE_FUNCTION=<symbol> prints that function
 // before the first pass and after each that changes it.
 
 /// `watchesCalls`: a call that a pass erases without a reason is an error.
@@ -11,6 +12,8 @@ func slrOptimize(_ p: SlrProgram, watchesCalls: Bool) -> Bool {
     let module = p.loader.module
     var o = SoptOptions()
     o.assertConfiguration = .Release
+    // The back end writes none.
+    o.dropsDebugInfo = getenv("SILROUTE_DEBUGINFO") == nil
     o.verifyEach = getenv("SILROUTE_VERIFY") != nil
     if let s = getenv("SILROUTE_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     if let s = getenv("SILROUTE_DISABLE") { o.disabledPasses = String(cString: s).split(separator: ",").map { String($0) } }
