@@ -13,7 +13,7 @@ func libTests(_ t: Tests) {
                  "localproperties", "classcasts", "sequences", "latelets", "handlers", "payloads", "observedfields", "convertedclosures", "typederrors", "elements",
                  "hooks", "conversions", "inherited", "tuples", "parts", "cfunctions", "overrides", "stubs", "listself", "nameless", "givenup", "sharedpatterns", "observedglobals", "superarguments", "nonmutating",
                  "existentials", "openplaces", "keypaths", "borrowaccessors", "discarding", "localdefaults",
-                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch"]
+                 "inlineliterals", "openeddelegation", "latelocals", "latevalues", "latecaptures", "locallazy", "genericdefaults", "lazyinclosures", "references", "noncopyableswitch"]
     var total = 0
     for name in cases { total += silgenCase(t, stdlib, name) }
     print("silgen: \(total) functions as swiftc's")
@@ -111,9 +111,16 @@ private func silgenCase(_ t: Tests, _ stdlib: [SwlSource], _ name: String) -> In
 
 /// What can't be made says so, with its place; the rest of the module is made.
 private func silgenErrors(_ t: Tests, _ stdlib: [SwlSource]) {
+    // Tuples deeper than SILGen takes apart: thunks that fail half-way, when their function
+    // already has blocks and values.
+    let deep = String(repeating: "(", count: 55) + "Int" + String(repeating: ", Int)", count: 55)
+    let value = String(repeating: "(", count: 55) + "1" + String(repeating: ", 1)", count: 55)
     let programs: [(name: String, source: String, line: Int, made: Int)] = [
         ("a body with an error", "func f() -> Int { 1 }\nfunc g() -> Int { nope }\nfunc h() -> Int { f() }", 2, 2),
         ("a subscript in a key path", "func f() -> Int { 2 }\nfunc h() {}\nfunc g(_ s: [Int]) -> Int { let k = \\[Int].[1]; return s[keyPath: k] }", 3, 2),
+        ("a witness thunk", "protocol P { associatedtype A; func f() -> A }\nstruct S: P { func f() -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 2),
+        ("a witness thunk with arguments", "protocol P { associatedtype A; func f(_ x: A); subscript(_ i: Int) -> A { get } }\nstruct S: P { func f(_ x: \(deep)) {}; subscript(_ i: Int) -> \(deep) { \(value) } }\nfunc g() -> Int { 1 }", 2, 3),
+        ("a reabstraction thunk", "func call<T>(_ f: () -> T) -> T { f() }\nfunc h(_ f: () -> \(deep)) { _ = call(f) }\nfunc g() -> Int { 1 }", 2, 2),
     ]
     // The checker finds it, not only SILGen when it asks for the body.
     let late = "struct A { var g: () -> Int = {\n    let fd = 1\n    func create(_ r: Int) -> Int { r + fd + wrong }\n    let r = create(2)\n    return create(r)\n} }"
