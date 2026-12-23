@@ -186,16 +186,18 @@ func slrCheck(sil: String, elf: String, entry: String) -> Bool {
         guard let works = inside[s], let uses = t.uses[k] else { continue }
         present += 1
         if t.does[k] && !works { problems.add("no more than a trap", "@" + s) }
-        var todo = uses, seen: Set<Int32> = []
-        while let u = todo.popLast() {
+        // Each use with whose code it was, before that was inlined here.
+        var todo = uses.map { ($0, s) }, seen: Set<Int32> = []
+        while let (u, of) = todo.popLast() {
             references += 1
             let target = symbol(u)
             if inside[target] != nil || table.others.contains(target) { continue }
             if t.shims.contains(u) && target.hasPrefix("wm_") { instructions += 1; continue }
             // A function of EmbeddedShims.h has no SIL: what it does is in its callers now.
             if inlined.contains(target) && t.shims.contains(u) { continue }
-            if inlined.contains(target), let body = bodies[target], let more = t.uses[Int(body)] { if seen.insert(body).inserted { todo += more }; continue }
-            if unreached.contains(s + "\t" + target) { excused += 1; continue }
+            if inlined.contains(target), let body = bodies[target], let more = t.uses[Int(body)] { if seen.insert(body).inserted { todo += more.map { ($0, target) } }; continue }
+            // Not reached in any case, or not with what this caller passes.
+            if unreached.contains(of + "\t" + target) || unreached.contains(s + "\t" + target) { excused += 1; continue }
             problems.add(bodies[target] == nil ? "an undefined function is used" : "a function is used and isn't there", "@" + target + " in @" + s)
         }
     }
