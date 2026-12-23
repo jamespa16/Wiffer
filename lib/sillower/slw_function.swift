@@ -35,6 +35,8 @@ final class SlwFunctionLowering {
     /// Where values are that were taken out of one in memory, and the slot of a struct whose
     /// fields come from a block's arguments (slw_fields.swift).
     var places: [SwiftObject: SlwPlace] = [:], joinedStructs: [SwiftObject: Int32] = [:]
+    /// Addresses of fields in memory that are values themselves.
+    var placeOfAddress: [Int32: SlwPlace] = [:]
     /// The slots behind the addresses of block arguments.
     var slotOfAddress: [Int32: Int32] = [:]
     /// The scalar arguments of a block, and the slots of those that stay in memory.
@@ -402,8 +404,8 @@ final class SlwFunctionLowering {
             var ready: [SlwPiece] = []
             for p in pieces {
                 guard case .place(let from) = p.source, isWritten(from.base) else { ready.append(p); continue }
-                if slotOfAddress[from.base] == x.joinedSlot && from.offset == p.offset { continue }
                 var q = p
+                if slotOfAddress[from.base] == x.joinedSlot && from.offset == p.offset { q.source = .there; ready.append(q); continue }
                 q.source = p.value.isMemory ? .value(.memory(try temporary(p.layout, from))) : .value(p.value)
                 ready.append(q)
             }

@@ -26,7 +26,8 @@ struct SlwPlace {
 
 /// A field on its way into a struct.
 struct SlwPiece {
-    enum Source { case place(SlwPlace), value(SlwValue) }
+    /// `there`: it is where it goes to already.
+    enum Source { case place(SlwPlace), value(SlwValue), there }
     /// In the struct.
     var offset: Int
     var layout: SlwLayout
@@ -43,14 +44,18 @@ extension SlwFunctionLowering {
 
     func place(of v: Value) -> SlwPlace? {
         if let p = places[v.bridged.obj] { return p }
-        if let x = known(v), x.isMemory { return SlwPlace(base: x.at, offset: 0) }
+        // A payload, for one, has the address of its enum, which can be a field.
+        if let x = known(v), x.isMemory { return placeOfAddress[x.at] ?? SlwPlace(base: x.at, offset: 0) }
         return nil
     }
 
     /// `v` is what is at `p`.
     func bindField(_ v: Value, _ l: SlwLayout, _ p: SlwPlace) throws(SlwError) {
         if l.size > 0 { places[v.bridged.obj] = p }
-        try bind(v, l.leaves == nil ? .memory(f.ptradd(p.base, Int64(p.offset))) : try load(l, p.base, p.offset))
+        if l.leaves != nil { try bind(v, try load(l, p.base, p.offset)); return }
+        let at = f.ptradd(p.base, Int64(p.offset))
+        if at != p.base { placeOfAddress[at] = p }
+        try bind(v, .memory(at))
     }
 
     // MARK: Making a struct
@@ -78,12 +83,14 @@ extension SlwFunctionLowering {
         var k = 0
         while k < pieces.count {
             let first = pieces[k]
+            if case .there = first.source { k += 1; continue }
             guard case .place(let from) = first.source else {
                 try store(first.value, first.layout, address, first.offset)
                 k += 1
                 continue
             }
-            // What follows here and there; in between is padding in the struct.
+            // What follows here and there; in between is padding in the struct, as a piece that
+            // is there already ends the run.
             var end = first.offset + first.layout.size, n = 1
             while k + n < pieces.count, case .place(let p) = pieces[k + n].source, p.base == from.base,
                   p.offset - pieces[k + n].offset == from.offset - first.offset, pieces[k + n].offset >= end, pieces[k + n].offset - end < 16 {
@@ -118,7 +125,8 @@ extension SlwFunctionLowering {
         // The arguments are there already.
         let s = f.slotaddr(slot)
         slotOfAddress[s] = slot
-        try write(pieces.filter { if case .place(let p) = $0.source, slotOfAddress[p.base] == slot, p.offset == $0.offset { return false }; return true }, to: s)
+        for k in pieces.indices { if case .place(let p) = pieces[k].source, slotOfAddress[p.base] == slot, p.offset == pieces[k].offset { pieces[k].source = .there } }
+        try write(pieces, to: s)
         return s
     }
 
