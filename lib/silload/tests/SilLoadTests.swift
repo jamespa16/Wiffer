@@ -21,7 +21,7 @@ func libTests(_ t: Tests) {
     brokenGraphs(t, library)
     graphMutants(t, library)
     upstreamTests(t, text)
-    finishRules(t, "upstream's tests", bodies: 8_723, instructions: 84_364, except: differentRules)
+    finishRules(t, "upstream's tests", bodies: 8_723, instructions: 84_364)
     fuzz(t, text)
 }
 
@@ -356,7 +356,6 @@ let onlyOursRejects: [(file: String, function: String, why: String)] = [
     ("escape_effects_objc.sil", "array_adopt_storage", "the same"),
     ("global_property_opt_objc.sil", "test_unknown_init", "the same"),
     ("escape_effects.sil", "borrow_accessor2", "returns a Wrapper for a Klass; upstream doesn't check return_borrow"),
-    ("raw_sil_inst_lowering.sil", "test_delegating_init", "the property wrapper's stored property is not in the text"),
 ]
 
 func upstreamTests(_ t: Tests, _ text: [UInt8]) {

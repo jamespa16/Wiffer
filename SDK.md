@@ -1751,7 +1751,11 @@ SIL as Swift objects: the API of `swiftc`'s Swift `SIL` module (`Function`,
 `lib/nativesil/README.md` is its reference: the rules for clients (the module
 owns every node and must outlive all references), registering declarations,
 making instructions (`Builder` or `NsilInstSpec`), verifying, known
-differences. Upstream's SIL diagnostics are there by name. Two hooks for a client:
+differences. Upstream's SIL diagnostics are there by name: passes report through
+`ast.diagnose`, which sets `ast.hadError` and calls `ast.diagnosticHandler`. Facts about a
+declaration that text lacks and a client can set: `nsilFullName` (with argument labels),
+`nsilLetLoc`, `nsilWrappedName`, `nsilSetInitAccessors`; which message needs which is in
+`lib/silopt/README.md`. Two hooks for a client:
 `ast.stdlibDeclProvider`, and `module.overloadChooser` for a call whose requirement SIL text
 doesn't tell apart. Don't edit `nsil_*_generated.swift` (`tools/swallow/gen_nsil_*.py`).
 
@@ -1776,6 +1780,8 @@ ctx[t]; ctx.elems(t); ctx.text(t); ctx.functionType(t)     // structured types
 - `StxTypeTable`: the types SIL headers declare; `add(declarationText)`,
   `addShims()`, `endLibrary()`, `members(t)` (generic arguments substituted),
   `triviality(t)`. No layout.
+- With `reader.recordsLines`: `StxBody.lines`, `StxFunction.line`, and
+  `reader.declarationLines` (the first line of each `.declaration`).
 - Tests: `./run.sh --hosttest siltext`; with `SILTEXT_CORPUS=build/silcorpus`
   also the real SIL of every binary (`tools/swallow/silcorpus/corpus.sh`).
 
