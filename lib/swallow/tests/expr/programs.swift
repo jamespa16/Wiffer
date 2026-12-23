@@ -338,3 +338,28 @@ func b2XE(_ x: Int) -> Int { let y: Int; if x > 1 { y = 1 } else { y = 2 }; let 
 func b3XE(_ a: inout [Int], _ b: inout Int) { swap(&a[0], &b); a.withUnsafeMutableBufferPointer { p in p[1] = b; p.swapAt(0, 1) }; let k = a.partition { $0 > 1 }; a[k...].sort(by: >); a[..<k].reverse(); a.removeSubrange(k..<a.endIndex); a.append(contentsOf: (0..<3).lazy.map { -$0 }) }
 func b4XE(_ s: StaticString, _ f: String = #function, _ l: UInt = #line) -> String { "\(f):\(l) \(s.utf8CodeUnitCount)" + b4bXE() }
 func b4bXE(_ x: Int? = nil, y: [Int] = [], z: (Int) -> Int = { $0 }, _ w: @autoclosure () -> Int = 1) -> String { "\(x ?? y.count + z(1) + w()) \(x as Any?  == nil)" }
+
+// MARK: xf
+protocol StXF { associatedtype El; associatedtype It: IteratorProtocol where It.Element == El; func mk() -> It; var ct: Int { get } }
+struct AnSXF<E>: StXF { let f: () -> AnyIterator<E>; let ct: Int; func mk() -> AnyIterator<E> { f() }; init<S: StXF>(_ s: S) where S.El == E { ct = s.ct; f = { AnyIterator(s.mk()) } } }
+struct RgXF: StXF { var n: Int; func mk() -> Range<Int>.Iterator { (0..<n).makeIterator() }; var ct: Int { n } }
+struct MpXF<B: StXF, R>: StXF { let b: B; let t: (B.El) -> R; struct It: IteratorProtocol { var i: B.It; let t: (B.El) -> R; mutating func next() -> R? { i.next().map(t) } }; func mk() -> It { It(i: b.mk(), t: t) }; var ct: Int { b.ct } }
+extension StXF { func mp<R>(_ t: @escaping (El) -> R) -> MpXF<Self, R> { MpXF(b: self, t: t) }; func rd<R>(_ i: R, _ f: (R, El) throws -> R) rethrows -> R { var r = i, it = mk(); while let x = it.next() { r = try f(r, x) }; return r }; var er: AnSXF<El> { AnSXF(self) } }
+extension StXF where El: AdditiveArithmetic { var sum: El { rd(.zero) { $0 + $1 } }; static func + <O: StXF>(a: Self, b: O) -> El where O.El == El { a.sum + b.sum } }
+extension StXF where El == String { func jn(_ s: some StringProtocol = ", ") -> String { rd("") { $0.isEmpty ? $1 : $0 + s + $1 } } }
+func a1XF() -> String { let r = RgXF(n: 4); let m = r.mp { $0 * 2 }.mp(Double.init), s = m.sum + r.mp { Double($0) }.sum; let j = r.mp { "\($0)" }.jn(",") + r.mp { "n\($0)" }.jn("-"[...]); let e: [AnSXF<Int>] = [r.er, r.mp { -$0 }.er]; return j + "\(s) \(e.map(\.sum).reduce(0, +)) \(r + r.mp { $0 + 1 })" }
+indirect enum ExXF { case ad(ExXF, ExXF), mu(ExXF, ExXF); case nu(Double), va(String), nt(ExXF, by: (Double) -> Double = { -$0 }) 
+  func ev(_ e: [String: Double] = [:]) throws(Mi) -> Double { switch self { case let .ad(a, b): return try a.ev(e) + b.ev(e); case .mu(let a, let b): return try a.ev(e) * b.ev(e); case .nu(let n): return n; case .va(let s): guard let v = e[s] else { throw Mi(n: s) }; return v; case .nt(let x, by: let f): return f(try x.ev(e)) } }
+  struct Mi: Error { let n: String } 
+  static func + (a: ExXF, b: ExXF) -> ExXF { .ad(a, b) }
+  static func * (a: ExXF, b: ExXF) -> ExXF { .mu(a, b) } 
+  var smp: ExXF { switch self { case .ad(.nu(0), let x), .ad(let x, .nu(0)), .mu(.nu(1), let x), .mu(let x, .nu(1)): return x.smp; case .mu(.nu(0), _), .mu(_, .nu(0)): return .nu(0); case let .ad(.nu(a), .nu(b)): return .nu(a + b); case .ad(let a, let b): return a.smp + b.smp; default: return self } } }
+extension ExXF: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral, ExpressibleByStringLiteral { init(floatLiteral v: Double) { self = .nu(v) }; init(integerLiteral v: Int) { self = .nu(Double(v)) }; init(stringLiteral s: String) { self = .va(s) } }
+func a2XF() -> Double { let e: ExXF = 2 * "x" + 1.5 * 1 + "y" * 0; let n = ExXF.nt("x"); do { let v = try e.smp.ev(["x": 3, "y": 1]); return v + (try n.ev(["x": 1])) } catch { return error.n == "x" ? -1 : -2 } }
+struct PaXF<O> { let run: (inout Substring) -> O?; func map<P>(_ f: @escaping (O) -> P) -> PaXF<P> { .init { i in self.run(&i).map(f) } }; func fm<P>(_ f: @escaping (O) -> PaXF<P>) -> PaXF<P> { PaXF<P> { i in let o = i; guard let x = run(&i), let y = f(x).run(&i) else { i = o; return nil }; return y } }; func many() -> PaXF<[O]> { PaXF<[O]> { i in var r: [O] = []; while let x = run(&i) { r.append(x) }; return r } }
+  static func | (a: PaXF, b: @autoclosure @escaping () -> PaXF) -> PaXF { PaXF { a.run(&$0) ?? b().run(&$0) } } }
+func chXF(_ p: @escaping (Character) -> Bool) -> PaXF<Character> { PaXF { i in guard let c = i.first, p(c) else { return nil }; i.removeFirst(); return c } }
+let dg = chXF { $0.isNumber }.many().map { Int(String($0)) ?? 0 }, op = chXF { $0 == "+" }
+func a3XF(_ s: String) -> Int? { var r = s[...]; let p = dg.fm { a in op.fm { _ in dg.map { a + $0 } } } | dg; defer { _ = r }; return p.run(&r) }
+class ObXF { typealias H = (_ o: Int, _ n: Int) -> Void; private var hs: [(id: Int, h: H)] = []; private(set) var v = 0 { didSet { guard oldValue != v else { return }; hs.forEach { $0.h(oldValue, v) } } }; func on(_ h: @escaping H) -> () -> Void { let id = (hs.last?.id ?? 0) + 1; hs.append((id, h)); return { [weak self] in self?.hs.removeAll { $0.id == id } } }; func st(_ f: (inout Int) -> ()) { f(&v) } }
+func a4XF() -> [Int] { let o = ObXF(); var l = [Int](); let c = o.on { l += [$0, $1] }; o.st { $0 += 2 }; c(); o.st { $0 = 9 }; let u = o.on { _, n in l.append(n) }; o.st { v in v = v > 1 ? 1 : 0 }; _ = u; return l }

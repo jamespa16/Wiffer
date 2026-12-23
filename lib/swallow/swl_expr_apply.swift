@@ -814,7 +814,6 @@ extension SwlExprChecker {
         body[id].subs = substitutions(o, d)
         body[id].type = o.opened.isNone ? declared(o, d, result(function)) : inside(o, d, result(sema.interfaceType(of: d)), result(function))
         body[id].flags.formUnion(isSuper ? .viaSuper : [])
-        body[id].value = -1
         body.setChildren(id, [base] + list)
         return forced(o.opened.isNone ? covariant(id, result(function)) : close(id, id), id)
     }

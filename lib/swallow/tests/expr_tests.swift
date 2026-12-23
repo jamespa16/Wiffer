@@ -103,6 +103,7 @@ private func swlTestHostileBodies(_ t: Tests, _ stdlib: [SwlSource]) {
         ("operators of an unknown type", "extension Nope { static func + (a: Int, b: Int) -> Int { 1 } }\nlet a = 1 + 2", true),
         ("a long key path", "final class K { var n: K { self } }\nlet a = \\K" + String(repeating: ".n", count: 300) + "\nfunc f(_ k: [K]) -> [K] { k.map(\\" + String(repeating: ".n", count: 300) + ") }", false),
         ("a wrong escape between interpolations", "let a = 1\nlet b = \"\\(a) \\q \\(a)\"", true),
+        ("bytes put together", "func f(_ t: [UInt8]) -> UInt64 { return " + times(24, " | ") { "UInt64(t[\($0)]) << \($0)" } + " }", false),
         ("many local functions and variables", "func f() -> Int { " + times(3000, "; ") { "func g\($0)() -> Int { v\($0) + v\(($0 * 7) % 3000) }; let v\($0) = \($0)" } + "; return g0() }", false),
         ("closures that need each other", "func f() { let a = { b() }; let b = { a() }; _ = (a, b) }", true),
     ]

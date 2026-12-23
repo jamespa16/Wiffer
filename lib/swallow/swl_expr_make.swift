@@ -280,7 +280,17 @@ extension SwlExprChecker {
 
     /// An operator's functions, wherever they are declared: at the top level and in
     /// types, whether or not they are seen from here.
-    func operators(_ name: SwlName) -> [SwlDecl] { sema.operatorFunctions(name).filter { !$0.modifiers.contains(.implicit) && sema.isUsable($0, from: context) } }
+    /// Not those of a protocol's extension that only refine a protocol's requirement, as
+    /// upstream (generateOverloadConstraints): a chain of `<<` would try both each time.
+    func operators(_ name: SwlName) -> [SwlDecl] {
+        let all = sema.operatorFunctions(name).filter { !$0.modifiers.contains(.implicit) && sema.isUsable($0, from: context) }
+        let required = all.filter { $0.parent?.kind == .protocol && !sema.isUnavailable($0, from: context) }
+        if required.isEmpty { return all }
+        return all.filter { d in
+            guard let ext = d.parent, ext.kind == .extension, ext.extended?.kind == .protocol else { return true }
+            return !required.contains { sema.isRefinement(d, of: $0) }
+        }
+    }
 
     /// `$0`
     private func anonymous(_ text: String, _ syntax: DeclReferenceExprSyntax) -> Int32 {
