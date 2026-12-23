@@ -74,7 +74,7 @@ final class CgChecker {
                 }
                 if let old = inState[s] {
                     var merged = old, changed = false
-                    for l in 0..<nl where old[l] >= 0 && old[l] != next[l] { merged[l] = -1; changed = true }
+                    for l in 0..<nl where old[l] >= 0 && !isSame(old[l], next[l]) { merged[l] = -1; changed = true }
                     if !changed { continue }
                     inState[s] = merged
                 } else { inState[s] = next }
