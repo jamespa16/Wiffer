@@ -31,6 +31,7 @@ declarations for AutoDiff, which Wiffer doesn't use.
 | `sopt_cow.swift` | `cow-opts`: a buffer that nobody can have retained since its last mutation is unique without a check |
 | `sopt_loop_rotate.swift`, `sopt_loop_unroll.swift` | `loop-rotate`: the test that ends a loop goes to its end, and each loop gets one way in and one way back; `loop-unroll`: short loops between two literals |
 | `sopt_bounds.swift` | `bcopts`: checks of indices of arrays, spans and inline arrays that an earlier check covers, or that one check in front of the loop can stand for |
+| `sopt_phi_args.swift` | `redundant-phi-elimination`: two arguments of a block with the same value, also around a loop; `phi-expansion`: a struct of which only one field is read is passed on as that field |
 | `sopt_access_markers.swift` | `access-marker-elim` |
 | `sopt_fast.swift` | quick answers to what passes ask about most instructions |
 | `sopt_simplify_cfg.swift`, `sopt_cfg_terminators.swift`, `sopt_block_cloning.swift` | `simplify-cfg`, `jumpthread-simplify-cfg`, `simplify-bb-args`, `sroa-bb-args`, `move-cond-fail-to-preds`: worklist, one terminator at a time, copying blocks and repairing SSA |
@@ -128,8 +129,10 @@ asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for t
 
 199 of the 321 runs in swiftc's performance pipeline are passes in C++. `sil-deadfuncelim`,
 `serialize-sil`, the inliner (`early-inline`, `inline`), `devirtualizer`, `sil-combine`, the
-`simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts` and the motion of retains and releases are written (`soptPerformancePasses` in
-`sopt_registry.swift`); `manager.run` returns the others as missing. What they are worth to Wiffer, measured with swiftc itself
+`simplify-cfg` family, SROA, `dce`, `copy-propagation`, `arc-sequence-opts`, the motion of retains
+and releases, `loop-rotate`, `loop-unroll`, `bcopts`, `redundant-phi-elimination` and `phi-expansion`
+are written (`soptPerformancePasses` in `sopt_registry.swift`); `manager.run` returns the others as
+missing. What they are worth to Wiffer, measured with swiftc itself
 (`-Osize -Xllvm -sil-disable-pass=...`; instructions without debug variables, and bytes of
 machine code):
 
@@ -154,6 +157,21 @@ swiftc's verifier stops. Without `sil-deadfuncelim` generic functions are left, 
 in Embedded Swift. Without any, `fetch` has 2.2 times the calls and 1.6 times the reference
 counting. The other passes add nothing that shows in size. How fast the code is was not measured.
 The option matches parts of names, so `devirtualizer` also turned off two passes that are here.
+
+Missing, in the pipeline's order:
+
+- **loops and arrays:** `for-each-loop-unroll`, `array-count-propagation`, `cowarray-opt`,
+  `array-property-opt`
+- **values and code:** `outliner`, `performance-constant-propagation`, `condition-forwarding`,
+  `early-codemotion`, `late-codemotion`, `string-optimization`, `code-sinking`
+- **memory and objects:** `destroy-addr-hoisting`, `access-enforcement-release`,
+  `access-enforcement-opts`, `access-enforcement-dom`, `access-enforcement-wmo`, `deadobject-elim`,
+  `global-property-opt`, `let-properties-opt`, `alloc-stack-hoisting`
+- **functions and modules:** `differentiability-witness-devirtualizer`, `performance-linker`, `cmo`,
+  `dead-arg-signature-opt`, `function-signature-opts`
+- **for IRGen, which we don't use:** `optimize-hop-to-executor`, `lower-hop-to-actor`,
+  `sil-debuginfo-gen`, `sil-thunk-lowering`, `preserve-always-emit-conformance-metadata`,
+  `irgen-prepare`, `loadable-address`
 
 ## Differences from upstream
 
@@ -193,6 +211,7 @@ The option matches parts of names, so `devirtualizer` also turned off two passes
   that several borrows use, where upstream keeps it.
 - `simplify-cfg` doesn't thread jumps through checked casts.
 - `loop-rotate` has no options for loops of one block or without a limit on size.
+- `phi-expansion` leaves a struct alone that goes through more than 128 phis.
 - `bcopts` asks for more than upstream before a check goes or moves, and leaves out what only helps
   LLVM; the top of `sopt_bounds.swift` has the list. A check that moves in front of a loop
   can still trap before output that the loop would have made, as with swiftc.
