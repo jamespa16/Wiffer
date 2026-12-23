@@ -13,6 +13,8 @@ public final class NsilCallLog {
   var made: [NsilLocation] = []
   /// Where the case of an enum was read.
   var tagsRead: [NsilLocation] = []
+  /// Where enums were made.
+  var enumsMade: [NsilLocation] = []
   var blocksInErasure = 0
   /// The call that the inliner is putting the body in place of.
   public var inlined: SwiftObject? = nil
