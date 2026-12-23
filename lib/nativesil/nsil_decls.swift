@@ -502,6 +502,7 @@ public struct BridgedLangOptions {
 public enum BridgedFeature: UInt8 {
   case Embedded, NoncopyableGenerics, LifetimeDependence, Lifetimes, AddressableTypes, AddressableParameters
   case OpaqueArchetypes, StaticExclusiveOnly, CoroutineAccessors, RawLayout, DifferentiableProgramming
+  case ConsumeSelfInDeinit, MoveOnlyPartialReinitialization
 }
 
 public struct BridgedDeclContext {

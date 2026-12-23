@@ -127,6 +127,8 @@ struct StUpstreamRun {
         case "AddressableParameters": features.append(.AddressableParameters)
         case "RawLayout": features.append(.RawLayout)
         case "CoroutineAccessors": features.append(.CoroutineAccessors)
+        case "MoveOnlyPartialReinitialization": features.append(.MoveOnlyPartialReinitialization)
+        case "ConsumeSelfInDeinit": features.append(.ConsumeSelfInDeinit)
         case "StaticExclusiveOnly": features.append(.StaticExclusiveOnly)
         default: break
         }
