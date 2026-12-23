@@ -119,8 +119,8 @@ func e96() throws -> Int { 1 + try t96() }  // ! 'try' cannot appear to the righ
 func e97() throws -> Int { var x = 0; x += try t96(); return x }
 func e98() -> Int { 1 + unsafe 2 }  // ! 'unsafe' cannot appear to the right of a non-assignment operator
 func e99(_ b: Bool) throws -> Int { b ? 1 : try t96() }
-infix operator +-+-+: Lowest
-precedencegroup Lowest { lowerThan: TernaryPrecedence }
+infix operator +-+-+: Lowest125
+precedencegroup Lowest125 { lowerThan: TernaryPrecedence }
 func +-+-+ (_ a: Int, _ b: Int) -> Int { a }
 func e100(_ b: Bool) throws -> Int { return b ? 1 : try t96() +-+-+ 1 }  // ! 'try' following conditional operator does not cover everything to its right
 @available(*, unavailable) func u101() -> Int { 1 }
@@ -245,3 +245,29 @@ func l130() -> Int { lazy var y: Int = { let k = 1
     func up(_ r: Int) -> Int { r + k + wrong5 }  // ! cannot find 'wrong5' in scope
     let r = up(1); return r }()
   return y }
+
+// Closures in closures whose values are `if` and `switch`: branches that don't fit.
+func give170<R>(_ f: () -> R) -> R { f() }
+func run170(_ f: () -> Void) { f() }
+func any170(_ a: Any) {}
+func e170(_ b: Bool) { run170 { let f = give170 { if b { 1 } else { 2.5 } }; _ = f * 2 } }  // ! this expression has no valid type
+func e171(_ b: Bool, _ x: Int) { run170 { let v = if b { give170 { switch x { case 0: UInt8(1); default: 2 } } } else { 3 as UInt8 }; _ = v } }  // ! this expression has no valid type
+func e172(_ b: Bool, _ x: Int) { let c = { let f: String = give170 { switch x { case 1: "a"; default: 2 } }; _ = f }; c() }  // ! this expression has no valid type
+func e173(_ b: Bool, _ x: Int) { run170 { run170 { let f: Int = give170 { if b { 1 } else { "a" } }; _ = f } } }  // ! this expression has no valid type
+func e174(_ b: Bool, _ x: Int) { let c = { let f = give170 { if b { "a" } else { wrong6 } }; _ = f }; c() }  // ! cannot find 'wrong6' in scope
+func e175(_ b: Bool) { run170 { let f = give170 { () -> Int in if b { 1 } else { 2.5 } }; _ = f } }  // ! this expression has no valid type
+
+// Literals that need a type: the outermost ones. Keys that can only be `AnyHashable`: all.
+func e180(_ b: Bool, _ x: Int) { if b { [] } else { [x] } }  // ! empty collection literal requires an explicit type
+func e181() throws { let x = try []; let y = ([]); _ = (x, y) }  // ! empty collection literal requires an explicit type | empty collection literal requires an explicit type
+func e182() { let x = [1, "a"]; _ = x }  // ! heterogeneous collection literal could only be inferred to '[Any]'; add explicit type annotation if this is intentional
+func e183() { let c = { func g() { let y = []; _ = y }; g() }; c() }  // ! empty collection literal requires an explicit type
+func e184() { switch [] { case _: break } }  // ! empty collection literal requires an explicit type
+func e185() { let x = [1: 2, 3: "a"]; _ = x }  // ! heterogeneous collection literal could only be inferred to '[Swift.Int : Any]'; add explicit type annotation if this is intentional
+func e186(_ b: Bool) { run170 { if b { [:] } else { _ = 1 } } }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e187() { let d = { [:] }; _ = d }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e188() { _ = [:] }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e189() { any170([:]) }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+func e190(_ b: Bool, _ x: Int) { let d = { switch x { case 0: [1: x]; default: [:] } }; _ = d() }  // ! conformance of 'Swift.AnyHashable' to 'Hashable' is unavailable
+let e191 = []  // ! empty collection literal requires an explicit type
+struct E192 { var a = []; lazy var b = [] }  // ! empty collection literal requires an explicit type | empty collection literal requires an explicit type

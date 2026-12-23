@@ -241,6 +241,7 @@ extension SwlExprChecker {
         while hasVariables(t) {
             switch types.kind(t) {
             case .variable:
+                if index(t) >= vars.count { return lost() }
                 let root = find(index(t))
                 let fixed = vars[root].fixed
                 if fixed.isNone { return types.make(.variable, Int32(root)) }
@@ -259,12 +260,20 @@ extension SwlExprChecker {
         return types.kind(t) == .lvalue ? resolved(types.typeOperand(t, 0)) : t
     }
 
+    /// A type with a variable that is gone: what kept it should have asked for the type
+    /// before (`solution`). An error, whatever the program is, and no trap.
+    private func lost() -> SwlType {
+        fail(SwlRange(Int(context.offset), Int(context.offset)), "internal error: a type is from an expression that is done")
+        failed = true
+        return .error
+    }
     /// With all that is known of its variables put in.
     func simplify(_ t: SwlType) -> SwlType {
         guard hasVariables(t) else { return t }
         return types.transform(t, only: .hasVariable) { v in
             switch self.types.kind(v) {
             case .variable:
+                if self.index(v) >= self.vars.count { return self.lost() }
                 let root = self.find(self.index(v))
                 let fixed = self.vars[root].fixed
                 return fixed.isNone ? self.types.make(.variable, Int32(root)) : self.simplify(fixed)
@@ -295,6 +304,7 @@ extension SwlExprChecker {
             if !hasVariables(next) || seen.contains(next.id) { continue }
             seen.append(next.id)
             if types.kind(next) == .variable {
+                if index(next) >= vars.count { _ = lost(); return }
                 let root = find(index(next))
                 let fixed = vars[root].fixed
                 if !fixed.isNone { stack.append(fixed) }
@@ -607,6 +617,10 @@ extension SwlExprChecker {
         // The next set with such a number is another one.
         if disabled.count > m.choices { disabled.removeLast(disabled.count - m.choices) }
         if analyses.count > m.choices { analyses.removeLast(analyses.count - m.choices) }
+        if Int(newestAnalysed) >= m.vars {
+            for i in analyses.indices where Int(analyses[i].newest) >= m.vars { analyses[i] = SwlAnalysis() }
+            newestAnalysed = Int32(m.vars) - 1
+        }
         overloads.removeLast(overloads.count - m.overloads)
         typed.removeLast(typed.count - m.typed)
         matches.removeLast(matches.count - m.matches)
@@ -658,7 +672,7 @@ extension SwlExprChecker {
         trail.removeAll(keepingCapacity: true); worklist.removeAll(keepingCapacity: true)
         looked.removeAll(keepingCapacity: true); conversionSets.removeAll(keepingCapacity: true); looks = 0; lookedEarly = nil
         scopeVars.removeAll(keepingCapacity: true); scopeConstraints.removeAll(keepingCapacity: true)
-        localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); chains.removeAll()
+        localTypes = givenTypes; overloadIndex.removeAll(); chainBases.removeAll(); early.removeAll(); isReported = false; closureInfo.removeAll(); disabled.removeAll(); analyses.removeAll(); newestAnalysed = -1; chains.removeAll()
         serials = 0; score = SwlScore(); bestScore = nil; failed = false; work = 0; isTooComplex = false; depth = 0
     }
 }

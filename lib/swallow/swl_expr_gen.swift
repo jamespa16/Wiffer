@@ -74,7 +74,6 @@ extension SwlExprChecker {
             let to = openUnbounds(in: body[id].type, loc)
             early[id] = to
             if to.isError { return [] }
-            if body[id].kind == .coerce { body[id].thrown = to }
         case .isCast:
             let to = body[id].thrown.isError ? .error : openUnbounds(in: body[id].thrown, loc)
             early[id] = to

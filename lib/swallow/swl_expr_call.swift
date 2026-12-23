@@ -489,6 +489,7 @@ extension SwlExprChecker {
             worklist = []
             generate(&target)
             worklist = waiting + worklist
+            target.isNested = true
             targets.append(target)
             return !failed
         }

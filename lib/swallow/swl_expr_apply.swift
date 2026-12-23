@@ -61,6 +61,17 @@ extension SwlExprChecker {
         }
     }
 
+    /// `let a = []` needs a type. As upstream (MiscDiagnostics.cpp) only the outermost
+    /// expression is looked at, where nothing converts it: `_ = []`, `f([])` and what is in
+    /// a closure are arrays of `Any`.
+    private func checkLiteral(_ id: Int32) {
+        var at = id
+        while [.paren, .unsafeExpr, .tryExpr].contains(body[at].kind) { at = body[at].first }
+        guard body[at].kind == .array || body[at].kind == .dictionary, defaulted.contains(at) else { return }
+        fail(at, body.children(at).isEmpty ? "empty collection literal requires an explicit type"
+             : "heterogeneous collection literal could only be inferred to '\(sema.text(type(at)))'; add explicit type annotation if this is intentional")
+    }
+
     private func apply(_ t: SwlGoal) {
         #if SWL_TRACE
         trace("apply \(t.node) \(t.node < 0 ? .none : body[t.node].kind) @\(t.node < 0 ? 0 : body[t.node].start)")
@@ -75,6 +86,7 @@ extension SwlExprChecker {
         } else if !t.whole.isNone, simplify(t.whole) != .void { id = coerce(id, simplify(t.whole)) }
         else if t.purpose == .subject || t.purpose == .sequence, isLValue(type(id)) { id = loaded(id) }
         else if t.purpose != .unused, hasLValue(type(id)) { id = rvalue(node: id) }
+        if !t.isNested, t.purpose != .sequence { checkLiteral(id) }
         put(id, for: t.node)
         if t.loop >= 0 { finish(loop: t.loop, type(t.node)) }
         if t.pattern >= 0 {
@@ -915,16 +927,16 @@ extension SwlExprChecker {
         var list = parts
         for (new, old) in zip(list, kids) where new != old { body[new].label = body[old].label }
         func set(_ new: [Int32]) { body.setChildren(id, new) }
-        if node.kind == .array || node.kind == .dictionary, defaulted.contains(id) {
-            fail(id, list.isEmpty ? "empty collection literal requires an explicit type"
-                 : "heterogeneous collection literal could only be inferred to '\(sema.text(node.type))'; add explicit type annotation if this is intentional")
-        }
         switch node.kind {
         case .array:
             let element = types.kind(node.type) == .nominal && isNominal(node.type, arrayDecl) ? types.typeOperand(node.type, 0) : isInlineArray(node.type) ? types.typeOperand(node.type, 1) : literalElement(node.type, "ExpressibleByArrayLiteral", "ArrayLiteralElement")
             set(list.map { coerce($0, element) })
         case .dictionary:
             let key = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Key"), value = literalElement(node.type, "ExpressibleByDictionaryLiteral", "Value")
+            // `[:]` with nothing around it that says more: keys are `AnyHashable`.
+            if defaulted.contains(id), let hashable = proto("Hashable"), isUnavailable(key, hashable) {
+                fail(id, "conformance of '\(sema.text(key))' to 'Hashable' is unavailable")
+            }
             set(list.enumerated().map { i, c in coerce(c, i % 2 == 0 ? key : value) })
         case .ternary:
             list = [rvalue(node: list[0]), coerce(list[1], node.type), coerce(list[2], node.type)]

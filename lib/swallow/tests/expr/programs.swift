@@ -429,3 +429,66 @@ func outerXQ(_ n: Int) -> Int {
   let g = { (m: Int) -> Int in var z = help(m) { didSet { sayXQ(oldValue + m + step) } }; z += 1; struct K { var q = pure(1) }; return z + K().q }
   return g(x)
 }
+
+// MARK: xu
+func runXU(_ f: () -> Void) { f() }
+func giveXU<R>(_ f: () -> R) -> R { f() }
+func sayXU(_ s: String) {}
+enum EXU { case a, b(Int) }
+func aXU(_ b: Bool, _ x: Int, _ e: EXU) {
+  runXU { let f = giveXU { switch x { case 1: "a"; default: "c" } }; sayXU(f) }
+  runXU { let f: Double = giveXU { if b { 1 } else { 2.5 } }; _ = f * 2 }
+  runXU { let f: Int? = giveXU { if b { x } else { nil } }; _ = f }
+  runXU { runXU { let f = giveXU { giveXU { if b { "p" } else { "q" } } }; sayXU(f) } }
+  _ = [1, 2].map { n in [n].map { m in switch e { case .a: m; case .b(let k): k + n } } }
+  runXU { let s = "x\(giveXU { if b { "p" } else { "q" } })"; sayXU(s) }
+  runXU { let v = if b { giveXU { switch x { case 0: UInt8(1); default: 2 as UInt8 } } } else { 3 as UInt8 }; _ = v }
+  runXU { runXU { if b { sayXU("a") } else { sayXU("b") } } }
+  runXU { let f = { () -> Int in if b { 1 } else { fatalError() } }; let g = giveXU { if b { f } else { { 2 } } }; _ = g() }
+  let c = { let d = { if b { [x] } else { [] } }; return d() }
+  _ = c().count
+  lazy var z = giveXU { giveXU { if b { x } else { 0 } } }
+  runXU { _ = giveXU { let i = giveXU { if b { 1 } else { 2 } }; return i + 1 } }
+}
+
+// MARK: xw
+func giveXW<T>(_ m: () -> T) -> T { m() }
+func f1XW(_ x: Int) -> Int { let g = { giveXW { if x > 1 { 1 } else { x } } }; return g() }
+func f2XW(_ x: Int) -> Int { giveXW { let y = giveXW { switch x { case 0: 1; default: x } }; return y } }
+func f3XW(_ x: Int) -> Int { giveXW { switch x { case 0: 1; default: x } } }
+func f4XW(_ x: Int) -> Int { giveXW { giveXW { switch x { case 0: 1; default: x } } } }
+func f5XW(_ x: Int?) -> Int { giveXW { giveXW { if let x { x } else { 2 } } } }
+protocol PAXW<A> { associatedtype A; var a: A { get }; func m() -> A }
+func f6XW(_ p: any PAXW<Int>, _ b: Bool) { let v = giveXW { let w = giveXW { if b { p.a } else { p.m() } }; return w + 1 }; _ = v; let c = { giveXW { [p].map { q in q.m() } } }; _ = c() }
+
+// MARK: xy
+func giveXY<R>(_ f: () -> R) -> R { f() }
+func runXY(_ f: () -> Void) { f() }
+func v1XY(_ b: Bool, _ x: Int) { let f: Void = giveXY { if b { _ = "a" } else { _ = x } }; _ = f }
+func v2XY(_ b: Bool, _ x: Int) { let f = giveXY { if b { "a" } else { x } }; _ = f }
+func v3XY(_ b: Bool, _ x: Int) { runXY { let f = giveXY { if b { "a" } else { x } }; _ = f } }
+func v4XY(_ b: Bool, _ x: Int) { runXY { runXY { let f = giveXY { switch x { case 1: "a"; default: x } }; _ = f } } }
+func v5XY(_ b: Bool, _ x: Int) { let c = { giveXY { if b { [x] } else { x } } }; _ = c() }
+
+// MARK: xlit
+func anyXLIT(_ a: Any) {}
+func runXLIT(_ f: () -> Void) { f() }
+func giveXLIT<R>(_ f: () -> R) -> R { f() }
+func c4XLIT() { let x: Any = []; _ = x; _ = [] }
+func c5XLIT() { anyXLIT([]); anyXLIT([1, "a"]); anyXLIT([1: 2, 3: "a"]) }
+func c8XLIT() { for _ in [] {}; for _ in [1, "a"] {} }
+func d1XLIT() { let (x, y) = ([], 1); _ = (x, y) }
+func d5XLIT() { let d = { let y = []; _ = y; let z = [1, "a"]; _ = z; let u = [1: 2, 3: "a"]; _ = u }; d() }
+func d6XLIT(_ b: Bool) { let x = b ? [] : []; _ = x }
+func d7XLIT(_ b: Bool) { let x = if b { [] } else { [] }; _ = x }
+func d8XLIT() { let x = [[]]; _ = x }
+func d9XLIT() -> Any { [] }
+func e2XLIT(_ b: Bool) -> Any { if b { [] } else { [1, "a"] } }
+func e5XLIT() { let x = try! []; _ = x }
+let e7 = { [] }
+func f1XLIT() { var x: Any; x = []; _ = x; x = [1, "a"] }
+func f3XLIT() { let x = [].count; _ = x; let y: Any? = []; _ = y }
+func a1XLIT(_ b: Bool, _ x: Int) { let d = { if b { [x] } else { [] } }; _ = d() }
+func a2XLIT(_ b: Bool, _ x: Int) { let d = giveXLIT { if b { [] } else { [x] } }; _ = d }
+func b2XLIT(_ b: Bool, _ x: Int) { runXLIT { _ = x; [] } }
+func c3XLIT(_ b: Bool, _ x: Int) { let d = { switch x { case 0: [1: x]; default: [2: x] } }; _ = d() }
