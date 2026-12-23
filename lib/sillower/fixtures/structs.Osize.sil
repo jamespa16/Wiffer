@@ -38,6 +38,7 @@ struct Grid {
 @inline(never) func add(_ x: Grid)
 @inline(never) func rotated(_ x: Grid, _ n: Int) -> Grid
 @inline(never) func parts(_ x: Grid, _ n: Int) -> Grid
+@inline(never) func shuffled(_ x: Grid, _ n: Int) -> Int
 @inline(never) func blocks(_ x: Nest, _ n: Int) -> Int
 @inline(never) func turned(_ x: Grid, _ n: Int) -> Grid
 struct Nest {
@@ -425,357 +426,485 @@ bb0:
   %433 = load %122
   %434 = apply %124(%432, %433) : $@convention(thin) (StaticString, UInt64) -> ()
   %438 = integer_literal $Builtin.Int1, 0
-  %439 = function_ref @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int
+  %439 = function_ref @$e7structs8shuffledySiAA4GridV_SitF : $@convention(thin) (Grid, Int) -> Int
   %441 = struct_element_addr %122, #UInt64._value
   %442 = integer_literal $Builtin.Int64, 1099511628211
-  %446 = integer_literal $Builtin.Int64, 50
-  %447 = struct $Int (%446)
-  %448 = apply %9(%447) : $@convention(thin) (Int) -> Grid
-  %449 = struct $Nest (%18, %12, %448, %18)
-  %450 = apply %439(%449, %12) : $@convention(thin) (Nest, Int) -> Int
-  %452 = load %441
-  %453 = struct_extract %450, #Int._value
+  %446 = apply %439(%18, %12) : $@convention(thin) (Grid, Int) -> Int
+  %448 = load %441
+  %449 = struct_extract %446, #Int._value
+  %450 = builtin "xor_Int64"(%448, %449) : $Builtin.Int64
+  %451 = builtin "umul_with_overflow_Int64"(%442, %450, %438) : $(Builtin.Int64, Builtin.Int1)
+  %452 = tuple_extract %451, 0
+  %453 = builtin "lshr_Int64"(%452, %297) : $Builtin.Int64
   %454 = builtin "xor_Int64"(%452, %453) : $Builtin.Int64
-  %455 = builtin "umul_with_overflow_Int64"(%442, %454, %438) : $(Builtin.Int64, Builtin.Int1)
-  %456 = tuple_extract %455, 0
-  %457 = builtin "lshr_Int64"(%456, %297) : $Builtin.Int64
-  %458 = builtin "xor_Int64"(%456, %457) : $Builtin.Int64
-  %459 = struct $UInt64 (%458)
-  %460 = struct $Log (%459)
-  store %460 to %0
-  %465 = integer_literal $Builtin.Int64, 51
-  %466 = struct $Int (%465)
-  %467 = apply %9(%466) : $@convention(thin) (Int) -> Grid
-  %468 = integer_literal $Builtin.Int64, 9
-  %469 = struct $Int (%468)
-  %470 = apply %9(%469) : $@convention(thin) (Int) -> Grid
-  %471 = struct $Nest (%142, %22, %467, %470)
-  %472 = apply %439(%471, %22) : $@convention(thin) (Nest, Int) -> Int
-  %474 = load %441
-  %475 = struct_extract %472, #Int._value
-  %476 = builtin "xor_Int64"(%474, %475) : $Builtin.Int64
-  %477 = builtin "umul_with_overflow_Int64"(%442, %476, %438) : $(Builtin.Int64, Builtin.Int1)
-  %478 = tuple_extract %477, 0
-  %479 = builtin "lshr_Int64"(%478, %297) : $Builtin.Int64
-  %480 = builtin "xor_Int64"(%478, %479) : $Builtin.Int64
-  %481 = struct $UInt64 (%480)
-  %482 = struct $Log (%481)
-  store %482 to %0
-  %487 = integer_literal $Builtin.Int64, 52
-  %488 = struct $Int (%487)
-  %489 = apply %9(%488) : $@convention(thin) (Int) -> Grid
-  %490 = integer_literal $Builtin.Int64, 18
-  %491 = struct $Int (%490)
-  %492 = apply %9(%491) : $@convention(thin) (Int) -> Grid
-  %493 = struct $Nest (%152, %34, %489, %492)
-  %494 = apply %439(%493, %34) : $@convention(thin) (Nest, Int) -> Int
-  %496 = load %441
-  %497 = struct_extract %494, #Int._value
-  %498 = builtin "xor_Int64"(%496, %497) : $Builtin.Int64
-  %499 = builtin "umul_with_overflow_Int64"(%442, %498, %438) : $(Builtin.Int64, Builtin.Int1)
-  %500 = tuple_extract %499, 0
-  %501 = builtin "lshr_Int64"(%500, %297) : $Builtin.Int64
-  %502 = builtin "xor_Int64"(%500, %501) : $Builtin.Int64
-  %503 = struct $UInt64 (%502)
-  %504 = struct $Log (%503)
-  store %504 to %0
-  %509 = integer_literal $Builtin.Int64, 53
-  %510 = struct $Int (%509)
-  %511 = apply %9(%510) : $@convention(thin) (Int) -> Grid
-  %512 = integer_literal $Builtin.Int64, 27
-  %513 = struct $Int (%512)
-  %514 = apply %9(%513) : $@convention(thin) (Int) -> Grid
-  %515 = struct $Nest (%162, %46, %511, %514)
-  %516 = apply %439(%515, %46) : $@convention(thin) (Nest, Int) -> Int
-  %518 = load %441
-  %519 = struct_extract %516, #Int._value
-  %520 = builtin "xor_Int64"(%518, %519) : $Builtin.Int64
-  %521 = builtin "umul_with_overflow_Int64"(%442, %520, %438) : $(Builtin.Int64, Builtin.Int1)
-  %522 = tuple_extract %521, 0
-  %523 = builtin "lshr_Int64"(%522, %297) : $Builtin.Int64
-  %524 = builtin "xor_Int64"(%522, %523) : $Builtin.Int64
-  %525 = struct $UInt64 (%524)
-  %526 = struct $Log (%525)
-  store %526 to %0
-  %531 = integer_literal $Builtin.Int64, 54
-  %532 = struct $Int (%531)
-  %533 = apply %9(%532) : $@convention(thin) (Int) -> Grid
-  %534 = integer_literal $Builtin.Int64, 36
-  %535 = struct $Int (%534)
-  %536 = apply %9(%535) : $@convention(thin) (Int) -> Grid
-  %537 = struct $Nest (%172, %58, %533, %536)
-  %538 = apply %439(%537, %58) : $@convention(thin) (Nest, Int) -> Int
-  %540 = load %441
-  %541 = struct_extract %538, #Int._value
-  %542 = builtin "xor_Int64"(%540, %541) : $Builtin.Int64
-  %543 = builtin "umul_with_overflow_Int64"(%442, %542, %438) : $(Builtin.Int64, Builtin.Int1)
-  %544 = tuple_extract %543, 0
-  %545 = builtin "lshr_Int64"(%544, %297) : $Builtin.Int64
-  %546 = builtin "xor_Int64"(%544, %545) : $Builtin.Int64
-  %547 = struct $UInt64 (%546)
-  %548 = struct $Log (%547)
-  store %548 to %0
-  %553 = integer_literal $Builtin.Int64, 55
-  %554 = struct $Int (%553)
-  %555 = apply %9(%554) : $@convention(thin) (Int) -> Grid
-  %556 = integer_literal $Builtin.Int64, 45
-  %557 = struct $Int (%556)
-  %558 = apply %9(%557) : $@convention(thin) (Int) -> Grid
-  %559 = struct $Nest (%182, %70, %555, %558)
-  %560 = apply %439(%559, %70) : $@convention(thin) (Nest, Int) -> Int
-  %562 = load %441
-  %563 = struct_extract %560, #Int._value
-  %564 = builtin "xor_Int64"(%562, %563) : $Builtin.Int64
-  %565 = builtin "umul_with_overflow_Int64"(%442, %564, %438) : $(Builtin.Int64, Builtin.Int1)
-  %566 = tuple_extract %565, 0
-  %567 = builtin "lshr_Int64"(%566, %297) : $Builtin.Int64
-  %568 = builtin "xor_Int64"(%566, %567) : $Builtin.Int64
-  %569 = struct $UInt64 (%568)
-  %570 = struct $Log (%569)
-  store %570 to %0
-  %575 = integer_literal $Builtin.Int64, 56
-  %576 = struct $Int (%575)
-  %577 = apply %9(%576) : $@convention(thin) (Int) -> Grid
-  %578 = struct $Nest (%192, %82, %577, %533)
-  %579 = apply %439(%578, %82) : $@convention(thin) (Nest, Int) -> Int
-  %581 = load %441
-  %582 = struct_extract %579, #Int._value
-  %583 = builtin "xor_Int64"(%581, %582) : $Builtin.Int64
-  %584 = builtin "umul_with_overflow_Int64"(%442, %583, %438) : $(Builtin.Int64, Builtin.Int1)
-  %585 = tuple_extract %584, 0
-  %586 = builtin "lshr_Int64"(%585, %297) : $Builtin.Int64
-  %587 = builtin "xor_Int64"(%585, %586) : $Builtin.Int64
-  %588 = struct $UInt64 (%587)
-  %589 = struct $Log (%588)
-  store %589 to %0
-  %594 = integer_literal $Builtin.Int64, 57
-  %595 = struct $Int (%594)
-  %596 = apply %9(%595) : $@convention(thin) (Int) -> Grid
-  %597 = integer_literal $Builtin.Int64, 63
-  %598 = struct $Int (%597)
-  %599 = apply %9(%598) : $@convention(thin) (Int) -> Grid
-  %600 = struct $Nest (%271, %94, %596, %599)
-  %601 = apply %439(%600, %94) : $@convention(thin) (Nest, Int) -> Int
-  %603 = load %441
-  %604 = struct_extract %601, #Int._value
-  %605 = builtin "xor_Int64"(%603, %604) : $Builtin.Int64
-  %606 = builtin "umul_with_overflow_Int64"(%442, %605, %438) : $(Builtin.Int64, Builtin.Int1)
-  %607 = tuple_extract %606, 0
-  %608 = builtin "lshr_Int64"(%607, %297) : $Builtin.Int64
-  %609 = builtin "xor_Int64"(%607, %608) : $Builtin.Int64
-  %610 = struct $UInt64 (%609)
-  %611 = struct $Log (%610)
-  store %611 to %0
-  %616 = apply %9(%106) : $@convention(thin) (Int) -> Grid
-  %617 = integer_literal $Builtin.Int64, 58
-  %618 = struct $Int (%617)
-  %619 = apply %9(%618) : $@convention(thin) (Int) -> Grid
-  %620 = integer_literal $Builtin.Int64, 72
-  %621 = struct $Int (%620)
-  %622 = apply %9(%621) : $@convention(thin) (Int) -> Grid
-  %623 = struct $Nest (%616, %106, %619, %622)
-  %624 = apply %439(%623, %106) : $@convention(thin) (Nest, Int) -> Int
-  %626 = load %441
-  %627 = struct_extract %624, #Int._value
-  %628 = builtin "xor_Int64"(%626, %627) : $Builtin.Int64
-  %629 = builtin "umul_with_overflow_Int64"(%442, %628, %438) : $(Builtin.Int64, Builtin.Int1)
-  %630 = tuple_extract %629, 0
-  %631 = builtin "lshr_Int64"(%630, %297) : $Builtin.Int64
-  %632 = builtin "xor_Int64"(%630, %631) : $Builtin.Int64
-  %633 = struct $UInt64 (%632)
-  %634 = struct $Log (%633)
-  store %634 to %0
-  %636 = string_literal utf8 "blocks"
-  %637 = builtin "ptrtoint_Word"(%636) : $Builtin.Word
-  %638 = struct $StaticString (%637, %279, %120)
-  %639 = apply %124(%638, %633) : $@convention(thin) (StaticString, UInt64) -> ()
-  %643 = function_ref @$e7structs6nestedyAA4NestVAD_SitF : $@convention(thin) (Nest, Int) -> Nest
-  %644 = function_ref @$e7structs4takeyyAA4NestVF : $@convention(thin) (Nest) -> ()
-  %648 = apply %643(%449, %12) : $@convention(thin) (Nest, Int) -> Nest
-  %650 = apply %644(%648) : $@convention(thin) (Nest) -> ()
-  %651 = struct_extract %648, #Nest.a
-  %652 = apply %11(%651) : $@convention(thin) (Grid) -> ()
-  %653 = struct_extract %648, #Nest.b
-  %654 = apply %11(%653) : $@convention(thin) (Grid) -> ()
-  %658 = apply %643(%471, %22) : $@convention(thin) (Nest, Int) -> Nest
-  %660 = apply %644(%658) : $@convention(thin) (Nest) -> ()
-  %661 = struct_extract %658, #Nest.a
-  %662 = apply %11(%661) : $@convention(thin) (Grid) -> ()
-  %663 = struct_extract %658, #Nest.b
-  %664 = apply %11(%663) : $@convention(thin) (Grid) -> ()
-  %668 = apply %643(%493, %34) : $@convention(thin) (Nest, Int) -> Nest
-  %670 = apply %644(%668) : $@convention(thin) (Nest) -> ()
-  %671 = struct_extract %668, #Nest.a
-  %672 = apply %11(%671) : $@convention(thin) (Grid) -> ()
-  %673 = struct_extract %668, #Nest.b
-  %674 = apply %11(%673) : $@convention(thin) (Grid) -> ()
-  %678 = apply %643(%515, %46) : $@convention(thin) (Nest, Int) -> Nest
-  %680 = apply %644(%678) : $@convention(thin) (Nest) -> ()
-  %681 = struct_extract %678, #Nest.a
-  %682 = apply %11(%681) : $@convention(thin) (Grid) -> ()
-  %683 = struct_extract %678, #Nest.b
-  %684 = apply %11(%683) : $@convention(thin) (Grid) -> ()
-  %688 = apply %643(%537, %58) : $@convention(thin) (Nest, Int) -> Nest
-  %690 = apply %644(%688) : $@convention(thin) (Nest) -> ()
-  %691 = struct_extract %688, #Nest.a
-  %692 = apply %11(%691) : $@convention(thin) (Grid) -> ()
-  %693 = struct_extract %688, #Nest.b
-  %694 = apply %11(%693) : $@convention(thin) (Grid) -> ()
-  %698 = apply %643(%559, %70) : $@convention(thin) (Nest, Int) -> Nest
-  %700 = apply %644(%698) : $@convention(thin) (Nest) -> ()
-  %701 = struct_extract %698, #Nest.a
-  %702 = apply %11(%701) : $@convention(thin) (Grid) -> ()
-  %703 = struct_extract %698, #Nest.b
-  %704 = apply %11(%703) : $@convention(thin) (Grid) -> ()
-  %708 = apply %643(%578, %82) : $@convention(thin) (Nest, Int) -> Nest
-  %710 = apply %644(%708) : $@convention(thin) (Nest) -> ()
-  %711 = struct_extract %708, #Nest.a
-  %712 = apply %11(%711) : $@convention(thin) (Grid) -> ()
-  %713 = struct_extract %708, #Nest.b
-  %714 = apply %11(%713) : $@convention(thin) (Grid) -> ()
-  %718 = apply %643(%600, %94) : $@convention(thin) (Nest, Int) -> Nest
-  %720 = apply %644(%718) : $@convention(thin) (Nest) -> ()
-  %721 = struct_extract %718, #Nest.a
-  %722 = apply %11(%721) : $@convention(thin) (Grid) -> ()
-  %723 = struct_extract %718, #Nest.b
-  %724 = apply %11(%723) : $@convention(thin) (Grid) -> ()
-  %728 = apply %643(%623, %106) : $@convention(thin) (Nest, Int) -> Nest
-  %730 = apply %644(%728) : $@convention(thin) (Nest) -> ()
-  %731 = struct_extract %728, #Nest.a
-  %732 = apply %11(%731) : $@convention(thin) (Grid) -> ()
-  %733 = struct_extract %728, #Nest.b
-  %734 = apply %11(%733) : $@convention(thin) (Grid) -> ()
-  %735 = string_literal utf8 "nested"
-  %736 = builtin "ptrtoint_Word"(%735) : $Builtin.Word
-  %737 = struct $StaticString (%736, %279, %120)
-  %738 = load %122
-  %739 = apply %124(%737, %738) : $@convention(thin) (StaticString, UInt64) -> ()
-  %740 = integer_literal $Builtin.Int1, -1
-  %741 = struct $Bool (%740)
-  %742 = struct $Bool (%438)
-  %745 = enum $Optional<Many>, #Optional.none!enumelt
-  %746 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %747 = string_literal utf8 "optional"
-  %748 = integer_literal $Builtin.Word, 8
-  %749 = builtin "ptrtoint_Word"(%747) : $Builtin.Word
-  %750 = struct $StaticString (%749, %748, %120)
-  %751 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %752 = string_literal utf8 "assigned"
-  %753 = builtin "ptrtoint_Word"(%752) : $Builtin.Word
-  %754 = struct $StaticString (%753, %748, %120)
-  %755 = string_literal utf8 "then"
-  %756 = integer_literal $Builtin.Word, 4
-  %757 = builtin "ptrtoint_Word"(%755) : $Builtin.Word
-  %758 = struct $StaticString (%757, %756, %120)
-  %759 = enum $Optional<Holder>, #Optional.none!enumelt
-  %760 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %761 = string_literal utf8 "in an object"
-  %762 = integer_literal $Builtin.Word, 12
-  %763 = builtin "ptrtoint_Word"(%761) : $Builtin.Word
-  %764 = struct $StaticString (%763, %762, %120)
-  %765 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
-  %766 = function_ref @$e7structs6sharedySayAA4ManyVGADF : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
-  %767 = string_literal utf8 "two in an array"
-  %768 = integer_literal $Builtin.Word, 15
-  %769 = builtin "ptrtoint_Word"(%767) : $Builtin.Word
-  %770 = struct $StaticString (%769, %768, %120)
-  %772 = string_literal utf8 "array"
-  %773 = builtin "ptrtoint_Word"(%772) : $Builtin.Word
-  %774 = struct $StaticString (%773, %430, %120)
-  %778 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x", type $Optional<Many>
-  store %745 to %778
-  %780 = apply %746(%778, %741) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %781 = load %778
-  release_value %781
-  store %745 to %778
-  %784 = apply %751(%750) : $@convention(thin) (StaticString) -> ()
-  %785 = apply %746(%778, %741) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %786 = apply %746(%778, %742) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %787 = apply %751(%754) : $@convention(thin) (StaticString) -> ()
-  %788 = load %778
-  release_value %788
-  store %745 to %778
-  %791 = apply %751(%758) : $@convention(thin) (StaticString) -> ()
-  %792 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h", type $Optional<Holder>
-  store %759 to %792
-  %794 = apply %760(%792, %741) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %795 = apply %760(%792, %742) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %796 = apply %751(%764) : $@convention(thin) (StaticString) -> ()
-  %797 = apply %765(%741) : $@convention(thin) (Bool) -> @owned Many
-  %798 = apply %766(%797) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
-  release_value %797
-  %801 = apply %751(%770) : $@convention(thin) (StaticString) -> ()
-  release_value %798
-  %803 = apply %751(%774) : $@convention(thin) (StaticString) -> ()
-  %804 = load %792
-  release_value %804
-  %806 = load %778
-  release_value %806
-  dealloc_stack %792
-  dealloc_stack %778
-  %813 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x"
-  store %745 to %813
-  %815 = apply %746(%813, %742) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %816 = load %813
-  release_value %816
-  store %745 to %813
-  %819 = apply %751(%750) : $@convention(thin) (StaticString) -> ()
-  %820 = apply %746(%813, %742) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %821 = apply %746(%813, %741) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %822 = apply %751(%754) : $@convention(thin) (StaticString) -> ()
-  %823 = load %813
-  release_value %823
-  store %745 to %813
-  %826 = apply %751(%758) : $@convention(thin) (StaticString) -> ()
-  %827 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h"
-  store %759 to %827
-  %829 = apply %760(%827, %742) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %830 = apply %760(%827, %742) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %831 = apply %751(%764) : $@convention(thin) (StaticString) -> ()
-  %832 = apply %765(%742) : $@convention(thin) (Bool) -> @owned Many
-  %833 = apply %766(%832) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
-  release_value %832
-  %836 = apply %751(%770) : $@convention(thin) (StaticString) -> ()
-  release_value %833
-  %838 = apply %751(%774) : $@convention(thin) (StaticString) -> ()
-  %839 = load %827
-  release_value %839
-  %841 = load %813
-  release_value %841
-  dealloc_stack %827
-  dealloc_stack %813
-  %845 = alloc_stack [lexical] [var_decl] $Held, var, name "h", type $Held
-  %846 = enum $Held, #Held.none!enumelt
-  store %846 to %845
-  %848 = integer_literal $Builtin.Word, 3
-  %851 = function_ref @$e7structs4holdyyAA4HeldOz_SitF : $@convention(thin) (@inout Held, Int) -> ()
-  %852 = string_literal utf8 "enum"
-  %853 = builtin "ptrtoint_Word"(%852) : $Builtin.Word
-  %854 = struct $StaticString (%853, %756, %120)
-  %858 = apply %851(%845, %22) : $@convention(thin) (@inout Held, Int) -> ()
-  %859 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %863 = apply %851(%845, %12) : $@convention(thin) (@inout Held, Int) -> ()
-  %864 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %868 = apply %851(%845, %34) : $@convention(thin) (@inout Held, Int) -> ()
-  %869 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %873 = apply %851(%845, %22) : $@convention(thin) (@inout Held, Int) -> ()
-  %874 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %878 = apply %851(%845, %22) : $@convention(thin) (@inout Held, Int) -> ()
-  %879 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %883 = apply %851(%845, %34) : $@convention(thin) (@inout Held, Int) -> ()
-  %884 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %888 = apply %851(%845, %12) : $@convention(thin) (@inout Held, Int) -> ()
-  %889 = apply %751(%854) : $@convention(thin) (StaticString) -> ()
-  %890 = string_literal utf8 "all"
-  %891 = builtin "ptrtoint_Word"(%890) : $Builtin.Word
-  %892 = struct $StaticString (%891, %848, %120)
-  %893 = load %122
-  %894 = apply %124(%892, %893) : $@convention(thin) (StaticString, UInt64) -> ()
-  %895 = load %845
-  release_value %895
-  dealloc_stack %845
-  %898 = tuple ()
-  return %898
+  %455 = struct $UInt64 (%454)
+  %456 = struct $Log (%455)
+  store %456 to %0
+  %461 = integer_literal $Builtin.Int64, 41
+  %462 = struct $Int (%461)
+  %463 = apply %9(%462) : $@convention(thin) (Int) -> Grid
+  %464 = apply %439(%463, %22) : $@convention(thin) (Grid, Int) -> Int
+  %466 = load %441
+  %467 = struct_extract %464, #Int._value
+  %468 = builtin "xor_Int64"(%466, %467) : $Builtin.Int64
+  %469 = builtin "umul_with_overflow_Int64"(%442, %468, %438) : $(Builtin.Int64, Builtin.Int1)
+  %470 = tuple_extract %469, 0
+  %471 = builtin "lshr_Int64"(%470, %297) : $Builtin.Int64
+  %472 = builtin "xor_Int64"(%470, %471) : $Builtin.Int64
+  %473 = struct $UInt64 (%472)
+  %474 = struct $Log (%473)
+  store %474 to %0
+  %479 = integer_literal $Builtin.Int64, 82
+  %480 = struct $Int (%479)
+  %481 = apply %9(%480) : $@convention(thin) (Int) -> Grid
+  %482 = apply %439(%481, %34) : $@convention(thin) (Grid, Int) -> Int
+  %484 = load %441
+  %485 = struct_extract %482, #Int._value
+  %486 = builtin "xor_Int64"(%484, %485) : $Builtin.Int64
+  %487 = builtin "umul_with_overflow_Int64"(%442, %486, %438) : $(Builtin.Int64, Builtin.Int1)
+  %488 = tuple_extract %487, 0
+  %489 = builtin "lshr_Int64"(%488, %297) : $Builtin.Int64
+  %490 = builtin "xor_Int64"(%488, %489) : $Builtin.Int64
+  %491 = struct $UInt64 (%490)
+  %492 = struct $Log (%491)
+  store %492 to %0
+  %497 = integer_literal $Builtin.Int64, 123
+  %498 = struct $Int (%497)
+  %499 = apply %9(%498) : $@convention(thin) (Int) -> Grid
+  %500 = apply %439(%499, %46) : $@convention(thin) (Grid, Int) -> Int
+  %502 = load %441
+  %503 = struct_extract %500, #Int._value
+  %504 = builtin "xor_Int64"(%502, %503) : $Builtin.Int64
+  %505 = builtin "umul_with_overflow_Int64"(%442, %504, %438) : $(Builtin.Int64, Builtin.Int1)
+  %506 = tuple_extract %505, 0
+  %507 = builtin "lshr_Int64"(%506, %297) : $Builtin.Int64
+  %508 = builtin "xor_Int64"(%506, %507) : $Builtin.Int64
+  %509 = struct $UInt64 (%508)
+  %510 = struct $Log (%509)
+  store %510 to %0
+  %515 = integer_literal $Builtin.Int64, 164
+  %516 = struct $Int (%515)
+  %517 = apply %9(%516) : $@convention(thin) (Int) -> Grid
+  %518 = apply %439(%517, %58) : $@convention(thin) (Grid, Int) -> Int
+  %520 = load %441
+  %521 = struct_extract %518, #Int._value
+  %522 = builtin "xor_Int64"(%520, %521) : $Builtin.Int64
+  %523 = builtin "umul_with_overflow_Int64"(%442, %522, %438) : $(Builtin.Int64, Builtin.Int1)
+  %524 = tuple_extract %523, 0
+  %525 = builtin "lshr_Int64"(%524, %297) : $Builtin.Int64
+  %526 = builtin "xor_Int64"(%524, %525) : $Builtin.Int64
+  %527 = struct $UInt64 (%526)
+  %528 = struct $Log (%527)
+  store %528 to %0
+  %533 = integer_literal $Builtin.Int64, 205
+  %534 = struct $Int (%533)
+  %535 = apply %9(%534) : $@convention(thin) (Int) -> Grid
+  %536 = apply %439(%535, %70) : $@convention(thin) (Grid, Int) -> Int
+  %538 = load %441
+  %539 = struct_extract %536, #Int._value
+  %540 = builtin "xor_Int64"(%538, %539) : $Builtin.Int64
+  %541 = builtin "umul_with_overflow_Int64"(%442, %540, %438) : $(Builtin.Int64, Builtin.Int1)
+  %542 = tuple_extract %541, 0
+  %543 = builtin "lshr_Int64"(%542, %297) : $Builtin.Int64
+  %544 = builtin "xor_Int64"(%542, %543) : $Builtin.Int64
+  %545 = struct $UInt64 (%544)
+  %546 = struct $Log (%545)
+  store %546 to %0
+  %551 = integer_literal $Builtin.Int64, 246
+  %552 = struct $Int (%551)
+  %553 = apply %9(%552) : $@convention(thin) (Int) -> Grid
+  %554 = apply %439(%553, %82) : $@convention(thin) (Grid, Int) -> Int
+  %556 = load %441
+  %557 = struct_extract %554, #Int._value
+  %558 = builtin "xor_Int64"(%556, %557) : $Builtin.Int64
+  %559 = builtin "umul_with_overflow_Int64"(%442, %558, %438) : $(Builtin.Int64, Builtin.Int1)
+  %560 = tuple_extract %559, 0
+  %561 = builtin "lshr_Int64"(%560, %297) : $Builtin.Int64
+  %562 = builtin "xor_Int64"(%560, %561) : $Builtin.Int64
+  %563 = struct $UInt64 (%562)
+  %564 = struct $Log (%563)
+  store %564 to %0
+  %569 = integer_literal $Builtin.Int64, 287
+  %570 = struct $Int (%569)
+  %571 = apply %9(%570) : $@convention(thin) (Int) -> Grid
+  %572 = apply %439(%571, %94) : $@convention(thin) (Grid, Int) -> Int
+  %574 = load %441
+  %575 = struct_extract %572, #Int._value
+  %576 = builtin "xor_Int64"(%574, %575) : $Builtin.Int64
+  %577 = builtin "umul_with_overflow_Int64"(%442, %576, %438) : $(Builtin.Int64, Builtin.Int1)
+  %578 = tuple_extract %577, 0
+  %579 = builtin "lshr_Int64"(%578, %297) : $Builtin.Int64
+  %580 = builtin "xor_Int64"(%578, %579) : $Builtin.Int64
+  %581 = struct $UInt64 (%580)
+  %582 = struct $Log (%581)
+  store %582 to %0
+  %587 = integer_literal $Builtin.Int64, 328
+  %588 = struct $Int (%587)
+  %589 = apply %9(%588) : $@convention(thin) (Int) -> Grid
+  %590 = apply %439(%589, %106) : $@convention(thin) (Grid, Int) -> Int
+  %592 = load %441
+  %593 = struct_extract %590, #Int._value
+  %594 = builtin "xor_Int64"(%592, %593) : $Builtin.Int64
+  %595 = builtin "umul_with_overflow_Int64"(%442, %594, %438) : $(Builtin.Int64, Builtin.Int1)
+  %596 = tuple_extract %595, 0
+  %597 = builtin "lshr_Int64"(%596, %297) : $Builtin.Int64
+  %598 = builtin "xor_Int64"(%596, %597) : $Builtin.Int64
+  %599 = struct $UInt64 (%598)
+  %600 = struct $Log (%599)
+  store %600 to %0
+  %602 = string_literal utf8 "shuffled"
+  %603 = integer_literal $Builtin.Word, 8
+  %604 = builtin "ptrtoint_Word"(%602) : $Builtin.Word
+  %605 = struct $StaticString (%604, %603, %120)
+  %606 = apply %124(%605, %599) : $@convention(thin) (StaticString, UInt64) -> ()
+  %610 = function_ref @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int
+  %615 = integer_literal $Builtin.Int64, 50
+  %616 = struct $Int (%615)
+  %617 = apply %9(%616) : $@convention(thin) (Int) -> Grid
+  %618 = struct $Nest (%18, %12, %617, %18)
+  %619 = apply %610(%618, %12) : $@convention(thin) (Nest, Int) -> Int
+  %621 = load %441
+  %622 = struct_extract %619, #Int._value
+  %623 = builtin "xor_Int64"(%621, %622) : $Builtin.Int64
+  %624 = builtin "umul_with_overflow_Int64"(%442, %623, %438) : $(Builtin.Int64, Builtin.Int1)
+  %625 = tuple_extract %624, 0
+  %626 = builtin "lshr_Int64"(%625, %297) : $Builtin.Int64
+  %627 = builtin "xor_Int64"(%625, %626) : $Builtin.Int64
+  %628 = struct $UInt64 (%627)
+  %629 = struct $Log (%628)
+  store %629 to %0
+  %634 = integer_literal $Builtin.Int64, 51
+  %635 = struct $Int (%634)
+  %636 = apply %9(%635) : $@convention(thin) (Int) -> Grid
+  %637 = integer_literal $Builtin.Int64, 9
+  %638 = struct $Int (%637)
+  %639 = apply %9(%638) : $@convention(thin) (Int) -> Grid
+  %640 = struct $Nest (%142, %22, %636, %639)
+  %641 = apply %610(%640, %22) : $@convention(thin) (Nest, Int) -> Int
+  %643 = load %441
+  %644 = struct_extract %641, #Int._value
+  %645 = builtin "xor_Int64"(%643, %644) : $Builtin.Int64
+  %646 = builtin "umul_with_overflow_Int64"(%442, %645, %438) : $(Builtin.Int64, Builtin.Int1)
+  %647 = tuple_extract %646, 0
+  %648 = builtin "lshr_Int64"(%647, %297) : $Builtin.Int64
+  %649 = builtin "xor_Int64"(%647, %648) : $Builtin.Int64
+  %650 = struct $UInt64 (%649)
+  %651 = struct $Log (%650)
+  store %651 to %0
+  %656 = integer_literal $Builtin.Int64, 52
+  %657 = struct $Int (%656)
+  %658 = apply %9(%657) : $@convention(thin) (Int) -> Grid
+  %659 = integer_literal $Builtin.Int64, 18
+  %660 = struct $Int (%659)
+  %661 = apply %9(%660) : $@convention(thin) (Int) -> Grid
+  %662 = struct $Nest (%152, %34, %658, %661)
+  %663 = apply %610(%662, %34) : $@convention(thin) (Nest, Int) -> Int
+  %665 = load %441
+  %666 = struct_extract %663, #Int._value
+  %667 = builtin "xor_Int64"(%665, %666) : $Builtin.Int64
+  %668 = builtin "umul_with_overflow_Int64"(%442, %667, %438) : $(Builtin.Int64, Builtin.Int1)
+  %669 = tuple_extract %668, 0
+  %670 = builtin "lshr_Int64"(%669, %297) : $Builtin.Int64
+  %671 = builtin "xor_Int64"(%669, %670) : $Builtin.Int64
+  %672 = struct $UInt64 (%671)
+  %673 = struct $Log (%672)
+  store %673 to %0
+  %678 = integer_literal $Builtin.Int64, 53
+  %679 = struct $Int (%678)
+  %680 = apply %9(%679) : $@convention(thin) (Int) -> Grid
+  %681 = integer_literal $Builtin.Int64, 27
+  %682 = struct $Int (%681)
+  %683 = apply %9(%682) : $@convention(thin) (Int) -> Grid
+  %684 = struct $Nest (%162, %46, %680, %683)
+  %685 = apply %610(%684, %46) : $@convention(thin) (Nest, Int) -> Int
+  %687 = load %441
+  %688 = struct_extract %685, #Int._value
+  %689 = builtin "xor_Int64"(%687, %688) : $Builtin.Int64
+  %690 = builtin "umul_with_overflow_Int64"(%442, %689, %438) : $(Builtin.Int64, Builtin.Int1)
+  %691 = tuple_extract %690, 0
+  %692 = builtin "lshr_Int64"(%691, %297) : $Builtin.Int64
+  %693 = builtin "xor_Int64"(%691, %692) : $Builtin.Int64
+  %694 = struct $UInt64 (%693)
+  %695 = struct $Log (%694)
+  store %695 to %0
+  %700 = integer_literal $Builtin.Int64, 54
+  %701 = struct $Int (%700)
+  %702 = apply %9(%701) : $@convention(thin) (Int) -> Grid
+  %703 = integer_literal $Builtin.Int64, 36
+  %704 = struct $Int (%703)
+  %705 = apply %9(%704) : $@convention(thin) (Int) -> Grid
+  %706 = struct $Nest (%172, %58, %702, %705)
+  %707 = apply %610(%706, %58) : $@convention(thin) (Nest, Int) -> Int
+  %709 = load %441
+  %710 = struct_extract %707, #Int._value
+  %711 = builtin "xor_Int64"(%709, %710) : $Builtin.Int64
+  %712 = builtin "umul_with_overflow_Int64"(%442, %711, %438) : $(Builtin.Int64, Builtin.Int1)
+  %713 = tuple_extract %712, 0
+  %714 = builtin "lshr_Int64"(%713, %297) : $Builtin.Int64
+  %715 = builtin "xor_Int64"(%713, %714) : $Builtin.Int64
+  %716 = struct $UInt64 (%715)
+  %717 = struct $Log (%716)
+  store %717 to %0
+  %722 = integer_literal $Builtin.Int64, 55
+  %723 = struct $Int (%722)
+  %724 = apply %9(%723) : $@convention(thin) (Int) -> Grid
+  %725 = integer_literal $Builtin.Int64, 45
+  %726 = struct $Int (%725)
+  %727 = apply %9(%726) : $@convention(thin) (Int) -> Grid
+  %728 = struct $Nest (%182, %70, %724, %727)
+  %729 = apply %610(%728, %70) : $@convention(thin) (Nest, Int) -> Int
+  %731 = load %441
+  %732 = struct_extract %729, #Int._value
+  %733 = builtin "xor_Int64"(%731, %732) : $Builtin.Int64
+  %734 = builtin "umul_with_overflow_Int64"(%442, %733, %438) : $(Builtin.Int64, Builtin.Int1)
+  %735 = tuple_extract %734, 0
+  %736 = builtin "lshr_Int64"(%735, %297) : $Builtin.Int64
+  %737 = builtin "xor_Int64"(%735, %736) : $Builtin.Int64
+  %738 = struct $UInt64 (%737)
+  %739 = struct $Log (%738)
+  store %739 to %0
+  %744 = integer_literal $Builtin.Int64, 56
+  %745 = struct $Int (%744)
+  %746 = apply %9(%745) : $@convention(thin) (Int) -> Grid
+  %747 = struct $Nest (%192, %82, %746, %702)
+  %748 = apply %610(%747, %82) : $@convention(thin) (Nest, Int) -> Int
+  %750 = load %441
+  %751 = struct_extract %748, #Int._value
+  %752 = builtin "xor_Int64"(%750, %751) : $Builtin.Int64
+  %753 = builtin "umul_with_overflow_Int64"(%442, %752, %438) : $(Builtin.Int64, Builtin.Int1)
+  %754 = tuple_extract %753, 0
+  %755 = builtin "lshr_Int64"(%754, %297) : $Builtin.Int64
+  %756 = builtin "xor_Int64"(%754, %755) : $Builtin.Int64
+  %757 = struct $UInt64 (%756)
+  %758 = struct $Log (%757)
+  store %758 to %0
+  %763 = integer_literal $Builtin.Int64, 57
+  %764 = struct $Int (%763)
+  %765 = apply %9(%764) : $@convention(thin) (Int) -> Grid
+  %766 = integer_literal $Builtin.Int64, 63
+  %767 = struct $Int (%766)
+  %768 = apply %9(%767) : $@convention(thin) (Int) -> Grid
+  %769 = struct $Nest (%271, %94, %765, %768)
+  %770 = apply %610(%769, %94) : $@convention(thin) (Nest, Int) -> Int
+  %772 = load %441
+  %773 = struct_extract %770, #Int._value
+  %774 = builtin "xor_Int64"(%772, %773) : $Builtin.Int64
+  %775 = builtin "umul_with_overflow_Int64"(%442, %774, %438) : $(Builtin.Int64, Builtin.Int1)
+  %776 = tuple_extract %775, 0
+  %777 = builtin "lshr_Int64"(%776, %297) : $Builtin.Int64
+  %778 = builtin "xor_Int64"(%776, %777) : $Builtin.Int64
+  %779 = struct $UInt64 (%778)
+  %780 = struct $Log (%779)
+  store %780 to %0
+  %785 = apply %9(%106) : $@convention(thin) (Int) -> Grid
+  %786 = integer_literal $Builtin.Int64, 58
+  %787 = struct $Int (%786)
+  %788 = apply %9(%787) : $@convention(thin) (Int) -> Grid
+  %789 = integer_literal $Builtin.Int64, 72
+  %790 = struct $Int (%789)
+  %791 = apply %9(%790) : $@convention(thin) (Int) -> Grid
+  %792 = struct $Nest (%785, %106, %788, %791)
+  %793 = apply %610(%792, %106) : $@convention(thin) (Nest, Int) -> Int
+  %795 = load %441
+  %796 = struct_extract %793, #Int._value
+  %797 = builtin "xor_Int64"(%795, %796) : $Builtin.Int64
+  %798 = builtin "umul_with_overflow_Int64"(%442, %797, %438) : $(Builtin.Int64, Builtin.Int1)
+  %799 = tuple_extract %798, 0
+  %800 = builtin "lshr_Int64"(%799, %297) : $Builtin.Int64
+  %801 = builtin "xor_Int64"(%799, %800) : $Builtin.Int64
+  %802 = struct $UInt64 (%801)
+  %803 = struct $Log (%802)
+  store %803 to %0
+  %805 = string_literal utf8 "blocks"
+  %806 = builtin "ptrtoint_Word"(%805) : $Builtin.Word
+  %807 = struct $StaticString (%806, %279, %120)
+  %808 = apply %124(%807, %802) : $@convention(thin) (StaticString, UInt64) -> ()
+  %812 = function_ref @$e7structs6nestedyAA4NestVAD_SitF : $@convention(thin) (Nest, Int) -> Nest
+  %813 = function_ref @$e7structs4takeyyAA4NestVF : $@convention(thin) (Nest) -> ()
+  %817 = apply %812(%618, %12) : $@convention(thin) (Nest, Int) -> Nest
+  %819 = apply %813(%817) : $@convention(thin) (Nest) -> ()
+  %820 = struct_extract %817, #Nest.a
+  %821 = apply %11(%820) : $@convention(thin) (Grid) -> ()
+  %822 = struct_extract %817, #Nest.b
+  %823 = apply %11(%822) : $@convention(thin) (Grid) -> ()
+  %827 = apply %812(%640, %22) : $@convention(thin) (Nest, Int) -> Nest
+  %829 = apply %813(%827) : $@convention(thin) (Nest) -> ()
+  %830 = struct_extract %827, #Nest.a
+  %831 = apply %11(%830) : $@convention(thin) (Grid) -> ()
+  %832 = struct_extract %827, #Nest.b
+  %833 = apply %11(%832) : $@convention(thin) (Grid) -> ()
+  %837 = apply %812(%662, %34) : $@convention(thin) (Nest, Int) -> Nest
+  %839 = apply %813(%837) : $@convention(thin) (Nest) -> ()
+  %840 = struct_extract %837, #Nest.a
+  %841 = apply %11(%840) : $@convention(thin) (Grid) -> ()
+  %842 = struct_extract %837, #Nest.b
+  %843 = apply %11(%842) : $@convention(thin) (Grid) -> ()
+  %847 = apply %812(%684, %46) : $@convention(thin) (Nest, Int) -> Nest
+  %849 = apply %813(%847) : $@convention(thin) (Nest) -> ()
+  %850 = struct_extract %847, #Nest.a
+  %851 = apply %11(%850) : $@convention(thin) (Grid) -> ()
+  %852 = struct_extract %847, #Nest.b
+  %853 = apply %11(%852) : $@convention(thin) (Grid) -> ()
+  %857 = apply %812(%706, %58) : $@convention(thin) (Nest, Int) -> Nest
+  %859 = apply %813(%857) : $@convention(thin) (Nest) -> ()
+  %860 = struct_extract %857, #Nest.a
+  %861 = apply %11(%860) : $@convention(thin) (Grid) -> ()
+  %862 = struct_extract %857, #Nest.b
+  %863 = apply %11(%862) : $@convention(thin) (Grid) -> ()
+  %867 = apply %812(%728, %70) : $@convention(thin) (Nest, Int) -> Nest
+  %869 = apply %813(%867) : $@convention(thin) (Nest) -> ()
+  %870 = struct_extract %867, #Nest.a
+  %871 = apply %11(%870) : $@convention(thin) (Grid) -> ()
+  %872 = struct_extract %867, #Nest.b
+  %873 = apply %11(%872) : $@convention(thin) (Grid) -> ()
+  %877 = apply %812(%747, %82) : $@convention(thin) (Nest, Int) -> Nest
+  %879 = apply %813(%877) : $@convention(thin) (Nest) -> ()
+  %880 = struct_extract %877, #Nest.a
+  %881 = apply %11(%880) : $@convention(thin) (Grid) -> ()
+  %882 = struct_extract %877, #Nest.b
+  %883 = apply %11(%882) : $@convention(thin) (Grid) -> ()
+  %887 = apply %812(%769, %94) : $@convention(thin) (Nest, Int) -> Nest
+  %889 = apply %813(%887) : $@convention(thin) (Nest) -> ()
+  %890 = struct_extract %887, #Nest.a
+  %891 = apply %11(%890) : $@convention(thin) (Grid) -> ()
+  %892 = struct_extract %887, #Nest.b
+  %893 = apply %11(%892) : $@convention(thin) (Grid) -> ()
+  %897 = apply %812(%792, %106) : $@convention(thin) (Nest, Int) -> Nest
+  %899 = apply %813(%897) : $@convention(thin) (Nest) -> ()
+  %900 = struct_extract %897, #Nest.a
+  %901 = apply %11(%900) : $@convention(thin) (Grid) -> ()
+  %902 = struct_extract %897, #Nest.b
+  %903 = apply %11(%902) : $@convention(thin) (Grid) -> ()
+  %904 = string_literal utf8 "nested"
+  %905 = builtin "ptrtoint_Word"(%904) : $Builtin.Word
+  %906 = struct $StaticString (%905, %279, %120)
+  %907 = load %122
+  %908 = apply %124(%906, %907) : $@convention(thin) (StaticString, UInt64) -> ()
+  %909 = integer_literal $Builtin.Int1, -1
+  %910 = struct $Bool (%909)
+  %911 = struct $Bool (%438)
+  %914 = enum $Optional<Many>, #Optional.none!enumelt
+  %915 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %916 = string_literal utf8 "optional"
+  %917 = builtin "ptrtoint_Word"(%916) : $Builtin.Word
+  %918 = struct $StaticString (%917, %603, %120)
+  %919 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %920 = string_literal utf8 "assigned"
+  %921 = builtin "ptrtoint_Word"(%920) : $Builtin.Word
+  %922 = struct $StaticString (%921, %603, %120)
+  %923 = string_literal utf8 "then"
+  %924 = integer_literal $Builtin.Word, 4
+  %925 = builtin "ptrtoint_Word"(%923) : $Builtin.Word
+  %926 = struct $StaticString (%925, %924, %120)
+  %927 = enum $Optional<Holder>, #Optional.none!enumelt
+  %928 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %929 = string_literal utf8 "in an object"
+  %930 = integer_literal $Builtin.Word, 12
+  %931 = builtin "ptrtoint_Word"(%929) : $Builtin.Word
+  %932 = struct $StaticString (%931, %930, %120)
+  %933 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
+  %934 = function_ref @$e7structs6sharedySayAA4ManyVGADF : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  %935 = string_literal utf8 "two in an array"
+  %936 = integer_literal $Builtin.Word, 15
+  %937 = builtin "ptrtoint_Word"(%935) : $Builtin.Word
+  %938 = struct $StaticString (%937, %936, %120)
+  %940 = string_literal utf8 "array"
+  %941 = builtin "ptrtoint_Word"(%940) : $Builtin.Word
+  %942 = struct $StaticString (%941, %430, %120)
+  %946 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x", type $Optional<Many>
+  store %914 to %946
+  %948 = apply %915(%946, %910) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %949 = load %946
+  release_value %949
+  store %914 to %946
+  %952 = apply %919(%918) : $@convention(thin) (StaticString) -> ()
+  %953 = apply %915(%946, %910) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %954 = apply %915(%946, %911) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %955 = apply %919(%922) : $@convention(thin) (StaticString) -> ()
+  %956 = load %946
+  release_value %956
+  store %914 to %946
+  %959 = apply %919(%926) : $@convention(thin) (StaticString) -> ()
+  %960 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h", type $Optional<Holder>
+  store %927 to %960
+  %962 = apply %928(%960, %910) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %963 = apply %928(%960, %911) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %964 = apply %919(%932) : $@convention(thin) (StaticString) -> ()
+  %965 = apply %933(%910) : $@convention(thin) (Bool) -> @owned Many
+  %966 = apply %934(%965) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  release_value %965
+  %969 = apply %919(%938) : $@convention(thin) (StaticString) -> ()
+  release_value %966
+  %971 = apply %919(%942) : $@convention(thin) (StaticString) -> ()
+  %972 = load %960
+  release_value %972
+  %974 = load %946
+  release_value %974
+  dealloc_stack %960
+  dealloc_stack %946
+  %981 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x"
+  store %914 to %981
+  %983 = apply %915(%981, %911) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %984 = load %981
+  release_value %984
+  store %914 to %981
+  %987 = apply %919(%918) : $@convention(thin) (StaticString) -> ()
+  %988 = apply %915(%981, %911) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %989 = apply %915(%981, %910) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %990 = apply %919(%922) : $@convention(thin) (StaticString) -> ()
+  %991 = load %981
+  release_value %991
+  store %914 to %981
+  %994 = apply %919(%926) : $@convention(thin) (StaticString) -> ()
+  %995 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h"
+  store %927 to %995
+  %997 = apply %928(%995, %911) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %998 = apply %928(%995, %911) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %999 = apply %919(%932) : $@convention(thin) (StaticString) -> ()
+  %1000 = apply %933(%911) : $@convention(thin) (Bool) -> @owned Many
+  %1001 = apply %934(%1000) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  release_value %1000
+  %1004 = apply %919(%938) : $@convention(thin) (StaticString) -> ()
+  release_value %1001
+  %1006 = apply %919(%942) : $@convention(thin) (StaticString) -> ()
+  %1007 = load %995
+  release_value %1007
+  %1009 = load %981
+  release_value %1009
+  dealloc_stack %995
+  dealloc_stack %981
+  %1013 = alloc_stack [lexical] [var_decl] $Held, var, name "h", type $Held
+  %1014 = enum $Held, #Held.none!enumelt
+  store %1014 to %1013
+  %1016 = integer_literal $Builtin.Word, 3
+  %1019 = function_ref @$e7structs4holdyyAA4HeldOz_SitF : $@convention(thin) (@inout Held, Int) -> ()
+  %1020 = string_literal utf8 "enum"
+  %1021 = builtin "ptrtoint_Word"(%1020) : $Builtin.Word
+  %1022 = struct $StaticString (%1021, %924, %120)
+  %1026 = apply %1019(%1013, %22) : $@convention(thin) (@inout Held, Int) -> ()
+  %1027 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1031 = apply %1019(%1013, %12) : $@convention(thin) (@inout Held, Int) -> ()
+  %1032 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1036 = apply %1019(%1013, %34) : $@convention(thin) (@inout Held, Int) -> ()
+  %1037 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1041 = apply %1019(%1013, %22) : $@convention(thin) (@inout Held, Int) -> ()
+  %1042 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1046 = apply %1019(%1013, %22) : $@convention(thin) (@inout Held, Int) -> ()
+  %1047 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1051 = apply %1019(%1013, %34) : $@convention(thin) (@inout Held, Int) -> ()
+  %1052 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1056 = apply %1019(%1013, %12) : $@convention(thin) (@inout Held, Int) -> ()
+  %1057 = apply %919(%1022) : $@convention(thin) (StaticString) -> ()
+  %1058 = string_literal utf8 "all"
+  %1059 = builtin "ptrtoint_Word"(%1058) : $Builtin.Word
+  %1060 = struct $StaticString (%1059, %1016, %120)
+  %1061 = load %122
+  %1062 = apply %124(%1060, %1061) : $@convention(thin) (StaticString, UInt64) -> ()
+  %1063 = load %1013
+  release_value %1063
+  dealloc_stack %1013
+  %1066 = tuple ()
+  return %1066
 }
 
 sil [noinline] @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> () {
@@ -1324,6 +1453,61 @@ bb2:
   br bb1(%64, %49, %50, %63, %51, %53, %54, %55, %56, %72, %98, %57, %60, %99, %52, %61, %66, %65)
 bb3:
   return %68
+}
+
+sil [noinline] @$e7structs8shuffledySiAA4GridV_SitF : $@convention(thin) (Grid, Int) -> Int {
+[global: read,write,deinit_barrier]
+bb0(%0 : $Grid, %1 : $Int):
+  %5 = integer_literal $Builtin.Int64, 2
+  %6 = struct_extract %1, #Int._value
+  %7 = builtin "and_Int64"(%6, %5) : $Builtin.Int64
+  %8 = integer_literal $Builtin.Int64, 0
+  %9 = builtin "cmp_eq_Int64"(%7, %8) : $Builtin.Int1
+  %11 = builtin "truncOrBitCast_Int64_Int16"(%6) : $Builtin.Int16
+  %13 = struct_extract %0, #Grid.f
+  %15 = struct_extract %0, #Grid.a
+  %17 = struct_extract %0, #Grid.c
+  %19 = struct_extract %0, #Grid.g
+  %21 = struct_extract %0, #Grid.i
+  %23 = struct_extract %0, #Grid.k
+  %25 = struct_extract %0, #Grid.m
+  %27 = struct_extract %0, #Grid.r
+  %29 = struct_extract %0, #Grid.p
+  %32 = struct_extract %0, #Grid.d
+  %33 = struct_extract %0, #Grid.e
+  %34 = struct_extract %0, #Grid.j
+  %35 = struct_extract %0, #Grid.n
+  %36 = struct_extract %0, #Grid.o
+  %37 = struct_extract %0, #Grid.q
+  %38 = struct_extract %0, #Grid.s
+  %39 = struct_extract %0, #Grid.t
+  %40 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %41 = integer_literal $Builtin.Int64, 1
+  %42 = integer_literal $Builtin.Int1, 0
+  %43 = integer_literal $Builtin.Int1, -1
+  %44 = integer_literal $Builtin.Int16, 3
+  br bb1(%8, %27, %29, %25, %23, %21, %9, %19, %13, %17, %1, %15, %11)
+bb1(%46 : $Builtin.Int64, %47 : $Int, %48 : $Int, %49 : $Int, %50 : $Int, %51 : $Int, %52 : $Builtin.Int1, %53 : $Int, %54 : $Int, %55 : $Int, %56 : $Int, %57 : $Int, %58 : $Builtin.Int16):
+  %59 = struct $UInt16 (%58)
+  %60 = struct $Bool (%52)
+  %61 = struct $Grid (%57, %56, %55, %32, %33, %54, %53, %60, %51, %34, %50, %59, %49, %35, %36, %48, %37, %47, %38, %39)
+  %62 = apply %40(%61) : $@convention(thin) (Grid) -> ()
+  %63 = builtin "sadd_with_overflow_Int64"(%46, %41, %42) : $(Builtin.Int64, Builtin.Int1)
+  %64 = tuple_extract %63, 0
+  %66 = struct_extract %57, #Int._value
+  %67 = struct_extract %56, #Int._value
+  %68 = builtin "sadd_with_overflow_Int64"(%67, %66, %42) : $(Builtin.Int64, Builtin.Int1)
+  %69 = tuple_extract %68, 0
+  %70 = struct $Int (%69)
+  %72 = builtin "xor_Int1"(%52, %43) : $Builtin.Int1
+  %74 = builtin "uadd_with_overflow_Int16"(%58, %44, %42) : $(Builtin.Int16, Builtin.Int1)
+  %75 = tuple_extract %74, 0
+  %86 = builtin "cmp_slt_Int64"(%64, %6) : $Builtin.Int1
+  cond_br %86, bb2, bb3
+bb2:
+  br bb1(%64, %48, %49, %47, %51, %50, %72, %54, %53, %57, %70, %55, %75)
+bb3:
+  return %70
 }
 
 sil [noinline] @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int {

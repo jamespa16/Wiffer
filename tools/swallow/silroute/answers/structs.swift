@@ -44,6 +44,17 @@ struct Grid {
     } while i < n
     return last
 }
+/// The arguments are in another order than the fields: b, h and l come first and from elsewhere,
+/// and what is on both sides of each comes from one place.
+@inline(never) func shuffled(_ x: Grid, _ n: Int) -> Int {
+    var b = n, h = n & 2 == 0, l = UInt16(truncatingIfNeeded: n), f = x.f, a = x.a, c = x.c, g = x.g, i = x.i, k = x.k, m = x.m, r = x.r, p = x.p, z = 0
+    repeat {
+        add(Grid(a: a, b: b, c: c, d: x.d, e: x.e, f: f, g: g, h: h, i: i, j: x.j, k: k, l: l, m: m, n: x.n, o: x.o, p: p, q: x.q, r: r, s: x.s, t: x.t))
+        z &+= 1; b &+= a; h = !h; l = l &+ 3
+        (a, c, f, g, i, k, m, p, r) = (c, a, g, f, k, i, r, m, p)
+    } while z < n
+    return b
+}
 /// The same with fields that are in memory themselves.
 @inline(never) func blocks(_ x: Nest, _ n: Int) -> Int {
     var a = x.a, b = x.b, c = x.c, k = x.n, m = 0, i = 0
@@ -132,6 +143,8 @@ func run() {
     say("turned", log.h)
     for n in 0 ..< 9 { let r = parts(grid(n &* 31), n); add(r) }
     say("parts", log.h)
+    for n in 0 ..< 9 { log.add(shuffled(grid(n &* 41), n)) }
+    say("shuffled", log.h)
     for n in 0 ..< 9 { log.add(blocks(Nest(a: grid(n), n: n, b: grid(n &+ 50), c: grid(n &* 9)), n)) }
     say("blocks", log.h)
     for n in 0 ..< 9 { let r = nested(Nest(a: grid(n), n: n, b: grid(n &+ 50), c: grid(n &* 9)), n); take(r); add(r.a); add(r.b) }

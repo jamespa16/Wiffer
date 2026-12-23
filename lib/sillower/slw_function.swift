@@ -409,6 +409,8 @@ final class SlwFunctionLowering {
                 q.source = p.value.isMemory ? .value(.memory(try temporary(p.layout, from))) : .value(p.value)
                 ready.append(q)
             }
+            // The arguments can be in another order than the fields.
+            ready.sort { $0.offset < $1.offset }
             try write(ready, to: f.slotaddr(x.joinedSlot))
         }
         for c in copies { try cg { () throws(CgError) in try f.copyMemory(f.slotaddr(c.slot), c.from, size: c.size) } }

@@ -78,9 +78,11 @@ extension SlwFunctionLowering {
         }
     }
 
-    /// Writes the pieces, which don't overlap. None of them comes from what is written here.
+    /// Writes the pieces, which don't overlap and are in the order of their offsets: a copy
+    /// goes over the gap between two of them. None comes from what is written here.
     func write(_ pieces: [SlwPiece], to address: Int32) throws(SlwError) {
-        var k = 0
+        var k = 0, last = 0
+        for p in pieces { if p.offset < last { throw SlwError("fields that overlap") }; last = p.offset + p.layout.size }
         while k < pieces.count {
             let first = pieces[k]
             if case .there = first.source { k += 1; continue }

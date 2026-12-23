@@ -38,6 +38,7 @@ struct Grid {
 @inline(never) func add(_ x: Grid)
 @inline(never) func rotated(_ x: Grid, _ n: Int) -> Grid
 @inline(never) func parts(_ x: Grid, _ n: Int) -> Grid
+@inline(never) func shuffled(_ x: Grid, _ n: Int) -> Int
 @inline(never) func blocks(_ x: Nest, _ n: Int) -> Int
 @inline(never) func turned(_ x: Grid, _ n: Int) -> Grid
 struct Nest {
@@ -430,330 +431,371 @@ bb16:
   end_access %240
   switch_enum %242, case #Optional.some!enumelt: bb17, case #Optional.none!enumelt: bb18
 bb17(%245 : $Int):
-  %248 = metatype $@thin Nest.Type
-  %249 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
-  %250 = apply %249(%245) : $@convention(thin) (Int) -> Grid
-  %251 = struct_extract %245, #Int._value
-  %252 = integer_literal $Builtin.Int64, 50
-  %253 = integer_literal $Builtin.Int1, 0
-  %254 = builtin "sadd_with_overflow_Int64"(%251, %252, %253) : $(Builtin.Int64, Builtin.Int1)
-  %255 = tuple_extract %254, 0
-  %256 = struct $Int (%255)
-  %257 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
-  %258 = apply %257(%256) : $@convention(thin) (Int) -> Grid
-  %259 = struct_extract %245, #Int._value
-  %260 = integer_literal $Builtin.Int64, 9
-  %261 = integer_literal $Builtin.Int1, 0
-  %262 = builtin "smul_with_overflow_Int64"(%260, %259, %261) : $(Builtin.Int64, Builtin.Int1)
-  %263 = tuple_extract %262, 0
-  %264 = struct $Int (%263)
-  %265 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
-  %266 = apply %265(%264) : $@convention(thin) (Int) -> Grid
-  %267 = function_ref @$e7structs4NestV1a1n1b1cAcA4GridV_SiA2ItcfC : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
-  %268 = apply %267(%250, %245, %258, %266, %248) : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
-  %269 = function_ref @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int
-  %270 = apply %269(%268, %245) : $@convention(thin) (Nest, Int) -> Int
-  %271 = function_ref @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> ()
-  %272 = apply %271(%270, %0) : $@convention(method) (Int, @inout Log) -> ()
+  %248 = struct_extract %245, #Int._value
+  %249 = integer_literal $Builtin.Int64, 41
+  %250 = integer_literal $Builtin.Int1, 0
+  %251 = builtin "smul_with_overflow_Int64"(%249, %248, %250) : $(Builtin.Int64, Builtin.Int1)
+  %252 = tuple_extract %251, 0
+  %253 = struct $Int (%252)
+  %254 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %255 = apply %254(%253) : $@convention(thin) (Int) -> Grid
+  %256 = function_ref @$e7structs8shuffledySiAA4GridV_SitF : $@convention(thin) (Grid, Int) -> Int
+  %257 = apply %256(%255, %245) : $@convention(thin) (Grid, Int) -> Int
+  %258 = function_ref @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> ()
+  %259 = apply %258(%257, %0) : $@convention(method) (Int, @inout Log) -> ()
   br bb16
 bb18:
   dealloc_stack %229
-  %275 = string_literal utf8 "blocks"
-  %276 = integer_literal $Builtin.Word, 6
-  %277 = builtin "ptrtoint_Word"(%275) : $Builtin.Word
-  %279 = integer_literal $Builtin.Int8, 2
-  %280 = struct $StaticString (%277, %276, %279)
-  %281 = struct_element_addr %0, #Log.h
-  %282 = load %281
-  %283 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
-  %284 = apply %283(%280, %282) : $@convention(thin) (StaticString, UInt64) -> ()
-  %285 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$n$generator", type $IndexingIterator<Range<Int>>
-  %286 = integer_literal $Builtin.Int64, 0
-  %287 = struct $Int (%286)
-  %288 = integer_literal $Builtin.Int64, 9
-  %289 = struct $Int (%288)
-  %291 = struct $Range<Int> (%287, %289)
-  %292 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  %293 = apply %292(%291) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
-  store %293 to %285
+  %262 = string_literal utf8 "shuffled"
+  %263 = integer_literal $Builtin.Word, 8
+  %264 = builtin "ptrtoint_Word"(%262) : $Builtin.Word
+  %266 = integer_literal $Builtin.Int8, 2
+  %267 = struct $StaticString (%264, %263, %266)
+  %268 = struct_element_addr %0, #Log.h
+  %269 = load %268
+  %270 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %271 = apply %270(%267, %269) : $@convention(thin) (StaticString, UInt64) -> ()
+  %272 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$n$generator", type $IndexingIterator<Range<Int>>
+  %273 = integer_literal $Builtin.Int64, 0
+  %274 = struct $Int (%273)
+  %275 = integer_literal $Builtin.Int64, 9
+  %276 = struct $Int (%275)
+  %278 = struct $Range<Int> (%274, %276)
+  %279 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %280 = apply %279(%278) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %280 to %272
   br bb19
 bb19:
-  %296 = begin_access [modify] [static] %285
-  %297 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  %298 = apply %297(%296) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
-  end_access %296
-  switch_enum %298, case #Optional.some!enumelt: bb20, case #Optional.none!enumelt: bb21
-bb20(%301 : $Int):
-  %304 = metatype $@thin Nest.Type
-  %305 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
-  %306 = apply %305(%301) : $@convention(thin) (Int) -> Grid
-  %307 = struct_extract %301, #Int._value
-  %308 = integer_literal $Builtin.Int64, 50
-  %309 = integer_literal $Builtin.Int1, 0
-  %310 = builtin "sadd_with_overflow_Int64"(%307, %308, %309) : $(Builtin.Int64, Builtin.Int1)
-  %311 = tuple_extract %310, 0
-  %312 = struct $Int (%311)
-  %313 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
-  %314 = apply %313(%312) : $@convention(thin) (Int) -> Grid
-  %315 = struct_extract %301, #Int._value
-  %316 = integer_literal $Builtin.Int64, 9
-  %317 = integer_literal $Builtin.Int1, 0
-  %318 = builtin "smul_with_overflow_Int64"(%316, %315, %317) : $(Builtin.Int64, Builtin.Int1)
-  %319 = tuple_extract %318, 0
-  %320 = struct $Int (%319)
-  %321 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
-  %322 = apply %321(%320) : $@convention(thin) (Int) -> Grid
-  %323 = function_ref @$e7structs4NestV1a1n1b1cAcA4GridV_SiA2ItcfC : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
-  %324 = apply %323(%306, %301, %314, %322, %304) : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
-  %325 = function_ref @$e7structs6nestedyAA4NestVAD_SitF : $@convention(thin) (Nest, Int) -> Nest
-  %326 = apply %325(%324, %301) : $@convention(thin) (Nest, Int) -> Nest
-  %328 = function_ref @$e7structs4takeyyAA4NestVF : $@convention(thin) (Nest) -> ()
-  %329 = apply %328(%326) : $@convention(thin) (Nest) -> ()
-  %330 = struct_extract %326, #Nest.a
-  %331 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
-  %332 = apply %331(%330) : $@convention(thin) (Grid) -> ()
-  %333 = struct_extract %326, #Nest.b
-  %334 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
-  %335 = apply %334(%333) : $@convention(thin) (Grid) -> ()
+  %283 = begin_access [modify] [static] %272
+  %284 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %285 = apply %284(%283) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %283
+  switch_enum %285, case #Optional.some!enumelt: bb20, case #Optional.none!enumelt: bb21
+bb20(%288 : $Int):
+  %291 = metatype $@thin Nest.Type
+  %292 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %293 = apply %292(%288) : $@convention(thin) (Int) -> Grid
+  %294 = struct_extract %288, #Int._value
+  %295 = integer_literal $Builtin.Int64, 50
+  %296 = integer_literal $Builtin.Int1, 0
+  %297 = builtin "sadd_with_overflow_Int64"(%294, %295, %296) : $(Builtin.Int64, Builtin.Int1)
+  %298 = tuple_extract %297, 0
+  %299 = struct $Int (%298)
+  %300 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %301 = apply %300(%299) : $@convention(thin) (Int) -> Grid
+  %302 = struct_extract %288, #Int._value
+  %303 = integer_literal $Builtin.Int64, 9
+  %304 = integer_literal $Builtin.Int1, 0
+  %305 = builtin "smul_with_overflow_Int64"(%303, %302, %304) : $(Builtin.Int64, Builtin.Int1)
+  %306 = tuple_extract %305, 0
+  %307 = struct $Int (%306)
+  %308 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %309 = apply %308(%307) : $@convention(thin) (Int) -> Grid
+  %310 = function_ref @$e7structs4NestV1a1n1b1cAcA4GridV_SiA2ItcfC : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
+  %311 = apply %310(%293, %288, %301, %309, %291) : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
+  %312 = function_ref @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int
+  %313 = apply %312(%311, %288) : $@convention(thin) (Nest, Int) -> Int
+  %314 = function_ref @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> ()
+  %315 = apply %314(%313, %0) : $@convention(method) (Int, @inout Log) -> ()
   br bb19
 bb21:
-  dealloc_stack %285
-  %338 = string_literal utf8 "nested"
-  %339 = integer_literal $Builtin.Word, 6
-  %340 = builtin "ptrtoint_Word"(%338) : $Builtin.Word
-  %342 = integer_literal $Builtin.Int8, 2
-  %343 = struct $StaticString (%340, %339, %342)
-  %344 = struct_element_addr %0, #Log.h
-  %345 = load %344
-  %346 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
-  %347 = apply %346(%343, %345) : $@convention(thin) (StaticString, UInt64) -> ()
-  %348 = alloc_stack [var_decl] $IndexingIterator<Array<Bool>>, var, name "$d$generator", type $IndexingIterator<Array<Bool>>
-  %349 = integer_literal $Builtin.Word, 2
-  %350 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSb_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Bool>, Builtin.RawPointer)
-  %351 = apply %350(%349) : $@convention(thin) (Builtin.Word) -> (@owned Array<Bool>, Builtin.RawPointer)
-  %352 = tuple_extract %351, 0
-  %353 = struct_extract %352, #Array._buffer
-  %354 = struct_extract %353, #_ContiguousArrayBuffer._storage
-  %355 = ref_tail_addr %354, $Bool
-  %356 = integer_literal $Builtin.Word, 0
-  %357 = index_addr [projection] %355, %356
-  %358 = integer_literal $Builtin.Int1, -1
-  %359 = struct $Bool (%358)
-  store %359 to %357
-  %361 = integer_literal $Builtin.Word, 1
-  %362 = index_addr [projection] %355, %361
-  %363 = integer_literal $Builtin.Int1, 0
-  %364 = struct $Bool (%363)
-  store %364 to %362
-  %366 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlFSb_Tg5 : $@convention(thin) (@owned Array<Bool>) -> @owned Array<Bool>
-  %367 = apply %366(%352) : $@convention(thin) (@owned Array<Bool>) -> @owned Array<Bool>
-  %368 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSaySbG_Tg5 : $@convention(method) (@owned Array<Bool>) -> @owned IndexingIterator<Array<Bool>>
-  %369 = apply %368(%367) : $@convention(method) (@owned Array<Bool>) -> @owned IndexingIterator<Array<Bool>>
-  store %369 to %348
+  dealloc_stack %272
+  %318 = string_literal utf8 "blocks"
+  %319 = integer_literal $Builtin.Word, 6
+  %320 = builtin "ptrtoint_Word"(%318) : $Builtin.Word
+  %322 = integer_literal $Builtin.Int8, 2
+  %323 = struct $StaticString (%320, %319, %322)
+  %324 = struct_element_addr %0, #Log.h
+  %325 = load %324
+  %326 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %327 = apply %326(%323, %325) : $@convention(thin) (StaticString, UInt64) -> ()
+  %328 = alloc_stack [var_decl] $IndexingIterator<Range<Int>>, var, name "$n$generator", type $IndexingIterator<Range<Int>>
+  %329 = integer_literal $Builtin.Int64, 0
+  %330 = struct $Int (%329)
+  %331 = integer_literal $Builtin.Int64, 9
+  %332 = struct $Int (%331)
+  %334 = struct $Range<Int> (%330, %332)
+  %335 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSnySiG_Tg5 : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  %336 = apply %335(%334) : $@convention(method) (Range<Int>) -> IndexingIterator<Range<Int>>
+  store %336 to %328
   br bb22
 bb22:
-  %372 = begin_access [modify] [static] %348
-  %373 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSaySbG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Bool>>) -> Optional<Bool>
-  %374 = apply %373(%372) : $@convention(method) (@inout IndexingIterator<Array<Bool>>) -> Optional<Bool>
-  end_access %372
-  switch_enum %374, case #Optional.some!enumelt: bb23, case #Optional.none!enumelt: bb24
-bb23(%377 : $Bool):
-  %380 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x", type $Optional<Many>
-  %381 = enum $Optional<Many>, #Optional.none!enumelt
-  store %381 to %380
-  %383 = begin_access [modify] [static] %380
-  %384 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %385 = apply %384(%383, %377) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  end_access %383
-  %387 = enum $Optional<Many>, #Optional.none!enumelt
-  %388 = begin_access [modify] [static] %380
-  %389 = load %388
-  store %387 to %388
-  release_value %389
-  end_access %388
-  %393 = string_literal utf8 "optional"
-  %394 = integer_literal $Builtin.Word, 8
-  %395 = builtin "ptrtoint_Word"(%393) : $Builtin.Word
-  %397 = integer_literal $Builtin.Int8, 2
-  %398 = struct $StaticString (%395, %394, %397)
-  %399 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %400 = apply %399(%398) : $@convention(thin) (StaticString) -> ()
-  %401 = begin_access [modify] [static] %380
-  %402 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %403 = apply %402(%401, %377) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  end_access %401
-  %405 = struct_extract %377, #Bool._value
-  %406 = integer_literal $Builtin.Int1, -1
-  %407 = builtin "xor_Int1"(%405, %406) : $Builtin.Int1
-  %408 = struct $Bool (%407)
-  %409 = begin_access [modify] [static] %380
-  %410 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  %411 = apply %410(%409, %408) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
-  end_access %409
-  %413 = string_literal utf8 "assigned"
-  %414 = integer_literal $Builtin.Word, 8
-  %415 = builtin "ptrtoint_Word"(%413) : $Builtin.Word
-  %417 = integer_literal $Builtin.Int8, 2
-  %418 = struct $StaticString (%415, %414, %417)
-  %419 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %420 = apply %419(%418) : $@convention(thin) (StaticString) -> ()
-  %421 = enum $Optional<Many>, #Optional.none!enumelt
-  %422 = begin_access [modify] [static] %380
-  %423 = load %422
-  store %421 to %422
-  release_value %423
-  end_access %422
-  %427 = string_literal utf8 "then"
-  %428 = integer_literal $Builtin.Word, 4
-  %429 = builtin "ptrtoint_Word"(%427) : $Builtin.Word
-  %431 = integer_literal $Builtin.Int8, 2
-  %432 = struct $StaticString (%429, %428, %431)
-  %433 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %434 = apply %433(%432) : $@convention(thin) (StaticString) -> ()
-  %435 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h", type $Optional<Holder>
-  %436 = enum $Optional<Holder>, #Optional.none!enumelt
-  store %436 to %435
-  %438 = begin_access [modify] [static] %435
-  %439 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %440 = apply %439(%438, %377) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  end_access %438
-  %442 = integer_literal $Builtin.Int1, 0
-  %443 = struct $Bool (%442)
-  %444 = begin_access [modify] [static] %435
-  %445 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  %446 = apply %445(%444, %443) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
-  end_access %444
-  %448 = string_literal utf8 "in an object"
-  %449 = integer_literal $Builtin.Word, 12
-  %450 = builtin "ptrtoint_Word"(%448) : $Builtin.Word
-  %452 = integer_literal $Builtin.Int8, 2
-  %453 = struct $StaticString (%450, %449, %452)
-  %454 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %455 = apply %454(%453) : $@convention(thin) (StaticString) -> ()
-  %456 = alloc_stack [var_decl] $Array<Many>, var, name "a", type $Array<Many>
-  %457 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
-  %458 = apply %457(%377) : $@convention(thin) (Bool) -> @owned Many
-  %459 = function_ref @$e7structs6sharedySayAA4ManyVGADF : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
-  %460 = apply %459(%458) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
-  release_value %458
-  store %460 to %456
-  %463 = string_literal utf8 "two in an array"
-  %464 = integer_literal $Builtin.Word, 15
-  %465 = builtin "ptrtoint_Word"(%463) : $Builtin.Word
-  %467 = integer_literal $Builtin.Int8, 2
-  %468 = struct $StaticString (%465, %464, %467)
-  %469 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %470 = apply %469(%468) : $@convention(thin) (StaticString) -> ()
-  %471 = begin_access [modify] [static] %456
-  %472 = function_ref @$eSa9removeAll15keepingCapacityySb_tFfA_7structs4ManyV_Tg5 : $@convention(thin) () -> Bool
-  %473 = apply %472() : $@convention(thin) () -> Bool
-  %474 = function_ref @$eSa9removeAll15keepingCapacityySb_tF7structs4ManyV_Tg5 : $@convention(method) (Bool, @inout Array<Many>) -> ()
-  %475 = apply %474(%473, %471) : $@convention(method) (Bool, @inout Array<Many>) -> ()
-  end_access %471
-  %477 = string_literal utf8 "array"
-  %478 = integer_literal $Builtin.Word, 5
-  %479 = builtin "ptrtoint_Word"(%477) : $Builtin.Word
-  %481 = integer_literal $Builtin.Int8, 2
-  %482 = struct $StaticString (%479, %478, %481)
-  %483 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %484 = apply %483(%482) : $@convention(thin) (StaticString) -> ()
-  destroy_addr %456
-  dealloc_stack %456
-  destroy_addr %435
-  dealloc_stack %435
-  destroy_addr %380
-  dealloc_stack %380
+  %339 = begin_access [modify] [static] %328
+  %340 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSnySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  %341 = apply %340(%339) : $@convention(method) (@inout IndexingIterator<Range<Int>>) -> Optional<Int>
+  end_access %339
+  switch_enum %341, case #Optional.some!enumelt: bb23, case #Optional.none!enumelt: bb24
+bb23(%344 : $Int):
+  %347 = metatype $@thin Nest.Type
+  %348 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %349 = apply %348(%344) : $@convention(thin) (Int) -> Grid
+  %350 = struct_extract %344, #Int._value
+  %351 = integer_literal $Builtin.Int64, 50
+  %352 = integer_literal $Builtin.Int1, 0
+  %353 = builtin "sadd_with_overflow_Int64"(%350, %351, %352) : $(Builtin.Int64, Builtin.Int1)
+  %354 = tuple_extract %353, 0
+  %355 = struct $Int (%354)
+  %356 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %357 = apply %356(%355) : $@convention(thin) (Int) -> Grid
+  %358 = struct_extract %344, #Int._value
+  %359 = integer_literal $Builtin.Int64, 9
+  %360 = integer_literal $Builtin.Int1, 0
+  %361 = builtin "smul_with_overflow_Int64"(%359, %358, %360) : $(Builtin.Int64, Builtin.Int1)
+  %362 = tuple_extract %361, 0
+  %363 = struct $Int (%362)
+  %364 = function_ref @$e7structs4gridyAA4GridVSiF : $@convention(thin) (Int) -> Grid
+  %365 = apply %364(%363) : $@convention(thin) (Int) -> Grid
+  %366 = function_ref @$e7structs4NestV1a1n1b1cAcA4GridV_SiA2ItcfC : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
+  %367 = apply %366(%349, %344, %357, %365, %347) : $@convention(method) (Grid, Int, Grid, Grid, @thin Nest.Type) -> Nest
+  %368 = function_ref @$e7structs6nestedyAA4NestVAD_SitF : $@convention(thin) (Nest, Int) -> Nest
+  %369 = apply %368(%367, %344) : $@convention(thin) (Nest, Int) -> Nest
+  %371 = function_ref @$e7structs4takeyyAA4NestVF : $@convention(thin) (Nest) -> ()
+  %372 = apply %371(%369) : $@convention(thin) (Nest) -> ()
+  %373 = struct_extract %369, #Nest.a
+  %374 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %375 = apply %374(%373) : $@convention(thin) (Grid) -> ()
+  %376 = struct_extract %369, #Nest.b
+  %377 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %378 = apply %377(%376) : $@convention(thin) (Grid) -> ()
   br bb22
 bb24:
-  destroy_addr %348
-  dealloc_stack %348
-  %494 = alloc_stack [lexical] [var_decl] $Held, var, name "h", type $Held
-  %495 = enum $Held, #Held.none!enumelt
-  store %495 to %494
-  %497 = alloc_stack [var_decl] $IndexingIterator<Array<Int>>, var, name "$k$generator", type $IndexingIterator<Array<Int>>
-  %498 = integer_literal $Builtin.Word, 7
-  %499 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSi_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
-  %500 = apply %499(%498) : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
-  %501 = tuple_extract %500, 0
-  %502 = struct_extract %501, #Array._buffer
-  %503 = struct_extract %502, #_ContiguousArrayBuffer._storage
-  %504 = ref_tail_addr %503, $Int
-  %505 = integer_literal $Builtin.Word, 0
-  %506 = index_addr [projection] %504, %505
-  %507 = integer_literal $Builtin.Int64, 1
-  %508 = struct $Int (%507)
-  store %508 to %506
-  %510 = integer_literal $Builtin.Word, 1
-  %511 = index_addr [projection] %504, %510
-  %512 = integer_literal $Builtin.Int64, 0
-  %513 = struct $Int (%512)
-  store %513 to %511
-  %515 = integer_literal $Builtin.Word, 2
-  %516 = index_addr [projection] %504, %515
-  %517 = integer_literal $Builtin.Int64, 2
-  %518 = struct $Int (%517)
-  store %518 to %516
-  %520 = integer_literal $Builtin.Word, 3
-  %521 = index_addr [projection] %504, %520
-  %522 = integer_literal $Builtin.Int64, 1
-  %523 = struct $Int (%522)
-  store %523 to %521
-  %525 = integer_literal $Builtin.Word, 4
-  %526 = index_addr [projection] %504, %525
-  %527 = integer_literal $Builtin.Int64, 1
-  %528 = struct $Int (%527)
-  store %528 to %526
-  %530 = integer_literal $Builtin.Word, 5
-  %531 = index_addr [projection] %504, %530
-  %532 = integer_literal $Builtin.Int64, 2
-  %533 = struct $Int (%532)
-  store %533 to %531
-  %535 = integer_literal $Builtin.Word, 6
-  %536 = index_addr [projection] %504, %535
-  %537 = integer_literal $Builtin.Int64, 0
-  %538 = struct $Int (%537)
-  store %538 to %536
-  %540 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlFSi_Tg5 : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
-  %541 = apply %540(%501) : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
-  %542 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSaySiG_Tg5 : $@convention(method) (@owned Array<Int>) -> @owned IndexingIterator<Array<Int>>
-  %543 = apply %542(%541) : $@convention(method) (@owned Array<Int>) -> @owned IndexingIterator<Array<Int>>
-  store %543 to %497
+  dealloc_stack %328
+  %381 = string_literal utf8 "nested"
+  %382 = integer_literal $Builtin.Word, 6
+  %383 = builtin "ptrtoint_Word"(%381) : $Builtin.Word
+  %385 = integer_literal $Builtin.Int8, 2
+  %386 = struct $StaticString (%383, %382, %385)
+  %387 = struct_element_addr %0, #Log.h
+  %388 = load %387
+  %389 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %390 = apply %389(%386, %388) : $@convention(thin) (StaticString, UInt64) -> ()
+  %391 = alloc_stack [var_decl] $IndexingIterator<Array<Bool>>, var, name "$d$generator", type $IndexingIterator<Array<Bool>>
+  %392 = integer_literal $Builtin.Word, 2
+  %393 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSb_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Bool>, Builtin.RawPointer)
+  %394 = apply %393(%392) : $@convention(thin) (Builtin.Word) -> (@owned Array<Bool>, Builtin.RawPointer)
+  %395 = tuple_extract %394, 0
+  %396 = struct_extract %395, #Array._buffer
+  %397 = struct_extract %396, #_ContiguousArrayBuffer._storage
+  %398 = ref_tail_addr %397, $Bool
+  %399 = integer_literal $Builtin.Word, 0
+  %400 = index_addr [projection] %398, %399
+  %401 = integer_literal $Builtin.Int1, -1
+  %402 = struct $Bool (%401)
+  store %402 to %400
+  %404 = integer_literal $Builtin.Word, 1
+  %405 = index_addr [projection] %398, %404
+  %406 = integer_literal $Builtin.Int1, 0
+  %407 = struct $Bool (%406)
+  store %407 to %405
+  %409 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlFSb_Tg5 : $@convention(thin) (@owned Array<Bool>) -> @owned Array<Bool>
+  %410 = apply %409(%395) : $@convention(thin) (@owned Array<Bool>) -> @owned Array<Bool>
+  %411 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSaySbG_Tg5 : $@convention(method) (@owned Array<Bool>) -> @owned IndexingIterator<Array<Bool>>
+  %412 = apply %411(%410) : $@convention(method) (@owned Array<Bool>) -> @owned IndexingIterator<Array<Bool>>
+  store %412 to %391
   br bb25
 bb25:
-  %546 = begin_access [modify] [static] %497
-  %547 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSaySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Int>>) -> Optional<Int>
-  %548 = apply %547(%546) : $@convention(method) (@inout IndexingIterator<Array<Int>>) -> Optional<Int>
-  end_access %546
-  switch_enum %548, case #Optional.some!enumelt: bb26, case #Optional.none!enumelt: bb27
-bb26(%551 : $Int):
-  %554 = begin_access [modify] [static] %494
-  %555 = function_ref @$e7structs4holdyyAA4HeldOz_SitF : $@convention(thin) (@inout Held, Int) -> ()
-  %556 = apply %555(%554, %551) : $@convention(thin) (@inout Held, Int) -> ()
-  end_access %554
-  %558 = string_literal utf8 "enum"
-  %559 = integer_literal $Builtin.Word, 4
-  %560 = builtin "ptrtoint_Word"(%558) : $Builtin.Word
-  %562 = integer_literal $Builtin.Int8, 2
-  %563 = struct $StaticString (%560, %559, %562)
-  %564 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
-  %565 = apply %564(%563) : $@convention(thin) (StaticString) -> ()
+  %415 = begin_access [modify] [static] %391
+  %416 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSaySbG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Bool>>) -> Optional<Bool>
+  %417 = apply %416(%415) : $@convention(method) (@inout IndexingIterator<Array<Bool>>) -> Optional<Bool>
+  end_access %415
+  switch_enum %417, case #Optional.some!enumelt: bb26, case #Optional.none!enumelt: bb27
+bb26(%420 : $Bool):
+  %423 = alloc_stack [lexical] [var_decl] $Optional<Many>, var, name "x", type $Optional<Many>
+  %424 = enum $Optional<Many>, #Optional.none!enumelt
+  store %424 to %423
+  %426 = begin_access [modify] [static] %423
+  %427 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %428 = apply %427(%426, %420) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  end_access %426
+  %430 = enum $Optional<Many>, #Optional.none!enumelt
+  %431 = begin_access [modify] [static] %423
+  %432 = load %431
+  store %430 to %431
+  release_value %432
+  end_access %431
+  %436 = string_literal utf8 "optional"
+  %437 = integer_literal $Builtin.Word, 8
+  %438 = builtin "ptrtoint_Word"(%436) : $Builtin.Word
+  %440 = integer_literal $Builtin.Int8, 2
+  %441 = struct $StaticString (%438, %437, %440)
+  %442 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %443 = apply %442(%441) : $@convention(thin) (StaticString) -> ()
+  %444 = begin_access [modify] [static] %423
+  %445 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %446 = apply %445(%444, %420) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  end_access %444
+  %448 = struct_extract %420, #Bool._value
+  %449 = integer_literal $Builtin.Int1, -1
+  %450 = builtin "xor_Int1"(%448, %449) : $Builtin.Int1
+  %451 = struct $Bool (%450)
+  %452 = begin_access [modify] [static] %423
+  %453 = function_ref @$e7structs4keepyyAA4ManyVSgz_SbtF : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  %454 = apply %453(%452, %451) : $@convention(thin) (@inout Optional<Many>, Bool) -> ()
+  end_access %452
+  %456 = string_literal utf8 "assigned"
+  %457 = integer_literal $Builtin.Word, 8
+  %458 = builtin "ptrtoint_Word"(%456) : $Builtin.Word
+  %460 = integer_literal $Builtin.Int8, 2
+  %461 = struct $StaticString (%458, %457, %460)
+  %462 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %463 = apply %462(%461) : $@convention(thin) (StaticString) -> ()
+  %464 = enum $Optional<Many>, #Optional.none!enumelt
+  %465 = begin_access [modify] [static] %423
+  %466 = load %465
+  store %464 to %465
+  release_value %466
+  end_access %465
+  %470 = string_literal utf8 "then"
+  %471 = integer_literal $Builtin.Word, 4
+  %472 = builtin "ptrtoint_Word"(%470) : $Builtin.Word
+  %474 = integer_literal $Builtin.Int8, 2
+  %475 = struct $StaticString (%472, %471, %474)
+  %476 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %477 = apply %476(%475) : $@convention(thin) (StaticString) -> ()
+  %478 = alloc_stack [lexical] [var_decl] $Optional<Holder>, var, name "h", type $Optional<Holder>
+  %479 = enum $Optional<Holder>, #Optional.none!enumelt
+  store %479 to %478
+  %481 = begin_access [modify] [static] %478
+  %482 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %483 = apply %482(%481, %420) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  end_access %481
+  %485 = integer_literal $Builtin.Int1, 0
+  %486 = struct $Bool (%485)
+  %487 = begin_access [modify] [static] %478
+  %488 = function_ref @$e7structs6holderyyAA6HolderCSgz_SbtF : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  %489 = apply %488(%487, %486) : $@convention(thin) (@inout Optional<Holder>, Bool) -> ()
+  end_access %487
+  %491 = string_literal utf8 "in an object"
+  %492 = integer_literal $Builtin.Word, 12
+  %493 = builtin "ptrtoint_Word"(%491) : $Builtin.Word
+  %495 = integer_literal $Builtin.Int8, 2
+  %496 = struct $StaticString (%493, %492, %495)
+  %497 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %498 = apply %497(%496) : $@convention(thin) (StaticString) -> ()
+  %499 = alloc_stack [var_decl] $Array<Many>, var, name "a", type $Array<Many>
+  %500 = function_ref @$e7structs4manyyAA4ManyVSbF : $@convention(thin) (Bool) -> @owned Many
+  %501 = apply %500(%420) : $@convention(thin) (Bool) -> @owned Many
+  %502 = function_ref @$e7structs6sharedySayAA4ManyVGADF : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  %503 = apply %502(%501) : $@convention(thin) (@guaranteed Many) -> @owned Array<Many>
+  release_value %501
+  store %503 to %499
+  %506 = string_literal utf8 "two in an array"
+  %507 = integer_literal $Builtin.Word, 15
+  %508 = builtin "ptrtoint_Word"(%506) : $Builtin.Word
+  %510 = integer_literal $Builtin.Int8, 2
+  %511 = struct $StaticString (%508, %507, %510)
+  %512 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %513 = apply %512(%511) : $@convention(thin) (StaticString) -> ()
+  %514 = begin_access [modify] [static] %499
+  %515 = function_ref @$eSa9removeAll15keepingCapacityySb_tFfA_7structs4ManyV_Tg5 : $@convention(thin) () -> Bool
+  %516 = apply %515() : $@convention(thin) () -> Bool
+  %517 = function_ref @$eSa9removeAll15keepingCapacityySb_tF7structs4ManyV_Tg5 : $@convention(method) (Bool, @inout Array<Many>) -> ()
+  %518 = apply %517(%516, %514) : $@convention(method) (Bool, @inout Array<Many>) -> ()
+  end_access %514
+  %520 = string_literal utf8 "array"
+  %521 = integer_literal $Builtin.Word, 5
+  %522 = builtin "ptrtoint_Word"(%520) : $Builtin.Word
+  %524 = integer_literal $Builtin.Int8, 2
+  %525 = struct $StaticString (%522, %521, %524)
+  %526 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %527 = apply %526(%525) : $@convention(thin) (StaticString) -> ()
+  destroy_addr %499
+  dealloc_stack %499
+  destroy_addr %478
+  dealloc_stack %478
+  destroy_addr %423
+  dealloc_stack %423
   br bb25
 bb27:
-  destroy_addr %497
-  dealloc_stack %497
-  %569 = string_literal utf8 "all"
-  %570 = integer_literal $Builtin.Word, 3
-  %571 = builtin "ptrtoint_Word"(%569) : $Builtin.Word
-  %573 = integer_literal $Builtin.Int8, 2
-  %574 = struct $StaticString (%571, %570, %573)
-  %575 = struct_element_addr %0, #Log.h
-  %576 = load %575
-  %577 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
-  %578 = apply %577(%574, %576) : $@convention(thin) (StaticString, UInt64) -> ()
-  destroy_addr %494
-  dealloc_stack %494
-  %581 = tuple ()
-  return %581
+  destroy_addr %391
+  dealloc_stack %391
+  %537 = alloc_stack [lexical] [var_decl] $Held, var, name "h", type $Held
+  %538 = enum $Held, #Held.none!enumelt
+  store %538 to %537
+  %540 = alloc_stack [var_decl] $IndexingIterator<Array<Int>>, var, name "$k$generator", type $IndexingIterator<Array<Int>>
+  %541 = integer_literal $Builtin.Word, 7
+  %542 = function_ref @$es27_allocateUninitializedArrayySayxG_BptBwlFSi_Tg5 : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
+  %543 = apply %542(%541) : $@convention(thin) (Builtin.Word) -> (@owned Array<Int>, Builtin.RawPointer)
+  %544 = tuple_extract %543, 0
+  %545 = struct_extract %544, #Array._buffer
+  %546 = struct_extract %545, #_ContiguousArrayBuffer._storage
+  %547 = ref_tail_addr %546, $Int
+  %548 = integer_literal $Builtin.Word, 0
+  %549 = index_addr [projection] %547, %548
+  %550 = integer_literal $Builtin.Int64, 1
+  %551 = struct $Int (%550)
+  store %551 to %549
+  %553 = integer_literal $Builtin.Word, 1
+  %554 = index_addr [projection] %547, %553
+  %555 = integer_literal $Builtin.Int64, 0
+  %556 = struct $Int (%555)
+  store %556 to %554
+  %558 = integer_literal $Builtin.Word, 2
+  %559 = index_addr [projection] %547, %558
+  %560 = integer_literal $Builtin.Int64, 2
+  %561 = struct $Int (%560)
+  store %561 to %559
+  %563 = integer_literal $Builtin.Word, 3
+  %564 = index_addr [projection] %547, %563
+  %565 = integer_literal $Builtin.Int64, 1
+  %566 = struct $Int (%565)
+  store %566 to %564
+  %568 = integer_literal $Builtin.Word, 4
+  %569 = index_addr [projection] %547, %568
+  %570 = integer_literal $Builtin.Int64, 1
+  %571 = struct $Int (%570)
+  store %571 to %569
+  %573 = integer_literal $Builtin.Word, 5
+  %574 = index_addr [projection] %547, %573
+  %575 = integer_literal $Builtin.Int64, 2
+  %576 = struct $Int (%575)
+  store %576 to %574
+  %578 = integer_literal $Builtin.Word, 6
+  %579 = index_addr [projection] %547, %578
+  %580 = integer_literal $Builtin.Int64, 0
+  %581 = struct $Int (%580)
+  store %581 to %579
+  %583 = function_ref @$es27_finalizeUninitializedArrayySayxGABnlFSi_Tg5 : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
+  %584 = apply %583(%544) : $@convention(thin) (@owned Array<Int>) -> @owned Array<Int>
+  %585 = function_ref @$eSlss16IndexingIteratorVyxG0B0RtzrlE04makeB0ACyFSaySiG_Tg5 : $@convention(method) (@owned Array<Int>) -> @owned IndexingIterator<Array<Int>>
+  %586 = apply %585(%584) : $@convention(method) (@owned Array<Int>) -> @owned IndexingIterator<Array<Int>>
+  store %586 to %540
+  br bb28
+bb28:
+  %589 = begin_access [modify] [static] %540
+  %590 = function_ref @$es16IndexingIteratorV4next7ElementQzSgyFSaySiG_Tg5 : $@convention(method) (@inout IndexingIterator<Array<Int>>) -> Optional<Int>
+  %591 = apply %590(%589) : $@convention(method) (@inout IndexingIterator<Array<Int>>) -> Optional<Int>
+  end_access %589
+  switch_enum %591, case #Optional.some!enumelt: bb29, case #Optional.none!enumelt: bb30
+bb29(%594 : $Int):
+  %597 = begin_access [modify] [static] %537
+  %598 = function_ref @$e7structs4holdyyAA4HeldOz_SitF : $@convention(thin) (@inout Held, Int) -> ()
+  %599 = apply %598(%597, %594) : $@convention(thin) (@inout Held, Int) -> ()
+  end_access %597
+  %601 = string_literal utf8 "enum"
+  %602 = integer_literal $Builtin.Word, 4
+  %603 = builtin "ptrtoint_Word"(%601) : $Builtin.Word
+  %605 = integer_literal $Builtin.Int8, 2
+  %606 = struct $StaticString (%603, %602, %605)
+  %607 = function_ref @$e7structs6digitsyys12StaticStringVF : $@convention(thin) (StaticString) -> ()
+  %608 = apply %607(%606) : $@convention(thin) (StaticString) -> ()
+  br bb28
+bb30:
+  destroy_addr %540
+  dealloc_stack %540
+  %612 = string_literal utf8 "all"
+  %613 = integer_literal $Builtin.Word, 3
+  %614 = builtin "ptrtoint_Word"(%612) : $Builtin.Word
+  %616 = integer_literal $Builtin.Int8, 2
+  %617 = struct $StaticString (%614, %613, %616)
+  %618 = struct_element_addr %0, #Log.h
+  %619 = load %618
+  %620 = function_ref @$e7structs3sayyys12StaticStringV_s6UInt64VtF : $@convention(thin) (StaticString, UInt64) -> ()
+  %621 = apply %620(%617, %619) : $@convention(thin) (StaticString, UInt64) -> ()
+  destroy_addr %537
+  dealloc_stack %537
+  %624 = tuple ()
+  return %624
 }
 
 sil @$e7structs3LogV3addyySiF : $@convention(method) (Int, @inout Log) -> () {
@@ -2183,6 +2225,203 @@ bb3:
   dealloc_stack %7
   dealloc_stack %4
   return %239
+}
+
+sil [noinline] @$e7structs8shuffledySiAA4GridV_SitF : $@convention(thin) (Grid, Int) -> Int {
+bb0(%0 : $Grid, %1 : $Int):
+  %4 = alloc_stack [var_decl] $Int, var, name "b", type $Int
+  store %1 to %4
+  %6 = alloc_stack [var_decl] $Bool, var, name "h", type $Bool
+  %7 = integer_literal $Builtin.Int64, 2
+  %8 = struct_extract %1, #Int._value
+  %9 = builtin "and_Int64"(%8, %7) : $Builtin.Int64
+  %10 = integer_literal $Builtin.Int64, 0
+  %11 = builtin "cmp_eq_Int64"(%9, %10) : $Builtin.Int1
+  %12 = struct $Bool (%11)
+  store %12 to %6
+  %14 = alloc_stack [var_decl] $UInt16, var, name "l", type $UInt16
+  %15 = struct_extract %1, #Int._value
+  %16 = builtin "truncOrBitCast_Int64_Int16"(%15) : $Builtin.Int16
+  %17 = struct $UInt16 (%16)
+  store %17 to %14
+  %19 = alloc_stack [var_decl] $Int, var, name "f", type $Int
+  %20 = struct_extract %0, #Grid.f
+  store %20 to %19
+  %22 = alloc_stack [var_decl] $Int, var, name "a", type $Int
+  %23 = struct_extract %0, #Grid.a
+  store %23 to %22
+  %25 = alloc_stack [var_decl] $Int, var, name "c", type $Int
+  %26 = struct_extract %0, #Grid.c
+  store %26 to %25
+  %28 = alloc_stack [var_decl] $Int, var, name "g", type $Int
+  %29 = struct_extract %0, #Grid.g
+  store %29 to %28
+  %31 = alloc_stack [var_decl] $Int, var, name "i", type $Int
+  %32 = struct_extract %0, #Grid.i
+  store %32 to %31
+  %34 = alloc_stack [var_decl] $Int, var, name "k", type $Int
+  %35 = struct_extract %0, #Grid.k
+  store %35 to %34
+  %37 = alloc_stack [var_decl] $Int, var, name "m", type $Int
+  %38 = struct_extract %0, #Grid.m
+  store %38 to %37
+  %40 = alloc_stack [var_decl] $Int, var, name "r", type $Int
+  %41 = struct_extract %0, #Grid.r
+  store %41 to %40
+  %43 = alloc_stack [var_decl] $Int, var, name "p", type $Int
+  %44 = struct_extract %0, #Grid.p
+  store %44 to %43
+  %46 = alloc_stack [var_decl] $Int, var, name "z", type $Int
+  %47 = integer_literal $Builtin.Int64, 0
+  %48 = struct $Int (%47)
+  store %48 to %46
+  br bb1(%47, %41, %44, %38, %35, %32, %12, %29, %20, %26, %1, %23, %17)
+bb1(%51 : $Builtin.Int64, %52 : $Int, %53 : $Int, %54 : $Int, %55 : $Int, %56 : $Int, %57 : $Bool, %58 : $Int, %59 : $Int, %60 : $Int, %61 : $Int, %62 : $Int, %63 : $UInt16):
+  %64 = metatype $@thin Grid.Type
+  %65 = begin_access [read] [static] %22
+  end_access %65
+  %67 = begin_access [read] [static] %4
+  end_access %67
+  %69 = begin_access [read] [static] %25
+  end_access %69
+  %71 = struct_extract %0, #Grid.d
+  %72 = struct_extract %0, #Grid.e
+  %73 = begin_access [read] [static] %19
+  end_access %73
+  %75 = begin_access [read] [static] %28
+  end_access %75
+  %77 = begin_access [read] [static] %6
+  end_access %77
+  %79 = begin_access [read] [static] %31
+  end_access %79
+  %81 = struct_extract %0, #Grid.j
+  %82 = begin_access [read] [static] %34
+  end_access %82
+  %84 = begin_access [read] [static] %14
+  end_access %84
+  %86 = begin_access [read] [static] %37
+  end_access %86
+  %88 = struct_extract %0, #Grid.n
+  %89 = struct_extract %0, #Grid.o
+  %90 = begin_access [read] [static] %43
+  end_access %90
+  %92 = struct_extract %0, #Grid.q
+  %93 = begin_access [read] [static] %40
+  end_access %93
+  %95 = struct_extract %0, #Grid.s
+  %96 = struct_extract %0, #Grid.t
+  %97 = function_ref @$e7structs4GridV1a1b1c1d1e1f1g1h1i1j1k1l1m1n1o1p1q1r1s1tACSi_S2is5UInt8Vs5Int32VS2iSbS3is6UInt16VS4iAYS3itcfC : $@convention(method) (Int, Int, Int, UInt8, Int32, Int, Int, Bool, Int, Int, Int, UInt16, Int, Int, Int, Int, UInt8, Int, Int, Int, @thin Grid.Type) -> Grid
+  %98 = apply %97(%62, %61, %60, %71, %72, %59, %58, %57, %56, %81, %55, %63, %54, %88, %89, %53, %92, %52, %95, %96, %64) : $@convention(method) (Int, Int, Int, UInt8, Int32, Int, Int, Bool, Int, Int, Int, UInt16, Int, Int, Int, Int, UInt8, Int, Int, Int, @thin Grid.Type) -> Grid
+  %99 = function_ref @$e7structs3addyyAA4GridVF : $@convention(thin) (Grid) -> ()
+  %100 = apply %99(%98) : $@convention(thin) (Grid) -> ()
+  %101 = integer_literal $Builtin.Int64, 1
+  %102 = begin_access [modify] [static] %46
+  %103 = integer_literal $Builtin.Int1, 0
+  %104 = builtin "sadd_with_overflow_Int64"(%51, %101, %103) : $(Builtin.Int64, Builtin.Int1)
+  %105 = tuple_extract %104, 0
+  %106 = struct $Int (%105)
+  store %106 to %102
+  end_access %102
+  %109 = begin_access [read] [static] %22
+  end_access %109
+  %111 = struct_extract %62, #Int._value
+  %112 = begin_access [modify] [static] %4
+  %113 = struct_extract %61, #Int._value
+  %114 = integer_literal $Builtin.Int1, 0
+  %115 = builtin "sadd_with_overflow_Int64"(%113, %111, %114) : $(Builtin.Int64, Builtin.Int1)
+  %116 = tuple_extract %115, 0
+  %117 = struct $Int (%116)
+  store %117 to %112
+  end_access %112
+  %120 = begin_access [read] [static] %6
+  end_access %120
+  %122 = struct_extract %57, #Bool._value
+  %123 = integer_literal $Builtin.Int1, -1
+  %124 = builtin "xor_Int1"(%122, %123) : $Builtin.Int1
+  %125 = struct $Bool (%124)
+  %126 = begin_access [modify] [static] %6
+  store %125 to %126
+  end_access %126
+  %129 = begin_access [read] [static] %14
+  end_access %129
+  %131 = struct_extract %63, #UInt16._value
+  %132 = integer_literal $Builtin.Int16, 3
+  %133 = integer_literal $Builtin.Int1, 0
+  %134 = builtin "uadd_with_overflow_Int16"(%131, %132, %133) : $(Builtin.Int16, Builtin.Int1)
+  %135 = tuple_extract %134, 0
+  %136 = struct $UInt16 (%135)
+  %137 = begin_access [modify] [static] %14
+  store %136 to %137
+  end_access %137
+  %140 = begin_access [read] [static] %25
+  end_access %140
+  %142 = begin_access [read] [static] %22
+  end_access %142
+  %144 = begin_access [read] [static] %28
+  end_access %144
+  %146 = begin_access [read] [static] %19
+  end_access %146
+  %148 = begin_access [read] [static] %34
+  end_access %148
+  %150 = begin_access [read] [static] %31
+  end_access %150
+  %152 = begin_access [read] [static] %40
+  end_access %152
+  %154 = begin_access [read] [static] %37
+  end_access %154
+  %156 = begin_access [read] [static] %43
+  end_access %156
+  %158 = begin_access [modify] [static] %22
+  store %60 to %158
+  end_access %158
+  %161 = begin_access [modify] [static] %25
+  store %62 to %161
+  end_access %161
+  %164 = begin_access [modify] [static] %19
+  store %58 to %164
+  end_access %164
+  %167 = begin_access [modify] [static] %28
+  store %59 to %167
+  end_access %167
+  %170 = begin_access [modify] [static] %31
+  store %55 to %170
+  end_access %170
+  %173 = begin_access [modify] [static] %34
+  store %56 to %173
+  end_access %173
+  %176 = begin_access [modify] [static] %37
+  store %52 to %176
+  end_access %176
+  %179 = begin_access [modify] [static] %43
+  store %54 to %179
+  end_access %179
+  %182 = begin_access [modify] [static] %40
+  store %53 to %182
+  end_access %182
+  %185 = begin_access [read] [static] %46
+  end_access %185
+  %187 = struct_extract %1, #Int._value
+  %188 = builtin "cmp_slt_Int64"(%105, %187) : $Builtin.Int1
+  cond_br %188, bb2, bb3
+bb2:
+  br bb1(%105, %53, %54, %52, %56, %55, %125, %59, %58, %62, %117, %60, %136)
+bb3:
+  %191 = begin_access [read] [static] %4
+  end_access %191
+  dealloc_stack %46
+  dealloc_stack %43
+  dealloc_stack %40
+  dealloc_stack %37
+  dealloc_stack %34
+  dealloc_stack %31
+  dealloc_stack %28
+  dealloc_stack %25
+  dealloc_stack %22
+  dealloc_stack %19
+  dealloc_stack %14
+  dealloc_stack %6
+  dealloc_stack %4
+  return %117
 }
 
 sil [noinline] @$e7structs6blocksySiAA4NestV_SitF : $@convention(thin) (Nest, Int) -> Int {
