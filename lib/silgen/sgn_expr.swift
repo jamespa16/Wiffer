@@ -594,12 +594,12 @@ extension SgnFunction {
                 var parts: [Value] = []
                 for k in x.indices { parts.append(try self.tupleElementAddr(a, k)) }
                 // What is there already is destroyed if a later part throws.
-                var made: [SgnCleanupHandle] = []
-                for (n, p) in zip(x, parts) {
-                    try self.emit(.node(n), original: p)
-                    if !self.isTrivial(p) { made.append(self.push(.destroy(p))) }
+                let made = parts.map { self.isTrivial($0) ? .none : self.push(.destroy($0), .dormant) }
+                for (k, n) in x.enumerated() {
+                    try self.emit(.node(n), original: parts[k])
+                    if made[k].index >= 0 { try self.set(made[k], .active) }
                 }
-                for c in made { try self.set(c, .dead) }
+                for c in made where c.index >= 0 { try self.set(c, .dead) }
             }
             if c.index >= 0 { try self.set(c, .active) }
         }
