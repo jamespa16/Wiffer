@@ -73,17 +73,13 @@ extension SgnFunction {
         } else if body[root].kind == .deferStmt { try emitStatement(body.child(root, 0)) } else if ownStorage >= 0 { try emitImplicitAccessor() } else { try emitStatement(root) }
         try emitEpilog()
     }
-    /// isStructurallyUninhabited
+    /// isStructurallyUninhabited: an enum without cases, or a tuple with one.
     private func isUninhabited(_ t: SwlType, _ depth: Int) -> Bool {
         guard depth < 50, !t.isNone else { return false }
         if isTuple(t) { return types.tupleElements(t).contains { isUninhabited($0.type, depth + 1) } }
         guard types.kind(t) == .nominal else { return false }
         let d = sema.decls[Int(types.payload(t))]
-        if d.kind != .enum { return false }
-        let (params, args) = sema.contextSubstitution(of: d, for: t)
-        return sema.enumElements(of: d).allSatisfy { c in
-            sema.hasPayload(c.decl) && sema.params(of: c.decl).contains { isUninhabited(sema.substitute($0.type, params, args), depth + 1) }
-        }
+        return d.kind == .enum && sema.enumElements(of: d).isEmpty
     }
     private func isStatement(_ id: Int32) -> Bool { id >= 0 && body[id].kind.isStatement }
     /// The closure's node, or the body's.
