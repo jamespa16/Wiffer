@@ -217,7 +217,6 @@ public final class NsilModule {
     f.undefs = [:]
   }
 
-  /// Removes the function's blocks.
   /// Erases what is only there for a debugger: debug_value and debug_step, and the names of
   /// variables. Outside of a pass, `flushDeleted` frees the memory.
   public func eraseDebugInfo(_ f: Function) {
@@ -233,6 +232,7 @@ public final class NsilModule {
       b = nsilBlock(p).nsilNext
     }
   }
+  /// Removes the function's blocks.
   public func eraseBody(_ f: Function) { dropAll(SwiftObject(f)) }
 
   // MARK: Globals

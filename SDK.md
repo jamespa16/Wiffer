@@ -1828,7 +1828,10 @@ manager.errors                                                              // w
 ```
 
 There is one inliner, `context.inlineFunction(apply:mandatoryInline:)`. `SoptOptions` for
-Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`.
+Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`;
+`dropsDebugInfo` erases debug variables as soon as a body is loaded, which changes no code.
+With `manager.watchesCalls = true`, `manager.lostCalls` lists the calls that a pass erased
+without a reason.
 
 ### sillower
 

@@ -880,17 +880,24 @@ upstream and our own verifier:
   - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
     226,468, the kernel 764,882 to 973,395, with about as many calls.
   - **Size of the machine code** against `swiftc`'s passes with the same back end: all 30 files
-    2.2% bigger, js 2.9%, browse 2.4%, the kernel 2.2%, fetch 0.3% smaller; small programs up
-    to 9.6% (wc). It was 12.6% in all until loop-unroll and access-marker-elim were there.
+    0.4% smaller (24,971,472 bytes; 25,078,912), js and wintest a little bigger. It was 12.6%
+    bigger until loop-unroll and access-marker-elim were there, and 2.2% after them.
   - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
   - What only running programs showed: simplify-cfg took a class apart as if it were a struct
     (no verifier noticed; ours checks struct fields now), and two places in the vendored
     passes trap on SIL that ours produce (`PATCHES.md`).
-  - **Cost:** 24 s for the kernel, 94 s and at least 2.3 GB for browse, on the host. That is
-    too much for building inside Wiffer.
-- **Also done:** semantic-arc-opts, cow-opts, loop-unroll, access-marker-elim.
+  - **Cost** of the passes on the host, with silroute built with `-O` and without debug
+    variables (`dropsDebugInfo`): the kernel 13 s and 0.6 GB, js 16 s and 0.9 GB, browse 36 s
+    and 1.7 GB. Before that it was 30 s, 32 s and 76 s, and 4.2 GB for browse.
+- **Also done:** semantic-arc-opts, cow-opts, loop-unroll, access-marker-elim. A call that a
+  pass erases without a reason is an error now (`SoptPassManager.watchesCalls`).
+- **As built:** the alias cache owns references to instructions, so it goes before their memory
+  does. Nothing that is known about a function outlives what it is about: the pass manager
+  drops it when something was erased, reported or not. Tests must not keep raw pointers to
+  operands over `setOperands`. The same SIL comes out of separate runs (kernel, js).
 - **Open:** that cost, and the smaller passes that `swiftc` has. By what `swiftc`'s own save in js
-  and the kernel, the array passes come first (2.3% and 2.9% of the SIL instructions).
+  and the kernel, bounds-check optimisation (bcopts) is the one array pass worth having (2.4%
+  and 2.3% of the SIL instructions).
   function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
