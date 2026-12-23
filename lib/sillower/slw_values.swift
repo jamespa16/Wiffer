@@ -39,10 +39,11 @@ extension SlwFunctionLowering {
         return x
     }
 
-    /// The address of new stack storage.
-    func storage(_ l: SlwLayout) throws(SlwError) -> Int32 {
+    /// The address of new stack storage. Of a value in memory it is a temporary, which has
+    /// nothing in it yet; `kept`: of a variable, whose address may be anywhere until its end.
+    func storage(_ l: SlwLayout, kept: Bool = false) throws(SlwError) -> Int32 {
         if l.size > SlwFunctionLowering.maxSlot { throw SlwError("a stack slot of \(l.size) bytes") }
-        return f.slotaddr(f.slot(size: l.size, align: l.align))
+        return f.slotaddr(f.slot(size: l.size, align: l.align, temporary: !kept))
     }
 
     // MARK: Memory
@@ -65,7 +66,13 @@ extension SlwFunctionLowering {
         }
         let list = try leaves(l)
         guard list.count == Int(v.count) else { throw SlwError("store: a value of another type") }
-        for (k, x) in list.enumerated() { f.store(pool[Int(v.at) + k], address, Int64(offset + x.offset)) }
+        // Between the fields is padding, which this value's storage has to itself.
+        var isSorted = true
+        for k in 0 ..< max(0, list.count - 1) where list[k].offset + list[k].type.size > list[k + 1].offset { isSorted = false }
+        for (k, x) in list.enumerated() {
+            let next = k + 1 < list.count ? list[k + 1].offset : l.size
+            f.store(pool[Int(v.at) + k], address, Int64(offset + x.offset), padding: isSorted ? next - x.offset - x.type.size : 0)
+        }
     }
     /// The address of the value, in new storage if it isn't in memory.
     func inMemory(_ v: SlwValue, _ l: SlwLayout) throws(SlwError) -> Int32 {

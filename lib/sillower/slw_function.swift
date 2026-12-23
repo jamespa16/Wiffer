@@ -117,7 +117,9 @@ final class SlwFunctionLowering {
         f.clearsCarry = !signature.canThrow
         f.noSSE = m.runsWithoutSIMD(SlwModule.symbolName(function))
         f.retain = function.nsilFlags.contains(.markedAsUsed)
+        f.noInline = function.nsilInlineStrategy == .NoInline
         f.section = SlwModule.attribute("section", function.nsilOtherAttributes)
+        f.align = 1
         guard let entry = function.blocks.first else { throw SlwError("no body") }
         let order = SlwFunctionLowering.order(entry)
         for b in order.dropFirst() {
@@ -247,10 +249,11 @@ final class SlwFunctionLowering {
     }
 
     struct Call {
-        var result: SlwValue
-        /// Of a throwing function: whether it threw, and the error it returned.
-        var threw: Int32 = -1
-        var error: SlwValue? = nil
+        var signature: SlwSignature
+        /// The first of the values it returns, and where the result is if not among them.
+        var first: Int32, memory: Int32
+        /// Of a throwing function: whether it threw.
+        var threw: Int32 { signature.canThrow ? first + Int32(signature.returned.count) : -1 }
     }
 
     /// The call itself: the first of the values it returns, and where the result is if not
@@ -292,15 +295,20 @@ final class SlwFunctionLowering {
         let s = try m.signature(i.substitutedCalleeType.rawType.bridged)
         if s.isCoroutine { throw SlwError("a coroutine isn't called like a function") }
         let (first, result) = try callCode(i, s)
-        var r = Call(result: value([]))
-        if s.canThrow { r.threw = first + Int32(s.returned.count) }
-        if s.resultInMemory {
-            r.result = s.result.leaves == nil ? .memory(result) : try load(s.result, result)
-        } else if let p = s.resultPieces {
-            r.result = try repack(SlwBitSource(leaves: p.map { $0.leaf }, values: p.indices.map { first + Int32($0) }), to: try leaves(s.result))
-        } else { r.result = try returned(try leaves(s.result), s, first) }
-        if let e = s.error { r.error = try returned(try leaves(e), s, first) }
-        return r
+        return Call(signature: s, first: first, memory: result)
+    }
+    /// What a call returned, for the block that we are in.
+    func result(_ c: Call) throws(SlwError) -> SlwValue {
+        let s = c.signature
+        if s.resultInMemory { return s.result.leaves == nil ? .memory(c.memory) : try load(s.result, c.memory) }
+        if let p = s.resultPieces {
+            return try repack(SlwBitSource(leaves: p.map { $0.leaf }, values: p.indices.map { c.first + Int32($0) }), to: try leaves(s.result))
+        }
+        return try returned(try leaves(s.result), s, c.first)
+    }
+    private func error(_ c: Call) throws(SlwError) -> SlwValue {
+        guard let e = c.signature.error else { return value([]) }
+        return try returned(try leaves(e), c.signature, c.first)
     }
     /// The scalars of a result or an error out of the registers for both.
     private func returned(_ list: [SlwLeaf], _ s: SlwSignature, _ first: Int32) throws(SlwError) -> SlwValue {
@@ -354,7 +362,7 @@ final class SlwFunctionLowering {
         }
         // What is copied can be in a slot that is written here: everything is read first.
         for c in copies.indices {
-            let n = copies[c].size, t = f.slotaddr(f.slot(size: n, align: 16)), from = copies[c].from
+            let n = copies[c].size, t = f.slotaddr(f.slot(size: n, align: 16, temporary: true)), from = copies[c].from
             try cg { () throws(CgError) in try f.copyMemory(t, from, size: n) }
             copies[c].from = t
         }
@@ -471,7 +479,8 @@ final class SlwFunctionLowering {
         guard c.threw >= 0 else { throw SlwError("the callee doesn't throw") }
         let p = f.block(cold: true), q = f.block()
         f.br(c.threw, p, [], q)
-        f.start(q); f.jump(normal.id, try prepare(normal, normal.layouts.isEmpty ? [] : [c.result]))
-        f.start(p); f.jump(failed.id, try prepare(failed, failed.layouts.isEmpty ? [] : [c.error ?? value([])]))
+        // Nothing comes between the call and the branch, which reads the flag of the call.
+        f.start(q); f.jump(normal.id, try prepare(normal, normal.layouts.isEmpty ? [] : [try result(c)]))
+        f.start(p); f.jump(failed.id, try prepare(failed, failed.layouts.isEmpty ? [] : [try error(c)]))
     }
 }

@@ -114,19 +114,24 @@ extension NsilASTContext {
 
   private func typeParameterProperties(_ t: BridgedASTType, _ sig: BridgedGenericSignature) -> NsilTypeProperties {
     if sig.requiresClass(t) { return [.customDeinit] }
-    var inverses = NsilTypeProperties()
-    for r in sig.requirements {
+    if sig.impl == nil { return [.addressOnly, .customDeinit] }
+    // Also what a protocol says about its associated types.
+    var inverses = NsilTypeProperties(), known: NsilTypeProperties?, isCopyable = false, isEscapable = false
+    sig.forEachRequirement(of: t) { r in
       switch r {
-      case .layout(let s, let name, _):
-        if s.type != t.type { break }
+      case .layout(_, let name, _):
         if name.str().isSame(BridgedStringRef("~Copyable")) { inverses.insert(.moveOnly) }
         else if name.str().isSame(BridgedStringRef("~Escapable")) { inverses.insert(.nonEscapable) }
-        else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) { return [.trivial] }   // _Trivial(N) and the like
-      case .conformance(let s, let p):
-        if s.type == t.type && isStdlibDecl(p, "BitwiseCopyable") { return [.trivial, .addressOnly] }
+        else if !name.isEmpty && !name.str().isSame(BridgedStringRef("_UnknownLayout")) && known == nil { known = [.trivial] }   // _Trivial(N) and the like
+      case .conformance(_, let p):
+        if isStdlibDecl(p, "BitwiseCopyable") { if known == nil { known = [.trivial, .addressOnly, .lexical] } }
+        else if isStdlibDecl(p, "Copyable") { isCopyable = true } else if isStdlibDecl(p, "Escapable") { isEscapable = true }
       default: break
       }
     }
+    if let known { return known }
+    if isCopyable { inverses.remove(.moveOnly) }
+    if isEscapable { inverses.remove(.nonEscapable) }
     return inverses.union([.addressOnly, .customDeinit])
   }
 
@@ -209,6 +214,13 @@ public struct BridgedType: Equatable, Hashable {
     return BridgedType(node.context.moveOnlyWrapped(t.ast), isAddress: t.isAddress())
   }
   private func same(_ t: BridgedASTType) -> BridgedType { BridgedType(t, isAddress: isAddress()) }
+  /// SILType::removingAnyMoveOnlyWrapping: also in a box.
+  public var nsilWithoutWrapper: BridgedType {
+    if opaqueValue == nil { return self }
+    if isWrapped { return same(node.children[0]) }
+    if node.kind != .box { return self }
+    return same(node.context.rebuild(ast) { $0.node.kind == .moveOnlyWrapped ? $0.node.children[0] : $0 })
+  }
 
   public func getCanType() -> BridgedCanType { ast.canonical }
   public func getDebugDescription() -> BridgedOwnedString { BridgedOwnedString(nsilDescribe(self)) }
@@ -743,7 +755,7 @@ extension NsilASTContext {
       let new = genericParam(depth: 0, index: g.params.count)
       g.params.append(new); g.replacements.append(t)
       let isClass = o.kind == .archetype ? o.signature.requiresClass(o.children[0]) : g.signature.requiresClass(p)
-      if isClass { g.requirements.append(.layout(new, name: swift.Identifier(), isClass: true)) }
+      if isClass { g.requirements.append(classLayout(new, isNative: o.kind == .archetype ? o.signature.requiresNativeClass(o.children[0]) : g.signature.requiresNativeClass(p))) }
       return new
     }
     if !isGeneric(o) || n.kind != o.kind || n.children.count != o.children.count || n.decl.obj != o.decl.obj { return t }
@@ -770,6 +782,9 @@ extension NsilASTContext {
     g = all
     return r
   }
+
+  /// `AnyObject`, or `_NativeClass` for what has a superclass: every class here is Swift's own.
+  func classLayout(_ t: BridgedASTType, isNative: Bool) -> NsilRequirement { .layout(t, name: isNative ? identifier("_NativeClass") : swift.Identifier(), isClass: true) }
 
   private func isGeneric(_ n: NsilTypeNode) -> Bool { isTypeVariable(n) || n.contents.contains(.typeParameter) || n.contents.contains(.archetype) }
 

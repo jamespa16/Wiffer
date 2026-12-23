@@ -30,7 +30,7 @@ final class BuildKeys<H: BuildHost> {
     func key(_ job: BuildJob) -> String {
         let salt = salts[min(job.keyTools, salts.count - 1)]
         if toolset == .upstream {
-            return buildHex(SHA256.hash(Array((salt + "\n" + buildInputHash(host, job.inputs) + "\n").utf8)))
+            return buildHex(SHA256.hash(Array((salt + "\n" + buildInputHash(host, job.inputs) + "\n").utf8))) + job.keyMode
         }
         var h = SHA256()
         func text(_ s: String) { h.update(Array(s.utf8)); h.update([0]) }

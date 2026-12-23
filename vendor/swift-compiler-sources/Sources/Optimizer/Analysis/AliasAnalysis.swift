@@ -57,6 +57,7 @@ struct AliasAnalysis {
   /// Returns the effects of `inst`'s memory behavior on the memory pointed to by  the `address`.
   func getMemoryEffect(of inst: Instruction, on address: Value) -> SideEffects.Memory {
     precondition(address.type.isAddress, "getMemoryEffects requires address value")
+    if inst.bridged.kind.hasNoEffectOnMemory { return .noEffects }
     var result = computeMemoryEffect(of: inst, on: MemoryLocation.memoryAddress(address))
     if result.write && isImmutable(instruction: inst, inScopeOf: address) {
       result.write = false

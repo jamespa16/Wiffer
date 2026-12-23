@@ -16,7 +16,7 @@
 //
 // - A typed throw needs no register: the error's scalars use the same
 //   result registers as the normal results (the lowering makes one result
-//   list that fits both), `call; jc` is the whole test, and `clc; ret` or
+//   list that fits both), `call; jc` is the whole test, and `test; ret` or
 //   `stc; ret` the whole cost in the callee.
 // - self in a callee-saved register survives the call, so a run of method
 //   calls on one object moves it once. The same register carries a

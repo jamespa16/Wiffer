@@ -244,12 +244,16 @@ extension BridgedPassContext {
   public func tryDeleteDeadClosure(_ closure: BridgedInstruction, _ needKeepArgsAlive: Bool) -> Bool {
     let i = closure.getAs(SingleValueInstruction.self), c = FunctionPassContext(_bridged: context.bridged)
     if let p = i as? PartialApplyInst, p.isOnStack {
+      // A borrow of the closure keeps what it captured alive up to where upstream's stays, in
+      // the mandatory passes and at -Onone: then destroys of that aren't hoisted either.
+      let module = p.parentFunction.bridged.node.module
+      let throughBorrows = module.stage != .Raw && module.optimizes
       var dead: [Instruction] = [], work: [SingleValueInstruction] = [p]
       while let v = work.popLast() {
         for u in v.uses {
           switch u.instruction {
           case let m as MarkDependenceInst where u.index == 0: dead.append(m); work.append(m)
-          case let b as BeginBorrowInst: dead.append(b); work.append(b)
+          case let b as BeginBorrowInst where throughBorrows: dead.append(b); work.append(b)
           case let x where x is DeallocStackInst || x is DestroyValueInst || x is EndBorrowInst || x is StrongReleaseInst
                  || x is ReleaseValueInst: dead.append(x)
           case is DebugValueInst: break

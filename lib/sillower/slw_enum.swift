@@ -32,6 +32,17 @@ final class SlwEnum {
 
     var size: Int { payloadSize + extraTagBytes }
 
+    /// `multi`: whether a payload can have bits set that this takes to be clear. Not only
+    /// those of the tag: all that are spare are cleared when the payload is taken out.
+    var usesHighBits: Bool {
+        payloads.contains { p in
+            guard var rest = p?.high, !rest.isZero else { return false }
+            let all = rest
+            rest.subtract(commonSpare)
+            return rest != all
+        }
+    }
+
     /// Bits needed to tell n values apart: Log2_32(n - 1) + 1.
     static func bits(_ n: Int) -> Int { n <= 1 ? 0 : 64 - (n - 1).leadingZeroBitCount }
     static func bytes(_ bits: Int) -> Int { bits == 0 ? 0 : bits <= 8 ? 1 : bits <= 16 ? 2 : 4 }

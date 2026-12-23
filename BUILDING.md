@@ -33,17 +33,18 @@ rebuilds.
 `WIFFER_COMPILER=sil-route ./build.sh` (implies `WIFFER_LINKER=wld`) takes only
 optimized SIL from `swiftc` and makes the machine code with `lib/sillower` and
 `lib/codegen`, through the host tool `build/tools/silroute`, which it builds first
-(about 3 GB of memory; needs `zstd`). Each program is then checked for functions its SIL
+(3 to 5 GB of memory; needs `zstd`). Each program is then checked for functions its SIL
 uses that aren't in it. `WIFFER_COMPILER=sil-route-verified` also runs the SIL verifier
 on every function. SELF_HOST_ROADMAP.md SH6.
 
 With `WIFFER_SILOPT=1`, `swiftc` stops before its performance passes and `lib/silopt` runs
-in their place, for the programs in `/bin`; `WIFFER_SILOPT=all` includes the kernel. It adds
-about 3.5 minutes. `wbuild` doesn't have this switch yet, and the check for missing
-functions is left out.
+in their place, for the programs in `/bin`; `WIFFER_SILOPT=all` includes the kernel. A call
+that one of them erases without a reason fails the build. The check for missing functions
+then compares with what those passes leave (`build/user/<name>.outline`). `wbuild` has the switch as `--silopt 0|1|all`.
 
 `./run.sh --hosttest` skips libs with a `SLOW` marker. `./run.sh --hosttest
 swallow` (Swallow's front end with the vendored swift-syntax) does two
-whole-module compiles, about 10 minutes and 8 GB in all.
+whole-module compiles, about 10 minutes and 8 GB in all. So does `--hosttest silgen` (SILGen on
+top of it): 15 minutes and 8.3 GB.
 `tools/swallow/driver/build-driver.sh` builds the host driver
 `build/tools/swallow`, about 4 minutes and 7 GB.

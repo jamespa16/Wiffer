@@ -1,4 +1,4 @@
-# 134 pass, 25 fail, 51 other: tools/swallow/embedded/run.py --update
+# 136 pass, 24 fail, 50 other: tools/swallow/embedded/run.py --update
 TBD/specializations  pass
 accessors  pass
 anyobject  pass
@@ -178,13 +178,13 @@ stdlib-strings-interpolation2  pass
 stdlib-strings-lossless-convertible  other swiftc: unexpected input file: %embedded-unicode-tables
 stdlib-strings-osize  pass
 stdlib-strings-print  pass
-stdlib-strings-unicode  other swiftc's build: [error: unknown opcode 0f 102 at 4026ce]
+stdlib-strings-unicode  pass
 string-deconstruction  pass
 string-interpolation-types  pass
 string-switch  pass
 string-switch2  pass
 string-to-pointer  pass
-synchronization  fail not lowered: the raw layout of Atomic<Int> is not known   e.g. @$e6simple4MainV1x15Synchronization6AtomicVySiGvpZ
+synchronization  pass
 synchronization-mutex  pass
 synchronization-mutex-single-threaded  pass
 throw-get-code  pass

@@ -31,7 +31,9 @@ public struct SoptError {
 
 public final class SoptPassManager {
   public let module: NsilModule
-  public var options: SoptOptions
+  public var options: SoptOptions { didSet { module.optimizes = !options.preservesDebugInfo } }
+  /// The pipeline that runs is a mandatory one: it is for every function.
+  var isMandatoryPipeline = false
   public private(set) var errors: [SoptError] = []
   /// How many passes ran, on how many functions, and how many of these runs changed it.
   public private(set) var passesRun = 0
@@ -53,6 +55,8 @@ public final class SoptPassManager {
   private var isRunningFunctionPasses = false
   /// Functions that are loaded from now on lose their ownership SSA, too.
   var ownershipIsLowered = false
+  /// And their access markers.
+  var accessMarkersAreErased = false
   private var passNumbers: [String: Int] = [:]
   private var currentPass = ""
   private var currentPassChanged = false
@@ -60,6 +64,7 @@ public final class SoptPassManager {
   private var shouldRestart = false
   var dependsOnCalleeBodies = false
   private var effectsGeneration = 0
+  private var droppedAliasCaches: [SoptAliasCache] = []
   private var calleeCache: SoptCallees? = nil
   private var calleeTables = (0, 0)
   /// For analyses that have no pass.
@@ -72,6 +77,7 @@ public final class SoptPassManager {
   public init(_ m: NsilModule, _ options: SoptOptions = SoptOptions()) {
     module = m
     self.options = options
+    m.optimizes = !options.preservesDebugInfo
     tableContext = NsilContext(m)
     soptRegisterHooks()
   }
@@ -119,10 +125,17 @@ public final class SoptPassManager {
   func aliasCache(_ f: Function) -> SoptAliasCache {
     let i = info(f)
     if let a = i.alias, i.effectsGeneration == effectsGeneration { return a }
+    dropAliasCache(i)
     let a = SoptAliasCache()
     i.alias = a
     i.effectsGeneration = effectsGeneration
     return a
+  }
+  /// A pass can still hold the address of the cache's memory, which stays until its end, empty.
+  private func dropAliasCache(_ i: SoptFunctionInfo) {
+    guard let a = i.alias else { return }
+    i.alias = nil
+    if !currentPass.isEmpty { a.clear(); droppedAliasCaches.append(a) }
   }
   var callees: SoptCallees {
     // Loading a function can add tables, and nobody tells.
@@ -143,12 +156,19 @@ public final class SoptPassManager {
       calleeCache = nil
       for f in module.functionList { existingInfo(f.getAs(Function.self))?.completedPasses = [] }
     }
-    guard let f, let i = existingInfo(f) else { return }
+    // What a function does to memory is news for its callers, not for its own passes. (Upstream
+    // runs them again.)
+    if changes == Kind.Effects.rawValue { return }
+    guard let f else { return }
+    // What is found out from here on knows nothing that is gone.
+    if changes & Kind.Instructions.rawValue != 0 { f.bridged.node.lostInstructions = false }
+    if changes & Kind.Branches.rawValue != 0 { f.bridged.node.lostBlocks = false }
+    guard let i = existingInfo(f) else { return }
     i.completedPasses = []
     i.coldBlocks = nil
     i.shortestPaths = nil
     i.isSelfRecursive = nil
-    if changes & Kind.Instructions.rawValue != 0 { i.alias = nil }
+    if changes & Kind.Instructions.rawValue != 0 { dropAliasCache(i) }
     if changes & Kind.Branches.rawValue != 0 {
       i.dominators = nil
       i.postDominators = nil
@@ -180,10 +200,12 @@ public final class SoptPassManager {
   func load(_ name: String, recursively: Bool) -> Function? {
     if let f = module.function(named: name), f.isDefinition, !recursively { return f }
     let f = functionLoader?(name, recursively) ?? module.function(named: name)
-    if ownershipIsLowered {
+    if options.dropsDebugInfo { for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.isDefinition { module.eraseDebugInfo(x) } }
+    if ownershipIsLowered || accessMarkersAreErased {
       for x in recursively ? Array(module.functions) : f.map({ [$0] }) ?? [] where x.hasOwnership && x.isDefinition {
-        let c = SoptContext(self, function: x)
-        soptLowerOwnership(x, FunctionPassContext(_bridged: c.bridged))
+        let c = SoptContext(self, function: x), context = FunctionPassContext(_bridged: c.bridged)
+        if accessMarkersAreErased { soptEraseAccessMarkers(x, context, keepsDynamic: options.enforcesDynamicExclusivity) }
+        if ownershipIsLowered { soptLowerOwnership(x, context) }
         c.finish()
       }
     }
@@ -247,6 +269,10 @@ public final class SoptPassManager {
         let targets: BridgedCalleeAnalysis.CalleeList
         switch inst.bridged.kind {
         case .applyInst, .tryApplyInst, .beginApplyInst: targets = callees.callees(of: inst.bridged.operand(0))
+        // A global's initializer, before those that use the global.
+        case .builtinInst:
+          guard let b = inst as? BuiltinInst, b.id == .Once || b.id == .OnceWithContext else { continue }
+          targets = callees.callees(of: inst.bridged.operand(1))
         case .strongReleaseInst, .releaseValueInst, .destroyValueInst:
           targets = callees.destructors(of: inst.bridged.operand(0).getType(), exact: false)
         default: continue
@@ -324,6 +350,11 @@ public final class SoptPassManager {
   /// The current function starts again with the first pass of the pipeline.
   func restartPipeline() { shouldRestart = true }
 
+  /// Whether somebody looks for the change that breaks something.
+  var limitsSubpasses: Bool {
+    options.maxPasses != Int.max || !options.simplifyOnly.isEmpty || !options.disabledPasses.isEmpty
+  }
+
   func continueWithNextSubpass() -> Bool {
     subpassesRun += 1
     if options.isMandatory || passesRun != options.maxPasses - 1 { return true }
@@ -345,19 +376,23 @@ public final class SoptPassManager {
 
   @inline(never)
   func runPass(_ pass: FunctionPass, on f: Function) {
-    if !options.isMandatory && !f.shouldOptimize { return }
+    // -Onone has mandatory passes only.
+    let isMandatory = options.isMandatory || isMandatoryPipeline
+    if !isMandatory && module.optimizes && !f.shouldOptimize { return }
     let n = number(pass.name)
-    if !options.isMandatory && info(f).completedPasses.contains(n) { return }
+    // What the pass knows about other functions, such as constant globals, may be new.
+    if !isMandatory && info(f).completedPasses.contains(n) { return }
     if isDisabled(pass.name) { return }
     start(pass.name)
     willRun?(pass.name, f)
     let context = SoptContext(self, function: f)
     pass.run(BridgedFunctionPassCtxt(function: f.bridged, passContext: context.bridged))
     context.finish()
+    if module.callLog != nil { checkCalls() }
     // A pass that erased something and did not say so.
     if !currentPassChanged && module.hasDeleted { invalidate(f, SoptPassManager.everything) }
-    module.flushDeleted()
-    if !currentPassChanged && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
+    flushDeleted()
+    if (!currentPassChanged || soptIdempotentPasses.contains(pass.name)) && !dependsOnCalleeBodies { info(f).completedPasses.insert(n) }
     if options.verifyEach && currentPassChanged { verify(f) }
     finish(f)
   }
@@ -370,10 +405,27 @@ public final class SoptPassManager {
     let context = SoptContext(self)
     pass.run(context.bridged)
     context.finish()
+    if module.callLog != nil { checkCalls() }
     if !currentPassChanged && module.hasDeleted { invalidateAll() }
-    module.flushDeleted()
+    flushDeleted()
     if options.verifyEach && currentPassChanged { verifyModule() }
     finish(nil)
+  }
+
+  /// Frees what the pass erased. Analyses are full of addresses: none may be left that knows
+  /// something that goes, even if the pass forgot to say so.
+  private func flushDeleted() {
+    for p in module.functionsWithDeleted {
+      let f = p.getAs(Function.self), n = f.bridged.node
+      guard let i = existingInfo(f) else { continue }
+      let knowsBlocks = i.dominators != nil || i.postDominators != nil || i.loops != nil || i.deadEnds != nil
+        || i.coldBlocks != nil || i.shortestPaths != nil
+      if !(n.lostInstructions && i.alias != nil) && !(n.lostBlocks && knowsBlocks) { continue }
+      if options.verifyEach { report("erased \(n.lostBlocks && knowsBlocks ? "blocks" : "instructions") without saying so", f) }
+      invalidate(f, SoptPassManager.everything)
+    }
+    droppedAliasCaches.removeAll()
+    module.flushDeleted()
   }
 
   /// Something changed the module outside of a pass.
@@ -385,6 +437,37 @@ public final class SoptPassManager {
   }
 
   // MARK: Checking
+
+  /// Calls that a pass has erased: not inlined, not in a block that went, not replaced by another
+  /// call, and not without effects.
+  public private(set) var lostCalls: [(pass: String, caller: String, callee: String)] = []
+  /// Whether `lostCalls` is filled in.
+  public var watchesCalls: Bool { get { module.callLog != nil } set { module.callLog = newValue ? NsilCallLog() : nil } }
+
+  private func checkCalls() {
+    let l = module.callLog!
+    if !l.erased.isEmpty {
+      let lost = l.erased.filter { e in
+        guard let f = e.callee?.getAs(Function.self) else { return true }
+        // A global that is static data (initialize-static-globals does that only if the initialiser
+        // has no other effects) has nothing left to initialise.
+        if f.globalOfGlobalInitFunction?.staticInitValue != nil { return false }
+        let effects = f.effects.sideEffects?.global ?? f.getSideEffects()
+        return effects.memory.write || effects.ownership.destroy || !f.isDefinition && effects.memory.read
+      }
+      var made = l.made
+      for e in lost {
+        // The initialiser of a global has effects once: another call of it will do.
+        if let f = e.callee?.getAs(Function.self), f.isGlobalInitFunction,
+           e.caller.getAs(Function.self).instructions.contains(where: { ($0 as? ApplyInst)?.referencedFunction == f }) { continue }
+        if let k = made.firstIndex(where: { $0.isSamePlace(as: e.location) }) { made.remove(at: k); continue }
+        lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
+      }
+      l.erased = []
+    }
+    l.made = []
+    l.inlined = nil
+  }
 
   /// Checks the function with sopt_verify.swift and lib/silload's verifier, and that no cached
   /// analysis is stale. True: it's fine. Errors are added to `errors`.

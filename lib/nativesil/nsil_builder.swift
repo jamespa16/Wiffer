@@ -76,6 +76,7 @@ public struct BridgedBuilder {
                     mentions: [BridgedASTType] = [], extra: NsilInstExtra? = nil, location: NsilLocation? = nil,
                     _ configure: (NsilInstNode) -> ()) -> Inst {
     let m = module
+    if let l = m.callLog, kind.isFullApply { l.made.append(location ?? regularLocation) }
     let p = m.makeInst(kind, location ?? regularLocation, operands: operands,
                        typeDependent: mentions.isEmpty ? [] : m.typeDependentOperands(mentions, in: insertionFunction), type: type, extra: extra)
     let n = nsilInst(p)
@@ -172,6 +173,13 @@ public struct BridgedBuilder {
     let d = NsilDetailExtra()
     d.words = w
     return make(.integerLiteralInst, [], type, extra: d) { $0.nsilPayload = Int(bitPattern: w[0]) }
+  }
+  /// The bit pattern, of up to 80 bits.
+  public func createFloatLiteral(_ type: BridgedType, bits: UInt128) -> Inst {
+    let low = UInt(truncatingIfNeeded: bits), high = UInt(truncatingIfNeeded: bits >> 64)
+    var d: NsilDetailExtra? = nil
+    if high != 0 { d = NsilDetailExtra(); d!.words = [low, high] }
+    return make(.floatLiteralInst, [], type, extra: d) { $0.nsilPayload = Int(bitPattern: low) }
   }
   public func createDeallocBox(_ v: BridgedValue) -> Inst { make(.deallocBoxInst, [v.obj]) }
   public func createFunctionRef(_ f: BridgedFunction) -> Inst {
@@ -320,6 +328,7 @@ public struct BridgedBuilder {
   public func createUnownedRetain(_ v: BridgedValue) -> Inst { make(.unownedRetainInst, [v.obj]) }
   public func createUnownedRelease(_ v: BridgedValue) -> Inst { make(.unownedReleaseInst, [v.obj]) }
   public func createCopyValue(_ v: BridgedValue) -> Inst { make(.copyValueInst, [v.obj], v.getType()) }
+  public func createExplicitCopyValue(_ v: BridgedValue) -> Inst { make(.explicitCopyValueInst, [v.obj], v.getType()) }
   public func createBeginBorrow(_ v: BridgedValue, _ isLexical: Bool, _ hasPointerEscape: Bool, _ isFromVarDecl: Bool) -> Inst {
     make(.beginBorrowInst, [v.obj], v.getType()) {
       $0.flags[NsilBit.isLexical] = isLexical
@@ -404,6 +413,9 @@ public struct BridgedBuilder {
   }
   public func createCopyAddr(_ from: BridgedValue, _ to: BridgedValue, _ take: Bool, _ initialize: Bool) -> Inst {
     make(.copyAddrInst, [from.obj, to.obj]) { $0.flags[NsilBit.take] = take; $0.flags[NsilBit.initialize] = initialize }
+  }
+  public func createExplicitCopyAddr(_ from: BridgedValue, _ to: BridgedValue, _ take: Bool, _ initialize: Bool) -> Inst {
+    make(.explicitCopyAddrInst, [from.obj, to.obj]) { $0.flags[NsilBit.take] = take; $0.flags[NsilBit.initialize] = initialize }
   }
   public func createDestroyAddr(_ v: BridgedValue) -> Inst { make(.destroyAddrInst, [v.obj]) }
   public func createEndAccess(_ v: BridgedValue) -> Inst { make(.endAccessInst, [v.obj]) }

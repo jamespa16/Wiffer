@@ -14,7 +14,7 @@ let buildUsage = """
              -m <MiB>          memory for the jobs at once
              -B, --force       ignore the cache
              --toolchain upstream|swallow   --asm clang|swallow   --linker lld|wld   --nolto
-             --compiler upstream|sil-route|sil-route-verified
+             --compiler upstream|sil-route|sil-route-verified   --silopt 0|1|all
              --swift-resources <dir>  --host-embedded <dir>  --limine-share <dir>
     """
 
@@ -61,6 +61,13 @@ struct BuildOptions {
                 let v = try value(a)
                 modes.silVerify = v == "sil-route-verified"
                 modes.silRoute = modes.silVerify ? true : try choose(a, v, "upstream", "sil-route")
+            case "--silopt":
+                switch try value(a) {
+                case "0": modes.silOpt = .none
+                case "1": modes.silOpt = .programs
+                case "all": modes.silOpt = .all
+                default: throw BuildError(message: "bad --silopt: \(args[i]) (0, 1 or all)")
+                }
             case "--swift-resources": resources = try value(a)
             case "--host-embedded": hostEmbedded = try value(a)
             case "--limine-share": limineShare = try value(a)

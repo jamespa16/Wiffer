@@ -476,6 +476,11 @@ private func getHash(
   runsOnHighLevelSil: Bool = false,
   calleeAnalysis: CalleeAnalysis? = nil
 ) -> Int? {
+  switch inst.quickHash {
+  case .ineligible: return nil
+  case .hash(let h): return h
+  case .unknown: break
+  }
   // In OSSA, skip instructions that produce an owned result: replacing them
   // would require inserting copies (via OwnershipRAUW or similar) to maintain
   // ownership correctness. While this is possible, the inserted copies often

@@ -46,6 +46,13 @@ func verifierTests(_ t: Tests) {
     refuse("missing threw flag", "threw flag", sig: CgSignature(.swallow, [CgParam(.i64)], [.i64], canThrow: true)) { f in f.ret([f.arg(0)]) }
     refuse("floats without SSE", "noSSE", noSSE: true) { f in f.ret([f.conv(.fptosi, f.conv(.sitofp, f.arg(0), to: .f64), to: .i64)]) }
     refuse("jump to the entry block", "bad successor") { f in f.jump(0, [f.arg(0), f.arg(1)]) }
+    refuse("two instructions with the same operands in the pool", "shares operands") { f in
+        let b = f.block(), end = f.block(), p = f.param(end, .i64)
+        f.br(f.icmp(.eq, f.arg(0), f.iconst(.i64, 0)), b, [], end, [f.arg(0)])
+        let edge = f.insts[f.insts.count - 1].poolStart + 2
+        f.start(b); f.appendInst(CgInst(op: .jump, type: .void, poolStart: edge, poolCount: 3), 0, .void)
+        f.start(end); f.ret([p])
+    }
     refuse("shift of an i1", "operand types") { f in
         let c = f.icmp(.eq, f.arg(0), f.arg(0))
         f.appendInst(CgInst(op: .shl, type: .i1, a: c, b: c), 1, .i1)

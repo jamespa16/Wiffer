@@ -26,9 +26,6 @@ struct SlwDeclInfo {
     var alignment = 0
     /// Imported from C: size includes tail padding; enums are their raw type.
     var isC = false
-    /// `@_rawLayout(like: T)`, T the type's own parameter of this number; NativeSIL's own
-    /// `rawLayoutLike` goes first.
-    var rawLayoutParameter: Int? = nil
 }
 
 /// How copies and destroys treat a scalar.
@@ -78,6 +75,8 @@ final class SlwLayout {
     let shape: Shape
     let size: Int, align: Int
     let spare: SlwBits
+    /// Of `spare`, those that aren't clear in values: SlwLayouts.metadataIsHigh.
+    var high = SlwBits()
     let xiCount: Int
     let inhabitants: Inhabitants
     var isTrivial = true
@@ -215,7 +214,7 @@ final class SlwLayout {
 struct SlwRecordBuilder {
     var fields: [SlwField] = []
     var size = 0, align = 1
-    var spare = SlwBits()
+    var spare = SlwBits(), high = SlwBits()
     var isDynamic = false
 
     init() {}
@@ -228,6 +227,7 @@ struct SlwRecordBuilder {
         let at = slwAlign(size, l.align)
         if at > size { spare.append((at - size) * 8, set: true) }
         spare.append(l.spare)
+        if !l.high.isZero { high.pad(to: at * 8); high.append(l.high) }
         align = max(align, l.align)
         fields.append(SlwField(offset: at, layout: l))
         size = at + l.size
@@ -239,8 +239,10 @@ struct SlwRecordBuilder {
         if isDynamic { return .dynamic() }
         var best: SlwField? = nil
         for f in fields where f.layout.xiCount > best?.layout.xiCount ?? 0 { best = f }
-        return SlwLayout(.record(fields), size: size, align: align, spare: spare, xiCount: best?.layout.xiCount ?? 0,
-                         best.map { .field($0) } ?? .none)
+        let l = SlwLayout(.record(fields), size: size, align: align, spare: spare, xiCount: best?.layout.xiCount ?? 0,
+                          best.map { .field($0) } ?? .none)
+        l.high = high
+        return l
     }
 }
 
@@ -253,12 +255,15 @@ final class SlwLayouts {
     static let leastValidPointer = 4096
     /// Bits that are always 0 in the address of a heap object.
     static let pointerSpare: UInt64 = 0xFF00_0000_0000_0007
+    /// Those of them that are set in an address of the high half.
+    static let highBits: UInt64 = 0xFF00_0000_0000_0000
 
     unowned(unsafe) let ast: NsilASTContext
     var declInfo: (NominalTypeDecl) -> SlwDeclInfo = { _ in SlwDeclInfo() }
 
     private var cache: [UnsafeMutableRawPointer: SlwLayout] = [:]
     private var classCache: [UnsafeMutableRawPointer: SlwLayout] = [:]
+    var contexts: [[ObjectIdentifier]: SlwLayout] = [:]
     private var inProgress: Set<UnsafeMutableRawPointer> = []
     private var depth = 0
 
@@ -266,6 +271,15 @@ final class SlwLayouts {
     let word: SlwLayout, rawPointer: SlwLayout, heapPointer: SlwLayout, metatype: SlwLayout
     /// The address of an existential's witness table.
     let witnessTable: SlwLayout
+    /// Metadata and witness tables lie in the high half, as in the kernel: bits that are spare
+    /// in their addresses are set. No enum may keep its tag there, which would come out wrong.
+    var metadataIsHigh = false {
+        didSet {
+            if metadataIsHigh == oldValue { return }
+            cache.removeAll(); classCache.removeAll(); contexts.removeAll()
+            for l in [metatype, witnessTable] { l.high = SlwBits(count: 64, metadataIsHigh ? SlwLayouts.highBits : 0) }
+        }
+    }
 
     init(_ ast: NsilASTContext) {
         self.ast = ast
@@ -277,7 +291,8 @@ final class SlwLayouts {
         }
         word = pointer(0, 0, .none)
         rawPointer = pointer(0, 1, .none)
-        metatype = pointer(0, 1, .none)
+        // Metadata is taken to lie where objects do.
+        metatype = pointer(SlwLayouts.pointerSpare, SlwLayouts.leastValidPointer, .none)
         heapPointer = pointer(SlwLayouts.pointerSpare, SlwLayouts.leastValidPointer, .strong)
         witnessTable = pointer(SlwLayouts.pointerSpare, 0, .none)
     }
@@ -407,6 +422,7 @@ final class SlwLayouts {
         spare.append((e.stride - e.size) * 8, set: true)
         spare.append((size - e.stride) * 8, set: false)
         let l = SlwLayout(.array(e, count.a), size: size, align: e.align, spare: spare, xiCount: e.xiCount, .field(SlwField(offset: 0, layout: e)))
+        l.high = e.high
         l.isTrivial = e.isTrivial
         l.isLoadable = e.isLoadable && count.a <= 4096
         return l
@@ -462,6 +478,7 @@ final class SlwLayouts {
         let r = SlwLayout(.scalars(scalars), size: l.size, align: 8, spare: l.spare, xiCount: SlwLayouts.leastValidPointer - (isOptional ? 1 : 0),
                           .pointer(offset: 0, bias: isOptional ? 1 : 0))
         r.isTrivial = ref == .none
+        r.high = l.high
         return r
     }
 
@@ -493,24 +510,24 @@ final class SlwLayouts {
     private func nominal(_ t: BridgedASTType, _ d: NominalTypeDecl) throws(SlwError) -> SlwLayout {
         let info = declInfo(d), traits = d.nsilTraits
         if traits.contains(.unreferenceableStorage) {
-            let i = d.nsilResolve()
-            if i.rawLayoutLike.type == nil, let k = info.rawLayoutParameter, t.node.children.indices.contains(k) {
-                let like = try layout(ast.lower(t.node.children[k], opaquePattern: false))
-                let l = SlwLayout(.opaque, size: like.size, align: like.align, spare: SlwBits(count: like.size * 8))
-                l.isTrivial = false; l.isLoadable = false
-                return l
+            func unknown() -> SlwError { SlwError("the raw layout of " + slwName(t) + " is not known") }
+            guard let raw = d.nsilRawLayout else { throw unknown() }
+            var size = raw.size, align = raw.alignment
+            if raw.like.type != nil {
+                let subs = t.getContextSubstitutionMap()
+                let like = try layout(ast.lower(raw.like.subst(subs), opaquePattern: false))
+                if like.isDynamic { throw unknown() }
+                size = like.size; align = like.align
+                if raw.count.type != nil {
+                    let n = raw.count.subst(subs).node
+                    guard n.kind == .integer, n.a >= 0, n.a <= SlwLayouts.maxSize / max(1, like.stride) else { throw unknown() }
+                    size = like.stride * n.a
+                }
             }
-            guard i.rawLayoutLike.type != nil else { throw SlwError("the raw layout of " + slwName(t) + " is not known") }
-            let subs = t.getContextSubstitutionMap()
-            let like = try layout(ast.lower(i.rawLayoutLike.subst(subs), opaquePattern: false))
-            var size = like.size
-            if i.rawLayoutCount.type != nil {
-                let n = i.rawLayoutCount.subst(subs).node
-                guard n.kind == .integer, n.a >= 0, n.a <= SlwLayouts.maxSize / like.stride else { throw SlwError("the raw layout of " + slwName(t) + " is not known") }
-                size = like.stride * n.a
-            }
-            let l = SlwLayout(.opaque, size: size, align: like.align, spare: SlwBits(count: size * 8))
+            guard size >= 0, size <= SlwLayouts.maxSize, align > 0, align <= 1 << 16, align & (align - 1) == 0 else { throw unknown() }
+            let l = SlwLayout(.opaque, size: size, align: align, spare: SlwBits(count: size * 8))
             l.isTrivial = false; l.isLoadable = false
+            if d.nsilResolve().destructor != nil { l.deinitOf = t }
             return l
         }
         guard d.nsilLayoutIsKnown else { throw SlwError("the layout of " + slwName(t) + " is not known") }
@@ -553,7 +570,11 @@ final class SlwLayouts {
         if info.isC {
             guard d.nsilResolve().rawType.type != nil else { throw SlwError("the raw type of " + slwName(t) + " is not known") }
             l = try layout(d.nsilResolve().rawType)
-        } else { l = try SlwEnum(cases, optimize: !genericPayload).layout() }
+        } else {
+            let e = try SlwEnum(cases, optimize: !genericPayload)
+            if e.usesHighBits { throw SlwError("the enum " + slwName(t) + " keeps its tag in a metatype's or witness table's bits, which are set in the kernel") }
+            l = try e.layout()
+        }
         l.isTrivial = trivial; l.isLoadable = loadable
         return l
     }

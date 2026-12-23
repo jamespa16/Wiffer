@@ -54,7 +54,7 @@ extension BridgedPassContext {
     let callLocation = call.node.nsilLocation
     if mandatoryInline {
       var l = callLocation
-      l.kind = .regular
+      l.kind = .inlined        // diagnostics leave it alone
       cloner.fixedLocation = l
       cloner.leavesOut = [.debugValueInst]      // like a "nodebug" function in C
       cloner.dropsVariables = true
@@ -139,7 +139,10 @@ extension BridgedPassContext {
       let end = Builder(atEndOf: removed, location: location, c).createUnreachable()
       m.move(call.obj, before: end.bridged.obj)
       tail = end
-    } else { m.eraseInst(call.obj) }
+    } else {
+      m.callLog?.inlined = call.obj
+      m.eraseInst(call.obj)
+    }
     let order = cloner.cloneBlocks(from: entry.bridged.obj, to: block.bridged.obj)
     if callee.hasOwnership && !caller.hasOwnership {
       soptLowerClonedOwnership(order.map { BridgedBasicBlock(cloner.blocks[$0]!).block }, in: caller, c)

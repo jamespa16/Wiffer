@@ -1624,6 +1624,7 @@ wbuild jobs <file>            run a job list: `name [after a,b] : command args`
 wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
 wbuild install --previous     exchange the installed pair and the kept one
 -j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
+--compiler upstream|sil-route|sil-route-verified  --silopt 0|1|all (our optimizer passes, with sil-route only)
 ```
 
 ```swift
@@ -1737,11 +1738,32 @@ if let body = sema.checkBody(of: function) { body.nodes; body.children(body.root
 `checkRawValues(of:)`, `checkTopLevel(_:in:)` each give a `SwlBody?`: one flat array of
 `SwlNode`, described kind by kind in `swl_expr_tree.swift`. A node has its kind, flags, type,
 source range and, for a reference, the declaration (`decl`, an index into `sema.decls`) and
-its generic arguments. Every implicit conversion, load and default argument is a node.
+its generic arguments. Every implicit conversion, load and default argument is a node, and
+so is every component of a key path. What a node makes available to the expressions in it (an
+opened existential, a collection's element) is an `openedValue` there.
 Conformances aren't stored: `sema.conformance(of:to:)`. `body.closures` has the captures,
 `body.loops` what a `for` calls, `body.nested` the bodies of local functions.
 `expressionFacts(of:_:body:)` prints a tree. The solver's design notes and limits are at the
 top of `swl_expr.swift`.
+
+### silgen
+
+Swallow's checked trees to raw SIL in `nativesil`, as `swiftc -emit-silgen` makes it
+(SELF_HOST_ROADMAP.md SH9). DEPS `swallow nativesil`, I/O-free, marked `SLOW`. In development:
+the known gaps, some of them wrong code without a message, are in `lib/silgen/README.md`.
+
+```swift
+let e = SgnEmitter(sema, moduleName: "main")
+e.stack = 8 << 20              // of the thread it runs on; 1 MiB if not set
+e.emitModule(main: file)       // e.module: NsilModule; e.errors: what couldn't be made, and where
+```
+
+- `beginLibrary()` and `load(_:)` make a library's functions one by one, on demand. Nothing may
+  use the module after its `SgnEmitter` is gone.
+- It recurses on the depth of expressions; with half of `stack` used the program is an error
+  with a place.
+- Host tools: `tools/swallow/silgen/` (`build.sh`; `compare.py ours.sil theirs.sil` against
+  `swiftc`), and `tools/swallow/compile/` (source to object with our own passes and back end).
 
 ### nativesil
 
@@ -1827,7 +1849,10 @@ manager.errors                                                              // w
 ```
 
 There is one inliner, `context.inlineFunction(apply:mandatoryInline:)`. `SoptOptions` for
-Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`.
+Embedded without `sil-opt`'s habits: `isEmbedded`, `linkedFunctions`, `preservesDebugInfo`;
+`dropsDebugInfo` erases debug variables as soon as a body is loaded, which changes no code.
+With `manager.watchesCalls = true`, `manager.lostCalls` lists the calls that a pass erased
+without a reason.
 
 ### sillower
 
@@ -1849,10 +1874,14 @@ The SIL loader must outlive the `SlwModule`. Layouts are upstream's, bit for bit
 roots, and what other objects may have a copy of is weak.
 Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
 - `silroute layouts|object|missing|ops|check`. `object` takes `kernel`, `--verify`
-  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--separate` and `--decls <module.sil>`. `check <sil>
+  (`sldVerify` on every body), `--optimize` (`silopt` first; build with `--silopt`), `--outline <file>`,
+  `--inline` (the back end's inliner), `--separate` and `--decls <module.sil>`. `check <sil>
   <program> [entry]` looks for functions the program uses that aren't in it.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
-  in the x86 interpreter.
+  in the x86 interpreter; `--profile <file>` counts instructions, and `run/profile.py` compares
+  the counts of two builds by function.
+- `boxes.py`: what each box and closure has to release (`SILROUTE_BOXES=<file> silroute object`)
+  against the code of its destroyer.
 - `layout_oracle.py` (layouts against `swiftc`), `answers.sh` (programs built both ways).
 
 `tools/swallow/embedded/run.py <workdir> [--update] [--onone] [name...]` does the same for
@@ -1895,10 +1924,18 @@ try m.compile(f); let elf = try m.finish()      // m.trapSites, m.stats; throws(
   stack: begin and end must nest.
 - `cgVerify` checks IR, `cgDump` prints it, `cgClassifyC` is SysV's struct
   classification. An independent checker (`check`, on in the tests) proves each
-  register allocation. No debug or unwind info, no IR optimisation.
+  register allocation. No debug or unwind info.
+- **Optimiser:** on by default. `CgOptions`: `optimize` (values, branches, slots, loads and
+  stores), `mergeTails` (equal ends of blocks), `mergeFunctions` (equal functions share one
+  address), `frameBaseUses`; `inline` with `inlineLimits` is off, and compiles nothing
+  before `finish()`. `m.unreached` lists the references that were proved unreachable.
+- Hints for it: `f.store(..., padding: n)` may also write the `n` bytes behind (nobody may
+  read them until they are written again), `f.assumeNonNegative(v)`,
+  `f.slot(..., temporary: true)`.
+- Each instruction owns its operands in the pool; `cgVerify` refuses shared ones.
 - `lib/asm`'s `AsmEmitter` and object writer (`emit.swift`, `objwriter.swift`) are
-  the binary encoder under it.
-- Tests: `CG_SEED CG_COUNT CG_SIZE CG_DUMP CG_TRACE CG_QEMU CG_DAMAGE`;
+  the binary encoder under it; `mergeTails()`, then `threadJumps()`, before its `finish()`.
+- Tests: `CG_SEED CG_COUNT CG_SIZE CG_DUMP CG_TRACE CG_QEMU CG_NOQEMU CG_DAMAGE`;
   `fixtures/src/gen.sh` rebuilds the clang fixtures.
 
 ---

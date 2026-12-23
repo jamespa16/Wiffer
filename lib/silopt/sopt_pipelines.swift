@@ -16,11 +16,13 @@ public struct SoptPipeline {
 }
 
 public enum SoptPipelines {
+  /// The module is canonical SIL after it.
+  static let mandatory = "Mandatory Diagnostic Passes + Enabling Optimization Passes"
   /// After SILGen: raw SIL to canonical SIL (getDiagnosticPassPipeline).
   public static func diagnostic(optimizing: Bool) -> [SoptPipeline] {
     var p = [
       SoptPipeline("SILGen Passes", ["silgen-cleanup", "lifetime-dependence-insertion", "lifetime-dependence-scope-fixup"]),
-      SoptPipeline("Mandatory Diagnostic Passes + Enabling Optimization Passes", [
+      SoptPipeline(mandatory, [
         "mark-never-written-mutable-closure-boxes-as-immutable", "diagnose-invalid-escaping-captures",
         "sil-reference-binding-transform", "nested-semantic-function-check", "capture-promotion",
         "access-enforcement-selection", "mandatory-allocbox-to-stack", "diagnose-static-exclusivity", "noreturn-folding",
@@ -154,7 +156,14 @@ extension SoptPassManager {
       for n in p.passes {
         if let x = all.first(where: { $0.name == n }) { passes.append(x) } else if !missing.contains(n) { missing.append(n) }
       }
+      isMandatoryPipeline = module.stage == .Raw || !module.optimizes
       run(passes)
+      isMandatoryPipeline = false
+      // What runSILDiagnosticPasses does at its end.
+      if p.name == SoptPipelines.mandatory && module.stage == .Raw {
+        module.stage = .Canonical
+        for f in module.functions where f.bridged.node.nsilStage == 0 { f.bridged.node.nsilStage = 1 }
+      }
     }
     return missing
   }

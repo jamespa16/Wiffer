@@ -3,14 +3,19 @@
 
 private func usage() -> Int32 {
     print("usage: silroute layouts <stdlib.decls> <file.sil> <out>    writes out.query.sil and out.expect (layout_oracle.py)")
-    print("       silroute object <stdlib.decls> <file.sil> <out.o> [kernel] [--verify] [--optimize] [--separate] [--decls <module.sil>]...")
+    print("       silroute object <stdlib.decls> <file.sil> <out.o> [kernel] [--verify] [--optimize | --silgen <Swift.sil>] [--outline <out>] [--separate] [--inline] [--decls <module.sil>]...")
     print("           kernel: SlwOptions.kernel; --verify: every body goes through sldVerify first;")
     print("           --separate: other objects of the program have Swift code too (SlwOptions.separate);")
     print("           --optimize: lib/silopt first, for what swiftc prints with -disable-sil-perf-optzns;")
-    print("           --decls: a module that this one imports")
+    print("           --silgen: lib/silopt's -Onone passes first, for what swiftc prints with -emit-silgen; Swift.sil: the library's functions;")
+    print("           --outline: writes what is left after either, for `check`;")
+    print("           --decls: a module that this one imports; --inline: CgOptions.inline, what went away is in out.o.inlined")
     print("       silroute missing <stdlib.decls> <file.sil>         what can't be lowered yet, over all functions")
     print("       silroute ops <stdlib.decls> <file.sil>             how often each instruction and builtin occurs")
-    print("       silroute check <file.sil> <program> [entry]        whether all that the program uses is in it (entry: main)")
+    print("       silroute check <file.sil> <program> [entry]        whether all that the program uses is in it (entry: main);")
+    print("           an optimized program: the file of --outline;")
+    print("           what program.o.inlined names is looked for in its callers' code; program.o.unreached has a line")
+    print("           caller<tab>callee for each function whose uses in a caller were all proven unreachable")
     return 2
 }
 
@@ -22,15 +27,19 @@ func slrMain(_ argc: Int32, _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CC
     switch args[1] {
     case "layouts" where args.count == 5: return slrLayouts(library: args[2], sil: args[3], out: args[4]) ? 0 : 1
     case "object" where args.count >= 5:
-        var options = SlwOptions(), verify = false, optimize = false, separate = false, modules: [String] = [], k = 5
+        var options = SlwOptions(), verify = false, optimize = false, silgen: String? = nil, outline: String? = nil, separate = false, inline = false
+        var modules: [String] = [], k = 5
         while k < args.count {
             if args[k] == "kernel" { options = .kernel } else if args[k] == "--verify" { verify = true } else if args[k] == "--separate" { separate = true }
-            else if args[k] == "--optimize" { optimize = true }
+            else if args[k] == "--optimize" { optimize = true } else if args[k] == "--inline" { inline = true }
+            else if args[k] == "--silgen", k + 1 < args.count { k += 1; silgen = args[k] }
+            else if args[k] == "--outline", k + 1 < args.count { k += 1; outline = args[k] }
             else if args[k] == "--decls", k + 1 < args.count { k += 1; modules.append(args[k]) } else { return usage() }
             k += 1
         }
-        options.separate = separate
-        return slrObject(library: args[2], sil: args[3], out: args[4], options, modules: modules, verify: verify, optimize: optimize) ? 0 : 1
+        if optimize && silgen != nil { return usage() }
+        options.separate = separate; options.codegen.inline = inline
+        return slrObject(library: args[2], sil: args[3], out: args[4], options, modules: modules, verify: verify, optimize: optimize, outline: outline, silgen: silgen) ? 0 : 1
     case "missing" where args.count == 4: return slrObject(library: args[2], sil: args[3], out: nil) ? 0 : 1
     case "ops" where args.count == 4: return slrOps(library: args[2], sil: args[3]) ? 0 : 1
     case "check" where args.count == 4 || args.count == 5: return slrCheck(sil: args[2], elf: args[3], entry: args.count == 5 ? args[4] : "main") ? 0 : 1

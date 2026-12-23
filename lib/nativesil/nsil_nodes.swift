@@ -10,6 +10,7 @@ enum NsilNodeKind: UInt8 {
 }
 
 /// Everything that a NodeSet can contain: values and instructions.
+@_semantics("arc.immortal")
 public class NsilValueNode: NsilObject {
   final var nodeKind = NsilNodeKind.instruction
   /// BridgedValue.Ownership of arguments, undef, and forwarding instructions.
@@ -24,6 +25,14 @@ public class NsilValueNode: NsilObject {
   // SILNode::customBits and lastInitializedBitfieldID: nsil_sets.swift.
   final var setBits: UInt32 = 0
   final var setID: UInt32 = 0
+
+  /// ValueBase::unsafelyEliminateMoveOnlyWrapper. True if the type had one.
+  public final func nsilRemoveWrapper() -> Bool {
+    let new = nsilValueType.nsilWithoutWrapper
+    if new.opaqueValue == nsilValueType.opaqueValue { return false }
+    nsilValueType = new
+    return true
+  }
 }
 
 /// Bits 0-7 are common to all nodes; the others belong to the instruction kind
@@ -174,6 +183,7 @@ public class NsilInstNode: NsilValueNode {
   final var extra: NsilInstExtra? = nil
 }
 
+@_semantics("arc.immortal")
 public class NsilBlockNode: NsilObject {
   final var nsilNext: SwiftObject? = nil
   final var nsilPrevious: SwiftObject? = nil
@@ -273,7 +283,7 @@ extension NsilModule {
   private func freeOperands(_ n: NsilInstNode) {
     guard let ops = n.nsilOperands else { return }
     for i in 0 ..< Int(n.numOperands) { (ops + i).unlink() }
-    operandPool.deallocate(ops, Int(n.numOperands))
+    deletedOperands.append((ops, Int(n.numOperands)))   // a pass may still hold one of them
     n.nsilOperands = nil
     n.numOperands = 0
   }
@@ -283,7 +293,9 @@ extension NsilModule {
   func eraseInst(_ p: SwiftObject) {
     let n = nsilInst(p)
     if n.flags.isDeleted { return }
+    if let l = callLog, n.nsilKind.isFullApply { l.erase(p, n) }
     dropReferences(n)
+    noteDeleted(in: n.parent, isBlock: false)
     removeFromBlock(p, keepLinks: true)
     n.flags.isDeleted = true
     deleted.append(p)
@@ -320,10 +332,13 @@ extension NsilModule {
   /// Frees deleted instructions, blocks and arguments. No pass may be running.
   public func flushDeleted() {
     hasErasedFunctions = false
+    forgetDeleted()
     for p in deleted { freeInst(p) }
     deleted.removeAll()
     for p in deletedValues { nsilFree(p) }
     deletedValues.removeAll()
+    for (ops, count) in deletedOperands { operandPool.deallocate(ops, count) }
+    deletedOperands.removeAll()
   }
 
   // MARK: Instruction lists
@@ -429,8 +444,11 @@ extension NsilModule {
   /// defines must be gone.
   func eraseBlock(_ p: SwiftObject) {
     // Users come after definitions, so go backwards.
+    callLog?.blocksInErasure += 1
     var i = nsilBlock(p).last
     while let q = i { i = nsilInst(q).nsilPrevious; eraseInst(q) }
+    callLog?.blocksInErasure -= 1
+    noteDeleted(in: p, isBlock: true)
     deletedValues += nsilBlock(p).nsilArguments
     nsilBlock(p).nsilArguments = []
     removeBlock(p)

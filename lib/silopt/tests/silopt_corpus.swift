@@ -5,11 +5,13 @@
 //   SILOPT_DECLS=Swift.decls    the standard library's declarations; the trimmed ones otherwise
 //   SILOPT_STDLIB=Swift.sil    its functions, for passes that load what they need
 //   SILOPT_PASSES=a,b+c         passes to run, `+` for several on the same copy; else all
-//                               @diagnostic, @performance, @lowering: all of a pipeline that is here
+//                               @diagnostic, @onone, @performance, @lowering: all of a pipeline that is here
 //   SILOPT_LINK=names           as the frontend links Embedded Swift (sil-opt doesn't): with these functions of the
 //                               runtime; prints the functions that there are at the end
 //   SILOPT_OVERLOAD=a,b         where the text leaves open which requirement is meant: the one whose witness has
 //                               `a` in its name, or else `b` (sil-opt reads the text, too, and has its own choice)
+//   SILOPT_OUT=path             writes the module afterwards
+//   SILOPT_ONONE=1              passes alone, but with the options of -Onone (@onone has them)
 //   SILOPT_ORACLE=path          also runs upstream's sil-opt and compares the functions
 
 private struct StCorpusSum {
@@ -30,6 +32,7 @@ private func stExpand(_ names: [String]) -> [String] {
         let all: [SoptPipeline]
         switch n {
         case "@diagnostic": all = SoptPipelines.diagnostic(optimizing: true)
+        case "@onone": all = SoptPipelines.diagnostic(optimizing: false)
         case "@performance": all = SoptPipelines.performance()
         case "@lowering": all = SoptPipelines.lowering()
         default: return [n]
@@ -52,6 +55,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             options.isEmbedded = true
             options.linkedFunctions = linked.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
         }
+        if run.passes.contains("@onone") || getenv("SILOPT_ONONE") != nil { options.preservesDebugInfo = true; options.isEmbedded = true }
         if let o = getenv("SILOPT_OVERLOAD") {
             let words = String(cString: o).split(separator: ",").map { Array($0.utf8) }
             l.module.overloadChooser = { found in
@@ -59,6 +63,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
                 return nil
             }
         }
+        options.enableStackProtection = false      // the driver asks for it on other systems only
+        if getenv("SILOPT_VERBOSE") != nil { l.module.ast.diagnosticHandler = { print("    \($0.message)") } }
         let m = SoptPassManager(l.module, options)
         // Functions that are wrong before the pass say nothing about it.
         var wrong: Set<String> = []
@@ -66,6 +72,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
         m.clearErrors()
         bodies?.attach(m, l)
         defer { bodies?.detach() }
+        m.watchesCalls = true
         var start = 0, changed: Set<String> = []
         r.before += stInstructions(l.module)
         m.willRun = { _, _ in start = Int(clock()) }
@@ -74,7 +81,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if !isChanged { return }
             if let f { changed.insert(f.name.string); m.verify(f) } else { changed.insert("module"); m.verifyModule() }
         }
-        for u in m.run(named: stExpand(run.passes)) { r.example = "no pass " + u; r.bad += 1 }
+        if run.passes == ["@onone"] { print("    not here: " + m.run(pipelines: SoptPipelines.diagnostic(optimizing: false)).joined(separator: " ")) }
+        else { for u in m.run(named: stExpand(run.passes)) { r.example = "no pass " + u; r.bad += 1 } }
         r.files += 1
         if let b = bodies, b.loaded + b.errors.count > 0 {
             print("    \(r.name): \(b.loaded) functions of the library loaded, \(b.errors.count) errors \(b.errors.first ?? "")")
@@ -87,7 +95,19 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if r.example.isEmpty { r.example = "\(path.split(separator: "/").last!) @\(e.function): \(e.message)" }
             if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.function): \(e.message)") }
         }
+        for e in m.lostCalls {
+            r.bad += 1
+            if r.example.isEmpty { r.example = "\(path.split(separator: "/").last!) @\(e.caller): lost a call of @\(e.callee)" }
+            if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.caller): lost a call of @\(e.callee)") }
+        }
         if linked != nil { for f in l.module.functions { print("    \(f.isDefinition ? "has" : "declares") \(f.name.string)") } }
+        if let out = getenv("SILOPT_OUT") {
+            let printer = SldPrinter(l)
+            printer.printsTypes = true
+            _ = hostWriteFile(String(cString: out), printer.text(declarations: items.filter { i in
+                switch i { case .declaration, .imports: return true; default: return false }
+            }))
+        }
         guard let tool = getenv("SILOPT_ORACLE") else { return }
         let theirs = stOracle(String(cString: tool), path, run, library, input), (ours, names) = stBodiesAndNames(l, input)
         if theirs.functions.isEmpty { print("    \(r.name): \(theirs.problem)"); return }
@@ -151,6 +171,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
         for (i, g) in groups.enumerated() {
             host_guard_label("silopt: \(g[0]) on \(path)")
             run.passes = g
+            run.declaresVariables = g == ["@onone"] || getenv("SILOPT_ONONE") != nil
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
                              "-wmo", "-module-name", run.moduleName, "%s",
                              // Raw SIL leaks in blocks that end in unreachable; our verifiers know that.

@@ -129,8 +129,9 @@ func soptInlineCost(_ i: BridgedInstruction) -> Int {
   case .beginAccessInst: return i.getAs(BeginAccessInst.self).enforcement == .dynamic ? 1 : 0
   case .endAccessInst: return i.getAs(EndAccessInst.self).beginAccess.enforcement == .dynamic ? 1 : 0
   case .metatypeInst: return i.getAs(MetatypeInst.self).type.bridged.ast.getRepresentationOfMetatype() == .Thin ? 0 : 1
-  // Free in an empty block.
-  case .branchInst: return i.node.nsilPrevious == nil ? 0 : 1
+  // Free in an empty block, upstream. There a debug_value is enough to make a block not empty, and
+  // that is what the limits are made for: without debug_values far more would be inlined.
+  case .branchInst: return i.node.nsilPrevious == nil && !i.node.module!.lacksDebugInfo ? 0 : 1
   case .builtinInst:
     switch i.BuiltinInst_getID() {
     case .OnFastPath, .Expect: return 0

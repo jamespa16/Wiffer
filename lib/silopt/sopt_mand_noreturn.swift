@@ -37,17 +37,21 @@ extension Instruction {
 }
 
 /// recursivelyDeleteTriviallyDeadInstructions with `force`: these, and what is dead without them.
-func soptDeleteAll(_ all: [Instruction], _ c: FunctionPassContext) {
-  var now = Array(all.reversed()), known: Set<SwiftObject> = []
+/// `areUnreachable`: nothing reaches these, so calls among them aren't lost.
+func soptDeleteAll(_ all: [Instruction], areUnreachable: Bool = false, _ c: FunctionPassContext) {
+  var now = Array(all.reversed()), known: Set<SwiftObject> = [], areUnreachable = areUnreachable
   for i in now { known.insert(SwiftObject(i)) }
   while !now.isEmpty {
     var operands: [Instruction] = []
+    if areUnreachable { c._bridged.erasesUnreachable(true) }
     for i in now where !i.isDeleted {
       nsilSalvageDebugInfo(i.bridged)
       for o in i.operands { if let d = o.value.definingInstruction, !known.contains(SwiftObject(d)) { operands.append(d) } }
       for r in i.results { while let u = r.uses.first { c.erase(instruction: u.instruction, salvageDebugInfo: false) } }
       c.erase(instruction: i, salvageDebugInfo: false)
     }
+    if areUnreachable { c._bridged.erasesUnreachable(false) }
+    areUnreachable = false      // their operands may be made where something gets to
     now = []
     for d in operands where !d.isDeleted && d.soptIsTriviallyDead(preservingDebugInfo: true) {
       if known.insert(SwiftObject(d)).inserted { now.append(d) }
@@ -55,9 +59,9 @@ func soptDeleteAll(_ all: [Instruction], _ c: FunctionPassContext) {
   }
 }
 
-/// Deletes what comes after a call that doesn't return. That call, and whether a warning
+/// Deletes what comes after a call that doesn't return. Where that is, and whether a warning
 /// was given.
-func soptFoldNoReturn(_ block: BasicBlock, _ c: FunctionPassContext) -> (call: Instruction, isDiagnosed: Bool)? {
+func soptFoldNoReturn(_ block: BasicBlock, _ c: FunctionPassContext) -> (call: Location, isDiagnosed: Bool)? {
   var call = soptPrecedingNoReturn(block), dead: [Instruction] = [], isDiagnosed = false
   for i in block.instructions {
     guard let call else {
@@ -67,8 +71,8 @@ func soptFoldNoReturn(_ block: BasicBlock, _ c: FunctionPassContext) -> (call: I
     dead.append(i)
     if !isDiagnosed && soptIsWorthWarning(i, call) {
       isDiagnosed = true
-      c.diagnosticEngine.diagnose(.unreachable_code, at: i.location)
-      c.diagnosticEngine.diagnose(.call_to_noreturn_note, at: call.location)
+      block.parentFunction.soptDiagnose(.unreachable_code, at: i.location)
+      block.parentFunction.soptDiagnose(.call_to_noreturn_note, at: call.location)
     }
     for r in i.results {
       for u in Array(r.uses) where u.instruction.parentBlock != block { u.set(to: Undef.get(type: r.type, c), c) }
@@ -77,10 +81,11 @@ func soptFoldNoReturn(_ block: BasicBlock, _ c: FunctionPassContext) -> (call: I
   guard let call else { return nil }
   // The terminator says as much as this one.
   if let b = call as? BuiltinInst, b.id == .Unreachable { dead.append(b) }
+  let place = call.location
   let location = Location(bridged: BridgedLocation.getArtificialUnreachableLocation().withScopeOf(call.location.bridged))
-  soptDeleteAll(dead, c)
+  soptDeleteAll(dead, areUnreachable: true, c)
   Builder(atEndOf: block, location: location, c).createUnreachable()
-  return (call, isDiagnosed)
+  return (place, isDiagnosed)
 }
 
 private func soptIsWorthWarning(_ i: Instruction, _ call: Instruction) -> Bool {
@@ -92,6 +97,7 @@ private func soptIsWorthWarning(_ i: Instruction, _ call: Instruction) -> Bool {
   default: break
   }
   if call.location.bridged.location.kind != .regular { return false }
+  if call.parentFunction.soptSourceNode(call.location)?.kind == .explicitCast { return false }
   // The compiler has put that call where the function isn't available.
   if let a = call as? ApplyInst, a.hasSemanticsAttribute("unavailable_code_reached") { return false }
   return true
