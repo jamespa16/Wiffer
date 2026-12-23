@@ -110,7 +110,15 @@ func errorTests(_ t: Tests, _ library: Library) {
     func f(_ body: String, _ type: String = "() -> ()", _ arguments: String = "") -> String {
         start + "sil @f : $@convention(thin) " + type + " {\nbb0" + (arguments.isEmpty ? "" : "(" + arguments + ")") + ":\n" + body + "\n}\n"
     }
+    func raw(_ what: String) -> String {
+        let all = f("  %0 = alloc_stack $R\n  dealloc_stack %0\n  %2 = tuple ()\n  return %2")
+        return start + "@_rawLayout(" + what + ") struct R : ~Copyable { }\n" + String(all.dropFirst(start.count))
+    }
     let cases: [(String, String)] = [
+        (raw("size: 12, alignment: 4"), ""),
+        (raw("size: 0, alignment: 1"), ""),
+        (raw("like: Int32"), ""),
+        (raw("size: 12, alignment: 3"), "f: alloc_stack: the raw layout of R is not known"),
         (f("  %0 = tuple ()\n  return %0"), ""),
         (f("  unreachable"), ""),
         (f("  strong_retain %0\n  %2 = tuple ()\n  return %2", "(@guaranteed C) -> ()", "%0 : $C"), ""),
