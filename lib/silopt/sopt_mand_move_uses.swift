@@ -194,7 +194,7 @@ extension SoptPartCounts {
 
   /// The addresses of the parts, as few as possible. Those that make them are inserted.
   mutating func addresses(of parts: SoptParts, in root: Value, _ b: Builder, _ c: FunctionPassContext) -> [(address: Value, parts: Range<Int>)]? {
-    var r: [(Value, Range<Int>)] = [], work: [(Value, Range<Int>)] = [(root, 0 ..< parts.count)]
+    var r: [(address: Value, parts: Range<Int>)] = [], work: [(address: Value, parts: Range<Int>)] = [(root, 0 ..< parts.count)]
     while let (v, range) = work.popLast() {
       let n = range.count(where: { parts.contains($0) })
       if n == 0 { continue }
