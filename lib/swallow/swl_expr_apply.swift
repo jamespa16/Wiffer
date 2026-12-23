@@ -546,8 +546,10 @@ extension SwlExprChecker {
     /// The base of a member of what is in it.
     private func open(_ base: Int32, _ type: SwlType, _ d: SwlDecl, _ key: Int32) -> Int32 {
         var place = base
-        let isChanged = d.kind == .function ? d.modifiers.contains(.mutating) : hasMutatingGetter(d) || isSettable(d, self.type(base), base) && hasMutatingSetter(d)
-        if !isLValue(self.type(base)) || !isChanged || sema.isClassType(type) { place = rvalue(node: base) }
+        // A place stays one for storage, whatever its accessors are, if what declares it has values.
+        let isValue = d.kind == .function ? !d.modifiers.contains(.mutating) : d.kind == .initializer
+        let isObject = d.nominalParent.map { p in p.kind == .class || p.kind == .protocol && sema.signature(of: p)?.isClass(types.param(0, 0)) == true } ?? false
+        if !isLValue(self.type(base)) || isValue || isObject { place = rvalue(node: base) }
         let t = self.type(place), isMeta = types.kind(rvalue(t)) == .existentialMetatype
         opened[key, default: []].append((place, type))
         let inner = isMeta ? types.metatype(type) : type

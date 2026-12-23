@@ -200,6 +200,8 @@ extension SwlSema {
             case .enumPattern: out = [n.decl >= 0 ? types.text(decls[Int(n.decl)].name) : "?"]
             case .tap, .interpolatedString: break
             case .matchVariable: out = ["$match"]
+            // Whether it is opened as a value that was read from a place.
+            case .openExistential: if body[n.first].kind == .load { out.append("loaded") }
             default: if n.decl >= 0 { out = [refText(decls[Int(n.decl)], n.subs)] }
             }
             if n.flags.contains(.direct) { out.append("direct") }
