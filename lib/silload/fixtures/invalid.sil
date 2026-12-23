@@ -1,5 +1,5 @@
 // Functions that load and are wrong. The line before each says what sldVerify finds first.
-// sil-opt rejects them too, many already when it reads them.
+// sil-opt rejects them too, many already when it reads them; but not those after "destroyed twice".
 
 sil_stage canonical
 
@@ -681,6 +681,54 @@ sil [ossa] @phi_ownership : $@convention(thin) (@owned C) -> () {
 bb0(%0 : @owned $C):
   br bb1(%0)
 bb1(%1 : @guaranteed $C):
+  %r = tuple ()
+  return %r
+}
+
+// MARK: destroyed twice: an enum with a trivial case, about which upstream says nothing
+
+// bb0 #3 destroy_addr: the memory of alloc_stack at bb0 #0 was destroyed or taken before
+sil [ossa] @enum_twice : $@convention(thin) (@owned E) -> () {
+bb0(%0 : @owned $E):
+  %1 = alloc_stack $E
+  store %0 to [init] %1
+  destroy_addr %1
+  destroy_addr %1
+  dealloc_stack %1
+  %r = tuple ()
+  return %r
+}
+
+// bb3 #0 destroy_addr: the memory of alloc_stack at bb0 #0 was destroyed or taken before
+sil [ossa] @enum_twice_on_one_way : $@convention(thin) (@owned E, Builtin.Int1) -> () {
+bb0(%0 : @owned $E, %1 : $Builtin.Int1):
+  %2 = alloc_stack $E
+  store %0 to [init] %2
+  cond_br %1, bb1, bb2
+bb1:
+  destroy_addr %2
+  br bb3
+bb2:
+  br bb3
+bb3:
+  destroy_addr %2
+  dealloc_stack %2
+  %r = tuple ()
+  return %r
+}
+
+// bb0 #7 destroy_addr: the memory of tuple_element_addr at bb0 #1 was destroyed or taken before
+sil [ossa] @enum_in_tuple : $@convention(thin) (@owned E, @owned C) -> () {
+bb0(%0 : @owned $E, %1 : @owned $C):
+  %2 = alloc_stack $(E, C)
+  %3 = tuple_element_addr %2, 0
+  %4 = tuple_element_addr %2, 1
+  store %0 to [init] %3
+  store %1 to [init] %4
+  %7 = load [take] %3
+  destroy_value %7
+  destroy_addr %2
+  dealloc_stack %2
   %r = tuple ()
   return %r
 }

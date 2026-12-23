@@ -3,6 +3,8 @@
 // through a function in ownership form (MemoryLifetimeVerifier.cpp, MemoryLocations.cpp and
 // BitDataflow.cpp). Only memory that no unknown instruction uses is looked at: with one of
 // those, a location is left out as a whole.
+// Upstream counts an enum as trivial if one of its cases is, and says nothing if it is destroyed
+// twice. Here what was destroyed or taken on some way must not be destroyed again.
 
 struct SldBits: Equatable {
     var words: [UInt64]
@@ -251,6 +253,11 @@ extension SldVerifier {
     }
 }
 
+private struct SldMemoryState: Equatable {
+    /// What is initialised on every way here, and what was destroyed or taken on some way.
+    var full: SldBits, gone: SldBits
+}
+
 private struct SldMemoryCheck {
     let v: SldVerifier
     let function: Function
@@ -258,6 +265,8 @@ private struct SldMemoryCheck {
     /// Memory that store_borrow writes to.
     var borrowed = SldBits()
     var nonTrivial = SldBits()
+    /// Enums, too, that have a trivial case.
+    var destroyable = SldBits()
     let effects = Function.nsilEffectFunctions()
 
     init(_ v: SldVerifier) {
@@ -291,11 +300,11 @@ private struct SldMemoryCheck {
             locations.clear()
             for s in local[k] { locations.add(s) }
             if locations.all.isEmpty { continue }
-            nonTrivial = locations.nonTrivial()
+            findNonTrivial()
             borrowed = SldBits(count: locations.all.count)
             for i in b.instructions { if let s = i as? StoreBorrowInst { borrow(s) } }
-            var bits = SldBits(count: locations.all.count)
-            check(k, b, &bits)
+            var state = SldMemoryState(full: SldBits(count: locations.all.count), gone: SldBits(count: locations.all.count))
+            check(k, b, &state)
         }
     }
 
@@ -303,38 +312,42 @@ private struct SldMemoryCheck {
 
     private mutating func wholeFunction() {
         let n = locations.all.count, blocks = Array(function.blocks)
-        nonTrivial = locations.nonTrivial()
+        findNonTrivial()
         borrowed = SldBits(count: n)
         for b in blocks { for i in b.instructions { if let s = i as? StoreBorrowInst { borrow(s) } } }
-        var start = SldBits(count: n)
+        let none = SldBits(count: n), all = SldBits(count: n, all: true)
+        var start = SldMemoryState(full: none, gone: none)
         for a in function.arguments where a.convention != .indirectOut { set(&start, a) }
-        var entry = [SldBits](repeating: SldBits(count: n, all: true), count: blocks.count), exit = entry
+        var entry = [SldMemoryState](repeating: SldMemoryState(full: all, gone: none), count: blocks.count), exit = entry
         entry[0] = start
         let order = v.order()
-        var gen = [SldBits](repeating: SldBits(count: n), count: blocks.count), kill = gen
+        // What each block does to nothing and to everything: a bit doesn't depend on another one.
+        var least = [SldMemoryState](repeating: SldMemoryState(full: none, gone: none), count: blocks.count)
+        var most = [SldMemoryState](repeating: SldMemoryState(full: all, gone: all), count: blocks.count)
         for k in order {
-            // What the block does to nothing and to everything.
-            var none = SldBits(count: n), all = SldBits(count: n, all: true)
-            transfer(k, blocks[k], &none)
-            transfer(k, blocks[k], &all)
-            gen[k] = none; kill[k] = SldBits(count: n, all: true).subtracting(all)
+            transfer(k, blocks[k], &least[k])
+            transfer(k, blocks[k], &most[k])
         }
         var changes = true, first = true
         while changes {
             changes = false
             for k in order {
-                var bits = k == 0 ? start : SldBits(count: n, all: true)
-                for p in v.predecessors[k] where v.reachable[p] { bits.formIntersection(exit[p]) }
-                if !first && bits == entry[k] { continue }
+                var state = k == 0 ? start : SldMemoryState(full: all, gone: none)
+                for p in v.predecessors[k] where v.reachable[p] {
+                    state.full.formIntersection(exit[p].full)
+                    state.gone.formUnion(exit[p].gone)
+                }
+                if !first && state == entry[k] { continue }
                 changes = true
-                entry[k] = bits
-                bits.formUnion(gen[k]); bits.subtract(kill[k])
-                exit[k] = bits
+                entry[k] = state
+                state.full.formIntersection(most[k].full); state.full.formUnion(least[k].full)
+                state.gone.formIntersection(most[k].gone); state.gone.formUnion(least[k].gone)
+                exit[k] = state
             }
             first = false
         }
 
-        var atReturn = SldBits(count: n), atThrow = atReturn
+        var atReturn = SldMemoryState(full: none, gone: none), atThrow = atReturn
         for a in function.arguments {
             switch a.convention {
             case .indirectInout, .indirectInGuaranteed: set(&atReturn, a); set(&atThrow, a)
@@ -343,46 +356,55 @@ private struct SldMemoryCheck {
             }
         }
         for k in order where !v.isDeadEnd[k] {
-            var bits = entry[k]
-            check(k, blocks[k], &bits)
+            var state = entry[k]
+            check(k, blocks[k], &state)
             for p in v.predecessors[k] where v.reachable[p] {
-                let e = exit[p]
-                let differs = entry[k].subtracting(e), other = e.subtracting(entry[k])
+                let e = exit[p].full
+                let differs = entry[k].full.subtracting(e), other = e.subtracting(entry[k].full)
                 var both = differs; both.formUnion(other)
                 fail(both.intersection(nonTrivial), "is initialised on one way to bb\(k) and not on another", at: blocks[p].terminator, notTrivialEnums: true)
             }
             let t = blocks[k].terminator
             switch t.bridged.node.nsilKind {
             case .returnInst, .returnBorrowInst, .unwindInst:
-                fail(atReturn.subtracting(exit[k]), "is not initialised at the return", at: t)
-                fail(exit[k].subtracting(atReturn).intersection(nonTrivial), "is still initialised at the return", at: t, notTrivialEnums: true)
+                fail(atReturn.full.subtracting(exit[k].full), "is not initialised at the return", at: t)
+                fail(exit[k].full.subtracting(atReturn.full).intersection(nonTrivial), "is still initialised at the return", at: t, notTrivialEnums: true)
             case .throwInst, .throwAddrInst:
-                fail(atThrow.subtracting(exit[k]), "is not initialised at the throw", at: t)
-                fail(exit[k].subtracting(atThrow).intersection(nonTrivial), "is still initialised at the throw", at: t, notTrivialEnums: true)
+                fail(atThrow.full.subtracting(exit[k].full), "is not initialised at the throw", at: t)
+                fail(exit[k].full.subtracting(atThrow.full).intersection(nonTrivial), "is still initialised at the throw", at: t, notTrivialEnums: true)
             default: break
             }
         }
     }
 
-    private func set(_ b: inout SldBits, _ a: Value) { if let l = locations[a] { b.formUnion(locations.all[l].parts) } }
-    private func clear(_ b: inout SldBits, _ a: Value) { if let l = locations[a] { b.subtract(locations.all[l].parts) } }
+    private func set(_ s: inout SldMemoryState, _ a: Value) {
+        if let l = locations[a] { s.full.formUnion(locations.all[l].parts); s.gone.subtract(locations.all[l].parts) }
+    }
+    private func clear(_ s: inout SldMemoryState, _ a: Value) {
+        if let l = locations[a] { s.full.subtract(locations.all[l].parts); s.gone.formUnion(locations.all[l].parts) }
+    }
+    private mutating func findNonTrivial() {
+        nonTrivial = locations.nonTrivial()
+        destroyable = SldBits(count: locations.all.count)
+        for (i, l) in locations.all.enumerated() { destroyable[i] = !l.value.type.isTrivial(in: function) }
+    }
 
     private mutating func borrow(_ s: StoreBorrowInst) {
         if let l = locations[s.destination] { borrowed.formUnion(locations.all[l].parts) }
     }
 
     /// What the terminator of the only predecessor does on the way here.
-    private func onEntry(_ k: Int, _ b: BasicBlock, _ bits: inout SldBits) {
+    private func onEntry(_ k: Int, _ b: BasicBlock, _ state: inout SldMemoryState) {
         guard let p = b.singlePredecessor else { return }
         if let a = p.terminator as? TryApplyInst {
-            for o in a.argumentOperands where a.convention(of: o) == .indirectOut && isErrorResult(a, o) == (b != a.normalBlock) { set(&bits, o.value) }
+            for o in a.argumentOperands where a.convention(of: o) == .indirectOut && isErrorResult(a, o) == (b != a.normalBlock) { set(&state, o.value) }
         } else if let c = p.terminator as? CheckedCastAddrBranchInst {
             switch c.consumptionKind {
-            case .TakeAlways: clear(&bits, c.source)
-            case .TakeOnSuccess: if b == c.successBlock { clear(&bits, c.source) }
+            case .TakeAlways: clear(&state, c.source)
+            case .TakeOnSuccess: if b == c.successBlock { clear(&state, c.source) }
             default: break
             }
-            if b == c.successBlock, let d = c.destination { set(&bits, d) }
+            if b == c.successBlock, let d = c.destination { set(&state, d) }
         }
     }
 
@@ -408,24 +430,27 @@ private struct SldMemoryCheck {
     private func yielded(_ a: BeginApplyInst, _ y: Value) -> ArgumentConvention { a.convention(of: y as! MultipleValueInstructionResult) }
 
     /// checkBlock without the checks: what is initialised afterwards.
-    private func transfer(_ k: Int, _ b: BasicBlock, _ bits: inout SldBits) { walk(k, b, &bits, checks: false) }
-    private func check(_ k: Int, _ b: BasicBlock, _ bits: inout SldBits) { walk(k, b, &bits, checks: true) }
+    private func transfer(_ k: Int, _ b: BasicBlock, _ state: inout SldMemoryState) { walk(k, b, &state, checks: false) }
+    private func check(_ k: Int, _ b: BasicBlock, _ state: inout SldMemoryState) { walk(k, b, &state, checks: true) }
 
     // MARK: instructions
 
-    private func walk(_ k: Int, _ b: BasicBlock, _ bits: inout SldBits, checks: Bool) {
-        onEntry(k, b, &bits)
+    private func walk(_ k: Int, _ b: BasicBlock, _ state: inout SldMemoryState, checks: Bool) {
+        onEntry(k, b, &state)
         /// It has to be initialised.
         func need(_ a: Value, _ i: Instruction) {
-            if checks, let l = locations[a] { fail(locations.all[l].parts.subtracting(bits), "is not initialised", at: i) }
+            if checks, let l = locations[a] { fail(locations.all[l].parts.subtracting(state.full), "is not initialised", at: i) }
         }
         /// The same, but it may have been trivial.
         func needNonTrivial(_ a: Value, _ i: Instruction) {
-            if checks, let l = locations[a] { fail(locations.all[l].parts.intersection(nonTrivial).subtracting(bits), "is not initialised", at: i) }
+            guard checks, let l = locations[a] else { return }
+            let parts = locations.all[l].parts, wrong = parts.intersection(nonTrivial).subtracting(state.full)
+            fail(wrong, "is not initialised", at: i)
+            fail(parts.intersection(destroyable).intersection(state.gone).subtracting(wrong), "was destroyed or taken before", at: i)
         }
         func needEmpty(_ a: Value, _ i: Instruction, trivial: Bool = false) {
             guard checks, let l = locations[a] else { return }
-            let full = locations.all[l].parts.intersection(bits)
+            let full = locations.all[l].parts.intersection(state.full)
             fail(trivial ? full : full.intersection(nonTrivial), "is initialised already", at: i, notTrivialEnums: true)
         }
         func needWritable(_ a: Value, _ i: Instruction) {
@@ -439,7 +464,7 @@ private struct SldMemoryCheck {
             case .loadInst:
                 let l = i as! LoadInst
                 need(l.address, i)
-                if l.loadOwnership == .take { clear(&bits, l.address); needWritable(l.address, i) }
+                if l.loadOwnership == .take { clear(&state, l.address); needWritable(l.address, i) }
             case .storeInst:
                 let s = i as! StoreInst
                 switch s.storeOwnership {
@@ -447,20 +472,20 @@ private struct SldMemoryCheck {
                 case .assign: needNonTrivial(s.destination, i)
                 default: break
                 }
-                set(&bits, s.destination)
+                set(&state, s.destination)
                 needWritable(s.destination, i)
-            case .storeBorrowInst: set(&bits, (i as! StoreBorrowInst).destination)
+            case .storeBorrowInst: set(&state, (i as! StoreBorrowInst).destination)
             case .copyAddrInst:
                 let c = i as! CopyAddrInst
                 need(c.source, i)
-                if c.isTakeOfSource { clear(&bits, c.source); needWritable(c.source, i) }
+                if c.isTakeOfSource { clear(&state, c.source); needWritable(c.source, i) }
                 if c.isInitializationOfDestination { needEmpty(c.destination, i) } else { needNonTrivial(c.destination, i) }
-                set(&bits, c.destination)
+                set(&state, c.destination)
                 needWritable(c.destination, i)
             case .injectEnumAddrInst:
                 // Without a payload the whole enum is initialised by this alone.
                 let e = i as! InjectEnumAddrInst
-                if hasNoPayload(e) { needEmpty(e.enum, i); set(&bits, e.enum) }
+                if hasNoPayload(e) { needEmpty(e.enum, i); set(&state, e.enum) }
                 needWritable(e.enum, i)
             case .initExistentialAddrInst: needEmpty(i.operands[0].value, i); needWritable(i.operands[0].value, i)
             case .initEnumDataAddrInst: needWritable(i.operands[0].value, i)
@@ -469,27 +494,27 @@ private struct SldMemoryCheck {
             case .uncheckedTakeEnumDataAddrInst: need(i.operands[0].value, i); needWritable(i.operands[0].value, i)
             case .destroyAddrInst:
                 let a = i.operands[0].value
-                needNonTrivial(a, i); clear(&bits, a); needWritable(a, i)
+                needNonTrivial(a, i); clear(&state, a); needWritable(a, i)
             case .endBorrowInst:
-                if let s = i.operands[0].value as? StoreBorrowInst { need(s.destination, i); clear(&bits, s.destination) }
+                if let s = i.operands[0].value as? StoreBorrowInst { need(s.destination, i); clear(&state, s.destination) }
                 else if let l = i.operands[0].value as? LoadBorrowInst, !l.isUnchecked { need(l.address, i) }
             case .uncheckedRefCastAddrInst, .unconditionalCheckedCastAddrInst:
                 let from = i.operands[0].value, to = i.operands[1].value
                 need(from, i)
-                if !((i as? UnconditionalCheckedCastAddrInst)?.isCopy ?? false) { clear(&bits, from) }
-                needEmpty(to, i); set(&bits, to); needWritable(to, i)
+                if !((i as? UnconditionalCheckedCastAddrInst)?.isCopy ?? false) { clear(&state, from) }
+                needEmpty(to, i); set(&state, to); needWritable(to, i)
             case .checkedCastAddrBranchInst:
                 let c = i as! CheckedCastAddrBranchInst
                 need(c.source, i)
                 if let d = c.destination { needEmpty(d, i) }
             case .tupleAddrConstructorInst:
-                for o in i.operands.dropFirst() where o.value.type.isAddress { clear(&bits, o.value) }
-                set(&bits, i.operands[0].value)
+                for o in i.operands.dropFirst() where o.value.type.isAddress { clear(&state, o.value) }
+                set(&state, i.operands[0].value)
             case .applyInst, .tryApplyInst, .partialApplyInst, .beginApplyInst:
                 let a = i.nsilAsApplySite!
                 if i is BeginApplyInst {
                     let begin = i as! BeginApplyInst
-                    for y in begin.yieldedValues where isInMemory(begin, y) { needEmpty(y, i, trivial: true); set(&bits, y) }
+                    for y in begin.yieldedValues where isInMemory(begin, y) { needEmpty(y, i, trivial: true); set(&state, y) }
                     // Upstream doesn't look at what goes in.
                     break
                 }
@@ -498,8 +523,8 @@ private struct SldMemoryCheck {
                 guard let begin = (i.operands[0].value as? MultipleValueInstructionResult)?.parentInstruction as? BeginApplyInst else { break }
                 for y in begin.yieldedValues where isInMemory(begin, y) {
                     switch yielded(begin, y) {
-                    case .indirectInout, .indirectInoutAliasable, .indirectInGuaranteed: needNonTrivial(y, i); clear(&bits, y)
-                    case .indirectIn, .indirectInCXX: needEmpty(y, i); clear(&bits, y)
+                    case .indirectInout, .indirectInoutAliasable, .indirectInGuaranteed: needNonTrivial(y, i); clear(&state, y)
+                    case .indirectIn, .indirectInCXX: needEmpty(y, i); clear(&state, y)
                     default: break
                     }
                 }
@@ -507,7 +532,7 @@ private struct SldMemoryCheck {
             case .deallocStackInst:
                 let a = i.operands[0].value
                 if !v.isDeadEnd[k] { needEmpty(a, i) }
-                clear(&bits, a)
+                clear(&state, a)
             case .markDependenceInst, .markDependenceAddrInst:
                 // A closure's base may be a `self` that is not whole yet.
                 let base = i.operands[1].value
@@ -520,13 +545,13 @@ private struct SldMemoryCheck {
             switch c {
             case .indirectIn, .indirectInCXX:
                 need(o.value, i)
-                if !(o.value.type.isTrivial(in: function) && !(i is YieldInst) && !mayWrite(i, o)) { clear(&bits, o.value) }
+                if !(o.value.type.isTrivial(in: function) && !(i is YieldInst) && !mayWrite(i, o)) { clear(&state, o.value) }
             case .indirectOut:
                 needEmpty(o.value, i)
                 // In the successors.
                 if i is TryApplyInst { break }
                 if let a = i as? ApplyInst, a.isNonThrowing, isErrorResult(a, o) { break }
-                set(&bits, o.value)
+                set(&state, o.value)
             case .indirectInGuaranteed: need(o.value, i)
             case .indirectInout: needIfRead(o, i)
             case .indirectInoutAliasable: if !(i is PartialApplyInst) { needIfRead(o, i) }
@@ -536,7 +561,7 @@ private struct SldMemoryCheck {
         /// An inout argument that isn't initialised is wrong only if the callee reads it.
         func needIfRead(_ o: Operand, _ i: Instruction) {
             guard checks, let l = locations[o.value] else { return }
-            locations.all[l].parts.subtracting(bits).forEach { m in
+            locations.all[l].parts.subtracting(state.full).forEach { m in
                 let e = locations.all[m], isPartly = e.uncovered >= 0 && e.parts != only(m)
                 if mayRead(i, o, isPartly ? nil : e.value) { fail(m, "is an argument and not initialised", at: i) }
             }
