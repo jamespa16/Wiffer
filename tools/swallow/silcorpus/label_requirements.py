@@ -5,14 +5,15 @@ SIL text names a requirement without its argument labels, so the three requireme
 `BinaryInteger.init(_:)`, `init(clamping:)` and `init(truncatingIfNeeded:)` print alike. This
 puts the labels back for lib/silload: `#BinaryInteger.init!allocator!labels.truncatingIfNeeded`.
 
-They are read from the library's sources (vendor/swift-stdlib/core), at the position that each
+They are read from the sources (a file that is where the position says, or else the library's of
+that name, vendor/swift-stdlib/core), at the position that each
 witness_method has. <positions> is the same SIL text printed with -sil-print-debuginfo, or only
 its witness_method lines. A call whose position isn't a call stays as it is, and is counted on
 stderr."""
 import re, sys, collections
 
 NAME = "#BinaryInteger.init!allocator"
-LOC = re.compile(r'loc (?:\* )?"[^"]*?([^/"]+\.swift)":(\d+):(\d+)')
+LOC = re.compile(r'loc (?:\* )?"([^"]+\.swift)":(\d+):(\d+)')
 # What a transparent function brings along has the position of that function's call. The
 # transparent functions with such calls (comparisons and masking shifts of integers of two types,
 # the integer initialisers `init(_:)` and `init(exactly:)`, smart shifts) all truncate.
@@ -23,7 +24,7 @@ def source(name):
     if name not in sources:
         import glob, os
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../vendor/swift-stdlib/core")
-        found = glob.glob(os.path.join(root, "**", name), recursive=True)
+        found = [name] if os.path.isfile(name) else glob.glob(os.path.join(root, "**", os.path.basename(name)), recursive=True)
         sources[name] = open(found[0], encoding="utf-8").read().split("\n") if len(found) == 1 else None
     return sources[name]
 
