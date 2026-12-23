@@ -79,6 +79,8 @@ struct SoptMovedValue {
       for u in v.uses {
         let i = u.instruction
         if let x = i as? CopyValueInst { copies.append(x); work.append(x); continue }
+        // What depends on the value doesn't use it.
+        if let d = i as? MarkDependenceInst, d.baseOperand == u { used.append(i); continue }
         switch u.ownership {
         case .nonUse: break
         case .debugUse: debugUses.append(i)

@@ -35,10 +35,37 @@ private final class SoptMoveErrors {
     if isFirst(at: i) { report(m, id, [name(m)] + arguments, at: m, [(.sil_movechecking_consuming_use_here, [], i)]) }
   }
 
+  func needCopy(_ m: SoptMark, _ v: SoptMovedValue) {
+    let n = name(m)
+    for i in v.needCopy {
+      // The next use after that one.
+      var x = i.next, work: [BasicBlock] = [], seen: Set<SwiftObject> = [], b = i.parentBlock, later: Instruction? = nil
+      search: while true {
+        while let y = x {
+          if v.consuming.contains(where: { $0 == y }) || v.isUse(y) { later = y; break search }
+          x = y.next
+        }
+        for s in b.successors where seen.insert(SwiftObject(s)).inserted { work.append(s) }
+        guard let s = work.popLast() else { break }
+        b = s
+        x = s.instructions.first
+      }
+      let here = (NsilDiagID.sil_movechecking_consuming_use_here, [String](), i)
+      if later == i { report(m, .sil_movechecking_value_consumed_in_a_loop, [n], at: m, [(.sil_movechecking_consumed_in_loop_here, [], i)]) }
+      else if let y = later, v.consuming.contains(where: { $0 == y }) {
+        report(m, .sil_movechecking_owned_value_consumed_more_than_once, [n], at: m, [here, (.sil_movechecking_consumed_again_here, [], y)])
+      } else { 
+        var notes = [here]
+        if let y = later { notes.append((.sil_movechecking_nonconsuming_use_here, [], y)) }
+        report(m, .sil_movechecking_value_used_after_consume, [n], at: m, notes)
+      }
+    }
+  }
+
   /// The variable can't lose its value: a class's property, a global, a borrowed argument, a capture.
   func cannotConsume(_ m: SoptMark, _ v: SoptMovedValue?) {
     var a: Value = m.operand.value
-    while let b = a as? BeginAccessInst { a = b.address }
+    while true { if let b = a as? BeginAccessInst { a = b.address } else if let d = a as? MarkDependenceInst { a = d.value } else { break } }
     let notes = (v.map { $0.consuming } ?? []).map { (NsilDiagID.sil_movechecking_consuming_use_here, [String](), $0) }
     if a is RefElementAddrInst || a is GlobalAddrInst {
       return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is GlobalAddrInst ? "1" : "0"], at: m)
@@ -256,7 +283,7 @@ private struct SoptVariable {
 
   private mutating func classify(_ u: Operand) -> Bool {
     let i = u.instruction
-    if i is DropDeinitInst { hasDroppedDeinit = true; dropDeinits.append(i) }
+    if i is DropDeinitInst { hasDroppedDeinit = true }
     if i is DeallocStackInst || i is EndAccessInst || i is EndCOWMutationAddrInst { return true }
     if let b = i as? BuiltinInst, b.id == .TSanInoutAccess { return true }
     if let d = i as? DebugValueInst {
@@ -305,7 +332,7 @@ private struct SoptVariable {
     }
     if let p = i as? PartialApplyInst { return needsAtCalls(of: p, parts) }
     if i.mayWriteToMemory && i.nsilAsFullApplySite == nil && !(i is YieldInst) && !(i is LoadBorrowInst) && !(i is EndFormalScopeInst) && !(i is FixLifetimeInst)
-        && !(i is BeginAccessInst) { return false }
+        && !(i is BeginAccessInst) && !(i is UnconditionalCheckedCastAddrInst) { return false }
     needs.insert(i, parts)
     return true
   }
@@ -341,11 +368,9 @@ private struct SoptVariable {
     if let i = v.consumesTwice { errors.consumed(mark, .sil_movechecking_owned_value_consumed_more_than_once, by: i); return true }
     if let i = v.consumesAndUses { errors.consumed(mark, .sil_movechecking_owned_value_consumed_and_used_at_same_time, by: i); return true }
     if !isConsumable && !v.consuming.isEmpty { errors.cannotConsume(mark, v); return true }
-    if !v.needCopy.isEmpty {
-      for i in v.needCopy { errors.consumed(mark, .sil_movechecking_owned_value_consumed_more_than_once, by: i) }
-      return true
-    }
+    if !v.needCopy.isEmpty { errors.needCopy(mark, v); return true }
     v.rewrite()
+    dropDeinits += v.consuming.filter { $0 is DropDeinitInst }      // `discard self`
     if v.consuming.isEmpty {
       if leavesAccess(l) { return true }
       borrows.insert(l, parts)
@@ -582,11 +607,14 @@ private struct SoptVariable {
     let b = liveness.boundary
     var merges: [SwiftObject: SoptParts] = [:]
     for (i, parts) in b.lastUsers {
-      for isEnding in [true, false] {
-        // As one use for each run of parts that end in the same way.
-        var p = SoptParts(count: total)
-        for k in parts.numbers where (liveness.use(i, k) == .ending) == isEnding { p.insert(k) }
-        if p.isEmpty { continue }
+      // Parts next to each other that end in the same way go together.
+      var runs: [(parts: SoptParts, last: Int, isEnding: Bool)] = []
+      for k in parts.numbers {
+        let isEnding = liveness.use(i, k) == .ending
+        if let r = runs.last, r.last + 1 == k, r.isEnding == isEnding { runs[runs.count - 1].last = k } else { runs.append((SoptParts(count: total), k, isEnding)) }
+        runs[runs.count - 1].parts.insert(k)
+      }
+      for (p, _, isEnding) in runs {
         if isEnding {
           if let n = i.next { isGone(before: n) } else { for s in i.parentBlock.successors { isGone(before: s.instructions.first!) } }
           final[SwiftObject(i), default: []].append(p)
@@ -682,29 +710,7 @@ private func soptCheckValue(_ m: SoptMark, _ errors: SoptMoveErrors, _ c: Functi
       errors.report(m, .sil_movechecking_guaranteed_value_consumed, [n], at: m, notes)
     }
   } else {
-    for i in v.needCopy {
-      // The next use after that one.
-      var x = i.next, work: [BasicBlock] = [], seen: Set<SwiftObject> = [], b = i.parentBlock, later: Instruction? = nil
-      search: while true {
-        while let y = x {
-          if v.consuming.contains(where: { $0 == y }) || v.isUse(y) { later = y; break search }
-          x = y.next
-        }
-        for s in b.successors where seen.insert(SwiftObject(s)).inserted { work.append(s) }
-        guard let s = work.popLast() else { break }
-        b = s
-        x = s.instructions.first
-      }
-      let here = (NsilDiagID.sil_movechecking_consuming_use_here, [String](), i)
-      if later == i { errors.report(m, .sil_movechecking_value_consumed_in_a_loop, [n], at: m, [(.sil_movechecking_consumed_in_loop_here, [], i)]) }
-      else if let y = later, v.consuming.contains(where: { $0 == y }) {
-        errors.report(m, .sil_movechecking_owned_value_consumed_more_than_once, [n], at: m, [here, (.sil_movechecking_consumed_again_here, [], y)])
-      } else { 
-        var notes = [here]
-        if let y = later { notes.append((.sil_movechecking_nonconsuming_use_here, [], y)) }
-        errors.report(m, .sil_movechecking_value_used_after_consume, [n], at: m, notes)
-      }
-    }
+    errors.needCopy(m, v)
   }
   if errors.hasError(m) { return true }
   v.rewrite()

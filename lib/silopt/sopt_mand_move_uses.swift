@@ -34,7 +34,7 @@ private struct SoptAddressWalk: AddressUseVisitor {
         case let i as DropDeinitInst: found.append(u); work.append(i)
         case let i as UncheckedEnumDataAddrInstBase: found.append(u); work.append(i)
         case is PartialApplyInst, is AddressToPointerInst, is FixLifetimeInst, is DebugValueInst: found.append(u)
-        case let i as MarkDependenceInst where i.baseOperand == u: return false
+        case let i as MarkDependenceInst where i.baseOperand == u: found.append(u)
         default: if classifyAddress(operand: u) == .abortWalk { return false }
         }
       }

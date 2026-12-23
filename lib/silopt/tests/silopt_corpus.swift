@@ -63,6 +63,8 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
                 return nil
             }
         }
+        options.enableStackProtection = false      // the driver asks for it on other systems only
+        if getenv("SILOPT_VERBOSE") != nil { l.module.ast.diagnosticHandler = { print("    \($0.message)") } }
         let m = SoptPassManager(l.module, options)
         // Functions that are wrong before the pass say nothing about it.
         var wrong: Set<String> = []
@@ -163,6 +165,7 @@ func stTestCorpus(_ t: Tests, _ files: String) {
         for (i, g) in groups.enumerated() {
             host_guard_label("silopt: \(g[0]) on \(path)")
             run.passes = g
+            run.declaresVariables = g == ["@onone"] || getenv("SILOPT_ONONE") != nil
             run.arguments = ["-target", "x86_64-unknown-none-elf", "-enable-experimental-feature", "Embedded", "-enable-experimental-feature", "Extern",
                              "-wmo", "-module-name", run.moduleName, "%s",
                              // Raw SIL leaks in blocks that end in unreachable; our verifiers know that.

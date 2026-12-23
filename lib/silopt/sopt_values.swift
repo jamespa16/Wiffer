@@ -59,12 +59,18 @@ func VariableNameInferrer_inferNameAndRoot(_ value: BridgedValue) -> BridgedInfe
       v = r.instance
     case let t as TupleExtractInst: parts.append(String(t.fieldIndex)); v = t.tuple
     case let t as TupleElementAddrInst: parts.append(String(t.fieldIndex)); v = t.tuple
+    // What an unsafe addressor returns: `x.unsafeAddress`.
+    case let p as PointerToAddressInst where (p.pointer as? StructExtractInst)?.struct is ApplyInst:
+      guard let a = (p.pointer as! StructExtractInst).struct as? ApplyInst, let f = a.referencedFunction, f.convention.hasSelfParameter, let s = a.arguments.last,
+            f.name.count > 0, f.name[0] != 0x24 else { return none }
+      parts.append(f.name.string)
+      v = s
     case let g as GlobalAddrInst: return found(g.global.name.string)
     case let i as SingleValueInstruction:
       switch i {
       case is BeginBorrowInst, is LoadInst, is LoadBorrowInst, is BeginAccessInst, is MarkUnresolvedNonCopyableValueInst,
            is ProjectBoxInst, is CopyValueInst, is MoveValueInst, is ConvertFunctionInst, is MarkUninitializedInst,
-           is CopyableToMoveOnlyWrapperAddrInst, is MoveOnlyWrapperToCopyableAddrInst, is MoveOnlyWrapperToCopyableValueInst,
+           is CopyableToMoveOnlyWrapperAddrInst, is MarkDependenceInst, is MoveOnlyWrapperToCopyableAddrInst, is MoveOnlyWrapperToCopyableValueInst,
            is ConvertEscapeToNoEscapeInst:
         v = i.operands[0].value
       default: return none
