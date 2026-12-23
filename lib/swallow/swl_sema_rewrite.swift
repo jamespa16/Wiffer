@@ -214,8 +214,8 @@ extension SwlSema {
     /// together take 6 million, a function with 100 parameters that are sequences 22.
     static let maxRuleWork = 30_000_000
     /// Of all completions to find a declaration's minimal requirements;
-    /// the most in the stdlib and our programs is 0.4 million.
-    static let maxMinimizing = 10_000_000
+    /// the most in the stdlib and our programs is 0.4 million, 100 parameters take 22.
+    static let maxMinimizing = 30_000_000
     static let maxTermLength = 24
 
     // MARK: Words and types
