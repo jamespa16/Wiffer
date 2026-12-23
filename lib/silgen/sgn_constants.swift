@@ -497,7 +497,7 @@ extension SgnEmitter {
             return [BridgedResultInfo(l.canonical, .Indirect)]
         }
         if types.kind(t) == .tuple, types.contains(t, { self.types.kind($0) == .opaque }) { return types.tupleElements(t).flatMap { results($0.type, sig) } }
-        leaves(lowered(t, sig)).map {
+        return leaves(lowered(t, sig)).map {
             let p = properties($0, sig)
             return BridgedResultInfo($0.canonical, p.contains(.addressOnly) ? .Indirect : p.contains(.trivial) ? .Unowned : .Owned)
         }
@@ -784,6 +784,8 @@ extension SgnEmitter {
         if c.isForeign, let e = cName(d) {
             if e.isDefined { f.nsilThunkKind = .IsThunk }
             f.nsilOtherAttributes.append(ast.string("[asmname \"" + e.name + "\"]"))
+            // The C header's: lib/sillower has their bodies.
+            if let m = d.module, types.text(m.name) == "SwiftShims" { f.nsilOtherAttributes.append(ast.string("[clang " + e.name + "]")) }
         }
     }
 
