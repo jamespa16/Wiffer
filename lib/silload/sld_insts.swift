@@ -417,6 +417,8 @@ extension SldLoader {
              .tuple_pack_element_addr, .tuple_pack_extract, .pack_element_get:
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
+            // As with alloc_stack.
+            if op == .alloc_box, t.ast.node.kind == .box, t.ast.node.b > 0, BridgedType(t.ast.node.children[0]).isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
             one(t)
         case .pointer_to_address:
             let t = try stated(0, &b)

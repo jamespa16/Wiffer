@@ -53,7 +53,7 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             options.isEmbedded = true
             options.linkedFunctions = linked.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
         }
-        if run.passes.contains("@onone") { options.preservesDebugInfo = true; options.isEmbedded = true }
+        if run.passes.contains("@onone") || getenv("SILOPT_ONONE") != nil { options.preservesDebugInfo = true; options.isEmbedded = true }
         if let o = getenv("SILOPT_OVERLOAD") {
             let words = String(cString: o).split(separator: ",").map { Array($0.utf8) }
             l.module.overloadChooser = { found in
