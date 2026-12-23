@@ -276,6 +276,10 @@ def main():
                 print('  ' + n + ('' if title[:7] not in ('another', 'declare') else '\n    theirs %s\n    ours   %s' % (theirs[n].head, ours[n].head)))
     good = sum(1 for t in ourTables if theirTables.get(t) == ourTables[t])
     print('tables and globals: %d equal of %d' % (good, len(theirTables)))
+    # For key paths of other modules, which SILGen doesn't make: counted, not compared.
+    said = [l for l in open(o.theirs, errors='replace') if l.startswith('sil_property ')]
+    if said:
+        print('property descriptors not made: %d, %d of them with contents' % (len(said), sum(1 for l in said if not l.rstrip().endswith('()'))))
     for t in [t for t in theirTables if theirTables[t] != ourTables.get(t)][:o.limit]:
         print('  ' + t)
         for l in difflib.unified_diff(theirTables[t], ourTables.get(t, ['(missing)']), lineterm='', n=0):
