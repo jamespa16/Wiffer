@@ -141,8 +141,10 @@ extension SwlExprChecker {
     private func tuple(_ a: SwlType, _ b: SwlType, _ kind: SwlConstraintKind, _ loc: SwlLoc) -> SwlMatchResult {
         let x = types.tupleElements(a), y = types.tupleElements(b)
         guard x.count == y.count else { return .failed }
-        // `(a, a)` of one again and again has few types and very many elements.
-        work += x.count
+        // `(a, a)` of one again and again has few types and very many elements, and each takes
+        // as long as a few other steps. (Many such conversions go over `maxWork`, one doesn't.)
+        work += 3 * x.count
+        if work > SwlExprChecker.maxWork { isTooComplex = true; return .failed }
         for (p, q) in zip(x, y) {
             if p.label != q.label {
                 // Labels can be left out or added, not changed, except in subtypes.
