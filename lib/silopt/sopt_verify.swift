@@ -50,12 +50,12 @@ private struct SoptVerifier {
   /// A field is one of a struct (a class has other instructions), and of its type.
   private mutating func checkField(_ i: SwiftObject, _ inst: NsilInstNode) {
     if inst.nsilKind != .structExtractInst && inst.nsilKind != .structElementAddrInst || inst.numOperands == 0 || inst.nsilOperands!.pointee.value == nil { return }
-    let v = BridgedInstruction(i).instruction as! SingleValueInstruction, of = v.operands[0].value.type
+    let v = BridgedInstruction(i).instruction as! SingleValueInstruction, of = v.operands[0].value.type.bridged.nsilWithoutWrapper.type
     let index = (v as? StructExtractInst)?.fieldIndex ?? (v as! StructElementAddrInst).fieldIndex
     if !of.isStruct { return fail("a field of what is no struct", i) }
     guard let fields = of.getNominalFields(in: SwiftObject(function).getAs(Function.self)) else { return }
     if index < 0 || index >= fields.count { return fail("no such field", i) }
-    if fields[index].objectType != v.type.objectType { fail("the field has another type", i) }
+    if fields[index].objectType != v.type.objectType.bridged.nsilWithoutWrapper.type { fail("the field has another type", i) }
   }
 
   private mutating func checkStructure() {

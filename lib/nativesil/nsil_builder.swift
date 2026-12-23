@@ -173,6 +173,13 @@ public struct BridgedBuilder {
     d.words = w
     return make(.integerLiteralInst, [], type, extra: d) { $0.nsilPayload = Int(bitPattern: w[0]) }
   }
+  /// The bit pattern, of up to 80 bits.
+  public func createFloatLiteral(_ type: BridgedType, bits: UInt128) -> Inst {
+    let low = UInt(truncatingIfNeeded: bits), high = UInt(truncatingIfNeeded: bits >> 64)
+    var d: NsilDetailExtra? = nil
+    if high != 0 { d = NsilDetailExtra(); d!.words = [low, high] }
+    return make(.floatLiteralInst, [], type, extra: d) { $0.nsilPayload = Int(bitPattern: low) }
+  }
   public func createDeallocBox(_ v: BridgedValue) -> Inst { make(.deallocBoxInst, [v.obj]) }
   public func createFunctionRef(_ f: BridgedFunction) -> Inst {
     make(.functionRefInst, [], BridgedType(f.node.nsilType)) { $0.setPayload(f.obj) }

@@ -24,6 +24,14 @@ public class NsilValueNode: NsilObject {
   // SILNode::customBits and lastInitializedBitfieldID: nsil_sets.swift.
   final var setBits: UInt32 = 0
   final var setID: UInt32 = 0
+
+  /// ValueBase::unsafelyEliminateMoveOnlyWrapper. True if the type had one.
+  public final func nsilRemoveWrapper() -> Bool {
+    let new = nsilValueType.nsilWithoutWrapper
+    if new.opaqueValue == nsilValueType.opaqueValue { return false }
+    nsilValueType = new
+    return true
+  }
 }
 
 /// Bits 0-7 are common to all nodes; the others belong to the instruction kind

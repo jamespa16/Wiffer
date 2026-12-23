@@ -417,6 +417,8 @@ extension SldLoader {
              .tuple_pack_element_addr, .tuple_pack_extract, .pack_element_get:
             var t = try stated(0, &b)
             if op == .ref_tail_addr { t = t.getAddressType() }
+            // As with alloc_stack.
+            if op == .alloc_box, t.ast.node.kind == .box, t.ast.node.b > 0, BridgedType(t.ast.node.children[0]).isMoveOnly() { s.flags |= 1 << UInt32(NsilBit.moveable) }
             one(t)
         case .pointer_to_address:
             let t = try stated(0, &b)
@@ -763,7 +765,8 @@ extension SldLoader {
 
     func location(_ l: StxLocation) throws(SldError) -> BridgedLocation {
         var scope = bodyScope
-        if l.scope > 1 {
+        // "scope 0" is also what upstream prints where there is none.
+        if l.scope > 1 || l.scope == 1 && debugScopes[0] != nil {
             guard let s = debugScopes[l.scope - 1] else { throw SldError("unknown scope \(l.scope - 1)") }
             scope = s
         }
