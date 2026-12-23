@@ -66,7 +66,7 @@ private func parameter(of value: Value) -> FunctionArgument? {
     case is AllocStackInst, is LoadInst:
       guard let p = pack(copiedTo: v.definingInstruction!) else { return nil }
       v = p
-    case let a as FunctionArgument: return a.decl == nil ? nil : a
+    case let a as FunctionArgument: return a.soptUserFacingName == nil ? nil : a
     default: return nil
     }
   }
@@ -131,7 +131,7 @@ private func checkClosure(_ p: PartialApplyInst, _ f: Function) {
   if inouts.isEmpty && functions.isEmpty || !escapes(p) { return }
   let kind = p.referencedFunction?.soptClosureKind ?? .closure
   for u in inouts {
-    let a = isSelfOfInitializer(u.value) ? nil : parameter(of: u.value), name = a?.decl?.userFacingName.string ?? "self"
+    let a = isSelfOfInitializer(u.value) ? nil : parameter(of: u.value), name = a?.soptUserFacingName ?? "self"
     if name == "self" {
       f.soptDiagnose(.escaping_mutable_self_capture, [kind.rawValue], at: p.location)
     } else {
@@ -143,7 +143,7 @@ private func checkClosure(_ p: PartialApplyInst, _ f: Function) {
     else { f.soptDiagnose(.copy_inout_captured_by_autoclosure, ["'" + name + "'"], at: p.location) }
   }
   for u in functions {
-    if let n = parameter(of: u.value)?.decl?.userFacingName.string {
+    if let n = parameter(of: u.value)?.soptUserFacingName {
       f.soptDiagnose(.escaping_noescape_param_capture, [kind.rawValue, "'" + n + "'"], at: p.location)
       f.soptDiagnose(.noescape_param_defined_here, ["'" + n + "'"], at: f.location)
     } else {
@@ -195,7 +195,7 @@ private func showCaptures(_ p: PartialApplyInst, _ capture: Operand, _ f: Functi
 /// Calls of a parameter that doesn't escape with another one that doesn't: the first one could
 /// change what the second one is just working with.
 private func checkCall(_ call: FullApplySite, _ f: Function) {
-  func noEscapeParameter(_ v: Value) -> String? { v.type.containsNoEscapeFunction ? parameter(of: v)?.decl?.userFacingName.string : nil }
+  func noEscapeParameter(_ v: Value) -> String? { v.type.containsNoEscapeFunction ? parameter(of: v)?.soptUserFacingName : nil }
   var callee = call.callee
   while let i = callee as? SingleValueInstruction, soptIsCopyOrCast(i) { callee = i.operands[0].value }
   if noEscapeParameter(callee) == nil { return }

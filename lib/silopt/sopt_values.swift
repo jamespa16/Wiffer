@@ -132,7 +132,23 @@ private func soptWhole(_ i: Instruction, into s: AllocStackInst) -> Value? {
   if let e = to as? InitExistentialAddrInst, e.operand.value == s { return from }
   return nil
 }
+extension FunctionArgument {
+  /// The parameter's name: of its declaration, or in SIL without one of its debug_value.
+  var soptUserFacingName: String? { decl?.userFacingName.string ?? soptDebugName }
+}
+
 extension Value {
+  fileprivate var soptDebugName: String? {
+    for u in uses { if let d = u.instruction as? DebugValueInst, let n = d.debugVariable, !n.name.isEmpty { return String(n.name) } }
+    return nil
+  }
+
+  /// What a `borrow` or `mutate` accessor returned: a value or an address in its argument.
+  var soptIsBorrowAccessorResult: Bool {
+    guard let a = definingInstruction as? ApplyInst else { return false }
+    return a.functionConvention.hasGuaranteedResult || a.functionConvention.hasAddressResult
+  }
+
   /// The address that a projection starts from.
   fileprivate var soptBase: Value {
     var v: Value = self
@@ -154,10 +170,6 @@ func soptVariableName(of value: Value, throughCalls: Bool) -> (name: String, roo
   var parts: [String] = [], v = value, visited: Set<SwiftObject> = [], blocks: Set<SwiftObject> = []
   // Other values that arrive at a phi, and how long the path was there.
   var others: [(value: Value, parts: Int)] = []
-  func debugName(_ v: Value) -> String? {
-    for u in v.uses { if let d = u.instruction as? DebugValueInst, let n = d.debugVariable, !n.name.isEmpty { return String(n.name) } }
-    return nil
-  }
   func found(_ name: String) -> (name: String, root: Value) {
     var s = name
     for p in parts.reversed() { s += s.isEmpty ? p : "." + p }
@@ -180,14 +192,14 @@ func soptVariableName(of value: Value, throughCalls: Bool) -> (name: String, roo
       parts.append(part)
       return .next(x)
     }
-    if let n = debugName(v) { return .done(n) }
+    if let n = v.soptDebugName { return .done(n) }
     // What a call returns gets its name only in the next instruction.
-    if let m = v.uses.singleUse?.instruction as? MoveValueInst, m.isFromVarDecl, let n = debugName(m) { return .done(n) }
+    if let m = v.uses.singleUse?.instruction as? MoveValueInst, m.isFromVarDecl, let n = m.soptDebugName { return .done(n) }
     var borrow: BeginBorrowInst? = nil, isOnlyBorrowed = true
     for u in v.uses where !u.instruction.isIncidentalUse && !(u.instruction is DestroyValueInst) {
       if borrow == nil, !u.endsLifetime, let b = u.instruction as? BeginBorrowInst, b.isFromVarDecl { borrow = b } else { isOnlyBorrowed = false; break }
     }
-    if isOnlyBorrowed, let borrow, let n = debugName(borrow) { return .done(n) }
+    if isOnlyBorrowed, let borrow, let n = borrow.soptDebugName { return .done(n) }
     if let s = v as? AllocStackInst {
       if let d = s.debugVariable, !d.name.isEmpty { return .done(String(d.name)) }
       if let d = s.varDecl { return .done(d.userFacingName.string) }
@@ -200,7 +212,7 @@ func soptVariableName(of value: Value, throughCalls: Bool) -> (name: String, roo
       return .none
     }
     if let i = (v as? SingleValueInstruction)?.nsilAsDebugVariableInstruction, let d = i.debugVariable, !d.name.isEmpty { return .done(String(d.name)) }
-    if let a = v as? FunctionArgument { return .done(a.decl?.userFacingName.string) }
+    if let a = v as? FunctionArgument { return .done(a.soptUserFacingName) }
     switch v {
     case let s as StructExtractInst: return on(field(s.struct.type, s.fieldIndex), s.struct)
     case let s as StructElementAddrInst: return on(field(s.struct.type, s.fieldIndex), s.struct)
@@ -225,7 +237,7 @@ func soptVariableName(of value: Value, throughCalls: Bool) -> (name: String, roo
     default: break
     }
     let call = (v.definingInstruction ?? (v as? Argument)?.parentBlock.singlePredecessor?.terminator as? TryApplyInst)?.nsilAsFullApplySite
-    if let call, throughCalls || call is BeginApplyInst || call.functionConvention.hasGuaranteedAddressResult, let n = call.soptCalleeName {
+    if let call, throughCalls || call is BeginApplyInst || v.soptIsBorrowAccessorResult, let n = call.soptCalleeName {
       if let s = call.soptSelf { return on(n, s) }
       if throughCalls || call is BeginApplyInst { return .done(n) }
     }

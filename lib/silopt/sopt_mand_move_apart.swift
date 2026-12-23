@@ -77,6 +77,7 @@ struct SoptTakingApart {
     while let v = work.popLast() {
       for u in v.uses {
         if let x = u.instruction as? CopyValueInst, x.type.isMoveOnly {
+          if v.soptIsBorrowAccessorResult { continue }
           if x.uses.contains(where: { $0.endsLifetime && !($0.instruction is DestroyValueInst) }) { return true }
           work.append(x)
         } else if u.ownership == .guaranteedForwarding && !(u.instruction is TermInst) || u.instruction is BeginBorrowInst {
@@ -149,7 +150,8 @@ struct SoptTakingApart {
         case .nonUse, .endBorrow: break
         case .forwardingUnowned, .pointerEscape, .reborrow: return false
         case .trivialUse, .instantaneousUse, .unownedInstantaneousUse, .debugUse, .bitwiseEscape:
-          if let x = i as? CopyValueInst, x.type.isMoveOnly { work.append(x) } else if !note(u) { return false }
+          // The mark on the copy of a borrow accessor's result has its own errors.
+          if let x = i as? CopyValueInst, x.type.isMoveOnly { if !v.soptIsBorrowAccessorResult { work.append(x) } } else if !note(u) { return false }
         case .forwardingConsume, .destroyingConsume:
           if i is DestroyValueInst { break }
           let isTrivial = v.type.isTrivial(in: root.parentFunction)

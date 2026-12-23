@@ -284,7 +284,7 @@ private struct SoptExclusivity {
       if let p = v as? PartialApplyInst {
         if p.soptIsReabstraction { work.append(p.arguments[0]) } else { found.append(p) }
       } else if let i = v as? SingleValueInstruction {
-        if soptIsCopyOrCast(i) || i is EnumInst || i is DifferentiableFunctionInst, !i.operands.isEmpty { work.append(i.operands[0].value) }
+        if soptIsCopyOrCast(i) || i is ConvertEscapeToNoEscapeInst || i is EnumInst || i is DifferentiableFunctionInst, !i.operands.isEmpty { work.append(i.operands[0].value) }
       } else if let a = v as? Argument, let p = Phi(a) {
         for x in p.incomingValues { work.append(x) }
       }
@@ -309,7 +309,7 @@ private struct SoptExclusivity {
       case let s as AllocStackInst: return s.debugVariable.map { String($0.name) }
       case let g as GlobalAddrInst: return g.global.soptUserFacingName
       case let p as PointerToAddressInst: return (p.pointer as? ApplyInst)?.referencedFunction?.isGlobalInitFunction ?? false ? soptVariableName(of: p, throughCalls: false)?.name : nil
-      case let a as FunctionArgument: return a.decl?.userFacingName.string
+      case let a as FunctionArgument: return a.soptUserFacingName
       default: return nil
       }
     }

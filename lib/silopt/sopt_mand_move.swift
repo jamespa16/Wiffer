@@ -92,6 +92,7 @@ final class SoptMoveErrors {
     if a is RefElementAddrInst || a is GlobalAddrInst || isLazy && !(v != nil && m.checkKind == .noConsumeOrAssign) {
       return report(m, .sil_movechecking_notconsumable_but_assignable_was_consumed, [name(m), a is RefElementAddrInst ? "0" : "1"], at: m)
     }
+    if let v, a.soptIsBorrowAccessorResult { return borrowed(m, v) }
     if let v, a is FunctionArgument && !(a as! FunctionArgument).isClosureCapture || a is PointerToAddressInst {
       if !v.consuming.contains(where: Self.isCapture) { return borrowed(m, v) }
       return report(m, .sil_movechecking_capture_consumed, [name(m)], at: m)
@@ -255,7 +256,8 @@ private struct SoptVariable {
       var work: [Value] = [l], isCopied = false
       while let v = work.popLast(), !isCopied {
         for x in v.uses {
-          if let y = x.instruction as? CopyValueInst { if y.type.isMoveOnly { isCopied = true }; continue }
+          // What a borrow accessor returned is copied for a mark of its own.
+          if let y = x.instruction as? CopyValueInst { if y.type.isMoveOnly && !v.soptIsBorrowAccessorResult { isCopied = true }; continue }
           switch x.ownership {
           case .guaranteedForwarding, .borrow: for r in x.instruction.results where r.ownership == .guaranteed { work.append(r) }
           case .reborrow: return false

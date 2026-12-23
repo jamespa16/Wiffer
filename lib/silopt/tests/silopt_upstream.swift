@@ -11,6 +11,7 @@
 //                        that import Foundation
 //   SILOPT_RUN='-pass …' runs this on every file in place of its RUN lines, for the comparison
 //                        with SILOPT_ORACLE; the file's own features and options of types stay
+//   SILOPT_PRINTED=1     the files are swiftc's output: the names of functions in comments count
 //   SILOPT_NAMES=1       with SILOPT_ORACLE: prints lines for upstream-names.txt
 
 /// The module as `sil-opt` prints it.
@@ -454,7 +455,7 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
     }
     if host_pclose(f) != 0 { return ([:], "sil-opt fails", [:], [:]) }
     var items: [StxItem] = []
-    let reader = StxReader(library.ctx, text, mode: .source)
+    let reader = StxReader(library.ctx, text, mode: getenv("SILOPT_PRINTED") != nil ? .printed : .source)
     do { while let i = try reader.next() { items.append(i) } } catch { return ([:], "siltext: \(error.message)", [:], [:]) }
     var r: (bodies: [String: String], names: [String: [String]]) = ([:], [:]), problem = ""
     stLoad(library, items, run) { l, e in
@@ -635,7 +636,7 @@ func stTestUpstream(_ t: Tests) {
             r.applicable += 1
             host_guard_label("silopt: \(name):\(run.line)")
             var items: [StxItem] = [], what = ""
-            let reader = StxReader(types.ctx, text, mode: .source)
+            let reader = StxReader(types.ctx, text, mode: getenv("SILOPT_PRINTED") != nil ? .printed : .source)
             reader.recordsLines = true
             do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
             run.declarationLines = reader.declarationLines
