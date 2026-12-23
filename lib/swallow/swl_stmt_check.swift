@@ -122,7 +122,6 @@ extension SwlSema {
             c.body.parameter = Int32(index)
             if !isAutoclosure {
                 c.scopes = scopes.map { ($0.name, $0.decl, -1) }
-                c.outer = Set(scopes.map(\.decl.id))
             }
             // An autoclosure is evaluated when the function calls it.
             c.checkValue(value, isAutoclosure ? types.typeOperand(type, 0) : type, autoclosure: isAutoclosure ? type : .none, opensParameters: opensParameters)
@@ -569,7 +568,7 @@ extension SwlExprChecker {
     private func checkLocal(_ id: Int32) {
         checkedLocals.insert(id)
         let d = sema.decls[Int(body[id].decl)]
-        let scopes = snapshots[id] ?? [], outer = context.memberTable
+        let scopes = snapshots[id]?.entries ?? [], outer = context.memberTable
         for entry in scopes where entry.decl.kind.isType && entry.decl.isLocal { context.memberTable[entry.decl.name] = [entry.decl] }
         defer { context.memberTable = outer }
         func take(_ c: SwlExprChecker?, _ d: SwlDecl) {
@@ -579,6 +578,8 @@ extension SwlExprChecker {
             mostWork = max(mostWork, c.mostWork)
             body.nested.append(c.body)
             localValues[d.id] = nil
+            // What it could see isn't asked for again.
+            c.scopes = []; c.later = []; c.snapshots = [:]; c.snapshotBase = []; c.localBlocks = []
             // A property's value has nothing from around the type.
             if !d.kind.isStorage || !d.isInTypeContext { locals.append((d, c, localHome[id] ?? -1)) }
         }
@@ -602,17 +603,17 @@ extension SwlExprChecker {
             stack += d.members.reversed()
         }
         sema.localHomes[d.id] = nil
+        snapshots[id] = nil
     }
     /// The body of a local function, or of one in a local type or variable. Checked once.
     func localBody(of d: SwlDecl, _ id: Int32) -> SwlExprChecker? {
         if let done = localValues[d.id] { return done }
         guard let statements = sema.statements(of: d) else { return nil }
-        let scopes = snapshots[id] ?? [], later = laterVariables(id) + self.later
+        let scopes = snapshots[id]?.entries ?? [], later = laterVariables(id) + self.later
         let c = SwlExprChecker(sema, d, file)
         c.scopes = scopes.map { ($0.name, $0.decl, -1) }
         c.later = later.map { ($0.name, $0.decl, -1) }
-        c.outer = Set((scopes + later).map(\.decl.id))
-        if !d.isInTypeContext { c.selfDecl = selfDecl; if let selfDecl { c.outer.insert(selfDecl.id) } }
+        if !d.isInTypeContext { c.selfDecl = selfDecl }
         c.checkFunction(statements)
         localValues[d.id] = c
         return c
@@ -624,15 +625,13 @@ extension SwlExprChecker {
     func localValue(of d: SwlDecl, _ id: Int32) -> SwlExprChecker? {
         if let done = localValues[d.id] { return done }
         guard let value = d.binding, sema.hasInitialValue(d) else { return nil }
-        let scopes = snapshots[id] ?? [], outer = context.memberTable
+        let scopes = snapshots[id]?.entries ?? [], outer = context.memberTable
         for entry in scopes where entry.decl.kind.isType && entry.decl.isLocal { context.memberTable[entry.decl.name] = [entry.decl] }
         defer { context.memberTable = outer }
         let c = SwlExprChecker(sema, d, file)
         c.scopes = scopes.filter { $0.decl.kind != .variable || !d.isInTypeContext }.map { ($0.name, $0.decl, -1) }
         if !d.isInTypeContext {
-            c.outer = Set(scopes.map(\.decl.id))
             c.selfDecl = selfDecl
-            if let selfDecl { c.outer.insert(selfDecl.id) }
             if isNested {
                 // In a closure whose types aren't final.
                 for entry in scopes {

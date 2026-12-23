@@ -125,6 +125,16 @@ private func swlTestPlaces(_ t: Tests, _ stdlib: [SwlSource]) {
         t.equal(check(with("2", place.source)).errors.joined(separator: " | "), "", place.name)
         t.equal(check(with("nowhere", place.source)).errors.joined(separator: " | "), "cannot find 'nowhere' in scope", place.name + ", wrong")
     }
+    // What a function needs only for another one that it calls; that comes after both.
+    let calls = check("func f(_ n: Int) -> Int { func a() -> Int { b() }; func b() -> Int { v + n }; let v = 3; let c = { a() }; return c() }")
+    t.equal(calls.errors.joined(separator: " | "), "", "captures")
+    let types = calls.sema.types
+    func names(_ list: [SwlDecl]) -> String { list.map { types.text($0.name) }.sorted(by: swlLess).joined(separator: " ") }
+    if let f = calls.sema.modules[2].members.first(where: { types.text($0.name) == "f" }), let body = calls.sema.checkBody(of: f) {
+        for inner in body.nested { t.equal(names(inner.captures), "n v", "captures of " + types.text(inner.owner.name)) }
+        t.equal(body.nested.count, 2, "local functions")
+        t.equal(body.closures.map { names($0.captures) }.joined(separator: " | "), "n v", "captures of a closure")
+    } else { t.check(false, "captures: body") }
     // And whatever `expressionFacts` would leave out is an error: a function, its local one
     // and a closure.
     let sema = check("func f() -> Int { \(with("2", late))return [r].map { up($0) }.count }").sema
