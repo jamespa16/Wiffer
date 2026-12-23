@@ -38,3 +38,18 @@ func h(_ n: Int) -> Int {
     func twice() -> Int { y * 2 }
     return twice() + y
 }
+struct S { var v = 1; var w = 2 }
+func fields() -> Int {
+    var s = S() { didSet { say(s.v) } }
+    s.v = 3
+    s.w += 1
+    return s.v + s.w
+}
+func list() -> [Int] {
+    var l: [Int] = [] { willSet { say(newValue.count) } }
+    l.append(1)
+    l[0] = 5
+    return l
+}
+func u() { lazy var never: Int = 5 }
+func o<T>(_ t: T) -> T { let k = t; lazy var g: T = k; return g }

@@ -356,7 +356,10 @@ extension SgnFunction {
         if e.isLocalLazy(d) {
             // Its value is made by the getter.
             let i = try SgnBoxInit(self, d, nil)
-            try store(try enumValue(i.to.bridged.getType().getObjectType(), noneIndex, nil), i.to)
+            let t = i.to.bridged.getType().getObjectType()
+            if isLoadable(t) { try store(try none(t), i.to) } else { try injectEnum(i.to, noneIndex) }
+            // It is there even if nobody asks for it.
+            declared.append(e.accessor(d, .get))
             return try i.finish(self)
         }
         guard let own = body.nested.first(where: { $0.owner === d && $0.parameter < 0 }) else {
