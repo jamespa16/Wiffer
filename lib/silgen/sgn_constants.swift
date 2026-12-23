@@ -628,6 +628,13 @@ extension SgnEmitter {
                            arguments: sig.node.params.map { l.hasArchetype() ? sig.mapTypeIntoEnvironment($0) : $0 }, signature: sig)
     }
 
+    /// The box of a value of any type, whose type is the box's own argument.
+    func opaqueBox(_ l: BridgedASTType) -> BridgedASTType {
+        let p = ast.genericParam(depth: 0, index: 0, name: ast.identifier("τ_0_0"))
+        let sig = ast.genericSignature([p], ["~Copyable", "~Escapable", "~Deinitable"].map { .layout(p, name: ast.identifier($0), isClass: false) })
+        return ast.boxType(fields: [(p, true)], arguments: [l], signature: sig)
+    }
+
     // MARK: Functions
 
     func info(_ c: SgnConstant) -> SgnConstantInfo {

@@ -635,6 +635,9 @@ extension SgnFunction {
         if d.kind == .initializer {
             if owner?.kind == .protocol, d.parent?.kind == .protocol {
                 let k = e.constant(.allocator, d)
+                if isDelegating, let own = allocatorMetatype {
+                    return try call(callee(.witness(k, subs[0]), k, subs), .value(SgnRValue(types.metatype(subs[0]), SgnValue(own))), args, t, want, isNoThrow: isNoThrow)
+                }
                 return try call(callee(.witness(k, subs[0]), k, subs), .node(base), args, t, want, isNoThrow: isNoThrow)
             }
             if isDelegating, owner?.kind == .class { return try delegate(d, subs, base, args, t, want, isNoThrow: isNoThrow) }

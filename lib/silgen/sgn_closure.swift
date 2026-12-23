@@ -35,7 +35,7 @@ extension SgnFunction {
     private func localAccessors(_ d: SwlDecl) -> [SwlDecl] { d.kind == .variable && d.isLocal && !d.isInTypeContext ? d.accessors : [] }
     private func isComputed(_ d: SwlDecl) -> Bool { !localAccessors(d).isEmpty && sema.storage(of: d).read != .stored }
     /// The body of a local function or accessor, also of one that hasn't been declared yet.
-    private func inner(_ d: SwlDecl, _ b: SwlBody) -> SwlBody? { b.nested.first { $0.owner === d } ?? body.nested.first { $0.owner === d } ?? e.localBodies[d.id] }
+    private func inner(_ d: SwlDecl, _ b: SwlBody) -> SwlBody? { b.nested.first { $0.owner === d && $0.parameter < 0 } ?? body.nested.first { $0.owner === d && $0.parameter < 0 } ?? e.localBodies[d.id] }
     /// A computed variable can't be captured itself: what its accessors capture is.
     private func throughAccessors(_ list: [SwlDecl]) -> [SwlDecl] {
         if !list.contains(where: { !localAccessors($0).isEmpty }) { return list }
@@ -257,7 +257,7 @@ extension SgnFunction {
                 if id < 0 { continue }
                 let n = b[id]
                 if n.kind == .declRef, n.decl >= 0, let x = Optional(sema.decls[Int(n.decl)]), own.contains(x.id) || x.kind == .function && !x.isLocal, seen.insert(x.id).inserted { uses.append(x) }
-                if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl }) { work.append((inner, inner.root)) }
+                if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl && $0.parameter < 0 }) { work.append((inner, inner.root)) }
                 for c in b.children(id).reversed() { work.append((b, c)) }
             }
             named.append((d, uses))
@@ -309,7 +309,7 @@ extension SgnFunction {
     /// Makes the functions inside a body known, with what they capture.
     /// `root`: only those in this statement.
     func declareLocalFunctions(for root: Int32 = -1) {
-        for b in body.nested where e.localBodies[b.owner.id] == nil {
+        for b in body.nested where b.parameter < 0 && e.localBodies[b.owner.id] == nil {
             if root >= 0, b.owner.offset < body[root].start || b.owner.offset >= body[root].end { continue }
             e.localBodies[b.owner.id] = b
             // The kinds follow when the variables are there.

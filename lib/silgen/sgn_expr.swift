@@ -57,7 +57,8 @@ extension SgnFunction {
         case .typeRef: return try metatypeValue(t)
         case .tuple: return try tuple(id, want)
         case .array:
-            let element = types.kind(t) == .nominal && types.payload(t) == sema.known("Array")?.id ? types.typeOperand(t, 0) : nil
+            let t0 = types.kind(t), element = t0 == .nominal && types.payload(t) == sema.known("Array")?.id ? types.typeOperand(t, 0) : nil
+            if t0 == .nominal, let a = sema.known("InlineArray"), a.id == types.payload(t) { return SgnRValue(t, try preserving { () throws(SgnError) in try self.inlineArray(id, t) }) }
             guard let element else {
                 // `init(arrayLiteral:)` gets an array.
                 guard let d = e.literalInitializers(node, t, sema.signature(of: owner)).initializer, let proto = sema.known("ExpressibleByArrayLiteral"), let a = sema.associatedType(types.name("ArrayLiteralElement"), in: proto),
@@ -435,6 +436,28 @@ extension SgnFunction {
         }
         let out = SgnRValue(t, values)
         return isOwned ? try plusOne(out) : out
+    }
+
+    /// emitInlineArrayLiteral
+    private func inlineArray(_ id: Int32, _ t: SwlType) throws(SgnError) -> SgnValue {
+        let list = body.children(id), lt = lowered(t)
+        if list.isEmpty, isLoadable(lt) { return SgnValue(try simple(.uncheckedTrivialBitCastInst, [try emptyTuple()], lt)) }
+        let at = try temporary(lt), storage = try structElementAddr(at, 0)
+        let et = BridgedType(environment(ast.lower(e.type(types.typeOperand(t, 1)), opaquePattern: true)))
+        let base = try simple(.vectorBaseAddrInst, [storage], et.getAddressType())
+        var cleanups: [SgnCleanupHandle] = []
+        for (i, x) in list.enumerated() {
+            let index = try integerLiteral(formal(types.builtin(.word)), i)
+            let a = try simple(.indexAddrInst, [base, index], et.getAddressType(), 1 << UInt32(NsilBit.projection))
+            var c = SgnCleanupHandle.none
+            if !isTrivial(et) { c = push(.destroy(a), .dormant); cleanups.append(c) }
+            try emit(.node(x), original: a, isElement: true)
+            if c.index >= 0 { try set(c, .active) }
+        }
+        for c in cleanups { try set(c, .dead) }
+        if isLoadable(lt) { return managed(try load(at, take: true)) }
+        let whole = try simple(.uncheckedAddrCastInst, [at], lt.getAddressType())
+        return isTrivial(whole) ? SgnValue(whole) : SgnValue(whole, push(.destroy(whole)))
     }
 
     /// `[a, b]`; an element of a dictionary is a pair of nodes.

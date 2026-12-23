@@ -511,6 +511,20 @@ final class SgnFunction {
         }
         let action = cleanups[Int(v.cleanup.index)].action
         try forward(v.cleanup)
+        if v.isAddress, !v.isLValue {
+            // The memory it is in goes with the scope (lifetimeExtendAddressOnlyRValueSubValues).
+            var s = NsilInstSpec(.allocBoxInst)
+            s.types = [BridgedType(e.opaqueBox(value.bridged.getType().ast))]
+            let box = try self.value(s), b = isLexical(value.bridged.getType()) ? try beginBorrow(box, isLexical: true) : box, to = try projectBox(b)
+            try copyAddr(value, to, take: true, initialize: true)
+            try endAccesses(to: access)
+            try popCleanups(to: depth)
+            push(.custom { (s, _) throws(SgnError) in
+                if b !== box { try s.ends(.endBorrowInst, [b]) }
+                try s.ends(.deallocBoxInst, [box])
+            })
+            return SgnValue(to, push(.destroy(to)))
+        }
         try endAccesses(to: access)
         try popCleanups(to: depth)
         return SgnValue(value, push(action), isLValue: v.isLValue)

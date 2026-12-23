@@ -344,7 +344,7 @@ extension SgnEmitter {
         while let id = work.popLast() {
             if id < 0 { continue }
             let n = b[id]
-            if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl }) {
+            if n.kind == .localDecl, let inner = b.nested.first(where: { $0.owner.id == n.decl && $0.parameter < 0 }) {
                 // A function inside; the recursion goes with the source's nesting.
                 for d in uses(in: inner, inner.root, isWanted) where seen.insert(d.id).inserted { out.append(d) }
                 continue
