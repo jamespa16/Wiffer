@@ -117,6 +117,7 @@ extension SgnFunction {
 
     /// Calls the function with the arguments, returns its results, and ends this one.
     func emitThrough(_ c: SgnCallee, _ given: [SgnValue], isWitness: Bool = true) throws(SgnError) {
+        isTranslating = true
         let target = c.type.nsilSubstGenericArgs(c.substitutions), theirs = target.node.function!
         let wanted = nsilArgumentTypes(target, module.hasLoweredAddresses).suffix(theirs.parameters.count)
         var queue = given.map { SgnGiven(value: $0) }, args: [SgnValue] = []
@@ -251,8 +252,9 @@ extension SgnFunction {
     private func translated(_ queue: inout [SgnGiven], _ t: BridgedType, _ c: BridgedArgumentConvention, _ depth: Int) throws(SgnError) -> SgnValue {
         guard depth < 50 else { throw unsupported("tuples in tuples") }
         let want = t.getObjectType()
+        if let g = queue.first, g.next < 0, g.value.isLValue, want.sgnIsTuple { return try lent(try pop(&queue), want) }
         if want.sgnIsTuple, queue.first?.type != want {
-            if let g = queue.first, g.type.sgnIsTuple, !g.value.isLValue { try split(try pop(&queue), &queue) }
+            if let g = queue.first, g.type.sgnIsTuple { try split(try pop(&queue), &queue) }
             let to = try temporary(want), depthOfCleanups = cleanups.count
             for i in 0..<want.getNumTupleElements() {
                 let at = try tupleElementAddr(to, i)
@@ -267,10 +269,19 @@ extension SgnFunction {
         let v = try pop(&queue)
         // One that isn't `mutating` only reads what it gets for one that is.
         if v.isLValue, !t.isAddress(), c == .Direct_Guaranteed || isTrivial(v.value!) { return try load(v.value!, .guaranteed, isGuaranteed: true) }
-        if v.isLValue { return v }
+        if v.isLValue { return try lent(v, want) }
         if v.type.getObjectType().sgnIsTuple, !want.sgnIsTuple {
             try split(v, &queue)
             return try translated(&queue, t, c, depth + 1)
+        }
+        if t.isAddress(), c == .Indirect_In_Guaranteed, v.type.getObjectType() != want, isLoadable(v.type), isLoadable(want), !isTrivial(want) {
+            // Its memory comes first, and is only lent what is made (StoreBorrowInitialization).
+            let to = try temporary(want)
+            let given = !v.isAddress ? v : v.hasCleanup ? managed(try load(try forward(v), take: true)) : try load(v.value!, .guaranteed, isGuaranteed: true)
+            let made = try converted(given, want).value!
+            let b = try single(builder().createStoreBorrow(made.bridged, to.bridged))
+            push(.endBorrow(b))
+            return SgnValue(b)
         }
         // Another function has to be a value.
         if v.isAddress, v.type.getObjectType() != want, isLoadable(v.type) {
@@ -290,6 +301,20 @@ extension SgnFunction {
         return r
     }
 
+    /// Something that can be changed, for one who sees it in another abstraction: a changed
+    /// copy goes back (processInOut).
+    private func lent(_ v: SgnValue, _ want: BridgedType) throws(SgnError) -> SgnValue {
+        guard let place = v.value, v.type.getObjectType() != want else { return v }
+        let own = v.type.getObjectType()
+        guard isLoadable(own), isLoadable(want) else { throw unsupported("\(nsilDescribe(own)) that is changed as \(nsilDescribe(want))") }
+        let copy = try temporary(want)
+        try store(try forward(try plusOne(try converted(managed(try load(place, take: true)), want))), copy)
+        push(.custom { (s, _) throws(SgnError) in
+            try s.store(try s.forward(try s.plusOne(try s.converted(s.managed(try s.load(copy, take: true)), own))), place)
+        })
+        return SgnValue(copy, isLValue: true)
+    }
+
     private func destructuring(_ v: Value) -> NsilInstSpec {
         var s = NsilInstSpec(.destructureTupleInst)
         s.operands = [v]
@@ -306,7 +331,7 @@ extension SgnFunction {
             return isTrivial(to) ? SgnValue(to) : SgnValue(to, push(.destroy(to)))
         }
         queue.removeFirst()
-        if v.isLValue { return v }
+        if v.isLValue { return try lent(v, t.getObjectType()) }
         if v.isAddress == isIndirect { return v }
         return isIndirect ? try materialize(v, isMarked: true) : try load(v.value!, .guaranteed, isGuaranteed: true)
     }

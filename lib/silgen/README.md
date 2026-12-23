@@ -44,6 +44,10 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
   `tests/cases/accesses.swift` is a small sample of them.
 - `generated.sh patterns [seed...]`: random patterns in `switch`, `if`, `guard` and `for`, over
   values of every kind (`patterns.py`).
+- `generated.sh cleanups [seed...]`: random functions and initialisers that leave with values
+  alive: calls that throw in arguments, literals, tuples and half-done initialisers, `defer`,
+  loops, `do`, over copyable, noncopyable and generic types (`cleanups.py`, 150 functions and 50
+  types a seed). What swiftc refuses or crashes on is taken out and counted.
 - `generated.sh expressions [seed...]`: random typed expressions and statements
   (`expressions.py`). `tests/cases` has a small sample of these two as well.
 - `compare.py OURS THEIRS`: the same for two files of SIL. It compares functions, vtables,
@@ -65,9 +69,9 @@ when its fix comes in.
 
 ### Invalid SIL that the verifier reports
 
-- Witnesses of a protocol whose associated type is a function (`associatedtype T; var v: T {
-  get set }; mutating func n(_ x: inout T)` with `T = (Int) -> Int`): the thunks of `modify`
-  accessors and of `inout` parameters pass the function on in the other abstraction.
+- A member of an element of a tuple that holds a variable, `(s, q).0.s` with `var s`: what it
+  is taken from is given up before it is copied. From the checker, which types the element as a
+  place. In a subscript only the order differs.
 - stdlib: Cell and ConstCell (`@_rawLayout`).
 
 ### Refused with an error and a location
@@ -94,6 +98,10 @@ when its fix comes in.
   tuple's elements in some autoclosures.
 - The type printed after `class_method`'s constant (`Optional<C>` for `C?`; `Int...`,
   `@autoclosure`, `consuming` in functions' types).
+- An inherited initialiser with `Void` or a tuple as a parameter copies in another place. A
+  function result that goes from a tuple into a field of another abstraction is converted to
+  its own type and back. The substitution in the type of an override's thunk
+  (`Optional<A> for B` as `A for Optional<B>`).
 - Notes of messages aren't compared.
 
 ### On purpose
@@ -101,6 +109,9 @@ when its fix comes in.
 - swiftc gives several closures as initial values in one declaration (`var a = 1, f: (Int) ->
   Int = { $0 }, g: (Int) -> Int = { $0 + 100 }`) the same name, so g runs f: the program prints
   1 1, right is 1 101 (snapshot 2026-11-01). Swallow names each after its own variable.
+- In `q ? (x, try f()).0 : x`, the same with `if`, and `.some((x, try f()).0)` as a case of
+  one's own, swiftc doesn't destroy the generic `x` when f throws; its verifier stops at some of
+  these. Ours destroys it.
 - Property descriptors aren't made: only other modules' key paths ask for them, and Embedded
   Swift has none of these. swiftc makes the accessors that only a descriptor names, too (two
   functions in browse).

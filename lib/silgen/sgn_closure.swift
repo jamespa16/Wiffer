@@ -577,7 +577,7 @@ extension SgnFunction {
         }
         if !fits {
             // The thunk calls the function, which it only borrows if it doesn't escape.
-            if g.isNoEscape, !f.isNoEscape { v = try noEscape(v, withEscape(f, true)) }
+            if g.isNoEscape, !f.isNoEscape, !isTranslating { v = try noEscape(v, withEscape(f, true)) }
             v = try reabstracted(v, withEscape(g, false))
         }
         let have = v.type.ast.node.function!

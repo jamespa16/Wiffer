@@ -680,17 +680,21 @@ extension SgnEmitter {
     }
     /// Whether the implementation can be called as the method, `self` aside.
     private func fits(_ a: SgnConstant, _ b: SgnConstant) -> Bool {
-        let f = info(a).type.node.function!, g = info(b).type.node.function!
+        let f = info(a).type.node.function!, abstract = info(b).type.node.function!
+        // As the class above the overriding one has it: `T` may be a type that is in memory anyway.
+        var g = abstract
+        if let owner = decl(a).parent?.selfNominal, let up = decl(b).parent?.selfNominal, owner !== up, let t = overrideType(b, a, owner, up) { g = t.node.function! }
         guard f.parameters.count == g.parameters.count, f.results.count == g.results.count, f.errorResult == nil || f.errorResult?.convention == g.errorResult?.convention, f.errorResult != nil || g.errorResult?.convention != .Indirect else { return false }
         func isReference(_ t: BridgedASTType) -> Bool { t.sgnIsReference || t.isOptional() && t.node.children[0].sgnIsReference }
         func same(_ x: BridgedCanType, _ y: BridgedCanType) -> Bool { x.getRawType().type == y.getRawType().type || isReference(x.getRawType()) && isReference(y.getRawType()) }
-        for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(x.type, y.type) { return false }
+        func full(_ x: BridgedCanType, _ i: NsilFunctionInfo) -> BridgedCanType { x.getRawType().substLowered(i.patternSubstitutions).canonical }
+        for (x, y) in zip(f.parameters.dropLast(), g.parameters.dropLast()) where x.convention != y.convention || !same(full(x.type, f), full(y.type, g)) { return false }
         guard f.yields.count == g.yields.count else { return false }
-        for (x, y) in zip(f.yields, g.yields) where x.convention != y.convention || !same(x.type, y.type) { return false }
+        for (x, y) in zip(f.yields, abstract.yields) where x.convention != y.convention || !same(x.type, y.type) { return false }
         for (x, y) in zip(f.results, g.results) {
             if x.convention != y.convention { return false }
             // `Self?` and so on: references either way.
-            if !same(x.type, y.type), a.kind != .allocator { return false }
+            if !same(full(x.type, f), full(y.type, g)), a.kind != .allocator { return false }
         }
         return true
     }
@@ -708,8 +712,7 @@ extension SgnEmitter {
             if t.coroutineKind != 0, !theirs.isNull {
                 let others = abstract.node.function!.copy()
                 others.parameters.removeLast()
-                abstractPattern(t, others, map)
-                if t.parameters.count == others.parameters.count { t.parameters.append(me) }
+                abstractPattern(t, others, map, me: me)
             }
         }
         if derived.kind == .allocator, let r = own.results.last, !t.results.isEmpty { t.results[t.results.count - 1] = r }
@@ -723,7 +726,8 @@ extension SgnEmitter {
         var base = c, steps = 0
         while steps < 100, let up = overriddenEntry(base) { base = up; steps += 1 }
         var t = own
-        if base != c, !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }
+        // What a coroutine yields is as abstract as there, whether that needs a thunk or not.
+        if base != c, own.node.function!.coroutineKind != 0 || !fits(c, base), let owner = decl(c).parent?.selfNominal, let up = decl(base).parent?.selfNominal { t = overrideType(base, c, owner, up) ?? own } else { base = c }
         tableTypes[c] = (t, base)
         return (t, base)
     }
@@ -836,8 +840,9 @@ extension SgnEmitter {
 
     /// A coroutine that stands for another one has its types as abstract as they are there:
     /// `@substituted <τ_0_0, τ_0_1> (@inout τ_0_0) -> @yields @inout τ_0_1 for <S, Int>`.
-    func abstractPattern(_ t: NsilFunctionInfo, _ abstract: NsilFunctionInfo, _ map: BridgedSubstitutionMap) {
-        var params: [BridgedASTType] = [], args: [BridgedASTType] = [], requirements: [NsilRequirement] = [], isGood = true
+    /// `me`: what follows the parameters and is said in `t`'s own type parameters already.
+    func abstractPattern(_ t: NsilFunctionInfo, _ abstract: NsilFunctionInfo, _ map: BridgedSubstitutionMap, me: BridgedParameterInfo? = nil) {
+        var params: [BridgedASTType] = [], args: [BridgedASTType] = [], requirements: [NsilRequirement] = [], isGood = true, isOwn = false
         func opened(_ u: BridgedASTType, _ depth: Int) -> BridgedASTType {
             let n = u.node
             if !u.contains(.typeParameter) { return u }
@@ -846,8 +851,9 @@ extension SgnEmitter {
             case .genericParam, .dependentMember:
                 let p = ast.genericParam(depth: 0, index: params.count)
                 params.append(p)
-                args.append(u.substLowered(map))
-                if abstract.invocationSignature.requiresClass(u) { requirements.append(ast.classLayout(p, isNative: abstract.invocationSignature.requiresNativeClass(u))) }
+                args.append(isOwn ? u : u.subst(map))
+                let sig = isOwn ? t.invocationSignature : abstract.invocationSignature
+                if sig.requiresClass(u) { requirements.append(ast.classLayout(p, isNative: sig.requiresNativeClass(u))) }
                 return p
             case .nominal:
                 let decl = n.decl.decl as! NominalTypeDecl, made = n.children.map { opened($0, depth + 1) }
@@ -855,14 +861,23 @@ extension SgnEmitter {
                 let sig = decl.nsilGenericSignature(argumentCount: made.count)
                 if made.contains(where: { $0.isKind(.genericParam) }) {
                     let subs = ast.substitutionMap(sig, made)
-                    for r in sig.node.requirements { if let r = r.subst(subs, ast) { requirements.append(r) } }
+                    for r in sig.node.requirements {
+                        // What needn't be copyable isn't said here.
+                        if case .layout(_, let name, _) = r, ["~Copyable", "~Escapable"].contains(where: { name.str().isSame(BridgedStringRef($0)) }) { continue }
+                        if let r = r.subst(subs, ast) { requirements.append(r) }
+                    }
                 }
                 return ast.nominalType(decl, made)
             case .tuple: return ast.tupleType(n.children.map { opened($0, depth + 1) }, labels: n.labels, keepsOne: true)
             default: isGood = false; return u
             }
         }
-        let parameters = abstract.parameters.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
+        var parameters = abstract.parameters.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
+        if let me {
+            isOwn = true
+            parameters.append(BridgedParameterInfo(opened(me.type.getRawType(), 0).canonical, me.convention, me.options))
+            isOwn = false
+        }
         let yields = abstract.yields.map { BridgedParameterInfo(opened($0.type.getRawType(), 0).canonical, $0.convention, $0.options) }
         guard isGood, !params.isEmpty else { return }
         t.parameters = parameters

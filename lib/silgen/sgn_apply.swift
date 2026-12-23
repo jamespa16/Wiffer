@@ -242,7 +242,7 @@ extension SgnFunction {
     func isConsumed(_ c: BridgedArgumentConvention) -> Bool { c == .Direct_Owned || c == .Indirect_In }
 
     /// The type for a closure that becomes a `t`: a function, or one in an optional.
-    private func functionInside(_ t: BridgedType) -> BridgedType? {
+    func functionInside(_ t: BridgedType) -> BridgedType? {
         var p = t.getObjectType()
         while p.ast.isOptional() { p = p.getEnumCasePayload(someIndex, fb) }
         return p.ast.isLoweredFunction() ? t.getObjectType() : nil
@@ -804,26 +804,25 @@ extension SgnFunction {
             return try rvalue(t, v)
         }
         if isLoadable(et) {
-            var parts: [SgnValue] = []
-            let isTupled = pt.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
-            for (k, a) in args.enumerated() {
-                parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned, isPart: true))
-            }
-            var v: Value
-            if isTupled {
-                var values: [Value] = []
-                for p in parts { values.append(try forward(p)) }
-                v = try tuple(values, pt)
-            } else { v = try forward(parts[0]) }
-            v = try enumValue(et, i, v)
-            return SgnRValue(t, managed(v))
+            let v = try payload(args, d, pt)
+            return SgnRValue(t, managed(try enumValue(et, i, v)))
         }
         let v = try buffer(et, want) { (a) throws(SgnError) in
             let p = try self.enumPayload(.initEnumDataAddrInst, a, i)
-            try self.payload(args, d, into: p)
+            if self.isLoadable(pt) { try self.store(try self.payload(args, d, pt), p) } else { try self.payload(args, d, into: p) }
             try self.injectEnum(a, i)
         }
         return try rvalue(t, v)
+    }
+    /// The payload as a value.
+    private func payload(_ args: [SgnArg], _ d: SwlDecl, _ pt: BridgedType) throws(SgnError) -> Value {
+        let isTupled = pt.ast.node.kind == .tuple && (args.count > 1 || !sema.params(of: d)[0].label.isEmpty)
+        var parts: [SgnValue] = [], values: [Value] = []
+        for (k, a) in args.enumerated() {
+            parts.append(try argument(a, isTupled ? pt.getTupleElementType(k) : pt, .Direct_Owned, isPart: true))
+        }
+        for p in parts { values.append(try forward(p)) }
+        return isTupled ? try tuple(values, pt) : values[0]
     }
     private func payload(_ args: [SgnArg], _ d: SwlDecl, into a: Value) throws(SgnError) {
         let t = a.bridged.getType()

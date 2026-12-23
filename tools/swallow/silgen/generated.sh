@@ -4,24 +4,30 @@
 #   generated.sh accesses [part...]    accesses.py, parts 0 to 6
 #   generated.sh patterns [seed...]    patterns.py, 400 functions a seed
 #   generated.sh expressions [seed...]  expressions.py, 200 functions a seed
+#   generated.sh cleanups [seed...]    cleanups.py, 150 functions and 50 types a seed
 # After build.sh; SILGEN=another binary, KEEP=a directory for the programs and the SIL.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
 git ls-files 'vendor/swift-stdlib/*.swift' > "$T/stdlib"
-G=${1:?accesses, patterns or expressions}; shift
+G=${1:?accesses, patterns, expressions or cleanups}; shift
 [[ $# -gt 0 ]] || { [[ $G == accesses ]] && set -- 0 1 2 3 4 5 6 || set -- 1 2 3; }
 for p; do
   python3 tools/swallow/silgen/$G.py "$T/a.swift" "$p"; refused=0; ok=
-  for _ in 1 2 3 4 5 6 7 8 9; do
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
     swiftc -emit-silgen -target x86_64-unknown-none-elf -enable-experimental-feature Embedded -enable-experimental-feature Extern -wmo -Osize \
       -module-name main -parse-as-library "$T/a.swift" > "$T/ref.sil" 2> "$T/log" && { ok=1; break; }
-    n=$(python3 - "$T" <<'P'
+    n=$(python3 - "$T" "$p" <<'P'
 import re, sys
 t = sys.argv[1]
 source = open(t + '/a.swift').read().split('\n')
-bad = {int(x) for x in re.findall(r'a\.swift:(\d+):\d+: error', open(t + '/log').read())}
-if not bad or any(not re.match(r'func (\w+_\d+_|f\d+\b)', source[i - 1]) for i in bad): sys.exit('swiftc refuses the declarations, or crashes: ' + str(sorted(bad)[:5]) + open(t + '/log').read()[-600:])
+log = open(t + '/log').read()
+bad = {int(x) for x in re.findall(r'a\.swift:(\d+):\d+: error', log)}
+if not bad:
+    # A crash names what it was at.
+    at = re.findall(r'a\.swift:(\d+):', ' '.join(re.findall(r'^\d+\.\s+While [^\n]*', log, re.M)))
+    if at: bad = {int(at[-1])}; print('part ' + sys.argv[2] + ': swiftc crashes on ' + ' '.join(source[bad and int(at[-1]) - 1].split('(')[0].split()[:3]), file=sys.stderr)
+if not bad or any(not re.match(r'(func|struct|class|enum) (\w+_\d+_|[fT]\d+\b)', source[i - 1]) for i in bad): sys.exit('swiftc refuses the declarations, or crashes: ' + str(sorted(bad)[:5]) + log[-300:])
 open(t + '/a.swift', 'w').write('\n'.join(l for i, l in enumerate(source, 1) if i not in bad))
 print(len(bad))
 P

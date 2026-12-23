@@ -157,7 +157,7 @@ extension SgnFunction {
             return .accessor(k, isDirect: true)
         }
         if isStored, s.write == .stored || s.write == .immutable { return .storage }
-        if s.write == .storedWithObservers, e.hasSimpleDidSet(d), d.isInTypeContext { return .accessor(.modify, isDirect: true) }
+        if s.write == .storedWithObservers || s.write == .inheritedWithObservers, e.hasSimpleDidSet(d), d.isInTypeContext { return .accessor(.modify, isDirect: true) }
         return .materialize(read: read(), write: write())
     }
     private func opaque(_ d: SwlDecl, _ s: SwlStorage, _ kind: SgnAccessKind) -> SgnStrategy {
@@ -908,6 +908,7 @@ extension SgnFunction {
             guard last.isPhysical else { return try set(last, .value(v), base) }
             let to = try project(last, base, l)
             guard let a = to.value, to.isAddress else { throw error("internal error: no address to assign to") }
+            if isTuple(v.type), v.values.isEmpty { return }
             if isTuple(v.type), !v.values.isEmpty {
                 // Its elements at once (RValue::assignInto).
                 var s = NsilInstSpec(.tupleAddrConstructorInst)

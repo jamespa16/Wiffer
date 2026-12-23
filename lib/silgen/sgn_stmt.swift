@@ -377,10 +377,10 @@ extension SgnFunction {
             }
             // `()` for a generic result: there is nothing to write, but a call may want the place.
             if returnAddresses.count == 1, i.results.count == 1, isTuple(t), leafCount(t) == 0 { return try emit(id, into: SgnAddressInit(returnAddresses[0])) }
-            // What is there already is destroyed if a later part of the tuple throws.
+            // What is there already is destroyed if a later part throws, also one that isn't returned: `(x, try f()).0`.
             var made: [SgnCleanupHandle] = []
             func place(_ a: Value) -> SgnInit {
-                if !isTuple(t) || isTrivial(a) { return SgnAddressInit(a) }
+                if isTrivial(a) { return SgnAddressInit(a) }
                 made.append(push(.destroy(a), .dormant))
                 return SgnAddressInit(a, made[made.count - 1])
             }

@@ -58,6 +58,8 @@ class SgnAddressInit: SgnInit {
     let to: Value
     var cleanup: SgnCleanupHandle
     private var parts: [SgnAddressInit] = []
+    /// It does more than keep the value.
+    var isVariable: Bool { false }
     init(_ a: Value, _ c: SgnCleanupHandle = .none) { to = a; cleanup = c }
     override func address(_ s: SgnFunction) throws(SgnError) -> Value? { to }
     override func split(_ s: SgnFunction, _ type: SwlType) throws(SgnError) -> [SgnInit]? {

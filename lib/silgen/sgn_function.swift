@@ -168,6 +168,8 @@ final class SgnFunction {
     var callSite: (body: SwlBody, node: Int32)?
     /// Everything is where the instructions are now: a `case` with an expression is compared at the subject.
     var isPlaceHeld = false
+    /// In a thunk: a function is converted first, and only then no longer kept alive.
+    var isTranslating = false
     /// Where what the current expression or statement still held is given back: its last token,
     /// and for the whole body the closing brace. Offsets; -1: not known.
     var ending: Int32 = -1, bodyEnd: Int32 = -1

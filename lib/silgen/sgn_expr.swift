@@ -53,13 +53,29 @@ extension SgnFunction {
                 // The other elements are ignored one by one.
                 let n = types.tupleElements(type(child())).count
                 guard node.value >= 0, Int(node.value) < n else { throw error("internal error: no such element", id) }
-                try emit(child(), into: SgnTupleInit((0..<n).map { $0 == Int(node.value) ? i : SgnIgnored() }))
+                // Destroyed if a later element throws, unless whoever wants it sees to that.
+                var i = i, held = SgnCleanupHandle.none
+                if let plain = i as? SgnAddressInit, !plain.isVariable, plain.cleanup.index < 0, !isTrivial(plain.to) {
+                    held = push(.destroy(plain.to), .dormant)
+                    i = SgnAddressInit(plain.to, held)
+                }
+                let list = (0..<n).map { $0 == Int(node.value) ? i : SgnIgnored() }
+                try emit(child(), into: SgnTupleInit(list))
+                if held.index >= 0 { try set(held, .dead) }
                 return .inContext
             }
-            let v = try emit(child(), want.isPart ? .none : want.ofProjection)
+            if want.isPart {
+                // The other elements are ignored one by one here, too.
+                let n = types.tupleElements(type(child())).count, held = SgnResultInit()
+                guard node.value >= 0, Int(node.value) < n else { throw error("internal error: no such element", id) }
+                let list: [SgnInit] = (0..<n).map { $0 == Int(node.value) ? held : SgnIgnored() }
+                try emit(child(), into: SgnTupleInit(list))
+                if let v = held.value { return SgnRValue(t, v) }
+                throw error("internal error: no value for a case", id)
+            }
+            let v = try emit(child(), want.ofProjection)
             let list = elements(v)
             guard node.value >= 0, Int(node.value) < list.count else { throw error("internal error: no such element", id) }
-            if want.isPart { for (i, x) in list.enumerated() where i != Int(node.value) { for y in x.values { try SgnIgnored().store(self, y, isInit: true) } } }
             return list[Int(node.value)]
         case .dotSyntaxBaseIgnored:
             try ignored(child(), isMetatype: types.kind(type(child())) == .metatype)
@@ -272,8 +288,12 @@ extension SgnFunction {
             if let other { try into(try plusOne(other), i) }
             return
         }
+        // What is stored in another abstraction isn't converted to and fro.
+        var want = SgnWant(i)
+        if let c = i as? SgnConvertedInit { want.function = functionInside(c.type); want.kept = c.type.getObjectType() }
+        let w = want
         try evaluation { () throws(SgnError) in
-            let v = try self.emit(id, SgnWant(i)), place = self.location
+            let v = try self.emit(id, w), place = self.location
             defer { self.location = place }
             self.move(to: self.place(id))
             if !v.isInContext { try self.into(try self.plusOne(v), i) }
@@ -801,9 +821,11 @@ extension SgnFunction {
         }
         let a = try place(for: lt, want)
         let p = try enumPayload(.initEnumDataAddrInst, a, someIndex)
-        let i = SgnAddressInit(p)
+        // If what comes after the value throws (`(x, try f()).0`), it goes.
+        let held = isTrivial(p) ? .none : push(.destroy(p), .dormant), i = SgnAddressInit(p, held)
         let v = try make(SgnWant(i))
         if !v.isInContext { try into(try plusOne(v), i) }
+        if held.index >= 0 { try set(held, .dead) }
         try injectEnum(a, someIndex)
         return try finished(a, t, want)
     }

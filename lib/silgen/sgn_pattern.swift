@@ -80,6 +80,7 @@ final class SgnLetInit: SgnInit {
 
 /// A `var`: a box, which later passes put on the stack.
 final class SgnBoxInit: SgnAddressInit {
+    override var isVariable: Bool { true }
     let decl: SwlDecl
     let box: Value
     private let uninitialized: SgnCleanupHandle
@@ -124,6 +125,7 @@ final class SgnBoxInit: SgnAddressInit {
 
 /// A global variable where a file's statements give it its value.
 final class SgnGlobalInit: SgnAddressInit {
+    override var isVariable: Bool { true }
     let decl: SwlDecl
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool) throws(SgnError) {
         decl = d

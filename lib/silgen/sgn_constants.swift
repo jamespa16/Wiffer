@@ -155,7 +155,8 @@ extension SgnEmitter {
         let how = sema.storage(of: storage)
         // One that only calls another.
         switch d.accessorKind {
-        case .read where !sema.isStored(storage): return !isOnlyForProtocol(d) && storage.parent?.kind != .protocol
+        case .read where isOnlyForProtocol(d): return false
+        case .read where !sema.isStored(storage): return storage.parent?.kind != .protocol
         case .get where how.read == .read || how.read == .yieldingBorrow || how.read == .address: return true
         case .set where how.write == .modify || how.write == .yieldingMutate || how.write == .address: return true
         default: break
