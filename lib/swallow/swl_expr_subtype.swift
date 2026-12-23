@@ -3,7 +3,7 @@
 // ever say no when that is certain.
 
 enum SwlBehavior: UInt8 {
-    case none, string, `class`, anyHashable, pointer, array, dictionary, set, optional, metatype, existentialMetatype
+    case none, string, double, `class`, anyHashable, pointer, array, dictionary, set, optional, metatype, existentialMetatype
     case function, `inout`, lvalue, tuple, existential, unknown
 }
 
@@ -18,6 +18,8 @@ extension SwlExprChecker {
             if let d = setDecl, d.id == id { return .set }
             if let d = anyHashableDecl, d.id == id { return .anyHashable }
             if t == stringType { return .string }
+            // Upstream converts it to CGFloat and back, so it is never the only type there is.
+            if let d = doubleDecl, d.id == id { return .double }
             if pointerKind(t) != nil { return .pointer }
             return decl(t).kind == .class ? .class : .none
         case .dynamicSelf: return .class
@@ -195,6 +197,7 @@ extension SwlExprChecker {
         switch kind {
         case .none, .class, .dictionary, .set, .optional, .anyHashable, .tuple: break
         case .string, .array: others += [sema.known("UnsafePointer"), sema.known("UnsafeRawPointer")]
+        case .double: others.append(doubleDecl)
         case .pointer, .inout: others += ["UnsafePointer", "UnsafeRawPointer", "UnsafeMutablePointer", "UnsafeMutableRawPointer"].map { sema.known($0) }
         case .function, .metatype, .existentialMetatype, .lvalue, .existential, .unknown: answer = false
         }
@@ -214,67 +217,6 @@ extension SwlExprChecker {
         switch behavior(t) {
         case .none, .string, .array, .dictionary, .set, .tuple, .inout, .lvalue: return isDeclaredToConform(isInout(t) ? argument(t, 0) : rvalue(t), proto)
         default: return true
-        }
-    }
-
-    /// The least type that both convert to; `any Any` with `isFar` if there is nothing better,
-    /// nil if it can't be said.
-    func join(_ a: SwlType, _ b: SwlType, _ isFar: inout Bool) -> SwlType? {
-        if a == b { return a }
-        let ka = behavior(a), kb = behavior(b)
-        if ka == .unknown || kb == .unknown { return nil }
-        let any = types.existential([])
-        func far() -> SwlType { isFar = true; return any }
-        if ka == .optional || kb == .optional {
-            let x = object(a) ?? a, y = object(b) ?? b
-            return join(x, y, &isFar).map { optional($0) }
-        }
-        if ka == .existential || kb == .existential {
-            if ka == .existential, fits(b, existential: a) { return a }
-            if kb == .existential, fits(a, existential: b) { return b }
-            return far()
-        }
-        if ka == .lvalue || ka == .inout || kb == .lvalue || kb == .inout {
-            return ka == kb && argument(a, 0) == argument(b, 0) ? a : join(rvalue(a), rvalue(b), &isFar)
-        }
-        if ka != kb {
-            if ka == .anyHashable || kb == .anyHashable {
-                guard let hashable = sema.known("Hashable"), conforms(ka == .anyHashable ? b : a, hashable) else { return far() }
-                return ka == .anyHashable ? a : b
-            }
-            if ka == .existentialMetatype, kb == .metatype, fits(argument(b, 0), existential: argument(a, 0)) { return a }
-            if kb == .existentialMetatype, ka == .metatype, fits(argument(a, 0), existential: argument(b, 0)) { return b }
-            return far()
-        }
-        switch ka {
-        case .class:
-            var at = a
-            while !at.isNone { if isSubclass(b, at) { return at }; at = superclass(at) }
-            return far()
-        case .array: return join(argument(a, 0), argument(b, 0), &isFar).map { types.nominal(arrayDecl!, [$0]) }
-        case .set: return join(argument(a, 0), argument(b, 0), &isFar).map { types.nominal(setDecl!, [$0]) }
-        case .dictionary:
-            guard let k = join(argument(a, 0), argument(b, 0), &isFar), let v = join(argument(a, 1), argument(b, 1), &isFar) else { return nil }
-            return types.nominal(dictionaryDecl!, [k, v])
-        case .tuple:
-            let x = types.tupleElements(a), y = types.tupleElements(b)
-            guard x.count == y.count else { return far() }
-            var out: [(type: SwlType, label: SwlName)] = []
-            let hasLabels = x.contains { !$0.label.isEmpty } && y.contains { !$0.label.isEmpty }
-            for (p, q) in zip(x, y) {
-                guard let t = join(p.type, q.type, &isFar) else { return nil }
-                out.append((t, hasLabels ? p.label : .empty))
-            }
-            return types.tuple(out)
-        case .metatype:
-            let x = argument(a, 0), y = argument(b, 0)
-            func isCovariant(_ t: SwlType) -> Bool { behavior(t) == .class || types.isTypeParameter(t) || types.kind(t) == .opened || types.kind(t) == .opaque || types.kind(t) == .member }
-            guard let t = isCovariant(x) && isCovariant(y) ? join(x, y, &isFar) : far() else { return nil }
-            return types.make(types.kind(t) == .existential ? .existentialMetatype : .metatype, 0, [t.id])
-        case .function:
-            if canConvert(a, b) { return b }
-            return canConvert(b, a) ? a : far()
-        default: return far()
         }
     }
 }
