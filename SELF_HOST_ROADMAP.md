@@ -897,8 +897,12 @@ upstream and our own verifier:
   drops it when something was erased, reported or not. Tests must not keep raw pointers to
   operands over `setOperands`. The same SIL comes out of separate runs (kernel, js).
 - **Open:** that cost, and the smaller passes that `swiftc` has. By what `swiftc`'s own save in js
-  and the kernel, bounds-check optimisation (bcopts) is the one array pass worth having (2.4%
-  and 2.3% of the SIL instructions).
+  and the kernel, bounds-check optimisation (bcopts) was the one array pass worth having.
+- **Loops, done (2026-12-23):** loop-rotate, bcopts, redundant-phi-elimination and phi-expansion.
+  bcopts is stricter than upstream's where its reasoning has gaps (`sopt_bounds.swift`);
+  `traps.sh` compares 5,848 runs of 43 loop shapes with -Onone. `.text` and `.rodata`
+  against `swiftc`'s passes, both with our back end: the kernel 1.5% smaller, js 0.65%,
+  browse 0.36%, fetch 0.25% bigger. Files are bigger for longer symbol names.
   function-signature-opts isn't worth writing: upstream leaves it out at `-Osize`. The
   generic specialiser and the mandatory passes that are C++ are under SH9.
 - The pinned toolchain's `swift-frontend`, run under the name `sil-opt`, is
@@ -1198,8 +1202,15 @@ mandatory passes are written against `swiftc`'s SIL meanwhile.
   230 messages of upstream's `definite_init_diagnostics.swift` are the same; the others need
   facts about declarations and locations that our own SILGen has to set. Actors' async,
   half-failed and distributed initialisers are errors.
-- **Next:** constant propagation and unreachable code, access enforcement, the checkers of
-  noncopyable types, `mandatory-arc-opts`, then all of them in a row on a whole program.
+- **The whole -Onone pipeline runs (2026-12-23):** constant propagation and unreachable code with
+  their messages, access enforcement, the checker of noncopyable types, `mandatory-arc-opts` and
+  the missing `return` are there, too. From `swiftc -emit-silgen` through our passes and our
+  back end, eight programs give `swiftc`'s answers (`answers.sh`, `OPTS=Silgen`), and fetch
+  passed its HTTP and HTTPS checks in QEMU (on a branch: libwiffer has no
+  `_swift_reportErrorAt` yet).
+- **Same SIL as `swiftc`** after that pipeline: 843 of 850 functions of hello, 2,015 of 2,152 of
+  fetch. What is still missing of the pipeline is in `lib/silopt/README.md`.
+- **Errors that our passes report stop a build now.** Until then silroute dropped them.
 
 ---
 
