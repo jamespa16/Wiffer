@@ -109,10 +109,14 @@ func soptWitness(_ m: NsilModule, _ c: BridgedConformance, _ method: BridgedDecl
         // SIL text names requirements without their argument labels: `init(_:)` and
         // `init(truncatingIfNeeded:)` of BinaryInteger look the same. Then it's neither,
         // unless somebody knows.
+        if r.isExactly(method) { return w.obj.map { BridgedFunction(obj: $0) } }
         guard let f = w.obj else { return nil }
         if !found.contains(f) { found.append(f) }
       }
-      if found.count > 1 { return m.overloadChooser?(found.map { BridgedFunction(obj: $0) }) }
+      if found.count > 1 {
+        let all = found.map { BridgedFunction(obj: $0) }
+        return m.overloadChooser?(all) ?? soptWitnessWithLabels(all, method.decl.nsilFullName.str())
+      }
       return found.first.map { BridgedFunction(obj: $0) }
     }
     if x.isInheritedConformance() { x = x.getInheritedConformance() }

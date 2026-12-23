@@ -186,7 +186,7 @@ func soptNativePasses() -> [SoptPass] {
   [SoptPass(soptOwnershipModelEliminator), SoptPass(soptGenericSpecializer),
    SoptPass(soptMandatoryInlining), SoptPass(soptInlineAlwaysInlining), SoptPass(soptMandatoryLinker),
    SoptPass(soptSILGenCleanup), SoptPass(soptRawSILLowering), SoptPass(soptLowerTupleAddrConstructor),
-   SoptPass(soptNoReturnFolding), SoptPass(soptCapturePromotion),
+   SoptPass(soptDefiniteInitialization), SoptPass(soptNoReturnFolding), SoptPass(soptCapturePromotion),
    SoptPass(soptClosureLifetimeFixup)]
 }
 

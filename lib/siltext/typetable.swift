@@ -16,6 +16,8 @@ final class StxTypeTable {
     /// What extensions add; a declaration's own are in its `inherited`.
     var conformances: [StxDeclConformance] = []
     var indirectEnums: Set<Int> = []
+    /// The types with `@propertyWrapper`.
+    var propertyWrappers: [StxName] = []
     private var byPath: [StxName: Int] = [:]
     private var aliases: [StxName: (parameters: [StxName], type: StxType, isLibrary: Bool)] = [:]
     private var trivial: [StxType: StxTriviality] = [:]
@@ -33,7 +35,7 @@ final class StxTypeTable {
         optional = t.optional; array = t.array; dictionary = t.dictionary
         inlineArray = t.inlineArray; anyObject = t.anyObject; anyType = t.anyType
         decls = t.decls; unread = t.unread; duplicates = t.duplicates; shadowed = t.shadowed; libraryCount = t.libraryCount
-        conformances = t.conformances; indirectEnums = t.indirectEnums; byPath = t.byPath; aliases = t.aliases; trivial = t.trivial
+        conformances = t.conformances; indirectEnums = t.indirectEnums; propertyWrappers = t.propertyWrappers; byPath = t.byPath; aliases = t.aliases; trivial = t.trivial
     }
 
     // MARK: declarations

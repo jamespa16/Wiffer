@@ -4,6 +4,7 @@
 //
 //   SILOPT_ROOT=dir      other files than vendor/swift-tests/SILOptimizer
 //   SILOPT_ONLY=name     only files whose name contains it; prints what happens to each run
+//                        and what is diagnosed
 //   SILOPT_PRINT=1       and the module afterwards
 //   SILOPT_ORACLE=path   runs upstream's sil-opt with the same command, loads what it
 //                        prints, and compares the functions with ours; SDKROOT for files
@@ -86,6 +87,8 @@ struct StUpstreamRun {
     var verifiesInput = true
     /// `-verify`: the diagnostics are those that the file expects.
     var verifiesDiagnostics = false
+    /// Where the file's declarations are.
+    var declarationLines: [Int] = []
     /// The words after sil-opt.
     var arguments: [String] = []
     /// Why it can't be run here; the group in the report.
@@ -295,7 +298,12 @@ func stLoad(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _
 }
 @inline(never) func stLoadAll(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstreamRun, _ body: (SldLoader, [SldError]) -> ()) {
     let types = StxTypeTable(copying: library)
-    for i in items { if case .declaration(let d) = i { types.add(d) } }
+    var n = 0
+    for i in items {
+        guard case .declaration(let d) = i else { continue }
+        types.add(d, line: n < run.declarationLines.count ? run.declarationLines[n] : 0)
+        n += 1
+    }
     let l = SldLoader(types, moduleName: run.moduleName)
     if run.opaqueValues { l.module.hasLoweredAddresses = false }
     l.module.isWholeModule = run.wholeModule
@@ -482,7 +490,8 @@ func stCheckDiagnostics(_ text: [UInt8], _ diagnosed: [NsilDiagnostic]) -> Strin
     for e in expected {
         var found = 0
         while found < e.count.upperBound, let i = left.firstIndex(where: {
-            $0.id.severity == e.severity && Int($0.location.position) == e.line && stFind(String(decoding: e.message, as: UTF8.self), in: Array($0.message.utf8)) != nil
+            $0.id.severity == e.severity && Int($0.location.position) == e.line
+                && (e.message.isEmpty || stFind(String(decoding: e.message, as: UTF8.self), in: Array($0.message.utf8)) != nil)
         }) { left.remove(at: i); found += 1 }
         if !e.count.contains(found) {
             let here = left.first { Int($0.location.position) == e.line }.map { ", but: " + $0.message } ?? ""
@@ -530,7 +539,12 @@ func stRunUpstream(_ library: StxTypeTable, _ items: [StxItem], _ run: StUpstrea
         if verbose { m.willRun = { n, f in print("    \(n) \(f?.name.string ?? "")") } }
         if run.incompleteLifetimes { for f in l.module.functions where f.hasOwnership { f.bridged.obj.getAs(NsilFunctionNode.self).needCompleteLifetimes = true } }
         var diagnosed: [NsilDiagnostic] = []
-        l.module.ast.diagnosticHandler = { diagnosed.append($0) }
+        l.module.ast.diagnosticHandler = { d in
+            diagnosed.append(d)
+            if !verbose { return }
+            let at = d.filePosition.map { "\(String($0.path)):\($0.line):\($0.column)" } ?? "\(d.location.position)"
+            print("    \(at): \(d.id.severity == .error ? "error" : d.id.severity == .note ? "note" : "warning"): \(d.message)")
+        }
         let start = clock()
         for u in m.run(named: run.passes) { result = "no pass " + u; return }
         s.clock += Int(clock() - start)
@@ -597,7 +611,7 @@ func stTestUpstream(_ t: Tests) {
         if i % 100 == 99 { types = library() }
         guard let text = t.readFile(p) else { continue }
         r.files += 1
-        for run in StUpstreamRun.read(text, known) {
+        for var run in StUpstreamRun.read(text, known) {
             r.runs += 1
             if let why = run.reason {
                 r.skipped[why, default: 0] += 1
@@ -610,6 +624,7 @@ func stTestUpstream(_ t: Tests) {
             let reader = StxReader(types.ctx, text, mode: .source)
             reader.recordsLines = true
             do { while let i = try reader.next() { items.append(i) } } catch { what = "siltext: \(error.message)" }
+            run.declarationLines = reader.declarationLines
             if what.isEmpty { what = stRunUpstream(types, items, run, text, p, &r, only != nil, names) }
             if !what.isEmpty { r.failures.append(("\(name):\(run.line)", what)) }
             if isListed {

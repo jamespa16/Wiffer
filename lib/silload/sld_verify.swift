@@ -103,7 +103,7 @@ final class SldVerifier {
         if isOSSA { ownership() }
         if !errors.isEmpty { return }
         step = .memory
-        if isOSSA { memory() }
+        if isOSSA && !ast.hadError { memory() }
     }
 
     // MARK: reports
