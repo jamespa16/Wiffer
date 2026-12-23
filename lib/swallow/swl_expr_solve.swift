@@ -57,6 +57,8 @@ struct SwlGoal {
     var opaque = SwlType.none
     /// The type of the `if` or `switch` expression that this is a branch of.
     var whole = SwlType.none
+    /// It is in a closure or an `if` expression that is part of another goal's expression.
+    var isNested = false
 }
 
 /// What the search is for: solutions of what is in scope, as changes since `base`.
@@ -309,7 +311,9 @@ extension SwlExprChecker {
 
     // MARK: Solutions
 
-    /// The state as an answer: everything since `base`, without variables.
+    /// The state as an answer: everything since `base`, without variables. Each type in it
+    /// goes through `settled`, also one in a goal: after `undo` the number of a variable
+    /// made since `base` means nothing, or another one.
     func solution(_ base: SwlMark) -> SwlSolution {
         var out = SwlSolution(score: score - base.score)
         work += (typed.count - base.typed + overloads.count - base.overloads) / 4
@@ -330,13 +334,18 @@ extension SwlExprChecker {
             o.type = settled(o.type)
             o.choice.base = o.choice.base.isNone ? .none : settled(o.choice.base)
             if !o.base.isNone { o.base = settled(o.base) }
+            if !o.opened.isNone { o.opened = settled(o.opened) }
             o.args = o.args.map { settled($0) }
             out.overloads.append(o)
         }
         for t in typed[base.typed...] { out.typed.append((t.node, settled(t.type))) }
         for var m in matches[base.matches...] { m.function = settled(m.function); out.matches.append(m) }
         for var o in openings[base.openings...] { o.existential = settled(o.existential); out.openings.append(o) }
-        for var t in targets[base.targets...] { if !t.wanted.isNone { t.wanted = settled(t.wanted) }; out.targets.append(t) }
+        for var t in targets[base.targets...] {
+            if !t.wanted.isNone { t.wanted = settled(t.wanted) }
+            if !t.whole.isNone { t.whole = settled(t.whole) }
+            out.targets.append(t)
+        }
         out.forced = Array(forcedNodes[base.forcedNodes...])
         out.defaulted = Array(defaulted[base.defaulted...])
         for r in restrictions[base.restrictions...] {
@@ -379,6 +388,7 @@ extension SwlExprChecker {
             overloads[i].type = simplify(overloads[i].type)
             if !overloads[i].choice.base.isNone { overloads[i].choice.base = simplify(overloads[i].choice.base) }
             if !overloads[i].base.isNone { overloads[i].base = simplify(overloads[i].base) }
+            if !overloads[i].opened.isNone { overloads[i].opened = simplify(overloads[i].opened) }
             overloads[i].args = overloads[i].args.map { simplify($0) }
         }
         for i in matches.indices { matches[i].function = simplify(matches[i].function) }
@@ -421,6 +431,7 @@ extension SwlExprChecker {
         let firstVar = Int32(vars.count)
         let hadParts = typed.count
         generate(&target)
+        target.isNested = true
         targets.append(target)
         var solutions: [SwlSolution] = []
         if !failed {

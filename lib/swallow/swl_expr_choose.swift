@@ -7,6 +7,9 @@
 /// it holds from one step of the search to the next.
 struct SwlAnalysis {
     var isMade = false
+    /// The last variable in `arguments` and `wanted`, or -1. Once it is undone the next one
+    /// with its number is another.
+    var newest: Int32 = -1
     var arguments: [SwlType] = []
     var wanted = SwlType.none
     var disabled: [UInt64] = []
@@ -167,6 +170,8 @@ extension SwlExprChecker {
         if active.count == 1 { return Info(score: 0) }
         if !isKnown {
             known = SwlAnalysis(isMade: true, arguments: arguments, wanted: wanted, disabled: disabledBits(set), active: active)
+            for t in arguments + [wanted] { variables(in: t) { known.newest = max(known.newest, Int32($0)) } }
+            newestAnalysed = max(newestAnalysed, known.newest)
             analyses[Int(set)] = known
         }
 
