@@ -75,12 +75,7 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     cmpLap("SILGen, the program: \(module.functions.count) functions")
     let own = Set(module.functions.filter { $0.isDefinition }.map { SwiftObject($0) })
     var reach = CmpReach(emitter)
-    // The runtime's functions that no SIL refers to: lib/sillower calls them.
-    // Those that only SIL can refer to come when it does.
-    let onlyFromSIL = ["eyPath", "AnyHashable", "_stdlib_", "DownCast", "Mangled", "Type", "Extents", "OpaqueSummary", "EnumCaseName"]
-    let runtime = emitter.runtimeNames.keys.filter { n in
-        (n.hasPrefix("swift_") || n.hasPrefix("_swift_")) && !onlyFromSIL.contains { n.contains($0) }
-    }.sorted()
+    let runtime = cmpRuntime.map { $0.withUTF8Buffer { String(decoding: $0, as: UTF8.self) } }
     for n in runtime { reach.add(n) }
     cmpLap("SILGen, the runtime: \(module.functions.count) functions")
     reach.follow(module.functions.filter { $0.isDefinition })
