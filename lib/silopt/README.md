@@ -122,7 +122,13 @@ them the general form of the message comes out:
 asks the compiler for the runtime's functions (`RuntimeFunctions.def`) and for those that are
 `@used`, and here the client says which they are. `functionLoader` has to be set.
 
-`preservesDebugInfo` is -Onone: a `debug_value` counts as a use.
+A body from another module makes a function external (`BridgedLinkage.withExternal`), so that it
+goes again when nobody uses it any more, and destroys in it stay where they are.
+
+`preservesDebugInfo` is -Onone: a `debug_value` counts as a use, and no function's
+`shouldOptimize` is true (`NsilModule.optimizes`), which `mandatory-destroy-hoisting` and
+`mandatory-allocbox-to-stack` ask for. The module needs the feature `.Embedded`
+(`ast.features`): without it classes and closures aren't specialised.
 
 ## Which C++ passes matter
 

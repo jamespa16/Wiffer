@@ -250,6 +250,10 @@ public final class SoptPassManager {
         let targets: BridgedCalleeAnalysis.CalleeList
         switch inst.bridged.kind {
         case .applyInst, .tryApplyInst, .beginApplyInst: targets = callees.callees(of: inst.bridged.operand(0))
+        // A global's initializer, before those that use the global.
+        case .builtinInst:
+          guard let b = inst as? BuiltinInst, b.id == .Once || b.id == .OnceWithContext else { continue }
+          targets = callees.callees(of: inst.bridged.operand(1))
         case .strongReleaseInst, .releaseValueInst, .destroyValueInst:
           targets = callees.destructors(of: inst.bridged.operand(0).getType(), exact: false)
         default: continue

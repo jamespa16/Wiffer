@@ -13,6 +13,7 @@
 /// `silgen`: the library's file for raw SIL.
 func slrOptimize(_ p: SlrProgram, verify: Bool, silgen: String? = nil) -> Bool {
     let module = p.loader.module
+    module.ast.features = [.Embedded]
     var o = SoptOptions(), library: StLibrary? = nil
     if let silgen {
         guard let text = hostReadFile(silgen), let names = hostReadFile("tools/swallow/silroute/silopt/runtime-functions.txt") else { print("can't read \(silgen)"); return false }

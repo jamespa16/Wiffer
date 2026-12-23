@@ -5,7 +5,8 @@
 # Needs silroute, slwrun and wld in <workdir> (build-silroute.sh, run/build-run.sh,
 # tools/wld/build-wld.sh). OPTS: "Osize Onone" or one of them; "Ours" is -Osize with
 # lib/silopt's passes in place of swiftc's performance pipeline (a silroute built with --silopt).
-# "Silgen" is -Onone with all passes of lib/silopt from swiftc's raw SIL (-emit-silgen);
+# "Silgen" is -Onone with all passes of lib/silopt from swiftc's raw SIL (-emit-silgen), checked
+# against what the passes made, since specialised functions have other names than swiftc's;
 # STDLIB_SIL: the standard library's functions for that (lib/silopt/README.md, SILOPT_STDLIB).
 # HEAVY: a command in front of the optimizing compiles.
 set -uo pipefail
@@ -33,7 +34,10 @@ for p in "${PROGRAMS[@]}"; do
     level="-$o" early=() ours=() from="$b.sil"
     if [[ $o == Silgen ]]; then
       level=-Onone from="$b.raw.sil" ours=(--silgen "${STDLIB_SIL:?}")
-      swiftc "${FLAGS[@]}" -Onone -module-name "$n" -emit-silgen "$W/$n/main.swift" "${LIB[@]}" -o "$from" 2> "$b.log" || { echo "BAD  $n -$o: -emit-silgen failed"; bad=$((bad + 1)); continue; }
+      # The text of a call of `BinaryInteger.init` leaves open which: positions tell.
+      { swiftc "${FLAGS[@]}" -Onone -module-name "$n" -emit-silgen "$W/$n/main.swift" "${LIB[@]}" -o "$b.plain.sil" &&
+        swiftc "${FLAGS[@]}" -Onone -module-name "$n" -emit-silgen -Xllvm -sil-print-debuginfo "$W/$n/main.swift" "${LIB[@]}" -o "$b.pos.sil" &&
+        python3 -I tools/swallow/silcorpus/label_requirements.py "$b.pos.sil" < "$b.plain.sil" > "$from"; } 2> "$b.log" || { echo "BAD  $n -$o: -emit-silgen failed"; bad=$((bad + 1)); continue; }
     fi
     [[ $o == Ours ]] && level=-Osize early=(-Xfrontend -disable-sil-perf-optzns) ours=(--optimize)
     if ! ${H[@]+"${H[@]}"} swiftc "${FLAGS[@]}" "$level" ${early[@]+"${early[@]}"} -module-name "$n" -emit-sil "$W/$n/main.swift" "${LIB[@]}" -o "$b.sil" 2> "$b.log" ||
@@ -41,6 +45,7 @@ for p in "${PROGRAMS[@]}"; do
        ! clang -target x86_64-unknown-none-elf "$c" -fPIC -Wno-override-module -c "$b.up.ll" -o "$b.up.o" 2>> "$b.log"; then
       echo "BAD  $n -$o: swiftc failed"; grep -m3 'error:' "$b.log"; bad=$((bad + 1)); continue
     fi
+    [[ $o == Silgen ]] && export SILROUTE_DUMP="$b.done.sil" || unset SILROUTE_DUMP
     if ! "$W/silroute" object "$DECLS" "$from" "$b.our.o" --verify ${ours[@]+"${ours[@]}"} > "$b.our.log" 2>&1; then
       echo "BAD  $n -$o: not lowered"; sed -n '/^not lowered/,$p' "$b.our.log" | cut -c1-220 | head -40; bad=$((bad + 1)); continue
     fi
@@ -50,7 +55,7 @@ for p in "${PROGRAMS[@]}"; do
       z=(); [[ $k == up ]] && z=(--foreign)
       "$W/slwrun" ${z[@]+"${z[@]}"} "$b.$k.elf" > "$b.$k.out" 2> "$b.$k.err"
     done
-    [[ $ok == 0 ]] || "$W/silroute" check "$b.sil" "$b.our.elf" > "$b.check" 2>&1 || { echo "BAD  $n -$o: check"; head -5 "$b.check"; ok=0; }
+    [[ $ok == 0 ]] || "$W/silroute" check "${SILROUTE_DUMP:-$b.sil}" "$b.our.elf" > "$b.check" 2>&1 || { echo "BAD  $n -$o: check"; head -5 "$b.check"; ok=0; }
     if [[ $ok == 1 ]] && cmp -s "$b.up.out" "$b.our.out" && ! grep -q '^\[error\|^\[too long\|^\[system call' "$b.our.out"; then
       echo "same $n -$o: $(wc -l < "$b.our.out" | tr -d ' ') lines, $(tail -1 "$b.our.out")"; same=$((same + 1))
     else
