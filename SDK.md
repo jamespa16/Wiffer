@@ -1624,7 +1624,7 @@ wbuild jobs <file>            run a job list: `name [after a,b] : command args`
 wbuild install                put build/kernel.elf and build/rootfs.tar into /boot, keep the running pair
 wbuild install --previous     exchange the installed pair and the kept one
 -j <n>  -m <MiB>  -B (ignore the cache)  --toolchain upstream|swallow  --asm clang|swallow  --linker lld|wld  --nolto
---compiler upstream|sil-route|sil-route-verified  --silopt 0|1|all (our optimizer passes, with sil-route only)
+--compiler upstream|sil-route|sil-route-verified|swallow  --silopt 0|1|all (our optimizer passes, with sil-route only)
 ```
 
 ```swift
@@ -1644,6 +1644,9 @@ try buildTar(host, [BuildTarPart(name: ".", path: "rootfs")])       // [UInt8], 
   in every mode. **Change a command in both** `build.sh` and
   `lib/build/build_toolset.swift`. Both take files in byte order
   (build.sh sets `LC_ALL=C`), whatever your locale.
+- **`--compiler swallow`** (`WIFFER_COMPILER=swallow`): the programs in
+  `tools/swallow/compile/PROGRAMS` are made by our compiler alone (`BuildModes.ownPrograms`);
+  everything else is the default build's. Only those programs' keys cover the compiler.
 - **Keys.** Upstream: build.sh's own, so the two share `build/cache`.
   Swallow: the commands, the tools' contents
   and the inputs' contents, without permission bits, so a tree has the same
@@ -1882,6 +1885,11 @@ Host tools in `tools/swallow/silroute/` (`build-silroute.sh`):
   <Swift.sil>` (the -Onone passes, for `-emit-silgen` text), `--outline <file>`,
   `--inline` (the back end's inliner), `--separate` and `--decls <module.sil>`. `check <sil>
   <program> [entry]` looks for functions the program uses that aren't in it.
+- The whole compiler is another tool, `tools/swallow/compile/` (`build.sh`, output in `$OUT`):
+  `swallow [-Onone] [--kernel] [-D condition] [--verify] [--sil file [--stop raw|canonical|optimized]]
+  [--outline file] -o out.o --stdlib @<$OUT/stdlib.list> --module name file...`, run from the
+  repo's root. Exit status 0 only without any error. `swallow check <outline> <program>` is
+  `silroute check`.
 - `run/`: `slwrun [--linux] [--foreign] <program>` runs a Wiffer or static Linux program
   in the x86 interpreter; `--profile <file>` counts instructions, and `run/profile.py` compares
   the counts of two builds by function.
