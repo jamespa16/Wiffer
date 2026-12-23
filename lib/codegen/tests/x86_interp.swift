@@ -438,7 +438,7 @@ final class XMachine {
             case 6: let v = get(m, 8); pushValue(v)
             default: fail("0xff /\(digit)")
             }
-        default: rip = start; fail("unknown opcode \(b)")
+        default: rip = start; fail("unknown opcode \(hex64(UInt64(b)))")
         }
     }
 
@@ -731,11 +731,27 @@ final class XMachine {
                 return o
             }
             let lo = half((xl[regField], xh[regField])); xh[regField] = half(v); xl[regField] = lo
+        case 0x60 where op16, 0x61 where op16:
+            // The low halves, a byte or a word of each in turn
+            let m = modrm(), v = xget(m, 16).0, a = xl[regField], w: UInt64 = b == 0x60 ? 8 : 16
+            func zip(_ at: UInt64) -> UInt64 {
+                var o: UInt64 = 0
+                for i in 0..<(32 / w) {
+                    let k = at + i * w, mask = (UInt64(1) << w) - 1
+                    o |= (a >> k & mask) << (2 * w * i) | (v >> k & mask) << (2 * w * i + w)
+                }
+                return o
+            }
+            xl[regField] = zip(0); xh[regField] = zip(32)
         case 0x62:
             let m = modrm(), v = xget(m, 16), a = xl[regField]
             xl[regField] = a & 0xffff_ffff | v.0 << 32; xh[regField] = a >> 32 | v.0 & ~0xffff_ffff
         case 0x6c: let m = modrm(), v = xget(m, 16); xh[regField] = v.0
         case 0x6d: let m = modrm(), v = xget(m, 16); xl[regField] = xh[regField]; xh[regField] = v.1
+        case 0x70 where rep != 0:
+            let m = modrm(tail: 1), v = xget(m, 16), k = fetch(1)
+            func words(_ x: UInt64) -> UInt64 { var o: UInt64 = 0; for i in 0..<UInt64(4) { o |= (x >> (16 * (k >> (2 * i) & 3)) & 0xffff) << (16 * i) }; return o }
+            xl[regField] = rep == 0xf2 ? words(v.0) : v.0; xh[regField] = rep == 0xf3 ? words(v.1) : v.1
         case 0x70:
             let m = modrm(tail: 1), v = xget(m, 16), k = fetch(1)
             func dw(_ i: UInt64) -> UInt64 { (i & 2 == 0 ? v.0 : v.1) >> (32 * (i & 1)) & 0xffff_ffff }
@@ -779,7 +795,7 @@ final class XMachine {
         case 0xd6:
             let m = modrm()
             if m.isReg { xl[m.reg] = xl[regField]; xh[m.reg] = 0 } else { write(m.addr, 8, xl[regField]) }
-        default: rip = start; fail("unknown opcode 0f \(b)")
+        default: rip = start; fail("unknown opcode 0f \(hex64(UInt64(b)))")
         }
     }
 }
