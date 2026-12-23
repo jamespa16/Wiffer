@@ -464,12 +464,16 @@ public final class SoptPassManager {
         // `==` of enums with raw values that compares the cases instead (SimplifyApply.swift).
         if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("rawrepresentable.is_equal"),
            l.tagsRead.contains(where: { $0.isSamePlace(as: e.location) }) { continue }
+        // The cast of an array to its own type, which becomes a copy in an optional (there, too).
+        if let f = e.callee?.getAs(Function.self), f.hasSemanticsAttribute("array.conditional_cast"),
+           l.enumsMade.contains(where: { $0.isSamePlace(as: e.location) }) { continue }
         lostCalls.append((currentPass, e.caller.getAs(Function.self).name.string, e.callee?.getAs(Function.self).name.string ?? "?"))
       }
       l.erased = []
     }
     l.made = []
     l.tagsRead = []
+    l.enumsMade = []
     l.inlined = nil
   }
 

@@ -437,15 +437,33 @@ func stTestMandatory(_ t: Tests) {
         let f = l.module.function(named: "compare")
         t.check(f != nil && !f!.instructions.contains { $0 is ApplyInst } && f!.instructions.contains { ($0 as? BuiltinInst)?.id == .GetEnumTag }, "compares the cases")
     }
-    stMandatory(t, library, comparison, []) { l in
-        guard let f = l.module.function(named: "compare") else { t.check(false, "@compare"); return }
-        let m = SoptPassManager(l.module, SoptOptions())
-        m.watchesCalls = true
-        m.runPass(FunctionPass(name: "forgets") { f, c in
-            for i in f.instructions { if let a = i as? ApplyInst { a.uses.replaceAll(with: Undef.get(type: a.type, c), c); c.erase(instruction: a) } }
-        }, on: f)
-        t.equal(m.lostCalls.count, 1, "a comparison that nothing replaces is lost")
-        m.watchesCalls = false
+    t.section("the cast of an array to its own type")
+    let cast = """
+    import Builtin
+    import Swift
+    sil [_semantics "array.conditional_cast"] @conditional_cast : $@convention(thin) <T, U> (@guaranteed Array<T>) -> @owned Optional<Array<U>>
+    sil [ossa] @compare : $@convention(thin) (@guaranteed Array<Int>) -> @owned Optional<Array<Int>> {
+    bb0(%0 : @guaranteed $Array<Int>):
+      %1 = function_ref @conditional_cast : $@convention(thin) <T, U> (@guaranteed Array<T>) -> @owned Optional<Array<U>>
+      %2 = apply %1<Int, Int>(%0) : $@convention(thin) <τ_0_0, τ_0_1> (@guaranteed Array<τ_0_0>) -> @owned Optional<Array<τ_0_1>>
+      return %2 : $Optional<Array<Int>>
+    }
+    """
+    stMandatory(t, library, cast, ["onone-simplification"]) { l in
+        let f = l.module.function(named: "compare")
+        t.check(f != nil && !f!.instructions.contains { $0 is ApplyInst } && f!.instructions.contains { $0 is EnumInst }, "becomes a copy")
+    }
+    for sil in [comparison, cast] {
+        stMandatory(t, library, sil, []) { l in
+            guard let f = l.module.function(named: "compare") else { t.check(false, "@compare"); return }
+            let m = SoptPassManager(l.module, SoptOptions())
+            m.watchesCalls = true
+            m.runPass(FunctionPass(name: "forgets") { f, c in
+                for i in f.instructions { if let a = i as? ApplyInst { a.uses.replaceAll(with: Undef.get(type: a.type, c), c); c.erase(instruction: a) } }
+            }, on: f)
+            t.equal(m.lostCalls.count, 1, "a call that nothing replaces is lost")
+            m.watchesCalls = false
+        }
     }
 
     // What only a debug_value names goes, and the function that has it changes.
