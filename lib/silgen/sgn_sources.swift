@@ -85,6 +85,11 @@ extension SgnFunction {
                 at = body[at].first
             case .forcedCast, .conditionalCast, .isCast:
                 return body[at].first < 0 ? body[at].start : next(UInt8(ascii: "a"), body[at].first)
+            // The type that `.none` leaves out is at the dot.
+            case .typeRef:
+                let p = body[at].start
+                if body[at].flags.contains(.implicit), p > 0, let f = e.file(body.file), Int(p) < f.source.count, f.source[Int(p) - 1] == 0x2E { return p - 1 }
+                return p
             default: return position(at)
             }
         }
@@ -133,11 +138,11 @@ extension SgnFunction {
     }
     /// Where a declaration's name is written.
     func nameOffset(_ d: SwlDecl) -> Int32 {
+        // An initialiser that nobody wrote is where the type's name is.
+        if d.kind == .initializer, d.modifiers.contains(.implicit), let up = d.parent?.selfNominal { return nameOffset(up) }
         guard let f = e.file(d.file), let s = d.syntax else { return d.offset }
         let name = s.as(FunctionDeclSyntax.self)?.name ?? s.as(StructDeclSyntax.self)?.name ?? s.as(ClassDeclSyntax.self)?.name ?? s.as(EnumDeclSyntax.self)?.name
         if let name { return Int32(clamping: f.offset(of: name.positionAfterSkippingLeadingTrivia)) }
-        // An initialiser that nobody wrote is where the type's name is.
-        if d.kind == .initializer, d.modifiers.contains(.implicit), let up = d.parent?.selfNominal { return nameOffset(up) }
         return d.offset
     }
     /// To `throws`.
@@ -149,7 +154,7 @@ extension SgnFunction {
     /// To a variable's name.
     func move(to d: SwlDecl) {
         guard e.isKeepingSources, d.file == body.file, !d.name.isEmpty else { return }
-        if d.isParameter, owner.syntax != nil, types.text(d.name) == "self", info.constant.kind != .closure { return move(to: nameOffset(owner)) }
+        if d.isParameter || d.offset == owner.offset, owner.syntax != nil, types.text(d.name) == "self", info.constant.kind != .closure { return move(to: nameOffset(owner)) }
         // `catch { }` declares `error` at the brace.
         if d.offset >= 0, let f = e.file(d.file), f.source[min(Int(d.offset), f.source.count)...].starts(with: "catch".utf8) {
             var i = Int(d.offset) + 5

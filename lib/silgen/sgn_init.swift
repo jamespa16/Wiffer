@@ -673,6 +673,7 @@ extension SgnFunction {
         try makeEntry()
         try emitResultParameters()
         try prepareEpilog()
+        move(to: place(id))
         try emitReturn(expression: id)
         try emitEpilog()
     }
