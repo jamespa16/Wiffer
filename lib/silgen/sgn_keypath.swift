@@ -212,12 +212,20 @@ extension SgnFunction {
         let me = isReference ? SgnArg.value(SgnRValue(u.root, try room(base)))
             : .place(SgnLValue(parts: [.value(base, enforcement: -1, isRValue: false)], kind: .readWrite, type: u.root))
         let inside = BridgedType(environment(ast.lower(e.type(u.value), opaquePattern: true)))
-        let to = try temporaryInit(inside)
-        if case .node = value { try emit(value, original: to) } else {
-            let v = try argument(value, inside, .Indirect_In)
-            if v.isAddress { try copyAddr(v.hasCleanup ? try forward(v) : v.value!, to.to, take: v.hasCleanup, initialize: true) } else { try store(try forward(try plusOne(v)), to.to) }
-            try to.finish(self)
+        var given: SgnValue
+        if case .node = value {
+            let to = try temporaryInit(inside)
+            try emit(value, original: to)
+            given = to.managed
+        } else {
+            given = try argument(value, inside.getAddressType(), .Indirect_In)
+            if !given.isAddress || !given.hasCleanup && !isTrivial(given.type) {
+                let to = try temporaryInit(inside)
+                if given.isAddress { try copyAddr(given.value!, to.to, take: false, initialize: true) } else { try store(try forward(try plusOne(given)), to.to) }
+                try to.finish(self)
+                given = to.managed
+            }
         }
-        _ = try call(c, nil, [me, .value(SgnRValue(u.type, u.path)), .value(SgnRValue(u.value, to.managed))], .void, .none, functionFirst: true)
+        _ = try call(c, nil, [me, .value(SgnRValue(u.type, u.path)), .value(SgnRValue(u.value, given))], .void, .none, functionFirst: true)
     }
 }

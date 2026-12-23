@@ -191,7 +191,13 @@ extension SgnFunction {
             return SgnRValue(t, managed(try simple(.convertFunctionInst, [try forward(v)], lowered(t))))
         case .keyPath: return try keyPath(id)
         case .keyPathApplication: return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want) }
-        case .makeTemporarilyEscapable: throw unsupported("withoutActuallyEscaping", id)
+        case .makeTemporarilyEscapable:
+            let call = child(1), value = body.child(call, 1)
+            guard body[value].kind == .openedValue else { throw error("internal error: withoutActuallyEscaping without its function", id) }
+            let v = try temporarilyEscapable(try single(try emit(child(), .none)), lowered(type(value)))
+            opaqueValues[value] = v
+            defer { opaqueValues[value] = nil }
+            return try emit(call, want)
         case .bridgeToObjC, .collectionUpcast: throw unsupported("a conversion that Embedded Swift doesn't have", id)
         default: throw unsupported("this expression (\(node.kind.rawValue))", id)
         }

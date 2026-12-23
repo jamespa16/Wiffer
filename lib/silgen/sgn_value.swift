@@ -252,6 +252,8 @@ extension SgnFunction {
         }
         if v.values.isEmpty { return SgnValue(try emptyTuple()) }
         let t = lowered(v.type)
+        // One that has never been taken apart.
+        if v.values.count == 1, v.values[0].type.getObjectType() == t { return v.values[0] }
         if !isLoadable(t) {
             let to = try temporaryInit(t)
             try into(v, to)

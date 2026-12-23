@@ -541,13 +541,31 @@ extension SgnFunction {
         return n.bridged.getOwnership() == .Owned ? managed(n) : SgnValue(n)
     }
 
+    /// For `withoutActuallyEscaping`: a function that owns nothing. When nobody has it any
+    /// more, it says whether it has got away (createWithoutActuallyEscapingClosure).
+    func temporarilyEscapable(_ v: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+        guard to.ast.node.function?.representation == .Thick else { throw unsupported("withoutActuallyEscaping of a C function") }
+        guard let held = v.value else { throw error("internal error: no function") }
+        let made = try reabstracted(managed(try copy(held)), to, isTemporary: true)
+        let b = try single(builder().createMarkDependence(try forward(made).bridged, held.bridged, .Escaping))
+        push(.custom { (s, _) throws(SgnError) in
+            var i = NsilInstSpec(.destroyNotEscapedClosureInst)
+            i.operands = [b]; i.types = [BridgedType(s.ast.builtinInteger(width: 1))]
+            let escaped = try s.value(i)
+            _ = try s.builder().createCondFail(escaped.bridged, s.ast.string("non-escaping closure has escaped"))
+        })
+        let lent = try beginBorrow(b)
+        push(.endBorrow(lent))
+        return SgnValue(lent)
+    }
     /// A function that calls another one whose arguments come in another form (createThunk).
-    private func reabstracted(_ given: SgnValue, _ to: BridgedType) throws(SgnError) -> SgnValue {
+    private func reabstracted(_ given: SgnValue, _ to: BridgedType, isTemporary: Bool = false) throws(SgnError) -> SgnValue {
         var v = given
         let from = BridgedType(ast.silFunctionType(v.type.ast.node.function!.sgnUnsubstituted()))
         let plain = BridgedType(ast.silFunctionType(to.ast.node.function!.sgnUnsubstituted()))
         if v.type != from { v = try convertFunction(v, from) }
         let g = try e.reabstractionThunk(from.ast, plain.ast, info.shape.signature, names: f.nsilParameterNames)
+        if isTemporary { g.nsilFlags.insert(.isWithoutActuallyEscapingThunk) }
         v = try plusOne(v)
         let fn = try functionRef(g), f = g.bridged.getLoweredFunctionType().getRawType()
         // In a thunk the owner is something else than what the parameters belong to.

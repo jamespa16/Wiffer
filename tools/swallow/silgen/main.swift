@@ -80,7 +80,7 @@ func megabytes() -> Int {
             sil(sema, modules.last!.name, output, isLibrary)
             lap("SIL")
         }
-        for d in sema.diagnostics.prefix(20) { fputs(front.format(d) + "\n", stderr) }
+        for d in sema.diagnostics.prefix(200) { fputs(front.format(d) + "\n", stderr) }
         lap("done, \(sema.diagnostics.count) errors")
     }
 
