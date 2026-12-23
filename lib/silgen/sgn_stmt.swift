@@ -235,7 +235,10 @@ extension SgnFunction {
         returnDest = nil
         let direct = d.block.arguments.count
         if block != nil {
-            if direct > 0 || mustReturn { try unreachable() } else { try branchThroughCleanups(d) }
+            if direct > 0 || mustReturn {
+                keepEnd()
+                try unreachable()
+            } else { try branchThroughCleanups(d) }
         }
         var values: [Value]
         var predecessor: BasicBlock?, count = 0

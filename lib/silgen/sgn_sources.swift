@@ -42,6 +42,20 @@ extension SgnEmitter {
         }
         return String(decoding: out, as: UTF8.self)
     }
+    /// What messages call a declaration.
+    func kindText(_ d: SwlDecl) -> String {
+        if d.kind == .accessor {
+            switch d.accessorKind {
+            case .get: return "getter"
+            case .set: return "setter"
+            default: return "accessor"
+            }
+        }
+        if d.kind != .function { return "function" }
+        if let c = types.text(d.name).utf8.first, !(c | 0x20 >= 0x61 && c | 0x20 <= 0x7A || c == 0x5F || c >= 0x80) { return "operator function" }
+        if !d.isInTypeContext { return d.isLocal ? "local function" : "global function" }
+        return d.modifiers.contains(.class) ? "class method" : d.isStatic ? "static method" : "instance method"
+    }
     var isKeepingSources: Bool { keepsSources && mainModule === programModule }
 }
 
@@ -70,6 +84,17 @@ extension SgnFunction {
             }
         }
         return body[id].start
+    }
+
+    /// The closing brace, where the function should have returned something by then.
+    func keepEnd() {
+        guard e.isKeepingSources, body.root >= 0, body[body.root].kind == .brace, body[body.root].end > 0 else { return }
+        let d = owner, isClosure = info.constant.kind == .closure
+        var n = SgnSourceNode(kind: .functionEnd, type: info.shape.result)
+        n.text = isClosure ? "" : e.kindText(d)
+        let p = e.sourceLoc(body.file, body[body.root].end - 1)
+        e.sources[p.position] = n
+        location = BridgedLocation(p, scope: scopeOfFunction)
     }
 
     func keepSource(_ id: Int32, at p: swift.SourceLoc, isExplicit: Bool = false) {
