@@ -12,10 +12,13 @@ LIBS=(asm codegen nativesil siltext silload sillower) MORE=()
 if [[ "${1:-}" == --silopt ]]; then LIBS+=(silopt); MORE=(-D SILOPT tools/swallow/silroute/silopt/*.swift); shift; fi
 OUT="${1:-build/tools/silroute}"
 mkdir -p "$(dirname "$OUT")"
+LINK=()
 RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"
 TRIPLE="$(swiftc -print-target-info | sed -n 's/.*"unversionedTriple": "\(.*\)".*/\1/p' | head -1)"
 case "$TRIPLE" in
-  *apple*) EMB="$RES/embedded/$(echo "$TRIPLE" | sed 's/-apple-.*/-apple-macos/')" ;;
+  *apple*) EMB="$RES/embedded/$(echo "$TRIPLE" | sed 's/-apple-.*/-apple-macos/')"
+    # Otherwise dyld binds every weak symbol, and each swift_retain goes through a stub.
+    LINK=(-Xlinker -no_exported_symbols) ;;
   *) EMB="$RES/embedded/$TRIPLE" ;;
 esac
 SRCS=()
@@ -28,4 +31,4 @@ swiftc -enable-experimental-feature Embedded -wmo -parse-as-library "$OPT" \
   -Xfrontend -disable-swift-specific-llvm-optzns \
   -module-name silroute -import-objc-header hosttest/host.h \
   "${SRCS[@]}" ${MORE[@]+"${MORE[@]}"} tools/swallow/silroute/*.swift tools/swallow/silroute/hostfiles/*.swift hosttest/runtime.swift \
-  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" -o "$OUT"
+  "$EMB/libswiftUnicodeDataTables.a" "$EMB/libswiftEmbeddedPlatformPOSIX.a" ${LINK[@]+"${LINK[@]}"} -o "$OUT"
