@@ -312,7 +312,6 @@ func stTestMandatory(_ t: Tests) {
     import Builtin
     import Swift
     sil_global public_external @c_variable : $Builtin.Int64
-    sil hidden @other_address : $@convention(thin) () -> Builtin.RawPointer
     sil @plain : $@convention(thin) () -> ()
     sil [transparent] @inlined : $@convention(thin) () -> ()
 
