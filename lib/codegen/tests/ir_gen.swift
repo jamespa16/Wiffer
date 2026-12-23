@@ -403,7 +403,10 @@ final class Gen {
     func region(_ depth: Int) {
         for _ in 0..<(1 + rng.below(opt.statements)) {
             if budget <= 0 { return }
-            switch rng.below(24) {
+            switch rng.below(27) {
+            case 24 where depth > 0: twoWaysIn(depth)
+            case 25 where depth > 0: chain(depth)
+            case 26: somewhere()
             case 0 where depth > 0, 1 where depth > 0: ifElse(depth)
             case 2 where depth > 0: loop(depth)
             case 3 where depth > 0: switcher(depth)
@@ -462,6 +465,114 @@ final class Gen {
         }
         f.start(exit)
         for p in outs { add(p) }
+    }
+    /// A condition that the optimizer can decide, or not.
+    func maybeDecided() -> Int32 {
+        if chance(35) { return condition() }
+        let t = anyInt(), a = Int64(rng.below(2)), cc: CgCC = chance(50) ? .eq : .ne
+        if chance(50) { return f.icmp(cc, f.iconst(t, 1), f.iconst(t, a)) }
+        // Known from the contents of a slot
+        let s = f.slotaddr(f.slot(size: 8, align: 8))
+        f.store(f.iconst(t, 1), s)
+        return f.icmp(cc, f.load(t, s), f.iconst(t, a))
+    }
+    /// A loop of two or three blocks that can be entered at each of them; the ways in may be
+    /// cut by conditions that are decided.
+    func twoWaysIn(_ depth: Int) {
+        let n = 2 + rng.below(2), ts = types(rng.below(4)), exit = f.block(), limit = Int64(2 + rng.below(6))
+        var heads: [CgBlockID] = [], ps: [[Int32]] = []
+        for _ in 0..<n { let b = f.block(); heads.append(b); ps.append([f.param(b, .i32)] + ts.map { f.param(b, $0) }) }
+        let outs = ts.map { f.param(exit, $0) }
+        budget -= 6
+        func enter(_ k: Int) -> [Int32] { [f.iconst(.i32, Int64(rng.below(2)))] + ts.map { pick($0) } }
+        // The ways in, in any order, with blocks of their own or without
+        var ways = Array(0..<n)
+        for k in 0..<n { ways.swapAt(k, rng.below(n)) }
+        if chance(30) { ways.append(-1) }
+        for (k, w) in ways.enumerated() {
+            if k == ways.count - 1 { if w < 0 { f.jump(exit, ts.map { pick($0) }) } else { f.jump(heads[w], enter(w)) }; break }
+            let next = f.block(), c = maybeDecided()
+            if chance(50) {
+                let own = f.block()
+                if chance(50) { f.br(c, own, [], next, []) } else { f.br(c, next, [], own, []) }
+                f.start(own)
+                scoped { if chance(60) { region(depth - 1) }; f.jump(heads[w], enter(w)) }
+            } else if chance(50) { f.br(c, heads[w], enter(w), next, []) } else { f.br(c, next, [], heads[w], enter(w)) }
+            f.start(next)
+        }
+        for k in 0..<n {
+            f.start(heads[k])
+            scoped {
+                for p in ps[k] { add(p) }
+                store(ps[k][0], arena, Int64(64 + 8 * k))
+                if chance(60) { region(depth - 1) } else { op() }
+                let i = f.bin(.add, ps[k][0], f.iconst(.i32, 1)), to = heads[(k + 1) % n], args = [i] + ts.map { t in chance(30) && ts.count > 0 ? ps[k][1 + ts.firstIndex(of: t)!] : pick(t) }
+                if k > 0 && chance(40) { f.jump(to, args) } else {
+                    let more = f.icmp(.slt, i, f.iconst(.i32, limit)), out = ts.map { pick($0) }
+                    if chance(50) { f.br(more, to, args, exit, out) } else { f.br(f.bin(.xor, more, f.iconst(.i1, 1)), exit, out, to, args) }
+                }
+            }
+        }
+        f.start(exit)
+        for p in outs { add(p) }
+    }
+    /// Comparisons of one value, one after the other, that are also entered in the middle,
+    /// where something else is known about the values that they pass on.
+    func chain(_ depth: Int) {
+        let t: CgType = chance(50) ? .i64 : .i32, x = f.bin(.and, pick(t), f.iconst(t, 7)), w = f.bin(.and, pick(t), f.iconst(t, 3))
+        let count = 4 + rng.below(5), end = f.block(), no = f.block(), r = f.param(end, t), z = f.param(end, .i1), j = f.block(), out = f.param(j, t)
+        var c: [CgBlockID] = []
+        for _ in 0..<count { c.append(f.block()) }
+        let isTwo = f.icmp(.eq, w, f.iconst(t, 2)), other = pick(t)
+        func way(_ k: Int) {
+            let cc = f.icmp(chance(70) ? .eq : .ne, x, f.iconst(t, Int64(k)))
+            let args = [chance(70) ? w : other, chance(50) ? isTwo : f.icmp(.ne, w, f.iconst(t, 1))], next = k == count - 1 ? no : c[k + 1]
+            if f.insts[f.values[cc].def].aux == CgCC.eq.rawValue { f.br(cc, end, args, next, []) } else { f.br(cc, next, [], end, args) }
+        }
+        // Two or three ways in, each where w is known to be something else
+        let first = f.block(), rest = f.block()
+        f.br(chance(70) ? isTwo : f.icmp(.eq, w, f.iconst(t, 2)), first, [], rest, [])
+        f.start(first); scoped { if chance(40) { op() }; f.jump(c[0]) }
+        f.start(rest)
+        if chance(50) {
+            let a = f.block(), b = f.block()
+            f.br(f.icmp(.eq, w, f.iconst(t, 1)), a, [], b, [])
+            f.start(a); f.jump(c[rng.below(count)])
+            f.start(b)
+        }
+        f.br(f.icmp(.eq, w, f.iconst(t, 0)), no, [], c[rng.below(3)], [])
+        for k in 0..<count { f.start(c[k]); way(k) }
+        f.start(end); f.jump(j, [f.select(z, r, f.bin(.add, r, f.iconst(t, 100)))])
+        f.start(no); f.jump(j, [w])
+        f.start(j)
+        add(out)
+    }
+    /// Stores through a pointer that may be a slot's address or the arena, or to a place in
+    /// the slot that isn't known, with loads and stores through the slot between them.
+    func somewhere() {
+        let words = 6, s = f.slotaddr(f.slot(size: words * 8, align: 8)), away = f.ptradd(arena, 128 + Int64(8 * rng.below(8)))
+        for k in 0..<words { f.store(pick(.i64), s, Int64(8 * k)) }
+        var p: Int32
+        switch rng.below(4) {
+        case 0: p = f.select(pick(.i1), s, away)
+        case 1: p = f.ptradd(s, f.bin(.and, pick(.i64), f.iconst(.i64, 1)), scale: 8)
+        default:
+            let a = f.block(), b = f.block(), j = f.block()
+            p = f.param(j, .i64)
+            f.br(condition(), a, [], b, [])
+            f.start(a); scoped { if chance(30) { op() } else { store(pick(.i64), arena, 72) }; f.jump(j, [s]) }
+            f.start(b); scoped { if chance(30) { op() } else { store(pick(.i64), arena, 80) }; f.jump(j, [chance(70) ? away : f.ptradd(s, 8)]) }
+            f.start(j)
+        }
+        if chance(20) { p = f.ptradd(p, 8) }
+        let t: CgType = [.i8, .i16, .i32, .i32][rng.below(4)]
+        for k in 0..<(2 + rng.below(5)) {
+            let through = chance(75) ? p : s
+            f.store(chance(70) ? f.iconst(t, Int64(rng.below(9))) : pick(t), through, Int64(k * t.size))
+            if chance(50) { add(f.load(chance(50) ? t : .i32, chance(75) ? s : p, Int64(4 * rng.below(4)))) }
+        }
+        for k in 0..<words where chance(60) { add(f.load(.i64, s, Int64(8 * k))) }
+        if chance(50) { add(f.load(.i64, p)) }
     }
     func switcher(_ depth: Int) {
         let t: CgType = [.i8, .i32, .i64][rng.below(3)], n = 1 + rng.below(9)
