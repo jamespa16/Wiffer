@@ -13,7 +13,8 @@ struct SlwOptions {
     /// their uses.
     /// What is added to the addresses of string literals and static objects: the kernel's
     /// are used through another mapping of its image, because Swift keeps tags in the high
-    /// bits (build.sh, FrameAllocator.mapLowerHalf).
+    /// bits (build.sh, FrameAllocator.mapLowerHalf). Metadata and witness tables aren't: what
+    /// would keep a tag in their addresses is an error (SlwLayouts.metadataIsHigh).
     var dataAlias: Int64 = 0
     /// Symbols of functions that run before SSE is on, or without saving it: a name, or
     /// `*part*` for all that have it in them. wld checks the same list (`--no-simd`).
@@ -101,6 +102,7 @@ final class SlwModule {
     init(_ sil: NsilModule, _ layouts: SlwLayouts, _ options: SlwOptions = SlwOptions(), defined: [Function]? = nil) {
         self.sil = sil; self.layouts = layouts
         dataAlias = options.dataAlias
+        layouts.metadataIsHigh = options.dataAlias != 0
         noSIMD = options.noSIMD.map { Array($0.utf8) }
         copiesWords = options.copiesWords
         separate = options.separate
