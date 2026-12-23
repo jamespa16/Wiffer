@@ -32,7 +32,7 @@ change as any public surface.
 
 Phases are named **SH0–SH14**.
 
-**Status (2026-12-21): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH5, SH6, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
+**Status (2026-12-23): SH0 to SH4 done (see their "As built" notes); SH7, SH11 and SH12 are done too; SH6 is done but for size and speed; SH5, SH8 and SH9 in progress; the rest planned.** Decided so far: no libc
 ever, so no ported toolchain; vendor the stdlib and as much of swiftc as
 works; switch the default compiler to Swallow if it isn't too slow (see
 Decisions).
@@ -957,8 +957,8 @@ the layouts and the runtime before Swallow type-checks anything.
 - `rint` and `fma` (`Builtin.int_rint`, `int_fma`) have no implementation in
   the repo yet.
 
-**As built, upper half: `lib/sillower` (2026-12-22).** Open: the vendored passes in the
-route, size and speed.
+**As built, upper half: `lib/sillower` (2026-12-22).** The size and speed here are from before
+the optimiser; see "size and speed" below.
 
 - **`WIFFER_COMPILER=sil-route ./build.sh`** (`wbuild --compiler sil-route`) builds the
   kernel and all 29 programs from `swiftc -emit-sil -Osize` through our back end and
@@ -1000,6 +1000,25 @@ route, size and speed.
   instructions per opcode and 38 % of richards; then uniqueness checks, which upstream
   inlines, and `Heap.allocate`. **Where the size goes:** constants into registers, stack
   loads and register moves are half of the difference.
+
+**As built, size and speed (2026-12-23):** an optimiser in `lib/codegen`, shared ends of blocks
+and jump threading in `lib/asm`.
+
+- **Size** with `swiftc`'s SIL passes, against upstream's build: the kernel 2.48 MB (1.20
+  times as big; it was 1.46), browse 9.01 MB (1.21), js 3.34 MB (1.13), /bin 1.14 (it was 1.39).
+- **Speed** (QEMU TCG, best of 3): richards 4.2 s (it was 5.6; upstream 2.8), json 2.5 (2.7;
+  1.55), the test262 sample 374 s (930; 297). Upstream's times are from an earlier run.
+- **The same bytes** come out of separate runs, for the kernel, js and browse.
+- **Three wrong-code bugs that 400 random programs, the answers and the whole harness had
+  passed** were found by reading, and confirmed by handwritten tests: two instructions that
+  shared operands, a loop with two entries whose block became a trap, and a store moved past
+  a load of a slot whose address had got away. None changed what the kernel, js or
+  browse do. The random programs make those shapes now, and find each bug with its
+  fix taken out; 60,000 pass.
+- **A box or closure could get another one's destroyer:** tables were keyed by the address of
+  layouts that had been freed. `boxes.py` compares every destroyer with what it has to
+  release.
+- **Open:** the back end's inliner is off (js: 1.3% bigger, richards 17% faster).
 
 ---
 
@@ -1091,9 +1110,22 @@ oracle diff is empty.
   often more general.
 - **The stdlib's conditions** are `SWIFT_USE_EMBEDDED_SWIFT_PLATFORM` and
   `SWIFT_STDLIB_HAS_STDIN`, by what the toolchain's own module contains.
-- **Open:** the stdlib's bodies (opened existentials, `withoutActuallyEscaping`), the
-  kernel (`bridge.h`), Swallow itself (key paths, parameter packs, `any`), upstream's
+- **Open after part 1:** the stdlib's bodies (opened existentials, `withoutActuallyEscaping`),
+  the kernel (`bridge.h`), Swallow itself (key paths, parameter packs, `any`), upstream's
   error tests, optimised timings.
+
+**As built, part 2 (2026-12-23):** 11,400 lines now.
+
+- **Also there:** key paths and their use as functions, opened existentials,
+  `withoutActuallyEscaping`, opaque types' members, value generics, local functions that use
+  later variables, and local declarations in every kind of body.
+- The fixtures, programs and the stdlib's bodies that were compared equal `swiftc -dump-ast`
+  except for what `tools/swallow/oracle/allow-expressions.txt` lists. 1,000 mutants of right
+  programs: no trap.
+- **Known gaps, without a message:** property wrappers, result builders and unknown attributes
+  are ignored, and a function type below `inout` is taken as non-escaping.
+- **Open:** those, and generic code with many protocols (300 in a chain take 40 s; 8 or more
+  with two associated types each grow fast).
 
 ---
 
