@@ -5,6 +5,20 @@ What it is after is a struct that stays in memory while it is a value: read late
 has written to where it came from; rebuilt from pieces of several others; swapped or rotated at
 the end of a loop, where the new values come from the places that are being written; in arms of
 which only some change it. Each function prints a digest of everything it has.
+
+The two boxes, which may be one, come from `pick`, as swiftc (6.5-dev) crashes on this with -O
+and -Osize ("SIL verification failed: instruction isn't dominated by its operand"):
+
+    struct S { var x: Int, y: Int }
+    final class Box { var v: S; init(_ v: S) { self.v = v } }
+    @inline(never) func make(_ n: Int) -> S { S(x: n, y: n &+ 1) }
+    @inline(never) func run(_ n: Int) -> Int {
+        let c = make(n)
+        let p = Box(make(n &+ 1)), q = n & 1 == 0 ? p : Box(c)
+        for _ in 0 ..< 3 { q.v = c }
+        return n
+    }
+    print(run(3))
 """
 import random
 import re
@@ -72,6 +86,7 @@ class Struct:
         s += '@inline(never) func make%s(_ n: Int) -> %s {\n' % (self.name, self.name)
         s += ''.join('    let %s: %s = %s\n' % (f, t, value(t, '(n &+ %d)' % (k * 11))) for k, (f, t) in enumerate(self.fields))
         s += '    return %s(%s)\n}\n' % (self.name, ', '.join('%s: %s' % (f, f) for f, _ in self.fields))
+        s += '@inline(never) func pick(_ n: Int, _ p: %sBox, _ s: %s) -> %sBox { n & 1 == 0 ? p : %sBox(s) }\n' % ((self.name,) * 4)
         # Writes to a box that others have read from.
         s += '@inline(never) func touch(_ b: %sBox, _ n: Int) {\n    b.n &+= n\n' % self.name
         for f, t in R.sample(self.fields, min(5, len(self.fields))):
@@ -198,7 +213,7 @@ class Function:
     def text(self):
         s = self.s.name
         self.line('var a = make%s(n), b = make%s(n &+ 1), c = make%s(n &* 3), h = n, k = n' % (s, s, s))
-        self.line('let p = %sBox(b), q = n & 1 == 0 ? p : %sBox(c)' % (s, s))
+        self.line('let p = %sBox(b), q = pick(n, p, c)' % s)
         for _ in range(R.randrange(5, 11)):
             self.statement()
         self.line('mix(&h, digest(a)); mix(&h, digest(b)); mix(&h, digest(c)); mix(&h, digest(p.v)); mix(&h, digest(q.v))')
