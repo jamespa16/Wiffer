@@ -94,6 +94,15 @@ func reviewTests(_ t: Tests) {
             f.ret([f.conv(.zext, x, to: .i64)])
         }
     }
+    // Two zeros in one register, from two ways: the store merger's and the function's own.
+    check("equal constants where two ways meet", [(0, 3), (1, 3)]) { _, f in
+        let a = f.block(), b = f.block(), j = f.block(), z = f.vzero()
+        f.br(f.icmp(.eq, f.arg(1), f.iconst(.i64, 0)), a, [], b, [])
+        f.start(a); f.store(f.iconst(.i64, 0), f.arg(0), 16); f.store(f.iconst(.i64, 0), f.arg(0), 24); f.jump(j)
+        // (Another kind of zero, so that instruction selection names the first one twice.)
+        f.start(b); f.store(f.bin(.fadd, f.arg(3), f.fconst(0.0)), f.arg(0), 48); f.store(z, f.arg(0), 32); f.jump(j)
+        f.start(j); f.store(z, f.arg(0)); f.ret([f.arg(2)])
+    }
     // Every way into such a loop is cut: it goes, and the call in it is reported as gone.
     let m = CgModule(CgOptions(check: true)), f = CgFunction(m)
     do throws(CgError) {

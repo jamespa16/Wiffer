@@ -271,7 +271,9 @@ final class Gen {
             if turns { put(k, v[k]) }
             if chance(4) { f.store(pick(.i16), from, a + Int64(rng.below(Int(size) - 1))) }
         }
-        if chance(15) { call() }
+        // (Not between stores that may have written padding and what covers it: the function
+        // could read it, or trap, and then the arena is compared as it is.)
+        if chance(15) && !(turns && padded) { call() }
         if !turns { for k in 0..<list.count { put(k, chance(4) && list[k].0.isInt ? f.iconst(list[k].0, 0) : v[k]) } }
         // What is in the padding now is nobody's business.
         if padded {
