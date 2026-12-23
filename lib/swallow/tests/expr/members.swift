@@ -268,3 +268,35 @@ func f8OC<T: D1OC>(_ x: T) -> Int { x.m + x.g() }
 func f9OC(_ x: any D1OC & C1OC) -> Int { x.m + x.g() }
 extension A1OC where Self: B1OC { func h1() -> Int { m + g() } }
 extension D1OC { func h2() -> Int { m + g() } }
+
+// MARK: ue
+protocol ShapeUE { func scaled(_ n: Int) -> Int; mutating func grow(_ n: Int); func me() -> Self; init(_ n: Int); static func st(_ n: Int) -> Int }
+struct SqUE: ShapeUE { func scaled(_ n: Int) -> Int { n }; mutating func grow(_ n: Int) {}; func me() -> SqUE { self }; init(_ n: Int) {}; static func st(_ n: Int) -> Int { n } }
+func unboundUE(_ s: any ShapeUE) -> (Int) -> Int { s.scaled }
+func unbound2UE(_ s: any ShapeUE) -> Int { let f = s.scaled; let g = s.scaled(_:); return f(1) + g(2) + (s.scaled)(3) }
+func unbound3UE(_ s: any ShapeUE.Type) -> (Int) -> Int { s.st }
+func unbound4UE(_ s: any ShapeUE) -> () -> any ShapeUE { s.me }
+func unbound5UE(_ s: inout any ShapeUE) -> (Int) -> Int { s.scaled }
+enum EinUE: Int { case `init` = 0; case read = 1
+  init?(raw: Int) { switch raw { case 0: self = .`init`; case 1: self = .read; default: return nil } }
+  var isInit: Bool { self == .`init` }
+  func s() -> Int { switch self { case .`init`: return 1; case .read: return 2 } }
+}
+func ue1UE() -> EinUE { .`init` }
+func ue2UE() -> EinUE? { EinUE.`init` }
+func ue3UE() -> [EinUE] { [.`init`, EinUE.`init`, .read] }
+enum PayUE { case `init`(Int), b }
+func ue4UE() -> PayUE { .`init`(3) }
+func ue5UE(_ p: PayUE) -> Int { if case .`init`(let n) = p { return n }; return 0 }
+struct FuUE { func `init`(_ a: Int) -> Int { a }; init(_ b: Int) {}; init() {} }
+func ue6UE() -> Int { let f = FuUE(1); return f.`init`(2) + FuUE.init(3).`init`(1) }
+func ue7UE() -> FuUE { .init(4) }
+struct LaUE { var a: Int; init(init i: Int) { a = i }; func f(init: Int) -> Int { `init` } }
+func ue8UE() -> Int { LaUE(init: 3).f(init: 4) }
+func ue9UE() -> [(Int) -> FuUE] { [FuUE.init, FuUE.init(_:)] }
+class KlUE { var x: Int; init(x: Int) { self.x = x }; convenience init() { self.init(x: 1) } }
+final class KnUE: KlUE { override init(x: Int) { super.init(x: x + 1) } }
+func ue10UE(_ k: KlUE.Type) -> KlUE { type(of: KnUE(x: 2)).init(x: 4) }
+func ue11UE<T: ShapeUE>(_ t: T) -> T { type(of: t).init(3) }
+enum RsUE: String { case `init`, other }
+func ue12UE() -> String { RsUE.`init`.rawValue + (RsUE(rawValue: "init") == .`init` ? "a" : "b") }
