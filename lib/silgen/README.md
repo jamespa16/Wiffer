@@ -39,6 +39,8 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
 
 - `fixtures.sh [name...]`: the programs in `tests/cases`, each function against
   `swiftc -emit-silgen`; every difference is counted by cause and named.
+- `casts.sh`: casts of arrays (`[(A, B)]` given as `[(x: A, y: B)]` is one), which Embedded Swift
+  refuses at the end of a build of several minutes and without a place. Seconds.
 - `generated.sh accesses [part...]`: reads, writes, calls and `inout` arguments through every
   combination of properties and subscripts that `accesses.py` makes (7 parts, a fixed seed).
   `tests/cases/accesses.swift` is a small sample of them.

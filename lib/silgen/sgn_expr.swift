@@ -649,7 +649,7 @@ extension SgnFunction {
     private func dictionary(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let t = type(id), children = body.children(id)
         guard let d = e.literalInitializers(body[id], t, sema.signature(of: owner)).initializer, let array = sema.known("Array"), let proto = sema.known("ExpressibleByDictionaryLiteral") else { throw unsupported("this dictionary literal", id) }
-        var parts: [(SwlType, SwlName)] = []
+        var parts: [(type: SwlType, label: SwlName)] = []
         for n in ["Key", "Value"] {
             guard let a = sema.associatedType(types.name(n), in: proto) else { throw error("internal error: ExpressibleByDictionaryLiteral without its types", id) }
             let member = sema.memberType(a, of: t)
