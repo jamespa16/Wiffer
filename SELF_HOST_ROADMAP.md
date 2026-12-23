@@ -880,8 +880,9 @@ upstream and our own verifier:
   - SIL instructions against `swiftc -Osize`: cat 40,263 to 44,195, fetch 180,496 to
     226,468, the kernel 764,882 to 973,395, with about as many calls.
   - **Size of the machine code** against `swiftc`'s passes with the same back end: all 30 files
-    0.4% smaller (24,971,472 bytes; 25,078,912), js and wintest a little bigger. It was 12.6%
-    bigger until loop-unroll and access-marker-elim were there, and 2.2% after them.
+    0.4% smaller with the back end of 2026-12-22. With its optimiser (SH6) `swiftc`'s passes
+    are ahead again: ours make the kernel 0.1% bigger (2,478,368 bytes), js 1.3% (3,381,352),
+    browse 1.3% (9,121,064) and /bin 1.2% (18,323,344).
   - Upstream's tests, passes in C++ included: 296 of the 354 runs compared match.
   - What only running programs showed: simplify-cfg took a class apart as if it were a struct
     (no verifier noticed; ours checks struct fields now), and two places in the vendored
