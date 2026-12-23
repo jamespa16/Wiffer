@@ -498,7 +498,7 @@ extension SgnFunction {
                 v = results[next]
                 next += 1
             }
-            v = try natural(v, s.type, kept: want.kept)
+            v = try natural(v, s.type, kept: want.kept ?? want.function)
             // It goes where it is wanted before the accesses around the call end.
             if let i = s.to { try i.store(self, v, isInit: true); try i.finish(self) } else if out.count == 1, v.type.sgnIsTuple, v.type == want.kept { leaves = [v] } else { leaves += try rvalue(s.type, v).values }
             try close(i + 1)
@@ -705,7 +705,9 @@ extension SgnFunction {
         let ft = type(fn)
         guard types.kind(ft) == .function else { throw error("internal error: a call of a value that isn't a function", id) }
         return try evaluation { () throws(SgnError) in
-            let f = try single(try emit(function, .none))
+            var called = SgnWant.none
+            called.isCalled = true
+            let f = try single(try emit(function, called))
             return try call(callee(f, ft), nil, args, t, want, isNoThrow: isNoThrow)
         }
     }

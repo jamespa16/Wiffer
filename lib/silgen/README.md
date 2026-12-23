@@ -44,6 +44,8 @@ In `tools/swallow/silgen`; `SILGEN=` names the binary, `fixtures.sh` and `genera
   `tests/cases/accesses.swift` is a small sample of them.
 - `generated.sh patterns [seed...]`: random patterns in `switch`, `if`, `guard` and `for`, over
   values of every kind (`patterns.py`).
+- `generated.sh expressions [seed...]`: random typed expressions and statements
+  (`expressions.py`). `tests/cases` has a small sample of these two as well.
 - `compare.py OURS THEIRS`: the same for two files of SIL. It compares functions, vtables,
   witness tables, globals and initial values. Property descriptors aren't made; they are
   counted.

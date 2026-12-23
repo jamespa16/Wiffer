@@ -26,6 +26,8 @@ struct SgnWant {
     /// It is made as a part of something else, which is told apart from `none` only by what
     /// happens to the elements of a tuple that nobody asked for.
     var isPart = false
+    /// It is called at once, in the abstraction in which it is stored.
+    var isCalled = false
     static let none = SgnWant()
     static let immediate = SgnWant(zero: .immediate)
     static let guaranteed = SgnWant(zero: .guaranteed)
@@ -240,6 +242,7 @@ extension SgnFunction {
         try forEachElement(v, isLoaded: true) { (i, x) throws(SgnError) in out += try self.flatten(inner[i].type, x) }
         return out
     }
+    func leafTypes(_ t: SwlType) -> [SwlType] { isTuple(t) ? types.tupleElements(t).flatMap { leafTypes($0.type) } : [t] }
     func leafCount(_ t: SwlType) -> Int { isTuple(t) ? types.tupleElements(t).reduce(0) { $0 + leafCount($1.type) } : 1 }
 
     /// The elements of a tuple's rvalue.

@@ -92,7 +92,10 @@ extension SgnFunction {
             if own.contains(d.id) || variables[d.id] == nil || !seen.insert(d.id).inserted { return }
             out.append(d)
         }
+        // What a capture list evaluates comes before what the closure uses.
+        func addUses(of closure: Int32) { for d in ordered(throughAccessors(body.closures[Int(body[closure].value)].captures), closure) { add(d) } }
         while let id = work.popLast() {
+            if id < -1 { addUses(of: -2 - id); continue }
             let n = body[id]
             switch n.kind {
             case .superRef: if let d = body.selfDecl { add(d) }
@@ -108,8 +111,10 @@ extension SgnFunction {
             case .namedPattern: own.insert(n.decl)
             case .tap: own.insert(n.decl)
             case .closure:
-                for d in ordered(throughAccessors(body.closures[Int(n.value)].captures), id) { add(d) }
-                for c in body.closures[Int(n.value)].captureList { work.append(c.value) }
+                let list = body.closures[Int(n.value)].captureList
+                if list.isEmpty { addUses(of: id); continue }
+                work.append(-2 - id)
+                work += list.reversed().map(\.value)
                 continue
             case .autoclosure where n.value >= 0 && id != root:
                 for c in body.closures[Int(n.value)].captureList { own.insert(c.decl.id); work.append(c.value) }

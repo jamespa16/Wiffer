@@ -724,9 +724,20 @@ extension SgnFunction {
             if v.isAddress {
                 let inner = l.kind == .borrowedAddress || l.kind == .borrowedObject || l.kind == .ignoredRead ? want : SgnWant(want.initialization, zero: isBaseGuaranteed || want.zero == .immediate ? want.zero : .none)
                 v = try load(v.value!, inner, isGuaranteed: isBaseGuaranteed)
+                if want.function != v.type, want.kept == nil, v.value != nil, !v.isAddress, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
             } else if !isPlusOne(v), l.kind == .ownedAddress || l.kind == .ownedObject {
                 // A function in another abstraction: the thunk for it holds the copy.
-                if want.function == nil, want.kept == nil, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+                if !want.isCalled, isFunction(l.type), v.type.ast.isLoweredFunction(), v.type != lowered(l.type) { v = try converted(v, lowered(l.type)) }
+                if isTuple(l.type), v.type != lowered(l.type) {
+                    // The same for each part of a tuple.
+                    var parts = try rvalue(l.type, v), own = leafTypes(l.type)
+                    if own.count != parts.values.count { own = [] }
+                    for (i, x) in parts.values.enumerated() where i < own.count && !isPlusOne(x) && !x.isAddress && x.value != nil {
+                        if isFunction(own[i]), x.type.ast.isLoweredFunction(), x.type != lowered(own[i]) { parts.values[i] = try converted(x, lowered(own[i])) }
+                        if !isPlusOne(parts.values[i]) { parts.values[i] = managed(try copy(parts.values[i].value!)) }
+                    }
+                    return parts
+                }
                 if !isPlusOne(v) { v = managed(try copy(v.value!)) }
             }
             // An optional function of another abstraction becomes its own type here.

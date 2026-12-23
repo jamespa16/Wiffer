@@ -3,12 +3,13 @@
 # swiftc refuses is taken out first, and counted.
 #   generated.sh accesses [part...]    accesses.py, parts 0 to 6
 #   generated.sh patterns [seed...]    patterns.py, 400 functions a seed
+#   generated.sh expressions [seed...]  expressions.py, 200 functions a seed
 # After build.sh; SILGEN=another binary, KEEP=a directory for the programs and the SIL.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; bad=0
 git ls-files 'vendor/swift-stdlib/*.swift' > "$T/stdlib"
-G=${1:?accesses or patterns}; shift
+G=${1:?accesses, patterns or expressions}; shift
 [[ $# -gt 0 ]] || { [[ $G == accesses ]] && set -- 0 1 2 3 4 5 6 || set -- 1 2 3; }
 for p; do
   python3 tools/swallow/silgen/$G.py "$T/a.swift" "$p"; refused=0; ok=

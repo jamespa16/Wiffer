@@ -73,7 +73,7 @@ extension SgnNames {
             for p in sema.params(of: d) where !p.name.isEmpty { counters[0].names[p.name.id] = 1 }
         }
         func isForC(_ t: SwlType) -> Bool { sema.types.kind(t) == .function && SwlFunctionFlags(rawValue: sema.types.payload(t)).contains(.conventionC) }
-        var forC: Set<Int64> = []
+        var forC: Set<Int64> = [], evaluated: Set<Int64> = []
         var body = whole, at: Int32 = -1, own = SgnBodyNames()
         var stack: [(node: Int32, scope: Int, value: Int32)] = [(root, 0, -1)], values: [Int32: SwlBody] = [:]
         while let (id, scope, value) = stack.popLast() {
@@ -88,6 +88,11 @@ extension SgnNames {
             let c = scopes[scope].counters
             var inner = scope
             switch node.kind {
+            case .closure where !body.closures[Int(node.value)].captureList.isEmpty && evaluated.insert(Int64(at) << 32 | Int64(id)).inserted:
+                // What its capture list evaluates comes before it.
+                stack.append((id, scope, at))
+                for x in body.closures[Int(node.value)].captureList.reversed() { stack.append((x.value, scope, at)) }
+                continue
             case .closure:
                 var type = sema.types.sgnForSwift(node.type)
                 // A C function always escapes.
@@ -148,7 +153,10 @@ extension SgnNames {
             case .tap: count(-3, 1, c)
             default: break
             }
-            for child in body.children(id).reversed() { stack.append((child, inner, at)) }
+            var children = body.children(id)
+            // `x.f` that isn't called: `x` comes before the closure that is made for it.
+            if node.kind == .dotSyntaxCall, children.count == 2, body[children[0]].kind == .autoclosure { children.reverse() }
+            for child in children.reversed() { stack.append((child, inner, at)) }
         }
         next = counters[0].highest
     }

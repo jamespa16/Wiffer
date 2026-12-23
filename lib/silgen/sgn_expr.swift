@@ -583,7 +583,13 @@ extension SgnFunction {
             } else {
                 var parts: [Value] = []
                 for k in x.indices { parts.append(try self.tupleElementAddr(a, k)) }
-                for (n, p) in zip(x, parts) { try self.emit(.node(n), original: p) }
+                // What is there already is destroyed if a later part throws.
+                var made: [SgnCleanupHandle] = []
+                for (n, p) in zip(x, parts) {
+                    try self.emit(.node(n), original: p)
+                    if !self.isTrivial(p) { made.append(self.push(.destroy(p))) }
+                }
+                for c in made { try self.set(c, .dead) }
             }
             if c.index >= 0 { try self.set(c, .active) }
         }
@@ -1052,7 +1058,7 @@ extension SgnFunction {
                 return try boolean(r)
             }
             let temp = try temporaryInit(lf)
-            try emit(child, into: temp)
+            try emit(.node(child), original: temp, isValue: true)
             let v = SgnValue(temp.to, temp.cleanup)
             let r = try buffer(lt, want) { (a) throws(SgnError) in
                 _ = try self.builder().createUnconditionalCheckedCastAddr(.init(), self.forward(v).bridged, self.formal(from).canonical, a.bridged, self.formal(to).canonical, false)
