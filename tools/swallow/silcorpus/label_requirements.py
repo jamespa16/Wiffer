@@ -7,14 +7,16 @@ puts the labels back for lib/silload: `#BinaryInteger.init!allocator!labels.trun
 
 They are read from the library's sources (vendor/swift-stdlib/core), at the position that each
 witness_method has. <positions> is the same SIL text printed with -sil-print-debuginfo, or only
-its functions' first lines and witness_method lines. The two are matched by function and by the
-order of the lines within one. A function whose lines don't match stays as it is, and so does a
-call whose position isn't a call: both are counted on stderr."""
+its witness_method lines. A call whose position isn't a call stays as it is, and is counted on
+stderr."""
 import re, sys, collections
 
 NAME = "#BinaryInteger.init!allocator"
 LOC = re.compile(r'loc (?:\* )?"[^"]*?([^/"]+\.swift)":(\d+):(\d+)')
-FUNC = re.compile(r"^sil .*?@([^ ]+) : .*\{\s*$")
+# What a transparent function brings along has the position of that function's call. The
+# transparent functions with such calls (comparisons and masking shifts of integers of two types,
+# the integer initialisers `init(_:)` and `init(exactly:)`, smart shifts) all truncate.
+INLINED = "truncatingIfNeeded"
 sources = {}
 
 def source(name):
@@ -26,39 +28,32 @@ def source(name):
     return sources[name]
 
 def labels(line):
-    """The labels of the call at the line's position, or None."""
+    """The labels of the call that the line makes, or None."""
     m = LOC.search(line)
     text = m and source(m[1])
     if not text or int(m[2]) > len(text): return None
     # Columns count bytes.
     rest = text[int(m[2]) - 1].encode()[int(m[3]) - 1:].decode("utf-8", "replace") + "\n" + "\n".join(text[int(m[2]):int(m[2]) + 3])
-    c = re.match(r"(?:[A-Za-z_][\w.]*|\.init)?\s*\(\s*(?:([A-Za-z_]\w*)\s*:(?!:))?", rest)
-    if not c: return None
-    return c[1] or "_"
-
-def functions(lines):
-    current = None
-    for l in lines:
-        if l.startswith("sil "):
-            m = FUNC.match(l); current = m and m[1]
-        elif l.startswith("}"): current = None
-        yield current, l
+    c = re.match(r"((?:\w+\.)*[A-Z]\w*|(?:self)?\.init|numericCast)\s*\(\s*(?:([A-Za-z_]\w*)\s*:(?!:))?", rest)
+    type = re.search(r"= witness_method \$([^,]*), ", line)[1].split(".")[-1]
+    # `Int(rhs)` with a witness of `Other`: that comes from inside of Int's initialiser.
+    if not c or c[1][0].isupper() and c[1].split(".")[-1] not in ("Self", type): return INLINED
+    return c[2] if c[2] in ("truncatingIfNeeded", "clamping") else "_" if not c[2] else INLINED
 
 def main():
-    at = collections.defaultdict(list)
-    with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
-        for name, l in functions(f):
-            if name and NAME in l: at[name].append(labels(l))
+    # Both prints have the calls in the same order: each line must be the other plus a position.
+    with open(sys.argv[1], encoding="utf-8", errors="replace") as f: calls = [l for l in f if NAME in l and " = witness_method " in l]
     text = sys.stdin.readlines()
-    count = collections.Counter(name for name, l in functions(text) if name and NAME in l)
-    seen, result = collections.Counter(), collections.Counter()
-    for name, l in functions(text):
-        if name and NAME in l:
-            i = seen[name]; seen[name] += 1
-            label = at[name][i] if len(at[name]) == count[name] else "?"
-            result[label or "no call there"] += 1
-            if label and label != "?": l = l.replace(NAME, NAME + "!labels." + label, 1)
-        sys.stdout.write(l)
+    mine = [i for i, l in enumerate(text) if NAME in l and " = witness_method " in l]
+    if len(calls) != len(mine): sys.exit(f"{len(mine)} calls here, {len(calls)} with positions")
+    result = collections.Counter()
+    for i, call in zip(mine, calls):
+        l = text[i]
+        if not call.startswith(l.split("//")[0].rstrip()): sys.exit(f"line {i + 1} isn't in the positions at its place: {l}")
+        label = labels(call)
+        result[label or "no call there"] += 1
+        if label: text[i] = l.replace(NAME, NAME + "!labels." + label, 1)
+    sys.stdout.writelines(text)
     print("labels:", ", ".join(f"{k} {v}" for k, v in result.most_common()), file=sys.stderr)
 
 if __name__ == "__main__": main()
