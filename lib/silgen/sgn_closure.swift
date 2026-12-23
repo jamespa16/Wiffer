@@ -64,7 +64,7 @@ extension SgnFunction {
                     let d = sema.decls[Int(n.decl)]
                     if given.contains(d.id), seen.insert(d.id).inserted { out.append(d) }
                     if d.kind == .function, d.isLocal, depth < SgnFunction.maxDepth, entered.insert(d.id).inserted, let inner = nested(d) { walk(inner, depth + 1) }
-                    for a in localAccessors(d) where depth < SgnFunction.maxDepth && entered.insert(a.id).inserted { if let inner = nested(a) { walk(inner, depth + 1) } }
+                    for a in localAccessors(d) + (e.isLocalLazy(d) ? [e.accessor(d, .get)] : []) where depth < SgnFunction.maxDepth && entered.insert(a.id).inserted { if let inner = nested(a) { walk(inner, depth + 1) } }
                 case .localDecl where n.decl >= 0:
                     // What it captures counts where it is declared.
                     let d = sema.decls[Int(n.decl)]

@@ -144,8 +144,6 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     }
     let manager = SoptPassManager(module, o)
     _ = Unmanaged.passRetained(manager)
-    let copies = cmpForwardMarkers(module.functions.filter { !own.contains(SwiftObject($0)) }, manager)
-    if getenv("SWALLOW_TIMES") != nil { for c in copies { print("copied in the library: \(c)") } }
     var running = ""
     // CmpReach has made all that is reached. The linker also asks for what is only in tables;
     // that stays a declaration.
@@ -175,7 +173,6 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     explain("canonical")
     _ = verify("canonical")
     if write("canonical") { return true }
-    if missing.contains("sil-move-only-checker"), !cmpAreChecked(module) { return false }
     if a.isOptimized { missing += manager.run(pipelines: SoptPipelines.performance()) + manager.run(pipelines: SoptPipelines.lowering()) }
     cmpLap("optimized: \(module.functions.count) functions")
     explain("optimized")
@@ -195,35 +192,6 @@ func cmpRun(_ a: CmpArguments) -> Bool {
     } catch { print("no object: \(error.message)"); return false }
     cmpLap("object: \(m.functionCount) functions, \(m.module.stats.codeBytes) bytes of code")
     return m.problems.isEmpty
-}
-
-/// What marks noncopyable values for the move checker goes from the standard library's bodies:
-/// upstream has checked their sources. Copies that it would have made moves are named.
-func cmpForwardMarkers(_ list: [Function], _ manager: SoptPassManager) -> [String] {
-    var copies: [String] = []
-    for f in list where f.isDefinition {
-        let own = SoptContext(manager, function: f), c = FunctionPassContext(_bridged: own.bridged)
-        for i in f.instructions {
-            if let m = i as? MarkUnresolvedNonCopyableValueInst {
-                m.uses.replaceAll(with: m.operand.value, c)
-                c.erase(instruction: m)
-            } else if i is CopyValueInst || i is ExplicitCopyValueInst || (i as? CopyAddrInst)?.isTakeOfSource == false || (i as? LoadInst)?.loadOwnership == .copy,
-                      let t = i.operands.first?.value.type.objectType, t.isMoveOnly, !t.isTrivial(in: f) { copies.append("\(f.name.string): \(i)") }
-        }
-        own.finish()
-    }
-    return copies
-}
-/// While there is no move checker, a program with values for it can't be compiled.
-func cmpAreChecked(_ module: NsilModule) -> Bool {
-    var isRight = true
-    for f in module.functions where f.isDefinition && !f.isGeneric {
-        for i in f.instructions where i is MarkUnresolvedNonCopyableValueInst {
-            print("\(f.name.string): error: a noncopyable value, and there is no move checker: \(i)")
-            isRight = false
-        }
-    }
-    return isRight
 }
 
 /// The name with those of the types around it.
