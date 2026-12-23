@@ -66,11 +66,18 @@ extension SwlExprChecker {
             return [make(e)]
         }
     }
+    private func snapshot() -> SwlScopeSnapshot {
+        var n = 0
+        while n < scopes.count, n < snapshotBase.count, scopes[n].decl === snapshotBase[n].decl, scopes[n].closure == snapshotBase[n].closure { n += 1 }
+        // A new base only for much that is new: all of them together stay small.
+        if scopes.count - n > max(64, n / 16) { snapshotBase = scopes; n = scopes.count }
+        return SwlScopeSnapshot(base: snapshotBase, count: n, own: Array(scopes[n...]))
+    }
     private func localDecl(_ decl: SwlDecl, _ range: SwlRange) -> Int32 {
         let id = body.add(.localDecl, range)
         body[id].decl = decl.id
         localHome[id] = closure
-        snapshots[id] = scopes
+        snapshots[id] = snapshot()
         localIDs.append(id)
         sema.localHomes[decl.id] = (self, id)
         return id

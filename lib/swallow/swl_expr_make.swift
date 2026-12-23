@@ -76,10 +76,12 @@ extension SwlExprChecker {
         }
         if decl.kind == .variable, !decl.isLocal, !decl.isInTypeContext, Int(decl.file) == file.index { use(decl, in: closure) }
         guard decl.kind == .variable || decl === selfDecl else { return false }
-        guard outer.contains(decl.id) || home[decl.id] != nil else { return false }
+        // What isn't declared in here is from a function around it.
+        let isOuter = home[decl.id] == nil
+        if isOuter, decl !== selfDecl, !decl.isLocal || decl.isInTypeContext { return false }
         if !isSettling { use(decl, in: closure) }
         var isNew = false
-        if outer.contains(decl.id), !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
+        if isOuter, !body.captures.contains(where: { $0 === decl }) { body.captures.append(decl); isNew = true }
         let from = home[decl.id] ?? -1
         var at = closure
         while at >= 0, at != from {
