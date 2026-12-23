@@ -6,10 +6,21 @@
 // SILROUTE_DISABLE=<names> leaves some out. SILROUTE_FUNCTION=<symbol> prints that function
 // before the first pass and after each that changes it.
 
-func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
+//
+// silroute object --silgen <Swift.sil>: raw SIL (-emit-silgen) through the mandatory passes and
+// those of -Onone. <Swift.sil>: the standard library's functions (lib/silopt/README.md, SILOPT_STDLIB).
+
+/// `silgen`: the library's file for raw SIL.
+func slrOptimize(_ p: SlrProgram, verify: Bool, silgen: String? = nil) -> Bool {
     let module = p.loader.module
-    var o = SoptOptions()
-    o.assertConfiguration = .Release
+    var o = SoptOptions(), library: StLibrary? = nil
+    if let silgen {
+        guard let text = hostReadFile(silgen), let names = hostReadFile("tools/swallow/silroute/silopt/runtime-functions.txt") else { print("can't read \(silgen)"); return false }
+        library = StLibrary(text)
+        o.isEmbedded = true
+        o.preservesDebugInfo = true
+        o.linkedFunctions = names.split(separator: 10).map { String(decoding: $0, as: UTF8.self) }
+    } else { o.assertConfiguration = .Release }
     o.verifyEach = getenv("SILROUTE_VERIFY") != nil
     if let s = getenv("SILROUTE_PASSES") { o.maxPasses = Int(String(cString: s)) ?? Int.max }
     if let s = getenv("SILROUTE_DISABLE") { o.disabledPasses = String(cString: s).split(separator: ",").map { String($0) } }
@@ -20,7 +31,11 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
     }
     let m = SoptPassManager(module, o)
     var start = clock()
-    m.loadReachable { p.load($0) }
+    if let library {
+        // Mandatory passes run on every function.
+        for f in p.defined { _ = p.load(f) }
+        library.attach(m, p.loader)
+    } else { m.loadReachable { p.load($0) } }
     slrCount("loaded", module, start)
     var times: [String: (micros: Int, runs: Int)] = [:], t0 = 0
     if getenv("SILROUTE_TRACE") != nil {
@@ -47,7 +62,10 @@ func slrOptimize(_ p: SlrProgram, verify: Bool) -> Bool {
         }
     }
     start = clock()
-    let missing = m.run(pipelines: SoptPipelines.performance()) + m.run(pipelines: SoptPipelines.lowering())
+    let missing = m.run(pipelines: silgen != nil ? SoptPipelines.diagnostic(optimizing: false) : SoptPipelines.performance())
+        + m.run(pipelines: SoptPipelines.lowering())
+    library?.detach()
+    for e in (library?.errors ?? []).prefix(20) { print("library: " + e) }
     slrCount("optimized", module, start)
     if getenv("SILROUTE_TIMES") != nil {
         print("not here: " + missing.joined(separator: " "))

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Builds the host tool `silroute` (main.swift) as one Embedded Swift module.
 # Usage: build-silroute.sh [-Onone|-Osize] [--silopt] [out]
-# --silopt: with lib/silopt, for `silroute object ... --optimize`.
+# --silopt: with lib/silopt, for `silroute object ... --optimize` and `--silgen`.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 OPT=-Osize
 if [[ "${1:-}" == -O* ]]; then OPT="$1"; shift; fi
 LIBS=(asm codegen nativesil siltext silload sillower) MORE=()
-if [[ "${1:-}" == --silopt ]]; then LIBS+=(silopt); MORE=(-D SILOPT tools/swallow/silroute/silopt/*.swift); shift; fi
+if [[ "${1:-}" == --silopt ]]; then LIBS+=(silopt); MORE=(-D SILOPT tools/swallow/silroute/silopt/*.swift lib/silopt/tests/silopt_{library,filecheck}.swift); shift; fi
 OUT="${1:-build/tools/silroute}"
 mkdir -p "$(dirname "$OUT")"
 RES="$(swiftc -print-target-info | sed -n 's/.*"runtimeResourcePath": "\(.*\)".*/\1/p')"

@@ -5,11 +5,13 @@
 //   SILOPT_DECLS=Swift.decls    the standard library's declarations; the trimmed ones otherwise
 //   SILOPT_STDLIB=Swift.sil    its functions, for passes that load what they need
 //   SILOPT_PASSES=a,b+c         passes to run, `+` for several on the same copy; else all
-//                               @diagnostic, @performance, @lowering: all of a pipeline that is here
+//                               @diagnostic, @onone, @performance, @lowering: all of a pipeline that is here
 //   SILOPT_LINK=names           as the frontend links Embedded Swift (sil-opt doesn't): with these functions of the
 //                               runtime; prints the functions that there are at the end
 //   SILOPT_OVERLOAD=a,b         where the text leaves open which requirement is meant: the one whose witness has
 //                               `a` in its name, or else `b` (sil-opt reads the text, too, and has its own choice)
+//   SILOPT_OUT=path             writes the module afterwards
+//   SILOPT_ONONE=1              passes alone, but with the options of -Onone (@onone has them)
 //   SILOPT_ORACLE=path          also runs upstream's sil-opt and compares the functions
 
 private struct StCorpusSum {
@@ -90,6 +92,11 @@ private func stCorpusPass(_ library: StxTypeTable, _ items: [StxItem], _ run: St
             if getenv("SILOPT_VERBOSE") != nil { print("    \(e.pass) @\(e.function): \(e.message)") }
         }
         if linked != nil { for f in l.module.functions { print("    \(f.isDefinition ? "has" : "declares") \(f.name.string)") } }
+        if let out = getenv("SILOPT_OUT") {
+            _ = hostWriteFile(String(cString: out), SldPrinter(l).text(declarations: items.filter { i in
+                switch i { case .declaration, .imports: return true; default: return false }
+            }))
+        }
         guard let tool = getenv("SILOPT_ORACLE") else { return }
         let theirs = stOracle(String(cString: tool), path, run, library, input), (ours, names) = stBodiesAndNames(l, input)
         if theirs.functions.isEmpty { print("    \(r.name): \(theirs.problem)"); return }
