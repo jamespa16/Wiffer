@@ -153,6 +153,7 @@ struct StUpstreamRun {
         var i = 1, others: [String] = []
         let args = parts[0]
         arguments = Array(args.dropFirst())
+        options.optimizeForSize = false
         while i < args.count {
             var a = args[i]
             i += 1
@@ -161,7 +162,7 @@ struct StUpstreamRun {
             if a.isEmpty { continue }
             if known.contains(a) || a == "test-runner" { passes.append(a); continue }
             if let v = StUpstreamRun.value(a, "simplify-instruction") { options.simplifyOnly += v.split(separator: ",").map { String($0) }; continue }
-            if let v = StUpstreamRun.value(a, "sil-disable-pass") { options.disabledPasses.append(v); continue }
+            if let v = StUpstreamRun.value(a, "sil-disable-pass") { options.disabledPasses.append(v == "SILCombine" ? "sil-combine" : v); continue }
             if let v = StUpstreamRun.value(a, "assert-conf-id"), let n = Int(v) {
                 options.assertConfiguration = BridgedPassContext.AssertConfiguration(rawValue: n) ?? .DisableReplacement
                 continue
@@ -186,7 +187,8 @@ struct StUpstreamRun {
             case "sil-disable-input-verify": verifiesInput = false; continue
             case "enforce-exclusivity=none", "enforce-exclusivity=checked", "enforce-exclusivity=unchecked": continue    // about passes in C++
             case "disable-availability-checking", "enable-objc-interop", "disable-objc-interop": continue
-            case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=speed", "opt-mode=size": continue
+            case "parse-serialized-sil", "enable-copy-propagation=requested-passes-only", "opt-mode=speed": continue
+            case "opt-mode=size": options.optimizeForSize = true
             case "sil-print-types": printsTypes = true
             case "sil-print-debuginfo": printsDebugInfo = true
             case "parse-incomplete-ossa": incompleteLifetimes = true; verifiesInput = false
@@ -194,6 +196,8 @@ struct StUpstreamRun {
             case "enable-sil-opaque-values": opaqueValues = true
             case "opt-mode=none": options.preservesDebugInfo = true
             case "remove-runtime-asserts": options.removeRuntimeAsserts = true
+            case "sil-lower-agg-instrs-expand-all": options.expandsAllAggregates = true
+            case "enable-expand-all", "enable-lexical-lifetimes", "enable-lexical-lifetimes=true", "enable-loop-arc=0", "enable-loop-arc=1": continue
             case "mergeable-traps": options.enableMergeableTraps = true
             case "disable-aggressive-reg2mem": options.useAggressiveReg2MemForCodeSize = false
             case let x where x.hasPrefix("module-name="): moduleName = String(x.dropFirst("module-name=".utf8.count))
@@ -424,6 +428,7 @@ func stOracle(_ tool: String, _ path: String, _ run: StUpstreamRun, _ library: S
     var command = "'\(tool)'"
     for a in run.arguments where a != "2>&1" && a != "<" && !a.hasPrefix("-save-optimization-record") { command += " '" + (a == "%s" || a == "%/s" ? path : a) + "'" }
     // Types and ownership of all values: a wrong one can hide in the plain text.
+    if run.options.optimizeForSize && !run.arguments.contains("-opt-mode=size") { command += " -opt-mode=size" }
     for a in ["-sil-print-types", "-sil-print-ownership"] where !run.arguments.contains(a) { command += " " + a }
     if let sdk = getenv("SDKROOT") { command += " -sdk '\(String(cString: sdk))'" }
     guard let f = host_popen(command + " 2>/dev/null") else { return ([:], "can't run it", [:], [:]) }
@@ -500,7 +505,11 @@ func stCheckDiagnostics(_ text: [UInt8], _ diagnosed: [NsilDiagnostic]) -> Strin
 /// incomplete, and `sil-opt -enable-sil-verify-all` without a pass stops at them with the
 /// same message as we do. Upstream's tests don't notice, because sil-opt verifies only after
 /// a pass, and these passes repair it. Only the check of the input is left out.
-let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil"]
+let stInvalidInputs = ["copy-sinking.sil", "cse_ossa.sil",
+    // A guaranteed phi is used after the reborrow of what it belongs to has ended.
+    "dead_code_elimination_nontrivial_ossa.sil",
+    // Blocks that can't be reached, which simplify-cfg is there to remove.
+    "simplify_cfg_args_ossa.sil", "simplify_cfg_stress_ossa.sil", "simplify_cfg_ossa.sil"]
 /// Single functions that aren't valid, before the passes or after them; the rest of their files
 /// is checked. lib/silload's tests have the same ones.
 let stInvalidFunctions = [

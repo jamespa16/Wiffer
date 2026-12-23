@@ -17,6 +17,7 @@ public func soptAllPasses() -> [SoptPass] {
   var r = soptFunctionPasses().map { SoptPass($0) }
   r += soptModulePasses().map { SoptPass($0) }
   r += soptNativePasses()
+  r += soptPerformancePasses()
   return r
 }
 
@@ -144,6 +145,9 @@ public final class SoptPassManager {
     }
     guard let f, let i = existingInfo(f) else { return }
     i.completedPasses = []
+    i.coldBlocks = nil
+    i.shortestPaths = nil
+    i.isSelfRecursive = nil
     if changes & Kind.Instructions.rawValue != 0 { i.alias = nil }
     if changes & Kind.Branches.rawValue != 0 {
       i.dominators = nil
@@ -205,6 +209,9 @@ public final class SoptPassManager {
       }
     }
   }
+
+  /// Before many functions are erased, in a module pass.
+  func forget(_ f: Function) { f.clientData = nil }
 
   func erase(_ f: Function) {
     currentPassChanged = true

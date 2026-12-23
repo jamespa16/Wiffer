@@ -2,7 +2,7 @@
 // constantFoldBuiltin without diagnostics) for integers of up to 64 bits and for
 // Float32 and Float64 literals.
 
-private struct SoptInteger {
+struct SoptInteger {
   let width: Int
   let bits: UInt64            // zero-extended
   init(_ v: Int, _ width: Int) { self.width = width; bits = UInt64(bitPattern: Int64(v)) & SoptInteger.mask(width) }
@@ -13,7 +13,7 @@ private struct SoptInteger {
 }
 
 /// The width of a builtin integer type that can be folded, or nil.
-private func soptWidth(_ t: BridgedType) -> Int? {
+func soptWidth(_ t: BridgedType) -> Int? {
   let n = t.ast.node
   switch n.kind {
   case .builtinInteger: return n.a >= 1 && n.a <= 64 ? n.a : nil

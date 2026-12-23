@@ -319,6 +319,7 @@ extension NsilModule {
 
   /// Frees deleted instructions, blocks and arguments. No pass may be running.
   public func flushDeleted() {
+    hasErasedFunctions = false
     for p in deleted { freeInst(p) }
     deleted.removeAll()
     for p in deletedValues { nsilFree(p) }
