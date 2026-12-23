@@ -1,4 +1,4 @@
-// What the optimizer (optimize.swift) must do and must not do, on functions small enough
+// What the optimizer (optimizer.swift) must do and must not do, on functions small enough
 // to say so. That it keeps the meaning is for the random programs, whose evaluator runs
 // the function as it was built.
 

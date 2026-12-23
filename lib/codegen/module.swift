@@ -24,7 +24,7 @@ struct CgOptions {
     var mergeTails = true
     /// A function that is the same as one before it is a second name for that.
     var mergeFunctions = true
-    /// Run optimize.swift's passes.
+    /// Run optimizer.swift's passes.
     var optimize = true
     /// Put functions into their callers (inline.swift): nothing is compiled before finish().
     var inline = false
