@@ -370,6 +370,8 @@ extension SgnEmitter {
         libraryTable[name] = found
         return found
     }
+    /// The library's own tables are only for looking things up.
+    private var tableLinkage: BridgedLinkage { isOnDemand && mainModule !== programModule ? .PublicExternal : .Shared }
     func file(_ i: Int32) -> SwlFile? { i >= 0 && Int(i) < sema.front.files.count ? sema.front.files[Int(i)] : nil }
 
     func contextArguments(of d: SwlDecl, for t: SwlType) -> [SwlType] { d.parent.map { sema.contextSubstitution(of: $0, for: t).args } ?? [] }
@@ -735,7 +737,7 @@ extension SgnEmitter {
             } else if bases.isEmpty { entries.append(try entry(w.requirement, nil, w, c, made)) }
         }
         let isPublic = effectiveAccess(c.nominal) >= .public && effectiveAccess(c.proto) >= .public
-        let t = module.makeWitnessTable(made, linkage: .Shared, entries: entries)
+        let t = module.makeWitnessTable(made, linkage: tableLinkage, entries: entries)
         if isPublic { t.attributes = [ast.string("[serialized]")] }
         t.conditionalConformances = made.node.conditionalRequirements.compactMap {
             if case .conformance(let s, let q) = $0 { return (s, ast.abstractConformance(s, q)) }
@@ -775,7 +777,7 @@ extension SgnEmitter {
             }
             entries.append(BridgedWitnessTableEntry.createMethod(member(k), OptionalBridgedFunction(obj: f.bridged.obj)))
         }
-        let table = module.makeWitnessTable(made, linkage: .Shared, entries: entries)
+        let table = module.makeWitnessTable(made, linkage: tableLinkage, entries: entries)
         table.attributes = [ast.string("[serialized]")]
     }
 

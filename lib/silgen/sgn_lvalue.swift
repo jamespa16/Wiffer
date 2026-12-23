@@ -56,7 +56,8 @@ enum SgnPart {
         case .accessor(let u):
             if case .accessor(let k, _) = u.strategy { return k != .get && k != .set }
             return false
-        case .ownership, .path, .translated: return false
+        case .path(let u): return u.isLent
+        case .ownership, .translated: return false
         case .forceValue(let isObject, _): return !isObject
         case .opened(_, let isObject): return !isObject
         default: return true
@@ -484,6 +485,9 @@ extension SgnFunction {
                 }
             }
             return try materialized(p, base, l)
+        case .path(let u) where u.isLent:
+            guard let base else { throw error("internal error: a key path of nothing") }
+            return try lend(u, base, l)
         case .ownership, .path, .translated: return try materialized(p, base, l)
         case .opened(let t, let isObject):
             guard let base else { throw error("internal error: an existential that is nowhere") }

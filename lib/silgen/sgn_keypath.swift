@@ -14,6 +14,8 @@ struct SgnPathUse {
     var value: SwlType
     /// 2: KeyPath, 3: WritableKeyPath, 4: ReferenceWritableKeyPath
     var kind: Int
+    /// A coroutine lends the place; otherwise a function gets or sets the value.
+    var isLent = false
 }
 
 extension SgnEmitter {
@@ -175,9 +177,10 @@ extension SgnFunction {
     func pathPlace(_ id: Int32, _ kind: SgnAccessKind) throws(SgnError) -> SgnLValue {
         let from = body.child(id, 0), path = body.child(id, 1), pt = type(path), t = objectType(type(id))
         guard let k = e.keyPathKind(pt), k >= 2 else { throw unsupported("a key path without the type of its value", id) }
+        let isLent: Bool
         switch kind {
-        case .ownedObject, .ownedAddress, .ignoredRead, .write: break
-        default: throw unsupported("lending or changing what a key path leads to", id)
+        case .ownedObject, .ownedAddress, .ignoredRead, .write: isLent = false
+        default: isLent = true
         }
         // A value is held until the end, not lent.
         var l: SgnLValue
@@ -185,7 +188,7 @@ extension SgnFunction {
             l = SgnLValue(parts: [.value(try single(try emit(from, .none)), enforcement: -1, isRValue: true)], kind: kind, type: type(from))
         }
         let v = try single(try emit(path, .none))
-        l.parts.append(.path(SgnPathUse(path: v, type: pt, root: types.typeOperand(pt, 0), value: types.typeOperand(pt, 1), kind: k)))
+        l.parts.append(.path(SgnPathUse(path: v, type: pt, root: types.typeOperand(pt, 0), value: types.typeOperand(pt, 1), kind: k, isLent: isLent)))
         l.kind = kind; l.type = t
         return l
     }
@@ -197,6 +200,22 @@ extension SgnFunction {
         if base.isAddress { try copyAddr(v, to, take: false, initialize: true) }
         else { try store(base.hasCleanup ? try forward(base) : try copy(v), to) }
         return SgnValue(to, isTrivial(v) ? .none : push(.destroy(to)))
+    }
+    /// PhysicalKeyPathApplicationComponent: `_read` and `_modify` of KeyPath's own subscripts.
+    func lend(_ u: SgnPathUse, _ base: SgnValue, _ l: SgnLValue) throws(SgnError) -> SgnValue {
+        let isRead = l.kind.isRead
+        let (owner, label): (String, String) = isRead ? ("KeyPath", "_borrowedProjection") : u.kind == 4 ? ("ReferenceWritableKeyPath", "_referenceMutableProjection") : ("WritableKeyPath", "_mutableProjection")
+        guard isRead || u.kind > 2, let nominal = sema.known(owner),
+              let d = sema.members(named: sema.names.`subscript`, of: nominal).first(where: { sema.params(of: $0).first.map { types.text($0.label) == label } ?? false }),
+              let a = d.accessors.first(where: { $0.accessorKind == (isRead ? .read : .modify) }) else { throw error("the standard library can't lend what a key path leads to") }
+        let c = try plain(a, [u.root, u.value]), general = types.nominal(nominal, [u.root, u.value])
+        let path = isRead && u.kind > 2 ? try upcast(u.path, lowered(general)) : u.path
+        let me = isRead || u.kind == 4 ? try room(base) : SgnValue(base.value!)
+        let held = path.hasCleanup ? path : SgnValue(path.value!)
+        let (yields, end) = try beginApply(c, [me, held])
+        accesses.append(SgnAccess(cleanup: end))
+        guard yields.count == 1, yields[0].type.getObjectType() == lowered(l.type) else { throw unsupported("lending a function that a key path leads to") }
+        return yields[0]
     }
     func get(_ u: SgnPathUse, _ base: SgnValue, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         var path = u.path

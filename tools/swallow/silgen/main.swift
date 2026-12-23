@@ -123,6 +123,7 @@ func megabytes() -> Int {
     static func reach(_ e: SgnEmitter, _ time: Double) {
         let start = seconds()
         var work = e.module.functions.filter { $0.isDefinition }, tables: Set<UnsafeMutableRawPointer> = [], seen: Set<String> = [], missing: Set<String> = []
+        var classes: Set<SwiftObject> = []
         let own = work.count
         e.beginLibrary()
         func add(_ f: Function) {
@@ -148,7 +149,13 @@ func megabytes() -> Int {
             for i in f.instructions {
                 if let r = i as? FunctionRefBaseInst { add(r.referencedFunction) }
                 for c in i.bridged.node.detail?.conformances ?? [] { add(c) }
-                if isReachingAll { for c in i.bridged.node.detail?.substitutions.conformances ?? [] { add(c) } }
+                if isReachingAll {
+                    let map = (i as? ApplySite)?.substitutionMap.bridged ?? i.bridged.node.detail?.substitutions ?? BridgedSubstitutionMap()
+                    for c in map.conformances { add(c) }
+                    if let a = i as? AllocRefInstBase, let d = a.type.nominal as? ClassDecl, classes.insert(SwiftObject(d)).inserted, let t = e.module.vTable(of: SwiftObject(d)) {
+                        for x in t.entries { add(x.getImplementation().function) }
+                    }
+                }
             }
         }
         for n in missing.sorted() { print("no source \(n)") }
