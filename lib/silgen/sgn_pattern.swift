@@ -20,6 +20,9 @@ final class SgnLetInit: SgnInit {
 
     init(_ s: SgnFunction, _ d: SwlDecl, isUninitialized: Bool, hasDebugValue: Bool) throws(SgnError) {
         decl = d; self.hasDebugValue = hasDebugValue
+        let place = s.location
+        defer { s.location = place }
+        s.move(to: d)
         let t = s.lowered(s.mapped(s.sema.valueType(of: d)))
         if isUninitialized || !s.isLoadable(t) || t.isMoveOnly() {
             var a = try s.allocStack(t, s.isDerived ? BridgedSILDebugVariable() : s.debugVariable(s.types.text(d.name), isLet: true), lexical: s.isLexical(t))
@@ -63,7 +66,9 @@ final class SgnLetInit: SgnInit {
             s.cleanups[Int(lent.index)].action = .endBorrow(b)
             s.addressBuffers[decl.id] = b
         }
-        if hasDebugValue, !decl.name.isEmpty, !s.isDerived { try s.debugValue(value, s.types.text(decl.name), isLet: decl.modifiers.contains(.let)) }
+        if hasDebugValue, !decl.name.isEmpty, !s.isDerived {
+            try s.at(decl) { () throws(SgnError) in try s.debugValue(value, s.types.text(self.decl.name), isLet: self.decl.modifiers.contains(.let)) }
+        }
     }
     override func finish(_ s: SgnFunction) throws(SgnError) {
         if let to { s.variables[decl.id] = SgnVarLoc(value: to, box: nil) }
@@ -82,6 +87,9 @@ final class SgnBoxInit: SgnAddressInit {
 
     init(_ s: SgnFunction, _ d: SwlDecl, _ mark: SgnMark?, argument: Int = 0, isDescribed: Bool = true, isFromVarDecl: Bool = true, isVar: Bool = false) throws(SgnError) {
         decl = d
+        let place = s.location
+        defer { s.location = place }
+        s.move(to: d)
         let formal = s.e.captureType(SgnCapture(decl: d, kind: .box)), isLet = d.modifiers.contains(.let) && !isVar
         let l = s.e.lowered(formal, s.sig), t = BridgedType(s.environment(l))
         let boxType = s.environment(s.e.box(l, s.sig, isMutable: !t.isMoveOnly() || !isLet))
@@ -322,7 +330,9 @@ extension SgnFunction {
                 try scope { () throws(SgnError) in try self.emit(self.body.child(c, 1), into: i) }
                 continue
             }
-            let test: Value
+            let test: Value, place = location
+            defer { location = place }
+            if node.kind != .availableCondition { locate(c) } else { keepSource(c, at: location.getSourceLocation()) }
             if node.kind == .availableCondition { test = try integerLiteral(ast.builtinInteger(width: 1), 1) } else {
                 test = try scope { () throws(SgnError) in try self.structExtract(try self.forward(try self.single(try self.emit(c, .none))), 0) }
             }
@@ -618,7 +628,7 @@ final class SgnMatch {
             let i = try s.initialization(d, isLet: isLet, hasDebugValue: false)
             try i.store(s, try s.natural(v, s.type(q)), isInit: true)
             try i.finish(s)
-            if !s.isDerived, let at = s.variables[d.id] { try s.debugValue(at.value, s.types.text(d.name), isLet: isLet) }
+            if !s.isDerived, let at = s.variables[d.id] { try s.at(d) { () throws(SgnError) in try self.s.debugValue(at.value, self.s.types.text(d.name), isLet: isLet) } }
         case .tuplePattern:
             let parts = s.body.children(q), t = v.type
             if v.isAddress {
@@ -654,11 +664,15 @@ final class SgnMatch {
     }
     private func branch(on condition: Int32, _ failure: @escaping Failure, bind: () throws(SgnError) -> Void = {}) throws(SgnError) {
         let no = s.makeBlock(), yes = s.makeBlock()
+        let place = s.location
+        defer { s.location = place }
         let test = try s.scope { () throws(SgnError) in
             try bind()
             return try s.single(try s.emit(condition, .none)).value!
         }
+        s.locate(condition)
         try s.condBranch(try s.structExtract(test, 0), yes, no)
+        s.location = place
         s.block = no
         try failure()
         s.block = yes
@@ -669,7 +683,7 @@ final class SgnMatch {
         guard let shared = r.cases.shared else {
             for d in own {
                 guard let at = s.variables[d.id] else { continue }
-                if !s.isDerived { try s.debugValue(at.value, s.types.text(d.name), isLet: d.modifiers.contains(.let)) }
+                if !s.isDerived { try s.at(d) { () throws(SgnError) in try self.s.debugValue(at.value, self.s.types.text(d.name), isLet: d.modifiers.contains(.let)) } }
             }
             return try finish(r.cases)
         }
@@ -703,7 +717,7 @@ final class SgnMatch {
                 if let t = c.temporaries[v.id] { value = t } else { value = arguments[next]; next += 1 }
                 if !s.isTrivial(value) { s.push(.destroy(value)) }
                 let isLet = v.modifiers.contains(.let)
-                try s.debugValue(value, s.types.text(v.name), isLet: isLet)
+                try s.at(v) { () throws(SgnError) in try self.s.debugValue(value, self.s.types.text(v.name), isLet: isLet) }
                 s.push(.endFormalScope(value))
                 var at = SgnVarLoc(value: value, box: nil)
                 if !isLet {

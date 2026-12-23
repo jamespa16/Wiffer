@@ -67,6 +67,8 @@ struct SgnJumpDest {
     var depth: Int
     /// `try?`: an error is destroyed on the way.
     var discards = false
+    /// Where the way's cleanups are, if not at the end of what is left.
+    var end: Int32 = -1
 }
 
 /// Where a variable is (SILGenFunction::VarLoc).
@@ -158,6 +160,13 @@ final class SgnFunction {
     var bodyMap: (params: [SwlDecl], arguments: [SwlType])?
     /// The call for which a default argument is made.
     var callSite: (body: SwlBody, node: Int32)?
+    /// Where what the current expression or statement still held is given back: its last token,
+    /// and for the whole body the closing brace. Offsets; -1: not known.
+    var ending: Int32 = -1, bodyEnd: Int32 = -1
+    /// Where the last `return` is that was written.
+    var lastReturn: BridgedLocation?
+    /// The calls whose arguments are being made.
+    var calls: [Int32] = []
     var matches: [SgnMatch] = []
     var parameterTypes: [BridgedType] = []
     var parameterNext = 0
@@ -466,12 +475,18 @@ final class SgnFunction {
         }
     }
     func branchThroughCleanups(_ d: SgnJumpDest, _ args: [Value] = [], isUnwind: Bool = false) throws(SgnError) {
+        let own = ending
+        if d.end >= 0 { ending = d.end }
+        defer { ending = own }
         try emitCleanups(to: d.depth, isUnwind: isUnwind)
         if block != nil { try branch(d.block, args) }
     }
     func dest(postmatter: Bool? = nil) -> SgnJumpDest { SgnJumpDest(block: makeBlock(postmatter: postmatter), depth: cleanups.count) }
 
     private func run(_ a: SgnCleanup.Action, _ isUnwind: Bool) throws(SgnError) {
+        let place = location
+        defer { location = place }
+        if ending >= 0 { move(to: ending, isCleanup: true) }
         switch a {
         case .destroyValue(let v), .destroyAddr(let v), .destroy(let v): try destroy(v)
         case .deallocStack(let v): try ends(.deallocStackInst, [v])

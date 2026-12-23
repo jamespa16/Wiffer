@@ -77,3 +77,10 @@ func n1(_ b: Bool) -> File? { if b { return nil }; return File() }
 func n2(_ b: Bool) { var f: File? = nil; if b { f = File() }; f = nil; _ = consume f }
 func o5<T: ~Copyable>(_ a: consuming T?, _ b: () -> T) -> T { switch consume a { case .some(let v): return v; case .none: return b() } }
 func o6<T: ~Copyable>(_ a: borrowing T?) -> Bool { switch a { case .some: return true; case .none: return false } }
+public func swp<T: ~Copyable>(_ a: inout T, _ b: inout T) { let temp = consume a; a = consume b; b = consume temp }
+func ex<T: ~Copyable>(_ item: inout T, _ new: consuming T) -> T { let old = consume item; item = consume new; return old }
+func keep<T: ~Copyable>(_ a: consuming T, _ f: (borrowing T) -> Int) -> T { let t = a; _ = f(t); let u = consume t; _ = f(u); return u }
+struct Fi: ~Copyable { var n = 1; deinit {} }
+func lo(_ b: Bool) -> Fi { let a = Fi(); let c = consume a; if b { let d = consume c; return d }; return c }
+func lp(_ a: consuming Fi) -> Int { let c = consume a; return c.n }
+func lq(_ a: borrowing Fi) -> Int { let k = a.n; return k }

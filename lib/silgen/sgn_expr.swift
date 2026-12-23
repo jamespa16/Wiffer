@@ -7,8 +7,8 @@ extension SgnFunction {
     /// The value of an expression, or where `want` has it.
     func emit(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         depth += 1
-        let place = location
-        defer { depth -= 1; location = place }
+        let place = location, end = ending
+        defer { depth -= 1; location = place; ending = end }
         if depth > SgnFunction.maxDepth { throw error("expression nested too deeply", id) }
         // What follows a call that doesn't return is still made, and removed later.
         if block == nil { block = makeBlock() }
@@ -166,7 +166,8 @@ extension SgnFunction {
             }
             let v = try plusOne(try single(try emit(child(), .none)))
             if v.isAddress || isTrivial(v.type) && !v.type.isMoveOnly() { return try rvalue(t, v) }
-            return try rvalue(t, managed(try single(builder().createMoveValue(try forward(v).bridged, false, false, false))))
+            let m = try single(builder().createMoveValue(try forward(v).bridged, false, false, false))
+            return try rvalue(t, managed(v.type.isMoveOnly() ? try markUnresolved(m, 1) : m))
         case .copy:
             let v = try single(try emit(child(), .guaranteed))
             return try rvalue(t, try plusOne(SgnValue(v.value!)))
@@ -241,6 +242,9 @@ extension SgnFunction {
             for c in body.children(id) { try ignored(c) }
             return
         }
+        let place = location, end = ending
+        defer { location = place; ending = end }
+        locate(id)
         try scope { () throws(SgnError) in
             if self.types.kind(node.type) == .lvalue { return _ = try self.lvalue(id, .ignoredRead) }
             if node.kind == .load {
@@ -405,10 +409,10 @@ extension SgnFunction {
         if let at = variables[d.id], !(at.value.bridged.getType().ast.node.kind.isReference), !isThroughAccessor(d, .ownedObject) {
             if !at.value.bridged.getType().isAddress() { return try rvalue(t, try readLet(at.value, want)) }
             if d === selfDecl, let given = try givenSelf(at.value) { return try rvalue(t, want.zero != .none ? SgnValue(given) : managed(try copy(given))) }
-            if !isMutable(d), !at.value.bridged.getType().isMoveOnly() || want.zero != .none && !isLoadable(at.value) { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
+            if !isMutable(d), !at.value.bridged.getType().isMoveOnly() || want.zero != .none && !isLoadable(at.value) && at.value is MarkUnresolvedNonCopyableValueInst { return try rvalue(t, try load(at.value, want, isGuaranteed: true)) }
         }
         let isConstant = variables[d.id] != nil && !isMutable(d) && isMoveOnly(t)
-        return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), want.afterSideEffects, isBaseGuaranteed: isConstant) }
+        return try evaluation { () throws(SgnError) in try self.load(try self.lvalue(id, .ownedObject), isConstant ? want : want.afterSideEffects, isBaseGuaranteed: isConstant) }
     }
 
     /// `x.f` that isn't called; the checker makes closures of most.
@@ -832,6 +836,7 @@ extension SgnFunction {
             if own.root < 0 { throw error("internal error: a default argument without a value", id) }
             let saved = (body, bodyMap, callSite)
             let site = callSite ?? (body: body, node: id)
+            moveToArguments(site.body, site.node)
             defer { (body, bodyMap, callSite) = saved }
             bodyMap = (params: sema.contextParams(of: d), arguments: subs)
             body = own
@@ -841,6 +846,7 @@ extension SgnFunction {
         let p = sema.params(of: d)
         guard Int(node.value) < p.count else { throw error("internal error: no such parameter", id) }
         let k = e.defaultArgument(d, Int(node.value))
+        moveToArguments(body, id)
         let escaping = types.sgnEscaping(t)
         let v = try call(callee(.constant(k), k, k.kind == .initialValue ? e.contextArguments(of: d, for: t) : subs), nil, [], escaping, escaping == t ? want : .none, functionFirst: true)
         return escaping == t ? v : SgnRValue(t, try converted(try single(v), want.function ?? lowered(t)))

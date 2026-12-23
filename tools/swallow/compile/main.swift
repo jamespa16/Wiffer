@@ -90,6 +90,8 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         }
         print("\(place): error: \(x.message)")
     }
+    // What isn't the program's own is another module's: it goes once nothing uses it.
+    for f in module.functions where !own.contains(SwiftObject(f)) { f.bridged.node.nsilLinkage = f.bridged.node.nsilLinkage.withExternal }
     let context = NsilContext(module)
     func verify(_ after: String) -> Bool {
         if !a.isVerified { return true }
@@ -108,6 +110,18 @@ func cmpRun(_ a: CmpArguments) -> Bool {
         return a.stop == stage
     }
     _ = verify("raw")
+    if getenv("SWALLOW_PLACES") != nil {
+        // For a comparison with swiftc's `-emit-silgen -Xllvm -sil-print-debuginfo`.
+        for f in module.functions where f.isDefinition && own.contains(SwiftObject(f)) {
+            print("places of \(f.name.string)")
+            for i in f.instructions {
+                let p = i.location.bridged.getSourceLocation().position, at = Int(p & 0xFFFF_FFFF) - 1, file = Int(p >> 32) - 1
+                let l = p > 0 && file >= 0 && file < front.files.count ? front.files[file].location(at) : (line: 0, column: 0)
+                print("  \(l.line):\(l.column) \(i)")
+            }
+        }
+        return true
+    }
     if write("raw") { return emitter.errors.isEmpty }
 
     // Swift's own passes.

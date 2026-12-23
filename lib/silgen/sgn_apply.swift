@@ -274,6 +274,9 @@ extension SgnFunction {
                 }
             }
         }
+        let place = location, end = ending
+        defer { location = place; ending = end }
+        if e.isKeepingSources, case .node(let id) = a, body[stripped(id)].kind != .defaultArgument { locate(id) }
         return try adjusted(v, t, c)
     }
     /// In the form that the parameter has.
@@ -599,6 +602,8 @@ extension SgnFunction {
     func emitCall(_ id: Int32, _ want: SgnWant) throws(SgnError) -> SgnRValue {
         let children = body.children(id), t = type(id)
         let args = children.dropFirst().map { SgnArg.node($0) }
+        calls.append(id)
+        defer { calls.removeLast() }
         return try apply(children[0], args, t, want, id)
     }
 

@@ -68,6 +68,9 @@ extension SgnFunction {
 
     /// Makes a parameter known by its name.
     func bind(_ d: SwlDecl, _ p: SwlParam) throws(SgnError) {
+        let place = location
+        defer { location = place }
+        move(to: d)
         argumentCount += 1
         let n = argumentCount, isInOut = p.flags.contains(.inout), t = e.full(p.type, p.flags)
         let isMutable = isInOut || p.flags.contains([.owned, .noImplicitCopy]) || isConsuming(d)
@@ -214,7 +217,7 @@ extension SgnFunction {
         let b = makeBlock()
         mustReturn = hasResult && !i.results.isEmpty && info.shape.result != .void
         if hasResult { for t in directResultTypes() { _ = argument(b, t) } }
-        returnDest = SgnJumpDest(block: b, depth: cleanups.count)
+        returnDest = SgnJumpDest(block: b, depth: cleanups.count, end: bodyEnd)
         if let r = i.errorResult {
             let t = makeBlock(postmatter: true)
             if r.convention != .Indirect { _ = argument(t, environment(BridgedType(r.type.getRawType().substLowered(i.patternSubstitutions)))) }
@@ -242,10 +245,13 @@ extension SgnFunction {
         }
         var values: [Value]
         var predecessor: BasicBlock?, count = 0
+        let written = lastReturn
+        lastReturn = nil
         for p in d.block.predecessors { predecessor = p; count += 1 }
         if count == 0 { erase(d.block); return nil }
         if count == 1, let p = predecessor, let br = p.terminator as? BranchInst {
             values = Array(br.operands.map { $0.value })
+            if let written { lastReturn = written }
             module.eraseInst(SwiftObject(br))
             erase(d.block)
             block = p
@@ -271,7 +277,9 @@ extension SgnFunction {
     /// The rest: every return, then the errors' and the coroutine's ways out.
     func emitEpilog() throws(SgnError) {
         if let values = try finishEpilog() {
+            if bodyEnd >= 0 { move(to: bodyEnd); ending = bodyEnd }
             try emitCleanups(to: 0)
+            if let lastReturn { location = lastReturn }
             try emitReturn(values)
         }
         try emitOtherWaysOut()
@@ -405,15 +413,21 @@ extension SgnFunction {
         if depth > SgnFunction.maxDepth { throw error("statements nested too deeply", id) }
         let node = body[id]
         guard block != nil else { return try declare(id) }
+        let place = location, end = ending
+        defer { location = place; ending = end }
         locate(id)
         switch node.kind {
         case .none: break
         case .brace:
             let depth = cleanups.count, access = accesses.count
             for c in body.children(id) { try emitStatement(c) }
+            locate(id)
+            if id == body.root, bodyEnd >= 0 { ending = bodyEnd }
             try endAccesses(to: access)
             try popCleanups(to: depth)
         case .returnStmt:
+            let isWritten = !node.flags.contains(.implicit) && (node.first < 0 || body[node.first].start != node.start)
+            if isWritten || info.constant.kind == .closure && bodyEnd < 0 { lastReturn = location }
             if node.first >= 0 {
                 // Nothing comes back: not a return.
                 if type(node.first) == types.never { return try ignored(node.first) }
@@ -555,6 +569,7 @@ extension SgnFunction {
         if block != nil {
             let c = try structExtract(try scope { () throws(SgnError) in try self.forward(try self.single(try self.emit(children[1], .none))) }, 0)
             let next = makeBlock(), no = makeBlock(), yes = makeBlock()
+            locate(children[1])
             try condBranch(c, yes, no)
             block = yes
             try branch(loop)
@@ -817,10 +832,13 @@ extension SgnFunction {
     /// The source of the instructions that follow.
     func locate(_ id: Int32) {
         guard id >= 0 else { return }
+        // What stands for `#line` in a library's default argument is where the call is.
+        if callSite != nil { return }
         placed = (body.file, body[id].start)
         guard e.hasLocations else { return }
         if e.isKeepingSources {
             let p = e.sourceLoc(body.file, place(id))
+            ending = max(body[id].end, body[id].start)
             keepSource(id, at: p)
             if scopeOfFunction == nil { scopeOfFunction = module.makeScope(loc: BridgedLocation(p), parent: nil, function: f) }
             location = BridgedLocation(p, scope: scopeOfFunction)

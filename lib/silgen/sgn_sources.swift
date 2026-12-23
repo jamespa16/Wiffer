@@ -86,15 +86,65 @@ extension SgnFunction {
         return body[id].start
     }
 
+    /// Somewhere else in the program's own code: for the instructions that follow.
+    func move(to offset: Int32, isCleanup: Bool = false) {
+        guard e.isKeepingSources, callSite == nil, scopeOfFunction != nil, offset >= 0 else { return }
+        location = BridgedLocation(e.sourceLoc(body.file, offset), scope: scopeOfFunction)
+        if isCleanup { location = location.getCleanupLocation() }
+    }
+    /// To a variable's name.
+    func move(to d: SwlDecl) {
+        guard e.isKeepingSources, d.file == body.file, !d.name.isEmpty else { return }
+        // A parameter begins with its label.
+        guard d.isParameter, let f = e.file(d.file), d.offset >= 0 else { return move(to: d.offset) }
+        let name = Array(types.text(d.name).utf8), end = f.source.count
+        func isPart(_ i: Int) -> Bool { let c = f.source[i]; return c >= 0x80 || c == 0x5F || (c | 0x20) &- 0x61 < 26 || c &- 0x30 < 10 }
+        var at = Int(d.offset)
+        for _ in 0..<2 {
+            var i = at
+            while i < end, isPart(i) { i += 1 }
+            if f.source[min(at, end)..<i].elementsEqual(name) { return move(to: Int32(clamping: at)) }
+            while i < end, f.source[i] == 0x20 || f.source[i] == 0x0A || f.source[i] == 0x0D || f.source[i] == 0x09 { i += 1 }
+            at = i
+        }
+        move(to: d.offset)
+    }
+    func at(_ d: SwlDecl, _ make: () throws(SgnError) -> Void) throws(SgnError) {
+        let place = location
+        defer { location = place }
+        move(to: d)
+        try make()
+    }
+    /// Default arguments are where the arguments begin.
+    func moveToArguments(_ b: SwlBody, _ id: Int32) {
+        guard e.isKeepingSources, callSite == nil else { return }
+        guard let call = calls.last, b.children(call).contains(id) else { return move(to: b[id].start) }
+        move(to: next(UInt8(ascii: "("), b[call].first))
+    }
+
+    /// The body's closing brace, which the tree doesn't have: a body ends with its last statement.
+    func findEnd() {
+        guard e.isKeepingSources, body.root >= 0, let f = e.file(body.file) else { return }
+        if info.constant.kind == .closure { bodyEnd = body[body.root].end; return }
+        guard let s = owner.syntax else { return }
+        var brace: TokenSyntax?
+        if let d = s.as(FunctionDeclSyntax.self) { brace = d.body?.rightBrace }
+        else if let d = s.as(InitializerDeclSyntax.self) { brace = d.body?.rightBrace }
+        else if let d = s.as(DeinitializerDeclSyntax.self) { brace = d.body?.rightBrace }
+        else if let d = s.as(AccessorDeclSyntax.self) { brace = d.body?.rightBrace }
+        else if let d = s.as(PatternBindingSyntax.self) { brace = d.accessorBlock?.rightBrace }
+        else if let d = s.as(SubscriptDeclSyntax.self) { brace = d.accessorBlock?.rightBrace }
+        else if let d = s.as(AccessorBlockSyntax.self) { brace = d.rightBrace }
+        if let brace { bodyEnd = Int32(clamping: f.offset(of: brace.positionAfterSkippingLeadingTrivia)) }
+    }
     /// The closing brace, where the function should have returned something by then.
     func keepEnd() {
-        guard e.isKeepingSources, body.root >= 0, body[body.root].kind == .brace, body[body.root].end > 0 else { return }
-        let d = owner, isClosure = info.constant.kind == .closure
+        guard e.isKeepingSources, bodyEnd >= 0 else { return }
+        let isClosure = info.constant.kind == .closure
         var n = SgnSourceNode(kind: .functionEnd, type: info.shape.result)
-        n.text = isClosure ? "" : e.kindText(d)
-        let p = e.sourceLoc(body.file, body[body.root].end - 1)
-        e.sources[p.position] = n
-        location = BridgedLocation(p, scope: scopeOfFunction)
+        n.text = isClosure ? "" : e.kindText(owner)
+        e.sources[e.sourceLoc(body.file, bodyEnd).position] = n
+        move(to: bodyEnd)
     }
 
     func keepSource(_ id: Int32, at p: swift.SourceLoc, isExplicit: Bool = false) {
